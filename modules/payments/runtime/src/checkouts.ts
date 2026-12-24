@@ -22,6 +22,7 @@ export interface Paid extends Checkout {
   readonly status: "paid";
   readonly sessionId: string;
   readonly paymentId: string;
+  readonly paidAt: number;
 }
 
 export function paymentRequest({
@@ -41,7 +42,7 @@ export function paymentRequest({
 export const isSilent = ({ unansweredSince }: Checkout, now: number) =>
   unansweredSince !== null && now - unansweredSince >= silence;
 
-/** The table requires a session and a payment for every paid checkout. */
+/** The table requires a session, a payment and its date for every paid checkout. */
 export function isPaid(row: Checkout | null): row is Paid {
   return row?.status === "paid";
 }
@@ -58,6 +59,10 @@ const periodAvailable = (terms: Attempt["terms"]) => sql`NOT EXISTS (
 
 /** Stands in for the provider's references when gift credit covers the whole sale. */
 export const creditReceipt = (checkoutId: string) => "credit:" + checkoutId;
+
+/** A provider's date, or `now` if it has none or an impossible one, which must never stop a payment. */
+export const dateOr = (now: number, date: number | undefined) =>
+  date !== undefined && new Date(date).getTime() === date ? date : now;
 
 /** Wait as long again as it has already been open, so abandoned payments cannot crowd out new ones. */
 export function nextCheck(createdAt: number, now: number, longest = hour) {
@@ -109,11 +114,12 @@ export function openCheckouts({ db, run, batch }: Database["Service"], jobs: Job
     return (allowed: SQL): readonly [Statement, Statement] => [
       db.run(sql`INSERT INTO ${checkouts}
         (checkout_id, buyer, idempotency_key, provider, merchant, terms, created_at, expires_at,
-          status, session_id, payment_id, lease, lease_ends_at, outstanding)
+          status, session_id, payment_id, paid_at, lease, lease_ends_at, outstanding)
         SELECT ${checkoutId}, ${attempt.buyer}, ${attempt.idempotencyKey}, ${attempt.provider},
           ${attempt.merchant}, ${JSON.stringify(terms)}, ${createdAt}, ${attempt.expiresAt},
           ${covered ? "paid" : "pending"}, ${receipt}, ${receipt},
-          ${covered ? null : checkoutId}, ${covered ? null : leaseEndsAt}, ${covered ? 1 : 0}
+          ${covered ? createdAt : null}, ${covered ? null : checkoutId},
+          ${covered ? null : leaseEndsAt}, ${covered ? 1 : 0}
         WHERE ${allowed} ON CONFLICT (buyer, idempotency_key) DO NOTHING`),
       follow,
     ];
@@ -172,22 +178,23 @@ export function openCheckouts({ db, run, batch }: Database["Service"], jobs: Job
   ) {
     const paymentId = session.status === "paid" ? session.paymentId : null;
     const mine = sql`checkout_id = ${checkoutId} AND (session_id IS NULL OR session_id = ${session.id})`;
-    if (paymentId)
+    if (session.status === "paid") {
+      const paidAt = dateOr(yield* Clock.currentTimeMillis, session.paidAt);
       yield* batch([
         db.run(sql`UPDATE OR IGNORE ${checkouts}
-          SET session_id = ${session.id}, payment_id = ${paymentId}, status = 'paid',
-            lease = NULL, lease_ends_at = NULL, outstanding = 1,
+          SET session_id = ${session.id}, payment_id = ${paymentId}, paid_at = ${paidAt},
+            status = 'paid', lease = NULL, lease_ends_at = NULL, outstanding = 1,
             settled_by = NULL, settled_at = NULL
           WHERE ${mine} AND status != 'paid'`),
         yield* deliver(checkoutId),
         // A notice of a refund that came before this found no payment, and won't come again.
         yield* jobs.save(
           ReadNotice,
-          { provider, merchant, notice: { paymentId } },
+          { provider, merchant, notice: { paymentId: session.paymentId } },
           { key: checkoutId },
         ),
       ]);
-    else
+    } else
       yield* run(
         db.run(sql`UPDATE OR IGNORE ${checkouts} SET session_id = ${session.id}
           WHERE ${mine} AND status = 'pending'`),

@@ -90,7 +90,8 @@ function wallTime(moment: string, timeZone: string) {
   return new Date(moment).toLocaleString("sv-SE", options);
 }
 
-function inMainUnit(amount: number, currency: string) {
+/** Turns pence into pounds, for a file that holds sales in several currencies. */
+export function inMainUnit(amount: number, currency: string) {
   const { maximumFractionDigits = 2 } = new Intl.NumberFormat("en", {
     style: "currency",
     currency,

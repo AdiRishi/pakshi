@@ -82,6 +82,8 @@ export const PaymentPage = Schema.Struct({
 });
 export const PaymentDetail = Schema.Struct({
   ...summary,
+  /** When the provider took the money. Null before the buyer pays. */
+  paidAt: Schema.NullOr(Schema.Natural),
   paymentId: Schema.NullOr(Schema.String),
   /** Whose dashboard shows this payment. Null if gift credit covered the sale. */
   account: Schema.NullOr(Schema.Struct({ provider: Schema.String, merchant: Schema.String })),

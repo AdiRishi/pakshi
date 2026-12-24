@@ -59,6 +59,8 @@ export const payment = Schema.Struct({
   status: Schema.NonEmptyString,
   order_id: orderId,
   captured: Schema.Boolean,
+  /** In seconds. Razorpay gives no date for the capture. A payment without this one still counts. */
+  created_at: Schema.optionalKey(Schema.Natural),
 });
 export const payments = Schema.Struct({ items: Schema.Array(payment) });
 export const refund = Schema.Struct({
@@ -69,6 +71,7 @@ export const refund = Schema.Struct({
   payment_id: paymentId,
   receipt: Schema.optionalKey(Schema.NullOr(Schema.String)),
   status: Schema.NonEmptyString,
+  created_at: Schema.optionalKey(Schema.Natural),
 });
 export const refunds = Schema.Struct({ items: Schema.Array(refund) });
 export const disputes = Schema.Struct({

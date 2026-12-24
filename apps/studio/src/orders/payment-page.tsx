@@ -58,6 +58,7 @@ function Details({ payment }: { payment: StaffPayment }) {
     title,
     status,
     createdAt,
+    paidAt,
     delivery,
     hasGoods,
     balance,
@@ -101,6 +102,11 @@ function Details({ payment }: { payment: StaffPayment }) {
         <div className="border-line flex items-baseline justify-between gap-4 border-y py-4">
           <div className="min-w-0">
             <h2 className="text-base wrap-anywhere">{title}</h2>
+            {paidAt !== null && (
+              <p className="text-muted mt-1">
+                {t("payments.paidOn", { date: formatMoment(paidAt, clock, "medium") })}
+              </p>
+            )}
             {canFindOrder && (
               <Link
                 to="/orders"

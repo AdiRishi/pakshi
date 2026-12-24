@@ -100,7 +100,9 @@ export function stripeProvider({
     paymentId: string,
     terms: Pick<PaymentRequest, "checkoutId" | "amount" | "currency">,
   ) {
-    const intent = await stripe.paymentIntents.retrieve(paymentId);
+    const intent = await stripe.paymentIntents.retrieve(paymentId, {
+      expand: ["latest_charge"],
+    });
     if (
       intent.object !== "payment_intent" ||
       intent.id !== paymentId ||
@@ -143,7 +145,13 @@ export function stripeProvider({
       intent?.status === "succeeded" &&
       intent.amount_received === amount
     ) {
-      return { ...terms, status: "paid", paymentId: intent.id };
+      const { id: paymentId, latest_charge: charge } = intent;
+      return {
+        ...terms,
+        status: "paid",
+        paymentId,
+        ...(charge instanceof Object && { paidAt: charge.created * 1000 }),
+      };
     }
     if (isOver(session, intent)) return { ...terms, status: "expired" };
     if (
@@ -264,10 +272,11 @@ export function stripeProvider({
       };
       const query = { payment_intent: paymentId, limit: 100 };
       for await (const refund of stripe.refunds.list(query)) {
-        const { id, amount, metadata } = refund;
+        const { id, amount, metadata, created } = refund;
         const reference = metadata?.refund_reference ?? null;
+        const status = refundStatus(refund);
         add(
-          { id, kind: "refund", reference, amount, status: refundStatus(refund) },
+          { id, kind: "refund", reference, amount, status, returnedAt: created * 1000 },
           refund.currency,
         );
       }

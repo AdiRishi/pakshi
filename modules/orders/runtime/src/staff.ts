@@ -34,6 +34,11 @@ const matches = (text: string) => sql`(${contains(sql`${orders.orderId}`, text)}
       OR ${contains(sql`json_extract(line.value, '$.sku')`, text)}
       OR ${contains(sql`json_extract(line.value, '$.variantId')`, text)}))`;
 
+export const matching = ({ q, status }: Pick<OrderList, "q" | "status">) => {
+  const text = q?.trim();
+  return and(text ? matches(text) : undefined, status && eq(orders.status, status));
+};
+
 export function openStaff(
   { db, run }: Database["Service"],
   save: SaveChange,
@@ -69,12 +74,8 @@ export function openStaff(
     return order && (yield* detail(order));
   });
 
-  const list = Effect.fnUntraced(function* ({ q, status, ...paging }: OrderList) {
-    const text = q?.trim();
-    const { items, nextCursor } = yield* page(
-      and(text ? matches(text) : undefined, status && eq(orders.status, status)),
-      paging,
-    );
+  const list = Effect.fnUntraced(function* (query: OrderList) {
+    const { items, nextCursor } = yield* page(matching(query), query);
     const sales = yield* payments.sales(items.map(({ checkoutId }) => checkoutId));
     return {
       items: items.map(({ terms, ...order }) => ({

@@ -42,6 +42,7 @@
     "@repo/quotes": "workspace:*",
     "@repo/runtime-context": "workspace:*",
     "@repo/store-fixture": "workspace:*",
+    "@repo/studio-contract": "workspace:*",
     "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "typescript": "catalog:",

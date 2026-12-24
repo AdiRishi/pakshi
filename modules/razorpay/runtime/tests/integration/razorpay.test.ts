@@ -50,6 +50,7 @@ const captured = {
   status: "captured",
   captured: true,
   order_id: "order_Walks",
+  created_at: 1_800_000_000,
   email: "private@example.org",
 };
 const payments = { entity: "collection", count: 1, items: [captured] };
@@ -200,6 +201,7 @@ it("waits for capture before settling an order after the browser closes", async 
     status: "paid",
     id: "order_Walks",
     paymentId: "pay_Walks",
+    paidAt: 1_800_000_000_000,
     checkoutId: embedded.checkoutId,
     amount: 75000,
     currency: "INR",
@@ -254,6 +256,7 @@ it("recovers a paid link by reference and verifies the underlying payment", asyn
     currency: "INR",
     status: "paid",
     paymentId: "pay_Walks",
+    paidAt: 1_800_000_000_000,
   });
   routes.set("GET /v1/payments/pay_Walks", Response.json({ ...captured, order_id: "order_Wrong" }));
   expect((await provider.read(hosted, link.id)).status).toBe("pending");
@@ -461,6 +464,7 @@ it("closes an unpaid order or link, but not one with a charge in flight", async 
   expect(await provider.expire(hosted, link.id)).toMatchObject({
     status: "paid",
     paymentId: "pay_Walks",
+    paidAt: 1_800_000_000_000,
   });
 });
 
@@ -509,7 +513,15 @@ it("lists every refund and dispute of a payment, whoever started it", async () =
   routes.set(
     "GET /v1/payments/pay_Walks/refunds?count=100",
     Response.json({
-      items: [{ ...pendingRefund, id: "rfnd_Desk", receipt: null, status: "processed" }],
+      items: [
+        {
+          ...pendingRefund,
+          id: "rfnd_Desk",
+          receipt: null,
+          status: "processed",
+          created_at: 1_800_000_000,
+        },
+      ],
     }),
   );
   routes.set(
@@ -530,7 +542,14 @@ it("lists every refund and dispute of a payment, whoever started it", async () =
       Response.json({ has_more: false, items: [{ ...dispute, status }] }),
     );
     expect(await provider.reversals(request, "pay_Walks")).toEqual([
-      { id: "rfnd_Desk", kind: "refund", reference: null, amount: 25000, status: "succeeded" },
+      {
+        id: "rfnd_Desk",
+        kind: "refund",
+        reference: null,
+        amount: 25000,
+        status: "succeeded",
+        returnedAt: 1_800_000_000_000,
+      },
       { id: "disp_Walks", kind: "dispute", reference: null, amount: 75000, status: outcome },
     ]);
   }

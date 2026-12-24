@@ -13,6 +13,8 @@ export const checkouts = sqliteTable("payments_checkouts", {
   status: text("status", { enum: ["pending", "paid", "expired", "rejected"] }).notNull(),
   sessionId: text("session_id"),
   paymentId: text("payment_id"),
+  /** The provider's date for the payment, or when Pakshi heard of it. */
+  paidAt: integer("paid_at"),
   /** Whoever holds this is asking the provider about the payment. Nobody else may until it ends. */
   lease: text("lease"),
   leaseEndsAt: integer("lease_ends_at"),
@@ -60,6 +62,10 @@ export const refunds = sqliteTable("payments_refunds", {
   settledAt: integer("settled_at"),
   /** The change of the checkout's total that first included this refund. */
   countedIn: integer("counted_in"),
+  /** When it first counted. It stays, whatever happens to the refund later. */
+  countedAt: integer("counted_at"),
+  /** When one that had counted failed after all, because the bank sent it back or the dispute was won. */
+  undoneAt: integer("undone_at"),
 });
 
 /** The payments of the test merchant, which only simulated environments use. */
@@ -95,14 +101,15 @@ export const migrations = [
       provider TEXT NOT NULL, merchant TEXT NOT NULL, terms TEXT NOT NULL,
       created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
       status TEXT NOT NULL CHECK (status IN ('pending', 'paid', 'expired', 'rejected')),
-      session_id TEXT, payment_id TEXT, lease TEXT, lease_ends_at INTEGER, refunded INTEGER,
-      refund_change INTEGER NOT NULL DEFAULT 0, applied_change INTEGER NOT NULL DEFAULT 0,
+      session_id TEXT, payment_id TEXT, paid_at INTEGER, lease TEXT, lease_ends_at INTEGER,
+      refunded INTEGER, refund_change INTEGER NOT NULL DEFAULT 0, applied_change INTEGER NOT NULL DEFAULT 0,
       outstanding INTEGER NOT NULL DEFAULT 0 CHECK (outstanding IN (0, 1)), failed_job TEXT,
       late_until INTEGER, unanswered_since INTEGER, settled_by TEXT, settled_at INTEGER,
       UNIQUE (buyer, idempotency_key),
       UNIQUE (provider, merchant, session_id),
       UNIQUE (provider, merchant, payment_id),
       CHECK ((status = 'paid') = (payment_id IS NOT NULL)),
+      CHECK ((status = 'paid') = (paid_at IS NOT NULL)),
       CHECK (payment_id IS NULL OR session_id IS NOT NULL)
     ) STRICT`,
     "CREATE INDEX payments_newest ON payments_checkouts (created_at DESC, checkout_id DESC)",
@@ -128,6 +135,7 @@ export const migrations = [
       created_at INTEGER NOT NULL, refund_id TEXT,
       status TEXT NOT NULL CHECK (status IN ('pending', 'succeeded', 'failed')),
       lease TEXT, lease_ends_at INTEGER, settled_by TEXT, settled_at INTEGER, counted_in INTEGER,
+      counted_at INTEGER, undone_at INTEGER,
       UNIQUE (checkout_id, idempotency_key), UNIQUE (checkout_id, refund_id),
       CHECK (status != 'succeeded' OR refund_id IS NOT NULL)
     ) STRICT`,

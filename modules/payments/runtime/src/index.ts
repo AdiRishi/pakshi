@@ -20,6 +20,7 @@ import {
   personInStudio,
   screen,
   staffOperation,
+  staffRequest,
   Users,
   type InvocationServices,
   type RequestHandler,
@@ -55,6 +56,7 @@ import { checkAccounts, tryAccounts } from "./accounts.js";
 import { openCheckout, type CheckoutKey } from "./checkout.js";
 import { hour, openCheckouts, type Account, type Checkouts } from "./checkouts.js";
 import { openDelivery } from "./delivery.js";
+import { decodePaymentExport, exportPayments } from "./export.js";
 import { Check, CheckRefunds, Deliver, ReadNotice, Resume } from "./jobs.js";
 import { openPayments } from "./payments.js";
 import { openRefunds } from "./refunds.js";
@@ -384,6 +386,15 @@ export default defineModule({
           run: () => forget,
         },
       ],
+      staffHttp: {
+        export: staffRequest({
+          permission: "refund",
+          run: (request) =>
+            Effect.flatMap(decodePaymentExport(request), (query) =>
+              exportPayments(staff.paid, query),
+            ),
+        }),
+      },
       staff: {
         list: staffOperation({
           permission: "refund",

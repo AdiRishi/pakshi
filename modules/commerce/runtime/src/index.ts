@@ -5,12 +5,14 @@ import { Payments, QuoteSource } from "@pakshi/payment-service";
 import {
   Caller,
   Database,
+  decodeQuery,
   defineModule,
   group,
   operation,
   screen,
   Site,
   staffOperation,
+  staffRequest,
   type InvocationServices,
 } from "@pakshi/runtime";
 import {
@@ -43,10 +45,12 @@ import {
   SaveVariantResult,
   StockQuery,
 } from "@repo/commerce-contract";
+import { ExportView } from "@repo/studio-contract";
 import { Effect, Layer, Option, Schema } from "effect";
 
 import { cartOperations } from "./carts.js";
 import { catalogue } from "./catalogue.js";
+import { exported, exportShop } from "./export.js";
 import type { DiscountFor } from "./pricing.js";
 import { purchaseOperations } from "./purchases.js";
 import { reversalOperations } from "./reversals.js";
@@ -55,10 +59,11 @@ import { migrations } from "./tables.js";
 
 const strict = { onExcessProperty: "error" } as const;
 const decodeCatalogue = Schema.decodeUnknownOption(CatalogueQuery, strict);
-const decodeQuery = Schema.decodeUnknownOption(CartQuery, strict);
+const decodeCart = Schema.decodeUnknownOption(CartQuery, strict);
 const decodeSave = Schema.decodeUnknownOption(SaveCart, strict);
 const decodeClaim = Schema.decodeUnknownOption(ClaimCart, strict);
 const decodePrepare = Schema.decodeUnknownOption(Prepare, strict);
+const decodeExport = decodeQuery(ExportView);
 const decodeProposal = Schema.decodeUnknownEffect(DiscountProposal, strict);
 
 const forbidden = { status: "forbidden" } as const;
@@ -128,6 +133,15 @@ export default defineModule({
     const { cart, saveCart, claimCart, prepare, forget } = cartOperations(database, discountFor);
     const staff = staffOperations(database, yield* Payments);
 
+    const download = (file: (typeof exported)[keyof typeof exported]) =>
+      staffRequest({
+        permission: "manage",
+        run: Effect.fnUntraced(function* (request) {
+          const view = yield* decodeExport(request);
+          return yield* exportShop(file(yield* staff.overview()), view);
+        }),
+      });
+
     return {
       studio: [
         group("store", { label: { en: "Store", fr: "Boutique" }, icon: "store" }, [
@@ -167,7 +181,7 @@ export default defineModule({
           Schema.Json,
           Schema.NullOr(Cart),
           Effect.fnUntraced(function* (input) {
-            const query = decodeQuery(input);
+            const query = decodeCart(input);
             const { buyer } = yield* shopper;
             return buyer && Option.isSome(query) ? yield* cart({ ...query.value, buyer }) : null;
           }),
@@ -218,6 +232,11 @@ export default defineModule({
           run: () => forget,
         },
       ],
+      staffHttp: {
+        "products.export": download(exported.products),
+        "giftCards.export": download(exported.giftCards),
+        "discounts.export": download(exported.discounts),
+      },
       staff: {
         overview: staffOperation({
           permission: "manage",
