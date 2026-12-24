@@ -1,6 +1,6 @@
 import { InvalidRelease, type Database, type DatabaseError, type Statement } from "@pakshi/runtime";
-import type { Scalar, UniqueRule } from "@repo/data-contract";
 import { defaultOf, isScalarValue, validateValues, type Field, type Value } from "@repo/fields";
+import type { Scalar, UniqueRule } from "@repo/fields/site";
 import {
   and,
   asc,
@@ -20,15 +20,39 @@ import * as Predicate from "effect/Predicate";
 import {
   orDefault,
   referenceSuffix,
-  storedFields,
-  tableName,
   type CollectionTable,
   type FieldColumn,
   type FieldLinks,
+  type StoredFields,
   type Tables,
 } from "./tables.js";
 
 const quoted = (name: string) => sql.identifier(name);
+
+/** D1's limit for one table. A field that a release no longer has still keeps its column. */
+const maxColumns = 100;
+
+/** What differs between the modules that store collections. */
+export interface Layout {
+  /** Every table's name starts with this, such as "data_". */
+  readonly prefix: string;
+  readonly storedFields: StoredFields;
+  readonly tableName: (collection: string) => string;
+  /** SQL for the columns every row has besides its fields. */
+  readonly columns: readonly string[];
+  /** The table whose `id` a reference to this collection holds, if this module has it. */
+  readonly pointsAt: (collection: string) => string | undefined;
+  /** Indexes that every collection has, by name. */
+  readonly indexes: (table: string) => ReadonlyMap<string, SQL>;
+  /** The column that tells records apart when a record has several rows. */
+  readonly record: string;
+  /** Columns that a rule or an index applies within, such as the language. */
+  readonly within: (target: CollectionTable, rule: Rule) => readonly string[];
+  /** Limits indexes and required fields to these rows. */
+  readonly only?: SQL;
+  /** Whether an index can enforce a unique rule. Otherwise the module checks it on each write. */
+  readonly enforced: boolean;
+}
 
 /** What decides whether a stored value still means the same. Labels and rules do not. */
 function meaning(field: Field): Field {
@@ -77,47 +101,49 @@ function contents(field: Field) {
   return `${field.many ? "references" : "a reference"} to ${field.collection}`;
 }
 
-function columnDefinition({ field, key }: FieldColumn, tables: Tables) {
+function pointer(field: Field, { pointsAt }: Layout) {
+  const target = field.type === "reference" ? pointsAt(field.collection) : undefined;
+  return target ? sql` REFERENCES ${quoted(target)}("id")` : sql``;
+}
+
+function columnDefinition({ field, key }: FieldColumn, layout: Layout) {
   const kind = storage(field);
   const type =
     kind === "INTEGER" || kind === "REAL" ? kind : kind === "BOOLEAN" ? "INTEGER" : "TEXT";
-  const other = field.type === "reference" ? tables.get(field.collection) : undefined;
-  const target = other ? sql` REFERENCES ${quoted(other.tableName)}("id")` : sql``;
-  return sql`${quoted(key)} ${sql.raw(type)}${target}`;
+  return sql`${quoted(key)} ${sql.raw(type)}${pointer(field, layout)}`;
 }
 
-function createTable({ tableName, columns }: CollectionTable, tables: Tables) {
+function createTable({ tableName, columns }: CollectionTable, layout: Layout) {
   const definitions = [
-    sql`"id" TEXT PRIMARY KEY`,
-    ...[...columns.values()].map((column) => columnDefinition(column, tables)),
-    sql`"version" TEXT NOT NULL`,
-    sql`"created_at" TEXT NOT NULL`,
-    sql`"updated_at" TEXT NOT NULL`,
-    sql`"create_key" TEXT UNIQUE`,
+    ...layout.columns.map((column) => sql.raw(column)),
+    ...[...columns.values()].map((column) => columnDefinition(column, layout)),
   ];
   return sql`CREATE TABLE ${quoted(tableName)} (${sql.join(definitions, sql`, `)}) STRICT`;
 }
 
 function createLinks(
-  { tableName: owner }: CollectionTable,
+  { tableName: owner, rowId }: CollectionTable,
   { tableName: name, field }: FieldLinks,
-  tables: Tables,
+  layout: Layout,
 ) {
-  const other = tables.get(field.collection);
-  const target = other ? sql` REFERENCES ${quoted(other.tableName)}("id")` : sql``;
   return sql`CREATE TABLE ${quoted(name)} (
-    "record_id" TEXT NOT NULL REFERENCES ${quoted(owner)}("id") ON DELETE CASCADE,
+    "record_id" TEXT NOT NULL REFERENCES ${quoted(owner)}(${quoted(rowId.name)}) ON DELETE CASCADE,
     "position" INTEGER NOT NULL,
-    "target_id" TEXT NOT NULL${target},
+    "target_id" TEXT NOT NULL${pointer(field, layout)},
     PRIMARY KEY ("record_id", "target_id")
   ) STRICT`;
 }
 
-interface IndexRule {
-  readonly name: string;
+export interface Rule {
   readonly fields: readonly string[];
-  readonly keys: readonly IndexKey[];
   readonly unique: boolean;
+}
+
+interface IndexRule extends Rule {
+  readonly name: string;
+  /** The stored columns of its fields. */
+  readonly keys: readonly IndexKey[];
+  readonly within: readonly string[];
   /** Which records a unique rule covers. Every other rule covers all of them. */
   readonly when: readonly Condition[];
 }
@@ -178,7 +204,7 @@ function matching(when: readonly Condition[], read: (key: IndexKey) => SQLWrappe
 }
 
 /** The rules of the collection, then those that its fields ask for. */
-export function indexRules(target: CollectionTable) {
+export function indexRules(target: CollectionTable, layout: Layout) {
   const { tableName: table, columns, definition, fields } = target;
   const { indexes = [], unique = [] } = definition;
   const single = Object.entries(fields).flatMap(([name, field]) => {
@@ -199,14 +225,17 @@ export function indexRules(target: CollectionTable) {
   ].map((rule): IndexRule => {
     const keys = rule.fields.flatMap((name) => columns.get(name) ?? []);
     const kind = rule.unique ? "one_per" : "by";
-    const name = [table, kind, ...keys.map(keyName), ...conditionName(rule.when)].join("_");
-    return { ...rule, keys, name };
+    const within = layout.within(target, rule);
+    const name = [table, kind, ...within, ...keys.map(keyName), ...conditionName(rule.when)].join(
+      "_",
+    );
+    return { ...rule, keys, within, name };
   });
 }
 
-const collectRules = Effect.fnUntraced(function* (target: CollectionTable) {
+const collectRules = Effect.fnUntraced(function* (target: CollectionTable, layout: Layout) {
   const rules = new Map<string, IndexRule>();
-  for (const rule of indexRules(target)) {
+  for (const rule of indexRules(target, layout)) {
     const other = rules.get(rule.name);
     if (other && other.keys.map(keyName).join() !== rule.keys.map(keyName).join())
       return yield* refuse(
@@ -220,23 +249,24 @@ const collectRules = Effect.fnUntraced(function* (target: CollectionTable) {
 function createIndexes(
   { tableName: table, links }: CollectionTable,
   rules: ReadonlyMap<string, IndexRule>,
+  layout: Layout,
 ) {
-  const indexes = new Map([
-    [
-      `${table}_newest`,
-      sql`CREATE INDEX ${quoted(`${table}_newest`)} ON ${quoted(table)} ("created_at" DESC, "id" DESC)`,
-    ],
-  ]);
+  const indexes = new Map(layout.indexes(table));
   const read = ({ key, fallback }: IndexKey) => orDefault(quoted(key), fallback);
-  for (const { name, keys, unique, when } of rules.values()) {
-    const covered = when.length
-      ? sql` WHERE ${sql.join(matching(when, read), sql` AND `)}`.inlineParams()
+  for (const { name, keys, within, unique, when } of rules.values()) {
+    const conditions = [...(layout.only ? [layout.only] : []), ...matching(when, read)];
+    const covered = conditions.length
+      ? sql` WHERE ${sql.join(conditions, sql` AND `)}`.inlineParams()
       : sql``;
     // Records that share every value are then already in the order a list needs.
-    const parts = [...keys.map(read), ...(unique ? [] : [sql`"id"`])];
+    const parts = [
+      ...within.map(quoted),
+      ...keys.map(read),
+      ...(unique ? [] : [quoted(layout.record)]),
+    ];
     indexes.set(
       name,
-      sql`CREATE ${sql.raw(unique ? "UNIQUE INDEX" : "INDEX")} ${quoted(name)}
+      sql`CREATE ${sql.raw(unique && layout.enforced ? "UNIQUE INDEX" : "INDEX")} ${quoted(name)}
         ON ${quoted(table)} (${sql.join(parts, sql`, `)})${covered}`,
     );
   }
@@ -253,14 +283,14 @@ interface Installed {
   readonly parent: string;
 }
 
-function refuse(message: string) {
+export function refuse(message: string) {
   return new InvalidRelease({ message });
 }
 
 /** Checks every stored value as a write would. An empty value counts as missing. */
 const checkValues = Effect.fnUntraced(function* (
   { db, run }: Database["Service"],
-  { table }: CollectionTable,
+  { table, rowId }: CollectionTable,
   { field, column }: FieldColumn,
 ) {
   const decode = (value: string | number): Value =>
@@ -272,10 +302,10 @@ const checkValues = Effect.fnUntraced(function* (
   for (;;) {
     const rows = yield* run(
       db
-        .select({ id: table.id, value: sql`${column}`.mapWith(decode) })
+        .select({ id: sql<string>`${rowId}`, value: sql`${column}`.mapWith(decode) })
         .from(table)
-        .where(and(gt(table.id, last), isNotNull(column)))
-        .orderBy(asc(table.id))
+        .where(and(gt(rowId, last), isNotNull(column)))
+        .orderBy(asc(rowId))
         .limit(size),
     );
     for (const { value } of rows) {
@@ -293,9 +323,10 @@ const checkFields = Effect.fnUntraced(function* (
   database: Database["Service"],
   target: CollectionTable,
   stored: ReadonlyMap<string, Field>,
+  only: SQL | undefined,
 ) {
   const { db, run } = database;
-  const { collection, table } = target;
+  const { collection, table, rowId } = target;
   const filled = new Map<string, Value>();
   for (const [name, entry] of [...target.columns, ...target.links]) {
     const { field, key } = entry;
@@ -332,13 +363,13 @@ const checkFields = Effect.fnUntraced(function* (
             db
               .select({ found: sql`1` })
               .from(entry.table)
-              .where(eq(entry.table.record, table.id)),
+              .where(eq(entry.table.record, rowId)),
           );
       const [row] = yield* run(
         db
           .select({ total: count() })
           .from(table)
-          .where(before && absent),
+          .where(and(before && absent, only)),
       );
       const absences = row?.total ?? 0;
       // What the live release reads for these records, if this one still accepts it.
@@ -362,6 +393,7 @@ const checkUnique = Effect.fnUntraced(function* (
   rule: IndexRule,
   stored: ReadonlyMap<string, Field>,
   filled: ReadonlyMap<string, Value>,
+  record: string,
 ) {
   // The change has not been made yet, so read each column as it will be.
   const later = ({ key }: IndexKey) => {
@@ -373,7 +405,8 @@ const checkUnique = Effect.fnUntraced(function* (
   const [row] = yield* run(
     db.all<{ total: number }>(sql`SELECT count(*) AS total FROM (
       SELECT 1 FROM ${quoted(table)} WHERE ${sql.join(covered, sql` AND `)}
-      GROUP BY ${sql.join(keys, sql`, `)} HAVING count(*) > 1)`),
+      GROUP BY ${sql.join([...rule.within.map(quoted), ...keys], sql`, `)}
+      HAVING count(DISTINCT ${quoted(record)}) > 1)`),
   );
   const when = rule.when.map(({ field, values }) => `${field} is ${values.join(" or ")}`);
   const scope = when.length ? ` when ${when.join(" and ")}` : "";
@@ -390,12 +423,14 @@ const checkUnique = Effect.fnUntraced(function* (
 export const prepareSchema = Effect.fnUntraced(function* (
   database: Database["Service"],
   tables: Tables,
+  layout: Layout,
   hides: boolean,
 ): Effect.fn.Return<Effect.Effect<void, DatabaseError>, DatabaseError | InvalidRelease> {
   const { db, run, batch } = database;
+  const { prefix, storedFields, tableName } = layout;
   const installed = yield* run(
     db.all<Installed>(sql`SELECT name, tbl_name AS parent FROM sqlite_schema
-      WHERE tbl_name GLOB 'data_*' AND sql IS NOT NULL`),
+      WHERE tbl_name GLOB ${prefix + "*"} AND sql IS NOT NULL`),
   );
   const present = new Set(installed.map(({ name }) => name));
   const known = Map.groupBy(yield* run(db.select().from(storedFields)), (row) => row.collection);
@@ -433,9 +468,19 @@ export const prepareSchema = Effect.fnUntraced(function* (
     const stored = new Map(
       known.get(collection)?.map(({ key, definition: field }) => [key, field] as const),
     );
+    const kept = [...stored].flatMap(([key, field]) =>
+      field.type === "reference" && field.many ? [] : [key],
+    );
+    const total = new Set([...kept, ...[...columns.values()].map(({ key }) => key)]).size;
+    if (total + layout.columns.length > maxColumns)
+      return yield* refuse(
+        `${collection} needs ${total + layout.columns.length} columns, and D1 allows ${maxColumns} in a table. Fields that were removed still count. Group fields that are edited together.`,
+      );
     const isNew = !present.has(target.tableName);
-    const filled = isNew ? new Map<string, Value>() : yield* checkFields(database, target, stored);
-    if (isNew) execute(createTable(target, tables));
+    const filled = isNew
+      ? new Map<string, Value>()
+      : yield* checkFields(database, target, stored, layout.only);
+    if (isNew) execute(createTable(target, layout));
     else {
       const current = new Set([...columns.values(), ...links.values()].map(({ key }) => key));
       for (const [key, field] of hides ? [] : stored) {
@@ -454,18 +499,18 @@ export const prepareSchema = Effect.fnUntraced(function* (
       for (const column of columns.values())
         if (!stored.has(column.key))
           execute(
-            sql`ALTER TABLE ${quoted(target.tableName)} ADD COLUMN ${columnDefinition(column, tables)}`,
+            sql`ALTER TABLE ${quoted(target.tableName)} ADD COLUMN ${columnDefinition(column, layout)}`,
           );
       for (const [key, value] of filled)
         execute(
-          sql`UPDATE ${quoted(target.tableName)} SET ${quoted(key)} = ${value} WHERE ${quoted(key)} IS NULL`,
+          sql`UPDATE ${quoted(target.tableName)} SET ${quoted(key)} = ${value} WHERE ${and(sql`${quoted(key)} IS NULL`, layout.only)}`,
         );
     }
     for (const link of links.values())
-      if (!present.has(link.tableName)) execute(createLinks(target, link, tables));
+      if (!present.has(link.tableName)) execute(createLinks(target, link, layout));
 
-    const rules = yield* collectRules(target);
-    const indexes = createIndexes(target, rules);
+    const rules = yield* collectRules(target, layout);
+    const indexes = createIndexes(target, rules, layout);
     const owned = new Set([target.tableName, ...[...links.values()].map((link) => link.tableName)]);
     for (const { name, parent } of installed)
       if (owned.has(parent) && name !== parent && !indexes.has(name))
@@ -475,7 +520,7 @@ export const prepareSchema = Effect.fnUntraced(function* (
         rule.unique &&
         (!present.has(rule.name) || [...rule.keys, ...rule.when].some(({ key }) => filled.has(key)))
       )
-        yield* checkUnique(database, target, rule, stored, filled);
+        yield* checkUnique(database, target, rule, stored, filled, layout.record);
     for (const [name, statement] of indexes) if (!present.has(name)) execute(statement);
 
     for (const { key, field } of [...columns.values(), ...links.values()])

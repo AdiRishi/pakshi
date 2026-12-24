@@ -170,6 +170,7 @@ Expand a folder to see its packages. The tables after the tree describe what eac
       <Tree.Folder name="runtime-packages" openable={false} />
       <Tree.Folder name="runtime-worker" openable={false} />
       <Tree.Folder name="scheduler" openable={false} />
+      <Tree.Folder name="collections" openable={false} />
       <Tree.Folder name="schema-plan" openable={false} />
       <Tree.Folder name="sdk-client" openable={false} />
       <Tree.Folder name="sign-in" openable={false} />
@@ -261,6 +262,7 @@ Expand a folder to see its packages. The tables after the tree describe what eac
 | `packages/workflow-protocol` | `@repo/workflow-protocol` | Run identity, signals, step inputs and the retained implementation revision. |
 | `packages/database` | `@repo/database` | Internal storage operations, capabilities and write guarantees shared by the adapters. |
 | `packages/postgres` | `@repo/postgres` | Postgres connections, transactions, constraints and dialect-specific plans. |
+| `packages/collections` | `@repo/collections` | Tables built from field definitions, release checks against stored values, filters and page cursors. Data and Content share them. |
 | `packages/schema-plan` | `@repo/schema-plan` | Compare stable collection identities and produce an environment-independent change plan. |
 | `packages/migrations` | `@repo/migrations` | Migration ledger, compatibility checks, backfills and checkpoints for isolated transforms. |
 | `packages/queries` | `@repo/queries` | Typed filters, relationships, stable cursors and index suggestions. |

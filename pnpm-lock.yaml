@@ -2125,6 +2125,9 @@ importers:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20261217.1
+      '@repo/collections':
+        specifier: workspace:*
+        version: link:../../../packages/collections
       '@repo/content-contract':
         specifier: workspace:*
         version: link:../../content/contract
@@ -2847,6 +2850,31 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/collections:
+    dependencies:
+      '@pakshi/runtime':
+        specifier: workspace:*
+        version: link:../runtime
+      '@repo/fields':
+        specifier: workspace:*
+        version: link:../fields
+      drizzle-orm:
+        specifier: 'catalog:'
+        version: 0.45.4(@cloudflare/workers-types@5.20261217.1)(kysely@0.29.10)
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
+    devDependencies:
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261217.1
+      '@repo/typescript-config':
+        specifier: workspace:*
+        version: link:../../tooling/typescript-config
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.2
 
   packages/contract-generator:
     dependencies:

@@ -9,6 +9,7 @@ import {
   staffOperation,
   type InvocationServices,
 } from "@pakshi/runtime";
+import { prepareSchema } from "@repo/collections";
 import { PublishedEntries } from "@repo/content-contract";
 import {
   ActionReply,
@@ -36,8 +37,7 @@ import * as Schema from "effect/Schema";
 import { commit } from "./commit.js";
 import { complete, countRecords, findTable, listRecords } from "./queries.js";
 import type { Row } from "./records.js";
-import { prepareSchema } from "./schema.js";
-import { buildTables, migrations } from "./tables.js";
+import { layout, migrations, openTables } from "./tables.js";
 
 /** An action can run without asking staff anything. */
 const EmptyInput = Schema.Struct({});
@@ -86,7 +86,7 @@ export default defineModule({
     const tables = yield* Effect.try({
       try: () => {
         checkCollections(options);
-        return buildTables(options);
+        return openTables(options);
       },
       catch: (error) =>
         new InvalidRelease({
@@ -126,8 +126,8 @@ export default defineModule({
       key,
       input,
     }: StaffAction): Effect.fn.Return<ActionResult, Error, InvocationServices> {
-      const { definition } = yield* findTable(tables, collection);
-      const declared = definition.actions?.[action];
+      yield* findTable(tables, collection);
+      const declared = options.collections[collection]?.actions?.[action];
       if (!declared) return yield* new InvalidInput({ message: `Unknown action "${action}".` });
       const fields = declared.input ?? {};
       const values = withDefaults(fields, input);
@@ -169,7 +169,7 @@ export default defineModule({
     });
 
     return {
-      prepare: ({ hides }) => prepareSchema(database, tables, hides),
+      prepare: ({ hides }) => prepareSchema(database, tables, layout(tables), hides),
       site: {
         get: operation(GetInput, Schema.NullOr(StoredRecord), get),
         list: operation(ListInput, RecordPage, list),
