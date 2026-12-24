@@ -1,4 +1,4 @@
-import type { Field, Fields, Value, Values } from "./types.js";
+import type { Field, Fields, RichText, Value, Values } from "./types.js";
 
 type Block<Variants extends Readonly<Record<string, Fields>>, Draft extends boolean> = {
   [Kind in keyof Variants]: {
@@ -24,7 +24,7 @@ export type ValueOf<
       : F extends { type: "select"; options: readonly (infer Choice)[] }
         ? Choice
         : F extends { type: "richText" }
-          ? Values
+          ? RichText
           : F extends { type: "list"; of: infer Item extends { readonly type: string } }
             ? readonly ValueOf<Item>[]
             : F extends { type: "group"; fields: infer Members extends Fields }

@@ -12,7 +12,7 @@ Pakshi can't take real payments yet. A site that sells can go online with the te
 Get answers to these before you run anything. Deploying makes the site public and creates resources in their account.
 
 - **Which Cloudflare account?** You need its account ID.
-- **What name?** Up to 53 lowercase letters, digits and hyphens. The address becomes `https://<name>.<account>.workers.dev`, and you can't rename the site later.
+- **What name?** Up to 53 lowercase letters, digits and hyphens. The address becomes `https://<name>.<subdomain>.workers.dev`, and you can't rename the site later. The subdomain is the account's own. In the Cloudflare dashboard, it's next to **Your subdomain** under **Workers & Pages**. The first deployment prints the whole address.
 - **Who runs it?** That person's email address gets the first Studio account.
 - **Which domain,** if they have one? It must be in the same Cloudflare account.
 - **Is R2 turned on?** Every site keeps files there. The owner opens **R2** in the Cloudflare dashboard once and [completes the checkout](https://developers.cloudflare.com/r2/get-started/), which adds the subscription to the account.
@@ -34,7 +34,7 @@ A login works too, if this computer already has one from Alchemy in `~/.alchemy`
 
 ## 3. Set what the site needs
 
-Set the values under **Before you deploy** in the guide of each module you used, for example:
+A [test site](#try-it-on-a-test-site-first) only needs [your own settings](/guide/settings), so skip the rest of this step for one. For a real site, set the values under **Before you deploy** in the guide of each module you used, for example:
 
 ```sh
 export PAKSHI_EMAIL_FROM=desk@clinic.example
@@ -47,7 +47,7 @@ If you set a name that the site doesn't read, the deployment says so. For the se
 
 ## 4. Write down where it runs
 
-Add the account ID and the name to `AGENTS.md`, and commit. The next agent needs them, and neither is a secret. Do it before you deploy, because the live site saves this file with its source. An edit afterwards gives your copy another [build ID](/guide/live-site#1-start-from-the-live-version) than the live site.
+Add the account ID and the name to `AGENTS.md`, and commit. The next agent needs them, and neither is a secret. They're enough to find the site, so leave out an address that you don't know yet. Do it before you deploy, because the live site saves this file with its source. An edit afterwards gives your copy another [build ID](/guide/live-site#1-start-from-the-live-version) than the live site.
 
 ## 5. Deploy
 
@@ -92,7 +92,7 @@ pnpm exec pakshi status --account-id "$CLOUDFLARE_ACCOUNT_ID" --name marlow-dent
 
 ## Try it on a test site first
 
-Follow the same steps with another name, such as `marlow-dental-test`, and add `--simulate-email` to the first `pakshi deploy`. The site stays a test site from then on, also after later deployments and rollbacks. It simulates email, webhooks and payments.
+Follow the same steps with another name, such as `marlow-dental-test`, and add `--simulate-email` to the first `pakshi deploy`. The site stays a test site from then on, also after later deployments and rollbacks. It simulates email, webhooks and payments, so it needs no sender, no sending domain and no key of a payment provider.
 
 - **Only the first deployment decides.** If the site went online without the option, it's a real one. Start again under another name.
 - **Schedules still run by the clock,** and your code still calls other providers, so set their test keys.

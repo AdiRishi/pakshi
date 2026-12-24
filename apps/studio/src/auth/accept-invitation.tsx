@@ -1,9 +1,9 @@
 import { StaffError } from "@pakshi/staff";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type SubmitEvent } from "react";
 import { useTranslation } from "react-i18next";
 
-import { api, describeError, sessionQuery } from "../api.ts";
+import { accountsQuery, api, describeError, sessionQuery } from "../api.ts";
 import { Button } from "../components/button.tsx";
 import { minimumPassword, PasswordField, TextField } from "../components/field.tsx";
 import { Segments } from "../components/segments.tsx";
@@ -18,6 +18,7 @@ interface AcceptInvitationProps {
 export function AcceptInvitation({ token, onDone }: AcceptInvitationProps) {
   const { t } = useTranslation();
   const client = useQueryClient();
+  const { data: accounts } = useQuery(accountsQuery);
   const [account, setAccount] = useState<"new" | "existing">("new");
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
@@ -108,6 +109,9 @@ export function AcceptInvitation({ token, onDone }: AcceptInvitationProps) {
           {t(isNew ? "auth.join" : "auth.accept")}
         </Button>
       </form>
+      {!isNew && accounts?.host === "cloud" && (
+        <p className="text-muted mt-6 text-pretty">{t("auth.forgotCloud")}</p>
+      )}
       <button
         type="button"
         onClick={onDone}

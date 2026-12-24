@@ -133,10 +133,94 @@ Studio shows a draft on the real page before it's published. The draft brings it
 
 Run `pnpm check`, then `pnpm dev`. In Studio, upload a photo under **Files**, add it to a service and choose **Preview**. Publish the service. The photo is on the home page.
 
+## Longer texts
+
+`richText()` is a field with headings, lists, bold, italic and links. This adds one to a service.
+
+```diff title="src/collections/services.ts" richtext
+-import { collection, media, number, text } from "pakshi";
++import { collection, media, number, richText, text } from "pakshi";
+@@
+     photo: media({ label: "Photo" }),
++    about: richText({ label: "About this service" }),
+```
+
+Its value is a tree, not HTML:
+
+```json
+{
+  "type": "doc",
+  "content": [
+    { "type": "heading", "attrs": { "level": 2 }, "content": [{ "type": "text", "text": "How it works" }] },
+    {
+      "type": "paragraph",
+      "content": [
+        { "type": "text", "text": "Read " },
+        {
+          "type": "text",
+          "text": "our prices",
+          "marks": [{ "type": "bold" }, { "type": "link", "attrs": { "href": "/prices" } }]
+        }
+      ]
+    }
+  ]
+}
+```
+
+Show it as elements, as below, and never build HTML text from it. React then escapes what staff wrote. Pakshi refuses a link that could run code, such as `javascript:`, so each `href` is safe.
+
+```tsx title="src/components/rich-text.tsx" richtext
+import type { RichTextNode } from "pakshi";
+import type { ReactNode } from "react";
+
+export function RichText({ nodes = [] }: { nodes?: readonly RichTextNode[] | undefined }) {
+  return nodes.map((node, index) => <Part key={index} node={node} />);
+}
+
+function Part({ node }: { node: RichTextNode }) {
+  if (node.type === "hardBreak") return <br />;
+  if (node.type === "horizontalRule") return <hr />;
+  if (node.type === "text")
+    return (node.marks ?? []).reduce<ReactNode>((words, mark) => {
+      if (mark.type === "link") return <a href={mark.attrs.href}>{words}</a>;
+      return mark.type === "bold" ? <strong>{words}</strong> : <em>{words}</em>;
+    }, node.text);
+
+  const parts = <RichText nodes={node.content} />;
+  switch (node.type) {
+    case "paragraph":
+      return <p>{parts}</p>;
+    case "heading":
+      return node.attrs.level === 2 ? <h2>{parts}</h2> : <h3>{parts}</h3>;
+    case "blockquote":
+      return <blockquote>{parts}</blockquote>;
+    case "bulletList":
+      return <ul>{parts}</ul>;
+    case "orderedList":
+      return <ol start={node.attrs?.start}>{parts}</ol>;
+    case "listItem":
+      return <li>{parts}</li>;
+  }
+}
+```
+
+```diff title="src/components/service-list.tsx" richtext
+ import type config from "../../pakshi.config";
++import { RichText } from "./rich-text";
+@@
+-      {services.map(({ id, photo, data: { name, price, description } }) => (
++      {services.map(({ id, photo, data: { name, price, description, about } }) => (
+@@
+         <li key={id} className="service">
++          <RichText nodes={about?.content} />
+```
+
+Tailwind takes the bullets off lists and the size off headings. Give them the site's own styles.
+
 ## What to know
 
 - **Only staff publish.** Your code can prepare drafts with `site.content.services.drafts`, for example to import a list.
-- **More fields:** published entries can also use `richText()`, `blocks({ ... })` for parts that staff arrange, and `text({ localized: true })` for a site in several languages.
+- **More fields:** published entries can also use `blocks({ ... })` for parts that staff arrange, and `text({ localized: true })` for a site in several languages.
 - **Another page:** a new published collection needs its own branch in `src/preview.tsx`. Until then, Studio's preview says that the page has none.
 
 ## Next

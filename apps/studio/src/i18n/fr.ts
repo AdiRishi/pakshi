@@ -74,7 +74,7 @@ export const fr: typeof en = {
     changed: "Mot de passe modifié. Connectez-vous avec votre nouveau mot de passe.",
     inviteTitle: "Accepter votre invitation",
     inviteHelp: "Créez votre compte d'équipe pour ce site.",
-    inviteReturning: "Utilisez le compte que vous avez déjà sur ce site.",
+    inviteReturning: "Utilisez le compte que vous avez déjà.",
     kind: "Compte",
     newAccount: "Nouveau compte",
     existingAccount: "Compte existant",

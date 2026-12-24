@@ -107,18 +107,19 @@ test("Pages and records, Email, and Jobs: a visitor signs up for a talk, and sta
     ]);
 });
 
-test("Bookings, Testing, Visitor accounts, Files, and Staff API: a patient books, signs in, downloads a document and cancels", async ({
+test("Bookings, Testing, Visitor accounts, Files, Passes, and Staff API: a patient books, signs in, downloads a document, cancels and buys a pass", async ({
   createSite,
   page: patient,
 }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(150_000);
   const cwd = await createSite("guide-clinic");
   // Each check builds the site again. The next test has one for the first guide alone.
   await applyGuide(cwd, "bookings");
   await followGuide(cwd, "testing");
   await applyGuide(cwd, "accounts");
   await applyGuide(cwd, "files");
-  await followGuide(cwd, "files", "visitors");
+  await applyGuide(cwd, "files", "visitors");
+  await followGuide(cwd, "passes");
   await using site = await launch(cwd, "--built", "--fresh");
   const guide = await docs(cwd, "staff-api");
   const call = await staffCalls(cwd, site);
@@ -135,6 +136,8 @@ test("Bookings, Testing, Visitor accounts, Files, and Staff API: a patient books
   await follow("call data/treatments.update", { RECORD_ID: id, VERSION: version });
   const { items } = await follow("call data/treatments.list");
   expect(items[0]).toMatchObject({ id, name: "White filling" });
+  const named = await follow("call data/appointments.titles");
+  expect(named).toEqual([{ id, title: "White filling" }]);
   const byPhone = await follow("call data/appointments.run.book", { TREATMENT_ID: id });
   expect(byPhone.status).toBe("done");
 
@@ -173,6 +176,21 @@ test("Bookings, Testing, Visitor accounts, Files, and Staff API: a patient books
   expect((await fetch(address)).status).toBe(404);
   await patient.getByRole("button", { name: "Cancel it" }).click();
   await expect(patient.getByRole("status")).toContainText("Cancelled.");
+
+  await patient.getByRole("link", { name: "Your care plan" }).click();
+  await patient.getByRole("button", { name: "Join for a month, £15" }).click();
+  await patient.getByRole("button", { name: "Simulate payment" }).click();
+  await expect(patient.getByRole("status")).toHaveText("Thank you. We have your payment.");
+  await expect(patient.getByText("020 7946 0123")).toBeVisible();
+  const ends = patient.getByText(/^Your plan ends on/u);
+  const firstEnd = (await ends.textContent()) ?? "";
+  await patient.getByRole("button", { name: "Add another month, £15" }).click();
+  await patient.getByRole("button", { name: "Simulate payment" }).click();
+  await expect(patient.getByRole("status")).toHaveText("Thank you. We have your payment.");
+  await expect(ends).not.toHaveText(firstEnd);
+  const people = { collection: "people", search: "asha@" };
+  const [asha] = await callStaff(site.staff, "access/people.titles", people);
+  expect(asha.title).toBe("asha@example.com");
 });
 
 test("Bookings: a treatment and a dentist with drafts can be booked once they are published", async ({
@@ -253,6 +271,7 @@ test("Selling and Shop: a buyer orders by post, pays and hears when the parcel i
   await buyer.getByRole("button", { name: "Pay £27.95" }).click();
   await buyer.getByRole("button", { name: "Simulate payment" }).click();
   await expect(buyer.getByText("First class post to 1 Quay Street")).toBeVisible();
+  await expect(buyer.getByText("2 × Hanging kit, Small, £24.00")).toBeVisible();
   const { items } = await callStaff(site.staff, "orders/list", {});
   expect(items).toMatchObject([
     { number: 1, status: "placed", amount: 2795, contact: { name: "Asha Rao" } },
@@ -271,6 +290,8 @@ test("Selling and Shop: a buyer orders by post, pays and hears when the parcel i
   await sending.getByLabel("Tracking reference (optional)").fill("GB1");
   await sending.getByRole("button", { name: "Mark as sent" }).click();
   await expect.poll(() => emails(site.staff)).toEqual(["asha@example.com: Order 1 is on its way"]);
+  const [email] = await callStaff(site.staff, "email/testInbox", null);
+  expect(email.text).toContain("2 × Hanging kit, Small");
 });
 
 test("Settings and secrets: the morning report goes to the practice's own provider", async ({

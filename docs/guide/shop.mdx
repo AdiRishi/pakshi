@@ -44,10 +44,18 @@ pnpm add @pakshi/commerce @pakshi/email
 +]);
 ```
 
+```ts title="src/item-name.ts"
+/** Such as "Hanging kit, Small". An item's title alone doesn't say which size was bought. */
+export function itemName(item: { title: string; variantTitle?: string | undefined }) {
+  return item.variantTitle ? `${item.title}, ${item.variantTitle}` : item.title;
+}
+```
+
 ```ts title="src/order-emails.ts"
 import type { Order, OrderEvent } from "@pakshi/orders";
 
 import type { Site } from "../pakshi.config.ts";
+import { itemName } from "./item-name.ts";
 
 /** Pakshi calls this after every change to an order, and again if it fails. */
 export async function emailWhenSent(site: Site, change: OrderEvent, order: Order) {
@@ -58,7 +66,7 @@ export async function emailWhenSent(site: Site, change: OrderEvent, order: Order
     text: [
       "We’ve sent your parcel.",
       ...(order.tracking ? [`Its tracking number is ${order.tracking}.`] : []),
-      ...order.terms.lines.map(({ title, quantity }) => `${quantity} × ${title}`),
+      ...order.terms.lines.map((line) => `${line.quantity} × ${itemName(line)}`),
     ].join("\n"),
   });
 }
@@ -93,16 +101,19 @@ call commerce/adjustStock '{"variantId":"kit-small","delta":3,"reason":"Delivery
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
+import { itemName } from "./item-name";
+
 /** The region that staff set up in Studio. */
 const region = { market: "uk", currency: "GBP" } as const;
 
-export const openShop = createServerFn().handler(async ({ context: { site } }) => {
+export const openShop = createServerFn().handler(async ({ context: { site, remember } }) => {
+  await remember();
   const shop = await site.commerce.catalogue(region);
   return {
     items: (shop?.products ?? []).flatMap(({ title, description, variants }) =>
       variants.map((variant) => ({
         id: variant.id,
-        name: `${title}, ${variant.title}`,
+        name: itemName({ title, variantTitle: variant.title }),
         description,
         amount: variant.unitPrice,
         soldOut: variant.available === 0,
@@ -154,11 +165,11 @@ export const review = createServerFn({ method: "POST" })
         ? ({ status: "stock" } as const)
         : ({ status: "refused" } as const);
     const { id, shipping, amount } = plan.quote;
-    const priced = plan.quote.lines.map(({ variantId, title, quantity, total }) => ({
-      variantId,
-      title,
-      quantity,
-      total,
+    const priced = plan.quote.lines.map((line) => ({
+      variantId: line.variantId,
+      name: itemName(line),
+      quantity: line.quantity,
+      total: line.total,
     }));
     return { status: "ready", quoteId: id, lines: priced, shipping, amount } as const;
   });
@@ -345,9 +356,9 @@ function Shop() {
         <section className="mt-8">
           <h2>Your order</h2>
           <ul>
-            {plan.lines.map(({ variantId, title, quantity, total }) => (
+            {plan.lines.map(({ variantId, name, quantity, total }) => (
               <li key={variantId}>
-                {quantity} × {title}, {price(total)}
+                {quantity} × {name}, {price(total)}
               </li>
             ))}
           </ul>
@@ -364,6 +375,7 @@ function Shop() {
 ```
 
 ```diff title="src/routes/order.tsx"
++import { itemName } from "../item-name";
 -import { price, readPurchase, savePurchase } from "../my-purchase";
 +import { price, readPurchase } from "../my-purchase";
 @@
@@ -379,6 +391,13 @@ function Shop() {
 -        return;
 -      }
 +      if (found && "order" in found) return setOrder(found.order);
+@@
+-        {terms.lines.map(({ variantId, title, quantity, total }) => (
+-          <li key={variantId}>
+-            {quantity} × {title}, {price(total, currency)}
++        {terms.lines.map((line) => (
++          <li key={line.variantId}>
++            {line.quantity} × {itemName(line)}, {price(line.total, currency)}
 @@
 -      <p>{order.status === "collected" ? "You’ve collected it." : `Collect it at ${terms.delivery.label}.`}</p>
 +      <p>
@@ -400,7 +419,8 @@ The live shop starts empty, so staff set it up in Studio before you link to it. 
 - **Other emails about an order:** `change` also says `packed`, `tracked` when staff add or correct a tracking number, `delivered`, `collected`, `cancelled`, `returned` and `refunded`. For goods to collect, `packed` means that they are ready. To confirm an order, use `checkout.paid`, as in [Selling](/guide/selling#if-your-case-differs).
 - **Categories:** `shop.categories` has those that staff made, and each product lists the IDs of its own. For one category, use `shop.products.filter(({ categories }) => categories.includes("hanging"))`.
 - **Photos of the products:** add `media: media()` from `@pakshi/media` to the modules, and the route from [Editable pages and photos](/guide/content) that serves them. Staff then choose images for each product. `images` on a product has them, with the main one first, so return `photoProps(images[0])` with the item if it has one, and show it as that guide does.
-- **Sales and prices for members:** staff add price lists in Studio. Show `variant.reduced?.from` beside the price. See [Lower a price for a time or a group](/capabilities/checkout#lower-a-price-for-a-time-or-a-group).
+- **Sales:** staff add a price list in Studio. Show `variant.reduced?.from` beside the price. See [Lower a price for a time or a group](/capabilities/checkout#lower-a-price-for-a-time-or-a-group).
+- **Lower prices for members:** name the group with `commerce({ groups: { members: "Members" } })`, and staff add a price list for it. Whoever can open `members`, through [a pass](/guide/passes) or because staff gave it to them under **Access**, sees and pays those prices while signed in.
 - **Discount codes and gift cards:** staff make them in Studio. Pass `discountCode` or `giftCardCode` to `saveCart`.
 - **A lower price for ten or more:** `defineDiscount("kit-small", ({ quantity }) => quantity >= 10 ? { percentOff: 15, label: "Group rate" } : null)` in `defineSite`, beside your [jobs](/guide/jobs).
 - **A basket that stays while people browse:** keep one `cartId` in the browser, read it with `site.commerce.cart({ cartId })`, and pass its `revision` to `saveCart`. [Checkout](/capabilities/checkout#sell-a-cart) explains it.

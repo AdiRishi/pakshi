@@ -11,11 +11,12 @@ import {
 } from "pakshi/server";
 
 import config from "../pakshi.config";
+import { recogniseBrowser } from "./guest";
 import { previewDraft } from "./preview";
 
 declare module "@tanstack/react-start" {
   interface Register {
-    server: { requestContext: { site: Client<typeof config> } };
+    server: { requestContext: { site: Client<typeof config>; remember: () => Promise<void> } };
   }
 }
 
@@ -46,10 +47,12 @@ export default class Site extends WorkerEntrypoint<Bindings> {
     const file = await serveFile(request, this.env.ASSETS);
     if (file) return file;
 
+    const { guest, remember } = recogniseBrowser(request, PAKSHI);
     const site = createClient(config, this.env, {
+      guest,
       address: request.headers.get("CF-Connecting-IP") ?? undefined,
     });
     if (pathname === "/__pakshi/preview") return previewDraft(request, site.content);
-    return start.fetch(request, { context: { site } });
+    return start.fetch(request, { context: { site, remember } });
   }
 }

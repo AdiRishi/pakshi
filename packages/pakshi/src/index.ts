@@ -14,7 +14,14 @@ export {
   select,
   text,
 } from "@repo/fields/site";
-export type { DataOf, Field, FieldOptions, Fields } from "@repo/fields/site";
+export type {
+  DataOf,
+  Field,
+  FieldOptions,
+  Fields,
+  RichText,
+  RichTextNode,
+} from "@repo/fields/site";
 export {
   defineSiteModule,
   type Connection,
