@@ -11,4 +11,5 @@ export {
   type OwnedSchedule,
   type QueuedJob,
 } from "./jobs.ts";
+export { localQueue } from "./local-queue.ts";
 export { migrations } from "./tables.ts";

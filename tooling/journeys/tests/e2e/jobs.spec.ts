@@ -121,3 +121,48 @@ test("an installed site shows why a scheduled job failed and finishes a later ru
   await retry();
   await expect.poll(failures).toEqual([]);
 });
+
+test("every email arrives when the configuration changes while they wait", async ({
+  createSite,
+}) => {
+  const cwd = await createSite("mailing");
+  await run("pnpm", ["add", "--prefer-offline", "@pakshi/email"], { cwd });
+  const config = join(cwd, "pakshi.config.ts");
+  const starter = await readFile(config, "utf8");
+  const mailing = `}, [
+    schedule({
+      name: "mailing", cron: "0 9 * * MON", timezone: "Europe/London",
+      async run({ site }) {
+        for (let member = 0; member < 150; member++)
+          await site.email.send({
+            to: "member" + member + "@example.com", subject: "Walk moved", text: "See you there.",
+          });
+      },
+    }),
+  ]);`;
+  await writeFile(
+    config,
+    'import { email } from "@pakshi/email";\nimport { schedule } from "pakshi";\n' +
+      starter.replace("modules: {", "modules: { email: email(),").replace(/\}\);\s*$/u, mailing),
+  );
+  const worker = join(cwd, "src/worker.ts");
+  const source = await readFile(worker, "utf8");
+  await writeFile(
+    worker,
+    'import { runSiteCall, type SiteCall } from "pakshi/server";\n' +
+      source.replace(
+        "override async fetch",
+        "pakshi(call: SiteCall) { return runSiteCall(config, this.env, call) }\n  override async fetch",
+      ),
+  );
+  await using site = await launch(cwd);
+  const mail = { module: "site", name: "mailing", id: crypto.randomUUID() };
+  await site.staff.post("api/jobs/run", { data: mail });
+  await writeFile(config, (await readFile(config, "utf8")) + "\n");
+  // The Runtime drops connections while it restarts. Some of the emails can arrive twice.
+  await expect(async () => {
+    const inbox = await site.staff.post("api/email/testInbox", { data: "null" });
+    const messages: { to: string }[] = await inbox.json();
+    expect(new Set(messages.map(({ to }) => to)).size).toBe(150);
+  }).toPass({ timeout: 30_000 });
+});
