@@ -81,6 +81,9 @@ export function checkout<const Offers extends Readonly<Record<string, Offer>>>({
         recover(input: Recovery) {
           return binding.shop("recover", input, visitor);
         },
+        cancel(input: Recovery) {
+          return binding.shop("cancel", input, visitor);
+        },
         prepare(input: Prepare) {
           return binding.shop("prepare", input, visitor);
         },

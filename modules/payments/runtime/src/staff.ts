@@ -8,7 +8,7 @@ import { Refund, type RefundInput } from "./refunds.js";
 export const PaymentList = Schema.Struct({
   q: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(256))),
   status: Schema.optionalKey(
-    Schema.Literals(["pending", "paid", "expired", "refunding", "refunded", "failed"]),
+    Schema.Literals(["pending", "paid", "expired", "rejected", "refunding", "refunded", "failed"]),
   ),
   cursor: Schema.optionalKey(Attempt.fields.checkoutId),
   limit: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 }))),
@@ -21,7 +21,7 @@ const row = Schema.Struct({
   createdAt: Attempt.fields.createdAt,
   buyer: Attempt.fields.buyer,
   terms: Schema.fromJsonString(Terms),
-  status: Schema.Literals(["pending", "paid", "expired"]),
+  status: Schema.Literals(["pending", "paid", "expired", "rejected"]),
   paymentId: Schema.NullOr(Schema.NonEmptyString),
   fulfilled: Schema.BooleanFromBit,
   attempts: Schema.fromJsonString(
@@ -44,7 +44,7 @@ const decodeReview = Schema.decodeUnknownSync(
 );
 
 const columns = `c.checkout_id AS checkoutId, c.created_at AS createdAt, c.buyer, c.terms,
-  CASE WHEN c.status = 'creating' THEN 'pending' ELSE c.status END AS status,
+  c.status,
   CASE WHEN json_extract(c.terms, '$.amount') > 0 THEN c.payment_id END AS paymentId,
   c.fulfilled_at IS NOT NULL AS fulfilled,
   (SELECT json_group_array(json_object(
@@ -87,9 +87,9 @@ function summary({ checkoutId, createdAt, terms, status, fulfilled }: Row) {
 function filter(status: NonNullable<PaymentList["status"]>) {
   switch (status) {
     case "pending":
-      return "c.status IN ('creating', 'pending')";
     case "paid":
     case "expired":
+    case "rejected":
       return `c.status = '${status}'`;
     case "refunding":
       return `EXISTS (SELECT 1 FROM payments_refunds r WHERE r.checkout_id = c.checkout_id

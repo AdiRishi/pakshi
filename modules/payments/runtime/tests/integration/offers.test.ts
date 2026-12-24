@@ -148,10 +148,11 @@ it.effect(
         checkout.start({ ...recording, recipientId: subscriberId }),
       );
       merchant.pay(recordingOrder.checkoutId);
-      yield* TestClock.adjust("3 days");
+      yield* TestClock.adjust("20 minutes");
       expect(yield* checkout.start(pass)).toEqual(first);
       const later = makeCheckout({ ...options, offers: {} });
       merchant.pay(first.checkoutId);
+      yield* later.webhook(merchant.notice(first.checkoutId));
       yield* later.drain();
       const agreementId = first.checkoutId;
       expect(yield* later.subscriptions.get(agreementId)).toMatchObject({

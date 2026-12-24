@@ -7,6 +7,7 @@ export {
   type PaymentsOptions,
   type PaymentWebhook,
   type PurchaseKey,
+  type Reconciliation,
   type RefundedCheckout,
   type RefundInput,
   type RefundResult,

@@ -5,6 +5,7 @@ import { Clock, Effect, Schema } from "effect";
 import {
   creditReceipt,
   leaseMillis,
+  nextCheck,
   type Database,
   type Paid,
   type Checkout,
@@ -47,7 +48,7 @@ export const table = `CREATE TABLE IF NOT EXISTS payments_refunds (
   notified_at INTEGER,
   UNIQUE (checkout_id, idempotency_key),
   UNIQUE (checkout_id, refund_id),
-  CHECK (status = 'pending' OR refund_id IS NOT NULL)
+  CHECK (status != 'succeeded' OR refund_id IS NOT NULL)
 ) STRICT`;
 
 export const due = `CREATE INDEX IF NOT EXISTS payments_refunds_due
@@ -101,6 +102,7 @@ async function issue(row: Paid, refund: Refund, adapter: NonNullable<PaymentProv
   let id = refund.refundId;
   if (!id) {
     const result = await adapter.start(request);
+    if (result.status === "rejected") return { refundId: null, status: "failed" as const };
     if (!matches(result, request, null)) return null;
     id = result.id;
     if (result.status === "pending") return { refundId: id, status: result.status };
@@ -165,7 +167,7 @@ export function makeRefunds(
         .bind(
           status,
           result?.refundId ?? claimed.refundId,
-          status === "pending" ? now + leaseMillis : 0,
+          status === "pending" ? nextCheck(claimed.createdAt, now) : 0,
           claimed.reference,
           claimed.lease,
         )

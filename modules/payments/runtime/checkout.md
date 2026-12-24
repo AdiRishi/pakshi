@@ -32,6 +32,8 @@ For a cart, use [Commerce](../../commerce/runtime/README.md) through `checkout.c
 
 - Pass verified buyer identity to `status({ buyer, checkoutId })`. Only expose the action on a `ready` result to that buyer. Keep a pending purchase on its original key.
 - To look up an attempt without creating one, call `recover({ buyer, idempotencyKey })` for a direct offer or `recover({ buyer, quoteId })` for a cart. Use the original application key.
+- Each checkout has 35 minutes to be paid. Call `cancel({ buyer, idempotencyKey })` or `cancel({ buyer, quoteId })` when the buyer wants to change the basket first. The result can still be `paid` or `pending`. Keep the basket locked until it is `expired`.
+- After a restore, call `reconcile({ checkoutId })` for each checkout ID in the provider's dashboard. A `missing` checkout cannot be rebuilt.
 - Give `webhook` the merchant, provider, original request body, and headers. Schedule `drain()` to reconcile payments, fulfil purchases, apply refunds, restore stock, and retry event handoffs. A failed handoff leaves the purchase usable.
 - Use `checkout.orders.site.byCheckout({ checkoutId }, buyer)` for the [order](../../orders/runtime/README.md). Check access with `checkout.access.read.has(userId, resource)`. Use `checkout.subscriptions.list(userId)` for membership periods.
 - Restrict `staff.list({ q, status, cursor, limit })`, `staff.get({ checkoutId })` and `refund` to authorised staff. These reads use saved payment and refund evidence. They never contact the provider. Filter by `refunding` for unresolved refunds, including those waiting for fulfilment.

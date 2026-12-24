@@ -3,7 +3,7 @@ import { Accept, DiscountInput, Quote, type AcceptResult } from "@repo/commerce-
 import { movements } from "@repo/inventory";
 import { Clock, Effect, Option, Schema } from "effect";
 
-import { buyer, customers, quoteTerms } from "./carts.js";
+import { buyer, cartClaimed, customers, quoteTerms } from "./carts.js";
 import type { Database } from "./writes.js";
 
 const Claim = Schema.Struct({ buyer, ...Accept.fields });
@@ -34,15 +34,18 @@ const result = Schema.decodeUnknownSync(
   }),
 );
 
-const holdMillis = 30 * 60_000;
-const due = Schema.decodeUnknownSync(
-  Schema.Array(Schema.Struct({ ...Claim.fields, heldUntil: Schema.Natural })),
-);
+const inStock = `NOT EXISTS (
+    SELECT 1 FROM json_each(q.terms,'$.lines') line WHERE json_extract(line.value,'$.fulfilment.kind')='physical'
+      AND NOT EXISTS (SELECT 1 FROM commerce_stock s WHERE s.variant_id=json_extract(line.value,'$.variantId')
+        AND s.on_hand-s.held>=json_extract(line.value,'$.quantity')))`;
+const inCredit = `(json_extract(q.terms,'$.giftCard')=0 OR EXISTS (
+    SELECT 1 FROM commerce_gift_cards WHERE id=q.gift_card_id AND active=1
+      AND balance-held>=json_extract(q.terms,'$.giftCard')))`;
 
-const reserve = `INSERT INTO commerce_purchases(quote_id,buyer,cart_id,state,held_until,transition)
-  SELECT q.id,q.buyer,q.cart_id,'held',?1,?2
+const reserve = `INSERT INTO commerce_purchases(quote_id,buyer,cart_id,revision,state,transition)
+  SELECT q.id,q.buyer,q.cart_id,c.revision,'held',?1
   FROM commerce_quotes q JOIN commerce_carts c ON c.buyer=q.buyer AND c.id=q.cart_id
-  WHERE q.id=?3 AND q.buyer=?4 AND json_extract(q.terms,'$.recipientId') IS ?5 AND q.customer_id IS ?7
+  WHERE q.id=?2 AND q.buyer=?3 AND json_extract(q.terms,'$.recipientId') IS ?4 AND q.customer_id IS ?5
     AND json_extract(q.terms,'$.expiresAt')>?6 AND json_extract(q.terms,'$.revision')=c.revision
     AND EXISTS (SELECT 1 FROM commerce_tax
       WHERE market=json_extract(q.terms,'$.market') AND currency=json_extract(q.terms,'$.currency')
@@ -56,16 +59,10 @@ const reserve = `INSERT INTO commerce_purchases(quote_id,buyer,cart_id,state,hel
         SELECT 1 FROM commerce_variants v
         JOIN commerce_products p ON p.id=v.product_id
         JOIN commerce_prices r ON r.variant_id=v.id
-        LEFT JOIN commerce_stock s ON s.variant_id=v.id
         WHERE v.id=json_extract(line.value,'$.variantId') AND v.revision=json_extract(line.value,'$.variantRevision')
           AND p.active=1 AND v.active=1 AND r.active=1
-          AND r.market=json_extract(q.terms,'$.market') AND r.currency=json_extract(q.terms,'$.currency')
-          AND (json_extract(line.value,'$.fulfilment.kind')='access'
-            OR s.on_hand-s.held>=json_extract(line.value,'$.quantity'))))
-    AND (json_extract(q.terms,'$.giftCard')=0 OR EXISTS (
-      SELECT 1 FROM commerce_gift_cards WHERE id=q.gift_card_id
-        AND currency=json_extract(q.terms,'$.currency') AND active=1
-        AND (expires_at IS NULL OR expires_at>?6) AND balance-held>=json_extract(q.terms,'$.giftCard')))
+          AND r.market=json_extract(q.terms,'$.market') AND r.currency=json_extract(q.terms,'$.currency')))
+    AND ${inStock} AND ${inCredit}
   ON CONFLICT DO NOTHING`;
 
 export function purchaseOperations(db: Database) {
@@ -99,17 +96,13 @@ export function purchaseOperations(db: Database) {
     const transition = crypto.randomUUID();
     const batch = yield* Effect.promise(() =>
       db.batch([
-        db
-          .prepare(reserve)
-          .bind(now + holdMillis, transition, quoteId, buyer, recipientId, now, customerId),
+        db.prepare(reserve).bind(transition, quoteId, buyer, recipientId, customerId, now),
         ...(reserveCheckout ? [reserveCheckout] : []),
         ...movements(db, transition, "hold", now),
         db
-          .prepare(`SELECT q.terms,q.customer_id AS customerId,p.state,c.revision,EXISTS (
-          SELECT 1 FROM commerce_purchases WHERE buyer=q.buyer AND cart_id=q.cart_id AND state!='released'
-        ) AS claimed
+          .prepare(`SELECT q.terms,q.customer_id AS customerId,s.state,c.revision,${cartClaimed} AS claimed
         FROM commerce_quotes q JOIN commerce_carts c ON c.buyer=q.buyer AND c.id=q.cart_id
-        LEFT JOIN commerce_purchases p ON p.quote_id=q.id WHERE q.id=? AND q.buyer=?`)
+        LEFT JOIN commerce_purchases s ON s.quote_id=q.id WHERE q.id=? AND q.buyer=?`)
           .bind(quoteId, buyer),
       ]),
     );
@@ -124,38 +117,36 @@ export function purchaseOperations(db: Database) {
     return { status: "unavailable" };
   });
 
-  const accepted = Effect.fnUntraced(function* (
-    input: typeof Claim.Type,
+  /** With `reclaim`, a payment that arrived after the holds were released takes the goods if they remain. */
+  const settle = Effect.fnUntraced(function* (
+    input: Settlement,
+    { reclaim }: { readonly reclaim: boolean } = { reclaim: true },
   ): Effect.fn.Return<Quote | null> {
-    const decoded = claimInput(input);
-    if (Option.isNone(decoded)) return null;
-    const { buyer, quoteId } = decoded.value;
-    const row = yield* Effect.promise(() =>
-      db
-        .prepare(`SELECT q.terms FROM commerce_purchases p
-      JOIN commerce_quotes q ON q.id=p.quote_id WHERE p.quote_id=? AND p.buyer=? AND p.state!='released'`)
-        .bind(quoteId, buyer)
-        .first(),
-    );
-    return quote(row)?.terms ?? null;
-  });
-
-  const settle = Effect.fnUntraced(function* (input: Settlement): Effect.fn.Return<Quote | null> {
     const decoded = paymentInput(input);
     if (Option.isNone(decoded)) return null;
     const { buyer, quoteId, checkoutId, amount, currency } = decoded.value;
     const now = yield* Clock.currentTimeMillis;
-    const transition = crypto.randomUUID();
+    const [hold, sale] = [crypto.randomUUID(), crypto.randomUUID()];
+    const matches = `p.quote_id=?2 AND p.buyer=?3 AND NOT EXISTS (
+        SELECT 1 FROM commerce_purchases WHERE checkout_id=?4)
+      AND q.id=p.quote_id AND json_extract(q.terms,'$.amount')=?5 AND json_extract(q.terms,'$.currency')=?6`;
+    const values = [quoteId, buyer, checkoutId, amount, currency];
     const batch = yield* Effect.promise(() =>
       db.batch([
+        ...(reclaim
+          ? [
+              db
+                .prepare(`UPDATE commerce_purchases AS p SET state='held',transition=?1
+        FROM commerce_quotes q WHERE p.state='released' AND ${matches} AND ${inStock} AND ${inCredit}`)
+                .bind(hold, ...values),
+              ...movements(db, hold, "hold", now),
+            ]
+          : []),
         db
-          .prepare(`UPDATE commerce_purchases SET state='paid',checkout_id=?1,transition=?2
-        WHERE quote_id=?3 AND buyer=?4 AND state='held'
-          AND NOT EXISTS (SELECT 1 FROM commerce_purchases WHERE checkout_id=?1)
-          AND EXISTS (SELECT 1 FROM commerce_quotes WHERE id=?3
-            AND json_extract(terms,'$.amount')=?5 AND json_extract(terms,'$.currency')=?6)`)
-          .bind(checkoutId, transition, quoteId, buyer, amount, currency),
-        ...movements(db, transition, "sale", now),
+          .prepare(`UPDATE commerce_purchases AS p SET state='paid',checkout_id=?4,transition=?1
+        FROM commerce_quotes q WHERE p.state='held' AND ${matches}`)
+          .bind(sale, ...values),
+        ...movements(db, sale, "sale", now),
         db
           .prepare(`SELECT q.terms FROM commerce_purchases p JOIN commerce_quotes q ON q.id=p.quote_id
         WHERE p.quote_id=? AND p.buyer=? AND p.checkout_id=? AND p.state='paid'`)
@@ -166,44 +157,24 @@ export function purchaseOperations(db: Database) {
     return saved?.amount === amount && saved.currency === currency ? saved : null;
   });
 
-  const dueHolds = Effect.fnUntraced(function* () {
-    const now = yield* Clock.currentTimeMillis;
-    const rows = yield* Effect.promise(() =>
-      db
-        .prepare(`SELECT buyer,quote_id AS quoteId,held_until AS heldUntil
-      FROM commerce_purchases WHERE state='held' AND held_until<=? ORDER BY held_until,quote_id`)
-        .bind(now)
-        .all(),
-    );
-    return due(rows.results);
-  });
-
-  const release = Effect.fnUntraced(function* (input: typeof Claim.Type) {
-    const decoded = claimInput(input);
-    if (Option.isNone(decoded)) return false;
-    const { buyer, quoteId } = decoded.value;
-    const now = yield* Clock.currentTimeMillis;
+  /**
+   * Place these statements immediately after the write that closes the checkout, in the same batch.
+   * SQLite's changes() must report one closed checkout.
+   */
+  const release = ({ buyer, quoteId }: typeof Claim.Type, now: number) => {
     const transition = crypto.randomUUID();
-    const batch = yield* Effect.promise(() =>
-      db.batch([
-        db
-          .prepare(`UPDATE commerce_purchases SET state='released',transition=?
-        WHERE quote_id=? AND buyer=? AND state='held'`)
-          .bind(transition, quoteId, buyer),
-        ...movements(db, transition, "release", now),
-        db
-          .prepare(`UPDATE commerce_carts SET revision=? WHERE buyer=? AND id=(
+    return [
+      db
+        .prepare(`UPDATE commerce_purchases SET state='released',transition=?
+        WHERE quote_id=? AND buyer=? AND state='held' AND changes()=1`)
+        .bind(transition, quoteId, buyer),
+      ...movements(db, transition, "release", now),
+      db
+        .prepare(`UPDATE commerce_carts SET revision=? WHERE buyer=? AND id=(
         SELECT cart_id FROM commerce_purchases WHERE transition=?)`)
-          .bind(crypto.randomUUID(), buyer, transition),
-        db
-          .prepare(
-            "SELECT 1 FROM commerce_purchases WHERE quote_id=? AND buyer=? AND state='released'",
-          )
-          .bind(quoteId, buyer),
-      ]),
-    );
-    return batch.at(-1)?.results.length === 1;
-  });
+        .bind(crypto.randomUUID(), buyer, transition),
+    ];
+  };
 
-  return { review, accept, accepted, settle, dueHolds, release };
+  return { review, accept, settle, release };
 }
