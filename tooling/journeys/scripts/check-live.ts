@@ -385,19 +385,24 @@ try {
   });
   await assert.rejects(pakshi(second, [...publish, "--simulate-email"]), /sends real email/u);
 
-  // The first checkout has none of the live release's modules, and a new key for one of them.
-  const rotated = { PAKSHI_VAULT_TOKEN: "key-two" };
-  await assert.rejects(pakshi(first, publish, { ...rotated, ...kill }));
+  // The first checkout has none of the live release's modules, and the live site must keep them.
+  await assert.rejects(pakshi(first, publish, kill));
   assert.equal(await extended.call("vault/read"), "key-one");
   await finishReview(extended, early, "key-one");
   console.log("The live site kept its Runtime when the deployment was killed.");
-  await assert.rejects(pakshi(first, publish, { ...rotated, ...refuse }), /Connection lost/u);
+  await assert.rejects(pakshi(first, publish, refuse), /Connection lost/u);
+  assert.equal(await extended.call("vault/read"), "key-one");
+  // Only a release that reads the key can bring a new one.
+  const rotated = { PAKSHI_VAULT_TOKEN: "key-two" };
+  await assert.rejects(pakshi(second, publish, { ...rotated, ...refuse }), /Connection lost/u);
   await eventually(async () => assert.equal(await extended.call("vault/read"), "key-two"));
   await checkJobs(extended);
 
   await deleteRuntime(auth);
   await eventually(() => assert.rejects(extended.call("vault/read")));
-  await open(await pakshi(second, publish));
+  // Nobody can read the key back, so it is gone with the Runtime.
+  await assert.rejects(pakshi(second, publish), /Set PAKSHI_VAULT_TOKEN/u);
+  await open(await pakshi(second, publish, rotated));
   await jobQueues(auth);
   assert.equal(await extended.call("vault/read"), "key-two");
   await checkJobs(extended);

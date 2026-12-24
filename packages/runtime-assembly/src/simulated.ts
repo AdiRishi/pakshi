@@ -86,11 +86,14 @@ export interface Providers {
   readonly settings: Readonly<Record<string, string>>;
 }
 
-/** Prepares this release once with its real settings, so a mistake stops the deployment here. */
-export async function checkRuntime(
+const readNames = Schema.decodeUnknownSync(Schema.Array(Schema.String));
+
+/** Runs the assembled Runtime on this machine, where it can reach nothing else. */
+async function withRuntime<A>(
   contents: string,
   config: RuntimeConfig,
-  { mode, settings }: Providers,
+  bindings: MiniflareWorkerConfig["env"],
+  use: (runtime: Miniflare, token: string, runId: string) => Promise<A>,
 ) {
   const token = randomUUID();
   const runId = randomUUID();
@@ -100,13 +103,7 @@ export async function checkRuntime(
     siteOrigin: "https://site.invalid",
     moduleSecret: randomBytes(32).toString("hex"),
   });
-  Object.assign((worker.env ??= {}), {
-    MODE: { type: "text", value: mode },
-    ...(mode === "production" && { EMAIL: { type: "send-email" } }),
-    ...Object.fromEntries(
-      Object.entries(settings).map(([name, value]) => [name, { type: "text", value }]),
-    ),
-  } satisfies MiniflareWorkerConfig["env"]);
+  Object.assign((worker.env ??= {}), bindings);
   const runtime = new Miniflare({
     cf: false,
     enableDevRegistry: false,
@@ -127,16 +124,50 @@ export async function checkRuntime(
     ],
   });
   try {
+    return await use(runtime, token, runId);
+  } finally {
+    await runtime.dispose();
+  }
+}
+
+/** Asks the modules in this Runtime how the names of their Runtime-only settings start. */
+export function runtimeOnlySettings(contents: string, config: RuntimeConfig) {
+  return withRuntime(contents, config, {}, async (runtime, token) => {
+    const worker = await runtime.getWorker();
+    const response = await worker.fetch("http://127.0.0.1/runtime-only-settings", {
+      headers: { authorization: "Bearer " + token },
+    });
+    if (!response.ok) throw new Error("The Runtime did not name its Runtime-only settings.");
+    return readNames(await response.json());
+  });
+}
+
+/**
+ * Prepares this release once with its real settings, so a mistake stops the deployment here.
+ * `saved` names the settings that only the live Runtime has, so they cannot be read here.
+ */
+export function checkRuntime(
+  contents: string,
+  config: RuntimeConfig,
+  { mode, settings }: Providers,
+  saved: readonly string[] = [],
+) {
+  const bindings = {
+    MODE: { type: "text", value: mode },
+    SAVED_SETTINGS: { type: "json", value: [...saved] },
+    ...(mode === "production" && { EMAIL: { type: "send-email" } }),
+    ...Object.fromEntries(
+      Object.entries(settings).map(([name, value]) => [name, { type: "text", value }]),
+    ),
+  } satisfies MiniflareWorkerConfig["env"];
+  return withRuntime(contents, config, bindings, async (runtime, token, runId) => {
     await initializeRuntime(runtime, token, runId);
-    const response = await (
-      await runtime.getWorker()
-    ).fetch("http://127.0.0.1/schema/prepare", {
+    const worker = await runtime.getWorker();
+    const response = await worker.fetch("http://127.0.0.1/schema/prepare", {
       method: "POST",
       headers: { authorization: "Bearer " + token },
       body: JSON.stringify(config),
     });
     if (!response.ok) throw new Error(await response.text());
-  } finally {
-    await runtime.dispose();
-  }
+  });
 }

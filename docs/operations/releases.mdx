@@ -55,15 +55,15 @@ The standalone CLI follows the same deployment plan, using the operator's own Cl
 
 A buyer can still pay on a page opened before a deployment. If a release dropped the module that settles the payment or hands over the goods, that purchase would never finish.
 
-A release therefore stops if it lacks a module that an unfinished purchase needs, or if it disconnects a merchant account with an unsettled payment. Payments settles it, Orders, Access and Subscriptions hand over what was bought, and Commerce holds the stock. Unfinished means an open checkout, a paid purchase that is not fulfilled, or a refund that is not settled. The check covers purchases made on a release that was never confirmed, and it also applies to a rollback. The error lists the checkout IDs, and the live site keeps selling.
+A release therefore stops if it lacks a module that an unfinished purchase needs, or if it disconnects a merchant account with an unsettled payment. Payments settles it, Orders, Access and Subscriptions hand over what was bought, and Commerce holds the stock. Unfinished means an open checkout, an expired one that a buyer can [still pay](/capabilities/payments#close-an-unpaid-payment), a paid purchase that is not fulfilled, or a refund that is not settled. The check covers purchases made on a release that was never confirmed, and it also applies to a rollback. The error lists the checkout IDs, and the live site keeps selling.
 
 A rollback can stop for a second reason. The old build may come from before the site added a provider that now has an open payment or a dispute, and a saved build can't be changed. Publish a new build of the old code with both providers instead. If the provider no longer answers, staff can [settle the payment by hand](/capabilities/payments#settle-a-payment-by-hand).
 
-1. Wait for open checkouts. An unpaid one [closes after 35 minutes](/capabilities/payments#close-an-unpaid-payment).
+1. Wait for open checkouts. An unpaid one [closes after 35 minutes](/capabilities/payments#close-an-unpaid-payment). With Razorpay's embedded form or mIPS, a buyer can still pay it for four more days.
 2. Finish the paid ones and any pending refunds in Studio.
 3. Deploy again.
 
-To stop new checkouts first, deploy a release that hides the buy buttons and keeps the modules.
+A shop can stop selling at once and remove its modules later. In Studio, turn off **Show in the store** for each product. If the site sells offers from `pakshi.config.ts`, deploy a release that leaves them out and keeps the modules.
 
 A buyer can still start a checkout in the seconds between this check and the switch. Its data stays in the database. Deploy a build with the removed modules to finish it.
 
@@ -100,7 +100,7 @@ A deployment can change any part of the site's configuration. Add a form, a lang
 On standalone hosting, `pakshi deploy` works in this order.
 
 1. It builds a Runtime with the modules of the new release and of every other release that it may still have to run. Those are the live release and the ones that open workflow runs started with. It starts this Runtime once for each of them, against temporary storage and with the settings it will have.
-2. It uploads the new Runtime at 0% of traffic. Only the CLI can reach that version, through [a header that names it](https://developers.cloudflare.com/workers/versions-and-deployments/version-overrides/). It runs the migrations. If an earlier deployment was interrupted, it finishes or cancels that one, depending on which release visitors have. Then it checks the [collection changes](/architecture/migrations#what-reaches-a-release) against the stored data and saves the release's whole configuration.
+2. It uploads the new Runtime at 0% of traffic. On a new site, or if someone has deleted the Runtime, it first uploads a placeholder that only answers 503. Only the CLI can reach the new version, through [a header that names it](https://developers.cloudflare.com/workers/versions-and-deployments/version-overrides/). It runs the migrations. If an earlier deployment was interrupted, it finishes or cancels that one, depending on which release visitors have. Then it checks the [collection changes](/architecture/migrations#what-reaches-a-release) against the stored data and saves the release's whole configuration.
 3. It moves all traffic to the new Runtime and waits until calls from the live site arrive there. If the configuration differs from the live release, Studio and background jobs pause.
 4. It replaces the Site Worker, keeping the hashed browser files from the previous release.
 5. It checks the public site, then resumes Studio and background jobs on the new release.
@@ -127,10 +127,12 @@ Settings are environment variables that start with `PAKSHI_`, such as `PAKSHI_EM
 
 - **Leave a setting out** and the site keeps its saved value. A teammate or a CI job doesn't need the webhook key to deploy a page.
 - **Set it to nothing**, as in `PAKSHI_FORMS_CRM_URL= pnpm exec pakshi deploy`, and the CLI clears it. The CLI refuses while a release that still runs needs the setting, and says which one.
-- **A changed value applies to the live site too**, a moment before its pages change. A key you rotate therefore also reaches open workflow runs. If the deployment stops after that, the live site keeps the new value, and so does a rollback. If it stops just before that, the live site keeps the old value, and the next deployment or rollback uses the new one.
+- **A changed value applies to the live site too**, a moment before its pages change. A key you rotate therefore also reaches open workflow runs. If the deployment stops after that, the live site keeps the new value, and so does a rollback. If it stops just before that, the live site keeps the old value, and the next deployment or rollback uses the new one. Only a new Runtime-only setting is then forgotten.
 - **The [settings of the site's own code](/operations/hosting#secrets-for-a-teams-own-integrations)** work the same way. A new value reaches the site's workflows a moment before its pages change, and its pages, jobs and actions together with the release. The CLI can't see that an open run of older workflow code still reads a setting, so clear one only after those runs have ended.
+- **A Runtime-only setting, such as a payment provider's key or account ID, is never written down.** Each module says whether its settings are of this kind. The CLI saves them as Worker secrets on `walks-runtime`, which Cloudflare lets nobody read back. Each deployment and each rollback takes them over from the live Runtime.
+- **If the new release doesn't read a setting that you give**, the CLI names it, because the name may be misspelt. A Runtime-only one stops the deployment, so a CI job can't pass the keys of a provider that the release doesn't use.
 
-Before it changes anything, the CLI starts every release that still has to run with these settings. A missing or malformed value stops the deployment, and the message names the setting. The CLI can't tell that a well-formed value is wrong, such as the key of another account.
+Before it changes anything, the CLI starts every release that still has to run with these settings. A missing or malformed value stops the deployment, and the message names the setting. The CLI can't read a saved Runtime-only setting, so this start leaves out the module that needs it. The new Runtime checks that module before it has any traffic. A module can also try a new key there. If it refuses, or if the deployment stops before the new Runtime takes over, the CLI forgets the new values of that module's settings, and you set them again next time.
 
 To rename a destination in `forms.notify` or `forms.webhook`, set the new name's settings in the same deployment. The old ones stay saved, so the live site keeps working and a rollback still finds them. Clear them once you no longer need them.
 

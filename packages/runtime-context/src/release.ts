@@ -55,6 +55,7 @@ export interface ReleaseOptions {
   readonly moduleSecret: string;
   /** The operator's settings, by their full names. */
   readonly secrets: Readonly<Record<string, string>>;
+  readonly savedSecrets?: readonly string[] | undefined;
   readonly site: SiteOptions;
   /** The site's modules, in the order of Studio's navigation. */
   readonly modules: readonly ModuleEntry[];
@@ -102,6 +103,7 @@ export const openRelease = Effect.fnUntraced(function* (options: ReleaseOptions)
     images,
     moduleSecret,
     secrets,
+    savedSecrets,
     site,
     hostModules = [],
     problems = Effect.succeed([]),
@@ -119,6 +121,7 @@ export const openRelease = Effect.fnUntraced(function* (options: ReleaseOptions)
     environment: environment.id,
     schedules: () => schedules,
   });
+  const asked = new Set<string>();
   const core = coreServices({
     database,
     jobs,
@@ -128,6 +131,8 @@ export const openRelease = Effect.fnUntraced(function* (options: ReleaseOptions)
     images,
     moduleSecret,
     secrets,
+    savedSecrets,
+    asked,
     site,
   });
   const entry = (module: RuntimeModule, settings: JsonObject = {}): ModuleEntry => ({
@@ -191,6 +196,8 @@ export const openRelease = Effect.fnUntraced(function* (options: ReleaseOptions)
         visit,
       ),
     prepare: (release: PreparedRelease) => prepareModules(db, modules, release),
+    /** The settings that no module has read. Modules read theirs when a release starts. */
+    unread: (settings: readonly string[]) => settings.filter((name) => !asked.has(name)),
     /** Removes what only earlier releases needed. Call it for the live release. */
     settle: () => settleModules(modules),
     /** Runs what is due and picks up any schedule this release adds, changes or removes. */

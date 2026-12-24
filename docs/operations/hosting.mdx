@@ -29,11 +29,11 @@ One Alchemy stack owns everything a site uses. A site name can have up to 53 cha
 
 The CLI creates every bucket on the first deployment. If you remove a module, its tables and files stay where they are, and a later release that restores the module finds them again.
 
-The deployment record holds the release history, the generated secrets, the provider settings and Alchemy's state. It stores them as readable text, and Alchemy's state repeats the secrets and settings. **Anyone who can read `walks-deploy` can read every secret and provider setting of the site.** Give access to the Cloudflare account only to people who may know them. The deployed site never uses this database.
+The deployment record holds the release history, the generated secrets, the provider settings and Alchemy's state. It stores them as readable text, and Alchemy's state repeats the secrets and settings. **Anyone who can read `walks-deploy` can read them.** Only [Runtime-only settings](/operations/releases#change-provider-settings-and-secrets), such as the keys of a payment provider, are not in it. Give access to the Cloudflare account only to people who may know them. The deployed site never uses this database.
 
 If the record is damaged, [D1 Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/) can return it to an earlier minute. It can't bring back a database that was deleted, so don't delete `walks-deploy`. The next deployment asks Cloudflare which release visitors have, and continues from that one even if the restored record is older. Without the database, the next deployment stops, because the CLI never takes over an existing Worker, database, bucket or queue. The data stays where it is, and you can only deploy under another name.
 
-If someone deletes or breaks `walks-runtime`, run `pakshi deploy` again. The CLI reads what it needs from the databases and installs the Runtime again, with its queues and workflows. A workflow run that was open when the Runtime was deleted can't reach the new one. Its next step fails after about five minutes of retries. Start that run again.
+If someone deletes or breaks `walks-runtime`, run `pakshi deploy` again. The CLI reads what it needs from the databases and installs the Runtime again, with its queues and workflows. The [Runtime-only settings](/operations/releases#change-provider-settings-and-secrets) went with the Runtime, so set all of them again for this deployment. The CLI stops and names a missing one if its module needs it. It can't notice an optional one, such as the ID of an [older payment account](/capabilities/payments#move-to-a-new-account). A workflow run that was open when the Runtime was deleted can't reach the new one. Its next step fails after about five minutes of retries. Start that run again.
 
 ### Who can deploy
 
@@ -124,9 +124,7 @@ The host receives the credentials privately and asks the adapter to verify the a
 
 A site that needs payments can still run in a preview with a simulated provider. In production, a missing or unsuitable account blocks the release, and the message must tell the owner which kind of account to connect.
 
-A purchase stays with the account it began with, because the buyer may still pay. Pakshi still refuses real payments on both hosts. To move to another provider, put it first in `providers` and keep the old one after it.
-
-A site can use one account with each provider. A release that would disconnect an account with [unfinished payments](/operations/releases#check-for-unfinished-payments) stops, and names the account. After the move, Pakshi [cannot refund the old account's sales](/capabilities/payments#choose-who-takes-payments) or hear about their disputes.
+A purchase stays with the account it began with, because the buyer may still pay. To move to another provider, put it first in `providers` and keep the old one after it. To [move to a new account with the same provider](/capabilities/payments#move-to-a-new-account), keep the old one's settings under other names. A release that would disconnect an account with [unfinished payments](/operations/releases#check-for-unfinished-payments) stops, and names the account. The provider modules accept only test keys for now, and Pakshi Cloud refuses a production site that sells.
 
 ### Secrets for a team's own integrations
 

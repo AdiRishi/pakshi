@@ -29,12 +29,20 @@ export function buildsBucket(name: string) {
 export const builds = (name: string, options = {}) =>
   Cloudflare.R2.Bucket("Builds", { name: buildsBucket(name), publicAccess: false, ...options });
 
+export const placeholderScript =
+  "export default { fetch() { return new Response(null, { status: 503 }) } }";
+
 const published = { enabled: true, previewsEnabled: false };
 
 interface Addresses extends Pick<Host, "site" | "staff" | "local"> {
   readonly name: string;
   readonly workerExists: (worker: string) => Promise<boolean>;
+  /** Binds a Runtime-only setting. Workers on this machine cannot inherit one. */
+  readonly bindSetting?: (name: string) => SettingBinding;
 }
+type SettingBinding =
+  | { readonly type: "inherit"; readonly name: string }
+  | { readonly type: "secret_text"; readonly name: string; readonly text: string };
 
 /** The Workers of a standalone site. They keep their names, so a release replaces them in place. */
 export function standaloneWorkers({
@@ -43,6 +51,7 @@ export function standaloneWorkers({
   staff,
   local,
   workerExists,
+  bindSetting = (name) => ({ type: "inherit", name }),
 }: Addresses): Pick<Host, "environment" | "claim" | "runtimeWorker"> {
   const environment = runtimeName(name);
 
@@ -50,32 +59,40 @@ export function standaloneWorkers({
   const address = (origin: string) =>
     local && { dev: { port: Number(new URL(origin).port), strictPort: true } };
 
-  /** A Runtime can only bind a Site Worker that exists, so a new site starts with this one. */
-  const placeholder = Cloudflare.Worker("Site", {
-    ...address(site),
-    name,
-    script: "export default { fetch() { return new Response(null, { status: 503 }) } }",
-    compatibility: uploads.compatibility,
-    observability: uploads.observability,
-    workersDev: published,
-  });
+  const workers = [
+    { id: "Site", worker: name, origin: site },
+    { id: "Runtime", worker: environment, origin: staff },
+  ] as const;
+
+  /**
+   * Holds the place of a Worker that is missing. The Runtime can only bind a Site Worker that
+   * exists, and only a Worker that exists can take an upload without traffic.
+   */
+  const placeholder = ({ id, worker, origin }: (typeof workers)[number]) =>
+    Cloudflare.Worker(id, {
+      ...address(origin),
+      name: worker,
+      script: placeholderScript,
+      compatibility: uploads.compatibility,
+      observability: uploads.observability,
+      workersDev: published,
+    });
 
   const claim: NonNullable<Host["claim"]> = Effect.fnUntraced(function* (stack, resources, first) {
     if (first) {
       const mine = yield* stack.created;
-      for (const [id, worker] of [
-        ["Site", name],
-        ["Runtime", environment],
-      ] as const)
+      for (const { id, worker } of workers)
         if (!mine.includes(id) && (yield* attempt(() => workerExists(worker))))
           return yield* taken(name, "a Worker");
       yield* stack.check(resources);
     }
-    if (!(yield* attempt(() => workerExists(name)))) yield* stack.apply(placeholder, ["Site"]);
+    for (const missing of workers)
+      if (!(yield* attempt(() => workerExists(missing.worker))))
+        yield* stack.apply(placeholder(missing), [missing.id]);
   });
 
   const runtimeWorker = Effect.fnUntraced(function* (
-    { workflows, own, deployment, revision, directory }: EnvironmentRelease,
+    { workflows, own, deployment, revision, directory, runtimeOnly }: EnvironmentRelease,
     props: RuntimeProps,
   ) {
     const queues = yield* jobQueues(name);
@@ -86,7 +103,7 @@ export function standaloneWorkers({
       ...address(staff),
       name: environment,
       workersDev: published,
-      // The first version goes live at once. The Prepare step promotes each later one.
+      // The Prepare step checks the new version and then promotes it.
       ...(!local && { version: { traffic: 0 } }),
       // Every site can have saved jobs, held jobs or workflow runs to recover.
       crons: ["* * * * *"],
@@ -100,6 +117,8 @@ export function standaloneWorkers({
         WORKFLOW_REVISIONS: workflowRevisions(workflows.pins),
       },
     });
+    for (const setting of runtimeOnly)
+      yield* worker.bind(setting, { bindings: [bindSetting(setting)] });
     yield* worker.bind("SITE", { bindings: [{ type: "service", name: "SITE", service: name }] });
     // If someone deletes the Runtime, Cloudflare drops its consumers and never restores a binding
     // to it. Alchemy's record can't show that. Each deployment uploads a new version, so whatever

@@ -685,6 +685,26 @@ it.each(["fraud", "retrieval"])(
   },
 );
 
+it("confirms an account only if the key can read its checkouts and not another account's", async () => {
+  const { provider, routes, writes } = testAccount();
+  const known = { sessionId: order.id, presentation: "embedded" } as const;
+  const mine = { ...known, merchant: "acc_Walks" };
+  const other = { ...known, merchant: "acc_Old" };
+  routes.set("GET /v1/orders?count=1", Response.json({ items: [] }));
+  await provider.check(null);
+  await provider.check(mine);
+  // This key can read a checkout of the other account, so the operator has forgotten the new key.
+  routes.set(orderPath, Response.json({ ...order, notes: { pakshi_merchant: "acc_Old" } }));
+  await expect(provider.check(other)).rejects.toThrow(/belongs to another account/u);
+  const unknown = { error: { description: "The id provided does not exist" } };
+  routes.set(orderPath, Response.json(unknown, { status: 400 }));
+  await provider.check(other);
+  await expect(provider.check(mine)).rejects.toThrow(/belongs to another account/u);
+  routes.set("GET /v1/orders?count=1", Response.json({}, { status: 401 }));
+  await expect(provider.check(null)).rejects.toThrow(/Razorpay/u);
+  expect(writes).toEqual([]);
+});
+
 it("points refund and dispute events at the payment to read again", async () => {
   const { provider } = testAccount();
   const entity = { payment_id: "pay_Walks" };

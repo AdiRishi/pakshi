@@ -19,6 +19,7 @@ const Binding = Schema.StructWithRest(
     type: Schema.String,
     text: Schema.optionalKey(Schema.String),
     service: Schema.optionalKey(Schema.String),
+    version_id: Schema.optionalKey(Schema.String),
   }),
   [Schema.Record(Schema.String, Schema.Json)],
 );
@@ -255,6 +256,22 @@ export function cloudflareAccount(context: TestContext) {
     );
     return { ...metadata, ...(bindings && { bindings }) };
   }
+  type Binding = typeof Binding.Type;
+  /** Copies what an upload inherits. Cloudflare drops a name that the newest version does not have. */
+  function inherit(script: Script | undefined, metadata: typeof Metadata.Type, strict = false) {
+    const bindings: Binding[] = [];
+    for (const binding of metadata.bindings ?? []) {
+      if (binding.type !== "inherit") bindings.push(binding);
+      else {
+        const from = strict ? binding.version_id : [...(script?.versions.keys() ?? [])].at(-1);
+        const source = script?.versions.get(from ?? "")?.bindings ?? [];
+        const found = source.find(({ name }) => name === binding.name);
+        if (found) bindings.push(found);
+        else if (strict) return undefined;
+      }
+    }
+    return { ...metadata, bindings };
+  }
   const live = ({ split }: Script) =>
     split.toSorted((a, b) => b.percentage - a.percentage)[0]?.version_id ?? "";
   const metadataOf = (script: Script, version = live(script)) => script.versions.get(version);
@@ -283,7 +300,7 @@ export function cloudflareAccount(context: TestContext) {
     if (!part && request.method === "PUT") {
       const version = randomUUID();
       const versions = script?.versions ?? new Map<string, typeof Metadata.Type>();
-      const metadata = await readUpload(body);
+      const metadata = inherit(script, await readUpload(body)) ?? {};
       if (!fits(metadata)) return failure(400, 10_000);
       versions.set(version, metadata);
       const next = {
@@ -320,8 +337,14 @@ export function cloudflareAccount(context: TestContext) {
             : { enabled: false, previews_enabled: false },
         );
       case "versions": {
+        if (request.method === "GET") {
+          const { bindings = [] } = script.versions.get(path.split("/")[3] ?? "") ?? {};
+          return success({
+            resources: { bindings: bindings.map(({ name, type }) => ({ name, type })) },
+          });
+        }
         const version = randomUUID();
-        const metadata = await readUpload(body);
+        const metadata = inherit(script, await readUpload(body)) ?? {};
         if (!fits(metadata)) return failure(400, 10_000);
         script.versions.set(version, metadata);
         return success({ id: version, number: script.versions.size });
@@ -350,6 +373,18 @@ export function cloudflareAccount(context: TestContext) {
       default:
         return success({});
     }
+  }
+
+  /** The one endpoint that can inherit from a version that is not the newest. */
+  async function serveVersions(request: Request, path: string) {
+    const script = scripts.get(path.split("/")[1] ?? "");
+    if (!script) return failure(404, 10007);
+    const metadata = Schema.decodeUnknownSync(Metadata)(await request.json());
+    const version = randomUUID();
+    const resolved = inherit(script, metadata, true);
+    if (!resolved) return failure(400, 10057);
+    script.versions.set(version, resolved);
+    return success({ id: version, number: script.versions.size });
   }
 
   async function serveWorkflows(request: Request, path: string) {
@@ -408,6 +443,7 @@ export function cloudflareAccount(context: TestContext) {
       ["/r2/buckets", serveBuckets],
       ["/queues", serveQueues],
       ["/workers/scripts", serveScripts],
+      ["/workers/workers", serveVersions],
       ["/workers/domains", serveDomains],
       ["/workflows", serveWorkflows],
     ] as const;
@@ -461,7 +497,10 @@ export function cloudflareAccount(context: TestContext) {
       return new Response(`${name}:${version}`);
     }
     const body = await request.text();
-    if (pathname === "/schema/prepare") return new Response((await releaseId(readConfig(body))).id);
+    if (pathname === "/schema/prepare")
+      return new Response((await releaseId(readConfig(body))).id, {
+        headers: { "X-Pakshi-Unread": "[]" },
+      });
     if (pathname.startsWith("/schema/"))
       return new Response(
         Schema.decodeUnknownSync(Schema.fromJsonString(Transition))(body).revision,

@@ -298,6 +298,7 @@ export function stripeProvider({
       });
     },
     reversals,
+    check: () => forMerchant(async () => {}),
     async verify(body, headers) {
       const signature = headers.get("stripe-signature");
       if (!signature) return "forged";

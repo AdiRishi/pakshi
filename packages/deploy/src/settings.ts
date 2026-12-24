@@ -1,6 +1,6 @@
 import type { RuntimeConfig } from "@repo/module-plan";
 import { settingPrefix } from "@repo/protocol";
-import { checkProviders } from "@repo/publish-worker";
+import { moduleSettings } from "@repo/publish-worker";
 import { operatorSettings, type ReleaseBuild } from "@repo/release-format";
 import * as Schema from "effect/Schema";
 
@@ -43,9 +43,17 @@ export async function checkFor<A>(
   }
 }
 
+interface RuntimeOnlySettings {
+  /** How the names of these settings start in the modules of these releases. */
+  readonly runtimeOnly: readonly string[];
+  /** The names that the live Runtime has. */
+  readonly held: readonly string[];
+}
+
 /**
  * Selects the settings that these releases read. A saved value stays until the operator
- * clears it with an empty one, because a rollback can need it again.
+ * clears it with an empty one, because a rollback can need it again. The values that are saved
+ * never include a Runtime-only one.
  */
 export async function selectSettings(
   mode: Settings["mode"],
@@ -53,20 +61,22 @@ export async function selectSettings(
   given: OperatorSettings,
   releases: readonly RunningRelease[],
   { build, live }: { readonly build: ReleaseBuild; readonly live: ReleaseBuild | undefined },
+  { runtimeOnly, held }: RuntimeOnlySettings,
 ) {
-  const settings = Object.fromEntries(
-    Object.entries({ ...saved, ...given }).filter(([, value]) => value !== ""),
+  const all = Object.entries({ ...saved, ...given }).filter(([, value]) => value !== "");
+  const moves = ([name]: readonly [string, string]) =>
+    runtimeOnly.some((prefix) => name.startsWith(prefix));
+  const moved = Object.fromEntries(mode === "simulated" ? [] : all.filter(moves));
+  const settings = Object.fromEntries(all.filter((setting) => !moves(setting)));
+  const installed = releases.flatMap(({ config: { modules = [] } }) =>
+    modules.map(({ id }) => settingPrefix(id)),
   );
-  let providers: ReturnType<typeof checkProviders> = { mode, settings: {} };
-  for (const release of releases) {
-    const { config } = release;
-    const needed = await checkFor(release, () => checkProviders({ mode, settings, config }));
-    providers = {
-      ...providers,
-      ...needed,
-      settings: { ...providers.settings, ...needed.settings },
-    };
-  }
+  const providers = {
+    mode,
+    settings: Object.fromEntries(
+      releases.flatMap(({ config }) => Object.entries(moduleSettings({ mode, settings, config }))),
+    ),
+  };
   const site = operatorSettings(build, settings, mode);
   // Its workflow code gets the new values a moment before its pages are replaced.
   if (live?.workflows?.length)
@@ -80,5 +90,17 @@ export async function selectSettings(
   const workflows = Object.fromEntries(
     Object.entries(values).filter(([name]) => name.startsWith(settingPrefix("site"))),
   );
-  return { providers, own: { site, workflows } satisfies OwnSettings, values };
+  return {
+    providers,
+    own: { site, workflows } satisfies OwnSettings,
+    values,
+    moved,
+    // A rollback can need one that no release reads now. The record has the ordinary ones.
+    kept: held.filter(
+      (name) =>
+        given[name] !== "" &&
+        !Object.hasOwn(moved, name) &&
+        (moves([name, ""]) || !installed.some((prefix) => name.startsWith(prefix))),
+    ),
+  };
 }

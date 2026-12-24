@@ -19,12 +19,14 @@ export const auth = defineModule({
   make: () => Effect.succeed({}),
 });
 
-/** What outlives a release: its queue, and what visitors have in their browsers. */
+/** What outlives a release: its queue, its options, and what visitors have in their browsers. */
 export interface Shared {
   readonly queue: JobMessage[];
   readonly guests: Map<string, string>;
+  /** The options of each module in the live release. */
+  readonly live: Map<string, ModuleEntry["options"]>;
 }
-export const shared = (): Shared => ({ queue: [], guests: new Map() });
+export const shared = (): Shared => ({ queue: [], guests: new Map(), live: new Map() });
 
 export interface Bindings {
   readonly db: D1Database;
@@ -36,6 +38,8 @@ export interface Settings {
   readonly modules: readonly (RuntimeModule | ModuleEntry)[];
   /** The operator's settings. */
   readonly secrets?: Readonly<Record<string, string>>;
+  /** The names of the settings that the operator gives with this release. Leave it out to try none. */
+  readonly given?: readonly string[];
   /** Runs without real providers, as a preview does. */
   readonly simulated?: boolean;
   /** The site's own code, by the name of the event or hook it handles. */
@@ -45,9 +49,12 @@ export interface Settings {
 /** Deploys a release with these modules and runs it as its visitors, staff and queue do. */
 export const openModules = Effect.fnUntraced(function* (
   { db, files, limiter }: Bindings,
-  { modules, secrets = {}, simulated = false, handlers = {} }: Settings,
-  { queue, guests } = shared(),
+  { modules, secrets = {}, given, simulated = false, handlers = {} }: Settings,
+  { queue, guests, live } = shared(),
 ) {
+  const entries = modules.map((entry) =>
+    "module" in entry ? entry : { module: entry, options: {} },
+  );
   const release = yield* openRelease({
     db,
     files,
@@ -72,9 +79,12 @@ export const openModules = Effect.fnUntraced(function* (
       release: null,
     },
     site: { handlers: Object.keys(handlers), schedules: [] },
-    modules: modules.map((entry) => ("module" in entry ? entry : { module: entry, options: {} })),
+    modules: entries,
   });
-  yield* release.prepare({ hides: false });
+  const prepared = { hides: false, live: (name: string) => live.get(name), given: given ?? null };
+  yield* release.prepare(prepared);
+  live.clear();
+  for (const { module, options } of entries) live.set(module.name, options);
 
   const during = Effect.fnUntraced(function* <A>(
     run: (visit: Parameters<typeof release.webhook>[1]) => Effect.Effect<A, Error>,

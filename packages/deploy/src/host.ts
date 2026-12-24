@@ -5,6 +5,7 @@ import type * as Layer from "effect/Layer";
 import type { EnvironmentRelease, RuntimeProps, SiteProps } from "./environment.ts";
 import type { Send } from "./runtime.ts";
 import type { Resources, Stack } from "./session.ts";
+import type { OperatorSettings } from "./settings.ts";
 import type { Query } from "./store.ts";
 import type { Target } from "./target.ts";
 
@@ -48,6 +49,19 @@ export interface Host {
   /** Makes sure that the release may use its names, before the first Worker goes up. */
   claim?(stack: Stack, environment: Resources<unknown>, first: boolean): ReturnType<Stack["apply"]>;
   runtimeWorker(release: EnvironmentRelease, props: RuntimeProps): Resources<RuntimeWorker>;
+  /**
+   * Settings that only the Runtime has. A host never writes them to the deployment record in
+   * readable form. `runtimeWorker` binds the names in `EnvironmentRelease.runtimeOnly`.
+   */
+  readonly runtimeOnly: {
+    /** Names the ones that the live Runtime has. */
+    list(): Promise<readonly string[]>;
+    /**
+     * Has the next Runtime that is uploaded get these: `given` by the operator now, and `kept`
+     * from the live Runtime. A given one only stays if that Runtime goes live.
+     */
+    stage(given: OperatorSettings, kept: readonly string[]): Promise<void>;
+  };
   /** Reaches a Runtime that may have no traffic yet. */
   connect(runtime: RuntimeId): Promise<Send>;
   /** Gives the new Runtime the traffic of the live site, if that happens before the switch. */

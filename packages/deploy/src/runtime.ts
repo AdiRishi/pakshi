@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { workflowRevisions, type WorkflowRevision } from "@repo/workflow-protocol";
-import type * as Schema from "effect/Schema";
+import * as Schema from "effect/Schema";
 
 /** Sends a request to one Runtime. */
 export type Send = (path: string, init: RequestInit) => Promise<Response>;
@@ -22,6 +22,8 @@ export interface Switch {
   readonly deployment: number;
 }
 
+const decodeNames = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(Schema.String)));
+
 const waiting = "Waiting for the requested Runtime version.";
 
 export function runtimeClient({ send, token, id }: Connection) {
@@ -31,7 +33,7 @@ export function runtimeClient({ send, token, id }: Connection) {
   async function ask<A>(
     path: string,
     init: RequestInit,
-    read: (status: number, answer: string) => A | undefined,
+    read: (status: number, answer: string, headers: Headers) => A | undefined,
   ) {
     let last = "no response";
     for (let attempt = 0; attempt < 30; attempt++) {
@@ -44,7 +46,7 @@ export function runtimeClient({ send, token, id }: Connection) {
       }).catch(() => undefined);
       const answer = await response?.text().catch(() => undefined);
       if (!response || answer === undefined) continue;
-      const result = read(response.status, answer);
+      const result = read(response.status, answer, response.headers);
       if (result !== undefined) return result;
       last = "HTTP " + response.status;
     }
@@ -53,8 +55,8 @@ export function runtimeClient({ send, token, id }: Connection) {
 
   function post(path: string, body: string, expected: string, extra: Record<string, string> = {}) {
     const init = { method: "POST", headers: { ...headers, ...extra }, body };
-    return ask(path, init, (status, answer) => {
-      if (status === 200 && answer === expected) return true;
+    return ask(path, init, (status, answer, received) => {
+      if (status === 200 && answer === expected) return received;
       if (status === 400 || (status === 409 && answer !== waiting))
         throw new Error("Cannot publish this release. " + answer);
       return undefined;
@@ -67,9 +69,18 @@ export function runtimeClient({ send, token, id }: Connection) {
   return {
     initialize: (environment: string) =>
       post("/initialize", "", id ? environment + ":" + id : environment),
-    /** Checks a release against the stored data, migrates for it and saves it. */
-    prepare: ({ id, definition }: { id: string; definition: string }) =>
-      post("/schema/prepare", definition, id),
+    /**
+     * Checks a release against the stored data, migrates for it and saves it. Returns the names
+     * of the given settings that none of its modules read.
+     */
+    async prepare(
+      { id, definition }: { id: string; definition: string },
+      given: readonly string[],
+    ) {
+      const names = { "X-Pakshi-Given": JSON.stringify(given) };
+      const answered = await post("/schema/prepare", definition, id, names);
+      return decodeNames(answered.get("X-Pakshi-Unread"));
+    },
     begin: (next: Switch) => post("/schema/begin", transition(next), next.revision),
     confirm: (next: Switch) => post("/schema/confirm", transition(next), next.revision),
     /** Returns false if the release was already confirmed. */

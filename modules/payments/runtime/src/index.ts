@@ -1,7 +1,12 @@
 import { Purchases } from "@pakshi/access-service";
 import { Customers } from "@pakshi/customer-service";
 import { Orders } from "@pakshi/order-service";
-import { PaymentProvider, Payments, QuoteSource } from "@pakshi/payment-service";
+import {
+  PaymentProvider,
+  Payments,
+  QuoteSource,
+  type PaymentAccount,
+} from "@pakshi/payment-service";
 import {
   Caller,
   Database,
@@ -37,6 +42,7 @@ import {
   SettleResult,
   Start,
 } from "@repo/payments-contract";
+import { settingPrefix } from "@repo/protocol";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -44,7 +50,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { checkAccounts } from "./accounts.js";
+import { checkAccounts, tryAccounts } from "./accounts.js";
 import { openCheckout, type CheckoutKey } from "./checkout.js";
 import { hour, openCheckouts, type Account, type Checkouts } from "./checkouts.js";
 import { openDelivery } from "./delivery.js";
@@ -95,16 +101,23 @@ const checkOffers = Effect.fnUntraced(function* ({ offers, tax }: PaymentsOption
 });
 
 const connect = Effect.fnUntraced(function* (names: readonly string[]) {
-  const providers = [];
+  const connected: PaymentAccount[] = [];
   for (const name of names) {
     const found = yield* Effect.serviceOption(PaymentProvider(name));
     if (Option.isNone(found))
       return yield* invalid(
         `Payments cannot find the provider "${name}". Add its module to modules in pakshi.config.ts.`,
       );
-    providers.push(yield* found.value.connect);
+    const accounts = yield* found.value.connect;
+    if (new Set(accounts.map(({ adapter }) => adapter.merchant)).size < accounts.length) {
+      const prefix = settingPrefix(name);
+      return yield* invalid(
+        `${prefix}MERCHANT and ${prefix}OLD_MERCHANT name the same account. Clear the ${prefix}OLD_ settings, or set them to the account before it.`,
+      );
+    }
+    connected.push(...accounts);
   }
-  return providers;
+  return connected;
 });
 
 export default defineModule({
@@ -153,7 +166,8 @@ export default defineModule({
     const test = mode === "simulated" ? openTestMerchant(database, address) : null;
     if (test && presentation === "embedded")
       return yield* invalid('The test merchant needs presentation: "hosted".');
-    const providers = test ? [test.provider] : yield* connect(options.providers);
+    const accounts = test ? [] : yield* connect(options.providers);
+    const providers = test ? [test.provider] : accounts.map(({ adapter }) => adapter);
     const [provider] = providers;
     if (!provider)
       return yield* invalid(
@@ -221,21 +235,30 @@ export default defineModule({
         }),
       );
 
-    const webhook = (adapter: PaymentProvider): RequestHandler =>
+    /** Every account at one provider has the same address, so a message goes to each it fits. */
+    const webhook = (accounts: readonly PaymentProvider[]): RequestHandler =>
       Effect.fnUntraced(function* (request) {
         const body = yield* Effect.promise(() => request.text());
-        const notice = yield* Effect.tryPromise(() => adapter.verify(body, request.headers));
-        if (notice === "forged") return new Response(null, { status: 400 });
-        const { provider, merchant, acknowledgement = null } = adapter;
-        if (notice === "unrelated") return new Response(acknowledgement);
+        const read = yield* Effect.forEach(accounts, (adapter) =>
+          Effect.map(
+            Effect.tryPromise(() => adapter.verify(body, request.headers)),
+            (notice) => ({ adapter, notice }),
+          ),
+        );
+        const genuine = read.filter(({ notice }) => notice !== "forged");
+        const [known] = genuine;
+        if (!known) return new Response(null, { status: 400 });
+        const messages = genuine.flatMap(({ adapter: { provider, merchant }, notice }) =>
+          notice === "forged" || notice === "unrelated" ? [] : [{ provider, merchant, notice }],
+        );
         // Anyone can send one of these. The checkouts' own checks find a payment that this refuses.
-        if ("encrypted" in notice) {
+        if (messages.some(({ notice }) => "encrypted" in notice)) {
           const { address } = yield* Caller;
           if (!(yield* limiter.allow("notice:" + address)))
             return new Response(null, { status: 429 });
         }
-        yield* jobs.send(ReadNotice, { provider, merchant, notice });
-        return new Response(acknowledgement);
+        for (const message of messages) yield* jobs.send(ReadNotice, message);
+        return new Response(known.adapter.acknowledgement ?? null);
       });
 
     return {
@@ -247,10 +270,15 @@ export default defineModule({
         }),
       ],
       health: staff.health,
-      prepare: Effect.fnUntraced(function* () {
+      prepare: Effect.fnUntraced(function* ({ live, given }) {
         yield* checkPurchases(database, (name) => completes.get(name) ?? source(name) !== null);
         // A simulated copy of a live site has its payments, but never reaches a real account.
-        if (!test) yield* checkAccounts(database, providers);
+        if (test) return Effect.void;
+        yield* checkAccounts(database, providers);
+        if (!given) return Effect.void;
+        const running = Schema.decodeUnknownOption(PaymentsOptions)(live);
+        const working = Option.isSome(running) ? running.value.providers : [];
+        yield* tryAccounts(database, accounts, { given, working });
         return Effect.void;
       }),
       site: {
@@ -308,7 +336,12 @@ export default defineModule({
             [testMerchant]: (request: Request) =>
               test.serve(request, (notice) => payments.receive(test.provider, notice)),
           }
-        : Object.fromEntries(providers.map((adapter) => [adapter.provider, webhook(adapter)])),
+        : Object.fromEntries(
+            providers.map(({ provider: name }) => [
+              name,
+              webhook(providers.filter((adapter) => adapter.provider === name)),
+            ]),
+          ),
       jobs: [
         handleJob(
           Check,
