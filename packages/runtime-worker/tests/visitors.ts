@@ -1,6 +1,6 @@
 import auth from "@pakshi/auth-runtime";
 import email from "@pakshi/email-runtime";
-import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
+import { createExecutionContext } from "cloudflare:test";
 import { assert } from "vitest";
 
 import Runtime, { install, SiteApi } from "../src/index.ts";
@@ -58,14 +58,5 @@ export async function startWithVisitors(
     assert(cookie);
     return cookie;
   }
-  /** The connection of a Site Worker built for another release. */
-  function connectTo(release: string) {
-    const during = createExecutionContext();
-    const props = { schema: release, release: "walks:" + release };
-    return {
-      site: siteClient(new SiteApi(Object.assign(during, { props }), bindings)),
-      finished: () => waitOnExecutionContext(during),
-    };
-  }
-  return { runtime, site, login, auth: visit, context, jobs, connectTo };
+  return { runtime, site, login, auth: visit, context, jobs };
 }

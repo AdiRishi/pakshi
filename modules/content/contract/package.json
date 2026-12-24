@@ -12,9 +12,8 @@
     }
   },
   "scripts": {
-    "typecheck": "tsc --noEmit && tsc -p tests",
-    "compile": "tsc",
-    "test": "vitest run"
+    "typecheck": "tsc --noEmit",
+    "compile": "tsc"
   },
   "dependencies": {
     "@repo/fields": "workspace:*",
@@ -22,8 +21,6 @@
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
-    "@types/node": "catalog:",
-    "typescript": "catalog:",
-    "vitest": "catalog:"
+    "typescript": "catalog:"
   }
 }

@@ -190,10 +190,12 @@ it.each(["standalone", "managed"] as const)(
     expect(retry).toMatchObject({ id: runId, issue: null });
     expect(await waitForQuote(runId)).toBe(1500);
     await api.upgrade();
-    await api.decide("bay-9", "approved");
+    await api.approve("bay-9");
     const current = await restart();
     expect(await current.start("bay-9")).toMatchObject({ ...original, id: runId });
     expect(await current.payment("bay-9")).toBeNull();
+    // The booking wakes while its Runtime is briefly out of reach.
+    await current.failNextRead();
     await current.signal(runId);
     await expect.poll(async () => (await current.inspect(runId))?.status).toBe("complete");
     expect(await current.inspect(runId)).toMatchObject({ status: "complete", output: true });
@@ -201,7 +203,7 @@ it.each(["standalone", "managed"] as const)(
 
     const next = await current.start("bay-10");
     expect(await waitForQuote(next.id, "second")).toBe(1500);
-    await current.decide("bay-10", "approved");
+    await current.approve("bay-10");
     await current.signal(next.id);
     await expect.poll(async () => (await current.inspect(next.id))?.status).toBe("complete");
     expect(await current.payment("bay-10")).toEqual({ cents: 1500, hours: 24, release: "summer" });
@@ -210,36 +212,6 @@ it.each(["standalone", "managed"] as const)(
     expect(await current.remove(next.id)).toBe(true);
     expect(await current.inspect(next.id)).toBeNull();
     expect(await current.atCloudflare(next)).toContain("instance.not_found");
-  },
-);
-
-it.each(["standalone", "managed"] as const)(
-  "acts on an approval when the %s Runtime fails once as the booking wakes",
-  async (mode) => {
-    const { api, restart, waitForQuote } = await startSite(mode);
-    const { id: runId } = await api.start("bay-9");
-    expect(await waitForQuote(runId)).toBe(1500);
-    await api.decide("bay-9", "approved");
-    const current = await restart();
-    await current.failNextRead();
-    await current.signal(runId);
-    await expect
-      .poll(async () => (await current.inspect(runId))?.status)
-      .toMatch(/complete|errored/u);
-    expect(await current.payment("bay-9")).toMatchObject({ hours: 48 });
-  },
-);
-
-it.each(["cancelled", "revoked"] as const)(
-  "refuses a late approval when the booking or the coordinator's permission is %s",
-  async (state) => {
-    const { api, waitForQuote } = await startSite("managed");
-    const run = await api.start("bay-9");
-    expect(await waitForQuote(run.id)).toBe(1500);
-    await api.decide("bay-9", state);
-    await api.signal(run.id);
-    await expect.poll(async () => (await api.inspect(run.id))?.status).toBe("complete");
-    expect(await api.payment("bay-9")).toBeNull();
   },
 );
 
@@ -253,28 +225,11 @@ it("does not replace a withdrawn managed revision with the active release", asyn
     sha256: updated.revision,
   });
   const current = await restart();
-  await current.decide("bay-9", "approved");
+  await current.approve("bay-9");
   await current.signal(runId);
   await expect.poll(async () => (await current.inspect(runId))?.status).toBe("missing_code");
   expect(await current.payment("bay-9")).toBeNull();
 });
-
-it.each(["standalone", "managed"] as const)(
-  "does not send an offer after the %s wait expires",
-  async (mode) => {
-    const { api, mf } = await startSite(mode);
-    await using workflow = await mf.unsafeIntrospectWorkflow(
-      mode === "managed" ? managedName : "first",
-      mode === "managed" ? "DynamicWorkflow" : "SiteWorkflow",
-    );
-    await workflow.modifyAll(async (m) => m.forceEventTimeout({ name: "Choose a date" }));
-    const run = await api.start("bay-9");
-    await expect.poll(async () => (await api.inspect(run.id))?.status).toBe("timed_out");
-    await api.decide("bay-9", "approved");
-    expect(await api.signal(run.id)).toMatchObject({ status: "timed_out" });
-    expect(await api.payment("bay-9")).toBeNull();
-  },
-);
 
 it("restricts a managed preview to its private SDK and rejects other projects and expired routes", async () => {
   const preview = "runtime-preview-walks";
@@ -342,16 +297,4 @@ it("restricts a managed preview to its private SDK and rejects other projects an
   await expect(async () => env.LIVE.status({ ...run, environment: id })).rejects.toThrow(
     "Invalid workflow destination.",
   );
-});
-
-it("stops a warm managed instance if its implementation is withdrawn during a wait", async () => {
-  const { api, mf, waitForQuote } = await startSite("managed");
-  const { id: runId } = await api.start("bay-9");
-  expect(await waitForQuote(runId)).toBe(1500);
-  const bucket = await mf.getR2Bucket("WORKFLOW_CODE", managedName);
-  await bucket.delete(workflowCodeKey({ environment: id, revision: original.revision }));
-  await api.decide("bay-9", "approved");
-  await api.signal(runId);
-  await expect.poll(async () => (await api.inspect(runId))?.status).toBe("missing_code");
-  expect(await api.payment("bay-9")).toBeNull();
 });

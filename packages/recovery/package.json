@@ -23,8 +23,6 @@
     "@pakshi/runtime": "workspace:*",
     "@repo/module-fixture": "workspace:*",
     "@repo/payments-contract": "workspace:*",
-    "@repo/protocol": "workspace:*",
-    "@repo/runtime-context": "workspace:*",
     "@repo/store-fixture": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "catalog:",

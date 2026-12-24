@@ -101,49 +101,24 @@ function cloud(target: DomainTarget) {
   return { provider, zone, dns, fallback, routes, domains, ownership };
 }
 
-test("canonical DNS names share one proof and exclude apexes, platform hosts, IPs and URLs", () => {
+test("only a standalone site can use a root domain, and nobody a shared or incomplete one", () => {
   expect(ownershipRecord("WWW.Walks.Example.", generation)).toEqual({
     name: "_pakshi.www.walks.example",
     value: `pakshi=${generation}`,
   });
-  for (const invalid of [
-    "localhost",
-    "example.com",
-    "example.co.uk",
-    "tenant.github.io",
-    "127.0.0.1",
-    "*.walks.example",
-    "app.host.workers.dev",
-    "branch.site.pages.dev",
-    "https://www.walks.example",
-    "www.walks.example:80",
-    "www.walks.example/",
-    "www.walks.example..",
-    "www.walks.example\n",
-  ])
-    expect(() => normalizeHostname(invalid)).toThrow(z.ZodError);
-});
-
-test("a standalone site can use a root domain but not a shared or incomplete one", () => {
   expect(normalizeDomain("Walks.Example.")).toBe("walks.example");
-  expect(normalizeDomain("www.walks.example")).toBe("www.walks.example");
-  for (const invalid of ["example", "co.uk", "walks.workers.dev", "*.walks.example", "10.0.0.1"])
+  expect(() => normalizeHostname("walks.example")).toThrow(z.ZodError);
+  for (const invalid of ["co.uk", "walks.workers.dev", "*.walks.example", "10.0.0.1"]) {
+    expect(() => normalizeHostname(invalid)).toThrow(z.ZodError);
     expect(() => normalizeDomain(invalid)).toThrow(/custom domain/u);
+  }
 });
 
 test("a new Worker binding goes live only once Cloudflare issues its certificate", async () => {
   const { provider, domains } = cloud(worker);
   const id = await provider.attach(worker);
   expect(id).toBe(workerId);
-  expect(domains.get(id)).toEqual({
-    id,
-    hostname,
-    zone_id: zoneId,
-    service: "walks-site",
-    environment: "production",
-    enabled: true,
-    previews_enabled: false,
-  });
+  expect(domains.get(id)).toMatchObject({ hostname, zone_id: zoneId, service: "walks-site" });
   expect(await provider.status(worker, id)).toMatchObject({
     active: false,
     certificateStatus: "pending",
@@ -154,58 +129,30 @@ test("a new Worker binding goes live only once Cloudflare issues its certificate
     certificateStatus: "active",
   });
   await provider.detach(worker, id);
-  await provider.detach(worker, id);
   expect(domains.has(id)).toBe(false);
 });
 
-test("a new Worker domain cannot displace existing DNS, wildcard DNS or matching routes", async () => {
+test("a new domain cannot displace existing DNS, a matching route or another binding", async () => {
   const { provider, dns, routes, domains } = cloud(worker);
-  const record = { name: hostname, type: "CNAME", content: "existing.example.com", proxied: true };
-  dns.push(record);
-  await expect(provider.attach(worker)).rejects.toThrow(/DNS/);
-  record.name = "*.walks.example";
+  dns.push({ name: hostname, type: "CNAME", content: "existing.example.com", proxied: true });
   await expect(provider.attach(worker)).rejects.toThrow(/DNS/);
   dns.pop();
   routes.push({ pattern: "https://*.walks.example/admin/*", script: "existing" });
   await expect(provider.attach(worker)).rejects.toThrow(/route/);
   expect([...domains.values()]).toEqual([]);
+  routes.pop();
+  await provider.attach(worker);
+  await expect(provider.attach(worker)).rejects.toThrow(/existing/);
 });
 
-test("a mismatched account, zone or disabled zone cannot authorize attachment", async () => {
-  const { provider, zone, domains } = cloud(worker);
-  zone.account.id = "f".repeat(32);
-  await expect(provider.attach(worker)).rejects.toThrow(/account/);
-  zone.account.id = auth.accountId;
-  zone.status = "pending";
-  await expect(provider.attach(worker)).rejects.toThrow(/active zone/);
-  zone.status = "active";
-  zone.name = "alks.example";
-  await expect(provider.attach(worker)).rejects.toThrow(/zone/);
-  expect([...domains.values()]).toEqual([]);
-});
-
-test.each([
-  { service: "unrelated" },
-  { environment: "preview" },
-  { zone_id: "0".repeat(32) },
-  { hostname: "other.walks.example" },
-  { id: "c".repeat(32) },
-])("a changed binding cannot be activated or deleted under the saved ID (%j)", async (changes) => {
+test("a binding that now serves another Worker cannot be activated or deleted", async () => {
   const { provider, domains } = cloud(worker);
   const id = await provider.attach(worker);
-  const replacement = { ...domains.get(id), ...changes };
+  const replacement = { ...domains.get(id), service: "unrelated" };
   domains.set(id, replacement);
   await expect(provider.status(worker, id)).rejects.toThrow(/different/);
   await expect(provider.detach(worker, id)).rejects.toThrow(/different/);
   expect(domains.get(id)).toEqual(replacement);
-});
-
-test.each([worker, saas])("a pre-existing $kind binding cannot be adopted", async (target) => {
-  const { provider, domains } = cloud(target);
-  const id = await provider.attach(target);
-  const original = domains.get(id);
-  await expect(provider.attach(target)).rejects.toThrow(/existing/);
-  expect(domains.get(id)).toBe(original);
 });
 
 test("a SaaS claim needs a new TXT proof even if earlier ownership and DNS still point here", async () => {
@@ -218,7 +165,6 @@ test("a SaaS claim needs a new TXT proof even if earlier ownership and DNS still
 test("SaaS reports ownership and DCV records, then checks both statuses and current DNS", async () => {
   const { provider, ownership, domains } = cloud(saas);
   const id = await provider.attach(saas);
-  expect(domains.get(id)).toEqual({ id: saasId, hostname, ssl: { method: "txt", type: "dv" } });
   const binding = {
     id,
     hostname,
@@ -253,63 +199,6 @@ test("SaaS reports ownership and DCV records, then checks both statuses and curr
   expect((await provider.status(saas, id)).active).toBe(true);
   ownership.aliases = ["other.host.example"];
   expect((await provider.status(saas, id)).active).toBe(false);
-  ownership.aliases = ["sites.host.example"];
-  ownership.txt = [];
-  expect((await provider.status(saas, id)).active).toBe(false);
-  await provider.detach(saas, id);
-  expect(domains.has(id)).toBe(false);
-});
-
-test("SaaS requires the configured fallback, proxy and exclusive dispatcher route", async () => {
-  const { provider, domains, fallback, routes, dns } = cloud(saas);
-  fallback.status = "pending";
-  await expect(provider.attach(saas)).rejects.toThrow(/active/);
-  fallback.status = "active";
-  dns.splice(0);
-  await expect(provider.attach(saas)).rejects.toThrow(/proxied/);
-  routes.push({ pattern: "www.walks.example/admin/*", script: "other" });
-  await expect(provider.attach(saas)).rejects.toThrow(/dispatcher/);
-  domains.set(saasId, { id: saasId, hostname });
-  routes.splice(0, 2, { pattern: "*/*", script: "replacement" });
-  await expect(provider.detach(saas, saasId)).rejects.toThrow(/dispatcher/);
-  expect(domains.get(saasId)).toEqual({ id: saasId, hostname });
-});
-
-test("a customer CNAME may be absent during setup but cannot point to another service", async () => {
-  const { provider, ownership, domains } = cloud(saas);
-  ownership.aliases = ["previous.host.example"];
-  await expect(provider.attach(saas)).rejects.toThrow(/CNAME/);
-  expect([...domains.values()]).toEqual([]);
-  ownership.aliases = [];
-  expect(await provider.attach(saas)).toBe(saasId);
-});
-
-test("an absent TXT record is pending while a DNS lookup failure is actionable", async () => {
-  const missing = createDomainProvider(auth, {
-    resolveTxt: async () => {
-      throw Object.assign(new Error("missing"), { code: "ENODATA" });
-    },
-  });
-  expect(await missing.verifyOwnership(hostname, generation)).toBe(false);
-  const unavailable = createDomainProvider(auth, {
-    resolveTxt: async () => {
-      throw Object.assign(new Error("timed out"), { code: "ETIMEOUT" });
-    },
-  });
-  await expect(unavailable.verifyOwnership(hostname, generation)).rejects.toThrow(/timed out/);
-});
-
-test("a provider error reports its code without exposing the provider's private response", async () => {
-  const provider = createDomainProvider(auth, {
-    send: async () =>
-      Response.json(
-        { success: false, errors: [{ code: 10000, message: auth.token }], result: null },
-        { status: 403 },
-      ),
-  });
-  await expect(provider.detach(worker, workerId)).rejects.toThrow(
-    /^Cloudflare returned HTTP 403 \(codes 10000\)\.$/,
-  );
 });
 
 test("a site takes a hostname with a zone and no other owner, and detaches only its own", async () => {

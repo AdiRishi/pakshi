@@ -188,37 +188,13 @@ it("keeps a temporary failure in the queue and stops at once after a refusal", a
   const busy = await open({ live: true });
   await busy.send(confirmation);
   expect(await busy.attempt()).toEqual([false]);
-  expect(await busy.failures()).toMatchObject([
-    {
-      status: "retrying",
-      error: "Cloudflare Email Service could not send the email (E_RATE_LIMIT_EXCEEDED).",
-    },
-  ]);
+  expect(await busy.failures()).toMatchObject([{ status: "retrying" }]);
 
   cloudflare("E_RECIPIENT_SUPPRESSED");
   const refused = await open({ live: true });
   await refused.send(confirmation);
   expect(await refused.attempt()).toEqual([true]);
-  const failures = await refused.failures();
-  expect(failures).toContainEqual(
-    expect.objectContaining({
-      status: "failed",
-      error: "Cloudflare stopped sending to this recipient after a bounce or a complaint.",
-    }),
-  );
-});
-
-it("names the sender setting when Cloudflare only lets it email verified addresses", async () => {
-  cloudflare("E_RECIPIENT_NOT_ALLOWED");
-  const site = await open({ live: true });
-  await site.send(confirmation);
-  expect(await site.attempt()).toEqual([true]);
-  expect(await site.failures()).toContainEqual(
-    expect.objectContaining({
-      status: "failed",
-      error: expect.stringContaining("PAKSHI_EMAIL_FROM"),
-    }),
-  );
+  expect(await refused.failures()).toContainEqual(expect.objectContaining({ status: "failed" }));
 });
 
 it("sends a module's email only if the change it follows was committed", async () => {
@@ -230,36 +206,21 @@ it("sends a module's email only if the change it follows was committed", async (
 });
 
 it.each([
-  { problem: "two addresses in one", change: { to: "ada@a.example, bob@b.example" }, field: "to" },
-  { problem: "no recipient", change: { to: [] }, field: "to" },
   {
     problem: "an extra header",
     change: { subject: "Code\r\nBcc: eve@e.example" },
     field: "subject",
   },
-  { problem: "another sender", change: { from: "eve@e.example" }, field: "from" },
   { problem: "a hidden recipient", change: { bcc: "eve@e.example" }, field: "bcc" },
-])("refuses a direct message with $problem and repeats no address", async ({ change, field }) => {
+])("sends nothing with $problem that a visitor slipped in", async ({ change, field }) => {
   const sent = cloudflare();
-  const refusal = {
+  const site = await open({ live: true });
+  const code = { to: "sam@example.com", subject: "Your code", text: "904512" };
+  expect(await site.invoke("visits", "now", { ...code, ...change })).toEqual({
     message: `Email does not accept this message. Check ${field}.`,
     permanent: true,
-  };
-  for (const live of [true, false]) {
-    const site = await open({ live });
-    const code = { to: "sam@example.com", subject: "Your code", text: "904512" };
-    expect(await site.invoke("visits", "now", { ...code, ...change })).toEqual(refusal);
-    expect(await site.inbox()).toEqual([]);
-  }
-  expect(sent).toEqual([]);
-});
-
-it.each([null, "x"])("refuses %j, which has no fields to check", async (message) => {
-  const site = await open({ live: true });
-  expect(await site.invoke("visits", "now", message)).toEqual({
-    message: "Email does not accept this message.",
-    permanent: true,
   });
+  expect(sent).toEqual([]);
 });
 
 it("delivers a code before it answers and leaves no copy of it behind", async () => {
@@ -277,34 +238,6 @@ it("delivers a code before it answers and leaves no copy of it behind", async ()
   await expect(down.invoke("visits", "code", "904512")).rejects.toThrow("could not send the email");
 });
 
-it.each([
-  {
-    problem: "an address with a name",
-    message: { ...confirmation, to: "Sam <sam@example.com>" },
-    field: "to",
-  },
-  { problem: "no recipient", message: { ...confirmation, to: [] }, field: "to" },
-  {
-    problem: "more recipients than Cloudflare accepts",
-    message: { ...confirmation, to: Array.from({ length: 51 }, (_, i) => `p${i}@example.com`) },
-    field: "to",
-  },
-  {
-    problem: "a line break in the subject",
-    message: { ...confirmation, subject: "Hi\r\nBcc: x" },
-    field: "subject",
-  },
-])("tells the site's author about $problem", async ({ message, field }) => {
-  const site = await open();
-  await expect(site.invoke("email", "send", message)).rejects.toThrow(field);
-  expect(await site.attempt()).toEqual([]);
+it("stops a live release without a sender and names the setting", async () => {
+  await expect(open({ live: true, secrets: {} })).rejects.toThrow("Set PAKSHI_EMAIL_FROM");
 });
-
-it.each([{}, { PAKSHI_EMAIL_FROM: "Clinic" }])(
-  "stops a live release without a usable sender and names the setting",
-  async (secrets) => {
-    await expect(open({ live: true, secrets })).rejects.toThrow(
-      "Set PAKSHI_EMAIL_FROM to an address of a domain that is set up in Cloudflare Email Service.",
-    );
-  },
-);

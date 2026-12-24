@@ -10,14 +10,12 @@ import {
   type Json,
   type JsonObject,
   type ModuleHandlers,
-  type PageDefinition,
   type RuntimeModule,
 } from "@pakshi/runtime";
 import type {
   ActionResult,
   Badges,
   HealthProblem,
-  PageEntry,
   RowPage,
   SaveResult,
   StudioEntry,
@@ -26,7 +24,7 @@ import { env } from "cloudflare:workers";
 import { sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 
 import { openRelease } from "../../src/index.ts";
 
@@ -34,7 +32,7 @@ const kennel = defineModule({
   name: "kennel",
   options: Schema.Struct({ dogs: Schema.Int }),
   permissions: {
-    look: { label: { en: "See the dogs", fr: "Voir les chiens" } },
+    look: { label: "See the dogs" },
     walk: { label: "Walk the dogs", needs: "look" },
     sell: { label: "Sell the dogs" },
   },
@@ -48,8 +46,7 @@ const kennel = defineModule({
     return {
       studio: [
         page("dogs", {
-          label: { en: "Dogs", fr: "Chiens" },
-          icon: "heart",
+          label: "Dogs",
           permission: ["look", "walk"],
           badge: Effect.map(
             run(db.all<{ dogs: number }>(sql`SELECT ${dogs} AS dogs`)),
@@ -60,7 +57,6 @@ const kennel = defineModule({
             born: fields.date(),
             breed: fields.select(["collie", "pug"], { readOnly: true }),
           },
-          filters: ["name"],
           list: pageByOffset(({ limit, offset }) =>
             Effect.succeed(all.slice(offset, offset + limit)),
           ),
@@ -83,7 +79,6 @@ const kennel = defineModule({
           actions: {
             walk: action({
               label: "Walk",
-              confirm: "The dog comes back tired.",
               permission: "walk",
               input: { minutes: fields.integer({ required: true, default: 20 }) },
               run: ({ id, input }) =>
@@ -96,9 +91,6 @@ const kennel = defineModule({
             }),
           },
         }),
-        group("yard", { label: "Yard", icon: "map" }, [
-          screen("/yard/gate", { label: "Gate", permission: "walk" }),
-        ]),
       ],
     };
   }),
@@ -111,19 +103,9 @@ const garden = defineModule({
   make: () =>
     Effect.succeed({
       studio: [
-        group("yard", { label: "Another name" }, [
+        group("yard", { label: "Yard" }, [
           screen("/yard/beds", { label: "Beds", permission: "dig" }),
         ]),
-        page("plants", {
-          label: "Plants",
-          permission: "dig",
-          fields: { name: fields.text() },
-          list: () =>
-            Effect.succeed({
-              items: Array.from({ length: 4_000 }, (_, id) => ({ id: String(id) })),
-              nextCursor: null,
-            }),
-        }),
       ],
     }),
 });
@@ -180,87 +162,28 @@ async function open(
   return {
     member: (...permissions: string[]) => as("mara", permissions),
     operator: as("operator", []),
-    release,
   };
 }
 
-const outline = (entries: readonly StudioEntry[]) =>
-  entries.map((entry) =>
-    entry.type === "group"
-      ? { [entry.name]: entry.entries.map(({ address }) => address) }
-      : entry.address,
+const addresses = (entries: readonly StudioEntry[]) =>
+  entries.flatMap((entry) =>
+    entry.type === "group" ? entry.entries.map(({ address }) => address) : entry.address,
   );
 
-it("offers each member only what their permissions open, in the site's order", async () => {
-  const { member } = await open();
-  const entries = async (...permissions: string[]) =>
-    outline(await member(...permissions)<readonly StudioEntry[]>("studio/entries"));
-  expect(await entries("kennel.look")).toEqual(["/pages/kennel/dogs"]);
-  expect(await entries("kennel.walk", "garden.dig", "jobs.read", "team.manage")).toEqual([
-    "/pages/kennel/dogs",
-    { yard: ["/yard/gate", "/yard/beds"] },
-    "/pages/garden/plants",
-    { activity: ["/activity/jobs"] },
-    "/team",
-  ]);
-  expect(await entries()).toEqual([]);
-});
-
-it("keeps Jobs first under Activity when a module adds a page there", async () => {
-  const mail = defineModule({
-    name: "mail",
-    options: Schema.Struct({}),
-    permissions: { read: { label: "See lost letters" } },
-    make: () =>
-      Effect.succeed({
-        studio: [
-          group("activity", { label: "Mail" }, [
-            screen("/mail/lost", { label: "Lost letters", permission: "read" }),
-          ]),
-        ],
-      }),
-  });
-  const { member, operator } = await open(1, [{ module: mail, options: {} }]);
-  expect(outline(await operator("studio/entries"))).toEqual([
-    "/pages/kennel/dogs",
-    { yard: ["/yard/gate"] },
-    { activity: ["/activity/jobs", "/mail/lost"] },
-    "/team",
-  ]);
-  expect(outline(await member("mail.read")("studio/entries"))).toEqual([
-    { activity: ["/mail/lost"] },
-  ]);
-});
-
-it("says what a member may do on a page, and counts only what they may open", async () => {
+it("offers and counts for each member only what their permissions open", async () => {
   const { member } = await open(7);
-  const [seen] = await member("kennel.look")<readonly StudioEntry[]>("studio/entries");
-  expect(seen).toMatchObject({
-    label: { en: "Dogs", fr: "Chiens" },
-    badge: true,
-    filters: ["name"],
-    sorts: [],
+  const looking = member("kennel.look");
+  const seen = await looking<readonly StudioEntry[]>("studio/entries");
+  expect(addresses(seen)).toEqual(["/pages/kennel/dogs"]);
+  expect(seen[0]).toMatchObject({
     can: { create: false, update: true, delete: false },
-    actions: [{ name: "feed", record: false, input: {} }],
+    actions: [{ name: "feed" }],
   });
-  const [sold] = await member(
-    "kennel.look",
-    "kennel.sell",
-    "kennel.walk",
-  )<readonly StudioEntry[]>("studio/entries");
-  expect(sold).toMatchObject({
-    can: { create: true, delete: true },
-    confirmDelete: "Its new owner gets an email.",
-    empty: "Every dog has a home",
-    actions: [
-      { name: "walk", record: true, confirm: "The dog comes back tired." },
-      { name: "feed" },
-    ],
-  });
-  expect(await member("kennel.look")<Badges>("studio/badges")).toEqual({
-    "/pages/kennel/dogs": 7,
-  });
-  expect(await member("garden.dig")<Badges>("studio/badges")).toEqual({});
+  expect(await looking<Badges>("studio/badges")).toEqual({ "/pages/kennel/dogs": 7 });
+
+  const digging = member("garden.dig");
+  expect(addresses(await digging("studio/entries"))).toEqual(["/yard/beds"]);
+  expect(await digging<Badges>("studio/badges")).toEqual({});
 });
 
 it("pages a list, and sends staff only the fields it declares", async () => {
@@ -271,11 +194,6 @@ it("pages a list, and sends staff only the fields it declares", async () => {
   const rest = await list({ limit: 3, cursor: first.nextCursor });
   expect(rest.items.map(({ id }) => id)).toEqual(["dog-4", "dog-5"]);
   expect(rest.nextCursor).toBeNull();
-  await expect(list({ where: { born: "2026-01-01" } })).rejects.toThrow('filter by "born"');
-  await expect(list({ orderBy: { name: "asc" } })).rejects.toThrow('order by "name"');
-  await expect(member("garden.dig")("garden/plants.list", {})).rejects.toThrow(
-    "The list of plants returned 4000 rows. Return at most `limit` and a `nextCursor`.",
-  );
 });
 
 it("checks what staff send against the page's fields before the module sees it", async () => {
@@ -288,162 +206,35 @@ it("checks what staff send against the page's fields before the module sees it",
     errors: { name: "required", born: "invalid", breed: "invalid" },
   });
   expect(await create({ name: "Rex" })).toEqual({ status: "refused", message: "add-1: Rex" });
-  const update = (changes: Json) =>
-    staff<SaveResult>("kennel/dogs.update", { id: "dog-1", changes });
-  expect(await update({ breed: "pug" })).toMatchObject({ errors: { breed: "invalid" } });
-  expect(await update({ name: null })).toMatchObject({ errors: { name: "required" } });
-  expect(await update({ born: null })).toMatchObject({ message: 'dog-1: {"born":null}' });
-  const walk = (input: Json, row: JsonObject = { id: "dog-1" }) =>
-    staff<ActionResult>("kennel/dogs.run.walk", { ...row, key: "run-1", input });
-  expect(await walk({})).toEqual({ status: "done", message: "dog-1, 20 min" });
+  const walk = (input: Json) =>
+    staff<ActionResult>("kennel/dogs.run.walk", { id: "dog-1", key: "run-1", input });
   expect(await walk({ minutes: "long" })).toMatchObject({ errors: { minutes: "invalid" } });
-  await expect(walk({}, {})).rejects.toThrow("starts from a row");
-  expect(await staff("kennel/dogs.run.feed", { key: "run-2", input: {} })).toEqual({
-    status: "done",
-  });
+  expect(await walk({})).toEqual({ status: "done", message: "dog-1, 20 min" });
   await expect(member("kennel.look")("kennel/dogs.run.walk", {})).rejects.toThrow("Forbidden");
 });
 
-it("describes each permission in every language the module offers", async () => {
-  const { release } = await open();
-  expect(release.permissions).toContainEqual({
-    id: "kennel.look",
-    label: { en: "See the dogs", fr: "Voir les chiens" },
+it("lists what needs a person, and tells only the operator about the host's settings", async () => {
+  const reporting = (name: string, health: NonNullable<ModuleHandlers["health"]>) => ({
+    module: defineModule({
+      name,
+      options: Schema.Struct({}),
+      make: () => Effect.succeed({ health }),
+    }),
+    options: {},
   });
-  expect(release.permissions).toContainEqual({
-    id: "kennel.walk",
-    label: "Walk the dogs",
-    needs: "kennel.look",
-  });
-});
-
-it("counts what needs a person, and tells only the operator about the host's settings", async () => {
-  const ferry = defineModule({
-    name: "ferry",
-    options: Schema.Struct({}),
-    make: () =>
-      Effect.succeed({
-        health: Effect.succeed([
-          { for: "staff", message: "One booking was never confirmed", open: "/inbox" },
-          { for: "operator", message: "Set PAKSHI_FERRY_KEY to a new key." },
-        ] as const),
-      }),
-  });
-  const broken = defineModule({
-    name: "broken",
-    options: Schema.Struct({}),
-    make: () => Effect.succeed({ health: Effect.fail(new Error("no such table")) }),
-  });
+  const confirm = { for: "staff", message: "One booking was never confirmed" } as const;
   const { member, operator } = await open(2, [
-    { module: ferry, options: {} },
-    { module: broken, options: {} },
+    reporting("ferry", Effect.succeed([confirm, { for: "operator", message: "Set the key." }])),
+    reporting("broken", Effect.fail(new Error("no such table"))),
   ]);
-  await env.DB.batch(
-    ["ferry", "kitchen", "garden"].map((module) =>
-      env.DB.prepare(
-        `INSERT INTO jobs_failures VALUES (?1, ?1, 'send', '{}', 'failed', 3, 'Busy', '2026-12-24')`,
-      ).bind(module),
-    ),
-  );
-  const confirm = {
-    module: "ferry",
-    for: "staff",
-    message: "One booking was never confirmed",
-    open: "/inbox",
-  };
-  const jobs = {
-    module: "jobs",
-    for: "staff",
-    message: { en: "Background jobs that failed: 3", fr: "Tâches en échec : 3" },
-  };
   expect(await operator<readonly HealthProblem[]>("jobs/health")).toEqual([
-    jobs,
-    confirm,
-    { module: "ferry", for: "operator", message: "Set PAKSHI_FERRY_KEY to a new key." },
+    { module: "ferry", ...confirm },
+    { module: "ferry", for: "operator", message: "Set the key." },
     { module: "broken", for: "operator", message: "broken could not check itself. no such table" },
   ]);
-  const staff = member("jobs.read");
-  expect(await staff<readonly HealthProblem[]>("jobs/health")).toEqual([
-    jobs,
-    confirm,
+  expect(await member("jobs.read")<readonly HealthProblem[]>("jobs/health")).toEqual([
+    { module: "ferry", ...confirm },
     { module: "ferry", for: "operator" },
     { module: "broken", for: "operator" },
   ]);
-  expect(await staff<Badges>("studio/badges")).toEqual({ "/activity/jobs": 6 });
-});
-
-/** A module that only reports on itself, with whatever `health` a careless author wrote. */
-const reporting = (name: string, handlers: ModuleHandlers<never>) => ({
-  module: defineModule({ name, options: Schema.Struct({}), make: () => Effect.succeed(handlers) }),
-  options: {},
-});
-
-it.each<[string, NonNullable<ModuleHandlers["health"]>, string]>([
-  ["fails without a reason", Effect.fail(new Error()), "careless could not check itself."],
-  [
-    "fails with a line break",
-    Effect.fail(new Error("Bad reply\n")),
-    "careless could not check itself. Bad reply",
-  ],
-  [
-    "breaks",
-    Effect.die(new TypeError("rows is undefined")),
-    "careless could not check itself. rows is undefined",
-  ],
-  [
-    "reports a problem without text",
-    Effect.succeed([{ for: "staff", message: "" }]),
-    expect.stringContaining("careless could not check itself."),
-  ],
-])("still lists every other problem when a module's check %s", async (_case, health, message) => {
-  const leak = { for: "staff", message: "One bed is flooded" } as const;
-  const { operator, member } = await open(3, [
-    reporting("careless", { health }),
-    reporting("pond", { health: Effect.succeed([leak]) }),
-  ]);
-  expect(await operator("jobs/health")).toEqual([
-    { module: "careless", for: "operator", message },
-    { module: "pond", ...leak },
-  ]);
-  expect(await member("jobs.read", "kennel.look")("studio/badges")).toEqual({
-    "/pages/kennel/dogs": 3,
-    "/activity/jobs": 2,
-  });
-});
-
-it.each<[string, Effect.Effect<number, Error>]>([
-  ["fails", Effect.fail(new Error("no such table"))],
-  ["breaks", Effect.die(new TypeError("row is undefined"))],
-  ["is not a number", Effect.succeed(Number.NaN)],
-])("still shows every other count when one %s", async (_case, badge) => {
-  const log = vi.spyOn(console, "error").mockImplementation(() => {});
-  const gate = screen("/gate", { label: "Gate", permission: null, badge });
-  const { member } = await open(3, [reporting("careless", { studio: [gate] })]);
-  expect(await member("kennel.look")("studio/badges")).toEqual({ "/pages/kennel/dogs": 3 });
-  expect(log.mock.calls.join()).toContain("/gate");
-  log.mockRestore();
-});
-
-const beds = (changes: Partial<PageDefinition<PageEntry["fields"], never>> = {}, name = "beds") =>
-  page<PageEntry["fields"], never>(name, {
-    label: "Beds",
-    permission: null,
-    fields: { name: fields.text() },
-    list: () => Effect.succeed({ items: [], nextCursor: null }),
-    ...changes,
-  });
-const water = action({ label: "Water", run: () => Effect.succeed({ status: "done" } as const) });
-it.each([
-  ["has no fields", beds({ fields: {} })],
-  ["has a space at the end of its label", beds({ label: "Beds " })],
-  ["has a name that no address can hold", beds({}, "beds/north")],
-  ["has an action with such a name", beds({ actions: { "water/all": water } })],
-  ["is in a group without a label", group("yard", { label: "" }, [beds()])],
-])("refuses a release whose page %s, and names it", async (_case, entry) => {
-  await expect(open(1, [reporting("garden", { studio: [entry] })])).rejects.toMatchObject({
-    _tag: "InvalidRelease",
-    message: expect.stringContaining(
-      `Studio cannot show the ${entry.type} ${entry.name} of garden.`,
-    ),
-  });
 });

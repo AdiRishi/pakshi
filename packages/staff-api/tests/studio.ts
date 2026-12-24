@@ -24,22 +24,12 @@ export const standalone: StaffBindings = {
   STAFF_ORIGIN: origin,
 };
 
-type Shop = Partial<Pick<StaffServices, "operations">>;
+type Operations = StaffServices["operations"];
 
-export function staff(shop: Shop, bindings = runtime) {
+export function staff(operations: Operations, bindings = runtime) {
   return (request: Request) =>
     handleStaff(request, bindings, {
-      operations: {
-        permissions: [
-          { id: "notes.read", label: "Read notes" },
-          { id: "payments.refund", label: "Refund payments" },
-          { id: "orders.read", label: "View orders" },
-          { id: "orders.manage", label: "Manage orders" },
-        ],
-        find: () => null,
-        run: () => Effect.die("No operation was found."),
-      },
-      ...shop,
+      operations,
       config: {
         modules: ["payments", "orders", "commerce"].map((id) => ({
           id,
@@ -53,9 +43,9 @@ export function staff(shop: Shop, bindings = runtime) {
     });
 }
 
-export async function studio(shop: Shop, permissions?: string[]) {
+export async function studio(operations: Operations, permissions: string[]) {
   await initializeStaff(env.DB);
-  const send = staff(shop, standalone);
+  const send = staff(operations, standalone);
   const invitation = await send(
     new Request(origin + "/bootstrap", {
       method: "POST",
@@ -84,10 +74,8 @@ export async function studio(shop: Shop, permissions?: string[]) {
   const { token } = await invitation.json<{ token: string }>();
   const password = "a long enough password";
   await api.accept({ token, name: "Alex", password });
-  if (permissions) {
-    const invite = await api.invite({ email: "member@example.com", permissions });
-    await api.signOut();
-    await api.accept({ token: invite.token, name: "Kim", password });
-  }
+  const invite = await api.invite({ email: "member@example.com", permissions });
+  await api.signOut();
+  await api.accept({ token: invite.token, name: "Kim", password });
   return api;
 }

@@ -32,7 +32,7 @@ const posters = defineModule({
   migrations: [["CREATE TABLE posters_pinned (image TEXT NOT NULL) STRICT"]],
   make: Effect.fnUntraced(function* () {
     const { db, run } = yield* Database;
-    const { missing, preview, showWhile } = yield* Media;
+    const { showWhile } = yield* Media;
     showWhile((image) =>
       exists(db.select({ image: pinned.image }).from(pinned).where(eq(pinned.image, image))),
     );
@@ -44,10 +44,6 @@ const posters = defineModule({
         unpin: operation(Schema.String, Schema.Null, (image) =>
           Effect.as(run(db.delete(pinned).where(eq(pinned.image, image))), null),
         ),
-        missing: operation(Schema.Array(Schema.String), Schema.Array(Schema.String), (ids) =>
-          Effect.map(missing(ids), (found) => [...found]),
-        ),
-        preview: operation(Schema.Array(Schema.String), Schema.Json, preview),
       },
     };
   }),
@@ -112,12 +108,11 @@ export async function open(images: ImagesBinding = env.IMAGES) {
     return Effect.runPromise(release.runStaff(found.raw(new Request(url, init)), member));
   }
 
-  const send = (body: BodyInit, headers: HeadersInit = {}) =>
-    request("upload", "https://staff/api/media/upload", { method: "POST", body, headers });
   async function add(original: File, folder = "", alt = ""): Promise<MediaUploaded> {
     const body = new FormData();
     for (const [name, part] of Object.entries({ original, folder, alt })) body.set(name, part);
-    const response = await send(body);
+    const url = "https://staff/api/media/upload";
+    const response = await request("upload", url, { method: "POST", body });
     if (!response.ok) throw new Error(await response.text());
     return response.json();
   }
@@ -142,7 +137,6 @@ export async function open(images: ImagesBinding = env.IMAGES) {
 
   return {
     staff,
-    send,
     add,
     upload,
     runSchedule,
@@ -162,7 +156,5 @@ export async function open(images: ImagesBinding = env.IMAGES) {
       ),
     pin: (id: string) => invoke("posters", "pin", id),
     unpin: (id: string) => invoke("posters", "unpin", id),
-    missing: (ids: readonly string[]) => invoke("posters", "missing", ids),
-    preview: (ids: readonly string[]) => invoke("posters", "preview", ids),
   };
 }

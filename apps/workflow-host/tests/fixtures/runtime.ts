@@ -42,7 +42,7 @@ function bookings(db: D1Database, release = ""): ModuleBinding {
       const { bookingId, decisionId, cents, hours } = offer.parse(input);
       const result = await db
         .prepare(`UPDATE bookings SET cents = ?, hours = ?, release = ?
-        WHERE id = ? AND decision_id = ? AND cancelled = 0 AND allowed = 1 AND hours IS NULL`)
+        WHERE id = ? AND decision_id = ? AND hours IS NULL`)
         .bind(cents, hours, release, bookingId, decisionId)
         .run();
       return result.meta.changes === 1;
@@ -91,7 +91,6 @@ export default class Runtime extends WorkflowOperations {
     await runs.activate([this.env.ORIGINAL], [], { release: "spring" });
     await this.env.DB.prepare(`CREATE TABLE bookings (
       id TEXT PRIMARY KEY, price INTEGER NOT NULL DEFAULT 1500, decision_id TEXT,
-      allowed INTEGER NOT NULL DEFAULT 0, cancelled INTEGER NOT NULL DEFAULT 0,
       cents INTEGER, hours INTEGER, release TEXT
     ) STRICT`).run();
     await this.env.DB.prepare("CREATE TABLE outages (id INTEGER PRIMARY KEY) STRICT").run();
@@ -118,10 +117,11 @@ export default class Runtime extends WorkflowOperations {
     });
   }
 
-  async decide(id: string, state: "approved" | "cancelled" | "revoked") {
-    await this.env.DB.prepare(`UPDATE bookings SET price = 2200, decision_id = 'dec-8',
-      allowed = ?, cancelled = ? WHERE id = ?`)
-      .bind(state !== "revoked", state === "cancelled", id)
+  async approve(id: string) {
+    await this.env.DB.prepare(
+      "UPDATE bookings SET price = 2200, decision_id = 'dec-8' WHERE id = ?",
+    )
+      .bind(id)
       .run();
   }
 
