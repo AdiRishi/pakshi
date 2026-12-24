@@ -1,13 +1,7 @@
 import { createControl, type ControlConfig } from "@repo/cloud-client";
-import { previewKey, workerName, type Pair } from "@repo/domains";
-import type { JobMessage, QueuedJob } from "@repo/jobs";
+import { workerName, type Pair } from "@repo/domains";
 import type { Session } from "@repo/permissions";
 import type { CallSite } from "@repo/site-callbacks/types";
-import {
-  createExecutionContext,
-  createScheduledController,
-  waitOnExecutionContext,
-} from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
@@ -17,20 +11,10 @@ declare global {
   namespace Cloudflare {
     interface Env {
       RELEASES: R2Bucket;
-      DRAFT_PREVIEWS: R2Bucket;
       STAFF_DB: D1Database;
-      SCHEDULED: {
-        deliver(site: CallSite, call: SiteCall): Promise<void>;
-        publish(
-          actors: string[],
-          allows: (actor: string, permission: string) => Promise<boolean>,
-        ): Promise<string[]>;
-      };
     }
   }
 }
-
-type SiteCall = Parameters<CallSite>[0];
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
@@ -48,22 +32,17 @@ const config: ControlConfig = {
     {
       project: "walks",
       owner: "lee",
-      environment: "production",
       grants: [
         { operator: "alex", role: "builder" },
         { operator: "jo", role: "reader" },
         { operator: "sam", role: "staff" },
         { operator: "pat", role: "publisher" },
       ],
-      accessDigest: await hash("gate"),
     },
     {
       project: "other",
       owner: "kim",
-      environment: "preview",
-      expiresAt: 4102444800000,
       grants: [],
-      accessDigest: await hash("other-gate"),
     },
   ],
 };
@@ -83,85 +62,60 @@ const pair = (deployment: number, project = "walks"): Pair => ({
 const readiness = (project: string, { buildId, runtime }: Pair) =>
   `${buildId}:club-${project}:${runtime}`;
 
-function namespace(environment: string) {
-  return {
-    get(name: string) {
-      return {
-        managedStaff(_live: LiveSite, request: Request) {
-          return this.fetch(request);
-        },
-        async fetch(request: Request) {
-          const path = new URL(request.url).pathname;
-          if (path === "/modules")
-            return Response.json({
-              modules: ["kennel", "content", "media"],
-              permissions: [
-                { id: "kennel.manage", label: "Manage the kennel" },
-                { id: "content.edit", label: "Edit content" },
-                { id: "content.publish", label: "Publish content" },
-                { id: "media.manage", label: "Upload and organise images" },
-              ],
-            });
-          if (path === "/api/content/preview")
-            return Response.json({
-              status: "issued",
-              token: crypto.randomUUID(),
-              expiresAt: Date.now() + 60_000,
-              url: "https://walks.example.com/__pakshi/preview",
-            });
+const runtimes = {
+  get(name: string) {
+    return {
+      managedStaff(_live: LiveSite, request: Request) {
+        return this.fetch(request);
+      },
+      async fetch(request: Request) {
+        const path = new URL(request.url).pathname;
+        if (path === "/modules")
           return Response.json({
-            name,
-            environment,
-            path,
-            search: new URL(request.url).search,
-            authorization: request.headers.get("Authorization"),
-            cookie: request.headers.get("Cookie"),
-            staff: request.headers.get("X-Pakshi-Staff"),
-            permissions: request.headers.get("X-Pakshi-Permissions"),
-            headers: Object.fromEntries(request.headers),
-            body: await request.text(),
+            modules: ["kennel", "content", "media"],
+            permissions: [
+              { id: "kennel.manage", label: "Manage the kennel" },
+              { id: "content.edit", label: "Edit content" },
+              { id: "content.publish", label: "Publish content" },
+              { id: "media.manage", label: "Upload and organise images" },
+            ],
           });
-        },
-        async managedWebhook(_live: LiveSite, request: Request) {
-          return Response.json({
-            url: request.url,
-            name,
-            signature: request.headers.get("Stripe-Signature"),
-            authorization: request.headers.get("Authorization"),
-            cookie: request.headers.get("Cookie"),
-            body: await request.text(),
-          });
-        },
-        async managedJob() {
-          return true;
-        },
-        async drain() {},
-      };
-    },
-  };
-}
+        return Response.json({
+          name,
+          path,
+          search: new URL(request.url).search,
+          authorization: request.headers.get("Authorization"),
+          cookie: request.headers.get("Cookie"),
+          staff: request.headers.get("X-Pakshi-Staff"),
+          permissions: request.headers.get("X-Pakshi-Permissions"),
+          headers: Object.fromEntries(request.headers),
+          body: await request.text(),
+        });
+      },
+    };
+  },
+};
 
 /** Answers for each uploaded Site Worker. Its number is also that of its deployment and Runtime. */
-function sites(project: string) {
-  return {
-    get(name: string) {
-      return {
-        async pakshi(): ReturnType<CallSite> {
-          throw new Error("Unexpected call");
-        },
-        async fetch(request: Request) {
-          // Nothing about the operator may reach the customer's code.
-          if (
-            new URL(request.url).host !== project + ".example.com" ||
-            [...request.headers].length > 0
-          )
-            return new Response(null, { status: 403 });
-          return new Response(readiness(project, pair(Number(name.split("-").at(-1)), project)));
-        },
-      };
-    },
-  };
-}
+const sites = {
+  get(name: string) {
+    return {
+      async pakshi(): ReturnType<CallSite> {
+        throw new Error("Unexpected call");
+      },
+      async fetch(request: Request) {
+        const [project = "", , deployment] = name.split("-");
+        // Nothing about the operator may reach the customer's code.
+        if (
+          new URL(request.url).host !== project + ".example.com" ||
+          [...request.headers].length > 0
+        )
+          return new Response(null, { status: 403 });
+        return new Response(readiness(project, pair(Number(deployment), project)));
+      },
+    };
+  },
+};
 
 function bindings(settings: ControlConfig) {
   return {
@@ -170,14 +124,11 @@ function bindings(settings: ControlConfig) {
     CONTROL: settings,
     ACTIVATION_TOKEN: "host",
     RELEASES: env.RELEASES,
-    DRAFT_PREVIEWS: env.DRAFT_PREVIEWS,
     STAFF_DB: env.STAFF_DB,
     STAFF_ORIGIN: "https://control",
     STAFF_SECRET: "test-staff-secret-2df409ba26fd49188c71c55e",
-    PRODUCTION_SITES: sites("walks"),
-    PREVIEW_SITES: sites("other"),
-    PRODUCTION_RUNTIMES: namespace("production"),
-    PREVIEW_RUNTIMES: namespace("preview"),
+    SITES: sites,
+    RUNTIMES: runtimes,
     STAFF_TOKENS: JSON.stringify({ walks: "runtime-credential", other: "other-credential" }),
   };
 }
@@ -321,36 +272,19 @@ it.each([
   const host = createControl("https://control", "lee", (request) =>
     control.fetch(request, {
       ...bindings(config),
-      PRODUCTION_SITES: {
+      SITES: {
         get: () => ({
-          ...sites("walks").get(""),
-          fetch: async ({ url }) =>
-            new URL(url).pathname === "/" ? new Response(null, { status }) : new Response(answer),
+          ...sites.get(""),
+          fetch: async (input) =>
+            new URL(new Request(input).url).pathname === "/"
+              ? new Response(null, { status })
+              : new Response(answer),
         }),
       },
     }),
   );
   await expect(host.switchTo("walks", pair(2), "host")).rejects.toMatchObject({ status: 503 });
   expect((await owner.current("walks")).route).toEqual(live);
-});
-
-it("passes a provider's notice to the live release, without the browser's Studio session", async () => {
-  const notify = () =>
-    post(
-      "webhooks/payments/stripe?account=walks",
-      { Cookie: "staff=private", Authorization: "Basic provider", "Stripe-Signature": "signed" },
-      {},
-    );
-  expect((await notify()).status).toBe(404);
-  const route = await owner.switchTo("walks", pair(1), "host");
-  expect(await (await notify()).json()).toEqual({
-    url: "https://control/webhooks/payments/stripe?account=walks",
-    name: route.runtime,
-    signature: "signed",
-    authorization: "Basic provider",
-    cookie: null,
-    body: "{}",
-  });
 });
 
 it("gives an operator their role's staff permissions, and none of the shop's", async () => {
@@ -363,7 +297,6 @@ it("gives an operator their role's staff permissions, and none of the shop's", a
   };
   const helper = await seen("walks", "sam");
   expect(helper).toMatchObject({
-    environment: "production",
     authorization: "Bearer runtime-credential",
     permissions: expect.stringContaining('"content.edit","content.publish"'),
   });
@@ -374,7 +307,6 @@ it("gives an operator their role's staff permissions, and none of the shop's", a
   // The Runtime refuses these, because it knows which permission the operation needs.
   expect(permissions).not.toMatch(/payments|commerce/u);
   expect(await seen("other", "kim")).toMatchObject({
-    environment: "preview",
     authorization: "Bearer other-credential",
   });
 });
@@ -444,134 +376,7 @@ it("gives a module the headers and body of a raw request, but no header with aut
   expect((await upload({ ...headers, Origin: "https://walks.example.com" })).status).toBe(403);
 });
 
-it("serves Studio under the staff prefix and stops serving expired previews", async () => {
+it("serves Studio under the staff prefix", async () => {
   const page = await read("walks", "studio/");
   expect(page.headers.get("Content-Type")).toContain("text/html");
-  const expired = {
-    ...config,
-    projects: config.projects.map((p) =>
-      p.environment === "preview" ? { ...p, expiresAt: 1 } : p,
-    ),
-  };
-  const url = "https://control/projects/other/staff/";
-  for (const path of ["studio/", "api/content/config"])
-    expect((await send(new Request(url + path), expired)).status).toBe(410);
-});
-
-it("issues previews only on an active deployment and saves them for the dispatcher", async () => {
-  const decision = { collection: "walks", id: "one", version: "v1", locale: "en" };
-  const issue = () => post("api/content/preview", as("lee"), decision);
-  expect((await issue()).status).toBe(409);
-  const route = await owner.switchTo("walks", pair(1), "host");
-  const grant = await (await issue()).json<{ url: string; token: string }>();
-  expect(grant.url).toBe("https://walks.example.com/__pakshi/preview");
-  expect(await env.DRAFT_PREVIEWS.head(previewKey(route, grant.token))).not.toBeNull();
-});
-
-/** One queue holds the jobs of every project. */
-function queued(jobs: { environment: string; name: string }[]) {
-  const settled: string[] = [];
-  const batch: MessageBatch<JobMessage> = {
-    queue: "jobs",
-    messages: jobs.map(({ environment, name }) => ({
-      id: environment,
-      timestamp: new Date(),
-      attempts: 1,
-      body: { environment, id: environment, module: "site", name, payload: null },
-      ack: () => void settled.push("ack " + environment),
-      retry: () => void settled.push("retry " + environment),
-    })),
-    metadata: { metrics: { backlogCount: 0, backlogBytes: 0 } },
-    ackAll() {},
-    retryAll() {},
-  };
-  return { batch, settled };
-}
-
-it("answers whether a member may still publish when a job asks across RPC", async () => {
-  const { admin, reader } = await inviteEditor(["content.publish"]);
-  const authors = [admin.session.id, reader.session.id, "operator:sam", "operator:jo"];
-  async function publish(settings: ControlConfig) {
-    const published: string[] = [];
-    const services = bindings(settings);
-    const { batch } = queued([{ environment: "club-walks", name: "publish-scheduled" }]);
-    await control.queue(batch, {
-      ...services,
-      PRODUCTION_RUNTIMES: {
-        get: (name) => ({
-          ...services.PRODUCTION_RUNTIMES.get(name),
-          async managedJob(_release, _job, allows) {
-            published.push(...(await env.SCHEDULED.publish(authors, allows)));
-            return true;
-          },
-        }),
-      },
-    });
-    return published;
-  }
-  expect(await publish(config)).toEqual([admin.session.id, reader.session.id, "operator:sam"]);
-  await send(
-    new Request(staffBase + "team/" + reader.session.id, {
-      method: "DELETE",
-      headers: { ...admin.headers, "Content-Type": "application/json" },
-    }),
-  );
-  const revoked = { ...config, projects: config.projects.map((p) => ({ ...p, grants: [] })) };
-  expect(await publish(revoked)).toEqual([admin.session.id]);
-});
-
-it("runs schedules and queued jobs on the live release of the right project", async () => {
-  const call = { handler: "schedule:groups", input: null };
-  const output: string[] = [];
-  const drained: string[] = [];
-  const services = bindings(config);
-  const sitesOf = (stage: string, worker: ReturnType<typeof sites>) => ({
-    get: (name: string) => ({
-      ...worker.get(name),
-      async pakshi({ handler }: SiteCall) {
-        output.push(`${stage} ${name} ${handler}`);
-        return null;
-      },
-    }),
-  });
-  const runtimesOf = (worker: ReturnType<typeof namespace>) => ({
-    get: (name: string) => ({
-      ...worker.get(name),
-      async managedJob({ site }: LiveSite, { body }: QueuedJob) {
-        if (body.name === "schedule:broken") throw new Error("The Runtime is unavailable.");
-        await env.SCHEDULED.deliver(site, call);
-        return true;
-      },
-      async drain() {
-        drained.push(name);
-      },
-    }),
-  });
-  const host = {
-    ...services,
-    PRODUCTION_SITES: sitesOf("production", services.PRODUCTION_SITES),
-    PRODUCTION_RUNTIMES: runtimesOf(services.PRODUCTION_RUNTIMES),
-    PREVIEW_SITES: sitesOf("preview", services.PREVIEW_SITES),
-    PREVIEW_RUNTIMES: runtimesOf(services.PREVIEW_RUNTIMES),
-  };
-  const route = (request: Request) => control.fetch(request, host);
-  const live = createControl("https://control", "lee", route);
-  const draft = createControl("https://control", "kim", route);
-  await live.switchTo("walks", pair(1), "host");
-  await draft.switchTo("other", pair(1, "other"), "host");
-
-  const context = createExecutionContext();
-  control.scheduled(createScheduledController(), host, context);
-  await waitOnExecutionContext(context);
-  expect(drained.toSorted()).toEqual([pair(1, "other").runtime, pair(1).runtime]);
-
-  const { batch, settled } = queued([
-    { environment: "club-walks", name: "schedule:broken" },
-    { environment: "club-other", name: "schedule:groups" },
-    { environment: "club-removed", name: "schedule:groups" },
-  ]);
-  await control.queue(batch, host);
-  expect(output).toEqual([`preview ${pair(1, "other").site} schedule:groups`]);
-  // One job that cannot run leaves the others in the batch alone.
-  expect(settled.toSorted()).toEqual(["ack club-other", "ack club-removed", "retry club-walks"]);
 });

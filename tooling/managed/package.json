@@ -23,10 +23,10 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@repo/background": "workspace:*",
     "@repo/cloud-api": "workspace:*",
     "@repo/cloudflare-account": "workspace:*",
     "@repo/dispatch": "workspace:*",
-    "@repo/outbound": "workspace:*",
     "@repo/runtime-worker": "workspace:*",
     "@repo/sdk-gateway": "workspace:*",
     "@repo/typescript-config": "workspace:*",

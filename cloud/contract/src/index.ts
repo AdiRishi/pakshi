@@ -3,7 +3,7 @@ import {
   domainClaimSchema,
   operatorSchema,
   routeSchema,
-  targetSchema,
+  projectSchema,
 } from "@repo/domains";
 import { z } from "zod";
 
@@ -17,28 +17,18 @@ const grant = z.strictObject({
   role: releaseRole.or(z.literal("staff")),
 });
 
-export const projectAccessSchema = targetSchema.extend({
+export const projectAccessSchema = z.strictObject({
+  project: projectSchema,
   owner: operatorSchema,
   grants: z.array(grant).default([]),
-  expiresAt: z.int().positive().optional(),
 });
 
-const project = projectAccessSchema
-  .extend({
-    accessDigest: digestSchema,
-  })
-  .strict()
-  .refine(
-    (p) => (p.environment === "preview") === (p.expiresAt !== undefined),
-    "Only previews need an expiry time.",
-  );
-
-export type Project = z.infer<typeof project>;
+export type Project = z.infer<typeof projectAccessSchema>;
 
 export const controlConfigSchema = z
   .strictObject({
     operators: z.array(z.strictObject({ id: operatorSchema, tokenHash: digestSchema })),
-    projects: z.array(project),
+    projects: z.array(projectAccessSchema),
   })
   .refine(({ operators, projects }) => {
     const ids = new Set(operators.map((o) => o.id));
@@ -67,8 +57,6 @@ export type DomainStatus = z.infer<typeof domainStatusSchema>;
 export const currentSchema = z.object({
   owner: operatorSchema,
   hostname: z.hostname(),
-  environment: targetSchema.shape.environment,
-  expiresAt: z.int().positive().optional(),
   role: releaseRole.or(z.literal("owner")),
   route: routeSchema.nullable(),
 });

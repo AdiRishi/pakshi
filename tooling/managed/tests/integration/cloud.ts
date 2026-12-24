@@ -5,6 +5,7 @@ import { cloudHost } from "@repo/cloud-host";
 import { bundle as runtime, cloudflareAccount, target } from "@repo/cloudflare-account";
 import { deployRelease, type Change } from "@repo/deploy";
 import { siteHostname, siteId } from "@repo/domains";
+import { cloudflare } from "@repo/publish-worker";
 import {
   Miniflare,
   type MiniflareOptions,
@@ -82,7 +83,6 @@ export async function pakshiCloud(context: TestContext, projects: readonly strin
   });
   const sites = { type: "worker", worker: "namespace", exportName: "Namespace" } as const;
   const releases = { type: "r2", name: "releases" } as const;
-  const drafts = { type: "r2", name: "drafts" } as const;
   const local = new Miniflare({
     cf: false,
     enableDevRegistry: false,
@@ -104,20 +104,17 @@ export async function pakshiCloud(context: TestContext, projects: readonly strin
             projects: await Promise.all(
               projects.map(async (project) => ({
                 project,
-                environment: "production",
                 owner: "club",
                 grants: [
                   { operator: "guide", role: "publisher" },
                   { operator: "helper", role: "reader" },
                 ],
-                accessDigest: await hash(credential("access-" + project)),
               })),
             ),
           },
         },
         ACTIVATION_TOKEN: { type: "text", value: credential("activation") },
         RELEASES: releases,
-        DRAFT_PREVIEWS: drafts,
         STAFF_ORIGIN: { type: "text", value: url },
         STAFF_TOKENS: {
           type: "text",
@@ -128,14 +125,13 @@ export async function pakshiCloud(context: TestContext, projects: readonly strin
           ),
         },
         STAFF_DB: { type: "d1", id: "staff" },
-        PRODUCTION_SITES: sites,
-        PRODUCTION_RUNTIMES: sites,
+        SITES: sites,
+        RUNTIMES: sites,
       }),
       worker("dispatcher", dispatcher, {
         SITE_ADDRESS: { type: "text", value: address },
         ROUTES: releases,
-        DRAFT_PREVIEWS: drafts,
-        PRODUCTION: sites,
+        SITES: sites,
       }),
       worker("namespace", namespace),
     ],
@@ -176,34 +172,35 @@ export async function pakshiCloud(context: TestContext, projects: readonly strin
     url,
     control: createControl(url, credential("operator-club")),
     activationToken: credential("activation"),
-    queue: installation + "-jobs",
     releases: "releases",
+    background: { worker: installation + "-background", url: "https://background.example" },
   };
+  const background = new FormData();
+  background.set("metadata", JSON.stringify({ main_module: "worker.mjs", bindings: [] }));
+  await cloudflare(cloud.auth, "/workers/scripts/" + cloud.background.worker, {
+    method: "PUT",
+    body: background,
+  });
   account.buckets.set("releases", new Map());
   account.buckets.set("workflow-code", new Map());
   const uploaded = (project: string) =>
     [...account.scripts.keys()].filter((name) => name.startsWith(project + "-"));
-  const visit = (project: string, path: string) =>
-    fetch(`https://${hostname(project)}${path}`, {
-      headers: { "X-Pakshi-Access": credential("access-" + project) },
-    });
+  const visit = (project: string, path: string) => fetch(`https://${hostname(project)}${path}`);
 
   return {
     account,
     control: cloud.control,
     deploy: (project: string, change: Change) =>
-      deployRelease({ ...runtime, name: siteId(installation, { project }) }, change, async () =>
+      deployRelease({ ...runtime, name: siteId(installation, project) }, change, async () =>
         cloudHost(cloud, {
           project,
-          environment: "production",
           hostname: hostname(project),
           sites: "sites",
           runtimes: "runtimes",
-          gateway: installation + "-gateway-production",
-          workflowHost: installation + "-workflows-production",
+          gateway: installation + "-gateway",
+          workflowHost: installation + "-workflows",
           workflowCode: "workflow-code",
           staffToken: credential("runtime-" + project),
-          accessCode: credential("access-" + project),
           passphrase: credential("record-" + project),
         }),
       ),
@@ -218,7 +215,7 @@ export async function pakshiCloud(context: TestContext, projects: readonly strin
     uploaded,
     /** The project's deployment record as it is in its database. */
     record: (project: string) => {
-      const name = siteId(installation, { project }) + "-deploy";
+      const name = siteId(installation, project) + "-deploy";
       const found = [...account.databases.values()].find((database) => database.name === name);
       if (!found) throw new Error(`There is no ${name}.`);
       return found.db;

@@ -6,11 +6,11 @@ import { fileURLToPath } from "node:url";
 import { controlConfigSchema, projectAccessSchema } from "@repo/cloud-client";
 import { projectSchema, siteId } from "@repo/domains";
 import {
-  attachQueues,
+  attachChecks,
   cloudflareToken,
+  provisionChecks,
   provisionControl,
   provisionDatabase,
-  provisionQueues,
 } from "@repo/provision";
 import {
   activeDeployment,
@@ -18,6 +18,7 @@ import {
   getSubdomain,
   uploadWorker,
   type CloudflareAuth,
+  type WorkerBinding,
 } from "@repo/publish-worker";
 import { build } from "esbuild";
 import { z } from "zod";
@@ -33,11 +34,7 @@ const settings = z.strictObject({
         .extend({
           mode: z.enum(["production", "simulated"]),
         })
-        .strict()
-        .refine(
-          (p) => p.environment !== "preview" || p.mode === "simulated",
-          "Previews require simulated email.",
-        ),
+        .strict(),
     )
     .min(1),
 });
@@ -101,24 +98,15 @@ async function installedControl(
       return value;
     };
   }
-  const [control, production, preview] = await Promise.all([
+  const [control, workflows] = await Promise.all([
     installed(owner + "-api"),
-    installed(workflowHostName(owner, "production")),
-    installed(workflowHostName(owner, "preview")),
+    installed(workflowHostName(owner)),
   ]);
-  const namespaces = (stage: "PREVIEW" | "PRODUCTION") => ({
-    sites: control(stage + "_SITES", "dispatch_namespace"),
-    runtimes: control(stage + "_RUNTIMES", "dispatch_namespace"),
-  });
   return {
     bucketName: control("RELEASES", "r2_bucket"),
-    ticketBucketName: control("DRAFT_PREVIEWS", "r2_bucket"),
-    workflowCode: {
-      production: production("WORKFLOW_CODE", "r2_bucket"),
-      preview: preview("WORKFLOW_CODE", "r2_bucket"),
-    },
-    production: namespaces("PRODUCTION"),
-    preview: namespaces("PREVIEW"),
+    workflowCode: workflows("WORKFLOW_CODE", "r2_bucket"),
+    sites: control("SITES", "dispatch_namespace"),
+    runtimes: control("RUNTIMES", "dispatch_namespace"),
   };
 }
 
@@ -151,54 +139,37 @@ export async function openHost(directory: string, action: string, client = provi
   );
   const control = controlConfigSchema.parse({
     operators: Array.from(ids, (id) => ({ id, tokenHash: hash(secret("operator-" + id)) })),
-    projects: config.projects.map(({ project, environment, owner, grants, expiresAt }) => ({
-      project,
-      environment,
-      owner,
-      grants,
-      expiresAt,
-      accessDigest: hash(secret("access-" + project)),
-    })),
+    projects: config.projects.map(({ project, owner, grants }) => ({ project, owner, grants })),
   });
   // The longest name of a project's own resources adds ten characters to this one.
-  if (control.projects.some((project) => siteId(host, project).length > 53))
+  if (control.projects.some(({ project }) => siteId(host, project).length > 53))
     throw new Error("Shorten the installation or project name.");
   const address = `${host}-site-*${suffix}`;
   const api = host + "-api";
   const url = "https://" + api + suffix;
+  const background = { worker: host + "-background", url: `https://${host}-background${suffix}` };
   const provisioned = setup
     ? await client.provisionControl({ accountId, name, stateDirectory })
     : undefined;
   const resources = provisioned ?? (await installedControl(client, auth, host));
-  if (
-    new Set([
-      resources.workflowCode.production,
-      resources.workflowCode.preview,
-      resources.bucketName,
-      resources.ticketBucketName,
-    ]).size !== 4
-  )
-    throw new Error("Workflow code requires separate private production and preview buckets.");
-  const { production, preview } = resources;
-  if (new Set([production.sites, production.runtimes, preview.sites, preview.runtimes]).size !== 4)
-    throw new Error(
-      "Sites and Runtimes require separate production and preview dispatch namespaces.",
-    );
+  if (resources.workflowCode === resources.bucketName)
+    throw new Error("Workflow code requires a private bucket of its own.");
+  if (resources.sites === resources.runtimes)
+    throw new Error("Sites and Runtimes require separate dispatch namespaces.");
   const activationToken = secret("activation");
   const staff = Object.fromEntries(
     control.projects.map(({ project }) => [project, secret("runtime-" + project)]),
   );
-  const queueName = host + "-jobs";
   if (provisioned) {
     // Seals each project's deployment record.
     for (const { project } of control.projects) secret("record-" + project);
-    await provisionQueues({ accountId, name: host, stateDirectory });
+    const { queueName } = await provisionChecks({ accountId, name: host, stateDirectory });
     const { databaseId } = await provisionDatabase({
       accountId,
       name: host + "-staff",
       stateDirectory,
     });
-    const workers = await installDispatch(
+    await installDispatch(
       auth,
       {
         ...provisioned,
@@ -211,56 +182,48 @@ export async function openHost(directory: string, action: string, client = provi
         ingress: await bundle("apps/dispatch/src/ingress.ts"),
         gateway: await bundle("apps/sdk-gateway/src/index.ts"),
         workflowHost: await bundle("apps/workflow-host/src/index.ts"),
-        outbound: await bundle("apps/outbound/src/index.ts"),
       },
     );
+    const shared = [
+      { name: "SITES", type: "dispatch_namespace", namespace: resources.sites },
+      { name: "RUNTIMES", type: "dispatch_namespace", namespace: resources.runtimes },
+      { name: "STAFF_DB", type: "d1", id: databaseId },
+      { name: "INSTALLATION", type: "plain_text", text: host },
+      { name: "CONTROL", type: "json", json: JSON.parse(JSON.stringify(control)) },
+    ] satisfies WorkerBinding[];
+    await uploadWorker(auth, {
+      name: background.worker,
+      owner: host,
+      workersDev: true,
+      schedules: ["* * * * *"],
+      source: await bundle("apps/background/src/index.ts"),
+      bindings: [
+        ...shared,
+        { name: "ROUTES", type: "r2_bucket", bucket_name: resources.bucketName },
+        { name: "CHECKS", type: "queue", queue_name: queueName },
+      ],
+    });
+    await attachChecks({ accountId, name: host, stateDirectory }, background.worker);
     await uploadWorker(auth, {
       name: api,
       owner: host,
       workersDev: true,
-      schedules: ["* * * * *"],
       source: await bundle("apps/cloud-api/src/index.ts"),
       bindings: [
+        ...shared,
         { name: "RELEASES", type: "r2_bucket", bucket_name: resources.bucketName },
-        { name: "DRAFT_PREVIEWS", type: "r2_bucket", bucket_name: resources.ticketBucketName },
-        {
-          name: "PRODUCTION_SITES",
-          type: "dispatch_namespace",
-          namespace: resources.production.sites,
-        },
-        {
-          name: "PREVIEW_SITES",
-          type: "dispatch_namespace",
-          namespace: resources.preview.sites,
-          outbound: { worker: { service: workers.outbound } },
-        },
-        {
-          name: "PRODUCTION_RUNTIMES",
-          type: "dispatch_namespace",
-          namespace: resources.production.runtimes,
-        },
-        {
-          name: "PREVIEW_RUNTIMES",
-          type: "dispatch_namespace",
-          namespace: resources.preview.runtimes,
-          outbound: { worker: { service: workers.outbound } },
-        },
         { name: "STAFF_TOKENS", type: "secret_text", text: JSON.stringify(staff) },
-        { name: "STAFF_DB", type: "d1", id: databaseId },
-        { name: "INSTALLATION", type: "plain_text", text: host },
         { name: "SITE_ADDRESS", type: "plain_text", text: address },
         { name: "STAFF_ORIGIN", type: "plain_text", text: url },
         { name: "STAFF_SECRET", type: "secret_text", text: secret("staff-auth") },
         { name: "ACTIVATION_TOKEN", type: "secret_text", text: activationToken },
-        { name: "CONTROL", type: "json", json: JSON.parse(JSON.stringify(control)) },
       ],
     });
-    await attachQueues({ accountId, name: host, stateDirectory }, api);
   }
   return {
     address,
     auth,
-    queueName,
+    background,
     host,
     url,
     credentials,

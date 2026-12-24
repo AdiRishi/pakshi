@@ -1,6 +1,6 @@
-import { previewKey, routeKey, setDomain, type Route } from "@repo/domains";
+import { routeKey, setDomain, workerName, type Route } from "@repo/domains";
 import { env } from "cloudflare:workers";
-import { expect, it } from "vitest";
+import { beforeEach, expect, it } from "vitest";
 
 import dispatcher from "../../src/index.ts";
 
@@ -8,126 +8,89 @@ declare global {
   namespace Cloudflare {
     interface Env {
       ROUTES: R2Bucket;
-      DRAFT_PREVIEWS: R2Bucket;
-      LIVE: Fetcher;
-      DRAFT: Fetcher;
     }
   }
 }
 
-const build = {
-  project: "weekend-walks",
+const release = (project: string): Route => ({
+  project,
   buildId: "a".repeat(64),
   deployment: 7,
-  accessDigest: "dd61c07f9886de9da8afc46e0718a2d36dc9ad098c825a1e8e35e38e8e122983",
-};
+  site: workerName(project, "site", "0".repeat(12)),
+  runtime: workerName(project, "runtime", "0".repeat(12)),
+});
 
-const production: Route = {
-  ...build,
-  environment: "production",
-  site: "weekend-walks-site-000000000007",
-  runtime: "weekend-walks-runtime-000000000007",
-};
+beforeEach(async () => {
+  for (const project of ["walks", "rides", "broken"])
+    await env.ROUTES.put(routeKey(project), JSON.stringify(release(project)));
+});
 
-const second: Route = {
-  ...production,
-  project: "another",
-  site: "another-site-000000000007",
-  runtime: "another-runtime-000000000007",
-};
-
-const preview: Route = {
-  ...build,
-  environment: "preview",
-  site: "weekend-walks-site-000000000008",
-  runtime: "weekend-walks-runtime-000000000008",
-  expiresAt: Date.now() + 60_000,
-};
-
-const headers = { "X-Pakshi-Access": "access-code" };
-const address = "https://weekend-walks.club.example";
-
-async function activate(route: Route) {
-  await env.ROUTES.put(routeKey(route.project), JSON.stringify(route));
-}
-
-function visit(request: Request) {
-  return dispatcher.fetch(request, {
-    SITE_ADDRESS: "*.club.example",
-    ROUTES: env.ROUTES,
-    DRAFT_PREVIEWS: env.DRAFT_PREVIEWS,
-    PRODUCTION: {
-      get(name) {
-        if (name !== production.site && name !== second.site) throw new Error("Worker not found");
-        return env.LIVE;
-      },
+/** Each site's own code, by the name of its Worker. */
+const sites = new Map(
+  ["walks", "rides", "broken"].map((project) => [
+    release(project).site,
+    async (request: Request) => {
+      if (project === "broken") throw new Error("The site's code failed.");
+      const { pathname } = new URL(request.url);
+      return Response.json(
+        {
+          project,
+          url: request.url,
+          cookie: request.headers.get("Cookie"),
+          authorization: request.headers.get("Authorization"),
+          body: await request.text(),
+        },
+        {
+          headers: {
+            "Set-Cookie": "basket=2; Path=/shop",
+            ...(pathname === "/photo" && { "Cache-Control": "public, max-age=31536000" }),
+          },
+        },
+      );
     },
-    PREVIEW: {
+  ]),
+);
+
+function visit(url: string, init?: RequestInit) {
+  return dispatcher.fetch(new Request(url, { redirect: "manual", ...init }), {
+    SITE_ADDRESS: "*-club.example",
+    ROUTES: env.ROUTES,
+    SITES: {
       get(name) {
-        if (name !== preview.site) throw new Error("Worker not found");
-        return env.DRAFT;
+        const fetch = sites.get(name);
+        if (!fetch) throw new Error("Worker not found");
+        return { fetch: (input, init) => fetch(new Request(input, init)) };
       },
     },
   });
 }
 
-it("admits visitors with the host's credential and keeps it out of site code", async () => {
-  await activate(production);
-  const wrong = { "X-Pakshi-Access": "wrong" };
-  expect((await visit(new Request(address, { headers: wrong }))).status).toBe(403);
-  const login = await visit(new Request(`${address}/__pakshi/access`, { method: "POST", headers }));
-  const auth = login.headers.get("Set-Cookie");
-  expect(auth).toContain("HttpOnly");
-  const cookie = `guest=walker; ${auth?.split(";")[0]}`;
-  const result = await visit(
-    new Request(address, { method: "POST", headers: { cookie }, body: "places=5" }),
-  );
-  expect(await result.json()).toEqual({
-    site: "live",
-    cookie: "guest=walker",
-    token: null,
+it("shows a site to everyone and passes on what the visitor sent", async () => {
+  const url = "https://walks-club.example/book?places=5";
+  const headers = { Cookie: "basket=1", Authorization: "Bearer visitor" };
+  const page = await visit(url, { method: "POST", headers, body: "places=5" });
+  expect(page.headers.getSetCookie()).toEqual(["basket=2; Path=/shop"]);
+  expect(await page.json()).toEqual({
+    project: "walks",
+    url,
+    cookie: "basket=1",
+    authorization: "Bearer visitor",
     body: "places=5",
   });
 });
 
-it("honours preview expiry even after serving the same route", async () => {
-  await activate(preview);
-  const result = await visit(new Request(address, { headers }));
-  expect(await result.json()).toMatchObject({ site: "draft", token: null });
-  await activate({ ...preview, expiresAt: Date.now() - 1 });
-  expect((await visit(new Request(address, { headers }))).status).toBe(410);
+it("keeps the site's own cache rule, and lets no shared cache store an unmarked page", async () => {
+  const rule = async (path: string) =>
+    (await visit("https://walks-club.example" + path)).headers.get("Cache-Control");
+  expect(await rule("/photo")).toBe("public, max-age=31536000");
+  expect(await rule("/account")).toBe("private, no-cache");
 });
 
-function previewPost(token: string) {
-  const body = new URLSearchParams({ token }).toString();
-  return new Request(address + "/__pakshi/preview", {
-    method: "POST",
-    body,
-    headers: {
-      "Content-Type": "application/x-www-form-urlencoded",
-      Cookie: "guest=walker",
-    },
-  });
-}
-
-it("opens a staff preview once, before it expires, without a visitor cookie", async () => {
-  await activate(production);
-  const issue = async (expiresAt: number) => {
-    const token = crypto.randomUUID();
-    await env.DRAFT_PREVIEWS.put(previewKey(production, token), String(expiresAt));
-    return token;
-  };
-  const token = await issue(Date.now() + 60_000);
-  const response = await visit(previewPost(token));
-  expect(response.headers.get("Set-Cookie")).toBeNull();
-  expect(await response.json()).toEqual({
-    site: "live",
-    cookie: null,
-    token: null,
-    body: "token=" + token,
-  });
-  expect((await visit(previewPost(token))).status).toBe(403);
-  expect((await visit(previewPost(await issue(Date.now() - 1)))).status).toBe(410);
+it("tells an address without a site from a site that fails, and the other sites go on", async () => {
+  expect((await visit("https://unused-club.example")).status).toBe(404);
+  expect((await visit("https://unknown.example")).status).toBe(404);
+  expect((await visit("https://broken-club.example")).status).toBe(503);
+  expect((await visit("https://rides-club.example")).status).toBe(200);
 });
 
 function domain(hostname: string) {
@@ -141,60 +104,32 @@ function domain(hostname: string) {
 
 const primary = domain("walks.example.com");
 const alias = { ...domain("trails.example.com"), primary: primary.hostname };
-const detach = { ...primary, action: "detach" } as const;
-const custom = "https://" + primary.hostname;
 
-it("points an alias at the primary domain of its own project, while there is one", async () => {
-  expect(await setDomain(env.ROUTES, production.project, alias)).toBeNull();
-  await setDomain(env.ROUTES, production.project, primary);
-  expect(await setDomain(env.ROUTES, second.project, alias)).toBeNull();
-  expect(await setDomain(env.ROUTES, production.project, alias)).toMatchObject({
-    primary: { hostname: primary.hostname },
+it("serves a custom domain, and sends every visitor of an alias to it", async () => {
+  expect(await setDomain(env.ROUTES, "walks", alias)).toBeNull();
+  await setDomain(env.ROUTES, "walks", primary);
+  expect(await setDomain(env.ROUTES, "rides", alias)).toBeNull();
+  await setDomain(env.ROUTES, "walks", alias);
+  expect(await (await visit("https://walks.example.com/")).json()).toMatchObject({
+    project: "walks",
   });
-  expect(await setDomain(env.ROUTES, production.project, detach)).toBeNull();
-});
-
-it("redirects an alias to its primary domain, and refuses requests with credentials", async () => {
-  await activate(production);
-  await setDomain(env.ROUTES, production.project, primary);
-  await setDomain(env.ROUTES, production.project, alias);
-  const url = "https://" + alias.hostname + "//outside.example/path?language=fr";
-  const result = await visit(new Request(url));
-  expect(result.status).toBe(307);
-  expect(result.headers.get("Location")).toBe(custom + "//outside.example/path?language=fr");
-  expect(result.headers.get("Cache-Control")).toContain("no-store");
-  for (const credentials of [headers, { Cookie: "session=old" }, { Authorization: "Bearer old" }]) {
-    expect((await visit(new Request(url, { headers: credentials }))).status).toBe(403);
-  }
-});
-
-it("isolates the visitor grant and guest cookies when a hostname moves, even with the same access code", async () => {
-  await activate(production);
-  await setDomain(env.ROUTES, production.project, primary);
-  const login = await visit(new Request(custom + "/__pakshi/access", { method: "POST", headers }));
-  const grant = login.headers.get("Set-Cookie")?.split(";")[0];
-  const url = custom + "/api/guest";
-  const guest = await visit(new Request(url, { headers: { Cookie: String(grant) } }));
-  const cookie = grant + "; " + guest.headers.get("Set-Cookie")?.split(";")[0];
-  const session = await visit(new Request(url, { headers: { cookie } }));
-  expect(await session.json()).toEqual({
-    url,
-    token: null,
-    authorization: null,
-    cookie: "__Host-guest=walker",
-  });
-
-  await setDomain(env.ROUTES, production.project, detach);
-  await activate(second);
-  await setDomain(env.ROUTES, second.project, {
-    ...domain(primary.hostname),
-    previousGeneration: primary.generation,
-  });
-  expect((await visit(new Request(url, { headers: { cookie } }))).status).toBe(403);
-  const moved = await visit(
-    new Request(url, {
-      headers: { ...headers, cookie: cookie + "; session=old", Authorization: "Bearer old" },
-    }),
+  const url = "https://trails.example.com//outside.example/path?language=fr";
+  const moved = await visit(url, { headers: { Cookie: "analytics=1" } });
+  expect(moved.status).toBe(307);
+  expect(moved.headers.get("Location")).toBe(
+    "https://walks.example.com//outside.example/path?language=fr",
   );
-  expect(await moved.json()).toEqual({ url, token: null, authorization: null, cookie: null });
+});
+
+it("sends a domain's visitors to another project only after the first one lets go of it", async () => {
+  await setDomain(env.ROUTES, "walks", primary);
+  const next = { ...domain(primary.hostname), previousGeneration: primary.generation };
+  const owner = async () =>
+    (await (await visit("https://walks.example.com/")).json<{ project: string }>()).project;
+  expect(await setDomain(env.ROUTES, "rides", next)).toBeNull();
+  expect(await owner()).toBe("walks");
+  await setDomain(env.ROUTES, "walks", { ...primary, action: "detach" });
+  expect((await visit("https://walks.example.com/")).status).toBe(404);
+  await setDomain(env.ROUTES, "rides", next);
+  expect(await owner()).toBe("rides");
 });

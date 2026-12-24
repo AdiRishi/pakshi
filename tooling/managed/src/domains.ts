@@ -3,7 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { parseArgs } from "node:util";
 
 import type { createControl } from "@repo/cloud-client";
-import { projectSchema, type Target } from "@repo/domains";
+import { projectSchema } from "@repo/domains";
 import {
   type DomainProvider,
   domainTargetSchema,
@@ -13,7 +13,8 @@ import {
 import type { activeDeployment, CloudflareAuth } from "@repo/publish-worker";
 import { z } from "zod";
 
-interface Operator extends Target {
+interface Operator {
+  project: string;
   owner: string;
   actor: string;
   installation: string;
@@ -82,8 +83,7 @@ async function prepare(input: ReturnType<typeof command>, host: Operator) {
   const current = await api.current(project);
   if (host.actor !== owner || current.role !== "owner" || current.owner !== owner)
     throw new Error("Only the configured project owner can manage a domain.");
-  if (host.environment !== "production" || current.environment !== "production" || !current.route)
-    throw new Error("Choose a deployed production site.");
+  if (!current.route) throw new Error("Publish the project before connecting a domain.");
 
   const service = installation + "-dispatch";
   const row = db.prepare("SELECT state FROM domains WHERE hostname=?").get(hostname);

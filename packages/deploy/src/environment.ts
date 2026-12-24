@@ -79,7 +79,7 @@ export const storage = Effect.fnUntraced(function* (name: string, options = {}) 
 
 /** The Runtime's code with everything it binds on every host. */
 const runtimeProps = Effect.fnUntraced(function* (
-  { site, staff, environment, staffToken: given }: Host,
+  { site, publicUrl, environment, staffToken: given }: Host,
   release: EnvironmentRelease,
 ) {
   const { data, files } = yield* storage(release.name).pipe(Alchemy.RemovalPolicy.protect());
@@ -101,7 +101,7 @@ const runtimeProps = Effect.fnUntraced(function* (
       MODE: mode,
       RUN_ID: environment,
       SITE_ORIGIN: site,
-      PUBLIC_URL: staff + "/",
+      PUBLIC_URL: publicUrl,
       STAFF_TOKEN: staffToken,
       MODULE_SECRET: moduleSecret,
       // Each deployment uploads the Runtime again, which undoes a rollback made in the dashboard.

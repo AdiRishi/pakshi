@@ -10,8 +10,6 @@ const walks: Project = {
   project: "walks",
   owner: "lee",
   grants: [{ operator: "sam", role: "publisher" }],
-  environment: "production",
-  accessDigest: "a".repeat(64),
 };
 const tours: Project = {
   ...walks,
@@ -37,15 +35,12 @@ function send(request: Request) {
     CONTROL: { operators, projects: [walks, tours] },
     ACTIVATION_TOKEN: "host",
     RELEASES: env.RELEASES,
-    DRAFT_PREVIEWS: env.DRAFT_PREVIEWS,
     STAFF_DB: env.STAFF_DB,
     STAFF_ORIGIN: "https://control",
     STAFF_SECRET: "test-staff-secret-2df409ba26fd49188c71c55e",
     STAFF_TOKENS: "{}",
-    PRODUCTION_SITES: namespace,
-    PREVIEW_SITES: namespace,
-    PRODUCTION_RUNTIMES: namespace,
-    PREVIEW_RUNTIMES: namespace,
+    SITES: namespace,
+    RUNTIMES: namespace,
   });
 }
 const owner = createControl("https://control", "lee", send);
@@ -55,8 +50,6 @@ const other = createControl("https://control", "kim", send);
 async function publish(target: Project) {
   const route = {
     project: target.project,
-    environment: target.environment,
-    accessDigest: target.accessDigest,
     deployment: 1,
     buildId: "b".repeat(64),
     site: workerName(target.project, "site", "0".repeat(12)),

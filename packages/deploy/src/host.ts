@@ -39,8 +39,10 @@ export interface Uploaded {
 export interface Host {
   /** The address that a new site starts with. */
   readonly site: string;
-  /** Where staff and webhooks reach the Runtime. */
+  /** Where staff reach the Runtime. */
   readonly staff: string;
+  /** Where other services reach the modules' webhooks, ending in a slash. */
+  readonly publicUrl: string;
   /** The ID that the site's data, jobs and workflow runs are saved under. */
   readonly environment: string;
   readonly providers: Layer.Layer<Cloudflare.Providers, never, Alchemy.StackServices>;
@@ -48,8 +50,6 @@ export interface Host {
   readonly encryption?: Layer.Layer<StateEncryption, StateStoreError>;
   /** The Runtime's operator token, if the host already has one. */
   readonly staffToken?: Redacted.Redacted<string>;
-  /** What a request needs to reach a private site. */
-  readonly access?: Readonly<Record<string, string>>;
   /** Returns undefined if the site has no deployment database and `create` is false. */
   openDatabase(create: boolean): Promise<Query | undefined>;
   /** Reads and writes the site's own data. */

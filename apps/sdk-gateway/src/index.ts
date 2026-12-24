@@ -1,5 +1,5 @@
-import type { Credentials, Json, ModuleBinding, ModuleCall, SiteCall } from "@repo/protocol";
-import { dispatchSite, type SiteWorker } from "@repo/site-callbacks/dispatch";
+import type { Credentials, Json, ModuleBinding, ModuleCall } from "@repo/protocol";
+import { siteCaller, type SiteNamespace } from "@repo/site-callbacks/dispatch";
 import type { CallSite } from "@repo/site-callbacks/types";
 import { WorkerEntrypoint } from "cloudflare:workers";
 
@@ -23,7 +23,7 @@ interface Connection {
 }
 
 interface Bindings {
-  SITES: { get(...args: Parameters<DispatchNamespace["get"]>): SiteWorker };
+  SITES: SiteNamespace;
   RUNTIMES: {
     get(name: string): {
       ready(id: string): Promise<string>;
@@ -48,7 +48,7 @@ export default class Gateway
       id: schema,
       label: release,
       deployment,
-      site: (call: SiteCall) => dispatchSite(this.env.SITES, site).pakshi(call),
+      site: siteCaller(this.env.SITES, site),
     };
     return { runtime: this.env.RUNTIMES.get(runtime), connection };
   }

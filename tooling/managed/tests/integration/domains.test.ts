@@ -17,12 +17,10 @@ const zone = "b".repeat(32);
 const attach = ["attach", hostname, "--zone-id", zone];
 const route = {
   project: "walks",
-  environment: "production" as const,
   buildId: "a".repeat(64),
   deployment: 1,
   site: "walks-site-000000000001",
   runtime: "walks-runtime-000000000001",
-  accessDigest: "c".repeat(64),
 };
 
 function installation(context: TestContext) {
@@ -46,7 +44,6 @@ function installation(context: TestContext) {
       return Response.json({
         route,
         hostname: "private-site-walks.operator.workers.dev",
-        environment: "production",
         owner: "club",
         role: network.role,
       });
@@ -98,7 +95,6 @@ function installation(context: TestContext) {
       project: "walks",
       owner: "club",
       actor: "club",
-      environment: "production",
       installation: "private",
       activationToken: "operator-secret",
       auth: { accountId: "a".repeat(32), token: "account" },

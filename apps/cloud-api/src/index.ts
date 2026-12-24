@@ -1,34 +1,25 @@
 import { controlConfigSchema, type ControlConfig, type Project } from "@repo/cloud-contract";
-import { cliStaff, cloudError, staffAccess } from "@repo/cloud-staff";
+import { cliStaff, cloudError, operatorGrants, projectAccess } from "@repo/cloud-staff";
 import {
   customHostnameSchema,
   domainChangeSchema,
   isWorkerOf,
-  previewKey,
   projectAt,
   readDomain,
-  type Route,
+  readRoute,
   servedDomains,
   setDomain,
   siteHostname,
-  siteId,
 } from "@repo/domains";
-import { consumeJobs, type JobMessage, type QueuedJob } from "@repo/jobs";
 import { isModuleOperation, requestGrants } from "@repo/permissions";
-import { dispatchSite } from "@repo/site-callbacks/dispatch";
+import { siteCaller, type SiteNamespace, type SiteWorker } from "@repo/site-callbacks/dispatch";
 import type { CallSite } from "@repo/site-callbacks/types";
-import {
-  authorize,
-  initializeStaff,
-  isOperatorLink,
-  memberAllows,
-  type SiteAccess,
-} from "@repo/staff-directory";
+import { authorize, initializeStaff, isOperatorLink, type SiteAccess } from "@repo/staff-directory";
 import { serveStudio } from "@repo/studio-assets";
 import { z } from "zod";
 
 import { accounts } from "./accounts.ts";
-import { release, switchRoute, type SiteNamespace } from "./releases.ts";
+import { switchRoute } from "./releases.ts";
 
 /** How the Runtime reaches the live Site Worker. It finds the live release in its database. */
 interface LiveSite {
@@ -39,13 +30,6 @@ interface RuntimeNamespace {
   get(name: string): {
     fetch(request: Request): Promise<Response>;
     managedStaff(live: LiveSite, request: Request): Promise<Response>;
-    managedWebhook(live: LiveSite, request: Request): Promise<Response>;
-    managedJob(
-      live: LiveSite,
-      job: QueuedJob,
-      allows: (member: string, permission: string) => Promise<boolean>,
-    ): Promise<boolean>;
-    drain(): Promise<void>;
   };
 }
 
@@ -58,15 +42,12 @@ interface Bindings {
   CLOUD_ACCOUNTS?: boolean;
   ACTIVATION_TOKEN: string;
   RELEASES: R2Bucket;
-  DRAFT_PREVIEWS: R2Bucket;
-  PRODUCTION_SITES: SiteNamespace;
-  PREVIEW_SITES: SiteNamespace;
+  SITES: SiteNamespace<SiteWorker & Pick<Fetcher, "fetch">>;
   STAFF_TOKENS: string;
   STAFF_DB: D1Database;
   STAFF_SECRET: string;
   STAFF_ORIGIN: string;
-  PRODUCTION_RUNTIMES: RuntimeNamespace;
-  PREVIEW_RUNTIMES: RuntimeNamespace;
+  RUNTIMES: RuntimeNamespace;
 }
 
 async function authenticate(request: Request, config: ControlConfig) {
@@ -79,28 +60,8 @@ async function authenticate(request: Request, config: ControlConfig) {
   )?.id;
 }
 
-function runtime(env: Bindings, target: Project, name: string) {
-  const namespace =
-    target.environment === "production" ? env.PRODUCTION_RUNTIMES : env.PREVIEW_RUNTIMES;
-  return namespace.get(name);
-}
-
 const siteOrigin = (env: Bindings, { project }: Project) =>
   "https://" + siteHostname(env.SITE_ADDRESS, project);
-
-function sites(env: Bindings, target: Project) {
-  return target.environment === "production" ? env.PRODUCTION_SITES : env.PREVIEW_SITES;
-}
-
-function live(env: Bindings, target: Project, route: Route): LiveSite {
-  return {
-    async site(call) {
-      if (expired(target) || (await release(env.RELEASES, target)).route?.site !== route.site)
-        throw new Error("The active site changed.");
-      return dispatchSite(sites(env, target), route.site).pakshi(call);
-    },
-  };
-}
 
 function staffHeaders(env: Bindings, target: Project) {
   const tokens = z.record(z.string(), z.string().min(1)).parse(JSON.parse(env.STAFF_TOKENS));
@@ -145,34 +106,18 @@ async function proxyStaff(
     if (session.owner) headers.set("X-Pakshi-Owner", "1");
     headers.set("X-Pakshi-Permissions", JSON.stringify(grants));
   }
-  const { route } = await release(env.RELEASES, target);
+  const route = await readRoute(env.RELEASES, target.project);
   if (!route) return new Response("Publish the project first.", { status: 409 });
-  const preview = pathname === "/api/content/preview";
   const forwarded = new Request(url, {
     method: request.method,
     body: request.body,
     headers,
     redirect: "manual",
   });
-  const result = await runtime(env, target, route.runtime).managedStaff(
-    live(env, target, route),
+  return env.RUNTIMES.get(route.runtime).managedStaff(
+    { site: siteCaller(env.SITES, route.site) },
     forwarded,
   );
-  if (!preview || !result.ok) return result;
-  const grant = z
-    .union([
-      z.object({
-        status: z.literal("issued"),
-        token: z.string().min(1),
-        expiresAt: z.int().positive(),
-        url: z.literal(siteOrigin(env, target) + "/__pakshi/preview"),
-      }),
-      z.object({ status: z.enum(["conflict", "changed"]) }),
-    ])
-    .parse(await result.json());
-  if (grant.status === "issued")
-    await env.DRAFT_PREVIEWS.put(previewKey(route, grant.token), String(grant.expiresAt));
-  return Response.json(grant);
 }
 
 /** Text, or the same text in several languages. */
@@ -185,41 +130,13 @@ const siteAccess = z.object({
   ),
 }) satisfies z.ZodType<SiteAccess>;
 
-/** The name that the staff database knows an environment by. */
-const staffProject = ({ environment, project }: Project) => `${environment}:${project}`;
+/** The name that the staff database knows a project by. */
+const staffProject = ({ project }: Project) => "production:" + project;
 
 async function readSiteAccess(env: Bindings, target: Project) {
   const result = await proxyStaff(new Request("https://staff/modules"), env, target);
   if (!result.ok) throw new Error("Could not load project modules");
   return siteAccess.parse(await result.json());
-}
-
-const staffOperatorGrants = [
-  "jobs.read",
-  "auth.read",
-  "forms.inbox.read",
-  "forms.inbox.manage",
-  "forms.edit",
-  "forms.publish",
-  "content.edit",
-  "content.publish",
-  "media.manage",
-];
-const ownerOperatorGrants = [
-  "jobs.manage",
-  "auth.manage",
-  "auth.delete",
-  "auth.visitors",
-  // The test inbox holds sign-in codes.
-  "email.test",
-  ...staffOperatorGrants,
-  "forms.inbox.delete",
-  "workflows.manage",
-];
-
-function projectAccess(env: Bindings, target: Project) {
-  if (env.CLOUD_ACCOUNTS === true)
-    return (account: string) => staffAccess(env.STAFF_DB, target.project, account);
 }
 
 async function staff(
@@ -235,7 +152,7 @@ async function staff(
   url.pathname = path;
   const scoped = new Request(url, request);
   if (!actor && request.headers.has("Authorization")) {
-    return proxyStaff(scoped, env, target, await cliStaff(request, env, target));
+    return proxyStaff(scoped, env, target, await cliStaff(request, env, target.project));
   }
   const studio = serveStudio(request, siteOrigin(env, target));
   if (studio) return studio;
@@ -253,7 +170,7 @@ async function staff(
     return proxyStaff(scoped, env, target, {
       id: "operator:" + actor,
       owner: role === "owner",
-      permissions: role === "owner" ? ownerOperatorGrants : staffOperatorGrants,
+      permissions: operatorGrants(target, actor),
     });
   }
   const result = await authorize(scoped, {
@@ -261,7 +178,7 @@ async function staff(
     secret: z.string().min(32).parse(env.STAFF_SECRET),
     project: staffProject(target),
     trusted: issueLink,
-    hasAccess: projectAccess(env, target),
+    hasAccess: projectAccess(env, target.project),
     site: () => readSiteAccess(env, target),
   });
   if (result instanceof Response) return result;
@@ -270,10 +187,6 @@ async function staff(
 
 const forbidden = () => new Response("Forbidden", { status: 403 });
 const notFound = () => new Response("Not found", { status: 404 });
-
-function expired(target: Project) {
-  return target.expiresAt !== undefined && target.expiresAt <= Date.now();
-}
 
 function approvedByHost(request: Request, token: string) {
   if (!token) return false;
@@ -287,8 +200,7 @@ const domainConflict = () =>
   new Response("Domain is unavailable or its assignment changed", { status: 409 });
 
 async function domain(request: Request, bucket: R2Bucket, target: Project, hostname: string) {
-  const { route } = await release(bucket, target);
-  if (!route)
+  if (!(await readRoute(bucket, target.project)))
     return new Response("Publish the project before connecting a domain", { status: 409 });
   if (request.method === "GET") {
     const claim = await readDomain(bucket, hostname);
@@ -302,22 +214,6 @@ async function domain(request: Request, bucket: R2Bucket, target: Project, hostn
     return new Response("Invalid domain change", { status: 400 });
   const claim = await setDomain(bucket, target.project, change.data);
   return claim ? Response.json(claim) : domainConflict();
-}
-
-/**
- * Passes a module's public address on to the live release, which only answers the webhooks its
- * modules declare. The sender has no account here, so the module verifies the request itself.
- */
-async function webhook(request: Request, env: Bindings, target: Project, path: string) {
-  const url = new URL(request.url);
-  if (url.origin !== env.STAFF_ORIGIN) return forbidden();
-  if (expired(target)) return new Response("Preview expired", { status: 410 });
-  const { route } = await release(env.RELEASES, target);
-  if (!route) return notFound();
-  url.pathname = path;
-  const forwarded = new Request(url, new Request(request, { redirect: "manual" }));
-  forwarded.headers.delete("Cookie");
-  return runtime(env, target, route.runtime).managedWebhook(live(env, target, route), forwarded);
 }
 
 /** Passes one of the deployment's requests on to a Runtime, which may have no visitors yet. */
@@ -334,16 +230,12 @@ async function reachRuntime(request: Request, env: Bindings, target: Project, re
     if (value !== null) headers.set(header, value);
   }
   const { method, body } = request;
-  return runtime(env, target, name).fetch(new Request(url, { method, body, headers }));
+  return env.RUNTIMES.get(name).fetch(new Request(url, { method, body, headers }));
 }
 
 async function handle(request: Request, env: Bindings) {
   const config = controlConfigSchema.parse(env.CONTROL);
   const [, resource, project, operation, ...rest] = new URL(request.url).pathname.split("/");
-  if (resource === "projects" && operation === "staff" && rest[0] === "webhooks") {
-    const target = config.projects.find((entry) => entry.project === project);
-    return target ? webhook(request, env, target, "/" + rest.join("/")) : notFound();
-  }
   const actor = await authenticate(request, config);
   if (env.CLOUD_ACCOUNTS === true && resource === "cloud") {
     const operator = Boolean(actor) && approvedByHost(request, env.ACTIVATION_TOKEN);
@@ -366,30 +258,21 @@ async function handle(request: Request, env: Bindings) {
     actor === target.owner ? "owner" : target.grants.find((g) => g.operator === actor)?.role;
   if (actor && !role) return forbidden();
   const { method } = request;
-  if (expired(target) && (operation === "staff" || method !== "GET")) {
-    return new Response("Preview expired", { status: 410 });
-  }
   if (operation === "staff") {
     return staff(request, env, target, "/" + rest.join("/"), actor, role);
   }
   if (!actor || !role || role === "staff") return forbidden();
   const bucket = env.RELEASES;
   if (operation === undefined && method === "GET") {
-    const { owner, environment, expiresAt } = target;
     const hostname = siteHostname(env.SITE_ADDRESS, target.project);
-    const { route } = await release(bucket, target);
-    return Response.json({ owner, hostname, environment, expiresAt, role, route });
+    const route = await readRoute(bucket, target.project);
+    return Response.json({ owner: target.owner, hostname, role, route });
   }
   if (operation === "domains" && !rest.length && method === "GET") {
     return Response.json(await servedDomains(bucket, target.project));
   }
   if (operation === "domains" && rest.length === 1 && (method === "GET" || method === "PUT")) {
-    if (
-      role !== "owner" ||
-      target.environment !== "production" ||
-      !approvedByHost(request, env.ACTIVATION_TOKEN)
-    )
-      return forbidden();
+    if (role !== "owner" || !approvedByHost(request, env.ACTIVATION_TOKEN)) return forbidden();
     const hostname = customHostnameSchema.safeParse(rest[0]);
     if (!hostname.success) return new Response("Invalid custom hostname", { status: 400 });
     if (projectAt(env.SITE_ADDRESS, hostname.data)) return domainConflict();
@@ -403,63 +286,13 @@ async function handle(request: Request, env: Bindings) {
     return publishes
       ? switchRoute(request, {
           bucket,
-          target,
+          project: target.project,
           origin: siteOrigin(env, target),
-          sites: sites(env, target),
+          sites: env.SITES,
           installation: env.INSTALLATION,
         })
       : forbidden();
   return notFound();
-}
-
-/** Answers for team members and for the operators who can open this project's Studio. */
-function staffCheck(env: Bindings, target: Project) {
-  return async (member: string, permission: string) => {
-    if (member.startsWith("operator:")) {
-      const id = member.slice("operator:".length);
-      const grants =
-        id === target.owner
-          ? ownerOperatorGrants
-          : target.grants.some((grant) => grant.operator === id && grant.role === "staff")
-            ? staffOperatorGrants
-            : [];
-      return grants.includes(permission);
-    }
-    // Only a standalone site's own operator token acts as "operator".
-    return (
-      member !== "operator" &&
-      memberAllows(
-        env.STAFF_DB,
-        staffProject(target),
-        member,
-        permission,
-        projectAccess(env, target),
-      )
-    );
-  };
-}
-
-async function deliver(env: Bindings, target: Project) {
-  if (expired(target)) return;
-  const { route } = await release(env.RELEASES, target);
-  if (route) await runtime(env, target, route.runtime).drain();
-}
-
-/** All environments share one queue. Each message names the one it belongs to. */
-async function runJob(env: Bindings, job: QueuedJob) {
-  const { projects } = controlConfigSchema.parse(env.CONTROL);
-  const target = projects.find(
-    (project) => job.body.environment === siteId(env.INSTALLATION, project),
-  );
-  // Nothing can run the work of a removed project or an expired preview.
-  if (!target || expired(target)) return true;
-  const { route } = await release(env.RELEASES, target);
-  if (!route) return false;
-  return runtime(env, target, route.runtime).managedJob(
-    live(env, target, route),
-    job,
-    staffCheck(env, target),
-  );
 }
 
 export default {
@@ -473,11 +306,4 @@ export default {
       return new Response("Control API unavailable", { status: 503 });
     }
   },
-  scheduled(_event, env, context) {
-    const { projects } = controlConfigSchema.parse(env.CONTROL);
-    for (const target of projects) context.waitUntil(deliver(env, target));
-  },
-  queue(batch, env) {
-    return consumeJobs(batch, (job) => runJob(env, job));
-  },
-} satisfies ExportedHandler<Bindings, JobMessage>;
+} satisfies ExportedHandler<Bindings>;

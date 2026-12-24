@@ -11,6 +11,7 @@
     "@cloudflare/dynamic-workflows": "catalog:",
     "@repo/domains": "workspace:*",
     "@repo/protocol": "workspace:*",
+    "@repo/site-callbacks": "workspace:*",
     "@repo/workflow-protocol": "workspace:*",
     "zod": "catalog:"
   },

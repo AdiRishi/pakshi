@@ -16,17 +16,13 @@ const host = { ...owner, "X-Pakshi-Activation": "activation" };
 const operator = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("operator"));
 const target: Project = {
   project,
-  environment: "production",
   owner: "host",
   grants: [],
-  accessDigest: "a".repeat(64),
 };
 
 beforeEach(async () => {
   const route = {
     project,
-    accessDigest: target.accessDigest,
-    environment: "production",
     buildId: "b".repeat(64),
     deployment: 1,
     site: workerName("walks", "site", "0".repeat(12)),
@@ -84,15 +80,12 @@ function controlWorker() {
     CLOUD_ACCOUNTS: true,
     ACTIVATION_TOKEN: "activation",
     RELEASES: env.RELEASES,
-    DRAFT_PREVIEWS: env.DRAFT_PREVIEWS,
     STAFF_DB: env.STAFF_DB,
     STAFF_ORIGIN: origin,
     STAFF_SECRET: crypto.randomUUID(),
     STAFF_TOKENS: JSON.stringify({ walks: "private" }),
-    PRODUCTION_SITES: sites,
-    PREVIEW_SITES: sites,
-    PRODUCTION_RUNTIMES: runtime,
-    PREVIEW_RUNTIMES: runtime,
+    SITES: sites,
+    RUNTIMES: runtime,
   };
 
   function send(

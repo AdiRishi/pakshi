@@ -3,8 +3,9 @@ import {
   wrapWorkflowBinding,
   type WorkflowRunner,
 } from "@cloudflare/dynamic-workflows";
-import { projectSchema, routeKey, routeSchema, type Target } from "@repo/domains";
+import { projectSchema, readRoute } from "@repo/domains";
 import type { ModuleCall } from "@repo/protocol";
+import { siteLimits } from "@repo/site-callbacks/dispatch";
 import {
   terminalStatuses,
   workflowCodeKey,
@@ -30,13 +31,11 @@ declare global {
 }
 
 interface Bindings {
-  readonly ENVIRONMENT: Target["environment"];
   readonly RUNTIMES: { get(runtime: string): WorkflowRuntime };
   readonly ROUTES: R2Bucket;
   readonly LOADER: WorkerLoader;
   readonly WORKFLOWS: Workflow;
   readonly WORKFLOW_CODE: R2Bucket;
-  readonly LIMITS: { cpuMs: number; subRequests: number };
 }
 
 /** The project that a Runtime belongs to. Its deployment sets this. */
@@ -59,15 +58,9 @@ async function hasCode(
 }
 
 /** The Runtime that visitors have now. It can run every release that an open run started with. */
-async function liveRuntime({ ROUTES, RUNTIMES, ENVIRONMENT }: Bindings, project: string) {
-  const saved = await ROUTES.get(routeKey(project));
-  if (!saved) throw unavailable();
-  const route = routeSchema.parse(await saved.json());
-  if (
-    route.environment !== ENVIRONMENT ||
-    (route.environment === "preview" && route.expiresAt <= Date.now())
-  )
-    throw unavailable();
+async function liveRuntime({ ROUTES, RUNTIMES }: Bindings, project: string) {
+  const route = await readRoute(ROUTES, project);
+  if (!route) throw unavailable();
   return RUNTIMES.get(route.runtime);
 }
 
@@ -180,7 +173,7 @@ export const DynamicWorkflow = createDynamicWorkflowEntrypoint<Bindings, Workflo
       modules: { "workflow.js": code },
       env: { RUNTIME: ctx.exports.WorkflowSdk({ props }) },
       globalOutbound: null,
-      limits: env.LIMITS,
+      limits: siteLimits,
     });
     return worker.getEntrypoint<SiteWorkflow>("SiteWorkflow");
   },

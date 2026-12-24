@@ -22,7 +22,7 @@ import { sharedPackages } from "@repo/runtime-assembly";
 import { restoreSource } from "@repo/site-build";
 import { z } from "zod";
 
-import { workflowHostName } from "./dispatch.ts";
+import { gatewayName, workflowHostName } from "./dispatch.ts";
 import { lockOperator, manageDomain } from "./domains.ts";
 import { bundle, openHost } from "./host.ts";
 
@@ -82,21 +82,17 @@ export async function runOperator(argv: string[]) {
   }
   const selected = config.projects.find((entry) => entry.project === project);
   if (!selected || !project) throw new Error("Choose a configured project.");
-  const { owner, environment, mode } = selected;
+  const { owner, mode } = selected;
   const actor = process.env.PAKSHI_OPERATOR ?? owner;
   if (!control.operators.some((operator) => operator.id === actor))
     throw new Error("Unknown operator.");
   const token = secret("operator-" + actor);
   const api = createControl(url, token);
   // Refuses anyone who has no part in this project's releases, before anything is read or created.
-  const { role, route, expiresAt } = await api.current(project);
-  if (deploys) {
-    if (role !== "owner" && role !== "publisher")
-      throw new Error(`${actor} may not publish ${project}.`);
-    if (expiresAt !== undefined && expiresAt <= Date.now()) throw new Error("Preview expired.");
-  }
-  const target = { accountId: auth.accountId, name: siteId(cloud.host, selected) };
-  const { sites, runtimes } = resources[environment];
+  const { role, route } = await api.current(project);
+  if (deploys && role !== "owner" && role !== "publisher")
+    throw new Error(`${actor} may not publish ${project}.`);
+  const target = { accountId: auth.accountId, name: siteId(cloud.host, project) };
   const host = cloudHost(
     {
       name: cloud.host,
@@ -104,20 +100,18 @@ export async function runOperator(argv: string[]) {
       url,
       control: api,
       activationToken,
-      queue: cloud.queueName,
       releases: resources.bucketName,
+      background: cloud.background,
     },
     {
       project,
-      environment,
       hostname: siteHostname(address, project),
-      sites,
-      runtimes,
-      gateway: `${cloud.host}-gateway-${environment}`,
-      workflowHost: workflowHostName(cloud.host, environment),
-      workflowCode: resources.workflowCode[environment],
+      sites: resources.sites,
+      runtimes: resources.runtimes,
+      gateway: gatewayName(cloud.host),
+      workflowHost: workflowHostName(cloud.host),
+      workflowCode: resources.workflowCode,
       staffToken: secret("runtime-" + project),
-      accessCode: secret("access-" + project),
       passphrase: secret("record-" + project),
     },
   );
@@ -140,8 +134,8 @@ export async function runOperator(argv: string[]) {
       JSON.stringify({
         ...report,
         studio: report.staff + "studio/",
+        webhooks: host.publicUrl + "webhooks/",
         ...(actor === owner && { headerFile }),
-        accessFile: join(cloud.credentials, "access-" + project),
       }),
     );
   }
@@ -169,7 +163,6 @@ export async function runOperator(argv: string[]) {
         project,
         owner,
         actor,
-        environment,
         installation: cloud.host,
         activationToken,
         auth,
@@ -214,7 +207,6 @@ export async function runOperator(argv: string[]) {
     {
       host: "managed",
       project,
-      environment,
       runtimeVersion: route.runtime,
       deployment: route.deployment,
     },

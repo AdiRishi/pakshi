@@ -8,7 +8,7 @@ import { installDispatch } from "../../src/dispatch.ts";
 const metadata = z.object({ bindings: z.array(z.looseObject({ name: z.string() })) });
 const registration = z.object({ class_name: z.string(), script_name: z.string() });
 
-await test("managed workflow hosts have separate loaders, code and Runtime namespaces", async (t) => {
+await test("the shared Workers can reach only what they need", async (t) => {
   const scripts = new Map<string, z.infer<typeof metadata>>();
   const workflows = new Map<string, z.infer<typeof registration>>();
   const success = (result: z.core.util.JSONType) => Response.json({ success: true, result });
@@ -42,45 +42,17 @@ await test("managed workflow hosts have separate loaders, code and Runtime names
       address: "private-site-*.team.workers.dev",
       ingresses: [],
       bucketName: "releases",
-      ticketBucketName: "tickets",
-      production: { sites: "live-sites", runtimes: "live-runtimes" },
-      preview: { sites: "test-sites", runtimes: "test-runtimes" },
-      workflowCode: { production: "live-code", preview: "test-code" },
+      sites: "sites",
+      runtimes: "runtimes",
+      workflowCode: "code",
     },
-    {
-      dispatcher: "dispatcher",
-      gateway: "gateway",
-      ingress: "ingress",
-      outbound: "outbound",
-      workflowHost: "host",
-    },
+    { dispatcher: "dispatcher", gateway: "gateway", ingress: "ingress", workflowHost: "host" },
   );
-  for (const [environment, prefix] of [
-    ["production", "live"],
-    ["preview", "test"],
-  ] as const) {
-    const name = "private-workflows-" + environment;
-    const host = scripts.get(name);
-    assert.ok(host);
-    assert.deepEqual(workflows.get(name), { class_name: "DynamicWorkflow", script_name: name });
-    const bindings = Object.fromEntries(host.bindings.map((binding) => [binding.name, binding]));
-    assert.deepEqual(bindings.WORKFLOW_CODE, {
-      name: "WORKFLOW_CODE",
-      type: "r2_bucket",
-      bucket_name: prefix + "-code",
-    });
-    assert.deepEqual(bindings.RUNTIMES, {
-      name: "RUNTIMES",
-      type: "dispatch_namespace",
-      namespace: prefix + "-runtimes",
-      ...(environment === "preview" && { outbound: { worker: { service: "private-outbound" } } }),
-    });
-    assert.deepEqual(bindings.LOADER, { name: "LOADER", type: "worker_loader" });
-    assert.deepEqual(bindings.WORKFLOWS, {
-      name: "WORKFLOWS",
-      type: "workflow",
-      workflow_name: name,
-      class_name: "DynamicWorkflow",
-    });
-  }
+  const name = "private-workflows";
+  assert.deepEqual(workflows.get(name), { class_name: "DynamicWorkflow", script_name: name });
+  // The Worker that every visitor reaches has no way to a Runtime.
+  assert.deepEqual(
+    scripts.get("private-dispatch")?.bindings.map((binding) => binding.name),
+    ["SITE_ADDRESS", "ROUTES", "SITES"],
+  );
 });

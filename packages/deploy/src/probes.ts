@@ -21,7 +21,7 @@ async function matches(response: Response, expected?: Uint8Array) {
 export async function probe(
   fetch: typeof globalThis.fetch,
   url: URL,
-  init: RequestInit,
+  init: RequestInit = {},
   expected?: string | Uint8Array,
 ) {
   const bytes =
@@ -47,14 +47,7 @@ export async function probe(
   );
 }
 
-interface AssetCheck {
-  site: string;
-  build: ReleaseBuild;
-  headers?: RequestInit["headers"];
-  fetch?: typeof globalThis.fetch;
-}
-
-export async function verifyAssets({ site, build, headers, fetch = globalThis.fetch }: AssetCheck) {
+export async function verifyAssets(site: string, build: ReleaseBuild) {
   const files = build.assets.filter(
     ({ path }) => path.startsWith("assets/") || /\.(?:m?js|css)$/iu.test(path),
   );
@@ -64,7 +57,7 @@ export async function verifyAssets({ site, build, headers, fetch = globalThis.fe
       files.slice(start, start + concurrency).map(({ path, bytes }) => {
         const url = new URL(site);
         url.pathname = path;
-        return probe(fetch, url, headers ? { headers } : {}, bytes);
+        return probe(fetch, url, {}, bytes);
       }),
     );
   }

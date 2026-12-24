@@ -1,5 +1,4 @@
-import { createHash } from "node:crypto";
-
+import type { R2Bucket } from "@cloudflare/workers-types";
 import { z } from "zod";
 
 export const projectSchema = z
@@ -9,15 +8,13 @@ export const projectSchema = z
 export const operatorSchema = z.string().regex(/^[a-zA-Z0-9_.@-]{1,128}$/u);
 export const digestSchema = z.string().regex(/^[0-9a-f]{64}$/u);
 
-export const targetSchema = z.object({
-  project: projectSchema,
-  environment: z.enum(["production", "preview"]),
-});
-export type Target = z.infer<typeof targetSchema>;
-
 /** Names a project's data, jobs and workflow runs. Every installation in an account has its own. */
-export function siteId(installation: string, { project }: Pick<Target, "project">) {
+export function siteId(installation: string, project: string) {
   return installation + "-" + project;
+}
+
+export function projectOf(installation: string, site: string) {
+  return site.slice(siteId(installation, "").length);
 }
 
 /** A project's own address. The pattern has a `*` where the name goes, such as `*.sites.example`. */
@@ -60,16 +57,8 @@ export function routeKey(project: string) {
   return `routes/${project}`;
 }
 
-const route = targetSchema.extend({
-  ...pairSchema.shape,
-  accessDigest: digestSchema,
-});
-
-export const routeSchema = z
-  .discriminatedUnion("environment", [
-    route.extend({ environment: z.literal("production") }).strict(),
-    route.extend({ environment: z.literal("preview"), expiresAt: z.int().positive() }).strict(),
-  ])
+export const routeSchema = pairSchema
+  .extend({ project: projectSchema })
   .refine(
     ({ project, site, runtime }) =>
       isWorkerOf(project, "site", site) && isWorkerOf(project, "runtime", runtime),
@@ -77,9 +66,19 @@ export const routeSchema = z
   );
 export type Route = z.infer<typeof routeSchema>;
 
-export function previewKey(route: Route, token: string) {
-  const digest = createHash("sha256")
-    .update(JSON.stringify([route.project, route.site, token]))
-    .digest("hex");
-  return "draft-previews/" + digest;
+/** The pair that visitors have. A project has none before its first deployment. */
+export async function readRoute(bucket: R2Bucket, project: string) {
+  const saved = await bucket.get(routeKey(project));
+  return saved && routeSchema.parse(await saved.json());
+}
+
+/** The projects that visitors can reach, a hundred at a time. */
+export async function* deployedProjects(bucket: R2Bucket) {
+  const prefix = routeKey("");
+  let cursor: string | undefined;
+  do {
+    const page = await bucket.list({ prefix, limit: 100, ...(cursor && { cursor }) });
+    if (page.objects.length) yield page.objects.map(({ key }) => key.slice(prefix.length));
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
 }
