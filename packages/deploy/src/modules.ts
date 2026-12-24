@@ -13,6 +13,8 @@ import { checkFor, type RunningRelease } from "./settings.ts";
 
 export interface RuntimeBundle {
   readonly runtimeSource: string;
+  /** Tells the person who deploys what happens. Without it, standard error gets the lines. */
+  readonly report?: ((line: string) => void) | undefined;
   readonly catalogue?: string | undefined;
 }
 

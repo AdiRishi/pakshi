@@ -14,7 +14,7 @@ import {
   Response as LocalResponse,
 } from "miniflare";
 
-import { bundle } from "../../src/bundle.ts";
+import { bundle } from "./bundle.ts";
 
 export const installation = "cloud-aaaaaa";
 const operatorToken = "operator";

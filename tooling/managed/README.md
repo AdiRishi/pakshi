@@ -1,31 +1,37 @@
 # Run a Pakshi Cloud installation
 
-This guide is for the operator, who installs Pakshi Cloud and deploys its projects from a trusted checkout of this repository. [Hosting and isolation](../../docs/operations/hosting.mdx#install-pakshi-cloud) explains what an installation consists of and who can read its secrets.
+This guide is for the operator, who installs Pakshi Cloud from a trusted checkout of this repository. [Hosting and isolation](../../docs/operations/hosting.mdx#install-pakshi-cloud) explains what an installation consists of and who can read its secrets.
 
 ## Install or update
 
-You need these things.
+**You need Docker, and it has to be running,** because the installation builds the image of the container that deploys projects. You also need these things.
 
 - A Cloudflare account with Workers for Platforms. Use one for Pakshi Cloud alone.
 - A domain that serves nothing else, as a zone in that account.
-- An Alchemy profile or a `CLOUDFLARE_API_TOKEN` for the account. The token needs permission to edit Workers, D1, R2, Queues, DNS records, Worker routes and the Secrets Store.
+- An Alchemy profile or a `CLOUDFLARE_API_TOKEN` for the account. The token needs permission to edit Workers, D1, R2, Queues, DNS records, Worker routes the Secrets Store and Containers.
+- A second token, which the installation keeps. Pakshi Cloud deploys every project with it, so it must not expire. This link opens Cloudflare's form with its permissions chosen. It can edit Workers, D1, R2 and Queues, and nothing else.
 
-Set the account, and the pattern for the addresses of projects. Then run the installation from the root of the repository.
+  ```txt
+  https://dash.cloudflare.com/?to=/:account/api-tokens&permissionGroupKeys=%5B%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22d1%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_r2%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22queues%22%2C%22type%22%3A%22edit%22%7D%5D&name=Pakshi%20Cloud%20projects
+  ```
+
+Set the account, the pattern for the addresses of projects, and the second token. Then run the installation from the root of the repository.
 
 ```sh
 export CLOUDFLARE_ACCOUNT_ID="<account-id>"
 export SITE_ADDRESS="*.sites.example"
+export PROJECTS_API_TOKEN="<second-token>"
 pnpm install --frozen-lockfile
 pnpm run deploy
 ```
 
 Alchemy shows what it will create and asks before it starts. On the first run it also offers to install its own store in the account. That store keeps the record of the installation, so any operator can continue from another machine.
 
-To update Pakshi Cloud, update the checkout and run the same command. The projects keep their Runtimes until you publish them again.
+To update Pakshi Cloud, update the checkout and run the same command. Each project keeps its Runtime until its next deployment.
 
 ### Change the address pattern
 
-**Don't change `SITE_ADDRESS` once projects are live.** Every old address stops at once. Each Runtime keeps its old address until you publish the project again, and until then people may not be able to sign in there. If another Worker already has the new route, the update stops after it has removed the old one, and every project is offline.
+**Don't change `SITE_ADDRESS` once projects are live.** Every old address stops at once. Each Runtime keeps its old address until the project is deployed again, and until then people may not be able to sign in there. If another Worker already has the new route, the update stops after it has removed the old one, and every project is offline.
 
 ### Replace a secret
 
@@ -38,7 +44,9 @@ pnpm run deploy
 
 Do the same with `Pakshi/prod/StaffSecret` to replace the key that signs sessions. That signs everybody out of Pakshi Cloud and Studio. Passwords and CLI sessions stay valid.
 
-**Never do this with `ProjectKey`.** Every project's deployment record is encrypted with a key that comes from it, so nobody could publish any project again.
+**Never do this with `ProjectKey`.** Every project's deployment record is encrypted with a key that comes from it, so nobody could deploy any project again.
+
+To replace the token that deploys projects, make a new one, run the installation with it, and then delete the old one in Cloudflare.
 
 ## Invite the first person
 
@@ -57,46 +65,19 @@ pnpm exec pakshi projects create walks
 
 The last command prints the address of the site and of its Studio. The person can now [invite others](../../docs/capabilities/identity.mdx#invite-somebody) without your help.
 
-## Publish a reviewed build
+## Look into a deployment
 
-Build the site in its own directory, without deployment credentials, using `pnpm build`. Transfer the file `.pakshi/builds/<build-id>` to the operator. Use a trusted channel and check the selected ID. The file contains source as well as executable code. Keep secrets out of source and public files.
+People deploy their own projects with [`pakshi deploy`](../../docs/operations/releases.mdx#on-managed-hosting). You don't run it for them, and you never handle their builds or settings.
 
-Write the provider settings into a private file, one `NAME=value` on each line, and name it with `--settings`. The operator never takes settings from the shell, which could hold another customer's keys. The project's deployment record [keeps them](../../docs/operations/releases.mdx#change-provider-settings-and-secrets), so a later command only needs the ones that change. Use a separate file for each project. Keep settings out of the build, the command line and logs.
+If the release service fails for a reason that a customer can't fix, their CLI shows an ID instead of the error. Find that ID in the Cloudflare dashboard, in the logs of the container application that belongs to the `Deployments` Worker. The entry can name resources of the installation, so don't pass it on as it is.
 
-| Enabled capability | Settings                                                                                                                                                                                      |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Email              | Set `PAKSHI_EMAIL_FROM` to an address of a domain that is set up in Cloudflare Email Service.                                                                                                 |
-| Form email         | For `notify: "duty"`, set `PAKSHI_FORMS_DUTY_EMAIL` to the address that receives notifications.                                                                                               |
-| Form webhooks      | For `webhook: "crm"`, supply the public HTTPS endpoint in `PAKSHI_FORMS_CRM_URL` and the [signing key](../../docs/capabilities/forms.mdx#send-a-signed-webhook) in `PAKSHI_FORMS_CRM_SECRET`. |
+Every deployment installs the Runtime that came with the installation. To give a project a newer version of Pakshi, update the installation. The project gets it with its next deployment.
 
-If the site [declares settings of its own](../../docs/operations/hosting.mdx#secrets-for-a-teams-own-integrations), also set each `PAKSHI_SITE_*` name that the operator asks for. These are needed in every mode, so give a test site values of its own. To change a value, set the new one and publish the same build file again.
+An update doesn't interrupt a deployment. A project's container keeps the old version until it stops, about a minute after its last command. The first deployment after an update can take 10 seconds longer, because Cloudflare has to fetch the new image.
 
-Add `--simulate-email` to test without sending email or contacting a webhook. The operator ignores production provider credentials then. A project that was published once as a simulation stays one. Staff with the `email.test` permission, such as the Studio's owner, can read the simulated email and sign-in codes.
+Each new image stays in Cloudflare's registry, at about 245 MB for the first one. List them with `pnpm dlx wrangler containers images list`, and delete the old ones of `pakshi-releaseservice-…` with `images delete`.
 
-```sh
-pnpm operator publish walks "$BUILD_FILE" --settings "$SETTINGS_FILE"
-pnpm operator rollback walks
-```
-
-The first command deploys the build with the [shared release procedure](../../docs/operations/releases.mdx#on-managed-hosting) and stores it in R2. The second deploys the build before the live one again. Add a build ID to choose an earlier one.
-
-A release can add and remove Pakshi's own modules. To allow another module, list it in `~/.pakshi/operator/<installation>/modules.json`, which maps each module ID to a trusted file. Review its code first, because it runs beside the project's data.
-
-The project must exist. Somebody creates it with `pakshi projects create`.
-
-Every deployment uploads the Runtime from this checkout. To update Pakshi for a project, update the checkout, update the installation and publish the project's build again.
-
-The first deployment creates a private R2 bucket for the project's files. Only the Runtime gets the bucket binding. Keep public bucket access disabled. A release or rollback keeps the bucket and its files.
-
-**The site is public as soon as the first deployment finishes.** The command also prints the `webhooks` address. Give a payment provider `<webhooks>payments/<provider>`.
-
-The operator keeps every build, and deletes the Workers of the release before the live one. Budget for Workers, Workers for Platforms, D1, R2, and a queue message for each project every minute while the host runs.
-
-### Recover an interrupted release
-
-Run the same command again. Visitors can use the live site in the meantime. If the release changes the site's configuration, Studio, jobs and webhooks can pause until a deployment finishes. Providers send a webhook again later, and jobs wait.
-
-Each project has a deployment record in a D1 database, `<installation>-<project>-deploy`. The operator encrypts it with a key that comes from the installation's own.
+Each project keeps all of its builds in R2, a bucket for its files and a deployment record in the D1 database `<installation>-<project>-deploy`. Budget for those, for the Workers, for the containers, and for a queue message for each project every minute. A container runs during a deployment and for about a minute afterwards.
 
 ## Reset a Studio password
 
@@ -110,7 +91,7 @@ Share the link in `resetFile` only with that person. The link expires after 30 m
 
 ## Connect a production domain
 
-Run these commands after publishing the project.
+Run these commands after the first deployment of the project.
 
 Choose a new subdomain such as `walks.example.com`. The project's own address keeps working. Use credentials that can read Workers, zones, Worker routes and DNS records, and manage the selected type of domain.
 

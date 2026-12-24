@@ -35,6 +35,7 @@ Expand a folder to see its packages. The tables after the tree describe what eac
       <Tree.Folder name="background" openable={false} />
       <Tree.Folder name="cli" openable={false} />
       <Tree.Folder name="cloud-api" openable={false} />
+      <Tree.Folder name="cloud-releases" openable={false} />
       <Tree.Folder name="create-pakshi" openable={false} />
       <Tree.Folder name="dispatch" openable={false} />
       <Tree.Folder name="docs" openable={false} />
@@ -190,6 +191,7 @@ Expand a folder to see its packages. The tables after the tree describe what eac
 | `apps/studio` | `@repo/studio` | Optional admin app for either host. Load views for enabled features. |
 | `apps/docs` | `@repo/docs` | Public entry point, versioned guides and contributor documentation. |
 | `apps/cloud-api` | `@repo/cloud-api` | Authenticated project and deployment commands. |
+| `apps/cloud-releases` | `@repo/cloud-releases` | Run each project's deployments in a container of its own, with the only Cloudflare token. |
 | `apps/dispatch` | `@repo/dispatch` | Send each visitor to the Site Worker of the project that the hostname names. |
 | `apps/sdk-gateway` | `@repo/sdk-gateway` | Connect each Site Worker to its own Runtime. |
 | `apps/background` | `@repo/background` | Run the jobs and schedules of every managed site, and receive webhooks. |

@@ -10,6 +10,7 @@ dist/
 .blume/
 .examples/
 .wrangler/
+apps/cloud-releases/image/
 coverage/
 .vitest/
 test-results/

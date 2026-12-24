@@ -17,21 +17,20 @@
     "@repo/hostnames": "workspace:*",
     "@repo/provision": "workspace:*",
     "@repo/recovery-kit": "workspace:*",
-    "@repo/release-format": "workspace:*",
-    "@repo/runtime-assembly": "workspace:*",
-    "@repo/site-build": "workspace:*",
     "effect": "catalog:",
-    "esbuild": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@repo/cloud-api": "workspace:*",
+    "@repo/cloud-releases": "workspace:*",
     "@repo/cloudflare-account": "workspace:*",
     "@repo/dispatch": "workspace:*",
     "@repo/publish-worker": "workspace:*",
+    "@repo/release-format": "workspace:*",
     "@repo/runtime-worker": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "catalog:",
+    "esbuild": "catalog:",
     "miniflare": "catalog:",
     "typescript": "catalog:"
   }

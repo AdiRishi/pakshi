@@ -52,8 +52,12 @@
       "cache": false,
       "persistent": true
     },
-    "@repo/cloud-infra#dev": {
+    "image": {
       "dependsOn": ["^compile"],
+      "cache": false
+    },
+    "@repo/cloud-infra#dev": {
+      "dependsOn": ["^compile", "@repo/cloud-releases#image"],
       "cache": false,
       "persistent": true,
       "passThroughEnv": ["ALCHEMY_*", "CLOUDFLARE_*"]

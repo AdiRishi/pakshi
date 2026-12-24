@@ -91,7 +91,17 @@ export async function saveSession(origin: string, token: string) {
 }
 
 export async function forgetSession(origin: string) {
-  await rm(join(directory(homedir(), "cloud", false), key(origin)), { force: true });
+  const session = join(directory(homedir(), "cloud", false), key(origin));
+  await rm(session, { force: true });
+  await rm(session + ".header", { force: true });
+}
+
+/** Saves the header that lets `curl` call the staff API as the person who signed in. */
+export async function saveStaffHeader(origin: string) {
+  const { token } = await cloudSession(origin);
+  const path = join(directory(homedir(), "cloud", true), key(origin) + ".header");
+  await write(path, `Authorization: Bearer ${token}`);
+  return path;
 }
 
 export async function savePrivateFile(value: string) {

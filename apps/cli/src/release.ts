@@ -1,16 +1,20 @@
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 
-import { deploymentRuntime, MissingModule } from "@repo/runtime-assembly";
+import { saveStaffHeader } from "@repo/cli-session";
+import { maxBuild, tooLarge, type ReleaseCommand } from "@repo/cloud-contract";
+import { encodeBuild } from "@repo/release-format";
+import { deploymentRuntime, MissingModule, requireOwnModules } from "@repo/runtime-assembly";
 import { captureBuild, describeLeftOut, loadBuild } from "@repo/site-build";
 import { loadSiteConfig } from "@repo/site-config";
+import type { HealthProblem } from "@repo/studio-contract/site";
 import { Argument, Command, Flag } from "effect/cli";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
 import { printProblems } from "./status.js";
 import { owner, studioAccess } from "./studio.js";
-import { target } from "./target.js";
+import { findSite, site, target, type CloudSite, type SiteFlags } from "./target.js";
 
 // The CLI loads site code and starts build tools in this process's environment.
 const settings: Record<string, string> = {};
@@ -54,7 +58,7 @@ export const build = Command.make("build", {}, () =>
 ).pipe(Command.withDescription("Compile and save the site, configuration and source together"));
 
 const publication = {
-  ...target,
+  ...site,
   owner,
   simulateEmail: Flag.Boolean("simulate-email").pipe(
     Flag.withDefault(false),
@@ -64,11 +68,9 @@ const publication = {
   ),
 };
 
-interface Publication {
-  accountId: string;
-  name: string;
-  simulateEmail: boolean;
-  owner: Option.Option<string>;
+interface Publication extends SiteFlags {
+  readonly simulateEmail: boolean;
+  readonly owner: Option.Option<string>;
 }
 
 async function runtimeBundle() {
@@ -78,10 +80,48 @@ async function runtimeBundle() {
   };
 }
 
-async function publishSite(
-  { owner: email, simulateEmail, accountId, name }: Publication,
-  build: Awaited<ReturnType<typeof loadBuild>>,
+/** The site is live by now, so a failed check must not look like a failed deployment. */
+async function printHealth(read: () => Promise<readonly HealthProblem[]>) {
+  await read().then(
+    (problems) => printProblems(problems, console.error),
+    (error: Error) => console.error(error.message),
+  );
+}
+
+/** Has Pakshi Cloud deploy a build, or an earlier one again, and prints what it reports. */
+async function deployToCloud(
+  { client, project, origin }: CloudSite,
+  command: ReleaseCommand,
+  build?: Uint8Array<ArrayBuffer>,
 ) {
+  const session = await client.scopes();
+  const release = await client.deploy(project, command, build, console.error);
+  const headerFile = session?.scopes.includes("staff") ? await saveStaffHeader(origin) : undefined;
+  return { ...release, headerFile };
+}
+
+async function publishSite(
+  { owner: email, simulateEmail, ...options }: Publication,
+  selectBuild: () => ReturnType<typeof loadBuild>,
+) {
+  const found = await findSite(options);
+  if (found.host === "cloud") {
+    if (Option.isSome(email))
+      throw new Error(
+        "On Pakshi Cloud, whoever created the project owns its Studio. Leave out --owner, and invite other people in the Studio.",
+      );
+    const build = await selectBuild();
+    requireOwnModules(build.config);
+    const command = { command: "deploy", simulated: simulateEmail, settings } as const;
+    const bytes = encodeBuild(build);
+    if (bytes.byteLength > maxBuild) throw new Error(tooLarge);
+    const release = await deployToCloud(found, command, bytes);
+    await printHealth(async () => (await found.client.status(found.project)).problems);
+    console.log(JSON.stringify(release));
+    return;
+  }
+  const { accountId, name } = found;
+  const build = await selectBuild();
   const { deploy, readStatus } = await import("@repo/standalone");
   const release = await deploy({
     accountId,
@@ -92,11 +132,7 @@ async function publishSite(
     build,
   });
   const access = await studioAccess(release.staff, release.headerFile, email);
-  // The site is live by now, so a failed check must not look like a failed deployment.
-  await readStatus({ accountId, name }).then(
-    (problems) => printProblems(problems, console.error),
-    (error: Error) => console.error(error.message),
-  );
+  await printHealth(() => readStatus({ accountId, name }));
   console.log(JSON.stringify({ ...release, ...access }));
 }
 
@@ -111,9 +147,13 @@ export const deploy = Command.make(
   },
   (options) =>
     Effect.tryPromise(async () =>
-      publishSite(options, options.prebuilt ? await loadBuild() : await compile()),
+      publishSite(options, () => (options.prebuilt ? loadBuild() : compile())),
     ),
-).pipe(Command.withDescription("Deploy a new or prebuilt site into your Cloudflare account"));
+).pipe(
+  Command.withDescription(
+    "Deploy the site to your Cloudflare account or to its Pakshi Cloud project",
+  ),
+);
 
 export const publish = Command.make(
   "publish",
@@ -122,24 +162,33 @@ export const publish = Command.make(
     buildId: Argument.String("build-id"),
   },
   (options) =>
-    Effect.tryPromise(async () => publishSite(options, await loadBuild(options.buildId))),
+    Effect.tryPromise(async () => publishSite(options, () => loadBuild(options.buildId))),
 ).pipe(Command.withDescription("Publish the selected saved build without rebuilding"));
 
 export const rollback = Command.make(
   "rollback",
   {
-    ...target,
-    buildId: Argument.String("build-id").pipe(Argument.optional),
+    ...site,
+    buildId: Argument.String("build-id").pipe(
+      Argument.optional,
+      Argument.map(Option.getOrUndefined),
+    ),
   },
-  ({ name, accountId, buildId }) =>
+  ({ buildId, ...options }) =>
     Effect.tryPromise(async () => {
+      const found = await findSite(options);
+      if (found.host === "cloud") {
+        const command = { command: "rollback", buildId, settings } as const;
+        console.log(JSON.stringify(await deployToCloud(found, command)));
+        return;
+      }
       const { rollback } = await import("@repo/standalone");
       const release = await rollback({
-        accountId,
-        name,
+        accountId: found.accountId,
+        name: found.name,
         ...(await runtimeBundle()),
         settings,
-        buildId: Option.getOrUndefined(buildId),
+        buildId,
       });
       console.log(JSON.stringify(release));
     }),

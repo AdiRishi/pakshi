@@ -7,14 +7,9 @@ export type OrganizationRole = z.infer<typeof organizationRoleSchema>;
 export const projectRoleSchema = z.enum(["reader", "builder", "publisher", "admin", "staff"]);
 export type ProjectRole = z.infer<typeof projectRoleSchema>;
 
-export const credentialScopeSchema = z.enum(["source.read", "source.write", "publish"]);
+export const credentialScopeSchema = z.enum(["source.read", "source.write", "publish", "diagnose"]);
 export type CredentialScope = z.infer<typeof credentialScopeSchema>;
-export const projectScopeSchema = z.enum([
-  ...credentialScopeSchema.options,
-  "diagnose",
-  "manage",
-  "staff",
-]);
+export const projectScopeSchema = z.enum([...credentialScopeSchema.options, "manage", "staff"]);
 export type ProjectScope = z.infer<typeof projectScopeSchema>;
 /** What a login for investigating a problem may do. */
 export const readOnlyScopes: readonly string[] = ["source.read", "diagnose"];

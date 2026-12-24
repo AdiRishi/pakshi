@@ -51,7 +51,7 @@ Installing packages and running build plugins executes code that Pakshi did not 
 
 Pakshi Cloud therefore separates two jobs. The **builder** runs in isolation and has no deployment credentials. The **publisher** has the credentials, and never runs the site's build scripts or configuration. The publisher checks the uploaded files and decides for itself which database, Runtime, and secrets the site is connected to. If a build asks for a particular database or for another site's Runtime, the publisher rejects it.
 
-The standalone CLI follows the same deployment plan, using the operator's own Cloudflare access. In Pakshi Cloud, a Cloudflare Workflow runs the plan, so that it can resume after an interruption.
+Both hosts use the same release procedure. The standalone CLI runs it with the operator's own Cloudflare access. On Pakshi Cloud, [a container for each project](/operations/hosting#where-a-customers-deployment-runs) runs it.
 
 ## Check for unfinished payments
 
@@ -123,6 +123,18 @@ Try a rollback after adding a field and entering a value. The old calendar no lo
 
 ### On managed hosting
 
+In a folder that is [linked to a project](/capabilities/identity#what-a-cli-session-can-do), `pakshi deploy` needs no flags.
+
+```sh
+pnpm exec pakshi login --project walks
+pnpm exec pakshi projects link walks
+pnpm exec pakshi deploy
+```
+
+The CLI builds the site on your machine and sends the build to Pakshi Cloud, with the settings from your environment. You need the `publish` permission. The CLI shows the same steps as for a standalone site and prints the same JSON at the end, without the names of Cloud's own resources. Give a payment provider the address in `webhooks` with `payments/<provider>` after it. `headerFile` holds your own login, so it only works for someone who can use the project's Studio. `pakshi publish` and `pakshi rollback` work the same way. Pakshi Cloud only runs Pakshi's own modules and takes builds of up to 64 MiB.
+
+**If you lose the connection, the deployment goes on.** `pakshi status` says how long it has been running and what it does, or why the last one failed. If two people deploy at the same time, the second deployment waits for the first.
+
 Managed hosting uses the same steps, with one difference. Cloudflare keeps no versions of a customer's Worker there, so each deployment uploads a Runtime and a Site Worker with new names. They get no traffic at first. The host checks both. Then a single write to [the route record](/operations/hosting#route-records-in-r2) gives them to visitors, staff and background jobs, all at once.
 
 The live release keeps its own Runtime and settings until that write. A key you rotate, a new version of Pakshi and the new pages therefore arrive together. If the deployment stops earlier, the live site keeps the old key, and the next deployment or rollback uses the new one. A new unique rule still applies earlier, as described above. The host deletes the old pair once the new one works.
@@ -168,7 +180,7 @@ Run the same command again. Every step is safe to repeat. The command finds the 
 
 On standalone hosting, someone can also roll back a Worker in the Cloudflare dashboard. The next deployment replaces both Workers and continues normally.
 
-On managed hosting, an upload that timed out can still finish later. It does no harm, because each upload has a Worker name of its own and [the route](/operations/hosting#route-records-in-r2) never goes back to an older deployment.
+On managed hosting, `pakshi status` shows an interrupted deployment as failed. An upload that timed out can still finish later. It does no harm, because each upload has a Worker name of its own and [the route](/operations/hosting#route-records-in-r2) never goes back to an older deployment.
 
 ## Roll back
 
