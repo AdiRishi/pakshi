@@ -122,7 +122,7 @@ const stillReferenced = Effect.fnUntraced(function* (
 ) {
   for (const [operation, { type, collection, id }] of operations.entries()) {
     if (type !== "delete") continue;
-    for (const { columns, links } of tables.values()) {
+    for (const { collection: by, columns, links } of tables.values()) {
       const pointers = [
         ...[...columns.values()].map(({ field, column }) => ({ field, column })),
         ...[...links.values()].map(({ field, table }) => ({ field, column: table.target })),
@@ -136,7 +136,7 @@ const stillReferenced = Effect.fnUntraced(function* (
             .where(eq(column, id))
             .limit(1),
         );
-        if (found.length) return { status: "referenced", operation } as const;
+        if (found.length) return { status: "referenced", operation, by } as const;
       }
     }
   }

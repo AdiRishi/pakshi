@@ -37,6 +37,10 @@ export type ModuleOperations = {
     },
     CommitResult
   >;
+  delete: Declares<
+    { readonly collection: string; readonly id: string; readonly version: string },
+    CommitResult
+  >;
   action: Declares<StaffAction, ActionResult>;
   entries: Declares<EntriesInput, readonly EntryTitle[]>;
 };
