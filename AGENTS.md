@@ -4,7 +4,7 @@
 
 The code and its tests say what Pakshi does. This file says what must stay true, and [ROADMAP.md](ROADMAP.md) says what is left.
 
-`docs/` is part of the product, not a plan. It's what Pakshi's users give their own agents: one page to start from, and the guides that `pakshi docs` prints. Change a guide when you change what it describes. Before you change what is stored on a live site, read [the rules for it](packages/deploy/README.md#keep-existing-sites-working).
+`docs/` is part of the product, not a plan. It's the public website: a front page that says what Pakshi is, the page that owners give to their own agents, and the guides that `pakshi docs` prints. Change a guide when you change what it describes. Before you change what is stored on a live site, read [the rules for it](packages/deploy/README.md#keep-existing-sites-working).
 
 Two older sources explain why Pakshi is the way it is. Look things up there when a task needs it, for example before you build something from "Later" in the roadmap. Both are from before Pakshi was built, so the code and the decisions below come first.
 
