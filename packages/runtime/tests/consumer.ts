@@ -1,12 +1,17 @@
 import {
+  action,
   Database,
   defineJob,
   defineModule,
   Environment,
+  fields,
   handleJob,
   Files,
   Jobs,
   operation,
+  page,
+  pageByOffset,
+  screen,
   Secrets,
   staffOperation,
   staffRequest,
@@ -150,4 +155,80 @@ defineModule({
   // @ts-expect-error The layer must supply every service the module offers.
   layer: () => Layer.empty,
   make: () => Effect.succeed({}),
+});
+
+const bed = { name: fields.text({ required: true }), sown: fields.datetime() };
+
+defineModule({
+  name: "garden",
+  options: Schema.Struct({}),
+  permissions: { dig: { label: { en: "Dig", fr: "Creuser" } }, prune: { label: "Prune" } },
+  make: () =>
+    Effect.succeed({
+      staff: {
+        weather: staffOperation({
+          permission: null,
+          input: Schema.Null,
+          output: Schema.String,
+          run: () => Effect.succeed("Rain"),
+        }),
+      },
+      studio: [
+        screen("/greenhouse", { label: "Greenhouse", permission: null }),
+        page("beds", {
+          label: "Beds",
+          permission: "dig",
+          fields: bed,
+          filters: ["name"],
+          list: pageByOffset(() => Effect.succeed([{ id: "1", name: "Roses" }])),
+          create({ values }) {
+            const name: string = values.name;
+            const sown: string | null | undefined = values.sown;
+            return Effect.succeed(
+              name && sown ? { status: "saved" } : { status: "refused", message: "Name it." },
+            );
+          },
+          actions: {
+            water: action({
+              label: "Water",
+              permission: "prune",
+              input: { litres: fields.integer({ required: true }), notes: fields.text() },
+              run({ id, input }) {
+                const litres: number = input.litres;
+                // @ts-expect-error Staff can leave out the notes.
+                const notes: string = input.notes;
+                return Effect.succeed({ status: "done", message: id + litres + notes });
+              },
+            }),
+          },
+        }),
+      ],
+    }),
+});
+
+page("wrong-filter", {
+  label: "Beds",
+  permission: null,
+  fields: bed,
+  // @ts-expect-error A page can only filter by its own fields.
+  filters: ["colour"],
+  list: pageByOffset(() => Effect.succeed([])),
+});
+
+defineModule({
+  name: "wrong-page",
+  options: Schema.Struct({}),
+  permissions: { dig: { label: "Dig" } },
+  make: () =>
+    // @ts-expect-error A page only uses the module's own permissions.
+    Effect.succeed({
+      studio: [
+        page("beds", {
+          label: "Beds",
+          permission: "dgi",
+          fields: bed,
+          list: pageByOffset(() => Effect.succeed([])),
+        }),
+      ],
+    }),
 });

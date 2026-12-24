@@ -15,14 +15,13 @@ declare global {
 const origin = "https://studio.example.com";
 const project = "production:walks";
 const preview = "preview:walks";
-const modules = ["forms", "content", "media"];
-const modulePermissions = [
+const available = [
   { id: "kennel.manage", label: "Manage the kennel" },
   { id: "content.edit", label: "Edit content" },
   { id: "content.publish", label: "Publish content" },
   { id: "media.manage", label: "Upload and organise images" },
 ];
-const site = async () => ({ modules, permissions: modulePermissions });
+const site = async () => ({ permissions: available });
 const secret = crypto.randomUUID();
 const email = "ada@example.com";
 const password = "walking on the beach";
@@ -120,7 +119,7 @@ it("replaces a lost bootstrap link, then locks bootstrap permanently when the ow
   const token = await tokenOf(await bootstrap());
   expect(await accept(lost)).toMatchObject({ status: 410 });
   const { session, send } = await signedIn(await accept(token));
-  expect(session).toMatchObject({ owner: true, name: "Ada", email, project, modules });
+  expect(session).toMatchObject({ owner: true, name: "Ada", email, project, available });
   await initializeStaff(env.DB);
   expect(await bootstrap()).toMatchObject({ status: 409 });
   expect(await accept(token)).toMatchObject({ status: 410 });
@@ -225,7 +224,7 @@ it("keeps reset issuance out of Studio and checks the origin and password before
 it("grants the permissions the site's modules declare and no others", async () => {
   const { send, session } = await owner();
   expect(session.permissions).toContain("kennel.manage");
-  expect(session.modulePermissions).toEqual(modulePermissions);
+  expect(session.available).toEqual(available);
   const address = "sam@example.com";
   expect(await invite(send, address, ["kennel.burn"])).toMatchObject({ status: 403 });
   const token = await tokenOf(await invite(send, address, ["kennel.manage"]));

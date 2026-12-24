@@ -17,6 +17,7 @@
     "@repo/protocol": "workspace:*",
     "@repo/site-callbacks": "workspace:*",
     "@repo/static-image": "workspace:*",
+    "@repo/studio-contract": "workspace:*",
     "drizzle-orm": "catalog:",
     "effect": "catalog:"
   },

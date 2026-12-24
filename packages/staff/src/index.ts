@@ -11,6 +11,7 @@ import type { ModuleOperations as PaymentsOperations } from "@repo/payments-cont
 import type * as Payments from "@repo/payments-contract/site";
 import type { Invitation, Member, Session } from "@repo/permissions";
 import type { Json } from "@repo/protocol";
+import type { Badges, StudioEntry } from "@repo/studio-contract/site";
 import type { WorkflowSignal } from "@repo/workflow-protocol";
 import type {
   WorkflowDetail,
@@ -32,6 +33,15 @@ export type {
   StoredRecord,
 } from "@repo/data-contract/site";
 export type { Json } from "@repo/protocol";
+export type {
+  Badges,
+  GroupEntry,
+  Icon as StudioIcon,
+  Label,
+  PageEntry,
+  ScreenEntry,
+  StudioEntry,
+} from "@repo/studio-contract/site";
 export type {
   WorkflowDetail,
   WorkflowField,
@@ -152,6 +162,7 @@ export {
   permissions,
   type Invitation,
   type Member,
+  type ModulePermission,
   type Permission,
   type Session,
 } from "@repo/permissions";
@@ -285,6 +296,15 @@ type FormsModule = {
     };
   };
 };
+type StudioModule = {
+  handlers?: {
+    staff: {
+      /** What the site's modules offer this member, in the order of the navigation. */
+      entries: Declares<null, readonly StudioEntry[]>;
+      badges: Declares<null, Badges>;
+    };
+  };
+};
 type JobsModule = {
   handlers?: {
     staff: {
@@ -414,6 +434,7 @@ export function createStaffClient(base: URL, headers: Readonly<Record<string, st
     forms: callModule<FormsModule>("forms"),
     jobs: callModule<JobsModule>("jobs"),
     payments: callModule<PaymentsModule>("payments"),
+    studio: callModule<StudioModule>("studio"),
     workflows: {
       list(query: WorkflowQuery = {}) {
         return request<WorkflowList>("workflows?" + search(query));

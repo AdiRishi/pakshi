@@ -60,7 +60,7 @@ it("shares read and archive marks between staff without losing concurrent change
     unread: 0,
   });
   await staff("mark", { receipt, archived: false });
-  expect(await staff("unread", null)).toEqual({ unread: 1 });
+  expect(await site.unread()).toBe(1);
   expect(await staff("mark", { receipt: "missing", read: true })).toEqual({ marked: false });
 });
 
@@ -253,10 +253,11 @@ it("shows each request its own filename, in the list and in an export", async ()
 
 it("reads one page of unread requests without sorting all of them", async () => {
   const { db, rowsRead } = countReads();
-  const { staff } = await open({ definitions }, { db });
+  const site = await open({ definitions }, { db });
+  const { staff } = site;
   await fill("trip", 500);
   await rowsRead();
-  await staff("unread", null);
+  await site.unread();
   const count = await rowsRead();
   const { items, unread } = await staff("inbox", { status: "unread" });
   expect(items).toHaveLength(25);

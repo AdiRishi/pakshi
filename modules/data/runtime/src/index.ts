@@ -28,7 +28,7 @@ import {
   StaffAction,
   StoredRecord,
 } from "@repo/data-contract";
-import { Fields, validateValues, withDefaults, type Values } from "@repo/fields";
+import { Fields, Label, validateValues, withDefaults, type Values } from "@repo/fields";
 import { eq } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -44,12 +44,12 @@ const EmptyInput = Schema.Struct({});
 const Collections = Schema.Array(
   Schema.Struct({
     name: Schema.String,
-    label: Schema.String,
+    label: Label,
     fields: Fields,
     actions: Schema.Array(
       Schema.Struct({
         name: Schema.String,
-        label: Schema.String,
+        label: Label,
         record: Schema.Boolean,
         input: Schema.Union([Fields, EmptyInput]),
       }),
@@ -146,7 +146,7 @@ export default defineModule({
       const { staff } = yield* Caller;
       return yield* site
         .call(`action:${collection}.${action}`, {
-          staff: staff && { ...staff },
+          staff: staff && { id: staff.id, email: staff.email, owner: staff.owner },
           record,
           key,
           input: values,

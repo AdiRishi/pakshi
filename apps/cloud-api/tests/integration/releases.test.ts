@@ -129,8 +129,8 @@ function namespace(environment: string, pending = new Set<string>()) {
           const path = new URL(request.url).pathname;
           if (path === "/modules")
             return Response.json({
-              modules: ["forms", "content", "media"],
               permissions: [
+                { id: "kennel.manage", label: "Manage the kennel" },
                 { id: "content.edit", label: "Edit content" },
                 { id: "content.publish", label: "Publish content" },
                 { id: "media.manage", label: "Upload and organise images" },
@@ -765,7 +765,7 @@ it("requires host approval and the project owner to issue a reset for a shared s
 
 it("uses current project grants and sends only verified staff details to the Runtime", async () => {
   const { admin, reader } = await inviteEditor();
-  expect(admin.session.modules).toEqual(["forms", "content", "media"]);
+  expect(admin.session.available).toEqual([{ id: "kennel.manage", label: "Manage the kennel" }]);
   const headers = {
     ...reader.headers,
     "X-Pakshi-Staff": admin.session.id,

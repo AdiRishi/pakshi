@@ -12,6 +12,8 @@ export interface StaffMember {
   readonly id: string;
   readonly email: string | null;
   readonly owner: boolean;
+  /** Full names, such as `forms.edit`. An owner may do everything, whatever this holds. */
+  readonly permissions: readonly string[];
 }
 
 /** Who made this call. A job has no caller, so every field is empty. */

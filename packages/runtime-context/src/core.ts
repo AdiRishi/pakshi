@@ -5,6 +5,7 @@ import {
   defineModule,
   Environment,
   Files,
+  group,
   handleJob,
   Images,
   Invocation,
@@ -12,6 +13,7 @@ import {
   InvalidInput,
   Limiter,
   operation,
+  screen,
   Secrets,
   Site,
   SiteError,
@@ -196,17 +198,41 @@ const JobReport = Schema.Struct({
   ),
 });
 
+/** The group that jobs and workflows share. */
+export const activity = {
+  label: { en: "Activity", fr: "Activité" },
+  icon: "calendar",
+} as const;
+
 export const jobsModule = (jobs: JobsRuntime) =>
   defineModule({
     name: "jobs",
     options: Schema.Struct({}),
     migrations: jobTables,
     permissions: {
-      read: { label: "See background jobs" },
-      manage: { label: "Run and retry background jobs" },
+      read: {
+        label: { en: "See background jobs", fr: "Voir les tâches en arrière-plan" },
+        help: {
+          en: "See the schedule and the reason a job failed.",
+          fr: "Voir le planning et la raison d'un échec.",
+        },
+      },
+      manage: {
+        label: { en: "Manage background jobs", fr: "Gérer les tâches en arrière-plan" },
+        help: {
+          en: "Run a job now, and retry or dismiss one that failed.",
+          fr: "Lancer une tâche, et relancer ou écarter une tâche en échec.",
+        },
+        needs: "read",
+      },
     },
     make: () =>
       Effect.succeed({
+        studio: [
+          group("activity", activity, [
+            screen("/activity/jobs", { label: { en: "Jobs", fr: "Tâches" }, permission: "read" }),
+          ]),
+        ],
         staff: {
           list: staffOperation({
             permission: "read",

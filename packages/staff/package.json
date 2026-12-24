@@ -28,6 +28,7 @@
     "@repo/payments-contract": "workspace:*",
     "@repo/permissions": "workspace:*",
     "@repo/protocol": "workspace:*",
+    "@repo/studio-contract": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@repo/workflow-protocol": "workspace:*",
     "typescript": "catalog:"

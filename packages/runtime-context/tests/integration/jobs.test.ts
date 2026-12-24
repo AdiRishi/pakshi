@@ -67,7 +67,7 @@ async function staff(kitchen: Kitchen, operation: string, input: Json = {}) {
     kitchen.runStaff(found.run(input), {
       waitUntil: () => {},
       callSite: null,
-      staff: { id: "chef", email: null, owner: true },
+      staff: { id: "chef", email: null, owner: true, permissions: [] },
     }),
   );
 }
@@ -655,7 +655,7 @@ it.each(["failed", "retrying"])(
       release.runStaff(found.run({ id: String(failures[0]?.id) }), {
         waitUntil: () => {},
         callSite: null,
-        staff: { id: "chef", email: null, owner: true },
+        staff: { id: "chef", email: null, owner: true, permissions: [] },
       }),
     );
     await deliver(queued);

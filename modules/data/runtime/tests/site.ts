@@ -70,7 +70,7 @@ export async function open(
     const result = await Effect.runPromise(
       release.runStaff(found.run(input), {
         ...visit,
-        staff: { id: "priya", email: "priya@clinic.example", owner: false },
+        staff: { id: "priya", email: "priya@clinic.example", owner: false, permissions: [] },
       }),
     );
     // SAFETY: The module encodes each result with the schema this contract type comes from.

@@ -1,8 +1,11 @@
+/** Text for staff, or the same text in several languages. Studio falls back to `en`. */
+export type Label = string | { readonly en: string; readonly [language: string]: string };
+
 // Type aliases stay assignable to JSON, which interfaces are not.
 export type FieldOptions = {
   /** Permanent storage key. Defaults to the field name. */
   readonly key?: string;
-  readonly label?: string;
+  readonly label?: Label;
   readonly required?: boolean;
   readonly unique?: boolean;
   /** Published collections only. Each language keeps its own value. */

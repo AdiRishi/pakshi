@@ -114,7 +114,7 @@ export const openModules = Effect.fnUntraced(function* (
     const found = release.findStaffOperation(`/api/${module}/${operation}`);
     if (!found?.run) throw new Error("Unknown staff operation.");
     const work = found.run(input);
-    const member = { id: "priya", email: null, owner: false };
+    const member = { id: "priya", email: null, owner: false, permissions: [] };
     return during((visit) => release.runStaff(work, { ...visit, staff: member })).pipe(
       // SAFETY: The module encodes each result with the schema this contract type comes from.
       Effect.map((result) => result as Result),

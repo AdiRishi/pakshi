@@ -5,6 +5,7 @@ import {
   FieldGroups,
   Fields,
   isScalarValue,
+  Label,
   label,
 } from "@repo/fields";
 import * as Predicate from "effect/Predicate";
@@ -55,7 +56,8 @@ export const DataOptions = Schema.Struct({
         Schema.Record(
           Schema.String,
           Schema.Struct({
-            label: Schema.NonEmptyString,
+            label: Label,
+            confirm: Schema.optionalKey(Label),
             record: Schema.optionalKey(Schema.Boolean),
             input: Schema.optionalKey(Fields),
           }),

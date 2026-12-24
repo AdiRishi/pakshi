@@ -1,6 +1,6 @@
 import type { DiscountInput, DiscountProposal } from "@repo/commerce-contract/site";
 import type { ActionReply, StoredRecord } from "@repo/data-contract/site";
-import { decodeValues, type Fields } from "@repo/fields/site";
+import { decodeValues, type Fields, type Label } from "@repo/fields/site";
 import type { Json, JsonObject } from "@repo/protocol";
 
 import { decodeRecord, type ActionValues, type Targets } from "./data.js";
@@ -14,9 +14,10 @@ export interface Callback<Site> {
   readonly action?: {
     readonly collection: string;
     readonly name: string;
-    readonly label: string;
+    readonly label: Label;
     readonly record: boolean;
     readonly input: Fields;
+    readonly confirm?: Label;
   };
   run(site: Site, input: Json, targets: Targets): Promise<Json>;
 }
@@ -156,9 +157,12 @@ export function action<
     label,
     record: fromRecord,
     input: fields,
+    confirm,
     run,
   }: {
-    readonly label: string;
+    readonly label: Label;
+    /** What staff read before they agree. Studio names the record itself. */
+    readonly confirm?: Label;
     /** `false` for an action that needs no record, such as one that creates it. */
     readonly record?: FromRecord;
     readonly input?: Input;
@@ -178,7 +182,14 @@ export function action<
 ): Callback<Site> {
   return {
     handler: `action:${collection}.${name}`,
-    action: { collection, name, label, record: fromRecord !== false, input: fields ?? {} },
+    action: {
+      collection,
+      name,
+      label,
+      record: fromRecord !== false,
+      input: fields ?? {},
+      ...(confirm && { confirm }),
+    },
     async run(site, call, targets) {
       // SAFETY: The Data module checked the input and read the record before this call.
       const { staff, record, key, input } = call as ActionCall;

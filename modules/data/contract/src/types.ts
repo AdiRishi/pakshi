@@ -1,18 +1,28 @@
-import type { Fields, Filters, Problems, UniqueRule, Value, Values } from "@repo/fields/site";
+import type {
+  Fields,
+  Filters,
+  Label,
+  Problems,
+  UniqueRule,
+  Value,
+  Values,
+} from "@repo/fields/site";
 
 export type { Comparison, Filters, Scalar, UniqueRule } from "@repo/fields/site";
 
 // Type aliases stay assignable to JSON, which interfaces are not.
 export type ActionDefinition = {
-  readonly label: string;
+  readonly label: Label;
   /** `false` for an action on the collection, such as one that creates a record. */
   readonly record?: boolean;
   /** What staff fill in before the action runs. */
   readonly input?: Fields;
+  /** What staff read before they agree. Studio names the record itself. */
+  readonly confirm?: Label;
 };
 
 export type DataCollection = {
-  readonly label?: string;
+  readonly label?: Label;
   readonly fields: Fields;
   readonly indexes?: readonly (readonly string[])[];
   /** Each rule allows one record per combination of values. A missing value is exempt. */
@@ -132,11 +142,11 @@ export type { Value, Values };
 
 export type StaffCollection = {
   readonly name: string;
-  readonly label: string;
+  readonly label: Label;
   readonly fields: Fields;
   readonly actions: readonly {
     readonly name: string;
-    readonly label: string;
+    readonly label: Label;
     /** Whether the action starts from a record. */
     readonly record: boolean;
     readonly input: Fields;

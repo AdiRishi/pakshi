@@ -1,0 +1,271 @@
+import {
+  action,
+  Database,
+  defineModule,
+  fields,
+  group,
+  page,
+  pageByOffset,
+  screen,
+  type Json,
+  type JsonObject,
+} from "@pakshi/runtime";
+import type {
+  ActionResult,
+  Badges,
+  RowPage,
+  SaveResult,
+  StudioEntry,
+} from "@repo/studio-contract/site";
+import { env } from "cloudflare:workers";
+import { sql } from "drizzle-orm";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import { expect, it } from "vitest";
+
+import { openRelease } from "../../src/index.ts";
+
+const kennel = defineModule({
+  name: "kennel",
+  options: Schema.Struct({ dogs: Schema.Int }),
+  permissions: {
+    look: { label: { en: "See the dogs", fr: "Voir les chiens" } },
+    walk: { label: "Walk the dogs", needs: "look" },
+    sell: { label: "Sell the dogs" },
+  },
+  make: Effect.fnUntraced(function* ({ dogs }) {
+    const { db, run } = yield* Database;
+    const all = Array.from({ length: dogs }, (_, index) => ({
+      id: `dog-${index + 1}`,
+      name: `Dog ${index + 1}`,
+      chip: `secret-${index + 1}`,
+    }));
+    return {
+      studio: [
+        page("dogs", {
+          label: { en: "Dogs", fr: "Chiens" },
+          icon: "heart",
+          permission: ["look", "walk"],
+          badge: Effect.map(
+            run(db.all<{ dogs: number }>(sql`SELECT ${dogs} AS dogs`)),
+            ([row]) => row?.dogs ?? 0,
+          ),
+          fields: {
+            name: fields.text({ required: true }),
+            born: fields.date(),
+            breed: fields.select(["collie", "pug"], { readOnly: true }),
+          },
+          filters: ["name"],
+          list: pageByOffset(({ limit, offset }) =>
+            Effect.succeed(all.slice(offset, offset + limit)),
+          ),
+          create: {
+            permission: "sell",
+            run: ({ key, values }) =>
+              Effect.succeed({ status: "refused", message: `${key}: ${values.name}` } as const),
+          },
+          update: ({ id, changes }) =>
+            Effect.succeed({
+              status: "refused",
+              message: `${id}: ${JSON.stringify(changes)}`,
+            } as const),
+          delete: {
+            permission: "sell",
+            confirm: "Its new owner gets an email.",
+            run: () => Effect.succeed({ status: "deleted" } as const),
+          },
+          empty: "Every dog has a home",
+          actions: {
+            walk: action({
+              label: "Walk",
+              confirm: "The dog comes back tired.",
+              permission: "walk",
+              input: { minutes: fields.integer({ required: true, default: 20 }) },
+              run: ({ id, input }) =>
+                Effect.succeed({ status: "done", message: `${id}, ${input.minutes} min` } as const),
+            }),
+            feed: action({
+              label: "Feed them all",
+              record: false,
+              run: () => Effect.succeed({ status: "done" } as const),
+            }),
+          },
+        }),
+        group("yard", { label: "Yard", icon: "map" }, [
+          screen("/yard/gate", { label: "Gate", permission: "walk" }),
+        ]),
+      ],
+    };
+  }),
+});
+
+const garden = defineModule({
+  name: "garden",
+  options: Schema.Struct({}),
+  permissions: { dig: { label: "Dig" } },
+  make: () =>
+    Effect.succeed({
+      studio: [
+        group("yard", { label: "Another name" }, [
+          screen("/yard/beds", { label: "Beds", permission: "dig" }),
+        ]),
+        page("plants", {
+          label: "Plants",
+          permission: "dig",
+          fields: { name: fields.text() },
+          list: () =>
+            Effect.succeed({
+              items: Array.from({ length: 4_000 }, (_, id) => ({ id: String(id) })),
+              nextCursor: null,
+            }),
+        }),
+      ],
+    }),
+});
+
+async function open(dogs = 2, modules = [{ module: garden, options: {} }]) {
+  const unused = async () => {
+    throw new Error("These tests send no jobs.");
+  };
+  const release = await Effect.runPromise(
+    openRelease({
+      db: env.DB,
+      files: env.FILES,
+      limiter: env.LIMITER,
+      queue: { send: unused, sendBatch: unused },
+      secrets: {},
+      environment: {
+        id: "kennel",
+        siteOrigin: "https://kennel.example",
+        publicUrl: "https://staff.example/",
+        mode: "simulated",
+        preview: false,
+        release: null,
+      },
+      site: { handlers: [], schedules: [] },
+      modules: [{ module: kennel, options: { dogs } }, ...modules],
+    }),
+  );
+  const member =
+    (...permissions: string[]) =>
+    async <Result>(path: string, input: Json = null) => {
+      const found = release.findStaffOperation("/api/" + path);
+      if (!found?.run) throw new Error("Unknown staff operation.");
+      if (found.permissions && !found.permissions.some((id) => permissions.includes(id)))
+        throw new Error("Forbidden");
+      const staff = { id: "mara", email: null, owner: false, permissions };
+      const result = await Effect.runPromise(
+        release.runStaff(found.run(input), { waitUntil: () => {}, callSite: null, staff }),
+      );
+      // SAFETY: The Runtime encodes each result with the schema this contract type comes from.
+      return result as Result;
+    };
+  return { member, release };
+}
+
+const outline = (entries: readonly StudioEntry[]) =>
+  entries.map((entry) =>
+    entry.type === "group"
+      ? { [entry.name]: entry.entries.map(({ address }) => address) }
+      : entry.address,
+  );
+
+it("offers each member only what their permissions open, in the site's order", async () => {
+  const { member } = await open();
+  const entries = async (...permissions: string[]) =>
+    outline(await member(...permissions)<readonly StudioEntry[]>("studio/entries"));
+  expect(await entries("kennel.look")).toEqual(["/pages/kennel/dogs"]);
+  expect(await entries("kennel.walk", "garden.dig", "jobs.read", "team.manage")).toEqual([
+    "/pages/kennel/dogs",
+    { yard: ["/yard/gate", "/yard/beds"] },
+    "/pages/garden/plants",
+    { activity: ["/activity/jobs"] },
+    "/team",
+  ]);
+  expect(await entries()).toEqual([]);
+});
+
+it("says what a member may do on a page, and counts only what they may open", async () => {
+  const { member } = await open(7);
+  const [seen] = await member("kennel.look")<readonly StudioEntry[]>("studio/entries");
+  expect(seen).toMatchObject({
+    label: { en: "Dogs", fr: "Chiens" },
+    badge: true,
+    filters: ["name"],
+    sorts: [],
+    can: { create: false, update: true, delete: false },
+    actions: [{ name: "feed", record: false, input: {} }],
+  });
+  const [sold] = await member(
+    "kennel.look",
+    "kennel.sell",
+    "kennel.walk",
+  )<readonly StudioEntry[]>("studio/entries");
+  expect(sold).toMatchObject({
+    can: { create: true, delete: true },
+    confirmDelete: "Its new owner gets an email.",
+    empty: "Every dog has a home",
+    actions: [
+      { name: "walk", record: true, confirm: "The dog comes back tired." },
+      { name: "feed" },
+    ],
+  });
+  expect(await member("kennel.look")<Badges>("studio/badges")).toEqual({
+    "/pages/kennel/dogs": 7,
+  });
+  expect(await member("garden.dig")<Badges>("studio/badges")).toEqual({});
+});
+
+it("pages a list, and sends staff only the fields it declares", async () => {
+  const { member } = await open(5);
+  const list = (query: Json) => member("kennel.look")<RowPage>("kennel/dogs.list", query);
+  const first = await list({ limit: 3 });
+  expect(first.items).toEqual([1, 2, 3].map((n) => ({ id: `dog-${n}`, name: `Dog ${n}` })));
+  const rest = await list({ limit: 3, cursor: first.nextCursor });
+  expect(rest.items.map(({ id }) => id)).toEqual(["dog-4", "dog-5"]);
+  expect(rest.nextCursor).toBeNull();
+  await expect(list({ where: { born: "2026-01-01" } })).rejects.toThrow('filter by "born"');
+  await expect(list({ orderBy: { name: "asc" } })).rejects.toThrow('order by "name"');
+  await expect(member("garden.dig")("garden/plants.list", {})).rejects.toThrow(
+    "The list of plants returned 4000 rows. Return at most `limit` and a `nextCursor`.",
+  );
+});
+
+it("checks what staff send against the page's fields before the module sees it", async () => {
+  const { member } = await open();
+  const staff = member("kennel.look", "kennel.sell", "kennel.walk");
+  const create = (values: Json) =>
+    staff<SaveResult>("kennel/dogs.create", { key: "add-1", values });
+  expect(await create({ born: "soon", breed: "pug" })).toEqual({
+    status: "invalid",
+    errors: { name: "required", born: "invalid", breed: "invalid" },
+  });
+  expect(await create({ name: "Rex" })).toEqual({ status: "refused", message: "add-1: Rex" });
+  const update = (changes: Json) =>
+    staff<SaveResult>("kennel/dogs.update", { id: "dog-1", changes });
+  expect(await update({ breed: "pug" })).toMatchObject({ errors: { breed: "invalid" } });
+  expect(await update({ name: null })).toMatchObject({ errors: { name: "required" } });
+  expect(await update({ born: null })).toMatchObject({ message: 'dog-1: {"born":null}' });
+  const walk = (input: Json, row: JsonObject = { id: "dog-1" }) =>
+    staff<ActionResult>("kennel/dogs.run.walk", { ...row, key: "run-1", input });
+  expect(await walk({})).toEqual({ status: "done", message: "dog-1, 20 min" });
+  expect(await walk({ minutes: "long" })).toMatchObject({ errors: { minutes: "invalid" } });
+  await expect(walk({}, {})).rejects.toThrow("starts from a row");
+  expect(await staff("kennel/dogs.run.feed", { key: "run-2", input: {} })).toEqual({
+    status: "done",
+  });
+  await expect(member("kennel.look")("kennel/dogs.run.walk", {})).rejects.toThrow("Forbidden");
+});
+
+it("describes each permission in every language the module offers", async () => {
+  const { release } = await open();
+  expect(release.permissions).toContainEqual({
+    id: "kennel.look",
+    label: { en: "See the dogs", fr: "Voir les chiens" },
+  });
+  expect(release.permissions).toContainEqual({
+    id: "kennel.walk",
+    label: "Walk the dogs",
+    needs: "kennel.look",
+  });
+});

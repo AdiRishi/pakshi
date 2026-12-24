@@ -38,8 +38,10 @@ import {
   settleModules,
   type PreparedRelease,
   type LoadedModules,
+  type LoadedRelease,
   type ModuleEntry,
 } from "./modules.ts";
+import { layOut, studioModule, teamModule, type Place } from "./studio.ts";
 
 export interface ReleaseOptions {
   readonly db: D1Database;
@@ -51,7 +53,10 @@ export interface ReleaseOptions {
   /** The operator's settings, by their full names. */
   readonly secrets: Readonly<Record<string, string>>;
   readonly site: SiteOptions;
+  /** The site's modules, in the order of Studio's navigation. */
   readonly modules: readonly ModuleEntry[];
+  /** Modules that the host adds, such as workflows. Studio lists them after the site's. */
+  readonly hostModules?: readonly ModuleEntry[];
 }
 
 type Visit = Omit<Arrival, "credentials" | "staff">;
@@ -83,7 +88,17 @@ const ownedSchedules = Effect.fnUntraced(function* (modules: LoadedModules, prev
 
 /** Builds everything one release can do. The result holds no request data and can be reused. */
 export const openRelease = Effect.fnUntraced(function* (options: ReleaseOptions) {
-  const { db, queue, environment, files, limiter, images, secrets, site } = options;
+  const {
+    db,
+    queue,
+    environment,
+    files,
+    limiter,
+    images,
+    secrets,
+    site,
+    hostModules = [],
+  } = options;
   const database = openDatabase(db);
   const jobs = makeJobs({
     database,
@@ -105,9 +120,16 @@ export const openRelease = Effect.fnUntraced(function* (options: ReleaseOptions)
     module,
     options: settings,
   });
-  const { modules, services } = yield* loadModules(
+  const loaded: LoadedRelease = yield* loadModules(
     [
       entry(jobsModule(jobs)),
+      entry(teamModule),
+      entry(
+        studioModule(
+          () => loaded.modules,
+          () => places,
+        ),
+      ),
       entry(guestsModule),
       entry(limitsModule),
       entry(siteModule, {
@@ -115,9 +137,17 @@ export const openRelease = Effect.fnUntraced(function* (options: ReleaseOptions)
         schedules: site.schedules.map((schedule) => ({ ...schedule })),
       }),
       ...options.modules,
+      ...hostModules,
     ],
     core,
   );
+  const { modules, services } = loaded;
+  const places: readonly Place[] = yield* layOut(modules, [
+    ...options.modules.map(({ module }) => module.name),
+    "jobs",
+    ...hostModules.map(({ module }) => module.name),
+    "team",
+  ]);
   const schedules = yield* ownedSchedules(modules, environment.preview);
   const deliver = (job: QueuedJob, visit: Visit) =>
     jobs.deliver(
@@ -129,9 +159,11 @@ export const openRelease = Effect.fnUntraced(function* (options: ReleaseOptions)
 
   return {
     permissions: [...modules.values()].flatMap(({ module }) =>
-      Object.entries(module.permissions).map(([name, { label }]) => ({
+      Object.entries(module.permissions).map(([name, { label, help, needs }]) => ({
         id: `${module.name}.${name}`,
         label,
+        ...(help !== undefined && { help }),
+        ...(needs !== undefined && { needs: `${module.name}.${needs}` }),
       })),
     ),
     /** Runs other Runtime code as if it belonged to this module. */
