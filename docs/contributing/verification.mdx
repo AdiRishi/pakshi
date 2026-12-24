@@ -13,7 +13,7 @@ For the hosting checks, deploy one standalone site and two managed projects, and
 
 Check the staff inboxes to confirm where submissions actually went. If uploaded properties are unreliable, repeat the isolation tests with the dispatcher's per-request connection, including staff actions and jobs. Recheck isolation after any routing change.
 
-**The approved release always wins.** Interrupt a deployment just after its upload has been sent, and compare what Cloudflare is serving with the deployment record. Then let a delayed upload finish during a rollback. The approved release must stay live, and pages opened from either release must still load their files. If Cloudflare cannot guarantee this, switch to the [R2 route records](/operations/hosting#the-fallback-route-records-in-r2) and run the same checks again.
+**The approved release always wins.** Interrupt a deployment just after its upload has been sent, and compare what Cloudflare is serving with the deployment record. Then let a delayed upload finish during a rollback. The approved release must stay live, and pages opened from either release must still load their files. The [R2 route records](/operations/hosting#route-records-in-r2) decide which release is live.
 
 **Work stays with its environment when a domain moves.** Queue a job, move the domain to another project, and then let the job run. It must reach the original environment. The new project must not be able to see logs from the old one.
 

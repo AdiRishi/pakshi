@@ -258,6 +258,6 @@ A staff decision wakes the workflow, but waking it does not give it permission t
 ### Keeping old workflow code available
 
 - On standalone hosting, each version of a workflow is registered as a Cloudflare Workflow class. The CLI keeps the old compiled code in a private Worker of its own while any run still uses it.
-- On managed hosting, Pakshi Cloud uses Cloudflare's [Dynamic Workflows](https://developers.cloudflare.com/dynamic-workers/usage/dynamic-workflows/) library to load the right version for each environment when a run resumes. The shared workflow binding stays in Pakshi's trusted code, and network access from the workflow is restricted by default.
+- On managed hosting, Pakshi Cloud uses Cloudflare's [Dynamic Workflows](https://developers.cloudflare.com/dynamic-workers/usage/dynamic-workflows/) library to load the right version for each environment when a run resumes. The run finds the live Runtime through the route, so it does not depend on the one that started it. The shared workflow binding stays in Pakshi's trusted code, and network access from the workflow is restricted by default.
 
 A [release](/operations/releases#roll-back) must keep the SDK operations, fields, and bindings that running workflows need. If the code for a run is missing or has been withdrawn, stop the run and report it, so that someone can decide what to do. Never continue it on a newer version of the code.
