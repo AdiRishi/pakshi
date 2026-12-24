@@ -142,15 +142,11 @@ A backup includes the tables of every module that the site has used, even after 
 
 The archive keeps provider references and gift code hashes. It excludes order links, payment actions and merchant secrets.
 
-## Trace an error to the release that caused it
+## Find out about a failure
 
-The host assigns each request a reference and records which site build and Runtime version handled it. The Runtime links related requests by purchase, delivery, or workflow ID. The host retains private source maps by build ID because the current release may differ from the one that failed.
+Pakshi keeps no log of requests and sends no alerts. **Activity** in Studio and [`pakshi status`](#see-what-needs-attention) show the failed jobs, the emails and webhooks that weren't delivered, and what each module reports. Check them after each deployment, and whenever someone reports a problem.
 
-On managed hosting, a hostname can move from one customer to another, and searching logs by hostname could then show one customer the previous owner's errors. Pakshi Cloud uses the Worker version ID supplied by Cloudflare to attribute each entry to a deployment. It hides entries it cannot attribute, even if the site code logged a project ID.
-
-The host restricts access to logs, removes sensitive values, and deletes detailed traces according to its retention policy.
-
-The host alerts operators to failed releases, failed backups, deliveries that have used up their retries, and payments that have been pending for too long. On a quiet site, the age of the oldest pending payment can reveal a stalled purchase even when the error rate is low.
+For an error in the code of a site on your own Cloudflare account, watch its live log with `pnpm dlx wrangler tail "$SITE"` and repeat the request. Cloudflare doesn't store that log. A build leaves out source maps, so the line numbers are those of the compiled code. To read the source of the live release, [pull it](/operations/ownership#get-the-source-of-a-standalone-site).
 
 ## Choose the smallest repair
 
