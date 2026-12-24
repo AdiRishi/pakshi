@@ -6,8 +6,8 @@ import { useTranslation } from "react-i18next";
 import { api, describeError } from "../api.ts";
 import { FormDialog } from "../components/form-dialog.tsx";
 import { toasts } from "../components/toasts.tsx";
-import { blankInputs, encode } from "../content/inputs.ts";
-import { changesBetween, recordInputs } from "./data.ts";
+import { newInputs } from "../content/inputs.ts";
+import { changesBetween, newValues, recordInputs } from "./data.ts";
 import { recordsKey } from "./queries.ts";
 import { editableFields, RecordFields, useRecordForm } from "./record-form.tsx";
 
@@ -23,7 +23,7 @@ export function EditDialog({ collection, record, onClose }: EditDialogProps) {
   const client = useQueryClient();
   const fields = editableFields(collection.fields);
   const [initial] = useState(() =>
-    record ? recordInputs({ ...collection, fields }, record) : blankInputs(fields),
+    record ? recordInputs({ ...collection, fields }, record) : newInputs(fields),
   );
   const form = useRecordForm(initial);
   const { name } = collection;
@@ -37,7 +37,7 @@ export function EditDialog({ collection, record, onClose }: EditDialogProps) {
             version: record.version,
             changes: changesBetween(initial, form.inputs),
           })
-        : api.data("create", { collection: name, values: encode(form.inputs) }),
+        : api.data("create", { collection: name, values: newValues(form.inputs) }),
     onSuccess: (result) => {
       switch (result.status) {
         case "saved":

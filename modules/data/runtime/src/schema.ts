@@ -1,5 +1,5 @@
 import { InvalidRelease, type Database, type DatabaseError, type Statement } from "@pakshi/runtime";
-import { validateValues, type Field, type Value } from "@repo/fields";
+import { defaultOf, validateValues, type Field, type Value } from "@repo/fields";
 import { and, asc, count, eq, gt, isNotNull, isNull, notExists, sql, type SQL } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 
@@ -62,13 +62,21 @@ function contents(field: Field) {
   return `${field.many ? "references" : "a reference"} to ${field.collection}`;
 }
 
+/** What a record without a value gets, for a field that every record must have. */
+function requiredDefault(field: Field) {
+  return field.required ? defaultOf(field) : undefined;
+}
+
 function columnDefinition({ field, key }: FieldColumn, tables: Tables) {
   const kind = storage(field);
   const type =
     kind === "INTEGER" || kind === "REAL" ? kind : kind === "BOOLEAN" ? "INTEGER" : "TEXT";
   const other = field.type === "reference" ? tables.get(field.collection) : undefined;
   const target = other ? sql` REFERENCES ${quoted(other.tableName)}("id")` : sql``;
-  return sql`${quoted(key)} ${sql.raw(type)}${target}`;
+  const preset = requiredDefault(field);
+  // The live release may not know a new field yet, so the database fills in what it saves.
+  const fallback = preset === undefined ? sql`` : sql` DEFAULT ${preset}`.inlineParams();
+  return sql`${quoted(key)} ${sql.raw(type)}${target}${fallback}`;
 }
 
 function createTable({ tableName, columns }: CollectionTable, tables: Tables) {
@@ -200,6 +208,7 @@ const checkValues = Effect.fnUntraced(function* (
   }
 });
 
+/** Refuses values the release cannot hold. Returns the defaults that stored records need. */
 const checkFields = Effect.fnUntraced(function* (
   database: Database["Service"],
   target: CollectionTable,
@@ -207,6 +216,7 @@ const checkFields = Effect.fnUntraced(function* (
 ) {
   const { db, run } = database;
   const { collection, table } = target;
+  const filled = new Map<string, Value>();
   for (const [name, entry] of [...target.columns, ...target.links]) {
     const { field, key } = entry;
     const path = `${collection}.${name}`;
@@ -250,25 +260,35 @@ const checkFields = Effect.fnUntraced(function* (
           .from(table)
           .where(before && absent),
       );
-      const missing = empty + (row?.total ?? 0);
+      const absences = row?.total ?? 0;
+      const preset = defaultOf(field);
+      if (absences && preset !== undefined) filled.set(key, preset);
+      const missing = preset === undefined ? empty + absences : empty;
       if (missing)
         return yield* refuse(
           `${path} is required. Records without a value: ${missing}. Release it without required, fill in those records, then make it required.`,
         );
     }
   }
+  return filled;
 });
 
 const checkUnique = Effect.fnUntraced(function* (
   { db, run }: Database["Service"],
   { collection, tableName: table }: CollectionTable,
   rule: IndexRule,
+  stored: ReadonlyMap<string, Field>,
+  filled: ReadonlyMap<string, Value>,
 ) {
-  const keys = rule.keys.map(quoted);
-  const filled = keys.map((key) => sql`${key} IS NOT NULL`);
+  // The change has not been made yet, so read each column as it will be.
+  const keys = rule.keys.map((key) => {
+    const preset = filled.get(key) ?? null;
+    return stored.has(key) ? sql`coalesce(${quoted(key)}, ${preset})` : sql`${preset}`;
+  });
+  const given = keys.map((key) => sql`${key} IS NOT NULL`);
   const [row] = yield* run(
     db.all<{ total: number }>(sql`SELECT count(*) AS total FROM (
-      SELECT 1 FROM ${quoted(table)} WHERE ${sql.join(filled, sql` AND `)}
+      SELECT 1 FROM ${quoted(table)} WHERE ${sql.join(given, sql` AND `)}
       GROUP BY ${sql.join(keys, sql`, `)} HAVING count(*) > 1)`),
   );
   if (row?.total)
@@ -328,9 +348,9 @@ export const prepareSchema = Effect.fnUntraced(function* (
       known.get(collection)?.map(({ key, definition: field }) => [key, field] as const),
     );
     const isNew = !present.has(target.tableName);
+    const filled = isNew ? new Map<string, Value>() : yield* checkFields(database, target, stored);
     if (isNew) execute(createTable(target, tables));
     else {
-      yield* checkFields(database, target, stored);
       const current = new Set([...columns.values(), ...links.values()].map(({ key }) => key));
       for (const [key, field] of hides ? [] : stored) {
         if (current.has(key)) continue;
@@ -350,6 +370,11 @@ export const prepareSchema = Effect.fnUntraced(function* (
           execute(
             sql`ALTER TABLE ${quoted(target.tableName)} ADD COLUMN ${columnDefinition(column, tables)}`,
           );
+      for (const [key, value] of filled)
+        if (stored.has(key))
+          execute(
+            sql`UPDATE ${quoted(target.tableName)} SET ${quoted(key)} = ${value} WHERE ${quoted(key)} IS NULL`,
+          );
     }
     for (const link of links.values())
       if (!present.has(link.tableName)) execute(createLinks(target, link, tables));
@@ -361,8 +386,8 @@ export const prepareSchema = Effect.fnUntraced(function* (
       if (owned.has(parent) && name !== parent && !indexes.has(name))
         execute(sql`DROP INDEX ${quoted(name)}`);
     for (const rule of isNew ? [] : rules.values())
-      if (rule.unique && !present.has(rule.name) && rule.keys.every((key) => stored.has(key)))
-        yield* checkUnique(database, target, rule);
+      if (rule.unique && (!present.has(rule.name) || rule.keys.some((key) => filled.has(key))))
+        yield* checkUnique(database, target, rule, stored, filled);
     for (const [name, statement] of indexes) if (!present.has(name)) execute(statement);
 
     for (const { key, field } of [...columns.values(), ...links.values()])

@@ -1,7 +1,8 @@
 import type { StaffCollection, StoredRecord } from "@pakshi/staff";
 
 import { FormDialog } from "../components/form-dialog.tsx";
-import { blankInputs, encode } from "../content/inputs.ts";
+import { newInputs } from "../content/inputs.ts";
+import { newValues } from "./data.ts";
 import { RecordFields, useRecordForm } from "./record-form.tsx";
 import type { useRecordAction } from "./use-record-action.ts";
 
@@ -15,7 +16,7 @@ interface ActionDialogProps {
 
 /** Asks for what an action needs before it runs. */
 export function ActionDialog({ action, record, title, run, onClose }: ActionDialogProps) {
-  const form = useRecordForm(blankInputs(action.input));
+  const form = useRecordForm(newInputs(action.input));
   return (
     <FormDialog
       title={action.label}
@@ -27,7 +28,7 @@ export function ActionDialog({ action, record, title, run, onClose }: ActionDial
       onSubmit={() => {
         if (!form.check()) return;
         run.mutate(
-          { record, action: action.name, input: encode(form.inputs) },
+          { record, action: action.name, input: newValues(form.inputs) },
           {
             onSuccess: (result) => {
               if (result.status === "invalid") form.reject(result.errors);

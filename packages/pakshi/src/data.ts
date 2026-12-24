@@ -16,6 +16,7 @@ import {
   type Encodable,
   type Fields,
   type Keys,
+  type NeededKeys,
   type References,
   type RequiredKeys,
   type ValueOf,
@@ -66,11 +67,16 @@ type Expanded<F extends Fields, Targets, Include extends keyof Targets> = {
     : never;
 };
 
-export type NewValues<F extends Fields> = {
-  readonly [K in RequiredKeys<F>]: ValueOf<F[K]>;
+type Given<F extends Fields, Needed extends keyof F> = {
+  readonly [K in Needed]: ValueOf<F[K]>;
 } & {
-  readonly [K in Exclude<keyof F, RequiredKeys<F>>]?: ValueOf<F[K]> | undefined;
+  readonly [K in Exclude<keyof F, Needed>]?: ValueOf<F[K]> | undefined;
 };
+
+/** A field with a default can be left out. */
+export type NewValues<F extends Fields> = Given<F, NeededKeys<F>>;
+/** What staff sent to an action, after its defaults were filled in. */
+export type ActionValues<F extends Fields> = Given<F, RequiredKeys<F>>;
 
 /** `null` clears an optional field. A field set to `undefined` is left alone. */
 export type Changes<F extends Fields> = {

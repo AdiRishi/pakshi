@@ -31,7 +31,7 @@ The Runtime checks every module before switching configurations. For Content, it
 
 For a collection without `publishing`, the Runtime compares the change with the records already stored.
 
-- A field can become `required` once every record has a value. Blank text and an empty list don't count. Release a new field without `required`, fill in the existing records, then make it required.
+- A field can become `required` once every record has a value. Blank text and an empty list don't count. Release a new field without `required`, fill in the existing records, then make it required. A field with a `default` needs only one release, because the Runtime gives the default to every record without a value. Changing the default later affects new records only.
 - A unique rule can be added once the stored records follow it.
 - A `select` can drop an option that no record uses, and a `group` can change shape if every stored value still fits.
 - A collection that holds records cannot be renamed. A name that only differs in capital letters or underscores, such as `Bookings` and `bookings`, is refused even while the collection is empty, because both would use one table.

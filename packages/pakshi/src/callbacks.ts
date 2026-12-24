@@ -3,7 +3,7 @@ import type { ActionReply, StoredRecord } from "@repo/data-contract/site";
 import { decodeValues, type Fields } from "@repo/fields/site";
 import type { Json, JsonObject } from "@repo/protocol";
 
-import { decodeRecord, type Collections, type NewValues } from "./data.js";
+import { decodeRecord, type ActionValues, type Collections } from "./data.js";
 
 type Awaitable<T> = T | Promise<T>;
 
@@ -155,7 +155,7 @@ export function action<Site, const Name extends string, const Input extends Fiel
       readonly site: Site;
       readonly staff: StaffMember;
       readonly record: RecordIn<NoInfer<Site>, Name>;
-      readonly input: NewValues<Input>;
+      readonly input: ActionValues<Input>;
     }) => Awaitable<ActionReply | void>;
   },
 ): Callback<Site> {

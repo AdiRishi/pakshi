@@ -122,6 +122,41 @@ it("refuses a required field until every record has a value", async () => {
   await open(patients({ name, phone }));
 });
 
+it("gives records without a value the default of a required field", async () => {
+  const status = { type: "select", options: ["active", "o'clock"], required: true } as const;
+  const kept = { type: "boolean", required: true, default: true } as const;
+  const get = (site: Awaited<ReturnType<typeof open>>, id: string) =>
+    site.invoke("get", { collection: "patients", id });
+  const older = await open(patients({ name }));
+  await older.save(patient({ name: "Asha" }, "asha"));
+  const next = patients({ name, status: { ...status, default: "o'clock" }, kept });
+  const newer = await open(next);
+  // The release that is still live does not know the field yet.
+  await older.save(patient({ name: "Ben" }, "ben"));
+  for (const id of ["asha", "ben"])
+    expect(await get(newer, id)).toMatchObject({ status: "o'clock", kept: true });
+
+  const optional = await open(patients({ name, status, kept, plan: { type: "text" } }));
+  await optional.save(patient({ name: "Chloe", status: "active", kept: false }, "chloe"));
+  const plan = { type: "text", required: true, default: "basic" } as const;
+  const filled = await open(patients({ name, status, kept, plan }));
+  expect(await get(filled, "chloe")).toMatchObject({
+    status: "active",
+    kept: false,
+    plan: "basic",
+  });
+});
+
+it("refuses a default that would break a unique rule", async () => {
+  const at = { type: "text" } as const;
+  const room = { type: "text", required: true, default: "one" } as const;
+  const before = await open(patients({ name, at }));
+  await before.save(patient({ name: "Asha", at: "nine" }), patient({ name: "Ben", at: "nine" }));
+  await expect(open(patients({ name, at, room }, { unique: [["at", "room"]] }))).rejects.toThrow(
+    "patients allows one record per at and room. Combinations stored more than once: 1.",
+  );
+});
+
 it("counts a value that a write would refuse as missing", async () => {
   const text = { type: "text" } as const;
   const optional = {

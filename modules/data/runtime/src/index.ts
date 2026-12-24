@@ -23,7 +23,7 @@ import {
   StaffAction,
   StoredRecord,
 } from "@repo/data-contract";
-import { Fields, validateValues, type Values } from "@repo/fields";
+import { Fields, validateValues, withDefaults, type Values } from "@repo/fields";
 import { eq } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -109,7 +109,9 @@ export default defineModule({
       const { definition } = yield* findTable(tables, collection);
       const declared = definition.actions?.[action];
       if (!declared) return yield* new InvalidInput({ message: `Unknown action "${action}".` });
-      const errors = validateValues(declared.input ?? {}, input, true);
+      const fields = declared.input ?? {};
+      const values = withDefaults(fields, input);
+      const errors = validateValues(fields, values, true);
       if (Object.keys(errors).length) return { status: "invalid", errors };
       const record = yield* get({ collection, id });
       if (!record) return { status: "missing" };
@@ -119,7 +121,7 @@ export default defineModule({
         .call(`action:${collection}.${action}`, {
           staff: staff && { ...staff },
           record,
-          input,
+          input: values,
         })
         .pipe(
           Effect.flatMap(Schema.decodeUnknownEffect(ActionReply)),

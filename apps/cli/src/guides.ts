@@ -50,15 +50,18 @@ export function authGuide(client: string) {
 }
 
 export const addRecordsGuide = `Add records
-  Import { collection, defineSite, text } from "pakshi" in pakshi.config.ts and add collections.
+  Import { collection, defineSite, select, text } from "pakshi" in pakshi.config.ts and add collections.
   defineSite({
     collections: {
       requests: collection({ label: "Requests", fields: {
-        subject: text({ required: true }), stage: text(),
+        subject: text({ required: true }),
+        stage: select(["open", "closed"], { required: true, readOnly: true, default: "open" }),
       } }),
     },
     modules: { ... },
   })
+  A default fills a field that a new record leaves out. Adding a required field with a default
+  also fills in the records that exist. readOnly fields change only through your code.
   Site code can read and change every record. It decides which ones a visitor may see.
   Set publishing: true on a collection whose entries staff draft and publish.
   Run pnpm exec pakshi docs again for the calls each collection has.`;
@@ -138,7 +141,7 @@ export const callbacksGuide = `Staff actions, jobs and discounts
       input: { note: text({ label: "Note" }) },
       async run({ site, record, staff, input }) {
         if (!staff.owner) return { status: "refused", message: "Only the owner can close a request." }
-        await site.data.requests.update(record.id, { changes: { stage: "Closed" } })
+        await site.data.requests.update(record.id, { changes: { stage: "closed" } })
         return { status: "done", message: "Request closed" }
       },
     }),

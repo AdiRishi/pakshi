@@ -99,7 +99,7 @@ function Records({ label, collection, collections }: RecordsProps) {
   const items = records.data?.pages.flatMap((page) => page.items);
   // Staff can't supply a value that only the site's code may set.
   const canAdd = !Object.values(collection.fields).some(
-    ({ required, readOnly }) => required && readOnly,
+    (field) => field.required && field.readOnly && !("default" in field),
   );
 
   function list() {

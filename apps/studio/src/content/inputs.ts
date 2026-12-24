@@ -221,6 +221,18 @@ export function blankInputs(fields: Fields) {
   return decode(fields, {});
 }
 
+/** What a form starts with. A default is only a suggestion until staff save it. */
+export function newInputs(fields: Fields) {
+  return decode(
+    fields,
+    Object.fromEntries(
+      Object.entries(fields).flatMap(([name, field]) =>
+        "default" in field && field.default !== undefined ? [[name, field.default]] : [],
+      ),
+    ),
+  );
+}
+
 export type Problem =
   | "required"
   | "number"

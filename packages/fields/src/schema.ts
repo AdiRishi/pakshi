@@ -12,6 +12,8 @@ const options = {
   localized: flag,
   readOnly: flag,
 };
+const words = Schema.optionalKey(Schema.String);
+const amount = Schema.optionalKey(Schema.Finite);
 const choices = Schema.NonEmptyArray(Schema.NonEmptyString).check(Schema.isUnique());
 const select = { type: Schema.Literal("select"), options: choices };
 const item = Schema.Union([
@@ -25,24 +27,17 @@ export const Fields = Schema.Record(
 ).check(Schema.isBetweenProperties(1, 80));
 
 export const Field = Schema.Union([
-  Schema.Struct({ type: Schema.Literal("text"), ...options, multiline: flag }),
-  Schema.Struct({
-    type: Schema.Literals([
-      "integer",
-      "number",
-      "boolean",
-      "date",
-      "datetime",
-      "media",
-      "richText",
-    ]),
-    ...options,
-  }),
-  Schema.Struct({ ...options, ...select }),
+  Schema.Struct({ type: Schema.Literal("text"), ...options, multiline: flag, default: words }),
+  Schema.Struct({ type: Schema.Literals(["integer", "number"]), ...options, default: amount }),
+  Schema.Struct({ type: Schema.Literal("boolean"), ...options, default: flag }),
+  Schema.Struct({ type: Schema.Literals(["date", "datetime"]), ...options, default: words }),
+  Schema.Struct({ type: Schema.Literals(["media", "richText"]), ...options }),
+  Schema.Struct({ ...options, ...select, default: words }),
   Schema.Struct({
     type: Schema.Literal("money"),
     ...options,
     currency: Schema.String.check(Schema.isPattern(/^[A-Z]{3}$/u)),
+    default: amount,
   }),
   Schema.Struct({
     type: Schema.Literal("reference"),

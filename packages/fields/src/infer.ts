@@ -1,4 +1,4 @@
-import type { Field, Fields, Values } from "./types.js";
+import type { Field, Fields, Value, Values } from "./types.js";
 
 type Block<Variants extends Readonly<Record<string, Fields>>, Draft extends boolean> = {
   [Kind in keyof Variants]: {
@@ -42,6 +42,11 @@ export type References<F extends Fields> = Keys<F, "reference">;
 export type RequiredKeys<F extends Fields> = {
   [K in keyof F]: F[K] extends { required: true } ? K : never;
 }[keyof F];
+
+/** Required fields that a new record cannot leave to a default. */
+export type NeededKeys<F extends Fields> = {
+  [K in RequiredKeys<F>]: F[K] extends { readonly default: Value } ? never : K;
+}[RequiredKeys<F>];
 
 type Present<F extends Fields, Draft extends boolean> = Draft extends true
   ? never

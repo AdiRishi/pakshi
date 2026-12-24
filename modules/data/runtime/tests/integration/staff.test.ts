@@ -59,6 +59,39 @@ it("lets staff create and edit records but not a field only the site may change"
   ).toEqual({ items: [edited], nextCursor: null });
 });
 
+it("gives staff the default of a field that only the site may set", async () => {
+  const status = { type: "select", options: ["booked", "cancelled"] } as const;
+  const visits = {
+    fields: {
+      patient: { type: "text", required: true },
+      status: { ...status, required: true, readOnly: true, default: "booked" },
+      minutes: { type: "integer", default: 30 },
+    },
+    actions: { move: { label: "Move", input: { minutes: { type: "integer", default: 15 } } } },
+  } satisfies Collections[string];
+  const inputs: Json[] = [];
+  const { staff } = await open(
+    { visits },
+    {
+      handlers: ["action:visits.move"],
+      async answer(_handler, input) {
+        inputs.push(input);
+        return { status: "done" };
+      },
+    },
+  );
+  const create = (values: Json) => staff<CommitResult>("create", { collection: "visits", values });
+  const asha = booked(await create({ patient: "Asha" }));
+  expect(asha).toMatchObject({ status: "booked", minutes: 30 });
+  expect(booked(await create({ patient: "Ben", minutes: null }))).not.toHaveProperty("minutes");
+  expect(await create({ patient: "Chloe", status: "cancelled" })).toMatchObject({
+    errors: { status: "readOnly" },
+  });
+  const { id, version } = asha;
+  await staff("action", { collection: "visits", action: "move", id, version, input: {} });
+  expect(inputs).toMatchObject([{ input: { minutes: 15 } }]);
+});
+
 it("runs an action in the site with the staff member, the reviewed record and checked input", async () => {
   const calls: { handler: string; input: Json }[] = [];
   const { staff } = await open(walks, {

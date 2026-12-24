@@ -1,8 +1,8 @@
 import type { StaffCollection } from "@pakshi/staff";
 import { expect, it } from "vitest";
 
-import type { Inputs } from "../../../src/content/inputs.ts";
-import { changesBetween, filterBy, recordInputs } from "../../../src/records/data.ts";
+import { newInputs, type Inputs } from "../../../src/content/inputs.ts";
+import { changesBetween, filterBy, newValues, recordInputs } from "../../../src/records/data.ts";
 
 const bookings = {
   name: "bookings",
@@ -51,6 +51,15 @@ it("sends only the edited fields, with money in pence and a cleared field as nul
   after = type(after, "day", "");
   after = type(after, "dogs", "Rex\n\nBo ");
   expect(changesBetween(before, after)).toEqual({ deposit: 1250, day: null, dogs: ["Rex", "Bo"] });
+});
+
+it("starts a form with the defaults and keeps one that staff cleared empty", () => {
+  const inputs = newInputs({
+    name: { type: "text" },
+    deposit: { type: "money", currency: "GBP", default: 450 },
+  });
+  expect(newValues(inputs)).toEqual({ deposit: 450 });
+  expect(newValues(type(inputs, "deposit", ""))).toEqual({ deposit: null });
 });
 
 it("finds a date from that day on and any other value exactly", () => {

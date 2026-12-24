@@ -1,6 +1,6 @@
 import type { Database, DatabaseError, InvalidInput, Statement } from "@pakshi/runtime";
 import type { CommitResult, Operation } from "@repo/data-contract";
-import { validateValues, type Fields, type Value, type Values } from "@repo/fields";
+import { validateValues, withDefaults, type Fields, type Value, type Values } from "@repo/fields";
 import { and, eq, exists, getTableColumns, notExists, sql, type SQL } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 
@@ -125,7 +125,11 @@ export const commit = Effect.fnUntraced(function* (
     const target = yield* findTable(tables, input.collection);
     const { table } = target;
     const values =
-      input.type === "create" ? input.values : input.type === "update" ? (input.changes ?? {}) : {};
+      input.type === "create"
+        ? withDefaults(target.fields, input.values)
+        : input.type === "update"
+          ? (input.changes ?? {})
+          : {};
     const errors =
       input.type === "create"
         ? validateValues(target.fields, values, true)

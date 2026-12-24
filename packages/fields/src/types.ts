@@ -11,6 +11,11 @@ export type FieldOptions = {
   readonly readOnly?: boolean;
 };
 
+type Default<Value> = {
+  /** Used when a new record leaves the field out. A `datetime` is ISO 8601 text here. */
+  readonly default?: Value;
+};
+
 export type ListItem =
   | { readonly type: "text" }
   | { readonly type: "integer" }
@@ -21,15 +26,18 @@ export type ListItem =
 
 export type Field = FieldOptions &
   (
-    | { readonly type: "text"; readonly multiline?: boolean }
-    | { readonly type: "integer" }
-    | { readonly type: "number" }
-    | { readonly type: "boolean" }
-    | { readonly type: "date" }
-    | { readonly type: "datetime" }
-    | { readonly type: "select"; readonly options: readonly [string, ...string[]] }
+    | ({ readonly type: "text"; readonly multiline?: boolean } & Default<string>)
+    | ({ readonly type: "integer" } & Default<number>)
+    | ({ readonly type: "number" } & Default<number>)
+    | ({ readonly type: "boolean" } & Default<boolean>)
+    | ({ readonly type: "date" } & Default<string>)
+    | ({ readonly type: "datetime" } & Default<string>)
+    | ({
+        readonly type: "select";
+        readonly options: readonly [string, ...string[]];
+      } & Default<string>)
     /** A whole number of the currency's smallest unit, such as pence. */
-    | { readonly type: "money"; readonly currency: string }
+    | ({ readonly type: "money"; readonly currency: string } & Default<number>)
     | { readonly type: "reference"; readonly collection: string; readonly many?: boolean }
     | { readonly type: "list"; readonly of: ListItem }
     | { readonly type: "group"; readonly fields: Fields }

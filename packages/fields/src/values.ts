@@ -60,6 +60,19 @@ export function isScalarValue(field: Field | ListItem, value: Value) {
   }
 }
 
+export function defaultOf(field: Field) {
+  return "default" in field ? field.default : undefined;
+}
+
+/** Fills the fields that were left out. `null` is an answer, so it stays. */
+export function withDefaults(fields: Fields, values: Values): Values {
+  const defaults = Object.entries(fields).flatMap(([name, field]) => {
+    const value = defaultOf(field);
+    return value === undefined ? [] : [[name, value] as const];
+  });
+  return { ...Object.fromEntries(defaults), ...values };
+}
+
 /** Names each field with a problem. A draft may leave required fields empty. */
 export function validateValues(fields: Fields, data: Values, complete: boolean) {
   const errors = new Map<string, string>();

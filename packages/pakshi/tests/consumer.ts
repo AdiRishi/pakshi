@@ -54,7 +54,7 @@ const config = defineSite(
         fields: {
           patient: text({ required: true }),
           slot: reference("slots"),
-          status: select(["booked", "cancelled"], { required: true }),
+          status: select(["booked", "cancelled"], { required: true, default: "booked" }),
           offered: list(date()),
           confirmed: date({ readOnly: true }),
           price: money({ currency: "GBP" }),
@@ -66,7 +66,7 @@ const config = defineSite(
   },
   [
     on("checkout.paid", async ({ checkout, site }) => {
-      await site.data.bookings.createIfAbsent(checkout.id, { patient: "Asha", status: "booked" });
+      await site.data.bookings.createIfAbsent(checkout.id, { patient: "Asha" });
       for (const item of checkout.items) {
         const sold: string = "offer" in item ? item.offer : item.variantId;
         // @ts-expect-error An item is either an offer or a product, so check which first.
@@ -110,7 +110,6 @@ export async function book(site: Site, slotId: string, patient: string) {
   const id: string = batch.bookings.create({
     patient,
     slot: slot.id,
-    status: "booked",
     price: undefined,
   });
   const result = await batch.commit();
@@ -143,7 +142,7 @@ export async function read(site: Site) {
 
 export async function rejectMistakes(site: Site) {
   // @ts-expect-error A new record needs every required field.
-  await site.data.bookings.create({ patient: "Asha" });
+  await site.data.bookings.create({ status: "booked" });
   // @ts-expect-error Only declared choices are accepted.
   await site.data.bookings.create({ patient: "Asha", status: "maybe" });
   // @ts-expect-error A misspelled filter must not match everything.
@@ -166,6 +165,11 @@ export async function rejectMistakes(site: Site) {
 
 // @ts-expect-error A rule must name the collection's own fields.
 collection({ fields: { name: text() }, unique: [["email"]] });
+
+// @ts-expect-error A default must be one of the choices.
+select(["booked", "cancelled"], { default: "arrived" });
+// @ts-expect-error A default has the type of its field.
+integer({ default: "one" });
 
 defineSite({
   modules: { places },

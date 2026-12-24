@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { validateValues, type Fields } from "../../src/index.ts";
+import { checkFields, validateValues, withDefaults, type Fields } from "../../src/index.ts";
 import { decodeValues, encodeValues } from "../../src/site.ts";
 
 const fields = {
@@ -55,3 +55,29 @@ it("treats undefined as missing and keeps dates inside groups and lists as dates
     ),
   ).toEqual({ visit: { at }, slots: [at] });
 });
+
+it("fills in a default only where no answer was given", () => {
+  const visit = {
+    status: { type: "select", options: ["booked", "cancelled"], required: true, default: "booked" },
+    minutes: { type: "integer", default: 0 },
+    reminder: { type: "boolean", default: false },
+    note: { type: "text" },
+  } satisfies Fields;
+  expect(withDefaults(visit, {})).toEqual({ status: "booked", minutes: 0, reminder: false });
+  const answered = { status: "cancelled", minutes: null, reminder: true };
+  expect(withDefaults(visit, answered)).toEqual(answered);
+});
+
+it.each([
+  [{ type: "select", options: ["booked"], default: "arrived" }, /visits\.field cannot use/u],
+  [{ type: "integer", default: 1.5 }, /visits\.field cannot use/u],
+  [{ type: "date", default: "tomorrow" }, /visits\.field cannot use/u],
+  [{ type: "text", required: true, default: " " }, /visits\.field cannot use/u],
+  [{ type: "text", unique: true, default: "one" }, /unique/u],
+  [{ type: "group", fields: { size: { type: "text", default: "one" } } }, /top-level/u],
+] satisfies [Fields[string], RegExp][])(
+  "refuses a default that cannot work: %o",
+  (field, reason) => {
+    expect(() => checkFields({ field }, "visits", { collections: [] })).toThrow(reason);
+  },
+);

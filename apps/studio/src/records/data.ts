@@ -47,6 +47,14 @@ export function changesBetween(before: Inputs, after: Inputs): Values {
   );
 }
 
+/** Leaving out a field would bring back its default, so a cleared one is sent as `null`. */
+export function newValues(inputs: Inputs): Values {
+  const cleared = Object.entries(inputs).flatMap(([name, { field }]) =>
+    "default" in field ? [[name, null]] : [],
+  );
+  return { ...Object.fromEntries(cleared), ...encode(inputs) };
+}
+
 /** A date finds that day and everything after it. Anything else must match exactly. */
 export function filterBy(name: string, input: Input): Filters | undefined {
   const { data: value } = Plain.safeParse(encode({ [name]: input })[name]);
