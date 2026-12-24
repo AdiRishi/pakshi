@@ -413,6 +413,7 @@ test("a production Runtime gets its storage, limiter and mail bindings", async (
       { name: "SITE_ORIGIN", type: "plain_text", text: "https://walks.example.org" },
       { name: "PREVIEW", type: "json", json: true },
       { name: "FILES", type: "r2_bucket", bucket_name: "walks-files" },
+      { name: "IMAGES", type: "images" },
       {
         name: "LIMITER",
         type: "ratelimit",

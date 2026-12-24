@@ -100,6 +100,7 @@ const openIn = (mode: "live" | "simulated", ...entries: Entries) =>
       queue: env.JOBS,
       files: env.FILES,
       limiter: env.LIMITER,
+      images: env.IMAGES,
       secrets: { PAKSHI_SHED_KEY: "oak", PAKSHI_WEATHER_KEY: "private" },
       environment: {
         id: "walks",

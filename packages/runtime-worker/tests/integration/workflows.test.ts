@@ -17,6 +17,7 @@ declare global {
       DB: D1Database;
       FILES: R2Bucket;
       LIMITER: RateLimit;
+      IMAGES: ImagesBinding;
     }
   }
 }
@@ -79,6 +80,7 @@ async function install(environment: { PREVIEW?: boolean } = {}) {
     DB: env.DB,
     FILES: env.FILES,
     LIMITER: env.LIMITER,
+    IMAGES: env.IMAGES,
     JOBS: memoryQueue().queue,
     RUN_ID: "test",
     MODE: "simulated",

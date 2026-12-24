@@ -31,6 +31,7 @@ async function launch(collections: JsonObject = calendar.collections) {
     DB: env.DB,
     FILES: env.FILES,
     LIMITER: env.LIMITER,
+    IMAGES: env.IMAGES,
     JOBS: memoryQueue().queue,
     RUN_ID: "walking-club",
     CONFIG: withCollections(collections),

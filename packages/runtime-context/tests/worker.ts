@@ -18,6 +18,7 @@ interface Bindings {
   readonly DB: D1Database;
   readonly FILES: R2Bucket;
   readonly LIMITER: RateLimit;
+  readonly IMAGES: ImagesBinding;
   readonly JOBS: JobQueue;
 }
 
@@ -140,6 +141,7 @@ export function openKitchen(
       queue: env.JOBS,
       files: env.FILES,
       limiter: env.LIMITER,
+      images: env.IMAGES,
       secrets: {},
       environment: {
         id: "kitchen",

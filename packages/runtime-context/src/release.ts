@@ -44,8 +44,7 @@ export interface ReleaseOptions {
   readonly environment: Environment["Service"];
   readonly files: Bucket;
   readonly limiter: RateLimit;
-  /** Without it, a module that resizes images fails when it tries. */
-  readonly images?: ImagesBinding | undefined;
+  readonly images: Pick<ImagesBinding, "input">;
   /** The operator's settings, by their full names. */
   readonly secrets: Readonly<Record<string, string>>;
   readonly site: SiteOptions;

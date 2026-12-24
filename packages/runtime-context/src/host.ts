@@ -9,6 +9,7 @@ import {
   type Secrets,
 } from "@pakshi/runtime";
 import { settingPrefix } from "@repo/protocol";
+import { untilt, withoutMetadata } from "@repo/static-image";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -34,29 +35,25 @@ export function moduleFiles(bucket: Bucket, module: string): Files["Service"] {
 /** Cloudflare's code for an account that has used what its plan allows. */
 const overQuota = 9422;
 
-export function images(binding: ImagesBinding | undefined): Images["Service"] {
+export function images(binding: Pick<ImagesBinding, "input">): Images["Service"] {
   return {
-    resize: Effect.fnUntraced(function* (image, { width }) {
-      if (!binding)
-        return yield* new ImageError({
-          message: "This host has no Cloudflare Images binding.",
-          quota: false,
-        });
-      return yield* Effect.tryPromise({
+    resize: (image, { width }) =>
+      Effect.tryPromise({
         try: async () => {
+          // Cloudflare's documentation does not say whether it turns a photo by itself.
+          const { bytes, turn } = untilt(image);
           const copy = await binding
-            .input(new Blob([image]).stream())
-            .transform({ width, fit: "scale-down" })
+            .input(new Blob([bytes]).stream())
+            .transform({ ...turn, width, fit: "scale-down" })
             .output({ format: "image/webp" });
-          return new Uint8Array(await copy.response().arrayBuffer());
+          return withoutMetadata(new Uint8Array(await copy.response().arrayBuffer()));
         },
         catch: (error) =>
           new ImageError({
             message: error instanceof Error ? error.message : "Cloudflare Images failed.",
             quota: error instanceof Error && "code" in error && error.code === overQuota,
           }),
-      });
-    }),
+      }),
   };
 }
 

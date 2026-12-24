@@ -773,6 +773,7 @@ await test("a Runtime upgrade rebinds the exact saved site to the existing data 
     "WORKFLOW_ENVIRONMENT",
     "DB",
     "FILES",
+    "IMAGES",
     "LIMITER",
     "RUN_ID",
     "STAFF_TOKEN",

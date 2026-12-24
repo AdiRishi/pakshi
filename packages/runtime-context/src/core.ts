@@ -221,7 +221,7 @@ interface CoreOptions {
   readonly environment: Environment["Service"];
   readonly files: Bucket;
   readonly limiter: RateLimit;
-  readonly images: ImagesBinding | undefined;
+  readonly images: Pick<ImagesBinding, "input">;
   readonly secrets: Readonly<Record<string, string>>;
   readonly site: SiteOptions;
 }

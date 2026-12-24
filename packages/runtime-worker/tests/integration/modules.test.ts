@@ -105,6 +105,7 @@ async function start(standalone = true) {
     DB: env.DB,
     FILES: env.FILES,
     LIMITER: env.LIMITER,
+    IMAGES: env.IMAGES,
     JOBS: jobs.queue,
     CONFIG: config(8),
     RUN_ID: "walks",

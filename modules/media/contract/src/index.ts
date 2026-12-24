@@ -87,7 +87,7 @@ export const MediaUploaded = Schema.Union([
   Schema.Struct({ status: Schema.Literal("saved"), image: MediaAsset }),
   Schema.Struct({
     status: Schema.Literal("refused"),
-    reason: Schema.Literals(["type", "size", "pixels", "unreadable", "quota"]),
+    reason: Schema.Literals(["type", "heic", "size", "pixels", "unreadable", "quota"]),
   }),
 ]) satisfies Schema.Codec<MediaUploaded>;
 

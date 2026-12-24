@@ -4,9 +4,12 @@ import { PNG } from "image-size/types/png";
 import { View } from "image-size/types/view";
 import { WEBP } from "image-size/types/webp";
 
-type Reason = "type" | "pixels" | "unreadable";
+export { untilt, withoutMetadata, type Turn } from "./metadata.ts";
+
+type Reason = "type" | "heic" | "pixels" | "unreadable";
 const messages: Readonly<Record<Reason, string>> = {
   type: "Expected a static JPEG, PNG or WebP image.",
+  heic: "Export the HEIC photo as a JPEG first.",
   pixels: "The image has more than 24 million pixels.",
   unreadable: "The image is damaged.",
 };
@@ -34,13 +37,14 @@ function jpeg(view: View, original: boolean) {
     while (view.u8(offset) === 0xff) offset++;
     const marker = view.u8(offset++);
     if (marker === 0xd9) {
-      if (!scan || offset !== view.byteLength) reject();
+      // Phones add a second picture or their own data after the end of the first.
+      if (!scan || (!original && offset !== view.byteLength)) reject();
       return { ...JPG.calculate(view), type: "image/jpeg" as const };
     }
     const length = view.u16be(offset);
     if (length < 2 || offset + length >= view.byteLength) reject();
     if (marker === 0xe1 && !original) reject();
-    if (marker === 0xe2 && view.is(offset + 2, "MPF\0")) reject();
+    if (marker === 0xe2 && !original && view.is(offset + 2, "MPF\0")) reject();
     if (marker >= 0xc0 && marker <= 0xc2) {
       if (frame || length < 11) reject();
       frame = true;
@@ -130,7 +134,16 @@ function parse(view: View, original: boolean) {
     if (error instanceof RangeError || error instanceof TypeError) reject();
     throw error;
   }
-  return reject("type");
+  return reject(isHeic(view) ? "heic" : "type");
+}
+
+const heicBrands = ["heic", "heix", "heim", "heis", "hevc", "mif1", "msf1"];
+
+/** iPhones save photos in this format unless their settings say otherwise. */
+function isHeic(view: View) {
+  return (
+    view.byteLength >= 12 && view.is(4, "ftyp") && heicBrands.some((brand) => view.is(8, brand))
+  );
 }
 
 export function inspectImage(bytes: ArrayBuffer, original: boolean) {

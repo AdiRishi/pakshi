@@ -695,13 +695,15 @@ export const fr: typeof en = {
       size: "Ce fichier dépasse 8 Mo. Enregistrez une version plus petite.",
       pixels:
         "Cette image dépasse 24 millions de pixels, ou 12 000 sur un côté. Enregistrez une version plus petite.",
-      unreadable:
-        "Le site n'a pas pu traiter cette image. Réessayez, ou exportez-la dans un nouveau fichier JPEG ou PNG.",
+      unreadable: "Ce fichier est endommagé. Exportez l'image dans un nouveau fichier JPEG ou PNG.",
+      heic: "Cette photo est au format HEIC d'Apple. Exportez-la en JPEG, puis importez ce fichier. Pour les prochaines photos, choisissez Réglages, Appareil photo, Formats, Le plus compatible sur l'iPhone.",
       quota:
-        "Le site a atteint sa limite d'images pour ce mois. La personne qui l'héberge peut changer de forfait Cloudflare Images.",
+        "Le site a atteint sa limite d'images pour ce mois. La personne qui l'héberge peut changer de forfait Cloudflare Images. Vous pourrez alors réessayer.",
     },
     dimensions: "{{width}} × {{height}} pixels",
     added: "Ajoutée le {{date}}",
+    failed:
+      "Le site n'a pas pu traiter cette image pour le moment. Réessayez. Si l'échec se répète, exportez-la dans un nouveau fichier JPEG ou PNG.",
     download: "Télécharger l'original",
     save: "Enregistrer",
     saved: "Image enregistrée",

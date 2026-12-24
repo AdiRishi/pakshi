@@ -23,6 +23,7 @@ declare global {
       DB: D1Database;
       FILES: R2Bucket;
       LIMITER: RateLimit;
+      IMAGES: ImagesBinding;
       JOBS: JobQueue;
     }
   }
@@ -521,6 +522,7 @@ it("keeps jobs with the same key apart, whichever module or job they belong to",
       db: env.DB,
       files: env.FILES,
       limiter: env.LIMITER,
+      images: env.IMAGES,
       secrets: {},
       queue: { send: offline, sendBatch: offline },
       environment: { id: "walks", siteOrigin: "", mode: "live", preview: false, release: null },
@@ -592,6 +594,7 @@ it.each(["failed", "retrying"])(
         db: env.DB,
         files: env.FILES,
         limiter: env.LIMITER,
+        images: env.IMAGES,
         secrets: {},
         queue: {
           send: async (body) => void queued.push(body),
@@ -683,6 +686,7 @@ it.each(["12", "10"])(
         db: env.DB,
         files: env.FILES,
         limiter: env.LIMITER,
+        images: env.IMAGES,
         secrets: {},
         queue: {
           async send() {},

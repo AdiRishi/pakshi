@@ -15,12 +15,14 @@ export interface UploadItem {
   /** Shows the file from this computer while it waits. */
   preview: string;
   alt: string;
-  /** Why the site cannot use the file. Uploading the same one again would not help. */
   refusal: Refusal | undefined;
   failure: Error | undefined;
 }
 
 const largestFile = 8 * 1024 * 1024;
+
+/** Uploading the same file again would not help. The allowance starts again each month. */
+export const isFinal = ({ refusal }: UploadItem) => refusal !== undefined && refusal !== "quota";
 
 const release = (items: readonly UploadItem[]) => {
   for (const { preview } of items) URL.revokeObjectURL(preview);
@@ -71,13 +73,13 @@ export function useUploads(
   }
 
   async function upload(folder: string) {
-    const ready = items.filter(({ refusal }) => !refusal);
+    const ready = items.filter((item) => !isFinal(item));
     const current = ++run.current;
     const uploaded: MediaAsset[] = [];
     for (const [index, { key, alt, file }] of ready.entries()) {
       if (current !== run.current) break;
       setProgress({ key, position: index + 1, total: ready.length });
-      amend(key, { failure: undefined });
+      amend(key, { refusal: undefined, failure: undefined });
       try {
         const result = await send.mutateAsync({ original: file, alt: alt.trim(), folder });
         if (result.status === "refused") {

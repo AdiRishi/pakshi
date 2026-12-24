@@ -17,7 +17,7 @@ export interface Bindings extends BuiltinBindings, WorkflowBindings {
   readonly FILES: R2Bucket;
   readonly JOBS: JobQueue;
   readonly LIMITER: RateLimit;
-  readonly IMAGES?: ImagesBinding | undefined;
+  readonly IMAGES: ImagesBinding;
   readonly RUN_ID: string;
   /** Set by the host for a preview environment. */
   readonly PREVIEW?: boolean;

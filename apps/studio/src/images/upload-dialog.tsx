@@ -1,3 +1,4 @@
+import { StaffError } from "@pakshi/staff";
 import clsx from "clsx";
 import { X } from "lucide-react";
 import { useState, type SubmitEvent } from "react";
@@ -10,7 +11,7 @@ import { controlClass } from "../components/field.tsx";
 import { ChooseFiles } from "./choose-files.tsx";
 import { FolderField } from "./folder-field.tsx";
 import { cleanFolder } from "./folders.ts";
-import type { UploadItem, Uploads } from "./use-uploads.ts";
+import { isFinal, type UploadItem, type Uploads } from "./use-uploads.ts";
 
 interface UploadDialogProps {
   uploads: Uploads;
@@ -22,7 +23,7 @@ export function UploadDialog({ uploads, initialFolder }: UploadDialogProps) {
   const { t } = useTranslation();
   const [folder, setFolder] = useState(initialFolder);
   const { items, progress } = uploads;
-  const ready = items.filter(({ refusal }) => !refusal).length;
+  const ready = items.filter((item) => !isFinal(item)).length;
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -98,7 +99,12 @@ function Row({ item, sending, locked, onDescribe, onRemove }: RowProps) {
   const { t } = useTranslation();
   const { key, file, preview, alt, refusal, failure } = item;
   const { name } = file;
-  const problem = refusal ? t(`images.refused.${refusal}`) : failure && describeError(t, failure);
+  const editable = !isFinal(item);
+  const failed =
+    failure instanceof StaffError && failure.status >= 500
+      ? t("images.failed")
+      : failure && describeError(t, failure);
+  const problem = refusal ? t(`images.refused.${refusal}`) : failed;
   return (
     <li className="flex items-start gap-3 py-3 sm:gap-4">
       <span className="bg-mist text-muted grid size-16 shrink-0 place-items-center overflow-hidden rounded-md">
@@ -111,9 +117,9 @@ function Row({ item, sending, locked, onDescribe, onRemove }: RowProps) {
       <div className="grid min-w-0 flex-1 gap-1.5">
         <label htmlFor={key} className="truncate font-medium">
           {name}
-          {!refusal && <span className="sr-only">, {t("images.alt")}</span>}
+          {editable && <span className="sr-only">, {t("images.alt")}</span>}
         </label>
-        {!refusal && (
+        {editable && (
           <input
             id={key}
             value={alt}

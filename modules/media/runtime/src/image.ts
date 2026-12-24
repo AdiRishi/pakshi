@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema";
 type Reason = Extract<MediaUploaded, { status: "refused" }>["reason"];
 export class Refused extends Schema.TaggedError<Refused, { readonly brand: unique symbol }>()(
   "Refused",
-  { reason: Schema.Literals(["type", "size", "pixels", "unreadable", "quota"]) },
+  { reason: Schema.Literals(["type", "heic", "size", "pixels", "unreadable", "quota"]) },
 ) {}
 const refused = (reason: Reason) => new Refused({ reason });
 
@@ -35,10 +35,9 @@ export const prepareImage = Effect.fnUntraced(function* (images: Images["Service
     (size) =>
       Effect.gen(function* () {
         const copy = yield* images.resize(bytes, { width: widths[size] }).pipe(
-          Effect.tapError(({ message }) => Effect.logWarning("Cannot resize an image", message)),
-          Effect.mapError(({ quota }) => refused(quota ? "quota" : "unreadable")),
+          // Any other failure can pass, so staff see that the upload failed and can repeat it.
+          Effect.mapError((error) => (error.quota ? refused("quota") : error)),
         );
-        // Refuses a copy that still has the details a camera adds.
         const { width, height } = yield* inspect(new Uint8Array(copy).buffer, false);
         return { size, bytes: copy, width, height };
       }),

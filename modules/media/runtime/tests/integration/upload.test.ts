@@ -68,6 +68,18 @@ it("turns a phone photo upright and removes its camera details from the copy", a
   expect(new TextDecoder("latin1").decode(copy)).not.toContain("EXIF");
 });
 
+it("accepts what phones add to a photo", async () => {
+  const jpeg = await rotated.bytes();
+  // An index of further pictures, which Ultra HDR photos and iPhones have.
+  const index = Uint8Array.of(0xff, 0xe2, 0, 8, 0x4d, 0x50, 0x46, 0, 0, 0);
+  const pictures = new File([jpeg.slice(0, 2), index, jpeg.slice(2)], "hdr.jpg");
+  const trailing = new File([jpeg, "SEFH and more"], "samsung.jpg");
+  for (const file of [pictures, trailing]) {
+    const uploaded = await media.upload(file);
+    expect(uploaded).toMatchObject({ width: 1, height: 2, bytes: file.size });
+  }
+});
+
 function claiming(width: number, height: number) {
   const bytes = Uint8Array.fromBase64(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAACAQAAAACx+ouKAAAADElEQVQI12NoYGgAAAIEAQEcETK/AAAAAElFTkSuQmCC",
@@ -82,6 +94,7 @@ it.each([
   ["pixels", "more than 24 million pixels", claiming(6000, 4001)],
   ["pixels", "a side longer than Cloudflare accepts", claiming(12_001, 2)],
   ["size", "more than 8 MiB", new File([new Uint8Array(8 * 1024 * 1024 + 1)], "large.png")],
+  ["heic", "a HEIC photo", new File(["\0\0\0\x18ftypheic\0\0\0\0"], "IMG_0001.HEIC")],
   ["type", "an SVG", new File(['<svg width="1" height="2"/>'], "walk.png")],
   [
     "type",
@@ -117,12 +130,16 @@ function failing(code: number): ImagesBinding {
   };
 }
 
-it.each([
-  ["quota", 9422],
-  ["unreadable", 9999],
-])("stores nothing when the second copy fails for %s", async (reason, code) => {
-  const site = await open(failing(code));
-  expect(await site.add(await scaled(1600, 1000))).toEqual({ status: "refused", reason });
+it("stores nothing when the allowance runs out before the second copy", async () => {
+  const site = await open(failing(9422));
+  expect(await site.add(await scaled(1600, 1000))).toEqual({ status: "refused", reason: "quota" });
+  expect((await site.library()).items).toEqual([]);
+  expect((await env.FILES.list()).objects).toEqual([]);
+});
+
+it("fails, instead of blaming the image, when Cloudflare is unavailable for a moment", async () => {
+  const site = await open(failing(9523));
+  await expect(site.add(await scaled(1600, 1000))).rejects.toThrow("Cloudflare Images failed.");
   expect((await site.library()).items).toEqual([]);
   expect((await env.FILES.list()).objects).toEqual([]);
 });

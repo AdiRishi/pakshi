@@ -23,6 +23,7 @@ async function clinic() {
     DB: env.DB,
     FILES: env.FILES,
     LIMITER: env.LIMITER,
+    IMAGES: env.IMAGES,
     JOBS: memoryQueue().queue,
     RUN_ID: "clinic",
     MODE: "simulated",

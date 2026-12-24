@@ -677,13 +677,15 @@ export const en = {
       size: "This file is larger than 8 MB. Save a smaller version.",
       pixels:
         "This image has more than 24 million pixels, or a side longer than 12,000. Save a smaller version.",
-      unreadable:
-        "The site couldn't process this image. Try again, or export it as a new JPEG or PNG.",
+      unreadable: "This file is damaged. Export the image as a new JPEG or PNG.",
+      heic: "This photo is in Apple's HEIC format. Export it as a JPEG and upload that. For new photos, choose Settings, Camera, Formats, Most Compatible on the iPhone.",
       quota:
-        "The site has used its image allowance for this month. The person who hosts it can raise the Cloudflare Images plan.",
+        "The site has used its image allowance for this month. The person who hosts it can raise the Cloudflare Images plan, and then you can upload this again.",
     },
     dimensions: "{{width}} × {{height}} pixels",
     added: "Added {{date}}",
+    failed:
+      "The site couldn't process this image just now. Try again. If it keeps failing, export the image as a new JPEG or PNG.",
     download: "Download the original",
     save: "Save changes",
     saved: "Image saved",

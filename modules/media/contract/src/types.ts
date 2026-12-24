@@ -71,9 +71,10 @@ export type MediaUploaded =
       /** Nothing was stored. */
       readonly status: "refused";
       /**
-       * `type` is not a still JPEG, PNG or WebP image. `size` is over 8 MiB. `pixels` is over
+       * `type` is not a still JPEG, PNG or WebP image. `heic` is a photo in the format that
+       * iPhones use, which staff can export as a JPEG. `size` is over 8 MiB. `pixels` is over
        * 24 million pixels or 12,000 on one side. `unreadable` is damaged. `quota` means the
        * account's Cloudflare Images plan allows no more copies this month.
        */
-      readonly reason: "type" | "size" | "pixels" | "unreadable" | "quota";
+      readonly reason: "type" | "heic" | "size" | "pixels" | "unreadable" | "quota";
     };
