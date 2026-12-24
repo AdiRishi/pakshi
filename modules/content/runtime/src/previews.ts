@@ -7,9 +7,10 @@ import { and, eq, exists, gt, lte, sql } from "drizzle-orm";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
-import { shownValues, loadSnapshots, loadStored, versionOf } from "./drafts.js";
+import { shownValues, loadSnapshots, versionOf } from "./drafts.js";
 import type { Editor } from "./editor.js";
 import type { PublicQueries } from "./queries.js";
+import type { Storage } from "./storage.js";
 import { entries, previews } from "./tables.js";
 import { digest } from "./values.js";
 
@@ -18,6 +19,7 @@ const lifetime = 60_000;
 /** A single-use link to one draft, exactly as staff saw it. */
 export function openPreviews(
   database: Database["Service"],
+  storage: Storage,
   { siteOrigin }: Environment["Service"],
   { find }: Editor,
   { show }: PublicQueries,
@@ -27,7 +29,7 @@ export function openPreviews(
 
   const load = Effect.fnUntraced(function* (collection: string, id: string, locale: string) {
     const fields = yield* find(collection, locale);
-    const stored = yield* loadStored(database, collection);
+    const stored = yield* storage.find(collection);
     const snapshot = stored && (yield* loadSnapshots(database, stored, [id], locale)).get(id);
     return snapshot && { fields, snapshot, version: yield* versionOf(snapshot, locale, fields) };
   });

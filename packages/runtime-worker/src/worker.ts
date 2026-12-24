@@ -17,10 +17,12 @@ import {
   liveRelease,
   open,
   prepare,
+  settleNow,
   isInvalidRelease,
   isLocal,
   siteCaller,
   switchRelease,
+  tick,
   type Bindings as ReleaseBindings,
   type OpenRelease,
   type Selection,
@@ -270,10 +272,14 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
   async #initialize() {
     const { env, ctx } = this;
     if (env.STAFF_PROJECT) await initializeStaff(env.DB);
-    const { release } = await prepare(env, env.CONFIG);
-    // A local queue lives in memory, so it is empty whenever the Runtime starts.
-    if (isLocal(env) && !env.CANDIDATE)
-      await Effect.runPromise(release.abandonRetries(visit(ctx, { site: siteWorker(env) })));
+    const prepared = await prepare(env, env.CONFIG);
+    if (isLocal(env) && !env.CANDIDATE) {
+      // Nothing waits for a switch here, because the Runtime starts again with each change.
+      await settleNow(env, prepared);
+      // A local queue lives in memory, so it is empty whenever the Runtime starts.
+      const during = visit(ctx, { site: siteWorker(env) });
+      await Effect.runPromise(prepared.release.abandonRetries(during));
+    }
     return env.RUN_ID;
   }
 
@@ -288,7 +294,7 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
       return new Response(`Invalid release. ${reason}`, { status: 400 });
     }
     try {
-      return new Response((await prepare(this.env, config, current.config)).id);
+      return new Response((await prepare(this.env, config, current)).id);
     } catch (error) {
       if (isInvalidRelease(error)) return new Response(error.message, { status: 400 });
       throw error;
@@ -385,7 +391,7 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
     const live = env.STAFF_PROJECT ? await liveRelease(env) : await open(env, managed);
     const current = live ?? (await open(env));
     await Promise.all([
-      live && Effect.runPromise(live.release.tick()),
+      live && tick(env, live),
       Effect.runPromise(drainOrders(env, current.config)),
       workflows(env, ctx)?.recover(),
     ]);

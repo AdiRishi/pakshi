@@ -4,6 +4,7 @@ export {
   deadLetterQueue,
   jobRetries,
   makeJobs,
+  type Chore,
   type JobMessage,
   type JobQueue,
   type JobsRuntime,

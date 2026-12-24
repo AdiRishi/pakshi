@@ -153,6 +153,7 @@ it("gives records without a value the default of a required field", async () => 
   for (const id of ["asha", "ben"])
     expect(await get(newer, id)).toMatchObject({ status: "o'clock", kept: true });
 
+  await newer.settle();
   const optional = await open(patients({ name, status, kept, plan: { type: "text" } }));
   await optional.save(patient({ name: "Chloe", status: "active", kept: false }, "chloe"));
   const plan = { type: "text", required: true, default: "basic" } as const;
@@ -209,6 +210,7 @@ it("covers a record that the old release saves just before the switch", async ()
   });
 
   // A later default is for new records. This one has been read as booked.
+  await live.settle();
   const later = { ...required, default: "cancelled" } as const;
   const after = await open(patients({ name, status: later, minutes }, { unique }));
   const get = { collection: "patients", id: "asha" };
@@ -229,6 +231,7 @@ it("protects a field with a default in a plain unique rule during a switch", asy
   await live.save(patient({ name: "Ben", at: "nine", room: "two" }));
 
   // Another default means another index, once the stored records have been checked.
+  await live.settle();
   const two = { ...room, default: "two" };
   const next = await open(patients({ name, at, room: two }, { unique: [["at", "room"]] }));
   expect(await next.commit(patient({ name: "Chloe", at: "nine" }))).toEqual(taken);

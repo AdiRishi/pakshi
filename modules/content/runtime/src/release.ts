@@ -6,16 +6,16 @@ import {
   disappeared,
   fieldOfKey,
   prepareSchema,
-  presetFor,
   refuse,
   refusesStored,
   sameStorage,
+  settleSchema,
   valuesOf,
   withoutHidden,
   writtenAs,
 } from "@repo/collections";
 import { ContentOptions } from "@repo/content-contract";
-import { validateValues, type Value } from "@repo/fields";
+import { defaultOf, validateValues, type Value } from "@repo/fields";
 import {
   and,
   count,
@@ -209,7 +209,7 @@ export const prepareContent = Effect.fnUntraced(function* (
   { hides, live }: { readonly hides: boolean; readonly live: JsonObject | undefined },
 ) {
   const { collections, locales } = options;
-  const { db, run, batch } = database;
+  const { db, run } = database;
   const running = Option.getOrUndefined(Schema.decodeUnknownOption(ContentOptions)(live));
   const liveTables = running && openTables(running.collections);
   if (!hides) yield* checkLanguages(database, options, running?.defaultLocale);
@@ -278,21 +278,25 @@ export const prepareContent = Effect.fnUntraced(function* (
       if (refused) return yield* refuse(refusesStored(path, refused));
     }
   }
-  const change = yield* prepareSchema(database, tables, layoutFor(locales), {
-    hides,
-    live: liveTables,
-  });
-  const filled = Object.entries(collections).flatMap(([collection, { fields }]) => {
-    const stored = new Map(known.get(collection)?.map((row) => [row.key, row.definition]));
-    const before = writtenAs(stored, liveTables?.get(collection));
-    return Object.entries(fields).flatMap(([name, field]) => {
+  return yield* prepareSchema(database, tables, layoutFor(locales), { hides, live: liveTables });
+});
+
+/** Fills the defaults of required fields into drafts and live entries, and settles the indexes. */
+export const settleContent = Effect.fnUntraced(function* (
+  database: Database["Service"],
+  { collections, locales }: ContentOptions,
+  tables: LiveTables,
+) {
+  const filled = Object.entries(collections).flatMap(([collection, { fields }]) =>
+    Object.entries(fields).flatMap(([name, field]) => {
       const [key = name] = storedNames({ [name]: field });
-      const preset = field.required ? presetFor(before.get(key), field) : undefined;
+      const preset = field.required ? defaultOf(field) : undefined;
       return preset === undefined
         ? []
         : [fillDrafts(database, collection, key, field.localized === true, preset)];
-    });
-  });
+    }),
+  );
   const [first, ...rest] = filled;
-  return first ? Effect.asVoid(Effect.andThen(change, batch([first, ...rest]))) : change;
+  if (first) yield* database.batch([first, ...rest]);
+  yield* settleSchema(database, tables, layoutFor(locales));
 });

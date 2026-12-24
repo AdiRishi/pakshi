@@ -3,7 +3,6 @@ import {
   blocksIn,
   defaultOf,
   isGroup,
-  isScalarValue,
   validateValues,
   type Field,
   type Fields,
@@ -373,6 +372,17 @@ function withHiddenParts(before: Field | undefined, after: Field): Field {
   return { ...after, blocks: Object.fromEntries(blocks) };
 }
 
+/**
+ * What a stored field means to the release that is running. Its own definition counts, with the
+ * parts that it hides. A prepared release can already have added a unique rule, and the live site
+ * follows that one too. A field that the running release lacks may be missing.
+ */
+export function runningDefinition(stored: Field, own: Field | undefined): Field {
+  if (!own) return hiddenPart(stored);
+  const field = withHiddenParts(stored, own);
+  return stored.unique ? { ...field, unique: true } : field;
+}
+
 interface Shown {
   readonly value: Value;
   readonly hidden: ReadonlySet<string>;
@@ -441,13 +451,6 @@ const checkValues = Effect.fnUntraced(function* (
   }
 });
 
-/** What a missing value in a required field is stored as, when a release fills it in. */
-export function presetFor(before: Field | undefined, field: Field) {
-  // What the live release reads for these records, if this one still accepts it.
-  const earlier = before?.required ? defaultOf(before) : undefined;
-  return earlier !== undefined && isScalarValue(field, earlier) ? earlier : defaultOf(field);
-}
-
 /** What this environment runs now, and whether a release may hide what it stored. */
 export interface Situation {
   /** Lets stored fields disappear, for a release that has run here before. */
@@ -468,7 +471,7 @@ export function writtenAs(
   return new Map([...stored, ...running.map(({ key, field }) => [key, field] as const)]);
 }
 
-/** Refuses values the release cannot hold. Returns the defaults that stored records need. */
+/** Refuses values the release cannot hold. Returns the defaults that `settleSchema` will fill in. */
 const checkFields = Effect.fnUntraced(function* (
   database: Database["Service"],
   target: CollectionTable,
@@ -524,7 +527,7 @@ const checkFields = Effect.fnUntraced(function* (
           .where(and(before && absent, only)),
       );
       const absences = row?.total ?? 0;
-      const preset = presetFor(before, field);
+      const preset = defaultOf(field);
       if (absences && preset !== undefined) filled.set(key, preset);
       const missing = preset === undefined ? empty + absences : empty;
       if (missing)
@@ -565,6 +568,104 @@ const checkUnique = Effect.fnUntraced(function* (
     );
 });
 
+const readInstalled = ({ db, run }: Pick<Database["Service"], "db" | "run">, prefix: string) =>
+  run(
+    db.all<Installed>(sql`SELECT name, tbl_name AS parent FROM sqlite_schema
+      WHERE tbl_name GLOB ${prefix + "*"} AND sql IS NOT NULL`),
+  );
+
+/**
+ * Finishes what `prepareSchema` leaves for later, because a release that is still waiting must not
+ * weaken a rule of the live one or write values that nobody asked for. The old indexes go first,
+ * so a default never meets a rule that this release does not have.
+ */
+export const settleSchema = Effect.fnUntraced(function* (
+  database: Database["Service"],
+  tables: Tables,
+  layout: Layout,
+) {
+  const installed = yield* readInstalled(database, layout.prefix);
+  const problems: string[] = [];
+  for (const target of tables.values())
+    yield* settleTable(database, target, layout, installed).pipe(
+      Effect.catch(({ message }) => Effect.sync(() => problems.push(message))),
+    );
+  if (problems.length) return yield* refuse(problems.join(" "));
+});
+
+const settleTable = Effect.fnUntraced(function* (
+  database: Database["Service"],
+  target: CollectionTable,
+  layout: Layout,
+  installed: readonly Installed[],
+) {
+  const { db, run, batch } = database;
+  const { collection, tableName, columns, links } = target;
+  const { storedFields } = layout;
+  const known = yield* run(
+    db.select().from(storedFields).where(eq(storedFields.collection, collection)),
+  );
+  const stored = new Map(known.map(({ key, definition }) => [key, definition]));
+  const rules = yield* collectRules(target, layout);
+  const indexes = createIndexes(target, rules, layout);
+  const owned = new Set([tableName, ...[...links.values()].map((link) => link.tableName)]);
+  const drops = installed.flatMap(({ name, parent }) =>
+    owned.has(parent) && name !== parent && !indexes.has(name)
+      ? [db.run(sql`DROP INDEX ${quoted(name)}`)]
+      : [],
+  );
+  const fills = [...columns.values()].flatMap(({ key, fallback }) =>
+    fallback === undefined
+      ? []
+      : [
+          db.run(
+            sql`UPDATE ${quoted(tableName)} SET ${quoted(key)} = ${fallback} WHERE ${and(sql`${quoted(key)} IS NULL`, layout.only)}`,
+          ),
+        ],
+  );
+  // An abandoned release leaves its definitions behind, together with its indexes.
+  const definitions = saveDefinitions(database, target, stored, layout);
+  const [first, ...rest] = [...drops, ...fills, ...definitions];
+  if (first) yield* batch([first, ...rest]);
+  const present = new Set(installed.map(({ name }) => name));
+  for (const [name, create] of indexes) {
+    if (present.has(name)) continue;
+    const rule = rules.get(name);
+    if (rule?.unique)
+      yield* checkUnique(
+        database,
+        target,
+        rule,
+        writtenAs(new Map(), target),
+        new Map(),
+        layout.record,
+      );
+    yield* run(db.run(create));
+  }
+});
+
+function saveDefinitions(
+  { db }: Pick<Database["Service"], "db">,
+  { collection, columns, links }: CollectionTable,
+  stored: ReadonlyMap<string, Field>,
+  { storedFields, keepsNested }: Layout,
+) {
+  return [...columns.values(), ...links.values()].flatMap(({ key, field: current }) => {
+    const before = stored.get(key);
+    const field = keepsNested ? withHiddenParts(before, current) : current;
+    if (JSON.stringify(before) === JSON.stringify(field)) return [];
+    return [
+      db
+        .insert(storedFields)
+        .values({ collection, key, definition: field })
+        .onConflictDoUpdate({
+          target: [storedFields.collection, storedFields.key],
+          set: { definition: field },
+        }),
+    ];
+  });
+}
+
 /** Compares the release with what is stored and returns the additive change to make. */
 export const prepareSchema = Effect.fnUntraced(function* (
   database: Database["Service"],
@@ -574,10 +675,7 @@ export const prepareSchema = Effect.fnUntraced(function* (
 ): Effect.fn.Return<Effect.Effect<void, DatabaseError>, DatabaseError | InvalidRelease> {
   const { db, run, batch } = database;
   const { prefix, storedFields, tableName } = layout;
-  const installed = yield* run(
-    db.all<Installed>(sql`SELECT name, tbl_name AS parent FROM sqlite_schema
-      WHERE tbl_name GLOB ${prefix + "*"} AND sql IS NOT NULL`),
-  );
+  const installed = yield* readInstalled(database, prefix);
   const present = new Set(installed.map(({ name }) => name));
   const known = Map.groupBy(yield* run(db.select().from(storedFields)), (row) => row.collection);
   const statements: Statement[] = [];
@@ -641,20 +739,12 @@ export const prepareSchema = Effect.fnUntraced(function* (
           execute(
             sql`ALTER TABLE ${quoted(target.tableName)} ADD COLUMN ${columnDefinition(column, layout)}`,
           );
-      for (const [key, value] of filled)
-        execute(
-          sql`UPDATE ${quoted(target.tableName)} SET ${quoted(key)} = ${value} WHERE ${and(sql`${quoted(key)} IS NULL`, layout.only)}`,
-        );
     }
     for (const link of links.values())
       if (!present.has(link.tableName)) execute(createLinks(target, link, layout));
 
     const rules = yield* collectRules(target, layout);
     const indexes = createIndexes(target, rules, layout);
-    const owned = new Set([target.tableName, ...[...links.values()].map((link) => link.tableName)]);
-    for (const { name, parent } of installed)
-      if (owned.has(parent) && name !== parent && !indexes.has(name))
-        execute(sql`DROP INDEX ${quoted(name)}`);
     const followed = running && (yield* collectRules(running, layout));
     for (const rule of isNew ? [] : rules.values())
       if (
@@ -666,20 +756,7 @@ export const prepareSchema = Effect.fnUntraced(function* (
         yield* checkUnique(database, target, rule, stored, filled, layout.record);
     for (const [name, statement] of indexes) if (!present.has(name)) execute(statement);
 
-    for (const { key, field: current } of [...columns.values(), ...links.values()]) {
-      const before = stored.get(key);
-      const field = layout.keepsNested ? withHiddenParts(before, current) : current;
-      if (JSON.stringify(before) !== JSON.stringify(field))
-        statements.push(
-          db
-            .insert(storedFields)
-            .values({ collection, key, definition: field })
-            .onConflictDoUpdate({
-              target: [storedFields.collection, storedFields.key],
-              set: { definition: field },
-            }),
-        );
-    }
+    statements.push(...saveDefinitions(database, target, stored, layout));
   }
   const [first, ...rest] = statements;
   return first ? Effect.asVoid(batch([first, ...rest])) : Effect.void;

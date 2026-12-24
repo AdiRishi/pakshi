@@ -9,7 +9,7 @@ import {
   staffOperation,
   type InvocationServices,
 } from "@pakshi/runtime";
-import { prepareSchema } from "@repo/collections";
+import { prepareSchema, settleSchema } from "@repo/collections";
 import { PublishedEntries } from "@repo/content-contract";
 import {
   ActionReply,
@@ -176,6 +176,7 @@ export default defineModule({
           live: Option.getOrUndefined(running),
         });
       },
+      settle: () => settleSchema(database, tables, layout(tables)),
       site: {
         get: operation(GetInput, Schema.NullOr(StoredRecord), get),
         list: operation(ListInput, RecordPage, list),
