@@ -216,6 +216,10 @@ A bank can send a confirmed refund back days later, for example when the account
 
 The buyer's order page always shows the current total, so the amount refunded goes down again in both cases. Payments numbers each change of the total, and Orders ignores a message with an older number. An order that is placed after a partial refund starts with that total.
 
+## Find a sale that was not delivered
+
+A paid sale can fail to reach the buyer, for example because a module had a fault for longer than the [retries](/capabilities/checkout#fulfil-the-purchase) last. **Activity** then says how many there are and opens them. In **Payments**, the filter **Paid, not delivered** lists these sales and those that still wait, and **Try again** is on each failed one. Search by the buyer's name or email address if someone asks about their purchase.
+
 ## Settle a payment by hand
 
 A closed account or a lost key can leave a payment without an answer. Once the provider hasn't answered about a payment for a day, **Activity** says so and opens the oldest one, where Studio offers to settle it. `pakshi status` reports it too. Staff first look in the provider's own dashboard, then record what they saw.

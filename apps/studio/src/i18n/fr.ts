@@ -979,7 +979,7 @@ export const fr: typeof en = {
   payments: {
     title: "Paiements",
     list: "Paiements",
-    search: "Article ou référence",
+    search: "Client, article ou référence",
     all: "Tous les paiements",
     choose: "Choisissez un paiement à consulter",
     back: "Retour aux paiements",
@@ -998,6 +998,7 @@ export const fr: typeof en = {
     status: {
       pending: "En attente",
       paid: "Payé",
+      undelivered: "Payé, non fourni",
       expired: "Expiré",
       rejected: "Refusé",
       refunding: "Remboursements en cours",

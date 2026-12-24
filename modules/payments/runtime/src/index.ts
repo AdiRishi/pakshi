@@ -133,8 +133,8 @@ export default defineModule({
     refund: {
       label: { en: "Refund payments", fr: "Rembourser les paiements" },
       help: {
-        en: "View payments and issue full or partial refunds, including gift card reversals.",
-        fr: "Consulter les paiements et effectuer des remboursements complets ou partiels, y compris sur les cartes cadeaux.",
+        en: "View payments with the buyer's name, email address and phone number, and issue full or partial refunds, including gift card reversals.",
+        fr: "Consulter les paiements avec le nom, l'adresse e-mail et le téléphone de l'acheteur, et effectuer des remboursements complets ou partiels, y compris sur les cartes cadeaux.",
       },
     },
   },

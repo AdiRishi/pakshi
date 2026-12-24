@@ -89,7 +89,7 @@ export interface Problem {
   /** An `operator` problem reaches staff without its message, which may name a setting. */
   readonly for: "staff" | "operator";
   readonly message: Label;
-  /** Studio's address for the place where staff can fix it. */
+  /** Studio's address for the place where staff can fix it. It can hold the filters of a list. */
   readonly open?: `/${string}`;
 }
 

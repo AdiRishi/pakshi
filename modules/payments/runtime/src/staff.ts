@@ -1,7 +1,7 @@
 import type { QuoteSource, RefundBalance, Sale } from "@pakshi/payment-service";
 import type { Database, Problem } from "@pakshi/runtime";
 import type { PaymentDetail, PaymentList, RefundInput, Unanswered } from "@repo/payments-contract";
-import { and, asc, desc, eq, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, isNotNull, lte, or, sql, type SQL } from "drizzle-orm";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -69,17 +69,26 @@ const accountOf = ({ checkout: { provider, merchant, terms } }: Row) =>
 
 function describe(row: Row) {
   const { checkoutId, createdAt, terms, status } = row.checkout;
-  const { lines, amount, currency } = terms.quote;
+  const { lines, contact, amount, currency } = terms.quote;
   const [{ title }] = lines;
   const delivery = status === "paid" ? deliveryOf(row) : null;
-  return { checkoutId, createdAt, title, amount, currency, status, delivery };
+  return { checkoutId, createdAt, title, contact, amount, currency, status, delivery };
 }
 
 const has = (condition: SQL) => sql`EXISTS (SELECT 1 FROM payments_refunds r
   WHERE r.checkout_id = ${checkouts.checkoutId} AND ${condition})`;
 
+const undelivered = and(
+  eq(checkouts.status, "paid"),
+  eq(checkouts.outstanding, true),
+  sql`NOT EXISTS (SELECT 1 FROM payments_deliveries d
+    WHERE d.checkout_id = ${checkouts.checkoutId})`,
+);
+
 function filter(status: NonNullable<PaymentList["status"]>) {
   switch (status) {
+    case "undelivered":
+      return undelivered;
     case "pending":
     case "paid":
     case "expired":
@@ -163,6 +172,8 @@ export function openStaff({ db, run }: Database["Service"]) {
               contains(sql`${checkouts.checkoutId}`, search),
               contains(sql`${checkouts.paymentId}`, search),
               contains(sql`json_extract(terms, '$.quote.lines[0].title')`, search),
+              contains(sql`json_extract(terms, '$.quote.contact.name')`, search),
+              contains(sql`json_extract(terms, '$.quote.contact.email')`, search),
               contains(sql`json_extract(terms, '$.customerId')`, search),
               contains(sql`json_extract(terms, '$.quote.recipientId')`, search),
               has(contains(sql`r.refund_id`, search)),
@@ -268,18 +279,34 @@ export function openStaff({ db, run }: Database["Service"]) {
         .orderBy(asc(checkouts.unansweredSince))
         .limit(1),
     );
-    if (!oldest) return [];
-    const { checkoutId, count } = oldest;
-    return [
-      {
+    const [failed] = yield* run(
+      db
+        .select({ count: count() })
+        .from(checkouts)
+        .where(and(undelivered, isNotNull(checkouts.failedJob))),
+    );
+    const problems: Problem[] = [];
+    if (failed?.count)
+      problems.push({
         for: "staff",
         message: {
-          en: `The provider has not answered for a day about these payments: ${count}. Open the oldest and record what the provider's dashboard shows.`,
-          fr: `Paiements sans réponse du prestataire depuis un jour : ${count}. Ouvrez le plus ancien et indiquez ce qu'affiche le tableau de bord du prestataire.`,
+          en: `Paid sales that could not be delivered: ${failed.count}. Open them and try again.`,
+          fr: `Ventes payées qui n'ont pas pu être fournies : ${failed.count}. Ouvrez-les et réessayez.`,
+        },
+        open: "/payments?status=undelivered",
+      });
+    if (oldest) {
+      const { checkoutId, count: waiting } = oldest;
+      problems.push({
+        for: "staff",
+        message: {
+          en: `The provider has not answered for a day about these payments: ${waiting}. Open the oldest and record what the provider's dashboard shows.`,
+          fr: `Paiements sans réponse du prestataire depuis un jour : ${waiting}. Ouvrez le plus ancien et indiquez ce qu'affiche le tableau de bord du prestataire.`,
         },
         open: `/payments/${checkoutId}`,
-      },
-    ];
+      });
+    }
+    return problems;
   });
 
   return { list, paid, get, sales, reviewRefund, health };

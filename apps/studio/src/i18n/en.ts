@@ -955,7 +955,7 @@ export const en = {
   payments: {
     title: "Payments",
     list: "Payments",
-    search: "Item, recipient or reference",
+    search: "Customer, item or reference",
     all: "All payments",
     choose: "Choose a payment to open it",
     back: "Back to payments",
@@ -974,6 +974,7 @@ export const en = {
     status: {
       pending: "Pending",
       paid: "Paid",
+      undelivered: "Paid, not delivered",
       expired: "Expired",
       rejected: "Refused",
       refunding: "Refunds in progress",
