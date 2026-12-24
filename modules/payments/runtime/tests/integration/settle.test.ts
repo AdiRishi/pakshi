@@ -107,7 +107,7 @@ it.effect.each([
       attempts: [{ status, settled: { by: "priya", at: 60 * 60 * 1000 + day } }],
     });
     expect(balance.nextKey === null).toBe(outcome === "returned");
-    expect(yield* access.read.has("kim", "harbour-loop")).toBe(listens);
+    expect(yield* access.has("kim", "harbour-loop")).toBe(listens);
     expect(yield* checkout.staff("settle", { checkoutId, reference, outcome })).toEqual({
       status: "conflict",
     });
@@ -134,7 +134,7 @@ it.effect("staff settle a dispute that nobody will hear about again", () =>
     expect(yield* checkout.staff("settle", lost)).toEqual({ status: "settled" });
     yield* checkout.work();
     expect(yield* checkout.balance(checkoutId)).toMatchObject({ full: true, disputed: false });
-    expect(yield* access.read.has("kim", "harbour-loop")).toBe(false);
+    expect(yield* access.has("kim", "harbour-loop")).toBe(false);
   }),
 );
 
@@ -160,7 +160,7 @@ it.effect.each([
         applying: false,
         attempts: [{ status, settled: null }],
       });
-      expect(yield* access.read.has("kim", "harbour-loop")).toBe(listens);
+      expect(yield* access.has("kim", "harbour-loop")).toBe(listens);
     }),
 );
 

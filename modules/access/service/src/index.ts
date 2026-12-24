@@ -1,12 +1,7 @@
-import type { D1PreparedStatement } from "@cloudflare/workers-types";
+import type { Statement } from "@pakshi/runtime";
+import type { SQL } from "drizzle-orm";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
-
-export interface Access {
-  has(userId: string, resource: string): Effect.Effect<boolean>;
-  hasMany(userId: string, resources: readonly string[]): Effect.Effect<ReadonlySet<string>>;
-  resources(userId: string): Effect.Effect<ReadonlySet<string>>;
-}
 
 export interface Purchase {
   readonly checkoutId: string;
@@ -32,11 +27,21 @@ export interface MembershipPeriod {
 }
 
 /**
- * Place each statement immediately after the corresponding guarded write in
- * the same D1 batch. SQLite's changes() must report one accepted change.
+ * Access that lasts for a paid period. Each method returns a statement for the batch that changes
+ * the agreement, placed after that change. The condition reads your own tables and must be true
+ * only if the change is in place. Every statement can repeat.
  */
-export interface MembershipGrants {
-  grant(period: MembershipPeriod, resources: readonly string[]): D1PreparedStatement;
-  refund(period: MembershipPeriod, refundedAt: number): D1PreparedStatement;
-  cancel(agreementId: string, cancelledAt: number): D1PreparedStatement;
-}
+export class Memberships extends Context.Service<
+  Memberships,
+  {
+    /** Opens the resources the first time a checkout is paid. `paid`: the period is saved. */
+    readonly grant: (
+      period: MembershipPeriod,
+      resources: readonly string[],
+      paid: SQL,
+    ) => Statement;
+    readonly refund: (period: MembershipPeriod, refundedAt: number, refunded: SQL) => Statement;
+    /** Closes every period of the agreement, including those that have not started. */
+    readonly cancel: (agreementId: string, cancelledAt: number, cancelled: SQL) => Statement;
+  }
+>()("access/Memberships") {}

@@ -51,7 +51,7 @@ it.effect("staff see a sale whose delivery failed for good, and can try it again
     expect(yield* checkout.get(checkoutId)).toMatchObject({ delivery: "pending" });
     yield* checkout.work();
     expect(yield* checkout.get(checkoutId)).toMatchObject({ delivery: "done" });
-    expect(yield* access.read.has("kim", "headland")).toBe(true);
+    expect(yield* access.has("kim", "headland")).toBe(true);
     expect(yield* checkout.staff("deliver", { checkoutId })).toEqual({ started: false });
   }),
 );
@@ -78,7 +78,7 @@ it.effect("a sale that never arrived can be refunded, which settles it", () =>
       delivery: "done",
       balance: { full: true, applying: false },
     });
-    expect(yield* access.read.resources("kim")).toEqual(new Set());
+    expect(yield* access.resources("kim")).toEqual(new Set());
   }),
 );
 
@@ -166,7 +166,7 @@ it.effect("work that the queue lost is picked up again within the hour", () =>
     yield* TestClock.adjust("1 hour");
     yield* checkout.drain();
     expect(yield* checkout.balance(paid)).toMatchObject({ full: true, applying: false });
-    expect(yield* access.read.resources("kim")).toEqual(new Set());
+    expect(yield* access.resources("kim")).toEqual(new Set());
   }),
 );
 

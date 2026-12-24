@@ -7,8 +7,6 @@ const evidence = ["content_schedules"];
 
 // Each initializer installs its tables together. A rollback can leave the whole group behind.
 const checkoutModules = [
-  ["customers"],
-  ["access_purchases", "access_memberships"],
   ["subscription_agreements", "subscription_periods"],
   ["orders", "orders_actions"],
   [

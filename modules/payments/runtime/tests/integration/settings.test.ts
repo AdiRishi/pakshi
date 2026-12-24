@@ -53,7 +53,7 @@ const refused: readonly [string, Settings, string][] = [
   ],
   [
     "a pass without Subscriptions",
-    { features: ["access"], offers: { "library-monthly": library } },
+    { features: ["customers", "access"], offers: { "library-monthly": library } },
     'The offer "library-monthly" sells a pass. Enable Subscriptions with @pakshi/subscriptions.',
   ],
   [

@@ -468,12 +468,12 @@ await test("only the managed project owner can diagnose a paid purchase with a m
   await publish(save("walks").file);
   const reference = "pk_c0632c63cfd7582a";
   database.exec(`
-    CREATE TABLE customers(id TEXT, user_id TEXT);
+    CREATE TABLE customers_records(id TEXT, user_id TEXT);
     CREATE TABLE access_reports(reference TEXT, user_id TEXT, resource TEXT, checkout_id TEXT, granted INTEGER, expires_at INTEGER);
     CREATE TABLE payments_checkouts(checkout_id TEXT, status TEXT, buyer TEXT, terms TEXT);
     CREATE TABLE access_purchases(checkout_id TEXT, customer_id TEXT, resource TEXT, refunded_at INTEGER);
     CREATE TABLE access_memberships(checkout_id TEXT, customer_id TEXT, resource TEXT, starts_at INTEGER, ends_at INTEGER, revoked_at INTEGER);
-    INSERT INTO customers VALUES ('recipient', 'listener');
+    INSERT INTO customers_records VALUES ('recipient', 'listener');
     INSERT INTO access_reports VALUES ('${reference}', 'listener', 'harbour', 'second', 0, 9999999999999);
     INSERT INTO payments_checkouts VALUES ('second', 'paid', 'user:payer', '{"quote":{
       "amount":800,"recipientId":"recipient",

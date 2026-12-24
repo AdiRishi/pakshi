@@ -20,7 +20,9 @@
     "@cloudflare/workers-types": "catalog:",
     "@pakshi/access-service": "workspace:*",
     "@pakshi/customer-service": "workspace:*",
+    "@pakshi/runtime": "workspace:*",
     "@pakshi/subscription-service": "workspace:*",
+    "drizzle-orm": "catalog:",
     "effect": "catalog:"
   },
   "devDependencies": {
@@ -28,7 +30,9 @@
     "@effect/vitest": "catalog:",
     "@pakshi/access-runtime": "workspace:*",
     "@pakshi/customers-runtime": "workspace:*",
+    "@repo/module-fixture": "workspace:*",
     "@repo/package-checks": "workspace:*",
+    "@repo/runtime-context": "workspace:*",
     "@repo/subscriptions-contract": "workspace:*",
     "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",

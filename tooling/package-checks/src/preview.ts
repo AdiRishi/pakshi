@@ -15,6 +15,7 @@ export async function installPreview(directory: string) {
     "@pakshi/content",
     "@pakshi/media",
     "@pakshi/commerce",
+    "@pakshi/customers",
     "@pakshi/access",
     "@pakshi/subscriptions",
   ]);

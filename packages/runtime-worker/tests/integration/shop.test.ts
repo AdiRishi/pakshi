@@ -1,3 +1,5 @@
+import access from "@pakshi/access-runtime";
+import customers from "@pakshi/customers-runtime";
 import { checkout, libraryPass } from "@pakshi/payments";
 import payments from "@pakshi/payments-runtime";
 import type { RefundInput } from "@repo/payments-contract";
@@ -10,14 +12,21 @@ import { install, type default as Runtime } from "../../src/index.ts";
 import { startWithVisitors } from "../visitors.ts";
 
 install(payments);
+install(customers);
+install(access);
+
+const library = [
+  { id: "customers", runtime: "@pakshi/customers-runtime", options: {} },
+  { id: "access", runtime: "@pakshi/access-runtime", options: {} },
+] as const;
 
 const shopConfig = {
   auth: { id: "auth" },
-  access: { id: "access" },
   subscriptions: { id: "subscriptions" },
   orders: { id: "orders", path: "/order" },
   commerce: { id: "commerce" },
   modules: [
+    ...library,
     {
       id: "payments",
       runtime: "@pakshi/payments-runtime",
@@ -456,9 +465,9 @@ it("sells a recording and a pass on a site without Commerce or Orders", async ()
   const { runtime, site, login, context, jobs } = await shop({
     CONFIG: {
       auth: { id: "auth" },
-      access: { id: "access" },
       subscriptions: { id: "subscriptions" },
       modules: [
+        ...library,
         {
           id: "payments",
           runtime: "@pakshi/payments-runtime",
@@ -545,9 +554,8 @@ it("sells a new pass when the visitor has no agreement to extend", async () => {
   const { site, login } = await shop({
     CONFIG: {
       auth: { id: "auth" },
-      access: { id: "access" },
       subscriptions: { id: "subscriptions" },
-      modules: [{ id: selling.id, runtime: selling.runtime, options: selling.options }],
+      modules: [...library, { id: selling.id, runtime: selling.runtime, options: selling.options }],
     },
   });
   const cookie = await login("walker@example.com");

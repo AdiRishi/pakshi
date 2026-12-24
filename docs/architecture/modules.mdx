@@ -47,7 +47,7 @@ The site author selects modules in code. Each operation declares the capabilitie
 | [Auth](/capabilities/identity) | Site sign-in and sessions | Sign-in works independently of commerce. |
 | Customers | Business records and their links to verified users | A customer can exist without a login. Linking a user requires a verified identity. |
 | [Payments](/capabilities/payments) | Checkout, quotes, payment attempts, and verification | The offer determines the fulfilment modules and provider capabilities required. A live site also needs a provider's module, such as Stripe. |
-| Access | Grants and access checks | A purchase or a membership can supply a grant for the same customer. |
+| Access | Grants, access checks and support references | Auth and Customers. A purchase or a membership can supply a grant for the same customer. |
 | Orders | The order and the agreed terms for physical goods | A guest order needs no site login. |
 | Subscriptions | Billing agreements and paid periods | Renewals require recurring billing through Payments. Plans that grant access use Access. |
 | [Commerce](/capabilities/checkout#sell-a-cart) | Catalogue, prices, stock, carts, and shipping | A storefront uses Payments for checkout and Orders for physical goods. |
@@ -161,12 +161,12 @@ Set PAKSHI_FORMS_CRM_URL to a public HTTPS address.
 A module that needs another module's service lists it in `needs`. The other module lists it in `provides` and supplies a `layer`. TypeScript rejects a `make` that uses a service missing from `needs`, and the Runtime uses the same list to put modules in order. If the provider is absent, the release stops with the fix. A module that can also work without the service reads it with `Effect.serviceOption` instead. Data does this with Content's `PublishedEntries`, which only answers with what a visitor could see.
 
 ```text title="A missing module"
-subscriptions needs Access. Add the access module to modules in pakshi.config.ts.
+access needs Customers. Add the customers module to modules in pakshi.config.ts.
 ```
 
 Two modules can use each other. The Runtime builds every service before it runs any `make`. A `layer` therefore uses only its own tables and `needs`, and `make` looks up anything else with `Effect.serviceOption`. Commerce needs Payments, and Payments finds Commerce with `QuoteSource("commerce")` when a checkout names it. The key of such a service contains the module's name, so Payments needs no list of the modules that price sales or take payments.
 
-Some writes in two modules must commit together. One module's service then returns statements, and the other module adds them to its batch. An SQL condition goes with them, so neither module names the other's tables. When Payments closes a checkout, it asks Commerce for the statements that release the goods. It passes a condition that is true only if the checkout is closed.
+Some writes in two modules must commit together. One module's service then returns statements, and the other module adds them to its batch. An SQL condition goes with them, so neither module names the other's tables. When Payments closes a checkout, it asks Commerce for the statements that release the goods. It passes a condition that is true only if the checkout is closed. A module that sells passes works the same way with Access. It saves the paid period and adds the statement from `Memberships.grant`, with the condition that the period is saved.
 
 A staff operation is available at `POST /api/<module>/<operation>`, with JSON in and out. A handler in `staffHttp` has the same kind of address and receives the whole request, with any method. Use it for downloads and uploads. The Runtime adds a `sandbox` policy and `nosniff` to every response, so a page or a file that a visitor supplied cannot run scripts with the staff session. On managed hosting, the handler gets every request header except cookies, `Authorization`, `Origin`, `Sec-Fetch-*` and `X-Pakshi-*`. The Runtime checks the permission each one declares, such as `reservations.manage`, and the staff owner can grant that permission on the team page. An operation can list several permissions, and a member needs any one of them. Neither the Runtime nor Studio keeps a list of modules.
 

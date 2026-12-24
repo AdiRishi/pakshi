@@ -1,21 +1,21 @@
-import type { D1Database, RateLimit } from "@cloudflare/workers-types";
-import { makeAccess, purchases } from "@pakshi/access-runtime";
-import { Purchases } from "@pakshi/access-service";
+import access from "@pakshi/access-runtime";
+import { Memberships } from "@pakshi/access-service";
 import * as Commerce from "@pakshi/commerce-runtime";
 import { Customers } from "@pakshi/customer-service";
-import { customers as customerService, makeCustomers } from "@pakshi/customers-runtime";
+import customers from "@pakshi/customers-runtime";
 import { Orders } from "@pakshi/order-service";
 import { makeOrders, orders as orderService } from "@pakshi/orders-runtime";
 import { PaymentProvider, Payments, QuoteSource, type Sale } from "@pakshi/payment-service";
 import {
+  Database,
   defineModule,
-  Users,
   type Json,
   type JsonObject,
   type RuntimeModule,
 } from "@pakshi/runtime";
 import { Passes } from "@pakshi/subscription-service";
-import { makeSubscriptions, passes } from "@pakshi/subscriptions-runtime";
+import { makeSubscriptions } from "@pakshi/subscriptions-runtime";
+import * as Modules from "@repo/module-fixture";
 import type {
   CheckoutResult,
   CheckoutStatus,
@@ -24,7 +24,7 @@ import type {
   RefundInput,
 } from "@repo/payments-contract";
 import type { ModuleOperations } from "@repo/payments-contract/operations";
-import { openDatabase, openRelease, type JobMessage } from "@repo/runtime-context";
+import { openDatabase } from "@repo/runtime-context";
 import { Context, Effect, Layer, Option, Schema } from "effect";
 
 import { RefundingMerchant, type Merchant } from "./merchant.ts";
@@ -54,24 +54,13 @@ export interface Settings {
 }
 
 const none = Schema.Struct({});
-const auth = defineModule({
-  name: "auth",
-  options: none,
-  provides: [Users],
-  layer: () =>
-    Layer.succeed(Users, {
-      current: (cookie) =>
-        Effect.succeed({ id: cookie, name: cookie, email: cookie + "@walks.example" }),
-    }),
-  make: () => Effect.succeed({}),
-});
 
 /** A feature that is not a module yet, as the Runtime presents it. */
 function feature<Service extends Context.Service.Any>(
   name: string,
   service: Service,
   layer: Layer.Layer<Context.Service.Identifier<Service>>,
-  initialize: () => Effect.Effect<void>,
+  initialize: () => Effect.Effect<void, Error>,
 ) {
   return defineModule({
     name,
@@ -102,44 +91,103 @@ type OutputOf<Operation> = Operation extends { output?: infer Value }
   : never;
 
 /** What outlives a release: its queue, and what visitors and staff have in their browsers. */
-export interface Shared {
-  readonly queue: JobMessage[];
-  readonly guests: Map<string, string>;
+export interface Shared extends Modules.Shared {
   /** The key of the refund page that a test opened, by the name the test gave it. */
   readonly keys: Map<string, string>;
 }
-export const shared = (): Shared => ({ queue: [], guests: new Map(), keys: new Map() });
+export const shared = (): Shared => ({ ...Modules.shared(), keys: new Map() });
 
-export interface Bindings {
+export interface Bindings extends Modules.Bindings {
   /** The Payments module. Its own tests use this package, so this package cannot import it. */
   readonly payments: RuntimeModule;
-  readonly db: D1Database;
-  readonly files: Parameters<typeof openRelease>[0]["files"];
-  readonly limiter: RateLimit;
 }
 
-/** The features that are not modules yet, on one database. */
-export function features(db: D1Database) {
-  const customers = makeCustomers(db);
-  const access = makeAccess({ db, customers });
-  const subscriptions = makeSubscriptions({ db, customers, access: access.memberships });
-  return { customers, access, subscriptions };
+const openSubscriptions = Effect.gen(function* () {
+  const services = {
+    database: yield* Database,
+    customers: yield* Customers,
+    access: yield* Memberships,
+  };
+  return makeSubscriptions(services);
+});
+const subscriptionsModule = defineModule({
+  name: "subscriptions",
+  options: none,
+  needs: [Customers, Memberships],
+  provides: [Passes],
+  layer: () => Layer.effect(Passes, openSubscriptions),
+  make: Effect.fnUntraced(function* () {
+    const { initialize } = yield* openSubscriptions;
+    return { prepare: () => Effect.succeed(initialize()) };
+  }),
+});
+
+/** What visitors own on this database, also while the site has switched the module off. */
+export function records(bindings: Modules.Bindings) {
+  const open = Modules.openModules(bindings, { modules: [Modules.auth, customers, access] });
+  const visit = { waitUntil: () => {}, callSite: null };
+  const service = Effect.fnUntraced(function* <Service, Value>(
+    key: Context.Service<Service, Value>,
+  ) {
+    const { release } = yield* open;
+    const found = yield* release.within("access", Effect.serviceOption(key), visit);
+    return Option.getOrThrow(found);
+  });
+  const subscriptions = Effect.gen(function* () {
+    return makeSubscriptions({
+      database: openDatabase(bindings.db),
+      customers: yield* service(Customers),
+      access: yield* service(Memberships),
+    });
+  });
+  const resources = Effect.fnUntraced(function* (
+    userId: string,
+    requested: readonly string[] | null = null,
+  ) {
+    const { call } = yield* open;
+    return new Set(
+      yield* call<string[]>("access", "resources", "user:" + userId, requested && [...requested]),
+    );
+  });
+  return {
+    customers: {
+      resolve: (userId: string) =>
+        Effect.flatMap(service(Customers), ({ resolve }) => resolve(userId)),
+      lookup: (userId: string) =>
+        Effect.flatMap(service(Customers), ({ lookup }) => lookup(userId)),
+    },
+    access: {
+      resources: (userId: string) => resources(userId),
+      has: (userId: string, resource: string) =>
+        Effect.map(resources(userId, [resource]), (open) => open.has(resource)),
+    },
+    subscriptions: {
+      get: (agreementId: string) => Effect.flatMap(subscriptions, ({ get }) => get(agreementId)),
+      list: (userId: string) => Effect.flatMap(subscriptions, ({ list }) => list(userId)),
+      cancelAtPeriodEnd: (agreementId: string) =>
+        Effect.flatMap(subscriptions, ({ cancelAtPeriodEnd }) => cancelAtPeriodEnd(agreementId)),
+    },
+  };
 }
 
 /** Deploys a release of a shop and runs it as its visitors, staff, providers and queue do. */
 export const openSite = Effect.fnUntraced(function* (
-  { payments, db, files, limiter }: Bindings,
+  { payments, ...bindings }: Bindings,
   settings: Settings,
-  { queue, guests, keys } = shared(),
+  { keys, ...kept } = shared(),
 ) {
-  const database = openDatabase(db);
-  const { customers, access, subscriptions } = features(db);
+  const { db } = bindings;
+  const { onPaid } = settings;
   const {
     merchants = [new RefundingMerchant()],
     features: enabled = ["customers", "access", "subscriptions", "orders"],
     replacement,
   } = settings;
-  const commerce = Commerce.makeCommerce({ db, database, discounts: settings.discounts ?? {} });
+  const commerce = Commerce.makeCommerce({
+    db,
+    database: openDatabase(db),
+    discounts: settings.discounts ?? {},
+  });
   const orders = makeOrders({
     db,
     restoreStock: Effect.fnUntraced(function* ({
@@ -153,139 +201,62 @@ export const openSite = Effect.fnUntraced(function* (
     }),
   });
   const modules = {
-    customers: () => feature("customers", Customers, customerService(db), customers.initialize),
-    access: () => feature("access", Purchases, purchases(access), access.initialize),
-    subscriptions: () =>
-      feature("subscriptions", Passes, passes(subscriptions), subscriptions.initialize),
-    orders: () => feature("orders", Orders, orderService(orders), orders.initialize),
-    commerce: () =>
-      feature(
-        "commerce",
-        QuoteSource("commerce"),
-        Commerce.quoteSource(commerce),
-        commerce.initialize,
-      ),
+    customers,
+    access,
+    subscriptions: subscriptionsModule,
+    orders: feature("orders", Orders, orderService(orders), orders.initialize),
+    commerce: feature(
+      "commerce",
+      QuoteSource("commerce"),
+      Commerce.quoteSource(commerce),
+      commerce.initialize,
+    ),
   };
-  const release = yield* openRelease({
-    db,
-    files,
-    limiter,
-    images: {
-      input() {
-        throw new Error("A shop shows no images.");
-      },
+  const checkout = {
+    module: payments,
+    options: {
+      providers: [
+        ...merchants.map((merchant) => merchant.provider),
+        ...(settings.providers ?? []).map(({ module }) => module.name),
+      ],
+      offers: json(settings.offers ?? {}),
+      tax: json(settings.tax ?? { mode: "inclusive", rates: { standard: 2000 } }),
+      presentation: settings.presentation ?? "hosted",
+      returnPath: "/",
     },
-    secrets: settings.secrets ?? {},
-    queue: {
-      send: async (message) => void queue.push(message),
-      sendBatch: async (messages) => void queue.push(...messages.map(({ body }) => body)),
-    },
-    environment: {
-      id: "walks",
-      siteOrigin: "https://walks.example",
-      publicUrl: "https://staff.walks.example/",
-      mode: settings.simulated ? "simulated" : "live",
-      preview: false,
-      release: null,
-    },
-    site: { handlers: settings.onPaid ? ["event:checkout.paid"] : [], schedules: [] },
-    modules: [
-      {
-        module: payments,
-        options: {
-          providers: [
-            ...merchants.map((merchant) => merchant.provider),
-            ...(settings.providers ?? []).map(({ module }) => module.name),
-          ],
-          offers: json(settings.offers ?? {}),
-          tax: json(settings.tax ?? { mode: "inclusive", rates: { standard: 2000 } }),
-          presentation: settings.presentation ?? "hosted",
-          returnPath: "/",
-        },
-      },
-      ...(settings.providers ?? []),
-      ...[
-        ...(settings.signIn === false ? [] : [auth]),
-        ...enabled.filter((name) => name !== replacement?.name).map((name) => modules[name]()),
+  };
+  const open = yield* Modules.openModules(
+    bindings,
+    {
+      modules: [
+        checkout,
+        ...(settings.providers ?? []),
+        ...(settings.signIn === false ? [] : [Modules.auth]),
+        ...enabled.filter((name) => name !== replacement?.name).map((name) => modules[name]),
         ...(replacement ? [replacement] : []),
         ...merchants.map(provider),
-      ].map((module) => ({ module, options: {} })),
-    ],
-  });
-  yield* release.prepare({ hides: false });
-
-  const during = Effect.fnUntraced(function* <A>(
-    run: (visit: Parameters<typeof release.webhook>[1]) => Effect.Effect<A, Error>,
-  ) {
-    const later: Promise<unknown>[] = [];
-    const result = yield* Effect.exit(
-      run({
-        waitUntil: (work) => void later.push(work),
-        callSite: async (_handler, job) => {
-          await settings.onPaid?.(job);
-          return null;
-        },
-      }),
-    );
-    yield* Effect.promise(() => Promise.all(later));
-    return yield* result;
-  });
-
-  const invoke = <Result>(module: string, operation: string, input: Json, credentials = {}) =>
-    during((visit) => release.invoke({ module, operation, input, credentials }, visit)).pipe(
-      // SAFETY: The module encodes each result with the schema this contract type comes from.
-      Effect.map((result) => result as Result),
-    );
-  /** Calls the SDK as the buyer, such as `user:kim` or `guest:harbour`. */
-  const shop = Effect.fnUntraced(function* <Result>(operation: string, who: string, input: Json) {
-    const [kind, name = ""] = who.split(":");
-    if (kind === "user")
-      return yield* invoke<Result>("payments", operation, input, { cookie: name });
-    let guest = guests.get(name);
-    if (!guest) {
-      guest = yield* invoke<string>("guests", "issue", { credential: null });
-      guests.set(name, guest);
-    }
-    return yield* invoke<Result>("payments", operation, input, { guest });
-  });
-
+      ],
+      secrets: settings.secrets ?? {},
+      simulated: settings.simulated ?? false,
+      handlers: onPaid
+        ? { "event:checkout.paid": async (event) => (await onPaid(event)) ?? null }
+        : {},
+    },
+    kept,
+  );
+  const { release, during, call, deliver, work, drain } = open;
+  const { queue } = kept;
+  const shop = <Result>(operation: string, who: string, input: Json) =>
+    call<Result>("payments", operation, who, input);
   const staff = <Name extends keyof ModuleOperations>(
     operation: Name,
     input: InputOf<ModuleOperations[Name]>,
-  ) => {
-    const found = release.findStaffOperation(`/api/payments/${operation}`);
-    if (!found?.run) throw new Error("Unknown staff operation.");
-    const work = found.run(json(input));
-    const member = { id: "priya", email: null, owner: false };
-    return during((visit) => release.runStaff(work, { ...visit, staff: member })).pipe(
-      // SAFETY: The module encodes each result with the schema this contract type comes from.
-      Effect.map((result) => result as OutputOf<ModuleOperations[Name]>),
-    );
+  ) => open.staff<OutputOf<ModuleOperations[Name]>>("payments", operation, json(input));
+
+  const check = (checkoutId: string, dead: boolean, name = "check") => {
+    const job = { environment: "walks", id: name, module: "payments", name };
+    return deliver({ ...job, payload: { checkoutId } }, { dead });
   };
-
-  /** Runs the queue. A failed job waits for the next call, as it would there. */
-  const work = Effect.fnUntraced(function* () {
-    const failed: JobMessage[] = [];
-    for (let body = queue.shift(); body; body = queue.shift()) {
-      const message = body;
-      if (
-        !(yield* during((visit) =>
-          release.deliver({ body: message, attempts: 1, dead: false }, visit),
-        ))
-      )
-        failed.push(message);
-    }
-    queue.push(...failed);
-  });
-  /** Runs what is due by now as well. */
-  const drain = () => Effect.andThen(release.tick(), work());
-
-  const check = (checkoutId: string, dead: boolean, name = "check") =>
-    during((visit) => {
-      const payload = { checkoutId };
-      const body = { environment: "walks", id: name, module: "payments", name, payload };
-      return release.deliver({ body, attempts: 1, dead }, visit);
-    });
   /** The queue takes the planned check of a checkout and then gives up on it. */
   const loseCheck = Effect.fnUntraced(function* (checkoutId: string) {
     yield* Effect.promise(() => db.prepare("DELETE FROM jobs_saved WHERE name = 'check'").run());
@@ -302,8 +273,7 @@ export const openSite = Effect.fnUntraced(function* (
 
   /** The queue gives up on every job that is still failing. */
   const giveUp = Effect.fnUntraced(function* () {
-    for (const body of queue.splice(0))
-      yield* during((visit) => release.deliver({ body, attempts: 11, dead: true }, visit));
+    for (const body of queue.splice(0)) yield* deliver(body, { attempts: 11, dead: true });
   });
 
   /** Staff open the refund page first, which gives them the key. A test names it to repeat it. */
@@ -343,9 +313,7 @@ export const openSite = Effect.fnUntraced(function* (
 
   return {
     release,
-    customers,
-    access,
-    subscriptions,
+    ...records(bindings),
     commerce,
     orders,
     sales,

@@ -2,6 +2,7 @@ import { access } from "@pakshi/access";
 import { auth } from "@pakshi/auth";
 import { commerce } from "@pakshi/commerce";
 import { content } from "@pakshi/content";
+import { customers } from "@pakshi/customers";
 import { email } from "@pakshi/email";
 import { forms } from "@pakshi/forms";
 import { media } from "@pakshi/media";
@@ -40,6 +41,7 @@ export default defineSite(
         notify: "duty",
       }),
       media: media(),
+      customers: customers(),
       access: access(),
       checkout: checkout({ offers, tax, returnPath: "/checkout" }),
       subscriptions: subscriptions(),

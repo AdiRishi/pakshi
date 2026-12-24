@@ -13,6 +13,7 @@
     "@pakshi/auth": "workspace:*",
     "@pakshi/commerce": "workspace:*",
     "@pakshi/content": "workspace:*",
+    "@pakshi/customers": "workspace:*",
     "@pakshi/email": "workspace:*",
     "@pakshi/forms": "workspace:*",
     "@pakshi/media": "workspace:*",

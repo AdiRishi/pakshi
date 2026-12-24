@@ -4,7 +4,6 @@
  * @repo/module-plan's builtin.ts. Build nothing new on this file.
  */
 import { Caller, defineModule, Users, type RuntimeModule } from "@pakshi/runtime";
-import { expireReports } from "@repo/diagnostics";
 import type { BuiltinConfig } from "@repo/module-plan";
 import type { ModuleEntry } from "@repo/runtime-context";
 import * as Effect from "effect/Effect";
@@ -12,7 +11,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
 import { siteAuth, type AuthBindings } from "./auth.ts";
-import { drainOrders, shopModules, type ShopBindings } from "./shop.ts";
+import { shopModules, type ShopBindings } from "./shop.ts";
 import { unported } from "./unported.ts";
 
 export interface BuiltinBindings extends AuthBindings, ShopBindings {
@@ -75,12 +74,4 @@ export function builtinModules(
   if (config.auth) modules.push(authModule(env, config));
   modules.push(...shopModules(env, config, handlers));
   return modules.map((module) => ({ module, options: {} }));
-}
-
-/** The unported features still keep their own work queues, which cron empties. */
-export async function drainBuiltins(env: BuiltinBindings, config: BuiltinConfig) {
-  await Promise.all([
-    Effect.runPromise(drainOrders(env, config)),
-    config.access && Effect.runPromise(expireReports(env.DB)),
-  ]);
 }

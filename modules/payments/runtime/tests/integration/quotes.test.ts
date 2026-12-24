@@ -55,7 +55,7 @@ it.effect(
       expect(yield* later.webhook(merchant.notice(checkoutId))).toBe(true);
       yield* Effect.all([later.drain(), later.drain()], { concurrency: 2 });
       yield* later.drain();
-      expect(yield* access.read.resources("kim")).toEqual(new Set(["harbour-loop", "beach"]));
+      expect(yield* access.resources("kim")).toEqual(new Set(["harbour-loop", "beach"]));
       const saved = yield* orderFor(orders, checkoutId);
       expect(saved).toMatchObject({
         buyer,
@@ -121,7 +121,7 @@ it.effect("a fully funded basket settles once after confirmation without a merch
       terms: { giftCard: 2520 },
       status: "placed",
     });
-    expect(yield* access.read.resources("kim")).toEqual(new Set(["harbour-loop", "beach"]));
+    expect(yield* access.resources("kim")).toEqual(new Set(["harbour-loop", "beach"]));
     const inventory = yield* commerce.staff.overview();
     expect(inventory.stock).toMatchObject([{ held: 0, onHand: 3 }]);
     expect(inventory.giftCards).toMatchObject([{ held: 0, balance: 480 }]);
@@ -151,7 +151,7 @@ it.effect("reversing a gift-only sale restores credit, access and goods without 
       status: "cancelled",
       refunded: 0,
     });
-    expect(yield* access.read.resources("kim")).toEqual(new Set());
+    expect(yield* access.resources("kim")).toEqual(new Set());
     const inventory = yield* commerce.staff.overview();
     expect(inventory.stock).toMatchObject([{ onHand: 5 }]);
     expect(inventory.giftCards).toMatchObject([{ balance: 3000 }]);
@@ -201,7 +201,7 @@ it.effect(
         status: "placed",
         refunded: 220,
       });
-      expect(yield* access.read.resources("kim")).toEqual(new Set(["harbour-loop", "beach"]));
+      expect(yield* access.resources("kim")).toEqual(new Set(["harbour-loop", "beach"]));
       const partial = yield* commerce.staff.overview();
       expect(partial.giftCards).toMatchObject([{ balance: 0 }]);
       expect(partial.stock).toMatchObject([{ onHand: 3 }]);
@@ -216,7 +216,7 @@ it.effect(
         refunded: 2220,
         stockPending: false,
       });
-      expect(yield* access.read.resources("kim")).toEqual(new Set());
+      expect(yield* access.resources("kim")).toEqual(new Set());
       const reversed = yield* commerce.staff.overview();
       expect(reversed.stock).toMatchObject([{ onHand: 5 }]);
       expect(reversed.giftCards).toMatchObject([{ balance: 300 }]);

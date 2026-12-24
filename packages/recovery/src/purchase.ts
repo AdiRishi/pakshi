@@ -59,7 +59,7 @@ export async function inspectPurchase(
             THEN json_extract(resources, '$[0]')
           WHEN requested IN (SELECT value FROM json_each(resources)) THEN requested
         END AS resource,
-        ${tables.access ? "(SELECT id FROM customers WHERE user_id = attempt.user_id)" : "NULL"} AS listener
+        ${tables.access ? "(SELECT id FROM customers_records WHERE user_id = attempt.user_id)" : "NULL"} AS listener
       FROM attempt
     )${tables.access ? `, active AS NOT MATERIALIZED (${activeGrants})` : ""}
     SELECT
@@ -96,6 +96,6 @@ const accessFacts = `CASE WHEN resource IS NULL OR recipient IS NULL THEN 'unkno
         ELSE 'denied' END AS listenerAccess,
       CASE WHEN user_id IS NULL OR resource IS NULL OR recipient IS NULL THEN 'unknown'
         WHEN listener = recipient THEN 'recipient'
-        WHEN EXISTS (SELECT 1 FROM customers WHERE id = recipient AND user_id IS NOT NULL)
+        WHEN EXISTS (SELECT 1 FROM customers_records WHERE id = recipient AND user_id IS NOT NULL)
           THEN 'different'
         ELSE 'unknown' END AS accountAtReport`;

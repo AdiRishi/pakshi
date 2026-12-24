@@ -177,7 +177,7 @@ it.effect("a late payment for goods that have since sold can be refunded and nev
       status: "paid",
       fulfilment: "pending",
     });
-    expect(yield* access.read.resources("kim")).toEqual(new Set());
+    expect(yield* access.resources("kim")).toEqual(new Set());
 
     // The hold ended before the money came, so the card still has its credit.
     const { giftCard, balance } = yield* checkout.get(checkoutId);
@@ -254,7 +254,7 @@ it.effect("a crowd of abandoned checkouts cannot delay a payment whose notice wa
     yield* TestClock.adjust("1 minute");
     provider.reads = 0;
     yield* checkout.drain();
-    expect(yield* access.read.has("kim", "harbour-loop")).toBe(true);
+    expect(yield* access.has("kim", "harbour-loop")).toBe(true);
     expect(yield* checkout.status({ buyer, checkoutId })).toMatchObject({ status: "paid" });
     expect(provider.reads).toBe(1);
   }),

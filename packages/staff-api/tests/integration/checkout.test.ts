@@ -36,7 +36,7 @@ it("lets a refund manager follow a delayed digital payment and refund it without
   expect(
     await Effect.runPromise(checkout.orders.site.byCheckout({ checkoutId }, buyer)),
   ).toBeNull();
-  expect(await Effect.runPromise(checkout.access.read.has("kim", "loop"))).toBe(true);
+  expect(await Effect.runPromise(checkout.access.has("kim", "loop"))).toBe(true);
   const paid = await api.payments("get", { checkoutId });
   assert(paid?.balance.nextKey);
   expect(paid).toMatchObject({
@@ -56,7 +56,7 @@ it("lets a refund manager follow a delayed digital payment and refund it without
     nextKey: null,
   });
   await settle();
-  expect(await Effect.runPromise(checkout.access.read.has("kim", "loop"))).toBe(false);
+  expect(await Effect.runPromise(checkout.access.has("kim", "loop"))).toBe(false);
   expect((await api.payments("get", { checkoutId }))?.balance).toMatchObject({
     refunded: 800,
     pending: 0,
@@ -152,7 +152,7 @@ it("keeps mixed-cart access and credit after a partial refund, then restores cre
     giftReturned: 0,
     balance: { attempts: [{ amount: 200 }] },
   });
-  expect(await Effect.runPromise(checkout.access.read.has("kim", "loop"))).toBe(true);
+  expect(await Effect.runPromise(checkout.access.has("kim", "loop"))).toBe(true);
   expect(await api.commerce.overview()).toMatchObject({
     giftCards: [{ balance: 0 }],
     stock: [{ onHand: 4 }],
@@ -176,7 +176,7 @@ it("keeps mixed-cart access and credit after a partial refund, then restores cre
     giftCards: [{ balance: 300 }],
     stock: [{ onHand: 5 }],
   });
-  expect(await Effect.runPromise(checkout.access.read.has("kim", "loop"))).toBe(false);
+  expect(await Effect.runPromise(checkout.access.has("kim", "loop"))).toBe(false);
   expect(await api.orders.get({ orderId })).toMatchObject({
     giftReturned: 300,
     balance: { full: true, refunded: 1000, nextKey: null },
@@ -221,7 +221,7 @@ it("reverses a gift-funded sale exactly once without claiming a cash refund", as
     giftCards: [{ balance: 1500 }],
     stock: [{ onHand: 5 }],
   });
-  expect(await Effect.runPromise(checkout.access.read.has("kim", "loop"))).toBe(false);
+  expect(await Effect.runPromise(checkout.access.has("kim", "loop"))).toBe(false);
 });
 
 it("retains a declined refund and offers a fresh attempt against the unspent balance", async () => {
