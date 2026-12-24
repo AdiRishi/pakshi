@@ -18,9 +18,16 @@ export async function initializeReleases(db: D1Database) {
   ]);
 }
 
-/** A managed host keeps its own deployments, so the Runtime notes each release that it finds live. */
-export function markRan(db: D1Database, release: string) {
-  return db.prepare("UPDATE runtime_releases SET ran=1 WHERE id=?").bind(release).run();
+/**
+ * A managed host keeps its own deployments, so the Runtime notes each release that it finds live.
+ * Returns false for one that was never prepared, which only a new Runtime can have.
+ */
+export async function markRan(db: D1Database, release: string) {
+  const { meta } = await db
+    .prepare("UPDATE runtime_releases SET ran=1 WHERE id=?")
+    .bind(release)
+    .run();
+  return meta.changes > 0;
 }
 
 /**

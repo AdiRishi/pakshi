@@ -14,6 +14,7 @@ import type {
 } from "@repo/commerce-contract";
 import type { Entry, Page, Query } from "@repo/content-contract";
 import type { SubmitInput, SubmitResult, UploadInput, UploadResult } from "@repo/forms-contract";
+import type { RuntimeConfig } from "@repo/module-plan";
 import type { Order, OrderByCheckout, OrderQuery } from "@repo/orders-contract";
 import type {
   CheckoutResult,
@@ -68,6 +69,29 @@ const shopModules = {
   list: "subscriptions",
   cancelAtPeriodEnd: "subscriptions",
 } as const satisfies Record<keyof Shop, string>;
+
+interface Installation {
+  readonly CONFIG: RuntimeConfig;
+  readonly STAFF_TOKEN?: string | undefined;
+  readonly STAFF_ORIGIN?: string | undefined;
+}
+
+/** Installs a Runtime and prepares its first release, as a host does before the site goes up. */
+export async function setUp(
+  runtime: Runtime,
+  { CONFIG, STAFF_TOKEN, STAFF_ORIGIN = "https://staff" }: Installation,
+) {
+  for (const path of ["/initialize", "/schema/prepare"]) {
+    const response = await runtime.fetch(
+      new Request(STAFF_ORIGIN + path, {
+        method: "POST",
+        headers: { Authorization: "Bearer " + STAFF_TOKEN },
+        body: JSON.stringify(CONFIG),
+      }),
+    );
+    if (!response.ok) throw new Error(await response.text());
+  }
+}
 
 /** The site's connection, with the types its SDK packages give each call. */
 export function siteClient(binding: ModuleBinding) {

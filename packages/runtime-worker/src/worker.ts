@@ -12,6 +12,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { siteAuth } from "./auth.ts";
+import { initializeReleases } from "./deployments.ts";
 import {
   decodeConfig,
   liveRelease,
@@ -274,19 +275,23 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
     });
   }
 
+  /** Leaves collections and their rules to `/schema/prepare`, because another release may be live. */
   async #initialize() {
     const { env, ctx } = this;
     if (env.STAFF_PROJECT) await initializeStaff(env.DB);
+    await initializeReleases(env.DB);
     await migrateInstalled(env);
-    const prepared = await prepare(env, env.CONFIG);
-    if (isLocal(env) && !env.CANDIDATE) {
-      // Nothing waits for a switch here, because the Runtime starts again with each change.
-      await settleNow(env, prepared);
-      // A local queue lives in memory, so it is empty whenever the Runtime starts. A job that has
-      // failed waits for the developer, and one that has not run yet goes back into the queue.
-      const during = visit(ctx, { site: siteWorker(env) });
-      await Effect.runPromise(prepared.release.abandonRetries(during));
-      await localJobs(env).resume();
+    if (isLocal(env)) {
+      const prepared = await prepare(env, env.CONFIG);
+      if (!env.CANDIDATE) {
+        // Nothing waits for a switch here, because the Runtime starts again with each change.
+        await settleNow(env, prepared);
+        // A local queue lives in memory, so it is empty whenever the Runtime starts. A job that has
+        // failed waits for the developer, and one that has not run yet goes back into the queue.
+        const during = visit(ctx, { site: siteWorker(env) });
+        await Effect.runPromise(prepared.release.abandonRetries(during));
+        await localJobs(env).resume();
+      }
     }
     return env.RUN_ID;
   }

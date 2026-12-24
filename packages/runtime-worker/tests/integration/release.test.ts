@@ -2,6 +2,8 @@ import content from "@pakshi/content-runtime";
 import data from "@pakshi/data-runtime";
 import { defineModule } from "@pakshi/runtime";
 import type { Change, Draft, StaffConfig } from "@repo/content-contract";
+import type { CommitResult } from "@repo/data-contract";
+import type { RuntimeConfig } from "@repo/module-plan";
 import type { JsonObject } from "@repo/protocol";
 import { createExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
@@ -65,7 +67,8 @@ const withCollections = (collections: JsonObject) => ({
   ],
 });
 
-async function launch(collections: JsonObject = calendar.collections) {
+/** Starts a Runtime, which has not prepared any release yet. */
+async function start(config: RuntimeConfig = withCollections(calendar.collections)) {
   const jobs = memoryQueue();
   const bindings = {
     DB: env.DB,
@@ -74,7 +77,7 @@ async function launch(collections: JsonObject = calendar.collections) {
     IMAGES: env.IMAGES,
     JOBS: jobs.queue,
     RUN_ID: "walking-club",
-    CONFIG: withCollections(collections),
+    CONFIG: config,
     SITE_ORIGIN: "https://walks.example",
     STAFF_PROJECT: "walks",
     STAFF_ORIGIN: "https://staff.example",
@@ -145,10 +148,17 @@ async function launch(collections: JsonObject = calendar.collections) {
 const health = async (staff: Awaited<ReturnType<typeof launch>>["staff"]) =>
   (await staff("/api/jobs/health", null)).json();
 
+/** Starts a Runtime and prepares its first release. */
+async function launch(config: RuntimeConfig = withCollections(calendar.collections)) {
+  const site = await start(config);
+  assert((await site.staff("/schema/prepare", config)).ok);
+  return site;
+}
+
 it("shows the active name in Studio while retained pages keep reading the same publication", async () => {
   const point = { type: "text" } as const;
   const original = { walks: { ...walks, fields: { meetingPoint: point } } };
-  const { staff, form, client, deploy } = await launch(original);
+  const { staff, form, client, deploy } = await launch(withCollections(original));
   const before = await form();
   const saved = await (
     await staff("/api/content/save", {
@@ -820,4 +830,71 @@ it("keeps the editor open while a release that changes no settings is pending", 
   expect((await staff("/schema/cancel", site)).ok).toBe(true);
   expect((await staff("/schema/begin", site)).status).toBe(409);
   expect(await offered()).toMatchObject({ collections: expanded });
+});
+
+const climbs = (fields: JsonObject) => ({
+  modules: [
+    {
+      id: "data",
+      runtime: "@pakshi/data-runtime",
+      options: { collections: { climbs: { fields } }, published: [] },
+    },
+  ],
+});
+const climb = (id: string, values: JsonObject) => [
+  { type: "create", collection: "climbs", id, key: id, values },
+];
+
+const route = { type: "text" } as const;
+const marked = climbs({ route: { ...route, unique: true } });
+
+it("prepares the first release of a new site without settling one that has no tables", async () => {
+  const problems = vi.spyOn(console, "error");
+  const { offered, deploy, minute } = await start();
+  await deploy(withCollections(calendar.collections), 1);
+  await minute();
+  expect(problems).not.toHaveBeenCalled();
+  problems.mockRestore();
+  expect(await offered()).toEqual(calendar);
+});
+
+it("starts again after records use a choice that a later release added", async () => {
+  const level = (...options: string[]) => climbs({ level: { type: "select", options } });
+  const { staff, client, deploy } = await launch(level("easy"));
+  const site = client(await deploy(level("easy", "hard"), 1));
+  const saved = await site.invoke<CommitResult>("data", "commit", climb("one", { level: "hard" }));
+  expect(saved).toMatchObject({ status: "saved" });
+  expect((await staff("/initialize", {})).status).toBe(200);
+});
+
+it("keeps the live release's unique rule while another Runtime version starts", async () => {
+  const { client, deploy } = await launch(climbs({ route }));
+  const site = client(await deploy(marked, 1));
+  const add = (id: string) =>
+    site.invoke<CommitResult>("data", "commit", climb(id, { route: "North face" }));
+  expect(await add("one")).toMatchObject({ status: "saved" });
+  await start(climbs({ route }));
+  expect(await add("two")).toMatchObject({ status: "duplicate", fields: ["route"] });
+});
+
+it("starts again after records share a value that the first release kept unique", async () => {
+  const { staff, client, deploy, minute } = await launch(marked);
+  const site = client(await deploy(climbs({ route }), 2));
+  await minute();
+  for (const id of ["one", "two"])
+    expect(
+      await site.invoke<CommitResult>("data", "commit", climb(id, { route: "North face" })),
+    ).toMatchObject({ status: "saved" });
+  expect((await staff("/initialize", {})).status).toBe(200);
+});
+
+it("does not bring back a unique rule that a later release removed", async () => {
+  const { staff, client, deploy, minute } = await launch(marked);
+  const site = client(await deploy(climbs({ route }), 2));
+  await minute();
+  const add = (id: string) =>
+    site.invoke<CommitResult>("data", "commit", climb(id, { route: "North face" }));
+  expect(await add("one")).toMatchObject({ status: "saved" });
+  expect((await staff("/initialize", {})).status).toBe(200);
+  expect(await add("two")).toMatchObject({ status: "saved" });
 });

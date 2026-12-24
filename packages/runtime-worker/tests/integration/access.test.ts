@@ -7,7 +7,7 @@ import { env } from "cloudflare:workers";
 import { beforeAll, expect, it } from "vitest";
 
 import Runtime, { install, SiteApi } from "../../src/index.ts";
-import { memoryQueue, siteClient } from "../client.ts";
+import { memoryQueue, setUp, siteClient } from "../client.ts";
 
 declare global {
   namespace Cloudflare {
@@ -84,8 +84,7 @@ const member = (permissions: string[]) => ({
 async function start(bindings: ConstructorParameters<typeof Runtime>[1] = defaults) {
   const context = createExecutionContext();
   const runtime = new Runtime(context, bindings);
-  const initialize = await runtime.fetch(staff("initialize", "POST"));
-  expect(await initialize.text()).toBe(bindings.RUN_ID);
+  await setUp(runtime, bindings);
   const binding = new SiteApi(context, bindings);
   return { runtime, context, binding, site: siteClient(binding) };
 }

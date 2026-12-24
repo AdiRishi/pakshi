@@ -21,7 +21,7 @@ import { assert, beforeAll, expect, it } from "vitest";
 import { z } from "zod";
 
 import Runtime, { install, SiteApi } from "../../src/index.ts";
-import { memoryQueue, siteClient } from "../client.ts";
+import { memoryQueue, setUp, siteClient } from "../client.ts";
 
 const Announce = defineJob("announce", Schema.Struct({ walk: Schema.String }));
 
@@ -172,7 +172,7 @@ async function start(standalone = true) {
       }),
     );
   }
-  assert((await staff("/initialize")).ok);
+  await setUp(runtime, bindings);
   const seats = async () => (await env.DB.prepare("SELECT guest FROM booking_seats").all()).results;
   async function begin(places: number) {
     const prepared = await staff("/schema/prepare", config(places));

@@ -18,7 +18,6 @@ import { builtinModules, type BuiltinBindings } from "./builtin.ts";
 import {
   currentDeployment,
   hasRun,
-  initializeReleases,
   mainAddress,
   markRan,
   markSettled,
@@ -232,26 +231,24 @@ export function migrateInstalled({ DB }: Bindings) {
 
 /** Checks a release against the stored data and the live one, applies its additive changes and saves it. */
 export async function prepare(env: Bindings, config: RuntimeConfig, current?: OpenRelease) {
-  await initializeReleases(env.DB);
   if (current) await checkDropped(env.DB, config);
   const { id, definition } = await releaseId(config);
-  if (current) {
-    await markRan(env.DB, current.id);
-    // An abandoned release can have left rules that the live one does not have.
-    await settleNow(env, current);
-  }
+  // A new Runtime answers with the release in its bindings, which has no tables to settle yet.
+  const live = current && (await markRan(env.DB, current.id)) ? current : undefined;
+  // An abandoned release can have left rules that the live one does not have.
+  if (live) await settleNow(env, live);
   const hides = isLocal(env) || (await hasRun(env.DB, id));
   const release = await build(env, id, config, {});
   const change = release.prepare({
     hides,
-    live: (module) => current?.config.modules?.find(({ id }) => id === module)?.options,
+    live: (module) => live?.config.modules?.find(({ id }) => id === module)?.options,
   });
   // Another initializer can install the same table after this one looked.
   await Effect.runPromise(
     Effect.retry(change, { times: 1, while: (error) => !isInvalidRelease(error) }),
   );
   // From here the minute check would remove what this release has added.
-  if (current) await markSettled(env.DB, current.id);
+  if (live) await markSettled(env.DB, live.id);
   await env.DB.prepare(`INSERT INTO runtime_releases (id,config) VALUES (?,?)
     ON CONFLICT (id) DO UPDATE SET settled=0`)
     .bind(id, definition)

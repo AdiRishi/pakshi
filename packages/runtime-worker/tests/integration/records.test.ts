@@ -9,7 +9,7 @@ import { env } from "cloudflare:workers";
 import { assert, beforeAll, expect, it } from "vitest";
 
 import Runtime, { install, SiteApi } from "../../src/index.ts";
-import { memoryQueue, siteClient } from "../client.ts";
+import { memoryQueue, setUp, siteClient } from "../client.ts";
 
 beforeAll(() => {
   install(content);
@@ -77,7 +77,7 @@ async function clinic() {
       }),
     );
   }
-  assert((await staff("initialize", {})).ok);
+  await setUp(runtime, bindings);
   const config = await (await staff("api/content/config", null)).json<StaffConfig>();
   const { fieldsVersion = "" } = config.collections["dentists"] ?? {};
   const shown = { collection: "dentists", fieldsVersion };
