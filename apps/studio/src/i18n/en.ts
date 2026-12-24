@@ -946,6 +946,7 @@ export const en = {
     items: "Items",
     times: "{{quantity}} ×",
     each: "{{price}} each",
+    reduced: "{{label}}, normally {{price}}",
     access: "Online access, nothing to pack",
     returnedCount_one: "{{count}} returned",
     returnedCount_other: "{{count}} returned",

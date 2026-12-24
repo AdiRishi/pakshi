@@ -28,6 +28,8 @@ Every save has a `revision`: `null` to create something, or the one that the mem
 | `adjustStock`, `stockChanges`                    | A signed quantity and a reason record a stock correction. Available stock is the count on hand less active holds.                                                                                                                                                                  |
 | `issueGiftCard`, `adjustGiftCard`, `giftChanges` | Issue a card with a unique ID, a privately generated random code, a currency, and a balance. Adjustments record a reason and can disable a card. Staff can only remove unheld credit.                                                                                              |
 
+Price lists and their exact prices are ordinary pages, `price-lists` and `list-prices`. A list for a group names a resource of Access. Commerce asks `Openings` which groups a customer belongs to, and only if such a list runs.
+
 A gift code is worth money to whoever knows it. Use a fresh random value of at least 16 characters, such as `crypto.randomUUID()`, and keep it out of logs. Commerce saves only a hash. Issuing the card again after a lost reply needs the same code and key.
 
 ## Prices
@@ -40,11 +42,12 @@ A gift code is worth money to whoever knows it. Use a fresh random value of at l
 
 The same `idempotencyKey` returns the same quote while the cart and the buyer stay the same.
 
-1. Multiply each unit price by its quantity. Ask the site's `defineDiscount` hook for that variant, if it has one.
-2. Check the promotion's minimum against the remaining merchandise total. Apply the promotion up to that total.
-3. Share the promotion between the lines in proportion to their price. Calculate each line's tax from the rate for its tax class. An inclusive rate extracts the tax already in the price. An exclusive rate adds tax.
-4. Calculate the delivery fee. With `taxShipping`, share it between the tax rates of the physical lines, in proportion to their totals, and tax each share once. If those totals are all zero, use the prices before discounts.
-5. Apply available gift credit in the same currency. The quote's `amount` is the remaining charge. It can be zero.
+1. Take the lowest of the normal price and of every price list that runs now and that this customer may use. In a list, an exact price replaces the percentage.
+2. Multiply each unit price by its quantity. Ask the site's `defineDiscount` hook for that variant, if it has one.
+3. Check the promotion's minimum against the remaining merchandise total. Apply the promotion up to that total.
+4. Share the promotion between the lines in proportion to their price. Calculate each line's tax from the rate for its tax class. An inclusive rate extracts the tax already in the price. An exclusive rate adds tax.
+5. Calculate the delivery fee. With `taxShipping`, share it between the tax rates of the physical lines, in proportion to their totals, and tax each share once. If those totals are all zero, use the prices before discounts.
+6. Apply available gift credit in the same currency. The quote's `amount` is the remaining charge. It can be zero.
 
 Each percentage calculation rounds half up to a minor unit. Commerce rejects totals outside the safe integer range.
 

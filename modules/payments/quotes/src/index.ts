@@ -83,6 +83,8 @@ export const QuoteLine = Schema.Struct({
   taxClass,
   rateBps,
   unitPrice: positive,
+  /** The normal price, if a price list made this one lower, and the name of that list. */
+  reduced: Schema.optionalKey(Schema.Struct({ from: positive, label: name })),
   discount: Schema.Natural,
   discountLabel: Schema.NullOr(name),
   /** This line's share of the promotion code. */

@@ -166,6 +166,44 @@ A product has a `title`, a `description`, the IDs of its `categories` and at lea
 
 Categories are a flat list, and a product can be in several. A shop that needs headings above them can group them in its own code.
 
+### Lower a price for a time or a group
+
+Staff add a **price list** in Studio, under **Store**. It has a percentage for the whole store or for some products, and an optional start and end. The store means the products in Commerce, not the offers and passes that the site's code prices. For single variants they can add an exact price under **Exact prices**, which replaces the percentage in that list. To leave a variant out of a sale, give it its normal price there. Nothing has to run when a sale starts or ends, because the time is compared whenever a price is read.
+
+`unitPrice` is what this visitor pays. If a list made it lower, `reduced` has the normal price, the name of the list and its end in milliseconds. Otherwise it is `null`.
+
+```tsx title="The old price beside the new one"
+<p>
+	{variant.reduced && <s>{formatMoney(variant.reduced.from)}</s>} {formatMoney(variant.unitPrice)}
+</p>
+```
+
+**The lowest price wins,** and no list can raise one. The basket stores no prices, so it follows the lists at once. A quote [keeps its price](#what-a-quote-fixes) after the sale, and its lines keep `reduced`, so a receipt can say what the buyer saved.
+
+A list can also be only for a group, such as members or trade buyers. A group is something that people can open in [Access](/capabilities/identity). Name the groups in the site's configuration, and staff can choose them.
+
+```ts title="pakshi.config.ts"
+commerce: commerce({ groups: { trade: "Trade buyers", library: "Members" } }),
+```
+
+- **A pass** that opens `library` gives its holder the members' prices until it runs out.
+- **Staff** add someone to `trade` by giving them access to it, with an end if they like.
+- **Before you remove a group from the configuration, delete its lists.** Otherwise people who can still open it keep the lower price. Studio marks such a list.
+- **The visitor has to be signed in.** Don't keep one visitor's catalogue in a shared cache.
+- **`site.access.resources()` lists the groups too,** because a group is an ordinary resource. Leave them out where the site shows what a visitor has bought.
+
+| | Who sets it | Who gets it | Shown before the basket |
+| --- | --- | --- | --- |
+| Price list | Staff | Everyone, or a group | Yes |
+| Discount code | Staff | Whoever types it | No |
+| [`defineDiscount`](#apply-a-custom-discount) | The site's code | Whoever its rule says, also by quantity | No |
+
+They add up in this order: the price list, `defineDiscount` on each line, then the code on the basket.
+
+<Callout type="warning" title="Old prices in the European Union">
+  A shop that announces a reduction there has to show its lowest price of the 30 days before it. `reduced.from` is the normal price of today, and Pakshi keeps no price history. If you had a sale in the last 30 days, that can be the wrong price to show.
+</Callout>
+
 ### Stock codes
 
 A variant can have the shop's own code, or SKU. No other variant can have the same one, whatever the capitals. Staff find it with the search under **Products**, **Stock** and **Orders**, and see it when they pack. Each order line keeps the `sku` as it was at the sale.
@@ -195,7 +233,7 @@ export default defineDiscount("private-walk", async ({ customerId, quantity }) =
 
 At £10 per person, ten places cost a partner £85. Reducing the group to nine removes the discount and raises the price to £90. The buyer must review a new quote before paying.
 
-The club supplies `isPartner`. The hook receives the buyer's customer ID even when a coordinator creates the link. It returns a proposed discount or `null` for the standard rate. The Runtime checks the result, does the arithmetic, and rounds the total. It calls the hook once for each calculation, in the release that is handling this checkout. For a payment link created by staff, that is the release that is live when the price is calculated.
+The club supplies `isPartner`. `unitPrice` in its input is the price after any [price list](#lower-a-price-for-a-time-or-a-group). The hook receives the buyer's customer ID even when a coordinator creates the link. It returns a proposed discount or `null` for the standard rate. The Runtime checks the result, does the arithmetic, and rounds the total. It calls the hook once for each calculation, in the release that is handling this checkout. For a payment link created by staff, that is the release that is live when the price is calculated.
 
 - **If the hook fails,** Checkout stops the calculation and preserves the cart for a retry. Charging full price would ignore a discount the buyer may have been promised.
 - **The hook must only calculate.** It can run many times for one purchase, so it must not send emails or save anything.

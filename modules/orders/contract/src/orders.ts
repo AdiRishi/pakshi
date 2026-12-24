@@ -49,6 +49,8 @@ export const OrderLine = Schema.Struct({
   /** The shop's own code for what was sold, as it was at the sale. */
   sku: Schema.optionalKey(name),
   unitPrice: positive,
+  /** The normal price, if a price list made this one lower, and the name of that list. */
+  reduced: Schema.optionalKey(Schema.Struct({ from: positive, label: name })),
   discount: Schema.Natural,
   discountLabel: Schema.NullOr(name),
   /** This line's share of the promotion code. */

@@ -108,6 +108,7 @@ export const calculate = Effect.fnUntraced(function* ({
       fulfilment,
       taxClass,
       unitPrice,
+      reduced,
     } = offer;
     const input = { market, currency, productId, variantId, unitPrice, quantity, customerId };
     const adjustment = yield* discountFor(input);
@@ -122,6 +123,7 @@ export const calculate = Effect.fnUntraced(function* ({
       taxClass,
       rateBps,
       unitPrice,
+      ...(reduced && { reduced: { from: reduced.from, label: reduced.label } }),
       quantity,
       discount: adjustment ? portion(unitPrice * quantity, adjustment.percentOff * 100) : 0,
       discountLabel: adjustment?.label ?? null,

@@ -6,8 +6,8 @@ import { Merchant } from "@repo/store-fixture";
 import { Effect, Layer, Schema } from "effect";
 import { TestClock } from "effect/testing";
 
-import { basket, orderFor, shop } from "../basket.ts";
-import { access, buyer, ready } from "../storefront.ts";
+import { address, basket, orderFor, shop } from "../basket.ts";
+import { access, buyer, membership, ready } from "../storefront.ts";
 
 /** The account's customer record, as if it had been replaced since. */
 const customerCalled = (customerId: string) =>
@@ -217,4 +217,42 @@ it.effect(
       expect(reversed.stock).toMatchObject([{ onHand: 5 }]);
       expect(reversed.giftCards).toMatchObject([{ balance: 300 }]);
     }),
+);
+
+it.effect("a price for members is only for them, and ends with their pass", () =>
+  Effect.gen(function* () {
+    const { checkout, merchant, commerce, deploy } = yield* shop(
+      {},
+      { groups: { headland: "Members" } },
+    );
+    const prices = Effect.fnUntraced(function* (who: string) {
+      const uk = { buyer: who, market: "uk", currency: "GBP" };
+      const line = { variantId: "map", quantity: 1 };
+      const cart = { ...uk, cartId: "members", revision: null, idempotencyKey: who };
+      yield* commerce.site.saveCart({
+        ...cart,
+        lines: [line],
+        delivery: { methodId: "post", address },
+      });
+      const quote = yield* commerce.site.prepare({ buyer: who, cartId: "members" });
+      if (quote.status !== "ready") throw new Error(JSON.stringify(quote));
+      const shown = yield* commerce.site.catalogue(uk);
+      return [shown?.products[0]?.variants[0]?.unitPrice, quote.quote.lines[0].unitPrice];
+    });
+    const { checkoutId } = yield* ready(checkout.start(membership));
+    merchant.pay(checkoutId);
+    yield* checkout.webhook(merchant.notice(checkoutId));
+    const members = { title: "Members", percentOff: 10, everything: true, audience: "headland" };
+    expect(yield* commerce.staff.addPriceList("members", members)).toEqual({ status: "saved" });
+    expect(yield* prices(buyer)).toEqual([500, 500]);
+    yield* checkout.work();
+    expect(yield* prices(buyer)).toEqual([450, 450]);
+    expect(yield* prices("user:sam")).toEqual([500, 500]);
+    yield* TestClock.adjust("32 days");
+    expect(yield* prices(buyer)).toEqual([500, 500]);
+    const without = yield* deploy({ groups: {} });
+    expect((yield* without.commerce.staff.priceLists()).items).toMatchObject([
+      { title: "Members", state: "noGroup" },
+    ]);
+  }),
 );

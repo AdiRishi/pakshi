@@ -92,13 +92,23 @@ function wallTime(moment: string, timeZone: string) {
   return new Date(moment).toLocaleString("sv-SE", options);
 }
 
-/** Turns pence into pounds, for a file that holds sales in several currencies. */
-export function inMainUnit(amount: number, currency: string) {
+/** How many pence are in a pound. */
+function unitsIn(currency: string) {
   const { maximumFractionDigits = 2 } = new Intl.NumberFormat("en", {
     style: "currency",
     currency,
   }).resolvedOptions();
-  return amount / 10 ** maximumFractionDigits;
+  return 10 ** maximumFractionDigits;
+}
+
+/** Turns pence into pounds, for a file or a page that holds amounts in several currencies. */
+export const inMainUnit = (amount: number, currency: string) => amount / unitsIn(currency);
+
+/** Turns pounds into pence. Null for a fraction that this currency does not have. */
+export function inSmallestUnit(amount: number, currency: string) {
+  const units = unitsIn(currency);
+  const rounded = Math.round(amount * units);
+  return rounded / units === amount ? rounded : null;
 }
 
 const idsIn = (value: Value | undefined) => [value ?? []].flat().filter(Predicate.isString);

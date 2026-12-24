@@ -37,12 +37,20 @@ function quote(id: string): QuoteReference {
   return { id, source: "commerce" as QuoteReference["source"] };
 }
 
-/** Products, stock, gift cards and carts. Needs Payments and Orders. */
-export function commerce() {
+export interface CommerceOptions {
+  /**
+   * The groups of customers that a price list can be for, such as `{ trade: "Trade buyers" }`. The
+   * key is what a member can open in Access, through a pass or because staff gave it to them.
+   */
+  readonly groups?: Readonly<Record<string, string>>;
+}
+
+/** Products, stock, gift cards and carts. Needs Payments and Orders, and Access for `groups`. */
+export function commerce({ groups = {} }: CommerceOptions = {}) {
   return defineSiteModule({
     id: "commerce",
     runtime: "@pakshi/commerce-runtime",
-    options: {},
+    options: { groups: { ...groups } },
     client: (connection) => ({
       /** Prices the cart for the current visitor. Pass a ready quote to `site.checkout.confirm`. */
       async prepare(input: Prepare) {

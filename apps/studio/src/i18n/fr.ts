@@ -971,6 +971,7 @@ export const fr: typeof en = {
     items: "Articles",
     times: "{{quantity}} ×",
     each: "{{price}} l'unité",
+    reduced: "{{label}}, prix normal {{price}}",
     access: "Accès en ligne, rien à emballer",
     returnedCount_one: "{{count}} retourné",
     returnedCount_other: "{{count}} retournés",
