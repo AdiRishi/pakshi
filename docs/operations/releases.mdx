@@ -134,7 +134,7 @@ The CLI generates the staff credential and the module secret, which protects vis
 
 ### Install a newer version of Pakshi
 
-Update the CLI in the site project and deploy. The new Runtime runs its own migrations before the site changes. There is no separate upgrade command.
+Update the packages in the site project and deploy. [Change a live site](/guide/live-site#move-to-a-newer-version-of-pakshi) has the steps. The new Runtime runs its own migrations before the site changes. There is no separate upgrade command.
 
 A build keeps the `compatibilityDate` that `cloudflare.config.ts` had when it was made. The date tells Cloudflare which version of its platform to imitate. The CLI accepts every date that any version of Pakshi has used, so a newer one can deploy over an existing site, roll it back and hand over its source. Change the date in `cloudflare.config.ts` when you want to, and test the site before you deploy it. The Runtime takes its date from the CLI.
 
@@ -158,7 +158,7 @@ On managed hosting, `pakshi status` shows an interrupted deployment as failed. A
 
 ## Roll back
 
-A rollback deploys an earlier sealed build again. The database, published content, submissions, and provider connections stay in place. Undoing a Pakshi upgrade is a separate operation, because older module code may not work with the upgraded tables.
+A rollback deploys an earlier sealed build again. The database, published content, submissions, and provider connections stay in place. A rollback also works after an upgrade of Pakshi. It then runs the earlier build with the new Runtime. Nothing takes the Runtime itself back to an older version, because older module code may not work with the upgraded tables, and an older CLI refuses to deploy.
 
 ```sh
 pnpm exec pakshi rollback --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE"

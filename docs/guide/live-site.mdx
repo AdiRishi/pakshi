@@ -129,6 +129,31 @@ Open the live site and do what a visitor does, with your own name and address. F
 pnpm exec pakshi status --account-id "$CLOUDFLARE_ACCOUNT_ID" --name marlow-dental
 ```
 
+## Move to a newer version of Pakshi
+
+Do this on its own, without other changes, and only from a copy that [is the live version](#1-start-from-the-live-version).
+
+1. [Back up](#3-back-up) the site.
+2. Update all of Pakshi's packages together:
+
+   ```sh
+   pnpm update --latest "@pakshi/*" pakshi
+   ```
+
+3. Make a new site with the same version beside it, and compare the files that connect a site to Pakshi:
+
+   ```sh
+   pnpm dlx create-pakshi@latest ../pakshi-fresh --no-install
+   for file in src/worker.ts cloudflare.config.ts vite.config.ts pnpm-workspace.yaml package.json; do diff "$file" "../pakshi-fresh/$file"; done
+   ```
+
+   Take over what's new, and keep what belongs to your site. The `compatibilityDate` in `cloudflare.config.ts` can stay as it is.
+4. Run `pnpm dev` and try the main things that a visitor does. Then [deploy](#4-deploy).
+
+Visitors notice nothing. Records, settings and open workflow runs stay, and the new version changes the database by itself.
+
+**If the site is broken afterwards,** run `pakshi rollback` with the new version. It brings the earlier site back. Don't go back to the older packages. Once the newer version has changed the database, the older CLI stops with "The installed module is newer", and the site stays as it is.
+
 ## If your case differs
 
 - **The owner can't sign in to Studio:** `pakshi reset-password`, as in [Deploy](/guide/deploy#5-deploy).
