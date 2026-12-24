@@ -198,9 +198,11 @@ export async function cliStaff(request: Request, env: CloudBindings, target: Tar
   if (!member || !consent) throw missingScope("staff", project);
   return {
     id: member.id,
-    owner: member.owner,
-    permissions: consent.permissions.filter((permission) =>
-      member.permissions.includes(permission),
+    email: member.email,
+    // The approved permissions decide, so an owner's session gains none by itself.
+    owner: false,
+    permissions: consent.permissions.filter(
+      (permission) => member.owner || member.permissions.includes(permission),
     ),
   };
 }
