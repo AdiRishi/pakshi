@@ -47,8 +47,7 @@ function Details({ payment }: { payment: StaffPayment }) {
   const { t } = useTranslation();
   const session = useSession();
   const [refunding, setRefunding] = useState(false);
-  const { checkoutId, title, kind, status, createdAt, fulfilled, hasGoods, offer, balance } =
-    payment;
+  const { checkoutId, title, status, createdAt, fulfilled, hasGoods, balance } = payment;
   const canFindOrder =
     hasGoods &&
     fulfilled &&
@@ -81,10 +80,6 @@ function Details({ payment }: { payment: StaffPayment }) {
         <div className="border-line flex items-baseline justify-between gap-4 border-y py-4">
           <div className="min-w-0">
             <h2 className="text-base wrap-anywhere">{title}</h2>
-            <p className="text-muted mt-1 wrap-anywhere">
-              {t(`payments.kind.${kind}`)}
-              {kind !== "cart" && ` · ${offer}`}
-            </p>
             {canFindOrder && (
               <Link
                 to="/orders"

@@ -16,21 +16,18 @@ export interface PaidPeriod extends Omit<MembershipPeriod, "agreementId"> {
   readonly checkoutOpenedAt?: number;
   readonly plan: string;
   /** Resources agreed at checkout, even if the plan has since changed. */
-  readonly resources?: readonly string[];
+  readonly resources: readonly string[];
 }
 
 interface SubscriptionOptions {
   db: D1Database;
   customers: Pick<Customers, "lookup">;
   access: MembershipGrants;
-  plans: Readonly<Record<string, readonly string[]>>;
 }
 
 const isMillis = Schema.is(Schema.Natural);
 
-export function makeSubscriptions({ db, customers, access, plans }: SubscriptionOptions) {
-  const resources = new Map(Object.entries(plans));
-
+export function makeSubscriptions({ db, customers, access }: SubscriptionOptions) {
   const initialize = () =>
     Effect.asVoid(
       Effect.promise(() =>
@@ -72,15 +69,10 @@ export function makeSubscriptions({ db, customers, access, plans }: Subscription
         WHERE checkout_id = ? AND agreement_id = ? AND customer_id = ? AND plan = ?
           AND starts_at = ? AND ends_at = ?`)
       .bind(checkoutId, agreementId, customerId, plan, startsAt, endsAt);
-    const included = input.resources ?? resources.get(plan);
     const grant =
       refundedAt !== null
         ? access.refund(period, refundedAt)
-        : included && access.grant(period, included);
-    if (!grant) {
-      if (yield* Effect.promise(() => saved.first())) return;
-      return yield* Effect.fail("The membership plan is unavailable.");
-    }
+        : access.grant(period, input.resources);
 
     const [, , , match] = yield* Effect.promise(() =>
       db.batch([

@@ -1,12 +1,12 @@
 # Connect Orders to the Runtime
 
-Import `makeOrders` from `@pakshi/orders-runtime`. Call `makeOrders({ db, restoreStock })` and run `initialize()` on each environment's D1 database. Omit `restoreStock` for a site that sells direct offers without inventory.
+Import `makeOrders` from `@pakshi/orders-runtime`. Call `makeOrders({ db, restoreStock })` and run `initialize()` on each environment's D1 database. Omit `restoreStock` for a site without inventory.
 
 ## Fulfil a paid checkout
 
 Call `fulfil` only after Payments verifies the charge. Supply the saved `checkoutId`, `paymentId`, `buyer`, `amount`, `currency`, and [accepted terms](../contract/src/orders.ts). Use the original order reference or quote ID. Never rebuild terms from the current catalogue.
 
-Include every line in a mixed purchase. Mark each line as `physical` or `access`. Use a collection label or a shipping label and address. Supply money in minor units. The amount equals the subtotal less discounts, plus shipping and any exclusive tax, less gift card credit.
+Include every line in a mixed purchase. Mark each line as `physical` or `access`. Use a collection label or a shipping label and address. Supply money in minor units. The amount equals the subtotal less discounts, plus shipping and any exclusive tax, less gift card credit. Set `stockedBy` to the module that holds the goods in stock, or to `null` for an offer. Orders calls `restoreStock` only for goods with a stock count.
 
 The Effect returns a stable order ID. Replaying the same purchase preserves all later staff changes. An inconsistent snapshot fails with `invalid`. A different purchase for the same checkout fails with `conflict`.
 
@@ -38,7 +38,7 @@ Read `staff.get({ orderId })` before a change. Include that order's `revision` a
 
 ## Reconcile refunds and stock
 
-Issue refunds through Payments. Only verified refund evidence changes `refunded`. Pass each verified checkout refund to `onRefund`. Preserve the `missing` failure so Payments retries after fulfilment. Each refund ID records the greatest **cumulative** amount reported with that ID. Never add those totals together. The [trusted checkout](../../payments/runtime/checkout.md) restores gift card credit automatically on a full refund.
+Issue refunds through Payments. Only verified refund evidence changes `refunded`. Pass each verified checkout refund to `onRefund`. Preserve the `missing` failure so Payments retries after fulfilment. Each refund ID records the greatest **cumulative** amount reported with that ID. Never add those totals together. The [trusted checkout](../../payments/runtime/README.md) restores gift card credit automatically on a full refund.
 
 A full refund cancels a placed or packed order. After dispatch or collection, record physical returns separately. A partial refund leaves the fulfilment status unchanged.
 

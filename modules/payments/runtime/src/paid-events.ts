@@ -1,4 +1,4 @@
-import { Terms } from "@repo/checkout";
+import { Quote, QuoteLine } from "@repo/quotes";
 import { Clock, Effect, Exit, Schema } from "effect";
 
 import { leaseMillis, type Database } from "./checkouts.js";
@@ -8,11 +8,15 @@ const Paid = Schema.Struct({
   buyer: Schema.NonEmptyString,
   recipientId: Schema.NullOr(Schema.NonEmptyString),
   resources: Schema.Array(Schema.NonEmptyString),
-  offer: Terms.fields.offer,
-  amount: Terms.fields.amount,
-  currency: Terms.fields.currency,
+  /** Each item's offer key or product variant ID. */
+  items: Schema.Array(
+    Schema.Struct({ id: QuoteLine.fields.variantId, quantity: QuoteLine.fields.quantity }),
+  ),
+  amount: Quote.fields.amount,
+  currency: Quote.fields.currency,
 });
 export type CheckoutPaid = typeof Paid.Type;
+export type PaidEvents = ReturnType<typeof paidEvents>;
 export type EnqueuePaid = (checkout: CheckoutPaid) => Effect.Effect<void, string>;
 
 const payload = Schema.fromJsonString(Paid);

@@ -1,3 +1,4 @@
+import type { CommerceOptions } from "@pakshi/commerce-runtime";
 /**
  * TEMPORARY. Presents auth, forms, content, media and commerce as modules, so the site's
  * connection and the release loader have one path. Each port deletes its function here
@@ -8,7 +9,7 @@ import { makeCustomers } from "@pakshi/customers-runtime";
 import { emailHistory, makeEmail } from "@pakshi/email-runtime";
 import { makeForms, migrations as formsMigrations } from "@pakshi/forms-runtime";
 import { makeMedia } from "@pakshi/media-runtime";
-import type { CheckoutOptions } from "@pakshi/payments-runtime/checkout";
+import type { CheckoutPaid } from "@pakshi/payments-runtime";
 import {
   Caller,
   Database,
@@ -295,8 +296,7 @@ function mediaModule(env: BuiltinBindings, config: BuiltinConfig) {
 
 const decodeProposal = Schema.decodeUnknownEffect(DiscountProposal, { onExcessProperty: "error" });
 
-type PaidEvent = Parameters<NonNullable<CheckoutOptions["enqueuePaid"]>>[0];
-type Discounts = NonNullable<CheckoutOptions["discounts"]>;
+type Discounts = NonNullable<CommerceOptions["discounts"]>;
 
 /** Asks the site's code for the discounts it declares. */
 const siteDiscounts = Effect.fnUntraced(function* (
@@ -319,17 +319,17 @@ const siteDiscounts = Effect.fnUntraced(function* (
 export const announcePaid = (env: BuiltinBindings, ready: () => Promise<boolean>) =>
   Effect.fnUntraced(function* ({
     checkoutId: id,
-    offer,
+    items,
     recipientId: customer,
     resources,
-  }: PaidEvent) {
+  }: CheckoutPaid) {
     // The old release would drop this event, so leave it saved until the switch ends.
     if (!(yield* Effect.promise(ready)))
       return yield* Effect.fail(new Error("The release's handlers are not registered yet."));
     const recipientId = customer && (yield* makeCustomers(env.DB).userId(customer));
     const [first, ...rest] = yield* (yield* Site).event("event:checkout.paid", {
       id,
-      offer,
+      items: items.map((item) => ({ ...item })),
       recipientId,
       resources: [...resources],
     });
@@ -370,7 +370,7 @@ function shopModule(
             const services = {
               discounts,
               defer: invocation.after,
-              announce: (event: PaidEvent) =>
+              announce: (event: CheckoutPaid) =>
                 announcePaid(
                   env,
                   ready,

@@ -26,17 +26,17 @@ const visit = `SELECT checkout_id, user_id, resource AS requested, granted
   FROM input LEFT JOIN access_reports ON reference = ref AND expires_at > input.now`;
 const checkout = `SELECT ref AS checkout_id, NULL AS user_id, NULL AS requested, NULL AS granted FROM input`;
 
-const cart = `SELECT json_group_array(json_extract(line.value, '$.fulfilment.resource'))
-  FROM commerce_quotes q, json_each(q.terms, '$.lines') line
-  WHERE q.id = json_extract(item, '$.reference') AND q.buyer = buyer_id
-    AND json_extract(q.terms, '$.recipientId') = json_extract(item, '$.recipientId')
-    AND json_extract(line.value, '$.fulfilment.kind') = 'access'`;
+const resources = `SELECT json_group_array(DISTINCT item.value)
+  FROM json_each(c.terms, '$.quote.lines') line, json_each(CASE json_extract(line.value, '$.fulfilment.kind')
+    WHEN 'access' THEN json_array(json_extract(line.value, '$.fulfilment.resource'))
+    WHEN 'pass' THEN json_extract(line.value, '$.fulfilment.resources')
+  END) item`;
 
 interface Lookup {
   readonly reference: string;
   readonly now: number;
   readonly reported: boolean;
-  readonly tables: { payments: number; access: number; reports: number; quotes: number };
+  readonly tables: { payments: number; access: number; reports: number };
 }
 
 export async function inspectPurchase(
@@ -50,27 +50,17 @@ export async function inspectPurchase(
     `WITH input AS (SELECT ?1 AS ref, CAST(?2 AS INTEGER) AS now),
     visit AS (${reported ? visit : checkout}),
     attempt AS (
-      SELECT v.*, c.status, c.buyer AS buyer_id, json_extract(c.terms, '$.amount') AS amount,
-        json_extract(c.terms, '$.fulfilment') AS item
+      SELECT v.*, c.status, json_extract(c.terms, '$.quote.amount') AS amount,
+        json_extract(c.terms, '$.quote.recipientId') AS recipient, (${resources}) AS resources
       FROM visit v LEFT JOIN ${tables.payments ? "payments_checkouts" : emptyPayments} c USING (checkout_id)
-    ), terms AS (
-      SELECT *, CASE json_extract(item, '$.kind')
-        WHEN 'order' THEN json_extract(item, '$.recipientId')
-        ELSE json_extract(item, '$.customerId') END AS recipient,
-        CASE json_extract(item, '$.kind')
-          WHEN 'access' THEN json_array(json_extract(item, '$.resource'))
-          WHEN 'pass' THEN json_extract(item, '$.resources')
-          ${tables.quotes ? `WHEN 'order' THEN (${cart})` : ""}
-        END AS resources
-      FROM attempt
     ), target AS (
       SELECT *, CASE
           WHEN requested IS NULL AND json_array_length(resources) = 1
             THEN json_extract(resources, '$[0]')
           WHEN requested IN (SELECT value FROM json_each(resources)) THEN requested
         END AS resource,
-        ${tables.access ? "(SELECT id FROM customers WHERE user_id = terms.user_id)" : "NULL"} AS listener
-      FROM terms
+        ${tables.access ? "(SELECT id FROM customers WHERE user_id = attempt.user_id)" : "NULL"} AS listener
+      FROM attempt
     )${tables.access ? `, active AS NOT MATERIALIZED (${activeGrants})` : ""}
     SELECT
       CASE WHEN requested IS NOT NULL AND resource IS NULL THEN 'unknown'
@@ -85,7 +75,7 @@ export async function inspectPurchase(
   );
 }
 
-const emptyPayments = "(SELECT NULL AS checkout_id, NULL AS status, NULL AS buyer, NULL AS terms)";
+const emptyPayments = "(SELECT NULL AS checkout_id, NULL AS status, NULL AS terms)";
 const noAccessFacts = `'unknown' AS grant, 'unknown' AS recipientAccess,
   'unknown' AS listenerAccess, 'unknown' AS accountAtReport`;
 const accessFacts = `CASE WHEN resource IS NULL OR recipient IS NULL THEN 'unknown'

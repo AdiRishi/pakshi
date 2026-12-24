@@ -17,23 +17,27 @@ const shopConfig = {
     id: "payments",
     presentation: "hosted",
     returnPath: "/checkout",
+    tax: { mode: "inclusive", rates: { standard: 2000 } },
     offers: {
       audio: {
         title: "Harbour Loop",
         amount: 800,
         currency: "GBP",
+        taxClass: "standard",
         fulfilment: { kind: "access", resource: "harbour" },
       },
       map: {
         title: "Folded map",
         amount: 325,
         currency: "GBP",
+        taxClass: "standard",
         fulfilment: { kind: "order", collection: "Ferry steps" },
       },
       monthly: {
         title: "All walks",
         amount: 1500,
         currency: "GBP",
+        taxClass: "standard",
         fulfilment: {
           kind: "pass",
           plan: "library",
@@ -169,7 +173,11 @@ it("keeps a purchase made during a release for the handler that release adds", a
     {
       handler: "event:checkout.paid",
       input: {
-        payload: { id: purchase.checkoutId, offer: "audio", recipientId: listener.id },
+        payload: {
+          id: purchase.checkoutId,
+          items: [{ id: "audio", quantity: 1 }],
+          recipientId: listener.id,
+        },
       },
     },
   ]);
@@ -301,6 +309,72 @@ it("issues a guest order once and keeps the receipt private across checkout retr
   const token = new URLSearchParams(page.hash.slice(1)).get("token");
   assert(token);
   expect(await site.shop("order", { orderId: order.orderId, token }, other)).toEqual(order);
+});
+
+it("sells a recording and a pass on a site without Commerce or Orders", async () => {
+  const { runtime, site, login, context } = await shop({
+    CONFIG: {
+      auth: { id: "auth" },
+      access: { id: "access" },
+      subscriptions: { id: "subscriptions" },
+      payments: {
+        id: "payments",
+        presentation: "hosted",
+        returnPath: "/checkout",
+        tax: { mode: "exclusive", rates: { standard: 2000 } },
+        offers: {
+          audio: {
+            title: "Harbour Loop",
+            amount: 800,
+            currency: "GBP",
+            taxClass: "standard",
+            fulfilment: { kind: "access", resource: "harbour" },
+          },
+          monthly: {
+            title: "All walks",
+            amount: 1500,
+            currency: "GBP",
+            taxClass: "standard",
+            fulfilment: { kind: "pass", plan: "library", resources: ["marsh"], periodMonths: 1 },
+          },
+        },
+      },
+    },
+  });
+  const cookie = await login("walker@example.com");
+  const user = await site.authUser(cookie);
+  assert(user);
+  const nobody = await site.shop("start", { offer: "audio", idempotencyKey: "a" }, { cookie });
+  expect(nobody).toEqual({ status: "invalid" });
+
+  async function buy(input: Parameters<typeof site.shop<"start">>[1], amount: number) {
+    const purchase = await site.shop("start", input, { cookie });
+    assert(purchase.status === "ready" && purchase.action.kind === "hosted");
+    const { checkoutId } = purchase;
+    const detail = await manage(runtime, "payments/get", { checkoutId });
+    expect(await detail.json()).toMatchObject({ amount, hasGoods: false, hasAccess: true });
+    await pay(runtime, purchase.action.url);
+    await waitOnExecutionContext(context);
+    expect(await site.shop("status", checkoutId, { cookie })).toMatchObject({
+      status: "paid",
+      fulfilment: "fulfilled",
+    });
+    return checkoutId;
+  }
+  await buy({ offer: "audio", idempotencyKey: "recording", recipient: user.id }, 960);
+  expect(await site.shop("resources", null, { cookie })).toEqual(["harbour"]);
+  const agreementId = await buy(
+    { offer: "monthly", idempotencyKey: "pass", subscriber: user.id },
+    1800,
+  );
+  expect((await site.shop("resources", null, { cookie })).toSorted()).toEqual(["harbour", "marsh"]);
+  expect(await site.shop("subscriptions", null, { cookie })).toMatchObject([
+    { agreementId, plan: "library", status: "active" },
+  ]);
+  const { results } = await env.DB.prepare(
+    "SELECT name FROM sqlite_schema WHERE name LIKE 'commerce%' OR name LIKE 'orders%'",
+  ).all();
+  expect(results).toEqual([]);
 });
 
 it("only lets the subscriber close renewals and retains their paid period", async () => {

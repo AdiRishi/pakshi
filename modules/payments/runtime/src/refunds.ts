@@ -1,5 +1,5 @@
 import type { PaymentProvider, PaymentRefund, RefundRequest } from "@pakshi/payment-service";
-import { paymentRequest, purchase, type Attempt, type PaidCheckout } from "@repo/checkout";
+import { paymentRequest, type Attempt } from "@repo/checkout";
 import { Clock, Effect, Option, Schema } from "effect";
 
 import {
@@ -23,16 +23,16 @@ export type RefundResult =
   | { readonly status: "invalid" | "unpaid" | "unsupported" | "conflict" | "excess" }
   | { readonly status: PaymentRefund["status"]; readonly refunded: number };
 
-export type RefundedCheckout = PaidCheckout & {
+export interface VerifiedRefund {
   readonly refundId: string;
   /** The total returned to the buyer in minor units, including lost disputes. */
   readonly refunded: number;
-};
+}
 
 export interface Options {
   readonly db: Database;
   /** Apply each verified refund idempotently by checkoutId and refundId, even if fulfilment needs a retry. */
-  readonly onRefund: (purchase: RefundedCheckout) => Effect.Effect<void, string>;
+  readonly onRefund: (purchase: Paid, refund: VerifiedRefund) => Effect.Effect<void, string>;
 }
 
 export const table = `CREATE TABLE IF NOT EXISTS payments_refunds (
@@ -80,8 +80,8 @@ function requestFor(row: Paid, refund: Refund): RefundRequest {
       id: sessionId,
       checkoutId,
       paymentId,
-      amount: terms.amount,
-      currency: terms.currency,
+      amount: terms.quote.amount,
+      currency: terms.quote.currency,
     },
     reference: refund.reference,
     amount: refund.amount,
@@ -101,7 +101,7 @@ function matches(result: PaymentRefund, request: RefundRequest) {
 /** A dispute can cover money that an earlier refund already returned, so the charge caps the total. */
 export function verifiedTotal(db: Database, checkoutId: string) {
   return db
-    .prepare(`SELECT min(json_extract(terms, '$.amount'), (
+    .prepare(`SELECT min(json_extract(terms, '$.quote.amount'), (
       SELECT sum(amount) FROM payments_refunds WHERE checkout_id = c.checkout_id AND status = 'succeeded'
     )) AS refunded FROM payments_checkouts c WHERE checkout_id = ?`)
     .bind(checkoutId)
@@ -129,7 +129,7 @@ export function makeRefunds(
 
   /** Copies the merchant's refunds and disputes. Returns false if the merchant didn't answer. */
   const sync = Effect.fnUntraced(function* (row: Checkout, paymentId: string) {
-    if (row.terms.amount === 0) return true;
+    if (row.terms.quote.amount === 0) return true;
     const adapter = account(row);
     if (!adapter) return false;
     const { checkoutId } = row;
@@ -212,9 +212,9 @@ export function makeRefunds(
     const row = yield* Effect.promise(() => findCheckout(checkoutId));
     if (row?.status !== "paid") return { status: "unpaid" };
     const now = yield* Clock.currentTimeMillis;
-    if (row.terms.amount === 0 && amount !== 0) return { status: "excess" };
-    if (row.terms.amount !== 0 && amount === 0) return { status: "invalid" };
-    if (row.terms.amount === 0) {
+    if (row.terms.quote.amount === 0 && amount !== 0) return { status: "excess" };
+    if (row.terms.quote.amount !== 0 && amount === 0) return { status: "invalid" };
+    if (row.terms.quote.amount === 0) {
       // A zero-due sale has one local reversal and no merchant transaction.
       yield* Effect.promise(() =>
         db
@@ -234,7 +234,7 @@ export function makeRefunds(
         WHERE ?3 <= ?6 - (SELECT coalesce(sum(amount), 0) FROM payments_refunds
           WHERE checkout_id = ?1 AND status != 'failed')
         ON CONFLICT (checkout_id, idempotency_key) DO NOTHING`)
-          .bind(checkoutId, idempotencyKey, amount, reference, now, row.terms.amount)
+          .bind(checkoutId, idempotencyKey, amount, reference, now, row.terms.quote.amount)
           .run(),
       );
     }
@@ -285,11 +285,7 @@ export function makeRefunds(
       if (row?.status !== "paid") continue;
       const refunded = yield* Effect.promise(() => total(row.checkoutId));
       const delivered = yield* Effect.isSuccess(
-        onRefund({
-          ...purchase(row, row.paymentId),
-          refundId: claim.refundId,
-          refunded,
-        }),
+        onRefund(row, { refundId: claim.refundId, refunded }),
       );
       if (delivered)
         yield* Effect.promise(() =>

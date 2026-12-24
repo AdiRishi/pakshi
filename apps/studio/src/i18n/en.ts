@@ -899,7 +899,6 @@ export const en = {
     checkoutId: "Checkout ID",
     recipientId: "Recipient ID",
     findOrder: "Find this order",
-    kind: { access: "Digital access", pass: "Membership", cart: "Cart", order: "Collection" },
     status: {
       pending: "Pending",
       paid: "Paid",

@@ -166,6 +166,7 @@ const order = {
     tax: 0,
     taxMode: "inclusive",
     giftCard: 0,
+    stockedBy: "commerce",
   },
 } satisfies Parameters<typeof suggestedRefund>[0];
 

@@ -924,7 +924,6 @@ export const fr: typeof en = {
     checkoutId: "Identifiant d'achat",
     recipientId: "Identifiant du bénéficiaire",
     findOrder: "Rechercher la commande",
-    kind: { access: "Accès numérique", pass: "Abonnement", cart: "Panier", order: "Retrait" },
     status: {
       pending: "En attente",
       paid: "Payé",

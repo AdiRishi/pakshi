@@ -2,8 +2,9 @@ import { Attempt, Terms } from "@repo/checkout";
 import { Effect, Schema } from "effect";
 
 import type { Database } from "./checkouts.js";
-import type { CheckoutModules } from "./fulfilment.js";
+import { resourcesIn } from "./fulfilment.js";
 import { Refund, type RefundInput } from "./refunds.js";
+import type { QuoteSources } from "./sources.js";
 
 export const PaymentList = Schema.Struct({
   q: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(256))),
@@ -46,7 +47,7 @@ const decodeReview = Schema.decodeUnknownSync(
 
 const columns = `c.checkout_id AS checkoutId, c.created_at AS createdAt, c.buyer, c.terms,
   c.status,
-  CASE WHEN json_extract(c.terms, '$.amount') > 0 THEN c.payment_id END AS paymentId,
+  CASE WHEN json_extract(c.terms, '$.quote.amount') > 0 THEN c.payment_id END AS paymentId,
   c.fulfilled_at IS NOT NULL AS fulfilled,
   (SELECT json_group_array(json_object(
     'kind', r.kind, 'amount', r.amount, 'createdAt', r.created_at,
@@ -68,10 +69,10 @@ function balance({ attempts, terms }: Row) {
       disputed ||= attempt.kind === "dispute";
     }
     if (attempt.status === "succeeded") {
-      refunded = Math.min(refunded + attempt.amount, terms.amount);
+      refunded = Math.min(refunded + attempt.amount, terms.quote.amount);
       applying ||= !attempt.applied;
       // A zero-due sale is reversed only once there is a successful local refund.
-      full = refunded === terms.amount;
+      full = refunded === terms.quote.amount;
     }
     overturned ||= attempt.kind === "dispute" && attempt.status === "failed" && attempt.applied;
   }
@@ -88,7 +89,8 @@ function history(row: Row) {
 }
 
 function summary({ checkoutId, createdAt, terms, status, fulfilled }: Row) {
-  const { title, amount, currency } = terms;
+  const { lines, amount, currency } = terms.quote;
+  const [{ title }] = lines;
   return { checkoutId, createdAt, title, amount, currency, status, fulfilled };
 }
 
@@ -112,7 +114,7 @@ function filter(status: NonNullable<PaymentList["status"]>) {
   }
 }
 
-export function staffPayments(db: Database, review?: CheckoutModules["commerce"]["review"]) {
+export function staffPayments(db: Database, sources: QuoteSources) {
   const list = Effect.fnUntraced(function* (input: PaymentList = {}) {
     if (!validList(input)) return yield* Effect.fail("invalid" as const);
     const { q, status, cursor, limit = 25 } = input;
@@ -121,10 +123,9 @@ export function staffPayments(db: Database, review?: CheckoutModules["commerce"]
     const search = q?.trim();
     if (search) {
       conditions.push(`(instr(lower(c.checkout_id), lower(?1)) OR instr(lower(c.payment_id), lower(?1))
-        OR instr(lower(json_extract(c.terms, '$.title')), lower(?1))
-        OR instr(lower(json_extract(c.terms, '$.offer')), lower(?1))
-        OR instr(lower(json_extract(c.terms, '$.fulfilment.customerId')), lower(?1))
-        OR instr(lower(json_extract(c.terms, '$.fulfilment.recipientId')), lower(?1))
+        OR instr(lower(json_extract(c.terms, '$.quote.lines[0].title')), lower(?1))
+        OR instr(lower(json_extract(c.terms, '$.customerId')), lower(?1))
+        OR instr(lower(json_extract(c.terms, '$.quote.recipientId')), lower(?1))
         OR EXISTS (SELECT 1 FROM payments_refunds r WHERE r.checkout_id = c.checkout_id
           AND instr(lower(r.refund_id), lower(?1))))`);
       values.push(search);
@@ -163,29 +164,18 @@ export function staffPayments(db: Database, review?: CheckoutModules["commerce"]
       ),
     );
     if (!item) return null;
-    const {
-      terms: { offer, fulfilment },
-      paymentId,
-      buyer,
-    } = item;
-    const sale =
-      review && fulfilment.kind === "order" && !fulfilment.collection
-        ? yield* review({ buyer, quoteId: fulfilment.reference })
-        : null;
-    const quote = sale?.terms;
+    const { buyer, paymentId, terms } = item;
+    const { quote } = terms;
+    const source = terms.source === null ? undefined : sources[terms.source];
+    const sale = source && (yield* source.review({ buyer, quoteId: quote.id }));
     return {
       ...summary(item),
-      offer,
       paymentId,
-      kind: quote ? ("cart" as const) : fulfilment.kind,
-      recipientId:
-        fulfilment.kind === "order" ? (fulfilment.recipientId ?? null) : fulfilment.customerId,
-      giftCard: sale?.state === "released" ? 0 : (quote?.giftCard ?? 0),
+      recipientId: quote.recipientId,
+      giftCard: sale?.state === "released" ? 0 : quote.giftCard,
       giftReturned: sale?.giftReturned ?? 0,
-      hasGoods: quote ? quote.delivery !== null : fulfilment.kind === "order",
-      hasAccess: quote
-        ? quote.lines.some((line) => line.fulfilment.kind === "access")
-        : fulfilment.kind !== "order",
+      hasGoods: quote.delivery !== null,
+      hasAccess: resourcesIn(quote).length > 0,
       balance: history(item),
     };
   });

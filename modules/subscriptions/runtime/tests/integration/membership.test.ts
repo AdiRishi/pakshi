@@ -20,18 +20,16 @@ const january = 1_735_689_600_000;
 const february = 1_738_368_000_000;
 const march = 1_740_787_200_000;
 
-type Plans = Readonly<Record<string, readonly string[]>>;
-
-function library(plans: Plans = { library: ["harbour-loop", "headland"] }) {
+function library() {
   const db = env.DB;
   const customers = makeCustomers(db);
   const access = makeAccess({ db, customers });
-  const subscriptions = makeSubscriptions({ db, customers, access: access.memberships, plans });
+  const subscriptions = makeSubscriptions({ db, customers, access: access.memberships });
   return { customers, subscriptions, access };
 }
 
-const open = Effect.fnUntraced(function* (plans?: Plans) {
-  const { customers, subscriptions, access } = library(plans);
+const open = Effect.fnUntraced(function* () {
+  const { customers, subscriptions, access } = library();
   yield* customers.initialize();
   yield* access.initialize();
   yield* subscriptions.initialize();
@@ -41,6 +39,7 @@ const open = Effect.fnUntraced(function* (plans?: Plans) {
 const januaryPass = {
   checkoutId: "pass-1",
   plan: "library",
+  resources: ["harbour-loop", "headland"],
   startsAt: january,
   endsAt: february,
 };
@@ -146,7 +145,7 @@ it.effect("cancellation withdraws current and prepaid periods without revoking a
     yield* purchases.fulfil({
       checkoutId: "audio-1",
       customerId: pass.customerId,
-      resource: "harbour-loop",
+      resources: ["harbour-loop"],
     });
     yield* subscriptions.fulfil(pass);
     yield* subscriptions.fulfil(renewal);
@@ -195,7 +194,11 @@ it.effect("a refunded purchase stays playable only until the independent pass ex
   Effect.gen(function* () {
     const { subscriptions, purchases, read, pass } = yield* setup;
     yield* TestClock.setTime(january);
-    const audio = { checkoutId: "audio-1", customerId: pass.customerId, resource: "harbour-loop" };
+    const audio = {
+      checkoutId: "audio-1",
+      customerId: pass.customerId,
+      resources: ["harbour-loop"],
+    } as const;
     yield* purchases.fulfil(audio);
     yield* subscriptions.fulfil(pass);
     yield* purchases.refund(audio);
@@ -213,7 +216,7 @@ it.effect("refunding a renewal preserves the current period and a separate purch
     yield* purchases.fulfil({
       checkoutId: "audio-1",
       customerId: pass.customerId,
-      resource: "harbour-loop",
+      resources: ["harbour-loop"],
     });
     yield* subscriptions.fulfil(pass);
     yield* subscriptions.fulfil(renewal);
@@ -227,20 +230,19 @@ it.effect("refunding a renewal preserves the current period and a separate purch
   }),
 );
 
-it.effect("changing or removing a plan cannot change a paid period on replay", () =>
+it.effect("changing a plan cannot change a paid period on replay", () =>
   Effect.gen(function* () {
     const { subscriptions, pass } = yield* setup;
     yield* TestClock.setTime(january);
     yield* subscriptions.fulfil(pass);
-    const edited = yield* open({ library: ["hills"] });
-    yield* edited.subscriptions.fulfil(pass);
-    expect(yield* edited.read.resources("listener")).toEqual(new Set(["harbour-loop", "headland"]));
+    const { read } = yield* open();
+    yield* subscriptions.fulfil({ ...pass, resources: ["hills"] });
+    expect(yield* read.resources("listener")).toEqual(new Set(["harbour-loop", "headland"]));
 
-    const removed = yield* open({});
-    yield* removed.subscriptions.refund(pass);
-    yield* removed.subscriptions.fulfil(pass);
-    expect(yield* removed.read.resources("listener")).toEqual(new Set());
-    expect(yield* removed.subscriptions.get("pass-1")).toMatchObject({ status: "refunded" });
+    yield* subscriptions.refund(pass);
+    yield* subscriptions.fulfil(pass);
+    expect(yield* read.resources("listener")).toEqual(new Set());
+    expect(yield* subscriptions.get("pass-1")).toMatchObject({ status: "refunded" });
   }),
 );
 
@@ -265,16 +267,6 @@ it.effect("a period cannot move to another agreement, customer or billing window
   }),
 );
 
-it.effect("a late payment grants the resources agreed before the plan was withdrawn", () =>
-  Effect.gen(function* () {
-    const { pass } = yield* setup;
-    yield* TestClock.setTime(january);
-    const { subscriptions, read } = yield* open({});
-    yield* subscriptions.fulfil({ ...pass, resources: ["headland", "beach"] });
-    expect(yield* read.resources("listener")).toEqual(new Set(["headland", "beach"]));
-  }),
-);
-
 it.effect("renewals follow the last prepaid period of an eligible agreement", () =>
   Effect.gen(function* () {
     const { subscriptions, pass, renewal } = yield* setup;
@@ -295,12 +287,11 @@ it.effect("renewals follow the last prepaid period of an eligible agreement", ()
   }),
 );
 
-it.effect("unknown plans and invalid timestamps cannot consume a checkout", () =>
+it.effect("invalid timestamps cannot consume a checkout", () =>
   Effect.gen(function* () {
     const { subscriptions, pass, read } = yield* setup;
     yield* TestClock.setTime(january);
     for (const invalid of [
-      { ...pass, plan: "constructor" },
       { ...pass, endsAt: january },
       { ...pass, startsAt: january + 0.5 },
       { ...pass, endsAt: Number.MAX_SAFE_INTEGER + 1 },

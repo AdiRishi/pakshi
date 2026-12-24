@@ -58,7 +58,14 @@ export function builtinNames(config: BuiltinConfig) {
   return names.filter((name) => config[name]);
 }
 
-function validateStore({ auth, payments, commerce, access, subscriptions, orders }: BuiltinConfig) {
+const needs = {
+  access: { module: "access", name: "Access", gives: "grants access" },
+  pass: { module: "subscriptions", name: "Subscriptions", gives: "sells a pass" },
+  order: { module: "orders", name: "Orders", gives: "is something to collect" },
+} as const;
+
+function validateStore(config: BuiltinConfig) {
+  const { auth, payments, commerce, access, subscriptions, orders } = config;
   if ((commerce || orders || access || subscriptions) && !payments)
     throw new Error("Enable Checkout with @pakshi/payments to take payments.");
   if (commerce && !orders) throw new Error("Commerce requires Orders.");
@@ -66,12 +73,13 @@ function validateStore({ auth, payments, commerce, access, subscriptions, orders
   if (subscriptions && !access) throw new Error("A subscription pass requires Access.");
   if (!payments) return;
   if (!commerce && Object.keys(payments.offers).length === 0)
-    throw new Error("Define at least one offer or enable Commerce for carts.");
-  for (const [name, { fulfilment }] of Object.entries(payments.offers)) {
-    if (fulfilment.kind === "access" && !access) throw new Error(`${name} requires Access.`);
-    if (fulfilment.kind === "pass" && !subscriptions)
-      throw new Error(`${name} requires Subscriptions.`);
-    if (fulfilment.kind === "order" && !orders) throw new Error(`${name} requires Orders.`);
+    throw new Error("Define at least one offer, or enable Commerce to sell products.");
+  for (const [offer, { fulfilment, taxClass }] of Object.entries(payments.offers)) {
+    const { module, name, gives } = needs[fulfilment.kind];
+    if (!config[module])
+      throw new Error(`The offer "${offer}" ${gives}. Enable ${name} with @pakshi/${module}.`);
+    if (!Object.hasOwn(payments.tax.rates, taxClass))
+      throw new Error(`The offer "${offer}" has no rate for the tax class "${taxClass}".`);
   }
 }
 

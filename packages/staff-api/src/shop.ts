@@ -1,7 +1,6 @@
 import type { makeCommerce } from "@pakshi/commerce-runtime";
 import type { makeOrders } from "@pakshi/orders-runtime";
-import { PaymentList, type makePayments, type RefundInput } from "@pakshi/payments-runtime";
-import { Attempt } from "@repo/checkout";
+import { PaymentList, type Checkout, type RefundInput } from "@pakshi/payments-runtime";
 import * as Commerce from "@repo/commerce-contract";
 import * as Orders from "@repo/orders-contract";
 import * as Effect from "effect/Effect";
@@ -10,16 +9,14 @@ import * as Schema from "effect/Schema";
 export interface ShopServices {
   readonly commerce?: Pick<ReturnType<typeof makeCommerce>, "staff"> | undefined;
   readonly orders?: Pick<ReturnType<typeof makeOrders>, "staff"> | undefined;
-  readonly payments?:
-    | Pick<ReturnType<typeof makePayments>, "refund" | "reconcile" | "staff">
-    | undefined;
+  readonly payments?: Pick<Checkout, "refund" | "reconcile" | "staff"> | undefined;
   /** Absolute customer order page on the site's trusted origin. */
   readonly orderUrl?: string | undefined;
 }
 
 const refund = Schema.Struct({
-  checkoutId: Attempt.fields.checkoutId,
-  idempotencyKey: Attempt.fields.idempotencyKey,
+  checkoutId: Orders.OrderByCheckout.fields.checkoutId,
+  idempotencyKey: Schema.NonEmptyString.check(Schema.isTrimmed()),
   amount: Schema.Natural,
 }) satisfies Schema.Codec<RefundInput>;
 

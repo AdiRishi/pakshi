@@ -1,5 +1,14 @@
-import type { PaymentWebhook, RefundInput } from "@pakshi/payments-runtime";
-import { makeCheckout, type CheckoutOptions } from "@pakshi/payments-runtime/checkout";
+import { makeAccess } from "@pakshi/access-runtime";
+import { makeCommerce, type CommerceOptions } from "@pakshi/commerce-runtime";
+import { makeCustomers } from "@pakshi/customers-runtime";
+import { makeOrders, type StockRestoration } from "@pakshi/orders-runtime";
+import {
+  makeCheckout,
+  type CheckoutOptions,
+  type PaymentWebhook,
+  type RefundInput,
+} from "@pakshi/payments-runtime";
+import { makeSubscriptions } from "@pakshi/subscriptions-runtime";
 import type { SiteUser } from "@repo/auth-contract/site";
 import { Prepare } from "@repo/commerce-contract";
 import { reportAccess } from "@repo/diagnostics";
@@ -23,13 +32,36 @@ interface ShopServices {
   readonly defer: (work: Effect.Effect<void>) => void;
   /** Tells the site about a paid checkout. Fails while its handlers may be changing. */
   readonly announce: NonNullable<CheckoutOptions["enqueuePaid"]>;
-  readonly discounts?: CheckoutOptions["discounts"];
+  readonly discounts?: Discounts;
+}
+
+type Discounts = CommerceOptions["discounts"];
+
+/** The modules this site enabled. Only these get tables. */
+function enabledModules(db: D1Database, config: BuiltinConfig, discounts: Discounts = {}) {
+  const customers = config.auth && makeCustomers(db);
+  const access = config.access && customers && makeAccess({ db, customers });
+  const subscriptions =
+    config.subscriptions &&
+    customers &&
+    access &&
+    makeSubscriptions({ db, customers, access: access.memberships });
+  const commerce = config.commerce && makeCommerce({ db, discounts });
+  const restoreStock =
+    commerce &&
+    Effect.fnUntraced(function* ({ reference: quoteId, ...restock }: StockRestoration) {
+      const { idempotencyKey, lines, reason } = restock;
+      const result = yield* commerce.restock({ quoteId, idempotencyKey, lines, reason });
+      if (result.status !== "saved") return yield* Effect.fail(result.status);
+    });
+  const orders = config.orders && makeOrders({ db, ...(restoreStock && { restoreStock }) });
+  return { customers, access, subscriptions, commerce, orders };
 }
 
 export function store(
   env: ShopBindings,
   config: BuiltinConfig,
-  { defer, announce, discounts = {} }: ShopServices,
+  { defer, announce, discounts }: ShopServices,
 ) {
   const { DB: db, SITE_ORIGIN: siteOrigin } = env;
   if (!config.payments) return;
@@ -43,24 +75,31 @@ export function store(
     siteOrigin,
     merchant: "Pakshi test shop",
   });
-  const { offers, presentation, returnPath } = config.payments;
+  const modules = enabledModules(db, config, discounts);
+  const { access, subscriptions, commerce, orders } = modules;
+  const { offers, tax, presentation, returnPath } = config.payments;
   const checkout = makeCheckout({
     db,
     offers,
+    tax,
     presentation,
-    discounts,
+    sources: commerce ? { commerce } : {},
+    access,
+    subscriptions,
+    orders,
     enqueuePaid: announce,
     returnOrigin: new URL(returnPath, siteOrigin).href,
     provider: test.provider,
   });
   const notify = (event: PaymentWebhook) => Effect.runPromise(checkout.webhook(event));
-  const deliver = () => defer(checkout.drain());
+  const deliver = () => defer(checkout.deliver());
   return {
     checkout,
+    modules,
     deliver,
     staff: {
-      commerce: config.commerce && checkout.commerce,
-      orders: config.orders && checkout.orders,
+      commerce,
+      orders,
       orderUrl: config.orders && new URL(config.orders.path, siteOrigin).href,
       payments: {
         staff: checkout.staff,
@@ -71,7 +110,11 @@ export function store(
           ),
       },
     },
-    initialize: Effect.andThen(Effect.promise(test.initialize), checkout.initialize()),
+    initialize: Effect.gen(function* () {
+      yield* Effect.promise(test.initialize);
+      for (const module of Object.values(modules)) if (module) yield* module.initialize();
+      yield* checkout.initialize();
+    }),
     fetch: (request: Request) =>
       test.fetch(request, async (event) => {
         const accepted = await notify(event);
@@ -98,6 +141,8 @@ const decodeProblem = Schema.decodeUnknownOption(AccessProblem, strict);
 const identifier = Schema.is(Schema.NonEmptyString.check(Schema.isMaxLength(256)));
 const resources = Schema.is(Schema.NullOr(Schema.Array(Schema.NonEmptyString)));
 const denied = { status: "forbidden" } as const;
+const purchase = (key: typeof Recovery.Type, buyer: string) =>
+  "quoteId" in key ? { source: "commerce", quoteId: key.quoteId, buyer } : { ...key, buyer };
 const needsDelivery = Schema.is(
   Schema.Struct({ status: Schema.Literal("paid"), fulfilment: Schema.Literal("pending") }),
 );
@@ -117,34 +162,33 @@ export async function visitShop<K extends keyof Shop>(
 ): Promise<Shop[K]["result"]> {
   const shop = store(env, config, services);
   if (!shop) throw new Error("Payments are disabled.");
-  const { checkout } = shop;
-  const { commerce, orders, access, customers, subscriptions } = checkout;
+  const { checkout, modules } = shop;
+  const { commerce, orders, access, customers, subscriptions } = modules;
 
   const guest = guestId ? "guest:" + guestId : null;
   const account = user && "user:" + user.id;
   const buyer = account ?? guest;
-  async function participants() {
-    if (!user) return {};
+  async function participants(): Promise<{ customerId?: string; recipientId?: string }> {
+    if (!user || !customers) return {};
     const customerId = await Effect.runPromise(customers.resolve(user.id));
-    return { customerId, ...(config.access && { recipientId: customerId }) };
+    return { customerId, ...(access && { recipientId: customerId }) };
   }
   const methods: Operations = {
     async start(request) {
       if (!buyer) return denied;
       const input = decodeStart(request);
       if (Option.isNone(input)) return { status: "invalid" };
-      const { offer, recipient, subscriber, ...rest } = input.value;
+      const { recipient, subscriber, ...rest } = input.value;
       if ((recipient && recipient !== user?.id) || (subscriber && subscriber !== user?.id))
         return denied;
+      const { customerId } = await participants();
       return Effect.runPromise(
         checkout.start({
           ...rest,
-          offer,
           buyer,
-          ...(recipient && { recipientId: await Effect.runPromise(customers.resolve(recipient)) }),
-          ...(subscriber && {
-            subscriberId: await Effect.runPromise(customers.resolve(subscriber)),
-          }),
+          ...(customerId && { customerId }),
+          ...(customerId && recipient && { recipientId: customerId }),
+          ...(customerId && subscriber && { subscriberId: customerId }),
         }),
       );
     },
@@ -156,35 +200,33 @@ export async function visitShop<K extends keyof Shop>(
     async recover(selection) {
       const input = decodeRecovery(selection);
       return buyer && Option.isSome(input)
-        ? Effect.runPromise(checkout.recover({ ...input.value, buyer }))
+        ? Effect.runPromise(checkout.recover(purchase(input.value, buyer)))
         : null;
     },
     async cancel(selection) {
       const input = decodeRecovery(selection);
       return buyer && Option.isSome(input)
-        ? Effect.runPromise(checkout.cancel({ ...input.value, buyer }))
+        ? Effect.runPromise(checkout.cancel(purchase(input.value, buyer)))
         : null;
     },
     async catalogue(query) {
-      return config.commerce ? Effect.runPromise(commerce.site.catalogue(query)) : null;
+      return commerce ? Effect.runPromise(commerce.site.catalogue(query)) : null;
     },
     async cart(query) {
-      return config.commerce && buyer
-        ? Effect.runPromise(commerce.site.cart({ ...query, buyer }))
-        : null;
+      return commerce && buyer ? Effect.runPromise(commerce.site.cart({ ...query, buyer })) : null;
     },
     async claimCart(input) {
-      return config.commerce && account && guest
+      return commerce && account && guest
         ? Effect.runPromise(commerce.site.claimCart({ ...input, buyer: account, guest }))
         : denied;
     },
     async saveCart(edit) {
-      return config.commerce && buyer
+      return commerce && buyer
         ? Effect.runPromise(commerce.site.saveCart({ ...edit, buyer }))
         : denied;
     },
     async prepare(request) {
-      if (!config.commerce || !buyer) return denied;
+      if (!commerce || !buyer) return denied;
       const input = decodePrepare(request);
       if (Option.isNone(input)) return { status: "blocked", reason: "invalid" };
       return Effect.runPromise(
@@ -192,34 +234,39 @@ export async function visitShop<K extends keyof Shop>(
       );
     },
     async confirm(request) {
-      if (!config.commerce || !buyer) return denied;
+      if (!commerce || !buyer) return denied;
       const input = decodeConfirm(request);
       if (Option.isNone(input)) return { status: "invalid" };
       return Effect.runPromise(
-        checkout.confirm({ ...input.value, buyer, ...(await participants()) }),
+        checkout.confirm({
+          ...input.value,
+          source: "commerce",
+          buyer,
+          ...(await participants()),
+        }),
       );
     },
     async order(query) {
-      return config.orders ? Effect.runPromise(orders.site.get(query, buyer)) : null;
+      return orders ? Effect.runPromise(orders.site.get(query, buyer)) : null;
     },
     async byCheckout(query) {
-      return config.orders ? Effect.runPromise(orders.site.byCheckout(query, buyer)) : null;
+      return orders ? Effect.runPromise(orders.site.byCheckout(query, buyer)) : null;
     },
     async resources(requested) {
-      if (!config.access || !user || !resources(requested)) return [];
+      if (!access || !user || !resources(requested)) return [];
       const result = requested
         ? access.read.hasMany(user.id, requested)
         : access.read.resources(user.id);
       return [...(await Effect.runPromise(result))];
     },
     async reportProblem(request) {
-      if (!config.access || !user) return denied;
+      if (!access || !user) return denied;
       const problem = decodeProblem(request);
       if (Option.isNone(problem)) return { status: "invalid" };
       return Effect.runPromise(reportAccess(env.DB, access.read, user.id, problem.value));
     },
     async subscriptions() {
-      if (!config.subscriptions || !user) return [];
+      if (!subscriptions || !user) return [];
       const passes = await Effect.runPromise(subscriptions.list(user.id));
       return passes.map(({ agreementId, plan, status, renews, startsAt, endsAt, paidThrough }) => ({
         agreementId,
@@ -232,7 +279,7 @@ export async function visitShop<K extends keyof Shop>(
       }));
     },
     async stopRenewals(agreementId) {
-      if (!config.subscriptions || !user || !identifier(agreementId)) return false;
+      if (!subscriptions || !customers || !user || !identifier(agreementId)) return false;
       const pass = await Effect.runPromise(subscriptions.get(agreementId));
       if (!pass || pass.customerId !== (await Effect.runPromise(customers.lookup(user.id))))
         return false;

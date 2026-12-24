@@ -51,7 +51,8 @@ const webhooks = `
 const purchases = `
   CREATE TABLE payments_checkouts(checkout_id TEXT PRIMARY KEY, status TEXT, buyer TEXT, terms TEXT);
   INSERT INTO payments_checkouts VALUES ('${reference}', 'pending', 'user:private', '{
-    "amount":800,"fulfilment":{"kind":"access","resource":"harbour","customerId":"recipient"}
+    "quote":{"amount":800,"recipientId":"recipient",
+      "lines":[{"fulfilment":{"kind":"access","resource":"harbour"}}]}
   }');
 `;
 const access = `
@@ -213,14 +214,10 @@ await test("a withdrawn basket grant leaves the recipient's other source of acce
     purchases +
       access +
       `
-    CREATE TABLE commerce_quotes(id TEXT PRIMARY KEY, buyer TEXT, terms TEXT);
-    INSERT INTO commerce_quotes VALUES ('selection','user:private','{
-      "recipientId":"recipient","lines":[{"fulfilment":{"kind":"physical"}},
+    UPDATE payments_checkouts SET status='paid', terms='{"quote":{
+      "amount":0,"recipientId":"recipient","lines":[{"fulfilment":{"kind":"physical"}},
         {"fulfilment":{"kind":"access","resource":"harbour"}}]
-    }');
-    UPDATE payments_checkouts SET status='paid', terms='{
-      "amount":0,"fulfilment":{"kind":"order","reference":"selection","recipientId":"recipient"}
-    }';
+    }}';
     INSERT INTO access_purchases VALUES ('${reference}','recipient','harbour',1000);
   `,
   );
@@ -247,9 +244,10 @@ await test("an unrelated recording cannot link a report to a different purchase"
     purchases +
       access +
       `
-    UPDATE payments_checkouts SET status='paid', terms='{
-      "amount":1200,"fulfilment":{"kind":"pass","resources":["marsh","hills"],"customerId":"recipient"}
-    }';
+    UPDATE payments_checkouts SET status='paid', terms='{"quote":{
+      "amount":1200,"recipientId":"recipient",
+      "lines":[{"fulfilment":{"kind":"pass","resources":["marsh","hills"]}}]
+    }}';
   `,
   );
   const report = await inspectDeployment({

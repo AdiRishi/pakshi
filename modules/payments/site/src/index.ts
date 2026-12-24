@@ -1,33 +1,55 @@
 import type { Prepare } from "@repo/commerce-contract/site";
 import type { CheckoutOperations } from "@repo/payments-contract/api";
-import type { Confirm, Offer, PaymentsConfig, Recovery, Start } from "@repo/payments-contract/site";
+import type {
+  Confirm,
+  Offer,
+  OfferTax,
+  PaymentsConfig,
+  Recovery,
+  Start,
+} from "@repo/payments-contract/site";
 import type { Connection } from "pakshi";
 
 export type { CheckoutResult, CheckoutStatus, Confirmation } from "@repo/payments-contract/api";
-export type { Offer, PaymentsConfig } from "@repo/payments-contract/site";
+export type { Offer, OfferTax, PaymentsConfig } from "@repo/payments-contract/site";
 
 type Account = { readonly id: string };
+type Rates = OfferTax["rates"];
+type Offers<TaxClass = string> = Readonly<
+  Record<string, Omit<Offer, "taxClass"> & { readonly taxClass: TaxClass }>
+>;
 
-type Selection<Offers extends PaymentsConfig["offers"]> = {
-  [K in keyof Offers & string]: {
+interface Recipient {
+  /** The signed-in visitor who gets access. Use `await site.auth.requireUser()`. */
+  readonly recipient: Account;
+}
+
+interface Subscriber {
+  /** The signed-in visitor who holds the pass. Use `await site.auth.requireUser()`. */
+  readonly subscriber: Account;
+  /** The first checkout ID of the pass to extend. Leave it out to sell a new pass. */
+  readonly agreementId?: string;
+}
+
+type Selection<Catalogue extends Offers> = {
+  [K in keyof Catalogue & string]: {
     readonly offer: K;
-  } & (Offers[K]["fulfilment"]["kind"] extends "access"
-    ? { readonly recipient: Account }
-    : Offers[K]["fulfilment"]["kind"] extends "pass"
-      ? { readonly subscriber: Account; readonly agreementId?: string }
+  } & (Catalogue[K]["fulfilment"]["kind"] extends "access"
+    ? Recipient
+    : Catalogue[K]["fulfilment"]["kind"] extends "pass"
+      ? Subscriber
       : {});
-}[keyof Offers & string];
+}[keyof Catalogue & string];
 
-export type Purchase<Offers extends PaymentsConfig["offers"]> = Pick<
-  Start,
-  "idempotencyKey" | "presentation"
-> &
-  Selection<Offers>;
+export type Purchase<Catalogue extends Offers> = Pick<Start, "idempotencyKey" | "presentation"> &
+  Selection<Catalogue>;
 
+/** Opens one resource to the buyer for good. Needs the Access module. */
 export function personalAccess(resource: string) {
   return { kind: "access", resource } as const;
 }
 
+/** Opens every resource to the buyer for a number of calendar months. Needs Subscriptions. */
 export function libraryPass(
   plan: string,
   periodMonths: number,
@@ -36,27 +58,46 @@ export function libraryPass(
   return { kind: "pass", plan, periodMonths, resources } as const;
 }
 
+/** Records an order for the buyer to collect at this place. Needs the Orders module. */
 export function collectAt(collection: string) {
   return { kind: "order", collection } as const;
 }
 
-export function checkout<const Offers extends Readonly<Record<string, Offer>>>({
-  offers,
-  returnPath = "/",
-  presentation = "hosted",
-}: {
-  readonly offers: Offers;
+export interface CheckoutSettings<
+  Catalogue extends Offers<keyof TaxRates & string>,
+  TaxRates extends Rates,
+> {
+  /** Things the site sells at a price fixed in code. Sell anything with stock through Commerce. */
+  readonly offers?: Catalogue;
+  /** The tax on offers. Commerce keeps its own rates. */
+  readonly tax?: {
+    /** Whether the offer amounts already include tax, or checkout adds it. */
+    readonly mode: OfferTax["mode"];
+    /** The rate in basis points for each tax class, so 2000 is 20%. */
+    readonly rates: TaxRates;
+  };
   readonly returnPath?: string;
   readonly presentation?: PaymentsConfig["presentation"];
-}) {
+}
+
+export function checkout<
+  const Catalogue extends Offers<keyof TaxRates & string> = {},
+  const TaxRates extends Rates = {},
+>({
+  offers,
+  tax,
+  returnPath = "/",
+  presentation = "hosted",
+}: CheckoutSettings<Catalogue, TaxRates> = {}) {
   return {
     id: "payments" as const,
-    offers,
+    offers: offers ?? {},
+    tax: tax ?? { mode: "inclusive" as const, rates: {} },
     returnPath,
     presentation,
     client(connection: Connection) {
       return {
-        start(input: Purchase<Offers>) {
+        start(input: Purchase<Catalogue>) {
           const { offer, idempotencyKey, presentation: choice } = input;
           return connection.invoke<CheckoutOperations["start"]["result"]>("start", {
             offer,

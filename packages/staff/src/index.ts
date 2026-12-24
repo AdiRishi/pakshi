@@ -138,8 +138,6 @@ export interface PaymentSummary {
 }
 
 export interface StaffPayment extends PaymentSummary {
-  readonly offer: string;
-  readonly kind: "access" | "pass" | "order" | "cart";
   readonly recipientId: string | null;
   readonly paymentId: string | null;
   readonly giftCard: number;
