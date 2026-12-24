@@ -69,9 +69,13 @@ export function createAccounts(
 
   async function invited(response: Response) {
     const { token, expiresAt } = await result(response, invitation);
+    return { link: loginLink("invite", token), expiresAt };
+  }
+
+  function loginLink(kind: "invite" | "reset", token: string) {
     const link = new URL("/cloud/login", base);
-    link.hash = "invite=" + token;
-    return { link: link.href, expiresAt };
+    link.hash = kind + "=" + encodeURIComponent(token);
+    return link.href;
   }
 
   return {
@@ -82,6 +86,15 @@ export function createAccounts(
         body: JSON.stringify({ email: accountEmailSchema.parse(email) }),
       });
       return invited(response);
+    },
+    /** Lets somebody choose a new password. Only the operator of this Cloud may. */
+    async resetPassword(email: string) {
+      const response = await request("/auth/password-resets", {
+        method: "POST",
+        body: JSON.stringify({ email: accountEmailSchema.parse(email) }),
+      });
+      const { token } = await result(response, z.strictObject({ token: z.string().min(1) }));
+      return loginLink("reset", token);
     },
     async inviteToProject(project: string, input: z.input<typeof projectInvitationSchema>) {
       const response = await request(`/projects/${projectSchema.parse(project)}/invitations`, {

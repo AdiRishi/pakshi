@@ -254,7 +254,7 @@ Before issuing a link as the operator, verify the person's identity and staff em
 - **Managed.** Only the operator can do this, because the account opens every project the person works on. `pakshi reset-password` says whom to ask. Run this command in the trusted Pakshi checkout.
 
   ```sh
-  pnpm operator reset-password walks lee@example.com
+  pnpm operator reset-password lee@example.com
   ```
 
 Send the link in `resetFile` privately to that person. Keep it out of logs and shared chats. The link works once, expires after 30 minutes and stops working if the member is removed. Changing the password cancels every link of that account.

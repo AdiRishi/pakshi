@@ -154,19 +154,16 @@ async function staff(
   if (url.origin !== env.STAFF_ORIGIN) return forbidden();
   url.pathname = path;
   const scoped = new Request(url, request);
-  const reset = operator && path === "/password-resets" && request.method === "POST";
-  if (!reset) {
-    if (operator || isOperatorLink(path)) return forbidden();
-    if (request.headers.has("Authorization"))
-      return proxyStaff(scoped, env, project, await cliStaff(request, env, project));
-    const studio = serveStudio(request, siteOrigin(env, project));
-    if (studio) return studio;
-  }
+  if (operator || isOperatorLink(path)) return forbidden();
+  if (request.headers.has("Authorization"))
+    return proxyStaff(scoped, env, project, await cliStaff(request, env, project));
+  const studio = serveStudio(request, siteOrigin(env, project));
+  if (studio) return studio;
   const result = await authorize(scoped, {
     db: env.STAFF_DB,
     secret: z.string().min(32).parse(env.STAFF_SECRET),
     project,
-    trusted: reset,
+    trusted: false,
     hasAccess: projectAccess(env.STAFF_DB, project),
     site: () => readSiteAccess(env, project),
   });
@@ -294,7 +291,7 @@ async function operate(
 
 /** Requests that anyone can send, and that check a password or save something. */
 const opensAccess =
-  /^\/(?:cloud\/auth\/(?:device|session|accept)|projects\/[^/]+\/staff\/(?:session|password|invitations\/accept|password-resets\/complete))$/u;
+  /^\/(?:cloud\/auth\/(?:device|session|accept|password)|projects\/[^/]+\/staff\/(?:session|password|invitations\/accept|password-resets\/complete))$/u;
 
 async function handle(request: Request, env: Bindings) {
   const { pathname } = new URL(request.url);

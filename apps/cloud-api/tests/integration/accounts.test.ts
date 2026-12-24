@@ -67,13 +67,17 @@ async function cloud() {
   return { ...installation, login, declared };
 }
 
-it("lets only the operator invite somebody who has no part in anything yet", async () => {
+it("lets only the operator invite and reset the password of somebody without a project", async () => {
   const { send, join } = await cloud();
-  const path = "/cloud/auth/invitations";
   const { headers } = await join(admin);
-  for (const actor of [headers, { Authorization: "Bearer stranger" }, { Origin: origin }])
-    expect((await send(path, actor, { email: editor })).status).toBe(403);
-  expect((await send(path, operator, { email: editor })).status).toBe(200);
+  for (const [path, email] of [
+    ["/cloud/auth/invitations", editor],
+    ["/cloud/auth/password-resets", admin],
+  ] as const) {
+    for (const actor of [headers, { Authorization: "Bearer stranger" }, { Origin: origin }])
+      expect((await send(path, actor, { email })).status).toBe(403);
+    expect((await send(path, operator, { email })).status).toBe(200);
+  }
 });
 
 it("creates a project where the login allows it, under a name that isn't reserved", async () => {
@@ -286,11 +290,18 @@ it("ends everything that the old password opened when it is reset", async () => 
     role: "admin",
   });
   const { token } = await invited.json<{ token: string }>();
-  const recovery = await send(base + "password-resets", operator, { email: admin });
+  const recovery = await send("/cloud/auth/password-resets", operator, { email: admin });
   const reset = await recovery.json<{ token: string }>();
-  const change = { email: admin, token: reset.token, password: "a different walking trail" };
-  const changed = await send(base + "password-resets/complete", { Origin: origin }, change);
-  expect(changed.status).toBe(204);
+  const change = (email: string) =>
+    send(
+      "/cloud/auth/password",
+      { Origin: origin },
+      { email, token: reset.token, password: "a different walking trail" },
+      "PUT",
+    );
+  expect((await change(editor)).status).toBe(410);
+  expect((await change(admin)).status).toBe(204);
+  expect((await change(admin)).status).toBe(410);
   const ci = { Authorization: "Bearer " + credential };
   for (const actor of [cli, ci]) expect((await send("/cloud/auth/scopes", actor)).status).toBe(401);
   expect((await send("/cloud/organizations", headers)).status).toBe(401);

@@ -93,10 +93,11 @@ export function loginPage() {
 </main>
 <script nonce="${nonce}">
 const byId = id => document.getElementById(id);
-const invite = new URLSearchParams(location.hash.slice(1)).get("invite");
+const opened = () => new URLSearchParams(location.hash.slice(1));
+const [invite, reset] = ["invite", "reset"].map(kind => opened().get(kind));
 history.replaceState(null, "", location.pathname);
 addEventListener("hashchange", () => {
-  if (new URLSearchParams(location.hash.slice(1)).has("invite")) location.reload();
+  if (opened().has("invite") || opened().has("reset")) location.reload();
 });
 const labels = ${JSON.stringify(permissions)};
 const routine = ${JSON.stringify(routine)};
@@ -166,6 +167,7 @@ function select() {
 action("signin", async () => {
   const form = new FormData(byId("signin"));
   const password = form.get("password");
+  if (reset) await api("password", {email: form.get("email"), token: reset, password}, "PUT");
   const user = invite
     ? await api("accept", {token: invite, name: form.get("name") ?? undefined, password: password ?? undefined})
     : await api("session", {email: form.get("email"), password});
@@ -226,7 +228,16 @@ async function openInvitation() {
   byId("submit").textContent = offer.existing ? "Accept" : "Create your account";
   show("signin");
 }
+function openReset() {
+  byId("title").textContent = "Choose a new password";
+  byId("offer").textContent = "Enter the email address of your account.";
+  byId("offer").hidden = byId("policy").hidden = false;
+  byId("signin").elements.password.autocomplete = "new-password";
+  byId("submit").textContent = "Change password";
+  show("signin");
+}
 if (invite) openInvitation().catch(fail);
+else if (reset) openReset();
 else api("session").then(user => user ? signedIn(user) : show("signin")).catch(fail);
 </script>
 </body>
