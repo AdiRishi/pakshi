@@ -1,7 +1,7 @@
 import type { PaymentProvider, PaymentRefund, RefundRequest } from "@pakshi/payment-service";
 import type { Database, Jobs, Statement } from "@pakshi/runtime";
 import type { RefundInput, RefundResult } from "@repo/payments-contract";
-import { and, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -113,12 +113,15 @@ export function openRefunds(
           ${kind}, ${checkoutId}, ${"merchant:" + id}, ${amount}, ${now}, ${id}, ${status}
         WHERE true
         ON CONFLICT (reference) DO UPDATE
-        SET refund_id = excluded.refund_id, status = excluded.status
+        SET refund_id = excluded.refund_id, status = excluded.status,
+          settled_by = NULL, settled_at = NULL
         WHERE payments_refunds.amount = excluded.amount AND (payments_refunds.status = 'pending'
           -- The buyer's bank can return a refund that the merchant had confirmed.
           OR (payments_refunds.status = 'succeeded' AND excluded.status = 'failed')
           -- Without an ID it was saved as refused, but the merchant made it after all.
-          OR (payments_refunds.status = 'failed' AND payments_refunds.refund_id IS NULL))`);
+          OR (payments_refunds.status = 'failed' AND payments_refunds.refund_id IS NULL)
+          -- Staff recorded it by hand while the merchant was silent.
+          OR payments_refunds.settled_by IS NOT NULL)`);
     yield* batch([
       save(first),
       ...others.map(save),
@@ -143,16 +146,21 @@ export function openRefunds(
     const outcome =
       value.status === "rejected"
         ? { refundId: null, status: "failed" as const }
-        : { refundId: value.id, status: value.status };
+        : { refundId: value.id, status: value.status, settledBy: null, settledAt: null };
     const open = eq(refunds.status, "pending");
-    // A slow request can lose its lease. The refund it made counts, even if a repeat was refused.
+    // A slow request can lose its lease. The refund it made counts, even if a repeat was refused
+    // or staff recorded something else.
     const refused = and(eq(refunds.status, "failed"), isNull(refunds.refundId));
+    const byHand = isNotNull(refunds.settledBy);
     yield* batch([
       db
         .update(refunds)
         .set(outcome)
         .where(
-          and(eq(refunds.reference, refund.reference), outcome.refundId ? or(open, refused) : open),
+          and(
+            eq(refunds.reference, refund.reference),
+            outcome.refundId ? or(open, refused, byHand) : open,
+          ),
         ),
       ...(yield* recount(row.checkoutId)),
     ]);

@@ -165,7 +165,8 @@ export function openCheckouts({ db, run, batch }: Database["Service"], jobs: Job
       yield* batch([
         db.run(sql`UPDATE OR IGNORE ${checkouts}
           SET session_id = ${session.id}, payment_id = ${paymentId}, status = 'paid',
-            lease = NULL, lease_ends_at = NULL, outstanding = 1
+            lease = NULL, lease_ends_at = NULL, outstanding = 1,
+            settled_by = NULL, settled_at = NULL
           WHERE ${mine} AND status != 'paid'`),
         yield* deliver(checkoutId),
       ]);
