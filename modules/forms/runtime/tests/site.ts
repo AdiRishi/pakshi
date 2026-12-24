@@ -35,6 +35,7 @@ interface Options {
   readonly files?: Pick<R2Bucket, "put" | "get" | "delete">;
   readonly limiter?: RateLimit;
   readonly live?: boolean;
+  readonly preview?: boolean;
   readonly secrets?: Readonly<Record<string, string>>;
   readonly withEmail?: boolean;
 }
@@ -49,6 +50,7 @@ export async function open(
     files = env.FILES,
     limiter = env.LIMITER,
     live = false,
+    preview = false,
     secrets = {},
     withEmail = true,
   }: Options = {},
@@ -71,7 +73,7 @@ export async function open(
         id: "walks",
         siteOrigin: "https://walks.example",
         mode: live ? "live" : "simulated",
-        preview: false,
+        preview,
         release: null,
       },
       site: { handlers: [], schedules: [] },
@@ -188,6 +190,14 @@ export async function open(
     return failures.map(({ error }) => error);
   }
 
+  /** Lets the clock reach the next run of every schedule. */
+  async function passTime() {
+    await Effect.runPromise(release.tick());
+    await env.DB.prepare("UPDATE jobs_schedules SET next_at = '2026-01-01T00:00:00.000Z'").run();
+    await Effect.runPromise(release.tick());
+    await deliver();
+  }
+
   async function setTestInbox(available: boolean) {
     const found = release.findStaffOperation("/api/email/setTestInbox");
     if (!found?.run) throw new Error("The site has no email.");
@@ -206,6 +216,7 @@ export async function open(
     visitor,
     deliver,
     runSchedule,
+    passTime,
     setTestInbox,
   };
 }
@@ -239,3 +250,37 @@ export function beforeWrite<A>(table: string, change: () => Promise<A>) {
   // SAFETY: Drizzle and the migrations only prepare statements and run them in batches.
   return database as D1Database;
 }
+
+/** Counts the rows that the queries prepared through `db` read when they run again. */
+export function countReads() {
+  const queries: D1PreparedStatement[] = [];
+  const database: Pick<D1Database, "prepare" | "batch"> = {
+    prepare(query) {
+      const statement = env.DB.prepare(query);
+      const bind = statement.bind.bind(statement);
+      statement.bind = (...values) => {
+        if (/^select/iu.test(query)) queries.push(bind(...values));
+        return bind(...values);
+      };
+      return statement;
+    },
+    batch: (statements) => env.DB.batch(statements),
+  };
+  const rowsRead = async () => {
+    const results = await env.DB.batch(queries.splice(0));
+    return results.reduce((total, { meta }) => total + meta.rows_read, 0);
+  };
+  // SAFETY: Drizzle and the migrations only prepare statements and run them in batches.
+  return { db: database as D1Database, rowsRead };
+}
+
+/** Saves requests straight to the table, because submitting hundreds would be slow. */
+export const fill = (form: string, count: number) =>
+  env.DB.prepare(
+    `WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?2)
+      INSERT INTO forms_submissions
+      SELECT format('%08x-0000-4000-8000-000000000000', i), ?1, 1, 'key-' || i, 'guest', '{}',
+        unixepoch() * 1000 - i, NULL, 0, 0 FROM n`,
+  )
+    .bind(form, count)
+    .run();

@@ -49,7 +49,8 @@ const newerThan = (position: SQL) =>
 const withStatus = {
   active: eq(submissions.archived, false),
   archived: eq(submissions.archived, true),
-  unread: isUnread,
+  // The + stops SQLite from using the unread index, which would sort every unread request.
+  unread: sql`+${submissions.read} = 0 AND ${submissions.archived} = 0`,
   all: undefined,
 };
 

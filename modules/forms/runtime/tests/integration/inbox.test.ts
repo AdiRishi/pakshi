@@ -2,7 +2,7 @@ import type { Answers, FormDefinition } from "@repo/forms-contract";
 import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
-import { open, type Site } from "../site.ts";
+import { countReads, fill, open, type Site } from "../site.ts";
 
 const definition: FormDefinition = {
   controls: ["text", "textarea", "number", "multiChoice", "choice", "checkbox"],
@@ -249,4 +249,18 @@ it("shows each request its own filename, in the list and in an export", async ()
     [`"${cy}"`]: "",
   });
   expect(await exported("press")).toEqual({ [`"${press}"`]: '"a sunset"' });
+});
+
+it("reads one page of unread requests without sorting all of them", async () => {
+  const { db, rowsRead } = countReads();
+  const { staff } = await open({ definitions }, { db });
+  await fill("trip", 500);
+  await rowsRead();
+  await staff("unread", null);
+  const count = await rowsRead();
+  const { items, unread } = await staff("inbox", { status: "unread" });
+  expect(items).toHaveLength(25);
+  expect(unread).toBe(500);
+  // The list also reads one row past the page and looks for each request's files and deliveries.
+  expect((await rowsRead()) - count).toBeLessThan(200);
 });

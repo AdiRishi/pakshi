@@ -178,6 +178,7 @@ export default defineModule({
           name: "delete-old-requests",
           cron: "*/10 * * * *",
           timezone: "UTC",
+          runInPreviews: true,
           run: () => Effect.andThen(retention.expire(), sweep()),
         },
       ],

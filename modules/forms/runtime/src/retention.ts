@@ -107,8 +107,9 @@ export function openRetention({ db, run, batch }: Database["Service"], questions
         db
           .select({ submission: submissions })
           .from(retention)
-          .innerJoin(submissions, eq(submissions.form, retention.form))
-          .where(due(now))
+          // SQLite keeps the order of a cross join. Otherwise it reads every submission first.
+          .crossJoin(submissions)
+          .where(and(eq(submissions.form, retention.form), due(now)))
           .limit(batchSize),
       );
       yield* erase(
