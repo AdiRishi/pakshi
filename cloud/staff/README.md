@@ -1,22 +1,6 @@
 # Sign in to Pakshi Cloud
 
-## Enable accounts on a private host
-
-1. Set the control Worker's `CLOUD_ACCOUNTS` JSON binding to `true`. Keep the existing `STAFF_DB`, `STAFF_SECRET`, and `STAFF_ORIGIN`. Serve the account and Studio routes on that exact origin.
-2. Run `await initializeCloud(env.STAFF_DB)` from `@repo/cloud-staff` when you install the Worker. The first operator invitation also runs this step. Repeating it preserves existing accounts, memberships, and projects.
-3. Keep the host's operators in `CONTROL.operators`. You can start with an empty `CONTROL.projects`. Reserve existing private project IDs for the host. Register those projects through the [project registry](../projects/README.md) before enforcing Cloud roles on them.
-
-Existing Studio accounts keep their passwords. Each account gets a personal organization on the same D1 database. Users who join through Studio after setup get one too.
-
-## Invite a person
-
-On the trusted host, set `PAKSHI_CLOUD_ORIGIN`, `PAKSHI_CLOUD_OPERATOR_TOKEN`, and `PAKSHI_CLOUD_ACTIVATION_TOKEN` in the operator's environment. Keep both tokens out of the site directory and the recipient's environment.
-
-```sh
-pakshi auth invite lee@example.com
-```
-
-Deliver the contents of `inviteFile` privately. The invitation expires in 48 hours and works once. A replacement invalidates the previous invitation. An invitation cannot change an existing password.
+The operator [invites the first person](../../tooling/managed/README.md#invite-the-first-person). [Invite somebody](../../docs/capabilities/identity.mdx#invite-somebody) explains who can invite others, and why every role needs a link that the person accepts.
 
 ## Connect the CLI
 
@@ -25,7 +9,7 @@ Deliver the contents of `inviteFile` privately. The invitation expires in 48 hou
 3. Select a project, or choose a new project in the organization that should own it. Review the permissions. Anyone with publish access can change live site code and read new visitor submissions.
 4. Select **Approve login**. Run `pakshi auth scopes` to check current access. Run `pakshi projects list` to see visible projects and revisions.
 
-For a new project, run `pakshi projects create weekend-walks`. The CLI links this directory and applies the approved permissions to that project. The registry reserves the ID. Deployment is separate.
+For a new project, run `pakshi projects create weekend-walks`. The CLI links this directory and applies the approved permissions to that project. It prints the addresses of the site and its Studio. Deployment is separate.
 
 Use `pakshi login --read-only` for project metadata and permitted source reads. Sessions last seven days. To change the target, run `pakshi projects link weekend-walks` and sign in for that project. A new login cannot change the directory's existing link.
 
@@ -37,14 +21,16 @@ Select the relevant management permissions at login. Use the revision you review
 
 ```sh
 pakshi projects grants
-pakshi projects grant jo@example.com builder --revision 1
-pakshi projects grant jo@example.com remove --revision 2
+pakshi projects invite jo@example.com --role builder
+pakshi projects grant jo@example.com reader --revision 2
+pakshi projects grant jo@example.com remove --revision 3
 pakshi organizations list
 pakshi organizations members "$ORGANIZATION"
-pakshi organizations member "$ORGANIZATION" jo@example.com member
+pakshi organizations invite "$ORGANIZATION" jo@example.com --role member
+pakshi organizations member "$ORGANIZATION" jo@example.com admin
 ```
 
-An organization owner can change memberships. A project admin can grant an outside developer access to one project. For Studio, grant the project role `staff` or `admin` and invite the person to the environment through the existing Studio flow. Project access alone gives no environment permissions.
+An organization owner can change memberships. A project admin can invite an outside developer to one project. For Studio, invite the person on its **Team** page. That also gives them the project role `staff`. A publisher, builder or reader needs the role `admin` before they can accept a Studio invitation.
 
 ## Issue a CI credential
 
@@ -60,6 +46,6 @@ Put the contents of `credentialFile` in your CI secret store as `PAKSHI_CLOUD_TO
 
 Use `requireAccount(request, env)` for account metadata. For a destination, supply the required scope and organization, such as `requireAccount(request, env, "projects.create", organization)`. Pass only the verified account to registry operations.
 
-For a project operation, call `authorizeProject(request, env, project, scope)` for each required scope. Pass the returned `actor` unchanged to the registry. Keep the actor and the account ID inside the control Worker. The Runtime receives the environment's staff ID and the permitted operation grants.
+For a project operation, call `authorizeProject(request, env, project, scope)` for each required scope. Pass the returned `actor` unchanged to the registry. Keep the actor and the account ID inside the control Worker. The Runtime receives the project's staff ID and the permitted operation grants.
 
 Use `.catch(cloudError)` on the route promise to return known authorization and registry errors. Keep the control Worker's generic response for unexpected failures.

@@ -57,9 +57,10 @@ export function loginPage() {
 <p id="email" hidden></p>
 <form id="signin" method="post" hidden>
 <h1 id="title">Sign in</h1>
+<p id="offer" hidden></p>
 <label id="address">Email<input name="email" type="email" autocomplete="username" required></label>
 <label id="name" hidden>Your name<input name="name" autocomplete="name" maxlength="128"></label>
-<label>Password<input name="password" type="password" autocomplete="current-password" required minlength="12" maxlength="128">
+<label id="secret">Password<input name="password" type="password" autocomplete="current-password" required minlength="12" maxlength="128">
 <small id="policy" hidden>Use 12 to 128 characters.</small></label>
 <button id="submit">Sign in</button>
 </form>
@@ -95,6 +96,7 @@ const routine = ${JSON.stringify(routine)};
 const choice = byId("choice");
 let options = [];
 let code;
+let place;
 function show(step) {
   for (const id of ["signin", "pair", "review", "done"]) byId(id).hidden = step !== id;
   byId("error").textContent = "";
@@ -158,10 +160,11 @@ action("signin", async () => {
   const form = new FormData(byId("signin"));
   const password = form.get("password");
   const user = invite
-    ? await api("accept", {token: invite, name: form.get("name"), password})
+    ? await api("accept", {token: invite, name: form.get("name") ?? undefined, password: password ?? undefined})
     : await api("session", {email: form.get("email"), password});
   byId("signin").reset();
   signedIn(user);
+  if (place) byId("email").append(". You joined " + place + ".");
 });
 action("out", async () => { await api("session", {}, "DELETE"); location.reload(); });
 action("pair", async () => {
@@ -196,17 +199,28 @@ action("review", async () => {
   finish("CLI signed in");
 });
 action("deny", async () => { await api("deny", {code}); finish("Login denied"); });
-if (invite) {
+function fail(error) { byId("error").textContent = error.message; }
+async function openInvitation() {
+  const [offer, user] = await Promise.all([api("invitation", {token: invite}), api("session")]);
+  const {name, password} = byId("signin").elements;
+  const own = user?.email === offer.email;
   byId("address").hidden = byId("signin").elements.email.disabled = true;
-  byId("name").hidden = byId("policy").hidden = false;
-  byId("signin").elements.name.required = true;
-  byId("signin").elements.password.autocomplete = "new-password";
-  byId("title").textContent = byId("submit").textContent = "Create your account";
+  byId("secret").hidden = password.disabled = own;
+  byId("name").hidden = name.disabled = offer.existing;
+  byId("policy").hidden = offer.existing;
+  name.required = !offer.existing;
+  password.autocomplete = offer.existing ? "current-password" : "new-password";
+  const shared = offer.organization?.startsWith("personal-") ? null : offer.organization;
+  place = offer.project ?? shared;
+  byId("title").textContent = "Join " + (place ?? "Pakshi Cloud");
+  byId("offer").textContent = "This invitation is for " + offer.email + (offer.role ? ", with the role " + offer.role : "") + "." +
+    (own ? "" : offer.existing ? " Enter the password of that Pakshi Cloud account." : " Choose a name and a password for your account.");
+  byId("offer").hidden = false;
+  byId("submit").textContent = offer.existing ? "Accept" : "Create your account";
   show("signin");
-} else {
-  api("session").then(user => user ? signedIn(user) : show("signin"))
-    .catch(error => { byId("error").textContent = error.message; });
 }
+if (invite) openInvitation().catch(fail);
+else api("session").then(user => user ? signedIn(user) : show("signin")).catch(fail);
 </script>
 </body>
 </html>`;

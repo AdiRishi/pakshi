@@ -377,7 +377,7 @@ Code that runs in the Runtime has access to everything the Runtime holds, so it 
 1. The site package calls `defineSiteModule` from `pakshi`. It gives the module's permanent `id`, the package that implements it in the Runtime, the JSON options, and a typed client. Installing it does not install Effect.
 2. The Runtime package exports the result of `defineModule`. The two halves share the same `id` and `name`.
 3. In a standalone project, add both packages to `package.json`. The CLI bundles the Runtime half of each module the site selects, with one shared copy of Effect, Drizzle and `@pakshi/runtime`.
-4. An operator who hosts other people's sites sets `PAKSHI_CATALOGUE` to a JSON file that maps each approved module ID to its trusted file, such as `{ "reservations": "./src/runtime.ts" }`. Only those modules can then run. The managed operator reads `modules.json` in the host state directory.
+4. An operator who hosts other people's sites sets `PAKSHI_CATALOGUE` to a JSON file that maps each approved module ID to its trusted file, such as `{ "reservations": "./src/runtime.ts" }`. Only those modules can then run. The operator of a Pakshi Cloud installation lists them in a `modules.json` of its own.
 
 Before it deploys a Runtime with independent modules, the CLI starts it once against temporary storage. A module that cannot load stops the deployment. On standalone hosting, deploying the site again installs a new module with the release that uses it.
 

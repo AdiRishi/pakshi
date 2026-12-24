@@ -2,8 +2,9 @@ import {
   credentialInputSchema,
   grantInputSchema,
   membershipInputSchema,
+  organizationInvitationSchema,
   projectInputSchema,
-  type ControlConfig,
+  projectInvitationSchema,
 } from "@repo/cloud-contract";
 import {
   accountAuth,
@@ -11,26 +12,31 @@ import {
   cloudInput,
   CloudError,
   createAccountProject,
-  findAccount,
+  findMember,
+  inviteToOrganization,
+  inviteToProject,
   organizationMembers,
   organizations,
   projectMembers,
   requireAccount,
+  withdrawInvitation,
   type CloudBindings,
   type ReadSiteAccess,
 } from "@repo/cloud-staff";
-import { operatorSchema, projectSchema } from "@repo/domains";
+import { operatorSchema, projectSchema, siteHostname } from "@repo/domains";
 import { createProjects } from "@repo/projects";
 import { z } from "zod";
 
 import { loginPage } from "./login.ts";
 
+const notInvited = (command: "projects" | "organizations") =>
+  new CloudError(404, `This person hasn't joined yet. Use pakshi ${command} invite.`);
+
 const organizationInput = z.strictObject({ organization: projectSchema });
 
 export async function accounts(
   request: Request,
-  env: CloudBindings,
-  config: ControlConfig,
+  env: CloudBindings & { readonly SITE_ADDRESS: string },
   operator: boolean,
   readSite: ReadSiteAccess,
 ) {
@@ -39,6 +45,13 @@ export async function accounts(
   if (origin !== env.STAFF_ORIGIN) throw new CloudError(403, "Use the Cloud control origin.");
   if (pathname === "/cloud/login" && method === "GET") return loginPage();
   if (pathname.startsWith("/cloud/auth/")) return accountAuth(request, env, operator, readSite);
+
+  /** Adds where to find the project's pages and its Studio. */
+  const visible = <P extends { project: string }>(entry: P) => ({
+    ...entry,
+    site: "https://" + siteHostname(env.SITE_ADDRESS, entry.project),
+    studio: `${origin}/projects/${entry.project}/staff/studio/`,
+  });
 
   const db = env.STAFF_DB;
   const projects = createProjects(db);
@@ -56,14 +69,12 @@ export async function accounts(
   if (pathname === "/cloud/projects") {
     if (method === "GET") {
       const { account } = await requireAccount(request, env);
-      return Response.json(await projects.list(account));
+      return Response.json((await projects.list(account)).map(visible));
     }
     if (method === "POST") {
       const input = await cloudInput(request, projectInputSchema);
       const session = await requireAccount(request, env, "projects.create", input.organization);
-      if (config.projects.some((item) => item.project === input.project))
-        throw new CloudError(409, "This project ID is reserved by the host.");
-      return Response.json(await createAccountProject(db, session, input));
+      return Response.json(visible(await createAccountProject(db, session, input)));
     }
   }
 
@@ -80,21 +91,41 @@ export async function accounts(
     const { account } = await requireAccount(request, env, "organizations.manage", key);
     if (method === "GET") return Response.json(await organizationMembers(db, key));
     const { role, email } = await cloudInput(request, membershipInputSchema);
-    const member = await findAccount(db, email);
-    await projects.setMember({ account, organization: key, member, role });
+    const withdrawn = role === null && (await withdrawInvitation(db, email, { organization: key }));
+    const member = await findMember(db, email, { organization: key });
+    if (member) await projects.setMember({ account, organization: key, member, role });
+    else if (!withdrawn) throw notInvited("organizations");
     return new Response(null, { status: 204 });
+  }
+  if (resource === "organizations" && action === "invitations" && !id && method === "POST") {
+    const { account } = await requireAccount(request, env, "organizations.manage", key);
+    const input = await cloudInput(request, organizationInvitationSchema);
+    return Response.json(await inviteToOrganization(db, { account, organization: key, ...input }));
   }
   if (resource !== "projects") return;
   const project = projectSchema.safeParse(key);
   if (!project.success) throw new CloudError(400, "Invalid project.");
   if (action === "grants" && !id && (method === "GET" || method === "PUT")) {
-    const { actor } = await authorizeProject(request, env, key, "manage");
+    const { actor, project } = await authorizeProject(request, env, key, "manage");
     if (!("account" in actor)) throw new CloudError(403, "Use a project admin account.");
     if (method === "GET") return Response.json(await projectMembers(db, key));
     const { role, email, revision } = await cloudInput(request, grantInputSchema);
-    const member = await findAccount(db, email);
+    const withdrawn = role === null && (await withdrawInvitation(db, email, { project: key }));
+    const member = await findMember(db, email, project);
+    if (!member) {
+      if (withdrawn) return Response.json(project);
+      throw notInvited("projects");
+    }
     return Response.json(
       await projects.grant({ account: actor.account, project: key, member, role, revision }),
+    );
+  }
+  if (action === "invitations" && !id && method === "POST") {
+    const { actor } = await authorizeProject(request, env, key, "manage");
+    if (!("account" in actor)) throw new CloudError(403, "Use a project admin account.");
+    const input = await cloudInput(request, projectInvitationSchema);
+    return Response.json(
+      await inviteToProject(db, { account: actor.account, project: key, ...input }),
     );
   }
   if (action === "credentials") {

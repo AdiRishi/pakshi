@@ -2,10 +2,11 @@ export { initializeCloud } from "./schema.ts";
 export {
   accountAuth,
   cloudInput,
-  findAccount,
+  findMember,
   organizationMembers,
   projectMembers,
 } from "./accounts.ts";
+export { inviteToOrganization, inviteToProject, withdrawInvitation } from "./invitations.ts";
 export {
   authorizeProject,
   cliStaff,
@@ -20,4 +21,4 @@ export {
   organizations,
   type ReadSiteAccess,
 } from "./login.ts";
-export { operatorGrants, projectAccess, staffCheck, type StaffCheck } from "./operators.ts";
+export { projectAccess, staffCheck, type StaffCheck } from "./studio.ts";

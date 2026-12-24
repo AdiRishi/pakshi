@@ -35,7 +35,6 @@ function installation(context: TestContext) {
     loseProof: false,
     unavailable: false,
     databaseOffline: false,
-    role: "owner",
   };
   const api = createControl("https://api.example.com", "owner-session", async (request) => {
     assert.equal(request.headers.get("Authorization"), "Bearer owner-session");
@@ -44,10 +43,7 @@ function installation(context: TestContext) {
       return Response.json({
         route,
         hostname: "private-site-walks.operator.workers.dev",
-        owner: "club",
-        role: network.role,
       });
-    assert.equal(request.headers.get("X-Pakshi-Activation"), "operator-secret");
     const name = path.split("/").at(-1);
     assert.ok(name);
     const claim = claims.get(name);
@@ -93,14 +89,8 @@ function installation(context: TestContext) {
       db,
       api,
       project: "walks",
-      owner: "club",
-      actor: "club",
-      installation: "private",
-      activationToken: "operator-secret",
+      service: "private-dispatch",
       auth: { accountId: "a".repeat(32), token: "account" },
-      async activeDeployment() {
-        return { id: "dispatch", versionId: "version" };
-      },
       async syncDomains() {
         if (network.databaseOffline) throw new Error("D1 unavailable");
         origins.clear();
@@ -246,14 +236,6 @@ await test("the owner can retry an Auth origin write and must revoke it before r
   network.databaseOffline = false;
   await run(["detach", hostname]);
   assert.equal(origins.size, 0);
-});
-
-await test("a revoked owner session cannot complete a pending connection", async (context) => {
-  const { run, prove, network, bindings } = installation(context);
-  await prove(attach);
-  network.role = "publisher";
-  await assert.rejects(run(["verify", hostname]), /project owner/u);
-  assert.equal(bindings.size, 0);
 });
 
 await test("an outdated challenge cannot reclaim a name after another owner has released it", async (context) => {

@@ -13,7 +13,7 @@ The command asks the live Runtime of a standalone site [what needs a person](/ar
 
 ## Inspect a form receipt
 
-Standalone operators need the site's CLI and access to its Cloudflare account. They can run these commands in any checkout. Managed operators need the host state and the project owner's identity on the machine that holds them. Both need Cloudflare access to read Workers and query D1.
+Standalone operators need the site's CLI and access to its Cloudflare account. They can run these commands in any checkout. The operator of a Pakshi Cloud installation needs a checkout of Pakshi. Both need Cloudflare access to read Workers and query D1.
 
 For a standalone site, run the following command in a checkout. Set `RECEIPT` to the UUID on the enquiry confirmation. Omit the receipt to check the whole deployment.
 
@@ -24,7 +24,7 @@ pnpm exec pakshi inspect "$RECEIPT" --account-id "$CLOUDFLARE_ACCOUNT_ID" --name
 For a managed project named `walks`, run this command in the Pakshi checkout.
 
 ```sh
-pnpm --filter @repo/managed operator "$STATE" inspect walks "$RECEIPT"
+pnpm operator inspect walks "$RECEIPT"
 ```
 
 Check `receipt.submission` first.
@@ -64,7 +64,7 @@ pnpm exec pakshi inspect "$REFERENCE" --account-id "$CLOUDFLARE_ACCOUNT_ID" --na
 For managed hosting, run this command as the project owner in the Pakshi checkout.
 
 ```sh
-pnpm --filter @repo/managed operator "$STATE" inspect walks "$REFERENCE"
+pnpm operator inspect walks "$REFERENCE"
 ```
 
 Read the `purchase` field in the JSON report.
@@ -110,7 +110,7 @@ pnpm exec pakshi backup "$ARCHIVE" --account-id "$CLOUDFLARE_ACCOUNT_ID" --name 
 ```
 
 ```sh
-pnpm --filter @repo/managed operator "$STATE" backup walks "$ARCHIVE"
+pnpm operator backup walks "$ARCHIVE"
 ```
 
 The operator reads the live release from the host's deployment record. It records the build, D1 bookmark and table counts, then copies the private files of every module that the site has used, including archived images. An upload that no request has claimed yet is included with its row, and the live site deletes both after about an hour. An incomplete export leaves no finished archive.

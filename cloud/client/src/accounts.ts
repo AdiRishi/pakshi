@@ -1,15 +1,18 @@
 import {
   accountEmailSchema,
+  cloudProjectSchema,
   credentialInputSchema,
   grantInputSchema,
   issuedCredentialSchema,
   loginChallengeSchema,
   loginRequestSchema,
   membershipInputSchema,
+  organizationInvitationSchema,
   organizationMemberSchema,
   organizationSchema,
   registeredProjectSchema,
   projectInputSchema,
+  projectInvitationSchema,
   projectMemberSchema,
   sessionScopesSchema,
   visibleProjectSchema,
@@ -58,14 +61,38 @@ export function createAccounts(
     return response;
   }
 
+  async function invited(response: Response) {
+    const { token, expiresAt } = await result(response, invitation);
+    const link = new URL("/cloud/login", base);
+    link.hash = "invite=" + token;
+    return { link: link.href, expiresAt };
+  }
+
   return {
-    async invite(email: string, activation: string) {
-      const response = await request("/auth/bootstrap", {
+    /** Invites somebody to have an account. Only the operator of this Cloud may. */
+    async inviteAccount(email: string) {
+      const response = await request("/auth/invitations", {
         method: "POST",
-        headers: { "X-Pakshi-Activation": activation },
         body: JSON.stringify({ email: accountEmailSchema.parse(email) }),
       });
-      return result(response, invitation);
+      return invited(response);
+    },
+    async inviteToProject(project: string, input: z.input<typeof projectInvitationSchema>) {
+      const response = await request(`/projects/${projectSchema.parse(project)}/invitations`, {
+        method: "POST",
+        body: JSON.stringify(projectInvitationSchema.parse(input)),
+      });
+      return invited(response);
+    },
+    async inviteToOrganization(
+      organization: string,
+      input: z.input<typeof organizationInvitationSchema>,
+    ) {
+      const response = await request(
+        `/organizations/${operatorSchema.parse(organization)}/invitations`,
+        { method: "POST", body: JSON.stringify(organizationInvitationSchema.parse(input)) },
+      );
+      return invited(response);
     },
     async startLogin(input: z.input<typeof loginRequestSchema>) {
       const response = await request("/auth/device", {
@@ -111,7 +138,7 @@ export function createAccounts(
         method: "POST",
         body: JSON.stringify(projectInputSchema.parse(input)),
       });
-      return result(response, registeredProjectSchema);
+      return result(response, cloudProjectSchema);
     },
     async grants(project: string) {
       const response = await request(`/projects/${projectSchema.parse(project)}/grants`);

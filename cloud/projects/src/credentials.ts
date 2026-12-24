@@ -6,6 +6,8 @@ import {
 
 import { RegistryError, roleScopes, token, tokenHash } from "./database.ts";
 
+const longestLifetime = 365 * 24 * 60 * 60_000;
+
 export interface CredentialRequest {
   account: string;
   project: string;
@@ -42,6 +44,8 @@ export function credentials(db: D1Database) {
     if (!Number.isSafeInteger(expiresAt) || expiresAt <= Date.now()) {
       throw new RegistryError(400, "Choose a future credential expiry.");
     }
+    if (expiresAt > Date.now() + longestLifetime)
+      throw new RegistryError(400, "A credential can last for a year at most.");
     const id = crypto.randomUUID();
     const credential = token();
     const result = await db

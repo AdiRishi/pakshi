@@ -38,7 +38,8 @@ export async function initializeStaff(db: D1Database) {
     db.prepare(
       "CREATE UNIQUE INDEX IF NOT EXISTS staff_owner ON staff_member(project) WHERE owner = 1",
     ),
-    db.prepare(`CREATE TRIGGER IF NOT EXISTS staff_cancel_reset
+    db.prepare("DROP TRIGGER IF EXISTS staff_cancel_reset"),
+    db.prepare(`CREATE TRIGGER staff_cancel_reset
       AFTER DELETE ON staff_member
       BEGIN
         DELETE FROM staff_verification WHERE value = OLD.user_id AND identifier GLOB 'reset:' || OLD.id || ':*';
@@ -55,7 +56,8 @@ export async function initializeStaff(db: D1Database) {
     ) STRICT`),
     db.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS staff_bootstrap
       ON staff_invitation(project) WHERE issued_by IS NULL`),
-    db.prepare(`CREATE TRIGGER IF NOT EXISTS staff_revoke_invitations
+    db.prepare("DROP TRIGGER IF EXISTS staff_revoke_invitations"),
+    db.prepare(`CREATE TRIGGER staff_revoke_invitations
       AFTER UPDATE OF permissions ON staff_member
       BEGIN
         DELETE FROM staff_invitation WHERE issued_by = OLD.id AND EXISTS (

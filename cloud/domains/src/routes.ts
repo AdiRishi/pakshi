@@ -17,6 +17,14 @@ export function projectOf(installation: string, site: string) {
   return site.slice(siteId(installation, "").length);
 }
 
+/**
+ * Where an installation's projects are. A route can start with a `*` but not have one elsewhere,
+ * so the project's name comes first.
+ */
+export const siteAddressSchema = z
+  .string()
+  .regex(/^\*[a-z0-9-]*(?:\.[a-z0-9-]+)+$/u, "Use a pattern such as *.sites.example.");
+
 /** A project's own address. The pattern has a `*` where the name goes, such as `*.sites.example`. */
 export function siteHostname(address: string, project: string) {
   return address.replace("*", project);

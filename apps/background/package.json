@@ -8,7 +8,6 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@repo/cloud-contract": "workspace:*",
     "@repo/cloud-staff": "workspace:*",
     "@repo/domains": "workspace:*",
     "@repo/jobs": "workspace:*",
@@ -17,6 +16,7 @@
   "devDependencies": {
     "@cloudflare/vitest-plugin": "catalog:",
     "@cloudflare/workers-types": "catalog:",
+    "@repo/projects": "workspace:*",
     "@repo/protocol": "workspace:*",
     "@repo/staff-directory": "workspace:*",
     "@repo/testing": "workspace:*",

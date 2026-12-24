@@ -1,10 +1,11 @@
-import { controlConfigSchema, type ControlConfig, type Project } from "@repo/cloud-contract";
-import { cliStaff, cloudError, operatorGrants, projectAccess } from "@repo/cloud-staff";
+import { cliStaff, cloudError, initializeCloud, projectAccess } from "@repo/cloud-staff";
 import {
   customHostnameSchema,
   domainChangeSchema,
   isWorkerOf,
   projectAt,
+  projectSchema,
+  projectSecret,
   readDomain,
   readRoute,
   servedDomains,
@@ -14,7 +15,7 @@ import {
 import { isModuleOperation, requestGrants } from "@repo/permissions";
 import { siteCaller, type SiteNamespace, type SiteWorker } from "@repo/site-callbacks/dispatch";
 import type { CallSite } from "@repo/site-callbacks/types";
-import { authorize, initializeStaff, isOperatorLink, type SiteAccess } from "@repo/staff-directory";
+import { authorize, isOperatorLink, type SiteAccess } from "@repo/staff-directory";
 import { serveStudio } from "@repo/studio-assets";
 import { z } from "zod";
 
@@ -38,35 +39,34 @@ interface Bindings {
   INSTALLATION: string;
   /** Where the projects are, such as `*.sites.example`. */
   SITE_ADDRESS: string;
-  CONTROL: ControlConfig;
-  CLOUD_ACCOUNTS?: boolean;
-  ACTIVATION_TOKEN: string;
+  /** Whoever installed Pakshi Cloud holds this. It deploys projects and invites people. */
+  OPERATOR_TOKEN: string;
+  PROJECT_KEY: string;
   RELEASES: R2Bucket;
   SITES: SiteNamespace<SiteWorker & Pick<Fetcher, "fetch">>;
-  STAFF_TOKENS: string;
   STAFF_DB: D1Database;
   STAFF_SECRET: string;
   STAFF_ORIGIN: string;
   RUNTIMES: RuntimeNamespace;
+  /** Counts what each visitor tries before they have signed in. */
+  LIMITER: RateLimit;
+  VERSION: WorkerVersionMetadata;
 }
 
-async function authenticate(request: Request, config: ControlConfig) {
-  if (request.headers.has("Origin") || request.headers.has("Sec-Fetch-Site")) return;
-  const token = /^Bearer (\S+)$/iu.exec(request.headers.get("Authorization") ?? "")?.[1];
-  if (!token) return;
-  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
-  return config.operators.find(({ tokenHash }) =>
-    crypto.subtle.timingSafeEqual(hash, Uint8Array.fromHex(tokenHash)),
-  )?.id;
+function isOperator(request: Request, token: string) {
+  if (request.headers.has("Origin") || request.headers.has("Sec-Fetch-Site")) return false;
+  const encoder = new TextEncoder();
+  const supplied = encoder.encode(request.headers.get("Authorization") ?? "");
+  const expected = encoder.encode("Bearer " + token);
+  return supplied.length === expected.length && crypto.subtle.timingSafeEqual(expected, supplied);
 }
 
-const siteOrigin = (env: Bindings, { project }: Project) =>
+const siteOrigin = (env: Bindings, project: string) =>
   "https://" + siteHostname(env.SITE_ADDRESS, project);
 
-function staffHeaders(env: Bindings, target: Project) {
-  const tokens = z.record(z.string(), z.string().min(1)).parse(JSON.parse(env.STAFF_TOKENS));
-  if (!Object.hasOwn(tokens, target.project)) throw new Error("Missing Runtime staff credential.");
-  return new Headers({ Authorization: `Bearer ${tokens[target.project]}` });
+function staffHeaders(env: Bindings, project: string) {
+  const token = projectSecret(env.PROJECT_KEY, "runtime", project);
+  return new Headers({ Authorization: `Bearer ${token}` });
 }
 
 /**
@@ -84,7 +84,7 @@ function moduleHeaders(request: Request) {
 async function proxyStaff(
   request: Request,
   env: Bindings,
-  target: Project,
+  project: string,
   session?: {
     id: string;
     email?: string;
@@ -97,7 +97,7 @@ async function proxyStaff(
   url.pathname = pathname;
   url.search = search;
   const headers = isModuleOperation(request) ? moduleHeaders(request) : new Headers();
-  for (const [name, value] of staffHeaders(env, target)) headers.set(name, value);
+  for (const [name, value] of staffHeaders(env, project)) headers.set(name, value);
   if (session) {
     const grants = requestGrants(request, session.permissions);
     if (!grants) return forbidden();
@@ -106,7 +106,7 @@ async function proxyStaff(
     if (session.owner) headers.set("X-Pakshi-Owner", "1");
     headers.set("X-Pakshi-Permissions", JSON.stringify(grants));
   }
-  const route = await readRoute(env.RELEASES, target.project);
+  const route = await readRoute(env.RELEASES, project);
   if (!route) return new Response("Publish the project first.", { status: 409 });
   const forwarded = new Request(url, {
     method: request.method,
@@ -130,11 +130,8 @@ const siteAccess = z.object({
   ),
 }) satisfies z.ZodType<SiteAccess>;
 
-/** The name that the staff database knows a project by. */
-const staffProject = ({ project }: Project) => "production:" + project;
-
-async function readSiteAccess(env: Bindings, target: Project) {
-  const result = await proxyStaff(new Request("https://staff/modules"), env, target);
+async function readSiteAccess(env: Bindings, project: string) {
+  const result = await proxyStaff(new Request("https://staff/modules"), env, project);
   if (!result.ok) throw new Error("Could not load project modules");
   return siteAccess.parse(await result.json());
 }
@@ -142,89 +139,76 @@ async function readSiteAccess(env: Bindings, target: Project) {
 async function staff(
   request: Request,
   env: Bindings,
-  target: Project,
+  project: string,
   path: string,
-  actor: string | undefined,
-  role: Project["grants"][number]["role"] | "owner" | undefined,
+  operator: boolean,
 ) {
   const url = new URL(request.url);
   if (url.origin !== env.STAFF_ORIGIN) return forbidden();
   url.pathname = path;
   const scoped = new Request(url, request);
-  if (!actor && request.headers.has("Authorization")) {
-    return proxyStaff(scoped, env, target, await cliStaff(request, env, target.project));
-  }
-  const studio = serveStudio(request, siteOrigin(env, target));
-  if (studio) return studio;
-
-  const { method } = request;
-  const issueLink = isOperatorLink(path);
-  if (issueLink) {
-    if (role !== "owner") return forbidden();
-    if (path === "/password-resets" && !approvedByHost(request, env.ACTIVATION_TOKEN))
-      return forbidden();
-    if (method !== "POST") return notFound();
-    await initializeStaff(env.STAFF_DB);
-  } else if (actor && role) {
-    if (role !== "owner" && role !== "staff") return forbidden();
-    return proxyStaff(scoped, env, target, {
-      id: "operator:" + actor,
-      owner: role === "owner",
-      permissions: operatorGrants(target, actor),
-    });
+  const reset = operator && path === "/password-resets" && request.method === "POST";
+  if (!reset) {
+    if (operator || isOperatorLink(path)) return forbidden();
+    if (request.headers.has("Authorization"))
+      return proxyStaff(scoped, env, project, await cliStaff(request, env, project));
+    const studio = serveStudio(request, siteOrigin(env, project));
+    if (studio) return studio;
   }
   const result = await authorize(scoped, {
     db: env.STAFF_DB,
     secret: z.string().min(32).parse(env.STAFF_SECRET),
-    project: staffProject(target),
-    trusted: issueLink,
-    hasAccess: projectAccess(env, target.project),
-    site: () => readSiteAccess(env, target),
+    project,
+    trusted: reset,
+    hasAccess: projectAccess(env.STAFF_DB, project),
+    site: () => readSiteAccess(env, project),
   });
   if (result instanceof Response) return result;
-  return proxyStaff(scoped, env, target, result);
+  return proxyStaff(scoped, env, project, result);
 }
 
 const forbidden = () => new Response("Forbidden", { status: 403 });
 const notFound = () => new Response("Not found", { status: 404 });
 
-function approvedByHost(request: Request, token: string) {
-  if (!token) return false;
-  const encoder = new TextEncoder();
-  const supplied = encoder.encode(request.headers.get("X-Pakshi-Activation") ?? "");
-  const expected = encoder.encode(token);
-  return supplied.length === expected.length && crypto.subtle.timingSafeEqual(expected, supplied);
-}
-
 const domainConflict = () =>
   new Response("Domain is unavailable or its assignment changed", { status: 409 });
 
-async function domain(request: Request, bucket: R2Bucket, target: Project, hostname: string) {
-  if (!(await readRoute(bucket, target.project)))
+async function domain(request: Request, bucket: R2Bucket, project: string, hostname: string) {
+  if (!(await readRoute(bucket, project)))
     return new Response("Publish the project before connecting a domain", { status: 409 });
   if (request.method === "GET") {
     const claim = await readDomain(bucket, hostname);
     if (!claim) return Response.json(null);
     if (claim.state === "detached")
       return Response.json({ state: claim.state, generation: claim.generation });
-    return claim.project === target.project ? Response.json(claim) : domainConflict();
+    return claim.project === project ? Response.json(claim) : domainConflict();
   }
   const change = domainChangeSchema.safeParse(await request.json().catch(() => null));
   if (!change.success || change.data.hostname !== hostname)
     return new Response("Invalid domain change", { status: 400 });
-  const claim = await setDomain(bucket, target.project, change.data);
+  const claim = await setDomain(bucket, project, change.data);
   return claim ? Response.json(claim) : domainConflict();
 }
 
+/** What a deployment asks a Runtime. The rest of its API reads and changes the site's data. */
+const deploymentPaths = new Set([
+  "/initialize",
+  "/schema/prepare",
+  "/schema/begin",
+  "/schema/confirm",
+  "/schema/cancel",
+  "/workflow-catalogue/activate",
+]);
+
 /** Passes one of the deployment's requests on to a Runtime, which may have no visitors yet. */
-async function reachRuntime(request: Request, env: Bindings, target: Project, rest: string[]) {
+async function reachRuntime(request: Request, env: Bindings, project: string, rest: string[]) {
   const [name = "", ...path] = rest;
-  if (!isWorkerOf(target.project, "runtime", name)) return forbidden();
   const url = new URL("https://staff");
   url.pathname = path.join("/");
+  if (!isWorkerOf(project, "runtime", name) || !deploymentPaths.has(url.pathname))
+    return forbidden();
   url.search = new URL(request.url).search;
-  if (url.pathname === "/initialize") await initializeStaff(env.STAFF_DB);
-  const headers = staffHeaders(env, target);
+  const headers = staffHeaders(env, project);
   for (const header of ["X-Pakshi-Version", "X-Pakshi-Given"]) {
     const value = request.headers.get(header);
     if (value !== null) headers.set(header, value);
@@ -233,66 +217,81 @@ async function reachRuntime(request: Request, env: Bindings, target: Project, re
   return env.RUNTIMES.get(name).fetch(new Request(url, { method, body, headers }));
 }
 
-async function handle(request: Request, env: Bindings) {
-  const config = controlConfigSchema.parse(env.CONTROL);
-  const [, resource, project, operation, ...rest] = new URL(request.url).pathname.split("/");
-  const actor = await authenticate(request, config);
-  if (env.CLOUD_ACCOUNTS === true && resource === "cloud") {
-    const operator = Boolean(actor) && approvedByHost(request, env.ACTIVATION_TOKEN);
-    const response = await accounts(request, env, config, operator, async (name) => {
-      const site = config.projects.find((entry) => staffProject(entry) === name);
-      return site ? readSiteAccess(env, site) : { modules: [], permissions: [] };
-    });
-    if (response) return response;
-  }
-  if (
-    !actor &&
-    (operation !== "staff" || (env.CLOUD_ACCOUNTS !== true && request.headers.has("Authorization")))
-  )
-    return new Response("Unauthorized", { status: 401, headers: { "WWW-Authenticate": "Bearer" } });
+async function isRegistered(db: D1Database, project: string) {
+  const found = await db
+    .prepare("SELECT 1 FROM cloud_project WHERE project = ?")
+    .bind(project)
+    .first();
+  return found !== null;
+}
 
-  if (resource !== "projects") return notFound();
-  const target = config.projects.find((p) => p.project === project);
-  if (!target) return forbidden();
-  const role =
-    actor === target.owner ? "owner" : target.grants.find((g) => g.operator === actor)?.role;
-  if (actor && !role) return forbidden();
+/** What only the operator of this Pakshi Cloud can do with a project. */
+async function operate(
+  request: Request,
+  env: Bindings,
+  project: string,
+  [operation, ...rest]: string[],
+) {
+  if (!(await isRegistered(env.STAFF_DB, project)))
+    return new Response(`Create ${project} with pakshi projects create first.`, { status: 404 });
   const { method } = request;
-  if (operation === "staff") {
-    return staff(request, env, target, "/" + rest.join("/"), actor, role);
-  }
-  if (!actor || !role || role === "staff") return forbidden();
   const bucket = env.RELEASES;
   if (operation === undefined && method === "GET") {
-    const hostname = siteHostname(env.SITE_ADDRESS, target.project);
-    const route = await readRoute(bucket, target.project);
-    return Response.json({ owner: target.owner, hostname, role, route });
+    const route = await readRoute(bucket, project);
+    return Response.json({ hostname: siteHostname(env.SITE_ADDRESS, project), route });
   }
-  if (operation === "domains" && !rest.length && method === "GET") {
-    return Response.json(await servedDomains(bucket, target.project));
-  }
+  if (operation === "domains" && !rest.length && method === "GET")
+    return Response.json(await servedDomains(bucket, project));
   if (operation === "domains" && rest.length === 1 && (method === "GET" || method === "PUT")) {
-    if (role !== "owner" || !approvedByHost(request, env.ACTIVATION_TOKEN)) return forbidden();
     const hostname = customHostnameSchema.safeParse(rest[0]);
     if (!hostname.success) return new Response("Invalid custom hostname", { status: 400 });
     if (projectAt(env.SITE_ADDRESS, hostname.data)) return domainConflict();
-    return domain(request, bucket, target, hostname.data);
+    return domain(request, bucket, project, hostname.data);
   }
-  const publishes =
-    (role === "owner" || role === "publisher") && approvedByHost(request, env.ACTIVATION_TOKEN);
   if (operation === "runtimes" && rest.length > 1 && method === "POST")
-    return publishes ? reachRuntime(request, env, target, rest) : forbidden();
+    return reachRuntime(request, env, project, rest);
   if (operation === "route" && !rest.length && method === "PUT")
-    return publishes
-      ? switchRoute(request, {
-          bucket,
-          project: target.project,
-          origin: siteOrigin(env, target),
-          sites: env.SITES,
-          installation: env.INSTALLATION,
-        })
-      : forbidden();
+    return switchRoute(request, {
+      bucket,
+      project,
+      origin: siteOrigin(env, project),
+      sites: env.SITES,
+      installation: env.INSTALLATION,
+    });
   return notFound();
+}
+
+/** Requests that anyone can send, and that check a password or save something. */
+const opensAccess =
+  /^\/(?:cloud\/auth\/(?:device|session|accept)|projects\/[^/]+\/staff\/(?:session|invitations\/accept|password-resets\/complete))$/u;
+
+async function handle(request: Request, env: Bindings) {
+  const { pathname } = new URL(request.url);
+  if (/^(?:POST|PUT)$/u.test(request.method) && opensAccess.test(pathname)) {
+    const address = request.headers.get("CF-Connecting-IP") ?? "";
+    const { success } = await env.LIMITER.limit({ key: `${env.INSTALLATION}:sign-in:${address}` });
+    if (!success)
+      return new Response("Too many attempts. Wait a minute and try again.", {
+        status: 429,
+        headers: { "Retry-After": "60" },
+      });
+  }
+  const operator = isOperator(request, env.OPERATOR_TOKEN);
+  const [, resource, project = "", ...rest] = pathname.split("/");
+  if (resource === "cloud") {
+    if (operator && pathname === "/cloud/initialize" && request.method === "POST") {
+      await initializeCloud(env.STAFF_DB);
+      return new Response(env.VERSION.id);
+    }
+    const response = await accounts(request, env, operator, (name) => readSiteAccess(env, name));
+    return response ?? notFound();
+  }
+  if (resource !== "projects" || !projectSchema.safeParse(project).success) return notFound();
+  if (rest[0] === "staff") {
+    return staff(request, env, project, "/" + rest.slice(1).join("/"), operator);
+  }
+  if (operator) return operate(request, env, project, rest);
+  return new Response("Unauthorized", { status: 401, headers: { "WWW-Authenticate": "Bearer" } });
 }
 
 export default {

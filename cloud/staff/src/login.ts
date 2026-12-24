@@ -60,31 +60,26 @@ function allowed(role: ProjectRole, owner: boolean, readOnly: boolean, staff: bo
   return scopes;
 }
 
-/** Reads what a site's modules declare. The project's name starts with its environment. */
+/** Reads what a site's modules declare. */
 export type ReadSiteAccess = (project: string) => Promise<SiteAccess>;
 
 async function staffGrants(
   db: D1Database,
   project: string,
   account: string,
-  readSite?: ReadSiteAccess,
+  readSite: ReadSiteAccess,
 ) {
-  const members = await Promise.all(
-    ["production", "preview"].map(async (environment) => {
-      const name = environment + ":" + project;
-      const member = await directory(db, name).session(account);
-      // Only an owner holds permissions that are not in the staff database.
-      if (!member?.owner || !readSite) return member;
-      const site = await readSite(name).catch((cause: Error) => {
-        console.error(cause.message);
-        throw new CloudError(503, `${project} did not say which permissions it has. Try again.`);
-      });
-      return directory(db, name, site).session(account);
-    }),
-  );
-  return members.flatMap((member) =>
-    member ? [{ id: member.id, project: member.project, permissions: member.permissions }] : [],
-  );
+  let member = await directory(db, project).session(account);
+  // Only an owner holds permissions that are not in the staff database.
+  if (member?.owner) {
+    const site = await readSite(project).catch((cause: Error) => {
+      console.error(cause.message);
+      throw new CloudError(503, `${project} did not say which permissions it has. Try again.`);
+    });
+    member = await directory(db, project, site).session(account);
+  }
+  if (!member) throw new CloudError(403, `Missing Studio permissions for ${project}.`);
+  return { id: member.id, permissions: member.permissions };
 }
 
 export async function reviewLogin(db: D1Database, account: string, code: string) {
@@ -104,7 +99,7 @@ export async function reviewLogin(db: D1Database, account: string, code: string)
       .bind(account)
       .all<{ project: string }>(),
   ]);
-  const environments = new Set(staff.results.map((member) => member.project));
+  const studios = new Set(staff.results.map((member) => member.project));
   const projects = visible.filter(({ project }) => !request.project || request.project === project);
   if (request.project && !projects.length) {
     throw new CloudError(403, `Missing project access for ${request.project}.`);
@@ -113,13 +108,11 @@ export async function reviewLogin(db: D1Database, account: string, code: string)
     const owner = memberships.some(
       (entry) => entry.organization === organization && entry.role === "owner",
     );
-    const hasStaff =
-      environments.has("production:" + project) || environments.has("preview:" + project);
     return {
       project,
       organization,
       role,
-      scopes: allowed(role, owner, readOnly, hasStaff),
+      scopes: allowed(role, owner, readOnly, studios.has(project)),
     };
   });
   const destinations =
@@ -160,9 +153,7 @@ export async function approveLogin(
     throw new CloudError(403, `Missing projects.create permission for ${organization}.`);
   }
   const staff =
-    project && scopes.includes("staff") ? await staffGrants(db, project, account, readSite) : [];
-  if (scopes.includes("staff") && !staff.length)
-    throw new CloudError(403, `Missing environment staff permissions for ${project}.`);
+    project && scopes.includes("staff") ? await staffGrants(db, project, account, readSite) : null;
   const digest = await tokenHash(code);
   const now = Date.now();
   const [approved] = await db.batch([
@@ -207,9 +198,8 @@ export async function sessionScopes(db: D1Database, secret: string) {
   const access = project
     ? (await projects.list(account)).find((entry) => entry.project === project)
     : null;
-  const staff =
-    project && session.scopes.includes("staff") ? await staffGrants(db, project, account) : [];
-  const hasStaff = staff.some((member) => session.staff.some((grant) => grant.id === member.id));
+  const member = project && session.staff ? await directory(db, project).session(account) : null;
+  const hasStaff = member !== null && member.id === session.staff?.id;
   const permitted: SessionScope[] = access
     ? allowed(access.role, owner, false, hasStaff)
     : owner

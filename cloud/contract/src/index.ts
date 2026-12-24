@@ -1,51 +1,8 @@
-import {
-  digestSchema,
-  domainClaimSchema,
-  operatorSchema,
-  routeSchema,
-  projectSchema,
-} from "@repo/domains";
+import { domainClaimSchema, routeSchema } from "@repo/domains";
 import { z } from "zod";
-
-import { releaseRole } from "./registry.ts";
 
 export * from "./registry.ts";
 export * from "./accounts.ts";
-
-const grant = z.strictObject({
-  operator: operatorSchema,
-  role: releaseRole.or(z.literal("staff")),
-});
-
-export const projectAccessSchema = z.strictObject({
-  project: projectSchema,
-  owner: operatorSchema,
-  grants: z.array(grant).default([]),
-});
-
-export type Project = z.infer<typeof projectAccessSchema>;
-
-export const controlConfigSchema = z
-  .strictObject({
-    operators: z.array(z.strictObject({ id: operatorSchema, tokenHash: digestSchema })),
-    projects: z.array(projectAccessSchema),
-  })
-  .refine(({ operators, projects }) => {
-    const ids = new Set(operators.map((o) => o.id));
-    return (
-      ids.size === operators.length &&
-      new Set(operators.map((o) => o.tokenHash)).size === operators.length &&
-      new Set(projects.map((p) => p.project)).size === projects.length &&
-      projects.every(
-        ({ owner, grants }) =>
-          ids.has(owner) &&
-          grants.every((g) => g.operator !== owner && ids.has(g.operator)) &&
-          new Set(grants.map((g) => g.operator)).size === grants.length,
-      )
-    );
-  }, "Projects and credentials must be unique. Check all owners and grants.");
-
-export type ControlConfig = z.infer<typeof controlConfigSchema>;
 
 export const domainStatusSchema = z.union([
   domainClaimSchema.extend({ state: z.literal("active") }),
@@ -55,9 +12,7 @@ export const domainStatusSchema = z.union([
 export type DomainStatus = z.infer<typeof domainStatusSchema>;
 
 export const currentSchema = z.object({
-  owner: operatorSchema,
   hostname: z.hostname(),
-  role: releaseRole.or(z.literal("owner")),
   route: routeSchema.nullable(),
 });
 

@@ -10,19 +10,16 @@ import {
   normalizeHostname,
   ownershipRecord,
 } from "@repo/hostnames";
-import type { activeDeployment, CloudflareAuth } from "@repo/publish-worker";
+import type { CloudflareAuth } from "@repo/publish-worker";
 import { z } from "zod";
 
 interface Operator {
   project: string;
-  owner: string;
-  actor: string;
-  installation: string;
-  activationToken: string;
+  /** The dispatcher, which visitors of a custom domain have to reach. */
+  service: string;
   auth: CloudflareAuth;
   api: Pick<ReturnType<typeof createControl>, "current" | "readDomain" | "setDomain">;
   provider: DomainProvider;
-  activeDeployment: typeof activeDeployment;
   /** Tells the site's Runtime which domains it has now. */
   syncDomains(): Promise<void>;
   db: DatabaseSync;
@@ -79,13 +76,9 @@ function command(args: string[]) {
 
 async function prepare(input: ReturnType<typeof command>, host: Operator) {
   const { hostname, action } = input;
-  const { project, owner, auth, api, activationToken, db, installation } = host;
-  const current = await api.current(project);
-  if (host.actor !== owner || current.role !== "owner" || current.owner !== owner)
-    throw new Error("Only the configured project owner can manage a domain.");
-  if (!current.route) throw new Error("Publish the project before connecting a domain.");
-
-  const service = installation + "-dispatch";
+  const { project, auth, api, db, service } = host;
+  if (!(await api.current(project)).route)
+    throw new Error("Publish the project before connecting a domain.");
   const row = db.prepare("SELECT state FROM domains WHERE hostname=?").get(hostname);
   let binding = row ? bindingSchema.parse(JSON.parse(z.string().parse(row.state))) : undefined;
   if (
@@ -101,7 +94,7 @@ async function prepare(input: ReturnType<typeof command>, host: Operator) {
     db.prepare("INSERT OR REPLACE INTO domains VALUES (?, ?)").run(hostname, JSON.stringify(value));
   }
 
-  const claim = await api.readDomain(project, hostname, activationToken);
+  const claim = await api.readDomain(project, hostname);
   if (
     claim?.state === "active" &&
     (claim.generation !== binding?.generation ||
@@ -123,7 +116,7 @@ async function prepare(input: ReturnType<typeof command>, host: Operator) {
         ...(cname ? { kind: "saas", generation, cname } : { kind: "worker" }),
       });
       if (primary) {
-        const destination = await api.readDomain(project, primary, activationToken);
+        const destination = await api.readDomain(project, primary);
         if (
           destination?.state !== "active" ||
           destination.primary ||
@@ -171,18 +164,20 @@ async function prepare(input: ReturnType<typeof command>, host: Operator) {
 export async function manageDomain(args: string[], host: Operator) {
   const input = command(args);
   const { hostname, action } = input;
-  const { project, auth, api, provider, activationToken, db, installation } = host;
+  const { project, api, provider, db } = host;
   const { binding, save, routed } = await prepare(input, host);
   const { target, generation, primary, previousGeneration } = binding;
   let { providerId } = binding;
   if (action === "detach") {
     if (providerId) {
       // Revoke the generation even if an activation timed out before writing its claim.
-      await api.setDomain(
-        project,
-        { action: "detach", hostname, generation, providerId, previousGeneration },
-        activationToken,
-      );
+      await api.setDomain(project, {
+        action: "detach",
+        hostname,
+        generation,
+        providerId,
+        previousGeneration,
+      });
       if (!primary) await host.syncDomains();
       await provider.detach(target, providerId);
     }
@@ -197,8 +192,6 @@ export async function manageDomain(args: string[], host: Operator) {
   };
   if (action === "verify" && !routed) {
     if (!(await provider.verifyOwnership(hostname, generation))) return challenge;
-    if (!(await host.activeDeployment(auth, target.service, installation)))
-      throw new Error("The dispatcher is not deployed for this installation.");
     if (!providerId) {
       providerId = await provider.attach(target);
       save({ ...binding, providerId });
@@ -210,18 +203,14 @@ export async function manageDomain(args: string[], host: Operator) {
   if (!routed) {
     if (action !== "verify") return { hostname, status: "verification-required", ...details };
     if (!(await provider.verifyOwnership(hostname, generation))) return challenge;
-    await api.setDomain(
-      project,
-      {
-        action: "activate",
-        hostname,
-        generation,
-        providerId,
-        primary,
-        previousGeneration,
-      },
-      activationToken,
-    );
+    await api.setDomain(project, {
+      action: "activate",
+      hostname,
+      generation,
+      providerId,
+      primary,
+      previousGeneration,
+    });
   }
   if (!primary) await host.syncDomains();
   return { hostname, primary, status: "active", ...details };

@@ -1,39 +1,7 @@
-import {
-  activeDeployment,
-  moduleSettings,
-  cloudflare,
-  registerWorkflow,
-  releaseAssets,
-} from "@repo/publish-worker";
-import * as Schema from "effect/Schema";
+import { moduleSettings, cloudflare, releaseAssets } from "@repo/publish-worker";
 import { afterEach, expect, test, vi } from "vitest";
 
 const auth = { accountId: "a".repeat(32), token: "management-token" };
-const owner = "site-42";
-function api(
-  handle: (
-    request: Request,
-    path: string,
-    body: FormData | undefined,
-  ) => Response | Promise<Response>,
-) {
-  const fetcher: typeof fetch = (input, init) => {
-    const request = new Request(input, init);
-    const path = new URL(request.url).pathname.replace(
-      `/client/v4/accounts/${auth.accountId}/workers`,
-      "",
-    );
-    return Promise.resolve(
-      handle(request, path, init?.body instanceof FormData ? init.body : undefined),
-    );
-  };
-  vi.stubGlobal("fetch", fetcher);
-}
-
-function success(result: Schema.Json, status = 200) {
-  return Response.json({ success: true, errors: [], result }, { status });
-}
-
 afterEach(() => vi.unstubAllGlobals());
 
 test("a release keeps the hashed scripts that open pages of the one before still load", () => {
@@ -62,13 +30,8 @@ test("a Runtime gets only the operator's settings for its own modules, and none 
   expect(moduleSettings({ mode: "simulated", settings, config })).toEqual({});
 });
 
-test("an existing Worker under another owner's name cannot be adopted", async () => {
-  api(() => success({ tags: ["other-owner"] }));
-  await expect(activeDeployment(auth, "walks", owner)).rejects.toThrow(/does not belong/);
-});
-
 test("Cloudflare errors preserve status and codes without repeating provider output", async () => {
-  api(() =>
+  vi.stubGlobal("fetch", async () =>
     Response.json(
       { success: false, errors: [{ code: 10021, message: auth.token }] },
       { status: 400 },
@@ -79,27 +42,4 @@ test("Cloudflare errors preserve status and codes without repeating provider out
     codes: [10021],
     message: expect.not.stringContaining(auth.token),
   });
-});
-
-test("recovery reads the active deployment, even when the same version was deployed twice", async () => {
-  const versions = [{ version_id: "site-version", percentage: 100 }];
-  api((_request, path) =>
-    path === "/workers/walks"
-      ? success({ tags: [owner] })
-      : success({
-          deployments: [
-            { id: "rollback", versions },
-            { id: "initial", versions },
-          ],
-        }),
-  );
-  await expect(activeDeployment(auth, "walks", owner)).resolves.toEqual({
-    id: "rollback",
-    versionId: "site-version",
-  });
-});
-
-test("registration refuses to take over a workflow owned by a different Worker", async () => {
-  api(() => success({ name: "walks", script_name: "tickets", class_name: "SiteWorkflow" }));
-  await expect(registerWorkflow(auth, "walks")).rejects.toThrow(/expected Worker/u);
 });

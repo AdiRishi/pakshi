@@ -2,6 +2,9 @@
   "name": "@repo/cloud-infra",
   "private": true,
   "type": "module",
+  "exports": {
+    ".": "./src/installation.ts"
+  },
   "scripts": {
     "typecheck": "tsc --noEmit && tsc -p tests",
     "dev": "alchemy dev --stage $(node scripts/dev-stage.ts)",
@@ -13,13 +16,19 @@
   "dependencies": {
     "@alchemy.run/cloudflare": "catalog:",
     "@effect/platform-node": "catalog:",
-    "@repo/hostnames": "workspace:*",
+    "@repo/domains": "workspace:*",
+    "@repo/publish-worker": "workspace:*",
     "alchemy": "catalog:",
     "effect": "catalog:"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",
+    "@repo/background": "workspace:*",
+    "@repo/cloud-api": "workspace:*",
+    "@repo/dispatch": "workspace:*",
+    "@repo/sdk-gateway": "workspace:*",
     "@repo/typescript-config": "workspace:*",
+    "@repo/workflow-host": "workspace:*",
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

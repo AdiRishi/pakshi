@@ -11,16 +11,11 @@ interface Target {
   directory: string;
 }
 
-function request(target: Target, path: string, activationToken?: string) {
-  const headers = new Headers({
-    authorization: target.authorization,
-    "Content-Type": "application/json",
-  });
-  if (activationToken) headers.set("X-Pakshi-Activation", activationToken);
+function request(target: Target, path: string) {
   return new Request(new URL(path, target.staff), {
     method: "POST",
     redirect: "error",
-    headers,
+    headers: { authorization: target.authorization, "Content-Type": "application/json" },
     body: JSON.stringify({ email: target.email }),
   });
 }
@@ -55,11 +50,8 @@ export async function inviteOwner(target: Target) {
   return { studio, inviteFile: await saveLink(response, target, "invite") };
 }
 
-export async function issuePasswordReset(
-  target: Target & { activationToken?: string },
-  send = fetch,
-) {
-  const response = await send(request(target, "password-resets", target.activationToken));
+export async function issuePasswordReset(target: Target, send = fetch) {
+  const response = await send(request(target, "password-resets"));
   if (response.status === 404)
     throw new Error(
       "Check that this host supports password recovery and the email belongs to a current Studio member.",
