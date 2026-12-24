@@ -1,15 +1,27 @@
 import { defineConfig } from "@playwright/test";
 
-export default defineConfig({
-  testDir: "./tests/e2e",
-  // One browser at a time. CI splits the tests evenly over several machines.
-  fullyParallel: true,
-  workers: 1,
-  timeout: 90_000,
-  use: {
-    browserName: "chromium",
-    // Traces capture staff authorization headers, invitation links and passwords.
-    trace: "off",
-    screenshot: "only-on-failure",
+const guides = "guides.spec.ts";
+
+/** What each machine in CI runs. The guides take as long as all the other tests together. */
+const parts = [
+  { testMatch: guides, shard: { current: 1, total: 2 } },
+  { testMatch: guides, shard: { current: 2, total: 2 } },
+  { testIgnore: guides, shard: { current: 1, total: 2 } },
+  { testIgnore: guides, shard: { current: 2, total: 2 } },
+];
+
+export default defineConfig(
+  {
+    testDir: "./tests/e2e",
+    fullyParallel: true,
+    workers: 2,
+    timeout: 90_000,
+    use: {
+      browserName: "chromium",
+      // Traces capture staff authorization headers, invitation links and passwords.
+      trace: "off",
+      screenshot: "only-on-failure",
+    },
   },
-});
+  parts[Number(process.env.E2E_PART) - 1] ?? {},
+);

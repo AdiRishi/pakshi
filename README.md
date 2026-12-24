@@ -38,10 +38,9 @@ Choose an empty folder outside this checkout. Add `--example repair-shop` to sta
 
 ## Work on Pakshi
 
-Read [AGENTS.md](AGENTS.md) first. `pnpm lint`, `pnpm typecheck`, `pnpm check:boundaries` and `pnpm test` check a change. For the browser tests, install Chromium first:
+Read [AGENTS.md](AGENTS.md) first. `pnpm lint`, `pnpm typecheck`, `pnpm check:boundaries` and `pnpm test` check a change. To run only the browser tests:
 
 ```sh
-pnpm --filter @repo/journeys exec playwright install chromium --only-shell
 pnpm exec turbo run test --filter=@repo/journeys
 ```
 

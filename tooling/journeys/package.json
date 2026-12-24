@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit && tsc -p tests",
-    "test": "playwright test"
+    "test": "playwright install chromium --only-shell && playwright test"
   },
   "devDependencies": {
     "@better-auth/utils": "catalog:",
