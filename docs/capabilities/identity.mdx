@@ -193,7 +193,7 @@ A screen inside a frame never receives the staff session. It sends its request t
 When a coordinator [chooses Friday on the booking calendar](/group-walks#confirm-a-date-in-studio), the call goes through the Runtime.
 
 1. The Runtime checks the staff member's session and permissions.
-2. It checks the action's typed input, and that nobody has changed the record since the staff member read it.
+2. It checks the action's typed input, and that nobody has changed the record since the staff member read it. An action with `record: false` has no record to check.
 3. It calls the site's action over a private connection, and passes the record, the input, and a staff ID that is only meaningful on this site. It must not pass the person's Pakshi Cloud account ID. A browser cannot make this call.
 4. The site's code makes the change with its own client and returns a message for the staff member.
 

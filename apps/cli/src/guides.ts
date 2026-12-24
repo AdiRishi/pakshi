@@ -77,6 +77,10 @@ export function recordsGuide(collections: DataOptions["collections"]) {
   return `Records
 ${listed.join("\n")}
   const page = await ${records}.list({ where, orderBy, include, limit, cursor })
+  where matches exactly. A field also takes { gt, gte, lt, lte }, { in: [...] }, { contains: "text" }
+  for a text field, null, or { empty: true }, which also finds blank text and empty lists.
+  include: { reference: true } adds the record it points at, or null. For a published collection
+  it adds the published entry, with its fields under data.
   const record = await ${records}.get(id)
   const total = await ${records}.count(where)
   const result = await ${records}.create(values)
@@ -132,6 +136,48 @@ export function formsGuide(client: string, { definitions, notify, webhook }: For
   return guides.join("\n");
 }
 
+export const bookingsGuide = `Take bookings
+  One appointment for each dentist and time, which a cancelled one gives back:
+  appointments: collection({
+    label: "Appointments",
+    fields: {
+      patient: text({ required: true }),
+      dentist: reference("dentists", { required: true }),
+      startsAt: datetime({ required: true }),
+      status: select(["booked", "cancelled"], { required: true, readOnly: true, default: "booked" }),
+    },
+    indexes: [["startsAt"]],
+    unique: [{ fields: ["dentist", "startsAt"], when: { status: "booked" } }],
+  })
+  The database enforces the rule for your code and for staff. create returns status "duplicate"
+  when the time is taken. when takes one value, or a list of them for a select.
+  To cancel, update status to "cancelled". Do not delete the record.
+
+  Give reception an action above the list that runs your own checks:
+    action("appointments", "book", {
+      label: "Book an appointment",
+      record: false,
+      input: {
+        patient: text({ required: true }),
+        dentist: reference("dentists", { required: true }),
+        startsAt: datetime({ required: true }),
+      },
+      async run({ site, input }) {
+        const { status } = await site.data.appointments.create(input)
+        if (status !== "saved") return { status: "refused", message: "That time is taken." }
+      },
+    })
+  Staff need "Manage records". They see Today, Tomorrow and This week for a collection's first
+  datetime field, and can filter, search and order by any plain field.
+
+  A unique rule compares start times, not lengths. If lengths differ, add a collection with one
+  record for each 15-minute step, unique by dentist and time. Create the appointment and its steps
+  in one batch, and delete the steps when it is cancelled.
+  For a number of places, keep a record with the places left. In a batch, use
+  increment(id, { by: { left: -1 }, if: { left: { gte: 1 } } }) with the booking.
+  Declare an index for each lookup a page or staff repeat, such as ["startsAt"] or
+  ["dentist", "startsAt"]. Queries still work without one.`;
+
 export const callbacksGuide = `Staff actions, jobs and discounts
   Import { action, defineDiscount, defineSite, on, schedule } from "pakshi" in pakshi.config.ts.
   Give defineSite a second argument with the code Pakshi may run.
@@ -153,7 +199,8 @@ export const callbacksGuide = `Staff actions, jobs and discounts
     defineDiscount("group", ({ quantity }) =>
       quantity >= 10 ? { label: "Group", percentOff: 15 } : null),
   ])
-  Each one receives the whole site client. Studio shows an action as a button on every record.
+  Each one receives the whole site client. Studio shows an action as a button on every record,
+  or once above the list with record: false.
   A schedule or event can run more than once. Use deliveryId as the key for external calls.
   Throw to try again later.
 

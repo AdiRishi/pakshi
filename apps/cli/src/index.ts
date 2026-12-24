@@ -22,6 +22,7 @@ import {
   addEmailGuide,
   addRecordsGuide,
   authGuide,
+  bookingsGuide,
   callbacksGuide,
   deploymentGuide,
   emailGuide,
@@ -253,6 +254,7 @@ const docs = Command.make("docs", {}, () =>
     if (!runtime.auth) yield* Console.log(addAuthGuide());
     if (!runtime.modules?.some(({ id }) => id === "email")) yield* Console.log(addEmailGuide);
     if (!runtime.modules?.some(({ id }) => id === "data")) yield* Console.log(addRecordsGuide);
+    yield* Console.log(bookingsGuide);
     yield* Console.log(callbacksGuide);
     yield* Console.log(deploymentGuide);
   }),

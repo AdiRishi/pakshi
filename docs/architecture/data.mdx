@@ -118,7 +118,28 @@ Published collections are read through `site.content`, which only ever returns p
 | `increment(id, { ifVersion, if, by })` | The same, for numbers. |
 | `delete(id, { ifVersion, if })` | `deleted`, or why the record is still there. |
 
-A `where` value must match exactly, and `null` finds records without a value. Use `gt`, `gte`, `lt`, `lte` or `in` for anything else.
+A `where` value must match exactly, and every condition must hold. For anything else, use one of these.
+
+| Condition | Finds |
+| --- | --- |
+| `{ startsAt: { gte: from, lt: to } }` | A range. `gt` and `lte` work too. |
+| `{ status: { in: ["booked", "arrived"] } }` | One of several values. |
+| `{ patient: { contains: "rao" } }` | Text anywhere in a `text` field. It ignores case for the letters A to Z. |
+| `{ confirmedDate: null }` | Records whose value was never set or was cleared. |
+| `{ phone: { empty: true } }` | Records that would fail if the field were required. Blank text and an empty list count as empty. |
+
+`include` puts the record a reference points at beside its ID. It also works for a reference to a collection with `publishing: true`, and then returns what `site.content` would show a visitor, in the default language.
+
+```ts title="Today's appointments with their dentists"
+const { items } = await site.data.appointments.list({
+	where: { startsAt: { gte: today, lt: tomorrow }, status: "booked" },
+	orderBy: { startsAt: "asc" },
+	include: { dentist: true },
+})
+const names = items.map(({ patient, dentist }) => [patient, dentist?.data.name])
+```
+
+An included entry is `null` once staff withdraw it, even if the reference is `required`. With `many: true`, the list leaves it out. `dentistId` stays on the record. For another language, read the entry through `site.content`.
 
 An `invalid` result names each field and its problem, such as `{ places: "required" }`. A key set to `undefined` in a write means the same as leaving it out. `null` clears an optional field. An `ifVersion`, `if` or filter that is present but `undefined` throws, because leaving it out would silently remove the check.
 
@@ -127,9 +148,19 @@ The query API must protect visibility and preserve the ordering of results.
 - **Reject a filter whose value is `undefined`.** If a site passes `leader: undefined`, the SDK must throw an error. Otherwise the key disappears when the request is encoded, and a search for one leader's walks silently returns everyone's. Leaving the filter out altogether is fine, because the author has clearly asked for all walks.
 - **Apply visibility first.** Choose the published revision of each record before filtering, sorting, or paging. If filters ran against drafts, a public search could return wrong results and reveal what a draft says.
 - **Hide unpublished references.** If a walk's leader has no published revision, return `null` for both `leaderId` and the expanded `leader` record. The stored reference is unaffected.
-- **Only include what was asked for.** Every result contains `leaderId`. The expanded `leader` record is only there when the query uses `include`. A record in `site.data` can hold the ID of a published entry but cannot expand it, because the entry's visibility belongs to Content. Read it through `site.content`.
+- **Only include what was asked for.** Every result contains `leaderId`. The expanded `leader` record is only there when the query uses `include`. When a record in `site.data` includes a published entry, Content decides what is visible.
 - **Break ties when sorting.** Two walks can start at the same time, so sort by the requested field and then by record ID. Without that, a walk can appear on two pages or on none.
 - **Tie each page cursor to its query.** The cursor for the next page is only valid for the same collection, filters, and sort order. The site checks access again for every page. If records change while someone is paging, an item can still move between pages.
+
+### Declare an index for each regular lookup
+
+Every query works without an index. A collection of a few hundred records needs none. As it grows, declare one for each lookup that a page or a member of staff repeats all day. Put the fields that must match exactly first, then the one the list is ordered by.
+
+- Reception opens today's appointments: `["startsAt"]`.
+- A dentist's page shows their week: `["dentist", "startsAt"]`.
+- A patient sees their own visits: `["patientUser", "startsAt"]`.
+
+Pakshi already indexes the date a record was added, each reference and each unique rule. A unique rule with a condition may not speed up a query, so declare an index for the same fields if you also list by them. `contains` and `empty` read the whole collection unless another condition narrows it, so combine them with a date or a status on a large one.
 
 ### Suggest missing indexes
 
@@ -138,6 +169,31 @@ Site authors declare indexes in the collection. An agent will often forget one, 
 The author adds the index to the source code, and it is deployed like any other schema change. Pakshi should not add indexes by itself, because every index makes writes more expensive.
 
 The two indexes in the example serve different pages. The first lists walks for one leader in date order. The second lists all walks in date order, which the first cannot do efficiently.
+
+## Book appointments of different lengths
+
+[A unique rule](#free-a-time-when-its-booking-is-cancelled) compares start times. It does not notice that a one-hour appointment at 09:00 overlaps another at 09:30. If lengths differ, divide the day into steps, such as 15 minutes, and save one small record for each step an appointment uses.
+
+```ts title="Each step of a dentist's day belongs to one appointment"
+const steps = collection({
+	fields: {
+		dentist: reference("dentists", { required: true }),
+		at: datetime({ required: true }),
+		appointment: reference("appointments", { required: true }),
+	},
+	unique: [["dentist", "at"]],
+})
+```
+
+```ts title="Book every step or none"
+const batch = site.data.batch()
+const appointment = batch.appointments.create({ patient, dentist, startsAt, minutes })
+for (let passed = 0; passed < minutes; passed += 15)
+	batch.steps.create({ dentist, appointment, at: new Date(startsAt.getTime() + passed * 60_000) })
+const { status } = await batch.commit() // "duplicate" when any step is taken
+```
+
+To cancel, delete the steps and change the status in one batch. The time is then free, and the appointment stays in the history. A batch holds 50 operations, which is over twelve hours of 15-minute steps. Leave the unique rule off `appointments`, and make `startsAt`, `minutes`, `dentist` and `status` `readOnly` there. Staff then book and move appointments through [actions](/group-walks#confirm-a-date-in-studio), which keep the steps right.
 
 ## Save against the version the person saw
 

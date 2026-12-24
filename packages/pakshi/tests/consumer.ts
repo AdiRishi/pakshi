@@ -49,6 +49,14 @@ const config = defineSite(
         indexes: [["dentist", "startsAt"]],
         unique: [["dentist", "startsAt"], { fields: ["dentist"], when: { free: 0 } }],
       }),
+      steps: collection({
+        fields: {
+          dentist: reference("dentists", { required: true }),
+          at: datetime({ required: true }),
+          booking: reference("bookings", { required: true }),
+        },
+        unique: [["dentist", "at"]],
+      }),
       bookings: collection({
         label: "Bookings",
         fields: {
@@ -153,6 +161,15 @@ export async function read(site: Site) {
   await site.workflows.reminder.signal(run.id, "reply", { coming: true });
   const reserved: "reserved" | "full" = await site.places.reserve("asha");
   return reserved;
+}
+
+/** The recipe in the docs for appointments of different lengths. */
+export async function reserve(site: Site, dentist: string, startsAt: Date, minutes: number) {
+  const batch = site.data.batch();
+  const booking = batch.bookings.create({ patient: "Asha" });
+  for (let passed = 0; passed < minutes; passed += 15)
+    batch.steps.create({ dentist, booking, at: new Date(startsAt.getTime() + passed * 60_000) });
+  return (await batch.commit()).status;
 }
 
 export async function search(site: Site) {
