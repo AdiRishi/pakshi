@@ -118,13 +118,13 @@ it.each([
 });
 
 /** Makes the first copy, then fails like Cloudflare would. */
-function failing(code: number): ImagesBinding {
+function failing(code: number, message = "Cloudflare Images failed."): ImagesBinding {
   let made = 0;
   return {
     ...env.IMAGES,
     info: env.IMAGES.info.bind(env.IMAGES),
     input: (stream) => {
-      if (made++) throw Object.assign(new Error("Cloudflare Images failed."), { code });
+      if (made++) throw Object.assign(new Error(message), { code });
       return env.IMAGES.input(stream);
     },
   };
@@ -137,19 +137,29 @@ it("stores nothing when the allowance runs out before the second copy", async ()
   expect((await env.FILES.list()).objects).toEqual([]);
 });
 
-it("refuses an image that Cloudflare cannot read", async () => {
-  const site = await open(failing(9523));
+it.each([
+  [9523, "Cloudflare Images failed."],
+  // What Cloudflare answers for a PNG with broken image data.
+  [
+    9516,
+    "IMAGES_TRANSFORM_ERROR 9516: Could not resize the image: error during decoding: Error while decoding the PNG image. The file may be incomplete or damaged",
+  ],
+])("refuses an image that Cloudflare cannot read, with code %i", async (code, message) => {
+  const site = await open(failing(code, message));
   const refused = { status: "refused", reason: "unreadable" };
   expect(await site.add(await scaled(1600, 1000))).toEqual(refused);
   expect((await env.FILES.list()).objects).toEqual([]);
 });
 
-it("fails, instead of blaming the image, when Cloudflare is unavailable for a moment", async () => {
-  const site = await open(failing(9529));
-  await expect(site.add(await scaled(1600, 1000))).rejects.toThrow("Cloudflare Images failed.");
-  expect((await site.library()).items).toEqual([]);
-  expect((await env.FILES.list()).objects).toEqual([]);
-});
+it.each([9516, 9529])(
+  "fails, instead of blaming the image, after a passing fault %i",
+  async (code) => {
+    const site = await open(failing(code));
+    await expect(site.add(await scaled(1600, 1000))).rejects.toThrow("Cloudflare Images failed.");
+    expect((await site.library()).items).toEqual([]);
+    expect((await env.FILES.list()).objects).toEqual([]);
+  },
+);
 
 it("gives a file a name that a download can have, ending in what the file is", async () => {
   const names = [];
