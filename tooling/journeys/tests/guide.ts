@@ -47,8 +47,8 @@ function change(path: string, source: string, diff: string) {
   }, source);
 }
 
-/** Does what the guide says and nothing else, then runs the check that it names. */
-export async function followGuide(cwd: string, topic: string, variant?: string) {
+/** Does what the guide says and nothing else, without its check, which builds the whole site. */
+export async function applyGuide(cwd: string, topic: string, variant?: string) {
   const { packages, steps } = await readGuide(cwd, topic, variant);
   if (packages.length) await run("pnpm", ["add", "--offline", ...packages], { cwd });
   for (const { path, kind, text } of steps) {
@@ -59,5 +59,12 @@ export async function followGuide(cwd: string, topic: string, variant?: string) 
       kind === "diff" ? change(path, await readFile(file, "utf8"), text) : text,
     );
   }
-  await run("pnpm", ["check"], { cwd });
+}
+
+/** Does what the guide says and nothing else, then runs the check that it names. */
+export async function followGuide(cwd: string, topic: string, variant?: string) {
+  await applyGuide(cwd, topic, variant);
+  await run("pnpm", ["check"], { cwd }).catch(({ stdout }: { stdout: string }) => {
+    throw new Error(`The site fails its check after the guide ${topic}:\n${stdout}`);
+  });
 }

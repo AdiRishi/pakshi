@@ -87,7 +87,7 @@ const dev = Command.make(
         if (modules.includes("content"))
           yield* Console.log(`Read the collections with ${post("/api/content/config", "null")}.`);
         if (modules.includes("media"))
-          yield* Console.log(`Read the image library with ${post("/api/media/list", "{}")}.`);
+          yield* Console.log(`Read the library of files with ${post("/api/media/list", "{}")}.`);
         if (modules.includes("forms"))
           yield* Console.log(`Read the inbox with ${post("/api/forms/inbox", "{}")}.`);
         if (modules.includes("email"))

@@ -56,15 +56,27 @@ call data/appointments.run.book '{"key":"first-call","input":{"treatment":"TREAT
 
 For a button on a record, add the record's `id` and `version`. A button without questions takes `"input":{}`.
 
-## 5. Upload a photo
+## 5. Upload a file
 
-This one is a form, not JSON.
+Any file works this way, in three steps. `start` answers with an `id`. Say how many bytes the file has.
 
 ```sh
-curl --silent --header "@$headerFile" --form "original=@photo.png" --form "alt=Dr Marlow at her desk" --form "folder=" "${staff}api/media/upload"
+call media/start '{"name":"photo.png","type":"image/png","bytes":FILE_BYTES,"alt":"Dr Marlow at her desk","folder":"","private":false}'
 ```
 
-It answers `{"status":"saved","image":{"id":"…"}}`. Give that `id` to a `media` field.
+Send the file. It answers with a `tag`. A file over 8 MiB goes in several parts of exactly 8,388,608 bytes, with `part=2` and so on, and the rest in the last one.
+
+```sh
+curl --silent --header "@$headerFile" --request PUT --data-binary @photo.png "${staff}api/media/part?id=FILE_ID&part=1"
+```
+
+`finish` needs the tags of all parts, in order.
+
+```sh
+call media/finish '{"id":"FILE_ID","parts":["TAG"]}'
+```
+
+It answers `{"status":"saved","file":{"id":"…"}}`. Give that `id` to a `media` field. In TypeScript, `await staff.upload(file, { alt }).send()` from `@pakshi/staff` does all three, and sends a part again if the connection drops.
 
 ## 6. Publish an entry
 

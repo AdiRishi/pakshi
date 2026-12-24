@@ -4,30 +4,38 @@ import { X } from "lucide-react";
 import { useState, type SubmitEvent } from "react";
 import { useTranslation } from "react-i18next";
 
-import { describeError } from "../api.ts";
+import { can, describeError } from "../api.ts";
+import { useClock } from "../clock.ts";
 import { Button, IconButton } from "../components/button.tsx";
+import { Checkbox } from "../components/checkbox.tsx";
 import { Dialog, DialogActions } from "../components/dialog.tsx";
 import { controlClass } from "../components/field.tsx";
+import { formatBytes } from "../format.ts";
+import { useSession } from "../session.ts";
 import { ChooseFiles } from "./choose-files.tsx";
 import { FolderField } from "./folder-field.tsx";
 import { cleanFolder } from "./folders.ts";
+import { FileIcon } from "./photo.tsx";
 import { isFinal, type UploadItem, type Uploads } from "./use-uploads.ts";
 
 interface UploadDialogProps {
   uploads: Uploads;
-  /** The folder on screen, where a new image most likely belongs. */
+  /** The folder on screen, where a new file most likely belongs. */
   initialFolder: string;
 }
 
 export function UploadDialog({ uploads, initialFolder }: UploadDialogProps) {
   const { t } = useTranslation();
   const [folder, setFolder] = useState(initialFolder);
-  const { items, progress } = uploads;
+  const { items, progress, wanted } = uploads;
+  const mayHide = can(useSession(), "media.private");
+  /** A field decides for its files. In the library, the person who uploads them does. */
+  const [isPrivate, setPrivate] = useState(wanted.private ?? false);
   const ready = items.filter((item) => !isFinal(item)).length;
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
-    uploads.upload(cleanFolder(folder)).catch(reportError);
+    uploads.upload(cleanFolder(folder), isPrivate).catch(reportError);
   }
 
   return (
@@ -37,11 +45,25 @@ export function UploadDialog({ uploads, initialFolder }: UploadDialogProps) {
       size="large"
       onClose={uploads.cancel}
       title={t("images.upload")}
-      description={t("images.uploadHelp")}
+      description={items.some(({ preview }) => preview) ? t("images.uploadHelp") : undefined}
     >
       <form onSubmit={submit} className="mt-5">
         <div className="grid grid-cols-1 gap-5">
           <FolderField value={folder} disabled={progress !== undefined} onChange={setFolder} />
+          {wanted.private ? (
+            <p className="text-pretty">{t("images.privateHelp")}</p>
+          ) : (
+            wanted.private === undefined &&
+            mayHide && (
+              <Checkbox
+                label={t("images.private")}
+                help={t("images.privateHelp")}
+                checked={isPrivate}
+                disabled={progress !== undefined}
+                onChange={setPrivate}
+              />
+            )
+          )}
           <ul
             aria-label={t("images.waiting")}
             className="divide-line border-line max-h-[45dvh] divide-y overflow-y-auto overscroll-contain border-y"
@@ -63,6 +85,7 @@ export function UploadDialog({ uploads, initialFolder }: UploadDialogProps) {
             <ChooseFiles
               variant="quiet"
               disabled={progress !== undefined}
+              accept={wanted.accept}
               onFiles={(files) => uploads.add(files)}
             >
               {t("images.addMore")}
@@ -97,28 +120,37 @@ interface RowProps {
 
 function Row({ item, sending, locked, onDescribe, onRemove }: RowProps) {
   const { t } = useTranslation();
+  const { locale } = useClock();
   const { key, file, preview, alt, refusal, failure } = item;
   const { name } = file;
-  const editable = !isFinal(item);
+  /** Only an image needs words for people who can't see it. */
+  const editable = !isFinal(item) && preview !== undefined;
   const failed =
-    failure instanceof StaffError && failure.status >= 500
+    preview && failure instanceof StaffError && failure.status >= 500
       ? t("images.failed")
       : failure && describeError(t, failure);
   const problem = refusal ? t(`images.refused.${refusal}`) : failed;
   return (
     <li className="flex items-start gap-3 py-3 sm:gap-4">
       <span className="bg-mist text-muted grid size-16 shrink-0 place-items-center overflow-hidden rounded-md">
-        <img
-          src={preview}
-          alt=""
-          className={clsx("size-full object-contain", sending && "animate-pulse")}
-        />
+        {preview ? (
+          <img
+            src={preview}
+            alt=""
+            className={clsx("size-full object-contain", sending && "animate-pulse")}
+          />
+        ) : (
+          <FileIcon type={file.type} className={clsx("size-7", sending && "animate-pulse")} />
+        )}
       </span>
       <div className="grid min-w-0 flex-1 gap-1.5">
-        <label htmlFor={key} className="truncate font-medium">
+        <label htmlFor={editable ? key : undefined} className="truncate font-medium">
           {name}
           {editable && <span className="sr-only">, {t("images.alt")}</span>}
         </label>
+        {preview === undefined && (
+          <p className="text-muted tabular-nums">{formatBytes(file.size, locale)}</p>
+        )}
         {editable && (
           <input
             id={key}

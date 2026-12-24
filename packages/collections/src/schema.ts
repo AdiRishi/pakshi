@@ -4,6 +4,7 @@ import {
   defaultOf,
   isGroup,
   limitsOf,
+  mediaReferences,
   validateValues,
   type Field,
   type Fields,
@@ -91,6 +92,8 @@ function meaning(field: Field): Field {
       return { type: field.type, collection: field.collection, many: field.many === true };
     case "list":
       return { type: field.type, of: field.of };
+    case "media":
+      return { type: field.type, private: field.private === true };
     case "group":
       return { type: field.type, fields: field.fields };
     case "blocks":
@@ -343,6 +346,34 @@ export const collectionDisappeared = (collection: string, total: number) =>
 export const refusesStored = (path: string, total: number, detail = "") =>
   `${path} no longer accepts every stored value. Records affected: ${total}.${detail} Keep accepting them until those records have changed.`;
 
+/** A public file cannot become private or the other way round, so its field cannot either. */
+export const switchesFiles = (path: string, total: number) =>
+  `${path} already has files, and this release changes whether they are private. Records with such a file: ${total}. A file cannot change. Add a new field with its own key, upload the files again for it, then clear and remove the old one.`;
+
+/**
+ * Whether this value names a file in a field that is now for the other kind. What the running
+ * release says about a field counts more than `stored`, which can be of one that never went live.
+ */
+export function hasSwitchedFile(
+  value: Value,
+  after: Field,
+  stored: Field | undefined,
+  running: Field | undefined,
+) {
+  const before = new Map(
+    [stored, running].flatMap((field) =>
+      field
+        ? mediaReferences({ value: field }, { value }).map(
+            (file) => [file.path, file.private] as const,
+          )
+        : [],
+    ),
+  );
+  return mediaReferences({ value: after }, { value }).some(
+    (file) => (before.get(file.path) ?? file.private) !== file.private,
+  );
+}
+
 /** Whether values stored under one definition need another look under the next. */
 export const changesMeaning = (before: Field, after: Field) =>
   JSON.stringify([meaning(before), limitsOf(before)]) !==
@@ -524,14 +555,17 @@ const checkFields = Effect.fnUntraced(function* (
       (known) => known && changesMeaning(known, field),
     );
     const tightened = before && field.required && !before.required;
+    let switched = 0;
     const { empty, refused, hidden } =
       isColumn && (changed || tightened)
-        ? yield* checkValues(database, target, entry, keepsNested, (value) =>
-            keepsNested ? lostParts(value, field, guards(key, field)) : [],
-          )
+        ? yield* checkValues(database, target, entry, keepsNested, (value) => {
+            if (hasSwitchedFile(value, field, stored.get(key), before)) switched += 1;
+            return keepsNested ? lostParts(value, field, guards(key, field)) : [];
+          })
         : { empty: 0, refused: [], hidden: new Map<string, number>() };
     const [lost] = hidden;
     if (lost) return yield* refuse(disappeared(collection, name + lost[0], lost[1]));
+    if (switched) return yield* refuse(switchesFiles(path, switched));
     if (refused.length) {
       const removed =
         before?.type === "select"

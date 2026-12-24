@@ -120,25 +120,33 @@ export function databaseQuery(target: DatabaseTarget, send: typeof fetch) {
   };
 }
 
+const longestSilence = 60_000;
+
 export function cloudflareSource(
   { accountId, token, databaseId, filesBucketName }: CloudflareTarget,
   send: typeof fetch = fetch,
 ): Required<BackupSource> {
   const headers = { authorization: `Bearer ${token}` };
   async function download(operation: string, url: string, init: RequestInit) {
-    const signal = AbortSignal.timeout(15 * 60_000);
-    const response = await request(send, operation, url, signal, init);
+    const controller = new AbortController();
+    const { signal } = controller;
+    /** A large file can take hours, so only a silence ends the download. */
+    async function whileReceiving<A>(answer: Promise<A>) {
+      const silence = setTimeout(() => controller.abort(), longestSilence);
+      return answer.finally(() => clearTimeout(silence));
+    }
+    const response = await whileReceiving(request(send, operation, url, signal, init));
     if (!response.body) throw failure(operation, signal);
     const reader = response.body.getReader();
     // Network errors can include the signed URL even after the headers arrive.
     return new ReadableStream<Uint8Array>({
-      async pull(controller) {
+      async pull(output) {
         try {
-          const chunk = await reader.read();
-          if (chunk.done) controller.close();
-          else controller.enqueue(chunk.value);
+          const chunk = await whileReceiving(reader.read());
+          if (chunk.done) output.close();
+          else output.enqueue(chunk.value);
         } catch {
-          controller.error(failure(operation, signal));
+          output.error(failure(operation, signal));
         }
       },
       cancel: () => reader.cancel().catch(() => undefined),

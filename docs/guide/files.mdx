@@ -1,0 +1,168 @@
+---
+title: "Files and downloads"
+description: "Show a PDF, play a recording, or give a file only to the right visitor"
+---
+
+Use this when the site has files besides photos, such as a price list, a recording or a patient's X-ray. Staff upload them in Studio, under **Files**. For photos, see [Editable pages and photos](/guide/content).
+
+First decide who may open a file. Studio keeps the two kinds apart, and a file can't change from one to the other.
+
+- **Everyone:** `media({ accept })` in a collection with `publishing: true`. Visitors can open the file while a published entry uses it.
+- **Only the visitors that your code lets in:** `media({ accept, private: true })` in any collection. The file has no public address.
+
+`accept` lists types as HTML does, such as `application/pdf`, `audio/*` or `video/*`.
+
+```sh
+pnpm add @pakshi/media
+```
+
+## 1. A file for everyone
+
+Staff add a leaflet to a service.
+
+```diff title="src/collections/services.ts"
+-import { collection, number, text } from "pakshi";
++import { collection, media, number, text } from "pakshi";
+@@
+     description: text({ label: "Description", multiline: true }),
++    leaflet: media({ label: "Leaflet", accept: ["application/pdf"] }),
+```
+
+```diff title="pakshi.config.ts"
+ import { content } from "@pakshi/content";
++import { media } from "@pakshi/media";
+@@
+     content: content({ locales: ["en"], defaultLocale: "en" }),
++    media: media(),
+```
+
+```diff title="src/worker.ts"
+     if (pathname === "/__pakshi/preview") return previewDraft(request, site.content);
++    const [, folder, id = ""] = pathname.split("/");
++    if (request.method === "GET" && folder === "files")
++      return site.media.read(id, "original", request);
+```
+
+```diff title="src/components/service-list.tsx"
+-      {services.map(({ id, data: { name, price, description } }) => (
++      {services.map(({ id, data: { name, price, description, leaflet } }) => (
+@@
+           <h3 className="text-2xl font-medium tracking-tight sm:text-3xl">
+             {name || "Untitled service"}
+           </h3>
++          {leaflet && <a href={`/files/${leaflet}`}>Read the leaflet</a>}
+```
+
+`request` lets a player seek and saves a browser from loading the file twice. For its name and size, use `await site.media.getMany([id])`.
+
+## 2. A file for one visitor
+
+This part continues [Visitor accounts](/guide/accounts). Staff upload a document for a patient and type in the patient's email address. The patient signs in and downloads it.
+
+```ts title="src/collections/documents.ts" visitors
+import { collection, media, text } from "pakshi";
+
+export const documents = collection({
+  label: "Documents",
+  fields: {
+    title: text({ label: "Title", required: true }),
+    email: text({ label: "The patient's email", required: true }),
+    file: media({ label: "File", accept: ["application/pdf"], private: true, required: true }),
+  },
+  indexes: [["email"]],
+});
+```
+
+```ts title="src/documents.ts" visitors
+import type { Site } from "../pakshi.config";
+
+const refused = () => new Response("Not found", { status: 404 });
+
+/** Lists what is there for whoever is signed in. */
+export async function listDocuments(site: Site) {
+  const user = await site.auth.currentUser();
+  if (!user) return [];
+  const { items } = await site.data.documents.list({ where: { email: user.email }, limit: 50 });
+  return items.map(({ id, title }) => ({ id, title }));
+}
+
+/** Sends one document. A visitor can ask for any ID, so this checks whose it is. */
+export async function sendDocument(site: Site, id: string, request: Request) {
+  const [user, document] = await Promise.all([
+    site.auth.currentUser(),
+    site.data.documents.get(id),
+  ]);
+  if (!user || !document || document.email !== user.email) return refused();
+  return site.media.readPrivate(document.file, "original", request, { download: true });
+}
+```
+
+```diff title="pakshi.config.ts" visitors
++import { documents } from "./src/collections/documents.ts";
+ import { services } from "./src/collections/services.ts";
+@@
+-  collections: { services, appointments, closedDays, dentists, diary, treatments },
++  collections: { services, appointments, closedDays, dentists, diary, documents, treatments },
+```
+
+```diff title="src/worker.ts" visitors
++import { sendDocument } from "./documents";
+ import { previewDraft } from "./preview";
+@@
+       return site.media.read(id, "original", request);
++    if (request.method === "GET" && folder === "documents") return sendDocument(site, id, request);
+```
+
+```diff title="src/account.ts" visitors
+ import { inWords } from "./clinic-time";
++import { listDocuments } from "./documents";
+@@
+-  return { email: user.email, appointments };
++  return { email: user.email, appointments, documents: await listDocuments(site) };
+```
+
+```diff title="src/routes/account.tsx" visitors
+-function Signed({ account: { email, appointments }, say }: Speaks & { account: Account }) {
++function Signed({
++  account: { email, appointments, documents },
++  say,
++}: Speaks & { account: Account }) {
+@@
+       {appointments.length === 0 && <p className="mt-8">You have no appointments.</p>}
++      {documents.map(({ id, title }) => (
++        <p key={id}>
++          <a href={`/documents/${id}`}>{title}</a>
++        </p>
++      ))}
+```
+
+**`readPrivate` checks nothing.** It hands the file to whoever asked, so decide right before you call it:
+
+- Take the visitor from `site.auth`, never from the address, a form or anything else that the page sent.
+- Look the file up through a record that belongs to that visitor. Never pass on a file's ID from the address.
+- Answer `404` in both cases, so nobody learns which documents exist.
+
+## 3. A download that people pay for
+
+Sell the access as in [Selling](/guide/selling#if-your-case-differs). The check then asks for the purchase. `site.access` belongs to whoever is signed in.
+
+```ts
+if (!(await site.access.has("bridge-course"))) return refused();
+return site.media.readPrivate(lesson.file, "original", request, { download: true });
+```
+
+## Check it
+
+Run `pnpm check`, then `pnpm dev`. In Studio, add a PDF to a service and publish it. **Read the leaflet** opens it.
+
+## What to know
+
+- **Any type and size:** without `accept`, a field takes images only. `["*/*"]` takes every file. A large upload goes on by itself after a short break in the connection. If staff close the page, it starts again.
+- **Opened or saved:** a browser shows a PDF, and plays audio and video. It saves every other file. `{ download: true }` always saves, with the name that the file had.
+- **`email` has to match exactly.** The address of an account is in lower case.
+- **Staff need `media.private`** to see and upload private files. An editor without it can still choose photos.
+- **Decide on `private` before staff upload anything.** Pakshi refuses a release that changes it while the field has files, because a file can't change its kind.
+
+## Next
+
+- Show appointments and other records to the same visitor: [Visitor accounts](/guide/accounts)

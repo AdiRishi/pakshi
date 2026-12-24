@@ -1,9 +1,21 @@
 import type { MediaView } from "@pakshi/staff";
 import clsx from "clsx";
-import { ImageOff } from "lucide-react";
+import { File, FileText, Film, Music } from "lucide-react";
 import { useState } from "react";
 
 import { imageUrl } from "./data.ts";
+
+/** Stands in for a file that has no picture of its own. */
+export function FileIcon({ type, className }: { type: string; className: string }) {
+  const Icon = type.startsWith("audio/")
+    ? Music
+    : type.startsWith("video/")
+      ? Film
+      : type === "application/pdf" || type.startsWith("text/")
+        ? FileText
+        : File;
+  return <Icon aria-hidden className={className} />;
+}
 
 interface PhotoProps {
   image: MediaView;
@@ -37,7 +49,7 @@ export function Photo({ image, sizes, alt, className }: PhotoProps) {
   );
 }
 
-/** A small square crop for places that only need to recognise an image by its ID. */
+/** A small square crop for places that only know a file's ID. Not every file is an image. */
 export function Thumbnail({ id, className }: { id: string; className: string }) {
   const [failed, setFailed] = useState<string>();
   if (failed === id) return <Missing className={className} />;
@@ -58,7 +70,7 @@ function Missing({ className }: { className: string | undefined }) {
     <span
       className={clsx("bg-mist text-muted grid shrink-0 place-items-center rounded-md", className)}
     >
-      <ImageOff aria-hidden className="size-4" />
+      <File aria-hidden className="size-4" />
     </span>
   );
 }

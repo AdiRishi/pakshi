@@ -1,5 +1,10 @@
+import { readFile } from "node:fs/promises";
+
+import { createStaffClient } from "@pakshi/staff";
 import type { DataOf } from "pakshi";
 
+import type config from "../pakshi.config.ts";
+import { walkIds } from "../src/audio-walks.ts";
 import type { leaders } from "../src/collections/leaders.ts";
 import type { walks } from "../src/collections/walks.ts";
 import { addDays, dayKey, weekdayOf } from "../src/dates.ts";
@@ -30,7 +35,38 @@ function stop(title: string, note: string) {
   return { type: "stop", data: { title, note } } as const;
 }
 
-export async function seed(publish: Publish, site: string) {
+interface Staff {
+  url: string;
+  authorization: string;
+}
+
+const stops = { "harbour-loop": 3, "salt-marsh": 2 } as const;
+
+/** Uploads the recordings as staff would do it in Studio, under **Files** and **Recordings**. */
+async function addRecordings({ url, authorization }: Staff) {
+  const staff = createStaffClient<typeof config>(new URL(url), { authorization });
+  for (const walk of walkIds)
+    for (let stop = 1; stop <= stops[walk]; stop++) {
+      const name = `${walk}-${stop}.mp3`;
+      const sound = await readFile(new URL("recordings/" + name, import.meta.url));
+      const file = new File([sound], name, { type: "audio/mpeg" });
+      const saved = await staff.upload(file, { folder: "Audio walks", private: true }).send();
+      if (saved.status === "refused") throw new Error(`${name} was refused: ${saved.reason}`);
+      const values = { walk, stop, track: saved.file.id };
+      await staff.page("data", "recordings")("create", { key: name, values });
+    }
+}
+
+export async function seed({
+  publish,
+  site,
+  staff,
+}: {
+  publish: Publish;
+  site: string;
+  staff: Staff;
+}) {
+  await addRecordings(staff);
   const sam = await publish(
     "leaders",
     {

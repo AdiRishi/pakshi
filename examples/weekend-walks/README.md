@@ -10,7 +10,7 @@ Run `pnpm demo` for four upcoming walks in English and French. Follow the printe
 4. On the site, select **Request a date**. Sign in with a fictional email address. The launcher prints a command to read the simulated sign-in inbox.
 5. Choose dates. In Studio, open **Bookings**, select **Confirm a date** and enter one of the dates offered. Return to **My bookings** on the site to see it.
 
-Then try the audio walks and the shop. Payments are simulated. Only `pnpm demo` fills the shop with sample products. With `pnpm dev` the shop is empty until you add products in Studio, so use the demo to buy the recording in step 1 and for steps 3 to 5. The monthly pass is on sale in both.
+Then try the audio walks and the shop. Payments are simulated. Only `pnpm demo` fills the shop with sample products and adds the recordings. With `pnpm dev` the shop is empty until you add products in Studio, so use the demo to buy the recording in step 1 and for steps 3 to 5. The monthly pass is on sale in both.
 
 1. Open `/en/audio/harbour-loop` and play the first stop without signing in. Add the walk to your basket and choose **Review order**. Sign in when the site asks. After you pay, every stop plays. Without the sample products, use **Get a month for £12** instead.
 2. Tick off a stop. Sign in on another browser to find the same journal.

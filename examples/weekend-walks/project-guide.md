@@ -4,7 +4,7 @@ This site starts as Weekend Walks, a fictional walking club with walks in two la
 
 - **Form:** `src/forms/group-enquiry.ts` holds the first questions only. Staff edit the published ones in Studio. Keep the question IDs.
 - **Prices:** the library pass is an offer in `src/offers.ts`. Everything else is a product in the shop, which staff change in Studio. Sell each thing one way, so that it has one price.
-- **Audio walks:** `src/audio-walks.ts` lists the stops. Add new stops at the end of a walk and keep the stop IDs, because recordings and saved journals refer to them.
+- **Audio walks:** `src/audio-walks.ts` lists the stops. Add new stops at the end of a walk and keep the stop IDs, because saved journals refer to them. Staff upload the sound of each stop in Studio, under **Recordings**. `src/audio.server.ts` decides who may listen.
 - **Buy buttons:** a purchase keeps one key in `src/purchase-log.ts` until it is paid or expires. A second key can charge the buyer twice.
 - **Guests and accounts:** `context.site` acts for the account when there is one. `context.guestSite` always acts for the guest.
 

@@ -11,7 +11,7 @@ import { connect } from "@repo/sdk-client";
 
 import type { Client, SiteConfig, WorkflowRun } from "./site.js";
 
-export { answerRange, serveFile, type AssetsBinding } from "./files.js";
+export { serveFile, type AssetsBinding } from "./files.js";
 export type { ModuleBinding as RuntimeBinding, SiteCall } from "@repo/protocol";
 
 /** The Site Worker's `env`. It also holds a secret for each of the site's settings. */

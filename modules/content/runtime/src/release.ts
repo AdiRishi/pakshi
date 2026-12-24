@@ -6,12 +6,14 @@ import {
   definitionsOf,
   disappeared,
   fieldOfKey,
+  hasSwitchedFile,
   lostParts,
   prepareSchema,
   refuse,
   refusesStored,
   sameStorage,
   settleSchema,
+  switchesFiles,
   valuesOf,
   withoutHidden,
   writtenAs,
@@ -273,10 +275,12 @@ export const prepareContent = Effect.fnUntraced(function* (
       if (after ? !moved && !changed : guards?.length === 0) continue;
       let total = 0;
       let refused = 0;
+      let switched = 0;
       const lost = new Map<string, number>();
       yield* eachDraftedValue(database, collection, key, localized, (value) => {
         total += 1;
         if (!after || moved) return;
+        if (hasSwitchedFile(value, after.field, known, before)) switched += 1;
         for (const part of lostParts(value, after.field, guards))
           lost.set(part, (lost.get(part) ?? 0) + 1);
         const { value: kept } = withoutHidden(after.field, value);
@@ -297,6 +301,7 @@ export const prepareContent = Effect.fnUntraced(function* (
       }
       const [part] = lost;
       if (part) return yield* refuse(disappeared(collection, after.name + part[0], part[1]));
+      if (switched) return yield* refuse(switchesFiles(path, switched));
       if (refused) return yield* refuse(refusesStored(path, refused));
     }
   }

@@ -68,7 +68,7 @@ if (!(await site.access.has("harbour-loop"))) {
 return streamPrivateAudio(stop)
 ```
 
-Here `stop` comes from the site's own Harbour Loop track list. The site chooses the free sample and implements the player. Pakshi checks the signed-in customer's grants. A private file must pass the same check even when requested directly.
+Here `stop` comes from the site's own Harbour Loop track list. The site chooses the free sample and implements the player. Pakshi checks the signed-in customer's grants. Staff upload each stop as a [private file](/guide/files), which has no address of its own. The site hands it out after this check, so a request for the file itself must pass it too.
 
 ## Report a locked walk
 

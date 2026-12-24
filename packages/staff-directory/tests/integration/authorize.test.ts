@@ -147,11 +147,11 @@ it("blocks foreign origins, non-JSON cookie writes and mixed bearer credentials"
     ["DELETE", "/session", { "Content-Type": "text/plain" }, 415],
     ["GET", config, { "Sec-Fetch-Site": "same-site" }, 403],
     ["GET", config, { Authorization: "Bearer untrusted" }, 401],
-    ["POST", "/api/media/upload", { ...multipart, ...foreign }, 403],
+    ["POST", "/api/media/part", { ...multipart, ...foreign }, 403],
   ] as const)
     expect(await send(method, path, undefined, headers)).toMatchObject({ status });
   // A module reads its own content types.
-  expect(await send("POST", "/api/media/upload", undefined, multipart)).toMatchObject({
+  expect(await send("POST", "/api/media/part", undefined, multipart)).toMatchObject({
     id: session.id,
   });
 });

@@ -4,7 +4,7 @@ import type { ModuleOperations as ContentOperations } from "@repo/content-contra
 import * as Projection from "@repo/forms-contract/projection";
 import type * as Forms from "@repo/forms-contract/site";
 import type { ModuleOperations as FormsOperations } from "@repo/forms-contract/staff";
-import type { MediaUpload, MediaUploaded } from "@repo/media-contract/site";
+import type { MediaStarted, MediaUpload, MediaUploaded } from "@repo/media-contract/site";
 import type { ModuleOperations as MediaOperations } from "@repo/media-contract/staff";
 import type { ModuleOperations as OrdersOperations } from "@repo/orders-contract/operations";
 import type { ModuleOperations as PaymentsOperations } from "@repo/payments-contract/operations";
@@ -145,7 +145,7 @@ export type {
   MediaPage,
   MediaDelete,
   MediaDeleted,
-  ImageUse,
+  MediaUse,
   MediaUpdate,
   MediaUpdated,
   MediaUpload,
@@ -358,6 +358,64 @@ type JobsModule = {
   };
 };
 
+export type UploadDetails = Partial<Pick<MediaUpload, "alt" | "folder" | "private">>;
+
+export interface SendOptions {
+  /** Gets the number of bytes that have arrived. */
+  readonly onProgress?: (bytes: number) => void;
+  readonly signal?: AbortSignal;
+}
+
+/** A part that a bad connection stops is sent again after each of these times, in seconds. */
+const pauses = [1, 2, 4, 8, 15];
+
+function prepareUpload(
+  media: ModuleCaller<MediaModule>,
+  fetchStaff: (path: string, method: string, body: Blob, signal?: AbortSignal) => Promise<Response>,
+  file: File,
+  { alt = "", folder = "", private: isPrivate = false }: UploadDetails,
+) {
+  let started: MediaStarted | undefined;
+  const parts: string[] = [];
+
+  async function sendPart(id: string, body: Blob, signal?: AbortSignal) {
+    const query = new URLSearchParams({ id, part: String(parts.length + 1) }).toString();
+    for (let tries = 0; ; tries++)
+      try {
+        const answer = await fetchStaff("api/media/part?" + query, "PUT", body, signal);
+        const { tag }: { tag: string } = await answer.json();
+        return tag;
+      } catch (error) {
+        const pause = pauses[tries];
+        const refused = error instanceof StaffError && error.status < 500;
+        if (refused || pause === undefined || signal?.aborted) throw error;
+        await new Promise((done) => setTimeout(done, pause * 1000));
+      }
+  }
+
+  return {
+    async send({ onProgress, signal }: SendOptions = {}): Promise<MediaUploaded> {
+      const { name, type, size } = file;
+      started ??= await media("start", {
+        name,
+        type,
+        bytes: size,
+        alt,
+        folder,
+        private: isPrivate,
+      });
+      if (started.status === "refused") return started;
+      const { id, partBytes } = started;
+      for (let from = parts.length * partBytes; from < size; from += partBytes) {
+        parts.push(await sendPart(id, file.slice(from, from + partBytes), signal));
+        onProgress?.(Math.min(size, from + partBytes));
+      }
+      return media("finish", { id, parts });
+    },
+  };
+}
+export type Upload = ReturnType<typeof prepareUpload>;
+
 /**
  * Calls the staff API. In a browser, the staff member's session goes along by itself. Outside
  * one, pass the operator's `Authorization` header. `createStaffClient<typeof config>` types the
@@ -367,15 +425,19 @@ export function createStaffClient<Site extends SiteDefinition = SiteDefinition>(
   base: URL,
   headers: Readonly<Record<string, string>> = {},
 ) {
-  async function fetchStaff(path: string, method: string, body: string | FormData | null) {
+  async function fetchStaff(
+    path: string,
+    method: string,
+    body: string | Blob | null,
+    signal: AbortSignal | null = null,
+  ) {
     const response = await fetch(new URL(path, base), {
       credentials: "same-origin",
       redirect: "error",
       cache: "no-store",
+      signal,
       method,
-      // The browser writes the type of a form, because it holds the boundary between the parts.
-      headers:
-        body instanceof FormData ? headers : { ...headers, "Content-Type": "application/json" },
+      headers: body instanceof Blob ? headers : { ...headers, "Content-Type": "application/json" },
       body,
     });
     if (!response.ok) throw new StaffError(response.status, await response.text());
@@ -399,6 +461,8 @@ export function createStaffClient<Site extends SiteDefinition = SiteDefinition>(
     };
   }
 
+  const media = callModule<MediaModule>("media");
+
   return {
     /** Calls the staff operations of any module, typed from its Runtime declaration. */
     module: callModule,
@@ -417,14 +481,13 @@ export function createStaffClient<Site extends SiteDefinition = SiteDefinition>(
     auth: callModule<AuthModule>("auth"),
     commerce: callModule<CommerceModule>("commerce"),
     content: callModule<ContentModule>("content"),
-    media: callModule<MediaModule>("media"),
-    async uploadImage({ original, alt, folder }: MediaUpload): Promise<MediaUploaded> {
-      const body = new FormData();
-      body.set("original", original);
-      body.set("alt", alt);
-      body.set("folder", folder);
-      return (await fetchStaff("api/media/upload", "POST", body)).json();
-    },
+    media,
+    /**
+     * Adds an image or any other file to the library, in parts. `await staff.upload(file).send()`
+     * is enough. After an error, `send` goes on where it stopped.
+     */
+    upload: (file: File, details: UploadDetails = {}) =>
+      prepareUpload(media, fetchStaff, file, details),
     forms: callModule<FormsModule>("forms"),
     jobs: callModule<JobsModule>("jobs"),
     orders: callModule<OrdersModule>("orders"),

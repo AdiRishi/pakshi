@@ -55,7 +55,7 @@ Both kinds of collection go in the same `collections` object and use the same fi
 
 - `text`, `integer`, `number`, `boolean`, `date`, `datetime`, `select` and `money` hold one value. `money` stores whole pence or cents, and its definition fixes the currency.
 - `reference` points at one record, or at several with `many: true`.
-- `list`, `group`, `blocks` and `richText` hold structured values. `media` holds an image from [Media](/capabilities/media), and only a published collection can use it.
+- `list`, `group`, `blocks` and `richText` hold structured values. `media` holds an image or another file from [Media](/capabilities/media). In a collection without `publishing: true`, it needs `private: true`.
 - `required`, `unique`, `label` and `key` apply to any top-level field. `unique: [["listener", "walk"]]` on the collection allows one record for each combination. A record with a missing value is exempt. A rule can also have a [condition](#free-a-time-when-its-booking-is-cancelled).
 - `optionLabels` names the choices of a `select` for staff, as in `select(["booked", "noShow"], { optionLabels: { noShow: { en: "Did not come", fr: "Absent" } } })`. Without it, Studio turns the name into words.
 - `description` is a sentence that staff read beside the field in every Studio form. Like `label`, it can be text in several languages.

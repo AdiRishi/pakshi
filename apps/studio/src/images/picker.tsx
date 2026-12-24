@@ -1,4 +1,5 @@
 import type { MediaAsset } from "@pakshi/staff";
+import { acceptsType, imageTypes } from "@repo/fields/site";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -21,20 +22,33 @@ interface ImagePickerProps {
   /** What the image is for. */
   field: string;
   chosen: string;
+  /** Types as in HTML, such as `audio/*`. */
+  accept: readonly string[];
+  /** Whether the field takes files that only the site's code hands out. */
+  private: boolean;
   onPick: (id: string) => void;
   onClose: () => void;
 }
 
-export function ImagePicker({ title, field, chosen, onPick, onClose }: ImagePickerProps) {
+export function ImagePicker({
+  title,
+  field,
+  chosen,
+  accept,
+  private: isPrivate,
+  onPick,
+  onClose,
+}: ImagePickerProps) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const canManage = can(useSession(), "media.manage");
   const [filter, setFilter] = useState<ImageFilter>({});
-  const images = useImages(filter);
+  const wanted = { accept, private: isPrivate };
+  const images = useImages({ ...filter, ...wanted });
   const uploads = useUploads(([first], _folder, selectionSize) => {
     if (first && selectionSize === 1) pick(first);
     else setFilter({});
-  });
+  }, wanted);
   const drop = useFileDrop(canManage && !uploads.progress, uploads.add);
 
   function pick(asset: MediaAsset) {
@@ -43,6 +57,7 @@ export function ImagePicker({ title, field, chosen, onPick, onClose }: ImagePick
     onClose();
   }
 
+  const takesImages = imageTypes.some((type) => acceptsType(accept, type));
   const empty = images.data?.pages[0]?.items.length === 0;
   const filtered = Boolean(filter.q) || filter.folder !== undefined;
   return (
@@ -57,9 +72,15 @@ export function ImagePicker({ title, field, chosen, onPick, onClose }: ImagePick
                 onChange={(q) => setFilter({ ...filter, q: q || undefined })}
               />
             </div>
-            {canManage && <ChooseFiles onFiles={uploads.add}>{t("images.upload")}</ChooseFiles>}
+            {canManage && (
+              <ChooseFiles accept={accept} onFiles={uploads.add}>
+                {t("images.upload")}
+              </ChooseFiles>
+            )}
           </div>
-          {canManage && <p className="text-muted text-right">{t("images.formats")}</p>}
+          {canManage && takesImages && (
+            <p className="text-muted text-right">{t("images.formats")}</p>
+          )}
           <FolderTabs
             folders={images.data?.pages[0]?.folders ?? []}
             value={filter.folder}
@@ -80,13 +101,7 @@ export function ImagePicker({ title, field, chosen, onPick, onClose }: ImagePick
             <>
               <p className="font-semibold">{t(filtered ? "images.emptySearch" : "images.empty")}</p>
               <p className="text-muted mt-1 text-pretty">
-                {t(
-                  filtered
-                    ? "images.emptySearchHelp"
-                    : canManage
-                      ? "images.emptyHelp"
-                      : "images.emptyReadHelp",
-                )}
+                {t(filtered ? "images.emptySearchHelp" : "images.emptyReadHelp")}
               </p>
             </>
           ) : (

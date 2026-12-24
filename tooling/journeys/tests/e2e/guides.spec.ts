@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 import { expect, type APIRequestContext } from "@playwright/test";
 
 import { callStaff, inbox } from "../group-enquiry.ts";
-import { followGuide } from "../guide.ts";
+import { applyGuide, followGuide } from "../guide.ts";
 import { acceptInvitation, launch, test } from "../installed-site.ts";
 import { textProvider } from "../text-provider.ts";
 
@@ -34,6 +34,15 @@ async function emails(staff: APIRequestContext): Promise<string[]> {
   return sent
     .map(({ to, subject }: { to: string; subject: string }) => `${to}: ${subject}`)
     .toSorted();
+}
+
+async function uploadPrivately(staff: APIRequestContext, name: string, text: string) {
+  const details = { name, type: "application/pdf", folder: "", alt: "", private: true };
+  const { id } = await callStaff(staff, "media/start", { ...details, bytes: text.length });
+  const sent = await staff.put(`api/media/part?id=${id}&part=1`, { data: Buffer.from(text) });
+  const { tag } = await sent.json();
+  await callStaff(staff, "media/finish", { id, parts: [tag] });
+  return id;
 }
 
 test.use({ timezoneId: "Europe/London" });
@@ -98,13 +107,18 @@ test("Pages and records, Email, and Jobs: a visitor signs up for a talk, and sta
     ]);
 });
 
-test("Bookings, Testing, Visitor accounts, and Staff API: a patient books, signs in and cancels", async ({
+test("Bookings, Testing, Visitor accounts, Files, and Staff API: a patient books, signs in, downloads a document and cancels", async ({
   createSite,
   page: patient,
 }) => {
   test.setTimeout(120_000);
   const cwd = await createSite("guide-clinic");
-  for (const topic of ["bookings", "testing", "accounts"]) await followGuide(cwd, topic);
+  // Each check builds the site again. The next test has one for the first guide alone.
+  await applyGuide(cwd, "bookings");
+  await followGuide(cwd, "testing");
+  await applyGuide(cwd, "accounts");
+  await applyGuide(cwd, "files");
+  await followGuide(cwd, "files", "visitors");
   await using site = await launch(cwd, "--built", "--fresh");
   const guide = await docs(cwd, "staff-api");
   const call = await staffCalls(cwd, site);
@@ -147,6 +161,16 @@ test("Bookings, Testing, Visitor accounts, and Staff API: a patient books, signs
   await code.fill(/\d{6}/u.exec(sent.at(-1).text)?.[0] ?? "no code");
   await patient.getByRole("button", { name: "Sign in" }).click();
   await expect(patient.getByRole("listitem")).toHaveText([/^White filling on Monday.* at 10:00/u]);
+
+  const file = await uploadPrivately(site.staff, "Plan for Asha.pdf", "%PDF-1.7 The plan");
+  const plan = { title: "Your treatment plan", email: "asha@example.com", file };
+  await callStaff(site.staff, "data/documents.create", { key: "plan", values: plan });
+  await patient.reload();
+  const link = patient.getByRole("link", { name: "Your treatment plan" });
+  const address = new URL((await link.getAttribute("href")) ?? "", site.site).href;
+  const [download] = await Promise.all([patient.waitForEvent("download"), link.click()]);
+  expect(download.suggestedFilename()).toBe("Plan for Asha.pdf");
+  expect((await fetch(address)).status).toBe(404);
   await patient.getByRole("button", { name: "Cancel it" }).click();
   await expect(patient.getByRole("status")).toContainText("Cancelled.");
 });

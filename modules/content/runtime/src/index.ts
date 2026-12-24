@@ -51,7 +51,7 @@ import * as Schema from "effect/Schema";
 import { openDeletion } from "./deletion.js";
 import { listDrafts, listRevisions } from "./drafts.js";
 import { openEditor, PublishScheduled, siteActor } from "./editor.js";
-import { imageUses } from "./images.js";
+import { mediaUses } from "./images.js";
 import { openPreviews } from "./previews.js";
 import { openQueries } from "./queries.js";
 import { prepareContent, settleContent } from "./release.js";
@@ -136,7 +136,7 @@ export default defineModule({
     });
     const storage = openStorage(database, tables);
     const editor = openEditor(database, storage, yield* Jobs, yield* Staff, media, options);
-    media?.uses(imageUses(database, editor, options));
+    media?.uses(mediaUses(database, editor, options));
     const published = openQueries(database, tables, options);
     const previews = openPreviews(database, storage, yield* Environment, editor, published, media);
     const remove = openDeletion(database, storage, editor);

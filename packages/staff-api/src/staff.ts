@@ -114,8 +114,10 @@ async function authenticate(
 /** A page on this origin could use the member's session, so a module's response never runs scripts. */
 function sandboxed(response: Response) {
   const copy = new Response(response.body, response);
-  // Browsers enforce every policy, so this one adds to the handler's own.
-  copy.headers.append("Content-Security-Policy", "sandbox");
+  // A browser shows a PDF in a viewer of its own, which stays blank in a sandbox.
+  if (copy.headers.get("Content-Type") !== "application/pdf")
+    // Browsers enforce every policy, so this one adds to the handler's own.
+    copy.headers.append("Content-Security-Policy", "sandbox");
   copy.headers.set("X-Content-Type-Options", "nosniff");
   return copy;
 }

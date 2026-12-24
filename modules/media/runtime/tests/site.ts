@@ -1,6 +1,12 @@
 import { Media } from "@pakshi/media-service";
 import { Database, defineModule, operation } from "@pakshi/runtime";
-import type { MediaAsset, MediaPage, MediaUploaded, MediaView } from "@repo/media-contract";
+import type {
+  MediaAsset,
+  MediaPage,
+  MediaUpload,
+  MediaUploaded,
+  MediaView,
+} from "@repo/media-contract";
 import type { ModuleOperations } from "@repo/media-contract/staff";
 import type { Json } from "@repo/protocol";
 import { openRelease, type JobMessage } from "@repo/runtime-context";
@@ -49,8 +55,10 @@ const posters = defineModule({
     media.uses({
       public: (image) => holds(image, false),
       needed: (image) => holds(image, true),
-      find: () =>
-        Effect.succeed([{ label: "Posters", title: "Regatta", open: "/posters/regatta" }]),
+      find: (image) =>
+        Effect.map(run(db.select().from(pinned).where(eq(pinned.image, image))), (posters) =>
+          posters.map(() => ({ label: "Posters", title: "Regatta", open: "/posters/regatta" })),
+        ),
     });
     const pin = (planned: boolean) =>
       operation(Schema.String, Schema.Null, (image) =>
@@ -103,7 +111,11 @@ export async function open(images: ImagesBinding = env.IMAGES) {
   );
   await Effect.runPromise(release.prepare({ hides: false }));
   const visit = { waitUntil: () => {}, callSite: null };
-  const member = { ...visit, staff: { id: "priya", email: null, owner: false, permissions: [] } };
+  const as = (permissions: readonly string[]) => ({
+    ...visit,
+    staff: { id: "priya", email: null, owner: false, permissions },
+  });
+  const everything = ["media.manage", "media.private"];
 
   const invoke = async <Result>(module: string, operation: string, input: Json) => {
     const result = await Effect.runPromise(release.invoke({ module, operation, input }, visit));
@@ -113,32 +125,52 @@ export async function open(images: ImagesBinding = env.IMAGES) {
   async function staff<Name extends keyof ModuleOperations>(
     operation: Name,
     input: InputOf<ModuleOperations[Name]>,
+    permissions: readonly string[] = everything,
   ) {
     const found = release.findStaffOperation(`/api/media/${operation}`);
     if (!found?.run) throw new Error("Unknown staff operation.");
-    const result = await Effect.runPromise(release.runStaff(found.run({ ...input }), member));
+    const result = await Effect.runPromise(
+      release.runStaff(found.run({ ...input }), as(permissions)),
+    );
     // SAFETY: The module encodes each result with the schema this contract type comes from.
     return result as OutputOf<ModuleOperations[Name]>;
   }
-  async function request(name: "upload" | "file", url: string, init?: RequestInit) {
+  async function request(
+    name: "part" | "file",
+    query: Record<string, string>,
+    init?: RequestInit,
+    permissions: readonly string[] = everything,
+  ) {
     const found = release.findStaffOperation(`/api/media/${name}`);
     if (!found?.raw) throw new Error("Unknown staff request.");
-    return Effect.runPromise(release.runStaff(found.raw(new Request(url, init)), member));
+    const url = `https://staff/api/media/${name}?${new URLSearchParams(query).toString()}`;
+    return Effect.runPromise(release.runStaff(found.raw(new Request(url, init)), as(permissions)));
   }
 
-  async function add(original: File, folder = "", alt = ""): Promise<MediaUploaded> {
-    const body = new FormData();
-    for (const [name, part] of Object.entries({ original, folder, alt })) body.set(name, part);
-    const url = "https://staff/api/media/upload";
-    const response = await request("upload", url, { method: "POST", body });
-    if (!response.ok) throw new Error(await response.text());
-    return response.json();
+  /** Sends one part and answers with its tag. */
+  async function sendPart(id: string, part: number, body: Blob): Promise<string> {
+    const query = { id, part: String(part) };
+    const response = await request("part", query, { method: "PUT", body });
+    return (await response.json<{ tag: string }>()).tag;
   }
-  /** Uploads an image that the library accepts. */
-  async function upload(original: File, folder?: string, alt?: string): Promise<MediaAsset> {
-    const result = await add(original, folder, alt);
+  async function add(
+    original: File,
+    { folder = "", alt = "", private: isPrivate = false }: Partial<MediaUpload> = {},
+  ): Promise<MediaUploaded> {
+    const { name, type, size: bytes } = original;
+    const started = await staff("start", { name, type, bytes, folder, alt, private: isPrivate });
+    if (started.status === "refused") return started;
+    const { id, partBytes } = started;
+    const parts: string[] = [];
+    for (let at = 0; at < bytes; at += partBytes)
+      parts.push(await sendPart(id, parts.length + 1, original.slice(at, at + partBytes)));
+    return staff("finish", { id, parts });
+  }
+  /** Uploads a file that the library accepts. */
+  async function upload(original: File, details?: Partial<MediaUpload>): Promise<MediaAsset> {
+    const result = await add(original, details);
     if (result.status === "refused") throw new Error(result.reason);
-    return result.image;
+    return result.file;
   }
 
   async function runSchedule(name: string) {
@@ -154,6 +186,7 @@ export async function open(images: ImagesBinding = env.IMAGES) {
 
   return {
     staff,
+    sendPart,
     add,
     upload,
     runSchedule,
@@ -161,15 +194,13 @@ export async function open(images: ImagesBinding = env.IMAGES) {
       release.findStaffOperation("/api/media/" + name)?.permissions ?? [],
     library: (query: InputOf<ModuleOperations["list"]> = {}): Promise<MediaPage> =>
       staff("list", query),
-    file: (id: string, size: string) =>
-      request(
-        "file",
-        `https://staff/api/media/file?${new URLSearchParams({ id, size }).toString()}`,
-      ),
+    file: (id: string, size: string, permissions?: readonly string[]) =>
+      request("file", { id, size }, undefined, permissions),
     getMany: (ids: readonly string[]) => invoke<readonly MediaView[]>("media", "getMany", ids),
-    read: (id: string, size: string, headers: HeadersInit = {}) =>
+    /** What the site's code gets. `path` is that of the site's client. */
+    read: (path: string, headers: HeadersInit = {}) =>
       Effect.runPromise(
-        release.request("media", new Request(`https://runtime/${id}/${size}`, { headers }), visit),
+        release.request("media", new Request("https://runtime/" + path, { headers }), visit),
       ),
     pin: (id: string) => invoke("posters", "pin", id),
     plan: (id: string) => invoke("posters", "plan", id),

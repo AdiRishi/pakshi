@@ -181,13 +181,10 @@ export function openEditor(
     );
   });
 
-  const imagesIn = (fields: Fields, values: Values) =>
-    [...mediaReferences(fields, values)].map(([path, id]) => ({ path, id }));
-
-  /** An older revision can point at entries and images that staff have deleted since. */
+  /** An older revision can point at entries and files that staff have deleted since. */
   const withoutDeleted = Effect.fnUntraced(function* (fields: Fields, values: Values) {
     const deleted = Map.groupBy(yield* dangling(fields, values), ({ name }) => name);
-    const shown = imagesIn(fields, values);
+    const shown = mediaReferences(fields, values);
     const gone = shown.length && media ? yield* media.missing(shown) : new Set<string>();
     const present = gone.size ? withoutImages(fields, values, gone) : values;
     return Object.fromEntries(
@@ -200,11 +197,11 @@ export function openEditor(
     );
   });
 
-  /** Names each reference or image that points at nothing. */
+  /** Names each reference that points at nothing, and each file that is gone or does not suit its field. */
   const missing = Effect.fnUntraced(function* (fields: Fields, values: Values) {
     const errors = new Map<string, string>();
     for (const { name } of yield* dangling(fields, values)) errors.set(name, "reference");
-    const shown = imagesIn(fields, values);
+    const shown = mediaReferences(fields, values);
     if (shown.length && media) {
       const unknown = yield* media.missing(shown);
       for (const { path, id } of shown) if (unknown.has(id)) errors.set(path, "media");
@@ -388,7 +385,7 @@ export function openEditor(
     });
     if (edits || publishes || action === "schedule") {
       change.pointAt(references(fields, values).map((target) => target.id));
-      const shown = imagesIn(fields, values);
+      const shown = mediaReferences(fields, values);
       if (shown.length && media) change.requires(media.present(shown));
     }
     const jobsToSave = [];

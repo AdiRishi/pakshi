@@ -11,7 +11,8 @@ export class Refused extends Schema.TaggedError<Refused, { readonly brand: uniqu
 ) {}
 const refused = (reason: Reason) => new Refused({ reason });
 
-const mostBytes = 8 * 1024 * 1024;
+/** The Runtime holds a whole image in memory while it makes the copies. */
+export const mostImageBytes = 8 * 1024 * 1024;
 /** Cloudflare Images accepts no longer side than this. */
 const longestSide = 12_000;
 const widths = { small: 640, large: 1280 } as const satisfies Record<MediaSize, number>;
@@ -22,10 +23,11 @@ const inspect = (bytes: ArrayBuffer, original: boolean) =>
     catch: (error) => refused(error instanceof InvalidMedia ? error.reason : "unreadable"),
   });
 
-/** Checks an original and makes the copies that pages show, before anything is stored. */
-export const prepareImage = Effect.fnUntraced(function* (images: Images["Service"], file: File) {
-  if (file.size > mostBytes) return yield* refused("size");
-  const body = yield* Effect.promise(() => file.arrayBuffer());
+/** Checks an original and makes the copies that pages show. */
+export const prepareImage = Effect.fnUntraced(function* (
+  images: Images["Service"],
+  body: ArrayBuffer,
+) {
   const bytes = new Uint8Array(body);
   const original = yield* inspect(body, true);
   if (Math.max(original.width, original.height) > longestSide) return yield* refused("pixels");
@@ -43,5 +45,5 @@ export const prepareImage = Effect.fnUntraced(function* (images: Images["Service
       }),
     { concurrency: "unbounded" },
   );
-  return { bytes, original, copies };
+  return { original, copies };
 });

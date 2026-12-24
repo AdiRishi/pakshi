@@ -23,7 +23,7 @@ const available = [
   { id: "email", packages: ["email"], use: "Send email from your code" },
   { id: "auth", packages: ["auth", "email"], use: "Visitor accounts and sign-in" },
   { id: "content", packages: ["content"], use: "Entries that staff draft, preview and publish" },
-  { id: "media", packages: ["media"], use: "An image library for published entries" },
+  { id: "media", packages: ["media"], use: "A library for photos, PDFs, audio and other files" },
   { id: "payments", packages: ["payments", "orders"], use: "Sell items at a fixed price" },
   { id: "commerce", packages: ["payments", "orders", "commerce"], use: "A shop with stock" },
   {

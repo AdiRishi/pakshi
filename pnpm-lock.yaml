@@ -1377,6 +1377,9 @@ importers:
       '@cloudflare/vite-plugin':
         specifier: 'catalog:'
         version: 2.2.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(workerd@1.20261217.1)
+      '@pakshi/staff':
+        specifier: workspace:*
+        version: link:../../packages/staff
       '@tailwindcss/vite':
         specifier: 'catalog:'
         version: 4.3.5(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
@@ -2016,6 +2019,9 @@ importers:
 
   modules/data/runtime:
     dependencies:
+      '@pakshi/media-service':
+        specifier: workspace:*
+        version: link:../../media/service
       '@pakshi/runtime':
         specifier: workspace:*
         version: link:../../../packages/runtime
@@ -2032,6 +2038,9 @@ importers:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20261217.1
+      '@pakshi/media-runtime':
+        specifier: workspace:*
+        version: link:../../media/runtime
       '@repo/collections':
         specifier: workspace:*
         version: link:../../../packages/collections
@@ -2044,6 +2053,9 @@ importers:
       '@repo/fields':
         specifier: workspace:*
         version: link:../../../packages/fields
+      '@repo/media-contract':
+        specifier: workspace:*
+        version: link:../../media/contract
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
@@ -2332,6 +2344,9 @@ importers:
       '@repo/collections':
         specifier: workspace:*
         version: link:../../../packages/collections
+      '@repo/fields':
+        specifier: workspace:*
+        version: link:../../../packages/fields
       '@repo/media-contract':
         specifier: workspace:*
         version: link:../contract

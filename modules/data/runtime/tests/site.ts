@@ -1,4 +1,6 @@
+import media from "@pakshi/media-runtime";
 import type { CommitResult, DataCollection, Operation } from "@repo/data-contract";
+import type { MediaAsset, MediaStarted, MediaUploaded } from "@repo/media-contract";
 import type { Json } from "@repo/protocol";
 import { openRelease } from "@repo/runtime-context";
 import { env } from "cloudflare:workers";
@@ -30,7 +32,8 @@ export async function open(
     hides = false,
     answer,
     handlers = [],
-  }: { hides?: boolean; answer?: Answer; handlers?: string[] } = {},
+    library = false,
+  }: { hides?: boolean; answer?: Answer; handlers?: string[]; library?: boolean } = {},
 ) {
   const release = await Effect.runPromise(
     openRelease({
@@ -49,7 +52,10 @@ export async function open(
         release: null,
       },
       site: { handlers, schedules: [] },
-      modules: [{ module: data, options: { collections, published: [] } }],
+      modules: [
+        { module: data, options: { collections, published: [] } },
+        ...(library ? [{ module: media, options: {} }] : []),
+      ],
     }),
   );
   /** Runs once this release is live, and again before the next one is prepared. */
@@ -90,11 +96,34 @@ export async function open(
       }),
     );
   };
+  const curator = { ...visit, staff: { id: "priya", email: null, owner: true, permissions: [] } };
+  /** Calls the library as the site's owner. */
+  async function files<Result>(operation: string, input: Json) {
+    const found = release.findStaffOperation("/api/media/" + operation);
+    if (!found?.run) throw new Error("The site has no library.");
+    const result = await Effect.runPromise(release.runStaff(found.run(input), curator));
+    // SAFETY: The module encodes each result with the schema this contract type comes from.
+    return result as Result;
+  }
+  async function upload(name: string, type: string, isPrivate: boolean): Promise<MediaAsset> {
+    const details = { name, type, bytes: 4, folder: "", alt: "", private: isPrivate };
+    const started = await files<MediaStarted>("start", details);
+    const part = release.findStaffOperation("/api/media/part")?.raw;
+    if (started.status === "refused" || !part) throw new Error("The upload was refused.");
+    const { id } = started;
+    const url = `https://staff.example/?id=${id}&part=1`;
+    const request = part(new Request(url, { method: "PUT", body: "%PDF" }));
+    const answer = await Effect.runPromise(release.runStaff(request, curator));
+    const { tag } = await answer.json<{ tag: string }>();
+    const saved = await files<MediaUploaded>("finish", { id, parts: [tag] });
+    if (saved.status === "refused") throw new Error(saved.reason);
+    return saved.file;
+  }
   const commit = (...operations: Operation[]) => invoke<CommitResult>("commit", operations);
   async function save(...operations: Operation[]) {
     const result = await commit(...operations);
     if (result.status !== "saved") throw new Error(JSON.stringify(result));
     return result.record;
   }
-  return { invoke, staff, download, commit, save, settle };
+  return { invoke, staff, download, commit, save, settle, files, upload };
 }

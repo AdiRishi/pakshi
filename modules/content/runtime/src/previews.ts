@@ -87,7 +87,7 @@ export function openPreviews(
     const { fields, snapshot } = draft;
     const data = shownValues(fields, snapshot);
     const entry = yield* show({ collection, id, locale, revision: version, data }, fallback);
-    const images = [...mediaReferences(fields, data).values()];
+    const images = mediaReferences(fields, data).map(({ id }) => id);
     return media && images.length
       ? { ...entry, previewImages: yield* media.preview(images) }
       : entry;

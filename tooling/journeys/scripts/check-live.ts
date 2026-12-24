@@ -211,9 +211,11 @@ async function checkForm({ site, call }: Site) {
   }
 }
 
+const readStarted = Schema.decodeUnknownSync(Schema.Struct({ id: Schema.String }));
+const readPart = Schema.decodeUnknownSync(Schema.Struct({ tag: Schema.String }));
 const readPhoto = Schema.decodeUnknownSync(
   Schema.Struct({
-    image: Schema.Struct({
+    file: Schema.Struct({
       id: Schema.String,
       variants: Schema.Array(Schema.Struct({ width: Schema.Int, height: Schema.Int })),
     }),
@@ -238,16 +240,19 @@ const tilted = Buffer.from(
 
 /** Shows a phone photo to visitors, then withdraws it. */
 async function checkPhoto({ site, staff, operate, headers }: Site) {
-  const upload = new FormData();
-  upload.set("original", new File([tilted], "shelf.jpg"));
-  upload.set("folder", "");
-  upload.set("alt", "A shelf");
-  const uploaded = await fetch(new URL("/api/media/upload", staff), {
-    method: "POST",
+  const details = { name: "shelf.jpg", type: "image/jpeg", alt: "A shelf", folder: "" };
+  const { id } = readStarted(
+    await operate("media/start", { ...details, bytes: tilted.length, private: false }),
+  );
+  const sent = await fetch(new URL(`/api/media/part?id=${id}&part=1`, staff), {
+    method: "PUT",
     headers,
-    body: upload,
+    body: tilted,
   });
-  const { id: photo, variants } = readPhoto(await uploaded.json()).image;
+  const { tag } = readPart(await sent.json());
+  const { id: photo, variants } = readPhoto(
+    await operate("media/finish", { id, parts: [tag] }),
+  ).file;
   assert.deepEqual(variants, [{ width: 1, height: 2 }]);
   const load = (known: Record<string, string> = {}) =>
     fetch(new URL("/photo/" + photo, site), { headers: known });
