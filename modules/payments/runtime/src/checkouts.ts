@@ -1,83 +1,57 @@
-import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types";
-import type { PaymentProvider, PaymentSession } from "@pakshi/payment-service";
-import { Attempt, Terms, type PurchaseKey } from "@repo/checkout";
-import { Schema } from "effect";
+import type { PaymentProvider, PaymentRequest, PaymentSession } from "@pakshi/payment-service";
+import type { Database, Jobs, Statement } from "@pakshi/runtime";
+import type { Attempt, PurchaseKey } from "@repo/payments-contract";
+import { and, eq, gt, isNull, lte, ne, or, sql, type SQL } from "drizzle-orm";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
 
-export type Database = Pick<D1Database, "prepare" | "batch">;
+import { Check, Deliver } from "./jobs.js";
+import { agreement, checkouts, deliveries, period } from "./tables.js";
+
 export type Account = Pick<PaymentProvider, "provider" | "merchant">;
+export const hour = 60 * 60_000;
+/** Staff can settle a payment by hand once its provider has not answered for this long. */
+const silence = 24 * hour;
+/** How long one request may take to hear from the provider. */
 export const leaseMillis = 30_000;
 /** Stripe needs 30 minutes left on a new session. The rest covers a retry after a lost reply. */
 export const sessionMillis = 35 * 60_000;
-const encodeTerms = Schema.encodeSync(Schema.fromJsonString(Terms));
 
-const fields = {
-  ...Attempt.fields,
-  terms: Schema.fromJsonString(Terms),
-  lease: Schema.NullOr(Schema.String),
-};
-const Row = Schema.Union([
-  Schema.Struct({
-    ...fields,
-    status: Schema.Literals(["pending", "expired", "rejected"]),
-    sessionId: Schema.NullOr(Schema.String),
-  }),
-  Schema.Struct({
-    ...fields,
-    status: Schema.Literal("paid"),
-    sessionId: Schema.NonEmptyString,
-    paymentId: Schema.NonEmptyString,
-    fulfilledAt: Schema.NullOr(Schema.Natural),
-  }),
-]);
-export type Checkout = typeof Row.Type;
-export type Paid = Extract<Checkout, { status: "paid" }>;
-const decodeRow = Schema.decodeUnknownSync(Schema.NullOr(Row));
-const decodeRows = Schema.decodeUnknownSync(Schema.Array(Row));
+export type Checkout = typeof checkouts.$inferSelect;
+export interface Paid extends Checkout {
+  readonly status: "paid";
+  readonly sessionId: string;
+  readonly paymentId: string;
+}
 
-const columns = `checkout_id AS checkoutId, buyer, idempotency_key AS idempotencyKey,
-  provider, merchant, terms, created_at AS createdAt, expires_at AS expiresAt, status,
-  session_id AS sessionId, payment_id AS paymentId, fulfilled_at AS fulfilledAt, lease`;
+export function paymentRequest({
+  checkoutId,
+  createdAt,
+  expiresAt,
+  terms,
+}: Pick<Checkout, "checkoutId" | "createdAt" | "expiresAt" | "terms">): PaymentRequest {
+  const { quote, presentation, returnUrl } = terms;
+  const { amount, currency, lines } = quote;
+  const [{ title }] = lines;
+  return { checkoutId, createdAt, expiresAt, title, amount, currency, presentation, returnUrl };
+}
 
-export const table = `CREATE TABLE IF NOT EXISTS payments_checkouts (
-  checkout_id TEXT PRIMARY KEY,
-  buyer TEXT NOT NULL,
-  idempotency_key TEXT NOT NULL,
-  provider TEXT NOT NULL,
-  merchant TEXT NOT NULL,
-  terms TEXT NOT NULL,
-  created_at INTEGER NOT NULL,
-  expires_at INTEGER NOT NULL,
-  status TEXT NOT NULL CHECK (status IN ('pending', 'paid', 'expired', 'rejected')),
-  session_id TEXT,
-  payment_id TEXT,
-  fulfilled_at INTEGER,
-  due_at INTEGER NOT NULL DEFAULT 0,
-  lease TEXT,
-  UNIQUE (buyer, idempotency_key),
-  UNIQUE (provider, merchant, session_id),
-  UNIQUE (provider, merchant, payment_id),
-  CHECK ((status = 'paid') = (payment_id IS NOT NULL)),
-  CHECK (payment_id IS NULL OR session_id IS NOT NULL)
-) STRICT`;
+export const isSilent = ({ unansweredSince }: Checkout, now: number) =>
+  unansweredSince !== null && now - unansweredSince >= silence;
 
-export const due = `CREATE INDEX IF NOT EXISTS payments_due
-  ON payments_checkouts(status, due_at) WHERE fulfilled_at IS NULL`;
+/** The table requires a session and a payment for every paid checkout. */
+export function isPaid(row: Checkout | null): row is Paid {
+  return row?.status === "paid";
+}
 
-const agreement = "$.quote.lines[0].fulfilment.agreementId";
-const period = "$.quote.lines[0].fulfilment.startsAt";
+const termsPath = (path: string) => sql`json_extract(terms, ${sql.raw(`'${path}'`)})`;
 
-export const renewals = `CREATE INDEX IF NOT EXISTS payments_renewals
-  ON payments_checkouts(json_extract(terms, '${agreement}'), json_extract(terms, '${period}'))
-  WHERE status IN ('pending', 'paid') AND json_extract(terms, '${agreement}') IS NOT NULL`;
-
-const availablePeriod = `NOT EXISTS (
-  SELECT 1 FROM payments_checkouts c WHERE c.status IN ('pending', 'paid')
-    AND json_extract(c.terms, '${agreement}') = json_extract(?6, '${agreement}')
-    AND json_extract(c.terms, '${period}') = json_extract(?6, '${period}')
-    AND json_extract(c.terms, '$.quote.amount') > (
-      SELECT coalesce(sum(amount), 0) FROM payments_refunds
-      WHERE checkout_id = c.checkout_id AND status = 'succeeded'
-    )
+/** A second unrefunded purchase of the same period would take money for nothing. */
+const periodAvailable = (terms: Attempt["terms"]) => sql`NOT EXISTS (
+  SELECT 1 FROM payments_checkouts WHERE status IN ('pending', 'paid')
+    AND ${termsPath(agreement)} = json_extract(${JSON.stringify(terms)}, ${agreement})
+    AND ${termsPath(period)} = json_extract(${JSON.stringify(terms)}, ${period})
+    AND ${termsPath("$.quote.amount")} > coalesce(refunded, 0)
 )`;
 
 /** Stands in for the provider's references when gift credit covers the whole sale. */
@@ -85,177 +59,278 @@ export const creditReceipt = (checkoutId: string) => "credit:" + checkoutId;
 
 /** Wait as long again as it has already been open, so abandoned payments cannot crowd out new ones. */
 export function nextCheck(createdAt: number, now: number) {
-  return now + Math.min(now - createdAt, 60 * 60_000);
+  return now + Math.min(now - createdAt, hour);
 }
 
-export function makeCheckouts(db: Database) {
-  async function find(checkoutId: string) {
-    return decodeRow(
-      await db
-        .prepare(`SELECT ${columns} FROM payments_checkouts
-      WHERE checkout_id = ?`)
-        .bind(checkoutId)
-        .first(),
-    );
-  }
+export function openCheckouts({ db, run, batch }: Database["Service"], jobs: Jobs["Service"]) {
+  const one = Effect.fnUntraced(function* (where: SQL | undefined) {
+    const [row] = yield* run(db.select().from(checkouts).where(where));
+    return row ?? null;
+  });
 
-  async function byPayment({ provider, merchant }: Account, paymentId: string) {
-    return decodeRow(
-      await db
-        .prepare(`SELECT ${columns} FROM payments_checkouts
-      WHERE provider = ? AND merchant = ? AND payment_id = ?`)
-        .bind(provider, merchant, paymentId)
-        .first(),
+  const find = (checkoutId: string) => one(eq(checkouts.checkoutId, checkoutId));
+  const byKey = ({ buyer, idempotencyKey }: PurchaseKey) =>
+    one(and(eq(checkouts.buyer, buyer), eq(checkouts.idempotencyKey, idempotencyKey)));
+  const byPayment = ({ provider, merchant }: Account, paymentId: string) =>
+    one(
+      and(
+        eq(checkouts.provider, provider),
+        eq(checkouts.merchant, merchant),
+        eq(checkouts.paymentId, paymentId),
+      ),
     );
-  }
 
-  async function byKey({ buyer, idempotencyKey }: PurchaseKey) {
-    return decodeRow(
-      await db
-        .prepare(`SELECT ${columns} FROM payments_checkouts
-      WHERE buyer = ? AND idempotency_key = ?`)
-        .bind(buyer, idempotencyKey)
-        .first(),
-    );
-  }
+  const checkAt = (checkoutId: string, at: number) =>
+    jobs.save(Check, { checkoutId }, { key: checkoutId, at: new Date(at) });
+  /** One key for each sale, so a sale that fails is one failure in Activity. */
+  const deliver = (checkoutId: string) => jobs.save(Deliver, { checkoutId }, { key: checkoutId });
 
   /**
-   * The request that inserts a checkout holds its first lease and opens the session. When a source
-   * holds the goods, place this immediately after the hold in the same batch. SQLite's changes()
-   * must report one hold.
+   * The request that inserts a checkout holds its first lease and opens the session. The next
+   * check covers a request that stops before it does.
    */
-  function reservation(attempt: Attempt) {
-    const { checkoutId, buyer, idempotencyKey, provider, merchant, terms, createdAt, expiresAt } =
-      attempt;
-    const { source, quote } = terms;
-    const guard = source === null ? availablePeriod : "changes() = 1";
-    const receipt = quote.amount === 0 ? creditReceipt(checkoutId) : null;
-    return db
-      .prepare(`INSERT INTO payments_checkouts
-      (checkout_id, buyer, idempotency_key, provider, merchant, terms, created_at, expires_at,
-        status, session_id, payment_id, due_at, lease)
-      SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10, ?11, ?12 WHERE ${guard}
-      ON CONFLICT (buyer, idempotency_key) DO NOTHING`)
-      .bind(
-        checkoutId,
-        buyer,
-        idempotencyKey,
-        provider,
-        merchant,
-        encodeTerms(terms),
-        createdAt,
-        expiresAt,
-        receipt ? "paid" : "pending",
-        receipt,
-        receipt ? 0 : createdAt + leaseMillis,
-        receipt ? null : checkoutId,
-      );
-  }
+  const reservation = Effect.fnUntraced(function* (attempt: Attempt) {
+    const { checkoutId, terms, createdAt } = attempt;
+    const covered = terms.quote.amount === 0;
+    const receipt = covered ? creditReceipt(checkoutId) : null;
+    const leaseEndsAt = createdAt + leaseMillis;
+    const follow = covered ? yield* deliver(checkoutId) : yield* checkAt(checkoutId, leaseEndsAt);
+    return (allowed: SQL): readonly [Statement, Statement] => [
+      db.run(sql`INSERT INTO ${checkouts}
+        (checkout_id, buyer, idempotency_key, provider, merchant, terms, created_at, expires_at,
+          status, session_id, payment_id, lease, lease_ends_at, outstanding)
+        SELECT ${checkoutId}, ${attempt.buyer}, ${attempt.idempotencyKey}, ${attempt.provider},
+          ${attempt.merchant}, ${JSON.stringify(terms)}, ${createdAt}, ${attempt.expiresAt},
+          ${covered ? "paid" : "pending"}, ${receipt}, ${receipt},
+          ${covered ? null : checkoutId}, ${covered ? null : leaseEndsAt}, ${covered ? 1 : 0}
+        WHERE ${allowed} ON CONFLICT (buyer, idempotency_key) DO NOTHING`),
+      follow,
+    ];
+  });
 
-  async function claim(checkoutId: string, now: number) {
-    return decodeRow(
-      await db
-        .prepare(`UPDATE payments_checkouts
-      SET lease = hex(randomblob(16)), due_at = ?1 + ?2
-      WHERE checkout_id = ?3 AND status = 'pending'
-        AND (lease IS NULL OR due_at <= ?1) RETURNING ${columns}`)
-        .bind(now, leaseMillis, checkoutId)
-        .first(),
+  /** Saves the checkout of an offer. A source saves its own, together with its hold. */
+  const reserve = Effect.fnUntraced(function* (attempt: Attempt) {
+    const statements = yield* reservation(attempt);
+    yield* batch(statements(periodAvailable(attempt.terms)));
+  });
+
+  /** Remembers since when the provider has not answered about this payment. */
+  const heard = Effect.fnUntraced(function* (row: Checkout, answered: boolean) {
+    if (answered && row.unansweredSince === null) return;
+    const since = answered
+      ? null
+      : sql`coalesce(${checkouts.unansweredSince}, ${yield* Clock.currentTimeMillis})`;
+    yield* run(
+      db
+        .update(checkouts)
+        .set({ unansweredSince: since })
+        .where(eq(checkouts.checkoutId, row.checkoutId)),
     );
-  }
+  });
 
-  async function release(row: Checkout, dueAt: number) {
-    await db
-      .prepare(`UPDATE payments_checkouts SET lease = NULL, due_at = ?
-      WHERE checkout_id = ? AND lease = ?`)
-      .bind(dueAt, row.checkoutId, row.lease)
-      .run();
-  }
+  /** Returns null while another request holds the lease. */
+  const claim = Effect.fnUntraced(function* (checkoutId: string, now: number) {
+    const leaseEndsAt = now + leaseMillis;
+    const free = or(isNull(checkouts.lease), lte(checkouts.leaseEndsAt, now));
+    const [[row]] = yield* batch([
+      db
+        .update(checkouts)
+        .set({ lease: crypto.randomUUID(), leaseEndsAt })
+        .where(and(eq(checkouts.checkoutId, checkoutId), eq(checkouts.status, "pending"), free))
+        .returning(),
+      yield* checkAt(checkoutId, leaseEndsAt),
+    ]);
+    return row ?? null;
+  });
 
-  async function pending(now: number) {
-    const rows = await db
-      .prepare(`SELECT ${columns} FROM payments_checkouts
-      WHERE status = 'pending' AND fulfilled_at IS NULL AND due_at <= ?
-      ORDER BY due_at, rowid LIMIT 50`)
-      .bind(now)
-      .all();
-    return decodeRows(rows.results);
-  }
+  /** Ends the lease of a checkout that is still open, and plans its next check. */
+  const release = Effect.fnUntraced(function* ({ checkoutId, lease }: Checkout, next: number) {
+    if (!lease) return;
+    yield* batch([
+      db
+        .update(checkouts)
+        .set({ lease: null, leaseEndsAt: null })
+        .where(and(eq(checkouts.checkoutId, checkoutId), eq(checkouts.lease, lease))),
+      yield* checkAt(checkoutId, next),
+    ]);
+  });
 
-  async function claimPaid(now: number) {
-    const row = decodeRow(
-      await db
-        .prepare(`UPDATE payments_checkouts
-      SET lease = hex(randomblob(16)), due_at = ?1 + ?2
-      WHERE checkout_id = (
-        SELECT checkout_id FROM payments_checkouts
-        WHERE status = 'paid' AND fulfilled_at IS NULL AND due_at <= ?1
-        ORDER BY due_at, rowid LIMIT 1
-      ) RETURNING ${columns}`)
-        .bind(now, leaseMillis)
-        .first(),
-    );
-    return row?.status === "paid" ? row : null;
-  }
-
-  async function fulfilled(row: Paid, now: number) {
-    await db
-      .prepare(`UPDATE payments_checkouts SET fulfilled_at = ?, lease = NULL
-      WHERE checkout_id = ? AND lease = ?`)
-      .bind(now, row.checkoutId, row.lease)
-      .run();
-  }
-
-  async function accept(row: Checkout, session: Exclude<PaymentSession, { status: "expired" }>) {
+  const accept = Effect.fnUntraced(function* (
+    { checkoutId }: Checkout,
+    session: Exclude<PaymentSession, { status: "expired" }>,
+  ) {
     const paymentId = session.status === "paid" ? session.paymentId : null;
-    // A paid row with fulfilled_at NULL is itself the durable fulfilment job.
-    const result = await db
-      .prepare(`UPDATE OR IGNORE payments_checkouts
-      SET session_id = ?1, payment_id = ?2, status = ?3,
-          lease = CASE WHEN ?3 = 'paid' THEN NULL ELSE lease END,
-          due_at = CASE WHEN ?3 = 'paid' THEN 0 ELSE due_at END
-      WHERE checkout_id = ?4 AND (session_id IS NULL OR session_id = ?1)
-        AND (status = 'pending' OR (status != 'paid' AND ?3 = 'paid'))`)
-      .bind(session.id, paymentId, paymentId ? "paid" : "pending", row.checkoutId)
-      .run();
-    if (result.meta.changes) return true;
-    const current = await find(row.checkoutId);
+    const mine = sql`checkout_id = ${checkoutId} AND (session_id IS NULL OR session_id = ${session.id})`;
+    if (paymentId)
+      yield* batch([
+        db.run(sql`UPDATE OR IGNORE ${checkouts}
+          SET session_id = ${session.id}, payment_id = ${paymentId}, status = 'paid',
+            lease = NULL, lease_ends_at = NULL, outstanding = 1,
+            settled_by = NULL, settled_at = NULL
+          WHERE ${mine} AND status != 'paid'`),
+        yield* deliver(checkoutId),
+      ]);
+    else
+      yield* run(
+        db.run(sql`UPDATE OR IGNORE ${checkouts} SET session_id = ${session.id}
+          WHERE ${mine} AND status = 'pending'`),
+      );
+    const current = yield* find(checkoutId);
     return (
-      current?.status === "paid" &&
-      current.sessionId === session.id &&
-      current.paymentId === paymentId
+      current?.sessionId === session.id &&
+      current.paymentId === paymentId &&
+      current.status === (paymentId ? "paid" : "pending")
     );
-  }
+  });
 
-  /** Runs `after` in the same batch, immediately after the write that closes the checkout. */
-  async function close(
-    row: Checkout,
+  /** Commits the statements from `free` with the close. They use its condition for their own writes. */
+  const close = Effect.fnUntraced(function* (
+    { checkoutId }: Checkout,
     status: "expired" | "rejected",
     sessionId: string | null,
-    after: readonly D1PreparedStatement[],
+    free: (closed: SQL) => Effect.Effect<readonly Statement[], Error>,
+    settledBy: string | null,
   ) {
-    await db.batch([
-      db
-        .prepare(`UPDATE OR IGNORE payments_checkouts
-        SET status = ?1, session_id = ?2, lease = NULL
-        WHERE checkout_id = ?3 AND status = 'pending' AND (session_id IS NULL OR session_id = ?2)`)
-        .bind(status, sessionId, row.checkoutId),
-      ...after,
+    const settledAt = settledBy === null ? null : yield* Clock.currentTimeMillis;
+    const closed = sql`EXISTS (SELECT 1 FROM payments_checkouts
+      WHERE checkout_id = ${checkoutId} AND status IN ('expired', 'rejected'))`;
+    yield* batch([
+      db.run(sql`UPDATE OR IGNORE ${checkouts}
+        SET status = ${status}, session_id = ${sessionId}, lease = NULL, lease_ends_at = NULL,
+          settled_by = ${settledBy}, settled_at = ${settledAt}
+        WHERE checkout_id = ${checkoutId} AND status = 'pending'
+          AND (session_id IS NULL OR session_id = ${sessionId})`),
+      ...(yield* free(closed)),
     ]);
-    return (await find(row.checkoutId))?.status === status;
-  }
+    return (yield* find(checkoutId))?.status === status;
+  });
+
+  const delivered = Effect.fnUntraced(function* (checkoutId: string) {
+    const [row] = yield* run(
+      db.select().from(deliveries).where(eq(deliveries.checkoutId, checkoutId)),
+    );
+    return row !== undefined;
+  });
+
+  /**
+   * Records the delivery once, with the statements that announce it. A repeated job breaks the
+   * primary key, so its batch commits nothing. An order placed for this row knows its refunds and
+   * no later ones, so those must be passed on again.
+   */
+  const recordDelivery = Effect.fnUntraced(function* (
+    { checkoutId, refundChange }: Paid,
+    now: number,
+    announce: readonly Statement[],
+  ) {
+    const known = sql`min(applied_change, ${refundChange})`;
+    yield* batch([
+      db.insert(deliveries).values({ checkoutId, deliveredAt: now }),
+      db
+        .update(checkouts)
+        .set({
+          appliedChange: known,
+          outstanding: ne(checkouts.refundChange, known),
+          failedJob: null,
+        })
+        .where(eq(checkouts.checkoutId, checkoutId)),
+      ...announce,
+    ]).pipe(
+      Effect.catchIf(
+        ({ constraint }) => constraint?.kind === "unique",
+        () => Effect.void,
+      ),
+    );
+  });
+
+  /** Does nothing if the sale was delivered after the caller looked. */
+  const applied = (checkoutId: string, change: number, delivery: "delivered" | "undelivered") => {
+    const done = sql`EXISTS (SELECT 1 FROM payments_deliveries d
+      WHERE d.checkout_id = ${checkoutId})`;
+    return run(
+      db.run(
+        delivery === "delivered"
+          ? sql`UPDATE ${checkouts} SET applied_change = ${change}, failed_job = NULL,
+              outstanding = refund_change != ${change}
+            WHERE checkout_id = ${checkoutId} AND applied_change < ${change}`
+          : sql`UPDATE ${checkouts} SET applied_change = ${change}
+            WHERE checkout_id = ${checkoutId} AND applied_change < ${change} AND NOT ${done}`,
+      ),
+    );
+  };
+
+  /** Another delivery may have finished what this one could not. */
+  const gaveUp = (checkoutId: string, failedJob: string) =>
+    run(
+      db.run(sql`UPDATE ${checkouts} SET failed_job = ${failedJob} WHERE checkout_id = ${checkoutId}
+        AND outstanding = 1`),
+    );
+
+  /**
+   * Starts what is still to be done and has no failure for staff to look at. A sale can wait for
+   * a module or for goods, and a restore or a restart can lose what the queue held.
+   */
+  const resume = Effect.gen(function* () {
+    const now = yield* Clock.currentTimeMillis;
+    const overdue = and(eq(checkouts.status, "pending"), lte(checkouts.expiresAt, now - hour));
+    const undelivered = and(eq(checkouts.outstanding, true), isNull(checkouts.failedJob));
+    for (const [job, where] of [
+      [Deliver, undelivered],
+      [Check, overdue],
+    ] as const)
+      for (let after = ""; ;) {
+        const rows = yield* run(
+          db
+            .select({ checkoutId: checkouts.checkoutId })
+            .from(checkouts)
+            .where(and(where, gt(checkouts.checkoutId, after)))
+            .orderBy(checkouts.checkoutId)
+            .limit(100),
+        );
+        const [first, ...others] = yield* Effect.forEach(rows, ({ checkoutId }) =>
+          jobs.save(job, { checkoutId }, { key: checkoutId }),
+        );
+        if (!first) break;
+        yield* batch([first, ...others]);
+        after = rows.at(-1)?.checkoutId ?? after;
+      }
+  });
+
+  /** Runs a delivery that failed for good again. `false` if none has, or if a retry is running. */
+  const retry = Effect.fnUntraced(function* (checkoutId: string) {
+    const failedJob = (yield* find(checkoutId))?.failedJob;
+    if (!failedJob) return false;
+    const [taken] = yield* run(
+      db
+        .update(checkouts)
+        .set({ failedJob: null })
+        .where(and(eq(checkouts.checkoutId, checkoutId), eq(checkouts.failedJob, failedJob)))
+        .returning({ checkoutId: checkouts.checkoutId }),
+    );
+    if (!taken) return false;
+    return yield* Effect.tapError(jobs.retry(failedJob, Deliver, { checkoutId }), () =>
+      gaveUp(checkoutId, failedJob),
+    );
+  });
 
   return {
+    find,
     byKey,
     byPayment,
     reservation,
+    reserve,
+    heard,
     claim,
+    release,
+    deliver,
     accept,
     close,
-    release,
-    pending,
-    claimPaid,
-    fulfilled,
-    find,
+    checkAt,
+    delivered,
+    recordDelivery,
+    applied,
+    gaveUp,
+    resume,
+    retry,
   };
 }
+export type Checkouts = ReturnType<typeof openCheckouts>;

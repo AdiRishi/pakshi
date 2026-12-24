@@ -27,9 +27,9 @@ Pass `{ key }` when the same work may be saved again, such as an order's ID. Sav
 
 For each purchase of Harbour Loop, the club's [`checkout.paid` handler](/audio-walks#remember-the-last-stop) creates a journal for the listener. Access to the recording must survive a failure in this optional site code.
 
-When the payment clears, the Runtime saves the verified payment and the pending event together. The diagram calls the job that carries this event `D`. It records which handler to call and what to send. It keeps the same ID on every attempt. The ID contains the checkout's ID, and saving `D` deletes the pending event in the same commit, so one purchase never becomes two jobs.
+When the payment clears, the Runtime saves the verified payment and a job that delivers the purchase in one commit. That job opens the recording for the listener. It then records the delivery and saves the event in one commit. The diagram calls the job that carries this event `D`. It records which handler to call and what to send. It keeps the same ID on every attempt, and the ID contains the checkout's ID. A purchase can be recorded as delivered only once, so it never becomes two jobs.
 
-The live release announces the purchase, because an older one may not have the handler. If no release is live, the event waits for the next check. A purchase that was refunded before it was announced is never announced.
+The live release delivers and announces the purchase, because an older one may not have the handler. If no release is live, the job waits until one is. A purchase that was refunded before it was delivered is never announced.
 
 The queue delivers `D` to the Runtime, which calls the handler in the Site Worker. The handler gets a new SDK client with no browser session. In this example the first call creates the journal, but its reply is lost.
 
@@ -46,11 +46,11 @@ config:
 ---
 sequenceDiagram
     accTitle: A job survives a lost reply
-    accDescr: The Runtime saves the payment and job D together, then hands D to the queue. When the first reply is lost, the queue delivers D again, and the second attempt finds the existing journal and completes.
+    accDescr: The Runtime saves the delivery and job D together, then hands D to the queue. When the first reply is lost, the queue delivers D again, and the second attempt finds the existing journal and completes.
     participant Q as Queue
     participant R as Runtime
     participant S as Site handler
-    Note over R: Save payment + D
+    Note over R: Save delivery + D
     R-)Q: Send D
     Note over R: Delete saved row
     Q->>R: Deliver D

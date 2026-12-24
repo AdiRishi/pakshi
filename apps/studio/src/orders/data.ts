@@ -9,7 +9,7 @@ import {
 import { getRouteApi } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 
-import { api } from "../api.ts";
+import { api, describeError } from "../api.ts";
 import { toasts } from "../components/toasts.tsx";
 import { refundOutstanding } from "./refunds.ts";
 
@@ -25,19 +25,19 @@ export const orderQuery = (orderId: string) =>
     queryFn: () => api.orders.get({ orderId }),
     staleTime: 0,
     refetchInterval: ({ state: { data } }) =>
-      data && (refundOutstanding(data.balance) || data.stockPending) ? 5_000 : 60_000,
+      data && (refundOutstanding(data.balance) || data.stockPending || data.delivery === "pending")
+        ? 5_000
+        : 60_000,
   });
 
 export const paymentQuery = (checkoutId: string) =>
   queryOptions({
     queryKey: ["payments", "payment", checkoutId],
-    queryFn: () => api.payments.get({ checkoutId }),
+    queryFn: () => api.payments("get", { checkoutId }),
     staleTime: 0,
     refetchInterval: ({ state: { data } }) =>
       data &&
-      (data.status === "pending" ||
-        (data.status === "paid" && !data.fulfilled) ||
-        refundOutstanding(data.balance))
+      (data.status === "pending" || data.delivery === "pending" || refundOutstanding(data.balance))
         ? 5_000
         : 60_000,
   });
@@ -66,7 +66,7 @@ export function useSales({ area, search }: ListFilter) {
       const page = { ...(search.q && { q: search.q }), ...(pageParam && { cursor: pageParam }) };
       return area === "orders"
         ? api.orders.list({ ...page, ...(search.status && { status: search.status }) })
-        : api.payments.list({ ...page, ...(search.status && { status: search.status }) });
+        : api.payments("list", { ...page, ...(search.status && { status: search.status }) });
     },
     initialPageParam: "",
     getNextPageParam: (page: Page) => page.nextCursor,
@@ -98,5 +98,20 @@ export function useOrderChange(orderId: string, onDone: () => void) {
         client.invalidateQueries({ queryKey: listKey }),
       ]);
     },
+  });
+}
+
+/** Tries a delivery that the Runtime has given up on again. */
+export function useDelivery(checkoutId: string) {
+  const { t } = useTranslation();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.payments("deliver", { checkoutId }),
+    onSuccess: () => toasts.add({ title: t("payments.delivery.started") }),
+    onError: (error) => toasts.add({ title: describeError(t, error) }),
+    onSettled: () =>
+      Promise.all(
+        ["orders", "payments"].map((key) => client.invalidateQueries({ queryKey: [key] })),
+      ),
   });
 }

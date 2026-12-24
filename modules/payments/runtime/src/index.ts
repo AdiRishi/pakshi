@@ -1,15 +1,366 @@
-export type { CheckoutResult, CheckoutStatus, Confirmation, Offer, OfferTax } from "@repo/checkout";
-export {
-  makeCheckout,
-  type Checkout,
-  type CheckoutKey,
-  type CheckoutOptions,
-  type ConfirmQuote,
-  type StartCheckout,
-} from "./checkout.js";
-export type { FulfilmentModules, Orders, Passes, PassPeriod } from "./fulfilment.js";
-export { withdrawPaidEvent, type CheckoutPaid, type EnqueuePaid } from "./paid-events.js";
-export type { PaymentWebhook, Reconciliation } from "./payments.js";
-export type { RefundInput, RefundResult } from "./refunds.js";
-export type { QuoteClaim, QuoteKey, QuotePayment, QuoteSource } from "./sources.js";
-export { PaymentList } from "./staff.js";
+import { Purchases } from "@pakshi/access-service";
+import { Customers } from "@pakshi/customer-service";
+import { Orders } from "@pakshi/order-service";
+import { PaymentProvider, Payments, QuoteSource } from "@pakshi/payment-service";
+import {
+  Caller,
+  Database,
+  defineModule,
+  Environment,
+  handleJob,
+  InvalidInput,
+  InvalidRelease,
+  Jobs,
+  operation,
+  staffOperation,
+  Users,
+  type InvocationServices,
+  type RequestHandler,
+} from "@pakshi/runtime";
+import { Passes } from "@pakshi/subscription-service";
+import {
+  CheckoutResult,
+  CheckoutStatus,
+  Confirm,
+  Confirmation,
+  PaymentDetail,
+  PaymentList,
+  PaymentPage,
+  PaymentsOptions,
+  Reconciliation,
+  Recovery,
+  RefundInput,
+  RefundResult,
+  SettleInput,
+  SettleResult,
+  Start,
+} from "@repo/payments-contract";
+import * as Clock from "effect/Clock";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+
+import { checkAccounts } from "./accounts.js";
+import { openCheckout, type CheckoutKey } from "./checkout.js";
+import { hour, openCheckouts, type Account, type Checkouts } from "./checkouts.js";
+import { openDelivery } from "./delivery.js";
+import { Check, CheckRefunds, Deliver, Resume } from "./jobs.js";
+import { openPayments } from "./payments.js";
+import { openRefunds } from "./refunds.js";
+import { openStaff } from "./staff.js";
+import { migrations } from "./tables.js";
+import { openTestMerchant, testMerchant } from "./test-merchant.js";
+
+const Sale = Schema.Struct({ checkoutId: Schema.NonEmptyString });
+const strict = { onExcessProperty: "error" } as const;
+const decodeStart = Schema.decodeUnknownOption(Start, strict);
+const decodeConfirm = Schema.decodeUnknownOption(Confirm, strict);
+const decodeRecovery = Schema.decodeUnknownOption(Recovery, strict);
+const invalid = (message: string) => new InvalidRelease({ message });
+
+const list = new Intl.ListFormat("en");
+const packages = {
+  auth: "Auth with @pakshi/auth",
+  access: "Access with @pakshi/access",
+  subscriptions: "Subscriptions with @pakshi/subscriptions",
+  orders: "Orders with @pakshi/orders",
+} as const;
+
+/** Names every module that the site's offers need and it does not have. */
+const checkOffers = Effect.fnUntraced(function* ({ offers, tax }: PaymentsOptions) {
+  const installed = {
+    auth: Option.isSome(yield* Effect.serviceOption(Users)),
+    access: Option.isSome(yield* Effect.serviceOption(Purchases)),
+    subscriptions: Option.isSome(yield* Effect.serviceOption(Passes)),
+    orders: Option.isSome(yield* Effect.serviceOption(Orders)),
+  };
+  const needs = {
+    access: { gives: "grants access", modules: ["auth", "access"] },
+    pass: { gives: "sells a pass", modules: ["auth", "access", "subscriptions"] },
+    order: { gives: "is something to collect", modules: ["orders"] },
+  } as const;
+  for (const [offer, { fulfilment, taxClass }] of Object.entries(offers)) {
+    const { gives, modules } = needs[fulfilment.kind];
+    const missing = modules.filter((name) => !installed[name]).map((name) => packages[name]);
+    if (missing.length)
+      return yield* invalid(`The offer "${offer}" ${gives}. Enable ${list.format(missing)}.`);
+    if (!Object.hasOwn(tax.rates, taxClass))
+      return yield* invalid(`The offer "${offer}" has no rate for the tax class "${taxClass}".`);
+  }
+});
+
+const connect = Effect.fnUntraced(function* (names: readonly string[]) {
+  const providers = [];
+  for (const name of names) {
+    const found = yield* Effect.serviceOption(PaymentProvider(name));
+    if (Option.isNone(found))
+      return yield* invalid(
+        `Payments cannot find the provider "${name}". Add its module to modules in pakshi.config.ts.`,
+      );
+    providers.push(yield* found.value.connect);
+  }
+  return providers;
+});
+
+export default defineModule({
+  name: "payments",
+  options: PaymentsOptions,
+  provides: [Payments],
+  migrations,
+  permissions: {
+    refund: { label: "See and refund payments" },
+  },
+  layer: () =>
+    Layer.effect(
+      Payments,
+      Effect.gen(function* () {
+        const { sales } = openStaff(yield* Database);
+        return { sales, stocked: (yield* Jobs).save(Resume, null, { key: "stock" }) };
+      }),
+    ),
+  make: Effect.fnUntraced(function* (options) {
+    yield* checkOffers(options);
+    const { offers, tax, returnPath, presentation } = options;
+    const database = yield* Database;
+    const jobs = yield* Jobs;
+    const { mode, siteOrigin, publicUrl } = yield* Environment;
+    const services = yield* Effect.context();
+    const source = (module: string) =>
+      Option.getOrNull(Context.getOption(services, QuoteSource(module)));
+    const customers = Option.getOrNull(yield* Effect.serviceOption(Customers));
+    const passes = Option.getOrNull(yield* Effect.serviceOption(Passes));
+    const grantsAccess = Option.isSome(yield* Effect.serviceOption(Purchases));
+
+    const address = new URL(`webhooks/payments/${testMerchant}`, publicUrl).href;
+    const test = mode === "simulated" ? openTestMerchant(database, address) : null;
+    if (test && presentation === "embedded")
+      return yield* invalid('The test merchant needs presentation: "hosted".');
+    const providers = test ? [test.provider] : yield* connect(options.providers);
+    const [provider] = providers;
+    if (!provider)
+      return yield* invalid(
+        'Choose who takes payments, such as checkout({ providers: ["stripe"] }), in pakshi.config.ts.',
+      );
+    const account = (key: Account) =>
+      providers.find((item) => item.provider === key.provider && item.merchant === key.merchant);
+
+    const checkouts = openCheckouts(database, jobs);
+    const refunds = openRefunds(database, jobs, checkouts, account);
+    const payments = openPayments({
+      provider,
+      account,
+      checkouts,
+      refunds,
+      free: ({ buyer, terms }) => {
+        if (terms.source === null) return () => Effect.succeed([]);
+        const from = source(terms.source);
+        return from && ((closed) => from.release({ buyer, quoteId: terms.quote.id }, closed));
+      },
+    });
+    const checkout = openCheckout({
+      checkouts,
+      payments,
+      source,
+      passes,
+      returnUrl: new URL(returnPath, siteOrigin).href,
+      presentation,
+      offers,
+      tax,
+    });
+    const deliver = yield* openDelivery(checkouts, source);
+    const resume = Effect.andThen(checkouts.resume, refunds.resume);
+    const staff = openStaff(database);
+
+    const recheck = Effect.fnUntraced(function* (plan: Checkouts["checkAt"], checkoutId: string) {
+      yield* database.batch([yield* plan(checkoutId, (yield* Clock.currentTimeMillis) + hour)]);
+    });
+
+    /** The person in Studio who refunds or settles a payment. */
+    const member = Effect.gen(function* () {
+      const { staff: person } = yield* Caller;
+      if (!person || /^operator(?::|$)/u.test(person.id))
+        return yield* new InvalidInput({
+          message: "Sign in to Studio to refund a payment. A deployment token cannot.",
+        });
+      return person.email ?? person.id;
+    });
+
+    /** Whoever is buying, and the customer they buy as. */
+    const shopper = Effect.gen(function* () {
+      const caller = yield* Caller;
+      const user = yield* caller.user;
+      if (user) {
+        const customerId = customers && (yield* customers.resolve(user.id));
+        return { buyer: "user:" + user.id, userId: user.id, customerId };
+      }
+      const guest = yield* caller.guest;
+      return guest ? { buyer: "guest:" + guest, userId: null, customerId: null } : null;
+    });
+
+    /** Finds the shopper's own checkout by its purchase key or its quote. */
+    const own = (
+      run: (key: CheckoutKey) => Effect.Effect<CheckoutStatus | null, Error, InvocationServices>,
+    ) =>
+      operation(
+        Schema.Json,
+        Schema.NullOr(CheckoutStatus),
+        Effect.fnUntraced(function* (input) {
+          const key = decodeRecovery(input);
+          const buyer = yield* shopper;
+          return buyer && Option.isSome(key)
+            ? yield* run({ ...key.value, buyer: buyer.buyer })
+            : null;
+        }),
+      );
+
+    const webhook = (adapter: PaymentProvider): RequestHandler =>
+      Effect.fnUntraced(function* (request) {
+        const body = yield* Effect.promise(() => request.text());
+        const notice = yield* Effect.orElseSucceed(
+          Effect.tryPromise(() => adapter.verify(body, request.headers)),
+          () => null,
+        );
+        const accepted = notice !== null && (yield* payments.receive(adapter, notice));
+        const { status, body: reply } = adapter.acknowledge?.(accepted) ?? {
+          status: accepted ? 200 : 400,
+          body: null,
+        };
+        return new Response(reply, { status });
+      });
+
+    return {
+      // A simulated copy of a live site has its payments, but never reaches a real account.
+      prepare: () =>
+        Effect.as(test ? Effect.void : checkAccounts(database, providers), Effect.void),
+      site: {
+        start: operation(
+          Schema.Json,
+          CheckoutResult,
+          Effect.fnUntraced(function* (request) {
+            const buyer = yield* shopper;
+            if (!buyer) return { status: "forbidden" } as const;
+            const input = decodeStart(request);
+            if (Option.isNone(input)) return { status: "invalid" } as const;
+            const { recipient, subscriber, ...rest } = input.value;
+            const { userId, customerId } = buyer;
+            if ([recipient, subscriber].some((person) => person && person !== userId))
+              return { status: "forbidden" } as const;
+            return yield* checkout.start({
+              ...rest,
+              buyer: buyer.buyer,
+              customerId,
+              ...(customerId && recipient && { recipientId: customerId }),
+              ...(customerId && subscriber && { subscriberId: customerId }),
+            });
+          }),
+        ),
+        confirm: operation(
+          Schema.Json,
+          Confirmation,
+          Effect.fnUntraced(function* (request) {
+            const buyer = yield* shopper;
+            if (!buyer) return { status: "forbidden" } as const;
+            const input = decodeConfirm(request);
+            if (Option.isNone(input)) return { status: "invalid" } as const;
+            const { customerId } = buyer;
+            return yield* checkout.confirm({
+              ...input.value,
+              buyer: buyer.buyer,
+              customerId,
+              recipientId: grantsAccess ? customerId : null,
+            });
+          }),
+        ),
+        status: operation(
+          Schema.String,
+          Schema.NullOr(CheckoutStatus),
+          Effect.fnUntraced(function* (checkoutId) {
+            const buyer = yield* shopper;
+            return buyer && (yield* payments.status({ checkoutId, buyer: buyer.buyer }));
+          }),
+        ),
+        recover: own(checkout.recover),
+        cancel: own(checkout.cancel),
+      },
+      webhooks: test
+        ? {
+            [testMerchant]: (request: Request) =>
+              test.serve(request, (notice) => payments.receive(test.provider, notice)),
+          }
+        : Object.fromEntries(providers.map((adapter) => [adapter.provider, webhook(adapter)])),
+      jobs: [
+        handleJob(
+          Check,
+          ({ payload }) => payments.check(payload.checkoutId),
+          // An open checkout must never be left without a next check.
+          ({ payload }) => recheck(checkouts.checkAt, payload.checkoutId),
+        ),
+        handleJob(
+          CheckRefunds,
+          ({ payload }) => refunds.check(payload.checkoutId),
+          ({ payload }) => recheck(refunds.checkAt, payload.checkoutId),
+        ),
+        handleJob(
+          Deliver,
+          ({ payload }) => deliver(payload.checkoutId),
+          ({ id, payload }) => Effect.asVoid(checkouts.gaveUp(payload.checkoutId, id)),
+        ),
+        handleJob(Resume, () => resume),
+      ],
+      schedules: [
+        {
+          name: "resume-outstanding-sales",
+          cron: "0 * * * *",
+          timezone: "UTC",
+          runInPreviews: true,
+          run: () => resume,
+        },
+      ],
+      staff: {
+        list: staffOperation({
+          permission: "refund",
+          input: PaymentList,
+          output: PaymentPage,
+          run: staff.list,
+        }),
+        get: staffOperation({
+          permission: "refund",
+          input: Sale,
+          output: Schema.NullOr(PaymentDetail),
+          run: ({ checkoutId }) => staff.get(checkoutId, source),
+        }),
+        reconcile: staffOperation({
+          permission: "refund",
+          input: Sale,
+          output: Reconciliation,
+          run: ({ checkoutId }) => payments.reconcile(checkoutId),
+        }),
+        refund: staffOperation({
+          permission: "refund",
+          input: RefundInput,
+          output: RefundResult,
+          run: Effect.fnUntraced(function* (input) {
+            yield* member;
+            const problem = yield* staff.reviewRefund(input);
+            return problem ? { status: problem } : yield* refunds.refund(input);
+          }),
+        }),
+        settle: staffOperation({
+          permission: "refund",
+          input: SettleInput,
+          output: SettleResult,
+          run: (input) => Effect.flatMap(member, (by) => payments.settle(input, by)),
+        }),
+        deliver: staffOperation({
+          permission: "refund",
+          input: Sale,
+          output: Schema.Struct({ started: Schema.Boolean }),
+          run: ({ checkoutId }) =>
+            Effect.map(checkouts.retry(checkoutId), (started) => ({ started })),
+        }),
+      },
+    };
+  }),
+});

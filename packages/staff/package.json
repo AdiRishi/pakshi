@@ -25,6 +25,7 @@
     "@repo/media-contract": "workspace:*",
     "@repo/orders-contract": "workspace:*",
     "@repo/package-checks": "workspace:*",
+    "@repo/payments-contract": "workspace:*",
     "@repo/permissions": "workspace:*",
     "@repo/protocol": "workspace:*",
     "@repo/typescript-config": "workspace:*",

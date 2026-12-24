@@ -1,8 +1,8 @@
-import type { Offer, OfferTax, Terms } from "@repo/checkout";
+import type { Passes } from "@pakshi/subscription-service";
+import type { Offer, OfferTax, Terms } from "@repo/payments-contract";
 import { price, type Quote } from "@repo/quotes";
-import { DateTime, Effect } from "effect";
-
-import type { Passes } from "./fulfilment.js";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
 
 export interface Selection {
   readonly offer: string;
@@ -30,10 +30,10 @@ export function sameSelection(
 interface Catalogue {
   readonly offers: Readonly<Record<string, Offer>>;
   readonly tax: OfferTax;
-  readonly subscriptions: Passes | undefined;
+  readonly passes: Passes["Service"] | null;
 }
 
-export function offerQuotes({ offers, tax, subscriptions }: Catalogue) {
+export function offerQuotes({ offers, tax, passes }: Catalogue) {
   const catalogue = new Map(Object.entries(offers));
   const rates = new Map(Object.entries(tax.rates));
 
@@ -42,7 +42,8 @@ export function offerQuotes({ offers, tax, subscriptions }: Catalogue) {
     { recipientId, subscriberId: customerId, agreementId }: Selection,
     now: number,
   ): Effect.fn.Return<
-    (Pick<Quote, "delivery" | "recipientId"> & Pick<Quote["lines"][0], "fulfilment">) | null
+    (Pick<Quote, "delivery" | "recipientId"> & Pick<Quote["lines"][0], "fulfilment">) | null,
+    Error
   > {
     switch (rule.kind) {
       case "order":
@@ -54,12 +55,12 @@ export function offerQuotes({ offers, tax, subscriptions }: Catalogue) {
       case "access":
         return recipientId ? { recipientId, delivery: null, fulfilment: rule } : null;
       case "pass": {
-        if (!customerId || !subscriptions) return null;
+        if (!customerId || !passes) return null;
         const { plan, resources, periodMonths } = rule;
         const startsAt =
           agreementId === undefined
             ? now
-            : yield* subscriptions.renewalStart({ agreementId, customerId, plan });
+            : yield* passes.renewalStart({ agreementId, customerId, plan });
         if (startsAt === null) return null;
         const end = DateTime.add(DateTime.makeUnsafe(startsAt), { months: periodMonths });
         return {
@@ -82,7 +83,7 @@ export function offerQuotes({ offers, tax, subscriptions }: Catalogue) {
   return Effect.fnUntraced(function* (
     selection: Selection,
     now: number,
-  ): Effect.fn.Return<Quote | null> {
+  ): Effect.fn.Return<Quote | null, Error> {
     const offer = catalogue.get(selection.offer);
     const rateBps = offer && rates.get(offer.taxClass);
     if (!offer || rateBps === undefined) return null;

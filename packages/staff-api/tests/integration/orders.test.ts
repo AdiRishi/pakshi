@@ -1,9 +1,8 @@
-import type { RefundInput, RefundResult } from "@pakshi/payments-runtime";
-import type { StaffClient } from "@pakshi/staff";
 import * as Effect from "effect/Effect";
-import { assert, expect, expectTypeOf, it } from "vitest";
+import { assert, expect, it } from "vitest";
 
-import { paidOrder, placeOrder } from "../order.ts";
+import { shop } from "../checkout.ts";
+import { placeOrder } from "../order.ts";
 import { studio } from "../studio.ts";
 
 it("lets a manager search and update an order with its reviewed revision", async () => {
@@ -25,13 +24,6 @@ it("lets a manager search and update an order with its reviewed revision", async
   expect(await api.orders.update({ ...edit, action: "pack" })).toEqual(packed);
   expect(await api.orders.update({ ...edit, action: "cancel" })).toEqual({ status: "conflict" });
   expect(await api.orders.list(query)).toEqual({ items: [], nextCursor: null });
-  await expect(
-    api.payments.refund({
-      checkoutId: order.checkoutId,
-      amount: 800,
-      idempotencyKey: "cancel",
-    }),
-  ).rejects.toMatchObject({ status: 403 });
 });
 
 it("issues a private guest link for the configured order page and replaces an older link", async () => {
@@ -88,49 +80,45 @@ it("allows read-only access without permitting order changes, new links or refun
     api.orders.update({ orderId, revision: order.revision, action: "cancel" }),
   ).rejects.toMatchObject({ status: 403 });
   await expect(api.orders.issueLink({ orderId })).rejects.toMatchObject({ status: 403 });
-  await expect(api.payments.list()).rejects.toMatchObject({ status: 403 });
-  await expect(api.payments.get({ checkoutId: order.checkoutId })).rejects.toMatchObject({
-    status: 403,
-  });
-  await expect(
-    api.payments.refund({
-      checkoutId: order.checkoutId,
-      idempotencyKey: "return",
-      amount: 100,
-    }),
-  ).rejects.toMatchObject({ status: 403 });
+});
+
+it("keeps payments and refunds away from a member who only manages orders", async () => {
+  const { api, start, pay } = await shop(["orders.manage"]);
+  const checkoutId = await pay(await start("map", "map"));
+  const refund = { checkoutId, amount: 500, idempotencyKey: "cancel" };
+  await expect(api.payments("list", {})).rejects.toMatchObject({ status: 403 });
+  await expect(api.payments("get", { checkoutId })).rejects.toMatchObject({ status: 403 });
+  await expect(api.payments("refund", refund)).rejects.toMatchObject({ status: 403 });
 });
 
 it("refunds through Payments and applies verified totals to the order without double counting", async () => {
-  expectTypeOf<StaffClient["payments"]["refund"]>().toEqualTypeOf<
-    (input: RefundInput) => Promise<RefundResult>
-  >();
-  const { orders, payments, checkoutId } = await paidOrder();
-  const api = await studio({ orders, payments }, ["payments.refund", "orders.read"]);
-  const payment = await api.payments.get({ checkoutId });
+  const { api, start, pay, settle } = await shop(["payments.refund", "orders.read"]);
+  const checkoutId = await pay(await start("map", "map"));
+  await settle();
+  const payment = await api.payments("get", { checkoutId });
   assert(payment?.balance.nextKey);
   const partial = { checkoutId, amount: 200, idempotencyKey: payment.balance.nextKey };
-  expect(await api.payments.refund({ ...partial, idempotencyKey: "unreviewed" })).toEqual({
+  expect(await api.payments("refund", { ...partial, idempotencyKey: "unreviewed" })).toEqual({
     status: "conflict",
   });
-  const result = await api.payments.refund(partial);
+  const result = await api.payments("refund", partial);
   expect(result).toEqual({ status: "succeeded", refunded: 200 });
-  expect(await api.payments.refund(partial)).toEqual(result);
-  expect(await api.payments.refund({ ...partial, amount: 300 })).toEqual({ status: "conflict" });
-  await Effect.runPromise(payments.drain());
-  const updated = await api.payments.get({ checkoutId });
+  expect(await api.payments("refund", partial)).toEqual(result);
+  expect(await api.payments("refund", { ...partial, amount: 250 })).toEqual({ status: "conflict" });
+  await settle();
+  const updated = await api.payments("get", { checkoutId });
   assert(updated?.balance.nextKey);
   const balance = { checkoutId, idempotencyKey: updated.balance.nextKey };
-  expect(await api.payments.refund({ ...balance, amount: 800 })).toEqual({ status: "excess" });
+  expect(await api.payments("refund", { ...balance, amount: 500 })).toEqual({ status: "excess" });
   expect((await api.orders.list()).items).toMatchObject([
     { checkoutId, refunded: 200, status: "placed" },
   ]);
-  expect(await api.payments.refund({ ...balance, amount: 600 })).toEqual({
+  expect(await api.payments("refund", { ...balance, amount: 300 })).toEqual({
     status: "succeeded",
-    refunded: 800,
+    refunded: 500,
   });
-  await Effect.runPromise(payments.drain());
+  await settle();
   expect((await api.orders.list()).items).toMatchObject([
-    { checkoutId, refunded: 800, status: "cancelled" },
+    { checkoutId, refunded: 500, status: "cancelled" },
   ]);
 });

@@ -11,7 +11,9 @@
   },
   "dependencies": {
     "@cloudflare/workers-types": "catalog:",
+    "@pakshi/runtime": "workspace:*",
     "@repo/commerce-contract": "workspace:*",
+    "drizzle-orm": "catalog:",
     "effect": "catalog:"
   },
   "devDependencies": {

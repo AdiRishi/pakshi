@@ -127,15 +127,6 @@ function namespace(environment: string, pending = new Set<string>()) {
         },
         async fetch(request: Request) {
           const path = new URL(request.url).pathname;
-          if (path.includes("/test-payments/"))
-            return Response.json({
-              url: request.url,
-              name,
-              origin: request.headers.get("Origin"),
-              cookie: request.headers.get("Cookie"),
-              authorization: request.headers.get("Authorization"),
-              body: await request.text(),
-            });
           if (path === "/modules")
             return Response.json({
               modules: ["forms", "content", "media"],
@@ -184,6 +175,17 @@ function namespace(environment: string, pending = new Set<string>()) {
             staff: request.headers.get("X-Pakshi-Staff"),
             permissions: request.headers.get("X-Pakshi-Permissions"),
             headers: Object.fromEntries(request.headers),
+          });
+        },
+        async managedWebhook({ id }: LiveRelease, request: Request) {
+          return Response.json({
+            url: request.url,
+            name,
+            release: id,
+            signature: request.headers.get("Stripe-Signature"),
+            authorization: request.headers.get("Authorization"),
+            cookie: request.headers.get("Cookie"),
+            body: await request.text(),
           });
         },
         async managedJob() {
@@ -329,31 +331,33 @@ it("keeps staff on the active build's collections across a failed release and a 
   expect(await staff()).toMatchObject({ release: old });
 });
 
-it("routes a simulated payment to the active project without its Studio credentials", async () => {
-  const url = "https://control/projects/walks/staff/test-payments/" + "a".repeat(64);
-  const pay = () =>
+it("passes a provider's notice to the live release, without the browser's Studio session", async () => {
+  const address = "https://control/projects/walks/staff/webhooks/payments/stripe?account=walks";
+  const notify = (url = address) =>
     send(
       new Request(url, {
         method: "POST",
         headers: {
-          Origin: "https://control",
           Cookie: "staff=private",
-          "Content-Type": "application/x-www-form-urlencoded",
+          Authorization: "Basic provider",
+          "Stripe-Signature": "signed",
         },
-        body: "decision=pay",
+        body: "{}",
       }),
     );
-  expect((await pay()).status).toBe(404);
+  expect((await notify()).status).toBe(404);
   await owner.upload("walks", first);
   const route = await owner.activate("walks", plan, "host");
-  expect(await (await pay()).json()).toEqual({
-    url,
+  expect(await (await notify()).json()).toEqual({
+    url: "https://control/webhooks/payments/stripe?account=walks",
     name: route.runtime,
-    origin: "https://control",
+    release: route.schema,
+    signature: "signed",
+    authorization: "Basic provider",
     cookie: null,
-    authorization: null,
-    body: "decision=pay",
+    body: "{}",
   });
+  expect((await notify(address.replace("walks/staff", "other/staff"))).status).toBe(404);
 });
 
 it("reads the active project when a new control address is still propagating", async () => {
@@ -765,7 +769,7 @@ it("uses current project grants and sends only verified staff details to the Run
   const headers = {
     ...reader.headers,
     "X-Pakshi-Staff": admin.session.id,
-    "X-Pakshi-Permissions": '["payments.refund"]',
+    "X-Pakshi-Permissions": '["orders.manage"]',
   };
   const inbox = () => new Request(staffBase + "api/content/config?q=hill", { headers });
   expect(await (await send(inbox())).json()).toMatchObject({
@@ -776,7 +780,7 @@ it("uses current project grants and sends only verified staff details to the Run
     permissions: '["content.edit"]',
     cookie: null,
   });
-  expect((await post("payments/list", headers, {})).status).toBe(403);
+  expect((await post("orders/list", headers, {})).status).toBe(403);
   expect(
     (
       await send(
@@ -805,7 +809,7 @@ it("uses current project grants and sends only verified staff details to the Run
 
 it("keeps new grants off requests to older Runtimes", async () => {
   const { admin } = await inviteEditor();
-  expect(admin.session.permissions).toContain("payments.refund");
+  expect(admin.session.permissions).toContain("orders.manage");
   const inbox = await send(new Request(staffBase + "commerce", { headers: admin.headers }));
   expect(await inbox.json()).toMatchObject({ permissions: '["commerce.manage"]' });
 });
@@ -825,17 +829,14 @@ it("requires a staff session for shop access even when the operator owns the pro
   ]) {
     expect((await overview(headers)).status).toBe(403);
     expect((await post("orders/list", headers, {})).status).toBe(403);
-    expect((await post("payments/refund", headers, refund)).status).toBe(403);
   }
   expect(await (await overview(admin.headers)).json()).toMatchObject({
     staff: admin.session.id,
     permissions: '["commerce.manage"]',
   });
-  expect(await (await post("payments/refund", admin.headers, refund)).json()).toMatchObject({
-    staff: admin.session.id,
-    permissions: '["payments.refund"]',
-    cookie: null,
-  });
+  // The Runtime refuses this one, because an operator never holds the module's permission.
+  const forwarded = await post("api/payments/refund", { Authorization: "Bearer lee" }, refund);
+  expect((await forwarded.json<{ permissions: string }>()).permissions).not.toContain("payments");
 });
 
 it("forwards only the current member's order grants for the requested operation", async () => {
@@ -860,7 +861,7 @@ it("forwards only the current member's order grants for the requested operation"
   expect((await grant(["orders.read"])).ok).toBe(true);
   expect(await (await get()).json()).toMatchObject({ permissions: '["orders.read"]' });
   expect((await issueLink()).status).toBe(403);
-  expect((await grant(["payments.refund"])).ok).toBe(true);
+  expect((await grant(["commerce.manage"])).ok).toBe(true);
   expect((await get()).status).toBe(403);
 });
 

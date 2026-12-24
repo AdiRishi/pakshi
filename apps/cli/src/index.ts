@@ -8,6 +8,7 @@ import { ContentOptions } from "@repo/content-contract";
 import { DataOptions } from "@repo/data-contract";
 import { FormsOptions } from "@repo/forms-contract";
 import { launch } from "@repo/local-dev";
+import { PaymentsOptions } from "@repo/payments-contract";
 import { loadSiteConfig } from "@repo/site-config";
 import { Command, Flag } from "effect/cli";
 import * as Console from "effect/Console";
@@ -27,6 +28,7 @@ import {
   callbacksGuide,
   contentGuide,
   deploymentGuide,
+  checkoutGuide,
   emailGuide,
   formsGuide,
   mediaGuide,
@@ -141,6 +143,7 @@ const check = Command.make("check", {}, () =>
 const decodeContent = Schema.decodeUnknownSync(ContentOptions);
 const decodeData = Schema.decodeUnknownSync(DataOptions);
 const decodeForms = Schema.decodeUnknownSync(FormsOptions);
+const decodePayments = Schema.decodeUnknownSync(PaymentsOptions);
 
 const docs = Command.make("docs", {}, () =>
   Effect.gen(function* () {
@@ -162,6 +165,10 @@ const docs = Command.make("docs", {}, () =>
           yield* Console.log(contentGuide(operation, decodeContent(module.options)));
         } else if (module.id === "media") {
           yield* Console.log(mediaGuide(operation));
+        } else if (module.id === "payments") {
+          const [name] = Object.entries(config.modules).find(([, { id }]) => id === "auth") ?? [];
+          const options = decodePayments(module.options);
+          yield* Console.log(checkoutGuide(operation, options, `site[${JSON.stringify(name)}]`));
         } else yield* Console.log(`${operation} · ${module.runtime}`);
         continue;
       }
@@ -169,41 +176,13 @@ const docs = Command.make("docs", {}, () =>
         yield* Console.log(authGuide(operation));
         continue;
       }
-      if (module.id === "payments") {
-        const [name] = Object.entries(config.modules).find(([, { id }]) => id === "auth") ?? [];
-        const visitor = `site[${JSON.stringify(name)}]`;
-        const offers = Object.entries(module.offers).map(([offer, { fulfilment }]) => {
-          const role =
-            fulfilment.kind === "access"
-              ? `, recipient: await ${visitor}.requireUser()`
-              : fulfilment.kind === "pass"
-                ? `, subscriber: await ${visitor}.requireUser()`
-                : "";
-          return `  await ${operation}.start({ offer: ${JSON.stringify(offer)}, idempotencyKey${role} })`;
-        });
-        yield* Console.log(
-          [
-            "Checkout",
-            ...offers,
-            ...(runtime.commerce
-              ? [
-                  `  const plan = await ${operation}.prepare({ cartId })`,
-                  `  After the buyer accepts a ready quote, call ${operation}.confirm({ quoteId: plan.quote.id }).`,
-                ]
-              : []),
-            "  Send the guest credential for guest orders.",
-            "  Keep the purchase key across retries. Only ready includes a payment action.",
-            `  Call ${operation}.cancel with the same key or quote to stop an unpaid purchase.`,
-            `  On return to ${module.returnPath}, check await ${operation}.status(checkoutId).`,
-            "  Only a verified paid checkout with fulfilled delivery completes the purchase.",
-          ].join("\n"),
-        );
-        continue;
-      }
       if (module.id === "commerce") {
         yield* Console.log(`Store
   const catalogue = await ${operation}.catalogue({ market, currency })
   const cart = await ${operation}.cart({ cartId })
+  const plan = await ${operation}.prepare({ cartId })
+  After the buyer accepts a ready quote, pass plan.quote to the checkout's confirm.
+  Name a saved quote again with ${operation}.quote(quoteId).
   Use ${operation}.saveCart with all lines, the last revision and a fresh key for each edit.`);
         continue;
       }

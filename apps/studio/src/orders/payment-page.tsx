@@ -8,10 +8,15 @@ import { useTranslation } from "react-i18next";
 import { can } from "../api.ts";
 import { Button } from "../components/button.tsx";
 import { Empty, Loading, LoadFailed } from "../components/states.tsx";
+import { formatMoment } from "../format.ts";
+import { useLocale } from "../i18n/index.ts";
 import { useSession } from "../session.ts";
 import { paymentQuery, usePaymentSearch } from "./data.ts";
+import { DeliveryProblem } from "./delivery-problem.tsx";
 import { References, RefundProgress, Refunds, SaleHeader, Tax, Totals } from "./receipt.tsx";
 import { RefundDialog } from "./refund-dialog.tsx";
+import { missingModules } from "./refunds.ts";
+import { Unanswered } from "./unanswered.tsx";
 import { shortId } from "./workflow.ts";
 
 export function PaymentDetailPage() {
@@ -47,11 +52,22 @@ function Details({ payment }: { payment: StaffPayment }) {
   const { t } = useTranslation();
   const session = useSession();
   const [refunding, setRefunding] = useState(false);
-  const { checkoutId, title, status, createdAt, fulfilled, hasGoods, balance, tax, taxMode } =
-    payment;
+  const {
+    checkoutId,
+    title,
+    status,
+    createdAt,
+    delivery,
+    hasGoods,
+    balance,
+    tax,
+    taxMode,
+    settled,
+  } = payment;
+  const locale = useLocale();
   const canFindOrder =
     hasGoods &&
-    fulfilled &&
+    delivery === "done" &&
     session.modules.includes("orders") &&
     can(session, "orders.read", "orders.manage");
 
@@ -67,10 +83,17 @@ function Details({ payment }: { payment: StaffPayment }) {
       <div className="mt-6 grid gap-3 empty:hidden">
         {status !== "paid" && (
           <output className="bg-mist block rounded-xl p-4 text-pretty">
-            {t(`payments.help.${status}`)}
+            {settled
+              ? t("payments.closedBy", {
+                  name: settled.by,
+                  date: formatMoment(settled.at, locale, "medium"),
+                })
+              : t(`payments.help.${status}`)}
           </output>
         )}
-        {status === "paid" && !fulfilled && (
+        <Unanswered payment={payment} />
+        <DeliveryProblem sale={payment} />
+        {delivery === "pending" && !missingModules(payment, session.modules).length && (
           <output className="bg-mist block rounded-xl p-4 text-pretty">
             {t("payments.help.fulfilment")}
           </output>

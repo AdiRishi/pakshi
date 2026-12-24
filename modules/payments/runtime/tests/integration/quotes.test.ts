@@ -1,32 +1,36 @@
 import { expect, it } from "@effect/vitest";
-import { makeCommerce } from "@pakshi/commerce-runtime";
+import type { Json } from "@pakshi/runtime";
+import { Merchant, RefundingMerchant } from "@repo/store-fixture";
 import { Effect } from "effect";
 import { TestClock } from "effect/testing";
 
-import { makeCheckout, type CheckoutPaid } from "../../src/index.ts";
 import { basket, orderFor, shop } from "../basket.ts";
-import { Merchant } from "../merchant.ts";
-import { buyer, ready } from "../storefront.ts";
+import { access, buyer, customers, ready } from "../storefront.ts";
 
 it.effect(
   "one accepted mixed quote keeps its prices, recipient and delivery through a release change",
   () =>
     Effect.gen(function* () {
       const site = yield* shop({ audio: () => ({ label: "Club discount", percentOff: 25 }) });
-      const { merchant, checkout, options, commerce, orders, access } = site;
+      const { merchant, checkout, deploy, commerce, orders } = site;
       const claim = yield* basket(site);
       expect(yield* checkout.confirm({ ...claim, buyer: "guest:other" })).toEqual({
         status: "blocked",
         reason: "missing",
       });
-      expect(yield* checkout.confirm({ ...claim, recipientId: "other" })).toEqual({
+      const gift = yield* commerce.site.prepare({
+        buyer,
+        cartId: "walks",
+        recipientId: yield* customers.resolve("sally"),
+      });
+      if (gift.status !== "ready") throw new Error(gift.status);
+      expect(yield* checkout.confirm({ ...claim, quoteId: gift.quote.id })).toEqual({
         status: "blocked",
         reason: "changed",
       });
-      const attempts = yield* Effect.all(
-        [checkout.confirm(claim), makeCheckout(options).confirm(claim)],
-        { concurrency: 2 },
-      );
+      const attempts = yield* Effect.all([checkout.confirm(claim), checkout.confirm(claim)], {
+        concurrency: 2,
+      });
       const result = yield* ready(checkout.confirm(claim));
       const { checkoutId } = result;
       for (const attempt of attempts) expect(attempt).toMatchObject({ checkoutId });
@@ -36,25 +40,15 @@ it.effect(
       expect(yield* orders.site.byCheckout({ checkoutId }, buyer)).toBeNull();
 
       yield* TestClock.adjust("10 minutes");
-      const events: CheckoutPaid[] = [];
-      const later = makeCheckout({
-        ...options,
-        sources: {
-          commerce: makeCommerce({
-            db: options.db,
-            discounts: {
-              audio: () => {
-                throw new Error("The old calculator has been withdrawn");
-              },
-            },
-          }),
+      const events: Json[] = [];
+      const later = yield* deploy({
+        merchants: [new Merchant("replacement"), merchant],
+        discounts: {
+          audio: () => {
+            throw new Error("The old calculator has been withdrawn");
+          },
         },
-        provider: new Merchant("replacement"),
-        previousProviders: [merchant],
-        enqueuePaid: (event) =>
-          Effect.sync(() => {
-            events.push(event);
-          }),
+        onPaid: async (event) => void events.push(event),
       });
       expect(yield* later.confirm(claim)).toEqual(result);
       merchant.pay(checkoutId);
@@ -62,7 +56,6 @@ it.effect(
       yield* Effect.all([later.drain(), later.drain()], { concurrency: 2 });
       yield* later.drain();
       expect(yield* access.read.resources("kim")).toEqual(new Set(["harbour-loop", "beach"]));
-      expect(yield* access.read.resources("alex")).toEqual(new Set());
       const saved = yield* orderFor(orders, checkoutId);
       expect(saved).toMatchObject({
         buyer,
@@ -86,14 +79,16 @@ it.effect(
       });
       expect(events).toMatchObject([
         {
-          checkoutId,
-          recipientId: claim.recipientId,
-          resources: ["harbour-loop", "beach"],
-          items: [
-            { variantId: "map", quantity: 2 },
-            { variantId: "audio", quantity: 1 },
-            { variantId: "beach", quantity: 1 },
-          ],
+          payload: {
+            id: checkoutId,
+            recipientId: "kim",
+            resources: ["harbour-loop", "beach"],
+            items: [
+              { variantId: "map", quantity: 2 },
+              { variantId: "audio", quantity: 1 },
+              { variantId: "beach", quantity: 1 },
+            ],
+          },
         },
       ]);
       const inventory = yield* commerce.staff.overview();
@@ -110,7 +105,7 @@ it.effect(
 it.effect("a fully funded basket settles once after confirmation without a merchant session", () =>
   Effect.gen(function* () {
     const site = yield* shop();
-    const { checkout, merchant, commerce, orders, access } = site;
+    const { checkout, merchant, commerce, orders } = site;
     const claim = yield* basket(site, 3000);
     const confirmed = yield* checkout.confirm(claim);
     if (confirmed.status !== "paid") throw new Error(confirmed.status);
@@ -137,7 +132,7 @@ it.effect("a fully funded basket settles once after confirmation without a merch
 it.effect("reversing a gift-only sale restores credit, access and goods without issuing cash", () =>
   Effect.gen(function* () {
     const site = yield* shop();
-    const { checkout, merchant, options, commerce, orders, access } = site;
+    const { checkout, merchant, deploy, commerce, orders } = site;
     const claim = yield* basket(site, 3000);
     const confirmed = yield* checkout.confirm(claim);
     if (confirmed.status !== "paid") throw new Error(confirmed.status);
@@ -145,7 +140,7 @@ it.effect("reversing a gift-only sale restores credit, access and goods without 
     yield* checkout.drain();
     const request = { checkoutId, idempotencyKey: "reverse", amount: 0 };
     expect(yield* checkout.refund(request)).toEqual({ status: "succeeded", refunded: 0 });
-    const resumed = makeCheckout({ ...options, provider: new Merchant("replacement") });
+    const resumed = yield* deploy({ merchants: [new Merchant("replacement")] });
     yield* resumed.drain();
     expect(yield* resumed.refund(request)).toEqual({ status: "succeeded", refunded: 0 });
     expect(yield* resumed.refund({ ...request, idempotencyKey: "again" })).toEqual({
@@ -167,14 +162,10 @@ it.effect("reversing a gift-only sale restores credit, access and goods without 
 it.effect("holds outlast an unreachable merchant and end at verified expiry", () =>
   Effect.gen(function* () {
     const site = yield* shop();
-    const { merchant, checkout, options, commerce } = site;
+    const { merchant, checkout, deploy, commerce } = site;
     const claim = yield* basket(site);
     const { checkoutId } = yield* ready(checkout.confirm(claim));
-    const resumed = makeCheckout({
-      ...options,
-      provider: new Merchant("replacement"),
-      previousProviders: [merchant],
-    });
+    const resumed = yield* deploy({ merchants: [new Merchant("replacement"), merchant] });
     merchant.unavailable = true;
     yield* TestClock.adjust("1 day");
     yield* resumed.drain();
@@ -199,7 +190,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const site = yield* shop();
-      const { checkout, merchant, commerce, orders, access } = site;
+      const { checkout, merchant, commerce, orders } = site;
       const claim = yield* basket(site);
       const { checkoutId } = yield* ready(checkout.confirm(claim));
       merchant.pay(checkoutId);
@@ -278,13 +269,13 @@ it.effect(
   "an unsupported merchant leaves the basket available for the buyer to confirm later",
   () =>
     Effect.gen(function* () {
-      class Unsupported extends Merchant {
+      class Unsupported extends RefundingMerchant {
         override readonly capabilities = [];
       }
       const site = yield* shop();
-      const { checkout, options, commerce } = site;
+      const { checkout, deploy, commerce } = site;
       const claim = yield* basket(site);
-      const unsupported = makeCheckout({ ...options, provider: new Unsupported() });
+      const unsupported = yield* deploy({ merchants: [new Unsupported("cash-only")] });
       expect(yield* checkout.recover(claim)).toBeNull();
       expect(yield* unsupported.confirm(claim)).toEqual({ status: "unsupported" });
       const available = yield* commerce.staff.overview();

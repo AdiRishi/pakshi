@@ -1,5 +1,5 @@
 import type { AccessOperations } from "@repo/payments-contract/api";
-import type { AccessProblem } from "@repo/payments-contract/site";
+import type { AccessProblem } from "@repo/payments-contract/api";
 import type { Connection } from "pakshi";
 
 export function access() {

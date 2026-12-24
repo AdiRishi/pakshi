@@ -25,7 +25,8 @@ export const tables = [
     status TEXT NOT NULL DEFAULT 'placed',
     tracking TEXT,
     returned TEXT NOT NULL DEFAULT '[]',
-    refunded INTEGER NOT NULL DEFAULT 0 CHECK (refunded BETWEEN 0 AND amount)
+    refunded INTEGER NOT NULL DEFAULT 0 CHECK (refunded BETWEEN 0 AND amount),
+    refund_change INTEGER NOT NULL DEFAULT 0
   ) STRICT`,
   "CREATE INDEX IF NOT EXISTS orders_recent ON orders(created_at, order_id)",
   "CREATE INDEX IF NOT EXISTS orders_status ON orders(status, created_at, order_id)",
@@ -33,12 +34,6 @@ export const tables = [
     order_id TEXT PRIMARY KEY REFERENCES orders(order_id),
     token_hash TEXT NOT NULL,
     expires_at INTEGER NOT NULL
-  ) STRICT`,
-  `CREATE TABLE IF NOT EXISTS orders_refunds (
-    order_id TEXT NOT NULL REFERENCES orders(order_id),
-    refund_id TEXT NOT NULL,
-    refunded INTEGER NOT NULL,
-    PRIMARY KEY (order_id, refund_id)
   ) STRICT`,
   `CREATE TABLE IF NOT EXISTS orders_actions (
     order_id TEXT NOT NULL REFERENCES orders(order_id),
@@ -80,7 +75,6 @@ const readStaff = Schema.decodeUnknownSync(
     Schema.Struct({
       ...SavedOrder.fields,
       ...json,
-      refunds: Schema.fromJsonString(SavedOrder.fields.refunds),
       stockPending: Schema.BooleanFromBit,
     }),
   ),
@@ -105,9 +99,7 @@ export async function find(db: Database, key: OrderLookup | OrderByCheckout) {
   const order = readStaff(
     await db
       .prepare(`SELECT ${detail}, ${stockPending},
-    o.buyer, o.payment_id AS paymentId, o.revision,
-    (SELECT json_group_array(json_object('refundId', refund_id, 'refunded', refunded))
-       FROM orders_refunds r WHERE r.order_id = o.order_id) AS refunds
+    o.buyer, o.payment_id AS paymentId, o.revision
     FROM orders o WHERE ${byOrder ? "o.order_id" : "o.checkout_id"} = ?`)
       .bind(byOrder ? key.orderId : key.checkoutId)
       .first(),

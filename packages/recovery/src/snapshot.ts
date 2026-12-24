@@ -3,17 +3,14 @@ import { constants as sqlite, DatabaseSync } from "node:sqlite";
 import type { ReleaseBuild } from "@repo/release-format";
 import { z } from "zod";
 
-const evidence = ["content_schedules", "payments_paid_events"];
-const payments = ["payments_checkouts", "payments_refunds"];
+const evidence = ["content_schedules"];
 
 // Each initializer installs its tables together. A rollback can leave the whole group behind.
 const checkoutModules = [
   ["customers"],
   ["access_purchases", "access_memberships"],
   ["subscription_agreements", "subscription_periods"],
-  ["orders", "orders_actions", "orders_refunds"],
-  payments,
-  ["payments_paid_events"],
+  ["orders", "orders_actions"],
   [
     "commerce_writes",
     "commerce_products",
@@ -34,23 +31,29 @@ const checkoutModules = [
 export const checkoutTables = new Set(checkoutModules.flat());
 const allowed = new Set([...checkoutTables, "site_user", "site_two_factor"]);
 
-/** The Runtime's own releases, pending work and guests. */
-const coreModules = ["runtime", "jobs", "guests", "workflow"];
 /** Sessions, codes and staff accounts stay out of an archive that developers can open. */
 const privateOwners = new Set(["staff", "site", "test"]);
 /** Features that are not modules yet also keep secrets, so only their listed tables qualify. */
-const unported = new Set(["payments", "commerce", "orders"]);
+const unported = new Set(["commerce", "orders"]);
 
 function owner(table: string) {
   return /^([a-z][a-z0-9]*)_[a-z0-9_]+$/u.exec(table)?.[1];
 }
 
-export function isBackupTable(name: string) {
+/** Also true for the Runtime's own tables, and for a module that a rollback has removed. */
+function isModuleTable(name: string) {
   const module = owner(name);
   return (
-    allowed.has(name) ||
-    (module !== undefined && !privateOwners.has(module) && !unported.has(module))
+    module !== undefined &&
+    module !== "sqlite" &&
+    !allowed.has(name) &&
+    !privateOwners.has(module) &&
+    !unported.has(module)
   );
+}
+
+export function isBackupTable(name: string) {
+  return allowed.has(name) || isModuleTable(name);
 }
 
 export function backupTables(
@@ -58,12 +61,7 @@ export function backupTables(
   format: 1 | 2 | 3 | 4 | 5,
   moduleTables: string[] = [],
 ) {
-  const tables: string[] = [];
-  const owners = new Set([
-    ...coreModules,
-    ...(config.modules ?? []).map(({ id }) => id.replaceAll("-", "")),
-  ]);
-  for (const name of moduleTables) if (owners.has(owner(name) ?? "")) tables.push(name);
+  const tables = moduleTables.filter(isModuleTable);
   if (config.auth) {
     tables.push("site_user");
     if (format >= 2) tables.push("site_two_factor");
@@ -145,9 +143,9 @@ export async function importSnapshot(
   }
   db.setAuthorizer(null);
   checkTables(db, tables);
-  for (const name of payments) {
-    if (tables.includes(name)) db.exec(`UPDATE ${name} SET lease=NULL WHERE lease IS NOT NULL`);
-  }
+  // Whoever held a lease is gone, so the first check after a restore may ask the provider.
+  if (tables.includes("payments_checkouts"))
+    db.exec("UPDATE payments_checkouts SET lease=NULL, lease_ends_at=NULL WHERE lease IS NOT NULL");
   for (const name of evidence) {
     if (tables.includes(name)) db.exec(`ALTER TABLE ${name} RENAME TO evidence_${name}`);
   }
@@ -195,8 +193,8 @@ export function inspectSnapshot(path: string, expected: readonly string[]) {
   return counts;
 }
 
-/** The keys of the files that these modules' rows need, from the queries the Runtime saved. */
-export function requiredFiles(path: string, modules: readonly string[]) {
+/** The keys of the files that the modules' rows need, from the queries the Runtime saved. */
+export function requiredFiles(path: string) {
   using db = new DatabaseSync(path, { readOnly: true });
   db.exec("PRAGMA trusted_schema=OFF");
   if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='runtime_files'").get()) return [];
@@ -210,12 +208,10 @@ export function requiredFiles(path: string, modules: readonly string[]) {
     sqlite.SQLITE_RECURSIVE,
   ]);
   db.setAuthorizer((action) => (reads.has(action) ? sqlite.SQLITE_OK : sqlite.SQLITE_DENY));
-  return saved
-    .filter(({ module }) => modules.includes(module))
-    .flatMap(({ module, query }) =>
-      db
-        .prepare(query)
-        .all()
-        .map((row) => `${module}/${z.string().parse(Object.values(row)[0])}`),
-    );
+  return saved.flatMap(({ module, query }) =>
+    db
+      .prepare(query)
+      .all()
+      .map((row) => `${module}/${z.string().parse(Object.values(row)[0])}`),
+  );
 }

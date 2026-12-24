@@ -1,5 +1,5 @@
 import { expect, it } from "@effect/vitest";
-import { env } from "cloudflare:workers";
+import { sql, type SQL } from "drizzle-orm";
 import { Effect } from "effect";
 import * as TestClock from "effect/testing/TestClock";
 
@@ -9,7 +9,9 @@ import {
   audio,
   cart,
   collection,
+  commerce,
   create,
+  database,
   gift,
   map,
   owner,
@@ -25,7 +27,7 @@ import {
 
 const other = { ...owner, buyer: "guest:two" };
 const attempt = Effect.fnUntraced(function* (buyer: string, quantity = 1, code?: string) {
-  const { site } = makeCommerce({ db: env.DB });
+  const { site } = commerce();
   yield* saved(
     site.saveCart({
       ...cart,
@@ -57,9 +59,9 @@ it.effect("an interrupted checkout reservation rolls back the cart, stock and gi
     const shop = yield* setup();
     yield* saved(shop.staff.issueGiftCard(gift));
     const claim = yield* attempt(owner.buyer, 2, gift.code);
-    const unavailable = env.DB.prepare(
-      "INSERT INTO unavailable_checkouts SELECT 1 WHERE changes() = 1",
-    );
+    const unavailable = (held: SQL) => [
+      database.db.run(sql`INSERT INTO unavailable_checkouts SELECT 1 WHERE ${held}`),
+    ];
     expect(yield* Effect.exit(shop.accept(claim, unavailable))).toMatchObject({ _tag: "Failure" });
     expect(yield* accepted(shop, claim)).toBeNull();
     const result = yield* shop.staff.overview();
@@ -76,10 +78,7 @@ it.effect("only one of two quotes for the same cart can claim the purchase", () 
     const second = yield* ready(shop.site.prepare(owner));
     expect(yield* accepted(shop, first)).toBeNull();
     const results = yield* Effect.all(
-      [
-        shop.accept(first),
-        makeCommerce({ db: env.DB }).accept({ buyer: owner.buyer, quoteId: second.id }),
-      ],
+      [shop.accept(first), commerce().accept({ buyer: owner.buyer, quoteId: second.id })],
       { concurrency: 2 },
     );
     expect(results.map((item) => item.status).sort()).toEqual(["accepted", "conflict"]);
@@ -105,17 +104,15 @@ it.effect(
     Effect.gen(function* () {
       const shop = yield* setup();
       const claims = [yield* attempt(owner.buyer, 5), yield* attempt(other.buyer, 5)];
-      const replies = yield* Effect.forEach(
-        claims,
-        (input) => makeCommerce({ db: env.DB }).accept(input),
-        { concurrency: 2 },
-      );
+      const replies = yield* Effect.forEach(claims, (input) => commerce().accept(input), {
+        concurrency: 2,
+      });
       expect(replies.map((item) => item.status).sort()).toEqual(["accepted", "unavailable"]);
       const index = replies.findIndex((reply) => reply.status === "accepted");
       const winner = claims[index];
       if (!winner) throw new Error("No stock reserved");
       yield* TestClock.adjust("2 days");
-      const retry = makeCommerce({ db: env.DB });
+      const retry = commerce();
       expect(yield* retry.accept(winner)).toEqual(replies[index]);
       expect((yield* retry.staff.overview()).stock).toMatchObject([
         { onHand: 5, held: 5, available: 0 },
@@ -137,11 +134,9 @@ it.effect("two buyers spending the same gift card can hold only one balance and 
     yield* saved(staff.issueGiftCard(gift));
     const first = yield* attempt(owner.buyer, 1, gift.code);
     const second = yield* attempt(other.buyer, 1, gift.code);
-    const results = yield* Effect.forEach(
-      [first, second],
-      (claim) => makeCommerce({ db: env.DB }).accept(claim),
-      { concurrency: 2 },
-    );
+    const results = yield* Effect.forEach([first, second], (claim) => commerce().accept(claim), {
+      concurrency: 2,
+    });
     expect(results.map((result) => result.status).sort()).toEqual(["accepted", "unavailable"]);
     const balances = yield* staff.overview();
     expect(balances.stock).toMatchObject([{ onHand: 5, held: 1, available: 4 }]);
@@ -402,7 +397,7 @@ it.effect(
       const shop = yield* setup();
       yield* saved(shop.staff.issueGiftCard({ ...gift, amount: 750 }));
       const claim = yield* attempt(owner.buyer, 1, gift.code);
-      const requests = Array.from({ length: 8 }, () => makeCommerce({ db: env.DB }).accept(claim));
+      const requests = Array.from({ length: 8 }, () => commerce().accept(claim));
       const replies = yield* Effect.all(requests, { concurrency: "unbounded" });
       for (const reply of replies)
         expect(reply).toMatchObject({ status: "accepted", quote: { amount: 0, giftCard: 500 } });
@@ -465,6 +460,19 @@ it.effect("a payment racing an expiry takes the goods and credit exactly once", 
     const balances = yield* shop.staff.overview();
     expect(balances.stock).toMatchObject([{ held: 0, onHand: 3 }]);
     expect(balances.giftCards).toMatchObject([{ held: 0, balance: 0 }]);
+  }),
+);
+
+it.effect("a checkout that did not close keeps its goods and gift credit held", () =>
+  Effect.gen(function* () {
+    const shop = yield* setup();
+    yield* saved(shop.staff.issueGiftCard(gift));
+    const claim = yield* attempt(owner.buyer, 2, gift.code);
+    expect((yield* shop.accept(claim)).status).toBe("accepted");
+    const held = yield* shop.staff.overview();
+    expect(yield* release(shop, claim, false)).toBe(false);
+    expect(yield* shop.staff.overview()).toEqual(held);
+    expect(yield* release(shop, claim)).toBe(true);
   }),
 );
 

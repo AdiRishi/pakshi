@@ -1,7 +1,13 @@
 import type { RefundHistory } from "@pakshi/staff";
 import { expect, it } from "vitest";
 
-import { refundWarnings, saleTotals, suggestedRefund } from "../../../src/orders/refunds.ts";
+import {
+  missingModules,
+  refundWarnings,
+  saleTotals,
+  suggestedRefund,
+  waitingHelp,
+} from "../../../src/orders/refunds.ts";
 
 const balance: RefundHistory = {
   applying: false,
@@ -16,6 +22,25 @@ const balance: RefundHistory = {
   refunded: 0,
 };
 
+it("names the module a sale waits for, until there is nothing left to do", () => {
+  const sale = { delivery: "failed", balance, needs: ["access", "orders"] } as const;
+  expect(missingModules(sale, ["orders", "payments"])).toEqual(["Access"]);
+  expect(missingModules(sale, ["access", "orders"])).toEqual([]);
+  expect(missingModules({ ...sale, delivery: "done" }, ["orders"])).toEqual([]);
+  const refunding = { ...balance, applying: true };
+  expect(missingModules({ ...sale, delivery: "done", balance: refunding }, ["orders"])).toEqual([
+    "Access",
+  ]);
+});
+
+it("says that a refund is waiting, not the purchase, once the money is back", () => {
+  const paid = { delivery: "pending", balance } as const;
+  expect(waitingHelp(paid)).toBe("payments.delivery.waitingHelp");
+  expect(waitingHelp({ ...paid, delivery: "failed" })).toBe("payments.delivery.failedHelp");
+  const refunded = { ...balance, full: true, applying: true, nextKey: null };
+  expect(waitingHelp({ delivery: "done", balance: refunded })).toBe("payments.delivery.refundHelp");
+});
+
 it("keeps gift credit separate from the refundable charge after a partial refund", () => {
   const partial = {
     ...balance,
@@ -29,6 +54,7 @@ it("keeps gift credit separate from the refundable charge after a partial refund
         refundId: "refund",
         status: "succeeded",
         applied: true,
+        settled: null,
       },
     ],
   } satisfies RefundHistory;
@@ -55,6 +81,7 @@ it("excludes an unconfirmed refund from the amount available without counting it
         refundId: null,
         status: "pending",
         applied: false,
+        settled: null,
       },
     ],
   } satisfies RefundHistory;
@@ -68,7 +95,13 @@ it("excludes an unconfirmed refund from the amount available without counting it
 });
 
 it("counts gift credit as returned only when the store returned it", () => {
-  const half = { kind: "refund", amount: 400, createdAt: 100, applied: true } as const;
+  const half = {
+    kind: "refund",
+    amount: 400,
+    createdAt: 100,
+    applied: true,
+    settled: null,
+  } as const;
   const twoHalves = {
     ...balance,
     refunded: 400,
@@ -112,12 +145,16 @@ it("shows gift credit as returning only after a zero-due reversal and as returne
     status: "succeeded",
   } as const;
   const confirmed = { ...balance, nextKey: null, full: true };
-  const applying = { ...confirmed, applying: true, attempts: [{ ...reversal, applied: false }] };
+  const applying = {
+    ...confirmed,
+    applying: true,
+    attempts: [{ ...reversal, applied: false, settled: null }],
+  };
   expect(saleTotals({ ...sale, balance: applying })).toMatchObject({
     giftPending: true,
     giftReturned: 0,
   });
-  const applied = { ...confirmed, attempts: [{ ...reversal, applied: true }] };
+  const applied = { ...confirmed, attempts: [{ ...reversal, applied: true, settled: null }] };
   expect(saleTotals({ ...sale, giftReturned: 1300, balance: applied })).toMatchObject({
     total: 1300,
     refunded: 0,
@@ -151,7 +188,6 @@ const recording = {
 const order = {
   amount: 2520,
   refunded: 0,
-  refunds: [],
   giftReturned: 0,
   balance,
   returned: [{ variantId: "map", quantity: 1 }],
@@ -193,10 +229,16 @@ it("suggests the rest of the charge once everything in the order came back", () 
 
 it("keeps warning about a refund the provider never confirmed, whatever happened since", () => {
   const failed = { kind: "refund", amount: 400, createdAt: 100, status: "failed" } as const;
-  const unconfirmed = { ...failed, refundId: null, applied: false };
-  const declined = { ...failed, refundId: "re_1", applied: false };
-  const sentBack = { ...failed, refundId: "re_2", applied: true };
-  const paid = { ...failed, refundId: "re_3", status: "succeeded", applied: true } as const;
+  const unconfirmed = { ...failed, refundId: null, applied: false, settled: null };
+  const declined = { ...failed, refundId: "re_1", applied: false, settled: null };
+  const sentBack = { ...failed, refundId: "re_2", applied: true, settled: null };
+  const paid = {
+    ...failed,
+    refundId: "re_3",
+    status: "succeeded",
+    applied: true,
+    settled: null,
+  } as const;
   const told = (...attempts: RefundHistory["attempts"][number][]) =>
     refundWarnings({
       ...balance,

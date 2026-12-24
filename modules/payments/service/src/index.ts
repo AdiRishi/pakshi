@@ -1,3 +1,12 @@
+import type { InvalidRelease } from "@pakshi/runtime";
+import type { PaymentAction } from "@repo/payments-contract";
+import * as Context from "effect/Context";
+import type * as Effect from "effect/Effect";
+
+export type { PaymentAction } from "@repo/payments-contract";
+export * from "./quotes.js";
+export * from "./payments.js";
+
 export type PaymentPresentation = "hosted" | "embedded";
 
 export interface PaymentCapability {
@@ -17,29 +26,14 @@ export interface PaymentRequest extends PaymentCapability {
   readonly expiresAt: number;
 }
 
-/** Only the action of an open session can go to the buyer. */
-export type PaymentAction =
-  | { readonly kind: "hosted"; readonly url: string }
-  | {
-      readonly kind: "embedded";
-      readonly provider: "stripe";
-      readonly publishableKey: string;
-      readonly clientSecret: string;
-    }
-  | {
-      readonly kind: "embedded";
-      readonly provider: "razorpay";
-      readonly keyId: string;
-      readonly orderId: string;
-      readonly amount: number;
-      readonly currency: string;
-    }
-  | { readonly kind: "embedded"; readonly provider: "mips"; readonly url: string };
-
 export type PaymentSession = Pick<PaymentRequest, "checkoutId" | "amount" | "currency"> & {
   readonly id: string;
 } & (
-    | { readonly status: "open"; readonly action: PaymentAction }
+    | {
+        readonly status: "open";
+        /** Only the action of an open session can go to the buyer. */
+        readonly action: PaymentAction;
+      }
     | { readonly status: "pending" | "expired" }
     | { readonly status: "paid"; readonly paymentId: string }
   );
@@ -83,6 +77,7 @@ export interface PaymentRefund {
 
 /** Throw when the outcome is unknown, such as after a timeout. */
 export interface PaymentProvider {
+  /** The name of the provider's module. */
   readonly provider: string;
   readonly merchant: string;
   readonly capabilities: readonly PaymentCapability[];
@@ -101,6 +96,8 @@ export interface PaymentProvider {
     body: string,
     headers: { get(name: string): string | null },
   ): Promise<PaymentNotice | null>;
+  /** How this provider wants its notices answered. By default a refused one gets a 400. */
+  acknowledge?(accepted: boolean): { readonly status: number; readonly body: string };
   readonly refunds?: {
     /** Repeating the original request must return the same refund. */
     start(request: RefundRequest): Promise<PaymentRefund | PaymentRejection>;
@@ -116,3 +113,15 @@ export function supportsPayment(
       currency === request.currency && presentation === request.presentation,
   );
 }
+
+export interface ProviderConnection {
+  /** Reads the operator's keys, so Payments only asks for it when the environment is live. */
+  readonly connect: Effect.Effect<PaymentProvider, InvalidRelease>;
+}
+
+/**
+ * How Payments reaches a provider. A provider's module lists `PaymentProvider("stripe")` in
+ * `provides`, with its own name. The site then chooses it with `checkout({ providers: ["stripe"] })`.
+ */
+export const PaymentProvider = (module: string) =>
+  Context.Service<ProviderConnection>(`${module}/PaymentProvider`);

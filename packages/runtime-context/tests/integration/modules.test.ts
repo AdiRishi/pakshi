@@ -105,6 +105,7 @@ const openIn = (mode: "live" | "simulated", ...entries: Entries) =>
       environment: {
         id: "walks",
         siteOrigin: "https://walks.example",
+        publicUrl: "https://staff.example/",
         mode,
         preview: false,
         release: null,

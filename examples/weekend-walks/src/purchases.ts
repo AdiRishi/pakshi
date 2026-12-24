@@ -42,25 +42,27 @@ export const startPass = createServerFn({ method: "POST" })
 
 export const confirmBasket = createServerFn({ method: "POST" })
   .validator(z.object({ quoteId: z.string().min(1) }))
-  .handler(async ({ context: { site, guestSite }, data }) => {
-    const result = await site.checkout.confirm(data);
+  .handler(async ({ context: { site, guestSite }, data: { quoteId } }) => {
+    const quote = site.commerce.quote(quoteId);
+    const result = await site.checkout.confirm(quote);
     // The buyer may have signed in after a guest payment for this basket opened.
     const unknown = result.status === "blocked" && result.reason === "missing";
-    return outcome(unknown ? await guestSite.checkout.confirm(data) : result);
+    return outcome(unknown ? await guestSite.checkout.confirm(quote) : result);
   });
 
 /** Frees the basket for changes. Returns the purchase as it stands, in case the buyer already paid. */
 export const cancelPayment = createServerFn({ method: "POST" })
   .validator(z.object({ quoteId: z.string().min(1) }))
-  .handler(
-    async ({ context: { site, guestSite }, data }) =>
-      (await site.checkout.cancel(data)) ?? (await guestSite.checkout.cancel(data)),
-  );
+  .handler(async ({ context: { site, guestSite }, data: { quoteId } }) => {
+    const quote = site.commerce.quote(quoteId);
+    return (await site.checkout.cancel(quote)) ?? guestSite.checkout.cancel(quote);
+  });
 
 async function findPurchase(site: Site, { checkoutId, recovery }: z.infer<typeof lookup>) {
+  const purchase = "quoteId" in recovery ? site.commerce.quote(recovery.quoteId) : recovery;
   const found = await (checkoutId
     ? site.checkout.status(checkoutId)
-    : site.checkout.recover(recovery));
+    : site.checkout.recover(purchase));
   if (!found) return null;
   const state = progress(found);
   if (state.status !== "paid") return state;

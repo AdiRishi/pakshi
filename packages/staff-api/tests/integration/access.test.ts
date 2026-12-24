@@ -1,10 +1,8 @@
-import { makeCommerce } from "@pakshi/commerce-runtime";
 import type { StaffPayment } from "@pakshi/staff";
-import { env } from "cloudflare:workers";
-import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
 
-import { paidOrder, placeOrder } from "../order.ts";
+import { shop as openShop } from "../checkout.ts";
+import { placeOrder } from "../order.ts";
 import { operator, staff, standalone, studio } from "../studio.ts";
 
 function member(...grants: string[]) {
@@ -23,22 +21,21 @@ function request(path: string, headers: HeadersInit, body?: string) {
   });
 }
 
-async function shop() {
-  const { orders, payments, checkoutId } = await paidOrder();
-  const commerce = makeCommerce({ db: env.DB });
-  await Effect.runPromise(commerce.initialize());
-  return { services: { commerce, orders, payments }, checkoutId };
+async function shop(permissions: string[] = []) {
+  const { api, services, start, pay, settle } = await openShop(permissions);
+  const checkoutId = await pay(await start("map", "map"));
+  await settle();
+  return { api, services, checkoutId };
 }
 
 it("keeps shop data and refund authority away from other members and team managers", async () => {
-  const { services, checkoutId } = await shop();
-  const api = await studio(services, ["notes.read", "team.manage"]);
+  const { api, checkoutId } = await shop(["notes.read", "team.manage"]);
   await expect(api.commerce.overview()).rejects.toMatchObject({ status: 403 });
   await expect(api.orders.list()).rejects.toMatchObject({ status: 403 });
-  await expect(api.payments.list()).rejects.toMatchObject({ status: 403 });
-  await expect(api.payments.get({ checkoutId })).rejects.toMatchObject({ status: 403 });
+  await expect(api.payments("list", {})).rejects.toMatchObject({ status: 403 });
+  await expect(api.payments("get", { checkoutId })).rejects.toMatchObject({ status: 403 });
   await expect(
-    api.payments.refund({ checkoutId, amount: 100, idempotencyKey: "return" }),
+    api.payments("refund", { checkoutId, amount: 100, idempotencyKey: "return" }),
   ).rejects.toMatchObject({ status: 403 });
   await expect(
     api.invite({ email: "another@example.com", permissions: ["payments.refund"] }),
@@ -49,10 +46,12 @@ it("reports a missing service to an authorised member without requiring other mo
   const api = await studio({});
   await expect(api.commerce.overview()).rejects.toMatchObject({ status: 404 });
   await expect(api.orders.list()).rejects.toMatchObject({ status: 404 });
-  await expect(api.payments.list()).rejects.toMatchObject({ status: 404 });
-  await expect(api.payments.get({ checkoutId: "checkout" })).rejects.toMatchObject({ status: 404 });
+  await expect(api.payments("list", {})).rejects.toMatchObject({ status: 404 });
+  await expect(api.payments("get", { checkoutId: "checkout" })).rejects.toMatchObject({
+    status: 404,
+  });
   await expect(
-    api.payments.refund({ checkoutId: "checkout", amount: 100, idempotencyKey: "refund" }),
+    api.payments("refund", { checkoutId: "checkout", amount: 100, idempotencyKey: "refund" }),
   ).rejects.toMatchObject({ status: 404 });
 });
 
@@ -63,11 +62,9 @@ it("does not accept managed staff headers on a standalone deployment credential"
   for (const headers of [operator, member("commerce.manage", "orders.manage", "payments.refund")]) {
     expect((await send(request("commerce", headers))).status).toBe(403);
     expect((await send(request("orders/list", headers, "{}"))).status).toBe(403);
-    expect((await send(request("payments/list", headers, "{}"))).status).toBe(403);
-    expect(
-      (await send(request("payments/get", headers, JSON.stringify({ checkoutId })))).status,
-    ).toBe(403);
-    expect((await send(request("payments/refund", headers, refund))).status).toBe(403);
+    const refused = await send(request("api/payments/refund", headers, refund));
+    expect(refused.status).toBe(400);
+    expect(await refused.text()).toContain("Sign in to Studio");
   }
 });
 
@@ -131,25 +128,25 @@ it("rejects malformed JSON, invalid values and extra fields before applying chan
     ["orders/list", '{"q":"private","buyer":"guest"}'],
     ["orders/list?status=placed", "{}"],
     ["orders/get", '{"orderId":"invalid"}'],
-    ["payments/list", '{"limit":101}'],
-    ["payments/list", '{"status":"approved"}'],
-    ["payments/get", JSON.stringify({ checkoutId, buyer: "private" })],
-    ["payments/refund", JSON.stringify({ ...refund, amount: -1 })],
-    ["payments/refund", JSON.stringify({ ...refund, amount: 1.5 })],
-    ["payments/refund", JSON.stringify({ ...refund, refunded: 800 })],
+    ["api/payments/list", '{"limit":101}'],
+    ["api/payments/list", '{"status":"approved"}'],
+    ["api/payments/get", JSON.stringify({ checkoutId, buyer: "private" })],
+    ["api/payments/refund", JSON.stringify({ ...refund, amount: -1 })],
+    ["api/payments/refund", JSON.stringify({ ...refund, amount: 1.5 })],
+    ["api/payments/refund", JSON.stringify({ ...refund, refunded: 800 })],
   ] as const) {
     const rejected = await send(request(path, headers, body));
     expect(rejected.status).toBe(400);
     expect(await rejected.text()).not.toContain("private");
   }
   const review = await send(
-    request("payments/get", member("payments.refund"), JSON.stringify({ checkoutId })),
+    request("api/payments/get", member("payments.refund"), JSON.stringify({ checkoutId })),
   );
   expect(review.headers.get("Cache-Control")).toBe("no-store");
   const { balance } = await review.json<StaffPayment>();
   const approved = await send(
     request(
-      "payments/refund",
+      "api/payments/refund",
       member("payments.refund"),
       JSON.stringify({ ...refund, amount: 100, idempotencyKey: balance.nextKey }),
     ),

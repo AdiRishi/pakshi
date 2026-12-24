@@ -1,17 +1,23 @@
-import type { Prepare } from "@repo/commerce-contract/site";
-import type { CheckoutOperations } from "@repo/payments-contract/api";
 import type {
-  Confirm,
+  CheckoutResult,
+  CheckoutStatus,
+  Confirmation,
   Offer,
   OfferTax,
-  PaymentsConfig,
-  Recovery,
+  PaymentsOptions,
   Start,
 } from "@repo/payments-contract/site";
-import type { Connection } from "pakshi";
+import type { QuoteReference } from "@repo/quotes/reference";
+import { defineSiteModule } from "pakshi";
 
-export type { CheckoutResult, CheckoutStatus, Confirmation } from "@repo/payments-contract/api";
-export type { Offer, OfferTax, PaymentsConfig } from "@repo/payments-contract/site";
+export type {
+  CheckoutResult,
+  CheckoutStatus,
+  Confirmation,
+  Offer,
+  OfferTax,
+} from "@repo/payments-contract/site";
+export type { QuoteReference } from "@repo/quotes/reference";
 
 type Account = { readonly id: string };
 type Rates = OfferTax["rates"];
@@ -84,15 +90,29 @@ export interface CheckoutSettings<
     /** The rate in basis points for each tax class, so 2000 is 20%. */
     readonly rates: TaxRates;
   };
+  /**
+   * The modules that take payment, such as `["stripe"]`. Add each one to `modules` too. The first
+   * takes new payments. Keep an earlier one after it until its last payment has been settled.
+   * Local sites and previews use a test merchant instead.
+   */
+  readonly providers?: readonly string[];
   readonly returnPath?: string;
-  readonly presentation?: PaymentsConfig["presentation"];
+  readonly presentation?: PaymentsOptions["presentation"];
 }
+
+/** An offer's purchase key, or the quote that the buyer accepted. */
+export type Purchased = { readonly idempotencyKey: string } | QuoteReference;
+
+const keyOf = (purchase: Purchased) =>
+  "source" in purchase
+    ? { source: purchase.source, quoteId: purchase.id }
+    : { idempotencyKey: purchase.idempotencyKey };
 
 /**
  * Takes payment for offers defined here and for baskets from Commerce.
  *
  * Offers need `tax`. Without it, the compiler reports that a `taxClass` is not assignable to
- * `never`. A site without offers sells through `prepare` and `confirm`, and `start` accepts nothing.
+ * `never`. A site without offers sells through `confirm`, and `start` accepts nothing.
  */
 export function checkout<
   const Catalogue extends Offers<keyof TaxRates & string> = {},
@@ -100,63 +120,64 @@ export function checkout<
 >({
   offers,
   tax,
+  providers = [],
   returnPath = "/",
   presentation = "hosted",
 }: CheckoutSettings<Catalogue, TaxRates> = {}) {
-  return {
-    id: "payments" as const,
-    offers: offers ?? {},
-    tax: tax ?? { mode: "inclusive" as const, rates: {} },
-    returnPath,
-    presentation,
-    client(connection: Connection) {
-      return {
-        /**
-         * Sells an offer to the current visitor. Jobs, events and staff actions have no visitor, so
-         * there it returns `forbidden`.
-         */
-        start(input: Purchase<Catalogue>) {
-          const people: Partial<Recipient & Subscriber> = input;
-          const { recipient, subscriber, agreementId } = people;
-          const { offer, idempotencyKey, presentation: choice } = input;
-          return connection.invoke<CheckoutOperations["start"]["result"]>("start", {
-            offer,
-            idempotencyKey,
-            ...(choice && { presentation: choice }),
-            ...(recipient && { recipient: recipient.id }),
-            ...(subscriber && { subscriber: subscriber.id }),
-            ...(agreementId !== undefined && { agreementId }),
-          });
-        },
-        /**
-         * Reads a checkout that the current visitor opened, and `null` for anyone else's. Jobs,
-         * events and staff actions have no visitor, so there it always returns `null`. In a
-         * `checkout.paid` handler, use the `checkout` the handler receives. It is already paid.
-         */
-        status(checkoutId: string) {
-          return connection.invoke<CheckoutOperations["status"]["result"]>("status", checkoutId);
-        },
-        /**
-         * Finds the current visitor's checkout by its purchase key or quote. Without a visitor, as
-         * in a job, event or staff action, it returns `null`.
-         */
-        recover(input: Recovery) {
-          return connection.invoke<CheckoutOperations["recover"]["result"]>("recover", input);
-        },
-        /**
-         * Stops the current visitor's unpaid checkout. Without a visitor, as in a job, event or
-         * staff action, it returns `null` and stops nothing.
-         */
-        cancel(input: Recovery) {
-          return connection.invoke<CheckoutOperations["cancel"]["result"]>("cancel", input);
-        },
-        prepare(input: Prepare) {
-          return connection.invoke<CheckoutOperations["prepare"]["result"]>("prepare", input);
-        },
-        confirm(input: Confirm) {
-          return connection.invoke<CheckoutOperations["confirm"]["result"]>("confirm", input);
-        },
-      };
+  return defineSiteModule({
+    id: "payments",
+    runtime: "@pakshi/payments-runtime",
+    options: {
+      providers: [...providers],
+      offers: offers ?? {},
+      tax: tax ?? { mode: "inclusive", rates: {} },
+      returnPath,
+      presentation,
     },
-  };
+    client: (connection) => ({
+      /**
+       * Sells an offer to the current visitor. Jobs, events and staff actions have no visitor, so
+       * there it returns `forbidden`.
+       */
+      start(input: Purchase<Catalogue>) {
+        const people: Partial<Recipient & Subscriber> = input;
+        const { recipient, subscriber, agreementId } = people;
+        const { offer, idempotencyKey, presentation: choice } = input;
+        return connection.invoke<CheckoutResult>("start", {
+          offer,
+          idempotencyKey,
+          ...(choice && { presentation: choice }),
+          ...(recipient && { recipient: recipient.id }),
+          ...(subscriber && { subscriber: subscriber.id }),
+          ...(agreementId !== undefined && { agreementId }),
+        });
+      },
+      /**
+       * Reads a checkout that the current visitor opened, and `null` for anyone else's. Jobs,
+       * events and staff actions have no visitor, so there it always returns `null`. In a
+       * `checkout.paid` handler, use the `checkout` the handler receives. It is already paid.
+       */
+      status(checkoutId: string) {
+        return connection.invoke<CheckoutStatus | null>("status", checkoutId);
+      },
+      /**
+       * Finds the current visitor's checkout by its purchase key or quote. Without a visitor, as
+       * in a job, event or staff action, it returns `null`.
+       */
+      recover(purchase: Purchased) {
+        return connection.invoke<CheckoutStatus | null>("recover", keyOf(purchase));
+      },
+      /**
+       * Stops the current visitor's unpaid checkout. Without a visitor, as in a job, event or
+       * staff action, it returns `null` and stops nothing.
+       */
+      cancel(purchase: Purchased) {
+        return connection.invoke<CheckoutStatus | null>("cancel", keyOf(purchase));
+      },
+      /** Sells a quote that the buyer accepted, such as `plan.quote` from Commerce. */
+      confirm(quote: QuoteReference, options: Pick<Start, "presentation"> = {}) {
+        return connection.invoke<Confirmation>("confirm", { ...keyOf(quote), ...options });
+      },
+    }),
+  });
 }

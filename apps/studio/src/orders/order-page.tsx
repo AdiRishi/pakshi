@@ -12,7 +12,7 @@ import {
   Undo2,
   X,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { can } from "../api.ts";
@@ -25,6 +25,7 @@ import { formatMoney } from "../money.ts";
 import { useSession } from "../session.ts";
 import { ConfirmDialog, DispatchDialog, PackDialog, TrackDialog } from "./change-dialogs.tsx";
 import { orderQuery, useOrderSearch } from "./data.ts";
+import { DeliveryProblem, Notice } from "./delivery-problem.tsx";
 import { LinkDialog } from "./link-dialog.tsx";
 import { References, RefundProgress, Refunds, SaleHeader, Tax, Total, Totals } from "./receipt.tsx";
 import { RefundDialog } from "./refund-dialog.tsx";
@@ -187,6 +188,7 @@ function Details({ order }: { order: Order }) {
               )}
             </Notice>
           )}
+        <DeliveryProblem sale={order} />
         <RefundProgress sale={order} />
         {order.stockPending && (
           <p className="bg-mist rounded-xl p-4 text-pretty">{t("orders.stockPending")}</p>
@@ -211,18 +213,6 @@ function Details({ order }: { order: Order }) {
       {panel === "refund" && <RefundDialog sale={order} onClose={close} />}
       {panel === "link" && <LinkDialog orderId={orderId} onClose={close} />}
     </article>
-  );
-}
-
-function Notice({ title, help, children }: { title: string; help: string; children: ReactNode }) {
-  return (
-    <section className="bg-beak-wash flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl p-4">
-      <div className="min-w-0 flex-1 basis-60">
-        <h2 className="text-beak-ink text-sm">{title}</h2>
-        <p className="mt-1 text-pretty">{help}</p>
-      </div>
-      {children}
-    </section>
   );
 }
 

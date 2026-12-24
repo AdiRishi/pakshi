@@ -1,4 +1,5 @@
 import type { D1PreparedStatement } from "@cloudflare/workers-types";
+import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 
 export interface Access {
@@ -13,10 +14,14 @@ export interface Purchase {
   readonly resources: readonly [string, ...string[]];
 }
 
-export interface PurchaseGrants {
-  fulfil(purchase: Purchase): Effect.Effect<void, string>;
-  refund(purchase: Purchase): Effect.Effect<void, string>;
-}
+/** Access that a purchase opens for good. Each operation can repeat for the same checkout. */
+export class Purchases extends Context.Service<
+  Purchases,
+  {
+    readonly fulfil: (purchase: Purchase) => Effect.Effect<void, Error>;
+    readonly refund: (purchase: Purchase) => Effect.Effect<void, Error>;
+  }
+>()("access/Purchases") {}
 
 export interface MembershipPeriod {
   readonly agreementId: string;

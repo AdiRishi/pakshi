@@ -1,19 +1,36 @@
 import type { SiteUser } from "@repo/auth-contract/site";
 import type { Entry, Page, Query } from "@repo/content-contract";
 import type { SubmitInput, SubmitResult, UploadInput, UploadResult } from "@repo/forms-contract";
-import type { Shop } from "@repo/payments-contract/api";
+import type {
+  CheckoutResult,
+  CheckoutStatus,
+  Confirm,
+  Confirmation,
+  Recovery,
+  Start,
+} from "@repo/payments-contract";
+import type { Shop as Features } from "@repo/payments-contract/api";
 import type { Credentials, Json, ModuleBinding } from "@repo/protocol";
 import type { JobMessage, JobQueue } from "@repo/runtime-context";
 import { connect } from "@repo/sdk-client";
 
 import type Runtime from "../src/index.ts";
 
+type Find = { input: typeof Recovery.Type; result: CheckoutStatus | null };
+type Shop = Features & {
+  start: { input: typeof Start.Type; result: CheckoutResult };
+  status: { input: string; result: CheckoutStatus | null };
+  recover: Find;
+  cancel: Find;
+  confirm: { input: typeof Confirm.Type; result: Confirmation };
+};
+
 const shopModules = {
   start: "payments",
   status: "payments",
   recover: "payments",
   cancel: "payments",
-  prepare: "payments",
+  prepare: "commerce",
   confirm: "payments",
   catalogue: "commerce",
   cart: "commerce",

@@ -1,11 +1,12 @@
 import type { D1Database } from "@cloudflare/workers-types";
-import type { Customers } from "@pakshi/customer-service";
+import { Customers } from "@pakshi/customer-service";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
 const decodeCustomer = Schema.decodeUnknownSync(Schema.Struct({ id: Schema.String }));
 
-export function makeCustomers(db: D1Database): Customers & { initialize(): Effect.Effect<void> } {
+export function makeCustomers(db: D1Database) {
   const initialize = () =>
     Effect.asVoid(
       Effect.promise(() =>
@@ -37,10 +38,12 @@ export function makeCustomers(db: D1Database): Customers & { initialize(): Effec
   return {
     initialize,
     resolve,
-    lookup: (userId) => Effect.promise(() => byUser(userId).first<string>("id")),
-    userId: (id) =>
+    lookup: (userId: string) => Effect.promise(() => byUser(userId).first<string>("id")),
+    userId: (id: string) =>
       Effect.promise(() =>
         db.prepare("SELECT user_id FROM customers WHERE id = ?").bind(id).first<string>("user_id"),
       ),
   };
 }
+
+export const customers = (db: D1Database) => Layer.succeed(Customers, makeCustomers(db));

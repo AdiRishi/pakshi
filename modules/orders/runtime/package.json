@@ -18,6 +18,8 @@
   },
   "dependencies": {
     "@cloudflare/workers-types": "catalog:",
+    "@pakshi/order-service": "workspace:*",
+    "@pakshi/payment-service": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

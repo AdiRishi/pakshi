@@ -1,4 +1,5 @@
 import { makeCommerce } from "@pakshi/commerce-runtime";
+import { openDatabase } from "@repo/runtime-context";
 import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
 import { assert, expect, it } from "vitest";
@@ -16,7 +17,7 @@ const product = {
 const market = { market: "uk", currency: "GBP", revision: null };
 
 async function shop() {
-  const commerce = makeCommerce({ db: env.DB });
+  const commerce = makeCommerce({ db: env.DB, database: openDatabase(env.DB) });
   await Effect.runPromise(commerce.initialize());
   return (await studio({ commerce }, ["commerce.manage"])).commerce;
 }

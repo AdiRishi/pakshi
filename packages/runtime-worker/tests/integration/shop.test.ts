@@ -1,12 +1,15 @@
 import { checkout, libraryPass } from "@pakshi/payments";
-import type { RefundInput } from "@pakshi/payments-runtime";
+import payments from "@pakshi/payments-runtime";
+import type { RefundInput } from "@repo/payments-contract";
 import type { JsonObject, SiteCall } from "@repo/protocol";
 import { waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { assert, expect, it, onTestFinished, vi } from "vitest";
 
-import type Runtime from "../../src/index.ts";
+import { install, type default as Runtime } from "../../src/index.ts";
 import { startWithVisitors } from "../visitors.ts";
+
+install(payments);
 
 const shopConfig = {
   auth: { id: "auth" },
@@ -14,40 +17,46 @@ const shopConfig = {
   subscriptions: { id: "subscriptions" },
   orders: { id: "orders", path: "/order" },
   commerce: { id: "commerce" },
-  payments: {
-    id: "payments",
-    presentation: "hosted",
-    returnPath: "/checkout",
-    tax: { mode: "inclusive", rates: { standard: 2000 } },
-    offers: {
-      audio: {
-        title: "Harbour Loop",
-        amount: 800,
-        currency: "GBP",
-        taxClass: "standard",
-        fulfilment: { kind: "access", resource: "harbour" },
-      },
-      map: {
-        title: "Folded map",
-        amount: 325,
-        currency: "GBP",
-        taxClass: "standard",
-        fulfilment: { kind: "order", collection: "Ferry steps" },
-      },
-      monthly: {
-        title: "All walks",
-        amount: 1500,
-        currency: "GBP",
-        taxClass: "standard",
-        fulfilment: {
-          kind: "pass",
-          plan: "library",
-          resources: ["harbour", "marsh"],
-          periodMonths: 1,
+  modules: [
+    {
+      id: "payments",
+      runtime: "@pakshi/payments-runtime",
+      options: {
+        providers: [],
+        presentation: "hosted",
+        returnPath: "/checkout",
+        tax: { mode: "inclusive", rates: { standard: 2000 } },
+        offers: {
+          audio: {
+            title: "Harbour Loop",
+            amount: 800,
+            currency: "GBP",
+            taxClass: "standard",
+            fulfilment: { kind: "access", resource: "harbour" },
+          },
+          map: {
+            title: "Folded map",
+            amount: 325,
+            currency: "GBP",
+            taxClass: "standard",
+            fulfilment: { kind: "order", collection: "Ferry steps" },
+          },
+          monthly: {
+            title: "All walks",
+            amount: 1500,
+            currency: "GBP",
+            taxClass: "standard",
+            fulfilment: {
+              kind: "pass",
+              plan: "library",
+              resources: ["harbour", "marsh"],
+              periodMonths: 1,
+            },
+          },
         },
       },
     },
-  },
+  ],
 } as const;
 
 const shop = (host?: Partial<Parameters<typeof startWithVisitors>[0]>) =>
@@ -61,14 +70,25 @@ const shop = (host?: Partial<Parameters<typeof startWithVisitors>[0]>) =>
     STAFF_TOKEN: "private",
     MODE: "simulated",
     SITE_ORIGIN: "https://walks.example",
-    PAYMENT_URL: "https://staff.example/projects/walks/staff/",
+    PUBLIC_URL: "https://staff.example/projects/walks/staff/",
     CONFIG: shopConfig,
     ...host,
   });
 
+type Started = Awaited<ReturnType<typeof shop>>;
+
+/** Lets the replies finish, then runs the queue until nothing is left to do. */
+async function settle({ runtime, context, jobs }: Pick<Started, "runtime" | "context" | "jobs">) {
+  do await waitOnExecutionContext(context);
+  while (await jobs.deliver(runtime));
+}
+
+/** The host takes its own prefix off the address before it reaches the Runtime. */
+const local = (url: string) => url.replace("/projects/walks/staff/", "/");
+
 async function pay(runtime: Runtime, url: string) {
   const response = await runtime.fetch(
-    new Request(url, {
+    new Request(local(url), {
       method: "POST",
       headers: {
         Origin: "https://staff.example",
@@ -100,7 +120,7 @@ function manage(
 }
 
 it("delivers the purchase to the original listener after sign-out without a return visit", async () => {
-  const { runtime, site, login, auth, context } = await shop();
+  const { runtime, site, login, auth, context, jobs } = await shop();
   const cookie = await login("camille@example.com");
   const listener = await site.authUser(cookie);
   assert(listener);
@@ -113,7 +133,7 @@ it("delivers the purchase to the original listener after sign-out without a retu
   expect(await site.shop("start", input, second)).toEqual({ status: "forbidden" });
   expect(await site.shop("status", purchase.checkoutId, second)).toBeNull();
   await pay(runtime, purchase.action.url);
-  await waitOnExecutionContext(context);
+  await settle({ runtime, context, jobs });
   expect(await site.shop("resources", ["harbour"], second)).toEqual([]);
   const phone = { cookie: await login("camille@example.com") };
   expect(await site.shop("resources", ["harbour", "marsh"], phone)).toEqual(["harbour"]);
@@ -132,7 +152,7 @@ it("keeps a purchase made during a release for the handler that release adds", a
     STAFF_PROJECT: "walks",
     STAFF_ORIGIN: "https://staff.example",
     STAFF_SECRET: crypto.randomUUID(),
-    PAYMENT_URL: "https://staff.example/",
+    PUBLIC_URL: "https://staff.example/",
     SITE: {
       async pakshi(call) {
         delivered.push(call);
@@ -162,17 +182,17 @@ it("keeps a purchase made during a release for the handler that release adds", a
   const input = { offer: "audio", idempotencyKey: "first", recipient: listener.id };
   const purchase = await site.shop("start", input, { cookie });
   assert(purchase.status === "ready" && purchase.action.kind === "hosted");
-  await pay(runtime, purchase.action.url);
-  await waitOnExecutionContext(context);
+  // A provider sends its notice again after this answer.
+  expect((await runtime.fetch(new Request(purchase.action.url))).status).toBe(503);
   await runtime.scheduled();
-  expect(await site.shop("resources", null, { cookie })).toEqual(["harbour"]);
   expect(delivered).toEqual([]);
 
   assert((await post("confirm", release)).ok);
+  await pay(runtime, purchase.action.url);
   vi.setSystemTime(Date.now() + 60_000);
   await runtime.scheduled();
-  await waitOnExecutionContext(context);
-  await jobs.deliver(runtime);
+  await settle({ runtime, context, jobs });
+  expect(await site.shop("resources", null, { cookie })).toEqual(["harbour"]);
   expect(delivered).toMatchObject([
     {
       handler: "event:checkout.paid",
@@ -196,7 +216,7 @@ async function standaloneShop() {
     STAFF_PROJECT: "walks",
     STAFF_ORIGIN: "https://staff.example",
     STAFF_SECRET: crypto.randomUUID(),
-    PAYMENT_URL: "https://staff.example/",
+    PUBLIC_URL: "https://staff.example/",
     SITE: {
       async pakshi(call) {
         delivered.push(call);
@@ -226,10 +246,9 @@ async function standaloneShop() {
   async function cron() {
     vi.setSystemTime(Date.now() + 60_000);
     await runtime.scheduled();
-    await waitOnExecutionContext(context);
-    await jobs.deliver(runtime);
+    await settle({ runtime, context, jobs });
   }
-  /** Buys the recording, then puts its delivery off so that a later visit has to finish it. */
+  /** Buys the recording. Its delivery waits in the queue. */
   async function paid() {
     const cookie = await started.login("camille@example.com");
     const listener = await started.site.authUser(cookie);
@@ -237,16 +256,9 @@ async function standaloneShop() {
     const input = { offer: "audio", idempotencyKey: "first", recipient: listener.id };
     const purchase = await started.site.shop("start", input, { cookie });
     assert(purchase.status === "ready" && purchase.action.kind === "hosted");
-    const { checkoutId, action } = purchase;
-    await env.DB.exec(
-      "CREATE TRIGGER offline BEFORE UPDATE OF fulfilled_at ON payments_checkouts BEGIN SELECT RAISE(ABORT, 'offline'); END",
-    );
-    await pay(runtime, action.url);
-    await waitOnExecutionContext(context).catch(() => {});
-    await env.DB.exec("DROP TRIGGER offline");
-    await env.DB.exec("DELETE FROM payments_paid_events");
-    await env.DB.exec("UPDATE payments_checkouts SET lease = NULL, due_at = 0");
-    return { checkoutId, cookie };
+    await pay(runtime, purchase.action.url);
+    await waitOnExecutionContext(context);
+    return { checkoutId: purchase.checkoutId, cookie };
   }
   return { ...started, delivered, publish, cron, paid };
 }
@@ -270,56 +282,50 @@ it("announces a purchase through the live release, even from a visit to the old 
 });
 
 it("sends a purchase to the site's handler without waiting for cron", async () => {
-  const { publish, paid, jobs, connectTo } = await standaloneShop();
-  const live = await publish({ handlers, schedules: [] });
-  const { checkoutId, cookie } = await paid();
-  const { site, finished } = connectTo(live);
-  await site.shop("status", checkoutId, { cookie });
-  await finished();
-  expect(jobs.waiting()).toBe(1);
+  const { runtime, context, jobs, publish, paid, delivered } = await standaloneShop();
+  await publish({ handlers, schedules: [] });
+  const { checkoutId } = await paid();
+  await settle({ runtime, context, jobs });
+  expect(delivered).toMatchObject([{ input: { payload: { id: checkoutId } } }]);
 });
 
-it("runs a purchase's handler under one ID when saving its job is interrupted", async () => {
-  vi.useFakeTimers({ toFake: ["Date"] });
-  onTestFinished(() => void vi.useRealTimers());
-  const { publish, paid, cron, delivered } = await standaloneShop();
+it("runs a purchase's handler once, under one ID, when its delivery is interrupted", async () => {
+  const { runtime, context, jobs, publish, paid, delivered } = await standaloneShop();
   await publish({ handlers, schedules: [] });
   const { checkoutId } = await paid();
   await env.DB.exec(
-    "CREATE TRIGGER stopped BEFORE DELETE ON payments_paid_events BEGIN SELECT RAISE(ABORT, 'stopped'); END",
+    "CREATE TRIGGER stopped BEFORE UPDATE OF outstanding ON payments_checkouts BEGIN SELECT RAISE(ABORT, 'stopped'); END",
   );
-  await cron().catch(() => {});
+  await jobs.deliver(runtime);
+  expect(delivered).toEqual([]);
   await env.DB.exec("DROP TRIGGER stopped");
-  await cron();
-  await cron();
+  await settle({ runtime, context, jobs });
   expect(delivered).toMatchObject([
     { input: { id: JSON.stringify(["site", "event:checkout.paid", checkoutId]) } },
   ]);
 });
 
-it("leaves a purchase on a managed host for the drain, which knows the live release", async () => {
-  const { site, runtime, login, context, jobs } = await shop({
-    CONFIG: { ...shopConfig, site: { handlers, schedules: [] } },
-  });
-  const cookie = await login("camille@example.com");
-  const listener = await site.authUser(cookie);
-  assert(listener);
-  const input = { offer: "audio", idempotencyKey: "first", recipient: listener.id };
-  const purchase = await site.shop("start", input, { cookie });
+it("answers only the public addresses its modules declare, and never as a member of staff", async () => {
+  const { site, runtime } = await shop();
+  const guest = await site.guest();
+  const purchase = await site.shop("start", { offer: "map", idempotencyKey: "one" }, { guest });
   assert(purchase.status === "ready" && purchase.action.kind === "hosted");
-  await pay(runtime, purchase.action.url);
-  await waitOnExecutionContext(context);
-  await env.DB.exec("UPDATE payments_checkouts SET fulfilled_at = NULL, lease = NULL, due_at = 0");
-  await site.shop("status", purchase.checkoutId, { cookie });
-  await waitOnExecutionContext(context);
-  expect(jobs.waiting()).toBe(0);
-  await runtime.drain();
-  await waitOnExecutionContext(context);
-  expect(jobs.waiting()).toBe(1);
+  const release = {
+    deployment: 1,
+    site: async () => null,
+  };
+  const open = (url: string) =>
+    runtime.managedWebhook(release, new Request(local(url), { headers: { Cookie: "staff=1" } }));
+  const page = await open(purchase.action.url);
+  expect(page.status).toBe(200);
+  expect(page.headers.get("Content-Security-Policy")).toContain("sandbox");
+  expect(page.headers.get("X-Content-Type-Options")).toBe("nosniff");
+  for (const path of ["payments/stripe", "payments/list", "orders/test", "payments/test/more"])
+    expect((await open("https://staff.example/webhooks/" + path)).status).toBe(404);
 });
 
 it("withdraws a refunded recording without waiting for the next scheduled run", async () => {
-  const { runtime, site, login, context } = await shop();
+  const { runtime, site, login, context, jobs } = await shop();
   const cookie = await login("listener@example.com");
   const user = await site.authUser(cookie);
   assert(user);
@@ -327,20 +333,20 @@ it("withdraws a refunded recording without waiting for the next scheduled run", 
   const purchase = await site.shop("start", input, { cookie });
   assert(purchase.status === "ready" && purchase.action.kind === "hosted");
   await pay(runtime, purchase.action.url);
-  await waitOnExecutionContext(context);
+  await settle({ runtime, context, jobs });
   expect(await site.shop("resources", null, { cookie })).toEqual(["harbour"]);
   const { checkoutId } = purchase;
-  const detail = await manage(runtime, "payments/get", { checkoutId });
+  const detail = await manage(runtime, "api/payments/get", { checkoutId });
   assert.equal(detail.status, 200);
   const { balance } = await detail.json<{ balance: { nextKey: string } }>();
-  const result = await manage(runtime, "payments/refund", {
+  const result = await manage(runtime, "api/payments/refund", {
     checkoutId,
     idempotencyKey: balance.nextKey,
     amount: 800,
   });
   assert.equal(result.status, 200);
   expect(await result.json()).toMatchObject({ status: "succeeded" });
-  await waitOnExecutionContext(context);
+  await settle({ runtime, context, jobs });
   expect(await site.shop("resources", null, { cookie })).toEqual([]);
 });
 
@@ -354,9 +360,9 @@ it("lets only the buyer cancel a checkout, and tells staff what the provider say
   expect(await site.shop("cancel", claim, { guest: await site.guest() })).toBeNull();
   expect(await site.shop("status", checkoutId, { guest })).toMatchObject({ status: "ready" });
   expect(await site.shop("cancel", claim, { guest })).toEqual({ checkoutId, status: "expired" });
-  const reconciled = await manage(runtime, "payments/reconcile", { checkoutId });
+  const reconciled = await manage(runtime, "api/payments/reconcile", { checkoutId });
   expect(await reconciled.json()).toEqual({ checkoutId, status: "expired" });
-  const detail = await manage(runtime, "payments/get", { checkoutId });
+  const detail = await manage(runtime, "api/payments/get", { checkoutId });
   expect(await detail.json()).toMatchObject({ status: "expired", giftReturned: 0 });
 });
 
@@ -416,16 +422,16 @@ it("a report needs the current session and cannot provide or change access", asy
 });
 
 it("issues a guest order once and keeps the receipt private across checkout retries", async () => {
-  const { runtime, site, context } = await shop();
+  const { runtime, site, context, jobs } = await shop();
   const guest = await site.guest();
   const input = { offer: "map", idempotencyKey: "one" };
   const result = await site.shop("start", input, { guest });
   assert(result.status === "ready" && result.action.kind === "hosted");
   const url = result.action.url;
-  expect((await runtime.fetch(new Request(url))).status).toBe(200);
+  expect((await runtime.fetch(new Request(local(url)))).status).toBe(200);
   await pay(runtime, url);
   await pay(runtime, url);
-  await waitOnExecutionContext(context);
+  await settle({ runtime, context, jobs });
   const retry = await site.shop("start", input, { guest });
   expect(retry).toMatchObject({ status: "paid", checkoutId: result.checkoutId });
   const query = { checkoutId: result.checkoutId };
@@ -447,33 +453,44 @@ it("issues a guest order once and keeps the receipt private across checkout retr
 });
 
 it("sells a recording and a pass on a site without Commerce or Orders", async () => {
-  const { runtime, site, login, context } = await shop({
+  const { runtime, site, login, context, jobs } = await shop({
     CONFIG: {
       auth: { id: "auth" },
       access: { id: "access" },
       subscriptions: { id: "subscriptions" },
-      payments: {
-        id: "payments",
-        presentation: "hosted",
-        returnPath: "/checkout",
-        tax: { mode: "exclusive", rates: { standard: 2000 } },
-        offers: {
-          audio: {
-            title: "Harbour Loop",
-            amount: 800,
-            currency: "GBP",
-            taxClass: "standard",
-            fulfilment: { kind: "access", resource: "harbour" },
-          },
-          monthly: {
-            title: "All walks",
-            amount: 1500,
-            currency: "GBP",
-            taxClass: "standard",
-            fulfilment: { kind: "pass", plan: "library", resources: ["marsh"], periodMonths: 1 },
+      modules: [
+        {
+          id: "payments",
+          runtime: "@pakshi/payments-runtime",
+          options: {
+            providers: [],
+            presentation: "hosted",
+            returnPath: "/checkout",
+            tax: { mode: "exclusive", rates: { standard: 2000 } },
+            offers: {
+              audio: {
+                title: "Harbour Loop",
+                amount: 800,
+                currency: "GBP",
+                taxClass: "standard",
+                fulfilment: { kind: "access", resource: "harbour" },
+              },
+              monthly: {
+                title: "All walks",
+                amount: 1500,
+                currency: "GBP",
+                taxClass: "standard",
+                fulfilment: {
+                  kind: "pass",
+                  plan: "library",
+                  resources: ["marsh"],
+                  periodMonths: 1,
+                },
+              },
+            },
           },
         },
-      },
+      ],
     },
   });
   const cookie = await login("walker@example.com");
@@ -486,10 +503,10 @@ it("sells a recording and a pass on a site without Commerce or Orders", async ()
     const purchase = await site.shop("start", input, { cookie });
     assert(purchase.status === "ready" && purchase.action.kind === "hosted");
     const { checkoutId } = purchase;
-    const detail = await manage(runtime, "payments/get", { checkoutId });
+    const detail = await manage(runtime, "api/payments/get", { checkoutId });
     expect(await detail.json()).toMatchObject({ amount, hasGoods: false, hasAccess: true });
     await pay(runtime, purchase.action.url);
-    await waitOnExecutionContext(context);
+    await settle({ runtime, context, jobs });
     expect(await site.shop("status", checkoutId, { cookie })).toMatchObject({
       status: "paid",
       fulfilment: "fulfilled",
@@ -513,7 +530,7 @@ it("sells a recording and a pass on a site without Commerce or Orders", async ()
 });
 
 it("sells a new pass when the visitor has no agreement to extend", async () => {
-  const payments = checkout({
+  const selling = checkout({
     tax: { mode: "inclusive", rates: { standard: 2000 } },
     offers: {
       monthly: {
@@ -530,7 +547,7 @@ it("sells a new pass when the visitor has no agreement to extend", async () => {
       auth: { id: "auth" },
       access: { id: "access" },
       subscriptions: { id: "subscriptions" },
-      payments,
+      modules: [{ id: selling.id, runtime: selling.runtime, options: selling.options }],
     },
   });
   const cookie = await login("walker@example.com");
@@ -538,14 +555,17 @@ it("sells a new pass when the visitor has no agreement to extend", async () => {
   assert(subscriber);
   const [pass] = await site.shop("subscriptions", null, { cookie });
   const agreementId = pass?.agreementId;
-  const purchase = await payments
-    .client(site.connection("payments", { cookie }))
-    .start({ offer: "monthly", subscriber, agreementId, idempotencyKey: "first" });
+  const purchase = await selling.client(site.connection("payments", { cookie })).start({
+    offer: "monthly",
+    subscriber,
+    agreementId,
+    idempotencyKey: "first",
+  });
   expect(purchase.status).toBe("ready");
 });
 
 it("only lets the subscriber close renewals and retains their paid period", async () => {
-  const { runtime, site, login, context } = await shop();
+  const { runtime, site, login, context, jobs } = await shop();
   const cookie = await login("walker@example.com");
   const user = await site.authUser(cookie);
   assert(user);
@@ -553,7 +573,7 @@ it("only lets the subscriber close renewals and retains their paid period", asyn
   const result = await site.shop("start", input, { cookie });
   assert(result.status === "ready" && result.action.kind === "hosted");
   await pay(runtime, result.action.url);
-  await waitOnExecutionContext(context);
+  await settle({ runtime, context, jobs });
   const [pass] = await site.shop("subscriptions", null, { cookie });
   assert(pass);
   expect(pass.status).toBe("active");

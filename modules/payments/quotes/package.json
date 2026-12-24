@@ -3,7 +3,10 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./dist/index.js"
+    ".": "./dist/index.js",
+    "./reference": {
+      "types": "./dist/reference.d.ts"
+    }
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

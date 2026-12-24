@@ -146,6 +146,7 @@ export function openKitchen(
       environment: {
         id: "kitchen",
         siteOrigin: "https://kitchen.example",
+        publicUrl: "https://staff.example/",
         mode: "live",
         preview,
         release: null,

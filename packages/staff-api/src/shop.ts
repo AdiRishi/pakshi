@@ -1,24 +1,21 @@
 import type { makeCommerce } from "@pakshi/commerce-runtime";
 import type { makeOrders } from "@pakshi/orders-runtime";
-import { PaymentList, type Checkout, type RefundInput } from "@pakshi/payments-runtime";
+import type { Sale } from "@pakshi/payment-service";
 import * as Commerce from "@repo/commerce-contract";
 import * as Orders from "@repo/orders-contract";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 export interface ShopServices {
-  readonly commerce?: Pick<ReturnType<typeof makeCommerce>, "staff"> | undefined;
+  readonly commerce?: Pick<ReturnType<typeof makeCommerce>, "staff" | "review"> | undefined;
   readonly orders?: Pick<ReturnType<typeof makeOrders>, "staff"> | undefined;
-  readonly payments?: Pick<Checkout, "refund" | "reconcile" | "staff"> | undefined;
+  /** What Payments knows about these checkouts. */
+  readonly sales: (
+    checkoutIds: readonly string[],
+  ) => Effect.Effect<ReadonlyMap<string, Sale>, Error>;
   /** Absolute customer order page on the site's trusted origin. */
   readonly orderUrl?: string | undefined;
 }
-
-const refund = Schema.Struct({
-  checkoutId: Orders.OrderByCheckout.fields.checkoutId,
-  idempotencyKey: Schema.NonEmptyString.check(Schema.isTrimmed()),
-  amount: Schema.Natural,
-}) satisfies Schema.Codec<RefundInput>;
 
 const notFound = () => new Response("Not found", { status: 404 });
 
@@ -31,7 +28,7 @@ function orderPage(orderUrl: string | undefined) {
 
 export const routeShop = Effect.fnUntraced(function* (
   request: Request,
-  { commerce, orders, payments, orderUrl }: ShopServices,
+  { commerce, orders, sales, orderUrl }: ShopServices,
 ) {
   const { pathname, search } = new URL(request.url);
   if (search) return new Response("Invalid request", { status: 400 });
@@ -82,25 +79,29 @@ export const routeShop = Effect.fnUntraced(function* (
     const { staff } = orders;
     const page = orderPage(orderUrl);
     const detail = Effect.fnUntraced(function* (order: Orders.StaffOrder) {
-      const payment = payments && (yield* payments.staff.get({ checkoutId: order.checkoutId }));
+      const sale = (yield* sales([order.checkoutId])).get(order.checkoutId);
+      const { buyer, terms } = order;
+      const priced =
+        terms.stockedBy === "commerce" && commerce
+          ? yield* commerce.review({ buyer, quoteId: terms.reference })
+          : null;
       return {
         ...order,
         linkAvailable: page !== null,
-        giftReturned: payment?.giftReturned ?? 0,
-        balance: payment?.balance ?? null,
+        giftReturned: priced?.giftReturned ?? 0,
+        balance: sale?.balance ?? null,
+        delivery: sale?.delivery ?? null,
+        needs: sale?.needs ?? [],
       };
     });
     const list = Effect.fnUntraced(function* (input: Orders.OrderList) {
       const { items, nextCursor } = yield* staff.list(input);
-      const balances =
-        payments && items.length > 0
-          ? yield* payments.staff.balances(items.map((item) => item.checkoutId))
-          : null;
+      const known = yield* sales(items.map((item) => item.checkoutId));
       return {
         nextCursor,
         items: items.map((item) => ({
           ...item,
-          balance: balances?.get(item.checkoutId) ?? null,
+          balance: known.get(item.checkoutId)?.balance ?? null,
         })),
       };
     });
@@ -129,24 +130,6 @@ export const routeShop = Effect.fnUntraced(function* (
             const { orderId, token, expiresAt } = link;
             page.hash = new URLSearchParams({ order: orderId, token }).toString();
             return { orderId, url: page.href, expiresAt };
-          }),
-        );
-    }
-  }
-  if (payments) {
-    switch (pathname) {
-      case "/payments/list":
-        return yield* post(PaymentList, payments.staff.list);
-      case "/payments/get":
-        return yield* post(Orders.OrderByCheckout, payments.staff.get);
-      case "/payments/reconcile":
-        return yield* post(Orders.OrderByCheckout, payments.reconcile);
-      case "/payments/refund":
-        return yield* post(
-          refund,
-          Effect.fnUntraced(function* (input) {
-            const problem = yield* payments.staff.reviewRefund(input);
-            return problem ? { status: problem } : yield* payments.refund(input);
           }),
         );
     }

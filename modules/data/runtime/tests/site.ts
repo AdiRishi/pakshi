@@ -43,6 +43,7 @@ export async function open(
       environment: {
         id: "clinic",
         siteOrigin: "https://clinic.example",
+        publicUrl: "https://staff.example/",
         mode: "simulated",
         preview: false,
         release: null,

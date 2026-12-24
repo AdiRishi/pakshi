@@ -7,6 +7,8 @@ import type { ModuleOperations as FormsOperations } from "@repo/forms-contract/s
 import type { MediaUpload, MediaUploaded } from "@repo/media-contract/site";
 import type { ModuleOperations as MediaOperations } from "@repo/media-contract/staff";
 import type * as Orders from "@repo/orders-contract/site";
+import type { ModuleOperations as PaymentsOperations } from "@repo/payments-contract/operations";
+import type * as Payments from "@repo/payments-contract/site";
 import type { Invitation, Member, Session } from "@repo/permissions";
 import type { Json } from "@repo/protocol";
 import type { WorkflowSignal } from "@repo/workflow-protocol";
@@ -75,19 +77,22 @@ export type {
   OrderQuantity,
   OrderStatus,
   OrderChange,
-  RefundEvidence,
 } from "@repo/orders-contract/site";
 
 export interface StaffOrder extends Orders.StaffOrder {
   readonly linkAvailable: boolean;
   /** Gift credit that went back to the card, in minor units. */
   readonly giftReturned: number;
-  readonly balance: RefundHistory | null;
+  readonly balance: Payments.RefundHistory | null;
+  /** Whether the buyer has what they paid for. Staff can try a failed delivery again. */
+  readonly delivery: "pending" | "failed" | "done" | null;
+  /** The modules that deliver this sale. It waits while one of them is switched off. */
+  readonly needs: readonly string[];
 }
 
 export interface OrderPage {
   readonly items: readonly (Orders.OrderPage["items"][number] & {
-    readonly balance: RefundBalance | null;
+    readonly balance: Payments.RefundBalance | null;
   })[];
   readonly nextCursor: string | null;
 }
@@ -101,98 +106,17 @@ export interface OrderLink extends Orders.OrderLookup {
   readonly expiresAt: number;
 }
 
-export interface RefundBalance {
-  /** Verified refunds of the provider charge, in minor units. */
-  readonly refunded: number;
-  readonly pending: number;
-  /** A verified refund is still being applied to the purchase. */
-  readonly applying: boolean;
-  /** The buyer's bank is reviewing part of the charge. */
-  readonly disputed: boolean;
-  /** A dispute that had counted as lost was won, and the customer hasn't been refunded in full. */
-  readonly overturned: boolean;
-  /** Includes a confirmed reversal of a zero-due sale. */
-  readonly full: boolean;
-  /** The latest refund failed. */
-  readonly failed: boolean;
-  /** A failed refund has no provider ID, so check with the provider before refunding the rest. */
-  readonly unconfirmed: boolean;
-}
-
-export interface RefundHistory extends RefundBalance {
-  /** Reuse this key for retries. Read the new balance before requesting another refund. */
-  readonly nextKey: string | null;
-  readonly attempts: readonly {
-    readonly kind: "refund" | "dispute";
-    readonly refundId: string | null;
-    readonly amount: number;
-    readonly createdAt: number;
-    readonly status: "pending" | "succeeded" | "failed";
-    readonly applied: boolean;
-  }[];
-}
-
-export interface PaymentSummary {
-  readonly checkoutId: string;
-  readonly createdAt: number;
-  readonly title: string;
-  readonly amount: number;
-  readonly currency: string;
-  readonly status: "pending" | "paid" | "expired" | "rejected";
-  readonly fulfilled: boolean;
-  readonly balance: RefundBalance;
-}
-
-export interface StaffPayment extends PaymentSummary {
-  readonly recipientId: string | null;
-  readonly paymentId: string | null;
-  readonly giftCard: number;
-  /** Gift credit that went back to the card, in minor units. */
-  readonly giftReturned: number;
-  /** The tax in the whole purchase, in minor units. */
-  readonly tax: number;
-  readonly taxMode: "inclusive" | "exclusive";
-  readonly hasGoods: boolean;
-  readonly hasAccess: boolean;
-  readonly balance: RefundHistory;
-}
-
-export interface PaymentPage {
-  readonly items: readonly PaymentSummary[];
-  readonly nextCursor: string | null;
-}
-
-export interface PaymentList {
-  readonly q?: string;
-  readonly status?: PaymentSummary["status"] | "refunding" | "refunded" | "failed";
-  readonly cursor?: string;
-  readonly limit?: number;
-}
-
-export interface RefundInput {
-  readonly checkoutId: string;
-  /** Use balance.nextKey from the order or payment being refunded. */
-  readonly idempotencyKey: string;
-  readonly amount: number;
-}
-
+export type { RefundBalance, RefundHistory } from "@repo/payments-contract/site";
+export type RefundInput = Payments.RefundInput;
+export type RefundResult = Payments.RefundResult;
+export type PaymentList = Payments.PaymentList;
+export type PaymentPage = Payments.PaymentPage;
+export type PaymentSummary = PaymentPage["items"][number];
+export type StaffPayment = Payments.PaymentDetail;
+export type SettleInput = Payments.SettleInput;
+export type UnansweredItem = Payments.Unanswered;
 /** What the payment provider says about a saved checkout. Use it after restoring the database. */
-export type Reconciliation =
-  | {
-      readonly checkoutId: string;
-      readonly status: "pending" | "expired" | "rejected";
-    }
-  | {
-      readonly checkoutId: string;
-      readonly status: "paid";
-      readonly fulfilment: "pending" | "fulfilled";
-      readonly refunded: number;
-    }
-  | { readonly status: "missing" | "unreachable" };
-
-export type RefundResult =
-  | { readonly status: "invalid" | "unpaid" | "unsupported" | "conflict" | "excess" }
-  | { readonly status: "pending" | "succeeded" | "failed"; readonly refunded: number };
+export type Reconciliation = Payments.Reconciliation;
 
 export type {
   Deletion,
@@ -286,9 +210,6 @@ type StaffInput =
   | Orders.OrderList
   | Orders.OrderLookup
   | Orders.OrderChange
-  | PaymentList
-  | Pick<StaffPayment, "checkoutId">
-  | RefundInput
   | WorkflowStart
   | WorkflowSignal;
 
@@ -352,6 +273,7 @@ type Declares<Input, Output> = { input?: (input: Input) => void; output?: Output
 type DataModule = { handlers?: { staff: DataOperations } };
 type ContentModule = { handlers?: { staff: ContentOperations } };
 type MediaModule = { handlers?: { staff: MediaOperations } };
+type PaymentsModule = { handlers?: { staff: PaymentsOperations } };
 /** An editor changes what it reads, so the results are writable. */
 type FormsModule = {
   handlers?: {
@@ -469,20 +391,6 @@ export function createStaffClient(base: URL) {
         return request<OrderLink | null>("orders/issue-link", "POST", input);
       },
     },
-    payments: {
-      list(query: PaymentList = {}) {
-        return request<PaymentPage>("payments/list", "POST", query);
-      },
-      get(input: Pick<StaffPayment, "checkoutId">) {
-        return request<StaffPayment | null>("payments/get", "POST", input);
-      },
-      refund(input: RefundInput) {
-        return request<RefundResult>("payments/refund", "POST", input);
-      },
-      reconcile(input: { readonly checkoutId: string }) {
-        return request<Reconciliation>("payments/reconcile", "POST", input);
-      },
-    },
     /** Calls the staff operations of any module, typed from its Runtime declaration. */
     module: callModule,
     /** The address of a module's download, or of anything else it answers without JSON. */
@@ -512,6 +420,7 @@ export function createStaffClient(base: URL) {
     },
     forms: callModule<FormsModule>("forms"),
     jobs: callModule<JobsModule>("jobs"),
+    payments: callModule<PaymentsModule>("payments"),
     workflows: {
       list(query: WorkflowQuery = {}) {
         return request<WorkflowList>("workflows?" + search(query));

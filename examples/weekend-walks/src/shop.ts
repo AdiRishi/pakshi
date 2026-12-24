@@ -72,8 +72,8 @@ export const prepareBasket = createServerFn({ method: "POST" })
   .validator(z.object({ cartId, idempotencyKey: z.uuidv4() }))
   .handler(async ({ context: { site }, data }) => {
     setResponseHeader("Cache-Control", "private, no-store");
-    return site.checkout.prepare(data);
+    return site.commerce.prepare(data);
   });
 
-export type Review = Awaited<ReturnType<Site["checkout"]["prepare"]>>;
+export type Review = Awaited<ReturnType<Site["commerce"]["prepare"]>>;
 export type Quote = Extract<Review, { status: "ready" }>["quote"];
