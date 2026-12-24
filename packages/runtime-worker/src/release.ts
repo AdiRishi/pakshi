@@ -17,8 +17,8 @@ import * as Schema from "effect/Schema";
 import {
   currentDeployment,
   mainAddress,
-  markRan,
   markSettled,
+  markRan,
   mayHide,
   readProblems,
   saveProblems,
@@ -58,8 +58,6 @@ export interface Selection {
   /** The build and deployment of the calling site. */
   readonly label?: string | undefined;
   readonly deployment?: number | undefined;
-  /** Whether a managed site has workflows. A standalone Runtime knows from its own bindings. */
-  readonly workflows?: boolean | undefined;
 }
 
 export interface OpenRelease {
@@ -116,12 +114,7 @@ async function readConfig(env: Bindings, id: string | undefined) {
   return decodeConfig(saved);
 }
 
-function build(
-  env: Bindings,
-  id: string,
-  config: RuntimeConfig,
-  { label, deployment, workflows }: Selection,
-) {
+function build(env: Bindings, id: string, config: RuntimeConfig, { label, deployment }: Selection) {
   const modules = (config.modules ?? []).map(({ id: name, options }) => {
     const module = installed.get(name);
     if (!module) throw new MissingModule(name);
@@ -150,7 +143,7 @@ function build(
       modules,
       hostModules: workflowModules(env, {
         deployment,
-        listed: workflows ?? (isLocal(env) || !!env.WORKFLOW_REVISIONS?.length),
+        listed: isLocal(env) || !!env.WORKFLOW_REVISIONS?.length,
       }),
       problems: Effect.promise(() => readProblems(env.DB, id)),
     }),
@@ -182,10 +175,10 @@ export async function siteOrigin(env: Bindings) {
 const opened = new WeakMap<Bindings, Map<string, OpenRelease>>();
 
 export async function open(env: Bindings, selection: Selection = {}): Promise<OpenRelease> {
-  const { label, deployment, workflows } = selection;
+  const { label, deployment } = selection;
   // The first request creates the tables, and has no release to name yet.
   const origin = selection.id === undefined ? env.SITE_ORIGIN : await siteOrigin(env);
-  const key = JSON.stringify([selection.id, label, deployment, workflows, origin]);
+  const key = JSON.stringify([selection.id, label, deployment, origin]);
   const known = opened.get(env)?.get(key);
   if (known) return known;
   // Only a finished build is kept. Another request may not wait for this one's I/O.
@@ -339,7 +332,7 @@ const transition = Schema.decodeUnknownOption(
 
 /** Switches releases in step with the Site Worker, so both change together. */
 export async function switchRelease(env: Bindings, action: string, body: string) {
-  if (!env.STAFF_PROJECT || !env.STAFF_ORIGIN) return new Response(null, { status: 404 });
+  if (!env.STAFF_ORIGIN) return new Response(null, { status: 404 });
   const input = transition(body);
   if (input._tag === "None") return new Response("Invalid release", { status: 400 });
   const { deployment, version, revision } = input.value;

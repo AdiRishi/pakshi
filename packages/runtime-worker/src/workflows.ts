@@ -44,8 +44,6 @@ function result(report: WorkflowReport | null) {
 export function workflowService(
   env: WorkflowBindings,
   connect: (release: string | undefined) => ModuleBinding,
-  /** The caller's deployment. A start is refused while another one owns the workflow code. */
-  deployment?: number,
 ) {
   if (!env.WORKFLOW_ENVIRONMENT) return;
   const { WORKFLOW_ENVIRONMENT: environment, WORKFLOW_HOST: managed } = env;
@@ -62,11 +60,10 @@ export function workflowService(
     connect,
   });
 
-  async function select(request: Request, activate: boolean) {
-    const selected = workflowSelectionSchema.parse(await request.json());
-    const { active, deployment } = selected;
-    let { release } = selected;
-    if (activate && env.STAFF_ORIGIN) {
+  async function activate(request: Request) {
+    const { active, deployment } = workflowSelectionSchema.parse(await request.json());
+    let release: string | undefined;
+    if (env.STAFF_ORIGIN) {
       const current = await currentDeployment(env.DB);
       if (current?.status !== "active" || current.number !== deployment)
         return new Response("Confirm the site release first.", { status: 409 });
@@ -79,20 +76,16 @@ export function workflowService(
         JSON.stringify(current.active) !== JSON.stringify(active))
     )
       return new Response("Workflow release changed.", { status: 409 });
-    if (activate && current.deployment === deployment) return new Response(String(deployment));
+    if (current.deployment === deployment) return new Response(String(deployment));
     const required = await runs.requiredRevisions();
     const pins = [...active, ...required];
     const supported = pins.every((pin) => sdks.has(pin.sdk));
     const available = managed
-      ? await managed.verify(
-          environment,
-          pins,
-          request.headers.get("X-Pakshi-Workflow-Runtime") ?? undefined,
-        )
+      ? await managed.verify(environment, pins)
       : pins.every((pin) => bindings.some((entry) => sameWorkflowRevision(entry, pin)));
     if (!supported || !available)
       return new Response("Keep the code and SDK of each open workflow.", { status: 409 });
-    if (activate) await runs.activate(active, required, { deployment, release });
+    await runs.activate(active, required, { deployment, release });
     return new Response(String(deployment));
   }
 
@@ -106,18 +99,12 @@ export function workflowService(
           required: await runs.requiredRevisions(),
           bindings: workflowRevisions(bindings),
         });
-      if (pathname === "/workflow-catalogue/verify" && method === "POST")
-        return select(request, false);
       if (pathname === "/workflow-catalogue/activate" && method === "POST")
-        return select(request, true);
-      if (pathname === "/workflow-catalogue/recover" && method === "POST") {
-        await runs.recover();
-        return new Response(null, { status: 204 });
-      }
+        return activate(request);
     }
     if (pathname === "/workflows" && method === "POST") {
       const current = env.STAFF_ORIGIN ? await currentDeployment(env.DB) : null;
-      return result(await runs.start(await request.json(), deployment ?? current?.number));
+      return result(await runs.start(await request.json(), current?.number));
     }
     if (pathname === "/workflows" && method === "GET")
       return Response.json(await runs.list(Object.fromEntries(searchParams)));

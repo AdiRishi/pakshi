@@ -93,18 +93,7 @@ async function start() {
     await runtime.drain();
     await jobs.deliver(runtime);
   }
-  /** Asks the Runtime as a managed host does, which keeps the deployments to itself. */
-  const { STAFF_PROJECT: _project, STAFF_ORIGIN: _origin, ...own } = bindings;
-  function managed(live: string | undefined, path: string, input: JsonObject | null) {
-    const request = new Request("https://staff" + path, {
-      method: "POST",
-      headers: { authorization: "Bearer operator" },
-      body: JSON.stringify(input),
-    });
-    const host = new Runtime(createExecutionContext(), own);
-    return host.managedStaff({ id: live, deployment: 1 }, request);
-  }
-  return { staff, schema, offered, form, client, deploy, minute, managed };
+  return { staff, schema, offered, form, client, deploy, minute };
 }
 
 const health = async (staff: Awaited<ReturnType<typeof launch>>["staff"]) =>
@@ -274,30 +263,20 @@ it("keeps the live release's unique rule while another Runtime version starts", 
   expect(await book(staff)).toBe("duplicate");
 });
 
-it("lets a managed host return to a release that ran, but not to one it only prepared", async () => {
-  const { managed } = await launch();
-  const prepare = (live: string | undefined, collections: JsonObject) =>
-    managed(live, "/schema/prepare?rollback", withCollections(collections));
-  const note = { type: "text" } as const;
-  const abandoned = { walks: { ...walks, fields: { title, note } } };
-  expect((await prepare(undefined, abandoned)).status).toBe(200);
-  const live = await (await prepare(undefined, expanded)).text();
-  const { collections } = await (
-    await managed(live, "/api/content/config", null)
-  ).json<StaffConfig>();
-  const draft = {
-    collection: "walks",
-    fieldsVersion: collections["walks"]?.fieldsVersion ?? "",
-    locale: "en",
-    data: { distance: 4.5 },
-  };
-  expect(await (await managed(live, "/api/content/save", draft)).json()).toMatchObject({
-    status: "saved",
-  });
-  const refused = await prepare(live, abandoned);
+it("lets a rollback return to a release that ran, but not to one that was only prepared", async () => {
+  const { staff, deploy, form } = await launch();
+  const back = (collections: JsonObject) =>
+    staff("/schema/prepare?rollback", withCollections(collections));
+  const abandoned = { walks: { ...walks, fields: { title, note: { type: "text" } } } };
+  await deploy(withCollections(calendar.collections), 1);
+  expect((await staff("/schema/prepare", withCollections(abandoned))).status).toBe(200);
+  await deploy(withCollections(expanded), 2);
+  const draft = { ...(await form()), locale: "en", data: { distance: 4.5 } };
+  expect(await (await staff("/api/content/save", draft)).json()).toMatchObject({ status: "saved" });
+  const refused = await back(abandoned);
   expect(refused.status).toBe(400);
   expect(await refused.text()).toContain("walks.distance disappeared");
-  expect((await prepare(live, calendar.collections)).status).toBe(200);
+  expect((await back(calendar.collections)).status).toBe(200);
 });
 
 it("keeps old pages on their own fields while staff follow the confirmed release", async () => {

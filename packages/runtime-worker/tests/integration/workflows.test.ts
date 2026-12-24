@@ -25,9 +25,10 @@ declare global {
 const reportId = z.object({ id: z.uuidv4() });
 const pin = { name: "booking", revision: "a".repeat(64), sdk: "modules-v2" };
 const selection = { deployment: 1, active: [pin] };
+const site = async () => null;
 const start = { name: "booking", key: "walk-5", input: { bookingId: "walk-5" } };
 const signal = { type: "staff-decision", payload: { approved: true } };
-const operator = { Authorization: "Bearer private", "X-Pakshi-Workflow-Deployment": "1" };
+const operator = { Authorization: "Bearer private" };
 const member = {
   ...operator,
   "X-Pakshi-Staff": "coordinator",
@@ -72,6 +73,23 @@ const config = (season: string) => ({
   modules: [{ id: "booking", runtime: "@walks/booking", options: { season } }],
 });
 
+/** Prepares a release and makes it live, as a deployment does. */
+async function deploy(runtime: Runtime, season: string, deployment: number, revision: string) {
+  const send = async (path: string, body: Json) => {
+    const response = await runtime.fetch(staff(path, body));
+    assert(response.ok, path);
+    return response.text();
+  };
+  const next = {
+    version: "build:" + deployment,
+    deployment,
+    revision: await send("schema/prepare", config(season)),
+  };
+  await send("schema/begin", next);
+  await send("schema/confirm", next);
+  await send("workflow-catalogue/activate", { deployment, active: [{ ...pin, revision }] });
+}
+
 async function install() {
   const host = new Host();
   const context = createExecutionContext();
@@ -86,12 +104,13 @@ async function install() {
     RUN_ID: "test",
     MODE: "simulated",
     STAFF_TOKEN: "private",
+    STAFF_ORIGIN: "https://staff",
     WORKFLOW_ENVIRONMENT: "runtime-production-walks",
     WORKFLOW_HOST: host,
   } as const;
   const runtime = new Runtime(context, bindings);
   await setUp(runtime, bindings);
-  expect((await runtime.fetch(staff("workflow-catalogue/activate", selection))).status).toBe(200);
+  await deploy(runtime, "winter", selection.deployment, pin.revision);
   return { runtime, site: new SiteApi(createExecutionContext(), bindings), host };
 }
 
@@ -145,16 +164,9 @@ it("lets only authorised staff start, read, signal and delete runs, and only the
 
 it("finishes an accepted start and decision on their own code and release after an outage", async () => {
   const { runtime, host } = await install();
-  async function release(season: string, deployment: number, revision: string) {
-    const prepared = await runtime.fetch(staff("schema/prepare", config(season)));
-    const id = await prepared.text();
-    const next = { release: id, deployment, active: [{ ...pin, revision }] };
-    assert((await runtime.fetch(staff("workflow-catalogue/activate", next))).ok);
-    return { id, deployment };
-  }
-  const spring = await release("spring", 2, pin.revision);
+  await deploy(runtime, "spring", 2, pin.revision);
   host.offline = true;
-  const accepted = await runtime.managedStaff(spring, staff("workflows", start, member));
+  const accepted = await runtime.managedStaff({ site }, staff("workflows", start, member));
   const report = await accepted.json();
   expect(report).toMatchObject({ status: "pending", issue: "host_unavailable" });
   const { id } = reportId.parse(report);
@@ -162,7 +174,7 @@ it("finishes an accepted start and decision on their own code and release after 
   const changed = { ...signal, payload: { approved: false } };
   expect((await runtime.fetch(staff(`workflows/${id}/signals`, changed))).status).toBe(409);
 
-  await release("summer", 3, "b".repeat(64));
+  await deploy(runtime, "summer", 3, "b".repeat(64));
   host.offline = false;
   await runtime.drain();
   const run = host.instances.get(id);
