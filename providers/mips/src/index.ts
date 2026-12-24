@@ -231,7 +231,7 @@ export function mipsProvider(config: MipsSettings): PaymentProvider {
         ? { ...terms(request), status: "expired" }
         : sessionFor(request, record);
     },
-    // mIPS reports neither, so staff record them in Studio.
+    // mIPS reports neither refunds nor disputes.
     async reversals() {
       return [];
     },
