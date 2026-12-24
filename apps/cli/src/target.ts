@@ -31,7 +31,7 @@ export const site = {
   origin,
 };
 
-interface SiteFlags {
+export interface SiteFlags {
   readonly accountId: string | undefined;
   readonly name: string | undefined;
   readonly project: string | undefined;
@@ -77,3 +77,5 @@ export async function findSite(options: SiteFlags, newFolder?: string) {
     );
   return { host: "standalone", accountId, name } as const;
 }
+
+export type CloudSite = Extract<Awaited<ReturnType<typeof findSite>>, { host: "cloud" }>;
