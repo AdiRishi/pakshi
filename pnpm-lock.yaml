@@ -488,6 +488,9 @@ importers:
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../tooling/package-checks
+      '@repo/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
       '@repo/runtime-assembly':
         specifier: workspace:*
         version: link:../../packages/runtime-assembly
@@ -3137,6 +3140,9 @@ importers:
       '@repo/module-plan':
         specifier: workspace:*
         version: link:../module-plan
+      '@repo/protocol':
+        specifier: workspace:*
+        version: link:../protocol
       '@repo/provision':
         specifier: workspace:*
         version: link:../provision
@@ -3414,6 +3420,9 @@ importers:
       '@repo/module-plan':
         specifier: workspace:*
         version: link:../module-plan
+      '@repo/protocol':
+        specifier: workspace:*
+        version: link:../protocol
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -3773,6 +3782,9 @@ importers:
 
   packages/site-build:
     dependencies:
+      '@repo/protocol':
+        specifier: workspace:*
+        version: link:../protocol
       '@repo/release-format':
         specifier: workspace:*
         version: link:../release-format
@@ -3838,6 +3850,9 @@ importers:
       '@repo/module-plan':
         specifier: workspace:*
         version: link:../module-plan
+      '@repo/protocol':
+        specifier: workspace:*
+        version: link:../protocol
       effect:
         specifier: 4.2.1
         version: 4.2.1

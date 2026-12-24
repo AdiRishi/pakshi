@@ -31,6 +31,7 @@ import {
   formsGuide,
   mediaGuide,
   recordsGuide,
+  settingsGuide,
 } from "./guides.js";
 import { backup, inspect, resetPassword, restore } from "./recovery.js";
 import { build, catalogue, deploy, publish, reconcile, rollback, upgrade } from "./release.js";
@@ -39,6 +40,7 @@ import { owner, studioAccess } from "./studio.js";
 function localSite(options: {
   readonly fresh: boolean;
   readonly built: boolean;
+  readonly needsSettings: boolean;
   readonly storeFile?: Option.Option<string>;
 }) {
   return Effect.acquireRelease(
@@ -49,6 +51,7 @@ function localSite(options: {
         catalogue,
         fresh: options.fresh,
         built: options.built,
+        needsSettings: options.needsSettings,
         storeFile: options.storeFile && Option.getOrUndefined(options.storeFile),
       });
     }),
@@ -80,7 +83,10 @@ const dev = Command.make(
   (options) =>
     Effect.scoped(
       Effect.gen(function* () {
-        const { site, staff, headerFile, buildId, runId, modules } = yield* localSite(options);
+        const { site, staff, headerFile, buildId, runId, modules } = yield* localSite({
+          ...options,
+          needsSettings: true,
+        });
         const access = yield* Effect.tryPromise(() =>
           studioAccess(staff, headerFile, options.owner, options.resetPassword),
         );
@@ -121,7 +127,11 @@ const check = Command.make("check", {}, () =>
         execFileSync("pnpm", ["exec", "tsc", "--noEmit"], { stdio: "inherit" });
         execFileSync("pnpm", ["run", "--if-present", "test"], { stdio: "inherit" });
       });
-      const { buildId, checkSiteCalls } = yield* localSite({ fresh: true, built: true });
+      const { buildId, checkSiteCalls } = yield* localSite({
+        fresh: true,
+        built: true,
+        needsSettings: false,
+      });
       yield* Effect.tryPromise(checkSiteCalls);
       yield* Console.log(`Verified site and staff API for build ${buildId}.`);
     }),
@@ -134,7 +144,7 @@ const decodeForms = Schema.decodeUnknownSync(FormsOptions);
 
 const docs = Command.make("docs", {}, () =>
   Effect.gen(function* () {
-    const { config, runtime } = yield* Effect.tryPromise(() => loadSiteConfig());
+    const { config, runtime, settings } = yield* Effect.tryPromise(() => loadSiteConfig());
     yield* Console.log(
       `Pakshi ${version} · Read AGENTS.md for local development and staff access.`,
     );
@@ -226,6 +236,7 @@ const docs = Command.make("docs", {}, () =>
     if (!runtime.modules?.some(({ id }) => id === "data")) yield* Console.log(addRecordsGuide);
     yield* Console.log(bookingsGuide);
     yield* Console.log(callbacksGuide);
+    yield* Console.log(settingsGuide(settings));
     yield* Console.log(deploymentGuide);
   }),
 ).pipe(Command.withDescription("Show this site's SDK, setup and deployment guides"));

@@ -23,7 +23,7 @@ import {
   verifyRuntimeStorage,
 } from "@repo/publish-worker";
 import { printReport, readDeployment } from "@repo/recovery-kit";
-import { decodeBuild, type ReleaseBuild } from "@repo/release-format";
+import { decodeBuild, operatorSettings, type ReleaseBuild } from "@repo/release-format";
 import { restoreSource } from "@repo/site-build";
 
 import { workflowHostName } from "./dispatch.ts";
@@ -227,6 +227,7 @@ export async function runOperator(argv: string[]) {
     throw new Error(
       "Run managed setup to install the workflow hosts before publishing this build.",
     );
+  const settings = operatorSettings(build, process.env, mode);
   const previous =
     route && route.buildId !== build.id ? (await api.get(project, route.buildId)).build : undefined;
   if (previous) checkCompatibility(previous, build);
@@ -293,7 +294,8 @@ export async function runOperator(argv: string[]) {
   let live = route;
   if (plan.resume) {
     await probe(fetch, new URL("api/ready", siteURL), { headers }, plan.resume);
-  } else if (upgrading || live?.buildId !== build.id) {
+  } else if (upgrading || live?.buildId !== build.id || build.settings) {
+    // The same build can carry new values, and Cloudflare does not say which ones are installed.
     const schema = await prepareRelease(
       fetch,
       staff,
@@ -330,10 +332,10 @@ export async function runOperator(argv: string[]) {
       },
     };
     const retained =
-      upgrading && route?.previousBuildId
+      route?.buildId === build.id && route.previousBuildId
         ? (await api.get(project, route.previousBuildId)).build
         : previous;
-    await stageSite(auth, { ...site, build, previous: retained });
+    await stageSite(auth, { ...site, build, settings, previous: retained });
     await verifySiteBinding(auth, site);
     await plan.verifyLive?.();
     await verifyRuntime();

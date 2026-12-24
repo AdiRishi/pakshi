@@ -42,6 +42,7 @@
     "@repo/forms-contract": "workspace:*",
     "@repo/local-dev": "workspace:*",
     "@repo/package-checks": "workspace:*",
+    "@repo/protocol": "workspace:*",
     "@repo/runtime-assembly": "workspace:*",
     "@repo/runtime-worker": "workspace:*",
     "@repo/site-build": "workspace:*",

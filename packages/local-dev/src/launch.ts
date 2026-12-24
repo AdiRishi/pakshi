@@ -3,10 +3,17 @@ import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { moduleNames, type RuntimeConfig } from "@repo/module-plan";
+import type { SiteSettings } from "@repo/protocol";
 import { runtimeSecrets } from "@repo/provision/runtime-secrets";
 import type { WorkflowBundle } from "@repo/release-format";
 import { assembleRuntime, simulatedWorker, initializeRuntime } from "@repo/runtime-assembly";
-import { buildWorkflows, isWorkflowEntry, loadPreview } from "@repo/site-build";
+import {
+  buildWorkflows,
+  isWorkflowEntry,
+  loadPreview,
+  localSettings,
+  localSettingsFile,
+} from "@repo/site-build";
 import type { SiteWorker } from "@repo/site-callbacks/dispatch";
 import { loadSiteConfig, siteVite } from "@repo/site-config";
 import type { StaffBindings } from "@repo/staff-api";
@@ -27,6 +34,8 @@ interface LaunchOptions {
   fresh: boolean;
   storeFile?: string | undefined;
   built: boolean;
+  /** A check that only starts the site can run without the values for its settings. */
+  needsSettings: boolean;
 }
 
 const runtimeName = "pakshi-runtime";
@@ -51,7 +60,14 @@ function siteWorkerName() {
   return site;
 }
 
-export async function launch({ runtimeSource, catalogue, fresh, built, storeFile }: LaunchOptions) {
+export async function launch({
+  runtimeSource,
+  catalogue,
+  fresh,
+  built,
+  storeFile,
+  needsSettings,
+}: LaunchOptions) {
   if (storeFile && !fresh) throw new Error("Use --seed-store only with --fresh.");
   await using startup = new AsyncDisposableStack();
   const { storage, runId, cacheDir, headerFile } = startSession(startup, fresh);
@@ -61,21 +77,26 @@ export async function launch({ runtimeSource, catalogue, fresh, built, storeFile
   async function prepare(
     config: RuntimeConfig,
     declared: readonly string[],
+    settings: SiteSettings,
     saved?: readonly WorkflowBundle[],
   ) {
+    const values = needsSettings ? localSettings(settings) : {};
     const { workflows, dependencies } = saved
       ? { workflows: saved, dependencies: [] }
       : await buildWorkflows(declared);
     return {
       config,
       contents: await assembleRuntime(runtimeSource, config, { catalogue }),
-      workflows: localWorkflows(storage, workflows),
-      dependencies,
+      workflows: localWorkflows(storage, workflows, values),
+      dependencies: Object.keys(settings).length
+        ? [...dependencies, resolve(localSettingsFile)]
+        : dependencies,
     };
   }
   let current = await prepare(
     siteConfig.runtime,
     "id" in siteConfig ? [] : siteConfig.workflows,
+    siteConfig.settings,
     "id" in siteConfig ? siteConfig.workflows : undefined,
   );
   let siteOrigin: string | undefined;
@@ -138,7 +159,7 @@ export async function launch({ runtimeSource, catalogue, fresh, built, storeFile
 
   async function reload() {
     const next = await loadSiteConfig();
-    const updated = await prepare(next.runtime, next.workflows);
+    const updated = await prepare(next.runtime, next.workflows, next.settings);
     dependencies = [...next.dependencies, ...updated.dependencies];
     try {
       // The site and Studio keep the working configuration until the database is ready.

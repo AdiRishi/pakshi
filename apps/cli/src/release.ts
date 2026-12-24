@@ -24,7 +24,7 @@ async function compile() {
     encoding: "utf8",
     maxBuffer: 16 * 1024 * 1024,
   });
-  return captureBuild(files.trimEnd().split(/\r?\n/u));
+  return captureBuild(files.trimEnd().split(/\r?\n/u), settings);
 }
 
 export const build = Command.make("build", {}, () =>
@@ -72,6 +72,10 @@ async function publishSite(
   { owner: email, ...options }: Publication,
   build: Awaited<ReturnType<typeof loadBuild>>,
 ) {
+  if (build.settings)
+    throw new Error(
+      "Standalone hosting cannot supply a site's own settings yet. Remove settings from defineSite.",
+    );
   const { deploy } = await import("@repo/standalone");
   const release = await deploy({ ...(await runtimeOptions(options)), build });
   const access = await studioAccess(release.staff, release.headerFile, email);

@@ -73,7 +73,12 @@ interface Cloud extends Script {
     | "change-settings";
 }
 
-function build(layout: string, site?: ReleaseBuild["config"]["site"], asset?: string) {
+function build(
+  layout: string,
+  site?: ReleaseBuild["config"]["site"],
+  asset?: string,
+  settings?: ReleaseBuild["settings"],
+) {
   const file = (path: string) => ({ path, bytes: Buffer.from(layout) });
   return sealBuild({
     config: {
@@ -100,6 +105,7 @@ function build(layout: string, site?: ReleaseBuild["config"]["site"], asset?: st
     source: ["AGENTS.md", "pnpm-lock.yaml", "package.json", "pakshi.config.ts", "src/index.ts"].map(
       file,
     ),
+    ...(settings && { settings }),
   });
 }
 
@@ -138,7 +144,14 @@ function operator(t: TestContext) {
   const current: Current = { route: null, role: "owner" };
   const cloud: Cloud = { deployment: "", bindings: [], ready: "" };
   const scripts = new Map<string, Script>([[originalRuntime, cloud]]);
-  const sites = new Map<string, { module: string; props: z.infer<typeof gatewayPropsSchema> }>();
+  const sites = new Map<
+    string,
+    {
+      module: string;
+      props: z.infer<typeof gatewayPropsSchema>;
+      bindings: Script["bindings"];
+    }
+  >();
   const initialized = new Set<string>();
   const runId = (name: string) =>
     scripts.get(name)?.bindings.find((b) => b.name === "RUN_ID")?.text;
@@ -356,6 +369,9 @@ function operator(t: TestContext) {
             service:
               cloud.fault === "wrong-gateway" ? "other" : installation + "-gateway-production",
           },
+          ...(sites.get(path.split("/").at(-2) ?? "")?.bindings ?? []).flatMap(({ name, type }) =>
+            type === "secret_text" ? [{ name, type }] : [],
+          ),
         ]);
       if (request.method === "PUT") {
         const name = path.split("/").at(-1);
@@ -367,15 +383,20 @@ function operator(t: TestContext) {
         const props = gatewayPropsSchema.parse(bindings.find((b) => b.name === "PAKSHI")?.props);
         const candidate = scripts.get(props.runtime);
         if (cloud.fault === "replace-candidate" && candidate) candidate.deployment = "out-of-band";
-        sites.set(name, { module: await worker.text(), props });
+        sites.set(name, { module: await worker.text(), props, bindings });
         return success({});
       }
     }
     throw new Error("Unexpected request " + path);
   };
   t.mock.method(globalThis, "fetch", send);
-  function save(layout: string, site?: ReleaseBuild["config"]["site"], asset?: string) {
-    const release = build(layout, site, asset);
+  function save(
+    layout: string,
+    site?: ReleaseBuild["config"]["site"],
+    asset?: string,
+    settings?: ReleaseBuild["settings"],
+  ) {
+    const release = build(layout, site, asset, settings);
     const file = join(state.path, release.id);
     writeFileSync(file, encodeBuild(release));
     return { id: release.id, file };
@@ -508,6 +529,60 @@ await test("a managed release cannot silently retain the previous webhook for a 
     assert.ok(!record.includes(value));
     assert.ok(!output.join("").includes(value));
   }
+});
+
+await test("a site's own settings reach only its Site Worker, and a new value needs no new build", async (t) => {
+  const { save, publish, cloud, current, sites, output, builds, assets } = operator(t);
+  const first = save("map", undefined, "assets/map-aaaaaaaa.js");
+  const texting = save("texts", undefined, "assets/map-bbbbbbbb.js", {
+    SMS_KEY: "text",
+    SMS_URL: "url",
+  });
+  await publish(first.file);
+  await assert.rejects(publish(texting.file), (error: Error) => {
+    assert.match(error.message, /PAKSHI_SITE_SMS_KEY/u);
+    assert.match(error.message, /PAKSHI_SITE_SMS_URL/u);
+    return true;
+  });
+  Object.assign(process.env, {
+    PAKSHI_SITE_SMS_KEY: "first-private-key",
+    PAKSHI_SITE_SMS_URL: "sms.example",
+  });
+  await assert.rejects(publish(texting.file), (error: Error) => {
+    assert.match(error.message, /PAKSHI_SITE_SMS_URL/u);
+    assert.doesNotMatch(error.message, /PAKSHI_SITE_SMS_KEY|sms\.example\.$/u);
+    return true;
+  });
+  assert.equal(builds.has(texting.id), false);
+  assert.equal(current.route?.buildId, first.id);
+
+  process.env.PAKSHI_SITE_SMS_URL = "https://sms.example/send";
+  const values = () =>
+    sites
+      .get(current.route?.site ?? "")
+      ?.bindings.flatMap(({ name, type, text }) => (type === "secret_text" ? [[name, text]] : []));
+  await publish(texting.file);
+  assert.deepEqual(values(), [
+    ["PAKSHI_SITE_SMS_KEY", "first-private-key"],
+    ["PAKSHI_SITE_SMS_URL", "https://sms.example/send"],
+  ]);
+  process.env.PAKSHI_SITE_SMS_KEY = "second-private-key";
+  await publish(texting.id);
+  assert.equal(current.route?.deployment, 3);
+  assert.deepEqual(values()?.[0], ["PAKSHI_SITE_SMS_KEY", "second-private-key"]);
+  assert.deepEqual([...assets].sort(), ["/assets/map-aaaaaaaa.js", "/assets/map-bbbbbbbb.js"]);
+  assert.ok(cloud.bindings.every(({ name }) => !name.startsWith("PAKSHI_SITE_")));
+  assert.doesNotMatch(output.join(""), /private-key/u);
+});
+
+await test("a preview without its own settings is refused with a warning about production keys", async (t) => {
+  const { save, publish, project } = operator(t);
+  project.mode = "simulated";
+  const texting = save("texts", undefined, undefined, { SMS_KEY: "text" });
+  await assert.rejects(
+    publish(texting.file),
+    /PAKSHI_SITE_SMS_KEY[\s\S]*never the one from production/u,
+  );
 });
 
 await test("same-build retries and rollbacks keep the installed sign-in, mail and webhook credentials", async (t) => {

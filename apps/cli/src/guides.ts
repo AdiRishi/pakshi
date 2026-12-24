@@ -3,6 +3,7 @@ import { globSync } from "node:fs";
 import type { ContentOptions } from "@repo/content-contract";
 import type { DataOptions } from "@repo/data-contract";
 import type { FormsOptions } from "@repo/forms-contract";
+import type { SiteSettings } from "@repo/protocol";
 
 export function addAuthGuide() {
   const [archive] = globSync("pakshi-packages/pakshi-auth-[0-9]*.tgz");
@@ -25,7 +26,7 @@ ${install}
 export function authGuide(client: string) {
   return `Auth
   In src/worker.ts, create a client for each request. Keep any existing guest option.
-  const site = createClient(config, this.env.PAKSHI, { cookie: request.headers.get("Cookie") ?? undefined })
+  const site = createClient(config, this.env, { cookie: request.headers.get("Cookie") ?? undefined })
   if (new URL(request.url).pathname.startsWith("/__pakshi/auth/")) return ${client}.handle(request)
   Forward Auth requests before calling start.fetch.
 
@@ -295,6 +296,22 @@ export const callbacksGuide = `Staff actions, jobs and discounts
   /api/jobs/run with {"module":"site","name":"weekly","id":"<new UUID>"} starts a run now. Previews only run by hand.
   /api/jobs/retry with {"id":"<job>"} tries a failed job again after a fix.
   /api/data/list with {"collection":"requests"} reads records.`;
+
+export function settingsGuide(settings: SiteSettings) {
+  const declared = Object.entries(settings).map(([name, type]) => `${name} (${type})`);
+  return `Settings and secrets for your own code
+  ${declared.length ? `This site declares ${declared.join(", ")}.` : "Use these for a key or address of a provider that Pakshi does not support."}
+  In pakshi.config.ts, declare names in capitals. The types are text, url, integer and boolean.
+  defineSite({ settings: { SMS_KEY: "text", SMS_ON: "boolean" }, ... })
+  In cloudflare.config.ts, list each name in env.
+  PAKSHI_SITE_SMS_KEY: bindings.secret(),
+  Read them on the server, in jobs, actions, events and workflows.
+  const { SMS_KEY, SMS_ON } = site.settings
+  Put test values in .dev.vars, which Git ignores. pnpm dev picks up changes to it.
+  PAKSHI_SITE_SMS_KEY=test-key
+  Every declared setting needs a value. Use a boolean for something that can be switched off.
+  Never return a setting to the browser, log it or write it into source. Previews need test values of their own.`;
+}
 
 export const deploymentGuide = `Deploy to your Cloudflare account
   Set worker.name in cloudflare.config.ts for local development. A built preview uses the saved name.
