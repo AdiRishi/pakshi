@@ -317,6 +317,28 @@ test("previewing a new walk preserves its identity and shared fields when starti
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Ferry walk");
 });
 
+test("staff can upload a photo and see why another file is refused", async ({
+  weekendWalks,
+  page,
+}) => {
+  await using run = await launch(weekendWalks, "--fresh", "--built", `--owner=${email}`);
+  await acceptInvitation(page, run.inviteFile);
+  await page.getByRole("link", { name: "Images", exact: true }).click();
+  const jetty = { ...(await photo(page, 1440)), name: "jetty.png" };
+  const drawing = { name: "map.svg", mimeType: "image/svg+xml", buffer: Buffer.from("<svg/>") };
+  await page.locator('input[type="file"]').first().setInputFiles([drawing, jetty]);
+  const waiting = page.getByRole("dialog").getByRole("listitem");
+  await expect(waiting).toHaveCount(2);
+  await expect(waiting.nth(1).locator("img")).toHaveJSProperty("naturalWidth", 1440);
+  await waiting.nth(1).getByRole("textbox").fill("The west jetty");
+  await page.getByRole("button", { name: "Upload 2 images" }).click();
+  await expect(waiting).toHaveCount(1);
+  await expect(page.getByRole("alert")).toHaveText(/accepts still JPEG, PNG and WebP/u);
+  await page.getByRole("button", { name: "Cancel" }).click();
+  const tile = page.getByRole("link", { name: "The west jetty" });
+  await expect(tile.locator("img")).not.toHaveJSProperty("naturalWidth", 0);
+});
+
 test("staff can delete a leader only after the walk that names them has changed", async ({
   weekendWalks,
   page,

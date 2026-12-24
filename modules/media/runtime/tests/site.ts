@@ -1,6 +1,6 @@
 import { Media } from "@pakshi/media-service";
 import { Database, defineModule, operation } from "@pakshi/runtime";
-import type { MediaAsset, MediaPage, MediaView } from "@repo/media-contract";
+import type { MediaAsset, MediaPage, MediaUploaded, MediaView } from "@repo/media-contract";
 import type { ModuleOperations } from "@repo/media-contract/staff";
 import type { Json } from "@repo/protocol";
 import { openRelease, type JobMessage } from "@repo/runtime-context";
@@ -17,6 +17,7 @@ declare global {
     interface Env {
       DB: D1Database;
       FILES: R2Bucket;
+      IMAGES: ImagesBinding;
     }
   }
 }
@@ -58,7 +59,7 @@ type InputOf<Operation> = Operation extends { input?: (input: infer Input) => vo
 type OutputOf<Operation> = Operation extends { output?: infer Output } ? Output : never;
 
 /** Opens a site with an image library, as its Site Worker and staff see it. */
-export async function open() {
+export async function open(images: ImagesBinding = env.IMAGES) {
   const unused = async () => {
     throw new Error("These tests send no jobs.");
   };
@@ -67,6 +68,7 @@ export async function open() {
       db: env.DB,
       queue: { send: unused, sendBatch: unused },
       files: env.FILES,
+      images,
       limiter: { limit: unused },
       secrets: {},
       environment: {
@@ -110,12 +112,18 @@ export async function open() {
 
   const send = (body: BodyInit, headers: HeadersInit = {}) =>
     request("upload", "https://staff/api/media/upload", { method: "POST", body, headers });
-  async function upload(parts: Readonly<Record<string, string | File>>): Promise<MediaAsset> {
+  async function add(original: File, folder = "", alt = ""): Promise<MediaUploaded> {
     const body = new FormData();
-    for (const [name, part] of Object.entries(parts)) body.set(name, part);
+    for (const [name, part] of Object.entries({ original, folder, alt })) body.set(name, part);
     const response = await send(body);
     if (!response.ok) throw new Error(await response.text());
     return response.json();
+  }
+  /** Uploads an image that the library accepts. */
+  async function upload(original: File, folder?: string, alt?: string): Promise<MediaAsset> {
+    const result = await add(original, folder, alt);
+    if (result.status === "refused") throw new Error(result.reason);
+    return result.image;
   }
 
   async function runSchedule(name: string) {
@@ -133,6 +141,7 @@ export async function open() {
   return {
     staff,
     send,
+    add,
     upload,
     runSchedule,
     permissionsOf: (name: string) =>
@@ -145,9 +154,9 @@ export async function open() {
         `https://staff/api/media/file?${new URLSearchParams({ id, size }).toString()}`,
       ),
     getMany: (ids: readonly string[]) => invoke<readonly MediaView[]>("media", "getMany", ids),
-    read: (id: string, size: string) =>
+    read: (id: string, size: string, headers: HeadersInit = {}) =>
       Effect.runPromise(
-        release.request("media", new Request(`https://runtime/${id}/${size}`), visit),
+        release.request("media", new Request(`https://runtime/${id}/${size}`, { headers }), visit),
       ),
     pin: (id: string) => invoke("posters", "pin", id),
     unpin: (id: string) => invoke("posters", "unpin", id),

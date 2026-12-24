@@ -4,7 +4,6 @@ import {
   beforeChange,
   forgetJobs,
   open,
-  png,
   publishNew,
   saved,
   type Collections,
@@ -101,7 +100,7 @@ it("revokes a shared image only when the edit removing its last reference commit
     errors: { slug: "unique" },
   });
   await saved(site.withdraw(name, other));
-  expect(await (await site.readImage(image)).bytes()).toEqual(Uint8Array.fromBase64(png));
+  expect((await site.readImage(image)).status).toBe(200);
   await saved(site.publish(name, edit));
   expect((await site.readImage(image)).status).toBe(404);
   expect(await site.shownImages([image])).toEqual([]);
@@ -115,7 +114,7 @@ it("shows only images from the reviewed draft in preview without making their by
   const grant = await site.issuePreview(name, pending);
   assert(grant.status === "issued");
   expect((await site.preview(grant.token))?.previewImages).toEqual({
-    [included]: { src: "data:image/png;base64," + png, alt: "Harbour" },
+    [included]: { src: expect.stringMatching(/^data:image\/webp;base64,/u), alt: "Harbour" },
   });
   expect((await site.readImage(included)).status).toBe(404);
   const live = await saved(site.publish(name, pending));

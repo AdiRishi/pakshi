@@ -4,10 +4,24 @@ import { PNG } from "image-size/types/png";
 import { View } from "image-size/types/view";
 import { WEBP } from "image-size/types/webp";
 
-export class InvalidMedia extends Error {}
+type Reason = "type" | "pixels" | "unreadable";
+const messages: Readonly<Record<Reason, string>> = {
+  type: "Expected a static JPEG, PNG or WebP image.",
+  pixels: "The image has more than 24 million pixels.",
+  unreadable: "The image is damaged.",
+};
 
-function reject(): never {
-  throw new InvalidMedia("Expected a static JPEG, PNG or WebP image.");
+export class InvalidMedia extends Error {
+  readonly reason: Reason;
+
+  constructor(reason: Reason) {
+    super(messages[reason]);
+    this.reason = reason;
+  }
+}
+
+function reject(reason: Reason = "unreadable"): never {
+  throw new InvalidMedia(reason);
 }
 
 function jpeg(view: View, original: boolean) {
@@ -57,7 +71,7 @@ function png(view: View, original: boolean) {
     const chunk = offset + 4;
     offset += length + 12;
     if (offset > view.byteLength || (chunk !== 12 && view.is(chunk, "IHDR"))) reject();
-    if (view.is(chunk, "acTL") || view.is(chunk, "fcTL") || view.is(chunk, "fdAT")) reject();
+    if (view.is(chunk, "acTL") || view.is(chunk, "fcTL") || view.is(chunk, "fdAT")) reject("type");
     if (!original && view.is(chunk, "eXIf")) reject();
     if (view.is(chunk, "IDAT") && length) data = true;
     if (view.is(chunk, "IEND")) {
@@ -77,9 +91,11 @@ function webp(view: View, original: boolean) {
     const length = view.u32le(offset + 4);
     const start = offset + 8;
     const end = start + length + (length % 2);
-    if (end > view.byteLength || view.is(offset, "ANIM") || view.is(offset, "ANMF")) reject();
+    if (view.is(offset, "ANIM") || view.is(offset, "ANMF")) reject("type");
+    if (end > view.byteLength) reject();
     if (view.is(offset, "VP8X")) {
-      if (offset !== 12 || length !== 10 || view.u8(start) & 2) reject();
+      if (offset !== 12 || length !== 10) reject();
+      if (view.u8(start) & 2) reject("type");
     } else if (view.is(offset, "EXIF")) {
       if (!original) reject();
       const exif = new View(view.buffer, view.byteOffset + start, length);
@@ -111,14 +127,15 @@ function parse(view: View, original: boolean) {
     if (PNG.validate(view)) return png(view, original);
     if (WEBP.validate(view)) return webp(view, original);
   } catch (error) {
-    if (!(error instanceof RangeError || error instanceof TypeError)) throw error;
+    if (error instanceof RangeError || error instanceof TypeError) reject();
+    throw error;
   }
-  return reject();
+  return reject("type");
 }
 
 export function inspectImage(bytes: ArrayBuffer, original: boolean) {
   const { type, width, height, orientation = 1 } = parse(new View(bytes), original);
-  if (!width || !height || width * height > 24_000_000 || orientation < 1 || orientation > 8)
-    reject();
+  if (!width || !height || orientation < 1 || orientation > 8) reject();
+  if (width * height > 24_000_000) reject("pixels");
   return orientation >= 5 ? { type, width: height, height: width } : { type, width, height };
 }

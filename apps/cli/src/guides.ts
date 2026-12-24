@@ -251,7 +251,7 @@ ${guides.join("\n")}
 export function mediaGuide(client: string) {
   return `Media
   const images = await ${client}.getMany(ids)
-  const response = await ${client}.read(id, "small")
+  const response = await ${client}.read(id, "small", request)
   Visitors can only read an image while a published entry shows it. Originals stay private.`;
 }
 

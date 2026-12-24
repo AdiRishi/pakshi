@@ -256,21 +256,19 @@ test("a walk photo appears in private preview and is public only while the walk 
   const { site, staff, staffURL } = run;
   const { save, grant, action } = await editor(staff, "walks");
 
-  const small = await photo(page, 640);
   const uploaded = await authenticatedResponse(
     staff.post("api/media/upload", {
       multipart: {
         original: await photo(page, 1440),
-        small,
-        large: await photo(page, 1280),
         folder: "Walks",
         alt: "Jetty",
       },
     }),
   );
-  const { id } = Schema.decodeUnknownSync(Schema.Struct({ id: Schema.NonEmptyString }))(
-    await uploaded.json(),
-  );
+  const { image: stored } = Schema.decodeUnknownSync(
+    Schema.Struct({ image: Schema.Struct({ id: Schema.NonEmptyString }) }),
+  )(await uploaded.json());
+  const { id } = stored;
   const alt = "The west jetty at dawn";
   const draft = await save({ locale: "en", data: { ...walk, photo: id, photoAlt: alt } });
   const photoURL = new URL(`/__pakshi/media/${id}/small`, site).href;
@@ -298,10 +296,7 @@ test("a walk photo appears in private preview and is public only while the walk 
   }, preview);
   await page.waitForURL(preview.url);
   const image = page.getByRole("img", { name: alt });
-  await expect(image).toHaveAttribute(
-    "src",
-    `data:image/png;base64,${small.buffer.toString("base64")}`,
-  );
+  await expect(image).toHaveAttribute("src", /^data:image\/webp;base64,/u);
   await expect(image).toHaveJSProperty("naturalWidth", 640);
 
   const live = await saved(action("publish", draft));
@@ -310,12 +305,14 @@ test("a walk photo appears in private preview and is public only while the walk 
   await image.evaluate((photo: HTMLImageElement) => photo.decode());
   const file = await page.request.get(photoURL);
   await expect(file).toBeOK();
-  expect(await file.body()).toEqual(small.buffer);
-  expect(file.headers()["cache-control"]).toContain("no-store");
+  expect(file.headers()["content-type"]).toBe("image/webp");
+  expect(file.headers()["cache-control"]).toBe("private, no-cache");
+  const known = { "If-None-Match": file.headers()["etag"] ?? "" };
+  expect((await page.request.get(photoURL, { headers: known })).status()).toBe(304);
   expect(
     (await page.request.get(new URL(`/__pakshi/media/${id}/original`, site).href)).status(),
   ).toBe(404);
 
   await saved(action("withdraw", live));
-  expect((await page.request.get(photoURL)).status()).toBe(404);
+  expect((await page.request.get(photoURL, { headers: known })).status()).toBe(404);
 });

@@ -1,3 +1,4 @@
+import { env } from "cloudflare:workers";
 import { beforeEach, expect, it } from "vitest";
 
 import { open } from "../site.ts";
@@ -17,76 +18,125 @@ const portrait = image(
 const rotated = image(
   "/9j/4QAiRXhpZgAASUkqAAgAAAABABIBAwABAAAABgAAAAAAAAD/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/wAALCAABAAIBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AVN//2Q==",
 );
-const panorama = image("UklGRiAAAABXRUJQVlA4TBQAAAAvAIUAAAcQEf0PAAnh/3stov9pGA==");
-const small = image("UklGRhoAAABXRUJQVlA4TA4AAAAvfwIAAAcQEf0PRET/Aw==");
-const large = image("UklGRiAAAABXRUJQVlA4TBQAAAAv/4QAAAcQEf0PAAnh/3stov+pFw==");
 
-const details = { folder: "coast", alt: "The ferry landing" };
+async function scaled(width: number, height: number) {
+  const larger = await env.IMAGES.input(portrait.stream())
+    .transform({ width, height, fit: "cover" })
+    .output({ format: "image/png" });
+  return new File([await larger.response().arrayBuffer()], "walk.png");
+}
 
-it("uses the encoded JPEG orientation and type even when the uploader claims PNG", async () => {
-  const uploaded = await media.upload({ ...details, original: rotated, small: portrait });
+const sizeIn = async (response: Response) => {
+  const info = await env.IMAGES.info(new Blob([await response.arrayBuffer()]).stream());
+  return "width" in info ? [info.format, info.width, info.height] : info;
+};
+
+it("makes WebP copies of a wide photo and keeps the original as it came", async () => {
+  const original = await scaled(1600, 1000);
+  const uploaded = await media.upload(original);
+  expect(uploaded).toMatchObject({
+    type: "image/png",
+    width: 1600,
+    height: 1000,
+    bytes: original.size,
+    variants: [
+      { size: "small", type: "image/webp", width: 640, height: 400 },
+      { size: "large", type: "image/webp", width: 1280, height: 800 },
+    ],
+  });
+  expect(await sizeIn(await media.file(uploaded.id, "small"))).toEqual(["image/webp", 640, 400]);
+  expect(await sizeIn(await media.file(uploaded.id, "large"))).toEqual(["image/webp", 1280, 800]);
+  expect(await (await media.file(uploaded.id, "original")).bytes()).toEqual(await original.bytes());
+});
+
+it("never enlarges an image, and leaves out a size it would not need", async () => {
+  const uploaded = await media.upload(await scaled(300, 200));
+  expect(uploaded.variants).toEqual([
+    { size: "small", type: "image/webp", width: 300, height: 200 },
+  ]);
+});
+
+it("turns a phone photo upright and removes its camera details from the copy", async () => {
+  const uploaded = await media.upload(rotated);
   expect(uploaded).toMatchObject({
     type: "image/jpeg",
     width: 1,
     height: 2,
-    variants: [{ size: "small", type: "image/png", width: 1, height: 2 }],
+    variants: [{ width: 1, height: 2 }],
   });
+  const copy = await (await media.file(uploaded.id, "small")).bytes();
+  expect(new TextDecoder("latin1").decode(copy)).not.toContain("EXIF");
 });
 
-it("requires both sizes rounded to match the panorama's proportions", async () => {
-  const input = { ...details, original: panorama, small, large };
-  const uploaded = await media.upload(input);
-  expect(uploaded.variants).toEqual([
-    { size: "small", type: "image/webp", width: 640, height: 1 },
-    { size: "large", type: "image/webp", width: 1280, height: 3 },
-  ]);
-  const stretched = image("UklGRiAAAABXRUJQVlA4TBQAAAAv/0QAAAcQEf0PAAnh/3oxov+pDw==");
-  await expect(media.upload({ ...input, large: stretched })).rejects.toThrow(
-    /incorrect dimensions/u,
+function claiming(width: number, height: number) {
+  const bytes = Uint8Array.fromBase64(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAACAQAAAACx+ouKAAAADElEQVQI12NoYGgAAAIEAQEcETK/AAAAAElFTkSuQmCC",
   );
-  await expect(media.upload({ ...details, original: panorama, small })).rejects.toThrow(
-    /image sizes/u,
-  );
-});
-
-it("rejects oversized declared dimensions even in a tiny file", async () => {
-  const bytes = await portrait.arrayBuffer();
-  new DataView(bytes).setUint32(20, 24_000_001);
-  const file = new File([bytes], "huge.png");
-  await expect(media.upload({ ...details, original: file, small: file })).rejects.toThrow(
-    /static JPEG/u,
-  );
-});
+  const header = new DataView(bytes.buffer);
+  header.setUint32(16, width);
+  header.setUint32(20, height);
+  return new File([bytes], "huge.png");
+}
 
 it.each([
-  ["EXIF metadata", rotated],
+  ["pixels", "more than 24 million pixels", claiming(6000, 4001)],
+  ["pixels", "a side longer than Cloudflare accepts", claiming(12_001, 2)],
+  ["size", "more than 8 MiB", new File([new Uint8Array(8 * 1024 * 1024 + 1)], "large.png")],
+  ["type", "an SVG", new File(['<svg width="1" height="2"/>'], "walk.png")],
   [
-    "a WebP canvas hiding a differently sized frame",
-    image("UklGRiwAAABXRUJQVlA4WAoAAAAAAAAAAAAAAQAAVlA4TA4AAAAvAQAAAAcQEf0PRET/Aw=="),
-  ],
-  [
-    "animated WebP",
+    "type",
+    "an animated WebP",
     image(
       "UklGRoQAAABXRUJQVlA4WAoAAAACAAAAAAAAAQAAQU5JTQYAAAD/////AABBTk1GKgAAAAAAAAAAAAAAAAEAAJABAAJWUDhMEQAAAC8AQAAAB9D//ve//4GI6H8AAEFOTUYmAAAAAAAAAAAAAAAAAQAAkAEAAFZQOEwOAAAALwBAAAAHEBH9D0RE/wM=",
     ),
   ],
   [
-    "animated PNG",
+    "type",
+    "an animated PNG",
     image(
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAACCAIAAAAW4yFwAAAACXBIWXMAAAABAAAAAQBPJcTWAAAACGFjVEz/////AAAAAWSX0BAAAAAaZmNUTAAAAAAAAAABAAAAAgAAAAAAAAAAAAEAAQAAR1e1SAAAABBJREFUeJxjZGBgYPnPwAAAAx0BBUQ3wYwAAAAaZmNUTAAAAAEAAAABAAAAAQAAAAAAAAABAAEAAQAAay4+UQAAABBmZEFUAAAAAnicY/z/nwEABQMCAGLqLQwAAAAASUVORK5CYII=",
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAACCAIAAAAW4yFwAAAACXBIWXMAAAABAAAAAQBPJcTWAAAACGFjVEz/////AAAAAWSX0BAAAAAaZmNUTAAAAAAAAAABAAAAAgAAAAAAAAAAAAEAAQAAR1e1SAAAABBJREFUeJxjZGBgYPnPwAAAAx0BBUQ3wYwAAAAaZmNUTAAAAAEAAAABAAAAAQAAAAAAAAAAAAEAAQAAay4+UQAAABBmZEFUAAAAAnicY/z/nwEABQMCAGLqLQwAAAAASUVORK5CYII=",
     ),
   ],
-  ["SVG", new File(['<svg width="1" height="2"/>'], "walk.png", { type: "image/png" })],
-  ["a truncated PNG", new File([portrait.slice(0, 33)], "walk.png", { type: "image/png" })],
-])("refuses a public variant with %s", async (_, file) => {
-  await expect(media.upload({ ...details, original: portrait, small: file })).rejects.toThrow(
-    /static JPEG/u,
-  );
+  ["unreadable", "a truncated PNG", new File([portrait.slice(0, 33)], "walk.png")],
+])("refuses for %s an image with %s and stores nothing", async (reason, _, file) => {
+  expect(await media.add(file)).toEqual({ status: "refused", reason });
+  expect((await media.library()).items).toEqual([]);
+  expect((await env.FILES.list()).objects).toEqual([]);
+});
+
+/** Makes the first copy, then fails like Cloudflare would. */
+function failing(code: number): ImagesBinding {
+  let made = 0;
+  return {
+    ...env.IMAGES,
+    info: env.IMAGES.info.bind(env.IMAGES),
+    input: (stream) => {
+      if (made++) throw Object.assign(new Error("Cloudflare Images failed."), { code });
+      return env.IMAGES.input(stream);
+    },
+  };
+}
+
+it.each([
+  ["quota", 9422],
+  ["unreadable", 9999],
+])("stores nothing when the second copy fails for %s", async (reason, code) => {
+  const site = await open(failing(code));
+  expect(await site.add(await scaled(1600, 1000))).toEqual({ status: "refused", reason });
+  expect((await site.library()).items).toEqual([]);
+  expect((await env.FILES.list()).objects).toEqual([]);
+});
+
+it("gives a file with an unusable name one that a download can have", async () => {
+  const names = [];
+  for (const name of ["../Harbour.png", "tide\ttable.png", ".."])
+    names.push((await media.upload(new File([await portrait.bytes()], name))).name);
+  expect(names).toEqual([".. Harbour.png", "tide table.png", "image"]);
 });
 
 it("rejects malformed and duplicate parts before writing a library entry", async () => {
   const duplicate = new FormData();
-  for (const [name, part] of Object.entries({ ...details, original: portrait, small: portrait }))
+  for (const [name, part] of Object.entries({ original: portrait, folder: "", alt: "" }))
     duplicate.set(name, part);
   duplicate.append("folder", "Other");
   const malformed = new FormData();
@@ -97,7 +147,7 @@ it("rejects malformed and duplicate parts before writing a library entry", async
 });
 
 it("limits the whole upload even if its size is not declared", async () => {
-  let remaining = 14;
+  let remaining = 25;
   const body = new ReadableStream<Uint8Array>({
     pull(controller) {
       if (remaining-- > 0) controller.enqueue(new Uint8Array(1024 * 1024));

@@ -4,7 +4,7 @@ import type { ModuleOperations as DataOperations } from "@repo/data-contract/sta
 import * as Projection from "@repo/forms-contract/projection";
 import type * as Forms from "@repo/forms-contract/site";
 import type { ModuleOperations as FormsOperations } from "@repo/forms-contract/staff";
-import type { MediaAsset, MediaUpload } from "@repo/media-contract/site";
+import type { MediaUpload, MediaUploaded } from "@repo/media-contract/site";
 import type { ModuleOperations as MediaOperations } from "@repo/media-contract/staff";
 import type * as Orders from "@repo/orders-contract/site";
 import type { Invitation, Member, Session } from "@repo/permissions";
@@ -221,6 +221,7 @@ export type {
   MediaUpdate,
   MediaUpdated,
   MediaUpload,
+  MediaUploaded,
 } from "@repo/media-contract/site";
 
 export {
@@ -494,11 +495,9 @@ export function createStaffClient(base: URL) {
     data: callModule<DataModule>("data"),
     content: callModule<ContentModule>("content"),
     media: callModule<MediaModule>("media"),
-    async uploadImage({ original, small, large, alt, folder }: MediaUpload): Promise<MediaAsset> {
+    async uploadImage({ original, alt, folder }: MediaUpload): Promise<MediaUploaded> {
       const body = new FormData();
       body.set("original", original);
-      body.set("small", small);
-      if (large) body.set("large", large);
       body.set("alt", alt);
       body.set("folder", folder);
       const response = await fetch(new URL("api/media/upload", base), {

@@ -1,4 +1,4 @@
-import { Database, Files } from "@pakshi/runtime";
+import { Database, Files, Images } from "@pakshi/runtime";
 import { readPage, valuesOf } from "@repo/collections";
 import type {
   MediaAsset,
@@ -8,6 +8,7 @@ import type {
   MediaUpdate,
   MediaUpdated,
   MediaUpload,
+  MediaUploaded,
   MediaVariant,
   MediaView,
   PreviewImages,
@@ -18,7 +19,7 @@ import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 
-import { validateImages } from "./image.js";
+import { prepareImage } from "./image.js";
 import { assets } from "./tables.js";
 
 type Row = typeof assets.$inferSelect;
@@ -34,6 +35,16 @@ const ready = eq(assets.status, "ready");
 
 const objectKey = (id: string, size: Size) => `${id}/${size}`;
 
+/** Some systems allow names that a download cannot have, such as ones with line breaks. */
+function fileName(name: string) {
+  const cleaned = name
+    .replaceAll(/[/\\\p{Cc}]+/gu, " ")
+    .trim()
+    .slice(-255)
+    .trim();
+  return /^\.{0,2}$/u.test(cleaned) ? "image" : cleaned;
+}
+
 function view({ id, width, height, alt, variants }: Row): MediaView {
   return { id, width, height, alt, variants };
 }
@@ -48,37 +59,47 @@ export const openLibrary = Effect.gen(function* () {
   const database = yield* Database;
   const { db, run } = database;
   const files = yield* Files;
+  const images = yield* Images;
   const uses: ((image: SQLiteColumn) => SQL)[] = [];
   const isPublic = () => or(...uses.map((shown) => shown(assets.id))) ?? sql`0`;
 
-  const upload = Effect.fnUntraced(function* (input: MediaUpload) {
-    const { original, small, large } = yield* validateImages(input);
+  const upload = Effect.fnUntraced(function* ({
+    original: file,
+    folder,
+    alt,
+  }: MediaUpload): Effect.fn.Return<MediaUploaded, Error> {
+    const prepared = yield* prepareImage(images, file).pipe(
+      Effect.catchTag("Refused", ({ reason }) => Effect.succeed({ reason })),
+    );
+    if ("reason" in prepared) return { status: "refused", reason: prepared.reason };
+    const { bytes, original, copies } = prepared;
     const id = crypto.randomUUID();
-    const variants: MediaVariant[] = [{ size: "small", ...small }];
-    if (large) variants.push({ size: "large", ...large });
     const { type, width, height } = original;
     yield* run(
       db.insert(assets).values({
         id,
         status: "staging",
-        name: input.original.name,
+        name: fileName(file.name),
         type,
         width,
         height,
-        bytes: input.original.size,
-        variants,
-        smallBytes: input.small.size,
+        bytes: file.size,
+        variants: copies.map((copy): MediaVariant => ({
+          size: copy.size,
+          width: copy.width,
+          height: copy.height,
+          type: "image/webp",
+        })),
+        smallBytes: copies.find(({ size }) => size === "small")?.bytes.byteLength ?? 0,
         createdAt: yield* Clock.currentTimeMillis,
-        folder: input.folder,
-        alt: input.alt,
+        folder,
+        alt,
         archived: false,
         version: crypto.randomUUID(),
       }),
     );
-    for (const size of sizes) {
-      const file = input[size];
-      if (file) yield* files.put(objectKey(id, size), yield* Effect.promise(() => file.bytes()));
-    }
+    yield* files.put(objectKey(id, "original"), bytes);
+    for (const copy of copies) yield* files.put(objectKey(id, copy.size), copy.bytes);
     const [row] = yield* run(
       db
         .update(assets)
@@ -86,7 +107,8 @@ export const openLibrary = Effect.gen(function* () {
         .where(and(eq(assets.id, id), eq(assets.status, "staging")))
         .returning(),
     );
-    return row ? asset(row) : yield* Effect.fail(new Error("The image upload expired."));
+    if (!row) return yield* Effect.fail(new Error("The image upload expired."));
+    return { status: "saved", image: asset(row) };
   });
 
   const list = Effect.fnUntraced(function* ({
@@ -180,13 +202,24 @@ export const openLibrary = Effect.gen(function* () {
   const missing = (ids: readonly string[]) =>
     Effect.map(select(ids), (rows) => new Set(ids).difference(new Set(rows.map(({ id }) => id))));
 
-  /** Opens a stored file, or answers 404 without saying why. */
-  const serve = Effect.fnUntraced(function* (id: string, size: Size, condition?: SQL) {
+  /**
+   * Opens a stored file, or answers 404 without saying why. The files never change, so a browser
+   * keeps its copy. It asks each time whether it may still show it, and that answer needs no file.
+   */
+  const serve = Effect.fnUntraced(function* (
+    { headers }: Request,
+    id: string,
+    size: Size,
+    condition?: SQL,
+  ) {
     const [row] = yield* select([id], condition);
     const type =
       size === "original"
         ? row?.type
         : row?.variants.find((variant) => variant.size === size)?.type;
+    const cached = { ETag: `"${id}-${size}"`, "Cache-Control": "private, no-cache" };
+    if (row && type && headers.get("If-None-Match")?.includes(cached.ETag))
+      return new Response(null, { status: 304, headers: cached });
     const file = row && type ? yield* files.get(objectKey(id, size)) : null;
     if (!row || !type || !file)
       return new Response(null, {
@@ -203,7 +236,7 @@ export const openLibrary = Effect.gen(function* () {
             : "inline",
         "Content-Security-Policy": "sandbox; default-src 'none'",
         "X-Content-Type-Options": "nosniff",
-        "Cache-Control": "private, no-store",
+        ...cached,
       },
     });
   });
@@ -260,8 +293,8 @@ export const openLibrary = Effect.gen(function* () {
     preview,
     discardUnfinished,
     showWhile: (shown: (image: SQLiteColumn) => SQL) => void uses.push(shown),
-    file: (id: string, size: Size) => serve(id, size),
-    read: (id: string, size: MediaSize) => serve(id, size, isPublic()),
+    file: (request: Request, id: string, size: Size) => serve(request, id, size),
+    read: (request: Request, id: string, size: MediaSize) => serve(request, id, size, isPublic()),
   };
 });
 

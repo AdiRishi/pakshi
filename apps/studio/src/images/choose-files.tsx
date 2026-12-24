@@ -3,7 +3,6 @@ import { useRef, useState, type ComponentProps, type DragEvent, type ReactNode }
 import { useTranslation } from "react-i18next";
 
 import { Button } from "../components/button.tsx";
-import { acceptedTypes } from "./prepare.ts";
 
 interface ChooseFilesProps {
   variant?: ComponentProps<typeof Button>["variant"];
@@ -34,7 +33,7 @@ export function ChooseFiles({
         type="file"
         multiple
         hidden
-        accept={acceptedTypes}
+        accept="image/jpeg,image/png,image/webp"
         onChange={({ target }) => {
           const files = [...(target.files ?? [])];
           // Choosing the same file again must count as a change.

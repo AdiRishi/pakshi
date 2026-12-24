@@ -12,6 +12,7 @@ export type MediaPage = Media.MediaPage;
 export type MediaUpdate = Media.MediaUpdate;
 export type MediaUpdated = Media.MediaUpdated;
 export type MediaUpload = Media.MediaUpload;
+export type MediaUploaded = Media.MediaUploaded;
 
 export const MediaId = Schema.String.check(Schema.isUUID(4));
 export const MediaIds = Schema.Array(MediaId).check(Schema.isMaxLength(80));
@@ -22,7 +23,7 @@ export const MediaVariant = Schema.Struct({
   size: MediaSize,
   width: dimension,
   height: dimension,
-  type: Schema.Literals(["image/png", "image/jpeg", "image/webp"]),
+  type: Schema.Literal("image/webp"),
 }) satisfies Schema.Codec<MediaVariant>;
 
 export const MediaFilename = Schema.NonEmptyString.check(
@@ -82,14 +83,16 @@ export const MediaUpdated = Schema.Union([
   Schema.Struct({ status: Schema.Literal("conflict") }),
 ]) satisfies Schema.Codec<MediaUpdated>;
 
-const file = Schema.instanceOf(File);
-const variant = file.check(Schema.makeFilter(({ size }) => size > 0 && size <= 2 * 1024 * 1024));
+export const MediaUploaded = Schema.Union([
+  Schema.Struct({ status: Schema.Literal("saved"), image: MediaAsset }),
+  Schema.Struct({
+    status: Schema.Literal("refused"),
+    reason: Schema.Literals(["type", "size", "pixels", "unreadable", "quota"]),
+  }),
+]) satisfies Schema.Codec<MediaUploaded>;
+
 export const MediaUpload = Schema.Struct({
-  original: file.check(
-    Schema.makeFilter(({ size, name }) => size > 0 && size <= 8 * 1024 * 1024 && segment(name)),
-  ),
-  small: variant,
-  large: Schema.optionalKey(variant),
+  original: Schema.instanceOf(File),
   folder,
   alt,
 }) satisfies Schema.Codec<MediaUpload>;

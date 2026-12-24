@@ -30,6 +30,7 @@ declare global {
     interface Env {
       DB: D1Database;
       FILES: R2Bucket;
+      IMAGES: ImagesBinding;
     }
   }
 }
@@ -84,6 +85,7 @@ export async function open(
         },
       },
       files: env.FILES,
+      images: env.IMAGES,
       limiter: { limit: async () => ({ success: true }) },
       secrets: {},
       environment: {
@@ -143,8 +145,7 @@ export async function open(
     if (!found?.raw) throw new Error("The site has no image library.");
     const bytes = Uint8Array.fromBase64(png);
     const body = new FormData();
-    for (const part of ["original", "small"])
-      body.set(part, new File([bytes], name, { type: "image/png" }));
+    body.set("original", new File([bytes], name, { type: "image/png" }));
     body.set("alt", "Harbour");
     body.set("folder", "walks");
     const response = await Effect.runPromise(
@@ -153,8 +154,8 @@ export async function open(
         staff: { id: "editor", email: null, owner: false },
       }),
     );
-    const { id } = await response.json<{ id: string }>();
-    return id;
+    const { image } = await response.json<{ image: { id: string } }>();
+    return image.id;
   }
 
   return {
@@ -237,7 +238,7 @@ export async function open(
 }
 export type Site = Awaited<ReturnType<typeof open>>;
 
-export const png =
+const png =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
 
 export async function saved(change: Promise<Change>): Promise<Draft> {

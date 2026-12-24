@@ -4,13 +4,13 @@ import { useState, type SubmitEvent } from "react";
 import { useTranslation } from "react-i18next";
 
 import { describeError } from "../api.ts";
-import { Button, IconButton, Spinner } from "../components/button.tsx";
+import { Button, IconButton } from "../components/button.tsx";
 import { Dialog, DialogActions } from "../components/dialog.tsx";
 import { controlClass } from "../components/field.tsx";
 import { ChooseFiles } from "./choose-files.tsx";
 import { FolderField } from "./folder-field.tsx";
 import { cleanFolder } from "./folders.ts";
-import { isRefusal, type UploadItem, type Uploads } from "./use-uploads.ts";
+import type { UploadItem, Uploads } from "./use-uploads.ts";
 
 interface UploadDialogProps {
   uploads: Uploads;
@@ -22,8 +22,7 @@ export function UploadDialog({ uploads, initialFolder }: UploadDialogProps) {
   const { t } = useTranslation();
   const [folder, setFolder] = useState(initialFolder);
   const { items, progress } = uploads;
-  const preparing = items.some(({ preparation }) => !preparation);
-  const ready = items.filter(({ preparation }) => preparation?.status === "ready").length;
+  const ready = items.filter(({ refusal }) => !refusal).length;
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -72,7 +71,7 @@ export function UploadDialog({ uploads, initialFolder }: UploadDialogProps) {
           <Button
             type="submit"
             variant="primary"
-            disabled={preparing || !ready}
+            disabled={!ready}
             pending={progress !== undefined}
           >
             {progress
@@ -97,32 +96,24 @@ interface RowProps {
 
 function Row({ item, sending, locked, onDescribe, onRemove }: RowProps) {
   const { t } = useTranslation();
-  const { key, name, alt, preparation, failure } = item;
-  const problem =
-    preparation?.status === "rejected"
-      ? t(`images.rejected.${preparation.reason}`)
-      : failure && (isRefusal(failure) ? t("images.refused") : describeError(t, failure));
+  const { key, file, preview, alt, refusal, failure } = item;
+  const { name } = file;
+  const problem = refusal ? t(`images.refused.${refusal}`) : failure && describeError(t, failure);
   return (
     <li className="flex items-start gap-3 py-3 sm:gap-4">
       <span className="bg-mist text-muted grid size-16 shrink-0 place-items-center overflow-hidden rounded-md">
-        {preparation?.status === "ready" ? (
-          <img
-            src={preparation.preview}
-            alt=""
-            className={clsx("size-full object-contain", sending && "animate-pulse")}
-          />
-        ) : (
-          !preparation && <Spinner />
-        )}
+        <img
+          src={preview}
+          alt=""
+          className={clsx("size-full object-contain", sending && "animate-pulse")}
+        />
       </span>
       <div className="grid min-w-0 flex-1 gap-1.5">
         <label htmlFor={key} className="truncate font-medium">
           {name}
-          {preparation?.status !== "rejected" && (
-            <span className="sr-only">, {t("images.alt")}</span>
-          )}
+          {!refusal && <span className="sr-only">, {t("images.alt")}</span>}
         </label>
-        {preparation?.status !== "rejected" && (
+        {!refusal && (
           <input
             id={key}
             value={alt}

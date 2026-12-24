@@ -58,7 +58,7 @@ export default defineModule({
     const http: RequestHandler = (request) => {
       const [, id, size, ...rest] = new URL(request.url).pathname.split("/");
       return isId(id) && isSize(size) && !rest.length
-        ? library.read(id, size)
+        ? library.read(request, id, size)
         : Effect.succeed(notFound());
     };
     return {
@@ -70,6 +70,7 @@ export default defineModule({
           cron: "17 * * * *",
           timezone: "UTC",
           run: library.discardUnfinished,
+          runInPreviews: true,
         },
       ],
       staff: {
@@ -93,7 +94,7 @@ export default defineModule({
         }),
       },
       staffHttp: {
-        /** A multipart form with the original, its smaller copies, `folder` and `alt`. */
+        /** A multipart form with `original`, `folder` and `alt`. Answers with `MediaUploaded`. */
         upload: staffRequest({
           permission: "manage",
           run: Effect.fnUntraced(function* (request) {
@@ -109,7 +110,7 @@ export default defineModule({
           run: (request) =>
             Option.match(decodeFile(Object.fromEntries(new URL(request.url).searchParams)), {
               onNone: () => Effect.succeed(notFound()),
-              onSome: ({ id, size }) => library.file(id, size),
+              onSome: ({ id, size }) => library.file(request, id, size),
             }),
         }),
       },

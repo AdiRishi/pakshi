@@ -10,8 +10,18 @@ export function media() {
     options: {},
     client: (connection) => ({
       getMany: (ids: readonly string[]) => connection.invoke<readonly MediaView[]>("getMany", ids),
-      read: (id: string, size: MediaSize) =>
-        connection.request(new Request("https://runtime/" + encodeURIComponent(id) + "/" + size)),
+      /**
+       * Pass the visitor's request, so a browser that already has the image does not load it
+       * again.
+       */
+      read: (id: string, size: MediaSize, visitor?: Pick<Request, "headers">) => {
+        const known = visitor?.headers.get("If-None-Match");
+        return connection.request(
+          new Request(`https://runtime/${encodeURIComponent(id)}/${size}`, {
+            headers: known ? { "If-None-Match": known } : {},
+          }),
+        );
+      },
     }),
   });
 }

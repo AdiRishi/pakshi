@@ -672,14 +672,15 @@ export const en = {
     waiting: "Images to upload",
     addMore: "Add more",
     remove: "Remove {{name}}",
-    refused:
-      "The server couldn't use this file. It may be animated or contain more than one picture. Export it as a new JPEG or PNG, then try again.",
-    rejected: {
-      type: "Studio accepts JPEG, PNG and WebP images.",
+    refused: {
+      type: "Studio accepts still JPEG, PNG and WebP images.",
       size: "This file is larger than 8 MB. Save a smaller version.",
-      pixels: "This image has more than 24 million pixels. Save a smaller version.",
-      unreadable: "This file is damaged, so Studio can't open it.",
-      detailed: "This image is too detailed to prepare for the web. Save a smaller version.",
+      pixels:
+        "This image has more than 24 million pixels, or a side longer than 12,000. Save a smaller version.",
+      unreadable:
+        "The site couldn't process this image. Try again, or export it as a new JPEG or PNG.",
+      quota:
+        "The site has used its image allowance for this month. The person who hosts it can raise the Cloudflare Images plan.",
     },
     dimensions: "{{width}} × {{height}} pixels",
     added: "Added {{date}}",

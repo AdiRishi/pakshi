@@ -3,7 +3,8 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 const decode = Schema.decodeUnknownOption(MediaUpload, { onExcessProperty: "error" });
-const limit = 13 * 1024 * 1024;
+/** Room for the largest original and the text beside it. A larger one gets its reason later. */
+const limit = 24 * 1024 * 1024;
 
 const refused = (status: number, message: string) => new Response(message, { status });
 

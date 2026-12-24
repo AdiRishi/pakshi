@@ -5,7 +5,7 @@ export type MediaVariant = {
   readonly size: MediaSize;
   readonly width: number;
   readonly height: number;
-  readonly type: "image/png" | "image/jpeg" | "image/webp";
+  readonly type: "image/webp";
 };
 
 export type MediaView = {
@@ -59,9 +59,21 @@ export type MediaUpdated =
   | { readonly status: "conflict" };
 
 export type MediaUpload = {
+  /** A still JPEG, PNG or WebP image. */
   readonly original: File;
-  readonly small: File;
-  readonly large?: File;
   readonly alt: string;
   readonly folder: string;
 };
+
+export type MediaUploaded =
+  | { readonly status: "saved"; readonly image: MediaAsset }
+  | {
+      /** Nothing was stored. */
+      readonly status: "refused";
+      /**
+       * `type` is not a still JPEG, PNG or WebP image. `size` is over 8 MiB. `pixels` is over
+       * 24 million pixels or 12,000 on one side. `unreadable` is damaged. `quota` means the
+       * account's Cloudflare Images plan allows no more copies this month.
+       */
+      readonly reason: "type" | "size" | "pixels" | "unreadable" | "quota";
+    };

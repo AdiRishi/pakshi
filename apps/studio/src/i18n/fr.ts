@@ -690,15 +690,15 @@ export const fr: typeof en = {
     waiting: "Images à importer",
     addMore: "En ajouter",
     remove: "Retirer {{name}}",
-    refused:
-      "Le serveur n'a pas pu utiliser ce fichier. Il est peut-être animé ou contient plusieurs images. Exportez-le dans un nouveau fichier JPEG ou PNG, puis réessayez.",
-    rejected: {
-      type: "Studio accepte les images JPEG, PNG et WebP.",
+    refused: {
+      type: "Studio accepte les images fixes JPEG, PNG et WebP.",
       size: "Ce fichier dépasse 8 Mo. Enregistrez une version plus petite.",
-      pixels: "Cette image dépasse 24 millions de pixels. Enregistrez une version plus petite.",
-      unreadable: "Ce fichier est endommagé et Studio ne peut pas l'ouvrir.",
-      detailed:
-        "Cette image est trop détaillée pour être préparée pour le web. Enregistrez une version plus petite.",
+      pixels:
+        "Cette image dépasse 24 millions de pixels, ou 12 000 sur un côté. Enregistrez une version plus petite.",
+      unreadable:
+        "Le site n'a pas pu traiter cette image. Réessayez, ou exportez-la dans un nouveau fichier JPEG ou PNG.",
+      quota:
+        "Le site a atteint sa limite d'images pour ce mois. La personne qui l'héberge peut changer de forfait Cloudflare Images.",
     },
     dimensions: "{{width}} × {{height}} pixels",
     added: "Ajoutée le {{date}}",
