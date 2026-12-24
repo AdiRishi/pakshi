@@ -537,6 +537,16 @@ it("closes an unpaid order or link, but not one with a charge in flight", async 
   });
 });
 
+it("ends a checkout whose late payment Razorpay returned without capturing", async () => {
+  const { provider, routes } = testAccount();
+  const returned = { ...captured, status: "refunded", captured: false, amount_refunded: 75000 };
+  routes.set(paymentsPath, Response.json({ ...payments, items: [returned] }));
+  routes.set(orderPath, Response.json({ ...order, status: "attempted", attempts: 1 }));
+  expect((await provider.expire(embedded, order.id)).status).toBe("expired");
+  routes.set(linkPath, Response.json({ ...link, status: "expired", order_id: "order_Walks" }));
+  expect((await provider.read(hosted, link.id)).status).toBe("expired");
+});
+
 it("tells a refusal from an unanswered request, for checkouts and refunds alike", async () => {
   const { provider, routes } = testAccount();
   const { refunds } = provider;

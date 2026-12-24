@@ -32,9 +32,9 @@ function capturedPayment(terms: Terms, orderId: string, payment: typeof api.paym
   );
 }
 
-/** A declined card leaves the order open, and the buyer can try another. */
+/** A declined card leaves the order open. Razorpay returns an authorised payment that isn't captured. */
 function inFlight(payments: readonly (typeof api.payment.Type)[]) {
-  return payments.some(({ status }) => status !== "created" && status !== "failed");
+  return payments.some(({ status }) => status === "authorized" || status === "captured");
 }
 
 export function razorpayProvider({
