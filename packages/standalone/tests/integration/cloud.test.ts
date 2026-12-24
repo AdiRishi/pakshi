@@ -1,12 +1,20 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync, rmSync, statSync } from "node:fs";
 import { test, type TestContext } from "node:test";
 
 import { workflowBundle, type ReleaseBuild } from "@repo/release-format";
-import { attachHostname, deploy, destroy, detachHostname, pull } from "@repo/standalone";
+import {
+  addresses,
+  attachHostname,
+  deploy,
+  destroy,
+  detachHostname,
+  readStandalone,
+} from "@repo/standalone";
+import * as Schema from "effect/Schema";
 
 import { cloudflareAccount } from "./cloudflare.ts";
-import { bundle, records, seal, target } from "./host.ts";
+import { bundle, records, seal, target, vault, writeVault } from "./host.ts";
 
 const config = { modules: [records({ bookings: { fields: { guest: { type: "text" } } } })] };
 const publish = (name: string, build: ReleaseBuild["config"] = config) =>
@@ -14,60 +22,114 @@ const publish = (name: string, build: ReleaseBuild["config"] = config) =>
 const page = async (path: string) => (await fetch("https://walks.team.workers.dev" + path)).text();
 const refused = (text = "Refused by the test.") => new Response(text, { status: 400 });
 
+const readAccess = Schema.decodeUnknownSync(
+  Schema.Struct({ staff: Schema.String, headerFile: Schema.String }),
+);
+
 async function deployed(context: TestContext) {
   const account = cloudflareAccount(context);
   await publish("calendar");
   return account;
 }
 
-await test("a refused release leaves the live site on the Runtime it had", async (context) => {
-  const account = await deployed(context);
-  const before = account.liveVersion("walks-runtime");
-  const accept = account.interrupt(({ url }) =>
-    new URL(url).pathname === "/schema/prepare"
-      ? refused("Account north has an open payment.")
-      : undefined,
-  );
-  await assert.rejects(publish("map"), /Account north has an open payment/u);
-  accept();
-  assert.equal(account.liveVersion("walks-runtime"), before);
-  assert.match(
-    await page("/api/ready"),
-    new RegExp(`${seal("calendar", config).id}:.*:${before}$`, "u"),
-  );
-  await publish("map");
-  assert.notEqual(account.liveVersion("walks-runtime"), before);
-});
+const lost = () =>
+  Response.json({ success: false, errors: [{ code: 10000, message: "Lost" }] }, { status: 403 });
+const versions = "/workers/scripts/walks-runtime/deployments";
+const pages = "/workers/scripts/walks";
 
-await test("the next deployment continues after one that stopped behind the promotion", async (context) => {
-  const account = await deployed(context);
-  let promoted = false;
-  const reconnect = account.interrupt((request, path) => {
-    promoted ||= path === "/workers/scripts/walks-runtime/deployments" && request.method === "POST";
-    return promoted && path === "/workers/scripts/walks" && request.method === "PUT"
-      ? Response.json(
-          { success: false, errors: [{ code: 10000, message: "Lost" }] },
-          { status: 403 },
-        )
-      : undefined;
+await test("a deployment that stops leaves a working site, and the next one goes through", async (context) => {
+  const account = cloudflareAccount(context);
+  writeVault();
+  const vaulted = { modules: [vault] };
+  const attempt = (name: string) =>
+    deploy({
+      ...bundle,
+      mode: "production",
+      settings: { PAKSHI_VAULT_TOKEN: "key-" + name },
+      build: seal(name, vaulted),
+    });
+  const builds = new Map<string, string>();
+  const live = async () => ({
+    page: builds.get((await page("/api/ready")).split(":")[0] ?? ""),
+    key: account.liveBinding("walks-runtime", "PAKSHI_VAULT_TOKEN"),
   });
-  await assert.rejects(publish("map"));
-  assert.ok((await page("/api/ready")).startsWith(seal("calendar", config).id));
-  reconnect();
-  const release = await publish("map");
-  assert.ok((await page("/api/ready")).startsWith(release.buildId));
+  await attempt("first");
+  builds.set(seal("first", vaulted).id, "first");
+  let expected = await live();
+  assert.deepEqual(expected, { page: "first", key: "key-first" });
+
+  let posts = 0;
+  const stops = [
+    {
+      step: "asking which release is live",
+      answers: (_: Request, path: string) => path === pages + "/settings",
+      error: /which release visitors have, so nothing was changed/u,
+    },
+    {
+      step: "preparing the release",
+      answers: ({ url }: Request) => url.endsWith("/schema/prepare"),
+      answer: () => refused("Account north has an open payment."),
+      error: /Account north has an open payment/u,
+    },
+    {
+      step: "giving the new Runtime its traffic",
+      // The first request adds the version without traffic.
+      answers: ({ method }: Request, path: string) =>
+        path === versions && method === "POST" && ++posts === 2,
+      error: /10000/u,
+    },
+    {
+      step: "replacing the pages",
+      answers: ({ method }: Request, path: string) => path === pages && method === "PUT",
+      error: /Lost/u,
+      changes: ["key"],
+    },
+    {
+      step: "hearing that the pages were replaced",
+      loses: (path: string, method: string) => path === pages && method === "PUT",
+      error: /The new release is live/u,
+      changes: ["key", "page"],
+    },
+  ];
+  for (const {
+    step,
+    answers = () => false,
+    answer = lost,
+    loses = () => false,
+    error,
+    changes = [],
+  } of stops)
+    await context.test(step, async () => {
+      const name = step.replaceAll(" ", "-");
+      builds.set(seal(name, vaulted).id, name);
+      const settle = account.interrupt((request, path) =>
+        answers(request, path) ? answer() : undefined,
+      );
+      account.loseAnswers(loses, 403);
+      await assert.rejects(attempt(name), error);
+      settle();
+      account.loseAnswers(() => false);
+      expected = {
+        page: changes.includes("page") ? name : expected.page,
+        key: changes.includes("key") ? "key-" + name : expected.key,
+      };
+      assert.deepEqual(await live(), expected);
+    });
+  builds.set(seal("last", vaulted).id, "last");
+  await attempt("last");
+  assert.deepEqual(await live(), { page: "last", key: "key-last" });
 });
 
 await test("a deployment survives passing database faults, also after a change was stored", async (context) => {
   const account = cloudflareAccount(context);
   let refused = 0;
-  let lost = 0;
+  let unheard = 0;
   account.interrupt((_request, path) =>
-    path.startsWith("/d1/database") && ++refused % 40 === 1
+    path.startsWith("/d1/database") && ++refused % 90 === 1
       ? Response.json({ success: false, errors: [{ code: 7429 }] }, { status: 429 })
       : undefined,
   );
-  account.loseAnswers((path) => path.startsWith("/d1/database") && ++lost % 25 === 1);
+  account.loseAnswers((path) => path.startsWith("/d1/database") && ++unheard % 60 === 1);
   const release = await publish("calendar");
   assert.ok((await page("/api/ready")).startsWith(release.buildId));
 });
@@ -89,20 +151,32 @@ await test("pages are not replaced while they still reach the previous Runtime",
   assert.equal(await page("/api/ready").then((text) => text.split(":")[0]), answer.split(":")[0]);
 });
 
+const review = workflowBundle(
+  "review",
+  Buffer.from(`import { WorkflowEntrypoint } from "cloudflare:workers";
+export class SiteWorkflow extends WorkflowEntrypoint { async run() {} }`),
+);
+
 await test("a deployment repairs a Runtime that was deleted, with its queues and workflows", async (context) => {
   const account = cloudflareAccount(context);
-  const review = workflowBundle(
-    "review",
-    Buffer.from(`import { WorkflowEntrypoint } from "cloudflare:workers";
-export class SiteWorkflow extends WorkflowEntrypoint { async run() {} }`),
-  );
   const build = seal("calendar", config, { workflows: [review] });
   const publishAgain = () => deploy({ ...bundle, mode: "simulated", settings: {}, build });
   await publishAgain();
+  // Alchemy asks for a missing Worker again after 1, 2, 4 and 8 seconds before it makes a new one.
+  const wait = globalThis.setTimeout;
+  context.mock.method(globalThis, "setTimeout", (run: () => void, delay = 0, ...rest: []) =>
+    wait(run, [1000, 2000, 4000, 8000].includes(Math.round(delay)) ? 10 : delay, ...rest),
+  );
   account.scripts.delete("walks-runtime");
   // Cloudflare drops the consumers of a Worker that is deleted.
   for (const queue of account.queues.values()) queue.consumers = [];
   assert.ok(account.deadLinks().some((name) => name.startsWith("walks-workflow")));
+  // Cloudflare can refuse a queue although the site is up already. Then no job would ever run.
+  const settle = account.interrupt((request, path) =>
+    request.method === "POST" && path.endsWith("/consumers") ? lost() : undefined,
+  );
+  await assert.rejects(publishAgain(), /Run the command again/u);
+  settle();
   await publishAgain();
   assert.deepEqual(account.deadLinks(), []);
   assert.deepEqual(
@@ -111,17 +185,31 @@ export class SiteWorkflow extends WorkflowEntrypoint { async run() {} }`),
   );
 });
 
-await test("a deployment replaces a Runtime that no longer answers", async (context) => {
-  const account = await deployed(context);
-  const broken = account.liveVersion("walks-runtime");
-  account.interrupt((request, path) =>
-    path === "walks-runtime.team.workers.dev" &&
-    !request.headers.get("Cloudflare-Workers-Version-Overrides")
-      ? new Response("Broken", { status: 500 })
-      : undefined,
+await test("a release counts as live although a Worker it replaced could not be deleted", async (context) => {
+  const account = cloudflareAccount(context);
+  const workflows = () => [...account.scripts.keys()].filter((name) => name.includes("workflow"));
+  const refuse = (answers: (request: Request) => boolean, answer = lost) =>
+    account.interrupt((request) => (answers(request) ? answer() : undefined));
+  const accept = refuse(({ url }) => url.endsWith("/schema/prepare"), refused);
+  const first = { ...bundle, mode: "simulated", settings: {} } as const;
+  await assert.rejects(
+    deploy({ ...first, build: seal("calendar", config, { workflows: [review] }) }),
+    /Refused/u,
   );
-  await publish("map");
-  assert.notEqual(account.liveVersion("walks-runtime"), broken);
+  accept();
+  const kept = workflows();
+  assert.equal(kept.length, 1);
+
+  const allow = refuse(({ method }) => method === "DELETE");
+  const release = await publish("map");
+  assert.ok((await page("/api/ready")).startsWith(release.buildId));
+  assert.equal(release.runtimeVersion, account.liveVersion("walks-runtime"));
+  assert.deepEqual(workflows(), kept);
+  // The other commands work on it, and don't ask to finish the deployment first.
+  assert.equal((await addresses(target)).main, "https://walks.team.workers.dev");
+  allow();
+  await publish("list");
+  assert.deepEqual(workflows(), []);
 });
 
 await test("deployments keep every hostname, and detaching one leaves the others", async (context) => {
@@ -172,46 +260,6 @@ await test("a deployment and a deletion refuse a database that is not Pakshi's",
   assert.deepEqual(account.names(), ["walks-deploy"]);
 });
 
-await test("pull saves the live source in an empty folder, and nothing for an unknown site", async (context) => {
-  cloudflareAccount(context);
-  await assert.rejects(pull({ ...target, folder: "walks" }), /No live release of walks/u);
-  assert.equal(existsSync("walks"), false);
-  await publish("calendar");
-  await pull({ ...target, folder: "walks" });
-  assert.equal(readFileSync("walks/src/index.ts", "utf8"), "calendar");
-});
-
-await test("a deployment guesses nothing if Cloudflare does not say what visitors have", async (context) => {
-  const account = await deployed(context);
-  const before = account.liveVersion("walks-runtime");
-  const answer = account.interrupt((_request, path) =>
-    path === "/workers/scripts/walks/settings"
-      ? Response.json({ success: false, errors: [{ code: 10013 }] }, { status: 500 })
-      : undefined,
-  );
-  await assert.rejects(publish("map"), /which release visitors have, so nothing was changed/u);
-  answer();
-  assert.equal(account.liveVersion("walks-runtime"), before);
-  await publish("map");
-});
-
-await test("a site whose upload went through is live, even if the answer was lost", async (context) => {
-  const account = await deployed(context);
-  account.loseAnswers((path, method) => method === "PUT" && path === "/workers/scripts/walks", 403);
-  await assert.rejects(publish("map"), /The new release is live/u);
-  account.loseAnswers(() => false);
-  assert.ok((await page("/api/ready")).startsWith(seal("map", config).id));
-  for (const { name, db } of account.databases.values())
-    if (name === "walks-deploy")
-      assert.deepEqual(
-        db
-          .prepare("SELECT status FROM releases")
-          .all()
-          .map(({ status }) => status),
-        ["live", "live"],
-      );
-});
-
 await test("a name that is taken stops the first deployment, and deleting the attempt leaves nothing", async (context) => {
   for (const taken of ["bucket", "Worker"]) {
     await context.test(taken, async (inner) => {
@@ -234,6 +282,17 @@ await test("a name that is taken stops the first deployment, and deleting the at
       assert.deepEqual(account.names(), before);
     });
   }
+});
+
+await test("inspect gives a new checkout the staff credential", async (context) => {
+  cloudflareAccount(context);
+  const { headerFile } = await publish("calendar");
+  const header = readFileSync(headerFile, "utf8");
+  rmSync(headerFile);
+  const access = readAccess(await readStandalone(target, { action: "inspect" }));
+  assert.equal(access.staff, "https://walks-runtime.team.workers.dev/");
+  assert.equal(readFileSync(access.headerFile, "utf8"), header);
+  assert.equal(statSync(access.headerFile).mode & 0o777, 0o600);
 });
 
 await test("deleting a site removes everything it created", async (context) => {

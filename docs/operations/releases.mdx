@@ -127,7 +127,7 @@ Settings are environment variables that start with `PAKSHI_`, such as `PAKSHI_EM
 
 - **Leave a setting out** and the site keeps its saved value. A teammate or a CI job doesn't need the webhook key to deploy a page.
 - **Set it to nothing**, as in `PAKSHI_FORMS_CRM_URL= pnpm exec pakshi deploy`, and the CLI clears it. The CLI refuses while a release that still runs needs the setting, and says which one.
-- **A changed value applies to the live site too**, a moment before its pages change. A key you rotate therefore also reaches open workflow runs. If the deployment stops after that, the live site keeps the new value, and so does a rollback.
+- **A changed value applies to the live site too**, a moment before its pages change. A key you rotate therefore also reaches open workflow runs. If the deployment stops after that, the live site keeps the new value, and so does a rollback. If it stops just before that, the live site keeps the old value, and the next deployment or rollback uses the new one.
 - **The [settings of the site's own code](/operations/hosting#secrets-for-a-teams-own-integrations)** work the same way. A new value reaches the site's workflows a moment before its pages change, and its pages, jobs and actions together with the release. The CLI can't see that an open run of older workflow code still reads a setting, so clear one only after those runs have ended.
 
 Before it changes anything, the CLI starts every release that still has to run with these settings. A missing or malformed value stops the deployment, and the message names the setting. The CLI can't tell that a well-formed value is wrong, such as the key of another account.

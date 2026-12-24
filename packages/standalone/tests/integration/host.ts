@@ -1,7 +1,5 @@
 import "./offline.ts";
 import assert from "node:assert/strict";
-import { randomInt } from "node:crypto";
-import { once } from "node:events";
 import {
   globSync,
   mkdirSync,
@@ -10,7 +8,6 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -19,10 +16,15 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 import * as Cloudflare from "@alchemy.run/cloudflare";
-import { StaffConfig } from "@repo/content-contract";
 import { sealBuild, type ReleaseBuild } from "@repo/release-format";
 import { sharedPackages } from "@repo/runtime-assembly";
-import { deploy, destroy, type OpenHost, type OperatorSettings } from "@repo/standalone";
+import {
+  deploy,
+  destroy,
+  standaloneWorkers,
+  type OpenHost,
+  type OperatorSettings,
+} from "@repo/standalone";
 import * as Alchemy from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import { buildProviders } from "alchemy/Alchemist/Operations";
@@ -35,7 +37,10 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import { build } from "esbuild";
 
-export const target = { accountId: "a".repeat(32), name: "walks" };
+import { freePort, target } from "./ports.ts";
+import type { routedAccount } from "./routed.ts";
+
+export { target };
 
 const { outputFiles } = await build({
   entryPoints: [fileURLToPath(import.meta.resolve("@repo/runtime-worker"))],
@@ -70,13 +75,7 @@ export default class Site extends WorkerEntrypoint {
     if (pathname === "/release") return new Response(this.env.PAKSHI_RELEASE);
     return new Response(${JSON.stringify(page)});
   }
-  async pakshi({ handler, input }) {
-    if (handler === "schedule:broken") throw new Error("The printer is off.");
-    const operation = "commit";
-    const values = { handler, manual: input.manual };
-    await this.env.PAKSHI.invoke({ module: "data", operation, input: [
-      { type: "create", collection: "reports", id: crypto.randomUUID(), values },
-    ] });
+  async pakshi() {
     return null;
   }
 }`;
@@ -104,7 +103,7 @@ export function seal(
 }
 
 /** Forms as a build declares it, with one form named "walk". */
-export const forms = (options: { notify?: string; webhook?: string; more?: string[] } = {}) => {
+export const forms = (options: { notify?: string; more?: string[] } = {}) => {
   const { more = [], ...destinations } = options;
   const form = { controls: ["text"], required: {}, initialQuestions: [] };
   return {
@@ -137,7 +136,6 @@ export function records(
   collections: Record<
     string,
     {
-      label?: string;
       fields: Record<string, { type: string; key?: string }>;
       unique?: readonly (readonly string[])[];
     }
@@ -243,22 +241,19 @@ export default defineModule({
 export const vault = { id: "vault", runtime: "./vault.ts", options: {} };
 
 /**
- * Runs `work` in place of the first request to this path, or a later one, and passes on what it
- * returns. If it fails, the client only sees a lost request and sends another, so await the
- * returned function.
+ * Runs `work` in place of the first request to this path, and passes on what it returns. If it
+ * fails, the client only sees a lost request and sends another, so await the returned function.
  */
 export function instead(
   context: TestContext,
   path: string,
   work: (send: () => Promise<Response>) => Promise<Response>,
-  skipped = 0,
 ) {
   const send = globalThis.fetch;
-  let left = skipped;
   let answer: Promise<Response> | undefined;
   context.mock.method(globalThis, "fetch", (async (input, init) => {
     const { pathname } = new URL(input instanceof Request ? input.url : input);
-    if (answer || pathname !== path || left-- > 0) return send(input, init);
+    if (answer || pathname !== path) return send(input, init);
     answer = work(() => send(input, init));
     return answer;
   }) satisfies typeof fetch);
@@ -288,31 +283,18 @@ export function answer(context: TestContext, hostnames: readonly string[]) {
 const readRun = Schema.decodeUnknownSync(
   Schema.Struct({ status: Schema.String, output: Schema.optionalKey(Schema.Json) }),
 );
-const readContent = Schema.decodeUnknownSync(StaffConfig);
-const readStatus = Schema.decodeUnknownSync(Schema.Struct({ status: Schema.String }));
 const readRows = Schema.decodeUnknownSync(Schema.Array(Schema.Json));
 
-/** Picks a port below the range that the system hands to other processes. */
-async function freePort(): Promise<number> {
-  const port = randomInt(20_000, 32_000);
-  const server = createServer().listen(port, "localhost");
-  try {
-    await once(server, "listening");
-  } catch {
-    return freePort();
-  }
-  server.close();
-  await once(server, "close");
-  return port;
-}
-
 /** Real Workers, D1 and R2 on this machine. Only the account's API is replaced. */
-export async function account(context: TestContext) {
+export async function account(
+  context: TestContext,
+  routed?: Awaited<ReturnType<typeof routedAccount>>,
+) {
   const directory = mkdtempDisposableSync(join(tmpdir(), "standalone-"));
   const original = process.cwd();
   process.chdir(directory.path);
-  const site = "http://localhost:" + (await freePort());
-  const staff = "http://localhost:" + (await freePort());
+  const site = routed?.site ?? "http://localhost:" + (await freePort());
+  const staff = routed?.staff ?? "http://localhost:" + (await freePort());
   const path = join(directory.path, "deploy.sqlite");
   let database: DatabaseSync | undefined;
   // The Workers keep running between deployments, as they do on Cloudflare.
@@ -321,6 +303,7 @@ export async function account(context: TestContext) {
     // Alchemy keeps its local queues for the life of the process, so the next site would share them.
     if (database) await destroy(target, open);
     await Effect.runPromise(Scope.close(scope, Exit.void));
+    routed?.close();
     process.chdir(original);
     directory.remove();
   });
@@ -352,7 +335,21 @@ export async function account(context: TestContext) {
     }
     throw new Error(`The site has no database ${id}. Found ${files.join(", ")}.`);
   }
+  const workerExists = (worker: string) =>
+    fetch(worker === target.name ? site : staff).then(
+      () => true,
+      () => false,
+    );
   const open: OpenHost = async () => ({
+    ...(routed
+      ? routed.workers()
+      : {
+          ...standaloneWorkers({ name: target.name, site, staff, local: true, workerExists }),
+          async siteRelease() {
+            const answer = await fetch(site + "/release");
+            return answer.ok ? answer.text() : undefined;
+          },
+        }),
     providers: Layer.succeed(
       Cloudflare.Providers,
       Context.getUnsafe(providers, Cloudflare.Providers),
@@ -392,18 +389,7 @@ export async function account(context: TestContext) {
             .map((row) => ({ ...row })),
         );
       },
-    workerExists: (worker) =>
-      fetch(worker === target.name ? site : staff).then(
-        () => true,
-        () => false,
-      ),
-    async siteRelease() {
-      const answer = await fetch(site + "/release");
-      return answer.ok ? answer.text() : undefined;
-    },
-    // A Worker on this machine has one version.
-    async stageRuntime() {},
-    async promoteRuntime() {},
+    connect: async () => (path, init) => fetch(new URL(path, staff), init),
     hostnames: {
       list: async () => [...hostnames],
       async attach(hostname) {
@@ -442,16 +428,6 @@ export async function account(context: TestContext) {
     /** Runs a staff operation of one module. */
     operate: (path: string, input: Schema.Json = null) =>
       staffApi("/api/" + path, { method: "POST", body: JSON.stringify(input) }),
-    /** Saves a new entry with the fields that Studio shows now. */
-    write: async (collection: string, data: Schema.JsonObject) => {
-      const operate = (path: string, input: Schema.Json) =>
-        staffApi("/api/content/" + path, { method: "POST", body: JSON.stringify(input) });
-      const { collections } = readContent(await (await operate("config", null)).json());
-      const fieldsVersion = collections[collection]?.fieldsVersion ?? "";
-      const entry = { collection, fieldsVersion, locale: "en", data };
-      const { status } = readStatus(await (await operate("save", entry)).json());
-      assert.equal(status, "saved");
-    },
     /** Has the live page call one operation of a module. */
     call: async (path: string, headers: Record<string, string> = {}, input: Schema.Json = null) =>
       (
@@ -486,12 +462,11 @@ export async function account(context: TestContext) {
 }
 
 /** Makes the Runtime refuse one kind of request until the returned function runs. */
-export function refuse(context: TestContext, path: string, times = Infinity) {
+export function refuse(context: TestContext, path: string) {
   const send = globalThis.fetch;
-  let left = times;
   const refusal = context.mock.method(globalThis, "fetch", (async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : input);
-    if (url.pathname !== path || left-- <= 0) return send(input, init);
+    if (url.pathname !== path) return send(input, init);
     return new Response("Refused by the test.", { status: 409 });
   }) satisfies typeof fetch);
   return () => refusal.mock.restore();

@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 
 import * as Cloudflare from "@alchemy.run/cloudflare";
+import { askSite, type Host, type Query, type Target } from "@repo/deploy";
 import { workerDomains } from "@repo/hostnames";
 import { cloudflareToken } from "@repo/provision";
 import {
@@ -9,46 +10,20 @@ import {
   getSubdomain,
   type CloudflareAuth,
 } from "@repo/publish-worker";
-import type * as Alchemy from "alchemy";
-import type * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
-import type { Query } from "./store.ts";
-import { buildsBucket, runtimeName, type Target } from "./target.ts";
+import { buildsBucket, runtimeName, standaloneWorkers } from "./workers.ts";
 
-export interface Host {
+/** What standalone's other commands need beside a release. */
+export interface StandaloneHost extends Host {
   readonly auth: CloudflareAuth;
-  readonly site: string;
-  readonly staff: string;
-  /** Returns undefined if the site has no deployment database and `create` is false. */
-  openDatabase(create: boolean): Promise<Query | undefined>;
   deleteDatabase(): Promise<void>;
-  /** Reads and writes the site's own data. */
-  query(databaseId: string): Query;
-  workerExists(worker: string): Promise<boolean>;
-  /**
-   * Names the build and the deployment that visitors have, as the Site Worker's own settings do.
-   * Pages can't tell, because a cache or a slow location can still answer with an older one.
-   * Undefined if there is no site yet.
-   */
-  siteRelease(): Promise<string | undefined>;
-  /**
-   * Adds a Runtime version to the deployment without any traffic. Requests that ask for it can
-   * reach it, while visitors, jobs and staff stay on the live version.
-   */
-  stageRuntime(version: string): Promise<void>;
-  promoteRuntime(version: string): Promise<void>;
   readonly hostnames: Pick<
     ReturnType<typeof workerDomains>,
     "list" | "attach" | "detach" | "published"
   >;
-  readObject(key: string): Promise<Uint8Array>;
-  writeObject(key: string, bytes: Uint8Array): Promise<void>;
-  readonly providers: Layer.Layer<Cloudflare.Providers, never, Alchemy.StackServices>;
-  /** Runs the Workers, database and buckets on this machine. */
-  readonly local?: true;
 }
-export type OpenHost = (target: Target) => Promise<Host>;
+export type OpenHost = (target: Target) => Promise<StandaloneHost>;
 
 const database = Schema.Struct({ uuid: Schema.NonEmptyString, name: Schema.NonEmptyString });
 const readDatabase = Schema.decodeUnknownSync(database);
@@ -76,7 +51,31 @@ const readDeployments = Schema.decodeUnknownSync(
 );
 const existingDatabase = 7502;
 
-export async function cloudflareHost({ accountId, name }: Target): Promise<Host> {
+const deadline = 60_000;
+
+/**
+ * Waits until the site's own calls reach the new Runtime. They change over a little later than
+ * the Runtime's public address, and a new Site Worker must not call the old Runtime.
+ */
+async function reachThroughSite(site: string, runtime: string) {
+  const started = Date.now();
+  let reached = 0;
+  let answered = false;
+  while (Date.now() - started < deadline) {
+    const answer = await askSite(site);
+    answered ||= answer !== undefined;
+    reached = answer?.runtime === runtime ? reached + 1 : 0;
+    if (reached === 5) return;
+    // A site that cannot answer at all must still accept the deployment that repairs it.
+    if (!answered && Date.now() - started > deadline / 4) return;
+    await sleep(250);
+  }
+  throw new Error(
+    "The live site still reaches the previous Runtime, so its pages were not replaced. The live release keeps working. Run the command again.",
+  );
+}
+
+export async function cloudflareHost({ accountId, name }: Target): Promise<StandaloneHost> {
   const auth = { accountId, token: await cloudflareToken(accountId) };
   const subdomain = await getSubdomain(auth);
   const databaseName = name + "-deploy";
@@ -159,11 +158,16 @@ export async function cloudflareHost({ accountId, name }: Target): Promise<Host>
     }
   }
 
+  const site = `https://${name}.${subdomain}.workers.dev`;
+  const staff = `https://${runtimeName(name)}.${subdomain}.workers.dev`;
+  const workerExists = async (worker: string) => (await workerSettings(worker)) !== undefined;
+
   return {
+    ...standaloneWorkers({ name, site, staff, workerExists }),
     auth,
     providers: Cloudflare.providers(),
-    site: `https://${name}.${subdomain}.workers.dev`,
-    staff: `https://${runtimeName(name)}.${subdomain}.workers.dev`,
+    site,
+    staff,
     async openDatabase(create) {
       const found = (await findDatabase()) ?? (create ? await createDatabase() : undefined);
       return found && query(found.uuid);
@@ -179,22 +183,30 @@ export async function cloudflareHost({ accountId, name }: Target): Promise<Host>
       deleted = true;
     },
     query,
-    workerExists: async (worker) => (await workerSettings(worker)) !== undefined,
     async siteRelease() {
       const settings = await workerSettings(name);
       return settings?.bindings.find((binding) => binding.name === "PAKSHI_RELEASE")?.text;
     },
-    async stageRuntime(version) {
-      const live = await liveVersion();
+    // A version without traffic answers the requests that name it, while visitors, jobs and staff
+    // stay on the live one.
+    async connect(version) {
+      const live = version && (await liveVersion());
       if (live && live !== version)
         await deployVersions(
           { version_id: version, percentage: 0 },
           { version_id: live, percentage: 100 },
         );
+      return (path, { headers, ...init }) => {
+        const sent = new Headers(headers);
+        if (version)
+          sent.set("Cloudflare-Workers-Version-Overrides", `${runtimeName(name)}="${version}"`);
+        return fetch(new URL(path, staff), { ...init, headers: sent });
+      };
     },
-    async promoteRuntime(version) {
+    async takeOver(version, live) {
       if ((await liveVersion()) !== version)
         await deployVersions({ version_id: version, percentage: 100 });
+      if (live) await reachThroughSite(site, version);
     },
     hostnames: workerDomains(auth, name),
     async readObject(key) {

@@ -2857,9 +2857,15 @@ importers:
 
   packages/deploy:
     dependencies:
+      '@alchemy.run/cloudflare':
+        specifier: 'catalog:'
+        version: 2.0.0-beta.88(patch_hash=b345fcf1d2723780acc6c379097fcfa7f23637d533d6722f7cd778f791966b97)(@cloudflare/workers-types@5.20261217.1)(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(@types/node@26.6.12)(alchemy@2.0.0-beta.88(patch_hash=77f2043c6e0dfc750a6817f4bc4c06dbf49d0d7c76c68aaa6aae656d974a1131)(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(@types/react@19.3.4)(effect@4.2.1)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.4))(effect@4.2.1)(typescript@7.1.2)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
       '@repo/module-plan':
         specifier: workspace:*
         version: link:../module-plan
+      '@repo/protocol':
+        specifier: workspace:*
+        version: link:../protocol
       '@repo/provision':
         specifier: workspace:*
         version: link:../provision
@@ -2869,6 +2875,15 @@ importers:
       '@repo/release-format':
         specifier: workspace:*
         version: link:../release-format
+      '@repo/runtime-assembly':
+        specifier: workspace:*
+        version: link:../runtime-assembly
+      '@repo/workflow-protocol':
+        specifier: workspace:*
+        version: link:../workflow-protocol
+      alchemy:
+        specifier: 'catalog:'
+        version: 2.0.0-beta.88(patch_hash=77f2043c6e0dfc750a6817f4bc4c06dbf49d0d7c76c68aaa6aae656d974a1131)(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(@types/react@19.3.4)(effect@4.2.1)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.4)
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -3805,12 +3820,6 @@ importers:
       '@repo/hostnames':
         specifier: workspace:*
         version: link:../hostnames
-      '@repo/module-plan':
-        specifier: workspace:*
-        version: link:../module-plan
-      '@repo/protocol':
-        specifier: workspace:*
-        version: link:../protocol
       '@repo/provision':
         specifier: workspace:*
         version: link:../provision
@@ -3823,9 +3832,6 @@ importers:
       '@repo/release-format':
         specifier: workspace:*
         version: link:../release-format
-      '@repo/runtime-assembly':
-        specifier: workspace:*
-        version: link:../runtime-assembly
       '@repo/site-build':
         specifier: workspace:*
         version: link:../site-build
@@ -3842,9 +3848,12 @@ importers:
         specifier: 4.2.1
         version: 4.2.1
     devDependencies:
-      '@repo/content-contract':
+      '@repo/module-plan':
         specifier: workspace:*
-        version: link:../../modules/content/contract
+        version: link:../module-plan
+      '@repo/runtime-assembly':
+        specifier: workspace:*
+        version: link:../runtime-assembly
       '@repo/runtime-worker':
         specifier: workspace:*
         version: link:../runtime-worker
