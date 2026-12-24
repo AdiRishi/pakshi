@@ -111,6 +111,10 @@ export function checkout<
     presentation,
     client(connection: Connection) {
       return {
+        /**
+         * Sells an offer to the current visitor. Jobs, events and staff actions have no visitor, so
+         * there it returns `forbidden`.
+         */
         start(input: Purchase<Catalogue>) {
           const people: Partial<Recipient & Subscriber> = input;
           const { recipient, subscriber, agreementId } = people;
@@ -124,12 +128,25 @@ export function checkout<
             ...(agreementId !== undefined && { agreementId }),
           });
         },
+        /**
+         * Reads a checkout that the current visitor opened, and `null` for anyone else's. Jobs,
+         * events and staff actions have no visitor, so there it always returns `null`. In a
+         * `checkout.paid` handler, use the `checkout` the handler receives. It is already paid.
+         */
         status(checkoutId: string) {
           return connection.invoke<CheckoutOperations["status"]["result"]>("status", checkoutId);
         },
+        /**
+         * Finds the current visitor's checkout by its purchase key or quote. Without a visitor, as
+         * in a job, event or staff action, it returns `null`.
+         */
         recover(input: Recovery) {
           return connection.invoke<CheckoutOperations["recover"]["result"]>("recover", input);
         },
+        /**
+         * Stops the current visitor's unpaid checkout. Without a visitor, as in a job, event or
+         * staff action, it returns `null` and stops nothing.
+         */
         cancel(input: Recovery) {
           return connection.invoke<CheckoutOperations["cancel"]["result"]>("cancel", input);
         },
