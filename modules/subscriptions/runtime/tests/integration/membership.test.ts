@@ -322,3 +322,17 @@ it.effect("a failed grant rolls back the period so another Worker can fulfil it"
     );
   }),
 );
+
+it.effect("one period can be paid once, until the first payment for it is refunded", () =>
+  Effect.gen(function* () {
+    const { subscriptions, pass, renewal } = yield* setup;
+    const again = { ...renewal, checkoutId: "renewal-2" };
+    yield* subscriptions.fulfil(pass);
+    yield* subscriptions.fulfil(renewal);
+    expect(Exit.isFailure(yield* Effect.exit(subscriptions.fulfil(again)))).toBe(true);
+    yield* subscriptions.fulfil(renewal);
+    yield* subscriptions.refund(renewal);
+    yield* subscriptions.fulfil(again);
+    expect(yield* subscriptions.get("pass-1")).toMatchObject({ paidThrough: march });
+  }),
+);
