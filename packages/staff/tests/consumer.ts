@@ -91,6 +91,7 @@ export async function confirmBooking(staff: StaffClient, cursor?: string) {
     ...target,
     version,
     action: "confirm",
+    key: crypto.randomUUID(),
     input: { day: "2027-03-04" },
   });
   if (confirmed.status === "refused") return confirmed.message;

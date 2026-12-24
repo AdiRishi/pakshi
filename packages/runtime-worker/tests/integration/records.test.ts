@@ -100,11 +100,19 @@ it("includes only what a visitor could see of the entries a record points at", a
     type: "create",
     collection: "visits",
     id: "one",
-    values: { patient: "Asha", dentist: marlow.id, helpers: [chen.id, marlow.id] },
+    key: "form-1",
+    values: { patient: "Asha", dentist: marlow.id, helpers: [marlow.id] },
   };
-  expect(await site.invoke<CommitResult>("data", "commit", [visit])).toMatchObject({
-    status: "saved",
+  const commit = (...operations: JsonObject[]) =>
+    site.invoke<CommitResult>("data", "commit", operations);
+  const refused = (...fields: string[]) => ({
+    status: "invalid",
+    operation: 0,
+    errors: Object.fromEntries(fields.map((field) => [field, "reference"])),
   });
+  const wrong = { patient: "Asha", dentist: "nobody", helpers: [marlow.id, chen.id] };
+  expect(await commit({ ...visit, values: wrong })).toEqual(refused("dentist", "helpers"));
+  expect(await commit(visit)).toMatchObject({ status: "saved" });
   const read = () =>
     site.invoke<StoredRecord | null>("data", "get", {
       collection: "visits",
@@ -116,13 +124,27 @@ it("includes only what a visitor could see of the entries a record points at", a
   expect(found).toMatchObject({
     dentistId: marlow.id,
     dentist: entry,
-    helpersIds: [chen.id, marlow.id],
+    helpersIds: [marlow.id],
     helpers: [entry],
   });
   expect(JSON.stringify(found)).not.toContain(mentor.id);
 
   await decide(marlow, "withdraw");
   expect(await read()).toMatchObject({ dentistId: marlow.id, dentist: null, helpers: [] });
+  const change = (changes: JsonObject) => ({
+    type: "update",
+    collection: "visits",
+    id: "one",
+    changes,
+  });
+  // The visit keeps the dentist it has, and a repeated form still finds it.
+  const kept = { patient: "Asha Rao", dentist: marlow.id, helpers: [marlow.id] };
+  expect(await commit(change(kept))).toMatchObject({ status: "saved" });
+  expect(await commit({ ...visit, id: "again" })).toMatchObject({ status: "exists" });
+  expect(await commit({ ...visit, id: "two", key: "form-2" })).toEqual(
+    refused("dentist", "helpers"),
+  );
+  expect(await commit(change({ helpers: [marlow.id, chen.id] }))).toEqual(refused("helpers"));
 });
 
 it("lets staff without access to Content choose a published entry by its title", async () => {

@@ -1,4 +1,4 @@
-import type { DataCollection } from "@repo/data-contract";
+import type { DataCollection, Filters } from "@repo/data-contract";
 import type { Field } from "@repo/fields";
 import type { JsonObject } from "@repo/protocol";
 import { env } from "cloudflare:workers";
@@ -147,6 +147,67 @@ it("gives records without a value the default of a required field", async () => 
   });
 });
 
+it("treats a value that an older release left out as the default of the live one", async () => {
+  const status = (options: [string, ...string[]], preset: string) =>
+    ({ type: "select", options, required: true, default: preset }) as const;
+  const both = status(["booked", "requested"], "booked");
+  const older = patients({ name });
+  await open(older);
+  await open(patients({ name, status: both }));
+  await open(patients({ name, status: { ...both, default: "requested" } }));
+  const rolledBack = await open(older, { hides: true });
+  await rolledBack.save(patient({ name: "Asha" }, "asha"));
+  const next = await open(patients({ name, status: status(["requested", "done"], "requested") }));
+  const get = { collection: "patients", id: "asha" };
+  expect(await next.invoke("get", get)).toMatchObject({ status: "requested" });
+});
+
+it("covers a record that the old release saves just before the switch", async () => {
+  const status = { type: "select", options: ["booked", "cancelled"] } as const;
+  const minutes = { type: "integer", required: true, default: 30 } as const;
+  const older = await open(patients({ name, status }));
+  const required = { ...status, required: true, default: "booked" } as const;
+  const when = { status: { booked: true, cancelled: false } };
+  const unique = [{ fields: ["name"], when }];
+  const live = await open(patients({ name, status: required, minutes }, { unique }));
+  await older.save(patient({ name: "Asha" }, "asha"));
+
+  const duplicate = { status: "duplicate", fields: ["name"] };
+  expect(await live.commit(patient({ name: "Asha" }))).toMatchObject(duplicate);
+  expect(await older.commit(patient({ name: "Asha" }))).toMatchObject(duplicate);
+  const find = (where: Filters) => live.invoke<number>("count", { collection: "patients", where });
+  expect(await find({ status: "booked", minutes: { gte: 30 } })).toBe(1);
+  expect(await find({ status: { in: ["cancelled"] } })).toBe(0);
+  expect(await find({ status: null })).toBe(0);
+  expect(await find({ status: { empty: true } })).toBe(0);
+  const longer = {
+    type: "update",
+    collection: "patients",
+    id: "asha",
+    by: { minutes: 15 },
+  } as const;
+  expect(await live.save({ ...longer, if: { status: "booked" } })).toMatchObject({
+    status: "booked",
+    minutes: 45,
+  });
+
+  // A later default is for new records. This one has been read as booked.
+  const later = { ...required, default: "cancelled" } as const;
+  const after = await open(patients({ name, status: later, minutes }, { unique }));
+  const get = { collection: "patients", id: "asha" };
+  expect(await after.invoke("get", get)).toMatchObject({ status: "booked" });
+});
+
+it("keeps apart two rules whose conditions differ only in capital letters", async () => {
+  const plan = { type: "text", required: true } as const;
+  const rule = (value: string) => ({ fields: ["name"], when: { plan: value } });
+  const site = await open(patients({ name, plan }, { unique: [rule("Gold"), rule("gold")] }));
+  await site.save(patient({ name: "Asha", plan: "Gold" }), patient({ name: "Asha", plan: "gold" }));
+  expect(await site.commit(patient({ name: "Asha", plan: "Gold" }))).toMatchObject({
+    status: "duplicate",
+  });
+});
+
 it("refuses a default that would break a unique rule", async () => {
   const at = { type: "text" } as const;
   const room = { type: "text", required: true, default: "one" } as const;
@@ -259,8 +320,11 @@ it("rebuilds a unique rule when its condition changes", async () => {
     required: true,
     default: "basic",
   } as const;
-  const rule = (...when: [string, ...string[]]) =>
-    patients({ name, plan }, { unique: [{ fields: ["name"], when: { plan: when } }] });
+  const rule = (...counted: string[]) => {
+    const [basic, gold, left] = plan.options.map((option) => counted.includes(option));
+    const when = { plan: { basic: !!basic, gold: !!gold, left: !!left } };
+    return patients({ name, plan }, { unique: [{ fields: ["name"], when }] });
+  };
   const gold = await open(rule("gold"));
   await gold.save(patient({ name: "Asha" }), patient({ name: "Asha" }));
   await expect(open(rule("gold", "basic"))).rejects.toThrow(
@@ -289,13 +353,16 @@ it("checks a new condition against the defaults that records are about to get", 
 
 it.each([
   [{ colour: "red" }, "patients.colour"],
-  [{ plan: "silver" }, "patients.plan"],
-  [{ name: ["Asha"] }, "patients.name"],
   [{ clinic: "one" }, "patients.clinic"],
+  [{ plan: "gold" }, 'patients.plan has the options "basic", "gold"'],
+  [{ plan: { gold: true } }, 'Say whether patients.plan counts when it is "basic"'],
+  [{ plan: { basic: false, gold: false } }, "patients.plan"],
+  [{ left: false }, "Make patients.left required"],
 ])("refuses a condition that cannot work: %o", async (when, path) => {
   const fields = {
     name,
-    plan: { type: "select", options: ["basic", "gold"] },
+    plan: { type: "select", options: ["basic", "gold"], required: true },
+    left: { type: "boolean" },
     clinic: { type: "reference", collection: "patients" },
   } as const;
   await expect(open(patients(fields, { unique: [{ fields: ["name"], when }] }))).rejects.toThrow(

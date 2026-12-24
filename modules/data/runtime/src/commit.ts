@@ -1,10 +1,11 @@
-import type { Database, DatabaseError, InvalidInput, Statement } from "@pakshi/runtime";
+import type { Database, DatabaseError, Statement } from "@pakshi/runtime";
 import type { CommitResult, Operation } from "@repo/data-contract";
 import { validateValues, withDefaults, type Fields, type Value, type Values } from "@repo/fields";
 import { and, eq, exists, getTableColumns, notExists, sql, type SQL } from "drizzle-orm";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 
-import { filterBy, findTable, toRecords } from "./queries.js";
+import { filterBy, findTable, idsIn, toRecords, type Published } from "./queries.js";
 import type { Row } from "./records.js";
 import { refusals, type CollectionTable, type Tables } from "./tables.js";
 
@@ -33,10 +34,34 @@ function references(target: CollectionTable, values: Values) {
   return Object.entries(target.fields).flatMap(([name, field]) => {
     const value = values[name];
     return field.type === "reference" && value != null
-      ? [{ name, collection: field.collection, ids: Array.isArray(value) ? value : [value] }]
+      ? [{ name, collection: field.collection, ids: idsIn(value) }]
       : [];
   });
 }
+
+/** The published entries that these operations want to point at but no visitor could see. */
+const findUnpublished = Effect.fnUntraced(function* (
+  tables: Tables,
+  published: Published,
+  operations: readonly Operation[],
+) {
+  const wanted = new Map<string, Set<string>>();
+  for (const input of operations) {
+    const values =
+      input.type === "create" ? input.values : input.type === "update" && input.changes;
+    const target = tables.get(input.collection);
+    for (const { collection, ids } of values && target ? references(target, values) : [])
+      if (!tables.has(collection))
+        wanted.set(collection, (wanted.get(collection) ?? new Set()).union(new Set(ids)));
+  }
+  const unpublished = new Map<string, ReadonlySet<string>>();
+  if (Option.isSome(published))
+    for (const [collection, ids] of wanted) {
+      const known = yield* published.value.known(collection, [...ids]);
+      unpublished.set(collection, ids.difference(new Set(known)));
+    }
+  return unpublished;
+});
 
 type Refusal = Pick<typeof refusals.$inferSelect, "operation" | "reason" | "field">;
 
@@ -51,6 +76,18 @@ function mostSpecific(found: readonly Refusal[]) {
     (a, b) =>
       a.operation - b.operation || precedence.indexOf(a.reason) - precedence.indexOf(b.reason),
   )[0];
+}
+
+/** Whether a stored record does not point at all of these entries yet. */
+function isNew(target: CollectionTable, id: string, name: string, ids: readonly string[]) {
+  const links = target.links.get(name)?.table;
+  const column = target.columns.get(name)?.column;
+  const kept = links
+    ? sql`SELECT ${links.target} FROM ${links} WHERE ${links.record} = ${id}`
+    : sql`SELECT ${column} FROM ${target.table}
+        WHERE ${target.table.id} = ${id} AND ${column} IS NOT NULL`;
+  return sql`EXISTS (SELECT 1 FROM json_each(${JSON.stringify(ids)}) AS wanted
+    WHERE wanted.value NOT IN (${kept}))`;
 }
 
 const duplicate = Effect.fnUntraced(function* (tables: Tables, error: DatabaseError) {
@@ -107,8 +144,10 @@ export const commit = Effect.fnUntraced(function* (
   database: Database["Service"],
   tables: Tables,
   operations: readonly [Operation, ...Operation[]],
-): Effect.fn.Return<CommitResult, DatabaseError | InvalidInput> {
+  published: Published,
+): Effect.fn.Return<CommitResult, Error> {
   const { db, batch } = database;
+  const unpublished = yield* findUnpublished(tables, published, operations);
   const id = crypto.randomUUID();
   const savedAt = new Date().toISOString();
   const allowed = notExists(
@@ -179,6 +218,14 @@ export const commit = Effect.fnUntraced(function* (
             WHERE wanted.value NOT IN (SELECT ${other.table.id} FROM ${other.table}))`,
           name,
         );
+      const hidden = ids.filter((item) => unpublished.get(collection)?.has(item));
+      // Staff may withdraw an entry that a record already points at. The record keeps it.
+      if (hidden.length)
+        refuse(
+          "reference",
+          input.type === "create" ? sql`1` : isNew(target, input.id, name, hidden),
+          name,
+        );
     }
 
     if (input.type === "check") continue;
@@ -208,8 +255,8 @@ export const commit = Effect.fnUntraced(function* (
       );
     } else {
       const added = Object.entries(input.by ?? {}).flatMap(([name, amount]) => {
-        const column = target.columns.get(name)?.column;
-        return column ? [[name, sql`coalesce(${column}, 0) + ${amount}`] as const] : [];
+        const { column, fallback = 0 } = target.columns.get(name) ?? {};
+        return column ? [[name, sql`coalesce(${column}, ${fallback}) + ${amount}`] as const] : [];
       });
       const changed = Object.entries(values).filter(([name]) => target.columns.has(name));
       writes.push(

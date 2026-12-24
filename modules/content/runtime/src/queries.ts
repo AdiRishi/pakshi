@@ -259,6 +259,14 @@ export function publicQueries(db: D1Database, config: ContentConfig) {
   }
 
   return {
+    known: async (collection: string, wanted: readonly string[]) => {
+      const { results } = await db
+        .prepare(`SELECT DISTINCT id FROM ${table(collection)}
+          WHERE withdrawn = 0 AND id IN (SELECT value FROM json_each(?))`)
+        .bind(JSON.stringify(wanted))
+        .all<{ id: string }>();
+      return results.map(({ id }) => id);
+    },
     /** The published entries among these IDs, in the default language. */
     published: async (collection: string, wanted: readonly string[]) => {
       const locales = [config.defaultLocale];

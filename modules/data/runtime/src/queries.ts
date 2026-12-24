@@ -1,6 +1,13 @@
 import { InvalidInput, type Database } from "@pakshi/runtime";
 import type { PublishedEntries } from "@repo/content-contract";
-import type { Comparison, CountInput, Filters, ListInput, StoredRecord } from "@repo/data-contract";
+import type {
+  Comparison,
+  CountInput,
+  Filters,
+  ListInput,
+  Scalar,
+  StoredRecord,
+} from "@repo/data-contract";
 import { isScalar, isScalarValue, type Field, type Value, type Values } from "@repo/fields";
 import {
   and,
@@ -18,6 +25,7 @@ import {
   or,
   sql,
   type SQL,
+  type SQLWrapper,
 } from "drizzle-orm";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import * as Effect from "effect/Effect";
@@ -45,6 +53,12 @@ export function valuesOf(values: readonly Value[]) {
 interface PlainColumn {
   readonly column: SQLiteColumn;
   readonly field: Field;
+  readonly fallback?: Scalar | undefined;
+}
+
+/** Whether a row can lack a value. Every record has the columns that are not its own fields. */
+function isNullable({ field, fallback }: PlainColumn) {
+  return field !== moment && field !== identifier && (!field.required || fallback !== undefined);
 }
 
 function plainColumn({ table, columns }: CollectionTable, name: string): PlainColumn | undefined {
@@ -59,7 +73,8 @@ function plainColumn({ table, columns }: CollectionTable, name: string): PlainCo
 const blanks = " \t\n\v\f\r\u00a0\ufeff";
 
 /** Matches what a required field refuses. */
-function isEmpty({ column, field }: PlainColumn) {
+function isEmpty({ column, field, fallback }: PlainColumn) {
+  if (fallback !== undefined) return sql`0`;
   switch (field.type) {
     case "text":
       return sql`trim(coalesce(${column}, ''), ${blanks}) = ''`;
@@ -92,7 +107,7 @@ export const filterBy = Effect.fnUntraced(function* (
   target: CollectionTable,
   filters: Filters = {},
 ) {
-  const conditions: SQL[] = [];
+  const conditions: (SQL | undefined)[] = [];
   for (const [name, value] of Object.entries(filters)) {
     const path = `${target.collection}.${name}`;
     const links = target.links.get(name)?.table;
@@ -103,7 +118,7 @@ export const filterBy = Effect.fnUntraced(function* (
       else return yield* invalid(`Cannot filter by ${path}.`);
       continue;
     }
-    const { column, field } = links
+    const { column, field, fallback }: PlainColumn = links
       ? { column: links.target, field: identifier }
       : (plainColumn(target, name) ?? (yield* invalid(`Cannot filter by ${path}.`)));
     const given = isComparison(value)
@@ -114,26 +129,35 @@ export const filterBy = Effect.fnUntraced(function* (
     if (!given.every((item) => isScalarValue(field, item)))
       return yield* invalid(`The filter for ${path} has the wrong type of value.`);
 
-    const matches: SQL[] = [];
-    if (isComparison(value)) {
-      for (const bound of bounds) {
-        const limit = value[bound];
-        if (limit !== undefined) matches.push(comparisons[bound](column, limit));
-      }
-      if (value.in) matches.push(sql`${column} IN ${valuesOf(value.in)}`);
-      if (value.contains !== undefined) {
-        if (field.type !== "text" || links)
-          return yield* invalid(
-            `Only a text field can contain text. Check the filter for ${path}.`,
-          );
+    if (isComparison(value) && value.contains !== undefined && (field.type !== "text" || links))
+      return yield* invalid(`Only a text field can contain text. Check the filter for ${path}.`);
+    const matches = (against: SQLWrapper) => {
+      if (value === null) return isNull(against);
+      const bind = (item: Scalar) => sql.param(item, column);
+      if (!isComparison(value)) return eq(against, bind(value));
+      return and(
+        ...bounds.flatMap((bound) => {
+          const limit = value[bound];
+          return limit === undefined ? [] : [comparisons[bound](against, bind(limit))];
+        }),
+        value.in && sql`${against} IN ${valuesOf(value.in)}`,
         // D1 limits a LIKE pattern to 50 bytes.
-        matches.push(sql`instr(lower(${column}), lower(${value.contains})) > 0`);
-      }
-    } else matches.push(value === null ? isNull(column) : eq(column, value));
+        value.contains === undefined
+          ? undefined
+          : sql`instr(lower(${against}), lower(${value.contains})) > 0`,
+      );
+    };
 
-    if (!links) conditions.push(...matches);
+    if (fallback !== undefined) {
+      const preset = sql`${sql.param(fallback, column)}`;
+      conditions.push(
+        value === null
+          ? sql`0`
+          : sql`(${matches(column)} OR (${isNull(column)} AND ${matches(preset)}))`,
+      );
+    } else if (!links) conditions.push(matches(column));
     else if (value === null) conditions.push(sql`NOT ${exists(linkedTo(db, target, links))}`);
-    else conditions.push(exists(linkedTo(db, target, links, and(...matches))));
+    else conditions.push(exists(linkedTo(db, target, links, matches(column))));
   }
   return and(...conditions);
 });
@@ -142,7 +166,7 @@ export const findTable = Effect.fnUntraced(function* (tables: Tables, collection
   return tables.get(collection) ?? (yield* invalid(`Unknown collection "${collection}".`));
 });
 
-function idsIn(value: Value | undefined): readonly string[] {
+export function idsIn(value: Value | undefined): readonly string[] {
   if (Predicate.isString(value)) return [value];
   return Array.isArray(value) ? value.filter(Predicate.isString) : [];
 }
@@ -173,7 +197,7 @@ export const toRecords = Effect.fnUntraced(function* (
 });
 
 /** Where a reference to a published entry leads, when the site has the Content module. */
-type Published = Option.Option<PublishedEntries["Service"]>;
+export type Published = Option.Option<PublishedEntries["Service"]>;
 
 interface Including {
   readonly include?: readonly string[] | undefined;
@@ -252,10 +276,21 @@ const ordering = Effect.fnUntraced(function* (
   return order;
 });
 
+/**
+ * SQLite reads every earlier row again unless one simple comparison says where to start.
+ * There is none for a descending field that can be missing, because those come last.
+ */
+function startingAt(first: Order | undefined, key: Value | undefined) {
+  if (!first || key == null) return undefined;
+  if (first.direction === "asc") return gte(first.column, key);
+  return isNullable(first) ? undefined : lte(first.column, key);
+}
+
 /** SQLite puts missing values first in ascending order and last in descending order. */
 function after(order: readonly Order[], keys: readonly Value[]) {
   let rest: SQL | undefined;
-  for (const [index, { column, direction }] of [...order.entries()].reverse()) {
+  for (const [index, entry] of [...order.entries()].reverse()) {
+    const { column, direction } = entry;
     const key = keys[index] ?? null;
     const same = key === null ? isNull(column) : eq(column, key);
     const beyond =
@@ -265,10 +300,10 @@ function after(order: readonly Order[], keys: readonly Value[]) {
           : gt(column, key)
         : key === null
           ? undefined
-          : or(lt(column, key), isNull(column));
+          : or(lt(column, key), isNullable(entry) ? isNull(column) : undefined);
     rest = or(beyond, rest ? and(same, rest) : undefined) ?? sql`0`;
   }
-  return rest;
+  return and(startingAt(order[0], keys[0]), rest);
 }
 
 const Cursor = Schema.StringFromBase64Url.pipe(

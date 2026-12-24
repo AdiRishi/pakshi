@@ -11,8 +11,8 @@ export type Links = ReadonlyMap<string, readonly string[]>;
 
 export function toRecord(target: CollectionTable, row: Row, links: Links): StoredRecord {
   const values: Record<string, Value> = {};
-  for (const [name, { field }] of target.columns) {
-    const value: Value = row[name] ?? null;
+  for (const [name, { field, fallback }] of target.columns) {
+    const value: Value = row[name] ?? fallback ?? null;
     if (field.type === "reference") values[name + "Id"] = value;
     else if (value !== null) values[name] = value;
   }

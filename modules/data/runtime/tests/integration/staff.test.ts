@@ -88,7 +88,14 @@ it("gives staff the default of a field that only the site may set", async () => 
     errors: { status: "readOnly" },
   });
   const { id, version } = asha;
-  await staff("action", { collection: "visits", action: "move", id, version, input: {} });
+  await staff("action", {
+    collection: "visits",
+    action: "move",
+    id,
+    version,
+    key: "one",
+    input: {},
+  });
   expect(inputs).toMatchObject([{ input: { minutes: 15 } }]);
 });
 
@@ -110,6 +117,7 @@ it("runs an action in the site with the staff member, the reviewed record and ch
       action: "confirm",
       id: record.id,
       version,
+      key: "press-1",
       input,
     });
 
@@ -126,6 +134,7 @@ it("runs an action in the site with the staff member, the reviewed record and ch
       input: {
         staff: { id: "priya", email: "priya@clinic.example", owner: false },
         record,
+        key: "press-1",
         input: { date: "2027-01-04" },
       },
     },
@@ -146,12 +155,18 @@ it("runs an action that starts from no record", async () => {
     },
   );
   const act = (action: string) =>
-    staff("action", { collection: "bookings", action, input: { contact: "sam@example.com" } });
+    staff("action", {
+      collection: "bookings",
+      action,
+      key: "press-1",
+      input: { contact: "sam@example.com" },
+    });
   expect(await act("book")).toEqual({ status: "done", message: "Booked" });
   expect(inputs).toMatchObject([{ record: null, input: { contact: "sam@example.com" } }]);
   const confirm = staff("action", {
     collection: "bookings",
     action: "confirm",
+    key: "press-2",
     input: { date: "2027-01-04" },
   });
   await expect(confirm).rejects.toThrow("Send its id and version");
@@ -173,6 +188,7 @@ it("shows staff the message when the site's action throws", async () => {
       action: "confirm",
       id,
       version,
+      key: "press-1",
       input: { date: "2027-01-04" },
     }),
   ).toEqual({ status: "refused", message: "The calendar is offline." });

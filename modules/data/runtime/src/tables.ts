@@ -1,5 +1,5 @@
-import type { DataCollection, DataOptions } from "@repo/data-contract";
-import { storageKey, type Field, type Fields } from "@repo/fields";
+import type { DataCollection, DataOptions, Scalar } from "@repo/data-contract";
+import { defaultOf, storageKey, type Field, type Fields } from "@repo/fields";
 import {
   integer,
   real,
@@ -91,6 +91,11 @@ export interface FieldColumn {
   readonly field: Field;
   readonly key: string;
   readonly column: SQLiteColumn;
+  /**
+   * What a missing value means in a required field. A release that did not know the field yet
+   * can save a record without it, until the next release fills it in.
+   */
+  readonly fallback: Scalar | undefined;
 }
 
 export interface FieldLinks {
@@ -140,7 +145,8 @@ function collectionTable(collection: string, definition: DataCollection): Collec
   const columns = new Map<string, FieldColumn>();
   for (const [fieldName, field] of Object.entries(fields)) {
     const column = stored[fieldName];
-    if (column) columns.set(fieldName, { field, key: column.name, column });
+    const fallback = field.required ? defaultOf(field) : undefined;
+    if (column) columns.set(fieldName, { field, key: column.name, column, fallback });
   }
   return { collection, definition, fields, tableName: name, table, columns, links };
 }

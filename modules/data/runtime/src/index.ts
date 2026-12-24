@@ -113,6 +113,7 @@ export default defineModule({
       action,
       id,
       version,
+      key,
       input,
     }: StaffAction): Effect.fn.Return<ActionResult, Error, InvocationServices> {
       const { definition } = yield* findTable(tables, collection);
@@ -137,6 +138,7 @@ export default defineModule({
         .call(`action:${collection}.${action}`, {
           staff: staff && { ...staff },
           record,
+          key,
           input: values,
         })
         .pipe(
@@ -163,7 +165,7 @@ export default defineModule({
         list: operation(ListInput, RecordPage, list),
         count: operation(CountInput, Schema.Int, (input) => countRecords(database, tables, input)),
         commit: operation(Operations, CommitResult, (operations) =>
-          commit(database, tables, operations),
+          commit(database, tables, operations, published),
         ),
       },
       staff: {
@@ -209,9 +211,12 @@ export default defineModule({
           run: Effect.fnUntraced(function* ({ collection, values }) {
             return (
               (yield* readOnly(collection, values)) ??
-              (yield* commit(database, tables, [
-                { type: "create", collection, id: crypto.randomUUID(), values },
-              ]))
+              (yield* commit(
+                database,
+                tables,
+                [{ type: "create", collection, id: crypto.randomUUID(), values }],
+                published,
+              ))
             );
           }),
         }),
@@ -222,9 +227,12 @@ export default defineModule({
           run: Effect.fnUntraced(function* ({ collection, id, version, changes }) {
             return (
               (yield* readOnly(collection, changes)) ??
-              (yield* commit(database, tables, [
-                { type: "update", collection, id, ifVersion: version, changes },
-              ]))
+              (yield* commit(
+                database,
+                tables,
+                [{ type: "update", collection, id, ifVersion: version, changes }],
+                published,
+              ))
             );
           }),
         }),

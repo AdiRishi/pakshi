@@ -1,5 +1,6 @@
 import {
   action,
+  boolean,
   collection,
   date,
   datetime,
@@ -67,7 +68,7 @@ const config = defineSite(
           confirmed: date({ readOnly: true }),
           price: money({ currency: "GBP" }),
         },
-        unique: [{ fields: ["slot"], when: { status: ["booked"] } }],
+        unique: [{ fields: ["slot"], when: { status: { booked: true, cancelled: false } } }],
       }),
     },
     modules: { places },
@@ -100,11 +101,11 @@ const config = defineSite(
         patient: text({ required: true }),
         day: date({ required: true, default: "2027-01-04" }),
       },
-      async run({ site, input, ...rest }) {
+      async run({ site, input, key, ...rest }) {
         // @ts-expect-error This action does not start from a record.
         console.log(rest.record);
         const day: string = input.day;
-        await site.data.bookings.create({ patient: input.patient, confirmed: day });
+        await site.data.bookings.createIfAbsent(key, { patient: input.patient, confirmed: day });
       },
     }),
     action("bookings", "confirm", {
@@ -208,11 +209,17 @@ export async function rejectMistakes(site: Site) {
 // @ts-expect-error A rule must name the collection's own fields.
 collection({ fields: { name: text() }, unique: [["email"]] });
 
-const visit = { patient: text(), status: select(["booked", "cancelled"]) };
-// @ts-expect-error A condition only accepts the field's own choices.
-collection({ fields: visit, unique: [{ fields: ["patient"], when: { status: "arrived" } }] });
-// @ts-expect-error Only a select can match one of several values.
-collection({ fields: visit, unique: [{ fields: ["patient"], when: { patient: ["Asha"] } }] });
+const visit = {
+  patient: text(),
+  paid: boolean({ required: true }),
+  status: select(["booked", "arrived", "cancelled"], { required: true }),
+};
+const counted = { booked: true, cancelled: false };
+collection({ fields: visit, unique: [{ fields: ["patient"], when: { paid: true } }] });
+// @ts-expect-error A status that is added later has to be decided too.
+collection({ fields: visit, unique: [{ fields: ["patient"], when: { status: counted } }] });
+// @ts-expect-error A record without a patient would escape the rule.
+collection({ fields: visit, unique: [{ fields: ["patient"], when: { patient: "Asha" } }] });
 
 // @ts-expect-error A default must be one of the choices.
 select(["booked", "cancelled"], { default: "arrived" });

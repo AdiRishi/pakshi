@@ -7,6 +7,7 @@ import {
   isScalarValue,
   label,
 } from "@repo/fields";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import type * as Data from "./types.ts";
@@ -37,7 +38,7 @@ const UniqueRule = Schema.Union([
     fields: names.check(Schema.isNonEmpty()),
     when: Schema.Record(
       Schema.String,
-      Schema.Union([scalar, names.check(Schema.isNonEmpty())]),
+      Schema.Union([scalar, Schema.Record(Schema.String, Schema.Boolean)]),
     ).check(Schema.isMinProperties(1)),
   }),
 ]) satisfies Schema.Codec<Data.UniqueRule>;
@@ -183,6 +184,7 @@ export const StaffAction = Schema.Struct({
   action: name,
   id: Schema.optionalKey(target.id),
   version: Schema.optionalKey(Schema.String),
+  key: Schema.NonEmptyString.check(Schema.isMaxLength(512)),
   input: values,
 }) satisfies Schema.Codec<Data.StaffAction>;
 
@@ -222,12 +224,35 @@ function checkCondition(fields: Fields, collection: string, rule: Data.UniqueRul
     const field = Object.hasOwn(fields, name) ? fields[name] : undefined;
     if (!field || !comparable.has(field.type))
       throw new Error(`A unique rule cannot depend on ${path}. Use a plain field or a select.`);
-    const values = Array.isArray(value) ? value : [value];
-    if (Array.isArray(value) && field.type !== "select")
-      throw new Error(`Only a select can match one of several values. Check ${path}.`);
-    if (!values.every((item) => isScalarValue(field, item)))
+    if (!field.required)
+      throw new Error(
+        `Make ${path} required, with a default if records exist. A unique rule depends on it, and would miss a record without a value.`,
+      );
+    if (field.type === "select") checkOptions(path, field.options, value);
+    else if (Predicate.isObject(value) || !isScalarValue(field, value))
       throw new Error(`A unique rule compares ${path} with a value the field does not accept.`);
   }
+}
+
+/** Every option needs an answer, so that one added later cannot slip past the rule. */
+function checkOptions(
+  path: string,
+  options: readonly string[],
+  value: Data.Scalar | Readonly<Record<string, boolean>>,
+) {
+  const listed = options.map((option) => `"${option}"`).join(", ");
+  if (!Predicate.isObject(value))
+    throw new Error(
+      `${path} has the options ${listed}. Say whether each one counts, as true or false.`,
+    );
+  const missing = options.find((option) => !Object.hasOwn(value, option));
+  if (missing !== undefined)
+    throw new Error(`Say whether ${path} counts when it is "${missing}", in the unique rule.`);
+  const unknown = Object.keys(value).find((option) => !options.includes(option));
+  if (unknown !== undefined)
+    throw new Error(`A unique rule names "${unknown}". ${path} only has the options ${listed}.`);
+  if (!Object.values(value).includes(true))
+    throw new Error(`A unique rule needs at least one option of ${path} that counts.`);
 }
 
 const systemNames = ["id", "version", "createdAt", "updatedAt"];

@@ -1,6 +1,6 @@
 import { InvalidRelease, type Database, type DatabaseError, type Statement } from "@pakshi/runtime";
 import type { Scalar, UniqueRule } from "@repo/data-contract";
-import { defaultOf, validateValues, type Field, type Value } from "@repo/fields";
+import { defaultOf, isScalarValue, validateValues, type Field, type Value } from "@repo/fields";
 import {
   and,
   asc,
@@ -15,6 +15,7 @@ import {
   type SQLWrapper,
 } from "drizzle-orm";
 import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
 
 import {
   referenceSuffix,
@@ -75,21 +76,13 @@ function contents(field: Field) {
   return `${field.many ? "references" : "a reference"} to ${field.collection}`;
 }
 
-/** What a record without a value gets, for a field that every record must have. */
-function requiredDefault(field: Field) {
-  return field.required ? defaultOf(field) : undefined;
-}
-
 function columnDefinition({ field, key }: FieldColumn, tables: Tables) {
   const kind = storage(field);
   const type =
     kind === "INTEGER" || kind === "REAL" ? kind : kind === "BOOLEAN" ? "INTEGER" : "TEXT";
   const other = field.type === "reference" ? tables.get(field.collection) : undefined;
   const target = other ? sql` REFERENCES ${quoted(other.tableName)}("id")` : sql``;
-  const preset = requiredDefault(field);
-  // The live release may not know a new field yet, so the database fills in what it saves.
-  const fallback = preset === undefined ? sql`` : sql` DEFAULT ${preset}`.inlineParams();
-  return sql`${quoted(key)} ${sql.raw(type)}${target}${fallback}`;
+  return sql`${quoted(key)} ${sql.raw(type)}${target}`;
 }
 
 function createTable({ tableName, columns }: CollectionTable, tables: Tables) {
@@ -132,6 +125,8 @@ interface Condition {
   readonly field: string;
   readonly key: string;
   readonly values: readonly Scalar[];
+  /** Whether a missing value stands for one of these. */
+  readonly missing: boolean;
 }
 
 const byText = (a: string, b: string) => (a < b ? -1 : 1);
@@ -140,26 +135,36 @@ const byText = (a: string, b: string) => (a < b ? -1 : 1);
 function conditionsOf({ columns }: CollectionTable, rule: UniqueRule): Condition[] {
   if (!("when" in rule)) return [];
   return Object.entries(rule.when)
-    .map(([field, value]) => ({
-      field,
-      key: columns.get(field)?.key ?? field,
-      values: Array.isArray(value) ? value.toSorted(byText) : [value],
-    }))
+    .map(([field, value]) => {
+      const { key = field, fallback } = columns.get(field) ?? {};
+      const values = Predicate.isObject(value)
+        ? Object.keys(value)
+            .filter((option) => value[option])
+            .toSorted(byText)
+        : [value];
+      return { field, key, values, missing: fallback !== undefined && values.includes(fallback) };
+    })
     .toSorted((a, b) => byText(a.key, b.key));
+}
+
+/** SQLite ignores case in the name of an index, so a capital letter is written as `^` and itself. */
+function nameOf(value: Scalar) {
+  return encodeURIComponent(value).replaceAll(/[A-Z]/gu, (letter) => "^" + letter.toLowerCase());
 }
 
 /** The name holds the whole condition, so a changed one is a different index. */
 function conditionName(when: readonly Condition[]) {
   const parts = when.map(
-    ({ key, values }) => key + "=" + values.map((value) => encodeURIComponent(value)).join(","),
+    ({ key, values, missing }) => key + (missing ? "?=" : "=") + values.map(nameOf).join(","),
   );
   return parts.length ? ["when_" + parts.join("&")] : [];
 }
 
 function matching(when: readonly Condition[], column: (key: string) => SQLWrapper) {
-  return when.map(({ key, values }) => {
+  return when.map(({ key, values, missing }) => {
     const options = values.map((value) => sql`${value}`);
-    return sql`${column(key)} IN (${sql.join(options, sql`, `)})`;
+    const given = sql`${column(key)} IN (${sql.join(options, sql`, `)})`;
+    return missing ? sql`(${given} OR ${column(key)} IS NULL)` : given;
   });
 }
 
@@ -323,7 +328,10 @@ const checkFields = Effect.fnUntraced(function* (
           .where(before && absent),
       );
       const absences = row?.total ?? 0;
-      const preset = defaultOf(field);
+      // What the live release reads for these records, if this one still accepts it.
+      const earlier = before?.required ? defaultOf(before) : undefined;
+      const kept = earlier !== undefined && isScalarValue(field, earlier);
+      const preset = kept ? earlier : defaultOf(field);
       if (absences && preset !== undefined) filled.set(key, preset);
       const missing = preset === undefined ? empty + absences : empty;
       if (missing)
@@ -436,10 +444,9 @@ export const prepareSchema = Effect.fnUntraced(function* (
             sql`ALTER TABLE ${quoted(target.tableName)} ADD COLUMN ${columnDefinition(column, tables)}`,
           );
       for (const [key, value] of filled)
-        if (stored.has(key))
-          execute(
-            sql`UPDATE ${quoted(target.tableName)} SET ${quoted(key)} = ${value} WHERE ${quoted(key)} IS NULL`,
-          );
+        execute(
+          sql`UPDATE ${quoted(target.tableName)} SET ${quoted(key)} = ${value} WHERE ${quoted(key)} IS NULL`,
+        );
     }
     for (const link of links.values())
       if (!present.has(link.tableName)) execute(createLinks(target, link, tables));

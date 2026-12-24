@@ -135,6 +135,7 @@ type RecordIn<Site, Name> = Site extends { data: infer Data }
 type ActionCall = {
   readonly staff: StaffMember & JsonObject;
   readonly record: StoredRecord | null;
+  readonly key: string;
   readonly input: JsonObject;
 };
 
@@ -165,6 +166,11 @@ export function action<
       context: {
         readonly site: Site;
         readonly staff: StaffMember;
+        /**
+         * Stays the same when staff repeat a run whose reply was lost. Pass it to
+         * `createIfAbsent`, so that the repeat finds the record instead of adding another.
+         */
+        readonly key: string;
         readonly input: ActionValues<Input>;
       } & (FromRecord extends false ? unknown : { readonly record: RecordIn<NoInfer<Site>, Name> }),
     ) => Awaitable<ActionReply | void>;
@@ -175,10 +181,11 @@ export function action<
     action: { collection, name, label, record: fromRecord !== false, input: fields ?? {} },
     async run(site, call, targets) {
       // SAFETY: The Data module checked the input and read the record before this call.
-      const { staff, record, input } = call as ActionCall;
+      const { staff, record, key, input } = call as ActionCall;
       const context = {
         site,
         staff,
+        key,
         ...(record && { record: decodeRecord(targets, collection, record) }),
         input: decodeValues(fields ?? {}, input),
       };

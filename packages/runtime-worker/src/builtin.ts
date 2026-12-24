@@ -126,6 +126,7 @@ function contentModule(env: BuiltinBindings, config: BuiltinConfig) {
     provides: [PublishedEntries],
     layer: () =>
       Layer.succeed(PublishedEntries, {
+        known: (collection, ids) => read((content) => content.known(collection, ids)),
         get: (collection, ids) => read((content) => content.published(collection, ids)),
         titles: (collection, choice) => read((content) => content.titles(collection, choice)),
       }),

@@ -11,10 +11,10 @@ export type ActionDefinition = {
 
 export type UniqueRule =
   | readonly string[]
-  /** Only covers records that match every condition. A select can match one of several values. */
+  /** Only covers records that match every condition. A select says yes or no for each option. */
   | {
       readonly fields: readonly string[];
-      readonly when: Readonly<Record<string, Scalar | readonly string[]>>;
+      readonly when: Readonly<Record<string, Scalar | Readonly<Record<string, boolean>>>>;
     };
 
 export type DataCollection = {
@@ -130,6 +130,8 @@ export type StaffAction = {
   /** The record and the version staff saw. Left out when the action is on the collection. */
   readonly id?: string;
   readonly version?: string;
+  /** The same when a run is repeated after a lost reply, and new for every other run. */
+  readonly key: string;
   readonly input: Values;
 };
 

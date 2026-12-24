@@ -1,5 +1,12 @@
 import type { ActionDefinition, UniqueRule } from "@repo/data-contract/site";
-import type { AtLeastOne, Fields, Keys, References, ValueOf } from "@repo/fields/site";
+import type {
+  AtLeastOne,
+  Fields,
+  Keys,
+  References,
+  RequiredKeys,
+  ValueOf,
+} from "@repo/fields/site";
 import type { Json } from "@repo/protocol";
 import type { Connection, SiteModule } from "@repo/sdk-client";
 
@@ -10,11 +17,17 @@ type Groups<F extends Fields> = readonly (readonly (keyof F & string)[])[];
 
 type Comparable = "text" | "integer" | "number" | "boolean" | "date" | "money" | "select";
 
-/** Only records that match every condition count. A select can match one of several values. */
+/**
+ * Only records that match every condition count. A select says yes or no for each option, so
+ * an option added later must be decided too.
+ */
 type When<F extends Fields> = AtLeastOne<{
-  readonly [K in Keys<F, Comparable>]?:
-    | ValueOf<F[K]>
-    | (F[K] extends { type: "select" } ? readonly ValueOf<F[K]>[] : never);
+  readonly [K in Keys<F, Comparable> & RequiredKeys<F>]?: F[K] extends {
+    type: "select";
+    options: readonly (infer Option extends string)[];
+  }
+    ? Readonly<Record<Option, boolean>>
+    : ValueOf<F[K]>;
 }>;
 
 type UniqueRules<F extends Fields> = readonly (

@@ -1,7 +1,7 @@
 import type { Filters, RecordPage, StoredRecord } from "@repo/data-contract";
 import type { JsonObject } from "@repo/protocol";
 import { env } from "cloudflare:workers";
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 
 import { open, type Collections } from "../site.ts";
 
@@ -146,13 +146,17 @@ it("refuses a second appointment for the same dentist and time", async () => {
 });
 
 it("frees a time when its appointment is cancelled, and guards it when one returns", async () => {
-  const unique = [
-    { fields: ["dentist", "startsAt"], when: { status: ["booked"] as const, paid: true } },
-  ];
-  const { save, commit } = await open({
-    ...clinic,
-    appointments: { ...clinic.appointments, unique },
-  });
+  const { fields } = clinic.appointments;
+  const appointments = {
+    fields: { ...fields, paid: { ...fields.paid, required: true } },
+    unique: [
+      {
+        fields: ["dentist", "startsAt"],
+        when: { status: { booked: true, cancelled: false }, paid: true },
+      },
+    ],
+  } satisfies Collections[string];
+  const { save, commit } = await open({ ...clinic, appointments });
   await save(marlow);
   const paid = (id: string, status = "booked") => appointment(id, { status, paid: true });
   await save(paid("one"));
@@ -162,7 +166,7 @@ it("frees a time when its appointment is cancelled, and guards it when one retur
     fields: ["dentist", "startsAt"],
   };
   expect(await commit(paid("two"))).toEqual(taken);
-  await save(appointment("unpaid"));
+  await save(appointment("unpaid", { paid: false }));
   await save(paid("cancelled", "cancelled"));
 
   const change = (id: string, status: string) =>
@@ -170,6 +174,27 @@ it("frees a time when its appointment is cancelled, and guards it when one retur
   await save(change("one", "cancelled"));
   await save(paid("two"));
   expect(await commit(change("one", "booked"))).toEqual(taken);
+});
+
+it("swaps two appointments once one of them has let go of its time", async () => {
+  const unique = [
+    { fields: ["dentist", "startsAt"], when: { status: { booked: true, cancelled: false } } },
+  ];
+  const { save, commit } = await open({
+    ...clinic,
+    appointments: { ...clinic.appointments, unique },
+  });
+  const [nine, ten] = ["2027-01-04T09:00:00.000Z", "2027-01-04T10:00:00.000Z"];
+  await save(marlow);
+  await save(appointment("one", { startsAt: nine }), appointment("two", { startsAt: ten }));
+  const change = (id: string, changes: JsonObject) =>
+    ({ type: "update", collection: "appointments", id, changes }) as const;
+  const second = change("two", { startsAt: nine });
+  expect(await commit(second, change("one", { startsAt: ten }))).toMatchObject({
+    status: "duplicate",
+  });
+  await save(change("one", { status: "cancelled" }));
+  await save(second, change("one", { startsAt: ten, status: "booked" }));
 });
 
 it("changes a record only at the version the person saw", async () => {
@@ -387,6 +412,55 @@ it("finds text inside a field and records that lack a value", async () => {
   expect(await find({ family: { empty: true } })).toEqual(["asha", "blank"]);
   await expect(find({ born: { contains: "1990" } })).rejects.toThrow("patients.born");
   await expect(find({ name: { contains: "" } })).rejects.toThrow("length of at least 1");
+});
+
+it("reads each page of a long list without reading the pages before it", async () => {
+  const day = { type: "date", required: true } as const;
+  const { invoke } = await open({ visits: { fields: { day }, indexes: [["day"]] } });
+  /** Runs each query a second time, because D1 only reports the rows it read for `all`. */
+  const reads: number[] = [];
+  const prepare = env.DB.prepare.bind(env.DB);
+  const spy = vi.spyOn(env.DB, "prepare").mockImplementation((query) => {
+    const statement = prepare(query);
+    const bind = statement.bind.bind(statement);
+    return Object.assign(statement, {
+      bind(...values: (string | number)[]) {
+        const bound = bind(...values);
+        const raw = bound.raw.bind(bound);
+        return Object.assign(bound, {
+          async raw() {
+            reads.push(
+              (
+                await prepare(query)
+                  .bind(...values)
+                  .all()
+              ).meta.rows_read,
+            );
+            return raw();
+          },
+        });
+      },
+    });
+  });
+  onTestFinished(() => spy.mockRestore());
+  await env.DB.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2000)
+    INSERT INTO data_visits (id, day, version, created_at, updated_at)
+    SELECT 'v' || i, date('2020-01-01', i || ' days'), 'v', strftime('%Y-%m-%dT%H:%M:%fZ', 1e9 + i, 'unixepoch'), ''
+    FROM n`).run();
+  for (const orderBy of [undefined, { day: "desc" }] as const) {
+    let cursor: string | null = null;
+    const seen = new Set<string>();
+    for (let page = 0; page < 20; page += 1) {
+      const input = { collection: "visits", limit: 100, ...(orderBy && { orderBy }) };
+      reads.length = 0;
+      const listed: RecordPage = await invoke("list", { ...input, ...(cursor && { cursor }) });
+      expect(Math.max(...reads)).toBeLessThan(300);
+      for (const { id } of listed.items) seen.add(id);
+      cursor = listed.nextCursor;
+    }
+    expect(cursor).toBeNull();
+    expect(seen.size).toBe(2000);
+  }
 });
 
 it("rejects a filter, sort or cursor it cannot honour instead of widening the query", async () => {
