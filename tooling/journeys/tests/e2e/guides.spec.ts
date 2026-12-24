@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 import { expect, type APIRequestContext } from "@playwright/test";
 
 import { callStaff, inbox } from "../group-enquiry.ts";
-import { followGuide } from "../guide.ts";
+import { applyGuide, followGuide } from "../guide.ts";
 import { acceptInvitation, launch, test } from "../installed-site.ts";
 import { textProvider } from "../text-provider.ts";
 
@@ -113,7 +113,11 @@ test("Bookings, Testing, Visitor accounts, Files, and Staff API: a patient books
 }) => {
   test.setTimeout(120_000);
   const cwd = await createSite("guide-clinic");
-  for (const topic of ["bookings", "testing", "accounts", "files"]) await followGuide(cwd, topic);
+  // Each check builds the site again. The next test has one for the first guide alone.
+  await applyGuide(cwd, "bookings");
+  await followGuide(cwd, "testing");
+  await applyGuide(cwd, "accounts");
+  await applyGuide(cwd, "files");
   await followGuide(cwd, "files", "visitors");
   await using site = await launch(cwd, "--built", "--fresh");
   const guide = await docs(cwd, "staff-api");
