@@ -1,4 +1,4 @@
-import { collection, text } from "@pakshi/content";
+import { collection, text } from "pakshi";
 
 export const leaders = collection({
   publishing: true,

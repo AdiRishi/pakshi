@@ -7,17 +7,22 @@ import { media } from "@pakshi/media";
 import { orders } from "@pakshi/orders";
 import { checkout } from "@pakshi/payments";
 import { subscriptions } from "@pakshi/subscriptions";
-import { data, defineDiscount, defineSite, on, schedule } from "pakshi";
+import { action, date, defineDiscount, defineSite, on, schedule } from "pakshi";
 
 import { walkIds } from "./src/audio-walks.ts";
+import { bookings } from "./src/collections/bookings.ts";
+import { journals } from "./src/collections/journals.ts";
 import { leaders } from "./src/collections/leaders.ts";
 import { walks } from "./src/collections/walks.ts";
+import { confirmBooking } from "./src/confirm-booking.ts";
 import { groupEnquiry } from "./src/forms/group-enquiry.ts";
+import { startJournal } from "./src/journals.server.ts";
 import { defaultLocale, locales } from "./src/locale.ts";
 import { offers } from "./src/offers.ts";
 
 export default defineSite(
   {
+    collections: { walks, leaders, bookings, journals },
     modules: {
       auth: auth({
         codeEmails: {
@@ -27,20 +32,7 @@ export default defineSite(
           },
         },
       }),
-      data: data({
-        collections: {
-          bookings: {
-            label: "Bookings",
-            fields: { contact: "text", places: "integer", requestedDates: "dates" },
-            managed: { confirmedDate: "date" },
-          },
-          journals: {
-            label: "Walk journals",
-            fields: { walk: "text", visitedStops: { type: "text", editable: true } },
-          },
-        },
-      }),
-      content: content({ locales, defaultLocale, collections: { walks, leaders } }),
+      content: content({ locales, defaultLocale }),
       forms: forms({
         definitions: { "group-enquiry": groupEnquiry },
         notify: "duty",
@@ -56,12 +48,14 @@ export default defineSite(
   [
     on("checkout.paid", async ({ checkout, site }) => {
       if (!checkout.recipientId) return;
-      for (const walk of walkIds) {
-        if (!checkout.resources.includes(walk)) continue;
-        const key = checkout.resources.length === 1 ? checkout.id : checkout.id + ":" + walk;
-        const journal = await site.data.journals.createIfAbsent(key, { walk, visitedStops: "[]" });
-        if (journal.status !== "saved") throw new Error("Could not start the listening journal.");
-      }
+      for (const walk of walkIds)
+        if (checkout.resources.includes(walk))
+          await startJournal(site.data.journals, checkout.recipientId, walk);
+    }),
+    action("bookings", "confirm", {
+      label: "Confirm a date",
+      input: { date: date({ label: "Date", required: true }) },
+      run: ({ site, record, input }) => confirmBooking(site.data.bookings, record, input.date),
     }),
     schedule({
       name: "check-calendar",
@@ -71,7 +65,7 @@ export default defineSite(
         for (const locale of locales) {
           const { items } = await site.content.walks.list({
             locale,
-            where: { startsAt: { gte: new Date(scheduledAt) } },
+            where: { startsAt: { gte: scheduledAt } },
             limit: 1,
           });
           if (!items.length) throw new Error("No upcoming walk in " + locale);

@@ -4,18 +4,16 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 import type { Client } from "pakshi";
 import {
   createClient,
-  runDiscount,
-  runJob,
-  type DiscountInvocation,
-  type JobInvocation,
+  issueGuest,
+  runSiteCall,
   type RuntimeBinding,
-  type StaffInvocation,
+  type SiteCall,
 } from "pakshi/server";
 import { z } from "zod";
 
 import config from "../pakshi.config";
 import { recording } from "./audio.server";
-import { bookingRequest, decideBooking } from "./bookings.server";
+import { bookingRequest } from "./bookings.server";
 import { photoPath } from "./photo";
 import { previewDraft } from "./preview";
 
@@ -34,7 +32,7 @@ declare module "@tanstack/react-start" {
 interface Bindings {
   PAKSHI_BUILD_ID?: string;
   PAKSHI_RELEASE?: string;
-  PAKSHI: RuntimeBinding<typeof config> & { fetch(url: string): Promise<Response> };
+  PAKSHI: RuntimeBinding & { fetch(url: string): Promise<Response> };
 }
 
 // A guest follows an order from the browser that placed it, long after they close it.
@@ -76,16 +74,9 @@ const enquiry = z.object({
 });
 
 export default class WeekendWalks extends WorkerEntrypoint<Bindings> {
-  job(input: JobInvocation) {
-    return runJob(config, this.env, input);
-  }
-
-  discount(input: DiscountInvocation) {
-    return runDiscount(config, this.env, input);
-  }
-
-  async staffAction(input: StaffInvocation) {
-    return decideBooking(input);
+  /** The Runtime calls this privately for the jobs, discounts and actions in pakshi.config.ts. */
+  pakshi(call: SiteCall) {
+    return runSiteCall(config, this.env, call);
   }
 
   override async fetch(request: Request) {
@@ -137,7 +128,7 @@ export default class WeekendWalks extends WorkerEntrypoint<Bindings> {
 
     const headers = new Headers({ "Cache-Control": "no-store" });
     if (url.pathname === "/api/guest") {
-      const credential = await env.PAKSHI.guest(guest);
+      const credential = await issueGuest(env.PAKSHI, guest);
       headers.set(
         "Set-Cookie",
         `${cookie}=${credential}; Path=/; Max-Age=${guestLifetime}; Secure; HttpOnly; SameSite=Strict`,

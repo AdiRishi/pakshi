@@ -1,10 +1,12 @@
 # A module outside the framework
 
-A workshop has one seat. A second reservation must fail, but a retry of the first request must return the original result.
+A workshop has one seat and a waiting list. A second person must wait, and a retry of the first request must return the original answer. When staff release a seat, the next person gets it.
 
-The [site client](src/site.ts) exposes `reserve(reference)`. The [trusted implementation](src/runtime.ts) owns the D1 table and checks capacity in the insert statement. It reads the result in the same batch. The workshop chooses a stable reference for each attempt.
+- The [site half](src/site.ts) gives the module its ID and exposes `reserve(reference)`. The workshop chooses a stable reference for each attempt.
+- The [Runtime half](src/runtime.ts) uses only `@pakshi/runtime`, Effect and Drizzle. It checks the capacity inside the insert statement, so two people cannot take one seat.
+- Staff with `reservations.manage` can call `POST /api/reservations/list` and `POST /api/reservations/release`. Releasing a seat saves a job in the same batch, and that job offers the seat to the next person.
 
-Migration 1 creates the seats table or keeps the one from an earlier installation. The host records its checksum under `reservations`. To change the table, append migration 2. Keep migration 1 unchanged.
+Migration 1 creates the seats table. The Runtime records its checksum under `reservations`. To change the table, append a second migration and leave the first as it is.
 
 ## Run the example
 
@@ -14,7 +16,7 @@ In the Pakshi checkout, run the installed-site test.
 pnpm exec turbo run test --filter=@repo/journeys -- modules.spec.ts
 ```
 
-The test installs the host authoring package in a separate directory, outside the monorepo. The site receives the site client and the name of the module. The trusted code stays on the host. After the test fills the seat, the Runtime rejects a changed migration 1. The test restores the approved code and restarts the site under a different SDK name. The second reservation fails and the first reference still works.
+The test installs the host authoring package in a separate directory, outside the monorepo. The site receives the site client and the ID of the module. The trusted code stays on the host. After the test fills the seat, the Runtime rejects a changed migration 1. The test restores the approved code and restarts the site under a different SDK name. The second person waits, and the first reference still works. Staff then release the seat and the job gives it to the second person.
 
 ## Use the module on another site
 
@@ -32,7 +34,7 @@ Import `reservations` from `./src/reservations.ts` into `pakshi.config.ts`. Add 
 
 The [catalogue](modules.json) belongs to the operator. Its paths resolve relative to the catalogue file. Review the implementation and pin its exact dependencies before enabling a module. On a private managed host, place the catalogue at `modules.json` in the operator's private state directory and point it at trusted files on that machine.
 
-This teaching example handles one list of seats. A public booking service also needs a verified caller and a way for staff to release seats.
+This teaching example handles one list of seats. A public booking service also needs to check who is asking. The site can pass a verified user ID as the reference, or the module can read the signed-in user from `Caller`.
 
 ## Keep a booking open across a release
 

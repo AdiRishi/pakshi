@@ -1,38 +1,120 @@
-import { defineRuntimeModule, operation } from "@pakshi/runtime";
+import {
+  Database,
+  defineJob,
+  defineModule,
+  handleJob,
+  Jobs,
+  operation,
+  staffOperation,
+} from "@pakshi/runtime";
+import { and, asc, count, eq, sql } from "drizzle-orm";
+import { sqliteTable, text } from "drizzle-orm/sqlite-core";
 import { Effect, Schema } from "effect";
 
-export default defineRuntimeModule({
+const seats = sqliteTable("reservations_seats", {
+  reference: text("reference").primaryKey(),
+  status: text("status", { enum: ["reserved", "waiting"] }).notNull(),
+  requestedAt: text("requested_at").notNull(),
+});
+
+const Seat = Schema.Struct({
+  reference: Schema.NonEmptyString,
+  status: Schema.Literals(["reserved", "waiting"]),
+  requestedAt: Schema.String,
+});
+const Reference = Schema.Struct({ reference: Schema.NonEmptyString });
+
+const FillSeat = defineJob("fill-seat", Schema.Null);
+
+/** Holds a fixed number of seats and a waiting list. */
+export default defineModule({
   name: "reservations",
-  version: "1.0.0",
   options: Schema.Struct({ capacity: Schema.Int.check(Schema.isGreaterThan(0)) }),
-  migrations: ({ dataTable }) => [
-    {
-      id: 1,
-      statements: [
-        `CREATE TABLE IF NOT EXISTS ${dataTable("seats")} (reference TEXT PRIMARY KEY) STRICT`,
-      ],
-    },
+  permissions: { manage: { label: "Manage reservations" } },
+  migrations: [
+    [
+      `CREATE TABLE reservations_seats (
+        reference TEXT PRIMARY KEY,
+        status TEXT NOT NULL CHECK (status IN ('reserved', 'waiting')),
+        requested_at TEXT NOT NULL
+      ) STRICT`,
+      "CREATE INDEX reservations_queue ON reservations_seats (status, requested_at)",
+    ],
   ],
-  setup({ db, options, dataTable }) {
-    const seats = dataTable("seats");
+  make: Effect.fnUntraced(function* ({ capacity }) {
+    const { db, run, batch } = yield* Database;
+    const jobs = yield* Jobs;
+
+    const reserved = db.select({ total: count() }).from(seats).where(eq(seats.status, "reserved"));
+    const find = (reference: string) =>
+      db.select().from(seats).where(eq(seats.reference, reference));
+
     return {
       site: {
         reserve: operation(
-          Schema.Struct({ reference: Schema.NonEmptyString }),
-          Schema.Literals(["reserved", "full"]),
-          ({ reference }) =>
-            Effect.promise(async () => {
-              const [, saved] = await db.batch([
-                db
-                  .prepare(`INSERT OR IGNORE INTO ${seats} (reference)
-                  SELECT ? WHERE (SELECT count(*) FROM ${seats}) < ?`)
-                  .bind(reference, options.capacity),
-                db.prepare(`SELECT 1 FROM ${seats} WHERE reference = ?`).bind(reference),
-              ]);
-              return saved?.results.length ? ("reserved" as const) : ("full" as const);
-            }),
+          Reference,
+          Seat.fields.status,
+          Effect.fnUntraced(function* ({ reference }) {
+            const now = new Date().toISOString();
+            // The count and the insert share one statement, so two people cannot take one seat.
+            const [, [seat]] = yield* batch([
+              db
+                .insert(seats)
+                .select(
+                  sql`SELECT ${reference},
+                    CASE WHEN (${reserved}) < ${capacity} THEN 'reserved' ELSE 'waiting' END,
+                    ${now} WHERE true`,
+                )
+                .onConflictDoNothing(),
+              find(reference),
+            ]);
+            return seat?.status ?? "waiting";
+          }),
         ),
       },
+      staff: {
+        list: staffOperation({
+          permission: "manage",
+          input: Schema.Null,
+          output: Schema.Array(Seat),
+          run: () => run(db.select().from(seats).orderBy(seats.status, asc(seats.requestedAt))),
+        }),
+        release: staffOperation({
+          permission: "manage",
+          input: Reference,
+          output: Schema.Struct({ released: Schema.Boolean }),
+          run: Effect.fnUntraced(function* ({ reference }) {
+            const [released] = yield* batch([
+              db.delete(seats).where(eq(seats.reference, reference)).returning(),
+              // Saved with the change, so a freed seat is always offered to the next person.
+              yield* jobs.save(FillSeat, null),
+            ]);
+            return { released: released.length > 0 };
+          }),
+        }),
+      },
+      jobs: [
+        // The capacity check makes a repeated delivery harmless.
+        handleJob(FillSeat, () =>
+          Effect.asVoid(
+            run(
+              db
+                .update(seats)
+                .set({ status: "reserved" })
+                .where(
+                  and(
+                    sql`(${reserved}) < ${capacity}`,
+                    eq(
+                      seats.reference,
+                      sql`(SELECT reference FROM reservations_seats WHERE status = 'waiting'
+                        ORDER BY requested_at, reference LIMIT 1)`,
+                    ),
+                  ),
+                ),
+            ),
+          ),
+        ),
+      ],
     };
-  },
+  }),
 });

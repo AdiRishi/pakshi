@@ -7,6 +7,7 @@
   },
   "dependencies": {
     "@pakshi/runtime": "workspace:*",
+    "drizzle-orm": "catalog:",
     "effect": "catalog:",
     "pakshi": "workspace:*",
     "zod": "catalog:"

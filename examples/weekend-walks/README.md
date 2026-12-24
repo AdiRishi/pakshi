@@ -8,7 +8,7 @@ Run `pnpm demo` for four upcoming walks in English and French. Follow the printe
 2. Open the private invitation file printed by the launcher. Follow its link to create the first Studio account. Find the receipt in **Inbox**.
 3. In **Content**, publish a walk with a future start time. The public calendar at `/en/walks` shows it without a rebuild. Add a French translation and open `/fr/walks`.
 4. On the site, select **Request a date**. Sign in with a fictional email address. The launcher prints a command to read the simulated sign-in inbox.
-5. Choose dates. In Studio, open **Bookings** and confirm one date. Return to **My bookings** on the site to see it.
+5. Choose dates. In Studio, open **Bookings**, select **Confirm a date** and enter one of the dates offered. Return to **My bookings** on the site to see it.
 
 Then try the audio walks and the shop. Payments are simulated.
 

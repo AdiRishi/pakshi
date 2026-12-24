@@ -2,43 +2,45 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { dayKey, dropOffDays } from "../src/days.ts";
-import { type RepairValues, estimateMenu, nextSteps, readRepair } from "../src/repairs.ts";
+import {
+  type Outcome,
+  type RepairState,
+  type Stage,
+  estimateMenu,
+  issueEstimate,
+  moveRepair,
+  setCancelled,
+} from "../src/repairs.ts";
 
 const menu = estimateMenu({
   price: 24.99,
   estimates: [{ data: { item: "New chain fitted", price: 57 } }],
 });
+const today = "2026-12-29";
 
-const booked = readRepair({
-  contact: "sam@example.com",
-  phone: "020 7946 0100",
-  bike: "Green Dawes Galaxy",
-  problem: "The gears skip under load",
-  serviceId: "gears",
-  serviceName: "Gear tune",
-  dropOffOn: "2026-12-29",
-});
-
-function choose(repair: RepairValues, value: string, today: string, options = menu): RepairValues {
-  const step = nextSteps(repair, options, today).find((candidate) => candidate.value === value);
-  assert(step, `${value} is not offered while the repair is ${repair.stage}`);
-  return { ...repair, ...step.changes };
+interface Repair extends RepairState {
+  estimatePence?: number;
 }
+const booked: Repair = { stage: "requested", status: "open" };
 
-function offers(repair: RepairValues, options = menu) {
-  return nextSteps(repair, options, "2026-12-30").map(({ value }) => value);
+function apply(repair: Repair, outcome: Outcome) {
+  assert("changes" in outcome, "refused" in outcome ? outcome.refused : "");
+  return { ...repair, ...outcome.changes };
 }
+const move = (repair: Repair, to: Stage, day = today) => apply(repair, moveRepair(repair, to, day));
+const estimate = (repair: Repair, item: string, options = menu) =>
+  apply(repair, issueEstimate(repair, item, options, today));
+const refusal = (outcome: Outcome) => ("refused" in outcome ? outcome.refused : null);
 
 await test("staff take a repair from drop-off to collection and record each day", () => {
-  let repair = choose(booked, "receive", "2026-12-29");
-  repair = choose(repair, "estimate:5700:New chain fitted", "2026-12-29");
-  repair = choose(repair, "start", "2026-12-30");
-  repair = choose(repair, "finish", "2026-12-31");
-  repair = choose(repair, "collect", "2027-01-02");
-
+  let repair = move(booked, "received");
+  repair = estimate(repair, "new chain fitted");
+  repair = move(repair, "repairing", "2026-12-30");
+  repair = move(repair, "ready", "2026-12-31");
+  repair = move(repair, "collected", "2027-01-02");
   assert.deepEqual(repair, {
-    ...booked,
     stage: "collected",
+    status: "open",
     estimateItem: "New chain fitted",
     estimatePence: 5700,
     receivedOn: "2026-12-29",
@@ -49,66 +51,54 @@ await test("staff take a repair from drop-off to collection and record each day"
   });
 });
 
-await test("work cannot start before the rider has an estimate", () => {
-  assert(!offers(booked).includes("start"));
-  assert(!offers(choose(booked, "receive", "2026-12-29")).includes("start"));
+await test("work cannot start before the rider has agreed an estimate", () => {
+  assert.match(refusal(moveRepair(booked, "repairing", today)) ?? "", /Issue an estimate/u);
+  const received = move(booked, "received");
+  assert.match(refusal(moveRepair(received, "repairing", today)) ?? "", /Issue an estimate/u);
+  assert.match(refusal(moveRepair(received, "collected", today)) ?? "", /one stage at a time/u);
 });
 
 await test("a new estimate during the repair needs the rider to agree again", () => {
-  let repair = choose(booked, "receive", "2026-12-29");
-  repair = choose(repair, "estimate:2499:Standard work", "2026-12-29");
-  repair = choose(repair, "start", "2026-12-29");
-  repair = choose(repair, "estimate:5700:New chain fitted", "2026-12-30");
-
-  assert.equal(repair.stage, "estimated");
-  assert.equal(repair.estimatePence, 5700);
-  assert(!offers(repair).includes("finish"));
+  const started = move(estimate(move(booked, "received"), "Standard work"), "repairing");
+  const again = estimate(started, "New chain fitted");
+  assert.equal(again.stage, "estimated");
+  assert.equal(again.estimatePence, 5700);
+  assert.match(refusal(moveRepair(again, "ready", today)) ?? "", /Estimate issued/u);
 });
 
-await test("staff can no longer issue a price after it leaves the price list", () => {
-  const received = choose(booked, "receive", "2026-12-29");
-  const raised = estimateMenu({ price: 30 });
-
-  assert(!offers(received, raised).includes("estimate:2499:Standard work"));
-  assert(offers(received, raised).includes("estimate:3000:Standard work"));
-});
-
-await test("a repair keeps its agreed price when staff withdraw the service", () => {
-  let repair = choose(booked, "receive", "2026-12-29");
-  repair = choose(repair, "estimate:2499:Standard work", "2026-12-29");
-  repair = choose(repair, "start", "2026-12-30", []);
-  assert.equal(repair.estimatePence, 2499);
-});
-
-await test("a free safety check can proceed without offering negative estimates", () => {
-  const checks = estimateMenu({
+await test("staff can only issue the prices now on the price list", () => {
+  const received = move(booked, "received");
+  assert.match(
+    refusal(issueEstimate(received, "Respray", menu, today)) ?? "",
+    /Standard work \(£24\.99\), New chain fitted \(£57/u,
+  );
+  assert.match(
+    refusal(issueEstimate(received, "Standard work", [], today)) ?? "",
+    /Publish this service again/u,
+  );
+  const free = estimateMenu({
     price: 0,
     estimates: [{ data: { item: "Bad price", price: -1 } }],
   });
-  const received = choose(booked, "receive", "2026-12-29");
-  const free = choose(received, "estimate:0:Standard work", "2026-12-29", checks);
-  assert.equal(choose(free, "start", "2026-12-29", checks).estimatePence, 0);
-  assert(!offers(received, checks).includes("estimate:-100:Bad price"));
+  assert.equal(estimate(received, "Standard work", free).estimatePence, 0);
+  assert.match(refusal(issueEstimate(received, "Bad price", free, today)) ?? "", /Bad price/u);
 });
 
-await test("reopening after a mistaken check-in leaves the bike due to arrive", () => {
-  const received = choose(booked, "receive", "2026-12-29");
-  const corrected = choose(received, "undo:requested", "2026-12-29");
-  const cancelled = choose(corrected, "cancel", "2026-12-29");
-  const reopened = choose(cancelled, "undo:requested", "2026-12-29");
-  assert(offers(reopened).includes("receive"));
+await test("a mistake moves back one stage and keeps the agreed price", () => {
+  const started = move(estimate(move(booked, "received"), "Standard work"), "repairing");
+  const back = move(move(started, "ready"), "repairing");
+  assert.equal(back.stage, "repairing");
+  assert.equal(back.estimatePence, 2499);
 });
 
-await test("staff can finish a reopened repair even after withdrawing its service", () => {
-  let repair = choose(booked, "receive", "2026-12-29");
-  repair = choose(repair, "estimate:2499:Standard work", "2026-12-29");
-  repair = choose(repair, "start", "2026-12-29");
-  repair = choose(repair, "cancel", "2026-12-30", []);
-  assert(!offers(repair, []).includes("finish"));
-  repair = choose(repair, "undo:repairing", "2026-12-30", []);
-  repair = choose(repair, "finish", "2026-12-31", []);
-  assert.equal(repair.estimatePence, 2499);
-  assert.equal(repair.stage, "ready");
+await test("a cancelled repair stays where it was until staff reopen it", () => {
+  const received = move(booked, "received");
+  const cancelled = apply(received, setCancelled(received, true));
+  assert.match(refusal(moveRepair(cancelled, "estimated", today)) ?? "", /Reopen/u);
+  const reopened = apply(cancelled, setCancelled(cancelled, false));
+  assert.equal(estimate(reopened, "Standard work").stage, "estimated");
+  const ready = move(move(estimate(received, "Standard work"), "repairing"), "ready");
+  assert.match(refusal(setCancelled(ready, true)) ?? "", /collect the bike/u);
 });
 
 await test("riders can drop off on the next ten open days, which skip holidays", () => {
