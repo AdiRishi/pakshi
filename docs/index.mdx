@@ -1,51 +1,39 @@
 ---
-title: "Pakshi technical specification"
-description: "Pakshi is an open-source TypeScript framework for building and operating websites on Cloudflare Workers."
+title: "What Pakshi is"
+description: "Your coding agent builds the website. Your staff run it."
 sidebar:
-  label: "Start here"
   order: -1
 ---
 
-A team gives a coding agent a brief and [the Pakshi guide](/agents). The agent builds a TanStack Start application and writes the rules unique to that business. It can add content editing, forms, sign-in, and payments through the same TypeScript SDK.
+Pakshi is an open-source framework for business websites on Cloudflare. You tell a coding agent what you need, and it builds the site. After that, your staff look after it themselves in **Studio**, without the agent and without touching code.
 
-Staff use Studio to run the site after launch. The team keeps the source and can deploy it in its own Cloudflare account or on Pakshi Cloud.
+## What a site can have
 
-## How a site grows
+- Pages, news and photos that staff edit, preview and publish
+- Bookings, and any other records the business keeps
+- Contact forms with an inbox
+- Accounts for visitors, and files that only some of them can open
+- A shop with stock, orders, delivery, discounts and memberships
+- Emails and jobs that run on a schedule
 
-Weekend Walks is a fictional walking club. Its first request is a page the organisers can update themselves. Each chapter follows the same site as the club asks for something new. The examples use the SDK and the CLI as they are today.
+A site only includes what it uses. Its design and its rules are written for the business, in ordinary TypeScript.
 
-<CardGroup cols={2}>
-  <Card title="1. Publish the first walk" href="/product" icon="book-open">
-    The meeting point changes. An organiser updates it once in Studio, and every page reads the correction.
-  </Card>
-  <Card title="2. Take group bookings" href="/group-walks" icon="calendar">
-    Start with a shared inbox. Add email, sign-in, and a calendar where coordinators confirm dates.
-  </Card>
-  <Card title="3. Sell an audio walk" href="/audio-walks" icon="headphones">
-    Sell one recording, add a monthly pass, then let guests order a printed map through the same checkout.
-  </Card>
-  <Card title="4. See how it runs" href="/system" icon="network">
-    Trace a request through the two Workers and see why a redesign leaves purchases and bookings intact.
-  </Card>
-</CardGroup>
+## Get a site
 
-## Building Pakshi
+Give your coding agent this address, and say what you want:
 
-The [roadmap](/roadmap) says what works and what is left. The [design decisions](/decisions) explain the trade-offs behind the architecture and which assumptions still need testing. The [glossary](/glossary) defines the terms used across the specification.
+```txt
+https://adirishi.github.io/pakshi/agents.md
+```
 
-## Find the page for a task
+For example: "Build a site for our dental practice with this. Patients should be able to book a time and cancel it, and we need to change our prices ourselves."
 
-| If you are working on | Start with | Then check |
-| --- | --- | --- |
-| A site | [The guide](/guide/start) | [Build a site with Pakshi](/agents) |
-| The starter or the CLI | [Starter and site CLI](/capabilities/starter) | [Local development and testing](/contributing/development) |
-| The first form submission | [Forms and the staff inbox](/capabilities/forms) | [Jobs and workflows](/architecture/execution) |
-| Choosing modules for a site | [Module dependencies](/architecture/modules#which-modules-a-site-needs) | [Where code belongs](/contributing/workspaces) |
-| A new SDK capability | [Modules and the site SDK](/architecture/modules) | [Where code belongs](/contributing/workspaces) |
-| Collections, queries, or writes | [Records and concurrent writes](/architecture/data) | [Editing and publication](/capabilities/content) |
-| Schema changes or Pakshi upgrades | [Schema changes and upgrades](/architecture/migrations) | [Build, publish, and roll back](/operations/releases) |
-| Sign-in or staff permissions | [Identity and permissions](/capabilities/identity) | [Hand over Studio](/capabilities/identity#hand-over-studio) |
-| A payment integration | [Payment providers and retries](/capabilities/payments) | [Checkout and fulfilment](/capabilities/checkout) |
-| Managed hosting | [Hosting and isolation](/operations/hosting) | [Launch requirements](/contributing/verification) |
-| Deleting what a site knows about someone | [Remove a person's data](/operations/personal-data) | [Delete requests](/capabilities/forms#delete-requests) |
-| Support tools or database recovery | [Diagnostics and recovery](/operations/recovery) | [Payment providers and retries](/capabilities/payments) |
+The agent reads [that page](/agents) and then the guides it needs. You don't have to read any of them.
+
+## You keep it
+
+The source and the data are yours. The site runs in your own Cloudflare account, and any other agent or developer can take it over later.
+
+## Before you start
+
+Pakshi is new. Its packages aren't published yet, so an agent has to download the project first. A shop can only take test payments for now.

@@ -23,5 +23,6 @@ export default defineMeta({
     "deploy",
     "live-site",
     "recover-a-site",
+    "personal-data",
   ],
 });

@@ -1,6 +1,6 @@
 # Payments
 
-This module sells the site's offers, and quotes that another module priced. It verifies each payment with the provider, delivers the sale and applies refunds. [Checkout](../../../docs/capabilities/checkout.mdx) and [Payments](../../../docs/capabilities/payments.mdx) describe what it does for a site.
+This module sells the site's offers, and quotes that another module priced. It verifies each payment with the provider, delivers the sale and applies refunds.
 
 It knows no other module by name. It finds a [provider or a source of quotes](../service/README.md) by the name that a checkout saved. Access, Subscriptions and Orders deliver what was sold, through their own service packages.
 
@@ -37,7 +37,7 @@ A checkout has one lease, so that only one request opens or reads its session at
 - For a sale that gift credit covered, refund zero to reverse it once without asking a provider.
 - Each change of the refunded total has a number. Orders ignores a message with an older one.
 
-D1 holds the only copy of each checkout. After a database restore, follow the [recovery procedure](../../../docs/operations/recovery.mdx#reconcile-payments-with-the-provider) before you admit traffic.
+D1 holds the only copy of each checkout. After a database restore, ask the provider about every sale since then, as in [Recover a site](../../../docs/guide/recover-a-site.mdx#check-what-happened-since).
 
 ## Local checks
 

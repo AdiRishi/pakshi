@@ -1,6 +1,6 @@
 # Run a Pakshi Cloud installation
 
-This guide is for the operator, who installs Pakshi Cloud from a trusted checkout of this repository. [Hosting and isolation](../../docs/operations/hosting.mdx#install-pakshi-cloud) explains what an installation consists of and who can read its secrets.
+This guide is for the operator, who installs Pakshi Cloud from a trusted checkout of this repository.
 
 ## Install or update
 
@@ -63,11 +63,33 @@ pnpm exec pakshi login
 pnpm exec pakshi projects create walks
 ```
 
-The last command prints the address of the site and of its Studio. The person can now [invite others](../../docs/capabilities/identity.mdx#invite-somebody) without your help.
+The last command prints the address of the site and of its Studio. The person can now invite others without your help.
+
+## Work on a project
+
+This is what the people you invite do. They need no Cloudflare account, and every command works in the site's folder.
+
+| To                              | Run                                                                                |
+| ------------------------------- | ---------------------------------------------------------------------------------- |
+| Link the folder and deploy      | `pakshi login --project walks`, `pakshi projects link walks`, then `pakshi deploy` |
+| Go back to the last version     | `pakshi rollback`                                                                  |
+| See what needs attention        | `pakshi status`                                                                    |
+| Get the source of the live site | `pakshi pull walks`                                                                |
+| Invite a developer              | `pakshi projects invite lee@example.com --role publisher`                          |
+| Save everything                 | `pakshi backup ../walks-backup`                                                    |
+| Delete the project for good     | `pakshi destroy --confirm walks`                                                   |
+
+Staff are invited under **Team** in Studio. An invitation is a link in a private file. It works once, for 48 hours, and only for that address.
+
+Domains, backups and deleting need the permission `manage`. A login only gets it if the person ticks it on the approval page.
+
+**To connect a domain,** run `pakshi domain attach www.example.com`. It prints a CNAME and a TXT record. Set both where the domain is managed, and run the command again until it no longer says `pending`. If the domain still shows another site, set the CNAME last. A root domain such as `example.com` only works if its DNS provider can point it at another name. After `domain detach`, nobody else should get the domain for seven days, because visitors' browsers can still send their sign-in to it.
+
+**Deleting can't be undone.** The site is offline within seconds, and the rest finishes by itself. Nobody can use the name again. You could still bring the database back at Cloudflare for seven days, but not the files.
 
 ## Look into a deployment
 
-People deploy their own projects with [`pakshi deploy`](../../docs/operations/releases.mdx#on-managed-hosting). You don't run it for them, and you never handle their builds or settings.
+People deploy their own projects with `pakshi deploy`. You don't run it for them, and you never handle their builds or settings.
 
 If the release service fails for a reason that a customer can't fix, their CLI shows an ID instead of the error. Find that ID in the Cloudflare dashboard, in the logs of the container application that belongs to the `Deployments` Worker. The entry can name resources of the installation, so don't pass it on as it is.
 
@@ -87,7 +109,7 @@ Verify the person's identity privately. The command works for every account, als
 pnpm operator reset-password lee@example.com
 ```
 
-Share the link in `resetFile` only with that person. The link expires after 30 minutes. Changing the password cancels every other link. [Resetting the password](../../docs/capabilities/identity.mdx#reset-a-studio-password) ends everything that the old password opened. The person keeps their roles.
+Share the link in `resetFile` only with that person. The link expires after 30 minutes. Changing the password cancels every other link. Resetting the password ends everything that the old password opened. The person keeps their roles.
 
 ## Detach a customer's domain
 
@@ -101,7 +123,7 @@ If that's the main address of the site, choose the project's own address first, 
 
 ## Delete an abandoned project
 
-A project's admins [delete it themselves](../../docs/operations/hosting.mdx#delete-a-project). If all of them are gone, you can do it. Deleting can't be undone. If you can still reach one of its people, [reset their password](#reset-a-studio-password) first, so that they can make a backup.
+A project's admins [delete it themselves](#work-on-a-project). If all of them are gone, you can do it. Deleting can't be undone. If you can still reach one of its people, [reset their password](#reset-a-studio-password) first, so that they can make a backup.
 
 ```sh
 pnpm operator delete-project walks --confirm walks
@@ -111,7 +133,7 @@ Use the same command if a customer's deletion keeps failing. It shows you the er
 
 ## Uninstall
 
-This deletes every project for good. Tell the customers first, and [back up](../../docs/operations/recovery.mdx) what somebody still needs. `<installation>` stands for the `name` that the installation printed, such as `cloud-768727`.
+This deletes every project for good. Tell the customers first, and have them back up what they still need. `<installation>` stands for the `name` that the installation printed, such as `cloud-768727`.
 
 1. **Take off the protection.** In `infra/src/cloud.ts`, change `Alchemy.RemovalPolicy.protect(isShared)` to `Alchemy.RemovalPolicy.destroy()`, and run `pnpm run deploy`. Until then, Alchemy refuses to delete what the projects can't lose.
 2. **Empty the two shared buckets** in the Cloudflare dashboard. The installation printed their names as `releases` and `workflowCode`. Cloudflare doesn't delete a bucket that has files.

@@ -809,24 +809,15 @@ importers:
 
   apps/docs:
     devDependencies:
-      '@pakshi/staff':
-        specifier: workspace:*
-        version: link:../../packages/staff
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
-      '@repo/weekend-walks':
-        specifier: workspace:*
-        version: link:../../examples/weekend-walks
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
       blume:
         specifier: 'catalog:'
         version: 2.1.1(@emnapi/runtime@1.11.3)(@shikijs/themes@4.4.3)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(@vercel/functions@3.9.9(ws@8.23.4))(csstype@3.2.3)(esbuild@0.28.2)(prettier@3.9.9)(supports-color@10.2.2)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.4)(yaml@2.9.1)
-      pakshi:
-        specifier: workspace:*
-        version: link:../../packages/pakshi
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
