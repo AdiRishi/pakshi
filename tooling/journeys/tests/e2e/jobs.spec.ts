@@ -75,7 +75,9 @@ test("an installed site shows why a scheduled job failed and finishes a later ru
     });
     const jobs = async () => (await first.staff.post("api/jobs/list", { data: {} })).json();
     await expect.poll(jobs).toMatchObject({
-      schedules: [{ module: "site", name: "weekly", timeZone: "Europe/London" }],
+      schedules: expect.arrayContaining([
+        expect.objectContaining({ module: "site", name: "weekly", timeZone: "Europe/London" }),
+      ]),
       failures: [{ status: "retrying", attempts: 1, error: "The mail server is busy." }],
     });
     const again = { data: { ...weekly.data, id: crypto.randomUUID() } };

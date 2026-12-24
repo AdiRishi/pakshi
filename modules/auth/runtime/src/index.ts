@@ -9,18 +9,24 @@ import {
   Secrets,
   staffOperation,
   Users,
+  type InvocationServices,
   type RequestHandler,
 } from "@pakshi/runtime";
-import { AuthOptions, SiteUser, TwoStepChoice } from "@repo/auth-contract";
+import {
+  AuthOptions,
+  SiteUser,
+  TwoStepChoice,
+  VisitorChange,
+  VisitorEmail,
+} from "@repo/auth-contract";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
-import { accountExists } from "./accounts.js";
+import { accountExists, openAccounts, type Visitor } from "./accounts.js";
 import { openEmailFailures } from "./email-failures.js";
 import { openSignIn } from "./sign-in.js";
 import { migrations, privateMigrations } from "./tables.js";
-import { turnOffTwoStep } from "./two-step.js";
 
 const signInFor = Effect.fnUntraced(function* (options: typeof AuthOptions.Type) {
   const database = yield* Database;
@@ -72,6 +78,23 @@ export default defineModule({
         fr: "Pour les visiteurs qui ont perdu leur application et leurs codes de secours. Vérifiez d'abord leur identité.",
       },
     },
+    delete: {
+      label: { en: "Delete visitors' accounts", fr: "Supprimer les comptes des visiteurs" },
+      help: {
+        en: "The account can't be brought back. Check who is asking first.",
+        fr: "Le compte ne peut pas être récupéré. Vérifiez d'abord qui en fait la demande.",
+      },
+    },
+    visitors: {
+      label: {
+        en: "See what staff changed for visitors",
+        fr: "Voir ce que l'équipe a changé pour les visiteurs",
+      },
+      help: {
+        en: "Shows who deleted an account or turned off two-step sign-in, and when.",
+        fr: "Affiche qui a supprimé un compte ou désactivé la connexion en deux étapes, et quand.",
+      },
+    },
   },
   layer: (options) =>
     Layer.effect(
@@ -88,11 +111,17 @@ export default defineModule({
     const signIn = yield* signInFor(options);
     const database = yield* Database;
     const failures = openEmailFailures(database);
+    const accounts = yield* openAccounts();
     /** Better Auth's routes, under `/__pakshi/auth/`. */
     const http: RequestHandler = Effect.fnUntraced(function* (request) {
+      const context = yield* Effect.context<InvocationServices>();
       const { after } = yield* Invocation;
       return yield* Effect.promise(() =>
-        signIn.handle(request, (work) => after(Effect.promise(work))),
+        signIn.handle(request, {
+          after: (work) => after(Effect.promise(work)),
+          remove: (visitor: Visitor) =>
+            Effect.runPromise(Effect.provideContext(accounts.remove(visitor), context)),
+        }),
       );
     });
 
@@ -104,12 +133,33 @@ export default defineModule({
       },
       http,
       studio: [failures.studio],
+      schedules: [
+        {
+          name: "forget-history",
+          cron: "0 3 * * *",
+          timeZone: "UTC",
+          runInPreviews: true,
+          run: accounts.forgetHistory,
+        },
+      ],
       staff: {
         turnOffTwoStep: staffOperation({
           permission: "manage",
           input: TwoStepChoice,
           output: Schema.Struct({ visitors: Schema.Int }),
-          run: turnOffTwoStep(database),
+          run: accounts.turnOffTwoStep,
+        }),
+        deleteVisitor: staffOperation({
+          permission: "delete",
+          input: VisitorEmail,
+          output: Schema.Struct({ deleted: Schema.Boolean }),
+          run: accounts.removeByEmail,
+        }),
+        history: staffOperation({
+          permission: "visitors",
+          input: Schema.Null,
+          output: Schema.Array(VisitorChange),
+          run: accounts.history,
         }),
       },
     };

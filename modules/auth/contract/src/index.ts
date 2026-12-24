@@ -27,3 +27,12 @@ export const TwoStepChoice = Schema.Union([
   Schema.Struct({ email: EmailAddress }),
   Schema.Struct({ everyone: Schema.Literal(true) }),
 ]) satisfies Schema.Codec<Auth.TwoStepChoice>;
+
+export const VisitorEmail = Schema.Struct({ email: EmailAddress });
+
+export const VisitorChange = Schema.Struct({
+  at: Schema.String,
+  staff: Schema.Struct({ id: Schema.String, email: Schema.NullOr(Schema.String) }),
+  action: Schema.Literals(["two-step-off", "deleted"]),
+  visitor: Schema.NullOr(Schema.String),
+}) satisfies Schema.Codec<Auth.VisitorChange>;

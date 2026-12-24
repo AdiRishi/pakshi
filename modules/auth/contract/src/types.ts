@@ -17,3 +17,12 @@ export interface SiteUser {
 
 /** One visitor, or everyone after the environment's module secret was lost. */
 export type TwoStepChoice = { readonly email: string } | { readonly everyone: true };
+
+/** What a staff member did to a visitor's account. Entries are kept for one year. */
+export interface VisitorChange {
+  readonly at: string;
+  readonly staff: { readonly id: string; readonly email: string | null };
+  readonly action: "two-step-off" | "deleted";
+  /** The ID the account has or had. Empty when the change was for every visitor. */
+  readonly visitor: string | null;
+}

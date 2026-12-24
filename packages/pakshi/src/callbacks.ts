@@ -43,24 +43,43 @@ export interface PaidCheckout {
   readonly resources: readonly string[];
 }
 
+/** What each event tells the site's code. */
+export interface SiteEvents {
+  "checkout.paid": { readonly checkout: PaidCheckout };
+  /**
+   * The visitor or staff deleted the account. Only the ID is left, so find your own records
+   * by it and delete them, or remove what names the person.
+   */
+  "visitor.deleted": { readonly visitor: { readonly id: string } };
+}
+
+const payloadNames = {
+  "checkout.paid": "checkout",
+  "visitor.deleted": "visitor",
+} as const satisfies { [Name in keyof SiteEvents]: keyof SiteEvents[Name] };
+
 type JobInput<Rest> = { readonly id: string; readonly attempt: number } & Rest;
 
 /**
  * Runs after something has happened. A failure is retried, so the code must be safe
  * to repeat.
  */
+export function on<Site, const Name extends keyof SiteEvents>(
+  event: Name,
+  run: (input: Delivery & { readonly site: Site } & SiteEvents[Name]) => Awaitable<void>,
+): Callback<Site>;
 export function on<Site>(
-  event: "checkout.paid",
-  run: (
-    input: Delivery & { readonly site: Site; readonly checkout: PaidCheckout },
-  ) => Awaitable<void>,
+  event: keyof SiteEvents,
+  run: (input: never) => Awaitable<void>,
 ): Callback<Site> {
   return {
     handler: "event:" + event,
     async run(site, input) {
       // SAFETY: The Runtime sends every event in this form.
-      const { id, attempt, payload } = input as JobInput<{ payload: PaidCheckout & JsonObject }>;
-      await run({ site, deliveryId: id, attempt, checkout: payload });
+      const { id, attempt, payload } = input as JobInput<{ payload: JsonObject }>;
+      const delivery = { site, deliveryId: id, attempt, [payloadNames[event]]: payload };
+      // SAFETY: The overload typed `run` for the event that this payload belongs to.
+      await run(delivery as never);
       return null;
     },
   };

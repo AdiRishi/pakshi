@@ -75,6 +75,14 @@ const config = defineSite(
     workflows: { reminder: workflow<{ booking: string }, { reply: { coming: boolean } }>() },
   },
   [
+    on("visitor.deleted", async ({ visitor, site }) => {
+      const { items } = await site.data.bookings.list({ where: { patient: visitor.id } });
+      for (const { id } of items) await site.data.bookings.delete(id);
+    }),
+    // @ts-expect-error Each event carries its own details.
+    on("visitor.deleted", ({ checkout }) => console.log(checkout)),
+    // @ts-expect-error Only events that Pakshi sends are accepted.
+    on("visitor.created", () => {}),
     on("checkout.paid", async ({ checkout, site }) => {
       await site.data.bookings.createIfAbsent(checkout.id, { patient: "Asha" });
       for (const item of checkout.items) {

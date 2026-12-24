@@ -4,7 +4,7 @@ import emailModule from "@pakshi/email-runtime";
 import { defineModule, operation, Users } from "@pakshi/runtime";
 import type { AuthOptions, SiteUser } from "@repo/auth-contract/site";
 import type { Json } from "@repo/protocol";
-import { openRelease } from "@repo/runtime-context";
+import { openRelease, type JobMessage } from "@repo/runtime-context";
 import { initializeSignIn, makeSignIn, tables } from "@repo/sign-in";
 import { getMigrations } from "better-auth/db/migration";
 import { env } from "cloudflare:workers";
@@ -46,6 +46,8 @@ interface Settings extends AuthOptions {
   /** Stands in for Cloudflare Email Service. Without it, messages go to `inbox`. */
   readonly send?: (message: SignInEmail) => Promise<void>;
   readonly simulated?: boolean;
+  /** Names of the site's own handlers. */
+  readonly handlers?: readonly string[];
 }
 
 /** Stands in for a module that delivers something to an account. */
@@ -67,10 +69,12 @@ const addresses = new Set<string>();
 function openSite(
   { origin: siteOrigin = origin, moduleSecret: secret = moduleSecret, ...settings }: Settings,
   inbox: SignInEmail[],
+  queued: JobMessage[] = [],
 ) {
   const {
     simulated = false,
     codeEmails,
+    handlers = [],
     send = async (message) => void inbox.push(message),
   } = settings;
   const opened = opening.then(() => {
@@ -89,7 +93,12 @@ function openSite(
         images: env.IMAGES,
         moduleSecret: secret,
         secrets: { PAKSHI_EMAIL_FROM: "desk@walks.example" },
-        queue: { send: async () => {}, sendBatch: async () => {} },
+        queue: {
+          send: async (message) => void queued.push(message),
+          sendBatch: async (messages) => {
+            for (const { body } of messages) queued.push(body);
+          },
+        },
         environment: {
           id: "walks",
           siteOrigin,
@@ -99,7 +108,7 @@ function openSite(
           preview: false,
           release: null,
         },
-        site: { handlers: [], schedules: [] },
+        site: { handlers, schedules: [] },
         modules: [
           {
             module: auth,
@@ -132,7 +141,8 @@ interface Session {
 /** A browser that keeps cookies, on its own network address. */
 function browser(options: Settings = {}, address = "192.0.2.1") {
   const inbox: SignInEmail[] = [];
-  const site = openSite(options, inbox);
+  const queued: JobMessage[] = [];
+  const site = openSite(options, inbox, queued);
   let background: Promise<unknown>[] = [];
   const visit = {
     waitUntil: (work: Promise<unknown>) => void background.push(work),
@@ -154,8 +164,30 @@ function browser(options: Settings = {}, address = "192.0.2.1") {
     const release = await site;
     const found = release.findStaffOperation(path);
     if (!found?.run) throw new Error("Unknown staff operation.");
-    const member = { id: "priya", email: null, owner: false, permissions: [] };
+    const member = { id: "priya", email: "priya@walks.example", owner: false, permissions: [] };
     return Effect.runPromise(release.runStaff(found.run(input), { ...visit, staff: member }));
+  }
+  /** Runs the queued jobs and returns the calls that reached the site. */
+  async function told() {
+    const calls: { handler: string; id: string }[] = [];
+    const callSite = async (handler: string, input: Json) => {
+      // SAFETY: The Runtime sends this event in the form that `on` reads.
+      const { payload } = input as { payload: { id: string } };
+      calls.push({ handler, id: payload.id });
+      return null;
+    };
+    const release = await site;
+    for (const body of queued.splice(0))
+      await Effect.runPromise(
+        release.deliver({ body, attempts: 1, dead: false }, { ...visit, callSite }),
+      );
+    return calls;
+  }
+  async function tick() {
+    const release = await site;
+    await Effect.runPromise(release.tick());
+    for (const body of queued.splice(0))
+      await Effect.runPromise(release.deliver({ body, attempts: 1, dead: false }, visit));
   }
   const host = options.origin ?? origin;
   const jar = new Map<string, string>();
@@ -237,7 +269,10 @@ function browser(options: Settings = {}, address = "192.0.2.1") {
     handle,
     userOf,
     staff,
+    told,
+    tick,
     settled,
+    queued,
     inbox,
     cookie,
     send,
@@ -788,6 +823,118 @@ it("requires a recent sign-in to change or reveal the second factor", async () =
   expect((await visitor.send("/two-factor/disable", {})).status).toBe(200);
 });
 
+const deleted = "event:visitor.deleted";
+
+/** Every row that still names this visitor, by table. */
+async function traces(...words: string[]) {
+  const { results } = await env.DB.prepare(
+    "SELECT name FROM sqlite_schema WHERE type = 'table' AND name LIKE 'auth_%'",
+  ).all<{ name: string }>();
+  const found: Record<string, string> = {};
+  for (const { name } of results) {
+    const rows = JSON.stringify((await env.DB.prepare(`SELECT * FROM "${name}"`).all()).results);
+    if (words.some((word) => rows.includes(word))) found[name] = rows;
+  }
+  return Object.keys(found).sort();
+}
+
+it("deletes a visitor's account at their request, ends every session and tells the site once", async () => {
+  const visitor = browser({ handlers: [deleted] });
+  const user = await visitor.signIn();
+  await visitor.enroll();
+  const phone = browser({}, "203.0.113.9");
+  await phone.signInWithCode(await phone.requestCode());
+  await phone.requestCode();
+  const other = browser({}, "198.51.100.7");
+  const bert = "bert@walks.example";
+  await other.send("/sign-in/email-otp", { email: bert, otp: await other.requestCode(bert) });
+
+  const response = await visitor.send("/delete-user", {});
+  expect(response.status).toBe(200);
+  expect(response.headers.get("set-cookie")).toMatch(/max-age=0/iu);
+  await visitor.settled();
+  expect(await traces(user.id)).toEqual([]);
+  // The count of requests to one address runs out within five minutes.
+  expect(await traces(email)).toEqual(["auth_private_rate_limit"]);
+  expect(await visitor.told()).toEqual([{ handler: deleted, id: user.id }]);
+  expect((await other.session())?.user.email).toBe(bert);
+
+  wait(5 * minute + 1000);
+  const again = await browser().signIn();
+  expect(again.id).not.toBe(user.id);
+});
+
+it("asks for a recent sign-in and the password, if there is one, before it deletes an account", async () => {
+  const visitor = browser();
+  const user = await visitor.signIn();
+  wait(11 * minute);
+  expect((await visitor.send("/delete-user", {})).status).toBe(403);
+  await visitor.signIn();
+  await visitor.setPassword();
+  await visitor.signInWithPassword();
+  expect((await visitor.send("/delete-user", {})).status).toBe(400);
+  expect((await visitor.send("/delete-user", { password: replacement })).status).toBe(400);
+  wait(11 * minute);
+  expect((await visitor.send("/delete-user", { password })).status).toBe(403);
+  expect(await visitor.currentUser()).toEqual(user);
+  await visitor.signInWithPassword();
+  expect((await visitor.send("/delete-user", { password })).status).toBe(200);
+  expect(await visitor.currentUser()).toBeNull();
+  expect((await visitor.send("/delete-user", {})).status).toBe(401);
+});
+
+it("keeps the account when the site's event cannot be saved with the deletion", async () => {
+  const visitor = browser({ handlers: [deleted] });
+  const user = await visitor.signIn();
+  await env.DB.prepare(
+    `CREATE TRIGGER refuse BEFORE INSERT ON jobs_saved
+      BEGIN SELECT RAISE(ABORT, 'No event today'); END`,
+  ).run();
+  expect((await visitor.send("/delete-user", {})).status).toBe(500);
+  expect(await visitor.currentUser()).toEqual(user);
+  await env.DB.prepare("DROP TRIGGER refuse").run();
+  expect((await visitor.send("/delete-user", {})).status).toBe(200);
+  await visitor.settled();
+  expect(await visitor.told()).toEqual([{ handler: deleted, id: user.id }]);
+});
+
+it("lets permitted staff delete an account and remembers who did it for a year", async () => {
+  vi.setSystemTime("2027-01-04T09:00:00.000Z");
+  const visitor = browser({ handlers: [deleted] });
+  const user = await visitor.signIn();
+  await visitor.enroll();
+  await visitor.staff("/api/auth/turnOffTwoStep", { email });
+  const remove = "/api/auth/deleteVisitor";
+  expect(await visitor.staff(remove, { email: "stranger@walks.example" })).toEqual({
+    deleted: false,
+  });
+  expect(await visitor.staff(remove, { email: "Adele@walks.example" })).toEqual({ deleted: true });
+  expect(await visitor.staff(remove, { email })).toEqual({ deleted: false });
+  await visitor.settled();
+  expect(await visitor.currentUser()).toBeNull();
+  expect(await visitor.told()).toEqual([{ handler: deleted, id: user.id }]);
+
+  const release = await visitor.ready;
+  expect(release.findStaffOperation(remove)?.permissions).toEqual(["auth.delete"]);
+  const history = "/api/auth/history";
+  expect(release.findStaffOperation(history)?.permissions).toEqual(["auth.visitors"]);
+  const at = "2027-01-04T09:00:00.000Z";
+  const staff = { id: "priya", email: "priya@walks.example" };
+  const changes = [
+    { at, staff, action: "deleted", visitor: user.id },
+    { at, staff, action: "two-step-off", visitor: user.id },
+  ];
+  expect(await visitor.staff(history)).toEqual(changes);
+  expect(await traces(email)).toEqual(["auth_private_rate_limit"]);
+
+  vi.setSystemTime("2028-01-04T08:00:00.000Z");
+  await visitor.tick();
+  expect(await visitor.staff(history)).toEqual(changes);
+  vi.setSystemTime("2028-01-06T09:00:00.000Z");
+  await visitor.tick();
+  expect(await traces("priya")).toEqual([]);
+});
+
 it("tells other modules whether an account still exists", async () => {
   const visitor = browser();
   const { id } = await visitor.signIn();
@@ -805,7 +952,8 @@ it("tells other modules whether an account still exists", async () => {
   onTestFinished(() => failing.mockRestore());
   await expect(exists(id)).rejects.toThrow("D1 is unavailable.");
   failing.mockRestore();
-  expect(await exists("someone-else")).toBe(false);
+  await visitor.send("/delete-user", {});
+  expect(await exists(id)).toBe(false);
 });
 
 it("creates every table and column that Better Auth expects", async () => {
