@@ -1,4 +1,5 @@
 import {
+  latePaymentMillis,
   type PaymentCapability,
   type PaymentProvider,
   type PaymentRequest,
@@ -308,18 +309,18 @@ export function razorpayProvider({
       const session = await orderSession(input, id);
       if (session.status !== "open") return session;
       const { checkoutId, amount, currency } = input;
-      return { id, checkoutId, amount, currency, status: "expired" };
+      const lateUntil = input.expiresAt + latePaymentMillis;
+      return { id, checkoutId, amount, currency, status: "expired", lateUntil };
     },
     reversals,
     async verify(body, headers) {
-      const notice = await signedNotice(
+      const payload = await signedNotice(
         body,
         headers.get("x-razorpay-signature"),
         webhookSecret,
         merchant,
       );
-      if (!notice) return null;
-      const { payload } = notice;
+      if (payload === "forged" || payload === "unrelated") return payload;
       if ("refund" in payload) return { paymentId: payload.refund.entity.payment_id };
       if ("dispute" in payload) return { paymentId: payload.dispute.entity.payment_id };
       if ("payment_link" in payload) {
@@ -328,13 +329,9 @@ export function razorpayProvider({
       }
       if ("order" in payload) {
         const order = payload.order.entity;
-        if (payload.payment && payload.payment.entity.order_id !== order.id) return null;
         return { sessionId: order.id, checkoutId: order.receipt };
       }
-      const id = payload.payment.entity.order_id;
-      const order = await request("orders/" + id, api.order);
-      if (order.id !== id || order.notes.pakshi_merchant !== merchant) return null;
-      return { sessionId: order.id, checkoutId: order.receipt };
+      return { sessionId: payload.payment.entity.order_id };
     },
   };
   if (!enableRefunds) return provider;

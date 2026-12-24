@@ -27,7 +27,7 @@ export default defineModule({
 - Set the adapter's `provider` to the module's name. Payments saves it with each checkout.
 - `secrets.get("KEY")` in the module `acme-pay` reads `PAKSHI_ACMEPAY_KEY`. The name of a setting leaves out the module's hyphens.
 - Read keys inside `connect`. Payments only runs it in a live environment, and uses its test merchant otherwise.
-- Payments answers `/webhooks/payments/<name>` and passes the unmodified body and headers to `verify`. Return `acknowledge` if the provider expects a particular reply.
+- Payments answers `/webhooks/payments/<name>` and passes the unmodified body and headers to `verify`. Set `acknowledgement` if the provider reads the answer.
 - An embedded form that Pakshi doesn't know returns the action `{ kind: "embedded", provider: "other", module, values }`. Your site package reads `values` in the browser. No real provider has used this action yet, so expect it to change.
 
 The site adds the module and names it in `checkout({ providers: ["acme-pay"] })`. A misspelt name stops the release.
@@ -87,7 +87,10 @@ Your site package returns a `QuoteReference` from its own call. The site passes 
 - After a lost reply, it calls `find(request)`. If that returns null, it repeats `start` with the original request. With a known session ID, it calls `read(request, sessionId)`.
 - `rejected` means the provider refused and created nothing. A thrown error means the outcome is unknown, and the attempt stays pending.
 - It sets `expiresAt` before it starts, and calls `expire(request, sessionId)` to stop taking payment. A `paid` result means the buyer was first. A `pending` result means a charge is in flight.
-- A notice from `verify` says what to read, never what happened. It names a session, or a payment whose refunds and disputes to read with `reversals`.
+- If the merchant can't close a session, `expire` returns `expired` with `lateUntil`. Payments looks for a late payment until then.
+- `verify` checks the signature and sends no requests, because the provider waits for the answer. Payments answers `forged` with a 400 and everything it takes with a 200.
+- A notice from `verify` says what to read, never what happened. It names a session, or a payment whose refunds and disputes to read with `reversals`. Payments reads it in a job. Return `unrelated` for a genuine message with nothing to read, such as an event of another account.
+- If only the provider can read its messages, return `{ encrypted }` from `verify` and add `decrypt`, which runs in the job. Anyone can send such a message, so Payments limits them by sender and doesn't repeat a `decrypt` that fails.
 
 ## Stripe
 
@@ -95,7 +98,7 @@ Add `stripe({ currencies })` from `@pakshi/stripe`. Set `PAKSHI_STRIPE_MERCHANT`
 
 A repeated start replays the original request with the checkout ID as the [Stripe idempotency key](https://docs.stripe.com/api/idempotent_requests), then reads current state. Replay stops eight seconds before 24 hours. Stripe cannot search by client reference, so `find` reads the sessions created in the checkout's own time window. `expiresAt` must leave Stripe [at least 30 minutes](https://docs.stripe.com/api/checkout/sessions/create).
 
-Subscribe the test account's [snapshot webhook](https://docs.stripe.com/webhooks) to `checkout.session.completed`, `checkout.session.expired`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `refund.created`, `refund.updated`, `refund.failed`, `charge.dispute.created`, `charge.dispute.updated` and `charge.dispute.closed`. Verify `Stripe-Signature` on arrival. Return a prompt 2xx after durable acceptance.
+Subscribe the test account's [snapshot webhook](https://docs.stripe.com/webhooks) to `checkout.session.completed`, `checkout.session.expired`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `refund.created`, `refund.updated`, `refund.failed`, `charge.dispute.created`, `charge.dispute.updated` and `charge.dispute.closed`.
 
 ## Razorpay
 
@@ -103,9 +106,9 @@ Add `razorpay({ currencies })` from `@pakshi/razorpay`. Set `PAKSHI_RAZORPAY_MER
 
 Embedded [Orders](https://razorpay.com/docs/api/orders/fetch-all) use the checkout ID as `receipt`. Hosted [Standard Payment Links](https://razorpay.com/docs/api/payments/payment-links/fetch-all-standard) use it as `reference_id`. Both allow 40 characters and must be unique. `find` requires one exact match under the saved credentials. Preserve the `pakshi_merchant` note.
 
-A declined card leaves an Order in the `attempted` state. The buyer can try again on the same Order until a payment is authorised. Payment Links close through `expire`. Razorpay cannot close an Order, so `expire` only reports that none of its payments is in flight.
+A declined card leaves an Order in the `attempted` state. The buyer can try again on the same Order until a payment is authorised. Payment Links close through `expire`. Razorpay cannot close an Order, so `expire` only reports that none of its payments is in flight, and Payments looks for a late payment for four more days.
 
-Subscribe the merchant's [test webhook](https://razorpay.com/docs/webhooks/validate-test) to `order.paid` or the applicable `payment_link.paid`, `payment_link.cancelled`, and `payment_link.expired` events. Add the `refund.*` and `payment.dispute.*` events. Verify `X-Razorpay-Signature`. Payment-only events require an order lookup. Return [2xx within five seconds](https://razorpay.com/docs/webhooks/best-practices) after durable acceptance.
+Subscribe the merchant's [test webhook](https://razorpay.com/docs/webhooks/validate-test) to `order.paid` or the applicable `payment_link.paid`, `payment_link.cancelled`, and `payment_link.expired` events. Add the `refund.*` and `payment.dispute.*` events. Razorpay expects a [2xx within five seconds](https://razorpay.com/docs/webhooks/best-practices).
 
 ## mIPS
 
@@ -114,8 +117,8 @@ Add `mips({ currencies, orderAmountUnit })` from `@pakshi/mips`. Use only mercha
 - Set `PAKSHI_MIPS_API_ORIGIN` and `PAKSHI_MIPS_PAYMENT_ORIGIN` to the sandbox's exact HTTPS origins under `mips.mu`, without paths or trailing slashes.
 - Set `MERCHANT`, `ENTITY_ID`, `OPERATOR_ID`, `OPERATOR_PASSWORD`, `USERNAME`, `PASSWORD`, `SALT`, and `CIPHER_KEY`, each after `PAKSHI_MIPS_`. Set `currencies` to the approved subset of MUR, EUR, ZAR, GBP, and USD. The minimum is one major unit.
 - Confirm whether `get_order_all_data` returns `orderAmountUnit` in `"major"` or `"minor"` units. The 25-character base-36 order reference preserves the UUID and identifies the payment.
-- Embed only the returned iframe URL. `find` queries the order without creating another zone. mIPS cannot close an order, so `expire` only reports that it is unpaid. Enable `useOrderLink` only after confirming that `order_link` resumes the original iframe. Otherwise a waiting order stays pending.
-- Rate-limit the Instant Merchant Notification endpoint. The adapter accepts up to 16 KiB of form or JSON data and asks mIPS to decrypt `crypted_callback`. The notification has no independent sender signature and can replay. Payments then reads the order. The adapter answers plain `success` once the payment is saved, and `fail` with a 503 otherwise, so mIPS sends the notice again.
+- Embed only the returned iframe URL. `find` queries the order without creating another zone. mIPS cannot close an order, so `expire` only reports that it is unpaid, and Payments looks for a late payment for four more days. Enable `useOrderLink` only after confirming that `order_link` resumes the original iframe. Otherwise a waiting order stays pending.
+- The adapter accepts up to 16 KiB of form or JSON data, and Payments answers plain `success`. A job then asks mIPS to decrypt `crypted_callback` and reads the order. The notification has no independent sender signature and can replay.
 
 The [mIPS API portal](https://docs.mips.mu/) exposed no public project during review. The fixtures follow the pinned [Offload adapter](https://github.com/AdiRishi/offload-cms/tree/6ca7ea9e73c116aa5f36748364b6b3996b042163/packages/payments/src/mips) and [test server](https://github.com/AdiRishi/offload-cms/blob/6ca7ea9e73c116aa5f36748364b6b3996b042163/e2e/stubs/mips.ts). The [mIPS WooCommerce plugin](https://wordpress.org/plugins/mips-payment-gateway-for-woocommerce/) corroborates the payment zone fields. Verify the endpoints, amount unit, payment script, iframe, and notification responses in the merchant's sandbox.
 

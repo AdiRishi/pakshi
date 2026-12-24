@@ -148,10 +148,13 @@ it.effect("a slow answer from the merchant can't hide a refund the bank sent bac
       await reply.promise;
       return [{ ...refund, reference: null }];
     });
-    const slow = yield* Effect.forkChild(checkout.webhook(paid));
+    yield* checkout.webhook(paid);
+    const slow = yield* Effect.forkChild(checkout.work());
     yield* Effect.promise(() => asked.promise);
     yield* checkout.webhook(paid);
+    yield* checkout.work();
     yield* checkout.webhook(merchant.reverse(checkoutId, { ...refund, status: "failed" }));
+    yield* checkout.work();
     reply.resolve();
     yield* Fiber.join(slow);
     yield* checkout.drain();
@@ -299,5 +302,24 @@ it.effect("reconciling a payment the database never saw applies the refund that 
     expect(yield* access.resources("kim")).toEqual(new Set());
     expect(yield* orderFor(orders, checkoutId)).toMatchObject({ status: "cancelled" });
     expect((yield* commerce.staff.overview()).stock).toMatchObject([{ onHand: 5, held: 0 }]);
+  }),
+);
+
+it.effect("a refund that the merchant reports before the payment is known still counts", () =>
+  Effect.gen(function* () {
+    const site = yield* shop();
+    const { checkout, merchant, orders } = site;
+    const { checkoutId } = yield* ready(checkout.confirm(yield* basket(site)));
+    merchant.pay(checkoutId);
+    const refund = { id: "re_1", kind: "refund", amount: 2220, status: "succeeded" } as const;
+    expect(yield* checkout.webhook(merchant.reverse(checkoutId, refund))).toBe(true);
+    yield* checkout.work();
+    expect(yield* checkout.get(checkoutId)).toMatchObject({ status: "pending" });
+
+    yield* checkout.webhook(merchant.notice(checkoutId));
+    yield* checkout.drain();
+    expect(yield* checkout.balance(checkoutId)).toMatchObject({ full: true, applying: false });
+    expect(yield* access.resources("kim")).toEqual(new Set());
+    expect(yield* orderFor(orders, checkoutId)).toMatchObject({ status: "cancelled" });
   }),
 );

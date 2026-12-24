@@ -128,7 +128,7 @@ Every module can use these services.
 | `Limiter` | Cloudflare's rate limiter, against spam and abuse. |
 | `Staff` | Whether a staff member still holds one of the module's permissions. A job asks before it finishes something that a member approved earlier. |
 | `Environment` | The environment's ID, the site's origin, the Runtime's public address, and whether it is simulated. |
-| `Caller` | The guest, signed-in user or staff member behind this call, and the visitor's IP address if the site passes it on. One visitor can use a whole IPv6 `/64` network, so an IPv6 address arrives as that network. The Runtime looks up the signed-in user only if the module asks. |
+| `Caller` | The guest, signed-in user or staff member behind this call, and the visitor's IP address if the site passes it on. For a webhook, the address is the sender's. One visitor can use a whole IPv6 `/64` network, so an IPv6 address arrives as that network. The Runtime looks up the signed-in user only if the module asks. |
 
 Use Drizzle for queries. Put a subquery that you select inside a second `sql` fragment. In a query on one table, and in `returning`, Drizzle removes the table names from columns directly inside a selected fragment. The query still runs, but it can return another row's data.
 

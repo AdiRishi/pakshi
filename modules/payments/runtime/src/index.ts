@@ -10,6 +10,7 @@ import {
   handleJob,
   InvalidRelease,
   Jobs,
+  Limiter,
   operation,
   personInStudio,
   screen,
@@ -47,7 +48,7 @@ import { checkAccounts } from "./accounts.js";
 import { openCheckout, type CheckoutKey } from "./checkout.js";
 import { hour, openCheckouts, type Account, type Checkouts } from "./checkouts.js";
 import { openDelivery } from "./delivery.js";
-import { Check, CheckRefunds, Deliver, Resume } from "./jobs.js";
+import { Check, CheckRefunds, Deliver, ReadNotice, Resume } from "./jobs.js";
 import { openPayments } from "./payments.js";
 import { openRefunds } from "./refunds.js";
 import { openStaff } from "./staff.js";
@@ -134,6 +135,7 @@ export default defineModule({
     const { offers, tax, returnPath, presentation } = options;
     const database = yield* Database;
     const jobs = yield* Jobs;
+    const limiter = yield* Limiter;
     const { mode, siteOrigin, publicUrl } = yield* Environment;
     const services = yield* Effect.context();
     const source = (module: string) =>
@@ -222,16 +224,18 @@ export default defineModule({
     const webhook = (adapter: PaymentProvider): RequestHandler =>
       Effect.fnUntraced(function* (request) {
         const body = yield* Effect.promise(() => request.text());
-        const notice = yield* Effect.orElseSucceed(
-          Effect.tryPromise(() => adapter.verify(body, request.headers)),
-          () => null,
-        );
-        const accepted = notice !== null && (yield* payments.receive(adapter, notice));
-        const { status, body: reply } = adapter.acknowledge?.(accepted) ?? {
-          status: accepted ? 200 : 400,
-          body: null,
-        };
-        return new Response(reply, { status });
+        const notice = yield* Effect.tryPromise(() => adapter.verify(body, request.headers));
+        if (notice === "forged") return new Response(null, { status: 400 });
+        const { provider, merchant, acknowledgement = null } = adapter;
+        if (notice === "unrelated") return new Response(acknowledgement);
+        // Anyone can send one of these. The checkouts' own checks find a payment that this refuses.
+        if ("encrypted" in notice) {
+          const { address } = yield* Caller;
+          if (!(yield* limiter.allow("notice:" + address)))
+            return new Response(null, { status: 429 });
+        }
+        yield* jobs.send(ReadNotice, { provider, merchant, notice });
+        return new Response(acknowledgement);
       });
 
     return {
@@ -322,6 +326,7 @@ export default defineModule({
           ({ payload }) => deliver(payload.checkoutId),
           ({ id, payload }) => Effect.asVoid(checkouts.gaveUp(payload.checkoutId, id)),
         ),
+        handleJob(ReadNotice, ({ payload }) => payments.readNotice(payload, payload.notice)),
         handleJob(Resume, () => resume),
       ],
       schedules: [

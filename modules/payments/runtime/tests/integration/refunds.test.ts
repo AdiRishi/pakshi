@@ -144,7 +144,7 @@ it.effect("a refund before fulfilment never leaves the buyer with access", () =>
     const { checkout, merchant } = yield* storefront();
     const { checkoutId } = yield* ready(checkout.start(recording));
     merchant.pay(checkoutId);
-    yield* checkout.webhook(merchant.notice(checkoutId));
+    yield* checkout.status({ buyer, checkoutId });
     yield* checkout.refund({ checkoutId, amount: 800, idempotencyKey: "at-once" });
     yield* checkout.drain();
     yield* checkout.drain();

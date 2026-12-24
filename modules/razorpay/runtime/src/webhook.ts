@@ -29,7 +29,6 @@ const notice = Schema.decodeUnknownOption(
           order: Schema.Struct({
             entity: Schema.Struct({ id: orderId, receipt: Schema.NonEmptyString }),
           }),
-          payment: Schema.optionalKey(payment),
         }),
       }),
       Schema.Struct({
@@ -66,7 +65,7 @@ export async function signedNotice(
   secret: string,
   merchant: string,
 ) {
-  if (!signature || !/^[a-f0-9]{64}$/iu.test(signature)) return null;
+  if (!signature || !/^[a-f0-9]{64}$/iu.test(signature)) return "forged";
   const key = await crypto.subtle.importKey(
     "raw",
     encoder.encode(secret),
@@ -80,8 +79,7 @@ export async function signedNotice(
     Uint8Array.fromHex(signature),
     encoder.encode(body),
   );
-  if (!valid) return null;
+  if (!valid) return "forged";
   const event = Option.getOrNull(notice(body));
-  if (event?.account_id !== merchant) return null;
-  return event;
+  return event?.account_id === merchant ? event.payload : "unrelated";
 }

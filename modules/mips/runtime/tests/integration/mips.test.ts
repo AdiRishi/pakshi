@@ -223,10 +223,14 @@ it("rejects a mismatched session and ambiguous order history", async () => {
   await expect(provider.read(purchase, reference)).rejects.toThrow(/mIPS/u);
 });
 
-it("asks mIPS to decrypt the original ciphertext and returns only a checkout pointer", async () => {
+it("answers first, then asks mIPS to decrypt the original ciphertext and returns only a pointer", async () => {
   const { provider, requests } = testMerchant();
   const headers = new Headers({ "content-type": "application/x-www-form-urlencoded" });
   expect(await provider.verify("crypted_callback=cipher+/data%3D%3D", headers)).toEqual({
+    encrypted: "cipher+/data==",
+  });
+  expect(requests).toEqual([]);
+  expect(await provider.decrypt?.("cipher+/data==")).toEqual({
     sessionId: reference,
     checkoutId: purchase.checkoutId,
   });
@@ -245,16 +249,16 @@ it("rechecks even a repeated success callback against the merchant's current ord
   const { provider, routes } = testMerchant();
   routes.set("/api/decrypt_imn_data", Response.json({ status: "success", data: notification }));
   const body = JSON.stringify({ crypted_callback: "sample==" });
-  const headers = new Headers({ "content-type": "application/json" });
-  const notice = await provider.verify(body, headers);
-  if (!notice || !("sessionId" in notice)) throw new Error("Expected mIPS checkout pointer.");
-  expect((await provider.read(purchase, notice.sessionId)).status).toBe("pending");
+  expect(await provider.verify(body, new Headers())).toEqual({ encrypted: "sample==" });
+  const pointer = { sessionId: reference, checkoutId: purchase.checkoutId };
+  expect(await provider.decrypt?.("sample==")).toEqual(pointer);
+  expect((await provider.read(purchase, reference)).status).toBe("pending");
   routes.set(
     "/api/orders_management",
     Response.json({ operation_status: "success", orders: [paid] }),
   );
-  expect(await provider.verify(body, headers)).toEqual(notice);
-  expect(await provider.read(purchase, notice.sessionId)).toEqual({
+  expect(await provider.decrypt?.("sample==")).toEqual(pointer);
+  expect(await provider.read(purchase, reference)).toEqual({
     ...terms,
     status: "paid",
     paymentId: reference,
@@ -262,16 +266,15 @@ it("rechecks even a repeated success callback against the merchant's current ord
 });
 
 it("does not forward unsigned claims, ambiguous callbacks or oversized notices", async () => {
-  const { provider, requests } = testMerchant();
+  const { provider } = testMerchant();
   for (const body of [
     JSON.stringify(notification),
     "crypted_callback=a&crypted_callback=b",
     "{bad",
     "crypted_callback=" + "A".repeat(16 * 1024),
   ]) {
-    expect(await provider.verify(body, new Headers())).toBeNull();
+    expect(await provider.verify(body, new Headers())).toBe("forged");
   }
-  expect(requests).toEqual([]);
 });
 
 it.each([
@@ -282,7 +285,7 @@ it.each([
 ])("ignores a refused or mismatched IMN %j", async (reply) => {
   const { provider, routes } = testMerchant();
   routes.set("/api/decrypt_imn_data", Response.json(reply));
-  expect(await provider.verify("crypted_callback=abc", new Headers())).toBeNull();
+  expect(await provider.decrypt?.("abc")).toBeNull();
 });
 
 it("returns a retryable error without leaking the provider's message or card data", async () => {
@@ -291,11 +294,11 @@ it("returns a retryable error without leaking the provider's message or card dat
     "/api/decrypt_imn_data",
     Response.json({ card_details: "private", reason: "private" }),
   );
-  await expect(provider.verify("crypted_callback=abc", new Headers())).rejects.toThrow(
+  await expect(provider.decrypt?.("abc")).rejects.toThrow(
     /^Could not verify the mIPS response\.$/u,
   );
   routes.set("/api/decrypt_imn_data", Response.json({ operation_status: "fail" }, { status: 503 }));
-  await expect(provider.verify("crypted_callback=abc", new Headers())).rejects.toThrow(
+  await expect(provider.decrypt?.("abc")).rejects.toThrow(
     /^Could not verify the mIPS response\.$/u,
   );
 });
@@ -332,7 +335,7 @@ it.each([
       status: "paid",
       paymentId: id_order,
     });
-    expect(await provider.verify("crypted_callback=abc", new Headers())).toEqual({
+    expect(await provider.decrypt?.("abc")).toEqual({
       sessionId: id_order,
       checkoutId,
     });
@@ -383,16 +386,17 @@ it("reports a refused payment zone, unless a repeated start finds the original o
 
 it("closes an unpaid order and leaves one with an unfamiliar status pending", async () => {
   const { provider, routes } = testMerchant();
-  for (const [order_status, status] of [
-    ["waiting", "expired"],
-    ["fail", "expired"],
-    ["processing", "pending"],
-    ["success", "paid"],
+  const expired = { status: "expired", lateUntil: purchase.expiresAt + 345_600_000 };
+  for (const [order_status, session] of [
+    ["waiting", expired],
+    ["fail", expired],
+    ["processing", { status: "pending" }],
+    ["success", { status: "paid" }],
   ] as const) {
     routes.set(
       "/api/orders_management",
       Response.json({ operation_status: "success", orders: [{ ...order, order_status }] }),
     );
-    expect((await provider.expire(purchase, reference)).status).toBe(status);
+    expect(await provider.expire(purchase, reference)).toMatchObject(session);
   }
 });
