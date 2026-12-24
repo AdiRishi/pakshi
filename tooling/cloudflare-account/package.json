@@ -1,0 +1,24 @@
+{
+  "name": "@repo/cloudflare-account",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@repo/module-plan": "workspace:*",
+    "@repo/release-format": "workspace:*",
+    "@repo/runtime-assembly": "workspace:*",
+    "@repo/runtime-worker": "workspace:*",
+    "effect": "catalog:",
+    "esbuild": "catalog:"
+  },
+  "devDependencies": {
+    "@repo/typescript-config": "workspace:*",
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
+  }
+}

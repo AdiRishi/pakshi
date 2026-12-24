@@ -1,10 +1,16 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 
+import {
+  bundle,
+  cloudflareAccount,
+  instead,
+  outcome,
+  records,
+  seal,
+  target,
+} from "@repo/cloudflare-account";
 import { deploy } from "@repo/standalone";
-
-import { cloudflareAccount } from "./cloudflare.ts";
-import { bundle, instead, outcome, records, seal, target } from "./host.ts";
 
 const config = { modules: [records({ bookings: { fields: { guest: { type: "text" } } } })] };
 const publish = (name: string) =>

@@ -1,41 +1,19 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
 import { test } from "node:test";
 
+import {
+  bundle,
+  cloudflareAccount,
+  email,
+  forms,
+  locker,
+  seal,
+  writeLocker,
+} from "@repo/cloudflare-account";
 import { deploy } from "@repo/standalone";
 
-import { cloudflareAccount } from "./cloudflare.ts";
-import { account, bundle, email, forms, seal } from "./host.ts";
+import { account } from "./host.ts";
 
-/** Reads PAKSHI_LOCKER_KEY and an older key, and tries a key that the operator gives. */
-function writeLocker(runtimeOnlySettings = true) {
-  writeFileSync(
-    "locker.ts",
-    `import { defineModule, Environment, InvalidRelease, operation, Secrets } from "@pakshi/runtime";
-import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
-export default defineModule({
-  name: "locker",
-  options: Schema.Struct({}),
-  runtimeOnlySettings: ${runtimeOnlySettings},
-  make: Effect.fnUntraced(function* () {
-    const { mode } = yield* Environment;
-    const { get, find } = yield* Secrets;
-    const live = mode === "live";
-    const key = live ? yield* get("KEY", Schema.NonEmptyString, "the key of the locker") : "test";
-    const old = live ? yield* find("OLD_KEY", Schema.NonEmptyString, "the old key") : null;
-    return {
-      site: { read: operation(Schema.Null, Schema.Json, () => Effect.succeed([key, old])) },
-      prepare: ({ given }) =>
-        given?.includes("PAKSHI_LOCKER_KEY") && key === "bent"
-          ? Effect.fail(new InvalidRelease({ message: "The locker does not open." }))
-          : Effect.succeed(Effect.void),
-    };
-  }),
-});`,
-  );
-}
-const locker = { id: "locker", runtime: "./locker.ts", options: {} };
 const lockers = (page: string) => seal(page, { modules: [locker] });
 
 const ship = (settings: Record<string, string>, build = lockers("one")) =>
