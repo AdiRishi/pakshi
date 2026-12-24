@@ -48,11 +48,12 @@ function KeepDialog({ forms, initial, onClose }: KeepDialogProps) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const [form, setForm] = useState(initial);
-  const [chosen, setChosen] = useState<RetentionDays>();
+  const [choice, setChoice] = useState<{ days: RetentionDays; previous: RetentionDays }>();
   const [confirming, setConfirming] = useState(false);
   const retention = useQuery(retentionQuery(form));
-  const current = retention.data?.days;
-  const days = chosen === undefined ? current : chosen;
+  // The query can refetch while staff decide, and a colleague's change must then be a conflict.
+  const current = choice ? choice.previous : retention.data?.days;
+  const days = choice ? choice.days : current;
   const period = periods.find((item) => item.days === days);
 
   const save = useMutation({
@@ -69,7 +70,7 @@ function KeepDialog({ forms, initial, onClose }: KeepDialogProps) {
       const conflict = error instanceof StaffError && error.status === 409;
       if (conflict) {
         setConfirming(false);
-        setChosen(undefined);
+        setChoice(undefined);
         await retention.refetch();
       }
       toasts.add({
@@ -124,7 +125,7 @@ function KeepDialog({ forms, initial, onClose }: KeepDialogProps) {
                 disabled={save.isPending}
                 onChange={(event) => {
                   setForm(event.target.value);
-                  setChosen(undefined);
+                  setChoice(undefined);
                 }}
               >
                 {forms.map(({ id }) => (
@@ -150,9 +151,11 @@ function KeepDialog({ forms, initial, onClose }: KeepDialogProps) {
                 {...control}
                 value={period?.name ?? ""}
                 disabled={!period || save.isPending}
-                onChange={(event) =>
-                  setChosen(periods.find(({ name }) => name === event.target.value)?.days)
-                }
+                onChange={(event) => {
+                  const chosen = periods.find(({ name }) => name === event.target.value);
+                  if (chosen && current !== undefined)
+                    setChoice({ days: chosen.days, previous: current });
+                }}
               >
                 {!period && <option value="">{t("common.loading")}</option>}
                 {periods.map(({ name }) => (

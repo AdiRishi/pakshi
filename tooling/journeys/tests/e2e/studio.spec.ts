@@ -129,6 +129,37 @@ test("an owner can export a request and erase it without a visitor retry restori
   await expect(owner.getByText("No requests yet")).toBeVisible();
 });
 
+test("a shorter period cannot replace one that a colleague chose while staff were confirming", async ({
+  weekendWalks,
+  browser,
+}) => {
+  await using run = await launch(weekendWalks, "--fresh", "--built", `--owner=${email}`);
+  await using owner = await browser.newPage();
+  await acceptInvitation(owner, run.inviteFile);
+  await owner.getByRole("button", { name: "Keep requests" }).click();
+  await owner.getByRole("combobox", { name: "Keep requests" }).selectOption({ label: "30 days" });
+  await owner.getByRole("button", { name: "Save", exact: true }).click();
+  const confirm = owner.getByRole("button", { name: "Save and delete" });
+  await expect(confirm).toBeVisible();
+
+  const form = "group-enquiry";
+  await callStaff(run.staff, "forms/setRetention", { form, days: 365, previous: null });
+  // Studio reads the period again when staff come back to its tab after ten seconds.
+  await owner.clock.setSystemTime(Date.now() + 11_000);
+  const [refetched] = await Promise.all([
+    owner.waitForResponse("**/api/forms/retention", { timeout: 10_000 }),
+    owner.evaluate("window.dispatchEvent(new Event('visibilitychange'))"),
+  ]);
+  expect(await refetched.json()).toEqual({ days: 365 });
+
+  await confirm.click();
+  await expect(
+    owner.getByText("Someone changed the retention period", { exact: false }),
+  ).toBeVisible();
+  expect(await callStaff(run.staff, "forms/retention", { form })).toEqual({ days: 365 });
+  await expect(owner.getByRole("combobox", { name: "Keep requests" })).toHaveValue("year");
+});
+
 test("only staff can download the original photo attached to a guest enquiry", async ({
   weekendWalks,
   browser,
