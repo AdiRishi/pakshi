@@ -65,7 +65,7 @@ A collection becomes publishable when its definition includes [`publishing: true
 
 Publishable collections are only in `site.content`. `get` and `list` there never return a draft, so a missing filter cannot expose one.
 
-Staff can download a list in Studio as a CSV file. It holds the drafts in the chosen language that match the search, and a column says which entries are published. [Records and the pages of other modules](/architecture/modules#give-staff-a-page) have the same button.
+Staff can download a list in Studio as a CSV file. It holds the drafts in the chosen language that match the search, and a column says which entries are published. [Records and the pages of other modules](/architecture/modules#give-staff-a-page) have the same button. A list of several thousand rows can need more database queries than Cloudflare's free plan allows in one request. The download then stops partway, so such a site needs the paid plan.
 
 The visibility rule covers every route to the content, including lists, single lookups, references from other entries, and media files. If a published walk refers to an unpublished leader, the public result shows no leader. It never falls back to the draft.
 

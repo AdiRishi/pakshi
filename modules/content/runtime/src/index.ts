@@ -170,7 +170,9 @@ export default defineModule({
         list: (part) =>
           Effect.map(drafts({ collection, locale, q, ...part }), ({ items, nextCursor }) => ({
             items: items.map(({ id, data, live, updatedAt }) => ({
-              updatedAt: new Date(updatedAt).toISOString(),
+              ...(!Object.hasOwn(fields, "updatedAt") && {
+                updatedAt: new Date(updatedAt).toISOString(),
+              }),
               ...data,
               id,
               _published: live !== null,
