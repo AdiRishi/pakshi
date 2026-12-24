@@ -17,7 +17,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
-import { accountExists, openAccounts, type Visitor } from "./accounts.js";
+import { accountExists, openAccounts, openDirectory, type Visitor } from "./accounts.js";
 import { openEmailFailures } from "./email-failures.js";
 import { openSignIn } from "./sign-in.js";
 import { migrations, privateMigrations } from "./tables.js";
@@ -98,9 +98,11 @@ export default defineModule({
       Users,
       Effect.gen(function* () {
         const signIn = yield* signInFor(options);
+        const database = yield* Database;
         return {
           current: (cookie) => Effect.promise(() => signIn.currentUser(cookie)),
-          exists: accountExists(yield* Database),
+          exists: accountExists(database),
+          ...openDirectory(database),
         };
       }),
     ),

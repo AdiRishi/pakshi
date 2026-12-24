@@ -6,6 +6,7 @@ import { signInVisitor } from "../visitor.ts";
 test("a listener buys a recording, plays it and keeps a journal", async ({
   weekendWalks,
   page,
+  browser,
 }) => {
   await using run = await launchDemo(weekendWalks);
   await page.goto(new URL("/en/audio/harbour-loop", run.site).href);
@@ -25,6 +26,13 @@ test("a listener buys a recording, plays it and keeps a journal", async ({
   await expect(page.getByText("1 of 3 stops visited")).toBeVisible();
   await page.reload();
   await expect(visited).toBeChecked();
+
+  await using owner = await browser.newPage();
+  await acceptInvitation(owner, run.inviteFile);
+  await owner.getByRole("link", { name: "Access", exact: true }).click();
+  const bought = owner.getByRole("row", { name: /listener@example\.com/u });
+  await expect(bought).toContainText("Bought");
+  await expect(bought).toContainText("Harbour Loop");
 });
 
 test("a guest buys postcards that staff hand over, take back and refund", async ({

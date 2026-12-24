@@ -83,9 +83,9 @@ const result = await site.access.reportProblem({
 })
 ```
 
-The Runtime checks the session and the listener's access again. A `reported` result contains a `reference` and an `expiresAt` time in Unix milliseconds. Ask the listener to give the reference to the club within 24 hours. If the result is `forbidden`, ask them to sign in again. For `invalid`, ask them to check the ID or leave it blank.
+The Runtime checks the session and the listener's access again. A `reported` result contains a `reference` and an `expiresAt` time in Unix milliseconds. Ask the listener to give the reference to the club, which can look it up for 30 days. If the result is `forbidden`, ask them to sign in again. For `invalid`, ask them to check the ID or leave it blank. The site also gets `invalid` for a `resource` that nobody sells and nobody has.
 
-The ID can refer to a purchase on a different account. The site receives no information about that account or its payment. Only an [authorised operator can inspect the reference](/operations/recovery#explain-a-problem-before-changing-anything). Keep using `site.access.has` to decide whether to play the recording.
+The ID can refer to a purchase on a different account. The site receives no information about that account or its payment. Staff see the report [in Studio](/capabilities/checkout#help-someone-who-cant-open-what-they-bought). Without Studio, an [operator can inspect the reference](/operations/recovery#explain-a-problem-before-changing-anything). Keep using `site.access.has` to decide whether to play the recording.
 
 ## Remember the last stop
 

@@ -7,9 +7,16 @@ import { decode, isBlank, sameInput, sameInputs, type Inputs } from "./inputs.ts
 
 const Title = z.catch(z.string(), "");
 
-export function fieldLabel(name: string, field?: { label?: Label }) {
+export function fieldLabel(name: string, field?: { label?: Label | undefined }) {
   if (field?.label) return readLabel(field.label);
   return readableName(name);
+}
+
+export function optionName(
+  { optionLabels = {} }: { optionLabels?: Readonly<Record<string, Label>> },
+  option: string,
+) {
+  return fieldLabel(option, { label: optionLabels[option] });
 }
 
 export function collectionLabel(config: ContentConfig, collection: string) {

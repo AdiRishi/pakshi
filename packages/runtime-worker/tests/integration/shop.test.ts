@@ -95,7 +95,7 @@ async function pay(runtime: Runtime, url: string) {
   expect(response.headers.get("location")).toBe("https://walks.example/checkout");
 }
 
-it("delivers the purchase to the original listener after sign-out without a return visit", async () => {
+it("delivers the purchase to the original listener after sign-out, where staff can find it", async () => {
   const { runtime, site, login, auth, context, jobs } = await shop();
   const cookie = await login("camille@example.com");
   const listener = await site.authUser(cookie);
@@ -118,6 +118,24 @@ it("delivers the purchase to the original listener after sign-out without a retu
     status: "paid",
     fulfilment: "fulfilled",
   });
+  const people = async (contains: string) => {
+    const response = await runtime.fetch(
+      new Request("https://staff/api/access/people.list", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer private",
+          "X-Pakshi-Staff": "coordinator",
+          "X-Pakshi-Permissions": '["access.read"]',
+        },
+        body: JSON.stringify({ where: { person: { contains } } }),
+      }),
+    );
+    return (await response.json<{ items: unknown[] }>()).items;
+  };
+  expect(await people("Camille@")).toMatchObject([
+    { person: "camille@example.com", what: ["harbour"], why: "bought", state: "open" },
+  ]);
+  expect(await people("sam@")).toEqual([]);
 });
 
 it("keeps a purchase made during a release for the handler that release adds", async () => {

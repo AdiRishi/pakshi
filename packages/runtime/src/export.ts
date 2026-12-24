@@ -9,6 +9,7 @@ import {
   type Value,
   type Values,
 } from "@repo/fields";
+import type { Label } from "@repo/fields/site";
 import type * as Studio from "@repo/studio-contract/site";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -55,10 +56,11 @@ interface Column {
   readonly read: (row: Values) => Value | undefined;
 }
 
-function readLabel(name: string, { label }: Field, language: string) {
-  if (label === undefined) return readableName(name);
-  return Predicate.isString(label) ? label : (label[language] ?? label.en);
-}
+const inLanguage = (label: Label, language: string) =>
+  Predicate.isString(label) ? label : (label[language] ?? label.en);
+
+const readLabel = (name: string, { label }: Field, language: string) =>
+  label === undefined ? readableName(name) : inLanguage(label, language);
 
 /** Gives each part of a group a column of its own. */
 function columnsOf(fields: Fields, view: Studio.ExportView): Column[] {
@@ -122,6 +124,10 @@ export const exportRows = Effect.fnUntraced(function* (
       return field.type === "money" ? inMainUnit(value, field.currency) : value;
     if (Predicate.isBoolean(value)) return value;
     if (!Predicate.isString(value)) return JSON.stringify(value);
+    if (field.type === "select" && "optionLabels" in field) {
+      const label = field.optionLabels?.[value];
+      return label === undefined ? value : inLanguage(label, view.language);
+    }
     return field.type === "datetime" ? wallTime(value, view.timeZone) : value;
   }
 

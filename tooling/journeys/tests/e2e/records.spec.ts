@@ -67,7 +67,7 @@ test("reception adds, edits, finds, cancels and deletes an appointment", async (
   for (const patient of ["Asha Rao", "Ben Ode"]) {
     await page.getByRole("button", { name: "Add record" }).click();
     await adding.getByLabel("Patient").fill(patient);
-    await adding.getByRole("combobox", { name: "Dentist, Choose an entry" }).click();
+    await adding.getByRole("combobox", { name: "Dentist, Choose" }).click();
     await page.getByRole("option", { name: "Dr Marlow" }).click();
     await adding.getByLabel("Starts").fill("2099-05-14T09:00");
     await save(adding);

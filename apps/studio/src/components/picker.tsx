@@ -88,7 +88,7 @@ export function Picker<Item extends { id: string }>({
               />
               <Combobox.Input
                 aria-label={t("content.searchReference", { field: label })}
-                placeholder={t("content.search")}
+                placeholder={t("common.search")}
                 className="placeholder:text-muted h-11 w-full bg-white pr-3 pl-10 text-base outline-none lg:text-sm"
               />
             </div>

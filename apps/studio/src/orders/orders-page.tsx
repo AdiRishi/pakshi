@@ -19,7 +19,7 @@ import { formatMoney } from "../money.ts";
 import { useSales, useOrderSearch, usePaymentSearch, type OrderItem } from "./data.ts";
 import { RefundLabel } from "./receipt.tsx";
 import { StatusMark } from "./status-mark.tsx";
-import { paymentStatuses, shortId, statuses } from "./workflow.ts";
+import { paymentStatuses, statuses } from "./workflow.ts";
 
 const groups: readonly { label: "open" | "finished"; statuses: readonly OrderStatus[] }[] = [
   { label: "open", statuses: statuses.slice(0, 3) },
@@ -296,7 +296,7 @@ function OrderRow({ item, selected }: { item: OrderItem; selected: boolean }) {
 function PaymentRow({ item, selected }: { item: PaymentSummary; selected: boolean }) {
   const { t } = useTranslation();
   const search = usePaymentSearch();
-  const { checkoutId, status } = item;
+  const { checkoutId, contact, status } = item;
   const Icon = status === "pending" ? CircleDashed : status === "paid" ? CircleCheck : CircleX;
   return (
     <Link
@@ -321,9 +321,7 @@ function PaymentRow({ item, selected }: { item: PaymentSummary; selected: boolea
           />
           {t(`payments.status.${status}`)}
         </span>
-        <span className="text-muted min-w-0 flex-1 truncate tabular-nums">
-          {shortId(checkoutId)}
-        </span>
+        <span className="text-muted min-w-0 flex-1 truncate">{contact.name || contact.email}</span>
       </Row>
     </Link>
   );

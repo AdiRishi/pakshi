@@ -1,4 +1,4 @@
-import { Caller, Database, Site } from "@pakshi/runtime";
+import { Caller, Database, Site, type Users } from "@pakshi/runtime";
 import type { TwoStepChoice, VisitorChoice } from "@repo/auth-contract/site";
 import { and, eq, inArray, lt, or, sql, type SQL } from "drizzle-orm";
 import * as Clock from "effect/Clock";
@@ -21,6 +21,29 @@ export function accountExists({ db, run }: Database["Service"]) {
       Effect.map((found) => found.length > 0),
       Effect.orDie,
     );
+}
+
+const hasAddress = (text: string) => sql`instr(${users.email}, ${text.trim().toLowerCase()}) > 0`;
+
+/** For staff pages of other modules, which only keep an ID. */
+export function openDirectory({
+  db,
+  run,
+}: Database["Service"]): Pick<Users["Service"], "find" | "addressed"> {
+  const account = { id: users.id, email: users.email };
+  return {
+    find: (which) => {
+      const found = db.select(account).from(users).orderBy(users.email);
+      const query =
+        "ids" in which
+          ? found.where(
+              sql`${users.id} IN (SELECT value FROM json_each(${JSON.stringify(which.ids)}))`,
+            )
+          : found.where(hasAddress(which.search)).limit(50);
+      return run(query).pipe(Effect.orDie);
+    },
+    addressed: (text) => sql`SELECT id FROM ${users} WHERE ${hasAddress(text)}`,
+  };
 }
 
 type Statement = Parameters<Database["Service"]["batch"]>[0][number];

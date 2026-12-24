@@ -1,6 +1,7 @@
 import type { D1Database, RateLimit } from "@cloudflare/workers-types";
 import { defineModule, Users, type Json, type RuntimeModule } from "@pakshi/runtime";
 import { openRelease, type JobMessage, type ModuleEntry } from "@repo/runtime-context";
+import { sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
@@ -14,7 +15,16 @@ export const auth = defineModule({
     Layer.succeed(Users, {
       current: (cookie) =>
         Effect.succeed({ id: cookie, name: cookie, email: cookie + "@walks.example" }),
+      // Nobody has registered these people, so a search finds whoever a test could mean.
       exists: () => Effect.succeed(true),
+      addressed: (text) => sql`SELECT ${text.split("@")[0]}`,
+      find: (which) =>
+        Effect.succeed(
+          ("ids" in which ? which.ids : [which.search.split("@")[0] ?? ""]).map((id) => ({
+            id,
+            email: id + "@walks.example",
+          })),
+        ),
     }),
   make: () => Effect.succeed({}),
 });

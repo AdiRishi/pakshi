@@ -2,6 +2,7 @@ import type { en } from "./en.ts";
 
 export const fr: typeof en = {
   common: {
+    search: "Rechercher",
     cancel: "Annuler",
     goBack: "Revenir",
     close: "Fermer",
@@ -978,7 +979,7 @@ export const fr: typeof en = {
   payments: {
     title: "Paiements",
     list: "Paiements",
-    search: "Article ou référence",
+    search: "Client, article ou référence",
     all: "Tous les paiements",
     choose: "Choisissez un paiement à consulter",
     back: "Retour aux paiements",
@@ -997,6 +998,7 @@ export const fr: typeof en = {
     status: {
       pending: "En attente",
       paid: "Payé",
+      undelivered: "Payé, non fourni",
       expired: "Expiré",
       rejected: "Refusé",
       refunding: "Remboursements en cours",
@@ -1389,6 +1391,9 @@ export const fr: typeof en = {
     },
   },
   records: {
+    choose: "Choisir",
+    chooseAnother: "Changer",
+    addChoice: "Ajouter",
     more: "Afficher plus",
     empty: "Rien pour l'instant",
     emptyHelp: "Les nouveaux dossiers de votre site s'affichent ici.",
