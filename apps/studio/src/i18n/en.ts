@@ -1042,6 +1042,7 @@ export const en = {
   store: {
     sections: {
       products: "Products",
+      categories: "Categories",
       stock: "Stock",
       regions: "Regions and delivery",
       discounts: "Discount codes",
@@ -1076,6 +1077,29 @@ export const en = {
       refund: "Put back after a refund",
       return: "Put back after a return",
     },
+    arrange: {
+      open: "Change order",
+      help: "Drag these into the order that customers see. Each move is saved.",
+      done: "Done",
+      failed: "The order wasn't saved",
+    },
+    category: {
+      add: "Add category",
+      edit: "Rename category",
+      rename: "Rename {{title}}",
+      help: "Customers see them in this order, if one of their products is on sale.",
+      none: "No categories yet",
+      noneHelp:
+        "Use them to group what you sell, such as Maps and Gifts. A product can be in several.",
+      title: "Name",
+      titleRequired: "Enter a name.",
+      saved: "Category saved",
+      delete: "Delete category",
+      deleteNamed: "Delete {{title}}",
+      deleteTitle: "Delete “{{title}}”?",
+      deleteHelp: "Its products stay in the shop.",
+      deleted: "Category deleted",
+    },
     product: {
       add: "Add product",
       create: "Add product",
@@ -1108,6 +1132,9 @@ export const en = {
       name: "Variant name",
       nameHelp: "For example, Folded or Large.",
       nameRequired: "Enter a name.",
+      sku: "Stock code",
+      skuHelp: "Your own code for it, if you use one. Each order keeps it.",
+      skuTaken: "Another variant already has this code.",
       kind: "What the customer receives",
       physical: "Goods",
       access: "Online access",

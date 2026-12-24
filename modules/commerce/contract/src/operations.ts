@@ -7,8 +7,12 @@ type Saves<Input> = Declares<Input, Commerce.SaveResult>;
 /** The staff operations of the Commerce module, for clients that do not install the Runtime. */
 export type ModuleOperations = {
   overview: Declares<null, Commerce.Overview>;
+  /** Changes no revision, so it never gets in the way of an edit. The last one wins. */
+  arrange: Declares<Commerce.Arrange, null>;
+  saveCategory: Saves<Commerce.SaveCategory>;
+  deleteCategory: Saves<Commerce.DeleteCategory>;
   saveProduct: Saves<Commerce.SaveProduct>;
-  saveVariant: Saves<Commerce.SaveVariant>;
+  saveVariant: Declares<Commerce.SaveVariant, Commerce.SaveVariantResult>;
   savePrice: Saves<Commerce.SavePrice>;
   saveTax: Saves<Commerce.SaveTax>;
   saveShipping: Saves<Commerce.SaveShipping>;

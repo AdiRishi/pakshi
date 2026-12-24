@@ -3,10 +3,21 @@ import { Schema } from "effect";
 
 import { country, edit, market, name, positive, revision } from "./common.ts";
 
+const category = { id: name, title: name };
+export const Category = Schema.Struct({ ...category, revision });
+export type Category = typeof Category.Type;
+export const SaveCategory = Schema.Struct({ ...category, ...edit });
+export type SaveCategory = typeof SaveCategory.Type;
+/** Its products stay in the shop. */
+export const DeleteCategory = Schema.Struct({ id: name, revision, idempotencyKey: name });
+export type DeleteCategory = typeof DeleteCategory.Type;
+
 const product = {
   id: name,
   title: name,
   description: Schema.String.check(Schema.isMaxLength(8000)),
+  /** The IDs of its categories. */
+  categories: Schema.Array(name).check(Schema.isUnique(), Schema.isMaxLength(100)),
   active: Schema.Boolean,
 };
 export const Product = Schema.Struct({ ...product, revision });
@@ -24,6 +35,8 @@ const variant = {
   id: name,
   productId: name,
   title: name,
+  /** The shop's own code for it. No other variant can have it, whatever the capitals. */
+  sku: Schema.optionalKey(name),
   fulfilment: Fulfilment,
   /** Picks a rate from each region's tax rule, such as "standard" or "zero". */
   taxClass,
@@ -33,6 +46,13 @@ export const Variant = Schema.Struct({ ...variant, revision });
 export type Variant = typeof Variant.Type;
 export const SaveVariant = Schema.Struct({ ...variant, ...edit });
 export type SaveVariant = typeof SaveVariant.Type;
+
+/** Puts these in this order. One that is left out keeps its place. */
+export const Arrange = Schema.Struct({
+  kind: Schema.Literals(["categories", "products", "variants"]),
+  ids: Schema.NonEmptyArray(name).check(Schema.isUnique()),
+});
+export type Arrange = typeof Arrange.Type;
 
 const price = { variantId: name, ...market, amount: positive, active: Schema.Boolean };
 export const Price = Schema.Struct({ ...price, revision });
@@ -107,21 +127,32 @@ export type DiscountProposal = typeof DiscountProposal.Type;
 
 export const CatalogueQuery = Schema.Struct(market);
 export type CatalogueQuery = typeof CatalogueQuery.Type;
-export const CatalogueItem = Schema.Struct({
-  productId: name,
-  variantId: name,
+const { fulfilment, sku } = variant;
+export const CatalogueVariant = Schema.Struct({
+  id: name,
   title: name,
-  variantTitle: name,
-  description: product.description,
-  fulfilment: Fulfilment,
-  taxClass,
+  sku,
   unitPrice: positive,
+  /** Null for something that cannot run out. */
   available: Schema.NullOr(Schema.Natural),
+  fulfilment,
+  taxClass,
 });
-export type CatalogueItem = typeof CatalogueItem.Type;
+export type CatalogueVariant = typeof CatalogueVariant.Type;
+export const CatalogueProduct = Schema.Struct({
+  id: name,
+  title: name,
+  description: product.description,
+  categories: product.categories,
+  variants: Schema.NonEmptyArray(CatalogueVariant),
+});
+export type CatalogueProduct = typeof CatalogueProduct.Type;
+/** What a buyer can choose in one market, in the order staff gave it. */
 export const Catalogue = Schema.Struct({
   ...market,
-  items: Schema.Array(CatalogueItem),
+  /** Those with something on sale. */
+  categories: Schema.Array(Schema.Struct(category)),
+  products: Schema.Array(CatalogueProduct),
   tax: Schema.NullOr(TaxRule),
   shipping: Schema.Array(ShippingRule),
 });

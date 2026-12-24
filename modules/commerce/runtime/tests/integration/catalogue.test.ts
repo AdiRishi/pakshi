@@ -1,7 +1,22 @@
 import { expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 
-import { create, gift, price, product, saved, setup, stock, uk } from "../store.ts";
+import {
+  accepted,
+  cart,
+  contact,
+  create,
+  gift,
+  owner,
+  price,
+  product,
+  ready,
+  saved,
+  setup,
+  stock,
+  uk,
+  variant,
+} from "../store.ts";
 
 it.effect("the shop shows active goods with a price for its market and currency", () =>
   Effect.gen(function* () {
@@ -10,14 +25,83 @@ it.effect("the shop shows active goods with a price for its market and currency"
       staff.savePrice({ ...price, ...create("regional"), market: "channel", amount: 395 }),
     );
     const channel = { ...uk, market: "channel" };
-    expect((yield* site.catalogue(uk))?.items).toMatchObject([{ unitPrice: 500, available: 5 }]);
-    expect((yield* site.catalogue(channel))?.items).toMatchObject([{ unitPrice: 395 }]);
-    expect((yield* site.catalogue({ ...uk, currency: "USD" }))?.items ?? []).toEqual([]);
+    expect((yield* site.catalogue(uk))?.products).toMatchObject([
+      { id: "map", variants: [{ id: "folded", unitPrice: 500, available: 5 }] },
+    ]);
+    expect((yield* site.catalogue(channel))?.products).toMatchObject([
+      { variants: [{ unitPrice: 395 }] },
+    ]);
+    expect((yield* site.catalogue({ ...uk, currency: "USD" }))?.products ?? []).toEqual([]);
     const hidden = { idempotencyKey: "hide", active: false };
     yield* saved(staff.savePrice({ ...price, ...hidden, revision: priceRevision }));
-    expect((yield* site.catalogue(uk))?.items).toEqual([]);
+    expect((yield* site.catalogue(uk))?.products).toEqual([]);
     yield* saved(staff.saveProduct({ ...product, ...hidden, revision: productRevision }));
-    expect((yield* site.catalogue(channel))?.items).toEqual([]);
+    expect((yield* site.catalogue(channel))?.products).toEqual([]);
+  }),
+);
+
+it.effect("the shop shows products, variants and categories in the order staff give them", () =>
+  Effect.gen(function* () {
+    const { site, staff } = yield* setup();
+    const category = yield* saved(
+      staff.saveCategory({ ...create("c1"), id: "maps", title: "Maps" }),
+    );
+    yield* saved(staff.saveCategory({ ...create("c2"), id: "gifts", title: "Gifts" }));
+    yield* saved(staff.saveCategory({ ...create("c3"), id: "empty", title: "Christmas" }));
+    const mug = { ...product, ...create("mug"), id: "a-mug", title: "Mug" };
+    yield* saved(staff.saveProduct({ ...mug, categories: ["maps", "gifts"] }));
+    for (const id of ["large", "small"]) {
+      yield* saved(staff.saveVariant({ ...variant, ...create(id), id, productId: mug.id }));
+      yield* saved(staff.savePrice({ ...price, ...create(id), variantId: id }));
+    }
+    const shown = Effect.map(site.catalogue(uk), (shop) => ({
+      categories: shop?.categories.map(({ id }) => id),
+      products: shop?.products.map(({ id, variants, categories }) => [
+        id,
+        categories,
+        variants.map((sold) => sold.id),
+      ]),
+    }));
+    expect(yield* shown).toEqual({
+      categories: ["maps", "gifts"],
+      products: [
+        ["map", [], ["folded"]],
+        ["a-mug", ["maps", "gifts"], ["large", "small"]],
+      ],
+    });
+
+    yield* staff.arrange({ kind: "products", ids: ["a-mug", "map"] });
+    yield* staff.arrange({ kind: "variants", ids: ["small", "large"] });
+    yield* staff.arrange({ kind: "categories", ids: ["gifts", "maps", "empty"] });
+    yield* saved(staff.deleteCategory({ id: "maps", revision: category, idempotencyKey: "gone" }));
+    expect(yield* shown).toEqual({
+      categories: ["gifts"],
+      products: [
+        ["a-mug", ["gifts"], ["small", "large"]],
+        ["map", [], ["folded"]],
+      ],
+    });
+  }),
+);
+
+it.effect("a stock code belongs to one variant and stays on what was sold with it", () =>
+  Effect.gen(function* () {
+    const shop = yield* setup();
+    const { site, staff } = shop;
+    const [folded] = (yield* staff.overview()).variants;
+    const coded = { ...variant, revision: folded?.revision ?? null, sku: "MAP-1" };
+    const revision = yield* saved(staff.saveVariant({ ...coded, idempotencyKey: "code" }));
+    const flat = { ...variant, ...create("flat"), id: "flat", title: "Flat", sku: "map-1" };
+    expect(yield* staff.saveVariant(flat)).toEqual({ status: "duplicate" });
+    yield* saved(staff.saveVariant({ ...flat, idempotencyKey: "flat-2", sku: "MAP-2" }));
+
+    yield* saved(site.saveCart({ ...cart, contact }));
+    const quote = yield* ready(site.prepare(owner));
+    expect(quote.lines).toMatchObject([{ variantId: "folded", sku: "MAP-1" }]);
+    expect((yield* shop.accept({ ...owner, quoteId: quote.id })).status).toBe("accepted");
+    yield* saved(staff.saveVariant({ ...coded, revision, idempotencyKey: "recode", sku: "MAP-9" }));
+    const sold = yield* accepted(shop, { ...owner, quoteId: quote.id });
+    expect(sold?.lines).toMatchObject([{ sku: "MAP-1" }]);
   }),
 );
 

@@ -71,7 +71,7 @@ Delete `src/offers.ts`. [Email](/guide/email#before-you-deploy) says what the li
 Staff do this in Studio, under **Store**:
 
 1. In **Regions and delivery**, add the region `uk` with its tax, and each way to receive an order.
-2. In **Products**, add what you sell. Each product needs a variant, such as a size, and each variant a price.
+2. In **Products**, add what you sell. Each product needs a variant, such as a size, and each variant a price. A variant can have your own stock code.
 3. In **Stock**, say how many there are.
 
 On your computer, these commands do the same. `call` comes from [Staff API](/guide/staff-api).
@@ -80,8 +80,9 @@ On your computer, these commands do the same. `call` comes from [Staff API](/gui
 call commerce/saveTax '{"market":"uk","currency":"GBP","country":"GB","mode":"inclusive","rates":{"standard":2000},"taxShipping":true,"revision":null,"idempotencyKey":"tax"}'
 call commerce/saveShipping '{"id":"collect","market":"uk","currency":"GBP","kind":"collection","label":"Collect at 12 Example Lane","amount":0,"active":true,"revision":null,"idempotencyKey":"collect"}'
 call commerce/saveShipping '{"id":"post","market":"uk","currency":"GBP","kind":"shipping","label":"First class post","amount":395,"active":true,"revision":null,"idempotencyKey":"post"}'
-call commerce/saveProduct '{"id":"kit","title":"Hanging kit","description":"Hooks, wire and a level.","active":true,"revision":null,"idempotencyKey":"kit"}'
-call commerce/saveVariant '{"id":"kit-small","productId":"kit","title":"Small","fulfilment":{"kind":"physical"},"taxClass":"standard","active":true,"revision":null,"idempotencyKey":"kit-small"}'
+call commerce/saveCategory '{"id":"hanging","title":"Hanging","revision":null,"idempotencyKey":"hanging"}'
+call commerce/saveProduct '{"id":"kit","title":"Hanging kit","description":"Hooks, wire and a level.","categories":["hanging"],"active":true,"revision":null,"idempotencyKey":"kit"}'
+call commerce/saveVariant '{"id":"kit-small","productId":"kit","title":"Small","sku":"KIT-S","fulfilment":{"kind":"physical"},"taxClass":"standard","active":true,"revision":null,"idempotencyKey":"kit-small"}'
 call commerce/savePrice '{"variantId":"kit-small","market":"uk","currency":"GBP","amount":1200,"active":true,"revision":null,"idempotencyKey":"kit-price"}'
 call commerce/adjustStock '{"variantId":"kit-small","delta":3,"reason":"Delivery received","revision":null,"idempotencyKey":"kit-stock"}'
 ```
@@ -98,13 +99,15 @@ const region = { market: "uk", currency: "GBP" } as const;
 export const openShop = createServerFn().handler(async ({ context: { site } }) => {
   const shop = await site.commerce.catalogue(region);
   return {
-    items: (shop?.items ?? []).map((item) => ({
-      id: item.variantId,
-      name: `${item.title}, ${item.variantTitle}`,
-      description: item.description,
-      amount: item.unitPrice,
-      soldOut: item.available === 0,
-    })),
+    items: (shop?.products ?? []).flatMap(({ title, description, variants }) =>
+      variants.map((variant) => ({
+        id: variant.id,
+        name: `${title}, ${variant.title}`,
+        description,
+        amount: variant.unitPrice,
+        soldOut: variant.available === 0,
+      })),
+    ),
     methods: (shop?.shipping ?? []).map(({ id, kind, label, amount }) => ({
       id,
       kind,
@@ -395,6 +398,7 @@ The live shop starts empty, so staff set it up in Studio before you link to it. 
 ## If your case differs
 
 - **Other emails about an order:** `change` also says `packed`, `tracked` when staff add or correct a tracking number, `delivered`, `collected`, `cancelled`, `returned` and `refunded`. For goods to collect, `packed` means that they are ready. To confirm an order, use `checkout.paid`, as in [Selling](/guide/selling#if-your-case-differs).
+- **Categories:** `shop.categories` has those that staff made, and each product lists the IDs of its own. For one category, use `shop.products.filter(({ categories }) => categories.includes("hanging"))`.
 - **Discount codes and gift cards:** staff make them in Studio. Pass `discountCode` or `giftCardCode` to `saveCart`.
 - **A lower price for ten or more:** `defineDiscount("kit-small", ({ quantity }) => quantity >= 10 ? { percentOff: 15, label: "Group rate" } : null)` in `defineSite`, beside your [jobs](/guide/jobs).
 - **A basket that stays while people browse:** keep one `cartId` in the browser, read it with `site.commerce.cart({ cartId })`, and pass its `revision` to `saveCart`. [Checkout](/capabilities/checkout#sell-a-cart) explains it.

@@ -5,6 +5,7 @@ import type { Miniflare } from "miniflare";
 
 const list = Schema.Array(Schema.JsonObject);
 const Store = Schema.Struct({
+  categories: list,
   products: list,
   variants: list,
   prices: list,
@@ -14,8 +15,9 @@ const Store = Schema.Struct({
   discounts: list,
   giftCards: list,
 });
-/** The staff operation that saves each part. A variant needs its product, and so on. */
+/** The staff operation that saves each part. A product needs its categories, and so on. */
 const operations = [
+  ["categories", "saveCategory"],
   ["products", "saveProduct"],
   ["variants", "saveVariant"],
   ["prices", "savePrice"],

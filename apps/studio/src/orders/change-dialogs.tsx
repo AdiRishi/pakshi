@@ -58,13 +58,13 @@ export function PackDialog({ order, onClose }: ChangeDialogProps) {
       }}
     >
       <div className="grid gap-4">
-        {goods.map(({ variantId, title, variantTitle, quantity }) => {
+        {goods.map(({ variantId, title, variantTitle, sku, quantity }) => {
           const done = packed.includes(variantId);
           return (
             <Checkbox
               key={variantId}
               label={t("orders.pack.line", { quantity, title })}
-              help={variantTitle}
+              help={[variantTitle, sku].filter(Boolean).join(", ") || undefined}
               checked={done}
               invalid={checked && !done}
               onChange={(on) =>

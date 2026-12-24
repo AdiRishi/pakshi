@@ -1,4 +1,4 @@
-import type { SaveResult } from "@repo/commerce-contract";
+import type { SaveVariantResult } from "@repo/commerce-contract";
 import type { Discounts } from "@repo/store-fixture";
 import { Effect } from "effect";
 
@@ -26,7 +26,7 @@ const variants = [
   },
 ] as const;
 
-const saved = Effect.fnUntraced(function* (effect: Effect.Effect<SaveResult, Error>) {
+const saved = Effect.fnUntraced(function* (effect: Effect.Effect<SaveVariantResult, Error>) {
   const { status } = yield* effect;
   if (status !== "saved") throw new Error(status);
 });
@@ -45,7 +45,7 @@ export const shop = Effect.fnUntraced(function* (
   const { staff } = commerce;
   for (const { id, title, amount, fulfilment } of variants) {
     const item = { ...create(id), id, title, active };
-    yield* saved(staff.saveProduct({ ...item, description: title }));
+    yield* saved(staff.saveProduct({ ...item, description: title, categories: [] }));
     yield* saved(staff.saveVariant({ ...item, productId: id, fulfilment, taxClass: "standard" }));
     yield* saved(staff.savePrice({ ...create(id), ...market, variantId: id, amount, active }));
   }

@@ -25,17 +25,17 @@ function Shop() {
   const t = shopMessages[locale];
   const { shown, saving, update, retry } = useBasket();
   const basket = shown.status === "ready" ? shown.basket : null;
-  const products = Map.groupBy(catalogue?.items ?? [], ({ productId }) => productId);
+  const products = catalogue?.products ?? [];
   const paying = basket?.acceptedQuoteId != null;
 
-  function add(item: CatalogueItem) {
+  function add(chosen: CatalogueItem["id"]) {
     update((contents) => ({
       ...contents,
-      lines: contents.lines.some(({ variantId }) => variantId === item.variantId)
+      lines: contents.lines.some(({ variantId }) => variantId === chosen)
         ? contents.lines.map((line) =>
-            line.variantId === item.variantId ? { ...line, quantity: line.quantity + 1 } : line,
+            line.variantId === chosen ? { ...line, quantity: line.quantity + 1 } : line,
           )
-        : [...contents.lines, { variantId: item.variantId, quantity: 1 }],
+        : [...contents.lines, { variantId: chosen, quantity: 1 }],
     }));
   }
 
@@ -68,41 +68,42 @@ function Shop() {
           )}
         </div>
       )}
-      {products.size === 0 && (
+      {products.length === 0 && (
         <>
           <h2>{t.shopEmpty}</h2>
           <p className="mt-3 text-lg">{t.shopEmptyHint}</p>
         </>
       )}
       <ul>
-        {[...products].map(([id, items]) => (
+        {products.map(({ id, title, description, variants }) => (
           <li
             key={id}
             className="border-ink/15 grid gap-x-16 gap-y-6 border-b py-10 first:pt-0 last:border-b-0 lg:grid-cols-[minmax(0,1fr)_28rem]"
           >
             <div>
-              <h2 className="text-3xl!">{items[0]?.title}</h2>
+              <h2 className="text-3xl!">{title}</h2>
               <p className="mt-3 max-w-[34rem] text-lg leading-relaxed whitespace-pre-line">
-                {items[0]?.description}
+                {description}
               </p>
             </div>
             <ul className="grid gap-5">
-              {items.map((item) => {
+              {variants.map((item) => {
                 const held =
-                  basket?.lines.find((line) => line.variantId === item.variantId)?.quantity ?? 0;
+                  basket?.lines.find((line) => line.variantId === item.id)?.quantity ?? 0;
                 const recording = item.fulfilment.kind === "access";
                 const soldOut = item.available === 0;
                 // One account only needs a recording once.
                 const full = recording ? held > 0 : held >= (item.available ?? 0);
-                const name = items.length > 1 ? `${item.title}, ${item.variantTitle}` : item.title;
+                const several = variants.length > 1;
+                const name = several ? `${title}, ${item.title}` : title;
                 return (
-                  <li key={item.variantId} className="flex items-center justify-between gap-6">
+                  <li key={item.id} className="flex items-center justify-between gap-6">
                     <div>
                       <p className="text-lg">
                         <span className="font-bold tabular-nums">
                           {formatMoney(item.unitPrice, locale)}
                         </span>
-                        {items.length > 1 && <span className="ml-3">{item.variantTitle}</span>}
+                        {several && <span className="ml-3">{item.title}</span>}
                       </p>
                       <p className="text-slate-700">
                         {held > 0
@@ -131,7 +132,7 @@ function Shop() {
                         aria-label={t.addNamed(name)}
                         aria-disabled={saving === "pending" || shown.status !== "ready" || paying}
                         onClick={() => {
-                          if (!paying) add(item);
+                          if (!paying) add(item.id);
                         }}
                       >
                         {t.add}

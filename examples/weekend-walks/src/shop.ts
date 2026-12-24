@@ -13,7 +13,13 @@ export const getCatalogue = createServerFn().handler(({ context: { site } }) =>
 );
 
 export type Catalogue = NonNullable<Awaited<ReturnType<typeof getCatalogue>>>;
-export type CatalogueItem = Catalogue["items"][number];
+
+/** What a buyer adds to the basket. */
+export const itemsIn = (catalogue: Catalogue | null) =>
+  (catalogue?.products ?? []).flatMap(({ variants, title }) =>
+    variants.map((variant) => ({ ...variant, product: title })),
+  );
+export type CatalogueItem = ReturnType<typeof itemsIn>[number];
 
 type Site = Client<typeof config>;
 export type Basket = NonNullable<Awaited<ReturnType<Site["commerce"]["cart"]>>>;

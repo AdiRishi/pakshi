@@ -33,6 +33,10 @@ const LibraryPage = lazyRouteComponent(() => import("./images/library-page.tsx")
 const ImageDialog = lazyRouteComponent(() => import("./images/image-dialog.tsx"), "ImageDialog");
 const ProductsPage = lazyRouteComponent(() => import("./store/products-page.tsx"), "ProductsPage");
 const ProductPage = lazyRouteComponent(() => import("./store/product-page.tsx"), "ProductPage");
+const CategoriesPage = lazyRouteComponent(
+  () => import("./store/categories-page.tsx"),
+  "CategoriesPage",
+);
 const StockPage = lazyRouteComponent(() => import("./store/stock-page.tsx"), "StockPage");
 const RegionsPage = lazyRouteComponent(() => import("./store/regions-page.tsx"), "RegionsPage");
 const DiscountsPage = lazyRouteComponent(
@@ -121,6 +125,12 @@ const productRoute = createRoute({
   getParentRoute: () => storeRoute,
   path: "products/$product",
   component: ProductPage,
+});
+
+const categoriesRoute = createRoute({
+  getParentRoute: () => storeRoute,
+  path: "categories",
+  component: CategoriesPage,
 });
 
 const stockRoute = createRoute({
@@ -249,6 +259,7 @@ const routeTree = rootRoute.addChildren([
   storeRoute.addChildren([
     productsRoute,
     productRoute,
+    categoriesRoute,
     stockRoute,
     regionsRoute,
     discountsRoute,

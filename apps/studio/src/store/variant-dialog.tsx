@@ -32,6 +32,7 @@ export function VariantDialog({ overview, product, variant, onClose }: VariantDi
     {
       fields: {
         title: variant?.title ?? "",
+        sku: variant?.sku ?? "",
         kind: variant?.fulfilment.kind ?? "physical",
         resource: variant?.fulfilment.kind === "access" ? variant.fulfilment.resource : "",
         taxClass: variant?.taxClass ?? standardTax,
@@ -43,6 +44,7 @@ export function VariantDialog({ overview, product, variant, onClose }: VariantDi
   );
   const { kind, taxClass, active } = fields;
   const title = fields.title.trim();
+  const sku = fields.sku.trim();
   const resource = fields.resource.trim();
 
   function submit() {
@@ -52,6 +54,7 @@ export function VariantDialog({ overview, product, variant, onClose }: VariantDi
       id: variant?.id ?? newId(`${product.id} ${title}`, overview.variants),
       productId: product.id,
       title,
+      ...(sku && { sku }),
       active,
       taxClass,
       fulfilment: kind === "access" ? { kind, resource } : { kind },
@@ -77,6 +80,19 @@ export function VariantDialog({ overview, product, variant, onClose }: VariantDi
         autoComplete="off"
         onChange={({ target }) => edit({ title: target.value })}
         error={checked && !title ? t("store.variant.nameRequired") : undefined}
+      />
+      <TextField
+        label={t("store.variant.sku")}
+        help={t("store.variant.skuHelp")}
+        value={fields.sku}
+        maxLength={maxName}
+        autoComplete="off"
+        spellCheck={false}
+        onChange={({ target }) => {
+          save.reset();
+          edit({ sku: target.value });
+        }}
+        error={save.data?.status === "duplicate" ? t("store.variant.skuTaken") : undefined}
       />
       <div className="grid gap-1.5">
         <p className="font-medium">{t("store.variant.kind")}</p>

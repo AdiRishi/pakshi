@@ -1,9 +1,19 @@
 import type { Database } from "@pakshi/runtime";
 import type { Cart, CatalogueQuery, Discount, ShippingRule } from "@repo/commerce-contract";
 import { and, asc, eq, sql, type InferSelectModel } from "drizzle-orm";
-import { Effect } from "effect";
+import { Array, Effect } from "effect";
 
-import { discounts, prices, products, shipping, stock, tax, variants } from "./tables.js";
+import {
+  categories,
+  discounts,
+  prices,
+  productCategories,
+  products,
+  shipping,
+  stock,
+  tax,
+  variants,
+} from "./tables.js";
 
 type Core = Database["Service"];
 
@@ -19,11 +29,31 @@ function discount({ startsAt, endsAt, ...rule }: InferSelectModel<typeof discoun
   };
 }
 
+/** Leaves out a code that nobody gave. */
+const coded = <Row extends { readonly sku: string | null }>({ sku, ...row }: Row) => ({
+  ...row,
+  ...(sku !== null && { sku }),
+});
+
+type Category = InferSelectModel<typeof categories>;
+type Membership = InferSelectModel<typeof productCategories>;
+
+/** The categories of each product, in the order staff gave the categories. */
+function categoriesOf(all: readonly Pick<Category, "id">[], memberships: readonly Membership[]) {
+  const found = Map.groupBy(memberships, ({ productId }) => productId);
+  return (productId: string) => {
+    const own = new Set(found.get(productId)?.map(({ categoryId }) => categoryId));
+    return all.flatMap(({ id }) => (own.has(id) ? [id] : []));
+  };
+}
+
 /** Everything staff have entered, whether it is on sale or not. */
 export const overview = Effect.fnUntraced(function* ({ db, batch }: Core) {
-  const [product, variant, price, taxes, methods, rules] = yield* batch([
-    db.select().from(products).orderBy(asc(products.id)),
-    db.select().from(variants).orderBy(asc(variants.id)),
+  const [category, membership, product, variant, price, taxes, methods, rules] = yield* batch([
+    db.select().from(categories).orderBy(asc(categories.position), asc(categories.id)),
+    db.select().from(productCategories),
+    db.select().from(products).orderBy(asc(products.position), asc(products.id)),
+    db.select().from(variants).orderBy(asc(variants.position), asc(variants.id)),
     db
       .select()
       .from(prices)
@@ -38,9 +68,11 @@ export const overview = Effect.fnUntraced(function* ({ db, batch }: Core) {
       .from(discounts)
       .orderBy(asc(discounts.market), asc(discounts.currency), asc(discounts.code)),
   ]);
+  const within = categoriesOf(category, membership);
   return {
-    products: product,
-    variants: variant,
+    categories: category,
+    products: product.map((item) => ({ ...item, categories: within(item.id) })),
+    variants: variant.map(coded),
     prices: price,
     taxes,
     shipping: methods.map(method),
@@ -48,7 +80,7 @@ export const overview = Effect.fnUntraced(function* ({ db, batch }: Core) {
   };
 });
 
-/** What the shop sells in one market. In a batch, two columns with the same name need an alias. */
+/** Each variant on sale in one market. In a batch, two columns with the same name need an alias. */
 const listing = ({ db }: Core, { market, currency }: CatalogueQuery, only?: readonly string[]) =>
   db
     .select({
@@ -56,7 +88,7 @@ const listing = ({ db }: Core, { market, currency }: CatalogueQuery, only?: read
       variantId: prices.variantId,
       title: products.title,
       variantTitle: sql<string>`${variants.title}`.as("variant_title"),
-      description: products.description,
+      sku: variants.sku,
       fulfilment: variants.fulfilment,
       taxClass: variants.taxClass,
       variantRevision: variants.revision,
@@ -81,7 +113,7 @@ const listing = ({ db }: Core, { market, currency }: CatalogueQuery, only?: read
         only && sql`${variants.id} IN (SELECT value FROM json_each(${JSON.stringify(only)}))`,
       ),
     )
-    .orderBy(asc(products.id), asc(variants.id));
+    .orderBy(asc(variants.position), asc(variants.id));
 
 const taxFor = ({ db }: Core, { market, currency }: CatalogueQuery) =>
   db
@@ -94,8 +126,18 @@ export const catalogue = Effect.fnUntraced(function* (
   { market, currency }: CatalogueQuery,
 ) {
   const { db, batch } = database;
-  const [items, taxes, methods] = yield* batch([
+  const [items, found, category, membership, taxes, methods] = yield* batch([
     listing(database, { market, currency }),
+    db
+      .select({ id: products.id, title: products.title, description: products.description })
+      .from(products)
+      .where(eq(products.active, true))
+      .orderBy(asc(products.position), asc(products.id)),
+    db
+      .select({ id: categories.id, title: categories.title })
+      .from(categories)
+      .orderBy(asc(categories.position), asc(categories.id)),
+    db.select().from(productCategories),
     taxFor(database, { market, currency }),
     db
       .select()
@@ -109,7 +151,35 @@ export const catalogue = Effect.fnUntraced(function* (
       )
       .orderBy(asc(shipping.id)),
   ]);
-  return { market, currency, items, tax: taxes[0] ?? null, shipping: methods.map(method) };
+  const within = categoriesOf(category, membership);
+  const sold = Map.groupBy(items, ({ productId }) => productId);
+  const onSale = found.flatMap((product) => {
+    const offers = sold.get(product.id) ?? [];
+    if (!Array.isArrayNonEmpty(offers)) return [];
+    const variants = Array.map(
+      offers,
+      ({ variantId, variantTitle, sku, unitPrice, available, fulfilment, taxClass }) =>
+        coded({
+          id: variantId,
+          title: variantTitle,
+          sku,
+          unitPrice,
+          available,
+          fulfilment,
+          taxClass,
+        }),
+    );
+    return [{ ...product, categories: within(product.id), variants }];
+  });
+  const filled = new Set(onSale.flatMap((product) => product.categories));
+  return {
+    market,
+    currency,
+    categories: category.filter(({ id }) => filled.has(id)),
+    products: onSale,
+    tax: taxes[0] ?? null,
+    shipping: methods.map(method),
+  };
 });
 
 /** What a cart's price depends on, as it is now. */

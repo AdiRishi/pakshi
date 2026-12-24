@@ -6,7 +6,7 @@ import { LanguageLinks } from "../../../components/language-links";
 import { SiteHeader } from "../../../components/site-header";
 import { getLibrary } from "../../../listening";
 import { formatMoney } from "../../../money";
-import { getCatalogue } from "../../../shop";
+import { getCatalogue, itemsIn } from "../../../shop";
 
 export const Route = createFileRoute("/$locale/audio/")({
   loader: async ({ context: { locale } }) => {
@@ -45,7 +45,7 @@ function AudioWalks() {
           <ul>
             {walkIds.map((id) => {
               const { title, product, stops } = audioWalks[id];
-              const item = catalogue?.items.find(({ variantId }) => variantId === product);
+              const item = itemsIn(catalogue).find((item) => item.id === product);
               const unlocked = library.unlocked.includes(id);
               return (
                 <li

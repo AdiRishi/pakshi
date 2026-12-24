@@ -1,18 +1,36 @@
 import type { Cart, Discount, Fulfilment, Quote, TaxRule } from "@repo/commerce-contract";
 import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
+/** Where staff put something in a list. A new one goes last. */
+const position = integer("position").notNull();
+
+export const categories = sqliteTable("commerce_categories", {
+  id: text("id").primaryKey(),
+  title: text("title").notNull(),
+  position,
+  revision: text("revision").notNull(),
+});
+
 export const products = sqliteTable("commerce_products", {
   id: text("id").primaryKey(),
   title: text("title").notNull(),
   description: text("description").notNull(),
   active: integer("active", { mode: "boolean" }).notNull(),
+  position,
   revision: text("revision").notNull(),
+});
+
+export const productCategories = sqliteTable("commerce_product_categories", {
+  productId: text("product_id").notNull(),
+  categoryId: text("category_id").notNull(),
 });
 
 export const variants = sqliteTable("commerce_variants", {
   id: text("id").primaryKey(),
   productId: text("product_id").notNull(),
   title: text("title").notNull(),
+  sku: text("sku"),
+  position,
   fulfilment: text("fulfilment", { mode: "json" }).$type<Fulfilment>().notNull(),
   taxClass: text("tax_class").notNull(),
   active: integer("active", { mode: "boolean" }).notNull(),
@@ -146,13 +164,22 @@ const receipts = `CREATE TABLE commerce_writes (
 export const migrations = [
   [
     receipts,
+    `CREATE TABLE commerce_categories (
+    id TEXT PRIMARY KEY, title TEXT NOT NULL, position INTEGER NOT NULL, revision TEXT NOT NULL
+  ) STRICT`,
     `CREATE TABLE commerce_products (
     id TEXT PRIMARY KEY, title TEXT NOT NULL, description TEXT NOT NULL,
-    active INTEGER NOT NULL, revision TEXT NOT NULL
+    active INTEGER NOT NULL, position INTEGER NOT NULL, revision TEXT NOT NULL
   ) STRICT`,
+    `CREATE TABLE commerce_product_categories (
+    product_id TEXT NOT NULL REFERENCES commerce_products(id),
+    category_id TEXT NOT NULL REFERENCES commerce_categories(id),
+    PRIMARY KEY(product_id,category_id)
+  ) STRICT`,
+    `CREATE INDEX commerce_category_products ON commerce_product_categories(category_id)`,
     `CREATE TABLE commerce_variants (
     id TEXT PRIMARY KEY, product_id TEXT NOT NULL REFERENCES commerce_products(id),
-    title TEXT NOT NULL, fulfilment TEXT NOT NULL, tax_class TEXT NOT NULL, active INTEGER NOT NULL, revision TEXT NOT NULL
+    title TEXT NOT NULL, sku TEXT UNIQUE COLLATE NOCASE, position INTEGER NOT NULL, fulfilment TEXT NOT NULL, tax_class TEXT NOT NULL, active INTEGER NOT NULL, revision TEXT NOT NULL
   ) STRICT`,
     `CREATE TABLE commerce_prices (
     variant_id TEXT NOT NULL REFERENCES commerce_variants(id),

@@ -1071,6 +1071,7 @@ export const fr: typeof en = {
   store: {
     sections: {
       products: "Produits",
+      categories: "Catégories",
       stock: "Stock",
       regions: "Régions et livraison",
       discounts: "Codes de réduction",
@@ -1105,6 +1106,29 @@ export const fr: typeof en = {
       refund: "Remis après un remboursement",
       return: "Remis après un retour",
     },
+    arrange: {
+      open: "Changer l'ordre",
+      help: "Faites glisser les éléments dans l'ordre que verront les clients. Chaque déplacement est enregistré.",
+      done: "Terminé",
+      failed: "L'ordre n'a pas été enregistré",
+    },
+    category: {
+      add: "Ajouter une catégorie",
+      edit: "Renommer la catégorie",
+      rename: "Renommer {{title}}",
+      help: "Les clients les voient dans cet ordre, si un de leurs produits est en vente.",
+      none: "Aucune catégorie pour l'instant",
+      noneHelp:
+        "Elles servent à regrouper ce que vous vendez, par exemple Cartes et Cadeaux. Un produit peut être dans plusieurs catégories.",
+      title: "Nom",
+      titleRequired: "Saisissez un nom.",
+      saved: "Catégorie enregistrée",
+      delete: "Supprimer la catégorie",
+      deleteNamed: "Supprimer {{title}}",
+      deleteTitle: "Supprimer « {{title}} » ?",
+      deleteHelp: "Ses produits restent dans la boutique.",
+      deleted: "Catégorie supprimée",
+    },
     product: {
       add: "Ajouter un produit",
       create: "Ajouter le produit",
@@ -1137,6 +1161,9 @@ export const fr: typeof en = {
       name: "Nom de la variante",
       nameHelp: "Par exemple, Pliée ou Grande.",
       nameRequired: "Saisissez un nom.",
+      sku: "Référence",
+      skuHelp: "Votre propre code, si vous en utilisez un. Chaque commande le garde.",
+      skuTaken: "Une autre variante a déjà cette référence.",
       kind: "Ce que reçoit le client",
       physical: "Un article",
       access: "Un accès en ligne",
