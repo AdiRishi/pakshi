@@ -159,6 +159,11 @@ export function databaseQuery(target: DatabaseTarget, send: typeof fetch) {
 
 const longestSilence = 60_000;
 
+/** Everybody on the staff of a standalone site as one JSON value, without passwords and sessions. */
+export const staffQuery = `SELECT json_group_array(json_object('name', u.name, 'email', u.email,
+    'owner', json(iif(m.owner, 'true', 'false')), 'permissions', json(m.permissions))) AS staff
+  FROM staff_member m JOIN staff_user u ON u.id = m.user_id`;
+
 export function cloudflareSource(
   { accountId, token, databaseId, filesBucketName }: CloudflareTarget,
   send: typeof fetch = fetch,
@@ -203,6 +208,11 @@ export function cloudflareSource(
       } catch {
         throw new Error("D1 could not list application tables.");
       }
+    },
+    async staff() {
+      const query = databaseQuery({ accountId, token, databaseId }, send);
+      const { staff } = await query(z.object({ staff: z.string() }), staffQuery);
+      return JSON.parse(staff);
     },
     async exportDatabase(tables) {
       // D1 interprets an empty filter as an export of the entire database.

@@ -64,7 +64,7 @@ A new version of Pakshi reads what an older one stored, before it can change any
 | The deployment record, in the `<site>-deploy` database | `CREATE TABLE IF NOT EXISTS` doesn't add a column to a table that is there. A new column, or a new required value in what a deployment saves, needs a step that adds it. |
 | The tables that Pakshi itself makes: `runtime_*`, `staff_*` and `workflow_*` in the site's database, and `cloud_*` in Pakshi Cloud's | The same as for the deployment record. They have no numbered migrations. |
 | Alchemy's state, in the same database | Keep the name of each resource, such as `Data` or `Runtime`. Before an Alchemy update, deploy a site with the old version and then with the new one. |
-| A backup | Read the earlier formats too. |
+| A backup | Every backup stays restorable with every later version. The manifest may only grow by optional fields, and the restore has to do without them. |
 | The site's own connection to Pakshi, in `src/worker.ts` and `cloudflare.config.ts` | An upgrade doesn't change these files, so the new CLI has to accept them as they were. If a site must change them, the build has to stop and say what to add. |
 
 A test keeps one build from the first version and reads it with the current code. Never make that file again after the release.
