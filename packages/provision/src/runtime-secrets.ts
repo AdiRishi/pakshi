@@ -2,8 +2,6 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { lstatSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import type { RuntimeConfig } from "@repo/module-plan";
-
 // The caller holds the environment lock while creating or reading the secret.
 function privateSecret(path: string, mode: "install" | "read") {
   const file = lstatSync(path, { throwIfNoEntry: false });
@@ -23,28 +21,14 @@ function privateSecret(path: string, mode: "install" | "read") {
   return secret;
 }
 
-function secrets(
-  mode: "install" | "read",
-  config: RuntimeConfig,
-  directory: string,
-  managedRuntime?: string,
-) {
-  const suffix = managedRuntime ? "-" + managedRuntime : ".secret";
-  return {
-    ...(config.auth && {
-      siteAuthSecret: privateSecret(join(directory, "site-auth" + suffix), mode),
-    }),
-  };
+// Each managed Runtime has a file of its own in the shared credentials directory.
+const path = (directory: string, managedRuntime?: string) =>
+  join(directory, "modules" + (managedRuntime ? "-" + managedRuntime : ".secret"));
+
+export function runtimeSecrets(directory: string, managedRuntime?: string) {
+  return { moduleSecret: privateSecret(path(directory, managedRuntime), "install") };
 }
 
-export function runtimeSecrets(config: RuntimeConfig, directory: string, managedRuntime?: string) {
-  return secrets("install", config, directory, managedRuntime);
-}
-
-export function readRuntimeSecrets(
-  config: RuntimeConfig,
-  directory: string,
-  managedRuntime?: string,
-) {
-  return secrets("read", config, directory, managedRuntime);
+export function readRuntimeSecrets(directory: string, managedRuntime?: string) {
+  return { moduleSecret: privateSecret(path(directory, managedRuntime), "read") };
 }

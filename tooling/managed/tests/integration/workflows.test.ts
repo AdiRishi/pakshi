@@ -9,6 +9,7 @@ import { createControl } from "@repo/cloud-client";
 import { runtimeName } from "@repo/domains";
 import { releaseId } from "@repo/module-plan";
 import { sealBuild } from "@repo/release-format";
+import { assembleRuntime } from "@repo/runtime-assembly";
 import { buildWorkflows } from "@repo/site-build";
 import { Miniflare, type MiniflareWorkerConfig } from "miniflare";
 import { z } from "zod";
@@ -24,7 +25,9 @@ const owner = "team";
 const approved = "host";
 const hostname = "walks.example.com";
 const origin = "https://control";
-const config = { auth: { id: "auth" } } as const;
+const config = {
+  modules: [{ id: "email", runtime: "@pakshi/email-runtime", options: {} }],
+};
 
 async function build(hours: number) {
   const source = readFileSync(
@@ -85,7 +88,9 @@ function worker(
 async function installation() {
   const [api, runtime, host] = await Promise.all([
     bundle("apps/cloud-api/src/index.ts"),
-    bundle("packages/runtime-worker/src/index.ts"),
+    bundle("packages/runtime-worker/src/index.ts").then((source) =>
+      assembleRuntime(source, config),
+    ),
     bundle("apps/workflow-host/src/index.ts"),
   ]);
   const runtimes = { type: "worker", worker: "namespace", exportName: "Runtimes" } as const;
@@ -101,7 +106,7 @@ async function installation() {
       },
       RUN_ID: { type: "text", value: "walks" },
       STAFF_TOKEN: { type: "text", value: "private" },
-      SITE_AUTH_SECRET: { type: "text", value: "f".repeat(64) },
+      MODULE_SECRET: { type: "text", value: "f".repeat(64) },
       SITE_ORIGIN: { type: "text", value: "https://walks.example.com" },
       FILES: { type: "r2", name: "files" },
       LIMITER: { type: "rate-limit", namespace: "limits", simple: { limit: 20, period: 60 } },

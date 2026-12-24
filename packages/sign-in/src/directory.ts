@@ -1,9 +1,15 @@
-import type { BetterAuthOptions, BetterAuthPlugin } from "better-auth";
+import type { BetterAuthOptions } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { deleteSessionCookie } from "better-auth/cookies";
-import { getMigrations } from "better-auth/db/migration";
 
-type DirectoryName = "staff" | "site";
+/** The names one group of accounts uses, so staff and visitors stay apart in one database. */
+export interface Names {
+  readonly user: string;
+  readonly account: string;
+  readonly session: string;
+  readonly verification: string;
+  readonly cookie: string;
+}
 
 export interface Directory {
   readonly db: D1Database;
@@ -11,46 +17,35 @@ export interface Directory {
   readonly secret: string;
 }
 
-function tables(name: DirectoryName) {
+export function tables({ user, account, session, verification }: Names) {
   return {
-    user: { modelName: `${name}_user` },
-    account: { modelName: `${name}_account` },
-    session: {
-      modelName: `${name}_session`,
-      cookieCache: { enabled: false },
-      disableSessionRefresh: true,
-    },
-    verification: { modelName: `${name}_verification` },
+    user: { modelName: user },
+    account: { modelName: account },
+    session: { modelName: session, cookieCache: { enabled: false }, disableSessionRefresh: true },
+    verification: { modelName: verification },
   };
 }
 
-export async function initializeDirectory(
-  name: DirectoryName,
-  database: D1Database,
-  plugins: BetterAuthPlugin[] = [],
-) {
-  const plan = await getMigrations({ ...tables(name), plugins, database });
-  if (plan.schemaProblems.length) throw new Error(plan.schemaProblems.join("\n"));
-  await plan.runMigrations();
-  // Better Auth revokes before the password write. D1 can admit a sign-in between the two.
-  const revokeSessions = (trigger: string, event: string) =>
-    database.prepare(`CREATE TRIGGER IF NOT EXISTS ${name}_${trigger}
-      AFTER ${event} ON ${name}_account
+/** Better Auth revokes before the password write. D1 can admit a sign-in between the two. */
+export function sessionTriggers({ account, session }: Names, prefix: string) {
+  const revoke = (trigger: string, event: string) =>
+    `CREATE TRIGGER ${prefix}_${trigger}
+      AFTER ${event} ON ${account}
       BEGIN
-        DELETE FROM ${name}_session WHERE userId = NEW.userId;
-      END`);
-  await database.batch([
-    revokeSessions("password_set", "INSERT"),
-    revokeSessions("password_changed", "UPDATE OF password"),
-  ]);
+        DELETE FROM ${session} WHERE userId = NEW.userId;
+      END` as const;
+  return [
+    revoke("password_set", "INSERT"),
+    revoke("password_changed", "UPDATE OF password"),
+  ] as const;
 }
 
 /** Withholds a session when the password changed after Better Auth checked it. */
-function rejectSupersededPasswords(name: DirectoryName, db: D1Database) {
+function rejectSupersededPasswords({ user, account }: Names, db: D1Database) {
   const checked = new WeakMap<object, string | null>();
   const credential = (email: string) =>
     db
-      .prepare(`SELECT a.password FROM ${name}_account a JOIN ${name}_user u ON a.userId = u.id
+      .prepare(`SELECT a.password FROM ${account} a JOIN ${user} u ON a.userId = u.id
         WHERE u.email = ? AND a.providerId = 'credential' AND a.accountId = u.id`)
       .bind(email.toLowerCase())
       .first<string>("password");
@@ -73,23 +68,27 @@ function rejectSupersededPasswords(name: DirectoryName, db: D1Database) {
   };
 }
 
-export function options(name: DirectoryName, { db, origin, secret }: Directory) {
+export function options(
+  names: Names,
+  { db, origin, secret }: Directory,
+  sameSite: "strict" | "lax",
+) {
   const { protocol, port } = new URL(origin);
   const secure = protocol === "https:";
-  const prefix = `${secure ? "__Host-" : ""}pakshi-${name}`;
+  const prefix = `${secure ? "__Host-" : ""}pakshi-${names.cookie}`;
   return {
-    ...tables(name),
+    ...tables(names),
     database: db,
     baseURL: origin,
     secret,
-    hooks: rejectSupersededPasswords(name, db),
+    hooks: rejectSupersededPasswords(names, db),
     advanced: {
       // Deployment validates the schema. Checking it here adds queries to every request.
       database: { joins: true, validateSchema: false },
       // Better Auth's automatic __Secure- prefix would override the stricter __Host- prefix.
       useSecureCookies: false,
       cookiePrefix: port ? `${prefix}-${port}` : prefix,
-      defaultCookieAttributes: { secure, sameSite: name === "staff" ? "strict" : "lax" },
+      defaultCookieAttributes: { secure, sameSite },
     },
     telemetry: { enabled: false },
     logger: { level: "error" },

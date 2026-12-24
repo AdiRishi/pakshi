@@ -43,8 +43,8 @@ const forms = {
 } as const;
 const build = sealBuild({
   config: {
-    auth: { id: "auth" },
     modules: [
+      { id: "auth", runtime: "@pakshi/auth-runtime", options: {} },
       { id: "data", runtime: "@pakshi/data-runtime", options: { collections: {} } },
       forms,
       { id: "media", runtime: "@pakshi/media-runtime", options: {} },
@@ -78,10 +78,10 @@ INSERT INTO forms_tombstones VALUES('erased','walk','key-hash','guest-digest','a
 const dump = `PRAGMA defer_foreign_keys=TRUE;
 CREATE TABLE runtime_releases(id TEXT PRIMARY KEY,config TEXT NOT NULL) STRICT;
 INSERT INTO runtime_releases VALUES('live','{}');
-CREATE TABLE site_user (id TEXT PRIMARY KEY,email TEXT NOT NULL) STRICT;
-INSERT INTO site_user VALUES ('visitor','camille@example.com');
-CREATE TABLE site_two_factor (userId TEXT PRIMARY KEY REFERENCES site_user(id) ON DELETE CASCADE,state TEXT NOT NULL) STRICT;
-INSERT INTO site_two_factor VALUES('visitor','encrypted-state');
+CREATE TABLE auth_user (id TEXT PRIMARY KEY,email TEXT NOT NULL) STRICT;
+INSERT INTO auth_user VALUES ('visitor','camille@example.com');
+CREATE TABLE auth_two_factor (userId TEXT PRIMARY KEY REFERENCES auth_user(id) ON DELETE CASCADE,state TEXT NOT NULL) STRICT;
+INSERT INTO auth_two_factor VALUES('visitor','encrypted-state');
 CREATE TABLE data_bookings(
   id TEXT PRIMARY KEY,version TEXT NOT NULL,places INTEGER NOT NULL,confirmed_date TEXT) STRICT;
 INSERT INTO data_bookings VALUES('walk-1','v1',3,'2027-01-03');
@@ -120,8 +120,8 @@ function bucket(files: Readonly<Record<string, string>> = {}) {
 }
 
 const applicationTables = [
-  "site_user",
-  "site_two_factor",
+  "auth_user",
+  "auth_two_factor",
   "runtime_releases",
   "data_bookings",
   "forms_revisions",
@@ -152,7 +152,7 @@ function backup(directory: string, sql = dump, missing?: string) {
       if (key === missing) throw new Error("Missing R2 object");
       return stored.readFile(key);
     },
-    moduleTables: async () => [...applicationTables, "site_session", "staff_member"],
+    moduleTables: async () => [...applicationTables, "auth_private_session", "staff_member"],
     async exportDatabase(tables) {
       assert.deepEqual(new Set(tables), new Set(applicationTables));
       return { bookmark: "d1-checkpoint", sql: stream(sql) };
@@ -207,18 +207,18 @@ await test("rehearsal preserves the build, submission, draft, ready media and no
     '[{"label":"It\'s 5; été"}]',
   );
   assert.equal(
-    db.prepare("SELECT email FROM site_user WHERE id='visitor'").get()?.email,
+    db.prepare("SELECT email FROM auth_user WHERE id='visitor'").get()?.email,
     "camille@example.com",
   );
   assert.equal(
-    db.prepare("SELECT state FROM site_two_factor WHERE userId='visitor'").get()?.state,
+    db.prepare("SELECT state FROM auth_two_factor WHERE userId='visitor'").get()?.state,
     "encrypted-state",
   );
   assert.equal(db.prepare("SELECT error FROM forms_deliveries").get()?.error, "No reply");
   assert.equal(
     db
       .prepare(
-        "SELECT 1 FROM sqlite_schema WHERE name IN ('guests','staff_sessions','site_session','site_verification','test_auth_messages','site_account')",
+        "SELECT 1 FROM sqlite_schema WHERE name IN ('guests','staff_sessions','auth_private_session','auth_private_verification','auth_private_account')",
       )
       .get(),
     undefined,
@@ -358,7 +358,7 @@ await test("the export cannot attach databases, inject triggers or include crede
 await test("a missing application table or broken reference prevents publication", async () => {
   using temp = mkdtempDisposableSync(join(tmpdir(), "broken-"));
   const archive = join(temp.path, "archive");
-  await assert.rejects(backup(archive, dump.replace(/^.*site_two_factor.*$/gmu, "")), /incomplete/);
+  await assert.rejects(backup(archive, dump.replace(/^.*auth_two_factor.*$/gmu, "")), /incomplete/);
   await assert.rejects(backup(archive, dump.split("CREATE TABLE media_assets")[0]), /incomplete/);
   await assert.rejects(
     backup(archive, dump.replace("('r','notification'", "('missing','notification'")),

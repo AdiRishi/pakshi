@@ -94,7 +94,17 @@ type Entries = readonly (readonly [RuntimeModule, Record<string, string>?])[];
 
 const open = (...entries: Entries) => openIn("live", ...entries);
 
-const openIn = (mode: "live" | "simulated", ...entries: Entries) =>
+const openIn = (mode: "live" | "simulated", ...entries: Entries) => openWith({ mode }, ...entries);
+
+interface Host {
+  readonly mode?: "live" | "simulated";
+  readonly moduleSecret?: string;
+}
+
+const openWith = (
+  { mode = "live", moduleSecret = "one long secret for each environment" }: Host,
+  ...entries: Entries
+) =>
   Effect.runPromise(
     openRelease({
       db: env.DB,
@@ -102,6 +112,7 @@ const openIn = (mode: "live" | "simulated", ...entries: Entries) =>
       files: env.FILES,
       limiter: env.LIMITER,
       images: env.IMAGES,
+      moduleSecret,
       secrets: { PAKSHI_SHED_KEY: "oak", PAKSHI_WEATHER_KEY: "private" },
       environment: {
         id: "walks",
@@ -160,6 +171,13 @@ it("opens an operation to a permission of another module that includes it", asyn
   const found = release.findStaffOperation("/api/walks/cancel");
   expect(found?.permissions).toEqual(["walks.manage", "guides.publish"]);
 });
+
+it.each(["", "a".repeat(31)])(
+  "refuses to open a release with the module secret %j",
+  async (moduleSecret) => {
+    await expect(openWith({ moduleSecret })).rejects.toThrow(/module secret/u);
+  },
+);
 
 class First extends Context.Service<First, object>()("first/First") {}
 class Second extends Context.Service<Second, object>()("second/Second") {}
@@ -500,4 +518,34 @@ it("refuses a module that mixes the tables a backup keeps with those it leaves o
     "CREATE TRIGGER vault_lock AFTER UPDATE ON vault_items BEGIN DELETE FROM vault_items; END",
   ])
     expect(vault(items, statement)).toThrow("not vault_");
+});
+
+const vault = (name: string) =>
+  defineModule({
+    name,
+    options: Schema.Struct({}),
+    make: Effect.fnUntraced(function* () {
+      const secrets = yield* Secrets;
+      return {
+        site: {
+          key: operation(Schema.String, Schema.String, secrets.key),
+        },
+      };
+    }),
+  });
+
+it("makes a lasting key for each name, module and environment", async () => {
+  const key = async (host: Host, module: string, name: string) => {
+    const release = await openWith(host, [vault(module)]);
+    return Effect.runPromise(release.invoke({ module, operation: "key", input: name }, visit));
+  };
+  const signing = await key({}, "vault", "signing");
+  expect(signing).toMatch(/^[0-9a-f]{64}$/u);
+  expect(await key({ mode: "simulated" }, "vault", "signing")).toBe(signing);
+  const others = await Promise.all([
+    key({}, "vault", "sealing"),
+    key({}, "safe", "signing"),
+    key({ moduleSecret: "the long secret of another environment" }, "vault", "signing"),
+  ]);
+  expect(new Set([signing, ...others]).size).toBe(4);
 });

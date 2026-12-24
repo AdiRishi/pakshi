@@ -14,6 +14,7 @@ const member = "member@example.com";
 const config = `import { access } from "@pakshi/access";
 import { auth } from "@pakshi/auth";
 import { customers } from "@pakshi/customers";
+import { email } from "@pakshi/email";
 import { checkout, libraryPass, personalAccess } from "@pakshi/payments";
 import { subscriptions } from "@pakshi/subscriptions";
 import { defineSite } from "pakshi";
@@ -22,6 +23,7 @@ export default defineSite({
   modules: {
     auth: auth(),
     customers: customers(),
+    email: email(),
     access: access(),
     subscriptions: subscriptions(),
     checkout: checkout({
@@ -76,7 +78,7 @@ test("a membership site without Commerce or Orders sells a recording and a pass"
 }) => {
   test.setTimeout(180_000);
   const cwd = await createSite("membership");
-  const modules = ["access", "auth", "customers", "payments", "subscriptions"].map(
+  const modules = ["access", "auth", "customers", "email", "payments", "subscriptions"].map(
     (name) => "@pakshi/" + name,
   );
   await run("pnpm", ["add", "--prefer-offline", ...modules], { cwd });

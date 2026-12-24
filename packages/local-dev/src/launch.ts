@@ -107,7 +107,7 @@ export async function launch({
 
   function worker({ config, contents }: typeof current) {
     return simulatedWorker(contents, config, {
-      ...runtimeSecrets(config, storage),
+      ...runtimeSecrets(storage),
       site: needsSite(config) && siteOrigin ? siteWorkerName() : undefined,
       siteOrigin: siteOrigin ?? "http://localhost",
       publicUrl,

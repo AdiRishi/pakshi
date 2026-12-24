@@ -216,7 +216,7 @@ async function readSiteAccess(env: Bindings, target: Project) {
 
 const staffOperatorGrants = [
   "jobs.read",
-  "email.test",
+  "auth.read",
   "forms.inbox.read",
   "forms.inbox.manage",
   "forms.edit",
@@ -227,6 +227,9 @@ const staffOperatorGrants = [
 ];
 const ownerOperatorGrants = [
   "jobs.manage",
+  "auth.manage",
+  // The test inbox holds sign-in codes.
+  "email.test",
   ...staffOperatorGrants,
   "forms.inbox.delete",
   "workflows.manage",
@@ -294,10 +297,6 @@ async function staff(
     await initializeStaff(env.STAFF_DB);
   } else if (actor && role) {
     if (role !== "owner" && role !== "staff") return forbidden();
-    if (path === "/test-auth-inbox") {
-      if (role !== "owner" || method !== "GET") return forbidden();
-      return proxyStaff(scoped, env, target);
-    }
     return proxyStaff(scoped, env, target, {
       id: "operator:" + actor,
       owner: role === "owner",

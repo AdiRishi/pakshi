@@ -80,12 +80,7 @@ await test("a later refund reverses the saved sale without reviving order links 
     commerce_stock_changes: 3,
     commerce_gift_changes: 3,
   });
-  for (const name of [
-    "orders_private_links",
-    "site_session",
-    "site_account",
-    "test_auth_messages",
-  ]) {
+  for (const name of ["orders_private_links", "auth_private_session", "auth_private_account"]) {
     assert.equal(report.counts[name], undefined);
   }
   const final = { checkoutId, idempotencyKey: "remaining", amount: 900 };

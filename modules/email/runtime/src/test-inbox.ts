@@ -4,7 +4,7 @@ import { asc } from "drizzle-orm";
 import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import * as Effect from "effect/Effect";
 
-const messages = sqliteTable("email_test_messages", {
+const messages = sqliteTable("email_private_test_messages", {
   id: integer("id").primaryKey(),
   message: text("message", { mode: "json" }).$type<EmailMessage>().notNull(),
 });
@@ -16,10 +16,16 @@ const settings = sqliteTable("email_test_settings", {
 
 export const migrations = [
   [
-    "CREATE TABLE email_test_messages (id INTEGER PRIMARY KEY, message TEXT NOT NULL) STRICT",
     `CREATE TABLE email_test_settings (
       id INTEGER PRIMARY KEY CHECK (id = 1), available INTEGER NOT NULL
     ) STRICT`,
+  ],
+] as const;
+
+/** An email can hold a sign-in code, so a backup leaves them out. */
+export const privateMigrations = [
+  [
+    "CREATE TABLE email_private_test_messages (id INTEGER PRIMARY KEY, message TEXT NOT NULL) STRICT",
   ],
 ] as const;
 

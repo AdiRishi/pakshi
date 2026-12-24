@@ -8,7 +8,6 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@repo/auth-contract": "workspace:*",
     "@repo/content-contract": "workspace:*",
     "@repo/domains": "workspace:*",
     "@repo/forms-contract": "workspace:*",

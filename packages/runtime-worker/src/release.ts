@@ -14,7 +14,6 @@ import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
-import { builtinModules, type BuiltinBindings } from "./builtin.ts";
 import {
   currentDeployment,
   hasRun,
@@ -23,15 +22,23 @@ import {
   markSettled,
   readProblems,
   saveProblems,
+  servesSite,
 } from "./deployments.ts";
 import { workflowModules, type WorkflowBindings } from "./workflows.ts";
 
-export interface Bindings extends BuiltinBindings, WorkflowBindings {
+export interface Bindings extends WorkflowBindings {
+  readonly DB: D1Database;
+  readonly SITE_ORIGIN?: string;
+  readonly MODE?: string;
+  readonly STAFF_PROJECT?: string;
+  readonly STAFF_ORIGIN?: string;
   readonly CONFIG: RuntimeConfig;
   readonly FILES: R2Bucket;
   readonly JOBS: JobQueue;
   readonly LIMITER: RateLimit;
   readonly IMAGES: ImagesBinding;
+  /** Missing if the host did not set it. The release then refuses to open. */
+  readonly MODULE_SECRET?: string;
   readonly RUN_ID: string;
   /** Where anyone reaches this Runtime, ending in a slash. */
   readonly PUBLIC_URL?: string;
@@ -110,11 +117,6 @@ function build(
     if (!module) throw new MissingModule(name);
     return { module, options };
   });
-  const { order = [] } = config;
-  const builtin = builtinModules(env, config);
-  const ordered = [...builtin, ...modules].toSorted(
-    (a, b) => order.indexOf(a.module.name) - order.indexOf(b.module.name),
-  );
   return Effect.runPromise(
     openRelease({
       db: env.DB,
@@ -122,17 +124,19 @@ function build(
       files: env.FILES,
       limiter: env.LIMITER,
       images: env.IMAGES,
+      moduleSecret: env.MODULE_SECRET ?? "",
       secrets: moduleSecrets(env),
       environment: {
         id: env.RUN_ID,
         siteOrigin: env.SITE_ORIGIN ?? "",
+        serves: (origin) => Effect.promise(() => servesSite(env.DB, origin)),
         publicUrl: env.PUBLIC_URL ?? "",
         mode: env.MODE === "simulated" ? "simulated" : "live",
         preview: env.PREVIEW === true,
         release: label ?? null,
       },
       site: config.site ?? { handlers: [], schedules: [] },
-      modules: ordered,
+      modules,
       hostModules: workflowModules(env, {
         deployment,
         listed: workflows ?? env.STAFF_PROJECT !== undefined,

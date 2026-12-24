@@ -523,6 +523,7 @@ it("keeps jobs with the same key apart, whichever module or job they belong to",
       files: env.FILES,
       limiter: env.LIMITER,
       images: env.IMAGES,
+      moduleSecret: "one long secret for each environment",
       secrets: {},
       queue: { send: offline, sendBatch: offline },
       environment: {
@@ -602,6 +603,7 @@ it.each(["failed", "retrying"])(
         files: env.FILES,
         limiter: env.LIMITER,
         images: env.IMAGES,
+        moduleSecret: "one long secret for each environment",
         secrets: {},
         queue: {
           send: async (body) => void queued.push(body),
@@ -701,6 +703,7 @@ it.each(["12", "10"])(
         files: env.FILES,
         limiter: env.LIMITER,
         images: env.IMAGES,
+        moduleSecret: "one long secret for each environment",
         secrets: {},
         queue: {
           async send() {},

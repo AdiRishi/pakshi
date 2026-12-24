@@ -1,3 +1,4 @@
+import type { ModuleOperations as AuthOperations } from "@repo/auth-contract/staff";
 import type { ModuleOperations as CommerceOperations } from "@repo/commerce-contract/operations";
 import type { ModuleOperations as ContentOperations } from "@repo/content-contract/staff";
 import * as Projection from "@repo/forms-contract/projection";
@@ -20,6 +21,7 @@ import type {
   WorkflowStart,
 } from "@repo/workflow-protocol/runtime";
 
+export type { TwoStepChoice } from "@repo/auth-contract/site";
 export type { Json } from "@repo/protocol";
 export type {
   ActionInput,
@@ -257,6 +259,7 @@ type PageOperations = {
   [action: `run.${string}`]: Declares<Studio.ActionInput, Studio.ActionResult>;
 };
 type Page = { handlers?: { staff: PageOperations } };
+type AuthModule = { handlers?: { staff: AuthOperations } };
 type CommerceModule = { handlers?: { staff: CommerceOperations } };
 type ContentModule = { handlers?: { staff: ContentOperations } };
 type MediaModule = { handlers?: { staff: MediaOperations } };
@@ -351,6 +354,7 @@ export function createStaffClient(base: URL, headers: Readonly<Record<string, st
     },
     /** A page of any module, as in `staff.page("data", "bookings")("list", {})`. */
     page: (module: string, page: string) => callModule<Page>(module, page),
+    auth: callModule<AuthModule>("auth"),
     commerce: callModule<CommerceModule>("commerce"),
     content: callModule<ContentModule>("content"),
     media: callModule<MediaModule>("media"),

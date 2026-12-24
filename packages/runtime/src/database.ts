@@ -1,3 +1,4 @@
+import type { D1Database } from "@cloudflare/workers-types";
 import type { BatchItem, BatchResponse } from "drizzle-orm/batch";
 import type { DrizzleD1Database } from "drizzle-orm/d1";
 import * as Context from "effect/Context";
@@ -31,8 +32,11 @@ export class DatabaseError extends Schema.TaggedError<
 export class Database extends Context.Service<
   Database,
   {
-    /** Builds queries without running them. */
-    readonly db: DrizzleD1Database;
+    /**
+     * Builds queries without running them. `$client` is the D1 binding, for a library that runs
+     * its own queries.
+     */
+    readonly db: DrizzleD1Database & { readonly $client: D1Database };
     readonly run: <A>(query: PromiseLike<A>) => Effect.Effect<A, DatabaseError>;
     /** Commits every statement or none. An update that matches no rows still succeeds. */
     readonly batch: <const T extends Statements>(

@@ -56,6 +56,7 @@ export const openModules = Effect.fnUntraced(function* (
         throw new Error("These modules resize no images.");
       },
     },
+    moduleSecret: "one long secret for each environment",
     secrets,
     queue: {
       send: async (message) => void queue.push(message),

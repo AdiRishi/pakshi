@@ -3,7 +3,8 @@ import { createOTP } from "@better-auth/utils/otp";
 import { expect, type Page } from "@playwright/test";
 import * as Schema from "effect/Schema";
 
-import { launch, test } from "../installed-site.ts";
+import { callStaff } from "../group-enquiry.ts";
+import { acceptInvitation, launch, test } from "../installed-site.ts";
 import { signInVisitor, verificationEmail } from "../visitor.ts";
 
 test.use({ screenshot: "off" });
@@ -27,13 +28,36 @@ test("a visitor can sign in from the French calendar and sign out in English", a
   await input.press("Enter");
   await page.getByRole("button", { name: "Réessayer" }).click();
   await expect(page.getByRole("button", { name: "Se déconnecter" })).toBeVisible();
-  expect((await page.request.get(new URL("/test-auth-inbox", staffURL).href)).status()).toBe(401);
+  const inbox = new URL("/api/email/testInbox", staffURL);
+  const visitor = { data: "null", headers: { Origin: inbox.origin } };
+  expect((await page.request.post(inbox.href, visitor)).status()).toBe(401);
   await page.goto(new URL("/en/account", site).href);
   await expect(page.getByText(email, { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByLabel("Your email")).toBeVisible();
   await page.reload();
   await expect(page.getByLabel("Your email")).toBeVisible();
+});
+
+test("Studio shows why sign-in emails failed without naming the visitor", async ({
+  weekendWalks,
+  browser,
+  page,
+}) => {
+  await using run = await launch(weekendWalks, "--fresh", "--built", "--owner=owner@example.com");
+  await callStaff(run.staff, "email/setTestInbox", { available: false });
+  await page.goto(new URL("/en/account", run.site).href);
+  await page.getByLabel("Your email").fill("walker@example.com");
+  const reply = page.waitForResponse("**/send-verification-otp");
+  await page.getByRole("button", { name: "Email me a code" }).click();
+  expect((await reply).status()).toBe(503);
+
+  await using owner = await browser.newPage();
+  await acceptInvitation(owner, run.inviteFile);
+  await owner.getByRole("link", { name: "Activity" }).click();
+  await owner.getByRole("link", { name: "Failed sign-in emails" }).click();
+  await expect(owner.getByText("The test inbox is unavailable.")).toBeVisible();
+  await expect(owner.getByText("walker@example.com")).toHaveCount(0);
 });
 
 test("bookings require the current visitor and reject a supplied owner or contact", async ({

@@ -133,7 +133,7 @@ When you finish with a test site, delete it and all of its data.
 pnpm exec pakshi destroy --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE" --confirm "$SITE"
 ```
 
-The examples use a test inbox. For [Cloudflare Email Service](https://developers.cloudflare.com/email-service/api/send-emails/workers-api/), configure the sending domain and set `PAKSHI_AUTH_EMAIL_FROM`, `PAKSHI_EMAIL_FROM` and `PAKSHI_FORMS_DUTY_EMAIL` in the shell that runs the deployment. The last one is the address for the form's `notify: "duty"`. Omit `--simulate-email`. Later deployments keep these values unless you set new ones. Notifications include a receipt and omit the answers. A lost provider acknowledgement can cause a duplicate email.
+The examples use a test inbox. For [Cloudflare Email Service](https://developers.cloudflare.com/email-service/api/send-emails/workers-api/), configure the sending domain and set `PAKSHI_EMAIL_FROM` and `PAKSHI_FORMS_DUTY_EMAIL` in the shell that runs the deployment. The last one is the address for the form's `notify: "duty"`. Omit `--simulate-email`. Later deployments keep these values unless you set new ones. Notifications include a receipt and omit the answers. A lost provider acknowledgement can cause a duplicate email.
 
 ## Verify the packaged site
 

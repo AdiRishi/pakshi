@@ -8,9 +8,7 @@ import { workflowBundle } from "@repo/release-format";
 import { rollback } from "@repo/standalone";
 import * as Schema from "effect/Schema";
 
-import { account, bundle, interrupted, records, seal, seats, writeSeats } from "./host.ts";
-
-const auth = { auth: { id: "auth" } } as const;
+import { account, bundle, interrupted, members, records, seal, seats, writeSeats } from "./host.ts";
 
 /** Repeats a check until background work has caught up. */
 async function expectSoon(check: () => Promise<void>) {
@@ -38,7 +36,7 @@ function booking(hours: number) {
     }`),
   );
   return {
-    build: seal(`terms-${hours}`, auth, { workflows: [bundle] }),
+    build: seal(`terms-${hours}`, members, { workflows: [bundle] }),
     revision: bundle.revision,
   };
 }
@@ -94,8 +92,8 @@ await test("an open workflow run finishes on its original code after a release a
   assert.equal((await start("last")).revision, long.revision);
   assert.deepEqual(await approve(later.id), { booking: "later", hours: 24 });
   // The live release could still start the newer revision during the rollback.
-  await publish(seal("home", auth));
-  await publish(seal("news", auth));
+  await publish(seal("home", members));
+  await publish(seal("news", members));
   assert.deepEqual(await installed(), new Set([long.revision]));
 });
 
@@ -113,12 +111,14 @@ await test("an open workflow run can still call a module that later releases rem
     }`),
   );
   writeSeats();
-  await publish(seal("seated", { ...auth, modules: [seats(8)] }, { workflows: [pricing] }));
+  await publish(
+    seal("seated", { modules: [...members.modules, seats(8)] }, { workflows: [pricing] }),
+  );
   const body = JSON.stringify({ name: "pricing", key: "one", input: null });
   const { id } = readRun(await (await staffApi("/workflows", { method: "POST", body })).json());
   rmSync("seats.ts");
-  await publish(seal("standing", auth));
-  await publish(seal("news", auth));
+  await publish(seal("standing", members));
+  await publish(seal("news", members));
   await staffApi(`/workflows/${id}/signals`, {
     method: "POST",
     body: JSON.stringify({ type: "approval", payload: true }),
@@ -133,8 +133,8 @@ await test("a schedule runs its release's handler and stops after a rollback", a
   const { publish, open, operate } = await account(context);
   const weekly = { cron: "0 9 * * MON", timeZone: "Europe/London" } as const;
   const planned = seal("report", {
-    ...auth,
     modules: [
+      ...members.modules,
       records({
         reports: { fields: { handler: { type: "text" }, manual: { type: "boolean" } } },
       }),
@@ -149,7 +149,7 @@ await test("a schedule runs its release's handler and stops after a rollback", a
   });
   const start = async (name: string) =>
     (await operate("jobs/run", { module: "site", name, id: randomUUID() })).json();
-  await publish(seal("first", auth));
+  await publish(seal("first", members));
   await publish(planned);
   assert.deepEqual(await start("groups"), { started: true });
   assert.deepEqual(await start("broken"), { started: true });
@@ -171,8 +171,8 @@ await test("a schedule runs its release's handler and stops after a rollback", a
 });
 
 await test("visitors stay signed in across deployments", async (context) => {
-  const { publish, site, call, staffApi } = await account(context);
-  await publish(seal("members", auth));
+  const { publish, site, call, operate } = await account(context);
+  await publish(seal("members", members));
   const send = (path: string, body: Schema.Json) =>
     fetch(site + "/__pakshi/auth/" + path, {
       method: "POST",
@@ -182,9 +182,9 @@ await test("visitors stay signed in across deployments", async (context) => {
   const email = "camille@example.com";
   const requested = await send("email-otp/send-verification-otp", { email, type: "sign-in" });
   assert.equal(requested.status, 200);
-  const { messages } = Schema.decodeUnknownSync(
-    Schema.Struct({ messages: Schema.Array(Schema.Struct({ text: Schema.String })) }),
-  )(await (await staffApi("/test-auth-inbox")).json());
+  const messages = Schema.decodeUnknownSync(Schema.Array(Schema.Struct({ text: Schema.String })))(
+    await (await operate("email/testInbox")).json(),
+  );
   const [otp] = /\b\d{6}\b/u.exec(messages[0]?.text ?? "") ?? [];
   assert.ok(otp);
   const verified = await send("sign-in/email-otp", { email, otp });
@@ -196,6 +196,6 @@ await test("visitors stay signed in across deployments", async (context) => {
   const visitor = () => call("auth/currentUser", { cookie });
   const before = await visitor();
   assert.partialDeepStrictEqual(before, { email });
-  await publish(seal("directory", auth));
+  await publish(seal("directory", members));
   assert.deepEqual(await visitor(), before);
 });

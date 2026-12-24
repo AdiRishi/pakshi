@@ -1,15 +1,10 @@
 import { isDeepStrictEqual } from "node:util";
 
-import { installedSettings, releaseId } from "@repo/module-plan";
+import { moduleNames, releaseId } from "@repo/module-plan";
 import type { ReleaseBuild } from "@repo/release-format";
 
-/** Settings that belong to the installed Runtime Worker, which a site release keeps. */
-function installed({ modules = [], ...config }: ReleaseBuild["config"]) {
-  return { ...installedSettings(config), modules: modules.map(({ id }) => id) };
-}
-
 export function checkCompatibility(current: ReleaseBuild, next: ReleaseBuild) {
-  if (!isDeepStrictEqual(installed(current.config), installed(next.config))) {
+  if (!isDeepStrictEqual(moduleNames(current.config), moduleNames(next.config))) {
     throw new Error(
       "The selected build needs different modules. Keep the installed ones to publish or roll back site code.",
     );

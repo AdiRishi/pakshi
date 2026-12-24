@@ -18,6 +18,7 @@
   },
   "devDependencies": {
     "@pakshi/data-runtime": "workspace:*",
+    "@repo/auth-contract": "workspace:*",
     "@repo/commerce-contract": "workspace:*",
     "@repo/content-contract": "workspace:*",
     "@repo/forms-contract": "workspace:*",

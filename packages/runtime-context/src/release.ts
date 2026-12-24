@@ -1,7 +1,6 @@
 import {
   InvalidRelease,
   type CoreServices,
-  type Environment,
   type InvocationServices,
   type RuntimeModule,
   type StaffMember,
@@ -22,6 +21,7 @@ import {
   limitsModule,
   siteModule,
   type Arrival,
+  type HostEnvironment,
 } from "./core.ts";
 import { openDatabase } from "./database.ts";
 import {
@@ -47,10 +47,12 @@ import { layOut, studioModule, teamModule, type Place } from "./studio.ts";
 export interface ReleaseOptions {
   readonly db: D1Database;
   readonly queue: JobQueue;
-  readonly environment: Environment["Service"];
+  readonly environment: HostEnvironment;
   readonly files: Bucket;
   readonly limiter: RateLimit;
   readonly images: Pick<ImagesBinding, "input">;
+  /** The host generates one for each environment. Every module's own keys come from it. */
+  readonly moduleSecret: string;
   /** The operator's settings, by their full names. */
   readonly secrets: Readonly<Record<string, string>>;
   readonly site: SiteOptions;
@@ -98,11 +100,18 @@ export const openRelease = Effect.fnUntraced(function* (options: ReleaseOptions)
     files,
     limiter,
     images,
+    moduleSecret,
     secrets,
     site,
     hostModules = [],
     problems = Effect.succeed([]),
   } = options;
+  // Anyone could compute keys made from an empty secret.
+  if (moduleSecret.length < 32)
+    return yield* new InvalidRelease({
+      message:
+        "This environment's module secret is missing or shorter than 32 characters. Set MODULE_SECRET to the saved one.",
+    });
   const database = openDatabase(db);
   const jobs = makeJobs({
     database,
@@ -117,6 +126,7 @@ export const openRelease = Effect.fnUntraced(function* (options: ReleaseOptions)
     files,
     limiter,
     images,
+    moduleSecret,
     secrets,
     site,
   });
@@ -146,12 +156,10 @@ export const openRelease = Effect.fnUntraced(function* (options: ReleaseOptions)
     core,
   );
   const { modules, services } = loaded;
-  const places: readonly Place[] = yield* layOut(modules, [
-    ...options.modules.map(({ module }) => module.name),
-    "jobs",
-    ...hostModules.map(({ module }) => module.name),
-    "team",
-  ]);
+  const places: readonly Place[] = yield* layOut(modules, {
+    site: options.modules.map(({ module }) => module.name),
+    runtime: ["jobs", ...hostModules.map(({ module }) => module.name), "team"],
+  });
   const schedules = yield* ownedSchedules(modules, environment.preview);
   const deliver = (job: QueuedJob, visit: Visit) =>
     jobs.deliver(

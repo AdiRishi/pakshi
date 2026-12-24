@@ -296,13 +296,15 @@ it("keeps a content-only build independent of its SDK alias and local changes", 
   expect(preview.runtime).toEqual({ modules: [calendar] });
 });
 
-it("packages Auth on its own under its permanent ID", async () => {
+it("packages one module on its own under its permanent ID", async () => {
   await writeFile(
     "pakshi.config.ts",
-    'export default { callbacks: [], workflows: [], settings: {}, modules: { members: { id: "auth", client() {} } } };',
+    'export default { callbacks: [], workflows: [], settings: {}, modules: { members: { id: "auth", runtime: "@pakshi/auth-runtime", options: {}, client() {} } } };',
   );
   const build = decodeBuild(encodeBuild(await captureBuild()));
-  expect(build.config).toEqual({ auth: { id: "auth" } });
+  expect(build.config).toEqual({
+    modules: [{ id: "auth", runtime: "@pakshi/auth-runtime", options: {} }],
+  });
 });
 
 it("packages both modules under their permanent IDs", async () => {
@@ -328,7 +330,7 @@ it("rejects duplicate module IDs instead of overwriting one SDK alias with anoth
 
 const siteWith = (callbacks: string) => `
   import { defineSite, on, schedule } from "pakshi";
-  const members = { id: "auth", client: () => ({}) };
+  const members = { id: "auth", runtime: "@pakshi/auth-runtime", options: {}, client: () => ({}) };
   export default defineSite({ modules: { members } }, [${callbacks}]);`;
 
 it("seals what the site handles without the code that handles it", async () => {
@@ -341,7 +343,7 @@ it("seals what the site handles without the code that handles it", async () => {
   );
   const selected = await captureBuild();
   expect(selected.config).toEqual({
-    auth: { id: "auth" },
+    modules: [{ id: "auth", runtime: "@pakshi/auth-runtime", options: {} }],
     site: {
       handlers: ["event:checkout.paid"],
       schedules: [{ name: "report", timeZone: "Europe/London", cron: "0 9 * * MON" }],
@@ -403,7 +405,7 @@ it("needs the code of every workflow the site declares", async () => {
 
 it("keeps the format 2 build ID when a site has no workflows", () => {
   const build = sealBuild({
-    config: { auth: { id: "auth" } },
+    config: { modules: [{ id: "email", runtime: "@pakshi/email-runtime", options: {} }] },
     mainModule: "entry.js",
     modules: [{ path: "entry.js", bytes: Buffer.from("export default {};") }],
     assets: [],
@@ -416,7 +418,7 @@ it("keeps the format 2 build ID when a site has no workflows", () => {
     ].map((path) => ({ path, bytes: new Uint8Array() })),
   });
   expect(decodeBuild(encodeBuild(build)).id).toBe(
-    "5f9bd127a12c57095f8f179d7dc524ba86537cc21714bbcd2505d076650c53b8",
+    "68f41eb45069377b056ac59682278c39eb2fb099aaa795cede6b16b229fc6805",
   );
 });
 

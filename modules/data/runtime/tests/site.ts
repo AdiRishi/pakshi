@@ -40,6 +40,7 @@ export async function open(
       files: env.FILES,
       limiter: { limit: unused },
       images: env.IMAGES,
+      moduleSecret: "one long secret for each environment",
       secrets: {},
       environment: {
         id: "clinic",

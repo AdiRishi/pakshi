@@ -142,6 +142,7 @@ export function openKitchen(
       files: env.FILES,
       limiter: env.LIMITER,
       images: env.IMAGES,
+      moduleSecret: "one long secret for each environment",
       secrets: {},
       environment: {
         id: "kitchen",
