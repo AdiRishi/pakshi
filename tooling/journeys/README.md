@@ -23,6 +23,5 @@ Supply these values in `env`, which defaults to `process.env`.
 | `PAKSHI_SITE_URL`          | The visitor URL                                                                |
 | `PAKSHI_STAFF_URL`         | The staff API base URL, including `/projects/{project}/staff` on managed sites |
 | `PAKSHI_STAFF_HEADER_FILE` | Path to a file containing `Authorization: Bearer <token>`                      |
-| `PAKSHI_ACCESS_FILE`       | For private sites, path to a file containing `X-Pakshi-Access: <token>`        |
 
 Use one fresh run ID across all targets. The browser sends matching idempotency keys with different contact addresses. The helper checks both open tabs after their respective switches. Each tab downloads its original files again, calls the current server function and submits its existing answers. After rollback, the helper checks the inbox and opens each receipt.

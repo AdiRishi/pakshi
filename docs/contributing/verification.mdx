@@ -5,11 +5,11 @@ description: "These checks require deployed Workers or payment provider test acc
 
 Record the result of each live check alongside the [decision it tests](/decisions#what-still-needs-testing).
 
-For the hosting checks, deploy one standalone site and two managed projects, and give one of the managed projects a preview. Use the same build everywhere, put different data in each environment, and send matching idempotency keys. If a request reaches the wrong environment, the data will then show it, even when every response says that it succeeded.
+For the hosting checks, deploy one standalone site and two managed projects. Use the same build everywhere, put different data in each environment, and send matching idempotency keys. If a request reaches the wrong environment, the data will then show it, even when every response says that it succeeded.
 
 ## Before opening managed hosting
 
-**Each site reaches only its own Runtime.** After an upload, inspect the [gateway's binding properties](/operations/hosting#verify-the-runtime-connection). Verify that it receives the expected Runtime identity. Remove the identity and then supply a production target through the preview gateway. Both calls must fail. Test a different valid target in the same namespace separately. The publisher must catch the mismatch before activation. Upload a build that requests different bindings and verify that the publisher rejects it.
+**Each site reaches only its own Runtime.** After an upload, inspect the [gateway's binding properties](/operations/hosting#verify-the-runtime-connection). Verify that it receives the expected Runtime identity. Remove the identity. The call must fail. Then supply the Runtime of another project. The publisher must catch the mismatch before activation. Upload a build that requests different bindings and verify that the publisher rejects it.
 
 Check the staff inboxes to confirm where submissions actually went. If uploaded properties are unreliable, repeat the isolation tests with the dispatcher's per-request connection, including staff actions and jobs. Recheck isolation after any routing change.
 
@@ -19,7 +19,11 @@ Check the staff inboxes to confirm where submissions actually went. If uploaded 
 
 **Hooks work through the full managed path.** Run a checkout whose discount hook reads a record through the SDK, so that the site and the Runtime call each other. Remove the release handling the hook during the calculation. Checkout must stop without charging full price. A new attempt must use the new release.
 
-## Before opening anonymous previews
+**Sites work without the control Worker.** Delete it. Pages, a job, a schedule and a webhook must still work.
+
+**One site can't hurt another.** Give one project code that loops, throws, answers slowly and fills its queue. The pages and jobs of the other project must stay as fast as before.
+
+## Before opening previews
 
 - A preview cannot reach production through the network or through a private binding. Check this for scheduled jobs and workflows as well as for pages.
 - Previews stop when they expire or are revoked, and their temporary data is deleted.
@@ -69,6 +73,14 @@ On 23 December 2026 we deployed the same two Weekend Walks builds to a standalon
 A first standalone rollout exposed a propagation delay. An HTTP success and a reachable Runtime could both come from the previous build. The publisher now checks the site build ID, Runtime identity and the bytes of browser scripts and styles before reporting success. These checks cannot rule out transient differences between regions.
 
 The managed test also retrieved the original source and verified that staff and another project's owner could not download it. See the [routing decision](/decisions#route-managed-sites-by-hostname) for the binding checks. These results apply to private Forms sites only.
+
+### Public sites and background work
+
+On 25 December 2026 we ran three projects on one installation of Pakshi Cloud. After its first deployment, each site answered without a credential. We then deleted the control Worker. Pages, a schedule and its job kept working, and a signed notice from Stripe's test mode was accepted. A forged one was refused.
+
+One project had 300 slow jobs and 300 that looped on its queue. Meanwhile, the schedule of the project next to it ran 15 seconds after each full minute, as before.
+
+A site can't fake a visitor's address at another site. In the same zone, its request never arrives. From another zone, the other site sees an address of Cloudflare's, whatever `X-Real-IP` the first one sends. We tested this with a route in the zone, so repeat it before you attach the dispatcher in another way.
 
 ### Custom domains and recovery
 

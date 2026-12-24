@@ -1,9 +1,9 @@
 ---
 title: "Hosting and isolation"
-description: "How standalone and managed deployments keep each site's code, data, and credentials isolated across production and previews."
+description: "How standalone and managed deployments keep each site's code, data, and credentials apart."
 ---
 
-The club tests a new question on its [group enquiry form](/group-walks#let-the-organisers-change-the-questions). A test enquiry and a real enquiry both return receipts. If both appear in the production inbox, the preview has just written to the live database. Checking the receipts alone would miss the error.
+Two walking clubs use Pakshi Cloud. A visitor to each club's site sends a [group enquiry](/group-walks#let-the-organisers-change-the-questions), and both get a receipt. If both enquiries appear in one club's inbox, a site has just written to another customer's database. Checking the receipts alone would miss the error.
 
 The hostname selects the Site Worker. The host controls which Runtime that Worker can call. Neither site code nor a visitor can override that connection with a header, an SDK argument, or a setting in an uploaded build.
 
@@ -53,7 +53,15 @@ pnpm exec pakshi destroy --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE" --
 
 Pakshi Cloud runs on [Workers for Platforms](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/). This Cloudflare product runs Workers that belong to other people inside a **dispatch namespace**, which is a private group of Workers that cannot be reached directly from the internet.
 
-Every environment has its own Site Worker, Runtime, and database. The dispatcher is shared by all sites. The SDK gateway is shared too, with one deployment for production and another for previews.
+Every project has its own Site Worker, Runtime, database and queues. They are out of reach from the internet, and these shared Workers reach them.
+
+| Shared Worker | What it does |
+| --- | --- |
+| Dispatcher | Sends each visitor to the right site. It can't reach a Runtime. |
+| SDK gateway | Connects each site to its own Runtime. |
+| Background Worker | Runs jobs and schedules, and receives [webhooks](/architecture/modules#what-a-module-contains). |
+| Workflow host | Runs the workflows of every site. |
+| Control Worker | Serves people: Studio, the staff API, deployments and domains. |
 
 ```mermaid
 ---
@@ -65,46 +73,66 @@ config:
     padding: 10
 ---
 flowchart TB
-  accTitle: Separate request paths for production and preview
-  accDescr: Only the dispatcher is shared between production and preview. The production site reaches the production database through the production gateway and its Runtime. The preview uses a different gateway, Runtime, and database.
-  router[Shared dispatcher] --> live[Production site]
-  router --> preview[Preview site]
-  live --> liveSDK[Production gateway]
-  preview --> previewSDK[Preview gateway]
-  liveSDK --> liveRuntime[Production Runtime]
-  previewSDK --> previewRuntime[Preview Runtime]
-  liveRuntime --> liveDB[(Production database)]
-  previewRuntime --> previewDB[(Preview database)]
+  accTitle: How requests reach two projects on Pakshi Cloud
+  accDescr: The shared dispatcher sends visitors to the site of project A or project B. Each site reaches only its own Runtime through the shared SDK gateway. The shared background Worker takes jobs from the queue of each project to that project's Runtime. Each Runtime has its own database.
+  router[Dispatcher] --> siteA[Site A]
+  router --> siteB[Site B]
+  siteA --> gateway[SDK gateway]
+  siteB --> gateway
+  gateway --> runtimeA[Runtime A]
+  gateway --> runtimeB[Runtime B]
+  background[Background Worker] --> runtimeA
+  background --> runtimeB
+  runtimeA --> dbA[(Database A)]
+  runtimeB --> dbB[(Database B)]
 ```
-
-Staff calls and payment webhooks don't take this route. They arrive at addresses that belong to Pakshi Cloud, which checks them and passes them to the right Runtime.
 
 A request from a visitor goes through these steps.
 
-1. **The dispatcher finds the site.** The project's name is part of its own address, such as `walks.sites.example`. For a custom domain, the dispatcher reads the project from the domain's claim. Then it reads that project's active release from R2. If no site matches, it returns an error and never falls back to another site. An unknown address and a site that is temporarily unavailable should give different errors. The dispatcher checks the expiry in the preview route on every request.
-2. **The Site Worker runs.** It has limits on CPU time and on the number of requests it can make. Pakshi Cloud runs customer sites in untrusted dispatch namespaces to isolate them from each other. If the page needs no data, the request ends here.
-3. **The SDK gateway finds the Runtime.** When Pakshi deploys the site, the publisher gives it a private connection to the gateway. The gateway reads the publisher-assigned Runtime identity from the service binding through `ctx.props`. The site cannot override it. The gateway rejects missing or inconsistent identities. [Verifying the binding](#verify-the-runtime-connection) is a prerequisite for launch.
+1. **The dispatcher finds the site.** Every project has an address that contains its name, such as `walks.sites.example`. The dispatcher reads the name from the hostname, and the project's live release from R2. An address without a site gets `404`. A site that fails gets `503`.
+2. **The Site Worker runs.** Customer sites run in an untrusted dispatch namespace, which isolates them from each other. If the page needs no data, the request ends here.
+3. **The SDK gateway finds the Runtime.** The deployment gives the site a private connection to the gateway, which names its Runtime. The site [can't change that name](#verify-the-runtime-connection).
 4. **The Runtime does the work.** It checks who is calling, and then runs the operation against its own database.
 
-The control plane, which manages projects and deployments, plays no part in this. If it goes down, existing sites keep working.
+The dispatcher passes the visitor's request and the site's answer on unchanged, with one exception. If the site sets no `Cache-Control`, the dispatcher adds `private, no-cache`. A cache between the visitor and Cloudflare could otherwise show one visitor's account page to another.
+
+**The control Worker plays no part in any of this.** While it is down, sites keep working, with their jobs, schedules, workflows and webhooks. Nobody can use Studio or deploy.
 
 The site's code never receives access to a dispatch namespace, a database connection, or a Pakshi management token.
 
-### Keep previews away from production
+### Keep one site from hurting another
 
-Production and previews use separate dispatch namespaces, both for Site Workers and for Runtimes. Each has its own SDK gateway, which can only reach Runtimes of the same kind. A production Runtime ID sent to the preview gateway cannot resolve to a live Runtime.
+A customer's code can loop forever, throw, wait for a service that never answers, or start a million jobs. None of that may slow down the site next to it.
 
-This separation cannot detect a publisher assigning the valid binding of a different production site. Before switching traffic, the publisher checks the actual bindings against the intended project and environment. A missing or mismatched destination blocks activation.
+- **Pages.** Every request runs on its own, with the limits below.
+- **Jobs.** Each project has a queue of its own. Cloudflare runs each queue separately, so a full or slow one delays only its owner. On 25 December 2026, we filled one queue with 5,000 jobs that each took a minute. The jobs of 39 other queues with the same consumer arrived as fast as before.
+- **Schedules.** Every minute, the background Worker puts one message for each project on a queue of Pakshi Cloud's own. It starts up to 100 of these checks side by side, and gives up on each after 30 seconds. If one fails, the next one comes a minute later. In a live test with one check at a time, a single project that hung stopped the schedules of all others.
 
-Blocking outgoing network requests is not enough by itself. Workers for Platforms can filter the `fetch()` calls that a site makes, but that filter does not apply to service bindings. In a local prototype, a preview with all its network access blocked still saved a submission in the live inbox through a wrong binding. Both protections are needed.
+Each time that a page, a job or a workflow step runs a site's own code, the code can use **10 seconds of CPU time and make 10,000 calls**. Waiting for an answer uses no CPU time. We measured these on Pakshi Cloud on 25 December 2026.
 
-The host restricts preview network access to approved test services. The same restriction applies to scheduled jobs and workflows. Anonymous previews also need limits on how often they can be created, and on computing time, storage, and outgoing requests. Pakshi must be able to stop one project without affecting any other. To stop a preview before it expires, remove its deployment.
+| What ran | CPU time, at most | Calls |
+| --- | --- | --- |
+| A shop page, a calendar of 40 walks, or a walk with photos | 125 ms, when a Worker had just started | 1 to 4 |
+| A page that asks for each of 40 photos and leaders separately | 70 ms | 41 |
+| An import that saves 1,000 rows one at a time | 301 ms | 1,000 |
 
-These platform limits are not enough by themselves. A single cheap request can still send an email or start a checkout. The module that performs an expensive or sensitive operation has to apply its own limit too.
+At that rate, 10,000 calls need about 3 seconds. A page that loops is cut off after about 13 seconds, and its visitor gets `503`. The pages of the site next to it stayed as fast as before, also beside a site that threw or answered after 20 seconds.
+
+These limits are not enough by themselves. A single cheap request can still send an email or start a checkout. The module that performs an expensive or sensitive operation has to apply its own limit too.
+
+Cloudflare includes 10,000 queues in an account, and [charges for more](https://developers.cloudflare.com/queues/platform/limits/). Each project uses two.
+
+### Previews
+
+<Callout type="note" title="Planned">
+  Pakshi Cloud can't host a preview yet. Every project is a public site.
+</Callout>
+
+A preview of a whole site needs a Runtime, a database and credentials of its own, and it must never reach production. Blocking outgoing network requests isn't enough. Workers for Platforms can filter the `fetch()` calls that a site makes, but that filter doesn't apply to service bindings. In a local prototype, a preview with all its network access blocked still saved a submission in the live inbox through a wrong binding.
 
 ### Connect a custom domain
 
-For [standalone hosting](/operations/domains), the CLI attaches a root domain or subdomain directly to the Site Worker. On a private managed installation, the operator can attach an unused subdomain in the host's account to the dispatcher. Managed projects must publish a fresh TXT proof for each assignment. Keep the original `workers.dev` address for deployment checks and draft previews.
+For [standalone hosting](/operations/domains), the CLI attaches a root domain or subdomain directly to the Site Worker. On a private managed installation, the operator can attach an unused subdomain in the host's account to the dispatcher. Managed projects must publish a fresh TXT proof for each assignment. The project's own address keeps working.
 
 For domains in other accounts, Pakshi Cloud uses [Cloudflare for SaaS](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/start/getting-started/) to connect customer domains. Cloudflare offers custom hostnames on [Free, Pro, and Business zones](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/plans/) without Enterprise. Workers for Platforms is a separate hosting subscription.
 
@@ -122,7 +150,7 @@ The site declares which capabilities it needs. Someone with permission to set up
 
 The host receives the credentials privately and asks the adapter to verify the account and its capabilities. The staff API can then show which account is connected, what it can do, and whether setup is complete. It never shows the secret again. Only the Runtime and its adapter can use these credentials, and they must never appear in source code, build inputs, logs of any kind, or the Site Worker.
 
-A site that needs payments can still run in a preview with a simulated provider. In production, a missing or unsuitable account blocks the release, and the message must tell the owner which kind of account to connect.
+A test site can run with a simulated provider. In production, a missing or unsuitable account blocks the release, and the message must tell the owner which kind of account to connect.
 
 A purchase stays with the account it began with, because the buyer may still pay. To move to another provider, put it first in `providers` and keep the old one after it. To [move to a new account with the same provider](/capabilities/payments#move-to-a-new-account), keep the old one's settings under other names. A release that would disconnect an account with [unfinished payments](/operations/releases#check-for-unfinished-payments) stops, and names the account. The provider modules accept only test keys for now.
 
@@ -173,7 +201,7 @@ Anyone who can publish the site can read these values, so never put the credenti
 
 Server code, jobs, staff actions, events and workflows all read `site.settings`. Every declared setting needs a value. To let an operator switch something off, declare a `boolean` as above.
 
-**Previews and simulated sites need values of their own.** Pakshi has no stand-in for a team's own provider. Use the provider's test key, never the one from production.
+**Simulated sites need values of their own.** Pakshi has no stand-in for a team's own provider. Use the provider's test key, never the one from production.
 
 **Adding a setting or changing a value is an ordinary deployment.** The build doesn't have to change. Jobs, actions and workflow steps that start after the deployment read the new value. One that is already running finishes with the old value, so keep an old key valid for a few minutes.
 
@@ -215,10 +243,9 @@ A private R2 record for each project names the live deployment, its Site Worker 
 
 This costs an extra read for each request. If the dispatcher later caches these records, follow these rules.
 
-- The dispatcher checks a preview's expiry on every request, even when the record came from a cache.
 - Cache lifetime starts when the dispatcher begins the read. A slow read could otherwise keep an old release alive for longer than intended.
 - If the dispatcher cannot refresh an expired record, it stops serving that route.
-- The host waits for every cached copy to expire before reassigning a hostname.
+- The host waits for every cached copy to expire before it reassigns a hostname.
 
 ### The deployment record on managed hosting
 

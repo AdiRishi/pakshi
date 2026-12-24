@@ -15,14 +15,12 @@ import {
   readReceipt,
   send,
 } from "./group-enquiry.ts";
-import { authenticatedResponse } from "./http.ts";
 
 const readTarget = Schema.decodeUnknownSync(
   Schema.Struct({
     PAKSHI_SITE_URL: Schema.NonEmptyString,
     PAKSHI_STAFF_URL: Schema.NonEmptyString,
     PAKSHI_STAFF_HEADER_FILE: Schema.NonEmptyString,
-    PAKSHI_ACCESS_FILE: Schema.optional(Schema.NonEmptyString),
   }),
 );
 
@@ -76,16 +74,6 @@ export async function checkRelease({ env = process.env, runId, deploy, rollback 
   });
   await using browser = await chromium.launch();
   await using visitor = await browser.newContext({ baseURL: site.href });
-  if (target.PAKSHI_ACCESS_FILE) {
-    const access = await readFile(target.PAKSHI_ACCESS_FILE, "utf8");
-    const response = await authenticatedResponse(
-      visitor.request.post("/__pakshi/access", {
-        headers: { "X-Pakshi-Access": access.replace(/^X-Pakshi-Access:\s*/iu, "").trim() },
-        maxRedirects: 0,
-      }),
-    );
-    expect(response.status()).toBe(204);
-  }
 
   const { revision } = await publishPreference(staff);
   const marker = createHash("sha256").update(runId).digest("hex").slice(0, 12);
