@@ -21,7 +21,7 @@ export interface DateRequest {
   problems: readonly Problem[];
   submission:
     | { status: "idle" | "invalid" | "conflict" | "received" }
-    | { status: "sending" | "retry"; attempt: BookingAttempt };
+    | { status: "sending" | "retry" | "limited"; attempt: BookingAttempt };
 }
 
 interface RequestFormProps {
@@ -88,7 +88,8 @@ export function RequestForm({
   }
 
   const sending = submission.status === "sending";
-  const retry = submission.status === "retry";
+  // The first try may have been saved, so another one has to keep its key.
+  const retry = submission.status === "retry" || submission.status === "limited";
   const conflict = submission.status === "conflict";
 
   function send(attempt: BookingAttempt) {
@@ -98,12 +99,11 @@ export function RequestForm({
     requestBooking(attempt)
       .then((status) => {
         if (status === "signed-out") {
-          // The first try may have been saved, so a retry has to keep its key.
           settle(retry ? { status: "retry", attempt } : { status: "idle" });
           return onSessionEnded();
         }
         nextFocus.current = "notice";
-        settle({ status });
+        settle(status === "limited" ? { status, attempt } : { status });
       })
       .catch(() => {
         nextFocus.current = "notice";
@@ -113,7 +113,8 @@ export function RequestForm({
 
   function submit() {
     if (submission.status === "sending" || conflict) return;
-    if (submission.status === "retry") return send(submission.attempt);
+    if (submission.status === "retry" || submission.status === "limited")
+      return send(submission.attempt);
     // The page may have been open since yesterday.
     const now = dayKey(new Date());
     setToday(now);

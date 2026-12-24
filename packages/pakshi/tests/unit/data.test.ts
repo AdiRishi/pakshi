@@ -50,6 +50,22 @@ await test("records and their included references come back with dates", async (
   assert.equal(booking?.createdAt.getTime(), Date.UTC(2027, 0, 1, 8));
 });
 
+await test("a limit counts the visitor that the client was created for", async () => {
+  const calls: Call[] = [];
+  const binding: RuntimeBinding = {
+    invoke: async (call) => calls.push(call) < 2,
+    request: async () => new Response(null, { status: 404 }),
+  };
+  const site = createClient(config, { PAKSHI: binding }, { address: "192.0.2.1" });
+  assert.deepEqual([await site.limit("book"), await site.limit("book")], [true, false]);
+  const [call] = calls;
+  assert.deepEqual(call?.credentials, { address: "192.0.2.1" });
+  assert.throws(
+    () => defineSite({ modules: { limit: { id: "own", client: () => ({}) } } }),
+    /another name for modules\.limit/u,
+  );
+});
+
 await test("an undefined filter fails instead of matching every record", async () => {
   const { site, calls } = connect(() => 0);
   const search = (where: Record<string, undefined | { in: undefined }>) =>

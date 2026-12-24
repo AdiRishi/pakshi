@@ -250,6 +250,16 @@ const { status } = await batch.commit() // "duplicate" when any step is taken
 
 To cancel, delete the steps and change the status in one batch. The time is then free, and the appointment stays in the history. A batch holds 50 operations, which is over twelve hours of 15-minute steps. Leave the unique rule off `appointments`, and make `startsAt`, `minutes`, `dentist` and `status` `readOnly` there too. Otherwise staff could move a step or an appointment in Studio without the other. Staff then book and move appointments through [actions](/group-walks#confirm-a-date-in-studio), which keep the steps right.
 
+### Limit how often one visitor can book
+
+Anyone can call a server function, so a script could fill the clinic's calendar. `site.limit` counts calls by one visitor under a name you choose, and answers `false` after about 20 in a minute.
+
+```ts title="At the start of the booking function"
+if (!(await site.limit("book"))) return { status: "limited" }
+```
+
+It counts the visitor's `address`, which the starters pass to [`createClient`](/capabilities/forms#limit-spam). Without an address it throws, because it could not protect anything. A job, an event and a staff action have no visitor, so call it in the server function and not in code that they share. People in one office or on one mobile network can share an address, so limit what visitors do and not which pages they open.
+
 ## Save against the version the person saw
 
 In the club's [booking calendar](/group-walks#confirm-a-date-in-studio), two coordinators open the same pending request. One selects Tuesday, the other Friday. Only the first decision can succeed. The other coordinator must see the confirmed date before taking any further action.

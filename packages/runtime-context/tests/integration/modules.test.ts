@@ -286,6 +286,23 @@ it("resolves the signed-in user only through Auth, and a guest by their credenti
   expect(await whoami(guestsOnly, credential)).toEqual({ user: null, guest: true });
 });
 
+it("lets site code count one visitor under each name, and never without an address", async () => {
+  const release = await open([walks], [weather, { today: "Rain" }]);
+  const limit = (name: string, address?: string) =>
+    Effect.runPromise(
+      release.invoke(
+        { module: "limits", operation: "allow", input: { name }, credentials: { address } },
+        visit,
+      ),
+    );
+  const answers = [];
+  for (let call = 0; call < 21; call++) answers.push(await limit("book", "2001:db8::" + call));
+  expect(answers).toEqual([...Array(20).fill(true), false]);
+  expect(await limit("cancel", "2001:db8::1")).toBe(true);
+  expect(await limit("book", "2001:db8:0:1::1")).toBe(true);
+  await expect(limit("book")).rejects.toThrow(/site\.limit\("book"\) needs the visitor's address/u);
+});
+
 it("finds staff operations and webhooks by the module that declares them", async () => {
   const release = await open([walks], [weather, { today: "Rain" }]);
   const cancel = release.findStaffOperation("/api/walks/cancel");

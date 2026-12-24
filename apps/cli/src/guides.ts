@@ -27,7 +27,10 @@ ${install}
 export function authGuide(client: string) {
   return `Auth
   In src/worker.ts, create a client for each request. Keep any existing guest option.
-  const site = createClient(config, this.env, { cookie: request.headers.get("Cookie") ?? undefined })
+  const site = createClient(config, this.env, {
+    cookie: request.headers.get("Cookie") ?? undefined,
+    address: request.headers.get("CF-Connecting-IP") ?? undefined,
+  })
   if (new URL(request.url).pathname.startsWith("/__pakshi/auth/")) return ${client}.handle(request)
   Forward Auth requests before calling start.fetch.
 
@@ -96,6 +99,10 @@ ${listed.join("\n")}
   await ${records}.delete(id)
   Check result.status. Only saved has a record. An invalid write names each field in errors.
   To save several records together, use site.data.batch(), queue the changes, then await commit().
+  Before a visitor can save, limit how often: if (!(await site.limit("book"))) return { status: "limited" }
+  It counts about 20 calls a minute for each name and visitor. Pass address: request.headers
+  .get("CF-Connecting-IP") ?? undefined to createClient in src/worker.ts, or it throws.
+  Call it in server functions only, because a job or a staff action has no visitor.
   Site code reads every record. Check who is asking before you return one, and keep private
   responses out of shared caches.`;
 }

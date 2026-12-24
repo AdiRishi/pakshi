@@ -74,6 +74,8 @@ export function createClient<const Config extends SiteConfig>(
       ]),
     ),
     settings: settingsClient(settings, env),
+    limit: (name: string) =>
+      connect(binding, "limits", credentials).invoke<boolean>("allow", { name }),
   };
   // SAFETY: `defineSite` typed the same modules, collections and workflows this reads.
   return client as never;

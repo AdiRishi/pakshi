@@ -9,6 +9,7 @@ import {
   Images,
   Invocation,
   Jobs,
+  InvalidInput,
   Limiter,
   operation,
   Secrets,
@@ -138,6 +139,32 @@ export const guestsModule = defineModule({
             const issued = crypto.randomUUID();
             yield* database.run(database.db.insert(guests).values({ id: yield* guestId(issued) }));
             return issued;
+          }),
+        ),
+      },
+    };
+  }),
+});
+
+/** Lets the site's own code count what one visitor does, as modules can with `Limiter`. */
+export const limitsModule = defineModule({
+  name: "limits",
+  options: Schema.Struct({}),
+  migrations: [],
+  make: Effect.fnUntraced(function* () {
+    const limiter = yield* Limiter;
+    return {
+      site: {
+        allow: operation(
+          Schema.Struct({ name: Schema.NonEmptyString }),
+          Schema.Boolean,
+          Effect.fnUntraced(function* ({ name }) {
+            const { address } = yield* Caller;
+            if (address === null)
+              return yield* new InvalidInput({
+                message: `site.limit("${name}") needs the visitor's address. Pass address: request.headers.get("CF-Connecting-IP") ?? undefined to createClient. A job, an event or a staff action has no visitor to count.`,
+              });
+            return yield* limiter.allow(JSON.stringify([name, address]));
           }),
         ),
       },

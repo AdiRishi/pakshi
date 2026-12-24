@@ -41,5 +41,6 @@ export async function requestBooking(attempt: BookingAttempt) {
   if (response.status === 400) return "invalid";
   if (response.status === 401) return "signed-out";
   if (response.status === 409) return "conflict";
+  if (response.status === 429) return "limited";
   throw new Error("Bookings unavailable");
 }

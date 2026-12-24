@@ -17,6 +17,7 @@ import {
   arrive,
   coreServices,
   guestsModule,
+  limitsModule,
   jobsModule,
   siteModule,
   type Arrival,
@@ -108,6 +109,7 @@ export const openRelease = Effect.fnUntraced(function* (options: ReleaseOptions)
     [
       entry(jobsModule(jobs)),
       entry(guestsModule),
+      entry(limitsModule),
       entry(siteModule, {
         handlers: site.handlers,
         schedules: site.schedules.map((schedule) => ({ ...schedule })),

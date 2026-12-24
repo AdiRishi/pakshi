@@ -25,6 +25,7 @@ const en = {
     retry: "We didn't get a reply. Retry to check your request without sending it twice.",
     invalid: "We couldn't accept this request. Check the group size and dates, then send it again.",
     conflict: "You already sent this request with different details. We kept the original.",
+    limited: "Too many requests came from your connection. Wait a minute, then send yours again.",
   },
   received: "Request received",
   receivedHint: "Your walk isn't booked yet. Check My bookings to see which date we confirm.",
@@ -76,6 +77,8 @@ const fr: BookingMessages = {
       "Nous n'avons pas pu accepter cette demande. Vérifiez la taille du groupe et les dates, puis renvoyez-la.",
     conflict:
       "Vous avez déjà envoyé cette demande avec d'autres informations. Nous avons conservé la première.",
+    limited:
+      "Votre connexion a envoyé trop de demandes. Attendez une minute, puis renvoyez la vôtre.",
   },
   received: "Demande reçue",
   receivedHint:
