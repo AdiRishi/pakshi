@@ -1,12 +1,5 @@
 import type { ActionDefinition, UniqueRule } from "@repo/data-contract/site";
-import type {
-  AtLeastOne,
-  Fields,
-  Keys,
-  References,
-  RequiredKeys,
-  ValueOf,
-} from "@repo/fields/site";
+import type { Fields, Keys, References, ValueOf } from "@repo/fields/site";
 import type { Json } from "@repo/protocol";
 import type { Connection, SiteModule } from "@repo/sdk-client";
 
@@ -17,23 +10,29 @@ type Groups<F extends Fields> = readonly (readonly (keyof F & string)[])[];
 
 type Comparable = "text" | "integer" | "number" | "boolean" | "date" | "money" | "select";
 
+/** No value fits this, so TypeScript shows the message. */
+interface Problem<Message extends string> {
+  readonly problem: Message;
+}
+
 /**
  * Only records that match every condition count. A select says yes or no for each option, so
  * an option added later must be decided too.
  */
-type When<F extends Fields> = AtLeastOne<{
-  readonly [K in Keys<F, Comparable> & RequiredKeys<F>]?: F[K] extends {
-    type: "select";
-    options: readonly (infer Option extends string)[];
-  }
-    ? Readonly<Record<Option, boolean>>
-    : ValueOf<F[K]>;
-}>;
+type When<F extends Fields> = {
+  readonly [K in Keys<F, Comparable>]?: F[K] extends { required: true }
+    ? F[K] extends { type: "select"; options: readonly (infer Option extends string)[] }
+      ? Readonly<Record<Option, boolean>>
+      : ValueOf<F[K]>
+    : Problem<"Make this field required. A unique rule would miss a record without a value.">;
+};
 
-type UniqueRules<F extends Fields> = readonly (
-  | Groups<F>[number]
-  | { readonly fields: Groups<F>[number]; readonly when: When<F> }
-)[];
+/** Checks each rule in its own form, so that an error points at the part that is wrong. */
+type CheckedRules<F extends Fields, Rules> = {
+  readonly [Index in keyof Rules]: Rules[Index] extends { readonly when: unknown }
+    ? { readonly fields: Groups<F>[number]; readonly when: When<F> }
+    : Groups<F>[number];
+};
 
 interface PrivateCollection extends DefinedCollection {
   readonly publishing?: never;
@@ -55,11 +54,25 @@ interface DefinedCollection {
 type Collection = PrivateCollection | PublishedCollection;
 type AnyCollections = Readonly<Record<string, Collection>>;
 
+type AnyAnswer = string | number | boolean | readonly string[] | Readonly<Record<string, boolean>>;
+
+/** Accepts any condition, so that TypeScript goes on to say what is wrong with it. */
+interface AnyRules {
+  readonly unique?: readonly (
+    | readonly string[]
+    | { readonly fields: readonly string[]; readonly when: Readonly<Record<string, AnyAnswer>> }
+  )[];
+}
+
 /** Defines records that this site owns. `publishing: true` adds drafts and translations. */
-export function collection<const Definition extends Collection>(
+export function collection<
+  const Definition extends (Omit<PrivateCollection, "unique"> & AnyRules) | PublishedCollection,
+>(
   definition: Definition & {
     readonly indexes?: Groups<Definition["fields"]>;
-    readonly unique?: UniqueRules<Definition["fields"]>;
+    readonly unique?: Definition extends { readonly unique: infer Rules }
+      ? CheckedRules<Definition["fields"], Rules>
+      : never;
   },
 ): Definition {
   return definition;

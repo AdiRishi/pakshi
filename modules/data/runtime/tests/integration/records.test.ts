@@ -414,52 +414,119 @@ it("finds text inside a field and records that lack a value", async () => {
   await expect(find({ name: { contains: "" } })).rejects.toThrow("length of at least 1");
 });
 
-it("reads each page of a long list without reading the pages before it", async () => {
-  const day = { type: "date", required: true } as const;
-  const { invoke } = await open({ visits: { fields: { day }, indexes: [["day"]] } });
-  /** Runs each query a second time, because D1 only reports the rows it read for `all`. */
+/** Counts the rows each request reads. D1 only reports them for `all` and for a batch. */
+function countReads() {
   const reads: number[] = [];
   const prepare = env.DB.prepare.bind(env.DB);
-  const spy = vi.spyOn(env.DB, "prepare").mockImplementation((query) => {
-    const statement = prepare(query);
-    const bind = statement.bind.bind(statement);
-    return Object.assign(statement, {
-      bind(...values: (string | number)[]) {
-        const bound = bind(...values);
-        const raw = bound.raw.bind(bound);
-        return Object.assign(bound, {
-          async raw() {
-            reads.push(
-              (
-                await prepare(query)
-                  .bind(...values)
-                  .all()
-              ).meta.rows_read,
-            );
-            return raw();
-          },
-        });
-      },
-    });
+  const batch = env.DB.batch.bind(env.DB);
+  const spies = [
+    vi.spyOn(env.DB, "prepare").mockImplementation((query) => {
+      const statement = prepare(query);
+      const bind = statement.bind.bind(statement);
+      return Object.assign(statement, {
+        bind(...values: (string | number)[]) {
+          const bound = bind(...values);
+          const raw = bound.raw.bind(bound);
+          return Object.assign(bound, {
+            async raw() {
+              reads.push(
+                (
+                  await prepare(query)
+                    .bind(...values)
+                    .all()
+                ).meta.rows_read,
+              );
+              return raw();
+            },
+          });
+        },
+      });
+    }),
+    vi.spyOn(env.DB, "batch").mockImplementation(async (statements) => {
+      const results = await batch(statements);
+      reads.push(results.reduce((total, { meta }) => total + meta.rows_read, 0));
+      return results;
+    }),
+  ];
+  onTestFinished(() => {
+    for (const spy of spies) spy.mockRestore();
   });
-  onTestFinished(() => spy.mockRestore());
+  return reads;
+}
+
+it("reads about one page of rows for each page, however long the list is", async () => {
+  const status = { type: "select", options: ["booked", "cancelled"], required: true } as const;
+  const { invoke } = await open({
+    visits: {
+      fields: {
+        day: { type: "date", required: true },
+        status: { ...status, default: "booked" },
+        recallOn: { type: "date" },
+      },
+      indexes: [["day"], ["status", "day"], ["status"], ["recallOn"]],
+    },
+  });
+  // Half the visits have no status yet, as an older release leaves them, or no recall.
   await env.DB.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2000)
-    INSERT INTO data_visits (id, day, version, created_at, updated_at)
-    SELECT 'v' || i, date('2020-01-01', i || ' days'), 'v', strftime('%Y-%m-%dT%H:%M:%fZ', 1e9 + i, 'unixepoch'), ''
+    INSERT INTO data_visits (id, day, status, recall_on, version, created_at, updated_at)
+    SELECT printf('v%04d', i), date('2020-01-01', i || ' days'),
+      CASE i % 4 WHEN 0 THEN 'booked' WHEN 1 THEN 'cancelled' END,
+      CASE i % 2 WHEN 0 THEN date('2021-01-01', (i % 5) || ' days') END,
+      'v', strftime('%Y-%m-%dT%H:%M:%fZ', 1e9 + i, 'unixepoch'), ''
     FROM n`).run();
-  for (const orderBy of [undefined, { day: "desc" }] as const) {
+  const reads = countReads();
+  const lists = [
+    {},
+    { orderBy: { day: "desc" } },
+    { orderBy: { status: "asc" } },
+    { orderBy: { status: "desc" } },
+    { orderBy: { recallOn: "asc" } },
+    { orderBy: { recallOn: "desc" } },
+    { where: { status: "booked" }, orderBy: { day: "asc" }, total: 1500 },
+    { where: { status: "booked" }, orderBy: { day: "desc" }, total: 1500 },
+  ] as const;
+  for (const { total = 2000, ...query } of lists.map((list) => ({ total: undefined, ...list }))) {
     let cursor: string | null = null;
-    const seen = new Set<string>();
-    for (let page = 0; page < 20; page += 1) {
-      const input = { collection: "visits", limit: 100, ...(orderBy && { orderBy }) };
+    const seen: string[] = [];
+    do {
+      const input = { collection: "visits", limit: 100, ...query };
       reads.length = 0;
-      const listed: RecordPage = await invoke("list", { ...input, ...(cursor && { cursor }) });
-      expect(Math.max(...reads)).toBeLessThan(300);
-      for (const { id } of listed.items) seen.add(id);
-      cursor = listed.nextCursor;
-    }
-    expect(cursor).toBeNull();
-    expect(seen.size).toBe(2000);
+      const page: RecordPage = await invoke("list", { ...input, ...(cursor && { cursor }) });
+      expect({ query, few: Math.max(...reads) < 400 }).toEqual({ query, few: true });
+      seen.push(...page.items.map(({ id }) => id));
+      cursor = page.nextCursor;
+    } while (cursor);
+    expect(seen).toHaveLength(total);
+    expect(new Set(seen).size).toBe(total);
+  }
+});
+
+it("puts a value that an older release left out where its default belongs", async () => {
+  const places = { type: "integer", required: true } as const;
+  const { invoke, save } = await open({ walks: { fields: { places: { ...places, default: 5 } } } });
+  const add = (id: string, count: number) =>
+    save({ type: "create", collection: "walks", id, values: { places: count } });
+  await add("small", 1);
+  await add("unset", 5);
+  await add("large", 9);
+  await env.DB.prepare("UPDATE data_walks SET places = NULL WHERE id = 'unset'").run();
+  for (const [direction, expected] of [
+    ["asc", ["small", "unset", "large"]],
+    ["desc", ["large", "unset", "small"]],
+  ] as const) {
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    do {
+      const page: RecordPage = await invoke("list", {
+        collection: "walks",
+        orderBy: { places: direction },
+        limit: 1,
+        ...(cursor && { cursor }),
+      });
+      seen.push(...page.items.map(({ id }) => id));
+      cursor = page.nextCursor;
+    } while (cursor);
+    expect(seen).toEqual(expected);
   }
 });
 

@@ -198,6 +198,26 @@ it("covers a record that the old release saves just before the switch", async ()
   expect(await after.invoke("get", get)).toMatchObject({ status: "booked" });
 });
 
+it("protects a field with a default in a plain unique rule during a switch", async () => {
+  const at = { type: "text", required: true } as const;
+  const room = { type: "text", required: true, default: "Room 'one'" } as const;
+  const older = await open(patients({ name, at }));
+  const live = await open(patients({ name, at, room }, { unique: [["at", "room"]] }));
+  await older.save(patient({ name: "Asha", at: "nine" }));
+  const taken = { status: "duplicate", collection: "patients", fields: ["at", "room"] };
+  expect(await live.commit(patient({ name: "Ben", at: "nine" }))).toEqual(taken);
+  expect(await older.commit(patient({ name: "Ben", at: "nine" }))).toMatchObject({
+    status: "duplicate",
+  });
+  await live.save(patient({ name: "Ben", at: "nine", room: "two" }));
+
+  // Another default means another index, once the stored records have been checked.
+  const two = { ...room, default: "two" };
+  const next = await open(patients({ name, at, room: two }, { unique: [["at", "room"]] }));
+  expect(await next.commit(patient({ name: "Chloe", at: "nine" }))).toEqual(taken);
+  await next.save(patient({ name: "Chloe", at: "ten" }));
+});
+
 it("keeps apart two rules whose conditions differ only in capital letters", async () => {
   const plan = { type: "text", required: true } as const;
   const rule = (value: string) => ({ fields: ["name"], when: { plan: value } });
@@ -338,7 +358,7 @@ it("rebuilds a unique rule when its condition changes", async () => {
   const { results } = await env.DB.prepare(
     "SELECT name FROM sqlite_schema WHERE name GLOB 'data_patients_one_per*'",
   ).all();
-  expect(results).toEqual([{ name: "data_patients_one_per_name_when_plan=gold,left" }]);
+  expect(results).toEqual([{ name: "data_patients_one_per_name_when_plan?basic=gold,left" }]);
 });
 
 it("checks a new condition against the defaults that records are about to get", async () => {

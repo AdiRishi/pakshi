@@ -8,6 +8,9 @@ function databaseError(error: Error) {
   // Drizzle's own message repeats the bound values, which can be a customer's data.
   const { message } =
     error.message.startsWith("Failed query:") && error.cause instanceof Error ? error.cause : error;
+  const index = /UNIQUE constraint failed: index '([^']+)'/u.exec(message)?.[1];
+  if (index !== undefined)
+    return new DatabaseError({ message, constraint: { kind: "unique", columns: [], index } });
   const columns = /UNIQUE constraint failed: ([\w., ]+)/u.exec(message)?.[1]?.split(", ");
   if (columns) return new DatabaseError({ message, constraint: { kind: "unique", columns } });
   if (message.includes("FOREIGN KEY constraint failed"))

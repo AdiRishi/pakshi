@@ -18,6 +18,7 @@ import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 
 import {
+  orDefault,
   referenceSuffix,
   storedFields,
   tableName,
@@ -115,18 +116,21 @@ function createLinks(
 interface IndexRule {
   readonly name: string;
   readonly fields: readonly string[];
-  readonly keys: readonly string[];
+  readonly keys: readonly IndexKey[];
   readonly unique: boolean;
   /** Which records a unique rule covers. Every other rule covers all of them. */
   readonly when: readonly Condition[];
 }
 
-interface Condition {
-  readonly field: string;
+/** A column in an index, which holds the default of a field in place of a missing value. */
+interface IndexKey {
   readonly key: string;
+  readonly fallback: Scalar | undefined;
+}
+
+interface Condition extends IndexKey {
+  readonly field: string;
   readonly values: readonly Scalar[];
-  /** Whether a missing value stands for one of these. */
-  readonly missing: boolean;
 }
 
 const byText = (a: string, b: string) => (a < b ? -1 : 1);
@@ -136,40 +140,45 @@ function conditionsOf({ columns }: CollectionTable, rule: UniqueRule): Condition
   if (!("when" in rule)) return [];
   return Object.entries(rule.when)
     .map(([field, value]) => {
-      const { key = field, fallback } = columns.get(field) ?? {};
+      const { key = field, fallback } = columns.get(field) ?? { fallback: undefined };
       const values = Predicate.isObject(value)
         ? Object.keys(value)
             .filter((option) => value[option])
             .toSorted(byText)
         : [value];
-      return { field, key, values, missing: fallback !== undefined && values.includes(fallback) };
+      return { field, key, fallback, values };
     })
     .toSorted((a, b) => byText(a.key, b.key));
 }
 
 /** SQLite ignores case in the name of an index, so a capital letter is written as `^` and itself. */
 function nameOf(value: Scalar) {
-  return encodeURIComponent(value).replaceAll(/[A-Z]/gu, (letter) => "^" + letter.toLowerCase());
+  return encodeURIComponent(value)
+    .replaceAll("'", "%27")
+    .replaceAll(/[A-Z]/gu, (letter) => "^" + letter.toLowerCase());
 }
 
-/** The name holds the whole condition, so a changed one is a different index. */
+function keyName({ key, fallback }: IndexKey) {
+  return fallback === undefined ? key : key + "?" + nameOf(fallback);
+}
+
+/** The name of an index holds its defaults and condition, so that a changed one replaces it. */
 function conditionName(when: readonly Condition[]) {
   const parts = when.map(
-    ({ key, values, missing }) => key + (missing ? "?=" : "=") + values.map(nameOf).join(","),
+    (condition) => keyName(condition) + "=" + condition.values.map(nameOf).join(","),
   );
   return parts.length ? ["when_" + parts.join("&")] : [];
 }
 
-function matching(when: readonly Condition[], column: (key: string) => SQLWrapper) {
-  return when.map(({ key, values, missing }) => {
-    const options = values.map((value) => sql`${value}`);
-    const given = sql`${column(key)} IN (${sql.join(options, sql`, `)})`;
-    return missing ? sql`(${given} OR ${column(key)} IS NULL)` : given;
+function matching(when: readonly Condition[], read: (key: IndexKey) => SQLWrapper) {
+  return when.map((condition) => {
+    const options = condition.values.map((value) => sql`${value}`);
+    return sql`${read(condition)} IN (${sql.join(options, sql`, `)})`;
   });
 }
 
 /** The rules of the collection, then those that its fields ask for. */
-function indexRules(target: CollectionTable) {
+export function indexRules(target: CollectionTable) {
   const { tableName: table, columns, definition, fields } = target;
   const { indexes = [], unique = [] } = definition;
   const single = Object.entries(fields).flatMap(([name, field]) => {
@@ -188,9 +197,10 @@ function indexRules(target: CollectionTable) {
     })),
     ...single,
   ].map((rule): IndexRule => {
-    const keys = rule.fields.flatMap((name) => columns.get(name)?.key ?? []);
+    const keys = rule.fields.flatMap((name) => columns.get(name) ?? []);
     const kind = rule.unique ? "one_per" : "by";
-    return { ...rule, keys, name: [table, kind, ...keys, ...conditionName(rule.when)].join("_") };
+    const name = [table, kind, ...keys.map(keyName), ...conditionName(rule.when)].join("_");
+    return { ...rule, keys, name };
   });
 }
 
@@ -198,7 +208,7 @@ const collectRules = Effect.fnUntraced(function* (target: CollectionTable) {
   const rules = new Map<string, IndexRule>();
   for (const rule of indexRules(target)) {
     const other = rules.get(rule.name);
-    if (other && JSON.stringify(other.keys) !== JSON.stringify(rule.keys))
+    if (other && other.keys.map(keyName).join() !== rule.keys.map(keyName).join())
       return yield* refuse(
         `${target.collection} has two rules with the same stored name, one for ${other.fields.join(" and ")} and one for ${rule.fields.join(" and ")}. Rename one of those fields.`,
       );
@@ -217,14 +227,17 @@ function createIndexes(
       sql`CREATE INDEX ${quoted(`${table}_newest`)} ON ${quoted(table)} ("created_at" DESC, "id" DESC)`,
     ],
   ]);
+  const read = ({ key, fallback }: IndexKey) => orDefault(quoted(key), fallback);
   for (const { name, keys, unique, when } of rules.values()) {
     const covered = when.length
-      ? sql` WHERE ${sql.join(matching(when, quoted), sql` AND `)}`.inlineParams()
+      ? sql` WHERE ${sql.join(matching(when, read), sql` AND `)}`.inlineParams()
       : sql``;
+    // Records that share every value are then already in the order a list needs.
+    const parts = [...keys.map(read), ...(unique ? [] : [sql`"id"`])];
     indexes.set(
       name,
       sql`CREATE ${sql.raw(unique ? "UNIQUE INDEX" : "INDEX")} ${quoted(name)}
-        ON ${quoted(table)} (${sql.join(keys.map(quoted), sql`, `)})${covered}`,
+        ON ${quoted(table)} (${sql.join(parts, sql`, `)})${covered}`,
     );
   }
   for (const { tableName: link } of links.values())
@@ -351,7 +364,7 @@ const checkUnique = Effect.fnUntraced(function* (
   filled: ReadonlyMap<string, Value>,
 ) {
   // The change has not been made yet, so read each column as it will be.
-  const later = (key: string) => {
+  const later = ({ key }: IndexKey) => {
     const preset = filled.get(key) ?? null;
     return stored.has(key) ? sql`coalesce(${quoted(key)}, ${preset})` : sql`${preset}`;
   };
@@ -460,8 +473,7 @@ export const prepareSchema = Effect.fnUntraced(function* (
     for (const rule of isNew ? [] : rules.values())
       if (
         rule.unique &&
-        (!present.has(rule.name) ||
-          [...rule.keys, ...rule.when.map(({ key }) => key)].some((key) => filled.has(key)))
+        (!present.has(rule.name) || [...rule.keys, ...rule.when].some(({ key }) => filled.has(key)))
       )
         yield* checkUnique(database, target, rule, stored, filled);
     for (const [name, statement] of indexes) if (!present.has(name)) execute(statement);

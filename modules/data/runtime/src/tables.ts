@@ -1,5 +1,6 @@
 import type { DataCollection, DataOptions, Scalar } from "@repo/data-contract";
 import { defaultOf, storageKey, type Field, type Fields } from "@repo/fields";
+import { sql, type SQLWrapper } from "drizzle-orm";
 import {
   integer,
   real,
@@ -85,6 +86,16 @@ function linkTable(name: string) {
     position: integer("position").notNull(),
     target: text("target_id").notNull(),
   });
+}
+
+/**
+ * Reads a column with its default in place of a missing value. An index only helps a query with
+ * the same expression, so the default is written out instead of bound.
+ */
+export function orDefault(column: SQLWrapper, fallback: Scalar | undefined) {
+  return fallback === undefined
+    ? sql`${column}`
+    : sql`coalesce(${column}, ${fallback})`.inlineParams();
 }
 
 export interface FieldColumn {

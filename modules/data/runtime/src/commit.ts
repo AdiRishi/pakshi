@@ -7,6 +7,7 @@ import * as Option from "effect/Option";
 
 import { filterBy, findTable, idsIn, toRecords, type Published } from "./queries.js";
 import type { Row } from "./records.js";
+import { indexRules } from "./schema.js";
 import { refusals, type CollectionTable, type Tables } from "./tables.js";
 
 type Update = Extract<Operation, { type: "update" }>;
@@ -91,7 +92,16 @@ function isNew(target: CollectionTable, id: string, name: string, ids: readonly 
 }
 
 const duplicate = Effect.fnUntraced(function* (tables: Tables, error: DatabaseError) {
-  const columns = error.constraint?.kind === "unique" ? error.constraint.columns : [];
+  if (error.constraint?.kind !== "unique") return yield* error;
+  const { columns, index } = error.constraint;
+  if (index !== undefined)
+    for (const target of tables.values()) {
+      const rule = indexRules(target).find(({ name }) => name === index);
+      const { collection, tableName } = target;
+      // The next release may have added a rule that this one does not know.
+      if (rule || index.startsWith(`${tableName}_one_per_`))
+        return { status: "duplicate", collection, fields: rule?.fields ?? [] } as const;
+    }
   const [owner] = columns[0]?.split(".") ?? [];
   const target = [...tables.values()].find(({ tableName }) => tableName === owner);
   if (!target) return yield* error;
