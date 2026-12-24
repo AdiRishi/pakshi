@@ -21,6 +21,7 @@ import type { Credentials, Json } from "@repo/protocol";
 import { SiteOptions } from "@repo/site-callbacks";
 import { eq } from "drizzle-orm";
 import { sqliteTable, text } from "drizzle-orm/sqlite-core";
+import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -197,9 +198,12 @@ export function coreServices({ database, jobs, environment, site }: CoreOptions)
       handlers.has(handler)
         ? callSite(handler, input)
         : Effect.fail(new SiteError({ message: `The site has no ${handler} handler.` })),
-    event: (handler, payload) =>
+    event: (handler, payload, key) =>
       handlers.has(handler)
-        ? Effect.map(siteJobs.save(siteEvent(handler), payload), (statement) => [statement])
+        ? Effect.map(
+            siteJobs.save(siteEvent(handler), payload, `${handler}:${key}`),
+            (statement) => [statement],
+          )
         : Effect.succeed([]),
   };
   return (module: string): Context.Context<CoreServices> =>
@@ -218,6 +222,11 @@ export interface Arrival {
   readonly staff?: StaffMember | null;
 }
 
+const logged = (work: Effect.Effect<void>) =>
+  Effect.catchCause(work, (cause) =>
+    Effect.sync(() => console.error(`Follow-up work failed: ${Cause.pretty(cause)}`)),
+  );
+
 /** Supplies what belongs to this arrival alone, then finishes its follow-up work. */
 export const arrive = <A, E>(
   effect: Effect.Effect<A, E, InvocationServices>,
@@ -228,7 +237,18 @@ export const arrive = <A, E>(
   Effect.gen(function* () {
     const { cookie, guest } = credentials;
     const users = Context.getOption(services, Users);
-    const later = new Set<Effect.Effect<void>>();
+    const later: Effect.Effect<void>[] = [];
+    let finished = false;
+    const after = (work: Effect.Effect<void>) => {
+      if (finished) throw new Error("This arrival has already finished, so its work cannot run.");
+      later.push(work);
+    };
+    // Follow-up work can add more. It runs in the next round, once what this round saves is there.
+    const finish = Effect.gen(function* () {
+      while (later.length)
+        yield* Effect.forEach(later.splice(0), logged, { concurrency: "unbounded", discard: true });
+      finished = true;
+    });
     const caller = {
       staff,
       guest: yield* Effect.cached(Effect.orDie(identifyGuest(database, guest))),
@@ -238,11 +258,7 @@ export const arrive = <A, E>(
     };
     return yield* effect.pipe(
       Effect.provideService(Caller, caller),
-      Effect.provideService(Invocation, { callSite: call, after: (work) => later.add(work) }),
-      Effect.ensuring(
-        Effect.sync(() => {
-          for (const work of later) waitUntil(Effect.runPromise(work));
-        }),
-      ),
+      Effect.provideService(Invocation, { callSite: call, after }),
+      Effect.ensuring(Effect.sync(() => waitUntil(Effect.runPromise(finish)))),
     );
   });

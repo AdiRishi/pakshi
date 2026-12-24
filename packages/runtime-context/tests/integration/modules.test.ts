@@ -2,6 +2,7 @@ import {
   Caller,
   defineModule,
   InvalidRelease,
+  Invocation,
   operation,
   staffOperation,
   Users,
@@ -230,4 +231,45 @@ it("names an unknown operation or a wrong input for the site's author", async ()
   await expect(invoke("cancel", null)).rejects.toThrow("This site has no walks.cancel operation.");
   await expect(invoke("forecast", { town: 4 })).rejects.toThrow("town");
   await expect(invoke("broken", null)).rejects.toThrow("Out of order");
+});
+
+it("runs work added by follow-up work, and refuses work added once everything has finished", async () => {
+  const ran: string[] = [];
+  let kept: Invocation["Service"]["after"] = () => {};
+  const bells = defineModule({
+    name: "bells",
+    options: Schema.Struct({}),
+    make: () =>
+      Effect.succeed({
+        site: {
+          ring: operation(
+            Schema.Null,
+            Schema.Null,
+            Effect.fnUntraced(function* () {
+              const { after } = yield* Invocation;
+              kept = after;
+              const note = (name: string) => Effect.sync(() => void ran.push(name));
+              after(
+                Effect.gen(function* () {
+                  after(note("last"));
+                  yield* Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 5)));
+                  yield* note("first");
+                }),
+              );
+              return null;
+            }),
+          ),
+        },
+      }),
+  });
+  const release = await open([bells]);
+  const work: Promise<unknown>[] = [];
+  const arrival = { waitUntil: (task: Promise<unknown>) => void work.push(task), callSite: null };
+  await Effect.runPromise(
+    release.invoke({ module: "bells", operation: "ring", input: null }, arrival),
+  );
+  expect(ran).toEqual([]);
+  await Promise.all(work);
+  expect(ran).toEqual(["first", "last"]);
+  expect(() => kept(Effect.void)).toThrow("already finished");
 });
