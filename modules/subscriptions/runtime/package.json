@@ -32,6 +32,7 @@
     "@pakshi/customers-runtime": "workspace:*",
     "@repo/module-fixture": "workspace:*",
     "@repo/package-checks": "workspace:*",
+    "@repo/studio-contract": "workspace:*",
     "@repo/subscriptions-contract": "workspace:*",
     "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",

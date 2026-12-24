@@ -14,6 +14,13 @@ export interface PassPeriod {
   readonly endsAt: number;
 }
 
+/** A pass that a module sells, by the name that staff know it by. */
+export interface SoldPlan {
+  readonly plan: string;
+  readonly title: string;
+  readonly resources: readonly string[];
+}
+
 /** Passes that Payments sells. Each operation can repeat for the same checkout. */
 export class Passes extends Context.Service<
   Passes,
@@ -26,5 +33,7 @@ export class Passes extends Context.Service<
     }) => Effect.Effect<number | null, Error>;
     readonly fulfil: (period: PassPeriod) => Effect.Effect<void, Error>;
     readonly refund: (period: PassPeriod) => Effect.Effect<void, Error>;
+    /** Says what the module sells, so that staff can give it. Call it while the module is built. */
+    readonly sells: (plans: readonly SoldPlan[]) => void;
   }
 >()("subscriptions/Passes") {}

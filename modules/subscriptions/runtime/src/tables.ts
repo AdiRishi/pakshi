@@ -13,7 +13,12 @@ export const periods = sqliteTable("subscriptions_periods", {
   agreementId: text("agreement_id").notNull(),
   startsAt: integer("starts_at").notNull(),
   endsAt: integer("ends_at").notNull(),
-  refundedAt: integer("refunded_at"),
+  /** The member of staff who gave the period, and what they wrote about it. */
+  givenBy: text("given_by"),
+  note: text("note"),
+  /** A refund or a member of staff ended it before its time. */
+  endedAt: integer("ended_at"),
+  endedBy: text("ended_by"),
 });
 
 export const migrations = [
@@ -27,7 +32,7 @@ export const migrations = [
       checkout_id TEXT PRIMARY KEY,
       agreement_id TEXT NOT NULL REFERENCES subscriptions_agreements (agreement_id),
       starts_at INTEGER NOT NULL, ends_at INTEGER NOT NULL CHECK (ends_at > starts_at),
-      refunded_at INTEGER
+      given_by TEXT, note TEXT, ended_at INTEGER, ended_by TEXT
     ) STRICT`,
     "CREATE INDEX subscriptions_history ON subscriptions_periods (agreement_id)",
   ],

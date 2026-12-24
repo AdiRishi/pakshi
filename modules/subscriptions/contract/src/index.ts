@@ -5,7 +5,8 @@ export const Pass = Schema.Struct({
   /** The first checkout ID of the pass. Renewals refer to it. */
   agreementId: Schema.String,
   plan: Schema.String,
-  status: Schema.Literals(["scheduled", "active", "expired", "refunded"]),
+  /** An `ended` pass was refunded, or staff ended it before its time. */
+  status: Schema.Literals(["scheduled", "active", "expired", "ended"]),
   /** Whether the visitor can still pay for another period. */
   renews: Schema.Boolean,
   startsAt: Schema.Natural,
