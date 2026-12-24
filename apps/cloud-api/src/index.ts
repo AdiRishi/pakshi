@@ -208,6 +208,9 @@ const siteAccess = z.object({
   ),
 }) satisfies z.ZodType<SiteAccess>;
 
+/** The name that the staff database knows an environment by. */
+const staffProject = ({ environment, project }: Project) => `${environment}:${project}`;
+
 async function readSiteAccess(env: Bindings, target: Project) {
   const result = await proxyStaff(new Request("https://staff/modules"), env, target);
   if (!result.ok) throw new Error("Could not load project modules");
@@ -308,7 +311,7 @@ async function staff(
   const result = await authorize(scoped, {
     db: env.STAFF_DB,
     secret: z.string().min(32).parse(env.STAFF_SECRET),
-    project: `${target.environment}:${target.project}`,
+    project: staffProject(target),
     trusted: issueLink,
     hasAccess: projectAccess(env, target),
     site: () => readSiteAccess(env, target),
@@ -379,7 +382,10 @@ async function handle(request: Request, env: Bindings) {
   const actor = await authenticate(request, config);
   if (env.CLOUD_ACCOUNTS === true && resource === "cloud") {
     const operator = Boolean(actor) && approvedByHost(request, env.ACTIVATION_TOKEN);
-    const response = await accounts(request, env, config, operator);
+    const response = await accounts(request, env, config, operator, async (name) => {
+      const site = config.projects.find((entry) => staffProject(entry) === name);
+      return site ? readSiteAccess(env, site) : { modules: [], permissions: [] };
+    });
     if (response) return response;
   }
   if (
@@ -480,7 +486,7 @@ function staffCheck(env: Bindings, target: Project) {
       member !== "operator" &&
       memberAllows(
         env.STAFF_DB,
-        `${target.environment}:${target.project}`,
+        staffProject(target),
         member,
         permission,
         projectAccess(env, target),

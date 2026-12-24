@@ -155,7 +155,7 @@ Set PAKSHI_FORMS_CRM_URL to a public HTTPS address.
 
 A module that signs or encrypts something calls `secrets.key("sign-in")`. Each environment has one generated secret, which the host keeps out of the database and every backup. The Runtime makes a different key from it for each module and name. The key stays the same in every release, and a simulated environment has one too.
 
-Compare a request's address with `environment.serves(origin)`. It accepts the site's own origin and every hostname that is attached now, so an old one stops working once it is detached.
+Compare a request's address with `environment.serves(origin)`. It accepts the site's own origin and every hostname that is attached now. A request to a detached hostname is refused, but a session that began there [stays valid](/operations/domains#disconnect-a-hostname).
 
 A library that runs its own SQL, such as Better Auth, can use the D1 binding in `db.$client`. Prefer Drizzle for the module's own queries.
 

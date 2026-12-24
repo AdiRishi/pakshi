@@ -41,7 +41,10 @@ function api(
     method,
     body: body ?? null,
   });
-  return accountAuth(request, bindings, path === "bootstrap").catch(cloudError);
+  return accountAuth(request, bindings, path === "bootstrap", async () => ({
+    modules: [],
+    permissions: [],
+  })).catch(cloudError);
 }
 
 const bearer = (token: string) => ({ Authorization: "Bearer " + token });

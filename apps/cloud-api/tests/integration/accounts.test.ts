@@ -31,20 +31,21 @@ function controlWorker() {
       throw new Error("No site deployed");
     },
   };
+  /** What the site's modules declare now. */
+  const declared = [
+    { id: "booking.manage", label: "Manage bookings" },
+    { id: "orders.manage", label: "Manage orders" },
+  ];
   const runtime = {
     get() {
       return {
         async fetch(request: Request) {
           if (new URL(request.url).pathname === "/modules")
-            return Response.json({
-              modules: ["forms", "booking"],
-              permissions: [
-                { id: "booking.manage", label: "Manage bookings" },
-                { id: "orders.manage", label: "Manage orders" },
-              ],
-            });
+            return Response.json({ modules: ["forms", "booking"], permissions: declared });
           return Response.json({
             id: request.headers.get("X-Pakshi-Staff"),
+            email: request.headers.get("X-Pakshi-Email"),
+            owner: request.headers.get("X-Pakshi-Owner"),
             permissions: request.headers.get("X-Pakshi-Permissions"),
             cookie: request.headers.get("Cookie"),
           });
@@ -134,7 +135,7 @@ function controlWorker() {
     assert(response.ok);
     return { Authorization: "Bearer " + token };
   }
-  return { send, join, login, bindings };
+  return { send, join, login, bindings, declared };
 }
 
 it("requires a host-approved operator for project-free invitations and keeps accounts opt-in", async () => {
@@ -280,6 +281,8 @@ it("requires both a project role and live environment grants before passing a st
   for (const actor of [cli, other.headers]) {
     expect(await (await send(base + "api/booking/cancel", actor, "{}")).json()).toEqual({
       id,
+      email: editor,
+      owner: null,
       permissions: '["workflows.manage","booking.manage"]',
       cookie: null,
     });
@@ -300,6 +303,31 @@ it("requires both a project role and live environment grants before passing a st
   expect((await send(base + "workflows", other.headers)).status).toBe(403);
   expect((await send(base + "workflows", cli)).status).toBe(403);
   expect((await send(base + "api/content/config", owner)).status).toBe(200);
+});
+
+it("gives an owner's CLI session the permissions they approved, and none that a module adds later", async () => {
+  const { send, join, login, bindings, declared } = controlWorker();
+  const { headers, organization } = await join(admin);
+  await send("/cloud/projects", headers, JSON.stringify({ project, organization }));
+  bindings.CONTROL.projects.push(target);
+  const base = "/projects/walks/staff/";
+  const invite = await send(base + "bootstrap", owner, JSON.stringify({ email: admin }));
+  const { token } = await invite.json<{ token: string }>();
+  const accept = JSON.stringify({ token, name: "", password });
+  assert((await send(base + "invitations/accept", headers, accept)).ok);
+  const seen = async (actor: Record<string, string>) =>
+    (await send(base + "api/booking/list", actor, "{}")).json();
+  const approved = ["workflows.manage", "team.manage", "booking.manage", "orders.manage"];
+  const cli = await login(headers, organization, ["staff"]);
+  const session = { email: admin, owner: null, permissions: JSON.stringify(approved) };
+  expect(await seen(cli)).toMatchObject(session);
+  declared.push({ id: "auth.delete", label: "Delete accounts" });
+  expect(await seen(cli)).toMatchObject(session);
+  expect(await seen(headers)).toMatchObject({ email: admin, owner: "1" });
+  expect(await seen(await login(headers, organization, ["staff"]))).toMatchObject({
+    owner: null,
+    permissions: JSON.stringify([...approved, "auth.delete"]),
+  });
 });
 
 it("keeps organization membership management separate from project administration", async () => {

@@ -15,4 +15,9 @@ export {
   requireAccount,
   type CloudBindings,
 } from "./access.ts";
-export { createAccountProject, linkCreatedProject, organizations } from "./login.ts";
+export {
+  createAccountProject,
+  linkCreatedProject,
+  organizations,
+  type ReadSiteAccess,
+} from "./login.ts";

@@ -186,6 +186,8 @@ pnpm --filter @repo/managed operator "$STATE" domain walks detach walks.example.
 
 Detach revokes site sign-in and routing before removing the Cloudflare binding. If removal fails, repeat the command with the same state directory. Remove any DNS records you created for that attachment. A new attachment requires a new TXT value, even for a hostname the project previously used.
 
+**Keep the hostname for seven days after you detach it.** Don't let its registration lapse and don't give it to anyone else before then. A visitor's sign-in lasts that long, and their browser still sends it to the old hostname. A new owner could use it on your main address.
+
 Keep `operator.sqlite` with the rest of the private host state. It stores each ownership challenge and provider ID. If Cloudflare created a binding but the operator lost the response before saving the ID, inspect the binding in Cloudflare. The operator refuses to adopt or delete an unrecorded binding.
 
 The dispatcher reads one R2 registry per installation on each custom hostname request. Concurrent edits use conditional writes. If a claim changes during an operation, check its status before retrying. Keep edits on the same operator machine.

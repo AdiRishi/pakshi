@@ -197,6 +197,8 @@ An operator therefore [reconciles the provider's sessions](#reconcile-payments-w
   </Step>
   <Step title="Restore and invalidate stale access">
     The operator restores the production database from the selected recovery point or backup. The host advances the recovery generation and invalidates restored sessions, sign-in links and order links before admitting users. The operator checks current permissions against the restored grants.
+
+    The restored database holds the hostnames from the time of the backup. On a standalone site, the next deployment corrects them. On managed hosting, run `domain <project> status <hostname>` for each custom domain. Until then, visitors can't sign in on a hostname that was attached after the backup.
   </Step>
   <Step title="Reconcile outside activity">
     The operator compares the restored records with later submissions, [payment sessions](#reconcile-payments-with-the-provider), saved webhooks and workflow runs. Pakshi matches operations by their original IDs so a repair can complete outstanding work without repeating a charge or notification.

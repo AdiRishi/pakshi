@@ -2,7 +2,12 @@ import type { D1Database } from "@cloudflare/workers-types";
 import type { AuthOptions } from "@repo/auth-contract/site";
 import { identity, options, passwordPolicy } from "@repo/sign-in";
 import { betterAuth, type BetterAuthPlugin } from "better-auth";
-import { APIError, createAuthMiddleware, freshSessionMiddleware } from "better-auth/api";
+import {
+  APIError,
+  createAuthMiddleware,
+  freshSessionMiddleware,
+  sessionMiddleware,
+} from "better-auth/api";
 import { makeSignature } from "better-auth/crypto";
 import { emailOTP } from "better-auth/plugins/email-otp";
 import { twoFactor } from "better-auth/plugins/two-factor";
@@ -129,7 +134,17 @@ function protections(db: D1Database, sendReset: (email: string, headers?: Header
           // Without a password, these change or reveal the second factor on a session alone.
           matcher: ({ path = "" }) =>
             path.startsWith("/two-factor/") && !path.startsWith("/two-factor/verify-"),
-          handler: createAuthMiddleware({ use: [freshSessionMiddleware] }, async () => {}),
+          handler: createAuthMiddleware({ use: [freshSessionMiddleware] }, async (ctx) => {
+            const { session } = ctx.context;
+            if (session && ctx.body?.password) await spend(db, session.user.email, passwordLimit);
+          }),
+        },
+        {
+          // A stolen session must not allow more guesses than the sign-in page.
+          matcher: ({ path }) => path === "/change-password",
+          handler: createAuthMiddleware({ use: [sessionMiddleware] }, async ({ context }) =>
+            spend(db, context.session.user.email, passwordLimit),
+          ),
         },
         {
           // Better Auth takes a recent sign-in or the password. Deleting an account needs both.
