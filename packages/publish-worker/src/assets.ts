@@ -15,22 +15,29 @@ const isSession = Schema.is(
 );
 const isCompletion = Schema.is(Schema.Struct({ jwt: Schema.NonEmptyString }));
 
+/** Adds the content-hashed files that pages from earlier releases can still request. */
+export function releaseAssets(current: readonly BuildFile[], previous: readonly BuildFile[]) {
+  const files = new Map<string, BuildFile>();
+  for (const file of previous) {
+    if (/^assets\/.+-[\w-]{8}\.[a-z0-9]+$/iu.test(file.path)) files.set(file.path, file);
+  }
+  for (const file of current) files.set(file.path, file);
+  return [...files.values()];
+}
+
 export async function uploadAssets(
   auth: CloudflareAuth,
   target: string,
   current: readonly BuildFile[],
   previous: readonly BuildFile[] = [],
 ) {
-  const files = new Map<string, BuildFile>();
-  for (const file of previous) {
-    if (/^assets\/.+-[\w-]{8}\.[a-z0-9]+$/iu.test(file.path)) files.set(file.path, file);
-  }
-  for (const file of current) files.set(file.path, file);
-  if (!files.size) return;
+  const files = releaseAssets(current, previous);
+  if (!files.length) return;
 
   const byHash = new Map<string, BuildFile>();
   const manifest: Record<string, { hash: string; size: number }> = {};
-  for (const [path, file] of files) {
+  for (const file of files) {
+    const { path } = file;
     // Cloudflare stores the content type with each hash, even when two extensions share bytes.
     const hash = createHash("sha256")
       .update(file.bytes)

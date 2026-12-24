@@ -82,7 +82,7 @@ export async function installDispatch(auth: CloudflareAuth, platform: Platform, 
         { name: "LIMITS", type: "json", json: { cpuMs: 100, subRequests: 50 } },
       ],
     });
-    await registerWorkflow(auth, { name: host, className: "DynamicWorkflow", mode: "update" });
+    await registerWorkflow(auth, host);
   }
 
   await uploadWorker(auth, {

@@ -1,7 +1,14 @@
-export { deploy, resetStaffPassword, rollback } from "./deploy.ts";
-export { upgrade } from "./upgrade.ts";
-export { reconcile } from "./reconcile.ts";
-export { manageDomain } from "./domains.ts";
-export { readStandalone } from "./recovery.ts";
-export { readStatus } from "./status.ts";
+export { deploy, rollback } from "./release.ts";
+export {
+  addresses,
+  attachHostname,
+  chooseMainHostname,
+  destroy,
+  detachHostname,
+  readStandalone,
+  readStatus,
+  resetStaffPassword,
+} from "./operations.ts";
+export type { OpenHost } from "./host.ts";
+export type { OperatorSettings } from "./settings.ts";
 export { printReport, restoreBackup } from "@repo/recovery-kit";
