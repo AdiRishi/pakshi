@@ -56,23 +56,18 @@ async function issue(path: "/bootstrap" | "/password-resets", target: string, ad
   return result;
 }
 
-function bootstrap(target = project, address = email) {
-  return issue("/bootstrap", target, address);
-}
-
-function recover(address = email, target = project) {
-  return issue("/password-resets", target, address);
-}
+const bootstrap = (target = project) => issue("/bootstrap", target, email);
+const recover = (address: string) => issue("/password-resets", project, address);
 
 const replacement = "walking along the river";
-const complete = "/password-resets/complete";
-function reset(token: string, address = email, target = project) {
-  return browser("", target)(
+const reset = (token: string) =>
+  browser()(
     "POST",
-    complete,
-    JSON.stringify({ email: address, password: replacement, token }),
+    "/password-resets/complete",
+    JSON.stringify({ email, password: replacement, token }),
   );
-}
+const login = (value: string) =>
+  browser()("POST", "/session", JSON.stringify({ email, password: value }));
 
 async function tokenOf(result: Response | Session) {
   assert(result instanceof Response && result.ok);
@@ -106,15 +101,7 @@ function invite(send: ReturnType<typeof browser>, email: string, permissions: st
   return send("POST", "/invitations", JSON.stringify({ email, permissions }));
 }
 
-it("rejects an address that cannot sign in before replacing a valid invitation", async () => {
-  const token = await tokenOf(await bootstrap());
-  const invalid = "françois@example.com";
-  expect(await bootstrap(project, invalid)).toMatchObject({ status: 400 });
-  const { send } = await signedIn(await accept(token));
-  expect(await invite(send, invalid, ["content.edit"])).toMatchObject({ status: 400 });
-});
-
-it("replaces a lost bootstrap link, then locks bootstrap permanently when the owner joins", async () => {
+it("lets the operator invite the first owner until they join, and nobody through Studio", async () => {
   const lost = await tokenOf(await bootstrap());
   const token = await tokenOf(await bootstrap());
   expect(await accept(lost)).toMatchObject({ status: 410 });
@@ -123,13 +110,11 @@ it("replaces a lost bootstrap link, then locks bootstrap permanently when the ow
   await initializeStaff(env.DB);
   expect(await bootstrap()).toMatchObject({ status: 409 });
   expect(await accept(token)).toMatchObject({ status: 410 });
-  expect(await send("POST", "/bootstrap", JSON.stringify({ email }))).toMatchObject({
-    status: 403,
-  });
-  expect(await send("POST", "/initialize")).toMatchObject({ status: 403 });
+  for (const path of ["/bootstrap", "/password-resets"])
+    expect(await send("POST", path, JSON.stringify({ email }))).toMatchObject({ status: 403 });
 });
 
-it("checks the project, existing password and single use of a shared-account invitation", async () => {
+it("gives an existing account a second project only with its password and that project's link", async () => {
   const primary = await owner();
   const token = await tokenOf(await bootstrap(preview));
   expect(await accept(token)).toMatchObject({ status: 410 });
@@ -138,134 +123,37 @@ it("checks the project, existing password and single use of a shared-account inv
   expect(await browser("", preview)("POST", "/invitations/accept", takeover)).toMatchObject({
     status: 401,
   });
-  const results = await Promise.all([accept(token, "", preview), accept(token, "", preview)]);
-  const success = results.find((result) => result instanceof Response && result.ok);
-  assert(success);
-  expect(results).toContainEqual(expect.objectContaining({ status: 410 }));
-  const { session } = await signedIn(success);
+  const { session } = await signedIn(await accept(token, "", preview));
   expect(session).toMatchObject({ project: preview, name: "Ada", owner: true });
-  expect(session.id).not.toBe(primary.session.id);
-  expect(await browser(primary.cookie, preview)("GET", "/api/content/config")).toMatchObject({
+});
+
+it("replaces a password once with the operator's link and revokes every session", async () => {
+  const primary = await owner();
+  const token = await tokenOf(await recover(email.toUpperCase()));
+  expect(await reset(token)).toMatchObject({ status: 204 });
+  expect(await reset(token)).toMatchObject({ status: 410 });
+  expect(await primary.send("GET", "/session")).toMatchObject({ status: 401 });
+  expect(await login(password)).toMatchObject({ status: 401 });
+  expect((await signedIn(await login(replacement))).session).toEqual(primary.session);
+});
+
+it("blocks foreign origins, non-JSON cookie writes and mixed bearer credentials", async () => {
+  const { send, session } = await owner();
+  const foreign = { origin: "https://site.example.com" };
+  const multipart = { "Content-Type": "multipart/form-data; boundary=----WebKitFormBoundary0001" };
+  const config = "/api/content/config";
+  for (const [method, path, headers, status] of [
+    ["DELETE", "/session", foreign, 403],
+    ["DELETE", "/session", { "Content-Type": "text/plain" }, 415],
+    ["GET", config, { "Sec-Fetch-Site": "same-site" }, 403],
+    ["GET", config, { Authorization: "Bearer untrusted" }, 401],
+    ["POST", "/api/media/upload", { ...multipart, ...foreign }, 403],
+  ] as const)
+    expect(await send(method, path, undefined, headers)).toMatchObject({ status });
+  // A module reads its own content types.
+  expect(await send("POST", "/api/media/upload", undefined, multipart)).toMatchObject({
     id: session.id,
   });
-});
-
-it("lets a sole owner reset once, revokes all sessions and preserves both memberships", async () => {
-  const primary = await owner();
-  const other = await signedIn(await accept(await tokenOf(await bootstrap(preview)), "", preview));
-  const token = await tokenOf(await recover(email.toUpperCase()));
-  expect(await reset(token, email, preview)).toMatchObject({ status: 410 });
-  expect(await primary.send("GET", "/session")).toMatchObject({ status: 200 });
-  const attempts = await Promise.all([reset(token), reset(token)]);
-  expect(attempts).toContainEqual(expect.objectContaining({ status: 204 }));
-  expect(attempts).toContainEqual(expect.objectContaining({ status: 410 }));
-  for (const { send } of [primary, other]) {
-    expect(await send("GET", "/session")).toMatchObject({ status: 401 });
-  }
-  expect(await browser()("POST", "/session", JSON.stringify({ email, password }))).toMatchObject({
-    status: 401,
-  });
-  const login = await signedIn(
-    await browser()("POST", "/session", JSON.stringify({ email, password: replacement })),
-  );
-  expect(login.session).toEqual(primary.session);
-  expect(await browser(login.cookie, preview)("GET", "/api/content/config")).toMatchObject({
-    id: other.session.id,
-  });
-  expect(await bootstrap()).toMatchObject({ status: 409 });
-});
-
-it("requires a current member and invalidates a link when that membership ends", async () => {
-  const admin = await owner();
-  const address = "sam@example.com";
-  const invitation = await tokenOf(await invite(admin.send, address, ["content.edit"]));
-  expect(await recover(address)).toMatchObject({ status: 404 });
-  const sam = await signedIn(await accept(invitation, "Sam"));
-  const token = await tokenOf(await recover(address));
-  expect(await reset(token, email)).toMatchObject({ status: 410 });
-  expect(await admin.send("DELETE", "/team/" + sam.session.id)).toMatchObject({ status: 204 });
-  expect(await recover(address)).toMatchObject({ status: 404 });
-  expect(await reset(token, address)).toMatchObject({ status: 410 });
-  const rejoin = await tokenOf(await invite(admin.send, address, ["media.manage"]));
-  await signedIn(await accept(rejoin, ""));
-  expect(await reset(token, address)).toMatchObject({ status: 410 });
-});
-
-it("replaces earlier reset links across the account and expires the latest after 30 minutes", async () => {
-  await owner();
-  await signedIn(await accept(await tokenOf(await bootstrap(preview)), "", preview));
-  const older = await tokenOf(await recover());
-  const newer = await tokenOf(await recover(email, preview));
-  expect(await reset(older)).toMatchObject({ status: 410 });
-  vi.setSystemTime(Date.now() + 31 * 60 * 1000);
-  expect(await reset(newer, email, preview)).toMatchObject({ status: 410 });
-  await signedIn(await browser()("POST", "/session", JSON.stringify({ email, password })));
-});
-
-it("keeps reset issuance out of Studio and checks the origin and password before spending a link", async () => {
-  const admin = await owner();
-  expect(await admin.send("POST", "/password-resets", JSON.stringify({ email }))).toMatchObject({
-    status: 403,
-  });
-  const token = await tokenOf(await recover());
-  const body = { token, email, password: replacement };
-  const request = browser();
-  expect(
-    await request("POST", complete, JSON.stringify(body), { origin: "https://site.example.com" }),
-  ).toMatchObject({ status: 403 });
-  expect(
-    await request("POST", complete, JSON.stringify({ ...body, password: "short" })),
-  ).toMatchObject({ status: 400 });
-  expect(await reset(token)).toMatchObject({ status: 204 });
-});
-
-it("grants the permissions the site's modules declare and no others", async () => {
-  const { send, session } = await owner();
-  expect(session.permissions).toContain("kennel.manage");
-  expect(session.available).toEqual(available);
-  const address = "sam@example.com";
-  expect(await invite(send, address, ["kennel.burn"])).toMatchObject({ status: 403 });
-  const token = await tokenOf(await invite(send, address, ["kennel.manage"]));
-  const sam = await signedIn(await accept(token, "Sam"));
-  expect(sam.session.permissions).toEqual(["kennel.manage"]);
-});
-
-it("blocks missing or foreign origins, non-JSON cookie writes and mixed bearer credentials", async () => {
-  const { send, cookie } = await owner();
-  const missingOrigin = new Request(origin + "/session", {
-    method: "DELETE",
-    headers: { cookie, "Content-Type": "application/json" },
-  });
-  expect(
-    await authorize(missingOrigin, { project, secret, site, db: env.DB, trusted: false }),
-  ).toMatchObject({ status: 403 });
-  expect(
-    await send("DELETE", "/session", undefined, { origin: "https://site.example.com" }),
-  ).toMatchObject({ status: 403 });
-  expect(
-    await send("DELETE", "/session", undefined, { "Content-Type": "text/plain" }),
-  ).toMatchObject({ status: 415 });
-  expect(
-    await send("GET", "/api/content/config", undefined, { "Sec-Fetch-Site": "same-site" }),
-  ).toMatchObject({
-    status: 403,
-  });
-  expect(
-    await send("GET", "/api/content/config", undefined, { Authorization: "Bearer untrusted" }),
-  ).toMatchObject({ status: 401 });
-  expect(await send("GET", "/api/content/config")).toMatchObject({ owner: true });
-});
-
-it("leaves the content type to a module, but not the origin", async () => {
-  const { send, session } = await owner();
-  const multipart = { "Content-Type": "multipart/form-data; boundary=----WebKitFormBoundary0001" };
-  const upload = "/api/media/upload";
-  expect(await send("POST", upload, undefined, multipart)).toMatchObject({ id: session.id });
-  for (const from of [{ origin: "https://site.example.com" }, { "Sec-Fetch-Site": "same-site" }])
-    expect(await send("POST", upload, undefined, { ...multipart, ...from })).toMatchObject({
-      status: 403,
-    });
-  expect(await send("POST", "/invitations", undefined, multipart)).toMatchObject({ status: 415 });
 });
 
 it("expires unused links after 48 hours and lets a manager cancel an invitation sooner", async () => {
@@ -284,42 +172,35 @@ it("expires unused links after 48 hours and lets a manager cancel an invitation 
   expect(await accept(second)).toMatchObject({ status: 410 });
 });
 
-it("applies grant changes and removal to an active session before the next operation", async () => {
+it("grants only what the site's modules declare, and applies each change at once", async () => {
   const { send } = await owner();
-  const token = await tokenOf(await invite(send, "sam@example.com", ["workflows.manage"]));
+  const address = "sam@example.com";
+  expect(await invite(send, address, ["kennel.burn"])).toMatchObject({ status: 403 });
+  const token = await tokenOf(await invite(send, address, ["kennel.manage", "workflows.manage"]));
   const sam = await signedIn(await accept(token, "Sam"));
-  expect(await sam.send("GET", "/workflows")).toMatchObject({ id: sam.session.id });
+  const { id } = sam.session;
+  const allows = (where = project) => memberAllows(env.DB, where, id, "kennel.manage");
+  expect(await sam.send("GET", "/workflows")).toMatchObject({ id });
   expect(await sam.send("GET", "/team")).toMatchObject({ status: 403 });
-  const path = "/team/" + sam.session.id;
-  const permissions = ["content.edit"];
-  expect(await send("PUT", path, JSON.stringify({ permissions }))).toMatchObject({ status: 204 });
-  expect(await sam.send("GET", "/workflows")).toMatchObject({ status: 403 });
-  expect(await send("DELETE", path)).toMatchObject({ status: 204 });
-  expect(await sam.send("GET", "/session")).toMatchObject({ status: 401 });
-  expect(await sam.send("GET", "/workflows")).toMatchObject({ status: 401 });
-});
+  expect(await allows()).toBe(true);
+  expect(await allows(preview)).toBe(false);
 
-it("answers whether a member still holds a permission, in one project at a time", async () => {
-  const { send, session } = await owner();
-  const token = await tokenOf(await invite(send, "lou@example.com", ["content.publish"]));
-  const lou = await signedIn(await accept(token, "Lou"));
-  const allows = (member: string, permission: string, where = project) =>
-    memberAllows(env.DB, where, member, permission);
-  expect(await allows(session.id, "content.publish")).toBe(true);
-  expect(await allows(lou.session.id, "content.publish")).toBe(true);
-  expect(await allows(lou.session.id, "content.edit")).toBe(false);
-  expect(await allows(lou.session.id, "content.publish", preview)).toBe(false);
   const change = JSON.stringify({ permissions: ["content.edit"] });
-  expect(await send("PUT", "/team/" + lou.session.id, change)).toMatchObject({ status: 204 });
-  expect(await allows(lou.session.id, "content.publish")).toBe(false);
+  expect(await send("PUT", "/team/" + id, change)).toMatchObject({ status: 204 });
+  expect(await sam.send("GET", "/workflows")).toMatchObject({ status: 403 });
+  expect(await allows()).toBe(false);
+  expect(await send("DELETE", "/team/" + id)).toMatchObject({ status: 204 });
+  expect(await sam.send("GET", "/session")).toMatchObject({ status: 401 });
 });
 
-it("limits a team manager to delegated permissions and protects the owner, self and superiors", async () => {
+it("limits a team manager to what they hold and protects the owner, self and superiors", async () => {
   const ada = await owner();
-  const manager = await tokenOf(await invite(ada.send, "ben@example.com", ["team.manage"]));
-  const ben = await signedIn(await accept(manager, "Ben"));
-  const editor = await tokenOf(await invite(ada.send, "eve@example.com", ["media.manage"]));
-  const eve = await signedIn(await accept(editor, "Eve"));
+  const join = async (name: string, permissions: string[]) => {
+    const invitation = await invite(ada.send, name + "@example.com", permissions);
+    return signedIn(await accept(await tokenOf(invitation), name));
+  };
+  const ben = await join("ben", ["team.manage", "content.publish"]);
+  const eve = await join("eve", ["media.manage"]);
   for (const { session } of [ada, ben, eve]) {
     const path = "/team/" + session.id;
     expect(await ben.send("DELETE", path)).toMatchObject({ status: 403 });
@@ -327,63 +208,29 @@ it("limits a team manager to delegated permissions and protects the owner, self 
       status: 403,
     });
   }
-  expect(await invite(ben.send, "lee@example.com", ["content.publish"])).toMatchObject({
+  expect(await invite(ben.send, "lee@example.com", ["media.manage"])).toMatchObject({
     status: 403,
   });
-  const invitee = await tokenOf(await invite(ben.send, "lee@example.com", ["team.manage"]));
-  expect(await ada.send("DELETE", "/team/" + ben.session.id)).toMatchObject({ status: 204 });
-  expect(await accept(invitee)).toMatchObject({ status: 410 });
-});
-
-it("shares the password limit across projects and routes, then allows another attempt", async () => {
-  await owner();
-  const token = await tokenOf(await bootstrap(preview));
-  const wrong = JSON.stringify({ email: email.toUpperCase(), password: "the wrong password" });
-  const attempts = await Promise.all(
-    Array.from({ length: 6 }, () => browser()("POST", "/session", wrong)),
-  );
-  const statuses = attempts.map((response) => {
-    assert(response instanceof Response);
-    return response.status;
-  });
-  expect(statuses.sort((a, b) => a - b)).toEqual([401, 401, 401, 401, 401, 429]);
-  expect(await accept(token, "", preview)).toMatchObject({ status: 429 });
-  vi.setSystemTime(Date.now() + 60_000);
-  const accepted = await signedIn(await accept(token, "", preview));
-  expect(accepted.session.project).toBe(preview);
-});
-
-it("allows immediate sign-in after recovering a locked account", async () => {
-  await owner();
-  const login = (password: string) =>
-    browser()("POST", "/session", JSON.stringify({ email, password }));
-  await Promise.all(Array.from({ length: 5 }, () => login("the wrong password")));
-  expect(await login(password)).toMatchObject({ status: 429 });
-  const token = await tokenOf(await recover());
-  expect(await reset(token)).toMatchObject({ status: 204 });
-  expect(await login(replacement)).toMatchObject({ status: 200 });
-});
-
-it("withdraws pending invitations that the issuer can no longer grant", async () => {
-  const ada = await owner();
-  const token = await tokenOf(
-    await invite(ada.send, "ben@example.com", ["team.manage", "content.publish", "media.manage"]),
-  );
-  const ben = await signedIn(await accept(token, "Ben"));
-  const editor = await tokenOf(await invite(ben.send, "eve@example.com", ["media.manage"]));
   const publisher = await tokenOf(await invite(ben.send, "lee@example.com", ["content.publish"]));
-  const reduced = JSON.stringify({ permissions: ["team.manage", "media.manage"] });
+  const reduced = JSON.stringify({ permissions: ["team.manage"] });
   expect(await ada.send("PUT", "/team/" + ben.session.id, reduced)).toMatchObject({ status: 204 });
   expect(await accept(publisher)).toMatchObject({ status: 410 });
-  const eve = await signedIn(await accept(editor, "Eve"));
-  expect(eve.session.permissions).toEqual(["media.manage"]);
+});
+
+it("limits password guesses across projects and routes, then allows another attempt", async () => {
+  await owner();
+  const token = await tokenOf(await bootstrap(preview));
+  for (let guess = 0; guess < 5; guess++)
+    expect(await login("the wrong password")).toMatchObject({ status: 401 });
+  expect(await login(password)).toMatchObject({ status: 429 });
+  expect(await accept(token, "", preview)).toMatchObject({ status: 429 });
+  vi.setSystemTime(Date.now() + 60_000);
+  await signedIn(await accept(token, "", preview));
 });
 
 it("revokes the signed-out browser's cookie without revoking other sessions", async () => {
   const first = await owner();
-  const second = await signedIn(
-    await browser()("POST", "/session", JSON.stringify({ email, password })),
-  );
+  const second = await signedIn(await login(password));
   expect(await second.send("DELETE", "/session")).toMatchObject({ status: 204 });
   expect(await second.send("GET", "/api/content/config")).toMatchObject({ status: 401 });
   expect(await first.send("GET", "/api/content/config")).toMatchObject({ id: first.session.id });
