@@ -65,7 +65,7 @@ const till = defineModule({
   }),
 });
 
-export const bindings = { db: env.DB, files: env.FILES, limiter: env.LIMITER };
+const bindings = { db: env.DB, files: env.FILES, limiter: env.LIMITER };
 
 export const open = Effect.gen(function* () {
   const modules = [auth, customers, access, till];

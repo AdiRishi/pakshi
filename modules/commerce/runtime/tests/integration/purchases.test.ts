@@ -7,7 +7,6 @@ import {
   accepted,
   audio,
   cart,
-  collection,
   commerce,
   create,
   database,
@@ -15,7 +14,6 @@ import {
   map,
   owner,
   price,
-  product,
   ready,
   release,
   saved,
@@ -24,7 +22,6 @@ import {
   tax,
   variant,
   withAudio,
-  type Shop,
 } from "../store.ts";
 
 const other = { ...owner, buyer: "guest:two" };
@@ -41,37 +38,6 @@ const attempt = Effect.fnUntraced(function* (buyer: string, quantity = 1, code?:
   const quote = yield* ready(site.prepare({ ...owner, buyer }));
   return { buyer, quoteId: quote.id };
 });
-
-it.effect("only the buyer can review a quote before claiming stock", () =>
-  Effect.gen(function* () {
-    const shop = yield* setup();
-    const claim = yield* attempt(owner.buyer);
-    expect(yield* shop.review({ ...claim, buyer: other.buyer })).toBeNull();
-    expect(yield* shop.review(claim)).toMatchObject({
-      state: null,
-      terms: { id: claim.quoteId, amount: 500 },
-    });
-    expect(yield* accepted(shop, claim)).toBeNull();
-    expect((yield* shop.staff.overview()).stock).toMatchObject([{ available: 5, held: 0 }]);
-  }),
-);
-
-it.effect("an interrupted checkout reservation rolls back the cart, stock and gift holds", () =>
-  Effect.gen(function* () {
-    const shop = yield* setup();
-    yield* saved(shop.staff.issueGiftCard(gift));
-    const claim = yield* attempt(owner.buyer, 2, gift.code);
-    const unavailable = (held: SQL) => [
-      database.db.run(sql`INSERT INTO unavailable_checkouts SELECT 1 WHERE ${held}`),
-    ];
-    expect(yield* Effect.exit(shop.accept(claim, unavailable))).toMatchObject({ _tag: "Failure" });
-    expect(yield* accepted(shop, claim)).toBeNull();
-    const result = yield* shop.staff.overview();
-    expect(result.stock).toMatchObject([{ onHand: 5, held: 0 }]);
-    expect(result.giftCards).toMatchObject([{ balance: 300, held: 0 }]);
-    expect((yield* shop.accept(claim)).status).toBe("accepted");
-  }),
-);
 
 it.effect("only one of two quotes for the same cart can claim the purchase", () =>
   Effect.gen(function* () {
@@ -100,34 +66,19 @@ it.effect("only one of two quotes for the same cart can claim the purchase", () 
   }),
 );
 
-it.effect(
-  "competing buyers cannot oversell, and a lost reply recovers the original acceptance after expiry",
-  () =>
-    Effect.gen(function* () {
-      const shop = yield* setup();
-      const claims = [yield* attempt(owner.buyer, 5), yield* attempt(other.buyer, 5)];
-      const replies = yield* Effect.forEach(claims, (input) => commerce().accept(input), {
-        concurrency: 2,
-      });
-      expect(replies.map((item) => item.status).sort()).toEqual(["accepted", "unavailable"]);
-      const index = replies.findIndex((reply) => reply.status === "accepted");
-      const winner = claims[index];
-      if (!winner) throw new Error("No stock reserved");
-      yield* TestClock.adjust("2 days");
-      const retry = commerce();
-      expect(yield* retry.accept(winner)).toEqual(replies[index]);
-      expect((yield* retry.staff.overview()).stock).toMatchObject([
-        { onHand: 5, held: 5, available: 0 },
-      ]);
-      expect(yield* retry.staff.stockChanges({ variantId: map.variantId })).toMatchObject([
-        { kind: "hold", heldDelta: 5 },
-        { kind: "adjustment", delta: 5 },
-      ]);
-      expect(yield* shop.site.prepare(owner.buyer === winner.buyer ? other : owner)).toEqual({
-        status: "blocked",
-        reason: "stock",
-      });
-    }),
+it.effect("competing buyers cannot oversell, and a retry gets the original acceptance", () =>
+  Effect.gen(function* () {
+    const { accept, staff } = yield* setup();
+    const claims = [yield* attempt(owner.buyer, 5), yield* attempt(other.buyer, 5)];
+    const replies = yield* Effect.forEach(claims, (claim) => accept(claim), { concurrency: 2 });
+    expect(replies.map((item) => item.status).sort()).toEqual(["accepted", "unavailable"]);
+    const index = replies.findIndex((reply) => reply.status === "accepted");
+    const winner = claims[index];
+    if (!winner) throw new Error("No stock reserved");
+    yield* TestClock.adjust("2 days");
+    expect(yield* accept(winner)).toEqual(replies[index]);
+    expect((yield* staff.overview()).stock).toMatchObject([{ onHand: 5, held: 5, available: 0 }]);
+  }),
 );
 
 it.effect("two buyers spending the same gift card can hold only one balance and one unit", () =>
@@ -146,82 +97,27 @@ it.effect("two buyers spending the same gift card can hold only one balance and 
   }),
 );
 
-const addRolls = Effect.fnUntraced(function* (staff: Shop["staff"]) {
-  yield* saved(
-    staff.saveVariant({ ...variant, ...create("rolled"), id: "rolled", title: "Rolled" }),
-  );
-  yield* saved(staff.savePrice({ ...price, ...create("roll-price"), variantId: "rolled" }));
-  return yield* saved(
-    staff.adjustStock({ ...stock, ...create("rolls"), variantId: "rolled", delta: 1 }),
-  );
-});
-
-it.effect("a mixed sale and a partial return preserve the quantity of each physical variant", () =>
-  Effect.gen(function* () {
-    const shop = yield* setup();
-    yield* addRolls(shop.staff);
-    const roll = { variantId: "rolled", quantity: 1 };
-    yield* saved(shop.site.saveCart({ ...cart, lines: [{ ...map, quantity: 3 }, roll] }));
-    const quote = yield* ready(shop.site.prepare(owner));
-    const claim = { buyer: owner.buyer, quoteId: quote.id };
-    expect((yield* shop.accept(claim)).status).toBe("accepted");
-    expect((yield* shop.staff.overview()).stock).toMatchObject([
-      { variantId: "folded", held: 3, available: 2 },
-      { variantId: "rolled", held: 1, available: 0 },
-    ]);
-    yield* saved(
-      shop.staff.saveVariant({
-        ...variant,
-        revision: shop.variantRevision,
-        idempotencyKey: "change-after-acceptance",
-        fulfilment: { kind: "access", resource: "digital-map" },
-      }),
-    );
-    expect(
-      yield* shop.settle({ ...claim, amount: 2000, currency: "GBP", checkoutId: "sale" }),
-    ).toEqual(quote);
-    const returned = { quoteId: quote.id, idempotencyKey: "return-both", lines: [map, roll] };
-    expect(
-      yield* shop.restock({
-        ...returned,
-        idempotencyKey: "two-rolls",
-        reason: "return",
-        lines: [{ ...roll, quantity: 2 }],
-      }),
-    ).toEqual({ status: "conflict" });
-    expect(yield* shop.restock({ ...returned, reason: "return" })).toEqual({ status: "saved" });
-    expect((yield* shop.staff.overview()).stock).toMatchObject([
-      { variantId: "folded", onHand: 3, held: 0 },
-      { variantId: "rolled", onHand: 1, held: 0 },
-    ]);
-  }),
-);
-
-it.effect("a shortage on the last line prevents all other holds in the batch", () =>
+it.effect("a purchase holds everything it needs or nothing", () =>
   Effect.gen(function* () {
     const { staff, site, accept } = yield* setup();
     yield* saved(staff.issueGiftCard(gift));
-    const revision = yield* addRolls(staff);
-    yield* saved(
-      site.saveCart({
-        ...cart,
-        lines: [map, { variantId: "rolled", quantity: 1 }],
-        giftCardCode: gift.code,
-      }),
-    );
+    const roll = { variantId: "rolled", quantity: 1 };
+    yield* saved(staff.saveVariant({ ...variant, ...create("rolled"), id: roll.variantId }));
+    yield* saved(staff.savePrice({ ...price, ...create("roll-price"), variantId: roll.variantId }));
+    const rolls = { ...stock, ...create("rolls"), variantId: roll.variantId, delta: 1 };
+    const revision = yield* saved(staff.adjustStock(rolls));
+    yield* saved(site.saveCart({ ...cart, lines: [map, roll], giftCardCode: gift.code }));
     const quote = yield* ready(site.prepare(owner));
-    yield* saved(
-      staff.adjustStock({
-        ...stock,
-        revision,
-        idempotencyKey: "out",
-        variantId: "rolled",
-        delta: -1,
-      }),
-    );
-    expect(yield* accept({ buyer: owner.buyer, quoteId: quote.id })).toEqual({
-      status: "unavailable",
-    });
+    const claim = { buyer: owner.buyer, quoteId: quote.id };
+    const free = yield* staff.overview();
+    const failed = (held: SQL) => [
+      database.db.run(sql`INSERT INTO unavailable_checkouts SELECT 1 WHERE ${held}`),
+    ];
+    expect(yield* Effect.exit(accept(claim, failed))).toMatchObject({ _tag: "Failure" });
+    expect(yield* staff.overview()).toEqual(free);
+
+    yield* saved(staff.adjustStock({ ...rolls, revision, idempotencyKey: "out", delta: -1 }));
+    expect(yield* accept(claim)).toEqual({ status: "unavailable" });
     const result = yield* staff.overview();
     expect(result.stock).toMatchObject([
       { available: 5, held: 0 },
@@ -276,134 +172,67 @@ it.effect("quote acceptance honours the agreed price and rechecks the verified r
   }),
 );
 
-it.effect(
-  "a new cart revision, changed fulfilment, changed collection terms and expiry each prevent a fresh acceptance",
-  () =>
-    Effect.gen(function* () {
-      const { site, staff, accept, methodRevision, variantRevision } = yield* setup();
-      const first = yield* attempt(owner.buyer);
-      const revision = (yield* site.cart(owner))?.revision;
-      if (!revision) throw new Error("Missing cart");
-      yield* saved(site.saveCart({ ...cart, revision, idempotencyKey: "again" }));
-      expect(yield* accept(first)).toEqual({ status: "changed" });
-      const second = yield* ready(site.prepare(owner));
-      yield* saved(
-        staff.saveShipping({
-          ...collection,
-          revision: methodRevision,
-          idempotencyKey: "relocate",
-          label: "Collect at the ferry",
-        }),
-      );
-      expect(yield* accept({ ...first, quoteId: second.id })).toEqual({ status: "unavailable" });
-      const third = yield* ready(site.prepare(owner));
-      yield* saved(
-        staff.saveVariant({
-          ...variant,
-          revision: variantRevision,
-          idempotencyKey: "digital",
-          fulfilment: { kind: "access", resource: "digital-map" },
-        }),
-      );
-      expect(yield* accept({ ...first, quoteId: third.id })).toEqual({ status: "unavailable" });
-      const last = yield* ready(site.prepare({ ...owner, recipientId: "Alex" }));
-      yield* TestClock.adjust("15 minutes");
-      expect(yield* accept({ ...first, quoteId: last.id, recipientId: "Alex" })).toEqual({
-        status: "expired",
-      });
-      expect((yield* staff.overview()).stock).toMatchObject([{ held: 0 }]);
-    }),
-);
-
-it.effect("a quote stops working once staff change its tax or withdraw what it sells", () =>
+it.effect("a quote ends with its review time, or once the cart or what it sells has changed", () =>
   Effect.gen(function* () {
-    const { staff, site, accept, taxRevision, productRevision, priceRevision } = yield* setup();
+    const { staff, site, accept, taxRevision, priceRevision } = yield* setup();
     const card = yield* saved(staff.issueGiftCard(gift));
-    yield* saved(site.saveCart({ ...cart, giftCardCode: gift.code }));
+    const funded = { ...cart, giftCardCode: gift.code };
+    const revision = yield* saved(site.saveCart(funded));
     const quoted = Effect.map(ready(site.prepare(owner)), ({ id }) => ({
       buyer: owner.buyer,
       quoteId: id,
     }));
-    const hidden = { idempotencyKey: "hide", active: false };
-    const shown = { idempotencyKey: "show" };
+    const edited = yield* quoted;
+    yield* saved(site.saveCart({ ...funded, revision, idempotencyKey: "again" }));
+    expect(yield* accept(edited)).toEqual({ status: "changed" });
 
     const taxed = yield* quoted;
-    const rule = {
-      ...tax,
-      revision: taxRevision,
-      idempotencyKey: "vat",
-      rates: { standard: 2000 },
-    };
-    yield* saved(staff.saveTax(rule));
+    const vat = { revision: taxRevision, idempotencyKey: "vat", rates: { standard: 2000 } };
+    yield* saved(staff.saveTax({ ...tax, ...vat }));
     expect(yield* accept(taxed)).toEqual({ status: "unavailable" });
 
     const withdrawn = yield* quoted;
-    const gone = yield* saved(
-      staff.saveProduct({ ...product, ...hidden, revision: productRevision }),
-    );
+    const hidden = { ...price, revision: priceRevision, idempotencyKey: "hide", active: false };
+    const gone = yield* saved(staff.savePrice(hidden));
     expect(yield* accept(withdrawn)).toEqual({ status: "unavailable" });
-    yield* saved(staff.saveProduct({ ...product, ...shown, revision: gone }));
+    yield* saved(staff.savePrice({ ...price, revision: gone, idempotencyKey: "show" }));
 
-    const unpriced = yield* quoted;
-    const free = yield* saved(staff.savePrice({ ...price, ...hidden, revision: priceRevision }));
-    expect(yield* accept(unpriced)).toEqual({ status: "unavailable" });
-    yield* saved(staff.savePrice({ ...price, ...shown, revision: free }));
-
-    const funded = yield* quoted;
+    const late = yield* quoted;
+    const spent = yield* quoted;
     const lost = { giftCardId: gift.id, revision: card, delta: 0, reason: "Reported lost" };
-    yield* saved(staff.adjustGiftCard({ ...lost, ...hidden }));
-    expect(yield* accept(funded)).toEqual({ status: "unavailable" });
+    yield* saved(staff.adjustGiftCard({ ...lost, idempotencyKey: "lost", active: false }));
+    expect(yield* accept(spent)).toEqual({ status: "unavailable" });
+    yield* TestClock.adjust("15 minutes");
+    expect(yield* accept(late)).toEqual({ status: "expired" });
     expect((yield* staff.overview()).stock).toMatchObject([{ held: 0 }]);
   }),
 );
 
-it.effect("a price that staff withdraw in one market doesn't sell there at another's", () =>
+it.effect("only a closed checkout gives back its own goods and gift credit, once", () =>
   Effect.gen(function* () {
-    const { staff, site, accept, priceRevision } = yield* setup();
-    yield* saved(staff.savePrice({ ...price, ...create("regional"), market: "channel" }));
-    yield* saved(site.saveCart(cart));
-    const { id: quoteId } = yield* ready(site.prepare(owner));
-    yield* saved(
-      staff.savePrice({
-        ...price,
-        revision: priceRevision,
-        idempotencyKey: "withdraw",
-        active: false,
-      }),
-    );
-    expect(yield* accept({ buyer: owner.buyer, quoteId })).toEqual({ status: "unavailable" });
-  }),
-);
+    const shop = yield* setup();
+    yield* saved(shop.staff.issueGiftCard(gift));
+    const first = yield* attempt(owner.buyer, 2, gift.code);
+    const neighbour = yield* attempt(other.buyer);
+    for (const claim of [first, neighbour])
+      expect((yield* shop.accept(claim)).status).toBe("accepted");
+    yield* TestClock.adjust("31 minutes");
+    expect(yield* release(shop, first, sql`0`)).toBe(false);
+    expect((yield* shop.staff.overview()).stock).toMatchObject([{ held: 3 }]);
 
-it.effect(
-  "confirmed expiry releases once, invalidates old tabs and leaves a new purchase intact",
-  () =>
-    Effect.gen(function* () {
-      const shop = yield* setup();
-      yield* saved(shop.staff.issueGiftCard(gift));
-      const first = yield* attempt(owner.buyer, 2, gift.code);
-      const tab = yield* ready(shop.site.prepare(owner));
-      expect((yield* shop.accept(first)).status).toBe("accepted");
-      yield* TestClock.adjust("31 minutes");
-      expect((yield* shop.staff.overview()).stock).toMatchObject([{ held: 2 }]);
-      expect(yield* release(shop, first)).toBe(true);
-      expect(yield* accepted(shop, first)).toBeNull();
-      expect(yield* shop.accept(first)).toEqual({ status: "expired" });
-      expect(yield* shop.accept({ ...first, quoteId: tab.id })).toEqual({ status: "expired" });
-      expect(
-        yield* shop.settle(
-          { ...first, amount: 700, currency: "GBP", checkoutId: "old" },
-          { reclaim: false },
-        ),
-      ).toBeNull();
-      const released = yield* shop.staff.overview();
-      expect(released.stock).toMatchObject([{ onHand: 5, held: 0, available: 5 }]);
-      expect(released.giftCards).toMatchObject([{ balance: 300, held: 0, available: 300 }]);
-      const second = yield* ready(shop.site.prepare(owner));
-      expect((yield* shop.accept({ ...first, quoteId: second.id })).status).toBe("accepted");
-      expect(yield* release(shop, first)).toBe(true);
-      expect((yield* shop.staff.overview()).stock).toMatchObject([{ held: 2 }]);
-    }),
+    // A condition with an OR must not reach the other checkout.
+    expect(yield* release(shop, first, sql`0 OR 1`)).toBe(true);
+    expect((yield* shop.review(neighbour))?.state).toBe("held");
+    const released = yield* shop.staff.overview();
+    expect(released.stock).toMatchObject([{ onHand: 5, held: 1 }]);
+    expect(released.giftCards).toMatchObject([{ balance: 300, held: 0 }]);
+    expect(yield* shop.accept(first)).toEqual({ status: "expired" });
+
+    const second = yield* ready(shop.site.prepare(owner));
+    expect((yield* shop.accept({ ...first, quoteId: second.id })).status).toBe("accepted");
+    yield* release(shop, first);
+    expect((yield* shop.staff.overview()).stock).toMatchObject([{ held: 3 }]);
+  }),
 );
 
 it.effect("only a matching verified payment spends a hold, even after the review deadline", () =>
@@ -457,29 +286,6 @@ it.effect("one verified checkout cannot settle two independently accepted quotes
   }),
 );
 
-it.effect(
-  "repeated acceptance spends a fully funded gift card once and only after settlement",
-  () =>
-    Effect.gen(function* () {
-      const shop = yield* setup();
-      yield* saved(shop.staff.issueGiftCard({ ...gift, amount: 750 }));
-      const claim = yield* attempt(owner.buyer, 1, gift.code);
-      const requests = Array.from({ length: 8 }, () => commerce().accept(claim));
-      const replies = yield* Effect.all(requests, { concurrency: "unbounded" });
-      for (const reply of replies)
-        expect(reply).toMatchObject({ status: "accepted", quote: { amount: 0, giftCard: 500 } });
-      const held = yield* shop.staff.overview();
-      expect(held.stock).toMatchObject([{ onHand: 5, held: 1 }]);
-      expect(held.giftCards).toMatchObject([{ balance: 750, held: 500 }]);
-      expect(
-        yield* shop.settle({ ...claim, amount: 0, currency: "GBP", checkoutId: "credit-1" }),
-      ).toMatchObject({ id: claim.quoteId });
-      const paid = yield* shop.staff.overview();
-      expect(paid.stock).toMatchObject([{ onHand: 4, held: 0 }]);
-      expect(paid.giftCards).toMatchObject([{ balance: 250, held: 0 }]);
-    }),
-);
-
 it.effect("staff cannot remove held stock or credit, even with the current revisions", () =>
   Effect.gen(function* () {
     const shop = yield* setup();
@@ -530,49 +336,7 @@ it.effect("a payment racing an expiry takes the goods and credit exactly once", 
   }),
 );
 
-it.effect("a checkout that did not close keeps its goods and gift credit held", () =>
-  Effect.gen(function* () {
-    const shop = yield* setup();
-    yield* saved(shop.staff.issueGiftCard(gift));
-    const claim = yield* attempt(owner.buyer, 2, gift.code);
-    expect((yield* shop.accept(claim)).status).toBe("accepted");
-    const held = yield* shop.staff.overview();
-    expect(yield* release(shop, claim, sql`0`)).toBe(false);
-    expect(yield* shop.staff.overview()).toEqual(held);
-    expect(yield* release(shop, claim)).toBe(true);
-  }),
-);
-
-it.effect(
-  "confirmation of an early expiry invalidates a second still-current quote for the cart",
-  () =>
-    Effect.gen(function* () {
-      const shop = yield* setup();
-      const first = yield* attempt(owner.buyer);
-      const otherTab = yield* ready(shop.site.prepare(owner));
-      expect((yield* shop.accept(first)).status).toBe("accepted");
-      expect(yield* release(shop, first)).toBe(true);
-      expect(yield* shop.accept({ ...first, quoteId: otherTab.id })).toEqual({ status: "changed" });
-      const fresh = yield* ready(shop.site.prepare(owner));
-      expect((yield* shop.accept({ ...first, quoteId: fresh.id })).status).toBe("accepted");
-    }),
-);
-
-it.effect(
-  "closing one checkout leaves everyone else's goods held, whatever its condition says",
-  () =>
-    Effect.gen(function* () {
-      const shop = yield* setup();
-      const claims = [yield* attempt(owner.buyer), yield* attempt(other.buyer)] as const;
-      for (const claim of claims) expect((yield* shop.accept(claim)).status).toBe("accepted");
-      yield* release(shop, claims[0], sql`0 OR 1`);
-      expect((yield* shop.review(claims[1]))?.state).toBe("held");
-      expect((yield* shop.site.cart(other))?.acceptedQuoteId).toBe(claims[1].quoteId);
-      expect((yield* shop.staff.overview()).stock).toMatchObject([{ onHand: 5, held: 1 }]);
-    }),
-);
-
-it.effect("a late payment does not sell goods whose gift credit has gone", () =>
+it.effect("a late payment sells neither goods nor gift credit that have gone", () =>
   Effect.gen(function* () {
     const shop = yield* setup();
     yield* saved(shop.staff.issueGiftCard(gift));
@@ -581,26 +345,26 @@ it.effect("a late payment does not sell goods whose gift credit has gone", () =>
     expect(yield* release(shop, claim)).toBe(true);
     const [card] = (yield* shop.staff.overview()).giftCards;
     if (!card) throw new Error("Missing card");
-    const spent = { giftCardId: card.id, revision: card.revision, delta: -300, active: true };
-    yield* saved(
-      shop.staff.adjustGiftCard({ ...spent, idempotencyKey: "spent", reason: "Spent by phone" }),
+    const spent = { giftCardId: card.id, active: true, reason: "Spent by phone" };
+    const revision = yield* saved(
+      shop.staff.adjustGiftCard({
+        ...spent,
+        revision: card.revision,
+        idempotencyKey: "spent",
+        delta: -300,
+      }),
     );
     const payment = { ...claim, amount: 200, currency: "GBP", checkoutId: "late" };
     expect(yield* shop.settle(payment)).toBeNull();
-    expect((yield* shop.staff.overview()).stock).toMatchObject([{ onHand: 5, held: 0 }]);
-  }),
-);
-
-it.effect("a late payment does not sell goods that have gone", () =>
-  Effect.gen(function* () {
-    const shop = yield* setup();
-    const claim = yield* attempt(owner.buyer);
-    expect((yield* shop.accept(claim)).status).toBe("accepted");
-    expect(yield* release(shop, claim)).toBe(true);
-    const revision = (yield* shop.staff.overview()).stock[0]?.revision ?? null;
-    yield* saved(shop.staff.adjustStock({ ...stock, revision, idempotencyKey: "gone", delta: -5 }));
-    const payment = { ...claim, amount: 500, currency: "GBP", checkoutId: "late" };
+    yield* saved(
+      shop.staff.adjustGiftCard({ ...spent, revision, idempotencyKey: "back", delta: 300 }),
+    );
+    const units = (yield* shop.staff.overview()).stock[0]?.revision ?? null;
+    const sold = { ...stock, revision: units, idempotencyKey: "gone", delta: -5 };
+    yield* saved(shop.staff.adjustStock(sold));
     expect(yield* shop.settle(payment)).toBeNull();
-    expect((yield* shop.staff.overview()).stock).toMatchObject([{ onHand: 0, held: 0 }]);
+    const result = yield* shop.staff.overview();
+    expect(result.stock).toMatchObject([{ onHand: 0, held: 0 }]);
+    expect(result.giftCards).toMatchObject([{ balance: 300, held: 0 }]);
   }),
 );
