@@ -1,0 +1,155 @@
+import data from "@pakshi/data-runtime";
+import type { Change, Draft } from "@repo/content-contract";
+import type { CommitResult, EntryTitle, RecordPage, StoredRecord } from "@repo/data-contract";
+import type { JsonObject } from "@repo/protocol";
+import { createExecutionContext } from "cloudflare:test";
+import { env } from "cloudflare:workers";
+import { assert, beforeAll, expect, it } from "vitest";
+
+import Runtime, { install, SiteApi } from "../../src/index.ts";
+import { memoryQueue, siteClient } from "../client.ts";
+
+beforeAll(() => install(data));
+
+const name = { type: "text", required: true } as const;
+const dentist = { type: "reference", collection: "dentists" } as const;
+
+async function clinic() {
+  const bindings = {
+    DB: env.DB,
+    FILES: env.FILES,
+    LIMITER: env.LIMITER,
+    JOBS: memoryQueue().queue,
+    RUN_ID: "clinic",
+    MODE: "simulated",
+    SITE_ORIGIN: "https://clinic.example",
+    STAFF_TOKEN: "operator",
+    CONFIG: {
+      content: {
+        id: "content",
+        defaultLocale: "en",
+        locales: ["en"],
+        collections: {
+          dentists: {
+            publishing: true,
+            fields: { name, joined: { type: "datetime" }, mentor: dentist },
+          },
+        },
+      },
+      modules: [
+        {
+          id: "data",
+          runtime: "@pakshi/data-runtime",
+          options: {
+            collections: {
+              visits: {
+                fields: { patient: name, dentist, helpers: { ...dentist, many: true } },
+              },
+            },
+            published: ["dentists"],
+          },
+        },
+      ],
+    },
+  } as const;
+  const runtime = new Runtime(createExecutionContext(), bindings);
+  function staff(path: string, input: JsonObject, permissions?: string[]) {
+    return runtime.fetch(
+      new Request("https://staff/" + path, {
+        method: "POST",
+        body: JSON.stringify(input),
+        headers: {
+          Authorization: "Bearer operator",
+          ...(permissions && {
+            "X-Pakshi-Staff": "reception",
+            "X-Pakshi-Permissions": JSON.stringify(permissions),
+          }),
+        },
+      }),
+    );
+  }
+  assert((await staff("initialize", {})).ok);
+  // Content asks an editor which fields it shows.
+  const shown = "field=name&field=joined&field=mentor";
+  async function change(path: string, input: JsonObject): Promise<Draft> {
+    const answer = await staff(`content/dentists${path}?${shown}`, input);
+    assert(answer.ok, await answer.clone().text());
+    const result = await answer.json<Change>();
+    assert(result.status === "saved", JSON.stringify(result));
+    return result.draft;
+  }
+  const write = (values: JsonObject) => change("", { locale: "en", data: values });
+  const decide = (draft: Draft, decision: "publish" | "withdraw") => {
+    const { id, locale, version } = draft;
+    return change(`/${id}/${decision}`, { id, locale, version });
+  };
+  const site = siteClient(new SiteApi(createExecutionContext(), bindings));
+  return { staff, write, decide, site };
+}
+
+it("includes only what a visitor could see of the entries a record points at", async () => {
+  const { write, decide, site } = await clinic();
+  const joined = "2026-03-02T09:00:00.000Z";
+  const mentor = await write({ name: "Dr Hidden" });
+  const marlow = await decide(
+    await write({ name: "Dr Marlow", joined, mentor: mentor.id }),
+    "publish",
+  );
+  const chen = await write({ name: "Dr Chen" });
+  const visit = {
+    type: "create",
+    collection: "visits",
+    id: "one",
+    values: { patient: "Asha", dentist: marlow.id, helpers: [chen.id, marlow.id] },
+  };
+  expect(await site.invoke<CommitResult>("data", "commit", [visit])).toMatchObject({
+    status: "saved",
+  });
+  const read = () =>
+    site.invoke<StoredRecord | null>("data", "get", {
+      collection: "visits",
+      id: "one",
+      include: ["dentist", "helpers"],
+    });
+  const entry = { id: marlow.id, data: { name: "Dr Marlow", joined, mentorId: null } };
+  const found = await read();
+  expect(found).toMatchObject({
+    dentistId: marlow.id,
+    dentist: entry,
+    helpersIds: [chen.id, marlow.id],
+    helpers: [entry],
+  });
+  expect(JSON.stringify(found)).not.toContain(mentor.id);
+
+  await decide(marlow, "withdraw");
+  expect(await read()).toMatchObject({ dentistId: marlow.id, dentist: null, helpers: [] });
+});
+
+it("lets staff without access to Content choose a published entry by its title", async () => {
+  const { staff, write, decide } = await clinic();
+  const marlow = await decide(await write({ name: "Dr Marlow" }), "publish");
+  const adams = await decide(await write({ name: "Dr Adams" }), "publish");
+  const hidden = await write({ name: "Dr Hidden" });
+  const reception = ["data.manage"];
+  const titles = async (input: JsonObject) => {
+    const answer = await staff("api/data/entries", { collection: "dentists", ...input }, reception);
+    return answer.json<readonly EntryTitle[]>();
+  };
+  const choices = [
+    { id: adams.id, title: "Dr Adams" },
+    { id: marlow.id, title: "Dr Marlow" },
+  ];
+  expect(await titles({})).toEqual(choices);
+  expect(await titles({ search: "MARL" })).toEqual([choices[1]]);
+  expect(await titles({ ids: [hidden.id, adams.id] })).toEqual([choices[0]]);
+  expect((await staff("content/dentists", {}, reception)).status).toBe(403);
+  expect((await staff("api/data/entries", { collection: "dentists" }, ["inbox.read"])).status).toBe(
+    403,
+  );
+
+  const values = { patient: "Asha", dentist: marlow.id };
+  const saved = await staff("api/data/create", { collection: "visits", values }, reception);
+  expect(await saved.json()).toMatchObject({ record: { dentistId: marlow.id } });
+  const listed = await staff("api/data/list", { collection: "visits" }, reception);
+  expect((await listed.json<RecordPage>()).items).toHaveLength(1);
+});

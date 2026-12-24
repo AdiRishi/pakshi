@@ -132,6 +132,31 @@ it("runs an action in the site with the staff member, the reviewed record and ch
   ]);
 });
 
+it("runs an action that starts from no record", async () => {
+  const inputs: Json[] = [];
+  const book = { label: "Book", record: false, input: { contact: { type: "text" } } } as const;
+  const { staff } = await open(
+    { bookings: { ...walks.bookings, actions: { ...walks.bookings.actions, book } } },
+    {
+      handlers: [...handlers, "action:bookings.book"],
+      async answer(_handler, input) {
+        inputs.push(input);
+        return { status: "done", message: "Booked" };
+      },
+    },
+  );
+  const act = (action: string) =>
+    staff("action", { collection: "bookings", action, input: { contact: "sam@example.com" } });
+  expect(await act("book")).toEqual({ status: "done", message: "Booked" });
+  expect(inputs).toMatchObject([{ record: null, input: { contact: "sam@example.com" } }]);
+  const confirm = staff("action", {
+    collection: "bookings",
+    action: "confirm",
+    input: { date: "2027-01-04" },
+  });
+  await expect(confirm).rejects.toThrow("Send its id and version");
+});
+
 it("shows staff the message when the site's action throws", async () => {
   const { staff } = await open(walks, {
     handlers,

@@ -1,6 +1,7 @@
 import { InvalidInput, type Database } from "@pakshi/runtime";
+import type { PublishedEntries } from "@repo/content-contract";
 import type { Comparison, CountInput, Filters, ListInput, StoredRecord } from "@repo/data-contract";
-import { isScalar, isScalarValue, type Field, type Value } from "@repo/fields";
+import { isScalar, isScalarValue, type Field, type Value, type Values } from "@repo/fields";
 import {
   and,
   asc,
@@ -20,11 +21,12 @@ import {
 } from "drizzle-orm";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import { toRecord, type Row } from "./records.js";
-import type { CollectionTable, Tables } from "./tables.js";
+import type { CollectionTable, FieldLinks, Tables } from "./tables.js";
 
 const moment = { type: "datetime" } as const satisfies Field;
 const identifier = { type: "text" } as const satisfies Field;
@@ -53,8 +55,36 @@ function plainColumn({ table, columns }: CollectionTable, name: string): PlainCo
   return stored && isScalar(stored.field) ? stored : undefined;
 }
 
+/** The characters JavaScript trims, so that blank text means the same here as in a write. */
+const blanks = " \t\n\v\f\r\u00a0\ufeff";
+
+/** Matches what a required field refuses. */
+function isEmpty({ column, field }: PlainColumn) {
+  switch (field.type) {
+    case "text":
+      return sql`trim(coalesce(${column}, ''), ${blanks}) = ''`;
+    case "list":
+    case "blocks":
+      return sql`coalesce(${column}, '[]') = '[]'`;
+    default:
+      return isNull(column);
+  }
+}
+
 function isComparison(value: Filters[string]): value is Comparison {
   return Predicate.isObject(value);
+}
+
+function linkedTo(
+  db: Database["Service"]["db"],
+  { table }: CollectionTable,
+  links: FieldLinks["table"],
+  matches?: SQL,
+) {
+  return db
+    .select({ found: sql`1` })
+    .from(links)
+    .where(and(eq(links.record, table.id), matches));
 }
 
 export const filterBy = Effect.fnUntraced(function* (
@@ -66,6 +96,13 @@ export const filterBy = Effect.fnUntraced(function* (
   for (const [name, value] of Object.entries(filters)) {
     const path = `${target.collection}.${name}`;
     const links = target.links.get(name)?.table;
+    if (isComparison(value) && value.empty) {
+      const stored = target.columns.get(name);
+      if (stored) conditions.push(isEmpty(stored));
+      else if (links) conditions.push(sql`NOT ${exists(linkedTo(db, target, links))}`);
+      else return yield* invalid(`Cannot filter by ${path}.`);
+      continue;
+    }
     const { column, field } = links
       ? { column: links.target, field: identifier }
       : (plainColumn(target, name) ?? (yield* invalid(`Cannot filter by ${path}.`)));
@@ -84,18 +121,19 @@ export const filterBy = Effect.fnUntraced(function* (
         if (limit !== undefined) matches.push(comparisons[bound](column, limit));
       }
       if (value.in) matches.push(sql`${column} IN ${valuesOf(value.in)}`);
+      if (value.contains !== undefined) {
+        if (field.type !== "text" || links)
+          return yield* invalid(
+            `Only a text field can contain text. Check the filter for ${path}.`,
+          );
+        // D1 limits a LIKE pattern to 50 bytes.
+        matches.push(sql`instr(lower(${column}), lower(${value.contains})) > 0`);
+      }
     } else matches.push(value === null ? isNull(column) : eq(column, value));
 
     if (!links) conditions.push(...matches);
-    else {
-      const linked = db
-        .select({ found: sql`1` })
-        .from(links)
-        .where(
-          and(eq(links.record, target.table.id), value === null ? undefined : and(...matches)),
-        );
-      conditions.push(value === null ? sql`NOT ${exists(linked)}` : exists(linked));
-    }
+    else if (value === null) conditions.push(sql`NOT ${exists(linkedTo(db, target, links))}`);
+    else conditions.push(exists(linkedTo(db, target, links, and(...matches))));
   }
   return and(...conditions);
 });
@@ -104,7 +142,13 @@ export const findTable = Effect.fnUntraced(function* (tables: Tables, collection
   return tables.get(collection) ?? (yield* invalid(`Unknown collection "${collection}".`));
 });
 
-const toRecords = Effect.fnUntraced(function* (
+function idsIn(value: Value | undefined): readonly string[] {
+  if (Predicate.isString(value)) return [value];
+  return Array.isArray(value) ? value.filter(Predicate.isString) : [];
+}
+
+/** Adds the IDs behind each reference to many records. */
+export const toRecords = Effect.fnUntraced(function* (
   { db, run }: Database["Service"],
   target: CollectionTable,
   rows: readonly Row[],
@@ -128,41 +172,54 @@ const toRecords = Effect.fnUntraced(function* (
   return rows.map((row) => toRecord(target, row, linked.get(row.id) ?? new Map()));
 });
 
-/** Adds the IDs behind each reference to many records, then any records to include. */
+/** Where a reference to a published entry leads, when the site has the Content module. */
+type Published = Option.Option<PublishedEntries["Service"]>;
+
+interface Including {
+  readonly include?: readonly string[] | undefined;
+  readonly published: Published;
+}
+
+/** Reads what a reference points at. Content leaves out entries a visitor could not see. */
+const findReferenced = Effect.fnUntraced(function* (
+  database: Database["Service"],
+  tables: Tables,
+  published: Published,
+  collection: string,
+  ids: readonly string[],
+): Effect.fn.Return<readonly (Values & { readonly id: string })[], Error> {
+  const other = tables.get(collection);
+  if (!ids.length) return [];
+  if (!other) return Option.isSome(published) ? yield* published.value.get(collection, ids) : [];
+  const found: readonly Row[] = yield* database.run(
+    database.db
+      .select()
+      .from(other.table)
+      .where(sql`${other.table.id} IN ${valuesOf(ids)}`),
+  );
+  return yield* toRecords(database, other, found);
+});
+
+/** Turns rows into records, with whatever the query includes. */
 export const complete = Effect.fnUntraced(function* (
   database: Database["Service"],
   tables: Tables,
   target: CollectionTable,
   rows: readonly Row[],
-  include: readonly string[] = [],
+  { include = [], published }: Including,
 ) {
-  const { db, run } = database;
   const records = yield* toRecords(database, target, rows);
   for (const name of include) {
     const field = Object.hasOwn(target.fields, name) ? target.fields[name] : undefined;
-    const other = field?.type === "reference" ? tables.get(field.collection) : undefined;
-    if (!field || field.type !== "reference" || !other)
+    if (field?.type !== "reference")
       return yield* invalid(`Cannot include ${target.collection}.${name}.`);
-    const referenced = (record: StoredRecord) => record[name + (field.many ? "Ids" : "Id")];
-    const wanted = [...new Set(records.flatMap((record) => referenced(record) ?? []))];
-    const found: readonly Row[] = wanted.length
-      ? yield* run(
-          db
-            .select()
-            .from(other.table)
-            .where(sql`${other.table.id} IN ${valuesOf(wanted)}`),
-        )
-      : [];
-    const expanded = new Map(
-      (yield* toRecords(database, other, found)).map((record) => [record.id, record]),
-    );
+    const referenced = (record: StoredRecord) => idsIn(record[name + (field.many ? "Ids" : "Id")]);
+    const wanted = [...new Set(records.flatMap(referenced))];
+    const found = yield* findReferenced(database, tables, published, field.collection, wanted);
+    const expanded = new Map(found.map((item) => [item.id, item]));
     for (const [index, record] of records.entries()) {
-      const value = referenced(record);
-      const expand = (id: Value) => (Predicate.isString(id) && expanded.get(id)) || null;
-      records[index] = {
-        ...record,
-        [name]: Array.isArray(value) ? value.map(expand) : expand(value ?? null),
-      };
+      const items = referenced(record).flatMap((id) => expanded.get(id) ?? []);
+      records[index] = { ...record, [name]: field.many ? items : (items[0] ?? null) };
     }
   }
   return records;
@@ -255,6 +312,7 @@ export const listRecords = Effect.fnUntraced(function* (
   database: Database["Service"],
   tables: Tables,
   input: ListInput,
+  published: Published,
 ) {
   const { limit = 25, cursor, include } = input;
   const target = yield* findTable(tables, input.collection);
@@ -279,7 +337,7 @@ export const listRecords = Effect.fnUntraced(function* (
   );
   const shown = rows.slice(0, limit);
   const last = shown.at(-1);
-  const items = yield* complete(database, tables, target, shown, include);
+  const items = yield* complete(database, tables, target, shown, { include, published });
   if (!last || rows.length <= limit) return { items, nextCursor: null };
   const keys = order.map(({ name }) => last[name] ?? null);
   return { items, nextCursor: yield* Schema.encodeEffect(Cursor)({ query, keys }) };

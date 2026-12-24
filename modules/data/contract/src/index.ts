@@ -24,6 +24,8 @@ export type RecordPage = Data.RecordPage;
 export type CommitResult = Data.CommitResult;
 export type StaffAction = Data.StaffAction;
 export type ActionResult = Data.ActionResult;
+export type EntriesInput = Data.EntriesInput;
+export type EntryTitle = Data.EntryTitle;
 
 const name = Schema.NonEmptyString;
 const names = Schema.Array(name).check(Schema.isUnique());
@@ -51,7 +53,11 @@ export const DataOptions = Schema.Struct({
       actions: Schema.optionalKey(
         Schema.Record(
           Schema.String,
-          Schema.Struct({ label: Schema.NonEmptyString, input: Schema.optionalKey(Fields) }),
+          Schema.Struct({
+            label: Schema.NonEmptyString,
+            record: Schema.optionalKey(Schema.Boolean),
+            input: Schema.optionalKey(Fields),
+          }),
         ),
       ),
     }),
@@ -71,6 +77,8 @@ const filters = Schema.Record(
         lt: bound,
         lte: bound,
         in: Schema.optionalKey(Schema.Array(scalar)),
+        contains: Schema.optionalKey(Schema.NonEmptyString),
+        empty: Schema.optionalKey(Schema.Literal(true)),
       }).check(Schema.isMinProperties(1)),
     ]),
   ),
@@ -171,11 +179,23 @@ export const CommitResult = Schema.Union([
 ]) satisfies Schema.Codec<Data.CommitResult>;
 
 export const StaffAction = Schema.Struct({
-  ...target,
+  collection: name,
   action: name,
-  version: Schema.String,
+  id: Schema.optionalKey(target.id),
+  version: Schema.optionalKey(Schema.String),
   input: values,
 }) satisfies Schema.Codec<Data.StaffAction>;
+
+export const EntriesInput = Schema.Struct({
+  collection: name,
+  ids: Schema.optionalKey(names.check(Schema.isMaxLength(50))),
+  search: Schema.optionalKey(Schema.String),
+}) satisfies Schema.Codec<Data.EntriesInput>;
+
+export const EntryTitle = Schema.Struct({
+  id: Schema.String,
+  title: Schema.String,
+}) satisfies Schema.Codec<Data.EntryTitle>;
 
 /** What the site's own code may answer. */
 export const ActionReply = Schema.Union([
@@ -227,6 +247,8 @@ export function checkCollections({ collections, published }: Data.DataOptions) {
       checkCondition(fields, collection, rule);
     }
     checkNames(Object.keys(actions), collection + ".actions");
+    for (const [action, { input = {} }] of Object.entries(actions))
+      checkFields(input, `${collection}.actions.${action}`, { collections: known });
     for (const [field, { type, localized }] of Object.entries(fields)) {
       const path = `${collection}.${field}`;
       if (systemNames.includes(field)) throw new Error(`Rename ${path}. Every record has its own.`);

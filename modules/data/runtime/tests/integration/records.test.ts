@@ -354,6 +354,41 @@ it("filters, sorts and pages without losing or repeating records that tie", asyn
   );
 });
 
+it("finds text inside a field and records that lack a value", async () => {
+  const { save, invoke } = await open({
+    patients: {
+      fields: {
+        name: { type: "text" },
+        born: { type: "date" },
+        phones: { type: "list", of: { type: "text" } },
+        family: { type: "reference", collection: "patients", many: true },
+      },
+    },
+  });
+  const add = (id: string, values: JsonObject) =>
+    save({ type: "create", collection: "patients", id, values });
+  await add("asha", { name: "Asha Rao", born: "1990-02-01", phones: ["0100"] });
+  await add("ben", { name: "Ben 100%", phones: [], family: ["asha"] });
+  await add("blank", { name: " \t" });
+  const find = async (where: Filters) => {
+    const page = await invoke<RecordPage>("list", {
+      collection: "patients",
+      where,
+      orderBy: { id: "asc" },
+    });
+    return page.items.map(({ id }) => id);
+  };
+  expect(await find({ name: { contains: "RAO" } })).toEqual(["asha"]);
+  expect(await find({ name: { contains: "0%" } })).toEqual(["ben"]);
+  expect(await find({ name: { contains: "n 1".padEnd(80, "x") } })).toEqual([]);
+  expect(await find({ name: { empty: true } })).toEqual(["blank"]);
+  expect(await find({ born: { empty: true } })).toEqual(["ben", "blank"]);
+  expect(await find({ phones: { empty: true } })).toEqual(["ben", "blank"]);
+  expect(await find({ family: { empty: true } })).toEqual(["asha", "blank"]);
+  await expect(find({ born: { contains: "1990" } })).rejects.toThrow("patients.born");
+  await expect(find({ name: { contains: "" } })).rejects.toThrow("length of at least 1");
+});
+
 it("rejects a filter, sort or cursor it cannot honour instead of widening the query", async () => {
   const { save, invoke } = await open(clinic);
   await save(marlow, chen);

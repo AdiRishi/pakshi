@@ -2122,6 +2122,9 @@ importers:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20261217.1
+      '@repo/content-contract':
+        specifier: workspace:*
+        version: link:../../content/contract
       '@repo/data-contract':
         specifier: workspace:*
         version: link:../contract
@@ -3631,6 +3634,9 @@ importers:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20261217.1
+      '@pakshi/data-runtime':
+        specifier: workspace:*
+        version: link:../../modules/data/runtime
       '@pakshi/email-runtime':
         specifier: workspace:*
         version: link:../../modules/email/runtime
@@ -3640,6 +3646,9 @@ importers:
       '@pakshi/payments':
         specifier: workspace:*
         version: link:../../modules/payments/site
+      '@repo/data-contract':
+        specifier: workspace:*
+        version: link:../../modules/data/contract
       '@repo/forms-contract':
         specifier: workspace:*
         version: link:../../modules/forms/contract

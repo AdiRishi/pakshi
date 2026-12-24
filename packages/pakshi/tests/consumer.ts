@@ -85,6 +85,20 @@ const config = defineSite(
     defineDiscount("cards", ({ quantity }) =>
       quantity >= 3 ? { label: "Three or more", percentOff: 15 } : null,
     ),
+    action("bookings", "book", {
+      label: "Book",
+      record: false,
+      input: {
+        patient: text({ required: true }),
+        day: date({ required: true, default: "2027-01-04" }),
+      },
+      async run({ site, input, ...rest }) {
+        // @ts-expect-error This action does not start from a record.
+        console.log(rest.record);
+        const day: string = input.day;
+        await site.data.bookings.create({ patient: input.patient, confirmed: day });
+      },
+    }),
     action("bookings", "confirm", {
       label: "Confirm a date",
       input: { date: date({ required: true }), note: text() },
@@ -139,6 +153,16 @@ export async function read(site: Site) {
   await site.workflows.reminder.signal(run.id, "reply", { coming: true });
   const reserved: "reserved" | "full" = await site.places.reserve("asha");
   return reserved;
+}
+
+export async function search(site: Site) {
+  await site.data.bookings.list({
+    where: { patient: { contains: "ash" }, offered: { empty: true } },
+  });
+  // @ts-expect-error Only text can contain text.
+  await site.data.bookings.list({ where: { confirmed: { contains: "2027" } } });
+  // @ts-expect-error A list can only be checked for being empty.
+  await site.data.bookings.list({ where: { offered: "2027-01-04" } });
 }
 
 export async function rejectMistakes(site: Site) {

@@ -15,5 +15,6 @@ export {
   text,
 } from "./builders.js";
 export type * from "./infer.js";
+export { titleField } from "./title.js";
 export { decodeValues, encodeValues, type DecodedValues, type Encodable } from "./transport.js";
 export type * from "./types.js";

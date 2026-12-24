@@ -4,7 +4,7 @@ import { validateValues, withDefaults, type Fields, type Value, type Values } fr
 import { and, eq, exists, getTableColumns, notExists, sql, type SQL } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 
-import { complete, filterBy, findTable } from "./queries.js";
+import { filterBy, findTable, toRecords } from "./queries.js";
 import type { Row } from "./records.js";
 import { refusals, type CollectionTable, type Tables } from "./tables.js";
 
@@ -271,7 +271,7 @@ export const commit = Effect.fnUntraced(function* (
     const rows: readonly Row[] = yield* database.run(
       db.select().from(target.table).where(eq(target.table.createKey, key)),
     );
-    const [record] = yield* complete(database, tables, target, rows);
+    const [record] = yield* toRecords(database, target, rows);
     return record ? { status: "exists", operation, record } : { status: "conflict", operation };
   }
 
@@ -281,6 +281,6 @@ export const commit = Effect.fnUntraced(function* (
     return { status: "saved", record: null };
   const target = yield* findTable(tables, only.collection);
   const rows: readonly Row[] = results[checks.length];
-  const [record = null] = yield* complete(database, tables, target, rows);
+  const [record = null] = yield* toRecords(database, target, rows);
   return { status: "saved", record };
 });

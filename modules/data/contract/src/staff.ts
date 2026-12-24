@@ -1,6 +1,8 @@
 import type {
   ActionResult,
   CommitResult,
+  EntriesInput,
+  EntryTitle,
   GetInput,
   ListInput,
   RecordPage,
@@ -28,4 +30,5 @@ export type ModuleOperations = {
     CommitResult
   >;
   action: Declares<StaffAction, ActionResult>;
+  entries: Declares<EntriesInput, readonly EntryTitle[]>;
 };
