@@ -58,6 +58,8 @@ export interface Selection {
   /** The build and deployment of the calling site. */
   readonly label?: string | undefined;
   readonly deployment?: number | undefined;
+  /** The deployment that made it live. It can bring back the same ID with its fields reordered. */
+  readonly switched?: number | undefined;
 }
 
 export interface OpenRelease {
@@ -171,14 +173,14 @@ export async function siteOrigin(env: Bindings) {
   return origin;
 }
 
-/** A release never changes, so an isolate builds each one once for the site's address. */
+/** An isolate builds a release once for each caller, switch and address of the site. */
 const opened = new WeakMap<Bindings, Map<string, OpenRelease>>();
 
 export async function open(env: Bindings, selection: Selection = {}): Promise<OpenRelease> {
-  const { label, deployment } = selection;
+  const { label, deployment, switched } = selection;
   // The first request creates the tables, and has no release to name yet.
   const origin = selection.id === undefined ? env.SITE_ORIGIN : await siteOrigin(env);
-  const key = JSON.stringify([selection.id, label, deployment, origin]);
+  const key = JSON.stringify([selection.id, label, deployment, switched, origin]);
   const known = opened.get(env)?.get(key);
   if (known) return known;
   // Only a finished build is kept. Another request may not wait for this one's I/O.
@@ -311,12 +313,13 @@ export async function liveRelease(env: Bindings): Promise<OpenRelease | undefine
     if (active?.release !== current.release) return;
     current = active;
   }
-  return open(env, { id: current?.release });
+  return open(env, { id: current?.release, switched: current?.number });
 }
 
 /** The release of the newest deployment, also while that waits to be confirmed. */
 export async function newestRelease(env: Bindings) {
-  return open(env, { id: (await currentDeployment(env.DB))?.release });
+  const newest = await currentDeployment(env.DB);
+  return open(env, { id: newest?.release, switched: newest?.number });
 }
 
 const transition = Schema.decodeUnknownOption(
