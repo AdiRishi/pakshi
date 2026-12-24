@@ -32,6 +32,16 @@ function describe({ status, error }: InstanceStatus): WorkflowStatus {
   }
 }
 
+/** Cloudflare forgets an ended instance after its retention period, so it can be gone already. */
+export async function deleteInstance(workflow: Pick<Workflow, "get">, run: WorkflowRun) {
+  try {
+    const instance = await workflow.get(workflowInstanceId(run));
+    await instance.delete();
+  } catch (error) {
+    if (!String(error).includes("instance.not_found")) throw error;
+  }
+}
+
 export function cloudflareWorkflows(
   binding: (run: WorkflowRun) => Pick<Workflow<WorkflowRun>, "create" | "get">,
 ): WorkflowHost {
@@ -58,6 +68,7 @@ export function cloudflareWorkflows(
       const instance = await binding(run).get(workflowInstanceId(run));
       await instance.sendEvent(signal);
     },
+    delete: (run) => deleteInstance(binding(run), run),
   };
 }
 

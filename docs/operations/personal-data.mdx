@@ -12,6 +12,7 @@ Priya asks the walking club to delete everything it has about her. Staff can del
 | Records | Open the record and choose **Delete record**. This needs `data.delete`. | The record, straight away. Studio refuses while another record still refers to it, and names that record's collection. |
 | Inbox | Open the request and choose [**Delete request**](/capabilities/forms#delete-requests). This needs `forms.inbox.delete`. | The answers and uploaded files, and notifications that still wait. The Runtime keeps a receipt and fingerprints that contain no answers. |
 | Activity | Choose **Dismiss** beside each failed job that you don't want to run again. This needs `jobs.manage`. | The failed job with its data, such as the address and the text of an email. |
+| Activity | Open a workflow run that has ended and choose **Delete run**. This needs `workflows.manage`. | The run's input, decisions and result, in the site's database and at Cloudflare. The reference stays, so it can't start another run by accident. |
 
 The list says why an email failed but not who it was for, so that people who only look after jobs don't see addresses. If you can't tell which one is Priya's, dismiss every failed email you no longer need. The Runtime deletes a failed job by itself 30 days after its last attempt.
 
@@ -23,22 +24,10 @@ A site with several collections about one person can offer its own [staff action
 | --- | --- |
 | **Backups and D1 Time Travel.** An archive keeps the data as it was. Cloudflare can restore the database to any minute of the last 30 days, or 7 on the free plan. Time Travel can't be turned off. | Delete archives when you no longer need them. Keep a list of the record IDs and receipts you deleted, and delete them again after a [restore](/operations/recovery#restore-a-database). |
 | **Emails that were sent, or still wait on the queue.** Nobody can recall a sent email. One that Cloudflare can't deliver yet keeps trying for almost six hours, and only then shows up as failed. | Check **Activity** again the next day. Cloudflare Email Service has [logs of its own](https://developers.cloudflare.com/email-service/observability/logs/). |
-| **Workflow runs.** The site's database keeps each run's reference, input, decisions and result. Cloudflare also keeps a finished run for [3 to 30 days](https://developers.cloudflare.com/workflows/reference/limits/), depending on the plan. | [Delete the run](#delete-a-workflow-run) once it has ended. |
+| **The reference of a deleted workflow run.** It stays, so that the same reference can't start another run. | Use a record's ID as the reference, not a name or an address. |
 | **Payments, orders and subscriptions.** The site keeps them as evidence of the sale, and the payment provider has its own copy. | Ask your accountant how long to keep them. Request the deletion from Stripe, Razorpay or MIPS separately. |
 | **The visitor's account.** Studio can't delete one yet. | Delete the person's records and requests, and tell them that the account remains. |
 | **Copies outside the site.** These are CSV exports, webhook receivers and logs written by the site's code. | Delete them where they are kept. |
 | **Test inboxes.** Previews and local sites keep the email they would have sent. | Delete the preview, or send `null` to `POST /api/email/clearTestInbox`. |
 
-### Delete a workflow run
-
-Pass a workflow the ID of a record instead of a name or an address. The run then holds nothing personal, and deleting the record is enough.
-
-If a run already contains personal data, wait until it has ended. Copy its ID from **Technical details** in Studio and run these statements against the site's D1 database.
-
-```sql
-DELETE FROM workflow_outputs WHERE run_id = 'the run ID';
-DELETE FROM workflow_signals WHERE run_id = 'the run ID';
-DELETE FROM workflow_runs WHERE id = 'the run ID';
-```
-
-The workflow can then start again with the same reference. In Cloudflare Workflows, delete the instance with the same ID, or let it expire.
+A workflow that receives a record's ID instead of a name or an address holds nothing personal, so deleting the record is enough. If Studio can no longer reach a very old run at Cloudflare, it deletes the site's copy. Cloudflare then deletes its own within [30 days](https://developers.cloudflare.com/workflows/reference/limits/) of the run's end.

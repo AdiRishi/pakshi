@@ -112,7 +112,7 @@ async function open({ live = false, secrets = from }: { live?: boolean; secrets?
   const staff = async (path: string, input: Json) => {
     const found = release.findStaffOperation(path);
     if (!found?.run) throw new Error("Unknown staff operation.");
-    const member = { id: "mara", email: null, owner: true };
+    const member = { id: "mara", email: null, owner: true, permissions: [] };
     const work = found.run(input);
     return during((visit) =>
       Effect.runPromise(release.runStaff(work, { ...visit, staff: member })),

@@ -88,7 +88,7 @@ export async function open(images: ImagesBinding = env.IMAGES) {
   );
   await Effect.runPromise(release.prepare({ hides: false }));
   const visit = { waitUntil: () => {}, callSite: null };
-  const member = { ...visit, staff: { id: "priya", email: null, owner: false } };
+  const member = { ...visit, staff: { id: "priya", email: null, owner: false, permissions: [] } };
 
   const invoke = async <Result>(module: string, operation: string, input: Json) => {
     const result = await Effect.runPromise(release.invoke({ module, operation, input }, visit));

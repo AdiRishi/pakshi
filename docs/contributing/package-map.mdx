@@ -191,6 +191,7 @@ Expand a folder to see its packages. The tables after the tree describe what eac
       <Tree.Folder name="staff-api" openable={false} />
       <Tree.Folder name="standalone" openable={false} />
       <Tree.Folder name="staff-directory" openable={false} />
+      <Tree.Folder name="studio-contract" openable={false} />
       <Tree.Folder name="ui" openable={false} />
       <Tree.Folder name="vite" openable={false} />
       <Tree.Folder name="workflow-protocol" openable={false} />
@@ -261,14 +262,15 @@ Expand a folder to see its packages. The tables after the tree describe what eac
 | `packages/runtime-worker` | `@repo/runtime-worker` | Worker entrypoints, saved releases, and the switch between them. |
 | `packages/site-callbacks` | `@repo/site-callbacks` | Name the handlers and schedules a site declares, and reach the Site Worker that runs them. |
 | `packages/staff-api` | `@repo/staff-api` | Authorise and execute the staff operations contributed by enabled modules. |
+| `packages/studio-contract` | `@repo/studio-contract` | What a module describes for Studio: pages, screens, their operations and problems that need a person. |
 | `packages/permissions` | `@repo/permissions` | Evaluate current role, target, environment and session scopes for staff operations. |
 | `packages/jobs` | `@repo/jobs` | Send jobs to Cloudflare Queues, save those that follow a commit, run schedules and keep what failed. |
 | `packages/workflow-protocol` | `@repo/workflow-protocol` | Run identity, signals, step inputs and the retained implementation revision. |
 | `packages/database` | `@repo/database` | Internal storage operations, capabilities and write guarantees shared by the adapters. |
 | `packages/postgres` | `@repo/postgres` | Postgres connections, transactions, constraints and dialect-specific plans. |
 | `packages/collections` | `@repo/collections` | Tables built from field definitions, release checks against stored values, filters and page cursors. Data and Content share them. |
-| `modules/data/contract` | `@repo/data-contract` | Collection settings, queries, writes and staff operations of the Data module. |
-| `modules/data/runtime` | `@pakshi/data-runtime` | Tables, queries, conditional batches and schema changes for a site's own records. |
+| `modules/data/contract` | `@repo/data-contract` | Collection settings, queries and writes of the Data module. |
+| `modules/data/runtime` | `@pakshi/data-runtime` | Tables, queries, conditional batches, schema changes and staff pages for a site's own records. |
 
 ## Accounts, content and communication
 

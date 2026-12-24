@@ -2,7 +2,7 @@ import type { manageDomain } from "@repo/standalone";
 import { Argument, Command, Flag } from "effect/cli";
 import * as Effect from "effect/Effect";
 
-import { target } from "./release.js";
+import { target } from "./target.js";
 
 const options = { ...target, hostname: Argument.String("hostname") };
 

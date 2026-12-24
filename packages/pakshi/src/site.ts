@@ -1,5 +1,5 @@
 import type { ActionDefinition, UniqueRule } from "@repo/data-contract/site";
-import type { Fields, Keys, References, ValueOf } from "@repo/fields/site";
+import type { Fields, Keys, Label, References, ValueOf } from "@repo/fields/site";
 import {
   settingPattern,
   settingTypes,
@@ -53,7 +53,7 @@ export interface PublishedCollection extends DefinedCollection {
 }
 
 interface DefinedCollection {
-  readonly label?: string;
+  readonly label?: Label;
   readonly fields: Fields;
   readonly indexes?: readonly (readonly string[])[];
 }
@@ -269,7 +269,7 @@ function declaredActions(callbacks: readonly Callback<never>[], records: Collect
   const declared: Declared = {};
   for (const { action } of callbacks) {
     if (!action) continue;
-    const { collection, name, label, record, input } = action;
+    const { collection, name, label, record, input, confirm } = action;
     if (!Object.hasOwn(records, collection))
       throw new Error(
         `The action ${name} needs a collection. ${collection} is not in this site's records.`,
@@ -278,6 +278,7 @@ function declaredActions(callbacks: readonly Callback<never>[], records: Collect
       ...declared[collection],
       [name]: {
         label,
+        ...(confirm && { confirm }),
         ...(!record && { record }),
         ...(Object.keys(input).length && { input }),
       },
@@ -332,14 +333,7 @@ export function defineSite(
   }
   const actions = declaredActions(callbacks, records);
   const installed: Record<string, SiteModule> = {};
-  for (const [name, module] of Object.entries(modules)) {
-    if (["data", "workflows", "settings", "limit"].includes(name))
-      throw new Error(`Choose another name for modules.${name}. The SDK uses it.`);
-    installed[name] = "publishes" in module ? module.withCollections(published) : module;
-  }
-  const [first] = Object.keys(published);
-  if (first && !Object.values(modules).some((module) => "publishes" in module))
-    throw new Error(`${first} has publishing: true. Add content() to modules.`);
+  // Studio's navigation follows this order, and the site writes its collections first.
   if (Object.keys(records).length)
     installed.data = dataModule(
       Object.fromEntries(
@@ -350,6 +344,14 @@ export function defineSite(
       ),
       published,
     );
+  for (const [name, module] of Object.entries(modules)) {
+    if (["data", "workflows", "settings", "limit"].includes(name))
+      throw new Error(`Choose another name for modules.${name}. The SDK uses it.`);
+    installed[name] = "publishes" in module ? module.withCollections(published) : module;
+  }
+  const [first] = Object.keys(published);
+  if (first && !Object.values(modules).some((module) => "publishes" in module))
+    throw new Error(`${first} has publishing: true. Add content() to modules.`);
   return {
     collections: records,
     published,

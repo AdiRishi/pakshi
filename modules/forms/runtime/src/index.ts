@@ -11,6 +11,7 @@ import {
   Jobs,
   Limiter,
   operation,
+  screen,
   Secrets,
   staffOperation,
   staffRequest,
@@ -107,11 +108,43 @@ export default defineModule({
   migrations,
   requiredFiles: "SELECT id FROM forms_uploads WHERE receipt IS NOT NULL",
   permissions: {
-    "inbox.read": { label: "Read requests" },
-    "inbox.manage": { label: "Archive requests and resend notifications" },
-    "inbox.delete": { label: "Delete requests and choose how long to keep them" },
-    edit: { label: "Edit forms" },
-    publish: { label: "Publish forms" },
+    "inbox.read": {
+      label: { en: "Read the inbox", fr: "Lire les demandes" },
+      help: {
+        en: "See and download what visitors send.",
+        fr: "Voir et télécharger ce que les visiteurs envoient.",
+      },
+    },
+    "inbox.manage": {
+      label: { en: "Manage requests", fr: "Gérer les demandes" },
+      help: {
+        en: "Archive requests, mark them read and resend notifications.",
+        fr: "Archiver les demandes, les marquer comme lues et renvoyer les notifications.",
+      },
+      needs: "inbox.read",
+    },
+    "inbox.delete": {
+      label: { en: "Delete requests", fr: "Supprimer les demandes" },
+      help: {
+        en: "Delete requests permanently and choose how long the site keeps them.",
+        fr: "Supprimer définitivement des demandes et choisir combien de temps le site les conserve.",
+      },
+      needs: "inbox.read",
+    },
+    edit: {
+      label: { en: "Edit forms", fr: "Modifier les formulaires" },
+      help: {
+        en: "Change questions and save drafts.",
+        fr: "Modifier les questions et enregistrer des brouillons.",
+      },
+    },
+    publish: {
+      label: { en: "Publish forms", fr: "Publier les formulaires" },
+      help: {
+        en: "Put a saved draft live on the site.",
+        fr: "Mettre en ligne un brouillon enregistré.",
+      },
+    },
   },
   make: Effect.fnUntraced(function* (options) {
     const database = yield* Database;
@@ -158,6 +191,19 @@ export default defineModule({
 
     return {
       prepare: questions.prepare,
+      studio: [
+        screen("/inbox", {
+          label: { en: "Inbox", fr: "Demandes" },
+          icon: "inbox",
+          permission: "inbox.read",
+          badge: inbox.unread,
+        }),
+        screen("/forms", {
+          label: { en: "Forms", fr: "Formulaires" },
+          icon: "list",
+          permission: ["edit", "publish"],
+        }),
+      ],
       site: {
         get: operation(Schema.NonEmptyString, Schema.NullOr(PublishedForm), questions.get),
         submit: operation(
@@ -215,12 +261,6 @@ export default defineModule({
           input: InboxQuery,
           output: InboxPage,
           run: inbox.page,
-        }),
-        unread: staffOperation({
-          permission: "inbox.read",
-          input: Schema.Null,
-          output: Schema.Struct({ unread: InboxPage.fields.unread }),
-          run: () => Effect.map(inbox.unread, (unread) => ({ unread })),
         }),
         open: staffOperation({
           permission: "inbox.read",

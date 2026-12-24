@@ -9,13 +9,20 @@ const failuresPageSize = 100;
 const runsPageSize = 50;
 
 export const jobsQuery = infiniteQueryOptions({
-  queryKey: jobsKey,
+  queryKey: [...jobsKey, "list"],
   queryFn: ({ pageParam }) => api.jobs("list", pageParam ? { before: pageParam } : {}),
   initialPageParam: "",
   getNextPageParam: ({ failures }) =>
     failures.length === failuresPageSize ? failures.at(-1)?.id : undefined,
   refetchInterval: ({ state }) =>
     state.data?.pages[0]?.failures.some(({ status }) => status === "retrying") ? 5_000 : 60_000,
+});
+
+/** Under the jobs, so that acting on one also refreshes what is left. */
+export const healthQuery = queryOptions({
+  queryKey: [...jobsKey, "health"],
+  queryFn: () => api.jobs("health", null),
+  refetchInterval: 60_000,
 });
 
 const endedStatuses = new Set(["complete", "terminated", "errored", "timed_out", "missing_code"]);

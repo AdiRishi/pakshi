@@ -19,9 +19,9 @@ const isListing = Schema.is(
 /** Someone else saves the only record, and the list behind the open dialog shows it. */
 async function changeElsewhere(owner: Page, staffURL: string, notes: string) {
   const post = (operation: string, data: Readonly<Record<string, Schema.Json>>) =>
-    owner.request.post(new URL("api/data/" + operation, staffURL).href, {
+    owner.request.post(new URL("api/data/rotas." + operation, staffURL).href, {
       headers: { Origin: new URL(staffURL).origin },
-      data: { collection: "rotas", ...data },
+      data,
     });
   const listing = await (await post("list", {})).json();
   if (!isListing(listing)) throw new Error("Expected one record.");
@@ -96,7 +96,7 @@ test("staff choose a published entry and never overwrite a change they have not 
   await adding.getByRole("combobox", { name: "Leader, Choose an entry" }).click();
   await owner.getByRole("option", { name: "Priya Nair" }).click();
   // The record is saved, but its reply is lost, so staff press again.
-  await loseReply(owner, "/api/data/create");
+  await loseReply(owner, "/api/data/rotas.create");
   await adding.getByRole("button", { name: "Save" }).click();
   await expect(adding.getByRole("alert")).toContainText("Studio couldn't reach the server");
   await adding.getByRole("button", { name: "Save" }).click();
@@ -127,7 +127,7 @@ test("staff choose a published entry and never overwrite a change they have not 
   await changeElsewhere(owner, site.staffURL, "Cancelled");
   await announcing.getByRole("button", { name: "Announce" }).click();
   await expect(announcing.getByRole("alert")).toContainText("Someone else changed this record");
-  await announcing.getByRole("button", { name: "Cancel" }).click();
+  await announcing.getByRole("button", { name: "Go back" }).click();
   await rota.getByRole("button", { name: "Announce" }).click();
   await announcing.getByLabel("Message").fill("No walk today");
   await submitOffline(owner, announcing, "Announce");
@@ -147,12 +147,10 @@ test("staff choose a published entry and never overwrite a change they have not 
 
   const data = async (operation: string, input: Readonly<Record<string, Schema.Json>>) =>
     (await site.staff.post("api/data/" + operation, { data: input })).json();
-  const [kept] = (await data("list", { collection: "rotas" })).items;
+  const [kept] = (await data("rotas.list", {})).items;
   const places = Array.from({ length: 26 }, (_, index) => `Pier ${index + 1}`);
-  const shifts = await Promise.all(
-    places.map((place) =>
-      data("create", { collection: "shifts", key: place, values: { rota: kept.id, place } }),
-    ),
+  await Promise.all(
+    places.map((place) => data("shifts.create", { key: place, values: { rota: kept.id, place } })),
   );
 
   const deleting = owner.getByRole("alertdialog", { name: "Delete Saturday?" });
@@ -186,7 +184,7 @@ test("staff choose a published entry and never overwrite a change they have not 
   await expect(owner.getByRole("rowheader")).toHaveCount(25);
   await owner.context().setOffline(true);
   const refresh = owner.waitForEvent("requestfailed", (request) =>
-    request.url().endsWith("/api/data/list"),
+    request.url().endsWith("/api/data/shifts.list"),
   );
   await owner.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
   await refresh;
@@ -199,14 +197,15 @@ test("staff choose a published entry and never overwrite a change they have not 
   await owner.context().setOffline(false);
   await expect(owner.getByRole("list", { name: "Members" })).toBeVisible();
 
+  const { items: left } = await data("shifts.list", { limit: 100 });
   await Promise.all(
-    shifts.map(({ record: { id, version } }) =>
-      data("delete", { collection: "shifts", id, version }),
+    left.map(({ id, version }: Record<"id" | "version", string>) =>
+      data("shifts.delete", { id, version }),
     ),
   );
   await owner.getByRole("link", { name: "Rotas", exact: true }).click();
   await openDelete();
-  await loseReply(owner, "/api/data/delete");
+  await loseReply(owner, "/api/data/rotas.delete");
   await confirm.click();
   await expect(deleting.getByRole("alert")).toContainText("Studio couldn't reach the server");
   await confirm.click();
@@ -218,7 +217,7 @@ test("staff choose a published entry and never overwrite a change they have not 
   // The record was saved and then changed, so pressing again must not claim it was just saved.
   await add.click();
   await fillRota("Saturday");
-  await loseReply(owner, "/api/data/create");
+  await loseReply(owner, "/api/data/rotas.create");
   await adding.getByRole("button", { name: "Save" }).click();
   await expect(adding.getByRole("alert")).toContainText("Studio couldn't reach the server");
   await changeElsewhere(owner, site.staffURL, "Moved to noon");

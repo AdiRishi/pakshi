@@ -28,8 +28,13 @@ export function operation<Input, Sent extends Json, Output, Returned extends Jso
   };
 }
 
-/** One permission, or several of which a member needs any one. */
-export type Allowed<Permission extends string> = Permission | readonly Permission[];
+/** One permission, or several of which a member needs any one. `null` allows every member. */
+export type Allowed<Permission extends string> = Permission | readonly Permission[] | null;
+
+/** The permissions that a declaration names. */
+export type Named<Permission extends Allowed<string>> = Permission extends readonly (infer Name)[]
+  ? Name & string
+  : Permission & string;
 
 export interface StaffOperation<
   Permission extends string = string,
@@ -53,29 +58,39 @@ export interface StaffRequest<Permission extends string = string> {
   readonly run: RequestHandler;
 }
 
+interface StaffDefinition<Input, Sent extends Json, Output, Returned extends Json, Permission> {
+  readonly permission: Permission;
+  readonly input: Schema.Codec<Input, Sent>;
+  readonly output: Schema.Codec<Output, Returned>;
+  readonly run: (input: Input) => Effect.Effect<Output, Error, InvocationServices>;
+}
+
 export function staffOperation<
-  const Permission extends string,
   Input,
   Sent extends Json,
   Output,
   Returned extends Json,
->({
+  const Permission extends Allowed<string>,
+>(
+  definition: StaffDefinition<Input, Sent, Output, Returned, Permission>,
+): StaffOperation<Named<Permission>, Sent, Returned>;
+export function staffOperation<Input, Sent extends Json, Output, Returned extends Json>({
   permission,
   input,
   output,
   run,
-}: {
-  readonly permission: Allowed<Permission>;
-  readonly input: Schema.Codec<Input, Sent>;
-  readonly output: Schema.Codec<Output, Returned>;
-  readonly run: (input: Input) => Effect.Effect<Output, Error, InvocationServices>;
-}): StaffOperation<Permission, Sent, Returned> {
+}: StaffDefinition<Input, Sent, Output, Returned, Allowed<string>>): StaffOperation<
+  string,
+  Sent,
+  Returned
+> {
   return { ...operation(input, output, run), permission };
 }
 
 /** Checks the permission's name against the module's own, as `staffOperation` does. */
-export function staffRequest<const Permission extends string>(
-  request: StaffRequest<Permission>,
-): StaffRequest<Permission> {
+export function staffRequest<const Permission extends Allowed<string>>(
+  request: Pick<StaffRequest, "run"> & { readonly permission: Permission },
+): StaffRequest<Named<Permission>>;
+export function staffRequest(request: StaffRequest): StaffRequest {
   return request;
 }

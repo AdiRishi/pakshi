@@ -351,7 +351,8 @@ export const callbacksGuide = `Staff actions, jobs and discounts
   /api/jobs/list with {} returns the schedules and the jobs that failed.
   /api/jobs/run with {"module":"site","name":"weekly","id":"<new UUID>"} starts a run now. Previews only run by hand.
   /api/jobs/retry with {"id":"<job>"} tries a failed job again after a fix.
-  /api/data/list with {"collection":"requests"} reads records.`;
+  /api/data/requests.list with {} reads the records of the requests collection.
+  /api/studio/entries with null lists every page and what you can call there.`;
 
 export function settingsGuide(settings: SiteSettings) {
   const declared = Object.entries(settings).map(([name, type]) => `${name} (${type})`);
@@ -383,4 +384,5 @@ export const deploymentGuide = `Deploy to your Cloudflare account
   You can add collections, optional fields and languages. A release is refused if entries still
   use the language or field it takes away, and the message says what to do first.
   Run pakshi upgrade before you publish a site with another module.
+  pnpm exec pakshi status --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE" lists what needs you or the staff.
   Keep offers, tax rates and provider settings unchanged.`;

@@ -5,12 +5,12 @@ import { ArrowLeft, Banknote } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { can } from "../api.ts";
 import { Button } from "../components/button.tsx";
 import { Empty, Loading, LoadFailed } from "../components/states.tsx";
 import { formatMoment } from "../format.ts";
 import { useLocale } from "../i18n/index.ts";
 import { useSession } from "../session.ts";
+import { useOpens } from "../shell/entries.ts";
 import { paymentQuery, usePaymentSearch } from "./data.ts";
 import { DeliveryProblem } from "./delivery-problem.tsx";
 import { References, RefundProgress, Refunds, SaleHeader, Tax, Totals } from "./receipt.tsx";
@@ -50,6 +50,7 @@ export function PaymentDetailPage() {
 
 function Details({ payment }: { payment: StaffPayment }) {
   const { t } = useTranslation();
+  const opens = useOpens();
   const session = useSession();
   const [refunding, setRefunding] = useState(false);
   const {
@@ -65,11 +66,7 @@ function Details({ payment }: { payment: StaffPayment }) {
     settled,
   } = payment;
   const locale = useLocale();
-  const canFindOrder =
-    hasGoods &&
-    delivery === "done" &&
-    session.modules.includes("orders") &&
-    can(session, "orders.read", "orders.manage");
+  const canFindOrder = hasGoods && delivery === "done" && opens("/orders");
 
   return (
     <article>

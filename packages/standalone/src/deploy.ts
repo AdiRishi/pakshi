@@ -14,7 +14,7 @@ import { loadBuild } from "@repo/site-build";
 
 import { openLedger, type Deployment, type Target } from "./ledger.ts";
 import { runtimeSettings, type RuntimeOptions } from "./runtime.ts";
-import { connect, workerHost } from "./workers.ts";
+import { connect, openRuntime, workerHost } from "./workers.ts";
 import {
   finishWorkflowBindings,
   prepareWorkflows,
@@ -49,12 +49,7 @@ export function rollback(options: Rollback, host = cloudflareHost) {
 
 export async function resetStaffPassword(target: Target & { email: string }, host = workerHost) {
   using resources = new DisposableStack();
-  const ledger = openLedger(resources, target, "existing");
-  const { runtime, upgrading } = ledger.state;
-  if (!runtime?.id || upgrading)
-    throw new Error("Confirm the standalone Runtime before resetting a password.");
-  const { staff, runtimeName, verify, headers } = await connect(ledger, host);
-  await verify(runtimeName, { id: runtime.id, versionId: runtime.versionId });
+  const { ledger, staff, headers } = await openRuntime(resources, target, host);
   return await issuePasswordReset(
     {
       staff,

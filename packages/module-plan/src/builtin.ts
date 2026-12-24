@@ -18,9 +18,11 @@ export const BuiltinConfig = Schema.Struct({
   auth: Schema.optionalKey(AuthConfig),
   commerce: Schema.optionalKey(CommerceConfig),
   orders: Schema.optionalKey(OrdersConfig),
+  /** Every module in the order of pakshi.config.ts, while some of them are outside `modules`. */
+  order: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type BuiltinConfig = typeof BuiltinConfig.Type;
-type BuiltinName = keyof BuiltinConfig;
+type BuiltinName = Exclude<keyof BuiltinConfig, "order">;
 
 export function builtinNames(config: BuiltinConfig) {
   const names: readonly BuiltinName[] = ["auth", "commerce", "orders"];

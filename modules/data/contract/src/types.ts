@@ -1,18 +1,28 @@
-import type { Fields, Filters, Problems, UniqueRule, Value, Values } from "@repo/fields/site";
+import type {
+  Fields,
+  Filters,
+  Label,
+  Problems,
+  UniqueRule,
+  Value,
+  Values,
+} from "@repo/fields/site";
 
 export type { Comparison, Filters, Scalar, UniqueRule } from "@repo/fields/site";
 
 // Type aliases stay assignable to JSON, which interfaces are not.
 export type ActionDefinition = {
-  readonly label: string;
+  readonly label: Label;
   /** `false` for an action on the collection, such as one that creates a record. */
   readonly record?: boolean;
   /** What staff fill in before the action runs. */
   readonly input?: Fields;
+  /** What staff read before they agree. Studio names the record itself. */
+  readonly confirm?: Label;
 };
 
 export type DataCollection = {
-  readonly label?: string;
+  readonly label?: Label;
   readonly fields: Fields;
   readonly indexes?: readonly (readonly string[])[];
   /** Each rule allows one record per combination of values. A missing value is exempt. */
@@ -107,47 +117,9 @@ export type CommitResult =
       readonly fields: readonly string[];
     };
 
-export type StaffAction = {
-  readonly collection: string;
-  readonly action: string;
-  /** The record and the version staff saw. Left out when the action is on the collection. */
-  readonly id?: string;
-  readonly version?: string;
-  /** The same when a run is repeated after a lost reply, and new for every other run. */
-  readonly key: string;
-  readonly input: Values;
-};
-
 /** What the site's own code may answer. */
 export type ActionReply =
   | { readonly status: "done"; readonly message?: string }
   | { readonly status: "refused"; readonly message: string };
 
-export type ActionResult =
-  | ActionReply
-  | { readonly status: "invalid"; readonly errors: Problems }
-  | { readonly status: "missing" | "conflict" };
-
 export type { Value, Values };
-
-export type StaffCollection = {
-  readonly name: string;
-  readonly label: string;
-  readonly fields: Fields;
-  readonly actions: readonly {
-    readonly name: string;
-    readonly label: string;
-    /** Whether the action starts from a record. */
-    readonly record: boolean;
-    readonly input: Fields;
-  }[];
-};
-
-/** Published entries a record can point at, by ID or by part of the title. */
-export type EntriesInput = {
-  readonly collection: string;
-  readonly ids?: readonly string[];
-  readonly search?: string;
-};
-
-export type EntryTitle = { readonly id: string; readonly title: string };

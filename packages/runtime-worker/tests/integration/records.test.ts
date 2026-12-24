@@ -1,8 +1,9 @@
 import content from "@pakshi/content-runtime";
 import data from "@pakshi/data-runtime";
 import type { Change, Draft, StaffConfig } from "@repo/content-contract";
-import type { CommitResult, EntryTitle, RecordPage, StoredRecord } from "@repo/data-contract";
+import type { CommitResult, StoredRecord } from "@repo/data-contract";
 import type { JsonObject } from "@repo/protocol";
+import type { Title } from "@repo/studio-contract/site";
 import { createExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { assert, beforeAll, expect, it } from "vitest";
@@ -163,8 +164,12 @@ it("lets staff without access to Content choose a published entry by its title",
   const hidden = await write({ name: "Dr Hidden" });
   const reception = ["data.manage"];
   const titles = async (input: JsonObject) => {
-    const answer = await staff("api/data/entries", { collection: "dentists", ...input }, reception);
-    return answer.json<readonly EntryTitle[]>();
+    const answer = await staff(
+      "api/data/visits.titles",
+      { collection: "dentists", ...input },
+      reception,
+    );
+    return answer.json<readonly Title[]>();
   };
   const choices = [
     { id: adams.id, title: "Dr Adams" },
@@ -174,17 +179,12 @@ it("lets staff without access to Content choose a published entry by its title",
   expect(await titles({ search: "MARL" })).toEqual([choices[1]]);
   expect(await titles({ ids: [hidden.id, adams.id] })).toEqual([choices[0]]);
   expect((await staff("api/content/list", { collection: "dentists" }, reception)).status).toBe(403);
-  expect((await staff("api/data/entries", { collection: "dentists" }, ["inbox.read"])).status).toBe(
-    403,
-  );
+  const other = await staff("api/data/visits.titles", { collection: "dentists" }, ["inbox.read"]);
+  expect(other.status).toBe(403);
 
   const values = { patient: "Asha", dentist: marlow.id };
-  const saved = await staff(
-    "api/data/create",
-    { collection: "visits", key: "add-1", values },
-    reception,
-  );
-  expect(await saved.json()).toMatchObject({ record: { dentistId: marlow.id } });
-  const listed = await staff("api/data/list", { collection: "visits" }, reception);
-  expect((await listed.json<RecordPage>()).items).toHaveLength(1);
+  const saved = await staff("api/data/visits.create", { key: "add-1", values }, reception);
+  expect(await saved.json()).toMatchObject({ status: "saved" });
+  const listed = await staff("api/data/visits.list", {}, reception);
+  expect(await listed.json()).toMatchObject({ items: [{ dentist: marlow.id }] });
 });

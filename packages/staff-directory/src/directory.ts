@@ -132,7 +132,7 @@ export function directory(
   project: string,
   { modules, permissions: declared }: SiteAccess = { modules: [], permissions: [] },
 ) {
-  const available = [...permissions, ...declared.map(({ id }) => id)];
+  const available = [...new Set([...permissions, ...declared.map(({ id }) => id)])];
 
   function findMember(email: string) {
     return db
@@ -150,8 +150,8 @@ export function directory(
       row && {
         ...member(row, available),
         project,
-        modules: [...modules],
-        modulePermissions: [...declared],
+        modules,
+        available: declared,
       }
     );
   }

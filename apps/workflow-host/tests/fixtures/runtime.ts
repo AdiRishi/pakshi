@@ -50,16 +50,19 @@ function bookings(db: D1Database, release = ""): ModuleBinding {
   };
 }
 
-function workflows({ DB, ID, HOST, ORIGINAL, UPDATED, FIRST, SECOND }: Bindings) {
+const hostOf = ({ HOST, ORIGINAL, UPDATED, FIRST, SECOND }: Bindings) =>
+  HOST ??
+  standaloneWorkflows([
+    { ...ORIGINAL, binding: FIRST },
+    { ...UPDATED, binding: SECOND },
+  ]);
+
+function workflows(env: Bindings) {
+  const { DB, ID, ORIGINAL, UPDATED } = env;
   return makeWorkflowRuns({
     db: DB,
     environment: ID,
-    host:
-      HOST ??
-      standaloneWorkflows([
-        { ...ORIGINAL, binding: FIRST },
-        { ...UPDATED, binding: SECOND },
-      ]),
+    host: hostOf(env),
     sdks: new Set([ORIGINAL.sdk, UPDATED.sdk]),
     connect: (release) => bookings(DB, release),
   });
@@ -127,6 +130,19 @@ export default class Runtime extends WorkflowOperations {
       type: "staff-decision",
       payload: { decisionId: "dec-8" },
     });
+  }
+
+  remove(id: string) {
+    return workflows(this.env).remove(id);
+  }
+
+  /** What Cloudflare itself still knows. */
+  async atCloudflare({ environment, id, name, revision, sdk }: WorkflowRun) {
+    try {
+      return (await hostOf(this.env).status({ environment, id, name, revision, sdk })).status;
+    } catch (error) {
+      return String(error);
+    }
   }
 
   inspect(id: string) {

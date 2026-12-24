@@ -51,6 +51,7 @@
     "@repo/data-contract": "workspace:*",
     "@repo/forms-contract": "workspace:*",
     "@repo/sdk-client": "workspace:*",
+    "@repo/studio-contract": "workspace:*",
     "@repo/subscriptions-contract": "workspace:*",
     "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",

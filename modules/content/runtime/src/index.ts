@@ -3,12 +3,14 @@ import {
   Database,
   defineModule,
   Environment,
+  group,
   handleJob,
   InvalidRelease,
   Jobs,
   operation,
   Caller,
   Staff,
+  screen,
   staffOperation,
   type InvocationServices,
 } from "@pakshi/runtime";
@@ -35,6 +37,7 @@ import {
   SiteWrite,
   Write,
 } from "@repo/content-contract";
+import { readableName } from "@repo/fields";
 import { and, eq, exists, sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -80,8 +83,22 @@ export default defineModule({
   provides: [PublishedEntries],
   migrations,
   permissions: {
-    edit: { label: "Edit content", includes: ["media.browse"] },
-    publish: { label: "Publish content", includes: ["media.browse"] },
+    edit: {
+      label: { en: "Edit content", fr: "Modifier le contenu" },
+      help: {
+        en: "Write entries and translations, and save drafts.",
+        fr: "Écrire des fiches et des traductions, et enregistrer des brouillons.",
+      },
+      includes: ["media.browse"],
+    },
+    publish: {
+      label: { en: "Publish content", fr: "Publier le contenu" },
+      help: {
+        en: "Put entries live, schedule them and withdraw them.",
+        fr: "Mettre des fiches en ligne, les programmer et les retirer.",
+      },
+      includes: ["media.browse"],
+    },
   },
   layer: (options) =>
     Layer.effect(
@@ -195,6 +212,15 @@ export default defineModule({
           ({ collection, ...input }) => remove.unlessScheduled(collection, input),
         ),
       },
+      studio: [
+        group(
+          "content",
+          { label: { en: "Content", fr: "Contenu" }, icon: "library" },
+          Object.entries(collections).map(([name, { label = readableName(name) }]) =>
+            screen(`/content/${name}`, { label, permission: ["edit", "publish"] }),
+          ),
+        ),
+      ],
       jobs: [handleJob(PublishScheduled, ({ payload }) => editor.runScheduled(payload))],
       staff: {
         config: staffOperation({

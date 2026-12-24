@@ -4,7 +4,7 @@ A workshop has one seat and a waiting list. A second person must wait, and a ret
 
 - The [site half](src/site.ts) gives the module its ID and exposes `reserve(reference)`. The workshop chooses a stable reference for each attempt.
 - The [Runtime half](src/runtime.ts) uses only `@pakshi/runtime`, Effect and Drizzle. It checks the capacity inside the insert statement, so two people cannot take one seat.
-- Staff with `reservations.manage` can call `POST /api/reservations/list` and `POST /api/reservations/release`. Releasing a seat saves a job in the same batch, and that job offers the seat to the next person.
+- Staff with `reservations.manage` see a **Seats** page in Studio with a **Release seat** button. The module only describes the page, and Studio draws it. A staff app can call the same operations at `POST /api/reservations/seats.list` and `POST /api/reservations/seats.run.release`. Releasing a seat saves a job in the same batch, and that job offers the seat to the next person.
 
 Migration 1 creates the seats table. The Runtime records its checksum under `reservations`. To change the table, append a second migration and leave the first as it is.
 

@@ -2272,6 +2272,9 @@ importers:
       '@repo/runtime-context':
         specifier: workspace:*
         version: link:../../../packages/runtime-context
+      '@repo/studio-contract':
+        specifier: workspace:*
+        version: link:../../../packages/studio-contract
       '@repo/testing':
         specifier: workspace:*
         version: link:../../../tooling/testing
@@ -3555,6 +3558,9 @@ importers:
 
   packages/permissions:
     dependencies:
+      '@repo/fields':
+        specifier: workspace:*
+        version: link:../fields
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -3745,12 +3751,18 @@ importers:
         specifier: 4.2.1
         version: 4.2.1
     devDependencies:
+      '@repo/fields':
+        specifier: workspace:*
+        version: link:../fields
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../tooling/package-checks
       '@repo/protocol':
         specifier: workspace:*
         version: link:../protocol
+      '@repo/studio-contract':
+        specifier: workspace:*
+        version: link:../studio-contract
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
@@ -3865,6 +3877,9 @@ importers:
       '@repo/static-image':
         specifier: workspace:*
         version: link:../static-image
+      '@repo/studio-contract':
+        specifier: workspace:*
+        version: link:../studio-contract
       drizzle-orm:
         specifier: 'catalog:'
         version: 0.45.4(@cloudflare/workers-types@5.20261217.1)(kysely@0.29.10)
@@ -4024,6 +4039,9 @@ importers:
       '@repo/sdk-client':
         specifier: workspace:*
         version: link:../sdk-client
+      '@repo/studio-contract':
+        specifier: workspace:*
+        version: link:../studio-contract
       '@repo/subscriptions-contract':
         specifier: workspace:*
         version: link:../../modules/subscriptions/contract
@@ -4201,9 +4219,6 @@ importers:
       '@repo/content-contract':
         specifier: workspace:*
         version: link:../../modules/content/contract
-      '@repo/data-contract':
-        specifier: workspace:*
-        version: link:../../modules/data/contract
       '@repo/forms-contract':
         specifier: workspace:*
         version: link:../../modules/forms/contract
@@ -4225,6 +4240,9 @@ importers:
       '@repo/protocol':
         specifier: workspace:*
         version: link:../protocol
+      '@repo/studio-contract':
+        specifier: workspace:*
+        version: link:../studio-contract
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
@@ -4373,6 +4391,9 @@ importers:
       '@repo/site-build':
         specifier: workspace:*
         version: link:../site-build
+      '@repo/studio-contract':
+        specifier: workspace:*
+        version: link:../studio-contract
       '@repo/workflow-protocol':
         specifier: workspace:*
         version: link:../workflow-protocol
@@ -4432,6 +4453,22 @@ importers:
       sharp:
         specifier: 'catalog:'
         version: 0.35.6(@types/node@26.6.12)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.2
+
+  packages/studio-contract:
+    dependencies:
+      '@repo/fields':
+        specifier: workspace:*
+        version: link:../fields
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
+    devDependencies:
+      '@repo/typescript-config':
+        specifier: workspace:*
+        version: link:../../tooling/typescript-config
       typescript:
         specifier: 'catalog:'
         version: 7.1.2

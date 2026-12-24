@@ -131,7 +131,7 @@ export async function open(
     const result = await Effect.runPromise(
       release.runStaff(found.run(json), {
         ...visit,
-        staff: { id: member, email: null, owner: false },
+        staff: { id: member, email: null, owner: false, permissions: [] },
       }),
     );
     // SAFETY: The module encodes each result with the schema this contract type comes from.
@@ -161,7 +161,7 @@ export async function open(
     const response = await Effect.runPromise(
       release.runStaff(found.raw(new Request("https://staff/", { method: "POST", body })), {
         ...visit,
-        staff: { id: "editor", email: null, owner: false },
+        staff: { id: "editor", email: null, owner: false, permissions: [] },
       }),
     );
     const { image } = await response.json<{ image: { id: string } }>();

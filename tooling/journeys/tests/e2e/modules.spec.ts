@@ -8,7 +8,7 @@ import { expect } from "@playwright/test";
 import { pack } from "@repo/package-checks/pack";
 
 import { authenticatedResponse } from "../http.ts";
-import { launch, test } from "../installed-site.ts";
+import { acceptInvitation, launch, test } from "../installed-site.ts";
 
 const run = promisify(execFile);
 const example = new URL("../../../../examples/reservations/", import.meta.url);
@@ -41,7 +41,9 @@ async function installHost(cwd: string) {
 test("an independently installed module keeps its reservations when the SDK name changes", async ({
   createSite,
   request,
+  page,
 }) => {
+  test.setTimeout(120_000);
   await using host = await mkdtempDisposable(join(tmpdir(), "pakshi-catalogue-"));
   const catalogue = await installHost(host.path);
   const cwd = await createSite("gallery");
@@ -121,18 +123,54 @@ test("an independently installed module keeps its reservations when the SDK name
   ).rejects.toThrow("Migration 1 of reservations");
   await configure("tickets");
   await run("pnpm", ["check"], { cwd, env: { ...process.env, PAKSHI_CATALOGUE: catalogue } });
-  await using next = await launch({ directory: cwd, catalogue }, "--built");
+  await using next = await launch(
+    { directory: cwd, catalogue },
+    "--built",
+    "--owner=owner@example.com",
+  );
   expect(await reserve(next.site, "ben")).toBe("waiting");
   expect(await reserve(next.site, "alice")).toBe("reserved");
+  expect(await reserve(next.site, "cara")).toBe("waiting");
+
+  // Studio draws the page that the module describes, and only offers what the module can do.
+  await acceptInvitation(page, next.inviteFile);
+  const menu = page.getByRole("link", { name: /^Seats/ });
+  await menu.click();
+  await expect(menu).toContainText("2 waiting");
+  const seats = page.getByRole("rowheader");
+  await expect(seats).toHaveText(["alice", "ben", "cara"]);
+  await expect(page.getByRole("button", { name: "Add record" })).toHaveCount(0);
+  await expect(page.getByLabel("Add a filter")).toHaveCount(0);
+  await page.getByRole("button", { name: "Show ben" }).click();
+  const details = page.getByRole("dialog", { name: "ben" });
+  await expect(details.getByText("Waiting")).toBeVisible();
+  await expect(details.getByRole("button", { name: "Delete record" })).toHaveCount(0);
+  await details.getByRole("button", { name: "Close" }).click();
+  const alice = page.getByRole("row").filter({ hasText: "alice" });
+  const releasing = page.getByRole("alertdialog", { name: "Release seat for alice?" });
+  await alice.getByRole("button", { name: "Release seat" }).click();
+  await expect(releasing).toContainText("The next person on the waiting list gets it.");
+  await releasing.getByRole("button", { name: "Go back" }).click();
+  await expect(seats).toHaveCount(3);
+
+  // The count follows at once, and the focus stays on the page although the row has gone.
+  const cara = page.getByRole("row").filter({ hasText: "cara" });
+  await cara.getByRole("button", { name: "Release seat" }).click();
+  await page
+    .getByRole("alertdialog", { name: "Release seat for cara?" })
+    .getByRole("button", { name: "Release seat" })
+    .click();
+  await expect(seats).toHaveText(["alice", "ben"]);
+  await expect(menu).toContainText("1 waiting");
+  await expect(page.getByRole("region", { name: "Seats" })).toBeFocused();
 
   // Staff free the seat, and a background job gives it to the next person.
-  const released = await next.staff.post("api/reservations/release", {
-    data: { reference: "alice" },
-  });
-  expect(await released.json()).toEqual({ released: true });
+  await alice.getByRole("button", { name: "Release seat" }).click();
+  await releasing.getByRole("button", { name: "Release seat" }).click();
+  await expect(seats).toHaveText(["ben"]);
   await expect
-    .poll(async () => (await next.staff.post("api/reservations/list", { data: "null" })).json())
-    .toMatchObject([{ reference: "ben", status: "reserved" }]);
+    .poll(async () => (await next.staff.post("api/reservations/seats.list", { data: {} })).json())
+    .toMatchObject({ items: [{ reference: "ben", status: "reserved" }] });
 });
 
 test("an installed workflow keeps the promised terms and its SDK after a new build", async ({

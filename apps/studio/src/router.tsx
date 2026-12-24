@@ -4,15 +4,11 @@ import {
   createRoute,
   createRouter,
   lazyRouteComponent,
-  Navigate,
-  Outlet,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { z } from "zod/mini";
 
-import { activitySections, type ActivitySection } from "./activity/sections.ts";
 import { Button } from "./components/button.tsx";
 import { Empty } from "./components/states.tsx";
 import { CollectionPage } from "./content/collection-page.tsx";
@@ -24,10 +20,8 @@ import { OrderDetailPage } from "./orders/order-page.tsx";
 import { OrdersPage, PaymentsPage } from "./orders/orders-page.tsx";
 import { PaymentDetailPage } from "./orders/payment-page.tsx";
 import { paymentStatuses, statuses } from "./orders/workflow.ts";
-import { RecordsPage } from "./records/records-page.tsx";
-import { RecordsView } from "./records/view.ts";
-import { useSession } from "./session.ts";
-import { areasFor, type Area } from "./shell/areas.ts";
+import { ModulePage } from "./pages/page.tsx";
+import { PageView } from "./pages/view.ts";
 import { Shell } from "./shell/shell.tsx";
 
 const FormEditorPage = lazyRouteComponent(
@@ -63,12 +57,6 @@ const rootRoute = createRootRoute({
   errorComponent: Crash,
 });
 
-const homeRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/",
-  component: Home,
-});
-
 const inboxRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/inbox",
@@ -77,11 +65,7 @@ const inboxRoute = createRoute({
     form: z.catch(z.optional(z.string()), undefined),
     status: z.catch(z.optional(z.enum(["unread", "archived", "all"])), undefined),
   }),
-  component: () => (
-    <Allow area="inbox">
-      <InboxPage />
-    </Allow>
-  ),
+  component: InboxPage,
 });
 
 const submissionRoute = createRoute({
@@ -97,11 +81,7 @@ const ordersRoute = createRoute({
     q: z.catch(z.optional(z.string()), undefined),
     status: z.catch(z.optional(z.enum(statuses)), undefined),
   }),
-  component: () => (
-    <Allow area="orders">
-      <OrdersPage />
-    </Allow>
-  ),
+  component: OrdersPage,
 });
 
 const orderRoute = createRoute({
@@ -117,11 +97,7 @@ const paymentsRoute = createRoute({
     q: z.catch(z.optional(z.string()), undefined),
     status: z.catch(z.optional(z.enum(paymentStatuses)), undefined),
   }),
-  component: () => (
-    <Allow area="payments">
-      <PaymentsPage />
-    </Allow>
-  ),
+  component: PaymentsPage,
 });
 
 const paymentRoute = createRoute({
@@ -133,17 +109,6 @@ const paymentRoute = createRoute({
 const storeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/store",
-  component: () => (
-    <Allow area="store">
-      <Outlet />
-    </Allow>
-  ),
-});
-
-const storeHomeRoute = createRoute({
-  getParentRoute: () => storeRoute,
-  path: "/",
-  component: () => <Navigate to="/store/products" replace />,
 });
 
 const productsRoute = createRoute({
@@ -185,47 +150,26 @@ const giftCardsRoute = createRoute({
 const formsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/forms",
-  component: () => (
-    <Allow area="forms">
-      <FormsPage />
-    </Allow>
-  ),
+  component: FormsPage,
 });
 
 const formRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/forms/$form",
-  component: () => (
-    <Allow area="forms">
-      <FormEditorPage />
-    </Allow>
-  ),
+  component: FormEditorPage,
 });
 
-const recordsRoute = createRoute({
+const pageRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: "/records",
-  component: () => (
-    <Allow area="records">
-      <RecordsPage />
-    </Allow>
-  ),
-});
-
-const recordCollectionRoute = createRoute({
-  getParentRoute: () => recordsRoute,
-  path: "$collection",
-  validateSearch: RecordsView,
+  path: "/pages/$module/$page",
+  validateSearch: PageView,
+  component: ModulePage,
 });
 
 const contentRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/content",
-  component: () => (
-    <Allow area="content">
-      <ContentPage />
-    </Allow>
-  ),
+  component: ContentPage,
 });
 
 const collectionRoute = createRoute({
@@ -257,11 +201,7 @@ const imagesRoute = createRoute({
     folder: z.catch(z.optional(z.string()), undefined),
     archived: z.catch(z.optional(z.boolean()), undefined),
   }),
-  component: () => (
-    <Allow area="images">
-      <LibraryPage />
-    </Allow>
-  ),
+  component: LibraryPage,
 });
 
 const imageRoute = createRoute({
@@ -275,20 +215,10 @@ const activityRoute = createRoute({
   path: "/activity",
 });
 
-const activityHomeRoute = createRoute({
-  getParentRoute: () => activityRoute,
-  path: "/",
-  component: ActivityHome,
-});
-
 const jobsRoute = createRoute({
   getParentRoute: () => activityRoute,
   path: "jobs",
-  component: () => (
-    <AllowActivity section="jobs">
-      <JobsPage />
-    </AllowActivity>
-  ),
+  component: JobsPage,
 });
 
 const workflowsRoute = createRoute({
@@ -297,11 +227,7 @@ const workflowsRoute = createRoute({
   validateSearch: z.object({
     state: z.catch(z.optional(z.enum(["open", "ended"])), undefined),
   }),
-  component: () => (
-    <AllowActivity section="workflows">
-      <WorkflowsPage />
-    </AllowActivity>
-  ),
+  component: WorkflowsPage,
 });
 
 const runRoute = createRoute({
@@ -313,20 +239,14 @@ const runRoute = createRoute({
 const teamRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/team",
-  component: () => (
-    <Allow area="team">
-      <TeamPage />
-    </Allow>
-  ),
+  component: TeamPage,
 });
 
 const routeTree = rootRoute.addChildren([
-  homeRoute,
   inboxRoute.addChildren([submissionRoute]),
   ordersRoute.addChildren([orderRoute]),
   paymentsRoute.addChildren([paymentRoute]),
   storeRoute.addChildren([
-    storeHomeRoute,
     productsRoute,
     productRoute,
     stockRoute,
@@ -334,12 +254,12 @@ const routeTree = rootRoute.addChildren([
     discountsRoute,
     giftCardsRoute,
   ]),
-  recordsRoute.addChildren([recordCollectionRoute]),
+  pageRoute,
   contentRoute.addChildren([collectionRoute.addChildren([entriesRoute, entryRoute])]),
   imagesRoute.addChildren([imageRoute]),
   formsRoute,
   formRoute,
-  activityRoute.addChildren([activityHomeRoute, jobsRoute, workflowsRoute.addChildren([runRoute])]),
+  activityRoute.addChildren([jobsRoute, workflowsRoute.addChildren([runRoute])]),
   teamRoute,
 ]);
 
@@ -351,41 +271,6 @@ declare module "@tanstack/react-router" {
   interface Register {
     router: ReturnType<typeof createStudioRouter>;
   }
-}
-
-function Allow({ area, children }: { area: Area["label"]; children: ReactNode }) {
-  const { t } = useTranslation();
-  const session = useSession();
-  if (areasFor(session).some(({ label }) => label === area)) return children;
-  return <Empty title={t("shell.areaDenied")} help={t("shell.noAccessHelp")} />;
-}
-
-function AllowActivity({
-  section,
-  children,
-}: {
-  section: ActivitySection["label"];
-  children: ReactNode;
-}) {
-  const { t } = useTranslation();
-  const session = useSession();
-  if (activitySections(session).some(({ label }) => label === section)) return children;
-  return <Empty title={t("shell.areaDenied")} help={t("activity.unavailable")} />;
-}
-
-function ActivityHome() {
-  const { t } = useTranslation();
-  const [section] = activitySections(useSession());
-  if (section) return <Navigate to={section.to} replace />;
-  return <Empty title={t("shell.areaDenied")} help={t("activity.unavailable")} />;
-}
-
-function Home() {
-  const { t } = useTranslation();
-  const session = useSession();
-  const [area] = areasFor(session);
-  if (area) return <Navigate to={area.to} replace />;
-  return <Empty title={t("shell.noAccess")} help={t("shell.noAccessHelp")} />;
 }
 
 function NotFound() {

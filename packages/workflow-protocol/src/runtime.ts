@@ -84,6 +84,11 @@ export class WorkflowUnavailable extends Error {
   }
 }
 
+interface StoredRun extends Omit<WorkflowReport, "status"> {
+  readonly input: string;
+  readonly status: WorkflowReport["status"] | "deleted";
+}
+
 const startSchema = z.strictObject({
   name: revisionSchema.shape.name,
   key: z.string().min(1).max(512),
@@ -124,7 +129,10 @@ function encode(value: Json) {
   return text;
 }
 
-const open = `status NOT IN ('${[...terminalStatuses].join("', '")}')`;
+/** What is left of a run that staff deleted, so that its reference cannot start another. */
+const deleted = "deleted";
+const open = `status NOT IN ('${[...terminalStatuses, deleted].join("', '")}')`;
+const kept = `status <> '${deleted}'`;
 const matches = `environment = ? AND id = ? AND name = ? AND revision = ? AND sdk = ? AND ${open}`;
 const columns =
   "environment, id, name, business_key AS key, revision, sdk, status, issue, started_at AS startedAt";
@@ -220,7 +228,8 @@ export function makeWorkflowRuns({ db, host, environment, sdks, connect }: Optio
 
   function read(id: string) {
     return db
-      .prepare(`SELECT ${columns} FROM workflow_runs WHERE environment = ? AND id = ?`)
+      .prepare(`SELECT ${columns} FROM workflow_runs
+        WHERE environment = ? AND id = ? AND ${kept}`)
       .bind(environment, id)
       .first<WorkflowReport>();
   }
@@ -250,7 +259,11 @@ export function makeWorkflowRuns({ db, host, environment, sdks, connect }: Optio
     return pending.results.length > limit ? "signal_pending" : null;
   }
 
-  async function refresh(report: WorkflowReport, mode: "recover" | "inspect") {
+  /** `null` if staff deleted the run in the meantime. */
+  async function refresh(
+    report: WorkflowReport,
+    mode: "recover" | "inspect",
+  ): Promise<WorkflowReport | null> {
     if (terminalStatuses.has(report.status) || (mode === "inspect" && report.status === "pending"))
       return report;
     const { id, name, revision, sdk } = report;
@@ -280,7 +293,8 @@ export function makeWorkflowRuns({ db, host, environment, sdks, connect }: Optio
     if (output !== undefined)
       await db
         .prepare(`INSERT OR IGNORE INTO workflow_outputs (environment, run_id, output)
-      VALUES (?, ?, ?)`)
+      SELECT environment, id, ?3 FROM workflow_runs
+      WHERE environment = ?1 AND id = ?2 AND ${open}`)
         .bind(environment, id, output)
         .run();
     const updated = await db
@@ -289,16 +303,14 @@ export function makeWorkflowRuns({ db, host, environment, sdks, connect }: Optio
       WHERE environment = ?4 AND id = ?5 AND ${open} RETURNING ${columns}`)
       .bind(status, issue, mode === "recover" ? Date.now() : null, environment, id)
       .first<WorkflowReport>();
-    const saved = updated ?? (await read(id));
-    if (!saved) throw new WorkflowUnavailable();
-    return saved;
+    return updated ?? (await read(id));
   }
 
   /** The catalogue pins the code and the release together, so a run never mixes two releases. */
   async function start(request: WorkflowStart, deployment?: number) {
     const { name, key, input } = startSchema.parse(request);
     const value = encode(input);
-    const [, found] = await db.batch<WorkflowReport & { input: string }>([
+    const [, found] = await db.batch<StoredRun>([
       db
         .prepare(`INSERT INTO workflow_runs (environment, id, name, business_key, revision, sdk, input, started_at, release)
         SELECT ?1, ?2, ?3, ?4, pin.value ->> 'revision', pin.value ->> 'sdk', ?5, ?7, release
@@ -317,9 +329,15 @@ export function makeWorkflowRuns({ db, host, environment, sdks, connect }: Optio
         throw new WorkflowConflict("The active release is changing. Retry this start.");
       throw new WorkflowUnavailable();
     }
-    const { input: saved, ...report } = existing;
+    const { input: saved, status, ...report } = existing;
+    if (status === deleted)
+      throw new WorkflowConflict(
+        "Staff deleted the run with this reference. Choose another reference.",
+      );
     if (saved !== value) throw new WorkflowConflict("The workflow key has a different input.");
-    return refresh(report, "recover");
+    const run = await refresh({ ...report, status }, "recover");
+    if (!run) throw new WorkflowUnavailable();
+    return run;
   }
 
   async function signal(id: string, event: WorkflowSignal) {
@@ -350,7 +368,7 @@ export function makeWorkflowRuns({ db, host, environment, sdks, connect }: Optio
     const [runs, inputs] = await Promise.all([
       db
         .prepare(`SELECT ${columns} FROM workflow_runs
-        WHERE environment = ?1 AND (?2 IS NULL OR (${open}) = ?2)
+        WHERE environment = ?1 AND ${kept} AND (?2 IS NULL OR (${open}) = ?2)
           AND (?3 IS NULL OR rowid < (SELECT rowid FROM workflow_runs
             WHERE environment = ?1 AND id = ?3))
         ORDER BY rowid DESC LIMIT 50`)
@@ -360,7 +378,7 @@ export function makeWorkflowRuns({ db, host, environment, sdks, connect }: Optio
         .prepare(`SELECT name, input FROM (
           SELECT name, input, row_number() OVER (PARTITION BY name
             ORDER BY status = 'complete' DESC, rowid DESC) AS choice
-          FROM workflow_runs WHERE environment = ?1
+          FROM workflow_runs WHERE environment = ?1 AND ${kept}
             AND name IN (SELECT value FROM json_each(?2))) WHERE choice = 1`)
         .bind(environment, JSON.stringify(active.map(({ name }) => name)))
         .all<{ name: string; input: string }>(),
@@ -405,13 +423,44 @@ export function makeWorkflowRuns({ db, host, environment, sdks, connect }: Optio
   async function inspect(id: string): Promise<WorkflowDetail | null> {
     const report = await read(id);
     if (!report) return null;
-    const latest = { ...(await refresh(report, "inspect")), ...(await signalHistory(report)) };
+    const current = await refresh(report, "inspect");
+    if (!current) return null;
+    const latest = { ...current, ...(await signalHistory(report)) };
     if (latest.status !== "complete") return latest;
     const saved = await db
       .prepare("SELECT output FROM workflow_outputs WHERE environment = ? AND run_id = ?")
       .bind(environment, id)
       .first<{ output: string }>();
     return saved ? { ...latest, output: z.json().parse(JSON.parse(saved.output)) } : latest;
+  }
+
+  /** Deletes an ended run. `false` if there is none. */
+  async function remove(id: string) {
+    const report = await read(id);
+    const run = report && (await refresh(report, "inspect"));
+    if (!run) return false;
+    const { status, name, revision, sdk } = run;
+    if (!terminalStatuses.has(status))
+      throw new WorkflowConflict("This run has not ended. Only an ended run can be deleted.");
+    try {
+      await host.delete({ environment, id, name, revision, sdk });
+    } catch (error) {
+      // Without the binding nobody can reach the instance, and Cloudflare deletes it in time.
+      if (!(error instanceof MissingWorkflowBinding)) throw error;
+    }
+    await db.batch([
+      db
+        .prepare("DELETE FROM workflow_outputs WHERE environment = ? AND run_id = ?")
+        .bind(environment, id),
+      db
+        .prepare("DELETE FROM workflow_signals WHERE environment = ? AND run_id = ?")
+        .bind(environment, id),
+      db
+        .prepare(`UPDATE workflow_runs SET status = '${deleted}', input = 'null', issue = NULL
+          WHERE environment = ? AND id = ?`)
+        .bind(environment, id),
+    ]);
+    return true;
   }
 
   async function recover(limit = 10) {
@@ -467,6 +516,7 @@ export function makeWorkflowRuns({ db, host, environment, sdks, connect }: Optio
     signal,
     list,
     inspect,
+    remove,
     recover,
     workflowInput,
     workflowInvoke,

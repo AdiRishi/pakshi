@@ -26,8 +26,9 @@ export function Schedules({ schedules }: { schedules: readonly JobSchedule[] }) 
     );
   }
   return (
-    <section aria-label={t("activity.jobs.schedules")} className="mt-4 px-5 lg:px-8">
-      <ul>
+    <section className="mt-10 px-5 lg:px-8">
+      <h2 className="text-lg">{t("activity.jobs.schedules")}</h2>
+      <ul className="mt-2">
         {schedules.map((schedule) => (
           <ScheduleRow key={`${schedule.module}.${schedule.name}`} schedule={schedule} />
         ))}

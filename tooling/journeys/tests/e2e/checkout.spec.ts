@@ -40,11 +40,9 @@ test("after closing checkout, a listener can play the paid stops and keep a jour
   expect(payment.status()).toBe(303);
   await page.close();
   await expect
-    .poll(
-      async () =>
-        (await run.staff.post("api/data/list", { data: { collection: "journals" } })).json(),
-      { timeout: 15_000 },
-    )
+    .poll(async () => (await run.staff.post("api/data/journals.list", { data: {} })).json(), {
+      timeout: 15_000,
+    })
     .toMatchObject({ items: [{ walk: "harbour-loop", visitedStops: [] }] });
 
   await using phone = await browser.newPage({

@@ -42,7 +42,10 @@ export function readSite(declared: Declared): SiteConfig {
   return Schema.decodeUnknownSync(Site, { errors: "all", onExcessProperty: "error" })(declared);
 }
 
-/** Everything a release tells the Runtime. It is saved with the release and never edited. */
+/**
+ * Everything a release tells the Runtime. It is saved with the release and never edited.
+ * Studio's navigation follows the order of `modules`.
+ */
 export const RuntimeConfig = Schema.Struct({
   ...BuiltinConfig.fields,
   modules: Schema.optionalKey(Schema.Array(Module)),
@@ -71,9 +74,9 @@ export function planModules({ modules, site }: SiteConfig): RuntimeConfig {
     if ("runtime" in module) generic.push(module);
     else builtin.push([module.id, module]);
   }
-  generic.sort((a, b) => (a.id < b.id ? -1 : 1));
   const config = Schema.decodeUnknownSync(RuntimeConfig)({
     ...Object.fromEntries(builtin),
+    ...(builtin.length && names.size > 1 && { order: [...names] }),
     ...(generic.length && { modules: generic }),
     ...(site && { site }),
   });

@@ -186,15 +186,19 @@ it("checks each operation against the member's own permissions", async () => {
   const receipt = await submit(site);
   const status = async (path: string, body: JsonObject | null, ...permissions: string[]) =>
     (await runtime.fetch(call("forms/" + path, body, permissions))).status;
-  expect(await status("unread", null, "forms.edit")).toBe(403);
+  expect(await status("inbox", {}, "forms.edit")).toBe(403);
   expect(await status("draft", { form: "enquiry" }, "forms.inbox.read")).toBe(403);
   expect(await status("delete", { receipt }, "forms.inbox.read", "forms.inbox.manage")).toBe(403);
   // Editors and inbox readers both need the list of forms.
   for (const permission of ["forms.edit", "forms.publish", "forms.inbox.read"])
     expect(await status("list", null, permission)).toBe(200);
-  const unread = await runtime.fetch(call("forms/unread", null, ["forms.inbox.read"]));
-  expect(unread.headers.get("Cache-Control")).toBe("no-store");
-  expect(await unread.json()).toEqual({ unread: 1 });
+  const badges = async (permission: string) => {
+    const response = await runtime.fetch(call("studio/badges", null, [permission]));
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    return response.json();
+  };
+  expect(await badges("forms.inbox.read")).toEqual({ "/inbox": 1 });
+  expect(await badges("forms.edit")).toEqual({});
 });
 
 const standalone = {

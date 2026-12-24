@@ -1,5 +1,5 @@
 import { createStaffClient, StaffError, type Session } from "@pakshi/staff";
-import { queryOptions } from "@tanstack/react-query";
+import { queryOptions, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 
 export const api = createStaffClient(new URL("../", location.href));
@@ -16,11 +16,25 @@ export const sessionQuery = queryOptions({
   staleTime: 60_000,
 });
 
-export const unreadQuery = queryOptions({
-  queryKey: ["unread"],
-  queryFn: async () => (await api.forms("unread", null)).unread,
+/** What the site's modules offer this member. */
+export const entriesQuery = queryOptions({
+  queryKey: ["studio", "entries"],
+  queryFn: () => api.studio("entries", null),
+  staleTime: 60_000,
+});
+
+/** What waits in each place that has a badge. */
+export const badgesQuery = queryOptions({
+  queryKey: ["studio", "badges"],
+  queryFn: () => api.studio("badges", null),
   refetchInterval: 60_000,
 });
+
+/** Reads a list again after a change, with the counts in the navigation that depend on it. */
+export const refreshList = (client: QueryClient, list: QueryKey) =>
+  Promise.all(
+    [list, badgesQuery.queryKey].map((queryKey) => client.invalidateQueries({ queryKey })),
+  );
 
 export const formsQuery = queryOptions({
   queryKey: ["forms"],
@@ -54,12 +68,6 @@ export const contentQuery = queryOptions({
   queryKey: ["content"],
   queryFn: () => api.content("config", null),
   // Collections only change with a release, which also replaces Studio's page.
-  staleTime: Infinity,
-});
-
-export const recordCollectionsQuery = queryOptions({
-  queryKey: ["record-collections"],
-  queryFn: () => api.data("collections", null),
   staleTime: Infinity,
 });
 

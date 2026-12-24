@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { releaseId, RuntimeConfig } from "@repo/module-plan";
 import { encodeBuild, sealBuild, type ReleaseBuild } from "@repo/release-format";
 import { deploy, type upgrade } from "@repo/standalone";
+import type { HealthProblem } from "@repo/studio-contract/site";
 import { workflowSelectionSchema, type WorkflowRevision } from "@repo/workflow-protocol";
 import * as Schema from "effect/Schema";
 import { build } from "esbuild";
@@ -106,6 +107,7 @@ export function cloud(context: TestContext) {
   let runId = "";
   let authorization = "";
   const resetToken = randomUUID();
+  const problems: HealthProblem[] = [];
   const host: Host = {
     async cloudflareToken() {
       return "token";
@@ -222,6 +224,10 @@ export function cloud(context: TestContext) {
           assert.deepEqual(await request.json(), { email: "ada@example.com" });
           return Response.json({ token: resetToken });
         }
+        if (url.pathname === "/api/jobs/health" && request.method === "POST") {
+          assert.equal(await request.json(), null);
+          return Response.json(problems);
+        }
         if (url.pathname === "/modules") return Response.json({ modules: [], permissions: [] });
       }
       if (url.hostname === "walks.test.workers.dev" && !request.headers.has("authorization")) {
@@ -237,7 +243,7 @@ export function cloud(context: TestContext) {
       return new Response(null, { status: 404 });
     },
   };
-  return { host, active, builds, sources, resetToken, workflow };
+  return { host, active, builds, sources, resetToken, workflow, problems };
 }
 
 export async function runtimeSource() {

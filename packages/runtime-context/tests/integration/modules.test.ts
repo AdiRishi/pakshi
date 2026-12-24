@@ -313,7 +313,7 @@ it("finds staff operations and webhooks by the module that declares them", async
       (await Effect.runPromise(
         release.runStaff(cancel.run(null), {
           ...visit,
-          staff: { id: "priya", email: null, owner: false },
+          staff: { id: "priya", email: null, owner: false, permissions: [] },
         }),
       )),
   ).toBe("Cancelled by priya");
@@ -392,7 +392,7 @@ it("passes a raw staff request to its module, whose files no other module can re
     if (!found?.raw) throw new Error("Unknown staff request.");
     expect(found.permissions).toEqual([`${name}.read`, `${name}.write`]);
     const request = new Request("https://staff/api/" + name, { method, body: body ?? null });
-    const staff = { id: "priya", email: null, owner: false };
+    const staff = { id: "priya", email: null, owner: false, permissions: [] };
     const response = await Effect.runPromise(
       release.runStaff(found.raw(request), { ...visit, staff }),
     );

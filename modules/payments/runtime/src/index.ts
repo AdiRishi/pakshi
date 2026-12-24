@@ -12,6 +12,7 @@ import {
   InvalidRelease,
   Jobs,
   operation,
+  screen,
   staffOperation,
   Users,
   type InvocationServices,
@@ -110,7 +111,13 @@ export default defineModule({
   provides: [Payments],
   migrations,
   permissions: {
-    refund: { label: "See and refund payments" },
+    refund: {
+      label: { en: "Refund payments", fr: "Rembourser les paiements" },
+      help: {
+        en: "View payments and issue full or partial refunds, including gift card reversals.",
+        fr: "Consulter les paiements et effectuer des remboursements complets ou partiels, y compris sur les cartes cadeaux.",
+      },
+    },
   },
   layer: () =>
     Layer.effect(
@@ -231,6 +238,13 @@ export default defineModule({
       });
 
     return {
+      studio: [
+        screen("/payments", {
+          label: { en: "Payments", fr: "Paiements" },
+          icon: "money",
+          permission: "refund",
+        }),
+      ],
       // A simulated copy of a live site has its payments, but never reaches a real account.
       prepare: () =>
         Effect.as(test ? Effect.void : checkAccounts(database, providers), Effect.void),

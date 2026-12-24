@@ -10,6 +10,7 @@ import type { Json, ModuleCall } from "@repo/protocol";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { grantsFor } from "./grants.ts";
 import type { LoadedModules } from "./modules.ts";
 
 const unknown = (message: string) => new InvalidInput({ message });
@@ -49,8 +50,8 @@ export const receiveWebhook = Effect.fnUntraced(function* (
 });
 
 export type FoundOperation = {
-  /** A member needs any one of these. */
-  readonly permissions: readonly string[];
+  /** A member needs any one of these. `null` allows every member. */
+  readonly permissions: readonly string[] | null;
 } & (
   | { readonly run: StaffOperation["run"]; readonly raw?: never }
   | { readonly raw: StaffRequest["run"]; readonly run?: never }
@@ -61,21 +62,8 @@ export function findStaffOperation(modules: LoadedModules, path: string): FoundO
   const [, api, module = "", name = "", ...rest] = path.split("/");
   if (api !== "api" || rest.length) return null;
   const handlers = modules.get(module)?.handlers;
-  const permissions = ({ permission }: Pick<StaffOperation, "permission">) => {
-    const own = [permission].flat().map((id) => `${module}.${id}`);
-    const including = [...modules].flatMap(
-      ([
-        other,
-        {
-          module: { permissions: declared },
-        },
-      ]) =>
-        Object.entries(declared).flatMap(([id, { includes = [] }]) =>
-          includes.some((included) => own.includes(included)) ? [`${other}.${id}`] : [],
-        ),
-    );
-    return [...own, ...including];
-  };
+  const permissions = (operation: Pick<StaffOperation, "permission">) =>
+    grantsFor(modules, module, operation);
   const operation = own(handlers?.staff, name);
   if (operation) return { permissions: permissions(operation), run: operation.run };
   const request = own(handlers?.staffHttp, name);

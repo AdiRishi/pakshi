@@ -17,13 +17,12 @@ import {
   SiteError,
   Staff,
   StaffError,
-  staffOperation,
   Users,
   type CoreServices,
   type InvocationServices,
   type StaffMember,
 } from "@pakshi/runtime";
-import { migrations as jobTables, type JobsRuntime } from "@repo/jobs";
+import type { JobsRuntime } from "@repo/jobs";
 import type { Credentials, Json } from "@repo/protocol";
 import { SiteOptions } from "@repo/site-callbacks";
 import { eq } from "drizzle-orm";
@@ -171,76 +170,6 @@ export const limitsModule = defineModule({
     };
   }),
 });
-
-const JobReport = Schema.Struct({
-  failures: Schema.Array(
-    Schema.Struct({
-      id: Schema.String,
-      module: Schema.String,
-      name: Schema.String,
-      status: Schema.Literals(["retrying", "failed"]),
-      attempts: Schema.Int,
-      error: Schema.String,
-      failedAt: Schema.String,
-    }),
-  ),
-  schedules: Schema.Array(
-    Schema.Struct({
-      module: Schema.String,
-      name: Schema.String,
-      cron: Schema.String,
-      timezone: Schema.String,
-      nextAt: Schema.NullOr(Schema.String),
-      lastAt: Schema.NullOr(Schema.String),
-    }),
-  ),
-});
-
-export const jobsModule = (jobs: JobsRuntime) =>
-  defineModule({
-    name: "jobs",
-    options: Schema.Struct({}),
-    migrations: jobTables,
-    permissions: {
-      read: { label: "See background jobs" },
-      manage: { label: "Run and retry background jobs" },
-    },
-    make: () =>
-      Effect.succeed({
-        staff: {
-          list: staffOperation({
-            permission: "read",
-            input: Schema.Struct({ before: Schema.optionalKey(Schema.String) }),
-            output: JobReport,
-            run: ({ before }) => jobs.report(before),
-          }),
-          retry: staffOperation({
-            permission: "manage",
-            input: Schema.Struct({ id: Schema.String }),
-            output: Schema.Struct({ retried: Schema.Boolean }),
-            run: ({ id }) => Effect.map(jobs.retry(id), (retried) => ({ retried })),
-          }),
-          dismiss: staffOperation({
-            permission: "manage",
-            input: Schema.Struct({ id: Schema.String }),
-            output: Schema.Struct({ dismissed: Schema.Boolean }),
-            run: ({ id }) => Effect.map(jobs.dismiss(id), (dismissed) => ({ dismissed })),
-          }),
-          run: staffOperation({
-            permission: "manage",
-            input: Schema.Struct({
-              module: Schema.String,
-              name: Schema.String,
-              /** The job's ID. Send the same one again after a lost reply. */
-              id: Schema.String.check(Schema.isUUID(4)),
-            }),
-            output: Schema.Struct({ started: Schema.Boolean }),
-            run: ({ module, name, id }) =>
-              Effect.map(jobs.runNow(module, name, id), (started) => ({ started })),
-          }),
-        },
-      }),
-  });
 
 interface CoreOptions {
   readonly database: Database["Service"];

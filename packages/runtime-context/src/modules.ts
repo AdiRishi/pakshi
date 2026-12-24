@@ -12,6 +12,7 @@ import * as Effect from "effect/Effect";
 import * as Scope from "effect/Scope";
 
 import { MigrationError, prepareMigrations } from "./migrations.ts";
+import { pageOperations } from "./studio.ts";
 
 /** A module this release uses, with the site's settings for it. */
 export interface ModuleEntry {
@@ -24,6 +25,11 @@ export interface LoadedModule {
   readonly handlers: ModuleHandlers;
 }
 export type LoadedModules = ReadonlyMap<string, LoadedModule>;
+export interface LoadedRelease {
+  readonly modules: LoadedModules;
+  /** Everything that modules provide to each other. */
+  readonly services: Context.Context<never>;
+}
 
 const invalid = (message: string) => new InvalidRelease({ message });
 
@@ -100,7 +106,13 @@ export const loadModules = Effect.fnUntraced(function* (
   const loaded = new Map<string, LoadedModule>();
   for (const { module, make } of configured) {
     const handlers = yield* make(Context.merge(provided, core(module.name)));
-    loaded.set(module.name, { module, handlers });
+    const { studio } = handlers;
+    loaded.set(module.name, {
+      module,
+      handlers: studio
+        ? { ...handlers, staff: { ...handlers.staff, ...pageOperations(studio) } }
+        : handlers,
+    });
   }
   return { modules: loaded, services: provided };
 });
