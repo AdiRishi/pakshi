@@ -16,7 +16,6 @@ await test("reading an existing host uses its deployed names and never provision
     projects: [
       {
         project: "walks",
-        environment: "production",
         owner: "club",
         mode: "production",
         grants: [],
@@ -24,16 +23,13 @@ await test("reading an existing host uses its deployed names and never provision
     ],
   };
   writeFileSync(join(directory.path, "host.json"), JSON.stringify(settings));
-  for (const id of ["installation", "operator-club", "activation", "runtime-walks", "access-walks"])
+  for (const id of ["installation", "operator-club", "activation", "runtime-walks"])
     writeFileSync(join(credentials, id), "a".repeat(64));
 
   const bindings = [
     { name: "RELEASES", type: "r2_bucket", bucket_name: "installed-builds" },
-    { name: "DRAFT_PREVIEWS", type: "r2_bucket", bucket_name: "installed-tickets" },
-    { name: "PRODUCTION_SITES", type: "dispatch_namespace", namespace: "current-sites" },
-    { name: "PRODUCTION_RUNTIMES", type: "dispatch_namespace", namespace: "current-runtimes" },
-    { name: "PREVIEW_SITES", type: "dispatch_namespace", namespace: "preview-sites" },
-    { name: "PREVIEW_RUNTIMES", type: "dispatch_namespace", namespace: "preview-runtimes" },
+    { name: "SITES", type: "dispatch_namespace", namespace: "current-sites" },
+    { name: "RUNTIMES", type: "dispatch_namespace", namespace: "current-runtimes" },
     { name: "ACTIVATION_TOKEN", type: "secret_text" },
   ];
   const provider: NonNullable<Parameters<typeof openHost>[2]> = {
@@ -63,15 +59,11 @@ await test("reading an existing host uses its deployed names and never provision
     const { resources } = await openHost(directory.path, action, provider);
     assert.deepEqual(resources, {
       bucketName: "installed-builds",
-      ticketBucketName: "installed-tickets",
-      workflowCode: {
-        production: "private-aaaaaaaa-workflows-production-code",
-        preview: "private-aaaaaaaa-workflows-preview-code",
-      },
-      production: { sites: "current-sites", runtimes: "current-runtimes" },
-      preview: { sites: "preview-sites", runtimes: "preview-runtimes" },
+      workflowCode: "private-aaaaaaaa-workflows-code",
+      sites: "current-sites",
+      runtimes: "current-runtimes",
     });
   }
-  bindings.push({ name: "PRODUCTION_SITES", type: "dispatch_namespace", namespace: "other-sites" });
-  await assert.rejects(openHost(directory.path, "backup", provider), /PRODUCTION_SITES/u);
+  bindings.push({ name: "SITES", type: "dispatch_namespace", namespace: "other-sites" });
+  await assert.rejects(openHost(directory.path, "backup", provider), /SITES/u);
 });

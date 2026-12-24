@@ -11,7 +11,8 @@ import {
   type Host,
   type OperatorSettings,
 } from "@repo/deploy";
-import { pairSchema, siteId, workerName, type Target } from "@repo/domains";
+import { pairSchema, siteId, workerName } from "@repo/domains";
+import { jobConsumers, jobQueues } from "@repo/provision";
 import type { CloudflareAuth } from "@repo/publish-worker";
 import { workflowCodeKey, workflowRevisions } from "@repo/workflow-protocol";
 import * as Output from "alchemy/Output";
@@ -30,21 +31,21 @@ export interface Installation {
   readonly control: ReturnType<typeof createControl>;
   /** Proves to the control Worker that a deployment sends the request. */
   readonly activationToken: string;
-  readonly queue: string;
   readonly releases: string;
+  /** Runs the jobs of every project and receives their webhooks. */
+  readonly background: { readonly worker: string; readonly url: string };
 }
 
-export interface CloudProject extends Target {
+export interface CloudProject {
+  readonly project: string;
   readonly hostname: string;
-  /** The dispatch namespaces, the workflow host and its code, all for this kind of environment. */
+  /** The dispatch namespaces, the workflow host and its code. */
   readonly sites: string;
   readonly runtimes: string;
   readonly gateway: string;
   readonly workflowHost: string;
   readonly workflowCode: string;
   readonly staffToken: string;
-  /** Opens the site, which is still private. */
-  readonly accessCode: string;
   /** Seals the deployment record. */
   readonly passphrase: string;
 }
@@ -61,7 +62,7 @@ const decodeSettings = Schema.decodeUnknownSync(
 export function cloudHost(cloud: Installation, target: CloudProject): Host {
   const { auth, control, activationToken } = cloud;
   const { project, hostname } = target;
-  const environment = siteId(cloud.name, target);
+  const environment = siteId(cloud.name, project);
   const staff = `${cloud.url}/projects/${project}/staff`;
   // The old pair has to stay until visitors have the new one, so Alchemy must see two others.
   const attempt = randomBytes(6).toString("hex");
@@ -119,6 +120,9 @@ export function cloudHost(cloud: Installation, target: CloudProject): Host {
     { workflows, deployment, revision },
     props,
   ) {
+    const queues = yield* jobQueues(environment);
+    // Cloudflare only delivers a queue to a Worker outside a dispatch namespace.
+    yield* jobConsumers(queues, cloud.background.worker);
     const worker = yield* Cloudflare.Worker("Runtime-" + attempt, {
       ...props,
       name: runtimeName,
@@ -127,20 +131,19 @@ export function cloudHost(cloud: Installation, target: CloudProject): Host {
       env: {
         ...props.env,
         ...secrets(staged),
+        JOBS: queues.jobs,
         STAFF_ORIGIN: new URL(cloud.url).origin,
         PAKSHI_VERSION: { id: runtimeName },
         WORKFLOW_REVISIONS: workflowRevisions(workflows.pins),
-        ...(target.environment === "preview" && { PREVIEW: true }),
       },
     });
     yield* worker.bind("Shared", {
       bindings: [
-        { type: "queue", name: "JOBS", queueName: cloud.queue },
         {
           type: "service",
           name: "WORKFLOW_HOST",
           service: target.workflowHost,
-          props: { environment, hostname },
+          props: { environment, project },
         },
       ],
     });
@@ -178,11 +181,11 @@ export function cloudHost(cloud: Installation, target: CloudProject): Host {
     ...databases,
     site: "https://" + hostname,
     staff,
+    publicUrl: `${cloud.background.url}/${project}/`,
     environment,
     providers: Cloudflare.providers(),
     encryption,
     staffToken: Redacted.make(target.staffToken),
-    access: { "X-Pakshi-Access": target.accessCode },
     readObject(name) {
       const { bucket, key } = object(name);
       return bucket.readObject(key);

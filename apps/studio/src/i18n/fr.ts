@@ -1415,9 +1415,6 @@ export const fr: typeof en = {
       local: "{{time}} chez vous",
       atSite: "{{time}}, {{zone}}",
       next: "Prochaine exécution",
-      noNext: "Manuel",
-      preview:
-        "Les aperçus ne lancent pas cette tâche automatiquement. Vous pouvez toujours la lancer à la main.",
       cron: "Expression cron",
       timeZone: "Fuseau horaire",
       run: "Lancer",

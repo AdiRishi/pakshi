@@ -47,8 +47,6 @@ export interface Bindings extends WorkflowBindings {
   readonly CANDIDATE?: string;
   /** Set while a release is checked on another machine. The host has these settings. */
   readonly SAVED_SETTINGS?: readonly string[];
-  /** Set by the host for a preview environment. */
-  readonly PREVIEW?: boolean;
   readonly SITE?: { pakshi: CallSite } | undefined;
 }
 
@@ -99,8 +97,8 @@ export function isLocal(env: Bindings) {
 }
 
 /** The queue of a local site. It remembers its jobs when the Runtime starts again. */
-export function localJobs({ DB, JOBS, RUN_ID }: Bindings) {
-  return localQueue(DB, JOBS, RUN_ID);
+export function localJobs({ DB, JOBS }: Bindings) {
+  return localQueue(DB, JOBS);
 }
 
 export const decodeConfig = Schema.decodeUnknownSync(Schema.fromJsonString(RuntimeConfig), {
@@ -138,7 +136,6 @@ function build(env: Bindings, id: string, config: RuntimeConfig, { label, deploy
         serves: (origin) => Effect.promise(() => servesSite(env.DB, origin)),
         publicUrl: env.PUBLIC_URL ?? "",
         mode: env.MODE === "simulated" ? "simulated" : "live",
-        preview: env.PREVIEW === true,
         release: label ?? null,
       },
       site: config.site ?? { handlers: [], schedules: [] },

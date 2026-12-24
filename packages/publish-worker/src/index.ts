@@ -13,9 +13,10 @@ export { activeDeployment, getSubdomain } from "./workers.ts";
 export type WorkerBinding = { name: string } & (
   | { type: "workflow"; workflow_name: string; class_name: string }
   | { type: "worker_loader" }
-  | { type: "dispatch_namespace"; namespace: string; outbound?: { worker: { service: string } } }
+  | { type: "dispatch_namespace"; namespace: string }
   | { type: "r2_bucket"; bucket_name: string }
   | { type: "service"; service: string }
+  | { type: "queue"; queue_name: string }
   | { type: "plain_text" | "secret_text"; text: string }
   | { type: "json"; json: Schema.Json }
   | { type: "d1"; id: string }

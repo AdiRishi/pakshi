@@ -142,6 +142,7 @@ export async function account(context: TestContext) {
     auth: { accountId: target.accountId, token: "token" },
     site,
     staff,
+    publicUrl: staff + "/",
     local: true,
     async openDatabase(create) {
       if (!database && !create) return;

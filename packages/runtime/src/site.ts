@@ -49,7 +49,6 @@ export class Environment extends Context.Service<
     readonly serves: (origin: string) => Effect.Effect<boolean, DatabaseError>;
     /** Simulated environments never reach real providers. */
     readonly mode: "live" | "simulated";
-    readonly preview: boolean;
     /** The build and deployment that is asking, or `null` outside the Site Worker. */
     readonly release: string | null;
   }

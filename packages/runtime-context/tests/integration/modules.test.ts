@@ -80,7 +80,6 @@ const open = (...entries: Entries) =>
         siteOrigin: "https://walks.example",
         publicUrl: "https://staff.example/",
         mode: "live",
-        preview: false,
         release: null,
       },
       site: { handlers: [], schedules: [] },

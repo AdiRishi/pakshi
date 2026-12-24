@@ -115,7 +115,6 @@ export function readStandalone(
           {
             host: "standalone",
             project: target.name,
-            environment: "production",
             runtimeVersion,
             deployment: release.deployment,
           },

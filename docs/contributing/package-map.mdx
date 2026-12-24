@@ -32,12 +32,12 @@ Expand a folder to see its packages. The tables after the tree describe what eac
 <Tree>
   <Tree.Folder name="pakshi" defaultOpen>
     <Tree.Folder name="apps">
+      <Tree.Folder name="background" openable={false} />
       <Tree.Folder name="cli" openable={false} />
       <Tree.Folder name="cloud-api" openable={false} />
       <Tree.Folder name="create-pakshi" openable={false} />
       <Tree.Folder name="dispatch" openable={false} />
       <Tree.Folder name="docs" openable={false} />
-      <Tree.Folder name="outbound" openable={false} />
       <Tree.Folder name="sdk-gateway" openable={false} />
       <Tree.Folder name="studio" openable={false} />
       <Tree.Folder name="workflow-host" openable={false} />
@@ -190,9 +190,9 @@ Expand a folder to see its packages. The tables after the tree describe what eac
 | `apps/studio` | `@repo/studio` | Optional admin app for either host. Load views for enabled features. |
 | `apps/docs` | `@repo/docs` | Public entry point, versioned guides and contributor documentation. |
 | `apps/cloud-api` | `@repo/cloud-api` | Authenticated project and deployment commands. |
-| `apps/dispatch` | `@repo/dispatch` | Select a Site Worker by verified hostname and check preview expiry. |
-| `apps/sdk-gateway` | `@repo/sdk-gateway` | Connect each Site Worker to its own Runtime. Deploy one for production and one for previews. |
-| `apps/outbound` | `@repo/outbound` | Enforce the outbound HTTP policy for managed site code. |
+| `apps/dispatch` | `@repo/dispatch` | Send each visitor to the Site Worker of the project that the hostname names. |
+| `apps/sdk-gateway` | `@repo/sdk-gateway` | Connect each Site Worker to its own Runtime. |
+| `apps/background` | `@repo/background` | Run the jobs and schedules of every managed site, and receive webhooks. |
 | `apps/workflow-host` | `@repo/workflow-host` | Load the pinned site workflow and supply its scoped SDK on each run. |
 | `infra` | `@repo/cloud-infra` | Alchemy stack for shared namespaces, queues, routes and the control plane. |
 | `examples/reservations` | `@repo/reservations-example` | Independent reservations module with a typed site client and trusted implementation. |
@@ -297,7 +297,7 @@ Expand a folder to see its packages. The tables after the tree describe what eac
 | `packages/publish-worker` | `@repo/publish-worker` | Call Cloudflare's API, check provider settings and upload Pakshi Cloud's own Workers. |
 | `packages/deploy` | `@repo/deploy` | Deploy a release or an earlier one again, the same way on every host. Keep its history, settings and builds. |
 | `packages/standalone` | `@repo/standalone` | Supply the owner's Cloudflare account as a host, and run the commands for a deployed site. |
-| `packages/hostnames` | `@repo/hostnames` | Canonical hostnames, deterministic script naming and preview expiry. |
+| `packages/hostnames` | `@repo/hostnames` | Canonical hostnames and custom domains. |
 | `packages/scheduler` | `@repo/scheduler` | Time-zone schedules, deduplicated occurrences and recovery turns. |
 
 ## Pakshi Cloud

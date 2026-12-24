@@ -133,7 +133,6 @@ async function open(
         siteOrigin: "https://kennel.example",
         publicUrl: "https://staff.example/",
         mode: "simulated",
-        preview: false,
         release: null,
       },
       site: { handlers: [], schedules: [] },

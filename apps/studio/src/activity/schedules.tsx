@@ -72,33 +72,29 @@ function ScheduleRow({ schedule }: { schedule: JobSchedule }) {
   const [running, setRunning] = useState(false);
   const session = useSession();
   const { cron, timeZone } = schedule;
-  const nextAt = schedule.nextAt === null ? null : Date.parse(schedule.nextAt);
+  const nextAt = Date.parse(schedule.nextAt);
   const timetable = readTimetable(cron);
   const inZone = (options: Intl.DateTimeFormatOptions, zone: string | undefined = timeZone) =>
-    nextAt === null ? "" : new Date(nextAt).toLocaleString(locale, { ...options, timeZone: zone });
+    new Date(nextAt).toLocaleString(locale, { ...options, timeZone: zone });
   const day = { weekday: "short", day: "numeric", month: "short" } as const;
 
   return (
     <li className="border-line grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-4 gap-y-4 border-b py-5 sm:grid-cols-[7.5rem_minmax(0,1fr)_auto] lg:gap-x-6">
       <p>
-        {nextAt === null ? (
-          <span className="text-muted text-xl font-semibold">{t("activity.jobs.noNext")}</span>
-        ) : (
-          <time dateTime={new Date(nextAt).toISOString()}>
-            <span className="sr-only">{t("activity.jobs.next")}: </span>
-            <span className="block text-xl font-semibold tracking-tight whitespace-nowrap tabular-nums sm:text-2xl">
-              {inZone({ timeStyle: "short" })}
-            </span>
-            <span className="text-muted block first-letter:uppercase">{inZone(day)}</span>
-          </time>
-        )}
+        <time dateTime={new Date(nextAt).toISOString()}>
+          <span className="sr-only">{t("activity.jobs.next")}: </span>
+          <span className="block text-xl font-semibold tracking-tight whitespace-nowrap tabular-nums sm:text-2xl">
+            {inZone({ timeStyle: "short" })}
+          </span>
+          <span className="text-muted block first-letter:uppercase">{inZone(day)}</span>
+        </time>
       </p>
       <div className="min-w-0">
         <h2 className="text-base wrap-anywhere">{jobLabel(schedule)}</h2>
         <p className="mt-0.5">{describe(timetable)}</p>
         <p className="text-muted first-letter:uppercase">
           {timeZoneName(locale, timeZone)}
-          {nextAt !== null && !sameClock([nextAt], timeZone, clock.timeZone) && (
+          {!sameClock([nextAt], timeZone, clock.timeZone) && (
             <>
               ,{" "}
               {t(clock.timeZone === undefined ? "activity.jobs.local" : "activity.jobs.atSite", {
@@ -108,9 +104,6 @@ function ScheduleRow({ schedule }: { schedule: JobSchedule }) {
             </>
           )}
         </p>
-        {nextAt === null && (
-          <p className="text-muted mt-1 text-pretty">{t("activity.jobs.preview")}</p>
-        )}
         {timetable.kind === "weekly" && <Week days={timetable.days} />}
         <div className="mt-2">
           <Technical>
@@ -127,11 +120,7 @@ function ScheduleRow({ schedule }: { schedule: JobSchedule }) {
       {running && (
         <RunDialog
           schedule={schedule}
-          next={
-            nextAt === null
-              ? undefined
-              : `${inZone({ dateStyle: "long", timeStyle: "short" })}, ${timeZoneName(locale, timeZone)}`
-          }
+          next={`${inZone({ dateStyle: "long", timeStyle: "short" })}, ${timeZoneName(locale, timeZone)}`}
           onClose={() => setRunning(false)}
         />
       )}
@@ -170,7 +159,7 @@ function Week({ days }: { days: readonly number[] }) {
 
 interface RunDialogProps {
   schedule: JobSchedule;
-  next: string | undefined;
+  next: string;
   onClose: () => void;
 }
 
@@ -198,7 +187,7 @@ function RunDialog({ schedule, next, onClose }: RunDialogProps) {
       description={t("activity.jobs.runHelp")}
       onClose={onClose}
     >
-      {next && <p className="mt-3 text-pretty">{t("activity.jobs.runKeeps", { when: next })}</p>}
+      <p className="mt-3 text-pretty">{t("activity.jobs.runKeeps", { when: next })}</p>
       {(run.error || gone) && (
         <div className="mt-4">
           <Alert>{run.error ? describeError(t, run.error) : t("activity.jobs.gone")}</Alert>

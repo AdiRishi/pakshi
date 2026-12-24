@@ -3,8 +3,9 @@ import {
   wrapWorkflowBinding,
   type WorkflowRunner,
 } from "@cloudflare/dynamic-workflows";
-import { routeKey, routeSchema, type Target } from "@repo/domains";
+import { projectSchema, readRoute } from "@repo/domains";
 import type { ModuleCall } from "@repo/protocol";
+import { siteLimits } from "@repo/site-callbacks/dispatch";
 import {
   terminalStatuses,
   workflowCodeKey,
@@ -30,23 +31,21 @@ declare global {
 }
 
 interface Bindings {
-  readonly ENVIRONMENT: Target["environment"];
   readonly RUNTIMES: { get(runtime: string): WorkflowRuntime };
   readonly ROUTES: R2Bucket;
   readonly LOADER: WorkerLoader;
   readonly WORKFLOWS: Workflow;
   readonly WORKFLOW_CODE: R2Bucket;
-  readonly LIMITS: { cpuMs: number; subRequests: number };
 }
 
 /** The project that a Runtime belongs to. Its deployment sets this. */
 interface Project {
   readonly environment: string;
-  readonly hostname: string;
+  readonly project: string;
 }
 
 /** Travels with a run, which can outlive the Runtime that started it. */
-const destination = z.strictObject({ hostname: z.hostname(), run: workflowRunSchema });
+const destination = z.strictObject({ project: projectSchema, run: workflowRunSchema });
 type Destination = z.infer<typeof destination>;
 
 const unavailable = () => new Error("Invalid workflow destination.");
@@ -59,15 +58,9 @@ async function hasCode(
 }
 
 /** The Runtime that visitors have now. It can run every release that an open run started with. */
-async function liveRuntime({ ROUTES, RUNTIMES, ENVIRONMENT }: Bindings, hostname: string) {
-  const saved = await ROUTES.get(routeKey(hostname));
-  if (!saved) throw unavailable();
-  const route = routeSchema.parse(await saved.json());
-  if (
-    route.environment !== ENVIRONMENT ||
-    (route.environment === "preview" && route.expiresAt <= Date.now())
-  )
-    throw unavailable();
+async function liveRuntime({ ROUTES, RUNTIMES }: Bindings, project: string) {
+  const route = await readRoute(ROUTES, project);
+  if (!route) throw unavailable();
   return RUNTIMES.get(route.runtime);
 }
 
@@ -89,8 +82,8 @@ export default class ManagedWorkflows
   }
 
   #host() {
-    const { hostname } = this.ctx.props;
-    return cloudflareWorkflows((run) => wrapWorkflowBinding({ hostname, run: this.#own(run) }));
+    const { project } = this.ctx.props;
+    return cloudflareWorkflows((run) => wrapWorkflowBinding({ project, run: this.#own(run) }));
   }
 
   create(run: WorkflowRun) {
@@ -122,12 +115,12 @@ export class WorkflowSdk
   implements WorkflowRuntime
 {
   async #connection(run: WorkflowRun) {
-    const { hostname, run: pinned } = this.ctx.props;
+    const { project, run: pinned } = this.ctx.props;
     if (pinned.id !== run.id || pinned.environment !== run.environment)
       throw new Error("Invalid workflow identity.");
     if (!(await hasCode(this.env, pinned)))
       throw new WorkflowCodeMissing("Workflow code withdrawn.");
-    return { runtime: await liveRuntime(this.env, hostname), pinned };
+    return { runtime: await liveRuntime(this.env, project), pinned };
   }
 
   async workflowInput(run: WorkflowRun) {
@@ -180,7 +173,7 @@ export const DynamicWorkflow = createDynamicWorkflowEntrypoint<Bindings, Workflo
       modules: { "workflow.js": code },
       env: { RUNTIME: ctx.exports.WorkflowSdk({ props }) },
       globalOutbound: null,
-      limits: env.LIMITS,
+      limits: siteLimits,
     });
     return worker.getEntrypoint<SiteWorkflow>("SiteWorkflow");
   },

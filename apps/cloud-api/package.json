@@ -11,7 +11,6 @@
     "@repo/cloud-contract": "workspace:*",
     "@repo/cloud-staff": "workspace:*",
     "@repo/domains": "workspace:*",
-    "@repo/jobs": "workspace:*",
     "@repo/permissions": "workspace:*",
     "@repo/projects": "workspace:*",
     "@repo/site-callbacks": "workspace:*",

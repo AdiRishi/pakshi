@@ -1,34 +1,12 @@
-import type { Project } from "@repo/cloud-contract";
 import { isWorkerOf, pairSchema, routeKey, routeSchema, siteId } from "@repo/domains";
-import { dispatchSite, type SiteWorker } from "@repo/site-callbacks/dispatch";
+import { dispatchSite, type SiteNamespace } from "@repo/site-callbacks/dispatch";
 
-export async function release(bucket: R2Bucket, target: Project) {
-  const key = routeKey(target.hostname);
-  const object = await bucket.get(key);
-  if (!object) return { route: null, key, onlyIf: new Headers({ "If-None-Match": "*" }) };
-  const route = routeSchema.parse(await object.json());
-  if (
-    route.hostname !== target.hostname ||
-    route.project !== target.project ||
-    route.environment !== target.environment ||
-    route.owner !== target.owner
-  ) {
-    throw new Error("The saved route belongs to a different project or owner.");
-  }
-  return { route, key, onlyIf: { etagMatches: object.etag } };
-}
-
-export interface SiteNamespace {
-  get(...args: Parameters<DispatchNamespace["get"]>): SiteWorker & {
-    fetch(request: Request): Promise<Response>;
-  };
-}
+type Sites = SiteNamespace<Pick<Fetcher, "fetch">>;
 
 /** Whether the site shows a page, and says that this build reaches this Runtime. */
-async function ready(sites: SiteNamespace, { hostname }: Project, site: string, expected: string) {
+async function ready(sites: Sites, origin: string, site: string, expected: string) {
   const worker = dispatchSite(sites, site);
-  const visit = (path: string) =>
-    worker.fetch(new Request(`https://${hostname}${path}`, { redirect: "manual" }));
+  const visit = (path: string) => worker.fetch(new Request(origin + path, { redirect: "manual" }));
   const response = await visit("/api/ready");
   if (response.status !== 200 || !response.body) return false;
   // The site could answer without end.
@@ -49,15 +27,16 @@ export async function switchRoute(
   request: Request,
   {
     bucket,
-    target,
-    actor,
+    project,
+    origin,
     sites,
     installation,
   }: {
     bucket: R2Bucket;
-    target: Project;
-    actor: string;
-    sites: SiteNamespace;
+    project: string;
+    /** The project's own address. */
+    origin: string;
+    sites: Sites;
     installation: string;
   },
 ) {
@@ -65,29 +44,22 @@ export async function switchRoute(
   if (!input.success) return new Response("Invalid release", { status: 400 });
   const { buildId, deployment, site, runtime } = input.data;
   // The site's own code answers the check below, so that can't show whose Workers these are.
-  if (!isWorkerOf(target.project, "site", site) || !isWorkerOf(target.project, "runtime", runtime))
+  if (!isWorkerOf(project, "site", site) || !isWorkerOf(project, "runtime", runtime))
     return new Response("These Workers belong to another project.", { status: 403 });
-  const { route, key, onlyIf } = await release(bucket, target);
+  const key = routeKey(project);
+  const saved = await bucket.get(key);
+  const route = saved && routeSchema.parse(await saved.json());
   if (route && route.site === site && route.runtime === runtime) return Response.json(route);
   // A slow deployment can send this after a newer one has finished.
   if (route && route.deployment >= deployment)
     return new Response("A newer deployment is live.", { status: 409 });
-  const expected = [buildId, siteId(installation, target), runtime].join(":");
-  if (!(await ready(sites, target, site, expected)))
+  const expected = [buildId, siteId(installation, project), runtime].join(":");
+  if (!(await ready(sites, origin, site, expected)))
     return new Response("The new site does not answer yet.", { status: 503 });
-  const { project, environment, hostname, owner, accessDigest, expiresAt } = target;
-  const next = routeSchema.parse({
-    ...input.data,
-    project,
-    environment,
-    hostname,
-    owner,
-    accessDigest,
-    ...(expiresAt !== undefined && { expiresAt }),
-    activatedBy: actor,
-  });
-  const saved = await bucket.put(key, JSON.stringify(next), { onlyIf });
-  return saved
+  const next = { ...input.data, project };
+  const onlyIf = saved ? { etagMatches: saved.etag } : new Headers({ "If-None-Match": "*" });
+  const written = await bucket.put(key, JSON.stringify(next), { onlyIf });
+  return written
     ? Response.json(next)
     : new Response("Another deployment changed the site. Try again.", { status: 503 });
 }

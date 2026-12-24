@@ -22,7 +22,6 @@ import { siteBuild } from "./database.ts";
 const identity = {
   host: "managed",
   project: "walks",
-  environment: "production",
   databaseId: "walks-db",
   runtimeVersion: "runtime-2",
   deployment: 5,

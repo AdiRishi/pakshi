@@ -41,7 +41,6 @@ export interface BackupSource {
 const identity = z.strictObject({
   host: z.enum(["standalone", "managed"]),
   project: z.string().min(1),
-  environment: z.enum(["production", "preview"]),
   databaseId: z.string().min(1),
   runtimeVersion: z.string().min(1),
   deployment: z.int().positive(),

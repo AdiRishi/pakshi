@@ -2,8 +2,10 @@ export { nextRun, Schedule } from "@repo/scheduler";
 export {
   consumeJobs,
   deadLetterQueue,
+  jobQueue,
   jobRetries,
   makeJobs,
+  queueOwner,
   type Chore,
   type JobMessage,
   type JobQueue,

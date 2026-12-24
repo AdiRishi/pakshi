@@ -5,7 +5,6 @@ import {
   type ProjectScope,
   type SessionScope,
 } from "@repo/cloud-contract";
-import type { Target } from "@repo/domains";
 import { createProjects, RegistryError } from "@repo/projects";
 import { missingScope, rolesFor, tokenHash } from "@repo/projects/database";
 import { makeSignIn } from "@repo/sign-in";
@@ -186,16 +185,14 @@ export async function staffAccess(db: D1Database, project: string, account: stri
   return row !== null;
 }
 
-export async function cliStaff(request: Request, env: CloudBindings, target: Target) {
+export async function cliStaff(request: Request, env: CloudBindings, project: string) {
   const session = await requireAccount(request, env);
   if (session.kind !== "cli") throw new CloudError(401, "Use a CLI session.");
-  await accountAccess(env.STAFF_DB, session, target.project, "staff");
-  const project = target.environment + ":" + target.project;
-  const member = await directory(env.STAFF_DB, project).session(session.account);
-  const consent = session.staff.find(
-    (grant) => grant.project === project && grant.id === member?.id,
-  );
-  if (!member || !consent) throw missingScope("staff", project);
+  await accountAccess(env.STAFF_DB, session, project, "staff");
+  const site = "production:" + project;
+  const member = await directory(env.STAFF_DB, site).session(session.account);
+  const consent = session.staff.find((grant) => grant.project === site && grant.id === member?.id);
+  if (!member || !consent) throw missingScope("staff", site);
   return {
     id: member.id,
     email: member.email,

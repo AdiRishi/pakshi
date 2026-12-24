@@ -1,10 +1,9 @@
 import {
   digestSchema,
   domainClaimSchema,
-  hostnameSchema,
   operatorSchema,
   routeSchema,
-  targetSchema,
+  projectSchema,
 } from "@repo/domains";
 import { z } from "zod";
 
@@ -18,29 +17,18 @@ const grant = z.strictObject({
   role: releaseRole.or(z.literal("staff")),
 });
 
-export const projectAccessSchema = targetSchema.extend({
+export const projectAccessSchema = z.strictObject({
+  project: projectSchema,
   owner: operatorSchema,
   grants: z.array(grant).default([]),
-  expiresAt: z.int().positive().optional(),
 });
 
-const project = projectAccessSchema
-  .extend({
-    hostname: hostnameSchema,
-    accessDigest: digestSchema,
-  })
-  .strict()
-  .refine(
-    (p) => (p.environment === "preview") === (p.expiresAt !== undefined),
-    "Only previews need an expiry time.",
-  );
-
-export type Project = z.infer<typeof project>;
+export type Project = z.infer<typeof projectAccessSchema>;
 
 export const controlConfigSchema = z
   .strictObject({
     operators: z.array(z.strictObject({ id: operatorSchema, tokenHash: digestSchema })),
-    projects: z.array(project),
+    projects: z.array(projectAccessSchema),
   })
   .refine(({ operators, projects }) => {
     const ids = new Set(operators.map((o) => o.id));
@@ -48,7 +36,6 @@ export const controlConfigSchema = z
       ids.size === operators.length &&
       new Set(operators.map((o) => o.tokenHash)).size === operators.length &&
       new Set(projects.map((p) => p.project)).size === projects.length &&
-      new Set(projects.map((p) => p.hostname)).size === projects.length &&
       projects.every(
         ({ owner, grants }) =>
           ids.has(owner) &&
@@ -56,7 +43,7 @@ export const controlConfigSchema = z
           new Set(grants.map((g) => g.operator)).size === grants.length,
       )
     );
-  }, "Projects, hostnames and credentials must be unique. Check all owners and grants.");
+  }, "Projects and credentials must be unique. Check all owners and grants.");
 
 export type ControlConfig = z.infer<typeof controlConfigSchema>;
 
@@ -69,9 +56,7 @@ export type DomainStatus = z.infer<typeof domainStatusSchema>;
 
 export const currentSchema = z.object({
   owner: operatorSchema,
-  hostname: hostnameSchema,
-  environment: targetSchema.shape.environment,
-  expiresAt: z.int().positive().optional(),
+  hostname: z.hostname(),
   role: releaseRole.or(z.literal("owner")),
   route: routeSchema.nullable(),
 });

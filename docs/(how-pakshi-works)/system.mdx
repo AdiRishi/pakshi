@@ -86,8 +86,9 @@ The host deploys and operates the Workers for each environment.
 
 | Responsibility | Standalone | Managed |
 | --- | --- | --- |
-| Create the Workers and database | The CLI creates them in the team's Cloudflare account. | Pakshi Cloud creates a separate pair of Workers and a database for each environment. |
+| Create the Workers and database | The CLI creates them in the team's Cloudflare account. | Pakshi Cloud creates a separate pair of Workers, a database and queues for each project. |
 | Send a visitor to the site | The domain points directly at the Site Worker. | A shared dispatcher picks the Site Worker from the hostname. |
+| Run jobs and schedules | The Runtime reads its own queue and has its own cron trigger. | A shared Worker reads each project's own queue and starts each project's check. |
 | Connect the SDK to the Runtime | A private service binding connects the two Workers. | A private SDK gateway connects each Site Worker to its own Runtime. |
 | Manage staff and source code | The team manages both. | Pakshi Cloud manages organizations, staff permissions, and a copy of the source. |
 | Deploy and upgrade | The team runs the CLI, locally or in CI. | Pakshi Cloud also offers builds, previews, custom domains, and upgrades across many sites. |
