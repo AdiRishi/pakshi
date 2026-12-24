@@ -10,7 +10,6 @@
     "compile": "tsc"
   },
   "dependencies": {
-    "@repo/deployment-plan": "workspace:*",
     "@repo/module-plan": "workspace:*",
     "@repo/provision": "workspace:*",
     "@repo/publish-worker": "workspace:*",

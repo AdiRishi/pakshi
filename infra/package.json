@@ -13,7 +13,6 @@
   "dependencies": {
     "@alchemy.run/cloudflare": "catalog:",
     "@effect/platform-node": "catalog:",
-    "@repo/bindings": "workspace:*",
     "@repo/hostnames": "workspace:*",
     "alchemy": "catalog:",
     "effect": "catalog:"

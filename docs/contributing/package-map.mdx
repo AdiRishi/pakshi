@@ -136,14 +136,10 @@ Expand a folder to see its packages. The tables after the tree describe what eac
       </Tree.Folder>
     </Tree.Folder>
     <Tree.Folder name="packages">
-      <Tree.Folder name="agent-guides" openable={false} />
-      <Tree.Folder name="bindings" openable={false} />
       <Tree.Folder name="cli-session" openable={false} />
       <Tree.Folder name="collections" openable={false} />
       <Tree.Folder name="contract-generator" openable={false} />
-      <Tree.Folder name="database" openable={false} />
       <Tree.Folder name="deploy" openable={false} />
-      <Tree.Folder name="deployment-plan" openable={false} />
       <Tree.Folder name="fields" openable={false} />
       <Tree.Folder name="hostnames" openable={false} />
       <Tree.Folder name="jobs" openable={false} />
@@ -151,7 +147,6 @@ Expand a folder to see its packages. The tables after the tree describe what eac
       <Tree.Folder name="module-plan" openable={false} />
       <Tree.Folder name="pakshi" openable={false} />
       <Tree.Folder name="permissions" openable={false} />
-      <Tree.Folder name="postgres" openable={false} />
       <Tree.Folder name="protocol" openable={false} />
       <Tree.Folder name="provision" openable={false} />
       <Tree.Folder name="publish-worker" openable={false} />
@@ -159,7 +154,6 @@ Expand a folder to see its packages. The tables after the tree describe what eac
       <Tree.Folder name="runtime" openable={false} />
       <Tree.Folder name="runtime-assembly" openable={false} />
       <Tree.Folder name="runtime-context" openable={false} />
-      <Tree.Folder name="runtime-packages" openable={false} />
       <Tree.Folder name="runtime-worker" openable={false} />
       <Tree.Folder name="scheduler" openable={false} />
       <Tree.Folder name="sdk-client" openable={false} />
@@ -172,15 +166,7 @@ Expand a folder to see its packages. The tables after the tree describe what eac
       <Tree.Folder name="standalone" openable={false} />
       <Tree.Folder name="staff-directory" openable={false} />
       <Tree.Folder name="studio-contract" openable={false} />
-      <Tree.Folder name="ui" openable={false} />
-      <Tree.Folder name="vite" openable={false} />
       <Tree.Folder name="workflow-protocol" openable={false} />
-    </Tree.Folder>
-    <Tree.Folder name="studio">
-      <Tree.Folder name="content" openable={false} />
-      <Tree.Folder name="inbox" openable={false} />
-      <Tree.Folder name="records" openable={false} />
-      <Tree.Folder name="shell" openable={false} />
     </Tree.Folder>
     <Tree.Folder name="tooling">
       <Tree.Folder name="journeys" openable={false} />
@@ -221,8 +207,6 @@ Expand a folder to see its packages. The tables after the tree describe what eac
 | `packages/sdk-client` | `@repo/sdk-client` | Define the site half of a module and connect it to the Runtime. |
 | `packages/fields` | `@repo/fields` | Field builders, validation and inferred types, shared by Data and Content. |
 | `packages/contract-generator` | `@repo/contract-generator` | Produce public declarations and reference data from Effect schemas. |
-| `packages/agent-guides` | `@repo/agent-guides` | Assemble the versioned agent index and search guides shipped with installed features. |
-| `packages/vite` | `@pakshi/vite` | Integrate Vite, watch site definitions and report configuration errors. |
 | `packages/site-build` | `@repo/site-build` | Compile the site, collect assets and handlers, and emit a portable build. |
 | `packages/module-plan` | `@repo/module-plan` | Turn a site's configuration into the release the Runtime saves, and identify it by its contents. |
 | `packages/release-format` | `@repo/release-format` | Define the immutable manifest, source reference, file digests and compatibility requirements. |
@@ -241,8 +225,6 @@ Expand a folder to see its packages. The tables after the tree describe what eac
 | `packages/permissions` | `@repo/permissions` | Evaluate current role, target, environment and session scopes for staff operations. |
 | `packages/jobs` | `@repo/jobs` | Send jobs to Cloudflare Queues, save those that follow a commit, run schedules and keep what failed. |
 | `packages/workflow-protocol` | `@repo/workflow-protocol` | Run identity, signals, step inputs and the retained implementation revision. |
-| `packages/database` | `@repo/database` | Internal storage operations, capabilities and write guarantees shared by the adapters. |
-| `packages/postgres` | `@repo/postgres` | Postgres connections, transactions, constraints and dialect-specific plans. |
 | `packages/collections` | `@repo/collections` | Tables built from field definitions, release checks against stored values, filters and page cursors. Data and Content share them. |
 | `modules/data/contract` | `@repo/data-contract` | Collection settings, queries and writes of the Data module. |
 | `modules/data/runtime` | `@pakshi/data-runtime` | Tables, queries, conditional batches, schema changes and staff pages for a site's own records. |
@@ -308,10 +290,7 @@ Expand a folder to see its packages. The tables after the tree describe what eac
 | --- | --- | --- |
 | `packages/cli-session` | `@repo/cli-session` | Login, named profiles, project linking, scopes and credential storage. |
 | `packages/local-dev` | `@repo/local-dev` | Start local Workers, reload definitions and expose the test inbox. |
-| `packages/runtime-packages` | `@repo/runtime-packages` | Resolve and lock approved standalone implementations and compatible upgrades. |
 | `packages/runtime-assembly` | `@repo/runtime-assembly` | Assemble the Worker using only the selected modules and adapters. |
-| `packages/bindings` | `@repo/bindings` | Typed binding names, Worker entrypoints and per-environment connection requirements. |
-| `packages/deployment-plan` | `@repo/deployment-plan` | Compare a proposed release with the current release, check compatibility and plan recovery. |
 | `packages/provision` | `@repo/provision` | Apply the Alchemy environment stack and preserve durable resources. |
 | `packages/publish-worker` | `@repo/publish-worker` | Check provider settings, select release assets and upload Pakshi Cloud's Workers. |
 | `packages/deploy` | `@repo/deploy` | Execute the ordered plan, migrate, activate and roll back a compatible release. |
@@ -333,11 +312,6 @@ Expand a folder to see its packages. The tables after the tree describe what eac
 
 | Directory | Package | Owns |
 | --- | --- | --- |
-| `packages/ui` | `@repo/ui` | React controls, accessibility and design tokens used by Pakshi apps. |
-| `studio/shell` | `@repo/studio-shell` | Site selection, login, permitted navigation and trusted view registration. |
-| `studio/records` | `@repo/studio-records` | Generic table, filters, validation, field editors and conflict review. |
-| `studio/content` | `@repo/studio-content` | Edit structured content, blocks and media. Preview draft changes. |
-| `studio/inbox` | `@repo/studio-inbox` | Staff review of submissions and notification status. |
 | `tooling/studio-assets` | `@repo/studio-assets` | Bundle the Studio app and serve its files on the staff origin. |
 | `tooling/typescript-config` | `@repo/typescript-config` | TypeScript presets for Workers, Node, browser code and tests. |
 | `tooling/module-fixture` | `@repo/module-fixture` | Run a release of a few modules in a test, as its visitors, staff and queue do. |
