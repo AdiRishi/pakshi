@@ -195,8 +195,15 @@ it("forgets a failed job when staff dismiss it, or after 30 days", async () => {
   // Staff have just run it again, and the queue may still refuse it.
   await env.DB.prepare("UPDATE jobs_failures SET status = 'retrying'").run();
   expect(await later(31)).toHaveLength(1);
+  expect(await later(36)).toHaveLength(1);
   await env.DB.prepare("UPDATE jobs_failures SET status = 'failed'").run();
   expect(await later(31)).toEqual([]);
+
+  // The Runtime could not delete this row after the retry succeeded.
+  await call(kitchen, "weigh", "Noor's cake", -1);
+  await failed(1);
+  await env.DB.prepare("UPDATE jobs_failures SET status = 'retrying'").run();
+  expect(await later(38)).toEqual([]);
 });
 
 it("tells the module why the queue gave up, and lets it run the same job again", async () => {

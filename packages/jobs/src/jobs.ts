@@ -90,6 +90,8 @@ const maxBatch = 240_000;
 const sweepAfter = 30_000;
 /** A failed job can hold someone's address and message, so staff have this long to deal with it. */
 const keepFailures = 30 * 86_400_000;
+/** The queue finishes any retry within a week, so an older row was left behind by a success. */
+const keepRetrying = keepFailures + 7 * 86_400_000;
 
 /** Names the dead-letter queue, so one consumer can tell the two apart. */
 export function deadLetterQueue(queue: string) {
@@ -247,14 +249,15 @@ export function makeJobs({ database, queue, environment, schedules: owned }: Opt
   const tick = Effect.fnUntraced(function* () {
     const now = yield* Clock.currentTimeMillis;
     const overdue = iso(now - sweepAfter);
-    const expired = iso(now - keepFailures);
+    const old = sql`failed_at <= ${iso(now - keepFailures)}
+      AND (status = 'failed' OR failed_at <= ${iso(now - keepRetrying)})`;
     const rows = yield* run(
       db.all<{ module: string | null; name: string; cron: string; timezone: string; at: string }>(
         sql`SELECT module, name, cron, timezone, next_at AS at FROM jobs_schedules
           UNION ALL SELECT NULL, 'saved', '', '', '' WHERE EXISTS (
             SELECT 1 FROM jobs_saved WHERE saved_at <= ${overdue})
           UNION ALL SELECT NULL, 'failures', '', '', '' WHERE EXISTS (
-            SELECT 1 FROM jobs_failures WHERE failed_at <= ${expired} AND status = 'failed')`,
+            SELECT 1 FROM jobs_failures WHERE ${old})`,
       ),
     );
     const found = (table: string) =>
@@ -289,12 +292,7 @@ export function makeJobs({ database, queue, environment, schedules: owned }: Opt
       changes.push(
         db.delete(schedules).where(and(eq(schedules.module, module), eq(schedules.name, name))),
       );
-    if (found("failures"))
-      changes.push(
-        db
-          .delete(failures)
-          .where(and(lte(failures.failedAt, expired), eq(failures.status, "failed"))),
-      );
+    if (found("failures")) changes.push(db.delete(failures).where(old));
     const [change, ...others] = changes;
     if (change) yield* batch([change, ...others]);
     if (started.length || found("saved"))
