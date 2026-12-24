@@ -1,0 +1,138 @@
+---
+title: "Recover a site"
+description: "Bring back data that was deleted, a deleted database or a whole site"
+---
+
+Use this when a live site has lost data. If only a new version is broken, [roll it back](/guide/live-site#5-undo-it), because that keeps the data. First find your case:
+
+| What happened | What to do | How far back it goes |
+| --- | --- | --- |
+| Records, messages or pages are missing or wrong, and the site still opens | [Go back in time](#go-back-in-time) | 30 days, or 7 on Cloudflare's free plan |
+| Someone deleted the database `marlow-dental-data` | [Undelete it](#undelete-the-database) | 7 days after it was deleted |
+| Someone removed the site with `pakshi destroy`, undeleting fails, or the Cloudflare account is lost | [Restore a backup](#restore-a-backup) | To your newest backup |
+
+Whatever you do, [check what happened since](#check-what-happened-since) afterwards.
+
+`AGENTS.md` has the account ID and the site's name. Get access as in [Deploy](/guide/deploy#2-get-access), and run the commands in the site's folder. Without the folder, [get the source](/guide/live-site#if-you-dont-have-the-source) first. The `cf` commands use `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, so set both.
+
+## Go back in time
+
+This takes the whole database back, in about two seconds. Everything that visitors and staff saved after that point disappears, also bookings and payments. The way back stays open.
+
+1. Find the ID of the database. It's the `databaseId` that `inspect` prints:
+
+   ```sh
+   pnpm exec pakshi inspect --account-id "$CLOUDFLARE_ACCOUNT_ID" --name marlow-dental
+   ```
+
+2. Find out when the data was last right, and go back to that time in UTC. Replace `DATABASE_ID` with the ID:
+
+   ```sh
+   pnpm exec cf d1 time-travel restore DATABASE_ID --timestamp 2030-03-04T09:00:00Z --force
+   ```
+
+   **Keep the `previous_bookmark` that it prints.** It leads back to the present, exactly.
+3. Look at the site and Studio. In our tests, Cloudflare had one state for every two minutes, and it takes the last one before your time. So a record from right before that time can be missing. If the lost data isn't there, return to the present and try another time.
+
+**Jobs and schedules that were due since then run again,** also if you only go back for a minute. Someone can get an email twice, or last Monday's newsletter once more.
+
+### If you stay there
+
+Do this if nothing worth keeping came in since.
+
+1. If you deployed anything after that time, deploy again at once, from a copy that [is the live version](/guide/live-site#1-start-from-the-live-version). The older database doesn't know it, and the site can stop working minutes or hours later:
+
+   ```sh
+   pnpm exec pakshi deploy --prebuilt --account-id "$CLOUDFLARE_ACCOUNT_ID" --name marlow-dental
+   ```
+
+2. Old passwords and sessions work again, also ones that were stolen or taken away since. End all sessions of staff, and those of visitors if the site has accounts:
+
+   ```sh
+   pnpm exec cf d1 query DATABASE_ID --sql "DELETE FROM staff_session"
+   pnpm exec cf d1 query DATABASE_ID --sql "DELETE FROM auth_private_session"
+   ```
+
+   Everybody signs in again. If somebody had changed a password because it was stolen, they have to change it again.
+3. Go on with [what happened since](#check-what-happened-since).
+
+### If people saved something new since
+
+Save the old data, return to the present, and add only what was lost. Until you return, visitors see the old data, and what they save is lost. So run both commands right after each other:
+
+```sh
+pnpm exec pakshi backup ../marlow-dental-lost --account-id "$CLOUDFLARE_ACCOUNT_ID" --name marlow-dental
+pnpm exec cf d1 time-travel restore DATABASE_ID --bookmark PREVIOUS_BOOKMARK --force
+```
+
+Then unpack the backup, and find the lost rows in `database.sqlite`:
+
+```sh
+pnpm exec pakshi restore ../marlow-dental-lost ../marlow-dental-lost-open
+```
+
+Add them with the [Staff API](/guide/staff-api#3-read-and-write-records), or by hand in Studio. Both folders have the data of real people, so delete them afterwards.
+
+## Undelete the database
+
+Every page of the site answers with an error, and `pakshi status` says that the database was deleted. It also prints this command with the right ID:
+
+```sh
+pnpm exec cf d1 undelete DATABASE_ID --force
+```
+
+The database comes back as it was, and the site works again within seconds. It needs no deployment. From then on, you can only go back in time to a point after the undeleting.
+
+## Restore a backup
+
+This makes a new site from [a backup](/guide/live-site#3-back-up), with its version, records and files.
+
+```sh
+pnpm exec pakshi restore ../marlow-dental-backup --account-id "$CLOUDFLARE_ACCOUNT_ID" --name marlow-dental --owner lee@example.com
+```
+
+It takes one to two minutes. It never overwrites anything. If the site still has a database with data, the command stops and changes nothing. In a new account, or if it says that something of that name exists already, choose another name.
+
+**If the first site still runs somewhere, add `--simulate-email`.** Otherwise both send emails to your customers, and both run the same jobs. The copy is then a test site, and stays one. A backup of a test site always becomes a test site again.
+
+Only restore a backup that you trust. The command notices damage, but not a change that somebody made on purpose.
+
+Before it starts, it says which site the backup is from, whether the new one sends real email, how old the backup is, and what it doesn't have:
+
+- **Everything saved since the backup.**
+- **Staff.** `--owner` prints a file with a link for the owner, who then invites everybody else in Studio.
+- **The passwords of visitors.** They sign in with a code and can choose a new one.
+- **The site's settings,** unless `marlow-dental-deploy` still exists. Set them as [for the first deployment](/guide/deploy). The command stops and names one that is missing. Set the keys of a payment account in any case if someone deleted `marlow-dental-runtime` too.
+
+Jobs that waited at the time of the backup run again, and so does each schedule that was due since then. The command names them. Somebody can get an email twice. A site with more than 900 files takes longer, because Cloudflare limits how many it accepts in five minutes.
+
+If the command stops, read the message and run it again. It continues where it was. Afterwards, attach the [domain](/operations/domains) again if the site is new.
+
+## Check what happened since
+
+"Since" means the minute that you went back to, or the time of the backup.
+
+1. **Payments, if the site sells.** People may have paid for something that the site no longer knows. In the provider's dashboard, list every payment since then. Each one has a checkout ID. Stripe calls it the client reference ID, and Razorpay the receipt or reference ID. Ask the site about each, with `call` from the [Staff API](/guide/staff-api#1-get-access):
+
+   ```sh
+   call payments/reconcile '{"checkoutId":"CHECKOUT_ID"}'
+   ```
+
+   | Answer | What to do |
+   | --- | --- |
+   | `paid` | Nothing. The order goes on. |
+   | `pending` | Nothing. The site asks again by itself. |
+   | `expired`, `rejected` | Nothing. Nobody can pay for this one any more. |
+   | `missing` | The site has no record of this sale. Refund it in the provider's dashboard, and write to the buyer. |
+   | `unreachable` | Check the keys of the payment account, and ask again. |
+
+2. **Order numbers.** They carry on from the last order that the site still knows. A new order can get the number of a lost one, so check the invoices that were already sent.
+3. **Staff.** Someone who was removed since then is on the staff again after you went back in time. Look at the list in Studio, and remove them again.
+4. **Deleted data.** What people asked you to delete since then is back. [Delete it again](/operations/personal-data).
+5. **Problems.** See what the site itself reports:
+
+   ```sh
+   pnpm exec pakshi status --account-id "$CLOUDFLARE_ACCOUNT_ID" --name marlow-dental
+   ```
+
+[Diagnostics and recovery](/operations/recovery#check-checkout-and-store-data) lists which table to look at for orders, stock and gift cards.
