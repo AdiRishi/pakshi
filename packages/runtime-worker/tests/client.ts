@@ -14,6 +14,7 @@ import type { Shop as Features } from "@repo/payments-contract/api";
 import type { Credentials, Json, ModuleBinding } from "@repo/protocol";
 import type { JobMessage, JobQueue } from "@repo/runtime-context";
 import { connect } from "@repo/sdk-client";
+import type { Pass } from "@repo/subscriptions-contract";
 
 import type Runtime from "../src/index.ts";
 
@@ -21,6 +22,8 @@ type Find = { input: typeof Recovery.Type; result: CheckoutStatus | null };
 type Shop = Features & {
   resources: { input: readonly string[] | null; result: string[] };
   reportProblem: { input: AccessProblem; result: ProblemReport };
+  list: { input: null; result: Pass[] };
+  cancelAtPeriodEnd: { input: string; result: boolean };
   start: { input: typeof Start.Type; result: CheckoutResult };
   status: { input: string; result: CheckoutStatus | null };
   recover: Find;
@@ -43,8 +46,8 @@ const shopModules = {
   byCheckout: "orders",
   resources: "access",
   reportProblem: "access",
-  subscriptions: "subscriptions",
-  stopRenewals: "subscriptions",
+  list: "subscriptions",
+  cancelAtPeriodEnd: "subscriptions",
 } as const satisfies Record<keyof Shop, string>;
 
 /** The site's connection, with the types its SDK packages give each call. */

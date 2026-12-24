@@ -6,14 +6,13 @@ import { planModules, readSite, type SiteConfig } from "@repo/module-plan";
 type Modules = SiteConfig["modules"];
 
 const auth = { id: "auth" } as const;
-const subscriptions = { id: "subscriptions" } as const;
 const orders = { id: "orders", path: "/order" } as const;
 const commerce = { id: "commerce" } as const;
 const checkout = { id: "payments", runtime: "@pakshi/payments-runtime", options: {} } as const;
 
-await test("a site can sell access and passes without Commerce or Orders", () => {
-  const plan = planModules({ modules: { auth, subscriptions, checkout } });
-  assert.deepEqual(Object.keys(plan).toSorted(), ["auth", "modules", "subscriptions"]);
+await test("a site can sell without Commerce or Orders", () => {
+  const plan = planModules({ modules: { auth, checkout } });
+  assert.deepEqual(Object.keys(plan).toSorted(), ["auth", "modules"]);
 });
 
 const refused: readonly [string, Modules, string][] = [

@@ -2,6 +2,7 @@ import access from "@pakshi/access-runtime";
 import customers from "@pakshi/customers-runtime";
 import { checkout, libraryPass } from "@pakshi/payments";
 import payments from "@pakshi/payments-runtime";
+import subscriptions from "@pakshi/subscriptions-runtime";
 import type { RefundInput } from "@repo/payments-contract";
 import type { JsonObject, SiteCall } from "@repo/protocol";
 import { waitOnExecutionContext } from "cloudflare:test";
@@ -14,15 +15,16 @@ import { startWithVisitors } from "../visitors.ts";
 install(payments);
 install(customers);
 install(access);
+install(subscriptions);
 
 const library = [
   { id: "customers", runtime: "@pakshi/customers-runtime", options: {} },
   { id: "access", runtime: "@pakshi/access-runtime", options: {} },
+  { id: "subscriptions", runtime: "@pakshi/subscriptions-runtime", options: {} },
 ] as const;
 
 const shopConfig = {
   auth: { id: "auth" },
-  subscriptions: { id: "subscriptions" },
   orders: { id: "orders", path: "/order" },
   commerce: { id: "commerce" },
   modules: [
@@ -465,7 +467,6 @@ it("sells a recording and a pass on a site without Commerce or Orders", async ()
   const { runtime, site, login, context, jobs } = await shop({
     CONFIG: {
       auth: { id: "auth" },
-      subscriptions: { id: "subscriptions" },
       modules: [
         ...library,
         {
@@ -529,7 +530,7 @@ it("sells a recording and a pass on a site without Commerce or Orders", async ()
     1800,
   );
   expect((await site.shop("resources", null, { cookie })).toSorted()).toEqual(["harbour", "marsh"]);
-  expect(await site.shop("subscriptions", null, { cookie })).toMatchObject([
+  expect(await site.shop("list", null, { cookie })).toMatchObject([
     { agreementId, plan: "library", status: "active" },
   ]);
   const { results } = await env.DB.prepare(
@@ -554,14 +555,13 @@ it("sells a new pass when the visitor has no agreement to extend", async () => {
   const { site, login } = await shop({
     CONFIG: {
       auth: { id: "auth" },
-      subscriptions: { id: "subscriptions" },
       modules: [...library, { id: selling.id, runtime: selling.runtime, options: selling.options }],
     },
   });
   const cookie = await login("walker@example.com");
   const subscriber = await site.authUser(cookie);
   assert(subscriber);
-  const [pass] = await site.shop("subscriptions", null, { cookie });
+  const [pass] = await site.shop("list", null, { cookie });
   const agreementId = pass?.agreementId;
   const purchase = await selling.client(site.connection("payments", { cookie })).start({
     offer: "monthly",
@@ -582,12 +582,12 @@ it("only lets the subscriber close renewals and retains their paid period", asyn
   assert(result.status === "ready" && result.action.kind === "hosted");
   await pay(runtime, result.action.url);
   await settle({ runtime, context, jobs });
-  const [pass] = await site.shop("subscriptions", null, { cookie });
+  const [pass] = await site.shop("list", null, { cookie });
   assert(pass);
   expect(pass.status).toBe("active");
   const other = { cookie: await login("other@example.com") };
-  expect(await site.shop("stopRenewals", pass.agreementId, other)).toBe(false);
-  expect(await site.shop("stopRenewals", pass.agreementId, { cookie })).toBe(true);
+  expect(await site.shop("cancelAtPeriodEnd", pass.agreementId, other)).toBe(false);
+  expect(await site.shop("cancelAtPeriodEnd", pass.agreementId, { cookie })).toBe(true);
   expect(await site.shop("resources", ["marsh"], { cookie })).toEqual(["marsh"]);
-  expect(await site.shop("subscriptions", null, { cookie })).toMatchObject([{ renews: false }]);
+  expect(await site.shop("list", null, { cookie })).toMatchObject([{ renews: false }]);
 });

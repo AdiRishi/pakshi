@@ -62,17 +62,6 @@ export function openMemberships({ db }: Database["Service"]): Memberships["Servi
             sql`(${refunded})`,
           ),
         ),
-    cancel: (agreementId, cancelledAt, cancelled) =>
-      db
-        .update(memberships)
-        .set({ revokedAt: cancelledAt })
-        .where(
-          and(
-            eq(memberships.agreementId, agreementId),
-            isNull(memberships.revokedAt),
-            sql`(${cancelled})`,
-          ),
-        ),
   };
 }
 

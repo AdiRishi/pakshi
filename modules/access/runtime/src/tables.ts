@@ -42,7 +42,6 @@ export const migrations = [
     ) STRICT`,
     `CREATE INDEX access_periods ON access_memberships (customer_id, resource, ends_at)
       WHERE revoked_at IS NULL`,
-    "CREATE INDEX access_agreement ON access_memberships (agreement_id) WHERE revoked_at IS NULL",
     `CREATE TABLE access_reports (
       reference TEXT PRIMARY KEY, user_id TEXT NOT NULL, resource TEXT NOT NULL,
       checkout_id TEXT, granted INTEGER NOT NULL CHECK (granted IN (0, 1)),

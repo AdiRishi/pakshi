@@ -31,6 +31,7 @@
     "@pakshi/razorpay-runtime": "workspace:*",
     "@pakshi/runtime": "workspace:*",
     "@pakshi/stripe-runtime": "workspace:*",
+    "@pakshi/subscriptions-runtime": "workspace:*",
     "alchemy": "catalog:",
     "drizzle-orm": "catalog:",
     "effect": "catalog:",

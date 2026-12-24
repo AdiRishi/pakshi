@@ -3,6 +3,7 @@ import { Orders } from "@pakshi/order-service";
 import type { PaymentRequest } from "@pakshi/payment-service";
 import { defineModule, type Json } from "@pakshi/runtime";
 import { Passes } from "@pakshi/subscription-service";
+import subscriptions from "@pakshi/subscriptions-runtime";
 import { RefundingMerchant } from "@repo/store-fixture";
 import { env } from "cloudflare:workers";
 import { Effect, Fiber, Layer, Schema } from "effect";
@@ -15,6 +16,7 @@ const subscriptionsThat = (fulfil: () => Effect.Effect<void, Error>) =>
     name: "subscriptions",
     options: Schema.Struct({}),
     provides: [Passes],
+    migrations: subscriptions.migrations,
     layer: () =>
       Layer.succeed(Passes, {
         renewalStart: () => Effect.succeed(null),

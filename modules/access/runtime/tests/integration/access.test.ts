@@ -48,12 +48,33 @@ it.effect("closing one pass leaves the others open, whatever condition the selle
   Effect.gen(function* () {
     const { read, passes, customer } = yield* setup;
     const customerId = yield* customer("listener");
-    const pass = { checkoutId: "pass-1", agreementId: "pass-1", customerId };
+    const pass = {
+      checkoutId: "pass-1",
+      agreementId: "pass-1",
+      customerId,
+      happened: true,
+    };
     yield* passes.open(pass);
     yield* passes.close({ ...pass, checkoutId: "pass-2", agreementId: "pass-2" });
     expect(yield* read.has("listener", "harbour-loop")).toBe(true);
     yield* passes.close(pass);
     expect(yield* read.has("listener", "harbour-loop")).toBe(false);
+  }),
+);
+
+it.effect("a pass opens and closes only if the seller's own change happened", () =>
+  Effect.gen(function* () {
+    const { read, passes, customer } = yield* setup;
+    const customerId = yield* customer("listener");
+    const pass = { checkoutId: "pass-1", agreementId: "pass-1", customerId };
+    const listens = read.has("listener", "harbour-loop");
+    yield* passes.open({ ...pass, happened: false });
+    expect(yield* listens).toBe(false);
+    yield* passes.open({ ...pass, happened: true });
+    yield* passes.close({ ...pass, happened: false });
+    expect(yield* listens).toBe(true);
+    yield* passes.close({ ...pass, happened: true });
+    expect(yield* listens).toBe(false);
   }),
 );
 

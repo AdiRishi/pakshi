@@ -326,7 +326,7 @@ it.effect("a prepaid renewal extends only its own agreement and can be refunded 
     }
     yield* checkout.drain();
     const agreementId = first.checkoutId;
-    expect(yield* subscriptions.get(agreementId)).toMatchObject({
+    expect(yield* subscriptions.get("kim", agreementId)).toMatchObject({
       status: "active",
       startsAt: january,
       endsAt: february,
@@ -348,7 +348,7 @@ it.effect("a prepaid renewal extends only its own agreement and can be refunded 
     expect(yield* access.has("kim", "headland")).toBe(true);
     yield* checkout.refund({ checkoutId, amount: 500, idempotencyKey: "final" });
     yield* checkout.drain();
-    expect(yield* subscriptions.get(agreementId)).toMatchObject({ status: "refunded" });
+    expect(yield* subscriptions.get("kim", agreementId)).toMatchObject({ status: "refunded" });
     expect(yield* access.resources("kim")).toEqual(new Set(["harbour-loop"]));
   }),
 );
@@ -364,14 +364,14 @@ it.effect("ending a pass honours a renewal already opened and refuses the next m
     const renewal = { ...pass, agreementId, idempotencyKey: "renewal" };
     const payment = yield* ready(checkout.start(renewal));
     yield* TestClock.adjust("1 minute");
-    yield* subscriptions.cancelAtPeriodEnd(agreementId);
+    yield* subscriptions.cancelAtPeriodEnd("kim", agreementId);
     merchant.pay(payment.checkoutId);
     yield* checkout.drain();
     expect(yield* checkout.start(renewal)).toMatchObject({
       status: "paid",
       fulfilment: "fulfilled",
     });
-    expect(yield* subscriptions.get(agreementId)).toMatchObject({
+    expect(yield* subscriptions.get("kim", agreementId)).toMatchObject({
       renews: false,
       endsAt: february,
       paidThrough: march,
@@ -408,7 +408,7 @@ it.effect("two tabs cannot open separate charges for the same renewal period", (
     merchant.pay(active.checkoutId);
     yield* checkout.drain();
     yield* TestClock.setTime(february);
-    expect(yield* subscriptions.get(agreementId)).toMatchObject({
+    expect(yield* subscriptions.get("kim", agreementId)).toMatchObject({
       status: "active",
       startsAt: february,
       endsAt: march,
@@ -449,7 +449,7 @@ it.effect(
       yield* checkout.refund({ checkoutId, amount: 1500, idempotencyKey: "extra" });
       yield* checkout.drain();
       yield* TestClock.setTime(february);
-      expect(yield* subscriptions.get(agreementId)).toMatchObject({
+      expect(yield* subscriptions.get("kim", agreementId)).toMatchObject({
         status: "active",
         startsAt: february,
         paidThrough: march,
