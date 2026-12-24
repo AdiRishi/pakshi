@@ -102,7 +102,7 @@ test("nobody can book on a closed day", async () => {
 
 | Use | For |
 | --- | --- |
-| `local.staff.page("data", "appointments")("list", {})` | What the site has saved. `local.staff` has every call of the [Staff API](/guide/staff-api), with types. For the types of your own fields, add `import type config from "../pakshi.config.ts"` and call `startSite<typeof config>()`. |
+| `local.staff.page("data", "appointments")("list", {})` | What the site has saved. `local.staff` has every call of the [Staff API](/guide/staff-api), with types. It acts as the owner of the Studio, so it can also give someone access or refund a payment. For the types of your own fields, add `import type config from "../pakshi.config.ts"` and call `startSite<typeof config>()`. |
 | `await fetch(new URL("/book", local.site))` | A page as a visitor gets it |
 | `await local.emails()` | Every simulated email, oldest first. A new one takes about a second to arrive. |
 | `local.staff.jobs("run", { module: "site", name: "remind", id: crypto.randomUUID() })` | That a schedule calls your code. It always runs as if its time had come now. |
@@ -110,6 +110,40 @@ test("nobody can book on a closed day", async () => {
 Each test file that calls `startSite` gets its own site, and they can run at the same time. A site takes a few seconds to start, so put related tests in one file. It takes its settings from `.dev.vars`.
 
 A server function has no address that a test can call. Keep its rules in a function that a staff action uses too, as `book` is, and do the visitor's task once in a browser.
+
+### Test what a member can open
+
+This is for a site that uses `@pakshi/access`. A test can sign a visitor in with the code from the email, and send the cookie with every request.
+
+```ts
+async function signIn(email: string) {
+  const post = (path: string, body: Record<string, string>) =>
+    fetch(new URL("/__pakshi/auth/" + path, local.site), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: new URL(local.site).origin },
+      body: JSON.stringify(body),
+    });
+  await post("email-otp/send-verification-otp", { email, type: "sign-in" });
+  const sent = (await local.emails()).findLast(({ to }) => to === email);
+  const otp = sent?.text.match(/\d{6}/u)?.[0];
+  assert(otp);
+  const answer = await post("sign-in/email-otp", { email, otp });
+  const { user }: { user: { id: string } } = await answer.json();
+  const cookies = answer.headers.getSetCookie().map((cookie) => cookie.split(";")[0]);
+  return { id: user.id, cookie: cookies.join("; ") };
+}
+```
+
+Then give them access as staff do, and open the page or the file again.
+
+```ts
+const { id, cookie } = await signIn("asha@example.com");
+const open = () => fetch(new URL("/courses/bridge", local.site), { headers: { Cookie: cookie } });
+await local.staff.page("access", "people")("run.give", {
+  key: crypto.randomUUID(),
+  input: { person: id, what: ["bridge-course"] },
+});
+```
 
 ## Check it
 
