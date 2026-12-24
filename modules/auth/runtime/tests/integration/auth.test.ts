@@ -262,10 +262,11 @@ it("treats wrong reset codes the same whether or not the address has an account"
   expect(await guess("stranger@walks.example", "198.51.100.2")).toEqual(known);
 });
 
-it("rejects a reset request without an email address", async () => {
+it("rejects a reset request without an exact email address", async () => {
   const work: Promise<unknown>[] = [];
   const visitor = browser({ waitUntil: (task) => void work.push(task) });
-  for (const body of [{}, { email: "walks.example" }]) {
+  // A padded address would get its own limit while reaching the same person.
+  for (const body of [{}, { email: "walks.example" }, { email: ` ${email}` }]) {
     expect((await visitor.send("/email-otp/request-password-reset", body)).status).toBe(400);
   }
   expect(work).toEqual([]);

@@ -30,7 +30,7 @@ interface AuthOptions {
 
 const recentSignInSeconds = 10 * 60;
 
-const emailAddress = z.string().trim().toLowerCase().pipe(z.email());
+const emailAddress = z.string().toLowerCase().pipe(z.email());
 
 const resetPath = "/email-otp/request-password-reset";
 
