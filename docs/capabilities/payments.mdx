@@ -80,7 +80,7 @@ Each provider needs its own way to find a session, and one provider's rules can 
 
 An adapter returns `rejected` only when the provider evaluated the request and created nothing. Every other error leaves the outcome unknown. A refused retry isn't enough, because the provider can refuse it when the first request worked. Razorpay does this for refunds, so the adapter looks for a refund with the same reference before it returns `rejected`.
 
-Stripe is the exception for refunds. It can forget the key after 24 hours, so the adapter then looks for the refund in Stripe's list. If the refund isn't there, the adapter returns `rejected` so that staff aren't blocked for good. That isn't proof. Stripe can [add a refund later](https://docs.stripe.com/error-low-level.md#post-requests) while it recovers from a fault.
+Stripe is the exception for refunds. It can forget the key after 24 hours, so the adapter then looks for the refund in Stripe's list. If the refund isn't there, the adapter returns `rejected` so that staff aren't blocked for good. That isn't proof. Stripe can [add a refund later](https://docs.stripe.com/error-low-level#post-requests) while it recovers from a fault.
 
 A refused refund is `failed`. If the provider gave no refund ID, the refund may still have gone through. Studio marks it **Not confirmed** and tells staff to check the provider's dashboard before they send another. If the refund does appear, Pakshi records it.
 
