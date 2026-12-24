@@ -98,7 +98,7 @@ Do this before you change or remove a field.
 pnpm exec pakshi backup ../marlow-dental-backup --account-id "$CLOUDFLARE_ACCOUNT_ID" --name marlow-dental
 ```
 
-It needs a new folder outside the project. The backup has the data of real people, so never commit it, and delete it when nobody needs it.
+It needs a new folder outside the project. An owner without a recent one only has Cloudflare's own copy, which goes back [30 days, or 7 on the free plan](/guide/recover-a-site). The backup has the data of real people, so never commit it, and delete it when nobody needs it.
 
 ## 4. Deploy
 
@@ -132,6 +132,7 @@ pnpm exec pakshi status --account-id "$CLOUDFLARE_ACCOUNT_ID" --name marlow-dent
 ## If your case differs
 
 - **The owner can't sign in to Studio:** `pakshi reset-password`, as in [Deploy](/guide/deploy#5-deploy).
+- **Data is missing, or the site is gone:** [Recover a site](/guide/recover-a-site).
 - **Someone asks you to delete their data:** staff delete their records and messages in Studio. [Remove a person's data](/operations/personal-data) lists every place, also the backups that Studio can't reach.
 
 ## Next

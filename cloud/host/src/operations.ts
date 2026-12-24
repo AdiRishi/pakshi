@@ -44,6 +44,10 @@ export function projectOperations(cloud: Installation, project: string) {
     attach: (hostname: string) => hostnames.attachHostname({ ...target, hostname }, open),
     main: (hostname: string) => hostnames.chooseMainHostname({ ...target, hostname }, open),
     detach: (hostname: string) => hostnames.detachHostname({ ...target, hostname }, open),
+    /** Whether the site sends real email. */
+    async mode() {
+      return (await host.mode()) ?? "production";
+    },
     /** Reads the project's data for a backup, which the CLI writes on the customer's machine. */
     source: async () => cloudflareSource(await storage()),
   };

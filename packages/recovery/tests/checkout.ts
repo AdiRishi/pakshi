@@ -62,7 +62,13 @@ export async function rehearsal(context: TestContext) {
   const directory = join(root.path, "inspection");
 
   async function backup(...credentials: string[]) {
-    await createBackup({ directory: archive, build, identity, source: localSource(DB) });
+    await createBackup({
+      directory: archive,
+      build,
+      identity,
+      mode: "production",
+      source: localSource(DB),
+    });
     for (const name of ["database.sqlite", "manifest.json", "build.pakshi"]) {
       const bytes = readFileSync(join(archive, name));
       for (const value of credentials)

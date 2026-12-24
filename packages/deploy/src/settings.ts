@@ -9,6 +9,11 @@ export const Settings = Schema.Struct({
   mode: Schema.Literals(["production", "simulated"]),
   /** `PAKSHI_*` settings by their full names. */
   values: Schema.Record(Schema.String, Schema.String),
+  /**
+   * The backup that a restore loads. It counts until a deployment has finished with the database
+   * that the site has now, so nothing has to remove it.
+   */
+  restoring: Schema.optionalKey(Schema.String),
 });
 export type Settings = typeof Settings.Type;
 export type OperatorSettings = Readonly<Record<string, string>>;

@@ -12,7 +12,8 @@ import { syncAddresses } from "./addresses.ts";
 import { attempt, DeploymentError } from "./attempt.ts";
 import { loadBuild, loadWorkflow, saveBuild } from "./builds.ts";
 import { environment, type EnvironmentRelease } from "./environment.ts";
-import type { Host, OpenHost, RuntimeId } from "./host.ts";
+import type { Host, OpenHost, RuntimeId, Storage } from "./host.ts";
+import { databaseGone, hasData, unfinishedRestore } from "./live.ts";
 import {
   assemble,
   buildModules,
@@ -23,9 +24,27 @@ import {
 import { probe, verifyAssets } from "./probes.ts";
 import { runtimeClient, type Switch } from "./runtime.ts";
 import { openSession, run, type Output } from "./session.ts";
-import { selectSettings, type OperatorSettings, type RunningRelease } from "./settings.ts";
+import {
+  selectSettings,
+  type OperatorSettings,
+  type RunningRelease,
+  type Settings,
+} from "./settings.ts";
 import { Replaced, type Query, type Release, type ReleaseSwitch } from "./store.ts";
 import type { Target } from "./target.ts";
+
+/** What a backup puts into a site, after its database exists and before its Runtime starts. */
+export interface SavedData {
+  /** Names this backup and no other. */
+  readonly digest: string;
+  /** The last deployment in the backup. The new one gets a higher number. */
+  readonly deployment: number;
+  readonly isEmpty: (storage: Storage) => Promise<boolean>;
+  /** Tells the operator what to expect. A site that was live before can have settings. */
+  readonly announce: (known: Settings | undefined, before: boolean) => void;
+  /** Loads what an earlier try has not loaded yet. */
+  readonly load: (storage: Storage) => Promise<void>;
+}
 
 export type Change =
   | {
@@ -33,6 +52,7 @@ export type Change =
       /** Makes a new site a test site, which sends no real email and stays one. */
       readonly simulated: boolean;
       readonly settings: OperatorSettings;
+      readonly saved?: SavedData;
     }
   | { readonly rollback: string | undefined; readonly settings: OperatorSettings };
 
@@ -200,7 +220,24 @@ const release = Effect.fnUntraced(function* (
     "build" in change ? "create" : "existing",
   );
   const { host, history } = session;
-  const installed = yield* session.output;
+  const saved = "build" in change ? change.saved : undefined;
+  const known = yield* attempt(history.settings);
+  const installed = yield* attempt(() => host.findStorage());
+  const earlier = yield* session.output;
+  const restoring =
+    installed && installed.databaseId === earlier?.databaseId ? undefined : known?.restoring;
+  if (saved) {
+    if (
+      installed &&
+      restoring !== saved.digest &&
+      !(yield* attempt(() => saved.isEmpty(installed)))
+    )
+      return yield* hasData(name, { restoring, live: earlier !== undefined });
+    saved.announce(known, earlier !== undefined);
+  } else {
+    if (!installed && earlier) return yield* databaseGone(host, earlier);
+    if (restoring) return yield* unfinishedRestore(name);
+  }
   const recorded = yield* attempt(history.releases);
   const seen = recorded.length
     ? yield* attempt(() => host.siteRelease()).pipe(
@@ -214,10 +251,9 @@ const release = Effect.fnUntraced(function* (
       )
     : undefined;
   const releases = yield* attempt(() => follow(host, recorded, seen));
-  const saved = yield* attempt(history.settings);
   const current = releases.findLast(({ status }) => status === "live");
   const simulated = "build" in change && change.simulated;
-  if (simulated && current && saved?.mode === "production")
+  if (simulated && current && known?.mode === "production")
     return yield* new DeploymentError({
       message: `${name} sends real email, so it cannot become a test site. Deploy the test site under a name of its own.`,
     });
@@ -236,7 +272,10 @@ const release = Effect.fnUntraced(function* (
     ? yield* attempt(() => readDeployments(host.query(installed.databaseId)))
     : [];
   const deployment =
-    Math.max(0, ...[...releases, ...switches].map((earlier) => earlier.deployment)) + 1;
+    Math.max(
+      saved?.deployment ?? 0,
+      ...[...releases, ...switches].map((earlier) => earlier.deployment),
+    ) + 1;
   const revision = yield* attempt(() => identify(config));
   // The installed Runtime may be broken or gone, so nothing before the new one depends on it.
   const required = installed
@@ -259,7 +298,8 @@ const release = Effect.fnUntraced(function* (
     deployed.set(id, { config: release.config, name });
   }
   // A test site stays one, so that a forgotten option never sends real email.
-  const mode = simulated || saved?.mode === "simulated" ? "simulated" : "production";
+  const mode = simulated || known?.mode === "simulated" ? "simulated" : "production";
+  const note = saved && { restoring: saved.digest };
   const { source, runtimeOnly } = yield* attempt(() =>
     assemble(host, target, [...deployed.values()], modules),
   );
@@ -267,7 +307,7 @@ const release = Effect.fnUntraced(function* (
   const { providers, own, values, moved, kept } = yield* attempt(() =>
     selectSettings(
       mode,
-      saved?.values ?? {},
+      known?.values ?? {},
       change.settings,
       [...deployed.values()],
       { build, live },
@@ -309,8 +349,12 @@ const release = Effect.fnUntraced(function* (
       if (release.status === "pending") open.set(toSwitch(release).release, toSwitch(release));
     for (const { status, ...earlier } of switches)
       if (status === "pending") open.set(earlier.release, earlier);
-    const reached = seen && open.get(seen);
-    for (const earlier of open.values()) if (earlier !== reached) await runtime.cancel(earlier);
+    for (const earlier of open.values())
+      if (earlier.release !== seen) await runtime.cancel(earlier);
+    // A database from a backup doesn't know a deployment that came after it.
+    const reached = switches.find(
+      ({ release, status }) => release === seen && status === "pending",
+    );
     if (reached) await runtime.confirm(reached);
     for (const release of releases) {
       if (recorded.includes(release)) continue;
@@ -326,6 +370,7 @@ const release = Effect.fnUntraced(function* (
       progress("Checking the release against the stored data.");
       await saveBuild(host, build);
       await session.hold();
+      await saved?.load(output);
       const runtime = await connect(output);
       await runtime.initialize(host.environment);
       await session.hold();
@@ -350,7 +395,7 @@ const release = Effect.fnUntraced(function* (
       }
       // The live release can use the new values from here. If this deployment stops later, the
       // next one must not bring back a value that the operator has replaced.
-      await history.saveSettings({ mode, values });
+      await history.saveSettings({ mode, values, ...note });
       if (output.runtime) {
         await session.hold();
         await host.takeOver?.(output.runtime, releases.length > 0);
@@ -406,11 +451,24 @@ const release = Effect.fnUntraced(function* (
     retained,
   };
   const resources = environment(host, selected, steps);
+  // From here, only the same restore can go on, and it keeps a test site from sending real email.
+  if (saved)
+    yield* attempt(() => history.saveSettings({ mode, values: known?.values ?? {}, ...note }));
   progress("Uploading the Runtime.");
   if (host.claim) yield* host.claim(session.stack, resources, !releases.length);
   yield* attempt(session.hold);
   yield* attempt(() => host.runtimeOnly.stage(moved, kept));
+  // Alchemy still takes a database for its own that somebody has deleted.
+  const undo = saved && !installed ? yield* session.stack.forget("Data") : undefined;
   yield* session.stack.apply(resources).pipe(
+    Effect.tapCause(() =>
+      undo
+        ? attempt(() => host.findStorage()).pipe(
+            Effect.flatMap((created) => (created ? Effect.void : undo)),
+            Effect.ignore,
+          )
+        : Effect.void,
+    ),
     // Alchemy only reports this once everything else has gone through.
     Effect.catchTag("DestroyError", ({ failures, blocked }) => {
       const left = [...failures, ...blocked].map(({ fqn }) => fqn).join(", ");

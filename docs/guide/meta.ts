@@ -21,5 +21,6 @@ export default defineMeta({
     "staff-api",
     "deploy",
     "live-site",
+    "recover-a-site",
   ],
 });

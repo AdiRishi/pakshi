@@ -405,4 +405,4 @@ privateMigrations: [
 ],
 ```
 
-A backup has neither the private tables nor the record of their migrations. In a restored database, the next release therefore runs `privateMigrations` again from the start and the tables come back empty. Every statement in the list may only use private tables, and the release stops if one names another table of the module. A foreign key and the table that a trigger watches are the exceptions.
+A restored site starts the counter of an `AUTOINCREMENT` column after its highest stored value, so use random IDs if a deleted number must never come back. A backup has neither the private tables nor the record of their migrations. In a restored database, the next release therefore runs `privateMigrations` again from the start and the tables come back empty. Every statement in the list may only use private tables, and the release stops if one names another table of the module. A foreign key and the table that a trigger watches are the exceptions.

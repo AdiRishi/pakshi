@@ -25,6 +25,8 @@ import { inspectDeployment } from "./inspect.ts";
 import { backupTables, importSnapshot, inspectSnapshot, requiredFiles } from "./snapshot.ts";
 export { printReport } from "./report.ts";
 export { cloudflareSource, inspectDeployment };
+export { cloudflareStore } from "./cloudflare.ts";
+export { openArchive, type LiveArchive, type LiveStore } from "./live.ts";
 
 export interface BackupSource {
   readonly databaseId?: string;
@@ -52,6 +54,8 @@ const digest = z.string().regex(/^[0-9a-f]{64}$/u);
 const manifest = z.strictObject({
   format: z.literal(5),
   identity,
+  /** Whether the site sends real email. */
+  mode: z.enum(["production", "simulated"]),
   buildId: digest,
   bookmark: z.string().min(1),
   createdAt: z.iso.datetime(),
@@ -96,9 +100,11 @@ async function publish(
     writeFileSync(join(path, "manifest.sha256"), checksum(bytes), privateFile);
     checkDestination(destination);
     renameSync(path, destination);
-    const { identity, buildId, bookmark, createdAt, counts, objects, files, missing } = result;
+    const { identity, mode, buildId, bookmark, createdAt, counts, objects, files, missing } =
+      result;
     return {
       identity,
+      mode,
       buildId,
       bookmark,
       createdAt,
@@ -195,10 +201,11 @@ async function readListed(source: BackupSource, key: string) {
 export async function createBackup(options: {
   directory: string;
   identity: BackupIdentity;
+  mode: BackupReport["mode"];
   build: ReleaseBuild;
   source: BackupSource;
 }) {
-  const { source, directory } = options;
+  const { source, directory, mode } = options;
   const target = identity.parse(options.identity);
   if (source.databaseId !== undefined && source.databaseId !== target.databaseId)
     throw new Error("Backup source and deployment database differ.");
@@ -239,6 +246,7 @@ export async function createBackup(options: {
     return manifest.parse({
       format: 5,
       identity: target,
+      mode,
       buildId: build.id,
       bookmark,
       createdAt: new Date().toISOString(),
@@ -304,9 +312,26 @@ export async function restoreBackup({
   });
 }
 
+/** Makes a checked copy of an archive, and says where each file is in it. */
+export async function copyArchive(input: { archive: string; directory: string }) {
+  const report = await restoreBackup(input);
+  const at = (path: string) => join(input.directory, path);
+  const bytes = readFileSync(at("manifest.json"));
+  const { checksums } = manifest.parse(JSON.parse(bytes.toString()));
+  const keys = Object.keys(checksums).filter((key) => key !== database && key !== release);
+  return {
+    report,
+    build: decodeBuild(readFileSync(at(release))),
+    database: at(database),
+    files: keys.map((key) => ({ key, path: at(filePath(key)) })),
+    /** Names this archive and no other. */
+    digest: checksum(bytes),
+  };
+}
+
 export type Operation =
   | { action: "inspect"; reference?: string }
-  | { action: "backup"; directory: string };
+  | { action: "backup"; directory: string; mode: BackupReport["mode"] };
 
 export async function readDeployment(
   operation: Operation,
@@ -318,6 +343,7 @@ export async function readDeployment(
   if (operation.action === "backup") {
     return createBackup({
       directory: operation.directory,
+      mode: operation.mode,
       identity,
       build,
       source: cloudflareSource(target),

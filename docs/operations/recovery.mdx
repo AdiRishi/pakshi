@@ -113,9 +113,9 @@ Use the site CLI to restore an archive from either host. Use a trusted archive. 
 pnpm exec pakshi restore "$ARCHIVE" "$INSPECTION_DIRECTORY"
 ```
 
-Compare the returned build ID, bookmark, table counts, file counts and `missing` with the backup report. Restoring an incomplete archive also exits with code 2. Open `database.sqlite` read-only and check the relevant records. The restored directory also contains `build.pakshi` and the recovered files. Each module's files are in a folder with its name, and the rest of the key is URL-encoded, as in `forms/<upload ID>`. A key too long for a file name is replaced with its SHA-256 hash. The command runs no site code. It renames the table of scheduled publications, so it starts with `evidence_`. Other tables keep their names, including `forms_deliveries` and saved jobs. Never point a live Runtime at the restored database, because it would send that work again.
+Compare the returned build ID, bookmark, table counts, file counts and `missing` with the backup report. Restoring an incomplete archive also exits with code 2. Open `database.sqlite` read-only and check the relevant records. The restored directory also contains `build.pakshi` and the recovered files. Each module's files are in a folder with its name, and the rest of the key is URL-encoded, as in `forms/<upload ID>`. A key too long for a file name is replaced with its SHA-256 hash. The command runs no site code. It renames the table of scheduled publications, so it starts with `evidence_`. Other tables keep their names, including `forms_deliveries` and saved jobs. Never point a live Runtime at this copy.
 
-For Forms, the archive includes retention periods and the records used to recognise retries after deletion. Before resuming writes after a recovery, reconcile deletions that happened after the backup. Otherwise a restore could bring back erased answers or files.
+For Forms, the archive includes retention periods and the records used to recognise retries after deletion. After a restore, delete again what was deleted since the backup. Otherwise erased answers and files are back.
 
 The archive includes every collection that Data and Content store, with the field definitions in `data_fields` and `content_fields`. That covers hidden fields, and whole collections that a rollback hid. For example, a backup of the earlier repair shop can still contain newer workshop bays. Check the table counts for those collections too.
 
@@ -123,9 +123,9 @@ When you inspect a [renamed field](/architecture/migrations#ask-before-guessing-
 
 Check `runtime_migrations` for each module's numbered changes and checksums. Restoring an archive for inspection never runs a migration.
 
-For a site with Auth, check that the archive includes both `auth_user` and `auth_two_factor`. Keep the environment's module secret separately. On a standalone site, it is in the [deployment record](/operations/hosting#what-the-cli-creates). It protects the enrolled authenticator and recovery codes. Without it, visitors with two-step sign-in cannot sign in until you [turn it off for them](/capabilities/identity#turn-off-two-step-sign-in-for-a-visitor). Treat older backups as historical evidence only. Restoring stale login data on a live site could reactivate spent codes or lose a newer enrollment. Reconcile current access and require fresh verification before resuming sign-ins. Tables that a module marks as [private](/architecture/modules#change-a-modules-tables), such as password hashes and sessions, are excluded.
+For a site with Auth, check that the archive includes both `auth_user` and `auth_two_factor`. Keep the environment's module secret separately. On a standalone site, it is in the [deployment record](/operations/hosting#what-the-cli-creates). It protects the enrolled authenticator and recovery codes. Without it, visitors with two-step sign-in cannot sign in until you [turn it off for them](/capabilities/identity#turn-off-two-step-sign-in-for-a-visitor). Tables that a module marks as [private](/architecture/modules#change-a-modules-tables), such as password hashes and sessions, are excluded.
 
-The restore command creates an isolated local copy. It cannot rewind a production database or reconcile a payment.
+Without `--account-id` and `--name`, the restore command creates an isolated local copy. With them, it [puts the backup online](/guide/recover-a-site#restore-a-backup) as a site that has no data yet. It never changes a site that has some.
 
 ### Check checkout and store data
 
@@ -142,15 +142,11 @@ A backup includes the tables of every module that the site has used, even after 
 
 The archive keeps provider references and gift code hashes. It excludes order links, payment actions and merchant secrets.
 
-## Trace an error to the release that caused it
+## Find out about a failure
 
-The host assigns each request a reference and records which site build and Runtime version handled it. The Runtime links related requests by purchase, delivery, or workflow ID. The host retains private source maps by build ID because the current release may differ from the one that failed.
+Pakshi keeps no log of requests and sends no alerts. **Activity** in Studio and [`pakshi status`](#see-what-needs-attention) show the failed jobs, the emails and webhooks that weren't delivered, and what each module reports. Check them after each deployment, and whenever someone reports a problem.
 
-On managed hosting, a hostname can move from one customer to another, and searching logs by hostname could then show one customer the previous owner's errors. Pakshi Cloud uses the Worker version ID supplied by Cloudflare to attribute each entry to a deployment. It hides entries it cannot attribute, even if the site code logged a project ID.
-
-The host restricts access to logs, removes sensitive values, and deletes detailed traces according to its retention policy.
-
-The host alerts operators to failed releases, failed backups, deliveries that have used up their retries, and payments that have been pending for too long. On a quiet site, the age of the oldest pending payment can reveal a stalled purchase even when the error rate is low.
+For an error in the code of a site on your own Cloudflare account, watch its live log with `pnpm dlx wrangler tail "$SITE"` and repeat the request. Cloudflare doesn't store that log. A build leaves out source maps, so the line numbers are those of the compiled code. To read the source of the live release, [pull it](/operations/ownership#get-the-source-of-a-standalone-site).
 
 ## Choose the smallest repair
 
@@ -160,17 +156,22 @@ The host alerts operators to failed releases, failed backups, deliveries that ha
 | A meeting point is wrong. | Publish a corrected revision. |
 | A notification email failed. | Retry the saved delivery. The visitor doesn't have to submit again. |
 | The provider's reply to a payment was lost. | [Find out what happened](/capabilities/payments#recover-a-lost-reply) to the original payment before starting another. |
-| Data is lost or damaged, and a targeted fix is not possible. | Restore the database, as described below. |
+| Data is lost or damaged, and a targeted fix is not possible. | [Recover the site](/guide/recover-a-site). |
 
 ## Restore a database
 
-A restore rewinds the environment's database. It cannot rewind a provider's payment session, an email already sent, a running workflow, or a visitor's open tab. The host needs evidence of those operations outside the database before a restore is ever necessary.
+[Recover a site](/guide/recover-a-site) has the commands for a standalone site. They go back in time with D1, undelete a database, or put a backup online. For a project on Pakshi Cloud, the operator uses the same two `cf d1` commands on the project's database. Pakshi Cloud can't put a backup online yet.
 
-### What Pakshi must preserve
+A restore can't rewind a provider's payment session, an email already sent, a running workflow, or a visitor's open tab. What that means depends on the way back.
 
-- **Recovery generation.** The host stores this value outside the database and changes it on every restore. The Runtime rejects record versions, queued writes, and approvals from earlier generations, even if a restored row has the same version number. Purchase keys and checkout IDs keep their original meaning.
-- **Access history.** The host needs current evidence of permissions and revocations. The Runtime invalidates restored sessions and sign-in links. If the host cannot confirm a grant, it keeps access disabled until an authorised person re-establishes it.
-- **Records and external effects.** The host preserves enough history to reconcile submissions, payments, notifications, and workflow runs by their original IDs. The operator selects a backup interval and retention period appropriate to the loss the team can tolerate. Media retains files for as long as a supported restore might need them.
+| What | After going back in time or undeleting | After restoring a backup |
+| --- | --- | --- |
+| Sessions, passwords and staff access | As they were then. A session that ended, an old password and access that was removed work again. [End all sessions](/guide/recover-a-site#if-you-stay-there). | Gone. Everybody signs in again, and staff need a new invitation. |
+| Jobs that waited then, and schedules that were due since | They run again. | They run again. The command names them. |
+| Deployments since then | Deploy the live version again, because the database doesn't know it. | The site gets the version in the backup. |
+| Open workflow runs | They fail at their next step if the database doesn't know what they did since then. | They end as `missing_code`. Start them again. |
+| Files | They stay as they are, so a deleted file stays deleted. | The backup's files come back. |
+| Hostnames | As they were then. `pakshi domain status` or the next deployment corrects them. | Attach them again if the site is new. |
 
 ### A buyer can still pay after a restore
 
@@ -182,36 +183,11 @@ Pakshi keeps no second copy of payment data. The checkout, its terms and its ses
 
 An operator therefore [reconciles the provider's sessions](#reconcile-payments-with-the-provider) by checkout ID before reopening the shop. If the restored database has the checkout, a verified payment can complete it. If the checkout is missing, Pakshi cannot rebuild what the buyer agreed to. The operator refunds that payment in the provider's dashboard and contacts the buyer.
 
-### Operator procedure
-
-<Steps>
-  <Step title="Isolate the environment">
-    The operator pauses writes, jobs, queue consumers, and older releases. The host continues to store incoming webhooks outside the affected database. The operator records a recovery point and preserves the latest data, even if damaged.
-  </Step>
-  <Step title="Rehearse with compatible code">
-    The operator loads a separate backup into an isolated environment with outbound email and payments disabled. They verify that the selected release works with the restored schema. [D1 Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/) restores in place, so the rehearsal needs a separate export. Sites on Postgres need an equivalent rehearsal.
-  </Step>
-  <Step title="Restore and invalidate stale access">
-    The operator restores the production database from the selected recovery point or backup. The host advances the recovery generation and invalidates restored sessions, sign-in links and order links before admitting users. The operator checks current permissions against the restored grants.
-
-    The restored database holds the hostnames from the time of the backup. The next deployment corrects them. `pakshi domain status` corrects them too. Until then, visitors can't sign in on a hostname that was attached after the backup.
-  </Step>
-  <Step title="Reconcile outside activity">
-    The operator compares the restored records with later submissions, [payment sessions](#reconcile-payments-with-the-provider), saved webhooks and workflow runs. Pakshi matches operations by their original IDs so a repair can complete outstanding work without repeating a charge or notification.
-  </Step>
-  <Step title="Resume verified operations">
-    The Runtime rechecks permissions and current state before each replay. The operator reopens the site only when unresolved operations can remain paused for review.
-  </Step>
-</Steps>
-
 ### Reconcile payments with the provider
 
-Keep checkout and scheduled jobs paused. Use the trusted Runtime on the restored working database. Keep the inspection directory read-only.
-
 1. Verify the accounts that opened the payment sessions. Set the keys of each account that has open or refundable payments, and keep every provider that the restored sales used in `providers`. A site can use two accounts with each provider, so set an older one [under its `OLD_` names](/capabilities/payments#move-to-a-new-account). A backup holds no keys. Keep account credentials, signed notices and browser actions out of logs.
-2. Import the archive into an empty database before you deploy the release. The archive has every table and index that a module backs up. The release then makes the private tables again, empty, before it goes live.
-3. In the provider's dashboard, list the sessions, payments, refunds and disputes since the recovery point. Each session carries its checkout ID. Stripe calls it the client reference ID. Razorpay calls it the receipt or reference ID.
-4. Call `POST /api/payments/reconcile` on the staff API with each `checkoutId`. It asks the provider for that checkout's session, refunds and disputes, and updates the saved checkout.
+2. In the provider's dashboard, list the sessions, payments, refunds and disputes since the recovery point. Each session carries its checkout ID. Stripe calls it the client reference ID. Razorpay calls it the receipt or reference ID.
+3. Call `POST /api/payments/reconcile` on the staff API with each `checkoutId`. It asks the provider for that checkout's session, refunds and disputes, and updates the saved checkout.
 
    | Result | What to do |
    | --- | --- |
@@ -221,8 +197,8 @@ Keep checkout and scheduled jobs paused. Use the trusted Runtime on the restored
    | `unreachable` | The provider didn't answer, or its account is missing from the configuration. Try again before you admit traffic, because a checkout that completes by itself doesn't look for refunds first. |
    | `missing` | The restored database has no record of the sale. Close the session in the provider's dashboard. If the buyer paid, refund the payment and contact them. |
 
-5. Send stored notices to `webhooks/payments/<provider>` again, with the original body and headers. If a signature has expired, ask the provider to send the notice again.
-6. Compare stock, gift credit, orders and grants with what staff handed over. Then let the queue finish and check them again. Deduplicate site events by checkout ID. Order numbers carry on from the last order in the restored copy, so a new order can get a number that a lost one had. Check the invoices that were already sent.
+4. Send stored notices to `webhooks/payments/<provider>` again, with the original body and headers. If a signature has expired, ask the provider to send the notice again.
+5. Compare stock, gift credit, orders and grants with what staff handed over. Then let the queue finish and check them again. Deduplicate site events by checkout ID. Order numbers carry on from the last order in the restored copy, so a new order can get a number that a lost one had. Check the invoices that were already sent.
 
 A sale paid entirely with gift credit has no provider session. Reconcile those sales and reversals against the latest store records.
 
@@ -237,8 +213,4 @@ pnpm --filter @repo/recovery-kit exec node --test tests/commerce.test.ts
 
 The tests cover payment after restore, gift credit, refunds and inactive deliveries. Before launch, verify the hosted export and restore procedure, webhook capture, access invalidation and recovery with [each configured provider](/contributing/verification#before-accepting-live-payments).
 
-Rehearse the whole procedure before a site depends on it. The rehearsal must include these three cases.
-
-- A buyer pays through a page they opened before the restore. If the restored database has the checkout, the purchase must be fulfilled once.
-- A staff member whose access was removed before the restore tries to use an old session. This must fail.
-- Someone submits an approval that was issued before the restore, and its version number happens to match a restored record. This must also fail.
+Rehearse the procedure on a [test site](/guide/deploy#try-it-on-a-test-site-first) before a site depends on it.

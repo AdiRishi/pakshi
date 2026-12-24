@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { mkdtempDisposableSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { setImmediate as turn } from "node:timers/promises";
 
 import { z } from "zod";
 
-import { cloudflareSource } from "../src/index.ts";
+import { cloudflareSource, cloudflareStore } from "../src/index.ts";
 
 const target = {
   accountId: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -165,4 +168,25 @@ await test("a private file is read by its whole key, and only a missing one read
     await assert.rejects(read("maps/a", status), {
       message: `R2 file download returned HTTP ${status}.`,
     });
+});
+
+await test("a file is saved even if Cloudflare is busy at first", async () => {
+  using folder = mkdtempDisposableSync(join(tmpdir(), "store-"));
+  const file = join(folder.path, "map");
+  writeFileSync(file, "harbour");
+  const saved: string[] = [];
+  let busy = true;
+  const store = cloudflareStore(
+    { ...target, filesBucketName: "private-files" },
+    async (input, init) => {
+      if (busy) {
+        busy = false;
+        return new Response(null, { status: 429, headers: { "Retry-After": "1" } });
+      }
+      saved.push(await new Request(input, init).text());
+      return Response.json({ success: true });
+    },
+  );
+  await store.writeFile("maps/a", file);
+  assert.deepEqual(saved, ["harbour"]);
 });

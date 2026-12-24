@@ -94,7 +94,7 @@ function site({ sql = dump, bucket = new Map(Object.entries(files)) }: Stored = 
 }
 
 const backup = (directory: string, source = site()) =>
-  createBackup({ directory, identity, build, source });
+  createBackup({ directory, identity, mode: "production", build, source });
 
 await test("a restore has the build, rows and files of every module, and schedules that cannot run", async () => {
   using temp = mkdtempDisposableSync(join(tmpdir(), "archive-"));

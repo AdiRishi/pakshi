@@ -17,7 +17,7 @@ import { owner, studioAccess } from "./studio.js";
 import { findSite, site, type CloudSite, type SiteFlags } from "./target.js";
 
 // The CLI loads site code and starts build tools in this process's environment.
-const settings: Record<string, string> = {};
+export const settings: Record<string, string> = {};
 for (const [name, value] of Object.entries(process.env))
   if (value !== undefined && name.startsWith("PAKSHI_") && !name.startsWith("PAKSHI_CLOUD_")) {
     settings[name] = value;
@@ -57,8 +57,7 @@ export const build = Command.make("build", {}, () =>
   }),
 ).pipe(Command.withDescription("Compile and save the site, configuration and source together"));
 
-const publication = {
-  ...site,
+export const siteSetup = {
   owner,
   simulateEmail: Flag.Boolean("simulate-email").pipe(
     Flag.withDefault(false),
@@ -68,12 +67,14 @@ const publication = {
   ),
 };
 
+const publication = { ...site, ...siteSetup };
+
 interface Publication extends SiteFlags {
   readonly simulateEmail: boolean;
   readonly owner: Option.Option<string>;
 }
 
-async function runtimeBundle() {
+export async function runtimeBundle() {
   return {
     runtimeSource: await readFile(new URL("./runtime.mjs", import.meta.url), "utf8"),
     catalogue,
@@ -122,7 +123,7 @@ async function publishSite(
   }
   const { accountId, name } = found;
   const build = await selectBuild();
-  const { deploy, readStatus } = await import("@repo/standalone");
+  const { deploy } = await import("@repo/standalone");
   const release = await deploy({
     accountId,
     name,
@@ -131,6 +132,16 @@ async function publishSite(
     settings,
     build,
   });
+  await printRelease(release, email);
+}
+
+/** Checks the site after a deployment and prints how to reach it. */
+export async function printRelease(
+  release: Awaited<ReturnType<typeof import("@repo/standalone").deploy>>,
+  email: Option.Option<string>,
+) {
+  const { accountId, name } = release;
+  const { readStatus } = await import("@repo/standalone");
   const access = await studioAccess(release.staff, release.headerFile, email);
   await printHealth(() => readStatus({ accountId, name }));
   console.log(JSON.stringify({ ...release, ...access }));

@@ -8,6 +8,7 @@ import { Argument, Command } from "effect/cli";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
+import { printRelease, runtimeBundle, settings, siteSetup } from "./release.js";
 import { findSite, site, type Site } from "./target.js";
 
 const directory = Argument.String("directory");
@@ -61,6 +62,7 @@ async function backUp(found: Site, directory: string) {
   return createBackup({
     directory,
     identity: { host: "managed", project, deployment },
+    mode: await source.mode(),
     build: decodeBuild(bytes),
     source: {
       ...source,
@@ -120,12 +122,34 @@ export const inspect = Command.make(
 
 export const restore = Command.make(
   "restore",
-  { archive: Argument.String("archive"), directory },
-  (input) =>
+  {
+    archive: Argument.String("archive"),
+    directory: directory.pipe(Argument.optional, Argument.map(Option.getOrUndefined)),
+    accountId: site.accountId,
+    name: site.name,
+    ...siteSetup,
+  },
+  ({ archive, directory, accountId, name, owner, simulateEmail }) =>
     Effect.tryPromise(async () => {
-      const { restoreBackup } = await import("@repo/standalone");
-      printReport(await restoreBackup(input));
+      const { restoreBackup, restoreSite } = await import("@repo/standalone");
+      if (directory !== undefined && accountId === undefined && name === undefined)
+        return printReport(await restoreBackup({ archive, directory }));
+      if (directory !== undefined || accountId === undefined || name === undefined)
+        throw new Error(
+          "Pass a new directory for a local copy, or --account-id and --name to put the backup online.",
+        );
+      const release = await restoreSite({
+        archive,
+        accountId,
+        name,
+        ...(await runtimeBundle()),
+        simulated: simulateEmail,
+        settings,
+      });
+      await printRelease(release, owner);
     }),
 ).pipe(
-  Command.withDescription("Verify a backup and restore an isolated local copy in a new directory"),
+  Command.withDescription(
+    "Put a backup online as a site that has no data yet, or save a local copy in a new directory",
+  ),
 );
