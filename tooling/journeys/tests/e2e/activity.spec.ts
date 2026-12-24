@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import { expect, type Page } from "@playwright/test";
 
+import { callStaff } from "../group-enquiry.ts";
 import { acceptInvitation, launch, test } from "../installed-site.ts";
 
 const terms = new URL("../../../../examples/reservations/src/workflows/terms.ts", import.meta.url);
@@ -32,7 +33,12 @@ test("an owner runs a job and sees a decision through after lost replies", async
   const source = await readFile(config, "utf8");
   const check = 'if (!items.length) throw new Error("No upcoming walk in " + locale);';
   expect(source).toContain(check);
-  await writeFile(config, source.replace(check, "void items;"));
+  const report = `await site.email.send({
+    to: ["guide@example.com", "desk@example.com"],
+    subject: "Walks in " + locale,
+    text: "Upcoming: " + items.length,
+  });`;
+  await writeFile(config, source.replace(check, report));
   await using run = await launch(directory, "--fresh", owner);
   await using page = await browser.newPage();
   await acceptInvitation(page, run.inviteFile);
@@ -40,7 +46,8 @@ test("an owner runs a job and sees a decision through after lost replies", async
   await page.getByRole("link", { name: "Activity" }).click();
   await expect(page.getByRole("heading", { name: "Check calendar" })).toBeVisible();
   await expect(page.getByText("United Kingdom Time")).toBeVisible();
-  await page.getByRole("button", { name: "Run now" }).click();
+  const calendar = page.getByRole("listitem").filter({ hasText: "Check calendar" });
+  await calendar.getByRole("button", { name: "Run now" }).click();
   const confirm = page.getByRole("alertdialog");
   await loseReply(page, "/api/jobs/run");
   await confirm.getByRole("button", { name: "Run now" }).click();
@@ -48,6 +55,14 @@ test("an owner runs a job and sees a decision through after lost replies", async
   await confirm.getByRole("button", { name: "Run now" }).click();
   await expect(page.getByText("Check calendar started")).toBeVisible();
   await expect(page.getByText("No problems")).toBeVisible();
+  // The lost reply made the job run twice, and each run sends its own email.
+  await expect
+    .poll(() => callStaff(run.staff, "email/testInbox", null))
+    .toContainEqual({
+      to: ["guide@example.com", "desk@example.com"],
+      subject: "Walks in fr",
+      text: "Upcoming: 0",
+    });
 
   await page.getByRole("link", { name: "Workflows" }).click();
   await page.getByRole("button", { name: "Start", exact: true }).click();

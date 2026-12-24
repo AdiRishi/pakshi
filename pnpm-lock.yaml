@@ -424,6 +424,12 @@ importers:
       '@pakshi/data-runtime':
         specifier: workspace:*
         version: link:../../modules/data/runtime
+      '@pakshi/email-runtime':
+        specifier: workspace:*
+        version: link:../../modules/email/runtime
+      '@pakshi/forms-runtime':
+        specifier: workspace:*
+        version: link:../../modules/forms/runtime
       '@pakshi/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
@@ -461,6 +467,9 @@ importers:
       '@repo/deploy':
         specifier: workspace:*
         version: link:../../packages/deploy
+      '@repo/forms-contract':
+        specifier: workspace:*
+        version: link:../../modules/forms/contract
       '@repo/local-dev':
         specifier: workspace:*
         version: link:../../packages/local-dev
@@ -1456,6 +1465,9 @@ importers:
       '@pakshi/content':
         specifier: workspace:*
         version: link:../../modules/content/site
+      '@pakshi/email':
+        specifier: workspace:*
+        version: link:../../modules/email/site
       '@pakshi/forms':
         specifier: workspace:*
         version: link:../../modules/forms/site
@@ -2140,6 +2152,19 @@ importers:
     linkDirectory: false
     publishDirectory: dist
 
+  modules/email/contract:
+    dependencies:
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
+    devDependencies:
+      '@repo/typescript-config':
+        specifier: workspace:*
+        version: link:../../../tooling/typescript-config
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.2
+
   modules/email/runtime:
     dependencies:
       '@cloudflare/workers-types':
@@ -2148,6 +2173,12 @@ importers:
       '@pakshi/email-service':
         specifier: workspace:*
         version: link:../service
+      '@pakshi/runtime':
+        specifier: workspace:*
+        version: link:../../../packages/runtime
+      drizzle-orm:
+        specifier: 'catalog:'
+        version: 0.45.4(@cloudflare/workers-types@5.20261217.1)(kysely@0.29.10)
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -2155,18 +2186,18 @@ importers:
       '@cloudflare/vitest-plugin':
         specifier: 'catalog:'
         version: 1.13.0(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
-      '@effect/vitest':
-        specifier: 4.2.1
-        version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
-      '@repo/delivery':
+      '@repo/email-contract':
         specifier: workspace:*
-        version: link:../../../packages/delivery
+        version: link:../contract
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
-      '@repo/test-inbox':
+      '@repo/protocol':
         specifier: workspace:*
-        version: link:../../../providers/test-inbox
+        version: link:../../../packages/protocol
+      '@repo/runtime-context':
+        specifier: workspace:*
+        version: link:../../../packages/runtime-context
       '@repo/testing':
         specifier: workspace:*
         version: link:../../../tooling/testing
@@ -2184,16 +2215,37 @@ importers:
 
   modules/email/service:
     dependencies:
-      '@cloudflare/workers-types':
-        specifier: 'catalog:'
-        version: 5.20261217.1
+      '@pakshi/runtime':
+        specifier: workspace:*
+        version: link:../../../packages/runtime
       effect:
         specifier: 4.2.1
         version: 4.2.1
     devDependencies:
-      '@repo/delivery':
+      '@repo/email-contract':
         specifier: workspace:*
-        version: link:../../../packages/delivery
+        version: link:../contract
+      '@repo/package-checks':
+        specifier: workspace:*
+        version: link:../../../tooling/package-checks
+      '@repo/typescript-config':
+        specifier: workspace:*
+        version: link:../../../tooling/typescript-config
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.2
+    linkDirectory: false
+    publishDirectory: dist
+
+  modules/email/site:
+    dependencies:
+      pakshi:
+        specifier: workspace:*
+        version: link:../../../packages/pakshi
+    devDependencies:
+      '@repo/email-contract':
+        specifier: workspace:*
+        version: link:../contract
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
@@ -2242,6 +2294,12 @@ importers:
       '@pakshi/email-service':
         specifier: workspace:*
         version: link:../../email/service
+      '@pakshi/runtime':
+        specifier: workspace:*
+        version: link:../../../packages/runtime
+      drizzle-orm:
+        specifier: 'catalog:'
+        version: 0.45.4(@cloudflare/workers-types@5.20261217.1)(kysely@0.29.10)
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -2251,34 +2309,34 @@ importers:
       pdf-lib:
         specifier: 1.17.1
         version: 1.17.1
+      standardwebhooks:
+        specifier: 1.4.2
+        version: 1.4.2
     devDependencies:
       '@cloudflare/vitest-plugin':
         specifier: 'catalog:'
         version: 1.13.0(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
-      '@effect/vitest':
-        specifier: 4.2.1
-        version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
       '@pakshi/email-runtime':
         specifier: workspace:*
         version: link:../../email/runtime
-      '@repo/delivery':
+      '@repo/email-contract':
         specifier: workspace:*
-        version: link:../../../packages/delivery
+        version: link:../../email/contract
       '@repo/forms-contract':
         specifier: workspace:*
         version: link:../contract
-      '@repo/migrations':
-        specifier: workspace:*
-        version: link:../../../packages/migrations
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
+      '@repo/protocol':
+        specifier: workspace:*
+        version: link:../../../packages/protocol
+      '@repo/runtime-context':
+        specifier: workspace:*
+        version: link:../../../packages/runtime-context
       '@repo/static-image':
         specifier: workspace:*
         version: link:../../../packages/static-image
-      '@repo/test-inbox':
-        specifier: workspace:*
-        version: link:../../../providers/test-inbox
       '@repo/testing':
         specifier: workspace:*
         version: link:../../../tooling/testing
@@ -2809,34 +2867,6 @@ importers:
         specifier: 'catalog:'
         version: 7.1.2
 
-  packages/delivery:
-    dependencies:
-      '@cloudflare/workers-types':
-        specifier: 'catalog:'
-        version: 5.20261217.1
-      effect:
-        specifier: 4.2.1
-        version: 4.2.1
-    devDependencies:
-      '@cloudflare/vitest-plugin':
-        specifier: 'catalog:'
-        version: 1.13.0(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
-      '@effect/vitest':
-        specifier: 4.2.1
-        version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
-      '@repo/testing':
-        specifier: workspace:*
-        version: link:../../tooling/testing
-      '@repo/typescript-config':
-        specifier: workspace:*
-        version: link:../../tooling/typescript-config
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.2
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
-
   packages/deploy:
     dependencies:
       '@repo/deployment-plan':
@@ -3091,9 +3121,6 @@ importers:
       '@repo/fields':
         specifier: workspace:*
         version: link:../fields
-      '@repo/forms-contract':
-        specifier: workspace:*
-        version: link:../../modules/forms/contract
       '@repo/media-contract':
         specifier: workspace:*
         version: link:../../modules/media/contract
@@ -3230,12 +3257,15 @@ importers:
 
   packages/publish-worker:
     dependencies:
-      '@repo/email-provider':
+      '@repo/email-contract':
         specifier: workspace:*
-        version: link:../../providers/email
+        version: link:../../modules/email/contract
       '@repo/module-plan':
         specifier: workspace:*
         version: link:../module-plan
+      '@repo/protocol':
+        specifier: workspace:*
+        version: link:../protocol
       '@repo/release-format':
         specifier: workspace:*
         version: link:../release-format
@@ -3248,9 +3278,6 @@ importers:
       mime:
         specifier: 'catalog:'
         version: 4.1.2
-      tldts:
-        specifier: 'catalog:'
-        version: 7.6.10
     devDependencies:
       '@repo/typescript-config':
         specifier: workspace:*
@@ -3378,6 +3405,12 @@ importers:
       '@pakshi/data-runtime':
         specifier: workspace:*
         version: link:../../modules/data/runtime
+      '@pakshi/email-runtime':
+        specifier: workspace:*
+        version: link:../../modules/email/runtime
+      '@pakshi/forms-runtime':
+        specifier: workspace:*
+        version: link:../../modules/forms/runtime
       '@pakshi/runtime':
         specifier: workspace:*
         version: link:../runtime
@@ -3390,6 +3423,9 @@ importers:
       '@repo/module-plan':
         specifier: workspace:*
         version: link:../module-plan
+      '@repo/protocol':
+        specifier: workspace:*
+        version: link:../protocol
       '@repo/release-format':
         specifier: workspace:*
         version: link:../release-format
@@ -3409,18 +3445,9 @@ importers:
         specifier: 'catalog:'
         version: 5.20261217.1(@types/node@26.6.12)
     devDependencies:
-      '@repo/email-provider':
-        specifier: workspace:*
-        version: link:../../providers/email
       '@repo/postgres':
         specifier: workspace:*
         version: link:../postgres
-      '@repo/r2':
-        specifier: workspace:*
-        version: link:../../providers/r2
-      '@repo/test-inbox':
-        specifier: workspace:*
-        version: link:../../providers/test-inbox
       '@repo/test-payments':
         specifier: workspace:*
         version: link:../../providers/test-payments
@@ -3519,12 +3546,6 @@ importers:
       '@pakshi/customers-runtime':
         specifier: workspace:*
         version: link:../../modules/customers/runtime
-      '@pakshi/email-runtime':
-        specifier: workspace:*
-        version: link:../../modules/email/runtime
-      '@pakshi/forms-runtime':
-        specifier: workspace:*
-        version: link:../../modules/forms/runtime
       '@pakshi/media-runtime':
         specifier: workspace:*
         version: link:../../modules/media/runtime
@@ -3552,12 +3573,6 @@ importers:
       '@repo/diagnostics':
         specifier: workspace:*
         version: link:../diagnostics
-      '@repo/email-provider':
-        specifier: workspace:*
-        version: link:../../providers/email
-      '@repo/forms-contract':
-        specifier: workspace:*
-        version: link:../../modules/forms/contract
       '@repo/media-contract':
         specifier: workspace:*
         version: link:../../modules/media/contract
@@ -3591,9 +3606,6 @@ importers:
       '@repo/studio-assets':
         specifier: workspace:*
         version: link:../../tooling/studio-assets
-      '@repo/test-inbox':
-        specifier: workspace:*
-        version: link:../../providers/test-inbox
       '@repo/test-payments':
         specifier: workspace:*
         version: link:../../providers/test-payments
@@ -3606,9 +3618,6 @@ importers:
       effect:
         specifier: 4.2.1
         version: 4.2.1
-      standardwebhooks:
-        specifier: 1.4.2
-        version: 1.4.2
       zod:
         specifier: 'catalog:'
         version: 4.6.6
@@ -3619,9 +3628,18 @@ importers:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20261217.1
+      '@pakshi/email-runtime':
+        specifier: workspace:*
+        version: link:../../modules/email/runtime
+      '@pakshi/forms-runtime':
+        specifier: workspace:*
+        version: link:../../modules/forms/runtime
       '@pakshi/payments':
         specifier: workspace:*
         version: link:../../modules/payments/site
+      '@repo/forms-contract':
+        specifier: workspace:*
+        version: link:../../modules/forms/contract
       '@repo/sdk-client':
         specifier: workspace:*
         version: link:../sdk-client
@@ -3850,12 +3868,6 @@ importers:
       '@pakshi/content-runtime':
         specifier: workspace:*
         version: link:../../modules/content/runtime
-      '@pakshi/email-runtime':
-        specifier: workspace:*
-        version: link:../../modules/email/runtime
-      '@pakshi/forms-runtime':
-        specifier: workspace:*
-        version: link:../../modules/forms/runtime
       '@pakshi/media-runtime':
         specifier: workspace:*
         version: link:../../modules/media/runtime
@@ -3880,9 +3892,6 @@ importers:
       '@repo/diagnostics':
         specifier: workspace:*
         version: link:../diagnostics
-      '@repo/forms-contract':
-        specifier: workspace:*
-        version: link:../../modules/forms/contract
       '@repo/media-contract':
         specifier: workspace:*
         version: link:../../modules/media/contract
@@ -3898,9 +3907,6 @@ importers:
       '@repo/staff-directory':
         specifier: workspace:*
         version: link:../staff-directory
-      '@repo/test-inbox':
-        specifier: workspace:*
-        version: link:../../providers/test-inbox
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -4126,25 +4132,6 @@ importers:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
-  providers/email:
-    dependencies:
-      '@pakshi/email-service':
-        specifier: workspace:*
-        version: link:../../modules/email/service
-      effect:
-        specifier: 4.2.1
-        version: 4.2.1
-    devDependencies:
-      '@cloudflare/workers-types':
-        specifier: 'catalog:'
-        version: 5.20261217.1
-      '@repo/typescript-config':
-        specifier: workspace:*
-        version: link:../../tooling/typescript-config
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.2
-
   providers/mips:
     dependencies:
       '@pakshi/payment-service':
@@ -4177,22 +4164,6 @@ importers:
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
     linkDirectory: false
     publishDirectory: dist
-
-  providers/r2:
-    dependencies:
-      '@pakshi/runtime':
-        specifier: workspace:*
-        version: link:../../packages/runtime
-    devDependencies:
-      '@cloudflare/workers-types':
-        specifier: 'catalog:'
-        version: 5.20261217.1
-      '@repo/typescript-config':
-        specifier: workspace:*
-        version: link:../../tooling/typescript-config
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.2
 
   providers/razorpay:
     dependencies:
@@ -4259,25 +4230,6 @@ importers:
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
     linkDirectory: false
     publishDirectory: dist
-
-  providers/test-inbox:
-    dependencies:
-      '@cloudflare/workers-types':
-        specifier: 'catalog:'
-        version: 5.20261217.1
-      '@pakshi/email-service':
-        specifier: workspace:*
-        version: link:../../modules/email/service
-      effect:
-        specifier: 4.2.1
-        version: 4.2.1
-    devDependencies:
-      '@repo/typescript-config':
-        specifier: workspace:*
-        version: link:../../tooling/typescript-config
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.2
 
   providers/test-payments:
     dependencies:

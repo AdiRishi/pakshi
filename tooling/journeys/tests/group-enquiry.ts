@@ -2,9 +2,9 @@ import { expect, type APIRequestContext, type Page } from "@playwright/test";
 import {
   Draft,
   DraftResult,
+  InboxPage,
   PublishResult,
   type Question,
-  Submission,
   SubmissionDetail,
   SubmitInput,
 } from "@repo/forms-contract";
@@ -43,16 +43,23 @@ export async function readReceipt(page: Page) {
   return page.locator("output").innerText();
 }
 
+type StaffInput = NonNullable<Parameters<APIRequestContext["post"]>[1]>["data"];
+
+/** Calls a staff operation of a module with the operator's credential. */
+export async function callStaff(staff: APIRequestContext, operation: string, data: StaffInput) {
+  const options = { data: JSON.stringify(data), headers: { "Content-Type": "application/json" } };
+  const response = await authenticatedResponse(staff.post("api/" + operation, options));
+  return response.json();
+}
+
 export async function inbox(staff: APIRequestContext) {
-  const response = await authenticatedResponse(staff.get("submissions"));
-  return Schema.decodeUnknownSync(Schema.Array(Submission))(await response.json());
+  const page = await callStaff(staff, "forms/inbox", { status: "all" });
+  return Schema.decodeUnknownSync(InboxPage)(page).items;
 }
 
 export async function openEnquiry(staff: APIRequestContext, receipt: string) {
-  const response = await authenticatedResponse(
-    staff.get(`submissions/${encodeURIComponent(receipt)}`),
-  );
-  return Schema.decodeUnknownSync(SubmissionDetail)(await response.json());
+  const submission = await callStaff(staff, "forms/open", { receipt });
+  return Schema.decodeUnknownSync(SubmissionDetail)(submission);
 }
 
 export function publishPreference(staff: APIRequestContext) {
@@ -60,28 +67,20 @@ export function publishPreference(staff: APIRequestContext) {
 }
 
 export async function publishQuestions(staff: APIRequestContext, additions: readonly Question[]) {
-  const path = "forms/group-enquiry/draft";
-  const response = await authenticatedResponse(staff.get(path));
-  const draft = Schema.decodeUnknownSync(Draft)(await response.json());
-  const save = await authenticatedResponse(
-    staff.put(path, {
-      data: {
-        version: draft.version,
-        questions: [
-          ...draft.questions.filter(({ id }) => !additions.some((q) => q.id === id)),
-          ...additions,
-        ],
-      },
-    }),
+  const form = "group-enquiry";
+  const draft = Schema.decodeUnknownSync(Draft)(await callStaff(staff, "forms/draft", { form }));
+  const questions = [
+    ...draft.questions.filter(({ id }) => !additions.some((q) => q.id === id)),
+    ...additions,
+  ];
+  const saved = Schema.decodeUnknownSync(DraftResult)(
+    await callStaff(staff, "forms/saveDraft", { form, version: draft.version, questions }),
   );
-  const saved = Schema.decodeUnknownSync(DraftResult)(await save.json());
   if (saved.status !== "saved") throw new Error(`Couldn't save draft: ${saved.status}`);
-  const published = await authenticatedResponse(
-    staff.post("forms/group-enquiry/publish", {
-      data: { version: saved.draft.version },
-    }),
+  const { version } = saved.draft;
+  const result = Schema.decodeUnknownSync(PublishResult)(
+    await callStaff(staff, "forms/publish", { form, version }),
   );
-  const result = Schema.decodeUnknownSync(PublishResult)(await published.json());
   if (result.status !== "published") throw new Error(`Couldn't publish draft: ${result.status}`);
   return result.form;
 }

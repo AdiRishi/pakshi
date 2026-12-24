@@ -39,7 +39,8 @@ Open `/en/account` or `/fr/account` and request a code with a fictional email ad
 3. Set `staff` and `headerFile` to the values in the launcher's JSON output. Set `receipt` to the visitor's reference. Keep the header file private.
 
    ```sh
-   curl --fail --silent --show-error --header "@$headerFile" "${staff%/}/submissions/$receipt"
+   curl --fail --silent --show-error --header "@$headerFile" \
+     --json "{\"receipt\":\"$receipt\"}" "${staff%/}/api/forms/open"
    ```
 
 4. Check the saved answers and notification status. Repeat the request without the header and verify that it reveals no answers.

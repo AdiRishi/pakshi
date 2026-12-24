@@ -8,8 +8,8 @@ import * as Schema from "effect/Schema";
 
 import {
   answers,
+  callStaff,
   fillEnquiry,
-  openEnquiry,
   publishQuestions,
   readReceipt,
   send,
@@ -36,24 +36,19 @@ test("a site owner can archive and restore a guest enquiry in Studio", async ({
   await fillEnquiry(page, site);
   await send(page);
   const receipt = await readReceipt(page);
-  const submission = new URL(`submissions/${encodeURIComponent(receipt)}`, staffURL);
-  expect((await page.request.get(submission.href)).status()).toBe(401);
-  const fromSite = await owner.request.get(submission.href, {
-    headers: { Origin: new URL(site).origin },
-  });
-  expect(fromSite.status()).toBe(403);
+  const read = (reader: Page, from: string) =>
+    reader.request.post(new URL("api/forms/open", staffURL).href, {
+      data: { receipt },
+      headers: { Origin: new URL(from).origin },
+    });
+  expect((await read(page, staffURL)).status()).toBe(401);
+  expect((await read(owner, site)).status()).toBe(403);
+  expect((await read(owner, staffURL)).status()).toBe(200);
 
   const enquiry = owner
     .getByRole("region", { name: "Requests" })
     .getByRole("link", { name: answers.email });
   const reference = owner.getByRole("article").getByText(receipt, { exact: true });
-  // A managed Studio upgrade can precede the project's first Runtime with file questions.
-  const detail = await openEnquiry(run.staff, receipt);
-  await owner.route(
-    submission.href,
-    (route) => route.fulfill({ json: { ...detail, attachments: undefined } }),
-    { times: 1 },
-  );
   await owner.reload();
   await enquiry.click();
   await expect(reference).toBeVisible();
@@ -78,7 +73,7 @@ test("a site owner can archive and restore a guest enquiry in Studio", async ({
   await owner.getByRole("button", { name: "Alex" }).click();
   await owner.getByRole("menuitem", { name: "Sign out" }).click();
   await owner.getByLabel("Email").fill(email);
-  expect((await owner.request.get(submission.href)).status()).toBe(401);
+  expect((await read(owner, staffURL)).status()).toBe(401);
   await owner.getByLabel("Password", { exact: true }).fill(password);
   await owner.getByRole("button", { name: "Sign in" }).click();
   await enquiry.click();
@@ -163,12 +158,9 @@ test("only staff can download the original photo attached to a guest enquiry", a
   const receipt = await readReceipt(page);
   const uploadId = attempt.answers.meetingPoint;
   expect(uploadId).toMatch(/\S/u);
-  for (const path of ["inbox", "submissions"]) {
-    const response = await authenticatedResponse(run.staff.get(path));
-    const list = await response.text();
-    expect(list).toContain(receipt);
-    expect(list).not.toContain(uploadId);
-  }
+  const requests = JSON.stringify(await callStaff(run.staff, "forms/inbox", {}));
+  expect(requests).toContain(receipt);
+  expect(requests).not.toContain(uploadId);
 
   await owner.reload();
   await owner

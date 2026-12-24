@@ -2,6 +2,7 @@ import { access } from "@pakshi/access";
 import { auth } from "@pakshi/auth";
 import { commerce } from "@pakshi/commerce";
 import { content } from "@pakshi/content";
+import { email } from "@pakshi/email";
 import { forms } from "@pakshi/forms";
 import { media } from "@pakshi/media";
 import { orders } from "@pakshi/orders";
@@ -33,6 +34,7 @@ export default defineSite(
         },
       }),
       content: content({ locales, defaultLocale }),
+      email: email(),
       forms: forms({
         definitions: { "group-enquiry": groupEnquiry },
         notify: "duty",

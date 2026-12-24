@@ -3,6 +3,7 @@ import type { Question } from "@repo/forms-contract";
 
 import {
   answers,
+  callStaff,
   fillEnquiry,
   inbox,
   openEnquiry,
@@ -23,7 +24,7 @@ test("a lost reply survives a question change and failed email delivery", async 
   await using run = await launch(weekendWalks, "--fresh", "--built");
   const { site, staff, staffURL } = run;
   expect(new URL(staffURL).hostname).not.toBe(new URL(site).hostname);
-  await staff.put("/test-inbox", { data: { available: false } });
+  await callStaff(staff, "email/setTestInbox", { available: false });
   await fillEnquiry(page, site);
   let dropped: unknown;
   await page.route(
@@ -42,7 +43,6 @@ test("a lost reply survives a question change and failed email delivery", async 
   await retry.click();
   const receipt = await readReceipt(page);
   expect(dropped).toEqual({ status: "accepted", receipt });
-  const path = `/submissions/${receipt}`;
   const read = () => openEnquiry(staff, receipt);
   await expect.poll(read, { timeout: 15_000 }).toMatchObject({
     receipt,
@@ -50,14 +50,18 @@ test("a lost reply survives a question change and failed email delivery", async 
     answers,
     notification: { status: "failed" },
   });
-  expect(await (await staff.get("/test-inbox")).json()).toEqual([]);
-  await staff.put("/test-inbox", { data: { available: true } });
-  await staff.post(`${path}/retry`);
+  expect(await callStaff(staff, "email/testInbox", null)).toEqual([]);
+  await callStaff(staff, "email/setTestInbox", { available: true });
+  await callStaff(staff, "forms/resend", { receipt, channel: "notification" });
   await expect.poll(read).toMatchObject({ notification: { status: "sent" } });
-  expect(await (await staff.get("/test-inbox")).json()).toMatchObject([
-    { receipt, destination: "duty" },
+  expect(await callStaff(staff, "email/testInbox", null)).toMatchObject([
+    { to: "duty@example.com", text: expect.stringContaining(receipt) },
   ]);
-  expect((await page.request.get(new URL(path, staffURL).href)).status()).toBe(401);
+  const visitor = await page.request.post(new URL("/api/forms/open", staffURL).href, {
+    data: { receipt },
+    headers: { Origin: new URL(staffURL).origin },
+  });
+  expect(visitor.status()).toBe(401);
 
   await using stranger = await browser.newPage({ baseURL: site });
   await expect(await stranger.request.post("/api/guest")).toBeOK();
@@ -180,7 +184,8 @@ test("simultaneous runs keep submissions and staff credentials separate", async 
     [first, second],
     [second, first],
   ] as const) {
-    const refused = await run.staff.get(new URL("/submissions", otherRun.staffURL).href, {
+    const refused = await run.staff.post(new URL("/api/forms/inbox", otherRun.staffURL).href, {
+      data: {},
       failOnStatusCode: false,
     });
     expect(refused.status()).toBe(401);
