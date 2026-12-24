@@ -97,6 +97,7 @@
     "@repo/journeys#preview-packages": {
       "dependsOn": [
         "@pakshi/runtime#compile",
+        "@pakshi/data-runtime#compile",
         "@pakshi/cli#build",
         "create-pakshi#build",
         "@pakshi/auth#compile",

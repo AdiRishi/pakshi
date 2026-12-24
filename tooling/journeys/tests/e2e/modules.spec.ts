@@ -15,15 +15,19 @@ const example = new URL("../../../../examples/reservations/", import.meta.url);
 
 async function installHost(cwd: string) {
   const packages = pack(cwd, ["@pakshi/runtime"]);
-  const { version }: { version: string } = JSON.parse(
-    await readFile(new URL(import.meta.resolve("effect/package.json")), "utf8"),
+  const versions = await Promise.all(
+    ["effect", "drizzle-orm"].map(async (name) => {
+      const file = await readFile(new URL(`node_modules/${name}/package.json`, example), "utf8");
+      const { version }: { version: string } = JSON.parse(file);
+      return [name, version];
+    }),
   );
   await writeFile(
     join(cwd, "package.json"),
     JSON.stringify({
       private: true,
       type: "module",
-      dependencies: { ...packages, effect: version },
+      dependencies: { ...packages, ...Object.fromEntries(versions) },
     }),
   );
   await run("pnpm", ["install", "--prefer-offline", "--ignore-scripts"], { cwd });
@@ -79,13 +83,13 @@ test("an independently installed module keeps its reservations when the SDK name
         env: { ...process.env, PAKSHI_CATALOGUE: catalogue },
       },
     ),
-  ).rejects.toThrow("Invalid module settings.");
+  ).rejects.toThrow("capacity");
   await configure("places");
   const missing = join(host.path, "empty.json");
   await writeFile(missing, "{}");
   await expect(
     run("pnpm", ["check"], { cwd, env: { ...process.env, PAKSHI_CATALOGUE: missing } }),
-  ).rejects.toThrow("reservations@1.0.0");
+  ).rejects.toThrow("The host has not approved the reservations module.");
   async function reserve(site: string, reference: string) {
     const result = await request.post(new URL("/reserve", site).href, { data: reference });
     await expect(result).toBeOK();
@@ -96,17 +100,16 @@ test("an independently installed module keeps its reservations when the SDK name
     expect(await reserve(first.site, "alice")).toBe("reserved");
   }
   const changed = join(host.path, "changed.json");
-  await writeFile(changed, JSON.stringify({ "reservations@1.0.0": "./changed.ts" }));
+  await writeFile(changed, JSON.stringify({ reservations: "./changed.ts" }));
   await writeFile(
     join(host.path, "changed.ts"),
-    `import { defineRuntimeModule } from "@pakshi/runtime";
-    import { Schema } from "effect";
-    export default defineRuntimeModule({
+    `import { defineModule } from "@pakshi/runtime";
+    import { Effect, Schema } from "effect";
+    export default defineModule({
       name: "reservations",
-      version: "1.0.0",
       options: Schema.Struct({ capacity: Schema.Int }),
-      migrations: () => [{ id: 1, statements: ["SELECT 1"] }],
-      setup: () => ({ site: {} }),
+      migrations: [["CREATE TABLE reservations_other (id TEXT) STRICT"]],
+      make: () => Effect.succeed({}),
     });`,
   );
   await expect(
@@ -115,12 +118,21 @@ test("an independently installed module keeps its reservations when the SDK name
       env: { ...process.env, PAKSHI_CATALOGUE: changed },
       timeout: 30_000,
     }),
-  ).rejects.toThrow("Migration reservations:1");
+  ).rejects.toThrow("Migration 1 of reservations");
   await configure("tickets");
   await run("pnpm", ["check"], { cwd, env: { ...process.env, PAKSHI_CATALOGUE: catalogue } });
   await using next = await launch({ directory: cwd, catalogue }, "--built");
-  expect(await reserve(next.site, "ben")).toBe("full");
+  expect(await reserve(next.site, "ben")).toBe("waiting");
   expect(await reserve(next.site, "alice")).toBe("reserved");
+
+  // Staff free the seat, and a background job gives it to the next person.
+  const released = await next.staff.post("api/reservations/release", {
+    data: { reference: "alice" },
+  });
+  expect(await released.json()).toEqual({ released: true });
+  await expect
+    .poll(async () => (await next.staff.post("api/reservations/list", { data: "null" })).json())
+    .toMatchObject([{ reference: "ben", status: "reserved" }]);
 });
 
 test("an installed workflow keeps the promised terms and its SDK after a new build", async ({

@@ -87,7 +87,7 @@ test("the default site publishes a service without installing the club's other m
   const cwd = await createSite("framer");
   await using run = await launch(cwd, "--fresh");
   const modules = await authenticatedResponse(run.staff.get("modules"));
-  expect(await modules.json()).toEqual(["content"]);
+  expect(await modules.json()).toMatchObject({ modules: ["content"] });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(run.site);
   await expect(page.getByRole("link", { name: "Ask for a quote" })).toBeVisible();

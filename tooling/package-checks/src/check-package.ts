@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { publicManifest } from "./manifest.ts";
+import { installedVersion, publicManifest } from "./manifest.ts";
 import { pack } from "./pack.ts";
 
 const pkg = await publicManifest(process.cwd());
@@ -16,9 +16,8 @@ try {
   const fixture = "tests/consumer.ts";
   const dependencies = { [pkg.name]: pkg.version };
   if (existsSync(fixture)) {
-    for (const name of Object.keys(pkg.dependencies ?? {})) {
-      if (overrides[name]) dependencies[name] = overrides[name];
-    }
+    for (const name of Object.keys(pkg.dependencies ?? {}))
+      dependencies[name] = overrides[name] ?? (await installedVersion(name));
     await copyFile(fixture, join(cwd, "consumer.ts"));
   }
   // Names the modules a dependency's own types expect from another runtime.
@@ -51,7 +50,15 @@ try {
     cwd,
     stdio: "inherit",
   });
-  execFileSync("tsc", ["--project", cwd], { cwd, stdio: "inherit" });
+  const { stdout } = spawnSync("tsc", ["--project", cwd, "--pretty", "false"], {
+    cwd,
+    encoding: "utf8",
+  });
+  // Drizzle ships types for database drivers it does not install, so its own files never pass.
+  const errors = stdout
+    .split(/\n(?=\S)/u)
+    .filter((error) => error.trim() && !error.includes("/node_modules/drizzle-orm/"));
+  if (errors.length) throw new Error(errors.join("\n"));
   execFileSync(process.execPath, ["index.ts"], { cwd, stdio: "inherit" });
   for (const command of Object.keys(pkg.bin ?? {})) {
     execFileSync(join(cwd, "node_modules", ".bin", command), ["--help"], { cwd, stdio: "inherit" });
