@@ -1,5 +1,5 @@
 import type { PageAction, Row } from "@pakshi/staff";
-import { useRef, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ConfirmDialog } from "../components/confirm-dialog.tsx";
@@ -22,6 +22,13 @@ interface ActionDialogProps {
 /** An action can take its button out of the list, or the whole row, and so can someone else. */
 function useClosing({ heading, onClose }: ActionDialogProps) {
   const done = useRef(false);
+  // The row can go in the same moment as the dialog, so look for it once both have been drawn.
+  useEffect(
+    () => () => {
+      if (done.current && heading) (heading.current ?? document.getElementById("content"))?.focus();
+    },
+    [heading],
+  );
   return {
     finish: () => {
       done.current = true;
@@ -29,8 +36,8 @@ function useClosing({ heading, onClose }: ActionDialogProps) {
     },
     finalFocus: () => {
       if (!heading) return true;
-      if (!heading.current) return document.getElementById("content");
-      return done.current ? heading.current : true;
+      if (done.current) return false;
+      return heading.current ? true : document.getElementById("content");
     },
   };
 }

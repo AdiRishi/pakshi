@@ -3,6 +3,7 @@ import clsx from "clsx";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 
+import { keepFocus } from "../components/keep-focus.ts";
 import { Alert } from "../components/states.tsx";
 import { fieldLabel, titleField } from "../content/entries.ts";
 import { usePage } from "./data.ts";
@@ -37,7 +38,7 @@ export function RowTable({ label, rows, view, onOpen }: RowTableProps) {
   const heading = "py-2 pr-5 text-left font-normal whitespace-nowrap";
   return (
     // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- The keyboard has no other way to scroll it sideways.
-    <section aria-label={label} tabIndex={0} className="overflow-x-auto">
+    <section ref={keepFocus} aria-label={label} tabIndex={0} className="overflow-x-auto">
       <table className="w-full">
         <thead className="text-muted border-line border-b">
           <tr>
@@ -92,7 +93,7 @@ function Row({ columns, dated, ...props }: TableRowProps) {
   const cell = "py-1.5 pr-5 align-middle tabular-nums";
   return (
     <>
-      <tr className="group">
+      <tr ref={keepFocus} className="group">
         <th
           scope="row"
           className="group-hover:bg-mist sticky left-0 max-w-64 min-w-36 bg-white py-1.5 pr-5 text-left align-middle"

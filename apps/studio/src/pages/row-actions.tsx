@@ -5,6 +5,7 @@ import { useRef, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button, IconButton } from "../components/button.tsx";
+import { keepFocus } from "../components/keep-focus.ts";
 import { Menu, MenuItem } from "../components/menu.tsx";
 import { readLabel } from "../i18n/index.ts";
 import { asksFirst } from "./action-dialog.tsx";
@@ -71,6 +72,7 @@ export function ActionButtons({ actions, busy, running, start }: RowActions) {
   return actions.map((action) => (
     <Button
       key={action.name}
+      ref={keepFocus}
       pending={running === action.name}
       disabled={busy}
       onClick={() => start(action)}
@@ -87,7 +89,11 @@ export function ActionMenu({ title, row }: { title: string; row: RowActions }) {
     <Menu
       align="end"
       trigger={
-        <IconButton label={t("records.actionsFor", { record: title })} disabled={row.busy}>
+        <IconButton
+          ref={keepFocus}
+          label={t("records.actionsFor", { record: title })}
+          disabled={row.busy}
+        >
           <Ellipsis aria-hidden />
         </IconButton>
       }

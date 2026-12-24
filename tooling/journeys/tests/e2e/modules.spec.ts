@@ -153,7 +153,18 @@ test("an independently installed module keeps its reservations when the SDK name
   await releasing.getByRole("button", { name: "Go back" }).click();
   await expect(seats).toHaveCount(3);
 
-  // The count follows at once, and the focus stays on the page although the row has gone.
+  // The count follows at once, and the focus stays on the page although the row has gone. The
+  // list comes last, so the dialog has closed and given the focus back before the row goes.
+  const focused = page.locator("#content:focus-within");
+  const counted = page.waitForResponse((reply) => reply.url().endsWith("/studio/badges"));
+  await page.route(
+    (url) => url.pathname.endsWith("/seats.list"),
+    async (route) => {
+      await (await counted).finished();
+      await route.continue();
+    },
+    { times: 1 },
+  );
   const cara = page.getByRole("row").filter({ hasText: "cara" });
   await cara.getByRole("button", { name: "Release seat" }).click();
   await page
@@ -162,7 +173,7 @@ test("an independently installed module keeps its reservations when the SDK name
     .click();
   await expect(seats).toHaveText(["alice", "ben"]);
   await expect(menu).toContainText("1 waiting");
-  await expect(page.getByRole("region", { name: "Seats" })).toBeFocused();
+  await expect(focused).toBeVisible();
 
   // Staff free the seat, and a background job gives it to the next person.
   await alice.getByRole("button", { name: "Release seat" }).click();
@@ -171,6 +182,19 @@ test("an independently installed module keeps its reservations when the SDK name
   await expect
     .poll(async () => (await next.staff.post("api/reservations/seats.list", { data: {} })).json())
     .toMatchObject({ items: [{ reference: "ben", status: "reserved" }] });
+
+  // Someone else releases the last seat while its button has the focus.
+  const ben = page.getByRole("button", { name: "Release seat" });
+  await ben.focus();
+  const { items } = await (
+    await next.staff.post("api/reservations/seats.list", { data: {} })
+  ).json();
+  await next.staff.post("api/reservations/seats.run.release", {
+    data: { id: items[0].id, input: {}, key: "elsewhere" },
+  });
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect(seats).toHaveCount(0);
+  await expect(focused).toBeVisible();
 });
 
 test("an installed workflow keeps the promised terms and its SDK after a new build", async ({
