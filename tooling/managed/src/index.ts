@@ -23,7 +23,12 @@ import {
   verifyRuntimeStorage,
 } from "@repo/publish-worker";
 import { printReport, readDeployment } from "@repo/recovery-kit";
-import { decodeBuild, operatorSettings, type ReleaseBuild } from "@repo/release-format";
+import {
+  decodeBuild,
+  operatorSettings,
+  refuseExposedSettings,
+  type ReleaseBuild,
+} from "@repo/release-format";
 import { restoreSource } from "@repo/site-build";
 
 import { workflowHostName } from "./dispatch.ts";
@@ -228,6 +233,7 @@ export async function runOperator(argv: string[]) {
       "Run managed setup to install the workflow hosts before publishing this build.",
     );
   const settings = operatorSettings(build, process.env, mode);
+  if (!stored.success) refuseExposedSettings(build, settings);
   const previous =
     route && route.buildId !== build.id ? (await api.get(project, route.buildId)).build : undefined;
   if (previous) checkCompatibility(previous, build);

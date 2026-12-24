@@ -38,7 +38,7 @@ const workerConfig = Schema.decodeUnknownSync(
         }),
         [
           Schema.Record(
-            Schema.TemplateLiteral([settingPrefix("site"), Schema.String]),
+            Schema.String.check(Schema.isPattern(/^(?!PAKSHI$)/u)),
             Schema.Struct({ type: Schema.Literal("secret") }),
           ),
         ],
@@ -83,6 +83,12 @@ function readOutput(settings: SiteSettings = {}) {
   const { manifest, env } = workerConfig(readFileSync(file, "utf8"));
   const bound = new Set(Object.keys(env).filter((name) => name !== "PAKSHI"));
   const declared = new Set(Object.keys(settings).map(siteSettingName));
+  const prefix = settingPrefix("site");
+  const unprefixed = [...bound].find((name) => !name.startsWith(prefix));
+  if (unprefixed)
+    throw new Error(
+      `cloudflare.config.ts lists ${unprefixed}. Name it ${prefix}${unprefixed} there, and declare ${unprefixed} in settings in defineSite.`,
+    );
   const missing = [...declared.difference(bound)];
   const unknown = [...bound.difference(declared)];
   if (missing.length)
@@ -91,7 +97,7 @@ function readOutput(settings: SiteSettings = {}) {
     );
   if (unknown.length)
     throw new Error(
-      `cloudflare.config.ts lists settings that pakshi.config.ts does not declare. Remove them, or add them to settings in defineSite:\n${unknown.map((name) => `  ${name.slice(settingPrefix("site").length)}: "text",`).join("\n")}`,
+      `cloudflare.config.ts lists settings that pakshi.config.ts does not declare. Remove them, or add them to settings in defineSite:\n${unknown.map((name) => `  ${name.slice(prefix.length)}: "text",`).join("\n")}`,
     );
   return {
     mainModule: manifest.mainModule,
@@ -133,7 +139,8 @@ export async function captureBuild(
     ...(workflows.length && { workflows }),
     ...(Object.keys(settings).length && { settings }),
   });
-  for (const values of [operator, localValues()]) refuseExposedSettings(build, values);
+  if (build.settings)
+    for (const values of [operator, localValues()]) refuseExposedSettings(build, values);
   await saveBuild(build);
   return build;
 }

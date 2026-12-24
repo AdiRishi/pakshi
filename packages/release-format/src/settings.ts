@@ -1,6 +1,6 @@
 import { Buffer } from "node:buffer";
 
-import { selectSiteSettings, siteSettingName, type SiteSettings } from "@repo/protocol";
+import { selectSiteSettings, siteSettingName } from "@repo/protocol";
 
 import type { ReleaseBuild } from "./build.ts";
 
@@ -12,7 +12,10 @@ function isPrivate(type: string, value: string) {
   return type === "text" && value.length >= 12;
 }
 
-/** Refuses a build that contains the value of one of its settings. */
+/**
+ * Refuses a build that contains the value of one of its settings, as it is or as it would be
+ * written in source. Run it on a new build only, because a saved one cannot be edited.
+ */
 export function refuseExposedSettings(build: Omit<ReleaseBuild, "id">, values: Values) {
   const files = [
     ...build.modules,
@@ -26,28 +29,25 @@ export function refuseExposedSettings(build: Omit<ReleaseBuild, "id">, values: V
   for (const [name, type] of Object.entries(build.settings ?? {})) {
     const value = values[siteSettingName(name)];
     if (!value || !isPrivate(type, value)) continue;
-    const exposed = files.find(({ bytes }) => Buffer.from(bytes).includes(value));
+    const forms = [value, JSON.stringify(value).slice(1, -1)];
+    const exposed = files.find(({ bytes }) =>
+      forms.some((form) => Buffer.from(bytes).includes(form)),
+    );
     if (exposed)
       throw new Error(
-        `${exposed.path} contains the value of ${siteSettingName(name)}. Read site.settings.${name} there instead, and replace the value if it was ever shared.`,
+        `${exposed.path} contains the value of ${siteSettingName(name)}. If it is private, read site.settings.${name} there instead and get a new value. If it is public, keep it in the source and remove the setting.`,
       );
   }
 }
 
 /** The operator's values for a site's own code, by their full names. */
 export function operatorSettings(
-  build: ReleaseBuild,
+  { settings = {} }: Pick<ReleaseBuild, "settings">,
   values: Values,
   mode: "production" | "simulated",
 ) {
-  const selected = select(build.settings ?? {}, values, mode);
-  refuseExposedSettings(build, selected);
-  return selected;
-}
-
-function select(declared: SiteSettings, values: Values, mode: "production" | "simulated") {
   try {
-    return selectSiteSettings(declared, values);
+    return selectSiteSettings(settings, values);
   } catch (cause) {
     if (mode === "production" || !(cause instanceof Error)) throw cause;
     throw new Error(

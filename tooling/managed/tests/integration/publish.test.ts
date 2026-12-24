@@ -575,6 +575,22 @@ await test("a site's own settings reach only its Site Worker, and a new value ne
   assert.doesNotMatch(output.join(""), /private-key/u);
 });
 
+await test("a new build may not contain a setting's value, but a rollback cannot be blocked by it", async (t) => {
+  const { save, publish, current, builds } = operator(t);
+  const contact = "+441632960123";
+  const first = save(contact, undefined, undefined, { SMS_FROM: "text" });
+  const next = save("texts", undefined, undefined, { SMS_FROM: "text" });
+  process.env.PAKSHI_SITE_SMS_FROM = contact;
+  await assert.rejects(publish(first.file), /PAKSHI_SITE_SMS_FROM/u);
+  assert.equal(builds.has(first.id), false);
+  process.env.PAKSHI_SITE_SMS_FROM = "+441632960999";
+  await publish(first.file);
+  await publish(next.file);
+  process.env.PAKSHI_SITE_SMS_FROM = contact;
+  await publish(first.id);
+  assert.equal(current.route?.buildId, first.id);
+});
+
 await test("a preview without its own settings is refused with a warning about production keys", async (t) => {
   const { save, publish, project } = operator(t);
   project.mode = "simulated";

@@ -6,7 +6,15 @@ import { selectSiteSettings, type SiteSettings } from "@repo/protocol";
 /** Holds the test values for local development. Git ignores it. */
 export const localSettingsFile = ".dev.vars";
 
+/** Cloudflare reads one of these in place of the file, so its values would go unchecked. */
+const overrides = [`${localSettingsFile}.development`, `${localSettingsFile}.production`];
+
 export function localValues() {
+  const override = overrides.find((file) => existsSync(file));
+  if (override)
+    throw new Error(
+      `Move the values of ${override} to ${localSettingsFile} and delete it. Pakshi reads and checks only ${localSettingsFile}.`,
+    );
   return existsSync(localSettingsFile) ? parseEnv(readFileSync(localSettingsFile, "utf8")) : {};
 }
 

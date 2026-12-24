@@ -1,6 +1,12 @@
 import type { ActionDefinition, UniqueRule } from "@repo/data-contract/site";
 import type { Fields, Keys, References, ValueOf } from "@repo/fields/site";
-import { settingPattern, type Json, type SettingValue, type SiteSettings } from "@repo/protocol";
+import {
+  settingPattern,
+  settingTypes,
+  type Json,
+  type SettingValue,
+  type SiteSettings,
+} from "@repo/protocol";
 import type { Connection, SiteModule } from "@repo/sdk-client";
 
 import type { Callback } from "./callbacks.js";
@@ -280,9 +286,14 @@ export function defineSite(
   },
   callbacks: readonly Callback<never>[] = [],
 ): SiteConfig {
-  for (const name of Object.keys(settings))
+  for (const [name, type] of Object.entries(settings)) {
     if (!settingPattern.test(name))
       throw new Error(`Write settings.${name} in capitals, such as SMS_KEY.`);
+    if (!settingTypes.includes(type))
+      throw new Error(
+        `settings.${name} has the type "${type}". Use text, url, integer or boolean. Every value is kept as a secret.`,
+      );
+  }
   const published: Record<string, PublishedCollection> = {};
   const records: Record<string, Collections[string]> = {};
   for (const [name, entry] of Object.entries(collections)) {

@@ -2,7 +2,13 @@ import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promis
 import { join } from "node:path";
 
 import { decodeBuild, encodeBuild, sealBuild } from "@repo/release-format";
-import { captureBuild, loadBuild, loadPreview, restoreSource } from "@repo/site-build";
+import {
+  captureBuild,
+  loadBuild,
+  loadPreview,
+  localSettings,
+  restoreSource,
+} from "@repo/site-build";
 import { beforeEach, expect, it } from "vitest";
 
 const output = ".cloudflare/output/v1/workers/default";
@@ -149,6 +155,43 @@ it.each([
   const error = await captureBuild([], { PAKSHI_SITE_SMS_KEY: "live-private-key" }).catch(String);
   expect(error).toContain("contains the value of PAKSHI_SITE_SMS_KEY");
   expect(error).not.toContain(value);
+});
+
+it.each([
+  ["a private key on several lines", "-----BEGIN KEY-----\nabc123\n-----END KEY-----"],
+  ["a key with a quote in it", 'clinic"private"key'],
+])("finds %s as it is written in source", async (_kind, value) => {
+  await writeFile("pakshi.config.ts", declaring('{ SMS_KEY: "text" }'));
+  await bind("PAKSHI_SITE_SMS_KEY");
+  await writeFile("src/sms.ts", `const key = ${JSON.stringify(value)};`);
+  await expect(captureBuild([], { PAKSHI_SITE_SMS_KEY: value })).rejects.toThrow("src/sms.ts");
+});
+
+it("says what to do when the value it found is public", async () => {
+  await writeFile("pakshi.config.ts", declaring('{ SMS_FROM: "text" }'));
+  await bind("PAKSHI_SITE_SMS_FROM");
+  await writeFile("src/contact.ts", 'export const phone = "+441632960123";');
+  await expect(captureBuild([], { PAKSHI_SITE_SMS_FROM: "+441632960123" })).rejects.toThrow(
+    "remove the setting",
+  );
+});
+
+it.each([".dev.vars.production", ".dev.vars.development"])(
+  "refuses %s, which Cloudflare would read instead of the checked values",
+  async (file) => {
+    await writeFile("pakshi.config.ts", declaring('{ SMS_KEY: "text" }'));
+    await bind("PAKSHI_SITE_SMS_KEY");
+    await writeFile(".dev.vars", "PAKSHI_SITE_SMS_KEY=local-private-key");
+    await writeFile(file, "PAKSHI_SITE_SMS_KEY=other-private-key");
+    await expect(captureBuild()).rejects.toThrow(file);
+    expect(() => localSettings({ SMS_KEY: "text" })).toThrow(file);
+  },
+);
+
+it("names a binding that lacks the prefix, and the name to use", async () => {
+  await writeFile("pakshi.config.ts", declaring('{ SMS_KEY: "text" }'));
+  await bind("SMS_KEY");
+  await expect(captureBuild()).rejects.toThrow("PAKSHI_SITE_SMS_KEY");
 });
 
 it("accepts settings whose values are public in the source anyway", async () => {

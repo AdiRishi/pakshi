@@ -310,7 +310,7 @@ export function settingsGuide(settings: SiteSettings) {
   Put test values in .dev.vars, which Git ignores. pnpm dev picks up changes to it.
   PAKSHI_SITE_SMS_KEY=test-key
   Every declared setting needs a value. Use a boolean for something that can be switched off.
-  Never return a setting to the browser, log it or write it into source. Previews need test values of their own.`;
+  Never return a setting to the browser, log it, write it into source or put it in an error message. Previews need test values of their own.`;
 }
 
 export const deploymentGuide = `Deploy to your Cloudflare account
