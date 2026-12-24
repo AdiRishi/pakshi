@@ -24,6 +24,23 @@ export const Address = Schema.Struct({
   country,
 });
 
+/** Payment providers refuse a sale over an address without a dot in its domain, or with quotes. */
+const email = Schema.String.check(
+  Schema.isPattern(/^[^\s@,<>"]+@[^\s@,<>"]+\.[^\s@,<>"]+$/u, {
+    message: "Expected an email address",
+  }),
+  Schema.isMaxLength(254),
+);
+
+/** Whoever the shop writes to about a sale. */
+export const Contact = Schema.Struct({ name, email, phone: Schema.optionalKey(name) });
+export type Contact = typeof Contact.Type;
+
+/** The contact details in a visitor's account. The name is empty if they never gave one. */
+export function accountContact(user: { readonly name: string; readonly email: string }): Contact {
+  return { name: user.name.trim().slice(0, 256).trim(), email: user.email };
+}
+
 const Delivery = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("collection"),
@@ -81,6 +98,8 @@ export const Quote = Schema.Struct({
   currency,
   /** The customer who receives access. */
   recipientId: Schema.NullOr(name),
+  /** The name is only empty for a sale without goods, to an account that has none. */
+  contact: Schema.Struct({ ...Contact.fields, name: Schema.String }),
   lines: Schema.NonEmptyArray(QuoteLine),
   delivery: Schema.NullOr(Delivery),
   taxMode: TaxMode,

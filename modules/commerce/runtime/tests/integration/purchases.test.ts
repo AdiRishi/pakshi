@@ -8,6 +8,7 @@ import {
   audio,
   cart,
   commerce,
+  contact,
   create,
   database,
   gift,
@@ -32,6 +33,7 @@ const attempt = Effect.fnUntraced(function* (buyer: string, quantity = 1, code?:
       ...cart,
       buyer,
       lines: [{ ...map, quantity }],
+      contact,
       giftCardCode: code ?? null,
     }),
   );

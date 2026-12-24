@@ -102,13 +102,17 @@ export const giftChanges = sqliteTable("commerce_gift_changes", {
   ...change,
 });
 
-export type CartDetails = Pick<Cart, "market" | "currency" | "lines" | "delivery" | "discountCode">;
+export type CartDetails = Pick<
+  Cart,
+  "market" | "currency" | "lines" | "delivery" | "contact" | "discountCode"
+>;
 export const carts = sqliteTable("commerce_carts", {
   buyer: text("buyer").notNull(),
   id: text("id").notNull(),
   revision: text("revision").notNull(),
   details: text("details", { mode: "json" }).$type<CartDetails>().notNull(),
   giftHash: text("gift_hash"),
+  savedAt: integer("saved_at").notNull(),
 });
 
 export const quotes = sqliteTable("commerce_quotes", {
@@ -203,7 +207,7 @@ export const migrations = [
     `CREATE INDEX commerce_gift_refunds ON commerce_gift_changes(quote_id,kind)`,
     `CREATE TABLE commerce_carts (
     buyer TEXT NOT NULL, id TEXT NOT NULL, revision TEXT NOT NULL,
-    details TEXT NOT NULL, gift_hash TEXT,
+    details TEXT NOT NULL, gift_hash TEXT, saved_at INTEGER NOT NULL,
     PRIMARY KEY(buyer,id)
   ) STRICT`,
     `CREATE TABLE commerce_quotes (

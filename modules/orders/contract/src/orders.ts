@@ -1,4 +1,5 @@
 import { Delivery, RefundBalance, RefundHistory } from "@repo/payments-contract";
+import { Contact } from "@repo/quotes";
 import * as Schema from "effect/Schema";
 
 const identifier = Schema.NonEmptyString.check(Schema.isTrimmed());
@@ -75,6 +76,9 @@ export const OrderTerms = Schema.Struct({
 });
 export type OrderTerms = typeof OrderTerms.Type;
 
+export const OrderContact = Contact;
+export type OrderContact = typeof OrderContact.Type;
+
 export const OrderLookup = Schema.Struct({ orderId });
 export type OrderLookup = typeof OrderLookup.Type;
 export const OrderQuery = Schema.Struct({ orderId, token: Schema.optionalKey(uuid) });
@@ -102,6 +106,10 @@ export type OrderStatus = typeof OrderStatus.Type;
 
 const summary = {
   orderId,
+  /** Counts up from 1 on each site, without gaps. Use it on an invoice. */
+  number: positive,
+  /** Whoever the shop writes to about this order. */
+  contact: OrderContact,
   checkoutId: payment.checkoutId,
   createdAt: Schema.Natural,
   status: OrderStatus,
@@ -145,11 +153,25 @@ export const StaffOrder = Schema.Struct({
 });
 export type StaffOrder = typeof StaffOrder.Type;
 
+const page = {
+  /** The `nextCursor` of the page before. */
+  cursor: Schema.optionalKey(orderId),
+  /** Up to 100. The default is 25. */
+  limit: Schema.optionalKey(positive.check(Schema.isLessThanOrEqualTo(100))),
+};
+/** What a buyer can ask about their own orders. */
+export const OwnOrders = Schema.Struct(page);
+export type OwnOrders = typeof OwnOrders.Type;
+export const OwnOrderPage = Schema.Struct({
+  items: Schema.Array(Order),
+  nextCursor: Schema.NullOr(orderId),
+});
+export type OwnOrderPage = typeof OwnOrderPage.Type;
+
 export const OrderList = Schema.Struct({
   q: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(256))),
   status: Schema.optionalKey(OrderStatus),
-  cursor: Schema.optionalKey(orderId),
-  limit: Schema.optionalKey(positive.check(Schema.isLessThanOrEqualTo(100))),
+  ...page,
 });
 export type OrderList = typeof OrderList.Type;
 export const OrderPage = Schema.Struct({
@@ -166,6 +188,19 @@ export const OrderPage = Schema.Struct({
   nextCursor: Schema.NullOr(orderId),
 });
 export type OrderPage = typeof OrderPage.Type;
+
+/** What happened to an order. `refunded` means that the buyer has more of their money back. */
+export const OrderEvent = Schema.Literals([
+  "packed",
+  "dispatched",
+  "tracked",
+  "delivered",
+  "collected",
+  "cancelled",
+  "returned",
+  "refunded",
+]);
+export type OrderEvent = typeof OrderEvent.Type;
 
 const edit = { orderId, revision: uuid };
 const quantities = Schema.Array(OrderQuantity).check(Schema.isNonEmpty(), Schema.isMaxLength(100));

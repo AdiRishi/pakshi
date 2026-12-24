@@ -31,9 +31,11 @@ export function paymentRequest({
   terms,
 }: Pick<Checkout, "checkoutId" | "createdAt" | "expiresAt" | "terms">): PaymentRequest {
   const { quote, presentation, returnUrl } = terms;
-  const { amount, currency, lines } = quote;
+  const { amount, currency, contact, lines } = quote;
   const [{ title }] = lines;
-  return { checkoutId, createdAt, expiresAt, title, amount, currency, presentation, returnUrl };
+  const { email } = contact;
+  const session = { checkoutId, createdAt, expiresAt, presentation, returnUrl };
+  return { ...session, title, email, amount, currency };
 }
 
 export const isSilent = ({ unansweredSince }: Checkout, now: number) =>

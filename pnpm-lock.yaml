@@ -2369,6 +2369,9 @@ importers:
       '@repo/payments-contract':
         specifier: workspace:*
         version: link:../../payments/contract
+      '@repo/quotes':
+        specifier: workspace:*
+        version: link:../../payments/quotes
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -3148,6 +3151,9 @@ importers:
       '@repo/fields':
         specifier: workspace:*
         version: link:../fields
+      '@repo/orders-contract':
+        specifier: workspace:*
+        version: link:../../modules/orders/contract
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../tooling/package-checks

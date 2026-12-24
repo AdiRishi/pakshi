@@ -5,7 +5,15 @@ import { Effect, type Duration } from "effect";
 import { TestClock } from "effect/testing";
 
 import { address, basket, orderFor, quoteFor, shop } from "../basket.ts";
-import { access, buyer, ready, recording, storefront, type Checkout } from "../storefront.ts";
+import {
+  access,
+  buyer,
+  contact,
+  ready,
+  recording,
+  storefront,
+  type Checkout,
+} from "../storefront.ts";
 
 const cart = { buyer, cartId: "walks" };
 
@@ -323,6 +331,7 @@ it.effect("goods from a cancelled order go to the late payment that waits for th
       idempotencyKey: "maps",
       lines: [{ variantId: "map", quantity: 2 }],
       delivery: { methodId: "post", address },
+      contact,
     });
     const prepared = yield* commerce.site.prepare(guest);
     if (prepared.status !== "ready") throw new Error(prepared.status);

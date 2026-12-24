@@ -70,6 +70,7 @@ export const membership = {
   subscriber: "kim",
 };
 export const map = { buyer, offer: "map", idempotencyKey: "map" };
+export const contact = { name: "Asha Rao", email: "asha@walks.example" };
 
 /** A site without Commerce, which sells only the offers above. */
 export const storefront = Effect.fnUntraced(function* ({

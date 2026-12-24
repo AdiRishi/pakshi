@@ -73,7 +73,7 @@ export const openAccounts = Effect.fnUntraced(function* () {
         .delete(verifications)
         .where(or(eq(verifications.value, id), inArray(verifications.identifier, codes))),
       db.delete(users).where(account),
-      ...(yield* site.event("event:visitor.deleted", { id }, id)),
+      ...(yield* site.event("event:visitor.deleted", { visitor: { id } }, id)),
     ]);
   });
 

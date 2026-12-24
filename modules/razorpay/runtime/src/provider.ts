@@ -247,7 +247,7 @@ export function razorpayProvider({
     merchant,
     capabilities,
     async start(input) {
-      const { checkoutId, amount, currency, presentation, title, returnUrl } = input;
+      const { checkoutId, amount, currency, presentation, title, email, returnUrl } = input;
       if (
         !supportsPayment(capabilities, input) ||
         !Number.isSafeInteger(amount) ||
@@ -265,6 +265,7 @@ export function razorpayProvider({
             ...terms,
             reference_id: checkoutId,
             description: title,
+            customer: { email },
             accept_partial: false,
             expire_by: Math.floor(input.expiresAt / 1000),
             notify: { sms: false, email: false },

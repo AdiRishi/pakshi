@@ -106,6 +106,7 @@ export const priceSeat = Effect.fnUntraced(function* (
     id,
     currency: "GBP",
     recipientId: customerId,
+    contact: { name: userId, email: userId + "@walks.example" },
     lines: [
       {
         variantId: seat,

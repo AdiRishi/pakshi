@@ -25,6 +25,7 @@ const purchase: PaymentRequest = {
   createdAt: Date.now(),
   expiresAt: Date.now() + 2_100_000,
   title: "Harbour Loop",
+  email: "asha@walks.example",
   returnUrl: "https://walks.example/thanks",
 };
 const reference = "7fjk7xlr24oir13djcy2f88wh";

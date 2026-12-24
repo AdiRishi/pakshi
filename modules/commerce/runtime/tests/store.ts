@@ -408,6 +408,7 @@ export const address = {
   postalCode: "E1 2AB",
   country: "GB",
 };
+export const contact = { name: "Asha Rao", email: "asha@walks.example" };
 export const shipping = {
   ...collection,
   ...create("postage"),

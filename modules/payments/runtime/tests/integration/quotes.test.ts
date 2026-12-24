@@ -95,14 +95,18 @@ it.effect(
       expect(events).toMatchObject([
         {
           payload: {
-            id: checkoutId,
-            recipientId: "kim",
-            resources: ["harbour-loop", "beach"],
-            items: [
-              { variantId: "map", quantity: 2 },
-              { variantId: "audio", quantity: 1 },
-              { variantId: "beach", quantity: 1 },
-            ],
+            checkout: {
+              id: checkoutId,
+              recipientId: "kim",
+              contact: { email: "kim@walks.example" },
+              order: { number: 1, contact: { email: "kim@walks.example" } },
+              resources: ["harbour-loop", "beach"],
+              items: [
+                { variantId: "map", quantity: 2 },
+                { variantId: "audio", quantity: 1 },
+                { variantId: "beach", quantity: 1 },
+              ],
+            },
           },
         },
       ]);

@@ -19,6 +19,7 @@ const config = {
 const purchase: PaymentRequest = {
   checkoutId: "checkout_audio",
   title: "Harbour Loop",
+  email: "asha@walks.example",
   presentation: "hosted",
   createdAt: Date.now(),
   expiresAt: Date.now() + 2_100_000,
@@ -103,6 +104,7 @@ it("opens a single hosted checkout for the saved amount and returns to the origi
   expect(request.headers.get("Idempotency-Key")).toBe("checkout_audio");
   expect(Object.fromEntries(new URLSearchParams(await request.text()))).toMatchObject({
     client_reference_id: "checkout_audio",
+    customer_email: "asha@walks.example",
     expires_at: String(Math.floor(purchase.expiresAt / 1000)),
     mode: "payment",
     ui_mode: "hosted_page",

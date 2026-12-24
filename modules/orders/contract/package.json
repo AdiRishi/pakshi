@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@repo/payments-contract": "workspace:*",
+    "@repo/quotes": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

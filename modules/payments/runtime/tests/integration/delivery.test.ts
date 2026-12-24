@@ -1,5 +1,5 @@
 import { expect, it } from "@effect/vitest";
-import { Orders } from "@pakshi/order-service";
+import { Orders, type Order } from "@pakshi/order-service";
 import type { PaymentRequest } from "@pakshi/payment-service";
 import { defineModule, type Json } from "@pakshi/runtime";
 import { Passes } from "@pakshi/subscription-service";
@@ -249,6 +249,32 @@ it.effect("an order hears of a refund made while it was being placed", () =>
     const finish = Promise.withResolvers<void>();
     const order = { change: 0, refunded: 0 };
     let placing = 0;
+    const placed = {
+      orderId: "ord_1",
+      number: 1,
+      contact: { name: "kim", email: "kim@walks.example" },
+      checkoutId: "map",
+      createdAt: 0,
+      status: "placed",
+      amount: 500,
+      currency: "GBP",
+      refunded: 0,
+      terms: {
+        reference: "map",
+        lines: [],
+        delivery: { kind: "collection", label: "Clock tower" },
+        subtotal: 500,
+        discount: 0,
+        shipping: 0,
+        shippingTax: 0,
+        tax: 0,
+        taxMode: "inclusive",
+        giftCard: 0,
+        stockedBy: null,
+      },
+      tracking: null,
+      returned: [],
+    } satisfies Order;
     const orders = defineModule({
       name: "orders",
       options: Schema.Struct({}),
@@ -262,6 +288,7 @@ it.effect("an order hears of a refund made while it was being placed", () =>
                 reached.resolve();
                 await finish.promise;
                 placing = 0;
+                return placed;
               },
               catch: () => new Error("The orders table is locked."),
             }),

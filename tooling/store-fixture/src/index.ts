@@ -356,7 +356,7 @@ export const openSite = Effect.fnUntraced(function* (
     commerce,
     orders,
     sales,
-    start: ({ buyer: who, ...input }: { buyer: string } & Record<string, string>) =>
+    start: ({ buyer: who, ...input }: { readonly buyer: string } & Purchase) =>
       shop<CheckoutResult>("start", who, input),
     confirm: ({ buyer: who, source, quoteId, ...rest }: Claim) =>
       shop<Confirmation>("confirm", who, { source, quoteId, ...rest }),
@@ -400,6 +400,9 @@ export const openSite = Effect.fnUntraced(function* (
     giveUp,
   };
 });
+
+/** A purchase as a browser can send it, with anything in it. */
+type Purchase = Readonly<Record<string, string | JsonObject>>;
 
 export interface Claim {
   readonly buyer: string;
