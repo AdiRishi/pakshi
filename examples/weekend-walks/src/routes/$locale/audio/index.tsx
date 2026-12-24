@@ -3,14 +3,16 @@ import { Link, createFileRoute } from "@tanstack/react-router";
 import { audioMessages } from "../../../audio-messages";
 import { audioWalks, walkIds } from "../../../audio-walks";
 import { LanguageLinks } from "../../../components/language-links";
-import { MapOffer } from "../../../components/map-offer";
 import { SiteHeader } from "../../../components/site-header";
 import { getLibrary } from "../../../listening";
 import { formatMoney } from "../../../money";
-import { offers } from "../../../offers";
+import { getCatalogue } from "../../../shop";
 
 export const Route = createFileRoute("/$locale/audio/")({
-  loader: async ({ context: { locale } }) => ({ locale, library: await getLibrary() }),
+  loader: async ({ context: { locale } }) => {
+    const [library, catalogue] = await Promise.all([getLibrary(), getCatalogue()]);
+    return { locale, library, catalogue };
+  },
   head: ({ loaderData }) => {
     if (!loaderData) return {};
     const t = audioMessages[loaderData.locale];
@@ -25,7 +27,7 @@ export const Route = createFileRoute("/$locale/audio/")({
 });
 
 function AudioWalks() {
-  const { locale, library } = Route.useLoaderData();
+  const { locale, library, catalogue } = Route.useLoaderData();
   const t = audioMessages[locale];
   return (
     <>
@@ -42,7 +44,8 @@ function AudioWalks() {
         <div className="page py-14 sm:py-20">
           <ul>
             {walkIds.map((id) => {
-              const { title, offer, stops } = audioWalks[id];
+              const { title, product, stops } = audioWalks[id];
+              const item = catalogue?.items.find(({ variantId }) => variantId === product);
               const unlocked = library.unlocked.includes(id);
               return (
                 <li
@@ -69,9 +72,11 @@ function AudioWalks() {
                     <p className="font-medium">
                       {unlocked
                         ? t.unlocked
-                        : offer
-                          ? t.firstStopFree(formatMoney(offers[offer].amount, locale))
-                          : t.passOnly}
+                        : item
+                          ? t.firstStopFree(formatMoney(item.unitPrice, locale))
+                          : product
+                            ? t.notOnSale
+                            : t.passOnly}
                     </p>
                     <Link
                       to="/$locale/audio/$walk"
@@ -85,9 +90,6 @@ function AudioWalks() {
               );
             })}
           </ul>
-          <div className="pt-14 sm:pt-16">
-            <MapOffer locale={locale} />
-          </div>
         </div>
       </main>
     </>

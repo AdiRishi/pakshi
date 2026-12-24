@@ -3,9 +3,8 @@ import { useEffect, useState } from "react";
 
 import { continueAsGuest } from "./files";
 import type { Locale } from "./locale";
-import type { OfferId } from "./offers";
 import { type LoggedPurchase, openPurchase, updatePurchase } from "./purchase-log";
-import { type confirmBasket, startPurchase } from "./purchases";
+import { type confirmBasket, startPass } from "./purchases";
 
 type Reply = Awaited<ReturnType<typeof confirmBasket>>;
 type Refusal = Exclude<Reply, { status: "ready" | "pending" | "expired" | "paid" }>;
@@ -61,29 +60,28 @@ export function usePayment(locale: Locale) {
   return { status, pay };
 }
 
-interface Order {
-  offer: OfferId;
-  /** Null for a guest. */
-  visitorId: string | null;
+interface PassOrder {
+  visitorId: string;
+  /** Extends this pass. */
   agreementId?: string;
 }
 
-export function useOffer(locale: Locale, onSignedOut?: () => void) {
+export function usePass(locale: Locale, onSignedOut: () => void) {
   const { status, pay } = usePayment(locale);
   const [refused, setRefused] = useState(false);
 
-  function buy({ offer, visitorId, agreementId }: Order) {
+  function buy({ visitorId, agreementId }: PassOrder) {
     setRefused(false);
     pay({
       open: () =>
         openPurchase({
-          slot: [visitorId ?? "guest", offer, agreementId].filter(Boolean).join("/"),
-          kind: offer,
+          slot: [visitorId, "library-monthly", agreementId].filter(Boolean).join("/"),
+          kind: "library-monthly",
           locale,
         }),
-      send: ({ id }) => startPurchase({ data: { offer, idempotencyKey: id, agreementId } }),
+      send: ({ id }) => startPass({ data: { idempotencyKey: id, agreementId } }),
       onRefused({ status: reason }) {
-        if (reason === "forbidden" && onSignedOut) onSignedOut();
+        if (reason === "forbidden") onSignedOut();
         else setRefused(true);
       },
     });

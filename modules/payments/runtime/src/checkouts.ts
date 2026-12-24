@@ -63,15 +63,18 @@ export const table = `CREATE TABLE IF NOT EXISTS payments_checkouts (
 export const due = `CREATE INDEX IF NOT EXISTS payments_due
   ON payments_checkouts(status, due_at) WHERE fulfilled_at IS NULL`;
 
+const agreement = "$.quote.lines[0].fulfilment.agreementId";
+const period = "$.quote.lines[0].fulfilment.startsAt";
+
 export const renewals = `CREATE INDEX IF NOT EXISTS payments_renewals
-  ON payments_checkouts(json_extract(terms, '$.fulfilment.agreementId'), json_extract(terms, '$.fulfilment.startsAt'))
-  WHERE status IN ('pending', 'paid') AND json_extract(terms, '$.fulfilment.agreementId') IS NOT NULL`;
+  ON payments_checkouts(json_extract(terms, '${agreement}'), json_extract(terms, '${period}'))
+  WHERE status IN ('pending', 'paid') AND json_extract(terms, '${agreement}') IS NOT NULL`;
 
 const availablePeriod = `NOT EXISTS (
   SELECT 1 FROM payments_checkouts c WHERE c.status IN ('pending', 'paid')
-    AND json_extract(c.terms, '$.fulfilment.agreementId') = json_extract(?6, '$.fulfilment.agreementId')
-    AND json_extract(c.terms, '$.fulfilment.startsAt') = json_extract(?6, '$.fulfilment.startsAt')
-    AND json_extract(c.terms, '$.amount') > (
+    AND json_extract(c.terms, '${agreement}') = json_extract(?6, '${agreement}')
+    AND json_extract(c.terms, '${period}') = json_extract(?6, '${period}')
+    AND json_extract(c.terms, '$.quote.amount') > (
       SELECT coalesce(sum(amount), 0) FROM payments_refunds
       WHERE checkout_id = c.checkout_id AND status = 'succeeded'
     )
@@ -116,13 +119,17 @@ export function makeCheckouts(db: Database) {
     );
   }
 
-  /** The request that inserts a checkout holds its first lease and opens the session. */
-  function reservation(attempt: Attempt, accepted: "hold" | null = null) {
+  /**
+   * The request that inserts a checkout holds its first lease and opens the session. When a source
+   * holds the goods, place this immediately after the hold in the same batch. SQLite's changes()
+   * must report one hold.
+   */
+  function reservation(attempt: Attempt) {
     const { checkoutId, buyer, idempotencyKey, provider, merchant, terms, createdAt, expiresAt } =
       attempt;
-    const renewal = terms.fulfilment.kind === "pass" && terms.fulfilment.agreementId;
-    const guard = accepted ? "changes() = 1" : renewal ? availablePeriod : "true";
-    const receipt = terms.amount === 0 ? creditReceipt(checkoutId) : null;
+    const { source, quote } = terms;
+    const guard = source === null ? availablePeriod : "changes() = 1";
+    const receipt = quote.amount === 0 ? creditReceipt(checkoutId) : null;
     return db
       .prepare(`INSERT INTO payments_checkouts
       (checkout_id, buyer, idempotency_key, provider, merchant, terms, created_at, expires_at,
@@ -143,11 +150,6 @@ export function makeCheckouts(db: Database) {
         receipt ? 0 : createdAt + leaseMillis,
         receipt ? null : checkoutId,
       );
-  }
-
-  async function insert(attempt: Attempt) {
-    await reservation(attempt).run();
-    return byKey(attempt);
   }
 
   async function claim(checkoutId: string, now: number) {
@@ -247,7 +249,6 @@ export function makeCheckouts(db: Database) {
     byKey,
     byPayment,
     reservation,
-    insert,
     claim,
     accept,
     close,

@@ -1,179 +1,170 @@
-import type { D1Database } from "@cloudflare/workers-types";
-import { makeAccess } from "@pakshi/access-runtime";
-import { makeCommerce, type CommerceOptions, type Quote } from "@pakshi/commerce-runtime";
-import { makeCustomers } from "@pakshi/customers-runtime";
-import { makeOrders, type OrderTerms, type StockRestoration } from "@pakshi/orders-runtime";
-import { makeSubscriptions } from "@pakshi/subscriptions-runtime";
+import type { PurchaseGrants } from "@pakshi/access-service";
+import type { Terms } from "@repo/checkout";
+import type { OrderRefund, OrderTerms, PaidOrder } from "@repo/orders-contract";
+import type { Quote } from "@repo/quotes";
 import { Array, Effect } from "effect";
 
-import { paidEvents, type CheckoutPaid, type EnqueuePaid } from "./paid-events.js";
-import type { PaidCheckout, PaymentsOptions, RefundedCheckout } from "./payments.js";
-import { verifiedTotal } from "./refunds.js";
+import type { Database, Paid } from "./checkouts.js";
+import type { PaidEvents } from "./paid-events.js";
+import type { PaymentsOptions } from "./payments.js";
+import { verifiedTotal, type VerifiedRefund } from "./refunds.js";
+import type { QuoteSources } from "./sources.js";
 
-export interface FulfilmentOptions extends Pick<CommerceOptions, "discounts"> {
-  readonly db: D1Database;
-  /** Accept the checkout.paid event once per checkoutId, including after a lost acknowledgement. */
-  readonly enqueuePaid?: EnqueuePaid;
+export interface PassPeriod {
+  readonly checkoutId: string;
+  readonly checkoutOpenedAt: number;
+  readonly customerId: string;
+  readonly plan: string;
+  readonly resources: readonly string[];
+  readonly agreementId?: string;
+  readonly startsAt: number;
+  readonly endsAt: number;
 }
 
-export interface CheckoutModules {
-  readonly customers: ReturnType<typeof makeCustomers>;
-  readonly access: ReturnType<typeof makeAccess>;
-  readonly subscriptions: ReturnType<typeof makeSubscriptions>;
-  readonly commerce: ReturnType<typeof makeCommerce>;
-  readonly orders: ReturnType<typeof makeOrders>;
+export interface Passes {
+  /** When the next period of this pass begins, or null if this customer cannot extend it. */
+  renewalStart(pass: {
+    readonly agreementId: string;
+    readonly customerId: string;
+    readonly plan: string;
+  }): Effect.Effect<number | null>;
+  fulfil(period: PassPeriod): Effect.Effect<void, string>;
+  refund(period: PassPeriod): Effect.Effect<void, string>;
 }
 
-interface Fulfilment extends CheckoutModules, Pick<PaymentsOptions, "fulfil" | "onRefund"> {
-  readonly events: ReturnType<typeof paidEvents>;
+export interface Orders {
+  fulfil(order: PaidOrder): Effect.Effect<string, string>;
+  onRefund(refund: OrderRefund): Effect.Effect<void, string>;
+  drain(orderId?: string): Effect.Effect<void>;
 }
 
-function orderTerms(quote: Quote, delivery: NonNullable<Quote["delivery"]>): OrderTerms {
-  const { id, lines, subtotal, discount, shipping, shippingTax, tax, taxRule, giftCard } = quote;
+/** The enabled modules that hand over what a buyer paid for. A sale waits for one it needs. */
+export interface FulfilmentModules {
+  readonly access?: { readonly purchases: PurchaseGrants } | undefined;
+  readonly subscriptions?: Passes | undefined;
+  readonly orders?: Orders | undefined;
+}
+
+export interface FulfilmentOptions extends FulfilmentModules {
+  readonly db: Database;
+  readonly sources: QuoteSources;
+  readonly events: PaidEvents;
+}
+
+/** Everything the recipient can open once the buyer has paid. */
+export function resourcesIn({ lines }: Quote) {
+  const resources = lines.flatMap(({ fulfilment }) => {
+    if (fulfilment.kind === "physical") return [];
+    return fulfilment.kind === "access" ? [fulfilment.resource] : fulfilment.resources;
+  });
+  return [...new Set(resources)];
+}
+
+function orderTerms(
+  { source: stockedBy, quote }: Terms,
+  delivery: NonNullable<Quote["delivery"]>,
+): OrderTerms {
+  const { id, lines, subtotal, discount, shipping, shippingTax, tax, taxMode, giftCard } = quote;
   return {
     reference: id,
-    lines: lines.map(({ fulfilment, ...line }) => ({ ...line, kind: fulfilment.kind })),
+    lines: lines.map(({ fulfilment, ...line }) => ({
+      ...line,
+      kind: fulfilment.kind === "physical" ? "physical" : "access",
+    })),
     delivery,
     subtotal,
     discount,
     shipping,
     shippingTax,
     tax,
-    taxMode: taxRule.mode,
+    taxMode,
     giftCard,
+    stockedBy,
   };
 }
 
-export function cartFulfilment(quote: Quote) {
-  const resources = quote.lines.flatMap(({ fulfilment }) =>
-    fulfilment.kind === "access" ? [fulfilment.resource] : [],
-  );
-  return {
-    order: quote.delivery && orderTerms(quote, quote.delivery),
-    grant:
-      quote.recipientId && Array.isArrayNonEmpty(resources)
-        ? { customerId: quote.recipientId, resources }
-        : null,
-  };
-}
+const missing = (module: string) => Effect.fail(`Enable ${module} to complete this sale.`);
 
-export function fulfilment({ db, enqueuePaid, discounts }: FulfilmentOptions): Fulfilment {
-  const customers = makeCustomers(db);
-  const access = makeAccess({ db, customers });
-  const subscriptions = makeSubscriptions({ db, customers, access: access.memberships, plans: {} });
-  const commerce = makeCommerce({ db, ...(discounts && { discounts }) });
-  const events = paidEvents(db, enqueuePaid);
-  const restoreStock = Effect.fnUntraced(function* ({
-    reference,
-    idempotencyKey,
-    lines,
-    reason,
-  }: StockRestoration) {
-    if (reference.startsWith("direct:")) return;
-    const result = yield* commerce.restock({ quoteId: reference, lines, reason, idempotencyKey });
-    if (result.status !== "saved") return yield* Effect.fail(result.status);
-  });
-  const orders = makeOrders({ db, restoreStock });
+export function fulfilment(
+  options: FulfilmentOptions,
+): Pick<PaymentsOptions, "fulfil" | "onRefund"> {
+  const { db, sources, events, access, subscriptions, orders } = options;
 
+  /** Returns false when there is no sale to announce: the goods or the money went back. */
   const apply = Effect.fnUntraced(function* (
-    purchase: PaidCheckout | RefundedCheckout,
-  ): Effect.fn.Return<Pick<CheckoutPaid, "recipientId" | "resources">, string> {
-    const { checkoutId, buyer, offer, amount, currency, fulfilment: item } = purchase;
-    const refund = "refundId" in purchase ? purchase : null;
+    { checkoutId, paymentId, buyer, createdAt, terms }: Paid,
+    refund: VerifiedRefund | null,
+  ): Effect.fn.Return<boolean, string> {
+    const { quote } = terms;
+    const { id: quoteId, amount, currency, recipientId: customerId, delivery, giftCard } = quote;
+    const source = terms.source === null ? null : sources[terms.source];
+    if (source === undefined) return yield* missing("the module that priced it");
     const full = refund?.refunded === amount;
-
-    if (item.kind === "access") {
-      if (!refund || full)
-        yield* access.purchases[full ? "refund" : "fulfil"]({ checkoutId, ...item });
-      return { recipientId: item.customerId, resources: [item.resource] };
-    }
-    if (item.kind === "pass") {
-      const period = { checkoutId, checkoutOpenedAt: purchase.createdAt, ...item };
-      if (full) yield* subscriptions.refund(period);
-      else if (!refund) yield* subscriptions.fulfil(period);
-      return { recipientId: item.customerId, resources: item.resources ?? [] };
-    }
-    if (item.collection) {
-      if (refund) yield* orders.onRefund(refund);
-      else {
-        const { title, label } = item.collection;
-        yield* orders.fulfil({
-          ...purchase,
-          terms: {
-            reference: item.reference,
-            lines: [
-              {
-                kind: "physical",
-                title,
-                variantId: offer,
-                quantity: 1,
-                unitPrice: amount,
-                discount: 0,
-                discountLabel: null,
-                promotion: 0,
-                rateBps: 0,
-                tax: 0,
-                total: amount,
-              },
-            ],
-            delivery: { kind: "collection", label },
-            subtotal: amount,
-            discount: 0,
-            shipping: 0,
-            shippingTax: 0,
-            tax: 0,
-            taxMode: "inclusive",
-            giftCard: 0,
-          },
-        });
-      }
-      return { recipientId: null, resources: [] };
-    }
-
-    const quoteId = item.reference;
     // A zero total is a reversal only when a verified refund actually exists.
     const reversed =
       full || (yield* Effect.promise(() => verifiedTotal(db, checkoutId))) === amount;
-    const payment = { buyer, checkoutId, amount, currency, quoteId };
-    const quote = yield* commerce.settle(payment, { reclaim: !reversed });
-    if (!quote) {
-      // The holds went back before the payment arrived. A refund has nothing to reverse.
-      if (refund || reversed) return { recipientId: null, resources: [] };
-      return yield* Effect.fail("The goods in this quote are no longer available.");
+    if (source) {
+      const payment = { buyer, checkoutId, amount, currency, quoteId };
+      if (!(yield* source.settle(payment, { reclaim: !reversed }))) {
+        if (refund || reversed) return false;
+        return yield* Effect.fail("The goods in this quote are no longer available.");
+      }
     }
-    const { order, grant } = cartFulfilment(quote);
-    if (grant && (!refund || full)) {
-      yield* access.purchases[reversed ? "refund" : "fulfil"]({ checkoutId, ...grant });
+    if (customerId && (!refund || full)) {
+      const direction = reversed ? "refund" : "fulfil";
+      const resources = quote.lines.flatMap(({ fulfilment }) =>
+        fulfilment.kind === "access" ? [fulfilment.resource] : [],
+      );
+      if (Array.isArrayNonEmpty(resources)) {
+        if (!access) return yield* missing("Access");
+        yield* access.purchases[direction]({ checkoutId, customerId, resources });
+      }
+      for (const { fulfilment } of quote.lines) {
+        if (fulfilment.kind !== "pass") continue;
+        if (!subscriptions) return yield* missing("Subscriptions");
+        yield* subscriptions[direction]({
+          ...fulfilment,
+          checkoutId,
+          customerId,
+          checkoutOpenedAt: createdAt,
+        });
+      }
     }
-    if (full && quote.giftCard > 0) {
-      const result = yield* commerce.refundGift({
-        quoteId,
-        amount: quote.giftCard,
-        idempotencyKey: checkoutId,
-      });
+    if (source && full && giftCard > 0) {
+      const gift = { quoteId, amount: giftCard, idempotencyKey: checkoutId };
+      const result = yield* source.refundGift(gift);
       if (result.status !== "saved") return yield* Effect.fail(result.status);
     }
-    if (order) {
-      if (refund) yield* orders.onRefund(refund);
-      else yield* orders.fulfil({ ...purchase, terms: order });
+    if (delivery) {
+      if (!orders) return yield* missing("Orders");
+      const payment = { checkoutId, paymentId, buyer, amount, currency };
+      if (refund) yield* orders.onRefund({ ...payment, ...refund });
+      else yield* orders.fulfil({ ...payment, terms: orderTerms(terms, delivery) });
     }
-    return { recipientId: quote.recipientId, resources: grant?.resources ?? [] };
+    return !reversed;
   });
 
-  const fulfil = Effect.fnUntraced(function* (purchase: PaidCheckout) {
-    const granted = yield* apply(purchase);
-    const { checkoutId, buyer, offer, amount, currency } = purchase;
-    yield* events.save({ checkoutId, buyer, ...granted, offer, amount, currency });
+  const fulfil = Effect.fnUntraced(function* (purchase: Paid) {
+    if (!(yield* apply(purchase, null))) return;
+    const { checkoutId, buyer, terms } = purchase;
+    const { recipientId, amount, currency, lines } = terms.quote;
+    const offered = terms.source === null;
+    yield* events.save({
+      checkoutId,
+      buyer,
+      recipientId,
+      resources: resourcesIn(terms.quote),
+      items: lines.map(({ variantId, quantity }) =>
+        offered ? { offer: variantId, quantity } : { variantId, quantity },
+      ),
+      amount,
+      currency,
+    });
   });
 
-  return {
-    customers,
-    access,
-    subscriptions,
-    orders,
-    commerce,
-    events,
-    fulfil,
-    onRefund: (purchase: RefundedCheckout) => Effect.asVoid(apply(purchase)),
-  };
+  const onRefund = Effect.fnUntraced(function* (purchase: Paid, refund: VerifiedRefund) {
+    if (!(yield* apply(purchase, refund))) yield* events.withdraw(purchase.checkoutId);
+  });
+
+  return { fulfil, onRefund };
 }

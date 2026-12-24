@@ -1,3 +1,4 @@
+import type { EnqueuePaid } from "@pakshi/payments-runtime";
 import type { RuntimeModule } from "@pakshi/runtime";
 import { contentRemoval, releaseId, RuntimeConfig } from "@repo/module-plan";
 import type { Json } from "@repo/protocol";
@@ -6,7 +7,7 @@ import type { CallSite } from "@repo/site-callbacks/types";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { builtinModules, type BuiltinBindings } from "./builtin.ts";
+import { announcePaid, builtinModules, type BuiltinBindings } from "./builtin.ts";
 import { currentDeployment, initializeReleases } from "./deployments.ts";
 import { workflowModules, type WorkflowBindings } from "./workflows.ts";
 
@@ -79,7 +80,13 @@ function build(env: Bindings, config: RuntimeConfig, { label, deployment }: Sele
         ...builtinModules(
           env,
           config,
-          async () => !env.STAFF_PROJECT || (await liveRelease(env)) !== undefined,
+          // On a managed host only the drain is told which release is live.
+          (after) =>
+            announcer(
+              env,
+              async () => (env.STAFF_PROJECT ? liveRelease(env) : undefined),
+              (work) => after(Effect.asVoid(Effect.promise(() => work))),
+            ),
           config.site?.handlers ?? [],
         ),
         ...workflowModules(env, deployment),
@@ -87,6 +94,21 @@ function build(env: Bindings, config: RuntimeConfig, { label, deployment }: Sele
       ],
     }),
   );
+}
+
+/** Tells the site about a sale through the live release. Without one, the next drain tries again. */
+export function announcer(
+  env: Bindings,
+  live: () => Promise<OpenRelease | undefined>,
+  waitUntil: (work: Promise<unknown>) => void,
+): EnqueuePaid {
+  return Effect.fnUntraced(function* (event) {
+    const current = yield* Effect.promise(live);
+    if (!current) return yield* Effect.fail("No live release can announce this sale yet.");
+    yield* current.release
+      .within("payments", announcePaid(env)(event), { waitUntil, callSite: null })
+      .pipe(Effect.mapError(({ message }) => message));
+  });
 }
 
 class MissingModule extends Error {

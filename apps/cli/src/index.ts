@@ -148,12 +148,14 @@ const docs = Command.make("docs", {}, () =>
         continue;
       }
       if (module.id === "payments") {
+        const [name] = Object.entries(config.modules).find(([, { id }]) => id === "auth") ?? [];
+        const visitor = `site[${JSON.stringify(name)}]`;
         const offers = Object.entries(module.offers).map(([offer, { fulfilment }]) => {
           const role =
             fulfilment.kind === "access"
-              ? ", recipient: user"
+              ? `, recipient: await ${visitor}.requireUser()`
               : fulfilment.kind === "pass"
-                ? ", subscriber: user"
+                ? `, subscriber: await ${visitor}.requireUser()`
                 : "";
           return `  await ${operation}.start({ offer: ${JSON.stringify(offer)}, idempotencyKey${role} })`;
         });
@@ -167,8 +169,9 @@ const docs = Command.make("docs", {}, () =>
                   `  After the buyer accepts a ready quote, call ${operation}.confirm({ quoteId: plan.quote.id }).`,
                 ]
               : []),
-            "  Use the current signed-in visitor for personal access. Send the guest credential for guest orders.",
+            "  Send the guest credential for guest orders.",
             "  Keep the purchase key across retries. Only ready includes a payment action.",
+            `  Call ${operation}.cancel with the same key or quote to stop an unpaid purchase.`,
             `  On return to ${module.returnPath}, check await ${operation}.status(checkoutId).`,
             "  Only a verified paid checkout with fulfilled delivery completes the purchase.",
           ].join("\n"),

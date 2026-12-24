@@ -7,15 +7,66 @@ A visitor [buys the Harbour Loop audio walk](/audio-walks) and comes back for a 
 
 Checkout is part of `@pakshi/payments`. It coordinates the [modules each offer requires](/architecture/modules#which-modules-a-site-needs). [Payments](/capabilities/payments) verifies the charge. The adapter can process both sales without knowing how to grant access or prepare an order.
 
+## Choose an offer or a product
+
+A site can sell from two places. Both use the same payment, fulfilment, tax and refund rules.
+
+| | Offer | Product |
+| --- | --- | --- |
+| Defined in | The site's code | Commerce, edited by staff in Studio |
+| Price changes | Only before the site goes live | At any time |
+| Stock | None | Counted, and held while the buyer pays |
+| Bought | One at a time, from a button | In a cart, with discounts and gift cards |
+| Can sell | Access, a prepaid pass, or one item to collect | Access, or goods to collect or post |
+| Needs | Access or Orders, or Access and Subscriptions for a pass | Commerce and Orders, plus Access for recordings |
+
+Choose an offer when the price is fixed and there is nothing to count. A live site can't change an offer yet. The installed Runtime keeps the offers and tax rates it started with, and publishing refuses a build where they differ. A membership site can sell a recording and a pass with Auth, Payments, Access and Subscriptions alone. Choose a product when staff set the price, when you can run out, or when buyers want several things at once.
+
+Sell each thing one way. An offer and a product for the same recording have separate prices, and a change to one leaves the other behind.
+
 ## Sell a single item
 
-The site author defines the result of a purchase. Each fulfilment module declares the inputs it needs. The club initially sells three products.
+The site author defines each offer in code. It has a title, a price, a tax class and what the buyer gets. The club starts with three offers.
 
-| Offer | Input specific to this offer | What the customer receives |
-| --- | --- | --- |
-| `harbour-audio` | Verified recipient | Access to Harbour Loop |
-| `library-monthly` | Verified subscriber | Access to the library for each paid period |
-| `printed-map` | Collection at the meeting point, guest orders allowed | An order ID |
+```ts title="src/offers.ts"
+import { collectAt, libraryPass, personalAccess } from "@pakshi/payments"
+
+export const offers = {
+	"harbour-audio": {
+		title: "Harbour Loop audio walk",
+		amount: 800,
+		currency: "GBP",
+		taxClass: "standard",
+		fulfilment: personalAccess("harbour-loop"),
+	},
+	"library-monthly": {
+		title: "Audio walk library, one month",
+		amount: 1200,
+		currency: "GBP",
+		taxClass: "standard",
+		fulfilment: libraryPass("library", 1, ["harbour-loop", "salt-marsh"]),
+	},
+	"printed-map": {
+		title: "Printed Harbour Loop map",
+		amount: 400,
+		currency: "GBP",
+		taxClass: "zero",
+		fulfilment: collectAt("Ferry steps"),
+	},
+} as const
+
+export const tax = { mode: "inclusive", rates: { standard: 2000, zero: 0 } } as const
+```
+
+Pass both to `checkout({ offers, tax })`. A tax class without a rate is a type error. The build also checks that the site enables every module each offer needs. If one is missing, the message names the offer, the module and its package.
+
+End both constants with `as const`, and don't annotate them with a type such as `Record<string, Offer>`. An annotation hides which offer needs a `recipient`, so the compiler stops checking it.
+
+| Offer | Input specific to this offer | What the customer receives | Modules |
+| --- | --- | --- | --- |
+| `harbour-audio` | Verified recipient | Access to Harbour Loop | Auth and Access |
+| `library-monthly` | Verified subscriber | Access to the library for each paid period | Auth, Access and Subscriptions |
+| `printed-map` | None, and guests can order | An order to collect at the meeting point | Orders |
 
 The club sells audio directly to the signed-in listener. Another site could let a buyer purchase access for a different recipient. Enabling Auth leaves guest orders available for the map.
 
@@ -43,6 +94,8 @@ const checkout = await site.checkout.start({
 </CodeGroup>
 
 Selecting `harbour-audio` makes `recipient` a required input in the SDK. The Runtime verifies the current session and resolves the listener's customer record through Customers. Checkout saves that record's ID as the recipient. For `printed-map`, the SDK requires no recipient.
+
+Checkout turns the offer into a quote with one line and accepts it at once. Everything after that is the same as for a cart. If the buyer changes their mind, `site.checkout.cancel({ idempotencyKey })` stops an unpaid purchase.
 
 A guest who buys the map gets an order ID. The ID alone must not reveal private details such as the delivery address, since order IDs end up in emails and shared links. Orders checks a signed-in session or a verified order link before returning those details.
 
@@ -85,7 +138,7 @@ If the move succeeds, prepare a fresh quote for the signed-in buyer. If the resp
 
 ### Apply a custom discount
 
-The club adds a fourth offer, a private walk priced per person. Partner organizations get 15% off for groups of ten or more. A discount calculated only on the website would disappear when a coordinator sends a payment link from Studio. The site author registers a pricing hook on the group offer so both routes use the same rule.
+The club adds a private walk to its shop, priced per person. Partner organizations get 15% off for groups of ten or more. A discount calculated only on the website would disappear when a coordinator sends a payment link from Studio. The site author registers a pricing hook on that product's variant so both routes use the same rule.
 
 ```ts title="Discount for a private walk"
 export default defineDiscount("private-walk", async ({ customerId, quantity }) => {
@@ -137,7 +190,7 @@ A site can also run code after payment. [Jobs and workflows](/architecture/execu
 
 ## Tax on each line
 
-A printed map is zero-rated in the UK and a recording is not, so one basket can need two rates. Each variant names a tax class, such as `standard` or `zero`. Each region's tax rule sets the rate for every class and says whether prices include tax. Class names are lowercase, so one spelling connects a rate to its variants. A class without a rate blocks the quote.
+A printed map is zero-rated in the UK and a recording is not, so one basket can need two rates. Each variant and offer names a tax class, such as `standard` or `zero`. Staff set the rate for every class in each region's tax rule, which also says whether prices include tax. Class names are lowercase, so one spelling connects a rate to the items that need it. A class without a rate blocks the quote. Offers use the `tax` option in the site's code instead.
 
 Checkout calculates every line on its own and stores the result with the order.
 
@@ -155,12 +208,16 @@ Checkout calculates every line on its own and stores the result with the order.
 
 Each line's `total` is what the buyer paid for it, after discounts and with tax. When goods come back, the order's `returnedValue` adds up the returned share of those totals. Studio suggests that amount for the refund, less what staff have already refunded. Postage is not part of it.
 
-A gift card can leave a small provider charge on a large order. If the suggestion would use up that charge, the refund would [reverse the whole purchase](#refunds-and-shipping) although the customer kept some of it. Studio then shows what the returned goods cost, leaves the amount empty and warns staff. They can refund less and add the difference to the gift card.
+A gift card can leave a small provider charge on a large order. If the suggestion would use up that charge, the refund would [reverse the whole purchase](#refunds-returns-and-shipping) although the customer kept some of it. Studio then shows what the returned goods cost, leaves the amount empty and warns staff. They can refund less and add the difference to the gift card.
 
-Pakshi has no built-in tax tables. Staff set the rates.
+Pakshi has no built-in tax tables.
 
-## Refunds and shipping
+## Refunds, returns, and shipping
 
 A refund of the whole charge reverses the purchase. A smaller refund changes no access or stock. [Refunds and disputes that start at the provider](/capabilities/payments#refunds-and-disputes-outside-pakshi) follow the same rule.
 
-The [rest of the refund policy remains open](/decisions#what-still-needs-designing), such as how long a buyer has to return goods, who pays the return postage, and refunds on recordings already played. Before a site [accepts real payments](/contributing/verification#before-accepting-live-payments), decide these and check its tax and shipping rules for the markets and products it supports.
+The [refund policy remains open](/decisions#what-still-needs-designing). Before a site [accepts real payments](/contributing/verification#before-accepting-live-payments), check its tax rules for the markets and products it supports, and decide these points.
+
+- **Returns.** How long a buyer has to return goods, who pays the return postage, and when the original postage goes back too. Staff choose the refund amount today.
+- **Digital goods.** Whether a buyer can still get a refund after opening a recording or using part of a pass.
+- **Shipping.** Which places each delivery method serves. A method has one fee for a whole region today.

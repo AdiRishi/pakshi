@@ -26,7 +26,7 @@ import { useSession } from "../session.ts";
 import { ConfirmDialog, DispatchDialog, PackDialog, TrackDialog } from "./change-dialogs.tsx";
 import { orderQuery, useOrderSearch } from "./data.ts";
 import { LinkDialog } from "./link-dialog.tsx";
-import { References, RefundProgress, Refunds, SaleHeader, Total, Totals } from "./receipt.tsx";
+import { References, RefundProgress, Refunds, SaleHeader, Tax, Total, Totals } from "./receipt.tsx";
 import { RefundDialog } from "./refund-dialog.tsx";
 import { saleTotals, refundOutstanding } from "./refunds.ts";
 import { ReturnDialog } from "./return-dialog.tsx";
@@ -285,13 +285,7 @@ function Lines({ order }: { order: Order }) {
         <Total label={t(`orders.delivery.${terms.delivery.kind}`)}>
           {shipping ? money(shipping) : t("store.shipping.free")}
         </Total>
-        {taxMode === "exclusive" && <Total label={t("orders.tax")}>{money(tax)}</Total>}
-        {taxMode === "inclusive" && tax > 0 && (
-          <div className="text-muted text-right">
-            <dt className="sr-only">{t("orders.tax")}</dt>
-            <dd>{t("orders.taxIncluded", { amount: money(tax) })}</dd>
-          </div>
-        )}
+        <Tax tax={tax} taxMode={taxMode} currency={currency} />
       </Totals>
     </section>
   );

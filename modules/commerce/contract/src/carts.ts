@@ -1,17 +1,11 @@
+import * as Quotes from "@repo/quotes";
+import { Address } from "@repo/quotes";
 import { Schema } from "effect";
 
-import { Fulfilment, rateBps, TaxRule } from "./catalogue.ts";
-import { code, country, edit, market, name, positive, revision, taxClass } from "./common.ts";
+import { Fulfilment } from "./catalogue.ts";
+import { code, edit, market, name, positive, revision } from "./common.ts";
 
-export const Address = Schema.Struct({
-  name,
-  line1: name,
-  line2: Schema.optional(name),
-  city: name,
-  region: Schema.optional(name),
-  postalCode: name,
-  country,
-});
+export { Address };
 export type Address = typeof Address.Type;
 export const CartLine = Schema.Struct({ variantId: name, quantity: positive });
 export type CartLine = typeof CartLine.Type;
@@ -54,43 +48,22 @@ export const Delivery = Schema.Union([
 export type Delivery = typeof Delivery.Type;
 
 export const QuoteLine = Schema.Struct({
-  ...CartLine.fields,
+  ...Quotes.QuoteLine.fields,
   productId: name,
   variantRevision: revision,
-  title: name,
   variantTitle: name,
   fulfilment: Fulfilment,
-  taxClass,
-  rateBps,
-  unitPrice: positive,
-  discount: Schema.Natural,
-  discountLabel: Schema.NullOr(name),
-  /** This line's share of the promotion code. */
-  promotion: Schema.Natural,
-  /** Part of `total`, whether the price included it or checkout added it. */
-  tax: Schema.Natural,
-  /** What the buyer pays for the line, after discounts and with tax. */
-  total: Schema.Natural,
 });
 export type QuoteLine = typeof QuoteLine.Type;
 export const Quote = Schema.Struct({
-  id: name,
+  ...Quotes.Quote.fields,
   cartId: name,
   revision,
-  ...market,
-  recipientId: Schema.NullOr(name),
+  market: name,
   lines: Schema.NonEmptyArray(QuoteLine),
   delivery: Schema.NullOr(Delivery),
-  taxRule: TaxRule,
+  taxRevision: revision,
   promotion: Schema.NullOr(Schema.Struct({ code: name, label: name, amount: Schema.Natural })),
-  subtotal: Schema.Natural,
-  discount: Schema.Natural,
-  shipping: Schema.Natural,
-  shippingTax: Schema.Natural,
-  /** The tax on every line and on the delivery fee. */
-  tax: Schema.Natural,
-  giftCard: Schema.Natural,
-  amount: Schema.Natural,
   expiresAt: Schema.Natural,
 });
 export type Quote = typeof Quote.Type;
@@ -111,6 +84,7 @@ export const PrepareResult = Schema.Union([
       "changed",
       "unavailable",
       "stock",
+      "quantity",
       "discount",
       "hook",
       "tax",

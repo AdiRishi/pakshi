@@ -7,7 +7,7 @@ const entry = z.object({
   id: z.string(),
   /** Tells apart purchases that can be open at the same time. */
   slot: z.string(),
-  kind: z.enum(["harbour-audio", "library-monthly", "printed-map", "basket"]),
+  kind: z.enum(["library-monthly", "basket"]),
   locale: z.enum(locales),
   checkoutId: z.string().optional(),
   /** Set once the payment is complete or can no longer be made. */

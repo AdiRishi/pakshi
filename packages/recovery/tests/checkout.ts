@@ -5,16 +5,15 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { TestContext } from "node:test";
 
-import type { PaymentWebhook } from "@pakshi/payments-runtime";
-import {
-  makeCheckout,
-  type Checkout,
-  type CheckoutOptions,
-  type CheckoutPaid,
-  type Confirmation,
-} from "@pakshi/payments-runtime/checkout";
+import type {
+  CheckoutOptions,
+  CheckoutPaid,
+  Confirmation,
+  PaymentWebhook,
+} from "@pakshi/payments-runtime";
 import { createBackup, restoreBackup, type BackupSource } from "@repo/recovery-kit";
 import { sealBuild } from "@repo/release-format";
+import { openShop, type Shop } from "@repo/store-fixture";
 import { makeTestPayments } from "@repo/test-payments";
 import { Effect } from "effect";
 import { Miniflare } from "miniflare";
@@ -43,7 +42,7 @@ const identity = {
   runtimeVersion: "walks-2",
 } as const;
 
-type Database = CheckoutOptions["db"];
+type Database = Parameters<typeof openShop>[0]["db"];
 
 function localSource(db: Database): BackupSource {
   return {
@@ -142,24 +141,26 @@ export async function rehearsal(context: TestContext) {
     db: DB,
     provider: merchant.provider,
     returnOrigin: siteOrigin,
+    tax: { mode: "inclusive", rates: { standard: 2000 } },
     offers: {
       recording: {
         title: "Harbour",
         amount: 900,
         currency: "GBP",
+        taxClass: "standard",
         fulfilment: { kind: "access", resource: "harbour" },
       },
       pass: {
         title: "Island pass",
         amount: 1500,
         currency: "GBP",
+        taxClass: "standard",
         fulfilment: { kind: "pass", plan: "islands", periodMonths: 1, resources: ["island"] },
       },
     },
     enqueuePaid: () => Effect.fail("Handoff paused"),
   } satisfies CheckoutOptions;
-  const checkout = makeCheckout(options);
-  await run(checkout.initialize());
+  const checkout = await openShop(options);
   const recipientId = await run(checkout.customers.resolve("kim"));
   const archive = join(root.path, "archive");
   const directory = join(root.path, "inspection");
@@ -196,7 +197,7 @@ export async function rehearsal(context: TestContext) {
   async function restore() {
     await restoreBackup({ archive, directory });
     await loadCopy(join(directory, "database.sqlite"), RESTORED);
-    const restored = makeCheckout({
+    return openShop({
       ...options,
       db: RESTORED,
       offers: {},
@@ -205,11 +206,9 @@ export async function rehearsal(context: TestContext) {
           delivered.push(event);
         }),
     });
-    await run(restored.initialize());
-    return restored;
   }
 
-  async function pay(service: Checkout, url: string) {
+  async function pay(service: Shop, url: string) {
     const notices: PaymentWebhook[] = [];
     const response = await merchant.fetch(
       new Request(url, {
@@ -241,7 +240,7 @@ export function page(result: Confirmation | null) {
 
 export const cart = { buyer, cartId: "gifts" };
 
-export async function basket(checkout: Checkout, recipientId: string, credit = 300) {
+export async function basket(checkout: Shop, recipientId: string, credit = 300) {
   const { staff, site } = checkout.commerce;
   const giftCardCode = crypto.randomUUID();
   const market = { market: "uk", currency: "GBP" };
@@ -346,6 +345,6 @@ export async function basket(checkout: Checkout, recipientId: string, credit = 3
   for (const write of writes) assert.equal((await run(write)).status, "saved");
   const prepared = await run(site.prepare({ ...cart, recipientId }));
   assert.equal(prepared.status, "ready");
-  const key = { buyer, quoteId: prepared.quote.id };
+  const key = { source: "commerce", buyer, quoteId: prepared.quote.id };
   return { key, confirmation: await run(checkout.confirm({ ...key, recipientId })), giftCardCode };
 }

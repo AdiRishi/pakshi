@@ -33,7 +33,7 @@ type Shown = Found | { status: "loading" | "unavailable" };
 async function findOrders(): Promise<Found> {
   const key = readOrderKey();
   const checkoutIds = readPurchases()
-    .filter(({ kind }) => kind === "printed-map" || kind === "basket")
+    .filter(({ kind }) => kind === "basket")
     .flatMap(({ checkoutId }) => checkoutId ?? [])
     .toReversed()
     .slice(0, 20);

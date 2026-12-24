@@ -8,11 +8,18 @@ import { ListeningTrail } from "../../../components/listening-trail";
 import { SiteHeader } from "../../../components/site-header";
 import { WalkOffers } from "../../../components/walk-offers";
 import { getListening } from "../../../listening";
+import { getCatalogue } from "../../../shop";
 
 export const Route = createFileRoute("/$locale/audio/$walk")({
   loader: async ({ context: { locale }, params: { walk } }) => {
     if (!isWalkId(walk)) throw notFound();
-    return { locale, walk, listening: await getListening({ data: { walk } }) };
+    const [listening, catalogue] = await Promise.all([
+      getListening({ data: { walk } }),
+      getCatalogue(),
+    ]);
+    const { product } = audioWalks[walk];
+    const item = catalogue?.items.find(({ variantId }) => variantId === product);
+    return { locale, walk, listening, item };
   },
   head: ({ loaderData }) => {
     if (!loaderData) return {};
@@ -30,7 +37,7 @@ export const Route = createFileRoute("/$locale/audio/$walk")({
 });
 
 function AudioWalk() {
-  const { locale, walk, listening } = Route.useLoaderData();
+  const { locale, walk, listening, item } = Route.useLoaderData();
   const router = useRouter();
   const t = audioMessages[locale];
   const { title, intro, stops } = audioWalks[walk];
@@ -70,11 +77,17 @@ function AudioWalk() {
                 {visitor && <p className="mt-6">{t.signedInAs(visitor.email)}</p>}
               </div>
             ) : (
-              <WalkOffers key={visitor?.id} walk={walk} visitor={visitor} locale={locale} />
+              <WalkOffers
+                key={visitor?.id}
+                walk={walk}
+                item={item}
+                visitor={visitor}
+                locale={locale}
+              />
             )}
             {walk === "harbour-loop" && (
               <p className="border-ink/15 mt-7 border-t pt-6">
-                <Link to="/$locale/audio" params={{ locale }} hash="map" className="link">
+                <Link to="/$locale/shop" params={{ locale }} className="link">
                   {t.preferPaper}
                 </Link>
               </p>

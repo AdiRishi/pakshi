@@ -37,6 +37,7 @@ export function siteClient(binding: ModuleBinding) {
   ) => connect(binding, module, credentials).invoke<Output>(operation, input);
   return {
     invoke,
+    connection: (module: string, credentials: Credentials) => connect(binding, module, credentials),
     shop: <Name extends keyof Shop>(
       operation: Name,
       input: Shop[Name]["input"],

@@ -1,4 +1,4 @@
-import { createExecutionContext } from "cloudflare:test";
+import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { assert } from "vitest";
 
 import Runtime, { SiteApi } from "../src/index.ts";
@@ -47,5 +47,14 @@ export async function startWithVisitors(
     assert(cookie);
     return cookie;
   }
-  return { runtime, site, login, auth, context, jobs };
+  /** The connection of a Site Worker built for another release. */
+  function connectTo(release: string) {
+    const visit = createExecutionContext();
+    const props = { schema: release, release: "walks:" + release };
+    return {
+      site: siteClient(new SiteApi(Object.assign(visit, { props }), bindings)),
+      finished: () => waitOnExecutionContext(visit),
+    };
+  }
+  return { runtime, site, login, auth, context, jobs, connectTo };
 }

@@ -2,12 +2,12 @@ import { useHydrated } from "@tanstack/react-router";
 
 import { audioMessages } from "../audio-messages";
 import type { Locale } from "../locale";
-import type { useOffer } from "../use-purchase";
+import type { usePass } from "../use-purchase";
 import { quietButtonClass } from "./account-fields";
 import { Button } from "./button";
 
 interface BuyButtonProps {
-  status: ReturnType<typeof useOffer>["status"];
+  status: ReturnType<typeof usePass>["status"];
   locale: Locale;
   quiet?: boolean;
   children: string;

@@ -458,9 +458,10 @@ await test("only the managed project owner can diagnose a paid purchase with a m
     CREATE TABLE access_memberships(checkout_id TEXT, customer_id TEXT, resource TEXT, starts_at INTEGER, ends_at INTEGER, revoked_at INTEGER);
     INSERT INTO customers VALUES ('recipient', 'listener');
     INSERT INTO access_reports VALUES ('${reference}', 'listener', 'harbour', 'second', 0, 9999999999999);
-    INSERT INTO payments_checkouts VALUES ('second', 'paid', 'user:payer', '{
-      "amount":800,"fulfilment":{"kind":"access","resource":"harbour","customerId":"recipient"}
-    }');
+    INSERT INTO payments_checkouts VALUES ('second', 'paid', 'user:payer', '{"quote":{
+      "amount":800,"recipientId":"recipient",
+      "lines":[{"fulfilment":{"kind":"access","resource":"harbour"}}]
+    }}');
     INSERT INTO access_memberships VALUES ('pass', 'recipient', 'harbour', 0, 9999999999999, NULL);
   `);
   current.role = "publisher";

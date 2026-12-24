@@ -23,7 +23,9 @@ export function ReturnDialog({ order, onClose }: { order: Order; onClose: () => 
   return (
     <FormDialog
       title={t("orders.return.title")}
-      description={t("orders.return.help")}
+      description={t(
+        order.terms.stockedBy === null ? "orders.return.help" : "orders.return.stockedHelp",
+      )}
       action={t("orders.action.return")}
       pending={change.isPending}
       problem={change.problem}

@@ -1,9 +1,8 @@
 import {
-  makePayments,
-  type CheckoutInput,
-  type PaidCheckout,
+  makeCheckout,
+  type CheckoutOptions,
+  type Orders,
   type PaymentWebhook,
-  type RefundedCheckout,
 } from "@pakshi/payments-runtime";
 import { env } from "cloudflare:workers";
 import { Effect } from "effect";
@@ -12,38 +11,47 @@ import { expect, it, onTestFinished, vi } from "vitest";
 import { makeTestPayments } from "../../src/index.ts";
 import { audio, config, confirm, setup } from "../fixture.ts";
 
-const order = {
-  buyer: "guest:casey",
-  idempotencyKey: "map-purchase",
-  offer: "printed-map",
-  title: "Printed map",
-  amount: 1250,
-  currency: "GBP",
-  presentation: "hosted",
-  returnUrl: "https://walks.example/orders",
-  fulfilment: { kind: "order", reference: "cart-9" },
-} satisfies CheckoutInput;
+const order = { buyer: "guest:casey", idempotencyKey: "map-purchase", offer: "printed-map" };
 
 async function shop(test: ReturnType<typeof makeTestPayments>) {
-  const orders: PaidCheckout[] = [];
+  const placed: Parameters<Orders["fulfil"]>[0][] = [];
+  const refunds: Parameters<Orders["onRefund"]>[0][] = [];
   const options = {
     db: env.DB,
     provider: test.provider,
-    fulfil: (paid: PaidCheckout) =>
-      Effect.sync(() => {
-        orders.push(paid);
-      }),
-    onRefund: () => Effect.void,
-  };
-  const payments = makePayments(options);
+    returnOrigin: "https://walks.example/orders",
+    tax: { mode: "inclusive", rates: { zero: 0 } },
+    offers: {
+      "printed-map": {
+        title: "Printed map",
+        amount: 1250,
+        currency: "GBP",
+        taxClass: "zero",
+        fulfilment: { kind: "order", collection: "Clock tower" },
+      },
+    },
+    orders: {
+      fulfil: (paid) =>
+        Effect.sync(() => {
+          placed.push(paid);
+          return paid.checkoutId;
+        }),
+      onRefund: (refund) =>
+        Effect.sync(() => {
+          refunds.push(refund);
+        }),
+      drain: () => Effect.void,
+    },
+  } satisfies CheckoutOptions;
+  const payments = makeCheckout(options);
   await Effect.runPromise(payments.initialize());
   const notify = (event: PaymentWebhook) => Effect.runPromise(payments.webhook(event));
-  return { payments, options, notify, orders };
+  return { payments, options, notify, placed, refunds };
 }
 
 it("settles through the verified webhook before the buyer returns and fulfils one order across retries", async () => {
   const test = await setup();
-  const { payments, options, orders, notify } = await shop(test);
+  const { payments, options, placed, notify } = await shop(test);
   const start = await Effect.runPromise(payments.start(order));
   if (start.status !== "ready" || start.action.kind !== "hosted") throw new Error(start.status);
   const { checkoutId, action } = start;
@@ -55,7 +63,7 @@ it("settles through the verified webhook before the buyer returns and fulfils on
 
   // The replacement merchant cannot poll the original session.
   const replacement = makeTestPayments({ ...config, merchant: "New club" });
-  const next = makePayments({ ...options, provider: replacement.provider });
+  const next = makeCheckout({ ...options, provider: replacement.provider });
   const lookup = { buyer: order.buyer, checkoutId };
   expect(await Effect.runPromise(next.status(lookup))).toEqual({
     checkoutId,
@@ -68,13 +76,13 @@ it("settles through the verified webhook before the buyer returns and fulfils on
   if (!notice) throw new Error("Missing payment notification");
   expect(await notify(notice)).toBe(true);
   await Effect.runPromise(payments.drain());
-  expect(orders).toMatchObject([
+  expect(placed).toMatchObject([
     {
       checkoutId,
       buyer: "guest:casey",
       amount: 1250,
       currency: "GBP",
-      fulfilment: { kind: "order", reference: "cart-9" },
+      terms: { lines: [{ title: "Printed map" }] },
     },
   ]);
   expect(await Effect.runPromise(payments.status(lookup))).toMatchObject({
@@ -87,7 +95,7 @@ it("recovers a lost start reply and a payment completed after the tab closes wit
   vi.useFakeTimers({ toFake: ["Date"] });
   onTestFinished(() => void vi.useRealTimers());
   const test = await setup({ settings: { loseStartReply: true, payment: "delayed" } });
-  const { options, payments, orders, notify } = await shop(test);
+  const { options, payments, placed, notify } = await shop(test);
   const pending = await Effect.runPromise(payments.start(order));
   if (pending.status !== "pending") throw new Error(pending.status);
   const recovered = await Effect.runPromise(payments.recover(order));
@@ -101,10 +109,10 @@ it("recovers a lost start reply and a payment completed after the tab closes wit
   await restarted.drain(async () => {
     throw new Error("Delivery unavailable");
   });
-  const resumed = makePayments({ ...options, provider: restarted.provider });
+  const resumed = makeCheckout({ ...options, provider: restarted.provider });
   vi.setSystemTime(Date.now() + 60_000);
   await Effect.runPromise(resumed.drain());
-  expect(orders).toMatchObject([{ checkoutId: pending.checkoutId, offer: "printed-map" }]);
+  expect(placed).toMatchObject([{ checkoutId: pending.checkoutId }]);
   await restarted.drain(notify);
   await Effect.runPromise(resumed.drain());
   expect(await Effect.runPromise(resumed.recover(order))).toEqual({
@@ -178,7 +186,7 @@ it("still returns the buyer to the Site if the webhook handler fails before acce
 
 it("reports cumulative refunds after a lost reply", async () => {
   const test = await setup({ settings: { refund: "lose-reply" } });
-  const { payments, options, notify } = await shop(test);
+  const { payments, options, notify, refunds } = await shop(test);
   const sale = await Effect.runPromise(payments.start(order));
   if (sale.status !== "ready" || sale.action.kind !== "hosted") throw new Error(sale.status);
   const { checkoutId } = sale;
@@ -189,15 +197,8 @@ it("reports cumulative refunds after a lost reply", async () => {
     refunded: 0,
   });
 
-  const changes: RefundedCheckout[] = [];
-  const later = makePayments({
-    ...options,
-    provider: makeTestPayments(config).provider,
-    onRefund: (refund) =>
-      Effect.sync(() => {
-        changes.push(refund);
-      }),
-  });
+  const { provider } = makeTestPayments(config);
+  const later = makeCheckout({ ...options, provider });
   expect(await Effect.runPromise(later.refund(partial))).toEqual({
     status: "succeeded",
     refunded: 300,
@@ -207,7 +208,7 @@ it("reports cumulative refunds after a lost reply", async () => {
     await Effect.runPromise(later.refund({ checkoutId, amount: 950, idempotencyKey: "balance" })),
   ).toEqual({ status: "succeeded", refunded: 1250 });
   await Effect.runPromise(later.drain());
-  expect(changes).toMatchObject([
+  expect(refunds).toMatchObject([
     { checkoutId, refunded: 300 },
     { checkoutId, refunded: 1250 },
   ]);

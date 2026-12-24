@@ -17,6 +17,8 @@ import {
 } from "@repo/payments-contract";
 import * as Schema from "effect/Schema";
 
+type PaymentsConfig = typeof PaymentsConfig.Type;
+
 export const BuiltinSettings = Schema.Union([
   AuthConfig,
   FormsConfig,
@@ -58,21 +60,40 @@ export function builtinNames(config: BuiltinConfig) {
   return names.filter((name) => config[name]);
 }
 
-function validateStore({ auth, payments, commerce, access, subscriptions, orders }: BuiltinConfig) {
-  if ((commerce || orders || access || subscriptions) && !payments)
+const packages = {
+  auth: "Auth with @pakshi/auth",
+  access: "Access with @pakshi/access",
+  subscriptions: "Subscriptions with @pakshi/subscriptions",
+  orders: "Orders with @pakshi/orders",
+} as const;
+const needs = {
+  access: { gives: "grants access", modules: ["auth", "access"] },
+  pass: { gives: "sells a pass", modules: ["auth", "access", "subscriptions"] },
+  order: { gives: "is something to collect", modules: ["orders"] },
+} as const;
+const list = new Intl.ListFormat("en");
+
+function validateOffers(config: BuiltinConfig, { offers, tax }: PaymentsConfig) {
+  for (const [offer, { fulfilment, taxClass }] of Object.entries(offers)) {
+    const { gives, modules } = needs[fulfilment.kind];
+    const missing = modules.filter((name) => !config[name]).map((name) => packages[name]);
+    if (missing.length)
+      throw new Error(`The offer "${offer}" ${gives}. Enable ${list.format(missing)}.`);
+    if (!Object.hasOwn(tax.rates, taxClass))
+      throw new Error(`The offer "${offer}" has no rate for the tax class "${taxClass}".`);
+  }
+}
+
+function validateStore(config: BuiltinConfig) {
+  const { auth, payments, commerce, access, subscriptions, orders } = config;
+  if (payments) validateOffers(config, payments);
+  else if (commerce || orders || access || subscriptions)
     throw new Error("Enable Checkout with @pakshi/payments to take payments.");
   if (commerce && !orders) throw new Error("Commerce requires Orders.");
   if (access && !auth) throw new Error("Personal access requires Auth.");
   if (subscriptions && !access) throw new Error("A subscription pass requires Access.");
-  if (!payments) return;
-  if (!commerce && Object.keys(payments.offers).length === 0)
-    throw new Error("Define at least one offer or enable Commerce for carts.");
-  for (const [name, { fulfilment }] of Object.entries(payments.offers)) {
-    if (fulfilment.kind === "access" && !access) throw new Error(`${name} requires Access.`);
-    if (fulfilment.kind === "pass" && !subscriptions)
-      throw new Error(`${name} requires Subscriptions.`);
-    if (fulfilment.kind === "order" && !orders) throw new Error(`${name} requires Orders.`);
-  }
+  if (payments && !commerce && Object.keys(payments.offers).length === 0)
+    throw new Error("Define at least one offer, or enable Commerce to sell products.");
 }
 
 export function validateBuiltins(config: BuiltinConfig) {

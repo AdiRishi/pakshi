@@ -41,9 +41,9 @@ it("lets a refund manager follow a delayed digital payment and refund it without
   expect(paid).toMatchObject({
     status: "paid",
     fulfilled: true,
-    offer: "audio",
-    kind: "access",
     recipientId,
+    hasAccess: true,
+    hasGoods: false,
     amount: 800,
     currency: "GBP",
   });
@@ -138,7 +138,7 @@ it("keeps mixed-cart access and credit after a partial refund, then restores cre
   });
   const payment = await api.payments.get({ checkoutId });
   assert(payment?.balance.nextKey);
-  expect(payment).toMatchObject({ kind: "cart", giftCard: 300, amount: 1000 });
+  expect(payment).toMatchObject({ hasGoods: true, giftCard: 300, amount: 1000 });
   expect(JSON.stringify(payment)).not.toContain(giftCardCode);
   const request = { checkoutId, idempotencyKey: order.balance.nextKey, amount: 200 };
   await Promise.all([

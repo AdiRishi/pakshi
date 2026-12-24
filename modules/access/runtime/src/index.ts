@@ -1,11 +1,5 @@
 import type { D1Database } from "@cloudflare/workers-types";
-import type {
-  Access,
-  MembershipGrants,
-  Purchase,
-  PurchaseBundle,
-  PurchaseGrants,
-} from "@pakshi/access-service";
+import type { Access, MembershipGrants, Purchase, PurchaseGrants } from "@pakshi/access-service";
 import type { Customers } from "@pakshi/customer-service";
 import { activeGrants } from "@repo/access-contract";
 import * as Clock from "effect/Clock";
@@ -71,10 +65,9 @@ export function makeAccess({ db, customers }: AccessOptions) {
   };
 
   const record = Effect.fnUntraced(function* (
-    input: Purchase | PurchaseBundle,
+    { checkoutId, customerId, resources }: Purchase,
     refundedAt: number | null,
   ) {
-    const resources = "resources" in input ? input.resources : [input.resource];
     const saved = yield* Effect.promise(() =>
       db
         .prepare(`WITH incoming AS (
@@ -91,7 +84,7 @@ export function makeAccess({ db, customers }: AccessOptions) {
           ON CONFLICT(checkout_id, resource) DO UPDATE
           SET refunded_at = coalesce(access_purchases.refunded_at, excluded.refunded_at)
           RETURNING checkout_id`)
-        .bind(input.checkoutId, input.customerId, JSON.stringify(resources), refundedAt)
+        .bind(checkoutId, customerId, JSON.stringify(resources), refundedAt)
         .first(),
     );
     if (!saved) return yield* Effect.fail("The purchase does not match this checkout.");

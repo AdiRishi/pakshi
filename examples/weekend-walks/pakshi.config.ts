@@ -18,7 +18,7 @@ import { confirmBooking } from "./src/confirm-booking.ts";
 import { groupEnquiry } from "./src/forms/group-enquiry.ts";
 import { startJournal } from "./src/journals.server.ts";
 import { defaultLocale, locales } from "./src/locale.ts";
-import { offers } from "./src/offers.ts";
+import { offers, tax } from "./src/offers.ts";
 
 export default defineSite(
   {
@@ -39,7 +39,7 @@ export default defineSite(
       }),
       media: media(),
       access: access(),
-      checkout: checkout({ offers, returnPath: "/checkout" }),
+      checkout: checkout({ offers, tax, returnPath: "/checkout" }),
       subscriptions: subscriptions(),
       orders: orders({ path: "/order" }),
       commerce: commerce(),

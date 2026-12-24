@@ -1,6 +1,7 @@
+import { taxClass, TaxMode, TaxRates } from "@repo/quotes";
 import { Schema } from "effect";
 
-import { country, edit, market, name, positive, revision, taxClass } from "./common.ts";
+import { country, edit, market, name, positive, revision } from "./common.ts";
 
 const product = {
   id: name,
@@ -39,13 +40,11 @@ export type Price = typeof Price.Type;
 export const SavePrice = Schema.Struct({ ...price, ...edit });
 export type SavePrice = typeof SavePrice.Type;
 
-export const rateBps = Schema.Natural.check(Schema.isLessThanOrEqualTo(10_000));
 const tax = {
   ...market,
   country,
-  mode: Schema.Literals(["inclusive", "exclusive"]),
-  /** The rate in basis points for each tax class. */
-  rates: Schema.Record(taxClass, rateBps),
+  mode: TaxMode,
+  rates: TaxRates,
   /** Taxes the delivery fee at the rates of the goods it delivers. */
   taxShipping: Schema.Boolean,
 };

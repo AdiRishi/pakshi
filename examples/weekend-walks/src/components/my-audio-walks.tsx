@@ -9,7 +9,7 @@ import { type Library, getLibrary, stopRenewing } from "../listening";
 import type { Locale } from "../locale";
 import { formatMoney } from "../money";
 import { offers } from "../offers";
-import { useOffer } from "../use-purchase";
+import { usePass } from "../use-purchase";
 import { QuietButton, TextButton, quietButtonClass } from "./account-fields";
 import { BuyButton } from "./buy-button";
 
@@ -103,7 +103,7 @@ interface PassItemProps extends MyAudioWalksProps {
 
 function PassItem({ pass, visitor, locale, onEnded, onSessionEnded }: PassItemProps) {
   const t = audioMessages[locale];
-  const { status, buy } = useOffer(locale, onSessionEnded);
+  const { status, buy } = usePass(locale, onSessionEnded);
   const [ending, setEnding] = useState<"idle" | "asking" | "pending" | "failed">("idle");
   const { agreementId, renews } = pass;
   const day = (at: number) => formatDay(dayKey(new Date(at)), locale, { dateStyle: "long" });
@@ -134,7 +134,7 @@ function PassItem({ pass, visitor, locale, onEnded, onSessionEnded }: PassItemPr
               quiet
               status={status}
               locale={locale}
-              onBuy={() => buy({ offer: "library-monthly", visitorId: visitor.id, agreementId })}
+              onBuy={() => buy({ visitorId: visitor.id, agreementId })}
             >
               {t.renewFor(formatMoney(offers["library-monthly"].amount, locale))}
             </BuyButton>

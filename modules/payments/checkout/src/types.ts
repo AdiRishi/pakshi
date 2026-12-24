@@ -13,3 +13,10 @@ export type CheckoutStatus = { readonly checkoutId: string } & (
 export type CheckoutResult =
   | CheckoutStatus
   | { readonly status: "invalid" | "unsupported" | "conflict" };
+
+export type Confirmation =
+  | CheckoutResult
+  | {
+      readonly status: "blocked";
+      readonly reason: "invalid" | "missing" | "expired" | "changed" | "unavailable" | "conflict";
+    };

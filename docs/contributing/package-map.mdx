@@ -201,6 +201,7 @@ Expand a folder to see its packages. The tables after the tree describe what eac
     <Tree.Folder name="tooling">
       <Tree.Folder name="journeys" openable={false} />
       <Tree.Folder name="package-checks" openable={false} />
+      <Tree.Folder name="store-fixture" openable={false} />
       <Tree.Folder name="testing" openable={false} />
       <Tree.Folder name="typescript-config" openable={false} />
     </Tree.Folder>
@@ -300,10 +301,10 @@ Expand a folder to see its packages. The tables after the tree describe what eac
 | `modules/customers/runtime` | `@pakshi/customers-runtime` | Maintain business customer records independently of sign-in. |
 | `modules/payments/service` | `@pakshi/payment-service` | One-off charges, recurring billing, provider verification and capability contracts. |
 | `modules/payments/contract` | `@repo/payments-contract` | Offers, money, typed checkout requirements, results and events. |
-| `modules/payments/site` | `@pakshi/payments` | Checkout configuration, offer inference and dynamic cart preparation. |
-| `modules/payments/runtime` | `@pakshi/payments-runtime` | Own payment attempts, verified transitions, webhooks and reconciliation. |
-| `modules/payments/checkout` | `@repo/checkout` | Resolve an offer, validate the recipient, retain the quote and coordinate fulfilment. |
-| `modules/payments/quotes` | `@repo/quotes` | Price arithmetic, rounding, discount proposals and quote expiry. |
+| `modules/payments/site` | `@pakshi/payments` | Offers, their tax rates, typed purchases and dynamic cart preparation. |
+| `modules/payments/runtime` | `@pakshi/payments-runtime` | Price offers, accept quotes, verify payments, fulfil sales and apply refunds. |
+| `modules/payments/checkout` | `@repo/checkout` | Offer definitions and the saved terms and status of a checkout. |
+| `modules/payments/quotes` | `@repo/quotes` | The quote that Payments accepts, with its line prices, tax and rounding. |
 | `providers/test-payments` | `@repo/test-payments` | Simulate checkout, delayed webhooks and provider failures without charging anyone. |
 | `providers/razorpay` | `@pakshi/provider-razorpay` | Proposed Razorpay adapter. Check the connected merchant account's capabilities. |
 | `providers/mips` | `@pakshi/provider-mips` | Proposed mIPS adapter. Confirm account and payment-method support before enabling. |
@@ -377,6 +378,7 @@ Expand a folder to see its packages. The tables after the tree describe what eac
 | `studio/commerce` | `@repo/studio-commerce` | Order, product, subscriber and payment views using authorised operations. |
 | `tooling/studio-assets` | `@repo/studio-assets` | Bundle the Studio app and serve its files on the staff origin. |
 | `tooling/typescript-config` | `@repo/typescript-config` | TypeScript presets for Workers, Node, browser code and tests. |
+| `tooling/store-fixture` | `@repo/store-fixture` | Open a test shop with every module that can price or deliver a sale. |
 | `tooling/testing` | `@repo/testing` | Shared in-process fixtures and test utilities with multiple callers. |
 | `tooling/package-checks` | `@repo/package-checks` | Prepare public archives, inspect exports and run isolated consumer checks. |
 | `tooling/journeys` | `@repo/journeys` | Run scenarios against built artifacts in independent test environments. |

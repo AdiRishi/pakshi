@@ -33,7 +33,13 @@ export function staff(shop: Shop, bindings = runtime) {
       config: {
         commerce: { id: "commerce" },
         orders: { id: "orders", path: "/orders" },
-        payments: { id: "payments", presentation: "hosted", returnPath: "/checkout", offers: {} },
+        payments: {
+          id: "payments",
+          presentation: "hosted",
+          returnPath: "/checkout",
+          offers: {},
+          tax: { mode: "inclusive", rates: {} },
+        },
       },
       operations: { permissions: [], find: () => null },
       content: undefined,

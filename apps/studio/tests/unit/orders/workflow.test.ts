@@ -31,6 +31,7 @@ const order = (status: OrderStatus) => ({
     tax: 0,
     taxMode: "inclusive" as const,
     giftCard: 0,
+    stockedBy: null,
   },
 });
 

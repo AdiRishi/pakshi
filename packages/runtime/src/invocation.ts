@@ -30,7 +30,10 @@ export class Caller extends Context.Service<
 export class Invocation extends Context.Service<
   Invocation,
   {
-    /** Runs after the handler has finished, without delaying its reply. */
+    /**
+     * Runs after the handler has finished, without delaying its reply. Work added by follow-up
+     * work runs after it. Throws once everything has finished.
+     */
     readonly after: (work: Effect.Effect<void>) => void;
     /** Calls the Site Worker of the release this request belongs to. */
     readonly callSite: ((handler: string, input: Json) => Promise<Json>) | null;

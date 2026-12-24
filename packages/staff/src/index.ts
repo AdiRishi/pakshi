@@ -110,7 +110,10 @@ export interface RefundBalance {
   readonly overturned: boolean;
   /** Includes a confirmed reversal of a zero-due sale. */
   readonly full: boolean;
+  /** The latest refund failed. */
   readonly failed: boolean;
+  /** A failed refund has no provider ID, so check with the provider before refunding the rest. */
+  readonly unconfirmed: boolean;
 }
 
 export interface RefundHistory extends RefundBalance {
@@ -138,13 +141,14 @@ export interface PaymentSummary {
 }
 
 export interface StaffPayment extends PaymentSummary {
-  readonly offer: string;
-  readonly kind: "access" | "pass" | "order" | "cart";
   readonly recipientId: string | null;
   readonly paymentId: string | null;
   readonly giftCard: number;
   /** Gift credit that went back to the card, in minor units. */
   readonly giftReturned: number;
+  /** The tax in the whole purchase, in minor units. */
+  readonly tax: number;
+  readonly taxMode: "inclusive" | "exclusive";
   readonly hasGoods: boolean;
   readonly hasAccess: boolean;
   readonly balance: RefundHistory;

@@ -85,12 +85,7 @@ export function OrderReview({ quoteId, quote, locale, onChange }: OrderReviewPro
       <div className="lg:sticky lg:top-10 lg:self-start">
         {quote && (
           <div className="mb-8">
-            <Totals
-              sums={{ ...quote, taxMode: quote.taxRule.mode }}
-              amount={quote.amount}
-              label={t.toPay}
-              locale={locale}
-            />
+            <Totals sums={quote} amount={quote.amount} label={t.toPay} locale={locale} />
           </div>
         )}
         <Button type="button" pending={pending} onClick={confirm} className="w-full">

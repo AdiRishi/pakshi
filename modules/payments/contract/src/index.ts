@@ -1,4 +1,4 @@
-import { Offer, Terms } from "@repo/checkout";
+import { Offer, OfferTax, Terms } from "@repo/checkout";
 import * as Schema from "effect/Schema";
 
 const path = Schema.String.check(
@@ -10,6 +10,7 @@ const name = Schema.NonEmptyString.check(Schema.isTrimmed(), Schema.isMaxLength(
 export const PaymentsConfig = Schema.Struct({
   id: Schema.Literal("payments"),
   offers: Schema.Record(name, Offer),
+  tax: OfferTax,
   presentation: Terms.fields.presentation,
   returnPath: path,
 });
