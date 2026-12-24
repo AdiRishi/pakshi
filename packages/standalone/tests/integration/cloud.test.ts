@@ -131,18 +131,29 @@ await test("a deployment that stops leaves a working site, and the next one goes
   assert.deepEqual(await live(), { page: "last", key: "key-last" });
 });
 
-await test("a deployment survives passing database faults, also after a change was stored", async (context) => {
+await test("a deployment gets past lost answers of the database, or says to run it again", async (context) => {
   const account = cloudflareAccount(context);
-  let refused = 0;
-  let unheard = 0;
+  const once = (happens: () => boolean) => {
+    let left = 1;
+    return () => happens() && left-- > 0;
+  };
+  // Alchemy asks again, and then finds a database that it doesn't recognise as its own.
+  const created = once(() => account.names().includes("walks-data"));
+  account.loseAnswers((path) => path === "/d1/database" && created());
+  await assert.rejects(publish("calendar"), /Run the command again/u);
+
+  const busy = once(() => true);
   account.interrupt((_request, path) =>
-    path.startsWith("/d1/database") && ++refused % 90 === 1
+    path === "/d1/database" && busy()
       ? Response.json({ success: false, errors: [{ code: 7429 }] }, { status: 429 })
       : undefined,
   );
-  account.loseAnswers((path) => path.startsWith("/d1/database") && ++unheard % 60 === 1);
+  const [record] = [...account.databases.values()].filter(({ name }) => name === "walks-deploy");
+  const recorded = once(() => record?.db.prepare("SELECT 1 FROM releases").get() !== undefined);
+  account.loseAnswers((path) => path.endsWith("/query") && recorded());
   const release = await publish("calendar");
   assert.ok((await page("/api/ready")).startsWith(release.buildId));
+  assert.ok(!busy() && !recorded());
 });
 
 await test("pages are not replaced while they still reach the previous Runtime", async (context) => {
