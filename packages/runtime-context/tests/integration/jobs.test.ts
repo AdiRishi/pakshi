@@ -1,4 +1,13 @@
-import { Database, defineJob, defineModule, Jobs, operation, type Json } from "@pakshi/runtime";
+import {
+  Database,
+  defineJob,
+  defineModule,
+  handleJob,
+  JobRefused,
+  Jobs,
+  operation,
+  type Json,
+} from "@pakshi/runtime";
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
@@ -404,3 +413,100 @@ it("keeps jobs with the same key apart, whichever module or job they belong to",
     { module: "kiosk", name: "receipt" },
   ]);
 });
+
+it.each(["failed", "retrying"])(
+  "keeps the newest payload when a job with a key is saved again while it is %s",
+  async (status) => {
+    let broken = true;
+    const received: string[] = [];
+    const Total = defineJob("total", Schema.String);
+    const till = defineModule({
+      name: "till",
+      options: Schema.Struct({}),
+      make: Effect.fnUntraced(function* () {
+        const { batch } = yield* Database;
+        const jobs = yield* Jobs;
+        return {
+          site: {
+            close: operation(
+              Schema.String,
+              Schema.Null,
+              Effect.fnUntraced(function* (total) {
+                yield* batch([yield* jobs.save(Total, total, "monday")]);
+                return null;
+              }),
+            ),
+          },
+          jobs: [
+            handleJob(Total, ({ payload }) => {
+              const message = "The bank is closed.";
+              if (broken)
+                return Effect.fail(
+                  status === "failed" ? new JobRefused({ message }) : new Error(message),
+                );
+              return Effect.sync(() => void received.push(payload));
+            }),
+          ],
+        };
+      }),
+    });
+    const queued: JobMessage[] = [];
+    const release = await Effect.runPromise(
+      openRelease({
+        db: env.DB,
+        files: env.FILES,
+        limiter: env.LIMITER,
+        secrets: {},
+        queue: {
+          send: async (body) => void queued.push(body),
+          sendBatch: async (messages) => void queued.push(...messages.map(({ body }) => body)),
+        },
+        environment: { id: "shop", siteOrigin: "", mode: "live", preview: false, release: null },
+        site: { handlers: [], schedules: [] },
+        modules: [{ module: till, options: {} }],
+      }),
+    );
+    await Effect.runPromise(release.prepare({ hides: false }));
+    const close = async (total: string) => {
+      const work: Promise<unknown>[] = [];
+      const visit = { waitUntil: (task: Promise<unknown>) => void work.push(task), callSite: null };
+      await Effect.runPromise(
+        release.invoke({ module: "till", operation: "close", input: total }, visit),
+      );
+      await Promise.all(work);
+    };
+    const deliver = (messages: JobMessage[], attempts = 1, dead = false) =>
+      Promise.all(
+        messages.map((body) =>
+          Effect.runPromise(
+            release.deliver({ body, attempts, dead }, { waitUntil: () => {}, callSite: null }),
+          ),
+        ),
+      );
+    await close("10");
+    const earlier = queued.splice(0);
+    await deliver(earlier);
+    await close("12");
+    await deliver(queued.splice(0));
+    if (status === "retrying") {
+      await deliver(earlier, 2);
+      await deliver(earlier, 1, true);
+    }
+    const failures = await rows("SELECT id, status, payload FROM jobs_failures");
+    expect(failures).toMatchObject([{ status: "failed", payload: '"12"' }]);
+
+    broken = false;
+    const found = release.findStaffOperation("/api/jobs/retry");
+    if (!found?.run) throw new Error("Unknown operation.");
+    await Effect.runPromise(
+      release.runStaff(found.run({ id: String(failures[0]?.id) }), {
+        waitUntil: () => {},
+        callSite: null,
+        staff: { id: "chef", email: null, owner: true },
+      }),
+    );
+    await deliver(queued);
+    expect(received).toEqual(["12"]);
+    expect(await rows("SELECT * FROM jobs_failures")).toEqual([]);
+  },
+);

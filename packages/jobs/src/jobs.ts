@@ -288,13 +288,17 @@ export function makeJobs({ database, queue, environment, schedules: owned }: Opt
     // The dead-letter queue does not repeat why the last attempt failed.
     const error = dead ? sql`${failures.error}` : failure.error;
     const attempts = dead ? sql`${failures.attempts}` : failure.attempts;
+    const sent = JSON.stringify(payload);
+    // A job with a key can be saved again with newer data. A later attempt can still be the older
+    // message, so only a first attempt replaces what staff would send again.
+    const latest = !dead && failure.attempts === 1 ? sent : sql`${failures.payload}`;
     const [recorded] = yield* run(
       db
         .insert(failures)
-        .values({ id, module, name, payload: JSON.stringify(payload), ...failure, failedAt })
+        .values({ id, module, name, payload: sent, ...failure, failedAt })
         .onConflictDoUpdate({
           target: failures.id,
-          set: { status: failure.status, attempts, error, failedAt },
+          set: { payload: latest, status: failure.status, attempts, error, failedAt },
         })
         .returning({ error: failures.error }),
     );
