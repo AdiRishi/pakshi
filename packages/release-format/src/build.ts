@@ -1,10 +1,11 @@
 import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 
-import { RuntimeConfig, validateModules } from "@repo/module-plan";
+import { canonical, RuntimeConfig, validateModules } from "@repo/module-plan";
 import { settingPattern, settingTypes, type SiteSettings } from "@repo/protocol";
 import * as Schema from "effect/Schema";
 
+import { CompatibilityDate } from "./compatibility.ts";
 import { modulePath, requiredSource, safePath, sourcePath } from "./paths.ts";
 
 export interface BuildFile {
@@ -15,6 +16,7 @@ export interface BuildFile {
 export interface ReleaseBuild {
   readonly id: string;
   readonly config: RuntimeConfig;
+  readonly compatibilityDate: CompatibilityDate;
   readonly mainModule: string;
   readonly modules: readonly BuildFile[];
   readonly assets: readonly BuildFile[];
@@ -70,11 +72,11 @@ export const workerFirstRule = Schema.String.check(Schema.isPattern(/^!?\/[^\s]*
 
 const manifest = Schema.Struct({
   format: Schema.Literal(2).annotate({
-    message: "Unsupported build format. Build the site again and deploy to a fresh Runtime.",
+    message: "Another version of Pakshi made this build. Update @pakshi/cli.",
   }),
   builder: Schema.Literal("cf-build-v1"),
   sdk: Schema.Literal("modules-v2"),
-  compatibilityDate: Schema.Literal("2026-12-01"),
+  compatibilityDate: CompatibilityDate,
   compatibilityFlags: Schema.Tuple([Schema.Literal("nodejs_compat")]),
   config: RuntimeConfig,
   mainModule: Schema.NonEmptyString,
@@ -91,6 +93,11 @@ const parseHeader = Schema.decodeUnknownSync(
   { onExcessProperty: "error" },
 );
 
+/** Leaves out the order of the keys, which follows the schema and can change between versions. */
+function checksum(value: Schema.Json) {
+  return sha256(Buffer.from(JSON.stringify(canonical(value))));
+}
+
 function describe(files: readonly BuildFile[]) {
   return files.map(({ path, bytes }) => ({ path, size: bytes.byteLength, sha256: sha256(bytes) }));
 }
@@ -101,7 +108,7 @@ function headerFor(build: Omit<ReleaseBuild, "id">) {
     format: 2,
     builder: "cf-build-v1",
     sdk: "modules-v2",
-    compatibilityDate: "2026-12-01",
+    compatibilityDate: build.compatibilityDate,
     compatibilityFlags: ["nodejs_compat"],
     config: Schema.decodeSync(RuntimeConfig, { onExcessProperty: "error" })(build.config),
     mainModule: build.mainModule,
@@ -109,11 +116,11 @@ function headerFor(build: Omit<ReleaseBuild, "id">) {
     assets: describe(build.assets),
     ...(build.workerFirst?.length && { workerFirst: build.workerFirst }),
     source,
-    sourceRevision: sha256(Buffer.from(JSON.stringify(source))),
+    sourceRevision: checksum(source),
     ...(build.workflows?.length && { workflows: describeWorkflows(build.workflows) }),
     ...(build.settings && { settings: Schema.decodeSync(siteSettings)(build.settings) }),
   };
-  return { id: sha256(Buffer.from(JSON.stringify(metadata))), manifest: metadata };
+  return { id: checksum(metadata), manifest: metadata };
 }
 
 function validateBuild(build: Omit<ReleaseBuild, "id">) {
@@ -165,10 +172,7 @@ export function decodeBuild(bytes: Uint8Array): ReleaseBuild {
   const end = bytes.indexOf(10);
   if (end === -1) throw new Error("Missing build manifest.");
   const { id, manifest } = parseHeader(Buffer.from(bytes.subarray(0, end)).toString("utf8"));
-  if (
-    sha256(Buffer.from(JSON.stringify(manifest))) !== id ||
-    sha256(Buffer.from(JSON.stringify(manifest.source))) !== manifest.sourceRevision
-  ) {
+  if (checksum(manifest) !== id || checksum(manifest.source) !== manifest.sourceRevision) {
     throw new Error("The build manifest checksum does not match.");
   }
   let offset = end + 1;
@@ -185,6 +189,7 @@ export function decodeBuild(bytes: Uint8Array): ReleaseBuild {
   const build = {
     id,
     config: manifest.config,
+    compatibilityDate: manifest.compatibilityDate,
     mainModule: manifest.mainModule,
     modules: read(manifest.modules),
     assets: read(manifest.assets),

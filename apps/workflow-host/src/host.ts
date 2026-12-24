@@ -9,6 +9,7 @@ import { siteLimits } from "@repo/site-callbacks/dispatch";
 import {
   terminalStatuses,
   workflowCodeKey,
+  workflowCompatibilityDate,
   workflowInstanceId,
   workflowRunSchema,
   type WorkflowProgress,
@@ -168,7 +169,7 @@ export const DynamicWorkflow = createDynamicWorkflowEntrypoint<Bindings, Workflo
     const code = await readCode(env.WORKFLOW_CODE, props.run);
 
     const worker = env.LOADER.load({
-      compatibilityDate: "2026-12-01",
+      compatibilityDate: workflowCompatibilityDate,
       mainModule: "workflow.js",
       modules: { "workflow.js": code },
       env: { RUNTIME: ctx.exports.WorkflowSdk({ props }) },

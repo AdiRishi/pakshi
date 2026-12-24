@@ -51,6 +51,22 @@ Before you write a test, name the bug it would catch. Then choose the lowest lev
 
 Simulated providers cannot show how a real one behaves. Test those separately, with the provider's own test accounts. Some behaviour only appears on Cloudflare itself, and [launch requirements](/contributing/verification) covers that.
 
+## Keep existing sites working
+
+A new version of Pakshi reads what an older one stored, before it can change anything. If it can't, it locks the site's owner out of deploying, rolling back and getting the source. After the first release on npm, these rules apply.
+
+| What is stored | How it may change |
+| --- | --- |
+| A sealed build | Add a compatibility date, a build format or an SDK contract beside the earlier ones. Never replace one. A new field in the manifest must be optional. The rules for paths may only become looser. Names that look private are different. Only a new build is checked for them, so that list can grow. |
+| A workflow's code | It keeps its SDK contract and compatibility date until its last run has finished. |
+| The options of a module in a release | Keep reading the old ones. The new Runtime also runs the live release until the switch. |
+| A module's migrations | Add new ones at the end. The Runtime refuses one that differs from what it installed. |
+| The deployment record, in the `<site>-deploy` database | `CREATE TABLE IF NOT EXISTS` doesn't add a column to a table that is there. A new column, or a new required value in what a deployment saves, needs a step that adds it. |
+| Alchemy's state, in the same database | Keep the name of each resource, such as `Data` or `Runtime`. Before an Alchemy update, deploy a site with the old version and then with the new one. |
+| A backup | Read the earlier formats too. |
+
+A test keeps one build from the first version and reads it with the current code. Never make that file again after the release.
+
 ## Run the affected tests
 
 Agents run tests constantly, so they need to run a single file, a single test, or only the packages affected by a change.

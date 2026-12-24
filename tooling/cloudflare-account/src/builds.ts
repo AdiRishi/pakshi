@@ -59,6 +59,7 @@ export function seal(
   const file = (path: string, text = page) => ({ path, bytes: Buffer.from(text) });
   return sealBuild({
     config,
+    compatibilityDate: "2026-12-01",
     mainModule: "index.js",
     modules: [file("index.js", pages(page))],
     assets: [file(`assets/${page}-Xb6x2vDt.js`, `console.log("${page}")`), ...(extra.assets ?? [])],

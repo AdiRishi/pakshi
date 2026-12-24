@@ -12,6 +12,7 @@ const file = (path: string) => ({ path, bytes: Buffer.from("export default {}") 
 export const siteBuild = (config: ReleaseBuild["config"]) =>
   sealBuild({
     config,
+    compatibilityDate: "2026-12-01",
     mainModule: "site.js",
     modules: [file("site.js")],
     assets: [],

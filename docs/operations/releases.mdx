@@ -166,6 +166,10 @@ The CLI generates the staff credential and the module secret, which protects vis
 
 Update the CLI in the site project and deploy. The new Runtime runs its own migrations before the site changes. There is no separate upgrade command.
 
+A build keeps the `compatibilityDate` that `cloudflare.config.ts` had when it was made. The date tells Cloudflare which version of its platform to imitate. The CLI accepts every date that any version of Pakshi has used, so a newer one can deploy over an existing site, roll it back and hand over its source. Change the date in `cloudflare.config.ts` when you want to, and test the site before you deploy it. The Runtime takes its date from the CLI.
+
+Workflow code keeps its own fixed date on both hosts, because a run that is already open continues with the code it started with.
+
 ## Publish a workflow revision
 
 The CLI seals each workflow separately from the Site Worker. Keep the [workflow SDK and code for open runs](/architecture/execution#keeping-old-workflow-code-available) when publishing or rolling back.
