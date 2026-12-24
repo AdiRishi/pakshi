@@ -537,6 +537,7 @@ export const fr: typeof en = {
     noImage: "Aucune image choisie.",
     chooseFile: "Choisir un fichier",
     noFile: "Aucun fichier choisi.",
+    file: "Un fichier",
     image: "Image",
     missingImage: "Cette image n'existe plus",
     openReference: "Ouvrir {{entry}} dans un nouvel onglet",

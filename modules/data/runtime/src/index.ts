@@ -1,3 +1,4 @@
+import { Media } from "@pakshi/media-service";
 import {
   Database,
   defineModule,
@@ -25,6 +26,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { commit } from "./commit.js";
+import { mediaUses } from "./files.js";
 import { recordPages } from "./pages.js";
 import { complete, countRecords, findTable, listRecords } from "./queries.js";
 import type { Row } from "./records.js";
@@ -57,9 +59,10 @@ export default defineModule({
     const database = yield* Database;
     const site = yield* Site;
     const published = yield* Effect.serviceOption(PublishedEntries);
+    const media = Option.getOrUndefined(yield* Effect.serviceOption(Media));
     const tables = yield* Effect.try({
       try: () => {
-        checkCollections(options);
+        checkCollections(options, media !== undefined);
         return openTables(options);
       },
       catch: (error) =>
@@ -67,6 +70,8 @@ export default defineModule({
           message: error instanceof Error ? error.message : "Check the site's collections.",
         }),
     });
+
+    media?.uses(mediaUses(database, tables, options));
 
     const get = Effect.fnUntraced(function* ({ collection, id, include }: GetInput) {
       const target = yield* findTable(tables, collection);
@@ -109,13 +114,13 @@ export default defineModule({
         list: operation(ListInput, RecordPage, list),
         count: operation(CountInput, Schema.Int, (input) => countRecords(database, tables, input)),
         commit: operation(Operations, CommitResult, (operations) =>
-          commit(database, tables, operations, published),
+          commit(database, tables, operations, published, media),
         ),
       },
       studio: recordPages(options, {
         get: (collection, id) => get({ collection, id }),
         list,
-        commit: (change) => commit(database, tables, [change], published),
+        commit: (change) => commit(database, tables, [change], published, media),
         published,
         site,
       }),

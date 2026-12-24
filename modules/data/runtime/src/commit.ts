@@ -1,7 +1,15 @@
+import type { Media } from "@pakshi/media-service";
 import type { Database, DatabaseError, Statement } from "@pakshi/runtime";
 import { filterBy, indexRules, insertIf, insertLinks } from "@repo/collections";
 import type { CommitResult, Operation } from "@repo/data-contract";
-import { limitsOf, validateValues, withDefaults, type Fields, type Values } from "@repo/fields";
+import {
+  limitsOf,
+  mediaReferences,
+  validateValues,
+  withDefaults,
+  type Fields,
+  type Values,
+} from "@repo/fields";
 import { and, eq, exists, gt, lt, not, notExists, sql, type SQL } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -72,6 +80,7 @@ const precedence: readonly Refusal["reason"][] = [
   "conflict",
   "unmet",
   "reference",
+  "media",
   "min",
   "max",
 ];
@@ -164,6 +173,7 @@ export const commit = Effect.fnUntraced(function* (
   tables: Tables,
   operations: readonly [Operation, ...Operation[]],
   published: Published,
+  media: Media["Service"] | undefined,
 ): Effect.fn.Return<CommitResult, Error> {
   const { db, batch } = database;
   const unpublished = yield* findUnpublished(tables, published, operations);
@@ -247,6 +257,9 @@ export const commit = Effect.fnUntraced(function* (
         );
     }
 
+    for (const file of media ? mediaReferences(target.fields, values) : [])
+      if (media) refuse("media", not(media.present([file])), file.path);
+
     const added = new Map<string, SQL>();
     for (const [name, amount] of input.type === "update" ? Object.entries(input.by ?? {}) : []) {
       const { column, field, fallback = 0 } = target.columns.get(name) ?? {};
@@ -309,7 +322,7 @@ export const commit = Effect.fnUntraced(function* (
   const refusal = mostSpecific(found);
   if (refusal) {
     const { operation, reason } = refusal;
-    if (reason === "reference" || reason === "min" || reason === "max")
+    if (reason === "reference" || reason === "media" || reason === "min" || reason === "max")
       return {
         status: "invalid",
         operation,

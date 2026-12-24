@@ -2016,6 +2016,9 @@ importers:
 
   modules/data/runtime:
     dependencies:
+      '@pakshi/media-service':
+        specifier: workspace:*
+        version: link:../../media/service
       '@pakshi/runtime':
         specifier: workspace:*
         version: link:../../../packages/runtime
@@ -2032,6 +2035,9 @@ importers:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20261217.1
+      '@pakshi/media-runtime':
+        specifier: workspace:*
+        version: link:../../media/runtime
       '@repo/collections':
         specifier: workspace:*
         version: link:../../../packages/collections
@@ -2044,6 +2050,9 @@ importers:
       '@repo/fields':
         specifier: workspace:*
         version: link:../../../packages/fields
+      '@repo/media-contract':
+        specifier: workspace:*
+        version: link:../../media/contract
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks

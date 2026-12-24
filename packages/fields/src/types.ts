@@ -82,5 +82,5 @@ export interface Values {
   readonly [name: string]: Value;
 }
 
-export type Problem = "required" | "invalid" | "unique" | "reference" | Limit;
+export type Problem = "required" | "invalid" | "unique" | "reference" | "media" | Limit;
 export type Problems = Readonly<Record<string, string>>;

@@ -522,6 +522,7 @@ export const en = {
     noImage: "No image chosen.",
     chooseFile: "Choose a file",
     noFile: "No file chosen.",
+    file: "A file",
     image: "Image",
     missingImage: "This image no longer exists",
     openReference: "Open {{entry}} in a new tab",

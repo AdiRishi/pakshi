@@ -17,7 +17,7 @@ export const refusals = sqliteTable("data_refusals", {
   commit: text("commit_id").notNull(),
   operation: integer("operation").notNull(),
   reason: text("reason", {
-    enum: ["exists", "missing", "conflict", "unmet", "reference", "min", "max"],
+    enum: ["exists", "missing", "conflict", "unmet", "reference", "media", "min", "max"],
   }).notNull(),
   field: text("field"),
 });
