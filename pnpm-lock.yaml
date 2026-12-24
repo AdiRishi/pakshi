@@ -4890,6 +4890,9 @@ importers:
       '@repo/runtime-context':
         specifier: workspace:*
         version: link:../../packages/runtime-context
+      '@repo/studio-contract':
+        specifier: workspace:*
+        version: link:../../packages/studio-contract
       '@repo/subscriptions-contract':
         specifier: workspace:*
         version: link:../../modules/subscriptions/contract

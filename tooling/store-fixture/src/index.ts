@@ -25,6 +25,7 @@ import type {
 } from "@repo/payments-contract";
 import type { ModuleOperations } from "@repo/payments-contract/operations";
 import { openDatabase } from "@repo/runtime-context";
+import type { HealthProblem } from "@repo/studio-contract/site";
 import type { Pass } from "@repo/subscriptions-contract";
 import { Context, Effect, Layer, Option, Schema } from "effect";
 
@@ -350,6 +351,8 @@ export const openSite = Effect.fnUntraced(function* (
     loseCheck,
     loseQueue,
     waiting,
+    /** What Activity says needs a person. */
+    problems: () => open.staff<readonly HealthProblem[]>("jobs", "health", null),
     /** How many copies of a job the queue holds. */
     queued: (name: string) => queue.filter((job: { name: string }) => job.name === name).length,
     giveUp,

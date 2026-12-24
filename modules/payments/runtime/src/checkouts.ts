@@ -11,7 +11,7 @@ import { agreement, checkouts, deliveries, period } from "./tables.js";
 export type Account = Pick<PaymentProvider, "provider" | "merchant">;
 export const hour = 60 * 60_000;
 /** Staff can settle a payment by hand once its provider has not answered for this long. */
-const silence = 24 * hour;
+export const silence = 24 * hour;
 /** How long one request may take to hear from the provider. */
 export const leaseMillis = 30_000;
 /** Stripe needs 30 minutes left on a new session. The rest covers a retry after a lost reply. */

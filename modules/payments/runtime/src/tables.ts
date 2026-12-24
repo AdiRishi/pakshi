@@ -106,6 +106,8 @@ export const migrations = [
     "CREATE INDEX payments_newest ON payments_checkouts (created_at DESC, checkout_id DESC)",
     `CREATE INDEX payments_outstanding ON payments_checkouts (checkout_id)
       WHERE outstanding = 1 AND failed_job IS NULL`,
+    `CREATE INDEX payments_silent ON payments_checkouts (unanswered_since)
+      WHERE unanswered_since IS NOT NULL`,
     "CREATE INDEX payments_open ON payments_checkouts (expires_at) WHERE status = 'pending'",
     `CREATE INDEX payments_renewals
       ON payments_checkouts (json_extract(terms, '${agreement}'), json_extract(terms, '${period}'))

@@ -235,6 +235,7 @@ export default defineModule({
           permission: "refund",
         }),
       ],
+      health: staff.health,
       // A simulated copy of a live site has its payments, but never reaches a real account.
       prepare: () =>
         Effect.as(test ? Effect.void : checkAccounts(database, providers), Effect.void),

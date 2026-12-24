@@ -23,6 +23,7 @@
     "@repo/orders-contract": "workspace:*",
     "@repo/payments-contract": "workspace:*",
     "@repo/runtime-context": "workspace:*",
+    "@repo/studio-contract": "workspace:*",
     "@repo/subscriptions-contract": "workspace:*",
     "effect": "catalog:"
   },
