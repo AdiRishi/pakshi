@@ -1,5 +1,7 @@
 import type { RuntimeConfig } from "@repo/module-plan";
+import { settingPrefix } from "@repo/protocol";
 import { checkProviders } from "@repo/publish-worker";
+import { operatorSettings, type ReleaseBuild } from "@repo/release-format";
 import * as Schema from "effect/Schema";
 
 /** The operator's choices for one site. */
@@ -17,8 +19,19 @@ export interface RunningRelease {
   readonly name?: string;
 }
 
+/** What the site's own code reads, by the full names. */
+export interface OwnSettings {
+  /** What this build declares. */
+  readonly site: OperatorSettings;
+  /** Every saved one, because a workflow run can still use the code of an earlier build. */
+  readonly workflows: OperatorSettings;
+}
+
 /** Runs a check for one release and says which one it was about. */
-export async function checkFor<A>({ name }: RunningRelease, check: () => A | Promise<A>) {
+export async function checkFor<A>(
+  { name }: Pick<RunningRelease, "name">,
+  check: () => A | Promise<A>,
+) {
   try {
     return await check();
   } catch (cause) {
@@ -39,6 +52,7 @@ export async function selectSettings(
   saved: OperatorSettings,
   given: OperatorSettings,
   releases: readonly RunningRelease[],
+  { build, live }: { readonly build: ReleaseBuild; readonly live: ReleaseBuild | undefined },
 ) {
   const settings = Object.fromEntries(
     Object.entries({ ...saved, ...given }).filter(([, value]) => value !== ""),
@@ -53,10 +67,18 @@ export async function selectSettings(
       settings: { ...providers.settings, ...needed.settings },
     };
   }
+  const site = operatorSettings(build, settings, mode);
+  // Its workflow code gets the new values a moment before its pages are replaced.
+  if (live?.workflows?.length)
+    await checkFor({ name: "The live release" }, () => operatorSettings(live, settings, mode));
+  const used = { ...site, ...providers.settings };
   const values = Object.fromEntries(
     Object.entries(settings).filter(
-      ([name]) => Object.hasOwn(saved, name) || Object.hasOwn(providers.settings, name),
+      ([name]) => Object.hasOwn(saved, name) || Object.hasOwn(used, name),
     ),
   );
-  return { providers, values };
+  const workflows = Object.fromEntries(
+    Object.entries(values).filter(([name]) => name.startsWith(settingPrefix("site"))),
+  );
+  return { providers, own: { site, workflows } satisfies OwnSettings, values };
 }

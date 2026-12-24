@@ -15,6 +15,7 @@
     "@repo/deploy": "workspace:*",
     "@repo/hostnames": "workspace:*",
     "@repo/module-plan": "workspace:*",
+    "@repo/protocol": "workspace:*",
     "@repo/provision": "workspace:*",
     "@repo/publish-worker": "workspace:*",
     "@repo/recovery-kit": "workspace:*",

@@ -65,6 +65,8 @@ export default class Site extends WorkerEntrypoint {
     }
     if (pathname === "/api/ready")
       return new Response(this.env.PAKSHI_BUILD_ID + ":" + (await (await this.env.PAKSHI.fetch("http://runtime/ready")).text()));
+    if (pathname.startsWith("/setting/"))
+      return new Response(this.env["PAKSHI_SITE_" + pathname.split("/")[2]] ?? "none");
     if (pathname === "/release") return new Response(this.env.PAKSHI_RELEASE);
     return new Response(${JSON.stringify(page)});
   }
@@ -82,7 +84,7 @@ export default class Site extends WorkerEntrypoint {
 export function seal(
   page: string,
   config: ReleaseBuild["config"],
-  extra: Partial<Pick<ReleaseBuild, "source" | "workflows">> = {},
+  extra: Partial<Pick<ReleaseBuild, "settings" | "source" | "workflows">> = {},
 ) {
   const file = (path: string, text = page) => ({ path, bytes: Buffer.from(text) });
   return sealBuild({
@@ -97,6 +99,7 @@ export function seal(
       ...(extra.source ?? []),
     ],
     ...(extra.workflows && { workflows: extra.workflows }),
+    ...(extra.settings && { settings: extra.settings }),
   });
 }
 

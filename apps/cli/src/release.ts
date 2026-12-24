@@ -66,10 +66,6 @@ async function publishSite(
   { owner: email, simulateEmail, accountId, name }: Publication,
   build: Awaited<ReturnType<typeof loadBuild>>,
 ) {
-  if (build.settings)
-    throw new Error(
-      "Standalone hosting cannot supply a site's own settings yet. Remove settings from defineSite.",
-    );
   const { deploy } = await import("@repo/standalone");
   const release = await deploy({
     accountId,
