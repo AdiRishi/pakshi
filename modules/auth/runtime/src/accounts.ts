@@ -1,10 +1,10 @@
 import { Caller, Database, Site } from "@pakshi/runtime";
-import type { TwoStepChoice, VisitorChange } from "@repo/auth-contract/site";
-import { and, desc, eq, inArray, lt, or } from "drizzle-orm";
+import type { TwoStepChoice, VisitorChange, VisitorChoice } from "@repo/auth-contract/site";
+import { and, desc, eq, inArray, lt, or, sql, type SQL } from "drizzle-orm";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
-import { history, twoFactors, users, verifications } from "./tables.js";
+import { history, rateLimits, twoFactors, users, verifications } from "./tables.js";
 
 const day = 24 * 60 * 60 * 1000;
 const yearAgo = (now: number) => new Date(now - 365 * day).toISOString();
@@ -23,59 +23,68 @@ export function accountExists({ db, run }: Database["Service"]) {
     );
 }
 
+type Statement = Parameters<Database["Service"]["batch"]>[0][number];
+
 /** What visitors and staff can do to an account as a whole. */
 export const openAccounts = Effect.fnUntraced(function* () {
   const { db, run, batch } = yield* Database;
   const site = yield* Site;
 
-  const find = Effect.fnUntraced(function* (email: string) {
-    const [found] = yield* run(db.select().from(users).where(eq(users.email, email.toLowerCase())));
+  const find = Effect.fnUntraced(function* (which: SQL | undefined) {
+    const [found] = yield* run(db.select().from(users).where(which).limit(1));
     return found;
   });
 
-  /** Names the staff member and the visitor's ID, and never the visitor's address. */
-  const remember = Effect.fnUntraced(function* (
+  /**
+   * Makes a change with its entry in the history, or neither when it applies to no account any
+   * more. The entry names the staff member, or nobody when the visitor made the change. It has
+   * the visitor's ID and never their address.
+   */
+  const change = Effect.fnUntraced(function* (
     action: VisitorChange["action"],
-    visitor: string | null,
+    { visitor, applies }: { readonly visitor: string | null; readonly applies: SQL | undefined },
+    statements: readonly Statement[],
   ) {
     const { staff } = yield* Caller;
-    const at = new Date(yield* Clock.currentTimeMillis).toISOString();
-    return staff
-      ? [
-          db
-            .insert(history)
-            .values({ at, staffId: staff.id, staffEmail: staff.email, action, visitor }),
-        ]
-      : [];
+    const now = new Date(yield* Clock.currentTimeMillis).toISOString();
+    // Without an account this is null, which the column refuses, so the batch saves nothing.
+    const at = sql<string>`(SELECT ${now} FROM ${users} WHERE ${applies} LIMIT 1)`;
+    const entry = { at, staffId: staff?.id, staffEmail: staff?.email, action, visitor };
+    return yield* batch([db.insert(history).values(entry), ...statements]).pipe(
+      Effect.as(true),
+      Effect.catch((error) =>
+        Effect.flatMap(find(applies), (found) =>
+          found ? Effect.fail(error) : Effect.succeed(false),
+        ),
+      ),
+    );
   });
 
-  /** Deletes the account with everything that signs it in, and tells the site. */
+  /**
+   * Deletes the account with everything that signs it in, and tells the site. False when the
+   * account had already gone.
+   */
   const remove = Effect.fnUntraced(function* ({ id, email }: Visitor) {
-    yield* batch([
+    const codes = [`sign-in-otp-${email}`, `forget-password-otp-${email}`];
+    const account = eq(users.id, id);
+    return yield* change("deleted", { visitor: id, applies: account }, [
       db
         .delete(verifications)
-        .where(
-          or(
-            eq(verifications.value, id),
-            inArray(verifications.identifier, [
-              `sign-in-otp-${email}`,
-              `forget-password-otp-${email}`,
-            ]),
-          ),
-        ),
-      db.delete(users).where(eq(users.id, id)),
-      ...(yield* remember("deleted", id)),
+        .where(or(eq(verifications.value, id), inArray(verifications.identifier, codes))),
+      db.delete(users).where(account),
       ...(yield* site.event("event:visitor.deleted", { id }, id)),
     ]);
   });
 
+  const chosen = (choice: VisitorChoice) =>
+    "id" in choice ? eq(users.id, choice.id) : eq(users.email, choice.email.toLowerCase());
+
   return {
     remove,
 
-    removeByEmail: Effect.fnUntraced(function* ({ email }: { readonly email: string }) {
-      const visitor = yield* find(email);
-      if (visitor) yield* remove(visitor);
-      return { deleted: visitor !== undefined };
+    removeChosen: Effect.fnUntraced(function* (choice: VisitorChoice) {
+      const visitor = yield* find(chosen(choice));
+      return { deleted: visitor !== undefined && (yield* remove(visitor)) };
     }),
 
     /**
@@ -83,39 +92,48 @@ export const openAccounts = Effect.fnUntraced(function* () {
      * their first factor afterwards, and a trigger ends their sessions.
      */
     turnOffTwoStep: Effect.fnUntraced(function* (choice: TwoStepChoice) {
-      const visitor = "email" in choice ? yield* find(choice.email) : null;
-      if (visitor === undefined || visitor?.twoFactorEnabled === false) return { visitors: 0 };
-      const chosen = visitor ? eq(users.id, visitor.id) : undefined;
-      const [, changed] = yield* batch([
-        db
-          .delete(twoFactors)
-          .where(inArray(twoFactors.userId, db.select({ id: users.id }).from(users).where(chosen))),
-        db
-          .update(users)
-          .set({ twoFactorEnabled: false })
-          .where(and(eq(users.twoFactorEnabled, true), chosen))
-          .returning({ id: users.id }),
-        ...(yield* remember("two-step-off", visitor && visitor.id)),
+      const applies = and(
+        eq(users.twoFactorEnabled, true),
+        "everyone" in choice ? undefined : chosen(choice),
+      );
+      const enrolled = yield* run(db.select({ id: users.id }).from(users).where(applies));
+      const [first] = enrolled;
+      if (!first) return { visitors: 0 };
+      const ids = db.select({ id: users.id }).from(users).where(applies);
+      const visitor = "everyone" in choice ? null : first.id;
+      const changed = yield* change("two-step-off", { visitor, applies }, [
+        db.delete(twoFactors).where(inArray(twoFactors.userId, ids)),
+        db.update(users).set({ twoFactorEnabled: false }).where(applies),
       ]);
-      return { visitors: changed.length };
+      return { visitors: changed ? enrolled.length : 0 };
     }),
 
-    /** What staff did to visitors' accounts, newest first. */
-    history: Effect.fnUntraced(function* () {
+    /** Changes to visitors' accounts, newest first. Pass the last one's ID to read on. */
+    history: Effect.fnUntraced(function* ({ before }: { readonly before?: number }) {
       const rows = yield* run(
-        db.select().from(history).orderBy(desc(history.at), desc(history.id)).limit(100),
+        db
+          .select()
+          .from(history)
+          .where(before === undefined ? undefined : lt(history.id, before))
+          .orderBy(desc(history.id))
+          .limit(100),
       );
-      return rows.map(({ at, staffId, staffEmail, action, visitor }) => ({
+      return rows.map(({ id, at, staffId, staffEmail, action, visitor }) => ({
+        id,
         at,
-        staff: { id: staffId, email: staffEmail },
+        staff: staffId === null ? null : { id: staffId, email: staffEmail },
         action,
         visitor,
       }));
     }),
 
-    forgetHistory: Effect.fnUntraced(function* () {
+    /** Deletes old entries, and addresses that a request limit no longer needs. */
+    cleanUp: Effect.fnUntraced(function* () {
       const now = yield* Clock.currentTimeMillis;
-      yield* run(db.delete(history).where(lt(history.at, yearAgo(now))));
+      yield* batch([
+        db.delete(history).where(lt(history.at, yearAgo(now))),
+        db.delete(rateLimits).where(lt(rateLimits.expires, now)),
+      ]);
     }),
   };
 });

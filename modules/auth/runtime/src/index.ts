@@ -17,7 +17,7 @@ import {
   SiteUser,
   TwoStepChoice,
   VisitorChange,
-  VisitorEmail,
+  VisitorChoice,
 } from "@repo/auth-contract";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -87,12 +87,12 @@ export default defineModule({
     },
     visitors: {
       label: {
-        en: "See what staff changed for visitors",
-        fr: "Voir ce que l'équipe a changé pour les visiteurs",
+        en: "See changes to visitors' accounts",
+        fr: "Voir les changements des comptes des visiteurs",
       },
       help: {
-        en: "Shows who deleted an account or turned off two-step sign-in, and when.",
-        fr: "Affiche qui a supprimé un compte ou désactivé la connexion en deux étapes, et quand.",
+        en: "Shows when an account was deleted or lost its two-step sign-in, and who did it.",
+        fr: "Affiche quand un compte a été supprimé ou a perdu sa connexion en deux étapes, et par qui.",
       },
     },
   },
@@ -119,8 +119,11 @@ export default defineModule({
       return yield* Effect.promise(() =>
         signIn.handle(request, {
           after: (work) => after(Effect.promise(work)),
+          // If staff were first, the account is gone, which is what the visitor asked for.
           remove: (visitor: Visitor) =>
-            Effect.runPromise(Effect.provideContext(accounts.remove(visitor), context)),
+            Effect.runPromise(
+              Effect.asVoid(Effect.provideContext(accounts.remove(visitor), context)),
+            ),
         }),
       );
     });
@@ -135,11 +138,11 @@ export default defineModule({
       studio: [failures.studio],
       schedules: [
         {
-          name: "forget-history",
+          name: "clean-up",
           cron: "0 3 * * *",
           timeZone: "UTC",
           runInPreviews: true,
-          run: accounts.forgetHistory,
+          run: accounts.cleanUp,
         },
       ],
       staff: {
@@ -151,13 +154,13 @@ export default defineModule({
         }),
         deleteVisitor: staffOperation({
           permission: "delete",
-          input: VisitorEmail,
+          input: VisitorChoice,
           output: Schema.Struct({ deleted: Schema.Boolean }),
-          run: accounts.removeByEmail,
+          run: accounts.removeChosen,
         }),
         history: staffOperation({
           permission: "visitors",
-          input: Schema.Null,
+          input: Schema.Struct({ before: Schema.optionalKey(Schema.Int) }),
           output: Schema.Array(VisitorChange),
           run: accounts.history,
         }),

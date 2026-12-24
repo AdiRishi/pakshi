@@ -21,7 +21,7 @@ import type {
   WorkflowStart,
 } from "@repo/workflow-protocol/runtime";
 
-export type { TwoStepChoice, VisitorChange } from "@repo/auth-contract/site";
+export type { TwoStepChoice, VisitorChange, VisitorChoice } from "@repo/auth-contract/site";
 export type { Json } from "@repo/protocol";
 export type {
   ActionInput,

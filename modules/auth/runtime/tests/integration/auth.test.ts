@@ -853,7 +853,7 @@ it("deletes a visitor's account at their request, ends every session and tells t
   expect(response.status).toBe(200);
   expect(response.headers.get("set-cookie")).toMatch(/max-age=0/iu);
   await visitor.settled();
-  expect(await traces(user.id)).toEqual([]);
+  expect(await traces(user.id)).toEqual(["auth_history"]);
   // The count of requests to one address runs out within five minutes.
   expect(await traces(email)).toEqual(["auth_private_rate_limit"]);
   expect(await visitor.told()).toEqual([{ handler: deleted, id: user.id }]);
@@ -898,6 +898,8 @@ it("keeps the account when the site's event cannot be saved with the deletion", 
   expect(await visitor.told()).toEqual([{ handler: deleted, id: user.id }]);
 });
 
+const history = "/api/auth/history";
+
 it("lets permitted staff delete an account and remembers who did it for a year", async () => {
   vi.setSystemTime("2027-01-04T09:00:00.000Z");
   const visitor = browser({ handlers: [deleted] });
@@ -910,29 +912,129 @@ it("lets permitted staff delete an account and remembers who did it for a year",
   });
   expect(await visitor.staff(remove, { email: "Adele@walks.example" })).toEqual({ deleted: true });
   expect(await visitor.staff(remove, { email })).toEqual({ deleted: false });
+  expect(await visitor.staff(remove, { id: user.id })).toEqual({ deleted: false });
   await visitor.settled();
   expect(await visitor.currentUser()).toBeNull();
   expect(await visitor.told()).toEqual([{ handler: deleted, id: user.id }]);
 
   const release = await visitor.ready;
   expect(release.findStaffOperation(remove)?.permissions).toEqual(["auth.delete"]);
-  const history = "/api/auth/history";
   expect(release.findStaffOperation(history)?.permissions).toEqual(["auth.visitors"]);
   const at = "2027-01-04T09:00:00.000Z";
   const staff = { id: "priya", email: "priya@walks.example" };
   const changes = [
-    { at, staff, action: "deleted", visitor: user.id },
-    { at, staff, action: "two-step-off", visitor: user.id },
+    { id: expect.any(Number), at, staff, action: "deleted", visitor: user.id },
+    { id: expect.any(Number), at, staff, action: "two-step-off", visitor: user.id },
   ];
-  expect(await visitor.staff(history)).toEqual(changes);
-  expect(await traces(email)).toEqual(["auth_private_rate_limit"]);
+  expect(await visitor.staff(history, {})).toEqual(changes);
 
   vi.setSystemTime("2028-01-04T08:00:00.000Z");
   await visitor.tick();
-  expect(await visitor.staff(history)).toEqual(changes);
+  expect(await visitor.staff(history, {})).toEqual(changes);
   vi.setSystemTime("2028-01-06T09:00:00.000Z");
   await visitor.tick();
   expect(await traces("priya")).toEqual([]);
+});
+
+it("records a visitor's own deletion, so staff can repeat it by ID after a restore", async () => {
+  const visitor = browser();
+  const user = await visitor.signIn();
+  const { results } = await env.DB.prepare("SELECT * FROM auth_user").all<Record<string, string>>();
+  await visitor.send("/delete-user", {});
+  expect(await visitor.staff(history, {})).toEqual([
+    {
+      id: expect.any(Number),
+      at: expect.any(String),
+      staff: null,
+      action: "deleted",
+      visitor: user.id,
+    },
+  ]);
+  const [row = {}] = results;
+  await env.DB.prepare(
+    `INSERT INTO auth_user (${Object.keys(row).join(",")}) VALUES (${Object.keys(row)
+      .map(() => "?")
+      .join(",")})`,
+  )
+    .bind(...Object.values(row))
+    .run();
+  expect(await visitor.staff("/api/auth/deleteVisitor", { id: user.id })).toEqual({
+    deleted: true,
+  });
+  expect(await traces(user.id)).toEqual(["auth_history"]);
+});
+
+it("keeps a deletion in reach however many changes follow it", async () => {
+  const visitor = browser();
+  const user = await visitor.signIn();
+  await visitor.staff("/api/auth/deleteVisitor", { email });
+  const everyone = { everyone: true };
+  expect(await visitor.staff("/api/auth/turnOffTwoStep", everyone)).toEqual({ visitors: 0 });
+  const page = async (query: Json) => {
+    const listed = await visitor.staff(history, query);
+    assert(Array.isArray(listed));
+    return listed;
+  };
+  expect(await page({})).toHaveLength(1);
+
+  await env.DB.batch(
+    Array.from({ length: 100 }, () =>
+      env.DB.prepare(
+        "INSERT INTO auth_history (at, staff_id, action) VALUES ('2027-01-04', 'priya', 'two-step-off')",
+      ),
+    ),
+  );
+  const newest = await page({});
+  expect(newest).toHaveLength(100);
+  expect(newest.some(({ action }) => action === "deleted")).toBe(false);
+  expect(await page({ before: newest.at(-1)?.id ?? 0 })).toMatchObject([
+    { action: "deleted", visitor: user.id },
+  ]);
+});
+
+it("records one deletion and one event when a visitor and staff delete at the same time", async () => {
+  const visitor = browser({ handlers: [deleted] });
+  const user = await visitor.signIn();
+  const batch = vi.spyOn(env.DB, "batch").mockImplementationOnce(async (statements) => {
+    batch.mockRestore();
+    expect((await visitor.send("/delete-user", {})).status).toBe(200);
+    return env.DB.batch(statements);
+  });
+  onTestFinished(() => batch.mockRestore());
+  expect(await visitor.staff("/api/auth/deleteVisitor", { email })).toEqual({ deleted: false });
+  await visitor.settled();
+  expect(await visitor.staff(history, {})).toMatchObject([
+    { staff: null, action: "deleted", visitor: user.id },
+  ]);
+  expect(await visitor.told()).toEqual([{ handler: deleted, id: user.id }]);
+});
+
+it("counts wrong passwords for a deletion together with those at sign-in", async () => {
+  const visitor = browser();
+  await visitor.signIn();
+  await visitor.setPassword();
+  await visitor.signInWithPassword();
+  for (let guess = 0; guess < 9; guess++) {
+    const from = { "CF-Connecting-IP": `198.51.100.${guess}` };
+    const wrong = await visitor.send("/delete-user", { password: replacement }, from);
+    expect(wrong.status).toBe(400);
+  }
+  const last = { "CF-Connecting-IP": "203.0.113.9" };
+  expect((await visitor.send("/delete-user", { password }, last)).status).toBe(429);
+  expect((await browser({}, "203.0.113.10").signInWithPassword()).status).toBe(429);
+  expect(await visitor.currentUser()).not.toBeNull();
+});
+
+it("forgets an address in the request counts within a day, even on a quiet site", async () => {
+  const visitor = browser();
+  // A schedule counts from the first check after a release.
+  await visitor.tick();
+  await visitor.signIn();
+  await visitor.send("/delete-user", {});
+  expect(await traces(email)).toEqual(["auth_private_rate_limit"]);
+  wait(24 * 60 * minute);
+  await visitor.tick();
+  expect(await traces(email)).toEqual([]);
 });
 
 it("tells other modules whether an account still exists", async () => {

@@ -51,11 +51,25 @@ const emailAddress = z.string().toLowerCase().pipe(z.email());
 const resetPath = "/email-otp/request-password-reset";
 const deletePath = "/delete-user";
 
+const passwordLimit = { action: "password", window: 300, max: 10 };
+
 const recipientLimits = new Map([
   ["/email-otp/send-verification-otp", { action: "code", window: 300, max: 3 }],
   [resetPath, { action: "code", window: 300, max: 3 }],
-  ["/sign-in/email", { action: "password", window: 300, max: 10 }],
+  ["/sign-in/email", passwordLimit],
 ]);
+
+/** Counts one attempt for this address, and refuses it beyond the limit. */
+async function spend(db: D1Database, address: string, limit: typeof passwordLimit) {
+  const key = `${limit.action}|${address.toLowerCase()}`;
+  const { allowed, retryAfter } = await consume(db, key, limit);
+  if (allowed) return;
+  throw new APIError(
+    "TOO_MANY_REQUESTS",
+    { code: "TOO_MANY_REQUESTS", message: "Too many requests. Please try again later." },
+    { "X-Retry-After": String(retryAfter) },
+  );
+}
 
 function isSignIn({ path = "" }) {
   return path.startsWith("/sign-in/");
@@ -94,19 +108,7 @@ function protections(db: D1Database, sendReset: (email: string, headers?: Header
           matcher: ({ path = "", request }) => request !== undefined && recipientLimits.has(path),
           handler: createAuthMiddleware(async ({ path, body }) => {
             const limit = recipientLimits.get(path);
-            if (!limit) return;
-            const recipient = String(body?.email).toLowerCase();
-            const { allowed, retryAfter } = await consume(
-              db,
-              `${limit.action}|${recipient}`,
-              limit,
-            );
-            if (allowed) return;
-            throw new APIError(
-              "TOO_MANY_REQUESTS",
-              { code: "TOO_MANY_REQUESTS", message: "Too many requests. Please try again later." },
-              { "X-Retry-After": String(retryAfter) },
-            );
+            if (limit) await spend(db, String(body?.email), limit);
           }),
         },
         {
@@ -133,10 +135,10 @@ function protections(db: D1Database, sendReset: (email: string, headers?: Header
           // Better Auth takes a recent sign-in or the password. Deleting an account needs both.
           matcher: ({ path }) => path === deletePath,
           handler: createAuthMiddleware({ use: [freshSessionMiddleware] }, async (ctx) => {
-            if (ctx.body?.password) return;
             const { internalAdapter, session } = ctx.context;
-            const account =
-              session && (await internalAdapter.findCredentialAccount(session.user.id));
+            if (!session) return;
+            if (ctx.body?.password) return spend(db, session.user.email, passwordLimit);
+            const account = await internalAdapter.findCredentialAccount(session.user.id);
             if (account?.password)
               throw new APIError("BAD_REQUEST", {
                 code: "INVALID_PASSWORD",

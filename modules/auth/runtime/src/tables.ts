@@ -29,11 +29,18 @@ export const emailFailures = sqliteTable("auth_email_failures", {
   lastAt: text("last_at").notNull(),
 });
 
-/** What staff did to visitors' accounts. A year later the entry is deleted. */
+export const rateLimits = sqliteTable("auth_private_rate_limit", {
+  key: text("key").primaryKey(),
+  /** Milliseconds since 1970. */
+  expires: integer("expires").notNull(),
+});
+
+/** Changes to visitors' accounts. A year later the entry is deleted. */
 export const history = sqliteTable("auth_history", {
   id: integer("id").primaryKey(),
   at: text("at").notNull(),
-  staffId: text("staff_id").notNull(),
+  /** Empty when the visitor made the change. */
+  staffId: text("staff_id"),
   staffEmail: text("staff_email"),
   action: text("action", { enum: ["two-step-off", "deleted"] }).notNull(),
   /** Empty when the change was for every visitor. */
@@ -71,7 +78,7 @@ export const migrations = [
       reason TEXT PRIMARY KEY, count INTEGER NOT NULL, last_at TEXT NOT NULL
     ) STRICT`,
     `CREATE TABLE auth_history (
-      id INTEGER PRIMARY KEY, at TEXT NOT NULL, staff_id TEXT NOT NULL, staff_email TEXT,
+      id INTEGER PRIMARY KEY, at TEXT NOT NULL, staff_id TEXT, staff_email TEXT,
       action TEXT NOT NULL, visitor TEXT
     ) STRICT`,
     "CREATE INDEX auth_history_at ON auth_history (at)",
