@@ -468,6 +468,19 @@ export function writtenAs(
   return new Map([...stored, ...running.map(({ key, field }) => [key, field] as const)]);
 }
 
+/**
+ * What an abandoned release filled into existing records, in a field that the live one does not
+ * have. Nobody wrote that value, so a later release can go without the field.
+ */
+export function abandonedPreset(
+  key: string,
+  field: Field,
+  live: Pick<CollectionTable, "columns" | "links"> | undefined,
+) {
+  if (!live || !field.required || writtenAs(new Map(), live).has(key)) return undefined;
+  return defaultOf(field);
+}
+
 /** Refuses values the release cannot hold. Returns the defaults that stored records need. */
 const checkFields = Effect.fnUntraced(function* (
   database: Database["Service"],
@@ -630,10 +643,16 @@ export const prepareSchema = Effect.fnUntraced(function* (
       for (const [key, field] of hides ? [] : stored) {
         if (current.has(key)) continue;
         const reference = field.type === "reference";
+        const preset = abandonedPreset(key, field, running);
         const total =
           reference && field.many
             ? yield* countStored(`${target.tableName}_${key}`, sql`1`)
-            : yield* countStored(target.tableName, sql`${quoted(key)} IS NOT NULL`);
+            : yield* countStored(
+                target.tableName,
+                preset === undefined
+                  ? sql`${quoted(key)} IS NOT NULL`
+                  : sql`${quoted(key)} <> ${preset}`,
+              );
         if (total) return yield* refuse(disappeared(collection, fieldOfKey(key, field), total));
       }
       for (const column of columns.values())

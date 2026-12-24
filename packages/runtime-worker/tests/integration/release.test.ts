@@ -154,24 +154,25 @@ it("rejects a release that drops a stored value and accepts a rollback to a conf
   expect(await offered()).toEqual({ ...calendar, collections: expanded });
 });
 
+const level = { type: "select", options: ["easy", "steep"] } as const;
+/** A site with walks in two languages, and with visits in its own records. */
+const site = (options: JsonObject, visits: JsonObject = {}) => ({
+  modules: [
+    {
+      id: "content",
+      runtime: "@pakshi/content-runtime",
+      options: { locales: ["en", "fr"], defaultLocale: "en", collections: { walks }, ...options },
+    },
+    {
+      id: "data",
+      runtime: "@pakshi/data-runtime",
+      options: { collections: { visits: { fields: { level, ...visits } } }, published: [] },
+    },
+  ],
+});
+
 it("checks an abandoned release again, against what staff saved since", async () => {
   const { staff, form, deploy } = await launch();
-  const level = { type: "select", options: ["easy", "steep"] } as const;
-  const languages = { locales: ["en", "fr"], defaultLocale: "en" };
-  const site = (options: JsonObject, visits: JsonObject = {}) => ({
-    modules: [
-      {
-        id: "content",
-        runtime: "@pakshi/content-runtime",
-        options: { ...languages, collections: { walks }, ...options },
-      },
-      {
-        id: "data",
-        runtime: "@pakshi/data-runtime",
-        options: { collections: { visits: { fields: { level, ...visits } } }, published: [] },
-      },
-    ],
-  });
   const fields = { title, level, path: { type: "text", localized: true } } as const;
   const live = { collections: { walks: { ...walks, fields } } };
   await deploy(site(live), 2);
@@ -209,6 +210,58 @@ it("checks an abandoned release again, against what staff saved since", async ()
     expect(await refused.text()).toContain(reason);
     expect(refused.status).toBe(400);
   }
+});
+
+it("counts only what people wrote in a field that a release takes away again", async () => {
+  const { staff, form, deploy } = await launch();
+  const status = { type: "text", required: true, default: "new" } as const;
+  const active = { type: "boolean", required: true, default: true } as const;
+  const longer = { ...title, localized: true, default: "Untitled" } as const;
+  const shown = { level, subtitle: longer, status, active };
+  const collections = (fields: JsonObject) => ({
+    collections: { walks: { ...walks, fields: { title, ...fields } } },
+  });
+  const without = site(collections({ level }));
+  const extended = site(collections(shown), { status, active });
+  await deploy(without, 2);
+  const saveWalk = async (data: JsonObject) => {
+    const input = { ...(await form()), locale: "en", data: { title: "Pier", ...data } };
+    const saved = await (await staff("/api/content/save", input)).json<Change>();
+    assert(saved.status === "saved");
+    const { id, locale, version } = saved.draft;
+    const decision = { ...(await form()), id, locale, version };
+    expect(await (await staff("/api/content/publish", decision)).json()).toMatchObject({
+      status: "saved",
+    });
+  };
+  const saveVisit = async (values: JsonObject) => {
+    const input = { collection: "visits", key: crypto.randomUUID(), values };
+    expect(await (await staff("/api/data/create", input)).json()).toMatchObject({
+      status: "saved",
+    });
+  };
+  await saveWalk({});
+  await saveVisit({ level: "easy" });
+
+  // The abandoned release fills in its defaults, which nobody wrote.
+  expect((await staff("/schema/prepare", extended)).status).toBe(200);
+  const next = site(collections({ level, note: { type: "text" } }), { note: { type: "text" } });
+  const accepted = await staff("/schema/prepare", next);
+  expect([accepted.status, await accepted.text()]).toEqual([200, expect.any(String)]);
+
+  await deploy(extended, 3);
+  await saveWalk({ status: "old" });
+  await saveVisit({ level: "easy", active: false });
+  await deploy(without, 4);
+  const other = { type: "number" } as const;
+  for (const [reason, release] of [
+    ["walks.status disappeared. Records with a value: 1.", site(collections({ level, other }))],
+    [
+      "visits.active disappeared. Records with a value: 1.",
+      site(collections(shown), { other, status }),
+    ],
+  ] as const)
+    expect(await (await staff("/schema/prepare", release)).text()).toContain(reason);
 });
 
 it("lets a managed host return to a release that ran, but not to one it only prepared", async () => {

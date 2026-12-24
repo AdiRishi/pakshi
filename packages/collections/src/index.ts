@@ -10,6 +10,7 @@ export {
   type Queryable,
 } from "./queries.js";
 export {
+  abandonedPreset,
   changesMeaning,
   collectionDisappeared,
   disappeared,

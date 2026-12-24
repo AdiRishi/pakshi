@@ -1,5 +1,6 @@
 import type { Database, JsonObject, Statement } from "@pakshi/runtime";
 import {
+  abandonedPreset,
   cannotHold,
   changesMeaning,
   collectionDisappeared,
@@ -250,11 +251,12 @@ export const prepareContent = Effect.fnUntraced(function* (
       const changed =
         after && [before, known].some((definition) => changesMeaning(definition, after.field));
       if (after ? !moved && !changed : hides) continue;
+      const preset = abandonedPreset(key, known, liveTables?.get(collection));
       let total = 0;
       let refused = 0;
       const lost = new Map<string, number>();
       yield* eachDraftedValue(database, collection, key, localized, (value) => {
-        total += 1;
+        if (after || value !== preset) total += 1;
         if (!after || moved) return;
         const { value: shown, hidden } = withoutHidden(after.field, value);
         for (const part of hidden) lost.set(part, (lost.get(part) ?? 0) + 1);
