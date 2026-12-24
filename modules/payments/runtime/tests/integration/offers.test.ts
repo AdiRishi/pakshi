@@ -291,6 +291,36 @@ it.effect("a failed journal handoff leaves the listener access and retries the s
   }),
 );
 
+it.effect("a sale that was refunded is never announced as a purchase", () =>
+  Effect.gen(function* () {
+    const announced: string[] = [];
+    let listening = false;
+    const { checkout, merchant, recipientId } = yield* storefront({
+      enqueuePaid: ({ checkoutId }) =>
+        listening ? Effect.sync(() => void announced.push(checkoutId)) : Effect.fail("Not yet"),
+    });
+    const buy = Effect.fnUntraced(function* (idempotencyKey: string) {
+      const input = { ...recording, recipientId, idempotencyKey };
+      const { checkoutId } = yield* ready(checkout.start(input));
+      merchant.pay(checkoutId);
+      yield* checkout.webhook(merchant.notice(checkoutId));
+      return { checkoutId, amount: 800, idempotencyKey: "refund" };
+    });
+    const undelivered = yield* buy("undelivered");
+    yield* checkout.refund(undelivered);
+    yield* checkout.drain();
+    const waiting = yield* buy("waiting");
+    yield* checkout.drain();
+    yield* checkout.refund(waiting);
+    const kept = yield* buy("kept");
+    yield* checkout.drain();
+    listening = true;
+    yield* TestClock.adjust("1 minute");
+    yield* checkout.drain();
+    expect(announced).toEqual([kept.checkoutId]);
+  }),
+);
+
 it.effect("a prepaid renewal extends only its own agreement and can be refunded alone", () =>
   Effect.gen(function* () {
     yield* TestClock.setTime(january);

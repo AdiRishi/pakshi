@@ -31,7 +31,6 @@ export interface CheckoutOptions
   readonly tax?: OfferTax;
   /** The modules that price other sales, by the name each checkout saves. */
   readonly sources?: QuoteSources;
-  /** Accept the checkout.paid event once per checkoutId, including after a lost acknowledgement. */
   readonly enqueuePaid?: EnqueuePaid;
 }
 

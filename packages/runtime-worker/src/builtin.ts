@@ -9,7 +9,7 @@ import { makeCustomers } from "@pakshi/customers-runtime";
 import { emailHistory, makeEmail } from "@pakshi/email-runtime";
 import { makeForms, migrations as formsMigrations } from "@pakshi/forms-runtime";
 import { makeMedia } from "@pakshi/media-runtime";
-import type { CheckoutPaid } from "@pakshi/payments-runtime";
+import { withdrawPaidEvent, type CheckoutPaid, type EnqueuePaid } from "@pakshi/payments-runtime";
 import {
   Caller,
   Database,
@@ -33,6 +33,7 @@ import type { Shop } from "@repo/payments-contract/api";
 import type { ModuleEntry } from "@repo/runtime-context";
 import { prepareCollectionChanges } from "@repo/schema-plan";
 import { makeTestInbox } from "@repo/test-inbox";
+import { sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -316,25 +317,30 @@ const siteDiscounts = Effect.fnUntraced(function* (
 });
 
 /** Saves the site's `checkout.paid` job, naming the account that owns the purchase. */
-export const announcePaid = (env: BuiltinBindings, ready: () => Promise<boolean>) =>
+export const announcePaid = (env: BuiltinBindings) =>
   Effect.fnUntraced(function* ({
-    checkoutId: id,
+    checkoutId,
     items,
     recipientId: customer,
     resources,
   }: CheckoutPaid) {
-    // The old release would drop this event, so leave it saved until the switch ends.
-    if (!(yield* Effect.promise(ready)))
-      return yield* Effect.fail(new Error("The release's handlers are not registered yet."));
+    const { db, batch } = yield* Database;
     const recipientId = customer && (yield* makeCustomers(env.DB).userId(customer));
-    const [first, ...rest] = yield* (yield* Site).event("event:checkout.paid", {
-      id,
-      items: items.map((item) => ({ ...item })),
-      recipientId,
-      resources: [...resources],
-    });
-    if (first) yield* (yield* Database).batch([first, ...rest]);
+    const jobs = yield* (yield* Site).event(
+      "event:checkout.paid",
+      {
+        id: checkoutId,
+        items: items.map((item) => ({ ...item })),
+        recipientId,
+        resources: [...resources],
+      },
+      checkoutId,
+    );
+    yield* batch([db.run(sql`${sql.raw(withdrawPaidEvent)}${checkoutId}`), ...jobs]);
   });
+
+/** Supplied by the release loader, because only the live release knows the site's handlers. */
+type Announce = (after: Invocation["Service"]["after"]) => EnqueuePaid;
 
 const shopOperations = {
   payments: ["start", "status", "recover", "cancel", "prepare", "confirm"],
@@ -349,14 +355,13 @@ function shopModule(
   name: ShopModule,
   env: BuiltinBindings,
   config: BuiltinConfig,
-  ready: () => Promise<boolean>,
+  announce: Announce,
   variants: readonly string[],
 ) {
   return defineModule({
     name,
     options: none,
     make: Effect.fnUntraced(function* () {
-      const database = yield* Database;
       const site = yield* Site;
       const visit = (operation: keyof Shop) =>
         unported(
@@ -370,16 +375,7 @@ function shopModule(
             const services = {
               discounts,
               defer: invocation.after,
-              announce: (event: CheckoutPaid) =>
-                announcePaid(
-                  env,
-                  ready,
-                )(event).pipe(
-                  Effect.provideService(Database, database),
-                  Effect.provideService(Site, site),
-                  Effect.provideService(Invocation, invocation),
-                  Effect.mapError(({ message }) => message),
-                ),
+              announce: announce(invocation.after),
             };
             // SAFETY: `visitShop` decodes the input with the operation's own schema.
             const checked = input as Shop[keyof Shop]["input"];
@@ -413,7 +409,7 @@ function shopModule(
 export function builtinModules(
   env: BuiltinBindings,
   config: BuiltinConfig,
-  ready: () => Promise<boolean>,
+  announce: Announce,
   handlers: readonly string[],
 ): ModuleEntry[] {
   const variants = handlers.flatMap((handler) =>
@@ -425,7 +421,7 @@ export function builtinModules(
   if (config.content) modules.push(contentModule(env, config));
   if (config.forms) modules.push(formsModule(env, config));
   for (const name of ["payments", "commerce", "orders", "access", "subscriptions"] as const)
-    if (config[name]) modules.push(shopModule(name, env, config, ready, variants));
+    if (config[name]) modules.push(shopModule(name, env, config, announce, variants));
   return modules.map((module) => ({ module, options: {} }));
 }
 

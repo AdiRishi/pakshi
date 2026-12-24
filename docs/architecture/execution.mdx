@@ -25,7 +25,9 @@ A module chooses between the two with one service. `jobs.send` hands a job strai
 
 For each purchase of Harbour Loop, the club's [`checkout.paid` handler](/audio-walks#remember-the-last-stop) creates a journal for the listener. Access to the recording must survive a failure in this optional site code.
 
-When the payment clears, the Runtime saves the verified payment and the pending event together. The diagram calls the job that carries this event `D`. It records which handler to call and what to send. It keeps the same ID on every attempt.
+When the payment clears, the Runtime saves the verified payment and the pending event together. The diagram calls the job that carries this event `D`. It records which handler to call and what to send. It keeps the same ID on every attempt. The ID contains the checkout's ID, and saving `D` deletes the pending event in the same commit, so one purchase never becomes two jobs.
+
+The live release announces the purchase, because an older one may not have the handler. If no release is live, the event waits for the next check. A purchase that was refunded before it was announced is never announced.
 
 The queue delivers `D` to the Runtime, which calls the handler in the Site Worker. The handler gets a new SDK client with no browser session. In this example the first call creates the journal, but its reply is lost.
 

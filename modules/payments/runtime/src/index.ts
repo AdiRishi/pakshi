@@ -8,7 +8,7 @@ export {
   type StartCheckout,
 } from "./checkout.js";
 export type { FulfilmentModules, Orders, Passes, PassPeriod } from "./fulfilment.js";
-export type { CheckoutPaid } from "./paid-events.js";
+export { withdrawPaidEvent, type CheckoutPaid, type EnqueuePaid } from "./paid-events.js";
 export type { PaymentWebhook, Reconciliation } from "./payments.js";
 export type { RefundInput, RefundResult } from "./refunds.js";
 export type { QuoteClaim, QuoteKey, QuotePayment, QuoteSource } from "./sources.js";

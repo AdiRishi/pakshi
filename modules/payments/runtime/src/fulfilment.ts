@@ -90,7 +90,7 @@ export function fulfilment(
 ): Pick<PaymentsOptions, "fulfil" | "onRefund"> {
   const { db, sources, events, access, subscriptions, orders } = options;
 
-  /** Returns false when the goods went to someone else before a late payment arrived. */
+  /** Returns false when there is no sale to announce: the goods or the money went back. */
   const apply = Effect.fnUntraced(function* (
     { checkoutId, paymentId, buyer, createdAt, terms }: Paid,
     refund: VerifiedRefund | null,
@@ -141,7 +141,7 @@ export function fulfilment(
       if (refund) yield* orders.onRefund({ ...payment, ...refund });
       else yield* orders.fulfil({ ...payment, terms: orderTerms(terms, delivery) });
     }
-    return true;
+    return !reversed;
   });
 
   const fulfil = Effect.fnUntraced(function* (purchase: Paid) {
@@ -162,5 +162,9 @@ export function fulfilment(
     });
   });
 
-  return { fulfil, onRefund: (purchase, refund) => Effect.asVoid(apply(purchase, refund)) };
+  const onRefund = Effect.fnUntraced(function* (purchase: Paid, refund: VerifiedRefund) {
+    if (!(yield* apply(purchase, refund))) yield* events.withdraw(purchase.checkoutId);
+  });
+
+  return { fulfil, onRefund };
 }

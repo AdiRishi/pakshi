@@ -20,7 +20,14 @@ const Paid = Schema.Struct({
 });
 export type CheckoutPaid = typeof Paid.Type;
 export type PaidEvents = ReturnType<typeof paidEvents>;
+/**
+ * Saves the work that follows a sale. To save it once, run `withdrawPaidEvent` with the checkout's
+ * ID in the same batch. Payments repeats the call until it succeeds.
+ */
 export type EnqueuePaid = (checkout: CheckoutPaid) => Effect.Effect<void, string>;
+
+/** Takes the checkout's ID as its last value. */
+export const withdrawPaidEvent = "DELETE FROM payments_paid_events WHERE checkout_id = ";
 
 const payload = Schema.fromJsonString(Paid);
 const encode = Schema.encodeSync(payload);
@@ -56,6 +63,27 @@ export function paidEvents(db: Database, enqueue?: EnqueuePaid) {
         )
       : Effect.void;
 
+  const withdraw = (checkoutId: string) =>
+    Effect.asVoid(
+      Effect.promise(() =>
+        db
+          .prepare(withdrawPaidEvent + "?")
+          .bind(checkoutId)
+          .run(),
+      ),
+    );
+
+  /** Lets the next drain try, so that visits which cannot announce never hold an event back. */
+  const release = (checkoutId: string, now: number) =>
+    Effect.asVoid(
+      Effect.promise(() =>
+        db
+          .prepare("UPDATE payments_paid_events SET due_at = ? WHERE checkout_id = ?")
+          .bind(now, checkoutId)
+          .run(),
+      ),
+    );
+
   const drain = Effect.fnUntraced(function* () {
     if (!enqueue) return;
     const now = yield* Clock.currentTimeMillis;
@@ -68,17 +96,12 @@ export function paidEvents(db: Database, enqueue?: EnqueuePaid) {
         .all(),
     );
     for (const { event } of decode(rows.results)) {
+      const { checkoutId } = event;
       const result = yield* Effect.exit(Effect.suspend(() => enqueue(event)));
-      if (Exit.isSuccess(result)) {
-        yield* Effect.promise(() =>
-          db
-            .prepare("DELETE FROM payments_paid_events WHERE checkout_id = ?")
-            .bind(event.checkoutId)
-            .run(),
-        );
-      }
+      if (Exit.isSuccess(result)) yield* withdraw(checkoutId);
+      else yield* release(checkoutId, now);
     }
   });
 
-  return { initialize, save, drain };
+  return { initialize, save, withdraw, drain };
 }

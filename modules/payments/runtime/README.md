@@ -8,7 +8,7 @@ Import `makeCheckout` from `@pakshi/payments-runtime`. Its operations return Eff
 2. Set `returnOrigin` to the site's trusted absolute return URL. The default `presentation` is `"hosted"`.
 3. Supply the site's `offers` and the `tax` rule they name a class from.
 4. Supply only the modules this site enabled. `access`, `subscriptions` and `orders` deliver what was sold. `sources` holds the modules that price sales of their own, such as `{ commerce }`. A paid sale that needs a missing module waits until the host supplies it. An unpaid quote keeps its holds while its source is missing.
-5. To deliver `checkout.paid`, supply `enqueuePaid(event: CheckoutPaid)`. Return an Effect that succeeds once the host has durably accepted the event. Deduplicate by `event.checkoutId`. `event.items` holds `{ offer, quantity }` for an offer and `{ variantId, quantity }` for a quoted product. `event.resources` lists what `event.recipientId` can now open. A guest order can have a null recipient. Run site handlers in the Site Worker.
+5. To deliver `checkout.paid`, supply `enqueuePaid(event: CheckoutPaid)`. Return an Effect that succeeds once the host has durably accepted the event. In the same batch, run `withdrawPaidEvent` with `event.checkoutId`, so that a failure between the two can't announce the sale twice. `event.items` holds `{ offer, quantity }` for an offer and `{ variantId, quantity }` for a quoted product. `event.resources` lists what `event.recipientId` can now open. A guest order can have a null recipient. Run site handlers in the Site Worker.
 6. Run `initialize()` on each module and on the checkout before admitting requests. Each one creates only its own tables.
 
 ## Start a purchase

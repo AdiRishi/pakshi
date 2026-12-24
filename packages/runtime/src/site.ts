@@ -24,11 +24,13 @@ export class Site extends Context.Service<
     readonly call: (handler: string, input: Json) => Effect.Effect<Json, SiteError, Invocation>;
     /**
      * Statements that tell the site about something that has happened, for the batch
-     * that records it. Empty when the site has no handler.
+     * that records it. Empty when the site has no handler. The key names what happened,
+     * so telling the site again repeats the same job.
      */
     readonly event: (
       handler: string,
       payload: Json,
+      key: string,
     ) => Effect.Effect<readonly Statement[], JobError, Invocation>;
   }
 >()("runtime/Site") {}

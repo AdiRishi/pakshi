@@ -184,6 +184,135 @@ it("keeps a purchase made during a release for the handler that release adds", a
   ]);
 });
 
+const handlers = ["event:checkout.paid"];
+
+/** A standalone shop on release A, with the calls the publisher makes to switch releases. */
+async function standaloneShop() {
+  const delivered: SiteCall[] = [];
+  const started = await shop({
+    STAFF_PROJECT: "walks",
+    STAFF_ORIGIN: "https://staff.example",
+    STAFF_SECRET: crypto.randomUUID(),
+    PAYMENT_URL: "https://staff.example/",
+    SITE: {
+      async pakshi(call) {
+        delivered.push(call);
+        return null;
+      },
+    },
+  });
+  const { runtime, context, jobs } = started;
+  let deployment = 0;
+  async function publish(site: { handlers: string[]; schedules: [] }) {
+    const post = async (path: string, body: JsonObject) => {
+      const request = new Request("https://staff.example/schema/" + path, {
+        method: "POST",
+        headers: { Authorization: "Bearer private" },
+        body: JSON.stringify(body),
+      });
+      const response = await runtime.fetch(request);
+      assert(response.ok);
+      return response.text();
+    };
+    const revision = await post("prepare", { ...shopConfig, site });
+    const release = { deployment: ++deployment, version: "v" + deployment, revision };
+    await post("begin", release);
+    await post("confirm", release);
+    return revision;
+  }
+  async function cron() {
+    vi.setSystemTime(Date.now() + 60_000);
+    await runtime.scheduled();
+    await waitOnExecutionContext(context);
+    await jobs.deliver(runtime);
+  }
+  /** Buys the recording, then puts its delivery off so that a later visit has to finish it. */
+  async function paid() {
+    const cookie = await started.login("camille@example.com");
+    const listener = await started.site.authUser(cookie);
+    assert(listener);
+    const input = { offer: "audio", idempotencyKey: "first", recipient: listener.id };
+    const purchase = await started.site.shop("start", input, { cookie });
+    assert(purchase.status === "ready" && purchase.action.kind === "hosted");
+    const { checkoutId, action } = purchase;
+    await env.DB.exec(
+      "CREATE TRIGGER offline BEFORE UPDATE OF fulfilled_at ON payments_checkouts BEGIN SELECT RAISE(ABORT, 'offline'); END",
+    );
+    await pay(runtime, action.url);
+    await waitOnExecutionContext(context).catch(() => {});
+    await env.DB.exec("DROP TRIGGER offline");
+    await env.DB.exec("DELETE FROM payments_paid_events");
+    await env.DB.exec("UPDATE payments_checkouts SET lease = NULL, due_at = 0");
+    return { checkoutId, cookie };
+  }
+  return { ...started, delivered, publish, cron, paid };
+}
+
+it("announces a purchase through the live release, even from a visit to the old one", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  onTestFinished(() => void vi.useRealTimers());
+  const { publish, paid, cron, delivered, connectTo } = await standaloneShop();
+  const old = await publish({ handlers: [], schedules: [] });
+  const { checkoutId, cookie } = await paid();
+  await publish({ handlers, schedules: [] });
+
+  const { site, finished } = connectTo(old);
+  expect(await site.shop("status", checkoutId, { cookie })).toMatchObject({ status: "paid" });
+  await finished();
+  await cron();
+  await cron();
+  expect(delivered).toMatchObject([
+    { handler: "event:checkout.paid", input: { payload: { id: checkoutId } } },
+  ]);
+});
+
+it("sends a purchase to the site's handler without waiting for cron", async () => {
+  const { publish, paid, jobs, connectTo } = await standaloneShop();
+  const live = await publish({ handlers, schedules: [] });
+  const { checkoutId, cookie } = await paid();
+  const { site, finished } = connectTo(live);
+  await site.shop("status", checkoutId, { cookie });
+  await finished();
+  expect(jobs.waiting()).toBe(1);
+});
+
+it("runs a purchase's handler under one ID when saving its job is interrupted", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  onTestFinished(() => void vi.useRealTimers());
+  const { publish, paid, cron, delivered } = await standaloneShop();
+  await publish({ handlers, schedules: [] });
+  const { checkoutId } = await paid();
+  await env.DB.exec(
+    "CREATE TRIGGER stopped BEFORE DELETE ON payments_paid_events BEGIN SELECT RAISE(ABORT, 'stopped'); END",
+  );
+  await cron().catch(() => {});
+  await env.DB.exec("DROP TRIGGER stopped");
+  await cron();
+  await cron();
+  expect(delivered).toMatchObject([{ input: { id: "event:checkout.paid:" + checkoutId } }]);
+});
+
+it("leaves a purchase on a managed host for the drain, which knows the live release", async () => {
+  const { site, runtime, login, context, jobs } = await shop({
+    CONFIG: { ...shopConfig, site: { handlers, schedules: [] } },
+  });
+  const cookie = await login("camille@example.com");
+  const listener = await site.authUser(cookie);
+  assert(listener);
+  const input = { offer: "audio", idempotencyKey: "first", recipient: listener.id };
+  const purchase = await site.shop("start", input, { cookie });
+  assert(purchase.status === "ready" && purchase.action.kind === "hosted");
+  await pay(runtime, purchase.action.url);
+  await waitOnExecutionContext(context);
+  await env.DB.exec("UPDATE payments_checkouts SET fulfilled_at = NULL, lease = NULL, due_at = 0");
+  await site.shop("status", purchase.checkoutId, { cookie });
+  await waitOnExecutionContext(context);
+  expect(jobs.waiting()).toBe(0);
+  await runtime.drain();
+  await waitOnExecutionContext(context);
+  expect(jobs.waiting()).toBe(1);
+});
+
 it("withdraws a refunded recording without waiting for the next scheduled run", async () => {
   const { runtime, site, login, context } = await shop();
   const cookie = await login("listener@example.com");

@@ -3600,6 +3600,9 @@ importers:
       '@repo/workflow-protocol':
         specifier: workspace:*
         version: link:../workflow-protocol
+      drizzle-orm:
+        specifier: 'catalog:'
+        version: 0.45.4(@cloudflare/workers-types@5.20261217.1)(kysely@0.29.10)
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -3628,9 +3631,6 @@ importers:
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
-      drizzle-orm:
-        specifier: 'catalog:'
-        version: 0.45.4(@cloudflare/workers-types@5.20261217.1)(kysely@0.29.10)
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
