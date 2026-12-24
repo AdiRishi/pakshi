@@ -16,7 +16,7 @@ description: "Choose a photo for a walk, review it privately, and control when v
 | Caller | Access |
 | --- | --- |
 | Staff with `media.manage` | Upload, search, organise, download originals, edit descriptions, archive and restore. |
-| Staff with `content.edit` or `content.publish` | Browse the library, including originals. Editors can select existing images. |
+| Staff with `media.browse` | Search the library and open its images, including originals. `content.edit` and `content.publish` include this, so editors can select existing images. |
 | A draft preview | Small copies of the images referenced by that draft. The site receives them with the single-use preview response. |
 | A public page | Resized copies and public metadata while at least one published entry references the image. |
 
@@ -24,7 +24,7 @@ description: "Choose a photo for a walk, review it privately, and control when v
 
 ## Files and storage
 
-Each environment uses a private R2 bucket. Only the Runtime receives the binding. D1 records the files, their descriptions and their live references. Pakshi retains archived files so editors can restore older revisions. Failed uploads stay hidden. The Runtime cleans up unfinished uploads after 24 hours.
+Images are in the environment's private R2 bucket, under the Media module's own keys. Only the Runtime receives the binding. D1 records the files, their descriptions and their live references. Pakshi retains archived files so editors can restore older revisions. Failed uploads stay hidden. The Runtime cleans up unfinished uploads after 24 hours.
 
 The original must be a static image of at most 8 MiB and 24 million pixels. Studio prepares a small copy up to 640 pixels wide and, for wider originals, a second copy up to 1280 pixels wide. Each copy can be at most 2 MiB. The Runtime checks the file structure, type, dimensions and proportions. It rejects EXIF metadata in public copies. It does not compare their pixels to the original.
 

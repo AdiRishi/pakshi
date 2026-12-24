@@ -59,19 +59,41 @@ A collection becomes publishable when its definition includes [`publishing: true
 
 | Caller | What they can do |
 | --- | --- |
-| Site code | Read published entries through `site.content`. |
+| Site code | Read published entries through `site.content`. Read, save, publish and withdraw drafts through [calls of their own](#work-with-drafts-in-site-code). |
 | Staff who can edit | Save drafts and [preview them on the site](#preview-a-draft). |
 | Staff who can publish | Make a reviewed draft public, or withdraw a published entry. |
 
-The SDK exposes publishable collections only through `site.content`. A second, unrestricted path through `site.data` would let a missing filter expose drafts.
+Publishable collections are only in `site.content`. `get` and `list` there never return a draft, so a missing filter cannot expose one.
 
 The visibility rule covers every route to the content, including lists, single lookups, references from other entries, and media files. If a published walk refers to an unpublished leader, the public result shows no leader. It never falls back to the draft.
 
 ### Media
 
-[Media](/capabilities/media) assigns each upload an immutable key and stores the file through the configured adapter for object storage. If a file is private, the Runtime must check access before serving it.
+[Media](/capabilities/media) stores each upload in the environment's private bucket. An image is public while a live entry shows it. Content records which images each live translation uses, and Media checks that record on every request.
 
-Media retains files referenced by any recoverable revision. Disabling uploads preserves existing files.
+Media keeps files that older revisions refer to, so restoring a revision brings its images back.
+
+## Work with drafts in site code
+
+Site code is trusted, so it can do what an editor and a publisher can. Use this to import entries from another system or to [fill a new field](/architecture/migrations#fill-a-new-field-on-a-live-site).
+
+```ts title="Import a walk and publish it"
+const { walks } = site.content
+const imported = await walks.drafts.createIfAbsent(row.reference, {
+	title: row.name,
+	startsAt: row.start,
+	meetingPoint: row.place,
+})
+if (imported.status !== "saved") return imported
+return walks.publish(imported.draft.id, { version: imported.draft.version })
+```
+
+- `drafts.get` and `drafts.list` return what staff see in Studio. Keep the result away from visitors, because nothing else marks it as private.
+- `drafts.create`, `drafts.createIfAbsent` and `drafts.update` save a draft. Visitors see no change. An update keeps the fields it leaves out, and `null` clears one.
+- `publish` and `withdraw` are the only calls that change what visitors see. Saving never does.
+- Every change except a create takes the `version` you read. If someone has edited the draft since, the result is `conflict` and nothing changes.
+
+The history in Studio shows these changes as made by the site. Each call uses the default language unless you pass `locale`.
 
 ## Publish the revision that was reviewed
 
@@ -90,15 +112,14 @@ An open tab can fetch a newer draft while it still shows an older set of fields.
 
 Custom editors using `@pakshi/staff` must pass `fields` on every Content write, decision and preview request. Use the top-level field names that built the form, including blank fields. After a [rename](/architecture/migrations#ask-before-guessing-at-a-rename), send the name shown by the current definition, such as `startLocation`. The Runtime resolves its storage key. A save replaces the visible values, so leaving a field out of `data` clears it.
 
-The client sends one `field` query parameter per name on each Content POST. The staff API returns HTTP 412 if the list is missing or differs from the collection. Keep the edit and reload the form before trying again.
+If the list differs from the collection, nothing is saved and the result is `{ status: "changed" }`. Keep the edit and reload the form before trying again.
 
-Before publishing, Content checks three things.
+Before publishing, Content checks two things.
 
 1. The staff member still has permission to publish.
 2. The draft is exactly the one they reviewed. If someone has edited it since, Content returns a conflict and leaves the live revision unchanged.
-3. Every release that is currently serving visitors can display the fields and blocks in the draft.
 
-The current starter reads the live revision on each request. For sites that cache pages, the target design saves the new public revision and the work needed to refresh cached pages in the same commit. Withdrawing an entry follows the same steps in the other direction. Neither one needs a site deployment.
+The starter reads the live revision on each request, so a publication or a withdrawal shows on the next page load. Neither one needs a site deployment.
 
 An ordinary field update must never change whether something is published. Otherwise it would skip these checks.
 
@@ -117,6 +138,10 @@ For dynamic pages, the site author separates public data from personal data. On 
 [Cachified with the Cloudflare KV adapter](https://github.com/AdiRishi/cachified-adapter-cloudflare-kv) is an option for public data that tolerates stale reads. The adapter caches data independently of any rendered page.
 
 ### Refresh pages after publishing
+
+<Callout type="info" title="Not built yet">
+  Pakshi does not record what a cached page shows and does not purge pages. This section describes the planned design. Until then, a site that caches a page chooses how long a visitor may see an old version.
+</Callout>
 
 When something is published, every cached page that shows it has to be refreshed. A walk page depends on that walk and its leader. The calendar depends on the whole collection. A newly published walk can become the next departure even though the previous homepage never listed it. When caching a page, the site records dependencies on individual records and on collection queries. [EmDash route caching](https://docs.emdashcms.com/deployment/route-caching/) illustrates how dependency tags support this. Saving a draft leaves the cache intact.
 

@@ -15,10 +15,10 @@ For feature dependencies, see [which modules a site needs](/architecture/modules
 | --- | --- | --- |
 | Add support for a new form control | `modules/forms/contract` | `modules/forms/site` for inference and `modules/forms/runtime` for validation |
 | Change how email is sent | `modules/email/runtime` | `modules/email/service` for other modules and `modules/email/contract` for the message |
-| Fix an unpublished reference appearing in search | `modules/content/runtime` | Visibility in `packages/queries` |
+| Fix an unpublished reference appearing in search | `modules/content/runtime` | Filters in `packages/collections` |
 | Resume an interrupted payment | `modules/payments/runtime` | Provider reconciliation, then the responsible fulfilment module |
 | Add a staff action | The owning module's contract | `packages/staff-api` and the corresponding Studio view |
-| Preserve a relationship during a rename | `packages/schema-plan` | `packages/migrations` and the selected database adapter |
+| Preserve a relationship during a rename | `packages/collections` | `modules/data/runtime` and `modules/content/runtime` |
 | Fix an older build replacing a rollback | `cloud/releases` | `packages/deploy` and `packages/publish-worker` |
 
 Package names that start with `@repo/` are private. Other names indicate proposed public distributions. [Where code belongs](/contributing/workspaces) explains the difference and the rules for imports.
@@ -119,6 +119,7 @@ Expand a folder to see its packages. The tables after the tree describe what eac
       <Tree.Folder name="media">
         <Tree.Folder name="contract" openable={false} />
         <Tree.Folder name="runtime" openable={false} />
+        <Tree.Folder name="service" openable={false} />
         <Tree.Folder name="site" openable={false} />
       </Tree.Folder>
       <Tree.Folder name="orders">
@@ -144,17 +145,16 @@ Expand a folder to see its packages. The tables after the tree describe what eac
       <Tree.Folder name="agent-guides" openable={false} />
       <Tree.Folder name="bindings" openable={false} />
       <Tree.Folder name="cli-session" openable={false} />
+      <Tree.Folder name="collections" openable={false} />
       <Tree.Folder name="contract-generator" openable={false} />
       <Tree.Folder name="database" openable={false} />
       <Tree.Folder name="deploy" openable={false} />
       <Tree.Folder name="deployment-plan" openable={false} />
       <Tree.Folder name="diagnostics" openable={false} />
-      <Tree.Folder name="editing" openable={false} />
       <Tree.Folder name="fields" openable={false} />
       <Tree.Folder name="hostnames" openable={false} />
       <Tree.Folder name="jobs" openable={false} />
       <Tree.Folder name="local-dev" openable={false} />
-      <Tree.Folder name="migrations" openable={false} />
       <Tree.Folder name="module-plan" openable={false} />
       <Tree.Folder name="pakshi" openable={false} />
       <Tree.Folder name="permissions" openable={false} />
@@ -162,7 +162,6 @@ Expand a folder to see its packages. The tables after the tree describe what eac
       <Tree.Folder name="protocol" openable={false} />
       <Tree.Folder name="provision" openable={false} />
       <Tree.Folder name="publish-worker" openable={false} />
-      <Tree.Folder name="queries" openable={false} />
       <Tree.Folder name="release-format" openable={false} />
       <Tree.Folder name="runtime" openable={false} />
       <Tree.Folder name="runtime-assembly" openable={false} />
@@ -170,8 +169,6 @@ Expand a folder to see its packages. The tables after the tree describe what eac
       <Tree.Folder name="runtime-packages" openable={false} />
       <Tree.Folder name="runtime-worker" openable={false} />
       <Tree.Folder name="scheduler" openable={false} />
-      <Tree.Folder name="collections" openable={false} />
-      <Tree.Folder name="schema-plan" openable={false} />
       <Tree.Folder name="sdk-client" openable={false} />
       <Tree.Folder name="sign-in" openable={false} />
       <Tree.Folder name="site-build" openable={false} />
@@ -263,12 +260,8 @@ Expand a folder to see its packages. The tables after the tree describe what eac
 | `packages/database` | `@repo/database` | Internal storage operations, capabilities and write guarantees shared by the adapters. |
 | `packages/postgres` | `@repo/postgres` | Postgres connections, transactions, constraints and dialect-specific plans. |
 | `packages/collections` | `@repo/collections` | Tables built from field definitions, release checks against stored values, filters and page cursors. Data and Content share them. |
-| `packages/schema-plan` | `@repo/schema-plan` | Compare stable collection identities and produce an environment-independent change plan. |
-| `packages/migrations` | `@repo/migrations` | Migration ledger, compatibility checks, backfills and checkpoints for isolated transforms. |
-| `packages/queries` | `@repo/queries` | Typed filters, relationships, stable cursors and index suggestions. |
 | `modules/data/contract` | `@repo/data-contract` | Collection settings, queries, writes and staff operations of the Data module. |
 | `modules/data/runtime` | `@pakshi/data-runtime` | Tables, queries, conditional batches and schema changes for a site's own records. |
-| `packages/editing` | `@repo/editing` | Form state and conservative conflict resolution for staff and custom editors. |
 
 ## Accounts, content and communication
 
@@ -286,12 +279,13 @@ Expand a folder to see its packages. The tables after the tree describe what eac
 | `modules/email/site` | `@pakshi/email` | `site.email.send` for site code. |
 | `modules/email/service` | `@pakshi/email-service` | The `Email` service that other modules use. |
 | `modules/email/runtime` | `@pakshi/email-runtime` | Send through Cloudflare Email Service, or keep email in the test inbox. |
-| `modules/media/contract` | `@repo/media-contract` | Media references, upload requests and delivery permissions. |
+| `modules/media/contract` | `@repo/media-contract` | Image details, upload input and staff operations. |
 | `modules/media/site` | `@pakshi/media` | Typed uploads and media references. |
-| `modules/media/runtime` | `@pakshi/media-runtime` | Media records, object access and retention. |
-| `modules/content/contract` | `@repo/content-contract` | Structured content, block types and draft revisions. |
+| `modules/media/service` | `@pakshi/media-service` | The `Media` service that lets another module check images and decide which are public. |
+| `modules/media/runtime` | `@pakshi/media-runtime` | The image library, its files, uploads and public reads. |
+| `modules/content/contract` | `@repo/content-contract` | Collection settings, queries, drafts and staff operations of the Content module. |
 | `modules/content/site` | `@pakshi/content` | Collection, field and block definitions with inferred content types. |
-| `modules/content/runtime` | `@pakshi/content-runtime` | Drafts, publishing and content revisions on top of site records. |
+| `modules/content/runtime` | `@pakshi/content-runtime` | Drafts, translations, history, scheduled publication, previews and public reads. |
 
 ## Commerce and providers
 

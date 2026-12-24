@@ -149,6 +149,8 @@ db.select({ names: sql<string | null>`${names}` }).from(submissions)
 
 Drizzle [fixed this](https://github.com/drizzle-team/drizzle-orm/issues/5734) in `1.0.0-rc.5`. Pakshi uses the stable `0.45` release, which still has the problem.
 
+A permission can include another module's permission. Content's `edit` permission sets `includes: ["media.browse"]`, so an editor can choose an image without access to the rest of the library. The Runtime ignores it on a site without Media.
+
 A module reads a setting with `secrets.get("CRM_URL", schema, "a public HTTPS address")`. For a module named `forms`, that is `PAKSHI_FORMS_CRM_URL` on the publisher. The deployment uploads every variable that starts with the prefix of one of the site's modules, and stops if a module cannot read what it needs. A simulated environment has no operator settings. Check that `Environment.mode` is `"live"` before you read one, and use a stand-in for the provider otherwise. Email keeps its messages in a test inbox, for example.
 
 ```text title="A missing setting"
@@ -228,7 +230,7 @@ For each request, the Runtime then creates a new context that holds the caller a
 
 Modules call each other through declared operations. When a membership ends, Subscriptions asks Access to remove the access that the membership gave. It cannot edit Access's tables. Access supplies a writer restricted to membership grants. Expiring a pass leaves the customer's separate purchase of Harbour Loop intact.
 
-Content gives Media the image IDs in each published translation, or an empty list on withdrawal. Media prepares the statements that replace the translation's live references. Content runs them in the [same D1 batch](/architecture/data#protect-the-last-seat) as the publication. Each statement checks for the new entry version, so a stale publication cannot change [which images visitors can see](/capabilities/media#who-can-see-a-file).
+Media's `Media` service lets another module decide which images visitors can see. The module passes `showWhile` a condition over its own tables, and Media adds it to every query that serves a public image. Content keeps a row for each image in a live translation and changes those rows in the [same D1 batch](/architecture/data#protect-the-last-seat) as the publication. An image therefore stops being public [when its last page is withdrawn](/capabilities/media#who-can-see-a-file), even if Media is off at that moment.
 
 ## Offer operations that work on lists
 

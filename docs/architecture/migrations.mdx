@@ -27,15 +27,13 @@ With `pakshi dev`, you can add a collection or an optional top-level field. You 
 
 Remove an optional field to hide it. Restore the same storage key and definition to see its values again. An edit to a record in `site.data` preserves its hidden fields. Saving another Content field preserves the hidden draft value. Publishing keeps the previously published value separate from unpublished edits. Hidden columns still count towards [D1's column limit](#check-physical-limits-before-deployment).
 
-The Runtime checks every module before switching configurations. For Content, it rejects changes to field types, required fields, localisation, uniqueness, and reference targets or cardinality. It treats a group or list of blocks as one field.
+The Runtime checks every module before switching configurations. It compares each changed field with the values already stored. For a collection with `publishing: true`, that includes drafts and what is live.
 
-For a collection without `publishing`, the Runtime compares the change with the records already stored.
-
-- A field can become `required` once every record has a value. Blank text and an empty list don't count. Release a new field without `required`, fill in the existing records, then make it required. A field with a `default` needs only one release, because the Runtime gives the default to every record without a value. If the release that is still live saves one more record before the switch, the new release reads the default there too. Changing the default later affects new records only.
-- A unique rule, or a new condition on one, can be added once the stored records follow it.
+- A field can become `required` once every record has a value. Blank text and an empty list don't count. In a published collection, only the live entries need one, because a draft may be incomplete. Release a new field without `required`, [fill in the existing records](#fill-a-new-field-on-a-live-site), then make it required. In `site.data`, a field with a `default` needs only one release, because the Runtime gives the default to every record without a value. If the release that is still live saves one more record before the switch, the new release reads the default there too. Changing the default later affects new records only.
+- A unique rule, or a new condition on one, can be added once the stored records follow it. In a published collection, live entries have to follow it.
 - A `select` can drop an option that no record uses, and a `group` can change shape if every stored value still fits.
 - A collection that holds records cannot be renamed. A name that only differs in capital letters or underscores, such as `Bookings` and `bookings`, is refused even while the collection is empty, because both would use one table.
-- A field cannot start storing a different kind of value, such as a number in place of text. Give the new field its own `key`.
+- A field cannot start storing a different kind of value, such as a number in place of text. A stored field cannot start or stop being `localized`. Give the new field its own `key`.
 
 The message names the field and how many records are in the way. For a removed option, it also names the option, so staff can filter by it in Studio. To try a different structure, run `pnpm exec pakshi dev --fresh` for a separate, disposable database. You can also correct the definition and save the file again.
 
@@ -45,7 +43,7 @@ On D1, a site release can make the same changes as a local run. It can also chan
 
 Each Site Worker uses [the release it was built for](/architecture/modules#how-the-host-connects-modules). Studio and background work use the active release. A rollback to a previously installed schema hides newer fields and collections while retaining their drafts, published values and records. Releasing the newer build makes them visible again.
 
-For a collection without `publishing`, the Runtime checks the stored records before a rollback too. It refuses a release if a record holds a value that release does not accept, or lacks one it requires. Returning to the newer build gets the same check, because records saved during the rollback may lack its required fields. The message names the collection and field, and counts the records to change first.
+The Runtime checks the stored records before a rollback too. It refuses a release if a record holds a value that release does not accept, or lacks one it requires. Returning to the newer build gets the same check, because records saved during the rollback may lack its required fields. The message names the collection and field, and counts the records to change first.
 
 If a collection or storage key disappears and the requested schema is unknown, the publisher and the Runtime stop the release. To change only the text staff see in Studio, edit the label.
 
@@ -79,12 +77,12 @@ Walks, 286 records
 Existing walks can omit `distanceKm`, so that addition needs no decision. The publisher stops before the new calendar goes live and names the missing key.
 
 ```text title="Release check"
-content.walks.meetingPoint disappeared. If you renamed it, set
-key: "meetingPoint" on the new field. Otherwise restore the field
-or roll back to an installed schema.
+walks.meeting_point disappeared. Records with a value: 286. If you
+renamed the field, set key: "meeting_point" on the new one.
+Otherwise restore it.
 ```
 
-Each top-level field has a storage key. The key defaults to the field name. To rename a field, keep its original key and its existing type and constraints.
+Each top-level field has a storage key. The key defaults to the field name, and the message shows it as the database column does. `key: "meetingPoint"` and `key: "meeting_point"` mean the same. To rename a field, keep its original key and its existing type and constraints.
 
 ```ts title="Confirm a rename"
 startLocation: text({ key: "meetingPoint" }),
@@ -102,53 +100,73 @@ Removing a field, or disabling a module, only hides its data. Actually deleting 
 
 [D1 limits each table to 100 columns](https://developers.cloudflare.com/d1/platform/limits/). A field hidden from the SDK still counts if its column remains in storage. The migration planner checks the physical schema at each step, including system columns, retired fields, and old and new representations that must coexist. If a step would exceed the limit, it blocks the release and identifies the table. The operator must plan any cleanup separately.
 
-## Replace a field with a relationship
+## Fill a new field on a live site
 
-A rename preserves the value as it stands. Creating [shared leader profiles](/architecture/data#define-a-collection) from a list of names requires a different migration. Suppose an existing site stored the leader of each walk as free text. Two people may share a name, and a staff member may edit a walk while the migration runs.
+A rename preserves the value as it stands. Creating [shared leader profiles](/architecture/data#define-a-collection) from a list of names has to change every walk. Suppose a live site stores the leader of each walk as free text in `guide`. Two leaders may share a name, and staff may edit a walk while the work runs.
 
-1. **Add the new structure beside the old one.** Create the leaders collection and an optional reference on each walk. Update the code that saves walks, so that it either sets the reference or marks the walk for processing. Any old code that can do neither has to stop first, or those edits have to be paused.
-2. **Process existing records in small batches.** The Runtime picks a batch of walks, notes their versions, and passes them to the site's transformation function, along with a way to look up the leaders it needs. That function runs in a separate Worker with no direct database access, because the site author wrote it. Every batch must use the same saved version of the function, even if the site is deployed again halfway through.
-3. **Check and save each result.** The Runtime validates what the function returns and saves it only if the walk has not changed in the meantime. If an editor changed the walk, it is processed again later. If a name matches two leaders, staff have to choose.
-4. **Record progress along with the work.** If the job crashes, it continues from where it stopped and never skips an unresolved record. Switch the site to the new reference only when no walk is left without one.
+1. **Release the new field without `required`.** Add `leader: reference("leaders")` beside `guide`. The previous release can still save walks without it.
+2. **Fill it with a [workflow](/architecture/execution#use-a-workflow-for-a-process-that-waits).** Each step handles one page of walks. If the Worker stops, the run continues from the last finished step.
+3. **Settle what the workflow could not.** Staff choose the leader wherever a name has no match or more than one.
+4. **Make the field `required`, or remove the old one, in a later release.** The Runtime refuses that release while a stored record breaks the new rule, and says how many do.
 
-### Backfill a Content reference on standalone D1
+```ts title="src/walk-leaders.ts"
+import type { Client } from "pakshi"
+import type config from "../pakshi.config"
 
-Suppose `walks.guide` holds a name. Add an optional, single `walks.leader` reference to `leaders`. Each leader needs a text field called `name`. All three fields must be shared across locales.
-
-Save a self-contained JavaScript Worker in the site source. Use a job ID of up to 64 lowercase letters, digits and hyphens, starting with a letter. The file must fit in 65,536 UTF-16 code units.
-
-The Worker receives the job ID and up to ten records. Each record contains only the draft ID and the selected source value. Return one lookup per ID. A null match asks staff to choose.
-
-```js title="migrations/walk-leaders.mjs"
-import { WorkerEntrypoint } from "cloudflare:workers";
-
-export default class WalkLeaders extends WorkerEntrypoint {
-  transform({ records }) {
-    return records.map(({ id, value }) => ({
-      id,
-      match: value?.trim() || null,
-    }));
-  }
+export async function fillLeaders(site: Client<typeof config>, cursor?: string) {
+	const { items, nextCursor } = await site.content.walks.drafts.list({ limit: 25, cursor })
+	const left: string[] = []
+	for (const { id, version, data } of items) {
+		if (!data.guide || data.leaderId) continue
+		const { items: matches } = await site.content.leaders.list({
+			where: { name: data.guide },
+			limit: 2,
+		})
+		const [leader, another] = matches
+		if (!leader || another) {
+			left.push(id)
+			continue
+		}
+		const saved = await site.content.walks.drafts.update(id, {
+			version,
+			changes: { leader: leader.id },
+		})
+		if (saved.status !== "saved") left.push(id)
+	}
+	return { left, nextCursor }
 }
 ```
 
-Publish the build with both fields and the Worker. [Upgrade the Runtime](/operations/releases#upgrade-the-standalone-runtime) if it predates backfills. Create the leader profiles in Studio. While the job runs, update the reference whenever you change a guide's name, or clear it so the job revisits that draft.
+```ts title="src/workflows/walk-leaders.ts"
+import { defineWorkflow } from "pakshi/workflow"
+import { z } from "zod"
+import config from "../../pakshi.config"
+import { fillLeaders } from "../walk-leaders"
 
-Run the command from the directory with the standalone deployment ledger.
-
-```sh
-pnpm exec pakshi backfill walk-leaders \
-  --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE" \
-  --collection walks --source guide --reference leader --match name
+export default defineWorkflow({
+	site: config,
+	input: z.strictObject({}),
+	async run({ step, site }) {
+		const left: string[] = []
+		let cursor: string | undefined
+		let page = 0
+		do {
+			const filled = await step.do(`Page ${++page}`, () => fillLeaders(site, cursor))
+			left.push(...filled.left)
+			cursor = filled.nextCursor ?? undefined
+		} while (cursor)
+		return { left }
+	},
+})
 ```
 
-Each run processes one batch. The Runtime loads the Worker without bindings or outbound network access. It checks the results, looks up exact matches in the target drafts and writes only if the source draft version and the unique match still hold. The draft revision names `migration:walk-leaders` as the author.
+Declare `"walk-leaders": workflow<Record<string, never>>()` in `defineSite` and publish the build. Then [start a run](/architecture/execution#start-a-run-and-send-a-decision) from **Activity** in Studio or through the staff API. The run keeps the code it started with, even if you release the site again before it ends. Its output lists the walks that still need a leader.
 
-- For `pending`, repeat the command. You can also repeat it after a timeout.
-- For `paused`, check the listed draft IDs. Create missing profiles, resolve duplicate names or set the reference in Studio. Then repeat the command.
-- For `complete`, review the drafts and publish them separately. The job leaves live and scheduled revisions unchanged.
+The version stops the workflow from overwriting someone else's edit. A walk that staff save during the run ends up in the list, or behind the page the workflow has reached. Start another run with a new key until the list holds only walks that staff must settle.
 
-Keep the private deployment ledger and the saved build identified by `buildId`. The ledger selects that same build after a new release. D1 keeps the Worker checksum, field mapping and checkpoint. If the original file needs a correction, use a new migration ID and filename. A new job only fills missing references.
+The workflow changes drafts, so visitors see the leaders once each walk is published. Site code can publish as well, with `site.content.walks.publish(id, { version })`. That also publishes any unfinished edit in the draft, so publish only the walks whose drafts matched the live version before the change, and leave the others to staff.
+
+A collection without `publishing` works the same way. List the records with `site.data`, and pass each record's version to `update`.
 
 ### Tighten rules last
 
