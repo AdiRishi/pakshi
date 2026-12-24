@@ -54,7 +54,7 @@ Run these checks at the workspace root.
 
 ```sh
 pnpm exec turbo run compile build typecheck test --filter=@repo/workflow-host --filter=@repo/workflow-protocol --filter=@repo/managed --filter=@repo/standalone --cache=local:
-pnpm exec turbo run test --filter=@repo/journeys -- modules.spec.ts
+pnpm exec turbo run test --filter=@repo/journeys -- activity.spec.ts
 ```
 
 The managed tests use a local service in place of a remote dispatch namespace. Complete the [deployed isolation and upgrade checks](../../docs/contributing/verification.mdx) on the target account.

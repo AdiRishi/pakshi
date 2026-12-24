@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdtempDisposable, readFile, writeFile } from "node:fs/promises";
+import { mkdtempDisposable, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -23,7 +23,6 @@ export async function generate(directory: string) {
 type Sites = {
   createSite: Awaited<ReturnType<typeof generate>>;
   weekendWalks: string;
-  quietWalks: string;
 };
 
 export const test = base.extend<{}, Sites>({
@@ -38,17 +37,6 @@ export const test = base.extend<{}, Sites>({
     async ({ createSite }, use) => {
       const cwd = await createSite("weekend-walks", "weekend-walks");
       await run("pnpm", ["check"], { cwd });
-      await use(cwd);
-    },
-    { scope: "worker", timeout: 180_000 },
-  ],
-  quietWalks: [
-    async ({ createSite }, use) => {
-      const cwd = await createSite("quiet-walks", "weekend-walks");
-      const config = join(cwd, "pakshi.config.ts");
-      const source = await readFile(config, "utf8");
-      await writeFile(config, source.replace(/notify:\s*"duty",?/u, ""));
-      await run("pnpm", ["build"], { cwd });
       await use(cwd);
     },
     { scope: "worker", timeout: 180_000 },

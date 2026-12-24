@@ -69,7 +69,7 @@ Put each decision in the package that enforces it. Subscriptions decides when a 
 - Keep a small helper beside the code that uses it. Move it when it has a clear purpose of its own.
 - Put tests in a separate `tests` folder that mirrors `src`, with its own TypeScript configuration. The test settings then cannot hide a problem in the production code.
 - Give each target only the global types it has. Browser code should not be able to refer to a Worker type by accident.
-- Put tests that cross several applications in `tooling/journeys/tests/e2e/`, and name them after the task the user is trying to do.
+- Put tests that cross several applications in `tooling/journeys/tests/e2e/`, and name them after the task the user is trying to do. Keep one for each main flow, such as buying something, and only follow its happy path. Test retries, races, refusals and other edge cases in the package that handles them.
 
 ## Decide what gets published
 

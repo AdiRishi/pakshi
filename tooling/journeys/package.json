@@ -9,7 +9,6 @@
   "devDependencies": {
     "@better-auth/utils": "catalog:",
     "@playwright/test": "catalog:",
-    "@repo/content-contract": "workspace:*",
     "@repo/forms-contract": "workspace:*",
     "@repo/local-dev": "workspace:*",
     "@repo/package-checks": "workspace:*",
