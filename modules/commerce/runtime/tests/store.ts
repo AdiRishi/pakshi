@@ -167,8 +167,8 @@ export const accepted = Effect.fnUntraced(function* (shop: Shop, claim: Claim) {
 });
 
 /** Closes a checkout and releases its holds in one batch, as Payments does. */
-export const release = Effect.fnUntraced(function* (shop: Shop, claim: Claim, closed = true) {
-  const [first, ...others] = yield* shop.release(claim, closed ? sql`1` : sql`0`);
+export const release = Effect.fnUntraced(function* (shop: Shop, claim: Claim, closed = sql`1`) {
+  const [first, ...others] = yield* shop.release(claim, closed);
   if (first) yield* database.batch([first, ...others]);
   return (yield* shop.review(claim))?.state === "released";
 });

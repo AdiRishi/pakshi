@@ -175,7 +175,7 @@ export function purchaseOperations(database: Database["Service"]) {
     const transition = crypto.randomUUID();
     return [
       db.run(sql`UPDATE commerce_purchases SET state='released',transition=${transition}
-        WHERE quote_id=${quoteId} AND buyer=${buyer} AND state='held' AND ${closed}`),
+        WHERE quote_id=${quoteId} AND buyer=${buyer} AND state='held' AND (${closed})`),
       ...movements(database, transition, "release", yield* Clock.currentTimeMillis),
       db.run(sql`UPDATE commerce_carts SET revision=${crypto.randomUUID()} WHERE buyer=${buyer} AND id=(
         SELECT cart_id FROM commerce_purchases WHERE transition=${transition})`),

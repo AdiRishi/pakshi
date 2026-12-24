@@ -470,7 +470,7 @@ it.effect("a checkout that did not close keeps its goods and gift credit held", 
     const claim = yield* attempt(owner.buyer, 2, gift.code);
     expect((yield* shop.accept(claim)).status).toBe("accepted");
     const held = yield* shop.staff.overview();
-    expect(yield* release(shop, claim, false)).toBe(false);
+    expect(yield* release(shop, claim, sql`0`)).toBe(false);
     expect(yield* shop.staff.overview()).toEqual(held);
     expect(yield* release(shop, claim)).toBe(true);
   }),
@@ -488,5 +488,18 @@ it.effect(
       expect(yield* shop.accept({ ...first, quoteId: otherTab.id })).toEqual({ status: "changed" });
       const fresh = yield* ready(shop.site.prepare(owner));
       expect((yield* shop.accept({ ...first, quoteId: fresh.id })).status).toBe("accepted");
+    }),
+);
+
+it.effect(
+  "closing one checkout leaves everyone else's goods held, whatever its condition says",
+  () =>
+    Effect.gen(function* () {
+      const shop = yield* setup();
+      const claims = [yield* attempt(owner.buyer), yield* attempt(other.buyer)] as const;
+      for (const claim of claims) expect((yield* shop.accept(claim)).status).toBe("accepted");
+      yield* release(shop, claims[0], sql`0 OR 1`);
+      expect((yield* shop.review(claims[1]))?.state).toBe("held");
+      expect((yield* shop.staff.overview()).stock).toMatchObject([{ onHand: 5, held: 1 }]);
     }),
 );
