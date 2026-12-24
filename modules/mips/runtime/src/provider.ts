@@ -1,4 +1,5 @@
 import {
+  latePaymentMillis,
   type PaymentProvider,
   type PaymentRequest,
   type PaymentSession,
@@ -75,9 +76,6 @@ function supported(request: PaymentRequest) {
 function order({ checkoutId, amount, currency }: PaymentRequest) {
   return { id_order: orderReference(checkoutId), currency, amount: amount / 100 };
 }
-
-/** mIPS doesn't say how late a payment can arrive, so this is as long as for Razorpay. */
-const latePayments = 4 * 24 * 60 * 60 * 1000;
 
 export function mipsProvider(config: MipsSettings): PaymentProvider {
   const { merchant, entityId, operatorId, operatorPassword, username, password } = config;
@@ -225,7 +223,7 @@ export function mipsProvider(config: MipsSettings): PaymentProvider {
       const record = await original(request, sessionId);
       // mIPS cannot close an order. Pakshi stops offering it and still honours a late payment.
       return !record || record.order_status === "waiting" || record.order_status === "fail"
-        ? { ...terms(request), status: "expired", lateUntil: request.expiresAt + latePayments }
+        ? { ...terms(request), status: "expired", lateUntil: request.expiresAt + latePaymentMillis }
         : sessionFor(request, record);
     },
     acknowledgement: "success",

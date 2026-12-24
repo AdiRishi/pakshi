@@ -88,9 +88,9 @@ Your site package returns a `QuoteReference` from its own call. The site passes 
 - `rejected` means the provider refused and created nothing. A thrown error means the outcome is unknown, and the attempt stays pending.
 - It sets `expiresAt` before it starts, and calls `expire(request, sessionId)` to stop taking payment. A `paid` result means the buyer was first. A `pending` result means a charge is in flight.
 - If the merchant can't close a session, `expire` returns `expired` with `lateUntil`. Payments looks for a late payment until then.
-- `verify` checks the signature and sends no requests, because the provider waits for the answer. Payments answers `forged` with a 400 and everything else with a 200.
+- `verify` checks the signature and sends no requests, because the provider waits for the answer. Payments answers `forged` with a 400 and everything it takes with a 200.
 - A notice from `verify` says what to read, never what happened. It names a session, or a payment whose refunds and disputes to read with `reversals`. Payments reads it in a job. Return `unrelated` for a genuine message with nothing to read, such as an event of another account.
-- If only the provider can read its messages, return `{ encrypted }` from `verify` and add `decrypt`, which runs in the job.
+- If only the provider can read its messages, return `{ encrypted }` from `verify` and add `decrypt`, which runs in the job. Anyone can send such a message, so Payments limits them by sender and doesn't repeat a `decrypt` that fails.
 
 ## Stripe
 
@@ -118,7 +118,7 @@ Add `mips({ currencies, orderAmountUnit })` from `@pakshi/mips`. Use only mercha
 - Set `MERCHANT`, `ENTITY_ID`, `OPERATOR_ID`, `OPERATOR_PASSWORD`, `USERNAME`, `PASSWORD`, `SALT`, and `CIPHER_KEY`, each after `PAKSHI_MIPS_`. Set `currencies` to the approved subset of MUR, EUR, ZAR, GBP, and USD. The minimum is one major unit.
 - Confirm whether `get_order_all_data` returns `orderAmountUnit` in `"major"` or `"minor"` units. The 25-character base-36 order reference preserves the UUID and identifies the payment.
 - Embed only the returned iframe URL. `find` queries the order without creating another zone. mIPS cannot close an order, so `expire` only reports that it is unpaid, and Payments looks for a late payment for four more days. Enable `useOrderLink` only after confirming that `order_link` resumes the original iframe. Otherwise a waiting order stays pending.
-- Rate-limit the Instant Merchant Notification endpoint. The adapter accepts up to 16 KiB of form or JSON data, and Payments answers plain `success`. A job then asks mIPS to decrypt `crypted_callback` and reads the order. The notification has no independent sender signature and can replay.
+- The adapter accepts up to 16 KiB of form or JSON data, and Payments answers plain `success`. A job then asks mIPS to decrypt `crypted_callback` and reads the order. The notification has no independent sender signature and can replay.
 
 The [mIPS API portal](https://docs.mips.mu/) exposed no public project during review. The fixtures follow the pinned [Offload adapter](https://github.com/AdiRishi/offload-cms/tree/6ca7ea9e73c116aa5f36748364b6b3996b042163/packages/payments/src/mips) and [test server](https://github.com/AdiRishi/offload-cms/blob/6ca7ea9e73c116aa5f36748364b6b3996b042163/e2e/stubs/mips.ts). The [mIPS WooCommerce plugin](https://wordpress.org/plugins/mips-payment-gateway-for-woocommerce/) corroborates the payment zone fields. Verify the endpoints, amount unit, payment script, iframe, and notification responses in the merchant's sandbox.
 

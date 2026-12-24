@@ -10,6 +10,7 @@ import {
   handleJob,
   InvalidRelease,
   Jobs,
+  Limiter,
   operation,
   personInStudio,
   screen,
@@ -134,6 +135,7 @@ export default defineModule({
     const { offers, tax, returnPath, presentation } = options;
     const database = yield* Database;
     const jobs = yield* Jobs;
+    const limiter = yield* Limiter;
     const { mode, siteOrigin, publicUrl } = yield* Environment;
     const services = yield* Effect.context();
     const source = (module: string) =>
@@ -224,13 +226,16 @@ export default defineModule({
         const body = yield* Effect.promise(() => request.text());
         const notice = yield* Effect.tryPromise(() => adapter.verify(body, request.headers));
         if (notice === "forged") return new Response(null, { status: 400 });
-        if (notice !== "unrelated")
-          yield* jobs.send(ReadNotice, {
-            provider: adapter.provider,
-            merchant: adapter.merchant,
-            notice,
-          });
-        return new Response(adapter.acknowledgement ?? null);
+        const { provider, merchant, acknowledgement = null } = adapter;
+        if (notice === "unrelated") return new Response(acknowledgement);
+        // Anyone can send one of these. The checkouts' own checks find a payment that this refuses.
+        if ("encrypted" in notice) {
+          const { address } = yield* Caller;
+          if (!(yield* limiter.allow("notice:" + address)))
+            return new Response(null, { status: 429 });
+        }
+        yield* jobs.send(ReadNotice, { provider, merchant, notice });
+        return new Response(acknowledgement);
       });
 
     return {

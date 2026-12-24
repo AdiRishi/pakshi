@@ -131,11 +131,11 @@ If the first reply was lost, no buyer ever received the payment link. The Runtim
 
 Stripe sessions and Razorpay payment links close at the provider. Razorpay Orders and mIPS orders have no way to close, so Pakshi stops offering them. A buyer who still has that payment form open can pay late.
 
-The provider normally sends a notice of a late payment. In case it gets lost, the Runtime keeps asking about the order for four days, at ever longer intervals of up to six hours. The adapter sets how long. Razorpay [asks the bank about an unanswered payment for three days](https://razorpay.com/docs/payments/payments/late-authorisation), and the fourth day covers a buyer who comes back to the form. mIPS doesn't say how late a payment can arrive, so its adapter uses the same time. The checks end early if the site disconnects the account.
+The provider normally sends a notice of a late payment. In case it gets lost, the Runtime keeps asking about the order for four days, at ever longer intervals of up to six hours. The adapter sets how long. Razorpay [asks the bank about an unanswered payment for three days](https://razorpay.com/docs/payments/payments/late-authorisation), and the fourth day covers a buyer who comes back to the form. mIPS doesn't say how late a payment can arrive, so its adapter uses the same time. If the site disconnects the account, the Runtime can't ask any more. If it connects the account again within the four days, it carries on.
 
 Pakshi honours a verified late payment once. It takes the goods and gift credit again if they are still available. Otherwise the payment stays paid with fulfilment outstanding, and staff can restock the goods or refund it.
 
-The Runtime checks an open payment after waiting as long as the payment has already been open, and at least once an hour. Each check is a saved job that plans the next one. New payments get checked first, and abandoned ones don't hold them up. A site with no open payment does no work.
+The Runtime checks an open payment after waiting as long as the payment has already been open, and at least once an hour. Each check is a saved job that plans the next one. New payments get checked first, and abandoned ones don't hold them up. A site does no such work unless a payment is open, or expired within the last four days at a provider that can still take it.
 
 ## Confirm a payment
 
@@ -147,9 +147,13 @@ Messages can be repeated, arrive late, or arrive out of order. A webhook and a l
 
 The Runtime checks the signature, puts the message on the queue and answers. It asks the provider about the payment afterwards, because a provider may not wait. Razorpay counts an answer that takes [more than five seconds](https://razorpay.com/docs/webhooks/best-practices) as a failure, and switches the webhook off after 24 hours of failures. If the provider can't be reached, the queue tries again for almost six hours.
 
-- **Genuine messages** are always accepted, even about payments that didn't come from Pakshi. The merchant may use the same account elsewhere.
+- **Genuine messages** get a 200, even about payments that didn't come from Pakshi. The merchant may use the same account elsewhere.
 - **Forged messages** get a 400.
-- **mIPS messages** have no signature that Pakshi can check. The Runtime accepts them, and mIPS decrypts them in the job. One that mIPS refuses changes nothing.
+- **Messages that the Runtime can't take now** get an error, so that the provider sends them again. That happens if the queue refuses the message, or for a moment during a release.
+
+mIPS messages have no signature that Pakshi can check, so anyone can make one up. mIPS decrypts them in the job. If that doesn't work, the Runtime writes a line to its log and drops the message, without trying again or keeping what it said. A made-up message therefore costs one job and one request to mIPS. The Runtime takes about 20 such messages a minute from one sender and answers the rest with a 429.
+
+A genuine mIPS message can be dropped too, such as while mIPS is down. The Runtime's own checks then find the payment, within about an hour for an open checkout and about six hours for an expired one. They can't find it for a checkout that staff closed by hand, or one that expired more than four days ago. [Reconciling the payment](/operations/recovery#reconcile-payments-with-the-provider) does.
 
 When Payments records a verified charge, it saves the payment and the [follow-up work](/architecture/execution#choose-how-to-start-the-work) in one commit.
 

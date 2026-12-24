@@ -310,18 +310,20 @@ export function openCheckouts({ db, run, batch }: Database["Service"], jobs: Job
     const overdue = and(eq(checkouts.status, "pending"), lte(checkouts.expiresAt, now - hour));
     const late = and(eq(checkouts.status, "expired"), gt(checkouts.lateUntil, now));
     const undelivered = and(eq(checkouts.outstanding, true), isNull(checkouts.failedJob));
-    for (const [job, where] of [
-      [Deliver, undelivered],
-      [Check, overdue],
-      [Check, late],
+    const id = sql`${checkouts.checkoutId}`;
+    for (const [job, where, order] of [
+      [Deliver, undelivered, id],
+      [Check, overdue, id],
+      // With the plus, SQLite reads the index of late payments and not the whole table.
+      [Check, late, sql`+${id}`],
     ] as const)
       for (let after = ""; ;) {
         const rows = yield* run(
           db
             .select({ checkoutId: checkouts.checkoutId })
             .from(checkouts)
-            .where(and(where, gt(checkouts.checkoutId, after)))
-            .orderBy(checkouts.checkoutId)
+            .where(and(where, gt(order, after)))
+            .orderBy(order)
             .limit(100),
         );
         const [first, ...others] = yield* Effect.forEach(rows, ({ checkoutId }) =>

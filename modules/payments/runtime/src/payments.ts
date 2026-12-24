@@ -240,13 +240,16 @@ export function openPayments({ provider, account, checkouts, refunds, free }: Pa
   ) {
     const adapter = account(key);
     if (!adapter) return;
-    const readable =
-      "encrypted" in notice
-        ? yield* Effect.tryPromise({
-            try: async () => (await adapter.decrypt?.(notice.encrypted)) ?? null,
-            catch: (error) => (error instanceof Error ? error : new Error(String(error))),
-          })
-        : notice;
+    let readable: PaymentNotice | null = null;
+    if ("encrypted" in notice) {
+      const { encrypted } = notice;
+      const answer = yield* Effect.option(
+        Effect.tryPromise(async () => adapter.decrypt?.(encrypted)),
+      );
+      readable = Option.getOrNull(answer) ?? null;
+      // Anyone can send one, so a repeat would only cost more. The checks find a real payment.
+      if (!readable) console.error(`A notice to ${adapter.provider} could not be decrypted.`);
+    } else readable = notice;
     if (readable && !(yield* receive(adapter, readable)))
       return yield* Effect.fail(
         new Error("The provider did not answer, or its answer does not match the checkout."),

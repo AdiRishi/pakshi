@@ -1,8 +1,10 @@
 import { expect, it } from "@effect/vitest";
 import type { PaymentRequest } from "@pakshi/payment-service";
 import { Merchant, RefundingMerchant } from "@repo/store-fixture";
+import { env } from "cloudflare:workers";
 import { Effect, Fiber } from "effect";
 import * as TestClock from "effect/testing/TestClock";
+import { vi } from "vitest";
 
 import { access, buyer, ready, recording, storefront } from "../storefront.ts";
 
@@ -198,30 +200,94 @@ it.effect("a notice that names only the session finds its checkout", () =>
   }),
 );
 
+/** Only this merchant can read its notices, so anyone can make one up. */
+class Encrypting extends RefundingMerchant {
+  readonly acknowledgement = "success";
+  decrypted = 0;
+  override verify = async (encrypted: string) => ({ encrypted });
+  async decrypt(encrypted: string) {
+    this.decrypted++;
+    if (this.unavailable) throw new Error("The merchant is down: " + encrypted);
+    const notice = this.notices.get(encrypted);
+    return notice && notice !== "unrelated" ? notice : null;
+  }
+}
+
 it.effect("a merchant that encrypts its notices is asked to decrypt them after the answer", () =>
   Effect.gen(function* () {
-    class Encrypting extends RefundingMerchant {
-      readonly acknowledgement = "success";
-      override verify = async (encrypted: string) => ({ encrypted });
-      async decrypt(encrypted: string) {
-        if (this.unavailable) throw new Error("The merchant is down");
-        const notice = this.notices.get(encrypted);
-        return notice && notice !== "unrelated" ? notice : null;
-      }
-    }
     const merchant = new Encrypting();
     const { checkout } = yield* storefront({ merchant });
     const { checkoutId } = yield* ready(checkout.start(recording));
     merchant.pay(checkoutId);
     const { provider, ...notice } = merchant.notice(checkoutId);
-    merchant.unavailable = true;
     const address = "https://staff.walks.example/webhooks/payments/" + provider;
     const answer = yield* checkout.visit(new Request(address, { method: "POST", ...notice }));
     expect([answer.status, yield* Effect.promise(() => answer.text())]).toEqual([200, "success"]);
-    expect(yield* checkout.webhook({ ...notice, provider, body: "nonsense" })).toBe(true);
-    merchant.unavailable = false;
+    expect(merchant.decrypted).toBe(0);
     yield* checkout.work();
-    expect(checkout.queued("read-notice")).toBe(0);
     expect(yield* checkout.get(checkoutId)).toMatchObject({ status: "paid" });
+  }),
+);
+
+it.effect("a notice that a stranger made up is tried once, and nothing of it is kept", () =>
+  Effect.gen(function* () {
+    const merchant = new Encrypting();
+    const { checkout } = yield* storefront({ merchant });
+    const { checkoutId } = yield* ready(checkout.start(recording));
+    merchant.pay(checkoutId);
+    const log = vi.spyOn(console, "error").mockReturnValue();
+    const { provider } = merchant;
+    const send = (body: string) => checkout.webhook({ provider, body, headers: new Headers() });
+    expect(yield* send("stranger-1")).toBe(true);
+    yield* checkout.work();
+    merchant.unavailable = true;
+    expect(yield* send("stranger-2")).toBe(true);
+    // The genuine one that arrives now is lost too.
+    expect(yield* checkout.webhook(merchant.notice(checkoutId))).toBe(true);
+    yield* checkout.work();
+    expect(merchant.decrypted).toBe(3);
+    expect(checkout.queued("read-notice")).toBe(0);
+    const kept = yield* Effect.promise(() =>
+      env.DB.prepare(
+        "SELECT payload FROM jobs_failures UNION ALL SELECT payload FROM jobs_saved WHERE name = 'read-notice'",
+      ).all(),
+    );
+    expect(kept.results).toEqual([]);
+    expect(log).toHaveBeenCalledTimes(3);
+    expect(JSON.stringify(log.mock.calls)).not.toContain("stranger");
+    log.mockRestore();
+
+    merchant.unavailable = false;
+    yield* TestClock.adjust("1 hour");
+    yield* checkout.drain();
+    expect(yield* checkout.get(checkoutId)).toMatchObject({ status: "paid" });
+  }),
+);
+
+it.effect("one sender can only post so many notices that nobody signed", () =>
+  Effect.gen(function* () {
+    const signing = new RefundingMerchant("signed");
+    const { checkout } = yield* storefront({ merchants: [new Encrypting("sealed"), signing] });
+    const post = Effect.fnUntraced(function* (provider: string, address: string) {
+      const request = new Request("https://staff.walks.example/webhooks/payments/" + provider, {
+        method: "POST",
+        body: "made up",
+        headers: { "CF-Connecting-IP": address },
+      });
+      return (yield* checkout.visit(request)).status;
+    });
+    // An IPv6 sender can choose the last four groups.
+    const answers = yield* Effect.forEach(Array(30).keys(), (n) =>
+      post("sealed", "2001:db8:0:7::" + n),
+    );
+    expect(answers[0]).toBe(200);
+    expect(answers.at(-1)).toBe(429);
+    expect(checkout.queued("read-notice")).toBeLessThan(30);
+    expect(yield* post("sealed", "2001:db8:0:8::1")).toBe(200);
+
+    const { provider, body, headers } = signing.announce({ paymentId: "till" });
+    headers.set("CF-Connecting-IP", "2001:db8:0:7::1");
+    for (let n = 0; n < 30; n++)
+      expect(yield* checkout.webhook({ provider, body, headers })).toBe(true);
   }),
 );

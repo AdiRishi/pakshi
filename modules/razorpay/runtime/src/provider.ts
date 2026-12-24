@@ -1,4 +1,5 @@
 import {
+  latePaymentMillis,
   type PaymentCapability,
   type PaymentProvider,
   type PaymentRequest,
@@ -20,12 +21,6 @@ export interface RazorpaySettings {
   readonly capabilities: readonly PaymentCapability[];
   readonly enableRefunds?: boolean;
 }
-
-/**
- * Razorpay asks the bank about an unanswered payment for three days, then gives up. The fourth day
- * covers a buyer who comes back to a form that is still open.
- */
-const latePayments = 4 * 24 * 60 * 60 * 1000;
 
 type Terms = Pick<PaymentRequest, "checkoutId" | "amount" | "currency">;
 
@@ -314,7 +309,7 @@ export function razorpayProvider({
       const session = await orderSession(input, id);
       if (session.status !== "open") return session;
       const { checkoutId, amount, currency } = input;
-      const lateUntil = input.expiresAt + latePayments;
+      const lateUntil = input.expiresAt + latePaymentMillis;
       return { id, checkoutId, amount, currency, status: "expired", lateUntil };
     },
     reversals,

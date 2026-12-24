@@ -124,6 +124,13 @@ export interface PaymentProvider {
   };
 }
 
+/**
+ * How long a payment can still arrive for a session that the merchant can't close. Razorpay asks
+ * the bank about an unanswered payment for three days. The fourth covers a buyer who comes back
+ * to an open form.
+ */
+export const latePaymentMillis = 4 * 24 * 60 * 60 * 1000;
+
 export function supportsPayment(
   capabilities: readonly PaymentCapability[],
   request: PaymentCapability,
