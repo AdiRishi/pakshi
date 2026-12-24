@@ -12,7 +12,6 @@ import { copyArchive } from "./index.ts";
 const tableRows = z.array(z.object({ name: z.string(), sql: z.string() }));
 const indexRows = z.array(z.object({ sql: z.string() }));
 const columnRows = z.array(z.object({ name: z.string() }));
-const found = z.array(z.object({ name: z.string() }));
 const row = z.record(z.string(), z.string());
 const quoted = (name: string) => `"${name.replaceAll('"', '""')}"`;
 const literal = (text: string) => `'${text.replaceAll("'", "''")}'`;
@@ -41,10 +40,9 @@ const missed = z.array(z.object({ module: z.string(), name: z.string() }));
 
 /**
  * Gets the rows ready for a live site, and says what runs again. An open workflow run ends,
- * because only Cloudflare knew how far it was. A cancelled deployment names the archive, so that
- * a restore that stopped can be told from a site that went live.
+ * because only Cloudflare knew how far it was.
  */
-function wake(db: DatabaseSync, environment: string, mark: string) {
+function wake(db: DatabaseSync, environment: string) {
   const has = (table: string) =>
     db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?").get(table) !==
     undefined;
@@ -53,12 +51,8 @@ function wake(db: DatabaseSync, environment: string, mark: string) {
   const { last } = deployments.parse(
     db.prepare("SELECT max(number) AS last FROM runtime_deployments").get(),
   );
-  const deployment = (last ?? 0) + 1;
+  // The next deployment could get the number of one that was cancelled.
   db.exec("DELETE FROM runtime_deployments WHERE status<>'active'");
-  db.prepare("INSERT INTO runtime_deployments VALUES (?, ?, 'backup', 'cancelled')").run(
-    mark,
-    deployment,
-  );
   const ended = db.prepare(`UPDATE workflow_runs SET status = 'missing_code' WHERE ${openRun}`);
   const runs = Number(ended.run().changes);
   for (const table of ["workflow_runs", "workflow_outputs", "workflow_signals"])
@@ -77,7 +71,7 @@ function wake(db: DatabaseSync, environment: string, mark: string) {
         .all(new Date().toISOString()),
     )
     .map(({ module, name }) => `${module}/${name}`);
-  return { deployment, runs, jobs, schedules };
+  return { deployment: last ?? 0, runs, jobs, schedules };
 }
 
 /** Moves the longest values of a row out of its statement, until that is short enough. */
@@ -154,23 +148,11 @@ export interface LiveStore {
   writeFile(key: string, path: string): Promise<void>;
 }
 
-/** Whether the database is new. Fails unless it has this archive and has never been live with it. */
-async function isEmpty({ query }: Pick<LiveStore, "query">, mark: string) {
-  const tables = found.parse(
-    await query(
-      "SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE '\\_cf%' ESCAPE '\\'",
-    ),
+async function isEmpty({ query }: Pick<LiveStore, "query">) {
+  const tables = await query(
+    "SELECT 1 FROM sqlite_schema WHERE type='table' AND name NOT LIKE '\\_cf%' ESCAPE '\\'",
   );
-  if (!tables.length) return true;
-  const [loaded] = tables.some(({ name }) => name === "runtime_deployments")
-    ? await query(`SELECT 1 FROM runtime_deployments AS loaded WHERE version = '${mark}'
-        AND NOT EXISTS (SELECT 1 FROM runtime_deployments
-          WHERE status = 'active' AND number > loaded.number)`)
-    : [];
-  if (loaded) return false;
-  throw new Error(
-    "The site has data, and a restore never overwrites any. Nothing was changed. To look at the backup beside the site, restore it under another --name with --simulate-email, so that the copy sends no real email. See pnpm exec pakshi docs recover-a-site.",
-  );
+  return !tables.length;
 }
 
 /**
@@ -191,16 +173,15 @@ export async function openArchive(archive: string, environment: string) {
     const { report, build, files, database, digest } = await copyArchive({ archive, directory });
     chmodSync(database, 0o600);
     using db = new DatabaseSync(database, { enableForeignKeyConstraints: false });
-    const mark = "backup:" + digest;
-    const woken = wake(db, environment, mark);
+    const woken = wake(db, environment);
     const sql = join(temporary.path, "database.sql");
     writeSql(db, sql);
     return {
       ...woken,
       report,
       build,
-      /** Fails if the site has any other data. */
-      check: (store: Pick<LiveStore, "query">) => isEmpty(store, mark),
+      digest,
+      isEmpty,
       async load(store: LiveStore, progress: (line: string) => void) {
         const there = new Set((await store.listFiles()).map(({ key }) => key));
         const missing = files.filter(({ key }) => !there.has(key));
@@ -213,7 +194,8 @@ export async function openArchive(archive: string, environment: string) {
           await Promise.all(
             missing.splice(0, 8).map(({ key, path }) => store.writeFile(key, path)),
           );
-        if (!(await isEmpty(store, mark))) return;
+        // Cloudflare imports all of it or nothing, so an earlier try has loaded it already.
+        if (!(await isEmpty(store))) return;
         progress("Loading the records.");
         await store.importSql(sql);
       },

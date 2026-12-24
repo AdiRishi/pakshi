@@ -13,7 +13,7 @@ Use this when a live site has lost data. If only a new version is broken, [roll 
 
 Whatever you do, [check what happened since](#check-what-happened-since) afterwards.
 
-`AGENTS.md` has the account ID and the site's name. Get access as in [Deploy](/guide/deploy#2-get-access), and run the commands in the site's folder. Without the folder, [get the source](/guide/live-site#if-you-dont-have-the-source) first. The `cf` commands use `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, so set both.
+`AGENTS.md` has the account ID and the site's name. Get access as in [Deploy](/guide/deploy#2-get-access), and run the commands in the site's folder. Without the folder, [get the source](/guide/live-site#if-you-dont-have-the-source) first. If the site itself is gone, [restore the backup](#restore-a-backup) from any other Pakshi site. The `cf` commands use `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, so set both.
 
 ## Go back in time
 
@@ -91,7 +91,9 @@ This makes a new site from [a backup](/guide/live-site#3-back-up), with its vers
 pnpm exec pakshi restore ../marlow-dental-backup --account-id "$CLOUDFLARE_ACCOUNT_ID" --name marlow-dental --owner lee@example.com
 ```
 
-It takes one to two minutes. It never overwrites anything. If the site still has a database with data, the command stops and changes nothing. In a new account, or if it says that something of that name exists already, choose another name.
+You can run it in any Pakshi site, such as [a new one](/agents), because the backup has the source. If the site used modules from other packages, install those there first. Afterwards, [get the source](/guide/live-site#if-you-dont-have-the-source) from the restored site.
+
+It takes one to two minutes. It never overwrites anything. If the site still has a database with data, the command stops and changes nothing. If that's only from a first deployment that never finished, delete it with `pakshi destroy`. In a new account, or if it says that something of that name exists already, choose another name.
 
 **If the first site still runs somewhere, add `--simulate-email`.** Otherwise both send emails to your customers, and both run the same jobs. The copy is then a test site, and stays one. A backup of a test site always becomes a test site again.
 
@@ -101,12 +103,12 @@ Before it starts, it says which site the backup is from, whether the new one sen
 
 - **Everything saved since the backup.**
 - **Staff.** `--owner` prints a file with a link for the owner, who then invites everybody else in Studio.
-- **The passwords of visitors.** They sign in with a code and can choose a new one.
+- **The passwords of visitors.** They sign in with a code and can choose a new one. If `marlow-dental-deploy` is gone, [turn off two-step sign-in](/capabilities/identity#turn-off-two-step-sign-in-for-a-visitor) for visitors who use it, because its key was there.
 - **The site's settings,** unless `marlow-dental-deploy` still exists. Set them as [for the first deployment](/guide/deploy). The command stops and names one that is missing. Set the keys of a payment account in any case if someone deleted `marlow-dental-runtime` too.
 
 Jobs that waited at the time of the backup run again, and so does each schedule that was due since then. The command names them. Somebody can get an email twice. A site with more than 900 files takes longer, because Cloudflare limits how many it accepts in five minutes.
 
-If the command stops, read the message and run it again. It continues where it was. Afterwards, attach the [domain](/operations/domains) again if the site is new.
+If the command stops, read the message and run the same command again. It continues where it was. Until it has finished, `pakshi deploy` is refused. Afterwards, attach the [domain](/operations/domains) again if the site is new.
 
 ## Check what happened since
 

@@ -71,18 +71,18 @@ export async function restoreSite(
 ) {
   const host = await openHost(target);
   using saved = await openArchive(archive, host.environment);
-  const { build, report, deployment, jobs, runs, schedules } = saved;
+  const { build, report, digest, deployment, jobs, runs, schedules } = saved;
   const { createdAt, counts, objects, missing, identity } = report;
-  // A test site stays one, also as a copy.
-  const test = simulated || report.mode === "simulated";
+  // A test site stays one, also as a copy, and also if a second try leaves out the option.
+  let test = simulated || report.mode === "simulated";
   const own = Object.keys(build.settings ?? {}).map((name) => "PAKSHI_SITE_" + name);
-  const describe = (configured: boolean) => [
+  const describe = (configured: boolean, before: boolean) => [
     `This is a backup of ${identity.project}. It is ${age(createdAt)} old, from ${createdAt}. Nothing saved since then comes back.`,
     test
       ? `${target.name} will be a test site. It only simulates email, webhooks and checkout.`
-      : `${target.name} will send real email.${configured ? "" : ` If ${identity.project} still runs, stop now and add --simulate-email. Otherwise both write to your customers.`}`,
+      : `${target.name} will send real email.${before ? "" : ` If ${identity.project} still runs, stop now and add --simulate-email. Otherwise both write to your customers.`}`,
     "The backup has no staff accounts. Invite the owner again with --owner, and then everybody else in Studio.",
-    "Visitors have to sign in again with a code. Their passwords are not in the backup.",
+    `Visitors have to sign in again with a code. Their passwords are not in the backup.${before ? "" : " Staff have to turn off two-step sign-in for those who use it, because its key is not in the backup either."}`,
     configured
       ? "The site still has its settings."
       : `The site needs its settings again.${own.length ? ` Its own are ${own.join(", ")}.` : ""} The deployment stops and names one that a module misses.`,
@@ -108,10 +108,13 @@ export async function restoreSite(
       simulated: test,
       settings,
       saved: {
+        digest,
         deployment,
-        async check(storage, configured) {
-          if (storage) await saved.check(host.store(storage));
-          for (const line of describe(configured)) console.error(line);
+        isEmpty: (storage) => saved.isEmpty(host.store(storage)),
+        announce(known, before) {
+          test ||= known?.mode === "simulated";
+          const configured = before || Object.keys(known?.values ?? {}).length > 0;
+          for (const line of describe(configured, before)) console.error(line);
         },
         load: (storage) => saved.load(host.store(storage), console.error),
       },

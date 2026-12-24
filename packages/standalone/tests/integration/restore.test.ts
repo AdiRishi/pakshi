@@ -6,6 +6,7 @@ import type { AddressInfo } from "node:net";
 import { test, type TestContext } from "node:test";
 
 import { bundle, records, seal, target, vault, writeVault } from "@repo/cloudflare-account";
+import type { Storage } from "@repo/deploy";
 import { sealBuild } from "@repo/release-format";
 import { destroy, readStatus, restoreSite } from "@repo/standalone";
 import * as Schema from "effect/Schema";
@@ -80,7 +81,7 @@ await test("a backup becomes a live site again, and the work that waited runs", 
 
   const restore = () =>
     restoreSite({ ...bundle, archive: "backup", simulated: false, settings: {} }, site.open);
-  await assert.rejects(restore(), /The site has data/u);
+  await assert.rejects(restore(), /walks has data/u);
   assert.deepEqual((await guests(site)).length, 2);
 
   await destroy(target, site.open);
@@ -98,7 +99,7 @@ await test("a backup becomes a live site again, and the work that waited runs", 
   for (let tries = 0; !printed() && tries < 100; tries++)
     await new Promise((resolve) => setTimeout(resolve, 100));
   assert.equal(printed(), 1);
-  await assert.rejects(restore(), /The site has data/u);
+  await assert.rejects(restore(), /walks has data/u);
 });
 
 await test("a site whose database is gone keeps its settings through a restore", async (context) => {
@@ -121,4 +122,30 @@ await test("a site whose database is gone keeps its settings through a restore",
   assert.notEqual(restored.databaseId, first.databaseId);
   assert.deepEqual(await guests(site), ["Ada"]);
   assert.equal(await site.call("vault/read"), "key-one");
+});
+
+await test("only the same restore can go on with one that stopped before it loaded the records", async (context) => {
+  const site = await account(context);
+  const build = seal("calendar", { modules: [bookings] });
+  await site.publish(build, {});
+  await book(site, "Ada");
+  await site.backUp("backup", build, "production");
+  await destroy(target, site.open);
+  const restore = (simulated: boolean, open = site.open) =>
+    restoreSite({ ...bundle, archive: "backup", simulated, settings: {} }, open);
+  const lost = async (at: typeof target) => {
+    const host = await site.open(at);
+    const importSql = async () => {
+      throw new Error("Connection lost");
+    };
+    return { ...host, store: (storage: Storage) => ({ ...host.store(storage), importSql }) };
+  };
+  await assert.rejects(restore(true, lost), /Connection lost/u);
+  const again = /Run the same pakshi restore again/u;
+  await assert.rejects(site.publish(build, {}), again);
+  await assert.rejects(readStatus(target, site.open), again);
+  // The first try made it a test site, and it must not send real email now.
+  const { restored } = await restore(false);
+  assert.equal(restored.mode, "simulated");
+  assert.deepEqual(await guests(site), ["Ada"]);
 });

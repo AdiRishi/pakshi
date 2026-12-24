@@ -19,7 +19,7 @@ export type { RuntimeBundle } from "./modules.ts";
 export { probe, verifyAssets } from "./probes.ts";
 export { askSite, deployRelease, type Change, type SavedData } from "./release.ts";
 export { openSession, run, taken } from "./session.ts";
-export type { OperatorSettings } from "./settings.ts";
+export type { OperatorSettings, Settings } from "./settings.ts";
 export { bucketObjects, siteDatabases } from "./storage.ts";
 export { readSettings, Replaced, sealing, type Query } from "./store.ts";
 export { inviteOwner, issuePasswordReset } from "./studio.ts";

@@ -13,7 +13,7 @@ import { attempt, DeploymentError } from "./attempt.ts";
 import { loadBuild, loadWorkflow, saveBuild } from "./builds.ts";
 import { environment, type EnvironmentRelease } from "./environment.ts";
 import type { Host, OpenHost, RuntimeId, Storage } from "./host.ts";
-import { databaseGone } from "./live.ts";
+import { databaseGone, hasData, unfinishedRestore } from "./live.ts";
 import {
   assemble,
   buildModules,
@@ -24,16 +24,24 @@ import {
 import { probe, verifyAssets } from "./probes.ts";
 import { runtimeClient, type Switch } from "./runtime.ts";
 import { openSession, run, type Output } from "./session.ts";
-import { selectSettings, type OperatorSettings, type RunningRelease } from "./settings.ts";
+import {
+  selectSettings,
+  type OperatorSettings,
+  type RunningRelease,
+  type Settings,
+} from "./settings.ts";
 import { Replaced, type Query, type Release, type ReleaseSwitch } from "./store.ts";
 import type { Target } from "./target.ts";
 
 /** What a backup puts into a site, after its database exists and before its Runtime starts. */
 export interface SavedData {
-  /** The deployment that the backup is from. The new one gets a higher number. */
+  /** Names this backup and no other. */
+  readonly digest: string;
+  /** The last deployment in the backup. The new one gets a higher number. */
   readonly deployment: number;
-  /** Fails if the site has any other data. `configured` says whether it still has its settings. */
-  readonly check: (storage: Storage | undefined, configured: boolean) => Promise<void>;
+  readonly isEmpty: (storage: Storage) => Promise<boolean>;
+  /** Tells the operator what to expect. A site that was live before can have settings. */
+  readonly announce: (known: Settings | undefined, before: boolean) => void;
   /** Loads what an earlier try has not loaded yet. */
   readonly load: (storage: Storage) => Promise<void>;
 }
@@ -215,9 +223,21 @@ const release = Effect.fnUntraced(function* (
   const saved = "build" in change ? change.saved : undefined;
   const known = yield* attempt(history.settings);
   const installed = yield* attempt(() => host.findStorage());
-  if (saved) yield* attempt(() => saved.check(installed, known !== undefined));
   const earlier = yield* session.output;
-  if (!saved && !installed && earlier) return yield* databaseGone(host, earlier);
+  const restoring =
+    installed && installed.databaseId === earlier?.databaseId ? undefined : known?.restoring;
+  if (saved) {
+    if (
+      installed &&
+      restoring !== saved.digest &&
+      !(yield* attempt(() => saved.isEmpty(installed)))
+    )
+      return yield* hasData(name, { restoring, live: earlier !== undefined });
+    saved.announce(known, earlier !== undefined);
+  } else {
+    if (!installed && earlier) return yield* databaseGone(host, earlier);
+    if (restoring) return yield* unfinishedRestore(name);
+  }
   const recorded = yield* attempt(history.releases);
   const seen = recorded.length
     ? yield* attempt(() => host.siteRelease()).pipe(
@@ -279,6 +299,7 @@ const release = Effect.fnUntraced(function* (
   }
   // A test site stays one, so that a forgotten option never sends real email.
   const mode = simulated || known?.mode === "simulated" ? "simulated" : "production";
+  const note = saved && { restoring: saved.digest };
   const { source, runtimeOnly } = yield* attempt(() =>
     assemble(host, target, [...deployed.values()], modules),
   );
@@ -374,7 +395,7 @@ const release = Effect.fnUntraced(function* (
       }
       // The live release can use the new values from here. If this deployment stops later, the
       // next one must not bring back a value that the operator has replaced.
-      await history.saveSettings({ mode, values });
+      await history.saveSettings({ mode, values, ...note });
       if (output.runtime) {
         await session.hold();
         await host.takeOver?.(output.runtime, releases.length > 0);
@@ -430,6 +451,9 @@ const release = Effect.fnUntraced(function* (
     retained,
   };
   const resources = environment(host, selected, steps);
+  // From here, only the same restore can go on, and it keeps a test site from sending real email.
+  if (saved)
+    yield* attempt(() => history.saveSettings({ mode, values: known?.values ?? {}, ...note }));
   progress("Uploading the Runtime.");
   if (host.claim) yield* host.claim(session.stack, resources, !releases.length);
   yield* attempt(session.hold);
