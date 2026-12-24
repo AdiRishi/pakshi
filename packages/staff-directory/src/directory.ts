@@ -275,6 +275,22 @@ export function directory(
     return (await change.run()).meta.changes > 0;
   }
 
+  /** Both changes happen in one transaction. The former owner keeps every permission that the site has. */
+  async function handOver(owner: Session, id: string) {
+    const offered = [...new Set(["team.manage", ...declared.map((permission) => permission.id)])];
+    const [given] = await db.batch([
+      db
+        .prepare(`UPDATE staff_member SET owner = 0, permissions = ?1
+          WHERE project = ?2 AND id = ?3 AND owner = 1 AND EXISTS (
+            SELECT 1 FROM staff_member WHERE project = ?2 AND id = ?4 AND owner = 0)`)
+        .bind(JSON.stringify(offered), project, owner.id, id),
+      db
+        .prepare("UPDATE staff_member SET owner = 1 WHERE changes() = 1 AND project = ? AND id = ?")
+        .bind(project, id),
+    ]);
+    return given !== undefined && given.meta.changes > 0;
+  }
+
   return {
     available,
     findMember,
@@ -286,5 +302,6 @@ export function directory(
     redeem,
     cancel,
     changeMember,
+    handOver,
   };
 }

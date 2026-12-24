@@ -26,11 +26,10 @@ export async function initializeSignIn(db: D1Database) {
   await plan.runMigrations();
   const triggers = [
     ...sessionTriggers(names, "staff"),
-    `CREATE TRIGGER staff_replace_reset
-      AFTER INSERT ON staff_verification WHEN NEW.identifier GLOB 'reset:*'
+    `CREATE TRIGGER staff_cancel_resets
+      AFTER UPDATE OF password ON staff_account
       BEGIN
-        DELETE FROM staff_verification WHERE value = NEW.value AND id <> NEW.id
-          AND identifier GLOB 'reset:*';
+        DELETE FROM staff_verification WHERE value = NEW.userId AND identifier GLOB 'reset:*';
       END`,
   ];
   // A new version may change a trigger, so installing one replaces it.
@@ -91,6 +90,25 @@ export function makeSignIn(directory: Directory) {
     async getSession(headers: Headers) {
       const session = await api.getSession({ headers });
       return session ? identity(session.user) : null;
+    },
+    /** Ends every other session. A wrong current password gives `null`. */
+    async changePassword(headers: Headers, currentPassword: string, newPassword: string) {
+      try {
+        const body = { currentPassword, newPassword, revokeOtherSessions: true };
+        return await api.changePassword({ body, headers, returnHeaders: true });
+      } catch (error) {
+        if (isAPIError(error) && error.body?.code === codes.INVALID_PASSWORD.code) return null;
+        throw error;
+      }
+    },
+    /** Whether this is the password of the person who is signed in. A wrong one gives `null`. */
+    async confirmPassword(headers: Headers, password: string) {
+      try {
+        return await api.verifyPassword({ body: { password }, headers });
+      } catch (error) {
+        if (isAPIError(error) && error.body?.code === codes.INVALID_PASSWORD.code) return null;
+        throw error;
+      }
     },
     async signOut(headers: Headers) {
       const result = await api.signOut({ headers, returnHeaders: true });

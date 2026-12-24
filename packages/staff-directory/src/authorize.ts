@@ -1,4 +1,10 @@
-import { isModuleOperation, permitsTeam, requestGrants, type Session } from "@repo/permissions";
+import {
+  isModuleOperation,
+  permitsTeam,
+  requestGrants,
+  type Accounts,
+  type Session,
+} from "@repo/permissions";
 import { Grants } from "@repo/permissions/schema";
 import { makeSignIn, passwordRecovery } from "@repo/sign-in";
 import * as Option from "effect/Option";
@@ -6,7 +12,14 @@ import * as Schema from "effect/Schema";
 import { regexes } from "zod/mini";
 
 import { directory, type SiteAccess } from "./directory.ts";
-import { checkPassword, clearAttempts } from "./throttle.ts";
+import { Locale, resetMessage, type Message } from "./recovery.ts";
+import { checkPassword, clearAttempts, limitLinks } from "./throttle.ts";
+
+/** How a site sends reset links itself. */
+export interface Recovery {
+  readonly send: (message: Message) => Promise<void>;
+  readonly waitUntil: (work: Promise<unknown>) => void;
+}
 
 interface StaffContext {
   readonly db: D1Database;
@@ -14,7 +27,12 @@ interface StaffContext {
   readonly secret: string;
   readonly trusted: boolean;
   readonly site: () => Promise<SiteAccess>;
-  /** Asks whoever hosts the site. Somebody who accepts an invitation is `joining`. */
+  /** Missing if the site can't send email. */
+  readonly recovery?: Recovery | undefined;
+  /**
+   * Only Pakshi Cloud has this, because it keeps the accounts of all its projects. Somebody who
+   * accepts an invitation is `joining`.
+   */
   readonly hasAccess?: ((account: string, joining?: boolean) => Promise<boolean>) | undefined;
 }
 
@@ -32,6 +50,11 @@ const Accept = Schema.Struct({
   name: Schema.Trim.check(Schema.isMaxLength(128)),
   password,
 });
+const LinkRequest = Schema.Struct({ email, locale: Locale });
+// Better Auth throws an error for a longer one.
+const knownPassword = Schema.String.check(Schema.isMaxLength(128));
+const NewPassword = Schema.Struct({ current: knownPassword, password });
+const HandOver = Schema.Struct({ password: knownPassword });
 const Invite = Schema.Struct({ email, permissions: Grants });
 const Update = Schema.Struct({ permissions: Grants });
 
@@ -57,6 +80,26 @@ function needsSiteAccess({ method }: Pick<Request, "method">, path: string) {
   return method !== "DELETE" && /^\/(?:session|invitations|team)(?:\/|$)/u.test(path);
 }
 
+/** Answers for an unknown address as it does for a member, and as fast. */
+async function sendLink(
+  { db, project, secret, recovery }: StaffContext,
+  origin: string,
+  { email: address, locale }: typeof LinkRequest.Type,
+) {
+  if (!recovery) return error(409);
+  const refused = await limitLinks(db, secret, address);
+  if (refused) return refused;
+  const work = async () => {
+    const member = await directory(db, project).findMember(address);
+    const link = member && (await passwordRecovery({ db, origin, secret }, member).issue());
+    if (link) await recovery.send(resetMessage(locale, member.email, origin, link.token));
+  };
+  recovery.waitUntil(
+    work().catch((cause: Error) => console.error(`A reset link was not sent. ${cause.message}`)),
+  );
+  return new Response(null, { status: 204 });
+}
+
 export function sameOrigin(request: Request, origin: string) {
   const source = request.headers.get("Origin");
   const site = request.headers.get("Sec-Fetch-Site");
@@ -65,10 +108,8 @@ export function sameOrigin(request: Request, origin: string) {
   return source === origin;
 }
 
-async function route(
-  request: Request,
-  { db, project, secret, trusted, site, hasAccess }: StaffContext,
-) {
+async function route(request: Request, context: StaffContext) {
+  const { db, project, secret, trusted, site, hasAccess } = context;
   const { method, headers } = request;
   const { pathname, origin } = new URL(request.url);
   const staff = directory(
@@ -94,6 +135,15 @@ async function route(
     return error(415);
   }
 
+  if (pathname === "/accounts" && method === "GET")
+    return Response.json({
+      host: hasAccess ? "cloud" : "site",
+      recovery: context.recovery !== undefined,
+    } satisfies Accounts);
+  if (pathname === "/password-resets/request" && method === "POST") {
+    const body = await input(request, LinkRequest);
+    return body ? sendLink(context, origin, body) : error(400);
+  }
   if (pathname === "/password-resets/complete" && method === "POST") {
     const body = await input(request, Reset);
     if (!body) return error(400);
@@ -138,6 +188,15 @@ async function route(
   const session = await staff.session(user.id);
   if (!session) return error(401);
   if (pathname === "/session" && method === "GET") return Response.json(session);
+  if (pathname === "/password" && method === "PUT") {
+    const body = await input(request, NewPassword);
+    if (!body) return error(400);
+    const changed = await checkPassword(db, secret, user.email, () =>
+      identity.changePassword(headers, body.current, body.password),
+    );
+    if (changed instanceof Response) return changed;
+    return new Response(null, { status: 204, headers: changed.headers });
+  }
   const { permissions } = session;
   if (requestGrants(request, permissions)) return session;
   if (!permitsTeam(permissions, [])) return error(403);
@@ -149,7 +208,19 @@ async function route(
     return issued(await staff.invite(session, body.email.toLowerCase(), body.permissions));
   }
 
-  const [, resource, id, extra] = pathname.split("/");
+  const [, resource, id, extra, more] = pathname.split("/");
+  if (resource === "team" && id && extra === "owner" && more === undefined && method === "PUT") {
+    if (!session.owner) return error(403);
+    // There, a Studio belongs to an admin of its project.
+    if (hasAccess) return error(409);
+    const body = await input(request, HandOver);
+    if (!body) return error(400);
+    const confirmed = await checkPassword(db, secret, user.email, () =>
+      identity.confirmPassword(headers, body.password),
+    );
+    if (confirmed instanceof Response) return confirmed;
+    return (await staff.handOver(session, id)) ? new Response(null, { status: 204 }) : error(404);
+  }
   if (!id || extra !== undefined) return error(403);
   if (resource === "invitations" && method === "DELETE") {
     return (await staff.cancel(session, id)) ? new Response(null, { status: 204 }) : error(403);

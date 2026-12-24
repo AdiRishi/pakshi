@@ -235,3 +235,94 @@ it("revokes the signed-out browser's cookie without revoking other sessions", as
   expect(await second.send("GET", "/api/content/config")).toMatchObject({ status: 401 });
   expect(await first.send("GET", "/api/content/config")).toMatchObject({ id: first.session.id });
 });
+
+it("changes a password only with the current one, and ends every other session", async () => {
+  const { send } = await owner();
+  const phone = await signedIn(await login(password));
+  const link = await tokenOf(await recover(email));
+  const change = (current: string) =>
+    send("PUT", "/password", JSON.stringify({ current, password: replacement }));
+  expect(await change("not my password")).toMatchObject({ status: 401 });
+  expect(await phone.send("GET", "/session")).toMatchObject({ status: 200 });
+  const changed = await change(password);
+  assert(changed instanceof Response && changed.ok);
+  const cookie = changed.headers.getSetCookie()[0]?.split(";")[0] ?? "";
+  expect(await browser(cookie)("GET", "/session")).toMatchObject({ status: 200 });
+  expect(await phone.send("GET", "/session")).toMatchObject({ status: 401 });
+  // Somebody else may have read the mailbox that holds the link.
+  expect(await reset(link)).toMatchObject({ status: 410 });
+  expect(await login(password)).toMatchObject({ status: 401 });
+  expect(await login(replacement)).toMatchObject({ status: 200 });
+});
+
+it("emails a reset link to a member only, and answers a stranger the same", async () => {
+  await owner();
+  const sent: { to: string; text: string }[] = [];
+  const work: Promise<unknown>[] = [];
+  const ask = async (address: string, recovery = true) => {
+    const response = await authorize(
+      new Request(origin + "/password-resets/request", {
+        method: "POST",
+        headers: { origin, "Content-Type": "application/json" },
+        body: JSON.stringify({ email: address, locale: "en" }),
+      }),
+      {
+        db: env.DB,
+        project,
+        secret,
+        site,
+        trusted: false,
+        recovery: recovery
+          ? {
+              send: async (message) => void sent.push(message),
+              waitUntil: (promise) => void work.push(promise),
+            }
+          : undefined,
+      },
+    );
+    assert(response instanceof Response);
+    await Promise.all(work);
+    return { status: response.status, body: await response.text() };
+  };
+  expect(await ask(email)).toEqual(await ask("stranger@example.com"));
+  expect(sent.map(({ to }) => to)).toEqual([email]);
+  // Anyone can ask for another link, and that must not cancel the one that is on its way.
+  await ask(email);
+  const link = new URL(/https:\S+/u.exec(sent[0]?.text ?? "")?.[0] ?? "");
+  expect(link.origin).toBe(origin);
+  const token = new URLSearchParams(link.hash.slice(1)).get("reset") ?? "";
+  expect(await reset(token)).toMatchObject({ status: 204 });
+  expect(await login(replacement)).toMatchObject({ status: 200 });
+
+  // Nobody can fill a mailbox, or learn from the limit who has an account.
+  await ask("stranger@example.com");
+  for (const address of [email, "stranger@example.com"]) {
+    expect(await ask(address)).toMatchObject({ status: 204 });
+    expect(await ask(address)).toMatchObject({ status: 429 });
+  }
+  expect(await ask("other@example.com", false)).toMatchObject({ status: 409 });
+});
+
+it("lets only the owner hand the Studio over, with their password, and leaves one owner", async () => {
+  const { send, session } = await owner();
+  const invited = await tokenOf(await invite(send, "guide@example.com", ["content.edit"]));
+  const guide = await signedIn(await accept(invited, "Guide"));
+  const give = (from: typeof send, to: string, confirmation = password) =>
+    from("PUT", `/team/${to}/owner`, JSON.stringify({ password: confirmation }));
+  expect(await give(guide.send, guide.session.id)).toMatchObject({ status: 403 });
+  expect(await give(send, guide.session.id, "not my password")).toMatchObject({ status: 401 });
+  expect(await give(send, crypto.randomUUID())).toMatchObject({ status: 404 });
+  expect(await give(send, guide.session.id)).toMatchObject({ status: 204 });
+
+  const team = await guide.send("GET", "/team");
+  assert(team instanceof Response);
+  const { members } = await team.json<{ members: Session[] }>();
+  expect(members.map(({ id, owner }) => ({ id, owner }))).toEqual([
+    { id: guide.session.id, owner: true },
+    { id: session.id, owner: false },
+  ]);
+  expect(members[1]?.permissions).toEqual(["team.manage", ...available.map(({ id }) => id)]);
+  expect(await give(send, session.id)).toMatchObject({ status: 403 });
+  const removal = await guide.send("DELETE", "/team/" + session.id);
+  expect(removal).toMatchObject({ status: 204 });
+});

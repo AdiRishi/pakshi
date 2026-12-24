@@ -1,3 +1,4 @@
+import { Email } from "@pakshi/email-service";
 import {
   InvalidRelease,
   type CoreServices,
@@ -11,6 +12,7 @@ import { SiteOptions } from "@repo/site-callbacks";
 import type { HealthProblem } from "@repo/studio-contract/site";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { jobsModule } from "./activity.ts";
@@ -213,6 +215,8 @@ export const openRelease = Effect.fnUntraced(function* (options: ReleaseOptions)
         ...visit,
         credentials: { address: request.headers.get("CF-Connecting-IP") ?? undefined },
       }),
+    /** Sends one message now. Missing if no module provides email. */
+    email: Option.getOrUndefined(Context.getOption(services, Email))?.deliver,
     findStaffOperation: (path: string) => findStaffOperation(modules, path),
     runStaff: <A>(
       effect: Effect.Effect<A, Error, InvocationServices>,

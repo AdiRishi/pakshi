@@ -230,11 +230,19 @@ The staff API verifies the session, origin, project, environment and current gra
 
 On managed hosting, Pakshi Cloud holds the staff accounts, so it checks them and passes the verified identity to the Runtime. Staff may therefore be unable to work while the control plane is down. The CLI also uses the staff API for site administration. On a standalone site, it signs in with a local staff account and deploys with the team's Cloudflare credentials.
 
+### Change your own password
+
+Open the menu with your name in Studio and choose **Change password**. It needs the current password. You stay signed in where you are, and every other session ends.
+
+On Pakshi Cloud, this is the password of the whole Cloud account. CLI sessions, CI credentials and invitations that the person sent end too.
+
 ### Reset a Studio password
 
-Ask the host operator for a private reset link. This works for any current team member, including the sole owner. An invitation cannot reset an existing account.
+**On a site with the Email module, staff do this themselves.** They choose **Forgot your password?** on the sign-in page and get a link by email. The answer is the same whether or not the address has an account, and it comes before Pakshi looks. After three requests for an address, the next one has to wait half an hour. A test site doesn't offer it, because it only simulates email.
 
-Before issuing a link, verify the person's identity and staff email through a trusted channel. Choose a project where they still have access. Pakshi does not send email or verify that the recipient controls the address.
+**Everywhere else, the operator makes the link.** On Pakshi Cloud, that's whoever runs the installation, because Cloud can't send email yet. Studio says whom to ask. The operator can do this for any current team member, including the sole owner. An invitation cannot reset an existing account.
+
+Before issuing a link as the operator, verify the person's identity and staff email through a trusted channel. Choose a project where they still have access.
 
 - **Local development.** Stop the launcher. Run `pnpm dev --reset-password lee@example.com` in the same site directory. Keep the launcher running until the member uses the link.
 - **Standalone.** Run the following command in any checkout with access to the site's Cloudflare account.
@@ -249,11 +257,17 @@ Before issuing a link, verify the person's identity and staff email through a tr
   pnpm operator reset-password walks lee@example.com
   ```
 
-Send the link in `resetFile` privately to that person. Keep it out of logs and shared chats. The link works once, expires after 30 minutes and stops working if the member is removed. Issuing another link for the same account replaces the first, even across managed projects.
+Send the link in `resetFile` privately to that person. Keep it out of logs and shared chats. The link works once, expires after 30 minutes and stops working if the member is removed. Changing the password cancels every link of that account.
 
 Open the link, enter the staff email and choose a password of 12 to 128 characters. Sign in again. The reset ends every Studio session for that account and clears its sign-in cooldown. On Pakshi Cloud, it also ends CLI sessions, CI credentials and open invitations that the person sent. Project permissions and visitor accounts stay unchanged.
 
-Custom staff clients can call `staff.resetPassword({ email, token, password })` on the originating project. Studio reads the token from the `#reset=` fragment and removes it from browser history. Send the token only in the JSON body of the same-origin `POST password-resets/complete` request.
+Custom staff clients read `staff.accounts()` first. `recovery` says whether the site can send a link, and `host` whether the accounts belong to the site or to Pakshi Cloud. Then they can call `staff.requestPasswordReset({ email, locale })`, `staff.resetPassword({ email, token, password })` and `staff.changePassword({ current, password })`. Studio reads the token from the `#reset=` fragment and removes it from browser history. Send the token only in the JSON body of the same-origin `POST password-resets/complete` request.
+
+### Hand over Studio
+
+**Studio has exactly one owner.** On a site with its own accounts, the owner opens **Team**, edits a member and chooses **Make owner**. They confirm it with their password. Both changes happen in one step, so there's never a moment with two owners or none. The former owner keeps every permission until the new one changes that. Custom clients call `staff.handOver(memberId, password)`.
+
+On Pakshi Cloud, Studio belongs to an admin of the project. When that person stops being an admin, another admin takes over at once. One with a role in the project itself comes before the admins of the organization.
 
 ### What staff can do
 
@@ -306,11 +320,11 @@ The commands save the link in a private file and send no email. Give the link on
 
 An invitation ends early if the person who sent it loses the role that allowed it. To withdraw one, use `pakshi projects grant` or `pakshi organizations member` with the role `remove`. The same commands change the role of somebody who has already joined. Somebody from outside the organization has to join each project through its own link.
 
-If the Studio's owner leaves the project, the next project admin who joins owns the Studio. An organization owner can also give themselves the role with `pakshi projects grant`.
+If the Studio's owner leaves the project, [another admin takes over](#hand-over-studio).
 
 Some names, such as `www`, `login` and `studio`, are reserved, because visitors would take them for a page of Pakshi Cloud.
 
-Pakshi Cloud ties project roles to a membership. When someone leaves, it revokes the roles, staff grants, pending invitations, and credentials associated with that membership. The organization retains the project and source. If the person rejoins, the new membership cannot reactivate their old grants. The same applies when someone loses the `staff` or `admin` role on a project. They need a new Studio invitation if the role is restored. An admin who becomes `staff` needs one too, and no longer owns the Studio. Their access to unrelated organizations and personal purchases stays intact.
+Pakshi Cloud ties project roles to a membership. When someone leaves, it revokes the roles, staff grants, pending invitations, and credentials associated with that membership. The organization retains the project and source. If the person rejoins, the new membership cannot reactivate their old grants. The same applies when someone loses the `staff` or `admin` role on a project. They need a new Studio invitation if the role is restored. An admin who becomes `staff` needs one too. Their access to unrelated organizations and personal purchases stays intact.
 
 [Previews and project transfer](/operations/ownership) explains how a project moves to a different organization.
 
