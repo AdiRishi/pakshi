@@ -25,10 +25,16 @@ it.effect("only the recorded merchant can verify a late notice for the saved rec
     for (const forged of [
       { ...notice, body: notice.body.trim() },
       { ...notice, headers: new Headers() },
+    ])
+      expect(yield* later.webhook(forged)).toBe(false);
+    for (const other of [
       current.notice(checkoutId, id),
       merchant.notice(checkoutId, "other-session"),
     ])
-      expect(yield* later.webhook(forged)).toBe(false);
+      expect(yield* later.webhook(other)).toBe(true);
+    yield* later.work();
+    expect(later.queued("read-notice")).toBe(0);
+    expect(yield* later.get(checkoutId)).toMatchObject({ status: "pending" });
     expect(yield* later.webhook(notice)).toBe(true);
     const paid = { checkoutId, status: "paid", refunded: 0 };
     expect(yield* later.status({ checkoutId, buyer })).toEqual({ ...paid, fulfilment: "pending" });
@@ -59,7 +65,7 @@ it.effect("no route accepts a charge with a mismatched reference or amount", () 
       { id: "wrong-session" },
     ]) {
       session.current = { ...paid, ...change };
-      expect(yield* checkout.webhook(notice)).toBe(false);
+      expect(yield* checkout.webhook(notice)).toBe(true);
       expect(yield* checkout.status({ checkoutId, buyer })).toEqual({
         checkoutId,
         status: "pending",
@@ -68,8 +74,8 @@ it.effect("no route accepts a charge with a mismatched reference or amount", () 
       expect(yield* access.resources("kim")).toEqual(new Set());
     }
     session.current = paid;
-    expect(yield* checkout.webhook(notice)).toBe(true);
     yield* checkout.drain();
+    expect(checkout.queued("read-notice")).toBe(0);
     expect(yield* access.has("kim", "harbour-loop")).toBe(true);
   }),
 );
@@ -83,8 +89,9 @@ it.effect("one verified charge cannot satisfy two checkouts on the same account"
     merchant.pay(checkoutId, "charge-1");
     merchant.pay(second.checkoutId, "charge-1");
     expect(yield* checkout.webhook(merchant.notice(checkoutId))).toBe(true);
-    expect(yield* checkout.webhook(merchant.notice(second.checkoutId))).toBe(false);
+    yield* checkout.webhook(merchant.notice(second.checkoutId));
     yield* checkout.drain();
+    expect(checkout.queued("read-notice")).toBe(1);
     expect(yield* access.resources("kim")).toEqual(new Set(["harbour-loop"]));
     expect(yield* checkout.status({ checkoutId: second.checkoutId, buyer })).toEqual({
       checkoutId: second.checkoutId,
@@ -115,6 +122,7 @@ it.effect("a charge arriving while checkout opens wins over the delayed response
       concurrency: "unbounded",
     });
     expect(notices).toEqual([true, true]);
+    yield* checkout.work();
     resume.resolve();
     expect(yield* Fiber.join(opening)).toMatchObject({ status: "paid", checkoutId });
     yield* checkout.drain();
@@ -143,20 +151,77 @@ it.effect("the same payment ID on two merchant accounts identifies separate char
   }),
 );
 
-it.effect("a notice that arrives while the merchant is down is refused, and its repeat pays", () =>
+it.effect(
+  "a notice that arrives while the merchant is down is accepted, and pays once it is back",
+  () =>
+    Effect.gen(function* () {
+      const { checkout, merchant } = yield* storefront();
+      const { checkoutId } = yield* ready(checkout.start(recording));
+      merchant.pay(checkoutId);
+      merchant.unavailable = true;
+      expect(yield* checkout.webhook(merchant.notice(checkoutId))).toBe(true);
+      yield* checkout.work();
+      expect(yield* checkout.get(checkoutId)).toMatchObject({ status: "pending" });
+      merchant.unavailable = false;
+      yield* checkout.work();
+      expect(yield* checkout.status({ buyer, checkoutId })).toMatchObject({
+        status: "paid",
+        fulfilment: "fulfilled",
+      });
+    }),
+);
+
+it.effect("genuine notices about the merchant's other sales are accepted and change nothing", () =>
   Effect.gen(function* () {
-    const { checkout, merchant } = yield* storefront();
+    const { checkout, merchant, checkoutId } = yield* opened;
+    for (const notice of [
+      { checkoutId: crypto.randomUUID(), sessionId: "till" },
+      { sessionId: "till" },
+      { paymentId: "till" },
+      "unrelated",
+    ] as const)
+      expect(yield* checkout.webhook(merchant.announce(notice))).toBe(true);
+    yield* checkout.work();
+    expect(checkout.queued("read-notice")).toBe(0);
+    expect(yield* checkout.get(checkoutId)).toMatchObject({ status: "pending" });
+  }),
+);
+
+it.effect("a notice that names only the session finds its checkout", () =>
+  Effect.gen(function* () {
+    const { checkout, merchant, checkoutId } = yield* opened;
+    merchant.pay(checkoutId);
+    const { id: sessionId } = merchant.session(checkoutId).current;
+    expect(yield* checkout.webhook(merchant.announce({ sessionId }))).toBe(true);
+    yield* checkout.work();
+    expect(yield* checkout.get(checkoutId)).toMatchObject({ status: "paid" });
+  }),
+);
+
+it.effect("a merchant that encrypts its notices is asked to decrypt them after the answer", () =>
+  Effect.gen(function* () {
+    class Encrypting extends RefundingMerchant {
+      readonly acknowledgement = "success";
+      override verify = async (encrypted: string) => ({ encrypted });
+      async decrypt(encrypted: string) {
+        if (this.unavailable) throw new Error("The merchant is down");
+        const notice = this.notices.get(encrypted);
+        return notice && notice !== "unrelated" ? notice : null;
+      }
+    }
+    const merchant = new Encrypting();
+    const { checkout } = yield* storefront({ merchant });
     const { checkoutId } = yield* ready(checkout.start(recording));
     merchant.pay(checkoutId);
-    const notice = merchant.notice(checkoutId);
+    const { provider, ...notice } = merchant.notice(checkoutId);
     merchant.unavailable = true;
-    expect(yield* checkout.webhook(notice)).toBe(false);
+    const address = "https://staff.walks.example/webhooks/payments/" + provider;
+    const answer = yield* checkout.visit(new Request(address, { method: "POST", ...notice }));
+    expect([answer.status, yield* Effect.promise(() => answer.text())]).toEqual([200, "success"]);
+    expect(yield* checkout.webhook({ ...notice, provider, body: "nonsense" })).toBe(true);
     merchant.unavailable = false;
-    expect(yield* checkout.webhook(notice)).toBe(true);
     yield* checkout.work();
-    expect(yield* checkout.status({ buyer, checkoutId })).toMatchObject({
-      status: "paid",
-      fulfilment: "fulfilled",
-    });
+    expect(checkout.queued("read-notice")).toBe(0);
+    expect(yield* checkout.get(checkoutId)).toMatchObject({ status: "paid" });
   }),
 );

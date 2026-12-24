@@ -300,7 +300,7 @@ it.effect("a sale that was refunded before it was delivered is never announced",
     const buy = Effect.fnUntraced(function* (idempotencyKey: string) {
       const { checkoutId } = yield* ready(checkout.start({ ...recording, idempotencyKey }));
       merchant.pay(checkoutId);
-      yield* checkout.webhook(merchant.notice(checkoutId));
+      yield* checkout.status({ buyer, checkoutId });
       return checkoutId;
     });
     const refunded = yield* buy("refunded");
@@ -472,7 +472,7 @@ it.effect("delivering one buyer's purchase leaves other open checkouts alone", (
     yield* ready(checkout.start({ ...recording, idempotencyKey: "someone-else" }));
     const { checkoutId } = yield* ready(checkout.start(recording));
     provider.pay(checkoutId);
-    yield* checkout.webhook(provider.notice(checkoutId));
+    yield* checkout.status({ buyer, checkoutId });
     reads = 0;
     yield* checkout.work();
     expect(yield* access.has("kim", "harbour-loop")).toBe(true);

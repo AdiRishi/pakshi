@@ -47,7 +47,7 @@ import { checkAccounts } from "./accounts.js";
 import { openCheckout, type CheckoutKey } from "./checkout.js";
 import { hour, openCheckouts, type Account, type Checkouts } from "./checkouts.js";
 import { openDelivery } from "./delivery.js";
-import { Check, CheckRefunds, Deliver, Resume } from "./jobs.js";
+import { Check, CheckRefunds, Deliver, ReadNotice, Resume } from "./jobs.js";
 import { openPayments } from "./payments.js";
 import { openRefunds } from "./refunds.js";
 import { openStaff } from "./staff.js";
@@ -222,16 +222,15 @@ export default defineModule({
     const webhook = (adapter: PaymentProvider): RequestHandler =>
       Effect.fnUntraced(function* (request) {
         const body = yield* Effect.promise(() => request.text());
-        const notice = yield* Effect.orElseSucceed(
-          Effect.tryPromise(() => adapter.verify(body, request.headers)),
-          () => null,
-        );
-        const accepted = notice !== null && (yield* payments.receive(adapter, notice));
-        const { status, body: reply } = adapter.acknowledge?.(accepted) ?? {
-          status: accepted ? 200 : 400,
-          body: null,
-        };
-        return new Response(reply, { status });
+        const notice = yield* Effect.tryPromise(() => adapter.verify(body, request.headers));
+        if (notice === "forged") return new Response(null, { status: 400 });
+        if (notice !== "unrelated")
+          yield* jobs.send(ReadNotice, {
+            provider: adapter.provider,
+            merchant: adapter.merchant,
+            notice,
+          });
+        return new Response(adapter.acknowledgement ?? null);
       });
 
     return {
@@ -322,6 +321,7 @@ export default defineModule({
           ({ payload }) => deliver(payload.checkoutId),
           ({ id, payload }) => Effect.asVoid(checkouts.gaveUp(payload.checkoutId, id)),
         ),
+        handleJob(ReadNotice, ({ payload }) => payments.readNotice(payload, payload.notice)),
         handleJob(Resume, () => resume),
       ],
       schedules: [

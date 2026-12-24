@@ -24,6 +24,8 @@ export const checkouts = sqliteTable("payments_checkouts", {
   appliedChange: integer("applied_change").notNull().default(0),
   /** Paid, and the other modules do not know yet all that the buyer paid and got back. */
   outstanding: integer("outstanding", { mode: "boolean" }).notNull().default(false),
+  /** Expired here, but the provider can still take the payment until then. */
+  lateUntil: integer("late_until"),
   /** The provider has not answered about this payment, its refunds or its disputes since then. */
   unansweredSince: integer("unanswered_since"),
   /** The member of staff who closed the checkout by hand. */
@@ -96,7 +98,7 @@ export const migrations = [
       session_id TEXT, payment_id TEXT, lease TEXT, lease_ends_at INTEGER, refunded INTEGER,
       refund_change INTEGER NOT NULL DEFAULT 0, applied_change INTEGER NOT NULL DEFAULT 0,
       outstanding INTEGER NOT NULL DEFAULT 0 CHECK (outstanding IN (0, 1)), failed_job TEXT,
-      unanswered_since INTEGER, settled_by TEXT, settled_at INTEGER,
+      late_until INTEGER, unanswered_since INTEGER, settled_by TEXT, settled_at INTEGER,
       UNIQUE (buyer, idempotency_key),
       UNIQUE (provider, merchant, session_id),
       UNIQUE (provider, merchant, payment_id),
@@ -106,6 +108,8 @@ export const migrations = [
     "CREATE INDEX payments_newest ON payments_checkouts (created_at DESC, checkout_id DESC)",
     `CREATE INDEX payments_outstanding ON payments_checkouts (checkout_id)
       WHERE outstanding = 1 AND failed_job IS NULL`,
+    `CREATE INDEX payments_late ON payments_checkouts (late_until)
+      WHERE late_until IS NOT NULL`,
     `CREATE INDEX payments_silent ON payments_checkouts (unanswered_since)
       WHERE unanswered_since IS NOT NULL`,
     "CREATE INDEX payments_open ON payments_checkouts (expires_at) WHERE status = 'pending'",

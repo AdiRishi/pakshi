@@ -129,7 +129,11 @@ The Runtime closes the session when the time runs out. A buyer who returns to th
 
 If the first reply was lost, no buyer ever received the payment link. The Runtime closes that checkout without asking the provider.
 
-Stripe sessions and Razorpay payment links close at the provider. Razorpay Orders and mIPS orders have no way to close, so Pakshi stops offering them. A buyer who still has that payment form open can pay late. Pakshi honours a verified late payment once. It takes the goods and gift credit again if they are still available. Otherwise the payment stays paid with fulfilment outstanding, and staff can restock the goods or refund it.
+Stripe sessions and Razorpay payment links close at the provider. Razorpay Orders and mIPS orders have no way to close, so Pakshi stops offering them. A buyer who still has that payment form open can pay late.
+
+The provider normally sends a notice of a late payment. In case it gets lost, the Runtime keeps asking about the order for four days, at ever longer intervals of up to six hours. The adapter sets how long. Razorpay [asks the bank about an unanswered payment for three days](https://razorpay.com/docs/payments/payments/late-authorisation), and the fourth day covers a buyer who comes back to the form. mIPS doesn't say how late a payment can arrive, so its adapter uses the same time. The checks end early if the site disconnects the account.
+
+Pakshi honours a verified late payment once. It takes the goods and gift credit again if they are still available. Otherwise the payment stays paid with fulfilment outstanding, and staff can restock the goods or refund it.
 
 The Runtime checks an open payment after waiting as long as the payment has already been open, and at least once an hour. Each check is a saved job that plans the next one. New payments get checked first, and abandoned ones don't hold them up. A site with no open payment does no work.
 
@@ -141,13 +145,19 @@ For each message, the Runtime verifies the signature with the webhook credential
 
 Messages can be repeated, arrive late, or arrive out of order. A webhook and a later status check can describe the same payment with different IDs, and both must lead to a single recorded payment. An old message must not move a paid purchase back to pending.
 
-The Runtime acknowledges a verified webhook only after it has durably accepted the event. If it queues the event first, the acknowledgement means the queue accepted it. When Payments records a verified charge, it saves the payment and the [follow-up work](/architecture/execution#choose-how-to-start-the-work) in one commit.
+The Runtime checks the signature, puts the message on the queue and answers. It asks the provider about the payment afterwards, because a provider may not wait. Razorpay counts an answer that takes [more than five seconds](https://razorpay.com/docs/webhooks/best-practices) as a failure, and switches the webhook off after 24 hours of failures. If the provider can't be reached, the queue tries again for almost six hours.
+
+- **Genuine messages** are always accepted, even about payments that didn't come from Pakshi. The merchant may use the same account elsewhere.
+- **Forged messages** get a 400.
+- **mIPS messages** have no signature that Pakshi can check. The Runtime accepts them, and mIPS decrypts them in the job. One that mIPS refuses changes nothing.
+
+When Payments records a verified charge, it saves the payment and the [follow-up work](/architecture/execution#choose-how-to-start-the-work) in one commit.
 
 A successful acknowledgement can stop automatic retries. The same event can still arrive again through a duplicate delivery or a [manual resend](https://docs.stripe.com/webhooks#manual-retries). Reprocessing it must leave the original payment and fulfilment intact.
 
 ## Refunds and disputes outside Pakshi
 
-Staff can refund a payment in the provider's dashboard, and a buyer's bank can dispute one. The provider reports both by webhook. The Runtime then reads every refund and dispute of that payment from the provider and records the ones it doesn't have. The same rules apply as for a refund in Studio. A full refund withdraws only this purchase's access, cancels an order that hasn't left, and returns the gift credit.
+Staff can refund a payment in the provider's dashboard, and a buyer's bank can dispute one. The provider reports both by webhook. The Runtime then reads every refund and dispute of that payment from the provider and records the ones it doesn't have. It also reads them once when it first records a payment, because the notice of a refund can arrive before that. The same rules apply as for a refund in Studio. A full refund withdraws only this purchase's access, cancels an order that hasn't left, and returns the gift credit.
 
 | Dispute | What happens |
 | --- | --- |
@@ -185,6 +195,9 @@ Before a site can use an adapter, it has to pass these cases for each kind of pa
 - The buyer starts the same purchase twice at the same time.
 - The webhook arrives twice.
 - The webhook arrives late.
+- The webhook is about a payment that didn't come from Pakshi.
+- The refund's webhook arrives before the payment's.
+- The provider doesn't answer after it has sent a webhook.
 - The payment completes after the buyer has closed the browser.
 - The provider refuses the payment.
 - The bank rejects a delayed payment after the buyer has finished.

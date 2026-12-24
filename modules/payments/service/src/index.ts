@@ -34,7 +34,12 @@ export type PaymentSession = Pick<PaymentRequest, "checkoutId" | "amount" | "cur
         /** Only the action of an open session can go to the buyer. */
         readonly action: PaymentAction;
       }
-    | { readonly status: "pending" | "expired" }
+    | { readonly status: "pending" }
+    | {
+        readonly status: "expired";
+        /** Set by `expire` if the merchant can't close the session. A payment can arrive until then. */
+        readonly lateUntil?: number;
+      }
     | { readonly status: "paid"; readonly paymentId: string }
   );
 
@@ -45,8 +50,17 @@ export interface PaymentRejection {
 
 /** A reason to look again. A payment ID means that money may have gone back to the buyer. */
 export type PaymentNotice =
-  | { readonly checkoutId: string; readonly sessionId: string }
+  | {
+      readonly sessionId: string;
+      /** Lets Payments find a session whose ID it has not saved yet. */
+      readonly checkoutId?: string;
+    }
   | { readonly paymentId: string };
+
+/** A message that only the merchant can read. Payments has it decrypted in a job. */
+export interface EncryptedNotice {
+  readonly encrypted: string;
+}
 
 /** Money taken back from a paid session, whoever asked for it. */
 export interface PaymentReversal {
@@ -91,13 +105,19 @@ export interface PaymentProvider {
   expire(request: PaymentRequest, sessionId: string): Promise<PaymentSession>;
   /** Every refund and dispute of a payment, including those made in the merchant's dashboard. */
   reversals(request: PaymentRequest, paymentId: string): Promise<readonly PaymentReversal[]>;
-  /** Pass the unmodified body. A notice says what to read, never what happened. */
+  /**
+   * Checks the signature of the unmodified body. The merchant waits for the answer, so this sends
+   * no requests. A notice says what to read, never what happened. A genuine message is `unrelated`
+   * if there is nothing to read, such as an event of another account.
+   */
   verify(
     body: string,
     headers: { get(name: string): string | null },
-  ): Promise<PaymentNotice | null>;
-  /** How this provider wants its notices answered. By default a refused one gets a 400. */
-  acknowledge?(accepted: boolean): { readonly status: number; readonly body: string };
+  ): Promise<PaymentNotice | EncryptedNotice | "unrelated" | "forged">;
+  /** Needed if `verify` returns encrypted notices. Null if the message is not a valid notice. */
+  decrypt?(encrypted: string): Promise<PaymentNotice | null>;
+  /** What the answer to an accepted message must say, if the provider reads it. */
+  readonly acknowledgement?: string;
   readonly refunds?: {
     /** Repeating the original request must return the same refund. */
     start(request: RefundRequest): Promise<PaymentRefund | PaymentRejection>;

@@ -5,7 +5,7 @@ import { and, eq, gt, isNull, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
-import { Check, Deliver } from "./jobs.js";
+import { Check, Deliver, ReadNotice } from "./jobs.js";
 import { agreement, checkouts, deliveries, period } from "./tables.js";
 
 export type Account = Pick<PaymentProvider, "provider" | "merchant">;
@@ -58,8 +58,8 @@ const periodAvailable = (terms: Attempt["terms"]) => sql`NOT EXISTS (
 export const creditReceipt = (checkoutId: string) => "credit:" + checkoutId;
 
 /** Wait as long again as it has already been open, so abandoned payments cannot crowd out new ones. */
-export function nextCheck(createdAt: number, now: number) {
-  return now + Math.min(now - createdAt, hour);
+export function nextCheck(createdAt: number, now: number, longest = hour) {
+  return now + Math.min(now - createdAt, longest);
 }
 
 export function openCheckouts({ db, run, batch }: Database["Service"], jobs: Jobs["Service"]) {
@@ -77,6 +77,15 @@ export function openCheckouts({ db, run, batch }: Database["Service"], jobs: Job
         eq(checkouts.provider, provider),
         eq(checkouts.merchant, merchant),
         eq(checkouts.paymentId, paymentId),
+      ),
+    );
+
+  const bySession = ({ provider, merchant }: Account, sessionId: string) =>
+    one(
+      and(
+        eq(checkouts.provider, provider),
+        eq(checkouts.merchant, merchant),
+        eq(checkouts.sessionId, sessionId),
       ),
     );
 
@@ -156,7 +165,7 @@ export function openCheckouts({ db, run, batch }: Database["Service"], jobs: Job
   });
 
   const accept = Effect.fnUntraced(function* (
-    { checkoutId }: Checkout,
+    { checkoutId, provider, merchant }: Checkout,
     session: Exclude<PaymentSession, { status: "expired" }>,
   ) {
     const paymentId = session.status === "paid" ? session.paymentId : null;
@@ -169,6 +178,12 @@ export function openCheckouts({ db, run, batch }: Database["Service"], jobs: Job
             settled_by = NULL, settled_at = NULL
           WHERE ${mine} AND status != 'paid'`),
         yield* deliver(checkoutId),
+        // A notice of a refund that came before this found no payment, and won't come again.
+        yield* jobs.save(
+          ReadNotice,
+          { provider, merchant, notice: { paymentId } },
+          { key: checkoutId },
+        ),
       ]);
     else
       yield* run(
@@ -183,13 +198,34 @@ export function openCheckouts({ db, run, batch }: Database["Service"], jobs: Job
     );
   });
 
+  /**
+   * Plans the next look for a late payment, unless the time for one is over. Such a payment is
+   * rare and nearly always comes with a notice, so these checks are further apart.
+   */
+  const planLate = Effect.fnUntraced(function* (
+    { checkoutId, createdAt }: Checkout,
+    lateUntil: number,
+  ) {
+    const now = yield* Clock.currentTimeMillis;
+    const next = Math.min(nextCheck(createdAt, now, 6 * hour), lateUntil);
+    if (now < lateUntil) yield* batch([yield* checkAt(checkoutId, next)]);
+  });
+
   /** Commits the statements from `free` with the close. They use its condition for their own writes. */
   const close = Effect.fnUntraced(function* (
     { checkoutId }: Checkout,
-    status: "expired" | "rejected",
-    sessionId: string | null,
+    {
+      status,
+      sessionId = null,
+      lateUntil = null,
+      settledBy = null,
+    }: {
+      readonly status: "expired" | "rejected";
+      readonly sessionId?: string | null;
+      readonly lateUntil?: number | null | undefined;
+      readonly settledBy?: string | null;
+    },
     free: (closed: SQL) => Effect.Effect<readonly Statement[], Error>,
-    settledBy: string | null,
   ) {
     const settledAt = settledBy === null ? null : yield* Clock.currentTimeMillis;
     const closed = sql`EXISTS (SELECT 1 FROM payments_checkouts
@@ -197,7 +233,7 @@ export function openCheckouts({ db, run, batch }: Database["Service"], jobs: Job
     yield* batch([
       db.run(sql`UPDATE OR IGNORE ${checkouts}
         SET status = ${status}, session_id = ${sessionId}, lease = NULL, lease_ends_at = NULL,
-          settled_by = ${settledBy}, settled_at = ${settledAt}
+          late_until = ${lateUntil}, settled_by = ${settledBy}, settled_at = ${settledAt}
         WHERE checkout_id = ${checkoutId} AND status = 'pending'
           AND (session_id IS NULL OR session_id = ${sessionId})`),
       ...(yield* free(closed)),
@@ -272,10 +308,12 @@ export function openCheckouts({ db, run, batch }: Database["Service"], jobs: Job
   const resume = Effect.gen(function* () {
     const now = yield* Clock.currentTimeMillis;
     const overdue = and(eq(checkouts.status, "pending"), lte(checkouts.expiresAt, now - hour));
+    const late = and(eq(checkouts.status, "expired"), gt(checkouts.lateUntil, now));
     const undelivered = and(eq(checkouts.outstanding, true), isNull(checkouts.failedJob));
     for (const [job, where] of [
       [Deliver, undelivered],
       [Check, overdue],
+      [Check, late],
     ] as const)
       for (let after = ""; ;) {
         const rows = yield* run(
@@ -316,6 +354,8 @@ export function openCheckouts({ db, run, batch }: Database["Service"], jobs: Job
     find,
     byKey,
     byPayment,
+    bySession,
+    planLate,
     reservation,
     reserve,
     heard,

@@ -19,7 +19,7 @@ export class Merchant implements PaymentProvider {
     { currency: "GBP", presentation: "embedded" },
   ];
   readonly sessions = new Map<string, { request: PaymentRequest; current: PaymentSession }>();
-  readonly notices = new Map<string, PaymentNotice>();
+  readonly notices = new Map<string, PaymentNotice | "unrelated">();
   loseReply = false;
   refuse = false;
   unavailable = false;
@@ -102,8 +102,9 @@ export class Merchant implements PaymentProvider {
     return this.announce({ checkoutId, sessionId });
   }
 
-  protected announce(notice: PaymentNotice) {
-    const body = " " + JSON.stringify({ ...notice, event: crypto.randomUUID() }) + "\n";
+  /** A message that this merchant signed. */
+  announce(notice: PaymentNotice | "unrelated") {
+    const body = " " + JSON.stringify({ notice, event: crypto.randomUUID() }) + "\n";
     this.notices.set(body, notice);
     return {
       provider: this.provider,
@@ -112,8 +113,12 @@ export class Merchant implements PaymentProvider {
     };
   }
 
-  async verify(body: string, headers: { get(name: string): string | null }) {
-    return headers.get("X-Signature") === this.merchant ? (this.notices.get(body) ?? null) : null;
+  async verify(
+    body: string,
+    headers: { get(name: string): string | null },
+  ): ReturnType<PaymentProvider["verify"]> {
+    const signed = headers.get("X-Signature") === this.merchant;
+    return (signed && this.notices.get(body)) || "forged";
   }
 }
 

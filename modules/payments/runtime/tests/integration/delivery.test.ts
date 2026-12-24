@@ -159,7 +159,7 @@ it.effect("work that the queue lost is picked up again within the hour", () =>
     yield* checkout.drain();
     const paid = yield* buy("audio");
     merchant.pay(paid);
-    yield* checkout.webhook(merchant.notice(paid));
+    yield* checkout.status({ buyer, checkoutId: paid });
     const abandoned = yield* buy("beach");
     yield* checkout.loseQueue();
     yield* TestClock.adjust("1 hour");

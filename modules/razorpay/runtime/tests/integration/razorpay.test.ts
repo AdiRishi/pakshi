@@ -343,18 +343,18 @@ async function signedEvent(
   };
 }
 
-it("checks the raw signature and merchant before following a payment callback", async () => {
+it("checks the raw signature and merchant of a payment callback without asking Razorpay", async () => {
   const { provider } = testAccount();
+  vi.stubGlobal("fetch", () => expect.unreachable("Razorpay is waiting for the answer"));
   const payload = { payment: { entity: captured } };
   const { body, headers } = await signedEvent("payment.captured", payload);
-  expect(await provider.verify(body, headers)).toEqual({
-    checkoutId: embedded.checkoutId,
-    sessionId: "order_Walks",
-  });
-  expect(await provider.verify(body + " ", headers)).toBeNull();
-  expect(await provider.verify(body, new Headers())).toBeNull();
+  expect(await provider.verify(body, headers)).toEqual({ sessionId: "order_Walks" });
+  expect(await provider.verify(body + " ", headers)).toBe("forged");
+  expect(await provider.verify(body, new Headers())).toBe("forged");
   const foreign = await signedEvent("payment.captured", payload, "acc_Foreign");
-  expect(await provider.verify(foreign.body, foreign.headers)).toBeNull();
+  const settled = await signedEvent("settlement.processed", {});
+  for (const event of [foreign, settled])
+    expect(await provider.verify(event.body, event.headers)).toBe("unrelated");
 });
 
 it("reconciles a duplicate paid notice and an earlier failed event against the same captured order", async () => {
@@ -369,9 +369,8 @@ it("reconciles a duplicate paid notice and an earlier failed event against the s
   routes.set(orderPath, Response.json(paid));
   for (const { body, headers } of [success, success, failure]) {
     const notice = await provider.verify(body, headers);
-    if (!notice || !("sessionId" in notice)) throw new Error("Missing authenticated order notice.");
-    expect(notice).toEqual({ checkoutId: embedded.checkoutId, sessionId: "order_Walks" });
-    expect(await provider.read(embedded, notice.sessionId)).toMatchObject({
+    expect(notice).toMatchObject({ sessionId: "order_Walks" });
+    expect(await provider.read(embedded, "order_Walks")).toMatchObject({
       status: "paid",
       paymentId: "pay_Walks",
     });
@@ -582,7 +581,10 @@ it("lets the buyer try another card after a decline, on the same order or link",
 
 it("closes an unpaid order or link, but not one with a charge in flight", async () => {
   const { provider, routes, writes } = testAccount();
-  expect((await provider.expire(embedded, order.id)).status).toBe("expired");
+  expect(await provider.expire(embedded, order.id)).toMatchObject({
+    status: "expired",
+    lateUntil: embedded.expiresAt + 345_600_000,
+  });
   routes.set(orderPath, Response.json({ ...order, status: "attempted", attempts: 1 }));
   routes.set(
     paymentsPath,
@@ -595,7 +597,9 @@ it("closes an unpaid order or link, but not one with a charge in flight", async 
   const cancelled = { ...link, status: "cancelled" };
   routes.set(cancelPath, Response.json(cancelled));
   routes.set(linkPath, Response.json(cancelled));
-  expect((await provider.expire(hosted, link.id)).status).toBe("expired");
+  const closed = await provider.expire(hosted, link.id);
+  expect(closed.status).toBe("expired");
+  expect(closed).not.toHaveProperty("lateUntil");
   routes.set(cancelPath, Response.json({ error: { code: "BAD_REQUEST_ERROR" } }, { status: 400 }));
   routes.set(linkPath, Response.json(paidLink));
   expect(await provider.expire(hosted, link.id)).toMatchObject({

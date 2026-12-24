@@ -1,5 +1,6 @@
 import {
   supportsPayment,
+  type EncryptedNotice,
   type PaymentNotice,
   type PaymentProvider,
   type PaymentSession,
@@ -83,12 +84,10 @@ export function openPayments({ provider, account, checkouts, refunds, free }: Pa
 
   const close = Effect.fnUntraced(function* (
     row: Checkout,
-    status: "expired" | "rejected",
-    sessionId: string | null = null,
-    settledBy: string | null = null,
+    outcome: Parameters<Checkouts["close"]>[1],
   ) {
     const freed = free(row);
-    return freed ? yield* checkouts.close(row, status, sessionId, freed, settledBy) : false;
+    return freed ? yield* checkouts.close(row, outcome, freed) : false;
   });
 
   /** None if the provider did not answer, or if the site has disconnected the account. */
@@ -108,7 +107,11 @@ export function openPayments({ provider, account, checkouts, refunds, free }: Pa
     if (!matches(row, session)) return null;
     const saved =
       session.status === "expired"
-        ? yield* close(row, "expired", session.id)
+        ? yield* close(row, {
+            status: "expired",
+            sessionId: session.id,
+            lateUntil: session.lateUntil,
+          })
         : yield* checkouts.accept(row, session);
     return saved ? session : null;
   });
@@ -120,7 +123,7 @@ export function openPayments({ provider, account, checkouts, refunds, free }: Pa
     const { sessionId } = row;
     if (closing && !sessionId) {
       // The buyer never received this session, so nobody can pay it.
-      yield* close(row, "expired");
+      yield* close(row, { status: "expired" });
       return null;
     }
     const request = paymentRequest(row);
@@ -132,7 +135,7 @@ export function openPayments({ provider, account, checkouts, refunds, free }: Pa
     if (Option.isNone(answer)) return null;
     const session = answer.value;
     if (session.status === "rejected") {
-      yield* close(row, "rejected");
+      yield* close(row, { status: "rejected" });
       return null;
     }
     return yield* record(row, session);
@@ -210,29 +213,69 @@ export function openPayments({ provider, account, checkouts, refunds, free }: Pa
     return yield* describe((yield* checkouts.find(checkoutId)) ?? row);
   });
 
-  /** Acts on what the provider says now. Returns false to have the provider send the notice again. */
+  /** Acts on what the provider says now. Returns false if it must be asked again. */
   const receive = Effect.fnUntraced(function* (adapter: PaymentProvider, notice: PaymentNotice) {
     if ("paymentId" in notice) {
       const paid = yield* checkouts.byPayment(adapter, notice.paymentId);
-      return isPaid(paid) ? yield* refunds.sync(paid, paid.paymentId) : false;
+      return isPaid(paid) ? yield* refunds.sync(paid, paid.paymentId) : true;
     }
-    const row = yield* checkouts.find(notice.checkoutId);
-    if (!row || account(row) !== adapter || (row.sessionId && row.sessionId !== notice.sessionId))
-      return false;
+    const { checkoutId, sessionId } = notice;
+    const row = yield* checkoutId
+      ? checkouts.find(checkoutId)
+      : checkouts.bySession(adapter, sessionId);
+    // The merchant can take payments for others too, and tells Pakshi about all of them.
+    if (!row || account(row) !== adapter || (row.sessionId && row.sessionId !== sessionId))
+      return true;
     if (row.status === "paid") return true;
-    const answer = yield* ask(row, (adapter) =>
-      adapter.read(paymentRequest(row), notice.sessionId),
-    );
-    if (Option.isNone(answer) || !matches(row, answer.value)) return false;
+    const answer = yield* ask(row, (adapter) => adapter.read(paymentRequest(row), sessionId));
+    if (Option.isNone(answer)) return false;
     const session = answer.value;
-    if (row.status !== "pending" && session.status !== "paid") return true;
-    return (yield* record(row, session)) !== null;
+    // The checkout's own checks deal with anything but a payment.
+    return (yield* record(row, session)) !== null || session.status !== "paid";
   });
 
-  /** Asks the provider about an open checkout, or closes it if its time has run out. */
+  const readNotice = Effect.fnUntraced(function* (
+    key: Account,
+    notice: PaymentNotice | EncryptedNotice,
+  ) {
+    const adapter = account(key);
+    if (!adapter) return;
+    const readable =
+      "encrypted" in notice
+        ? yield* Effect.tryPromise({
+            try: async () => (await adapter.decrypt?.(notice.encrypted)) ?? null,
+            catch: (error) => (error instanceof Error ? error : new Error(String(error))),
+          })
+        : notice;
+    if (readable && !(yield* receive(adapter, readable)))
+      return yield* Effect.fail(
+        new Error("The provider did not answer, or its answer does not match the checkout."),
+      );
+  });
+
+  /** The provider can still take money for an expired checkout, and its notice can get lost. */
+  const checkLate = Effect.fnUntraced(function* (
+    row: Checkout,
+    sessionId: string,
+    lateUntil: number,
+  ) {
+    const answer = yield* ask(row, (adapter) => adapter.read(paymentRequest(row), sessionId));
+    if (
+      Option.isSome(answer) &&
+      answer.value.status === "paid" &&
+      (yield* record(row, answer.value))
+    )
+      return;
+    yield* checkouts.planLate(row, lateUntil);
+  });
+
+  /** Asks the provider about an open checkout, closes it, or looks for a late payment. */
   const check = Effect.fnUntraced(function* (checkoutId: string) {
     const row = yield* checkouts.find(checkoutId);
-    if (row) yield* refresh(row, "read");
+    if (!row) return;
+    const { status, sessionId, lateUntil } = row;
+    if (status === "expired" && sessionId && lateUntil) yield* checkLate(row, sessionId, lateUntil);
+    else yield* refresh(row, "read");
   });
 
   /** Saves what staff saw in the provider's dashboard, once the provider has been silent for a day. */
@@ -247,10 +290,11 @@ export function openPayments({ provider, account, checkouts, refunds, free }: Pa
       return { status: "early" } satisfies SettleResult;
     const settled =
       input.outcome === "unpaid"
-        ? row.status === "pending" && (yield* close(row, "expired", row.sessionId, by))
+        ? row.status === "pending" &&
+          (yield* close(row, { status: "expired", sessionId: row.sessionId, settledBy: by }))
         : yield* refunds.settle(checkoutId, input.reference, input.outcome, by);
     return { status: settled ? "settled" : "conflict" } satisfies SettleResult;
   });
 
-  return { attempt, resume, status, cancel, reconcile, receive, check, settle };
+  return { attempt, resume, status, cancel, reconcile, receive, readNotice, check, settle };
 }

@@ -1,7 +1,7 @@
 import { expect, it } from "@effect/vitest";
-import type { PaymentRequest } from "@pakshi/payment-service";
+import type { PaymentRequest, PaymentSession } from "@pakshi/payment-service";
 import { RefundingMerchant } from "@repo/store-fixture";
-import { Effect } from "effect";
+import { Effect, type Duration } from "effect";
 import { TestClock } from "effect/testing";
 
 import { address, basket, orderFor, quoteFor, shop } from "../basket.ts";
@@ -348,7 +348,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const site = yield* shop();
-      const { checkout, deploy, commerce } = site;
+      const { checkout, merchant, deploy, commerce } = site;
       const claim = yield* basket(site);
       const without = yield* deploy({
         features: ["customers", "access", "subscriptions", "orders"],
@@ -362,6 +362,9 @@ it.effect(
         status: "pending",
       });
       expect(yield* balances(commerce)).toMatchObject({ map: { held: 2 }, card: { held: 300 } });
+      yield* without.webhook(merchant.notice(checkoutId));
+      yield* without.work();
+      expect(without.queued("read-notice")).toBe(0);
 
       yield* TestClock.adjust("1 day");
       yield* checkout.drain();
@@ -397,5 +400,82 @@ it.effect("an order placed late shows what was refunded while the buyer waited",
     yield* checkout.drain();
     yield* checkout.drain();
     expect(yield* orderFor(orders, checkoutId)).toMatchObject({ status: "placed", refunded: 220 });
+  }),
+);
+
+/** Cannot close a session, so a buyer can pay for four days after Pakshi stops offering it. */
+class OpenEnded extends RefundingMerchant {
+  reads = 0;
+  override async read(request: PaymentRequest, sessionId: string) {
+    this.reads++;
+    return super.read(request, sessionId);
+  }
+  override async expire(request: PaymentRequest, sessionId: string): Promise<PaymentSession> {
+    const session = await super.read(request, sessionId);
+    if (session.status !== "open") return session;
+    const { id, checkoutId, amount, currency } = session;
+    const lateUntil = request.expiresAt + 4 * 24 * 60 * 60 * 1000;
+    return { id, checkoutId, amount, currency, status: "expired", lateUntil };
+  }
+}
+
+const abandoned = Effect.gen(function* () {
+  const merchant = new OpenEnded();
+  const site = yield* storefront({ merchant });
+  const { checkoutId } = yield* ready(site.checkout.start(recording));
+  yield* TestClock.adjust("36 minutes");
+  yield* site.checkout.drain();
+  const { status } = yield* site.checkout.get(checkoutId);
+  if (status !== "expired") throw new Error(status);
+  return { ...site, merchant, checkoutId };
+});
+
+it.effect("a late payment is found without a notice while the merchant can still take one", () =>
+  Effect.gen(function* () {
+    const { checkout, merchant, checkoutId } = yield* abandoned;
+    yield* TestClock.adjust("3 days");
+    yield* checkout.drain();
+    merchant.pay(checkoutId);
+    yield* TestClock.adjust("6 hours");
+    yield* checkout.drain();
+    expect(yield* checkout.status({ buyer, checkoutId })).toMatchObject({
+      status: "paid",
+      fulfilment: "fulfilled",
+    });
+  }),
+);
+
+it.effect(
+  "a late payment is found although the queue lost its check and the merchant was down",
+  () =>
+    Effect.gen(function* () {
+      const { checkout, merchant, checkoutId } = yield* abandoned;
+      yield* checkout.loseQueue();
+      merchant.pay(checkoutId);
+      merchant.unavailable = true;
+      yield* TestClock.adjust("1 hour");
+      yield* checkout.drain();
+      merchant.unavailable = false;
+      yield* TestClock.adjust("6 hours");
+      yield* checkout.drain();
+      expect(yield* checkout.get(checkoutId)).toMatchObject({ status: "paid" });
+    }),
+);
+
+it.effect("an abandoned checkout is checked ever less often, and not at all after four days", () =>
+  Effect.gen(function* () {
+    const { checkout, merchant } = yield* abandoned;
+    const readsAfter = Effect.fnUntraced(function* (wait: Duration.Input) {
+      merchant.reads = 0;
+      yield* TestClock.adjust(wait);
+      yield* checkout.drain();
+      return merchant.reads;
+    });
+    expect(yield* readsAfter("36 minutes")).toBe(1);
+    expect(yield* readsAfter("2 days")).toBe(1);
+    expect(yield* readsAfter("5 hours")).toBe(0);
+    expect(yield* readsAfter("1 hour")).toBe(1);
+    expect(yield* readsAfter("2 days")).toBe(1);
+    expect(yield* readsAfter("7 days")).toBe(0);
   }),
 );
