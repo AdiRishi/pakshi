@@ -68,15 +68,11 @@ export const layout = (tables: Tables): Layout => ({
     `"create_key" TEXT UNIQUE`,
   ],
   pointsAt: (collection) => tables.get(collection)?.tableName,
-  indexes: (table) => {
-    const name = `${table}_newest`;
-    const columns = sql`("created_at" DESC, "id" DESC)`;
-    return new Map([
-      [name, sql`CREATE INDEX ${sql.identifier(name)} ON ${sql.identifier(table)} ${columns}`],
-    ]);
+  indexes: {
+    newest: (name, table) => sql`CREATE INDEX ${name} ON ${table} ("created_at" DESC, "id" DESC)`,
   },
   record: "id",
-  scopes: [[]],
+  scopes: () => [[]],
   tail: ["id"],
   within: () => [],
   enforced: true,

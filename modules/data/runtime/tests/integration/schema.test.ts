@@ -41,13 +41,30 @@ it("adds collections, optional fields and indexes without touching saved records
   ).all<{ name: string }>();
   expect(results.map((row) => row.name)).toEqual([
     "data_patients",
-    "data_patients_by_birthday",
-    "data_patients_by_clinic_id",
-    "data_patients_newest",
-    "data_patients_one_per_name_birthday",
+    "data_patients:by_birthday",
+    "data_patients:by_clinic_id",
+    "data_patients:newest",
+    "data_patients:one_per_name_birthday",
     "data_patients_visits",
-    "data_patients_visits_by_target",
+    "data_patients_visits:by_target",
   ]);
+});
+
+it("lets a field or a collection have the name of an index", async () => {
+  const day = { type: "date" } as const;
+  const visits = { type: "reference", collection: "visits", many: true } as const;
+  const collections = {
+    visits: { fields: { day, newest: visits, byDay: visits }, indexes: [["day"]] },
+    visitsByTarget: { fields: { day }, indexes: [["day"]] },
+  } as const;
+  const { save, invoke } = await open(collections);
+  await save({ type: "create", collection: "visits", id: "first", values: { day: "2027-01-04" } });
+  const values = { newest: ["first"], byDay: ["first"] };
+  await save({ type: "create", collection: "visits", id: "second", values });
+  expect(await invoke("get", { collection: "visits", id: "second" })).toMatchObject({
+    newestIds: ["first"],
+    byDayIds: ["first"],
+  });
 });
 
 it("asks about a field that disappears with stored values, and keeps them after a rename", async () => {
@@ -356,9 +373,9 @@ it("rebuilds a unique rule when its condition changes", async () => {
     status: "duplicate",
   });
   const { results } = await env.DB.prepare(
-    "SELECT name FROM sqlite_schema WHERE name GLOB 'data_patients_one_per*'",
+    "SELECT name FROM sqlite_schema WHERE name GLOB 'data_patients:one_per*'",
   ).all();
-  expect(results).toEqual([{ name: "data_patients_one_per_name_when_plan?basic=gold,left" }]);
+  expect(results).toEqual([{ name: "data_patients:one_per_name_when_plan?basic=gold,left" }]);
 });
 
 it("checks a new condition against the defaults that records are about to get", async () => {

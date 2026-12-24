@@ -99,7 +99,7 @@ const duplicate = Effect.fnUntraced(function* (tables: Tables, error: DatabaseEr
       const rule = indexRules(target, layout(tables)).find(({ name }) => name === index);
       const { collection, tableName } = target;
       // The next release may have added a rule that this one does not know.
-      if (rule || index.startsWith(`${tableName}_one_per_`))
+      if (rule || index.startsWith(`${tableName}:one_per_`))
         return { status: "duplicate", collection, fields: rule?.fields ?? [] } as const;
     }
   const [owner] = columns[0]?.split(".") ?? [];

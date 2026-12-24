@@ -166,7 +166,8 @@ export function openStored(
 
 /**
  * With several languages, each rule gets a second index without the language in front. A list
- * that falls back to the default language reads two languages in one order.
+ * that falls back to the default language reads two languages in one order. So does a unique rule
+ * that covers all languages, because publishing looks for the value in every one of them.
  */
 export const layoutFor = (locales: readonly string[]): Layout => ({
   prefix,
@@ -179,21 +180,16 @@ export const layoutFor = (locales: readonly string[]): Layout => ({
     `"_withdrawn" INTEGER NOT NULL`,
   ],
   pointsAt: () => "content_entries",
-  indexes: (table) => {
-    const unique = `${table}_one_per_language`;
-    const newest = `${table}_by_language`;
-    const on = sql.identifier(table);
-    return new Map([
-      [unique, sql`CREATE UNIQUE INDEX ${sql.identifier(unique)} ON ${on} ("_entry", "_locale")`],
-      [
-        newest,
-        sql`CREATE INDEX ${sql.identifier(newest)} ON ${on} ("_locale", "_entry") WHERE "_withdrawn" = 0`,
-      ],
-    ]);
+  indexes: {
+    translations: (name, table) =>
+      sql`CREATE UNIQUE INDEX ${name} ON ${table} ("_entry", "_locale")`,
+    live: (name, table) =>
+      sql`CREATE INDEX ${name} ON ${table} ("_locale", "_entry") WHERE "_withdrawn" = 0`,
   },
   record: "_entry",
-  scopes: locales.length > 1 ? [["_locale"], []] : [["_locale"]],
-  tail: ["_locale", "_entry"],
+  scopes: (within) => (locales.length > 1 || !within.length ? [["_locale"], []] : [["_locale"]]),
+  // The entry comes first, so that both of its languages are read together.
+  tail: ["_entry", "_locale"],
   // Every live translation repeats a shared value, so a shared rule covers all languages.
   within: ({ fields }, { fields: names, unique }) =>
     unique && names.every((name) => !fields[name]?.localized) ? [] : ["_locale"],

@@ -45,6 +45,8 @@ const quoted = (name: string) => sql.identifier(name);
  */
 const maxColumns = 95;
 
+type Scopes = readonly [readonly string[], ...(readonly string[])[]];
+
 /** What differs between the modules that store collections. */
 export interface Layout {
   /** Every table's name starts with this, such as "data_". */
@@ -55,12 +57,12 @@ export interface Layout {
   readonly columns: readonly string[];
   /** The table whose `id` a reference to this collection holds, if this module has it. */
   readonly pointsAt: (collection: string) => string | undefined;
-  /** Indexes that every collection has, by name. */
-  readonly indexes: (table: string) => ReadonlyMap<string, SQL>;
+  /** Indexes that every collection has, by what follows the table's name. */
+  readonly indexes: Readonly<Record<string, (name: SQL, table: SQL) => SQL>>;
   /** The column that tells records apart when a record has several rows. */
   readonly record: string;
-  /** Each rule gets one index for each of these lists, whose columns come before its fields. */
-  readonly scopes: readonly [readonly string[], ...(readonly string[])[]];
+  /** A rule gets one index for each of these lists, whose columns come before its fields. */
+  readonly scopes: (within: readonly string[]) => Scopes;
   /** Columns that end an index, so that rows with the same values are in the order of a list. */
   readonly tail: readonly string[];
   /** Columns that a unique rule applies within, such as the language. */
@@ -168,8 +170,8 @@ export interface Rule {
 }
 
 interface IndexRule extends Rule {
-  /** The name of its index for each scope. The first one also stands for the rule. */
-  readonly names: readonly string[];
+  /** Its index for each scope. The name of the first one also stands for the rule. */
+  readonly indexes: readonly { readonly name: string; readonly scope: readonly string[] }[];
   readonly name: string;
   /** The stored columns of its fields. */
   readonly keys: readonly IndexKey[];
@@ -233,6 +235,12 @@ function matching(when: readonly Condition[], read: (key: IndexKey) => SQLWrappe
   });
 }
 
+/**
+ * Tables and indexes share one namespace in SQLite. No field or collection can have a colon in
+ * its name, so an index never takes the name of a table.
+ */
+const indexName = (table: string, name: string) => `${table}:${name}`;
+
 /** The rules of the collection, then those that its fields ask for. */
 export function indexRules(target: CollectionTable, layout: Layout) {
   const { tableName: table, columns, definition, fields } = target;
@@ -255,10 +263,15 @@ export function indexRules(target: CollectionTable, layout: Layout) {
   ].map((rule): IndexRule => {
     const keys = rule.fields.flatMap((name) => columns.get(name) ?? []);
     const kind = rule.unique ? "one_per" : "by";
-    const [name = "", ...others] = layout.scopes.map((scope) =>
-      [table, kind, ...scope, ...keys.map(keyName), ...conditionName(rule.when)].join("_"),
-    );
-    return { ...rule, keys, within: layout.within(target, rule), name, names: [name, ...others] };
+    const nameWithin = (scope: readonly string[]) =>
+      indexName(
+        table,
+        [kind, ...scope, ...keys.map(keyName), ...conditionName(rule.when)].join("_"),
+      );
+    const within = layout.within(target, rule);
+    const scopes = layout.scopes(within);
+    const indexes = scopes.map((scope) => ({ name: nameWithin(scope), scope }));
+    return { ...rule, keys, within, name: nameWithin(scopes[0]), indexes };
   });
 }
 
@@ -280,16 +293,20 @@ function createIndexes(
   rules: ReadonlyMap<string, IndexRule>,
   layout: Layout,
 ) {
-  const indexes = new Map(layout.indexes(table));
+  const indexes = new Map(
+    Object.entries(layout.indexes).map(([kind, create]) => {
+      const name = indexName(table, kind);
+      return [name, create(sql`${quoted(name)}`, sql`${quoted(table)}`)];
+    }),
+  );
   const read = ({ key, fallback }: IndexKey) => orDefault(quoted(key), fallback);
-  for (const { names, keys, unique, when } of rules.values()) {
+  for (const { indexes: own, keys, unique, when } of rules.values()) {
     const enforced = unique && layout.enforced;
     const conditions = [...(layout.only ? [layout.only] : []), ...matching(when, read)];
     const covered = conditions.length
       ? sql` WHERE ${sql.join(conditions, sql` AND `)}`.inlineParams()
       : sql``;
-    for (const [index, scope] of layout.scopes.entries()) {
-      const name = names[index] ?? "";
+    for (const { name, scope } of own) {
       const tail = enforced ? [] : layout.tail.filter((column) => !scope.includes(column));
       const parts = [...scope.map(quoted), ...keys.map(read), ...tail.map(quoted)];
       indexes.set(
@@ -299,11 +316,10 @@ function createIndexes(
       );
     }
   }
-  for (const { tableName: link } of links.values())
-    indexes.set(
-      `${link}_by_target`,
-      sql`CREATE INDEX ${quoted(`${link}_by_target`)} ON ${quoted(link)} ("target_id")`,
-    );
+  for (const { tableName: link } of links.values()) {
+    const name = indexName(link, "by_target");
+    indexes.set(name, sql`CREATE INDEX ${quoted(name)} ON ${quoted(link)} ("target_id")`);
+  }
   return indexes;
 }
 

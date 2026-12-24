@@ -210,6 +210,8 @@ Every query works without an index. A collection of a few hundred records needs 
 - A dentist's page shows their week: `["dentist", "startsAt"]`.
 - A patient sees their own visits: `["patientUser", "startsAt"]`.
 
+A list of published entries without an `orderBy` is in the order of their IDs. If you filter one by a field and leave out the order, declare an index for that field alone, such as `["status"]`. An index for `["status", "startsAt"]` does not help there, and with `fallback: true` the query would read every entry with that status.
+
 Pakshi ends each index with the record's ID, so a page of records that share a value is as cheap as any other. It already indexes the date a record was added, each reference and each unique rule. A unique rule with a condition may not speed up a query, so declare an index for the same fields if you also list by them. `contains` and `empty` read the whole collection unless another condition narrows it, so combine them with a date or a status on a large one.
 
 ### Suggest missing indexes
