@@ -67,6 +67,8 @@ function createClient(): QueryClient {
         staleTime: 10_000,
         retry: (failures, error) => !(error instanceof StaffError) && failures < 2,
       },
+      // The default holds a save made offline without telling anyone.
+      mutations: { networkMode: "always" },
     },
   });
   return client;
