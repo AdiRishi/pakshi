@@ -32,7 +32,7 @@ const en = {
   buyWalkHint: "Pay once and keep every stop.",
   pass: "Monthly library pass",
   passHint: "Every audio walk for a month. We never renew it for you.",
-  buyFor: (price: string) => `Buy for ${price}`,
+  addFor: (price: string) => `Add to basket for ${price}`,
   passFor: (price: string) => `Get a month for ${price}`,
   alreadyBought: "Already bought it?",
   signIn: "Sign in",
@@ -56,10 +56,7 @@ const en = {
   purchaseRefused: "We couldn't start this payment. Nothing was charged. Try again later.",
   tryAgain: "Try again",
 
-  map: "Printed map",
-  mapHint:
-    "The Harbour Loop route on paper, with all three stops marked. Collect it at the Ferry steps. You don't need an account.",
-  preferPaper: "Prefer paper? Order the printed map",
+  preferPaper: "Prefer paper? See the printed maps",
 
   myWalks: "My audio walks",
   myWalksIntro: "Everything you can play, on any device you sign in on.",
@@ -118,7 +115,7 @@ const fr: AudioMessages = {
   buyWalkHint: "Payez une fois et gardez toutes les étapes.",
   pass: "Pass d'un mois",
   passHint: "Toutes les balades audio pendant un mois, sans renouvellement automatique.",
-  buyFor: (price) => `Acheter pour ${price}`,
+  addFor: (price) => `Ajouter au panier pour ${price}`,
   passFor: (price) => `Un mois pour ${price}`,
   alreadyBought: "Déjà achetée\u00a0?",
   signIn: "Se connecter",
@@ -144,10 +141,7 @@ const fr: AudioMessages = {
     "Le paiement n'a pas pu commencer. Vous n'avez pas été débité. Réessayez plus tard.",
   tryAgain: "Réessayer",
 
-  map: "Carte imprimée",
-  mapHint:
-    "L'itinéraire de la Boucle du port sur papier, avec les trois étapes. À retirer à l'Escalier du bac, sans créer de compte.",
-  preferPaper: "Vous préférez le papier\u00a0? Commander la carte imprimée",
+  preferPaper: "Vous préférez le papier\u00a0? Voir les cartes imprimées",
 
   myWalks: "Mes balades audio",
   myWalksIntro: "Tout ce que vous pouvez écouter, sur chaque appareil où vous vous connectez.",

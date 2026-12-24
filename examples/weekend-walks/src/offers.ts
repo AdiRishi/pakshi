@@ -1,24 +1,15 @@
-import { collectAt, libraryPass, personalAccess } from "@pakshi/payments";
+import { libraryPass } from "@pakshi/payments";
 
+/** The shop sells the recording and the maps. The pass has no stock, so its price lives here. */
 export const offers = {
-  "harbour-audio": {
-    title: "Harbour Loop audio walk",
-    amount: 800,
-    currency: "GBP",
-    fulfilment: personalAccess("harbour-loop"),
-  },
   "library-monthly": {
     title: "Audio walk library, one month",
     amount: 1200,
     currency: "GBP",
+    taxClass: "standard",
     fulfilment: libraryPass("library", 1, ["harbour-loop", "salt-marsh"]),
-  },
-  "printed-map": {
-    title: "Printed Harbour Loop map",
-    amount: 400,
-    currency: "GBP",
-    fulfilment: collectAt("Ferry steps"),
   },
 } as const;
 
-export type OfferId = keyof typeof offers;
+/** 20% VAT, already in the price. */
+export const tax = { mode: "inclusive", rates: { standard: 2000 } } as const;

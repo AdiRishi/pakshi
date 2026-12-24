@@ -2,33 +2,35 @@ import { useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { audioMessages } from "../audio-messages";
-import { type WalkId, audioWalks } from "../audio-walks";
+import type { WalkId } from "../audio-walks";
 import type { Listening } from "../listening";
 import type { Locale } from "../locale";
 import { formatMoney } from "../money";
-import { type OfferId, offers } from "../offers";
-import { useOffer } from "../use-purchase";
+import { offers } from "../offers";
+import type { CatalogueItem } from "../shop";
+import { usePass } from "../use-purchase";
 import { TextButton } from "./account-fields";
+import { BasketButton } from "./basket-button";
 import { BuyButton } from "./buy-button";
 import { ReportProblem } from "./report-problem";
 import { SignInStep } from "./sign-in-step";
 
 interface WalkOffersProps {
   walk: WalkId;
+  /** The shop's recording of this walk, unless only the pass includes it. */
+  item: CatalogueItem | undefined;
   visitor: Listening["visitor"];
   locale: Locale;
 }
 
-export function WalkOffers({ walk, visitor, locale }: WalkOffersProps) {
+export function WalkOffers({ walk, item, visitor, locale }: WalkOffersProps) {
   const t = audioMessages[locale];
   const router = useRouter();
   const [signingIn, setSigningIn] = useState<"buy" | "listen" | null>(null);
-  const [chosen, setChosen] = useState<OfferId | null>(null);
-  const { status, buy } = useOffer(locale, () => {
+  const { status, buy } = usePass(locale, () => {
     setSigningIn("buy");
     router.invalidate().catch(reportError);
   });
-  const { offer } = audioWalks[walk];
 
   if (signingIn) {
     return (
@@ -48,33 +50,24 @@ export function WalkOffers({ walk, visitor, locale }: WalkOffersProps) {
     );
   }
 
-  function choose(id: OfferId) {
-    if (!visitor) return setSigningIn("buy");
-    setChosen(id);
-    buy({ offer: id, visitorId: visitor.id });
-  }
-
-  const statusOf = (id: OfferId) => (chosen === id ? status : "idle");
   return (
     <div>
       <h2 className="text-3xl!">{t.unlockWalk}</h2>
-      {offer && (
+      {item && (
         <div className="mt-6">
           <h3 className="text-xl font-bold tracking-tight">{t.buyWalk}</h3>
           <p className="mt-1 mb-4 leading-relaxed">{t.buyWalkHint}</p>
-          <BuyButton status={statusOf(offer)} locale={locale} onBuy={() => choose(offer)}>
-            {t.buyFor(formatMoney(offers[offer].amount, locale))}
-          </BuyButton>
+          <BasketButton item={item} locale={locale} />
         </div>
       )}
-      <div className={offer ? "border-ink/15 mt-7 border-t pt-7" : "mt-6"}>
+      <div className={item ? "border-ink/15 mt-7 border-t pt-7" : "mt-6"}>
         <h3 className="text-xl font-bold tracking-tight">{t.pass}</h3>
         <p className="mt-1 mb-4 leading-relaxed">{t.passHint}</p>
         <BuyButton
-          quiet={offer !== null}
-          status={statusOf("library-monthly")}
+          quiet={item !== undefined}
+          status={status}
           locale={locale}
-          onBuy={() => choose("library-monthly")}
+          onBuy={() => (visitor ? buy({ visitorId: visitor.id }) : setSigningIn("buy"))}
         >
           {t.passFor(formatMoney(offers["library-monthly"].amount, locale))}
         </BuyButton>

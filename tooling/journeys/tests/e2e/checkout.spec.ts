@@ -23,11 +23,10 @@ test("after closing checkout, a listener can play the paid stops and keep a jour
   ).toBe(404);
 
   await page.goto(new URL("/en/audio/harbour-loop", run.site).href);
-  const buy = page.getByRole("button", { name: "Buy for £8" });
-  await buy.click();
+  await page.getByRole("button", { name: "Add to basket for £8" }).click();
+  await page.getByRole("button", { name: "Review order" }).click();
   await signInVisitor(page, run.staff, listener);
-  await expect(page.getByText("Signed in as " + listener)).toBeVisible();
-  await buy.click();
+  await page.getByRole("button", { name: "Pay £8" }).click();
   await expect(page.getByRole("button", { name: "Simulate payment" })).toBeVisible();
   const payment = await page.request
     .post(page.url(), {
@@ -85,6 +84,30 @@ test("an installed shop applies its volume discount before the buyer accepts the
   await page.getByRole("button", { name: "Review order" }).click();
   await expect(page.getByText("Three or more packs")).toBeVisible();
   await expect(page.getByRole("button", { name: "Pay £15.30" })).toBeVisible();
+});
+
+test("a guest who leaves the payment page can cancel it and change the basket", async ({
+  createSite,
+  page,
+}) => {
+  await using run = await launchDemo(await createSite("change-of-mind", "weekend-walks"));
+  await page.goto(new URL("/en/shop", run.site).href);
+  await page.getByRole("button", { name: "Add Postcards from the quay to basket" }).click();
+  await page.getByRole("link", { name: "Basket (1)" }).click();
+  await page.getByRole("radio", { name: /Ferry steps/u }).check();
+  await page.getByRole("button", { name: "Review order" }).click();
+  await page.getByRole("button", { name: "Pay £6" }).click();
+  await expect(page.getByRole("button", { name: "Simulate payment" })).toBeVisible();
+  const payment = page.url();
+
+  await page.goto(new URL("/en/basket", run.site).href);
+  await expect(page.getByText("You have a payment open for this basket")).toBeVisible();
+  await page.getByRole("button", { name: "Cancel payment and change basket" }).click();
+  await page.getByRole("button", { name: "One more Postcards from the quay" }).click();
+  await page.getByRole("button", { name: "Review order" }).click();
+  await expect(page.getByRole("button", { name: "Pay £12" })).toBeVisible();
+  await page.goto(payment);
+  await expect(page.getByText("Payment cancelled")).toBeVisible();
 });
 
 test("a guest keeps gift credit at sign-in and a staff refund reaches the linked receipt and player", async ({

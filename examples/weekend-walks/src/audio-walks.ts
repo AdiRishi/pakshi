@@ -1,5 +1,4 @@
 import type { Locale } from "./locale.ts";
-import type { OfferId } from "./offers.ts";
 
 interface AudioStop {
   id: string;
@@ -11,8 +10,8 @@ interface AudioStop {
 interface AudioWalk {
   title: Record<Locale, string>;
   intro: Record<Locale, string>;
-  /** Sells this walk on its own. The library pass includes every walk. */
-  offer: OfferId | null;
+  /** The shop variant that sells this walk on its own. The library pass includes every walk. */
+  product: string | null;
   stops: readonly AudioStop[];
 }
 
@@ -27,7 +26,7 @@ export const audioWalks: Record<WalkId, AudioWalk> = {
       en: "Follow the old mail route in three short soundscapes. Listen at each stop or join us from home.",
       fr: "Trois paysages sonores sur l'ancien trajet du courrier. Écoutez-les sur place ou depuis chez vous.",
     },
-    offer: "harbour-audio",
+    product: "recording",
     stops: [
       {
         id: "ferry-steps",
@@ -61,7 +60,7 @@ export const audioWalks: Record<WalkId, AudioWalk> = {
       en: "Two short soundscapes from the reserve. Stand still for these. The marsh is quieter than it looks.",
       fr: "Deux paysages sonores dans la réserve. Restez immobile pour les écouter. Le marais est plus discret qu'il n'y paraît.",
     },
-    offer: null,
+    product: null,
     stops: [
       {
         id: "north-hide",

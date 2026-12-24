@@ -109,7 +109,6 @@ const en = {
   startAgain: "Go back and try again",
   paymentReceived: "Payment received",
   unlocking: "We're getting your purchase ready. This usually takes a few seconds.",
-  walkReady: (title: string) => `${title} is yours`,
   walkReadyHint:
     "Every stop is unlocked in your account. Sign in on your phone to take it with you.",
   startListening: "Start listening",
@@ -255,7 +254,6 @@ const fr: ShopMessages = {
   startAgain: "Revenir en arrière et réessayer",
   paymentReceived: "Paiement reçu",
   unlocking: "Nous préparons votre achat. Cela prend en général quelques secondes.",
-  walkReady: (title) => `${title} est à vous`,
   walkReadyHint:
     "Toutes les étapes sont débloquées dans votre compte. Connectez-vous sur votre téléphone pour les emporter.",
   startListening: "Commencer l'écoute",
