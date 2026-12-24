@@ -1,6 +1,7 @@
-import type { ImageUses, WantedImage } from "@pakshi/media-service";
-import { Database, Files, Images } from "@pakshi/runtime";
+import type { MediaUses, WantedFile } from "@pakshi/media-service";
+import { Caller, Database, Files } from "@pakshi/runtime";
 import { readPage, valuesOf } from "@repo/collections";
+import { acceptsType } from "@repo/fields";
 import type {
   MediaAsset,
   MediaDelete,
@@ -10,23 +11,20 @@ import type {
   MediaSize,
   MediaUpdate,
   MediaUpdated,
-  MediaUpload,
-  MediaUploaded,
-  MediaVariant,
   MediaView,
   PreviewImages,
 } from "@repo/media-contract";
-import { and, asc, eq, inArray, lte, ne, notExists, or, sql, type SQL } from "drizzle-orm";
+import { readRange } from "@repo/protocol";
+import { and, asc, eq, inArray, isNull, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 
-import { prepareImage } from "./image.js";
 import { assets } from "./tables.js";
 
 type Row = typeof assets.$inferSelect;
-type Size = "original" | MediaSize;
+export type Size = "original" | MediaSize;
 
 const pageSize = 25;
 const mostNamed = 10;
@@ -37,102 +35,64 @@ const unfinishedLifetime = 24 * 60 * 60 * 1000;
 const sizes = ["original", "small", "large"] as const satisfies readonly Size[];
 const ready = eq(assets.status, "ready");
 
-const objectKey = (id: string, size: Size) => `${id}/${size}`;
+export const objectKey = (id: string, size: Size) => `${id}/${size}`;
 
-const endings = {
-  "image/jpeg": [".jpg", ".jpeg"],
-  "image/png": [".png"],
-  "image/webp": [".webp"],
-} as const;
+/** Browsers show these themselves, and none of them can run code on the site's address. */
+const isShown = (type: string) => /^(?:audio|video)\/|^application\/pdf$|^text\/plain$/u.test(type);
 
-/**
- * Some systems allow names that a download cannot have, such as ones with line breaks. A photo
- * called `invoice.zip` would open as an archive, so the name ends in what the file is.
- */
-function fileName(name: string, type: keyof typeof endings) {
-  const cleaned = name
-    .replaceAll(/[/\\\p{Cc}]+/gu, " ")
-    .trim()
-    .slice(-250)
-    .trim();
-  const base = /^\.{0,2}$/u.test(cleaned) ? "image" : cleaned;
-  const [ending] = endings[type];
-  return endings[type].some((known) => base.toLowerCase().endsWith(known)) ? base : base + ending;
+function view({ id, name, type, bytes, width, height, alt, variants }: Row): MediaView {
+  return {
+    id,
+    name,
+    type,
+    bytes,
+    ...(width !== null && height !== null && { width, height }),
+    alt,
+    variants,
+  };
 }
 
-function view({ id, width, height, alt, variants }: Row): MediaView {
-  return { id, width, height, alt, variants };
+export function asset(row: Row): MediaAsset {
+  const { folder, archived, createdAt, version } = row;
+  return { ...view(row), private: row.private, folder, archived, createdAt, version };
 }
 
-function asset(row: Row): MediaAsset {
-  const { name, type, bytes, folder, archived, createdAt, version } = row;
-  return { ...view(row), name, type, bytes, folder, archived, createdAt, version };
-}
+/** Matches types as HTML does, such as `audio/*`. */
+const accepts = (types: readonly string[]) =>
+  sql`EXISTS (SELECT 1 FROM json_each(${JSON.stringify(types)}) AS taken
+    WHERE ${assets.type} GLOB taken.value)`;
+
+/** Staff see private files only with their own permission. */
+export const seesPrivate = Effect.map(
+  Caller,
+  ({ staff }) => staff !== null && (staff.owner || staff.permissions.includes("media.private")),
+);
+export const visible = Effect.map(seesPrivate, (all) =>
+  all ? undefined : eq(assets.private, false),
+);
 
 /** Everything the module does with images, for its own handlers and its service. */
 export const openLibrary = Effect.gen(function* () {
   const database = yield* Database;
   const { db, run } = database;
   const files = yield* Files;
-  const images = yield* Images;
-  const modules: ImageUses[] = [];
-  const isPublic = () => or(...modules.map((uses) => uses.public?.(assets.id))) ?? sql`0`;
+  const modules: MediaUses[] = [];
+  const isPublic = () =>
+    and(
+      eq(assets.private, false),
+      or(...modules.map((uses) => uses.public?.(assets.id))) ?? sql`0`,
+    );
   const isNeeded = () => or(isPublic(), ...modules.map(({ needed }) => needed(assets.id)));
-
-  const upload = Effect.fnUntraced(function* ({
-    original: file,
-    folder,
-    alt,
-  }: MediaUpload): Effect.fn.Return<MediaUploaded, Error> {
-    const prepared = yield* prepareImage(images, file).pipe(
-      Effect.catchTag("Refused", ({ reason }) => Effect.succeed({ reason })),
-    );
-    if ("reason" in prepared) return { status: "refused", reason: prepared.reason };
-    const { bytes, original, copies } = prepared;
-    const id = crypto.randomUUID();
-    const { type, width, height } = original;
-    yield* run(
-      db.insert(assets).values({
-        id,
-        status: "staging",
-        name: fileName(file.name, type),
-        type,
-        width,
-        height,
-        bytes: file.size,
-        variants: copies.map((copy): MediaVariant => ({
-          size: copy.size,
-          width: copy.width,
-          height: copy.height,
-          type: "image/webp",
-        })),
-        smallBytes: copies.find(({ size }) => size === "small")?.bytes.byteLength ?? 0,
-        createdAt: yield* Clock.currentTimeMillis,
-        folder,
-        alt,
-        archived: false,
-        version: crypto.randomUUID(),
-      }),
-    );
-    yield* files.put(objectKey(id, "original"), bytes);
-    for (const copy of copies) yield* files.put(objectKey(id, copy.size), copy.bytes);
-    const [row] = yield* run(
-      db
-        .update(assets)
-        .set({ status: "ready" })
-        .where(and(eq(assets.id, id), eq(assets.status, "staging")))
-        .returning(),
-    );
-    if (!row) return yield* Effect.fail(new Error("The image upload expired."));
-    return { status: "saved", image: asset(row) };
-  });
 
   const list = Effect.fnUntraced(function* ({
     q = "",
     folder,
     archived = false,
+    accept,
+    private: isPrivate,
     cursor,
   }: MediaQuery) {
+    const seen = yield* visible;
     const search = q.trim();
     const order = [
       { name: "createdAt", column: assets.createdAt, direction: "desc" },
@@ -141,7 +101,12 @@ export const openLibrary = Effect.gen(function* () {
     const found = (text: SQLiteColumn) => sql`instr(lower(${text}), lower(${search}))`;
     const { rows, nextCursor } = yield* readPage(
       database,
-      { order, query: [archived, folder ?? null, search], cursor, limit: pageSize },
+      {
+        order,
+        query: [archived, folder ?? null, search, accept ?? null, isPrivate ?? null],
+        cursor,
+        limit: pageSize,
+      },
       (part) =>
         db
           .select()
@@ -151,6 +116,9 @@ export const openLibrary = Effect.gen(function* () {
               ready,
               eq(assets.archived, archived),
               folder === undefined ? undefined : eq(assets.folder, folder),
+              accept && accepts(accept),
+              isPrivate === undefined ? undefined : eq(assets.private, isPrivate),
+              seen,
               search ? or(found(assets.name), found(assets.alt)) : undefined,
               part.where,
             ),
@@ -162,7 +130,7 @@ export const openLibrary = Effect.gen(function* () {
       db
         .selectDistinct({ folder: assets.folder })
         .from(assets)
-        .where(and(ready, ne(assets.folder, "")))
+        .where(and(ready, seen, ne(assets.folder, "")))
         .orderBy(asc(assets.folder)),
     );
     return {
@@ -177,7 +145,7 @@ export const openLibrary = Effect.gen(function* () {
       db
         .select()
         .from(assets)
-        .where(and(ready, eq(assets.id, id))),
+        .where(and(ready, eq(assets.id, id), yield* visible)),
     );
     return row ? asset(row) : null;
   });
@@ -188,15 +156,15 @@ export const openLibrary = Effect.gen(function* () {
     alt,
     folder,
     archived,
-  }: MediaUpdate): Effect.fn.Return<MediaUpdated, Error> {
+  }: MediaUpdate): Effect.fn.Return<MediaUpdated, Error, Caller> {
     const [row] = yield* run(
       db
         .update(assets)
         .set({ alt, folder, archived, version: crypto.randomUUID() })
-        .where(and(ready, eq(assets.id, id), eq(assets.version, version)))
+        .where(and(ready, eq(assets.id, id), eq(assets.version, version), yield* visible))
         .returning(),
     );
-    return row ? { status: "saved", image: asset(row) } : { status: "conflict" };
+    return row ? { status: "saved", file: asset(row) } : { status: "conflict" };
   });
 
   /** Keeps the order the caller asked for. */
@@ -215,53 +183,76 @@ export const openLibrary = Effect.gen(function* () {
   const getMany = (ids: readonly string[]) =>
     Effect.map(select(ids, isPublic()), (rows) => rows.map(view));
 
-  const missing = Effect.fnUntraced(function* (wanted: readonly WantedImage[]) {
-    const ids = wanted.map(({ id }) => id);
-    const found = new Set((yield* select(ids)).map(({ id }) => id));
-    return new Set(ids).difference(found);
-  });
-
-  const present = (wanted: readonly WantedImage[]) =>
-    notExists(
-      db
-        .select({ found: sql`1` })
-        .from(sql`json_each(${JSON.stringify(wanted.map(({ id }) => id))}) AS wanted`)
-        .where(sql`wanted.value NOT IN ${db.select({ id: assets.id }).from(assets).where(ready)}`),
+  /** Each file has to exist, have a type that its field takes, and be private if the field is. */
+  const present = (wanted: readonly WantedFile[]) => {
+    // One value, because D1 takes at most 100 in a statement and a page can have more images.
+    const files = JSON.stringify(
+      wanted.map(({ id, accept = ["*"], private: isPrivate = false }) => [id, isPrivate, accept]),
     );
+    return sql`NOT EXISTS (SELECT 1 FROM json_each(${files}) AS wanted WHERE NOT EXISTS (
+      SELECT 1 FROM ${assets} WHERE ${ready} AND ${assets.id} = wanted.value ->> 0
+        AND ${assets.private} = wanted.value ->> 1
+        AND EXISTS (SELECT 1 FROM json_each(wanted.value, '$[2]') AS taken
+          WHERE ${assets.type} GLOB taken.value)))`;
+  };
+
+  const missing = Effect.fnUntraced(function* (wanted: readonly WantedFile[]) {
+    const known = new Map((yield* select(wanted.map(({ id }) => id))).map((row) => [row.id, row]));
+    const suits = ({ id, accept, private: isPrivate = false }: WantedFile) => {
+      const row = known.get(id);
+      return (
+        row !== undefined && row.private === isPrivate && (!accept || acceptsType(accept, row.type))
+      );
+    };
+    return new Set(wanted.filter((file) => !suits(file)).map(({ id }) => id));
+  });
 
   /**
    * Opens a stored file, or answers 404 without saying why. The files never change, so a browser
    * keeps its copy. It asks each time whether it may still show it, and that answer needs no file.
    */
   const serve = Effect.fnUntraced(function* (
-    { headers }: Request,
+    request: Request,
     id: string,
     size: Size,
-    condition?: SQL,
+    which?: SQL,
   ) {
-    const [row] = yield* select([id], condition);
-    const type =
-      size === "original"
-        ? row?.type
-        : row?.variants.find((variant) => variant.size === size)?.type;
+    const { headers } = request;
+    const [row] = yield* select([id], which);
+    const original = size === "original";
+    const type = original ? row?.type : row?.variants.find((copy) => copy.size === size)?.type;
     const cached = { ETag: `"${id}-${size}"`, "Cache-Control": "private, no-cache" };
     if (row && type && headers.get("If-None-Match")?.includes(cached.ETag))
       return new Response(null, { status: 304, headers: cached });
-    const file = row && type ? yield* files.get(objectKey(id, size)) : null;
+    const part = row && original ? readRange(headers, row.bytes, cached.ETag) : undefined;
+    if (row && part?.length === 0)
+      return new Response(null, {
+        status: 416,
+        headers: { "Content-Range": `bytes */${row.bytes}`, "Cache-Control": "private, no-store" },
+      });
+    const file = row && type ? yield* files.get(objectKey(id, size), part) : null;
     if (!row || !type || !file)
       return new Response(null, {
         status: 404,
         headers: { "Cache-Control": "private, no-store" },
       });
+    const saves =
+      new URL(request.url).searchParams.has("download") || !(isShown(type) || !original);
     return new Response(file.body, {
+      status: part ? 206 : 200,
       headers: {
         "Content-Type": type,
-        "Content-Length": String(file.size),
+        "Content-Length": String(part?.length ?? file.size),
+        ...(original && { "Accept-Ranges": "bytes" }),
+        ...(part && {
+          "Content-Range": `bytes ${part.offset}-${part.offset + part.length - 1}/${row.bytes}`,
+        }),
         "Content-Disposition":
-          size === "original"
-            ? "attachment; filename*=UTF-8''" + encodeURIComponent(row.name).replaceAll("'", "%27")
-            : "inline",
-        "Content-Security-Policy": "sandbox; default-src 'none'",
+          (saves ? "attachment" : "inline") +
+          (original
+            ? "; filename*=UTF-8''" + encodeURIComponent(row.name).replaceAll("'", "%27")
+            : ""),
+        ...(!isShown(type) && { "Content-Security-Policy": "sandbox; default-src 'none'" }),
         "X-Content-Type-Options": "nosniff",
         ...cached,
       },
@@ -271,7 +262,10 @@ export const openLibrary = Effect.gen(function* () {
   const preview = Effect.fnUntraced(function* (ids: readonly string[]) {
     const images: Record<string, PreviewImages[string]> = {};
     let remaining = previewByteLimit;
-    for (const { id, alt, variants, smallBytes } of yield* select(ids.slice(0, previewCount))) {
+    for (const { id, alt, variants, smallBytes } of yield* select(
+      ids.slice(0, previewCount),
+      eq(assets.private, false),
+    )) {
       const small = variants.find(({ size }) => size === "small");
       if (!small || smallBytes > remaining) continue;
       const file = yield* files.get(objectKey(id, "small"));
@@ -292,27 +286,40 @@ export const openLibrary = Effect.gen(function* () {
     );
   });
 
-  /** Checks in the same statement that nothing needs the image, so no page can lose it. */
-  const remove = Effect.fnUntraced(function* ({
-    id,
-    version,
-  }: MediaDelete): Effect.fn.Return<MediaDeleted, Error> {
+  /** Says why staff cannot delete a file, as far as anyone can tell before trying. */
+  const refusal = Effect.fnUntraced(function* ({ id, version }: MediaDelete) {
+    const file = yield* get(id);
+    if (!file) return { status: "missing" } as const;
+    if (file.version !== version) return { status: "conflict" } as const;
+    const places = yield* Effect.forEach(modules, ({ find }) => find(id));
+    const by = places.flat().slice(0, mostNamed);
+    return by.length ? ({ status: "used", by } as const) : undefined;
+  });
+
+  /** Checks once more, in the statement that claims the file, so no page can lose it. */
+  const remove = Effect.fnUntraced(function* (
+    input: MediaDelete,
+  ): Effect.fn.Return<MediaDeleted, Error, Caller> {
+    const refused = yield* refusal(input);
+    if (refused) return refused;
     const claimed = yield* run(
       db
         .update(assets)
         .set({ status: "discarding" })
-        .where(and(ready, eq(assets.id, id), eq(assets.version, version), sql`NOT (${isNeeded()})`))
+        .where(
+          and(
+            ready,
+            eq(assets.id, input.id),
+            eq(assets.version, input.version),
+            yield* visible,
+            sql`NOT (${isNeeded()})`,
+          ),
+        )
         .returning({ id: assets.id }),
     );
-    if (claimed.length) {
-      yield* discard(claimed);
-      return { status: "deleted" };
-    }
-    const image = yield* get(id);
-    if (!image) return { status: "missing" };
-    if (image.version !== version) return { status: "conflict" };
-    const places = yield* Effect.forEach(modules, ({ find }) => find(id));
-    return { status: "used", by: places.flat().slice(0, mostNamed) };
+    if (!claimed.length) return (yield* refusal(input)) ?? { status: "used", by: [] };
+    yield* discard(claimed);
+    return { status: "deleted" };
   });
 
   /** Claims each row before it deletes the files, so a slow upload cannot finish halfway. */
@@ -335,28 +342,39 @@ export const openLibrary = Effect.gen(function* () {
           .update(assets)
           .set({ status: "discarding" })
           .where(inArray(assets.id, oldest))
-          .returning({ id: assets.id }),
+          .returning({ id: assets.id, upload: assets.upload }),
       );
       if (!claimed.length) return;
+      for (const { id, upload } of claimed)
+        // The bucket may have ended it already.
+        if (upload) yield* Effect.ignore(files.multipart.cancel(objectKey(id, "original"), upload));
       yield* discard(claimed);
       if (claimed.length < batchSize) return;
     }
   });
 
+  /** An image keeps its original to itself, because a phone writes down where it was taken. */
+  const published = (size: Size) =>
+    and(isPublic(), size === "original" ? isNull(assets.width) : undefined);
+
   return {
-    upload,
     list,
     get,
     update,
     remove,
     getMany,
+    getManyPrivate: (ids: readonly string[]) =>
+      Effect.map(select(ids, eq(assets.private, true)), (rows) => rows.map(view)),
     missing,
     present,
     preview,
     discardUnfinished,
-    uses: (uses: ImageUses) => void modules.push(uses),
-    file: (request: Request, id: string, size: Size) => serve(request, id, size),
-    read: (request: Request, id: string, size: MediaSize) => serve(request, id, size, isPublic()),
+    uses: (uses: MediaUses) => void modules.push(uses),
+    file: (request: Request, id: string, size: Size) =>
+      Effect.flatMap(visible, (seen) => serve(request, id, size, seen)),
+    read: (request: Request, id: string, size: Size) => serve(request, id, size, published(size)),
+    readPrivate: (request: Request, id: string, size: Size) =>
+      serve(request, id, size, eq(assets.private, true)),
   };
 });
 

@@ -14,6 +14,7 @@ export {
   select,
   text,
 } from "./builders.js";
+export { acceptedTypes, acceptsType, imageTypes } from "./files.js";
 export type * from "./infer.js";
 export { brokenLimit, limitsOf } from "./limits.js";
 export { richTextToPlain } from "./plain-text.js";

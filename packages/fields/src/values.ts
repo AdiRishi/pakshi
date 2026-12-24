@@ -3,6 +3,7 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
+import { acceptedTypes } from "./files.ts";
 import { brokenLimit } from "./limits.ts";
 import type { Scalar } from "./query.ts";
 import { richTextProblem } from "./rich-text.ts";
@@ -163,14 +164,28 @@ export function validateValues(fields: Fields, data: Values, complete: boolean) 
   return Object.fromEntries(errors);
 }
 
+export interface MediaReference {
+  readonly path: string;
+  readonly id: string;
+  readonly accept: readonly string[];
+  readonly private: boolean;
+}
+
+/** The files that these values name, with what their fields ask for. */
 export function mediaReferences(fields: Fields, data: Values) {
-  const assets = new Map<string, string>();
+  const files: MediaReference[] = [];
   function visit(members: Fields, values: Values, prefix: string) {
     for (const [name, field] of Object.entries(members)) {
       const value = values[name];
       if (value == null) continue;
       const path = prefix + name;
-      if (field.type === "media" && isId(value)) assets.set(path, value);
+      if (field.type === "media" && isId(value))
+        files.push({
+          path,
+          id: value,
+          accept: acceptedTypes(field),
+          private: field.private === true,
+        });
       if (field.type === "group" && isGroup(value)) visit(field.fields, value, path + ".");
       if (field.type === "blocks") {
         const blocks = decodeBlocks(value);
@@ -184,5 +199,5 @@ export function mediaReferences(fields: Fields, data: Values) {
     }
   }
   visit(fields, data, "");
-  return assets;
+  return files;
 }

@@ -1,14 +1,16 @@
 import type { MediaAsset, MediaView } from "@pakshi/staff";
 import clsx from "clsx";
+import { Lock } from "lucide-react";
 import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { LoadMore } from "../components/load-more.tsx";
-import type { Images } from "./data.ts";
-import { Photo } from "./photo.tsx";
+import { isImage, type Images } from "./data.ts";
+import { FileIcon, Photo } from "./photo.tsx";
 
 /** Keeps a panorama or a tall screenshot from taking over its row. */
 function ratioOf({ width, height }: Pick<MediaView, "width" | "height">) {
+  if (!width || !height) return 1;
   return Math.min(2.4, Math.max(0.6, width / height));
 }
 
@@ -61,7 +63,10 @@ export function Wall({ images, children }: WallProps) {
 
 export const tileClass = "group block w-full text-left";
 
-/** The inside of a tile. Its caption is the alt text, since that is what visitors depend on. */
+/** The part of a file's name that says what it is, such as `PDF`. */
+const endingOf = (name: string) => /\.([^.]{1,5})$/u.exec(name)?.[1]?.toUpperCase();
+
+/** The inside of a tile. An image's caption is its alt text, because visitors depend on it. */
 export function Tile({ asset, chosen = false }: { asset: MediaAsset; chosen?: boolean }) {
   const { t } = useTranslation();
   const ratio = ratioOf(asset);
@@ -76,16 +81,31 @@ export function Tile({ asset, chosen = false }: { asset: MediaAsset; chosen?: bo
             : "after:inset-ring-ink/10 group-hover:after:inset-ring-ink/50 after:transition-shadow after:duration-150",
         )}
       >
-        <Photo
-          image={asset}
-          alt=""
-          sizes={`${Math.round(ratio * 14)}rem`}
-          className="size-full object-contain"
-        />
+        {isImage(asset) ? (
+          <Photo
+            image={asset}
+            alt=""
+            sizes={`${Math.round(ratio * 14)}rem`}
+            className="size-full object-contain"
+          />
+        ) : (
+          <span className="text-muted grid size-full place-content-center justify-items-center gap-2">
+            <FileIcon type={asset.type} className="size-8" />
+            <span aria-hidden className="text-sm font-medium">
+              {endingOf(asset.name)}
+            </span>
+          </span>
+        )}
+        {asset.private && (
+          <span className="bg-paper text-muted absolute top-1.5 right-1.5 rounded-full p-1.5">
+            <Lock aria-hidden className="size-3.5" />
+            <span className="sr-only">{t("images.private")}</span>
+          </span>
+        )}
       </span>
-      {asset.alt ? (
+      {asset.alt || !isImage(asset) ? (
         <span className="text-muted group-hover:text-ink mt-1.5 block truncate transition-colors duration-150">
-          {asset.alt}
+          {asset.alt || asset.name}
         </span>
       ) : (
         <span className="text-beak-ink mt-1.5 block truncate">

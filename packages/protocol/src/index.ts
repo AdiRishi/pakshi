@@ -1,3 +1,4 @@
+export { readRange, type ByteRange } from "./range.ts";
 export {
   readSetting,
   selectSiteSettings,

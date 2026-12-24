@@ -61,7 +61,17 @@ export type Field = FieldOptions &
     | { readonly type: "list"; readonly of: ListItem }
     | { readonly type: "group"; readonly fields: Fields }
     | { readonly type: "blocks"; readonly blocks: Readonly<Record<string, Fields>> }
-    | { readonly type: "media" }
+    /** Without `accept`, it takes the images that pages can show: JPEG, PNG and WebP. */
+    | {
+        readonly type: "media";
+        /** Types as in HTML, such as `application/pdf`. A star takes any, as for all audio files. */
+        readonly accept?: readonly [string, ...string[]];
+        /**
+         * Only the site's code can hand the file out, with `site.media.readPrivate`. Otherwise it
+         * is public while a published entry uses it.
+         */
+        readonly private?: boolean;
+      }
     | { readonly type: "richText" }
   );
 
@@ -72,5 +82,5 @@ export interface Values {
   readonly [name: string]: Value;
 }
 
-export type Problem = "required" | "invalid" | "unique" | "reference" | Limit;
+export type Problem = "required" | "invalid" | "unique" | "reference" | "media" | Limit;
 export type Problems = Readonly<Record<string, string>>;

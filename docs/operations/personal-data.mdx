@@ -24,14 +24,16 @@ A report about something that a visitor [couldn't open](/capabilities/checkout#h
 
 A site with several collections about one person can offer its own [staff action](/architecture/execution#give-pakshi-your-sites-code-to-run) that deletes all of them in one batch.
 
-### Remove someone's photo
+### Remove someone's photo or document
 
-1. Open the photo under **Images** and choose **Delete image**. This needs `media.delete`.
-2. If it is still in use, Studio lists the entries. Open each one, remove or replace the photo and publish the change. Cancel a scheduled publication that contains it.
-3. Choose **Delete image** again. The original and every copy leave the site's storage, and the public address answers `404`.
+1. Open the photo or the document under **Files** and choose **Delete file**. This needs `media.delete`, and `media.private` for a private file.
+2. If it is still in use, Studio lists the entries and records. Open each one and remove or replace the file. Publish the change to an entry. Cancel a scheduled publication that contains it.
+3. Choose **Delete file** again. The original and every copy leave the site's storage, and the public address answers `404`.
 4. Check the text too. A caption or a name in an entry stays, also in its history. Only [deleting the entry](/capabilities/content#delete-an-entry) removes that.
 
-Someone may have uploaded the same photo twice. Search for its name and look through the folder. Archiving is not enough, because an archived image stays in storage and pages that use it keep showing it.
+**Deleting a record leaves its file in the library.** Delete both, for example a patient's record and the X-ray in it.
+
+Someone may have uploaded the same photo twice. Search for its name and look through the folder. Archiving is not enough, because an archived file stays in storage and pages that use it keep showing it.
 
 ## What a deletion doesn't cover
 

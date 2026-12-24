@@ -83,7 +83,7 @@ Compare the [English draft in Studio](docs/screenshots/studio-walk.png) with the
 
 ## Add an image
 
-Open **Images** in Studio and upload a photo. Open the [image details](docs/screenshots/studio-image.png) to edit its folder and alt text. Choose it on a walk, set the translated photo description and preview the draft. Publish the walk to make its resized photo available to visitors. Archiving alone keeps published images visible. See the [image library guide](docs/capabilities/media.mdx) for access rules and file limits.
+Open **Files** in Studio and upload a photo. Open the [image details](docs/screenshots/studio-image.png) to edit its folder and alt text. Choose it on a walk, set the translated photo description and preview the draft. Publish the walk to make its resized photo available to visitors. Archiving alone keeps published images visible. See the [image library guide](docs/capabilities/media.mdx) for access rules and file limits.
 
 ## Try a conditional form
 

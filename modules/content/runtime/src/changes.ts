@@ -116,7 +116,7 @@ export function openChange(
       if (Array.isArray(ids) && ids.length)
         writes.push(insertLinks(db, links, revision, ids, applied));
     }
-    const shown = new Set(mediaReferences(stored.fields, values).values());
+    const shown = new Set(mediaReferences(stored.fields, values).map((file) => file.id));
     writes.push(
       db.delete(images).where(and(eq(images.entry, id), eq(images.locale, locale), applied)),
     );

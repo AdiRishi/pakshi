@@ -1,4 +1,4 @@
-import type { ImageUse, MediaAsset } from "@pakshi/staff";
+import type { MediaUse, MediaAsset } from "@pakshi/staff";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
@@ -65,7 +65,7 @@ export function DeleteDialog({ asset, onDeleted, onClose }: DeleteDialogProps) {
 /** The site names no more places than this. */
 const mostNamed = 10;
 
-function Uses({ by }: { by: readonly ImageUse[] }) {
+function Uses({ by }: { by: readonly MediaUse[] }) {
   const { t } = useTranslation();
   const opens = useOpens();
   return (
@@ -73,7 +73,7 @@ function Uses({ by }: { by: readonly ImageUse[] }) {
       <p className="text-muted mt-1.5 text-pretty">{t("images.delete.used")}</p>
       <ul className="mt-3 max-h-[40dvh] overflow-y-auto">
         {by.map(({ label, title, open }) => (
-          <li key={open} className="border-line border-b py-2 last:border-0">
+          <li key={open || title} className="border-line border-b py-2 last:border-0">
             {opens(open) ? (
               <a
                 href={`#${open}`}

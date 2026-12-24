@@ -1,4 +1,5 @@
 import type { MediaAsset, MediaPage, MediaSize } from "@pakshi/staff";
+import { imageTypes } from "@repo/fields/site";
 import {
   keepPreviousData,
   queryOptions,
@@ -20,21 +21,41 @@ export const imageQuery = (id: string) =>
 export const imageUrl = (id: string, size: MediaSize | "original") =>
   api.moduleUrl("media", "file", { id, size });
 
+export const downloadUrl = (id: string) =>
+  api.moduleUrl("media", "file", { id, size: "original", download: "" });
+
+export const isImage = ({ variants }: Pick<MediaAsset, "variants">) => variants.length > 0;
+
+/** What staff can narrow the library down to. */
+export const kinds = {
+  images: { accept: imageTypes },
+  pdf: { accept: ["application/pdf"] },
+  audio: { accept: ["audio/*"] },
+  video: { accept: ["video/*"] },
+  private: { private: true },
+} as const satisfies Readonly<Record<string, Pick<ImageFilter, "accept" | "private">>>;
+export type Kind = keyof typeof kinds;
+
 export interface ImageFilter {
   q?: string | undefined;
   /** An empty string finds the images outside any folder. */
   folder?: string | undefined;
   archived?: boolean | undefined;
+  /** Types as in HTML, such as `audio/*`. */
+  accept?: readonly string[] | undefined;
+  private?: boolean | undefined;
 }
 
-export function useImages({ q, folder, archived }: ImageFilter) {
+export function useImages({ q, folder, archived, accept, private: isPrivate }: ImageFilter) {
   return useInfiniteQuery({
-    queryKey: [...listKey, { q, folder, archived }],
+    queryKey: [...listKey, { q, folder, archived, accept, isPrivate }],
     queryFn: ({ pageParam }) =>
       api.media("list", {
         ...(q && { q }),
         ...(folder !== undefined && { folder }),
         ...(archived && { archived }),
+        ...(accept && { accept }),
+        ...(isPrivate !== undefined && { private: isPrivate }),
         ...(pageParam && { cursor: pageParam }),
       }),
     initialPageParam: "",

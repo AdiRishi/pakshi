@@ -1,6 +1,7 @@
 import { Media } from "@pakshi/media-service";
 import {
   defineModule,
+  InvalidInput,
   operation,
   screen,
   staffOperation,
@@ -11,13 +12,17 @@ import {
   MediaAsset,
   MediaDelete,
   MediaDeleted,
+  MediaFinish,
   MediaId,
   MediaIds,
   MediaPage,
   MediaQuery,
   MediaSize,
+  MediaStarted,
   MediaUpdate,
   MediaUpdated,
+  MediaUpload,
+  MediaUploaded,
   MediaView,
 } from "@repo/media-contract";
 import * as Effect from "effect/Effect";
@@ -27,15 +32,29 @@ import * as Schema from "effect/Schema";
 
 import { Library, openLibrary } from "./library.js";
 import { migrations } from "./tables.js";
-import { readUpload } from "./upload.js";
+import { openUploads, readPart } from "./upload.js";
 
 const browse = ["browse", "manage"] as const;
-const isId = Schema.is(MediaId);
-const isSize = Schema.is(MediaSize);
+const file = {
+  id: MediaId,
+  size: Schema.Union([MediaSize, Schema.Literal("original")]),
+};
+const isFile = Schema.is(Schema.Struct(file));
 const decodeFile = Schema.decodeUnknownOption(
-  Schema.Struct({ id: MediaId, size: Schema.Union([MediaSize, Schema.Literal("original")]) }),
+  Schema.Struct({ ...file, download: Schema.optionalKey(Schema.String) }),
   { onExcessProperty: "error" },
 );
+const decodePart = Schema.decodeUnknownOption(
+  Schema.Struct({
+    id: MediaId,
+    part: Schema.NumberFromString.check(
+      Schema.isInt(),
+      Schema.isBetween({ minimum: 1, maximum: 10_000 }),
+    ),
+  }),
+  { onExcessProperty: "error" },
+);
+const queryOf = (request: Request) => Object.fromEntries(new URL(request.url).searchParams);
 const notFound = () => new Response("Not found", { status: 404 });
 
 export default defineModule({
@@ -48,26 +67,34 @@ export default defineModule({
     FROM media_assets, json_each(variants) AS copy WHERE status = 'ready'`,
   permissions: {
     browse: {
-      label: { en: "See images", fr: "Voir les images" },
+      label: { en: "See files", fr: "Voir les fichiers" },
       help: {
-        en: "Look through the image library. Editing content includes this.",
-        fr: "Parcourir la bibliothèque d'images. La modification du contenu l'inclut.",
+        en: "Look through the images and other files. Editing content includes this.",
+        fr: "Parcourir les images et les autres fichiers. La modification du contenu l'inclut.",
       },
     },
     manage: {
-      label: { en: "Manage images", fr: "Gérer les images" },
+      label: { en: "Manage files", fr: "Gérer les fichiers" },
       help: {
-        en: "Upload images, describe them and archive them.",
-        fr: "Importer, décrire et archiver des images.",
+        en: "Upload images and other files, describe them and archive them.",
+        fr: "Importer, décrire et archiver des images et d'autres fichiers.",
       },
     },
     delete: {
-      label: { en: "Delete images", fr: "Supprimer les images" },
+      label: { en: "Delete files", fr: "Supprimer les fichiers" },
       help: {
-        en: "Delete an image that nothing uses for good, as when someone asks to have their photo removed.",
-        fr: "Supprimer définitivement une image inutilisée, par exemple quand une personne demande le retrait de sa photo.",
+        en: "Delete a file that nothing uses for good, as when someone asks to have their photo removed.",
+        fr: "Supprimer définitivement un fichier inutilisé, par exemple quand une personne demande le retrait de sa photo.",
       },
       needs: "manage",
+    },
+    private: {
+      label: { en: "See private files", fr: "Voir les fichiers privés" },
+      help: {
+        en: "Also open the files that visitors never get by themselves, such as paid recordings or a patient's documents.",
+        fr: "Ouvrir aussi les fichiers que les visiteurs n'obtiennent jamais seuls, comme les enregistrements payants ou les documents d'un patient.",
+      },
+      needs: "browse",
     },
   },
   layer: () =>
@@ -82,15 +109,21 @@ export default defineModule({
     ).pipe(Layer.provideMerge(Layer.effect(Library, openLibrary))),
   make: Effect.fnUntraced(function* () {
     const library = yield* Library;
-    /** `/<id>/<size>` */
+    const uploads = yield* openUploads;
+    /** `/public/<id>/<size>`, or `/private/…` once the site has decided who may have the file. */
     const http: RequestHandler = (request) => {
-      const [, id, size, ...rest] = new URL(request.url).pathname.split("/");
-      return isId(id) && isSize(size) && !rest.length
-        ? library.read(request, id, size)
-        : Effect.succeed(notFound());
+      const [, access, id, size, ...rest] = new URL(request.url).pathname.split("/");
+      const wanted = { id, size };
+      if (rest.length || !isFile(wanted)) return Effect.succeed(notFound());
+      if (access === "public") return library.read(request, wanted.id, wanted.size);
+      if (access === "private") return library.readPrivate(request, wanted.id, wanted.size);
+      return Effect.succeed(notFound());
     };
     return {
-      site: { getMany: operation(MediaIds, Schema.Array(MediaView), library.getMany) },
+      site: {
+        getMany: operation(MediaIds, Schema.Array(MediaView), library.getMany),
+        getManyPrivate: operation(MediaIds, Schema.Array(MediaView), library.getManyPrivate),
+      },
       http,
       schedules: [
         {
@@ -100,7 +133,13 @@ export default defineModule({
           run: library.discardUnfinished,
         },
       ],
-      studio: [screen("/images", { label: "Images", icon: "images", permission: browse })],
+      studio: [
+        screen("/files", {
+          label: { en: "Files", fr: "Fichiers" },
+          icon: "images",
+          permission: browse,
+        }),
+      ],
       staff: {
         list: staffOperation({
           permission: browse,
@@ -126,23 +165,37 @@ export default defineModule({
           output: MediaDeleted,
           run: library.remove,
         }),
+        start: staffOperation({
+          permission: "manage",
+          input: MediaUpload,
+          output: MediaStarted,
+          run: uploads.start,
+        }),
+        finish: staffOperation({
+          permission: "manage",
+          input: MediaFinish,
+          output: MediaUploaded,
+          run: uploads.finish,
+        }),
       },
       staffHttp: {
-        /** A multipart form with `original`, `folder` and `alt`. Answers with `MediaUploaded`. */
-        upload: staffRequest({
+        /** `?id=…&part=1`, with the bytes as the body. Answers with the tag that `finish` needs. */
+        part: staffRequest({
           permission: "manage",
           run: Effect.fnUntraced(function* (request) {
-            const upload = yield* readUpload(request);
-            return upload instanceof Response
-              ? upload
-              : Response.json(yield* library.upload(upload));
+            const { id, part } = yield* Effect.mapError(
+              Effect.fromOption(decodePart(queryOf(request))),
+              () => new InvalidInput({ message: "Send the id and the number of the part." }),
+            );
+            const body = yield* readPart(request);
+            return Response.json({ tag: yield* uploads.put(id, part, body) });
           }),
         }),
-        /** `?id=…&size=original` */
+        /** `?id=…&size=original`, and `&download=` to save the file. */
         file: staffRequest({
           permission: browse,
           run: (request) =>
-            Option.match(decodeFile(Object.fromEntries(new URL(request.url).searchParams)), {
+            Option.match(decodeFile(queryOf(request)), {
               onNone: () => Effect.succeed(notFound()),
               onSome: ({ id, size }) => library.file(request, id, size),
             }),

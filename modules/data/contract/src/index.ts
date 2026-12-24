@@ -241,9 +241,25 @@ function refuseUnfillable(fields: Fields, collection: string) {
   }
 }
 
+/** Nobody publishes a record, so its files are for the site's code to hand out. */
+function checkFiles(fields: Fields, path: string, hasMedia: boolean) {
+  for (const [name, field] of Object.entries(fields)) {
+    if (field.type === "group") checkFiles(field.fields, `${path}.${name}`, hasMedia);
+    if (field.type !== "media") continue;
+    if (!hasMedia)
+      throw new Error(
+        `${path}.${name} is a file field, which needs Media. Add media() from @pakshi/media to modules in pakshi.config.ts.`,
+      );
+    if (!field.private)
+      throw new Error(
+        `${path}.${name} needs private: true, because nobody publishes a record. For a file that visitors can open, use a collection with publishing: true.`,
+      );
+  }
+}
+
 const systemNames = ["id", "version", "createdAt", "updatedAt"];
 
-export function checkCollections({ collections, published }: Data.DataOptions) {
+export function checkCollections({ collections, published }: Data.DataOptions, hasMedia: boolean) {
   checkNames(Object.keys(collections), "collections");
   if (Object.hasOwn(collections, "batch"))
     throw new Error('Rename the collection "batch". The SDK uses that name.');
@@ -274,12 +290,13 @@ export function checkCollections({ collections, published }: Data.DataOptions) {
       if (hidden) throw new Error(`Staff fill in ${path}.${hidden[0]}, so it cannot be internal.`);
       refuseInternal(input, path, collections);
     }
-    for (const [field, { type, localized }] of Object.entries(fields)) {
+    checkFiles(fields, collection, hasMedia);
+    for (const [field, { localized }] of Object.entries(fields)) {
       const path = `${collection}.${field}`;
       if (systemNames.includes(field)) throw new Error(`Rename ${path}. Every record has its own.`);
-      if (localized || type === "media")
+      if (localized)
         throw new Error(
-          `${path} needs publishing: true on ${collection}. Only published collections have translations and public files.`,
+          `${path} needs publishing: true on ${collection}. Only published collections have translations.`,
         );
     }
   }

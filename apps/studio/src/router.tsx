@@ -203,20 +203,21 @@ const entryRoute = createRoute({
   component: EntryPage,
 });
 
-const imagesRoute = createRoute({
+const filesRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: "/images",
+  path: "/files",
   validateSearch: z.object({
     q: z.catch(z.optional(z.string()), undefined),
     folder: z.catch(z.optional(z.string()), undefined),
     archived: z.catch(z.optional(z.boolean()), undefined),
+    kind: z.catch(z.optional(z.enum(["images", "pdf", "audio", "video", "private"])), undefined),
   }),
   component: LibraryPage,
 });
 
-const imageRoute = createRoute({
-  getParentRoute: () => imagesRoute,
-  path: "$image",
+const fileRoute = createRoute({
+  getParentRoute: () => filesRoute,
+  path: "$file",
   component: ImageDialog,
 });
 
@@ -267,7 +268,7 @@ const routeTree = rootRoute.addChildren([
   ]),
   pageRoute,
   contentRoute.addChildren([collectionRoute.addChildren([entriesRoute, entryRoute])]),
-  imagesRoute.addChildren([imageRoute]),
+  filesRoute.addChildren([fileRoute]),
   formsRoute,
   formRoute,
   activityRoute.addChildren([jobsRoute, workflowsRoute.addChildren([runRoute])]),

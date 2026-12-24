@@ -1,4 +1,4 @@
-import type { ImageUses } from "@pakshi/media-service";
+import type { MediaUses } from "@pakshi/media-service";
 import type { Database } from "@pakshi/runtime";
 import type { ContentOptions } from "@repo/content-contract";
 import { readableName } from "@repo/fields";
@@ -15,11 +15,11 @@ const mostNamed = 10;
  * An image is public while a live entry shows it. Drafts and scheduled revisions need it too, also
  * in a field that this release hides. History does not, so it cannot keep an image forever.
  */
-export function imageUses(
+export function mediaUses(
   { db, batch }: Database["Service"],
   { describe }: Editor,
   { collections, locales, defaultLocale }: ContentOptions,
-): ImageUses {
+): MediaUses {
   /** Finds the ID anywhere in the JSON, however deep the group or block that holds it. */
   const mentions = (document: SQLiteColumn, image: SQLWrapper) =>
     sql`instr(${document}, ${image}) > 0`;
