@@ -1,70 +1,57 @@
 ---
-title: "Implementation roadmap"
-description: "Start with one enquiry, deploy the same site on both hosts, then give a team the tools to operate it. The full product includes Pakshi Cloud."
+title: "Roadmap"
+description: "What works, what is left before Pakshi can be used freely, and the test that ends the work."
 sidebar:
-  label: "Implementation roadmap"
+  label: "Roadmap"
 ---
 
-The [club's first request](/product) is an editable listing. For the implementation, start with its [group enquiry](/group-walks#add-a-form-to-the-existing-site). A single submission exercises the SDK, the Runtime, storage, and the staff API before the team needs a working editor.
+Nothing is on npm yet. You can create a site [from a checkout](/agents) and run it in your own Cloudflare account.
 
-## Delivery status
+## What works
 
-The packaged Forms example and deployment to both hosts passed the first two stages. Stage 3 supports a private rollout. Stage 4 includes [visitor sign-in by email code or password with optional two-step verification](/capabilities/identity#sign-in-to-weekend-walks) and [conditional forms in multiple languages](/capabilities/forms#show-questions-conditionally) with [private attachments](/capabilities/forms#collect-a-private-attachment). Visitors can [request a date and see their bookings](/group-walks#give-groups-a-booking-history). Studio supports staff sign-in, invitations, [inbox exports and retention](/capabilities/forms#download-requests), form editing and multilingual publishing. Weekend Walks uses English and French calendars with site-rendered draft previews. The [library](/capabilities/media) stores originals privately and serves resized photos and other files through published entries, and private files through the site's own code. Both hosts support custom subdomains, receipt diagnostics and [isolated recovery](/operations/recovery#rehearse-a-recovery).
-
-| Work remaining | What to verify |
+| Part | What you can do |
 | --- | --- |
-| Forms | Prevent spam and deliver signed webhooks with retries. |
-| Site operations | Verify an external customer domain on a configured SaaS zone and practise production recovery with external effects. |
-| Applications | Run scheduled jobs and durable workflows across releases. |
-| Commerce | Manage products, variants, regions, currencies, inventory, discounts, gift cards, internal tax rules and shipping. Complete physical and digital orders, returns, refunds and subscriptions. Reconcile payments with Stripe, Razorpay and MIPS in test environments. |
-| Managed hosting | Verify source recovery, builds, transfers, isolated previews, limits and usage reporting per project. |
-| Portability | Test third-party extensions, Postgres and independent framework and application upgrades. Run the final handoff below. |
+| A site's own code | Keep [records](/guide/records), [take bookings](/guide/bookings), run [jobs](/guide/jobs), react to events, and run [workflows](/architecture/execution) that wait for days |
+| [Content](/capabilities/content) | Edit, translate, preview, schedule and publish entries in Studio |
+| [Files and images](/capabilities/media) | Keep any file in one library, for everyone or only for those the site's code lets in, such as [buyers of a download](/guide/files) |
+| [Forms](/capabilities/forms) | Let staff change the questions, take attachments, and send email and signed webhooks |
+| [Visitor accounts](/capabilities/identity) | Sign in with an emailed code or a password, with an optional second step |
+| [Shop](/guide/shop) | Sell products with pictures, categories, stock codes, stock, price lists, discounts, gift cards, tax, delivery, returns and refunds. Sell single items and prepaid passes. With test keys only |
+| [Access and passes](/capabilities/checkout#help-someone-who-cant-open-what-they-bought) | See who can open what, give access or a pass, and end it |
+| Studio | Search and filter lists, download them as CSV files, change a forgotten password, and [hand Studio over](/capabilities/identity#hand-over-studio) |
+| [Modules](/architecture/modules) | Add a module of your own, with the same tools as the built-in ones |
+| [Your own Cloudflare account](/operations/hosting#standalone-hosting) | Deploy, roll back, connect domains, move to a newer version of Pakshi, back up, bring a lost site back, and get the source back |
+| [Pakshi Cloud](/operations/hosting#managed-hosting) | Install it in a Cloudflare account and invite people. They create, deploy, back up and delete their own projects |
 
-Keep distributions local until the owner has tested the release. Pakshi Cloud records usage for operations. Commercial billing comes later.
+## What is left
 
-## Stage 1. Deliver one form submission
+| Work | Done when |
+| --- | --- |
+| Razorpay and mIPS | Both went through the same tests as [Stripe in its test mode](/contributing/verification#stripe-in-test-mode). That needs a real account with each. |
+| Real payments | A small sale and its refund worked with real money, and the [checks before live payments](/contributing/verification#before-accepting-live-payments) pass. The modules then accept live keys. |
+| A customer's domain on Pakshi Cloud | A domain from another account [was connected](/operations/domains#on-pakshi-cloud) and got its certificate. So far, only stand-ins for Cloudflare have answered. |
+| The API token of Pakshi Cloud | A deployment worked with a token that has only [the permissions we name](https://github.com/AdiRishi/pakshi/blob/main/tooling/managed/README.md#install-or-update). So far, we used a login that may do more. |
+| Release | The packages are on npm. |
 
-Build enough of Pakshi that a visitor can request a private walk for five people and a staff member can read that request.
+## Later
 
-Exercise the [project generator](/capabilities/starter), CLI, and SDK as packaged distributions. Create a site outside the Pakshi repository. Run it locally with a real Runtime and database. Staff read the request through the staff API, because Studio does not exist yet.
+Nobody is building these.
 
-This stage establishes the [module design](/architecture/modules), the connection between the two Workers, D1 storage, and the [local launcher](/contributing/development). Support sites with and without notifications. A test inbox is sufficient at this stage.
-
-**This stage is done when** a clean installation passes the [acceptance test for Forms](/capabilities/forms#acceptance-test). In short, losing a reply leaves exactly one submission, an email failure leaves the submission readable, and changing the form leaves earlier answers intact.
-
-## Stage 2. Run the same site on both hosts
-
-Take the site from stage 1 and deploy it to a team's own Cloudflare account. Publish a new question through the staff API, deploy a new version of the site, submit a request, and then roll back the code. The request must still be there, and pages that were open during the change must still work.
-
-Then run the same source code on a private version of Pakshi Cloud. Do this second, so that standalone hosting never comes to depend on it. As soon as Pakshi Cloud accepts builds, it also needs project ownership, permissions, and a stored copy of each project's source.
-
-Start [testing managed hosting on Cloudflare](/contributing/verification) while the standalone work is still under way. Several [assumptions about Cloudflare](/decisions#what-still-needs-testing) have only been tested locally, and the results decide how deployment and routing should work. Settle those questions before you let other teams use Pakshi Cloud.
-
-**This stage is done when** the same site source passes the same tests on both hosts.
-
-## Stage 3. Let a team run its site
-
-Add content editing, media uploads, Studio, and custom domains. An editor should be able to change the meeting point for Harbour Loop, preview the change, and publish it without an agent. Build Studio on the staff API, so that a custom admin app can do everything Studio can.
-
-**This stage is done when** a real team can run a calendar of walks and an inbox on its own domain. A coordinator can find a request even if the notification email failed. A developer can redesign the calendar without losing an editor's corrections. An operator can [investigate a problem and recover the data](/operations/recovery).
-
-This is the first release for a team outside the project. Use their experience to prioritise the remaining work.
-
-## Stage 4. Build the remaining features in parallel
-
-Work can proceed in parallel once the shared contracts are in place. For example, an offer for personal access depends on site sign-in, while a guest order can proceed independently.
-
-**Custom applications.** Add sign-in for site users, private records, and staff actions, so that Weekend Walks can show visitors their own bookings. Then add scheduled jobs with time zones, and workflows that keep running across releases.
-
-**Commerce.** Sell [one audio walk](/audio-walks) through one provider. Verify that the recipient can play the walk even when the buyer closes the browser after paying. Then add regional providers, subscriptions, carts, stock, orders, and shipping. A listener who buys Harbour Loop and then subscribes to the library must keep Harbour Loop when the membership ends.
-
-**Managed hosting.** Accept builds from a developer's machine, the team's CI, and Pakshi's own CI. Add project transfer and source recovery. Open anonymous previews only when isolation, expiry, and spending limits have been shown to work.
-
-**Extensions and upgrades.** Have someone outside the core project build a module and a payment adapter using only the public interfaces. Run the same site on Postgres. Upgrade Pakshi and a site's own schema independently, on both hosts, while the site has work in progress.
+- Let staff make an order or correct one, and send the buyer a payment link.
+- Renew a pass automatically.
+- Split the tax in the bookkeeper's files by rate.
+- A second step when staff sign in.
+- Merge the edits of two people who changed different fields of one record.
+- Suggest a missing index during development.
+- Purge cached pages when staff publish.
+- Run the Runtime closer to its database with Cloudflare's Smart Placement.
+- On Pakshi Cloud, share a preview of a whole site, move a project to another organization, run other people's modules, and manage projects on a web page.
+- Sign in with an account from another service.
+- Use another database than D1.
 
 ## The final test
 
-Start with the [owner's brief](/product). Publish a walk, change the meeting point in Studio, confirm a group booking, and buy the audio walk. Leave a scheduled job pending. Then have [a second agent recover the live source](/audio-walks#a-different-agent-takes-over), add a distance field, and deploy a new calendar.
+Start with the [owner's brief](/product). Publish a walk, change the meeting point in Studio, confirm a group booking, and buy the audio walk. Leave a scheduled job pending. Then have [a second agent get the live source](/audio-walks#a-different-agent-takes-over), add a distance field, and deploy a new calendar.
 
 Place an order during the rollout and roll back the calendar. Check the meeting point, booking, audio access, journal entries, and order. Verify that the scheduled job still runs.
 

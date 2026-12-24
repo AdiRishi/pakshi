@@ -23,7 +23,7 @@ The call returns once the email is on the environment's queue. If Cloudflare Ema
 
 Production needs `PAKSHI_EMAIL_FROM` before the first deployment, and [a domain that Cloudflare can send from](/guide/email#before-you-deploy). A malformed address stops the deployment. Cloudflare only checks the domain when an email is sent, so a domain that isn't set up shows as a failed email.
 
-Local sites, previews and sites deployed with `--simulate-email` send nothing. They keep each email in a test inbox. `pnpm dev` prints the command that reads it. The request needs the `email.test` permission or the operator's credential. The inbox can hold sign-in codes, so grant that permission with care. Backups leave the inbox out. `POST /api/email/clearTestInbox` empties the inbox.
+Local sites and sites deployed with `--simulate-email` send nothing. They keep each email in a test inbox. `pnpm dev` prints the command that reads it. The request needs the `email.test` permission or the operator's credential. The inbox can hold sign-in codes, so grant that permission with care. Backups leave the inbox out. `POST /api/email/clearTestInbox` empties the inbox.
 
 [Visitor sign-in](/capabilities/identity) uses the same sender for its codes.
 

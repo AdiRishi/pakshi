@@ -15,9 +15,9 @@ Pakshi borrows code-defined fields and blocks from Payload and independent comme
 
 ## Support standalone and managed hosting from the start
 
-A small site with little traffic should be inexpensive to operate. A team can choose Pakshi Cloud for managed previews and source recovery or use its own Cloudflare account to control hosting costs. Both options must run the same application code.
+A small site with little traffic should be inexpensive to operate. A team can use its own Cloudflare account to control hosting costs, or Pakshi Cloud if it wants no account of its own. Both options must run the same application code.
 
-This is why the Runtime cannot depend on Pakshi Cloud. Deploying a site into a team's own account first exposes dependencies on hosted services while they are still cheap to remove. The [roadmap](/roadmap) puts standalone hosting first for the same reason.
+This is why the Runtime cannot depend on Pakshi Cloud. Deploying a site into a team's own account first exposes dependencies on hosted services while they are still cheap to remove.
 
 ## Run the site and the Runtime as two Workers
 
@@ -47,13 +47,11 @@ The cost is that staff publish each entry of a large import in Studio, one at a 
 
 ## Use D1, with one database for each environment
 
-Each environment gets its own D1 database by default. Separate databases isolate schema changes and let each site upgrade independently. The publisher must bind the database to the correct Runtime. On managed hosting, the [SDK gateway](/operations/hosting#verify-the-runtime-connection) must route each site to that Runtime. An operator can choose Postgres for a site that needs it.
+Each environment gets its own D1 database. Separate databases isolate schema changes and let each site upgrade independently. The publisher must bind the database to the correct Runtime. On managed hosting, the [SDK gateway](/operations/hosting#verify-the-runtime-connection) must route each site to that Runtime.
 
 A SQLite-backed Durable Object per environment would run the code beside its data and allow synchronous transactions. D1 gives operators database tooling they would otherwise have to provide themselves. Before changing storage, first eliminate redundant round trips.
 
 In a local Better Auth prototype, enabling [database joins](https://better-auth.com/docs/reference/options) and moving schema checks off the request path reduced session lookup from four D1 calls to one. Recording access and starting checkout each went from five calls to two. The test counted database calls. Response times on deployed Workers and the relative performance of Durable Objects remain unmeasured. If the host skips request-time schema checks, it must validate the schema during deployment.
-
-If optimised queries still spend too long crossing regions, test [Smart Placement through the default `fetch()` handler](/operations/hosting#placement-and-identity). Remote hops drop `ctx.props`, so the gateway must select the Runtime before the hop. This change can preserve the public SDK.
 
 D1 can run a fixed batch of statements atomically, but it cannot hold a transaction open while TypeScript decides what to do next. [Records and concurrent writes](/architecture/data#protect-the-last-seat) explains how to work within that.
 
@@ -99,12 +97,6 @@ When a payment clears, the Runtime saves the payment and the follow-up work in o
 
 Work that does not depend on a database change can go directly to the queue. [Jobs and workflows](/architecture/execution) explains how to choose.
 
-## Transfer projects with a claim link
-
-A developer can offer an unpublished project to a client through a private, single-use link. The client signs in and chooses the destination organization. Only acceptance transfers ownership.
-
-We considered letting one organization give another access to its projects, so that an agency could manage its own staff across many client sites. We left it out because it adds a lot of complexity and we have no evidence yet that teams need it.
-
 ## Choose CLI permissions once, at login
 
 `pakshi login` shows a list of permissions that are already selected, and the user can clear any they don't want. After that, the CLI and any agent using it can work without further prompts. An earlier design asked for approval of individual actions. We dropped it because it was more complicated and slowed down ordinary work.
@@ -119,26 +111,21 @@ Studio edits one language at a time. Shared fields update each live language wit
 
 - Running coding agents inside Studio.
 - General transactions across site code. Site code can save a known set of records together with [a batch](/architecture/data#protect-the-last-seat), but it cannot hold a transaction open while it decides what to write.
-- Transferring a site that has already been published.
+- Moving a project to another organization.
 - Automatic matching of old guest purchases to a new account. A shared email address does not prove that two people are the same.
 
 ## What still needs designing
 
-These gaps are known. Settle each one before you build the feature that depends on it, and record the answer here.
-
-- **Studio edits in a signed-in preview.** The project outlives the preview, but we have not decided what happens to edits that staff made in the preview when it expires.
 - **Refunds.** [Checkout](/capabilities/checkout#refunds-returns-and-shipping) lists what has to be decided before a site takes real payments.
 
 ## What still needs testing
 
-Local prototypes used simulated payments and Cloudflare's local tools. The following assumptions still need verification on deployed infrastructure or with provider test accounts.
+The following assumptions still need verification on deployed infrastructure or with provider test accounts.
 
 | Assumption | Why it matters | If it turns out to be wrong |
 | --- | --- | --- |
-| Cloudflare passes trusted properties through a service binding on an uploaded Site Worker. | The SDK gateway uses them to find the right Runtime. The upload API omits the property. | Test the dispatcher's [per-request connection](/operations/hosting#verify-the-runtime-connection). |
-| A slow upload cannot replace a newer release after a rollback. | Otherwise a rollback could silently undo itself. | Publish every build under its own name and switch between them with R2 route records. |
-| Response times are acceptable from India, Mauritius, and the UK. | The database is in one region, and visitors are in several. | Optimise queries, test [placement after resolving identity](/operations/hosting#placement-and-identity), then reconsider storage. |
-| Managed hosting costs roughly what we expect. | The December 2026 [platform plan](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/reference/pricing/) includes 1,000 scripts and usage allowances for $25 per month. Storage, builds, and logs can add charges. | Adjust how many old releases and previews each project keeps. |
-| Razorpay, mIPS, and Stripe behave as documented. | Retry rules differ between providers and between kinds of payment. | Keep the operation disabled until the adapter passes its tests. |
+| Response times are acceptable from India, Mauritius, and the UK. | The database is in one region, and visitors are in several. | Optimise queries first, then reconsider storage. |
+| Managed hosting costs roughly what we expect. | The December 2026 [platform plan](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/reference/pricing/) includes 1,000 scripts and usage allowances for $25 per month. Storage, builds, and logs can add charges. | Keep fewer old releases for each project. |
+| Razorpay and mIPS behave as documented. Stripe [does in its test mode](/contributing/verification#stripe-in-test-mode). | Retry rules differ between providers and between kinds of payment. | Keep the operation disabled until the adapter passes its tests. |
 
 [Launch requirements](/contributing/verification) lists the exact checks to run and what each one must pass before a feature is enabled.

@@ -176,7 +176,7 @@ The Runtime saves the job for each run in the same commit that moves the schedul
 
 Each check compares the stored times with the schedules of the live release, so a deployment or a rollback needs no step of its own to change them. A new or edited schedule starts from the first check after the release is confirmed, and never runs for an earlier time. A deployment that stops halfway delays it until then. A schedule that did not change runs once for the time it missed and carries on. A schedule that the release no longer has stops. A cron expression that can never run stops the release before the switch.
 
-On managed hosting, one shared trigger sends a message for each site to a queue every minute, because a Cloudflare account can only have a limited number of cron triggers. A standalone Runtime runs the same check from its own trigger. After the first deployment, Cloudflare can take [up to 15 minutes](https://developers.cloudflare.com/workers/configuration/cron-triggers/) to start that trigger, so a schedule can miss its first runs. A preview gets the same check but does not run the site's schedules by the clock. Staff can start a run by hand to test it. A module can set `runInPreviews` on a schedule that only looks after its own data. Forms sets it, so a preview also deletes old files and expired requests.
+On managed hosting, one shared trigger sends a message for each site to a queue every minute, because a Cloudflare account can only have a limited number of cron triggers. A standalone Runtime runs the same check from its own trigger. After the first deployment, Cloudflare can take [up to 15 minutes](https://developers.cloudflare.com/workers/configuration/cron-triggers/) to start that trigger, so a schedule can miss its first runs. A test site runs its schedules by the clock too.
 
 ### See and retry jobs
 
@@ -224,7 +224,7 @@ export default defineWorkflow({
 })
 ```
 
-The site author supplies `offerIfApproved`. If staff have not responded within seven days, the wait times out and this example issues no payment link. The payment window starts only after approval. Pakshi supplies the parsed input, the whole `site` client, and Cloudflare's step functions. Each external effect belongs in a step and must be safe to repeat.
+The site author supplies `offerIfApproved`. If staff have not responded within seven days, the wait times out and this example makes no offer. The payment window starts only after approval. Pakshi supplies the parsed input, the whole `site` client, and Cloudflare's step functions. Each external effect belongs in a step and must be safe to repeat.
 
 ### Start a run and send a decision
 

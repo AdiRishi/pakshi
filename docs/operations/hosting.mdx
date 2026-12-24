@@ -122,14 +122,6 @@ These limits are not enough by themselves. A single cheap request can still send
 
 Cloudflare includes 10,000 queues in an account, and [charges for more](https://developers.cloudflare.com/queues/platform/limits/). Each project uses two.
 
-### Previews
-
-<Callout type="note" title="Planned">
-  Pakshi Cloud can't host a preview yet. Every project is a public site.
-</Callout>
-
-A preview of a whole site needs a Runtime, a database and credentials of its own, and it must never reach production. Blocking outgoing network requests isn't enough. Workers for Platforms can filter the `fetch()` calls that a site makes, but that filter doesn't apply to service bindings. In a local prototype, a preview with all its network access blocked still saved a submission in the live inbox through a wrong binding.
-
 ### Install Pakshi Cloud
 
 Whoever runs an installation is its **operator**. One command creates everything that the projects share, and running it again updates it. The [readme of the operator's tool](https://github.com/AdiRishi/pakshi/blob/main/tooling/managed/README.md) has the steps. An installation needs a Cloudflare account with Workers for Platforms, and a domain.
@@ -175,8 +167,6 @@ Every hostname of a project shows its site, as on standalone hosting. The main o
 
 **Pakshi Cloud needs a zone that nothing else uses.** Requests for a customer's domain arrive in that zone under the customer's name, so the dispatcher's route there has to be `*/*`. An installation that shares its zone with other sites can't connect domains.
 
-Claiming a project does not prove that someone controls its domain. The host verifies domain ownership separately.
-
 ### Delete a project
 
 Deleting a project can't be undone. [Back it up](/operations/recovery#rehearse-a-recovery) first, and end subscriptions and open payment pages at the payment provider, because they go on. Then run this command in the project's folder. You need the `manage` permission.
@@ -200,13 +190,13 @@ What stays:
 
 ## Connect a provider
 
-The club can [sell an audio walk](/audio-walks#sell-one-recording) through a provider that supports one-off charges. If it adds a monthly pass, that same merchant account must support renewals or the club needs another provider.
+The club can [sell an audio walk](/audio-walks#sell-one-recording) once its site has a payment provider. The operator connects one with a deployment, not in Studio.
 
-The site declares which capabilities it needs. Someone with permission to set up providers then connects a real account to **one environment**, using Studio, the CLI, or another staff client.
+1. The site's code adds the provider's module, such as `stripe()`, and names it in `providers`.
+2. The operator sets the [provider's settings](/capabilities/payments) in the shell that runs the deployment.
+3. Payments tries the new keys before the release goes live. If a setting is missing, or a key doesn't work, the deployment stops and names it.
 
-The host receives the credentials privately and asks the adapter to verify the account and its capabilities. The staff API can then show which account is connected, what it can do, and whether setup is complete. It never shows the secret again. Only the Runtime and its adapter can use these credentials, and they must never appear in source code, build inputs, logs of any kind, or the Site Worker.
-
-A test site can run with a simulated provider. In production, a missing or unsuitable account blocks the release, and the message must tell the owner which kind of account to connect.
+Each environment has its own account. The credentials are [Runtime-only settings](/operations/releases#change-provider-settings-and-secrets), so nobody can read them back. Never put them in source code or in a setting of the site's own code. A test site uses a simulated provider and needs none.
 
 A purchase stays with the account it began with, because the buyer may still pay. To move to another provider, put it first in `providers` and keep the old one after it. To [move to a new account with the same provider](/capabilities/payments#move-to-a-new-account), keep the old one's settings under other names. A release that would disconnect an account with [unfinished payments](/operations/releases#check-for-unfinished-payments) stops, and names the account. The provider modules accept only test keys for now.
 
@@ -273,19 +263,15 @@ Server code, jobs, staff actions, events and workflows all read `site.settings`.
 
 A **hook** runs synchronously in the release handling the operation. For example, Checkout calls the discount hook while calculating a quote. A deployment can replace that release at any moment. If the release is gone, the Runtime stops the calculation. The buyer can request a new calculation on the new release. Only the Runtime can invoke the hook through its private connection. A public request cannot impersonate that call.
 
-An **event** or **scheduled job** may run much later. The Runtime records the environment ID and event version with the delivery. A domain can move to another customer while a job is waiting, and the job's data must not follow it. The Runtime calls the release currently live in the original environment. If its handler cannot accept the event, the Runtime [pauses the delivery](/architecture/execution#rules-for-running-deliveries).
+An **event** or **scheduled job** may run much later. It stays with its site, because every site has a queue of its own. So a domain can move to another project while a job waits, and the job's data doesn't follow it. The Runtime calls the release that is live when the job runs. If that has no handler for it, [the job fails and staff can see it](/architecture/execution#rules-for-running-deliveries).
 
-Before reassigning a domain, the host pauses deliveries whose destination is uncertain and waits for current requests and uploads to finish. Payment webhooks use an address that belongs to the host, so a change of domain never affects them.
+Payment webhooks use an address that belongs to the host, so a change of domain never affects them.
 
 ## Verify the Runtime connection
 
 On managed hosting, a shared gateway connects each Site Worker to its Runtime. The deployment puts the name of that Runtime into the site's binding to the gateway, as [binding properties](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/reference/limits/#cf-object). The site's code can't change them. A hostname or a header that the site sends never selects a Runtime.
 
 Before a release goes live, the control Worker asks the new site which build it is and which Runtime it reaches. It refuses the switch unless both are the ones just uploaded. The [managed hosting checks](/contributing/verification#before-opening-managed-hosting) also try to reach another project's Runtime on a deployed host.
-
-### Placement and identity
-
-If deployed measurements justify moving an operation closer to D1, the gateway can call the Runtime's default `fetch()` handler over a private HTTP service binding. [Remote placement does not forward `ctx.props`](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/#smart-placement). The gateway must verify the caller's environment and select the destination **before** the remote hop. A site-supplied header cannot replace the missing identity.
 
 ## Verify release ordering
 
@@ -297,11 +283,7 @@ A deployment holds a lease in the site's deployment record. It checks the lease 
 
 A private R2 record for each project names the live deployment, its Site Worker and its Runtime. The control Worker writes it in one conditional step, so visitors never get a site with the wrong Runtime. Staff requests, webhooks, jobs and workflows read the same record.
 
-This costs an extra read for each request. If the dispatcher later caches these records, follow these rules.
-
-- Cache lifetime starts when the dispatcher begins the read. A slow read could otherwise keep an old release alive for longer than intended.
-- If the dispatcher cannot refresh an expired record, it stops serving that route.
-- The host waits for every cached copy to expire before it reassigns a hostname.
+This costs an extra read for each request. No cache holds these records, so a switch takes effect at once.
 
 ### Where a customer's deployment runs
 

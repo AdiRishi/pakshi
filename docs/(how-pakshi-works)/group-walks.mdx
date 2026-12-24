@@ -74,7 +74,7 @@ The agent changes one setting in the existing Forms configuration.
 `}
 />
 
-That setting needs the [Email module](/capabilities/email), which the site already uses. In a preview, notifications go to a test inbox. In production, the club sets a sender and an address for `duty` on the host. The deployment checks both before the release goes live. The submission code stays the same.
+That setting needs the [Email module](/capabilities/email), which the site already uses. On a test site, notifications go to a test inbox. In production, the club sets a sender and an address for `duty` on the host. The deployment checks both before the release goes live. The submission code stays the same.
 
 If the provider goes offline on Friday, the organisers still see Friday's requests. Pakshi [saves the pending notification with the enquiry](/architecture/execution#choose-how-to-start-the-work) and retries delivery. Changing provider later leaves the form and its answers intact.
 
@@ -138,8 +138,6 @@ An action can also have a condition, in the form of a [conditional unique rule](
 Pakshi verifies the staff member's identity and permission, checks the typed input, and refuses the action if the booking has changed since the coordinator opened it. The club's code decides everything else. It also receives `staff`, so it could let only some coordinators confirm. Studio shows the message the code returns. Another site could let staff propose a third date without changing Pakshi.
 
 If another coordinator has just confirmed Tuesday, the [version check](/architecture/data#save-against-the-version-the-person-saw) prevents Friday from overwriting that choice. Otherwise, the visitor sees **Confirmed for Friday** under **My bookings**.
-
-Once several groups want the same week, a calendar is more useful than a list. The agent can add a [custom staff screen](/capabilities/identity#custom-staff-screens-and-actions) that groups requests by proposed date and calls the same action through the staff API.
 
 At this point the club has a booking system. The agent built it with Auth, a collection, and a staff action. If the club later sells a fixed number of places on public walks, it could save each booking and the remaining places [in one batch](/architecture/data#protect-the-last-seat) so that two visitors cannot take the last place.
 

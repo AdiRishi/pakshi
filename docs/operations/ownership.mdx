@@ -1,94 +1,39 @@
 ---
-title: "Previews and project transfer"
-description: "Reviewing a preview, keeping an anonymous project, transferring ownership, and recovering source each require different permissions."
+title: "Get the source of a live site"
+description: "Every live site carries its own source, so another developer can continue without the first one."
 ---
 
-A developer sends a preview to a client who forwards it to twenty colleagues. All twenty can try the site. None of them gains permission to edit it or take ownership. Pakshi Cloud issues separate links for each purpose.
+The club asks [a different agent](/audio-walks#a-different-agent-takes-over) to change the calendar. The original developer has left, and nobody knows whether their last copy went online. The agent needs the version that visitors see. Every sealed build contains the source it was made from, and the host keeps the build.
 
-<Callout type="note" title="Planned">
-  `pakshi preview` and `pakshi transfer` do not exist yet. They come after the first version of Pakshi Cloud, and this page describes how they will work there. A private managed host has [its own commands](https://github.com/AdiRishi/pakshi/blob/main/tooling/managed/README.md).
-</Callout>
+Pakshi isn't on npm yet, so run these commands in any Pakshi site, such as [a new one](/agents). The folder that you name must be new or empty.
 
-| Link | What it allows | When it stops working |
-| --- | --- | --- |
-| Visitor URL | Anyone can try the site with sample records and simulated services. | The preview expires or is stopped. |
-| Studio invitation | The first person to accept it can edit an anonymous preview in Studio. | It has been used or replaced, the project has been claimed, or the preview has expired. |
-| Claim link | One person can move the project into their organization. | The recipient accepts, the sender cancels or replaces it, the link expires, or the project changes. |
+## Get the source of a standalone site
 
-## Share a preview
-
-Local development never needs a Pakshi Cloud account. When someone wants a link to share, they run `pakshi preview`.
-
-- **If they are signed in,** the preview belongs to a project in their organization. The preview expires, but the project stays.
-- **If they are signed out and the project is new,** they get an anonymous preview. This lets someone try Pakshi without creating an account.
-- **If the project already belongs to an organization and they lack permission,** the command fails. It must not get around the problem by creating an anonymous copy.
-
-A preview lasts seven days by default. The CLI and Studio display the same expiry time and time zone. Pakshi Cloud preserves the URL, deadline, and Studio edits across updates. It rejects an update that would discard those edits and leaves the current preview running.
-
-The developer can share the visitor URL with anyone. For an anonymous preview, they must send the Studio invitation privately to the owner, and the CLI must keep it out of build output. If the invitation is lost, the CLI session that created the preview can issue a new one. That cancels the old invitation and ends any Studio session that was started with it.
-
-When the preview expires, Pakshi Cloud stops serving it and deletes its temporary test data. It deletes the stored source and drafts of an unclaimed anonymous project. The developer's local copy is unaffected.
-
-For a preview created while signed in, the project survives expiry. [Retention of Studio edits made in that preview](/decisions#what-still-needs-designing) remains an open decision. The rules below for keeping an anonymous project apply only to that flow.
-
-## Keep an anonymous project
-
-To keep an anonymous project, the owner selects **Keep this site** in Studio, signs in, and chooses an organization where they are allowed to create projects. Pakshi Cloud then saves the source and the content drafts as a project, ends the temporary Studio access, and makes that person the first project admin. This must work correctly even if the preview expires at the same moment.
-
-The saved project is not published. The content drafts are saved with it, and nothing in them becomes public until the team reviews and publishes it. The team can also connect real services before going live. The preview still expires on schedule. Its test accounts, messages, payments, and submissions never become real records.
-
-## Transfer an existing project
-
-Pakshi Cloud initially supports transfers of **unpublished projects**. A published site also needs a plan for orders, merchant accounts, domain ownership, and outstanding work. Migration to another Cloudflare account is a separate operation.
-
-1. The developer runs `pakshi transfer`, which needs its own permission. It creates a private claim link that works once and only for the project's current state.
-2. The client opens the link and signs in to Console. The sender's organization still owns the project.
-3. The client chooses an organization and sees what will move, who will keep access, and any charges.
-4. The client accepts, and the project moves.
-
-On acceptance, Pakshi Cloud rechecks both parties' permissions, the offered project revision, the destination organization, and the link's validity. It consumes the link and changes ownership atomically so that two recipients cannot both succeed. If anything has changed, the original owner keeps the project and has to send a new link.
-
-After the transfer, the project keeps its ID. Pakshi Cloud revokes the previous organization's access, pending invitations, and deployment credentials. It rejects deployments queued under the former owner. Its payment accounts and provider credentials do not move, so the client has to connect their own.
-
-The client can choose to keep the original developer on the project. That option is off by default. It gives the developer access to the source and previews only, and publishing to production needs a separate permission.
-
-## Recover the source for a new agent
-
-The club asks [a different agent](/audio-walks#a-different-agent-takes-over) to change the calendar. The original developer has left and the latest draft contains an unfinished redesign. The agent needs the version visitors see. Pakshi Cloud therefore keeps a copy of the source behind every [build that could be deployed again](/operations/releases). Each project has a private Git repository in [Cloudflare Artifacts](https://developers.cloudflare.com/artifacts/). The team doesn't need a GitHub account or any knowledge of Git.
-
-<Callout type="info" title="Not built yet">
-  The Git repositories don't exist yet. Each stored build contains the source it was made from, and [`pakshi pull`](#get-the-source-of-a-pakshi-cloud-project) reads it from there. It doesn't list drafts yet.
-</Callout>
-
-The copy includes the source, the lockfile, the `AGENTS.md` instructions, and the site's [migrations](/architecture/migrations#during-development-change-the-local-database-freely). It leaves out secrets, local Git history, installed packages, uploaded media, and personal data. Only Pakshi can create or move the references that mark each release.
-
-A new agent runs `pakshi pull weekend-walks`. If the person using it has permission to read the source, Pakshi issues a short-lived credential for that one project and downloads the version that is live now. The CLI checks the commit ID and lists any newer drafts separately, because the latest code is not always what visitors are using. The developer can choose to continue from a draft, and doing so leaves the live site alone.
-
-For an externally built deployment, the CLI identifies who supplied the source snapshot. Pakshi can [verify the saved commit without proving which files produced a prebuilt upload](/operations/releases#build-once-in-any-of-three-places).
-
-### Get the source of a Pakshi Cloud project
-
-You need a role that can read the source, which every role except `staff` can. The folder must be new or empty.
+Access to the Cloudflare account is enough.
 
 ```sh
-pnpm dlx @pakshi/cli login --project weekend-walks
-pnpm dlx @pakshi/cli pull weekend-walks
-cd weekend-walks
-pnpm install
+pnpm exec pakshi pull ../my-site --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE"
+cd ../my-site
+pnpm install --frozen-lockfile
 pnpm build
 ```
 
-`pull` takes the project with the folder's name. To use another folder, name both, as in `pakshi pull ../redesign --project weekend-walks`. The command also links the folder to the project, so later commands there need neither. The build gets [the same ID as the live one](/operations/releases#build-once-in-any-of-three-places).
+## Get the source of a Pakshi Cloud project
 
-### Get the source of a standalone site
-
-Teams that host the site themselves keep using their own source control. If a developer has no copy, access to the Cloudflare account is enough. The folder must be new or empty.
+You need a role that can read the source, which every role except `staff` can.
 
 ```sh
-pnpm dlx @pakshi/cli pull my-site --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE"
-cd my-site
-pnpm install
+pnpm exec pakshi login --project weekend-walks
+pnpm exec pakshi pull ../redesign --project weekend-walks
+cd ../redesign
+pnpm install --frozen-lockfile
 pnpm build
 ```
 
-This is the source of the pages that visitors see, even if a deployment was interrupted. The build gets [the same ID as the live one](/operations/releases#build-once-in-any-of-three-places). The source has no provider keys, and the next deployment doesn't need them, because the site [keeps the settings you leave out](/operations/releases#change-provider-settings-and-secrets).
+Without `--project`, the folder's name is the project's name. The command also links the folder to the project, so later commands there don't have to name it.
+
+## What you get
+
+This is the source of the pages that visitors see, even if a deployment was interrupted. The build gets [the same ID as the live one](/operations/releases#build-once-and-deploy-it).
+
+The source has no provider keys. The next deployment doesn't need them, because the site [keeps the settings you leave out](/operations/releases#change-provider-settings-and-secrets). [Change a live site](/guide/live-site#if-you-dont-have-the-source) lists what else is missing, such as Git's history and what staff and visitors saved.

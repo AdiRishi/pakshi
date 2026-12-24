@@ -111,7 +111,7 @@ The first retry comes after 20 seconds, and each later wait is twice as long. Th
 
 ## Deploy to your own Cloudflare account
 
-In the generated site, use an Alchemy profile or API token with Workers, D1 and R2 access. Choose a unique Worker name and set `CLOUDFLARE_ACCOUNT_ID`. These commands create live resources. The site is public on workers.dev. Studio runs on the Runtime address. Use the owner link as you did locally.
+In the generated site, use an Alchemy profile or an API token that may edit Workers, D1, R2 and Queues. Choose a unique Worker name and set `CLOUDFLARE_ACCOUNT_ID`. These commands create live resources. The site is public on workers.dev. Studio runs on the Runtime address. Use the owner link as you did locally.
 
 ```sh
 pnpm build
@@ -144,7 +144,7 @@ pnpm --filter @repo/journeys exec playwright install chromium --only-shell
 pnpm exec turbo run test --filter=@repo/journeys
 ```
 
-The [Forms acceptance test](docs/capabilities/forms.mdx#acceptance-test) covers guest retries, staff access, notification failures, and changing the published questions. See the [live release check](tooling/journeys/README.md) for deployment and rollback, and the [roadmap](<docs/(how-pakshi-works)/roadmap.mdx>) for Studio and the remaining work.
+The [Forms acceptance test](docs/capabilities/forms.mdx#acceptance-test) covers guest retries, staff access, notification failures, and changing the published questions. See the [live release check](tooling/journeys/README.md) for deployment and rollback, and the [roadmap](<docs/(how-pakshi-works)/roadmap.mdx>) for the remaining work.
 
 ### Check a live deployment
 

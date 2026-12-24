@@ -12,14 +12,14 @@ The [starter](/capabilities/starter) uses the same launcher for all three modes.
 | Used by | Code it runs | What happens to the data |
 | --- | --- | --- |
 | A developer running `pnpm dev` | Source code, with hot reload | Kept between runs. |
-| An agent running `pakshi dev --fresh` | Source code, with hot reload | Starts with sample data, and is deleted on exit. |
-| `pnpm check` or CI | The compiled build that will be released | Starts empty. To test an upgrade, it starts from the previous release and its data. |
+| An agent running `pakshi dev --fresh` | Source code, with hot reload | Starts empty, and is deleted on exit. |
+| `pnpm check` or CI | The compiled build that will be released | Starts empty, and is deleted on exit. |
 
 The launcher starts the Runtime in Miniflare, Cloudflare's local simulator, and the Site Worker through Cloudflare's Vite plugin. It uses the same code to assemble the Runtime as standalone hosting does. It provides test versions of only the services the site uses, and the staff API works even if Studio is not installed.
 
 The launcher must not report that it is ready until two checks have passed. The site has read something from its own Runtime, and an authorised staff request has succeeded. It then prints the addresses. For scripts, it also prints an event containing the run ID, the addresses, and the build ID, and never any credentials.
 
-If something fails, keep the developer's local data. If someone starts a second run in the same folder, offer the address of the first run or a separate temporary one.
+If something fails, keep the developer's local data. A second run in the same folder stops and suggests `pakshi dev --fresh`, which keeps its data apart.
 
 ## Keep every run separate
 
@@ -41,7 +41,7 @@ Before you write a test, name the bug it would catch. Then choose the lowest lev
 | Level | Example of a bug it should catch | How to run it |
 | --- | --- | --- |
 | Unit | A blank answer is accepted for a required question. | Vitest, with real code and no Workers. Use Effect's test tools to control time. |
-| Integration | Two simultaneous submissions create two receipts, or the notification is lost. | Vitest with Cloudflare's plugin and a real local D1 database. Run the storage tests on Postgres too. |
+| Integration | Two simultaneous submissions create two receipts, or the notification is lost. | Vitest with Cloudflare's plugin and a real local D1 database. |
 | End to end | A newly installed site accepts a submission that staff cannot find. | Install the packaged CLI and SDK outside the repository. Use Playwright for steps that need a browser. |
 
 - Test through the interface that callers use, with the real code behind it. Replace only outside services, such as the email provider.

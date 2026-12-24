@@ -151,18 +151,6 @@ For dynamic pages, the site author separates public data from personal data. On 
 
 [Cachified with the Cloudflare KV adapter](https://github.com/AdiRishi/cachified-adapter-cloudflare-kv) is an option for public data that tolerates stale reads. The adapter caches data independently of any rendered page.
 
-### Refresh pages after publishing
+### After publishing
 
-<Callout type="note" title="Planned">
-  Pakshi does not do this yet.
-</Callout>
-
-<Callout type="info" title="Not built yet">
-  Pakshi does not record what a cached page shows and does not purge pages. This section describes the planned design. Until then, a site that caches a page chooses how long a visitor may see an old version.
-</Callout>
-
-When something is published, every cached page that shows it has to be refreshed. A walk page depends on that walk and its leader. The calendar depends on the whole collection. A newly published walk can become the next departure even though the previous homepage never listed it. When caching a page, the site records dependencies on individual records and on collection queries. [EmDash route caching](https://docs.emdashcms.com/deployment/route-caching/) illustrates how dependency tags support this. Saving a draft leaves the cache intact.
-
-The Runtime schedules invalidation as a [delivery](/architecture/execution#follow-one-delivery). With Cloudflare's Workers Cache, a page can [only be purged by the Worker entrypoint that cached it](https://developers.cloudflare.com/workers/cache/purge/). The Runtime therefore cannot purge the site's pages itself. The Runtime requests a purge through an authenticated call to the Site Worker. The entrypoint that cached the page must perform the purge. The site integration also invalidates the underlying data, or the next render can cache the old content again.
-
-After commit, new reads from the Runtime return the corrected meeting point. Cached pages may still show the ferry steps until invalidation or expiry. If saving the refresh work fails, publishing fails too. If the purge fails after commit, the new revision stays live and the Runtime retries the delivery. The site integration sets an expiry on every cached item. A slow render can repopulate the cache after a purge, and [Workers KV updates](https://developers.cloudflare.com/kv/concepts/how-kv-works/#consistency) can take a minute or more to propagate. Content that has to disappear immediately when it is withdrawn must not use a shared cache.
+New reads from the Runtime return the corrected meeting point at once. A page or a list that the site has cached itself can show the old one until it expires, because Pakshi doesn't know what a cached page shows. Give each cached item a short lifetime. Don't cache anything that has to disappear as soon as staff withdraw it.

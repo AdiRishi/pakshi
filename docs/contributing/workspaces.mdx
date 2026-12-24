@@ -11,7 +11,17 @@ A request to change the group enquiry form can involve staff, the site author, o
 - **The form needs a new kind of input,** such as a file upload. This needs a definition in the Forms contract, validation in the Runtime, and support in every app that displays forms.
 - **Duplicate submissions have to be prevented.** That rule belongs in the Forms module, because every caller depends on it. A rule that only exists in Studio does not protect submissions that arrive another way.
 
-The [workspace map](/contributing/package-map) suggests a package for each responsibility in the finished product. Use it to find a sensible home for new code. Don't create a package until something needs it.
+Don't create a package until something needs it. These are good places to start reading.
+
+| Task | Start here | Then look at |
+| --- | --- | --- |
+| Add support for a new form control | `modules/forms/contract` | `modules/forms/site` for inference and `modules/forms/runtime` for validation |
+| Change how email is sent | `modules/email/runtime` | `modules/email/service` for other modules and `modules/email/contract` for the message |
+| Change what a filter or a field accepts | `packages/fields` and `packages/collections` | `modules/data/runtime` and `modules/content/runtime` |
+| Resume an interrupted payment | `modules/payments/runtime` | The provider's module, then the module that hands over what was bought |
+| Add a staff operation | The module's contract | `packages/staff-api`, and `packages/studio-contract` for what Studio draws |
+| Change a deployment or a rollback | `packages/deploy` | `packages/standalone` and `cloud/host`, which are the two hosts |
+| Change what a saved build contains | `packages/release-format` | `packages/site-build`, which makes it |
 
 ## Repository layout
 
@@ -40,23 +50,19 @@ Put each decision in the package that enforces it. Subscriptions decides when a 
 <Tree>
   <Tree.Folder name="modules/subscriptions" defaultOpen>
     <Tree.Folder name="contract" openable={false} />
+    <Tree.Folder name="service" openable={false} />
     <Tree.Folder name="site" openable={false} />
     <Tree.Folder name="runtime" defaultOpen>
-      <Tree.Folder name="migrations" openable={false} />
       <Tree.Folder name="src" defaultOpen>
         <Tree.File name="index.ts" />
-        <Tree.Folder name="membership" defaultOpen>
-          <Tree.File name="active-period.ts" />
-          <Tree.File name="reconcile-access.ts" />
-        </Tree.Folder>
+        <Tree.File name="membership.ts" />
+        <Tree.File name="passes.ts" />
+        <Tree.File name="tables.ts" />
       </Tree.Folder>
       <Tree.Folder name="tests" defaultOpen>
         <Tree.File name="tsconfig.json" />
-        <Tree.Folder name="unit/membership" defaultOpen>
-          <Tree.File name="active-period.test.ts" />
-        </Tree.Folder>
-        <Tree.Folder name="integration/membership" defaultOpen>
-          <Tree.File name="reconcile-access.test.ts" />
+        <Tree.Folder name="integration" defaultOpen>
+          <Tree.File name="membership.test.ts" />
         </Tree.Folder>
       </Tree.Folder>
       <Tree.File name="tsconfig.json" />
