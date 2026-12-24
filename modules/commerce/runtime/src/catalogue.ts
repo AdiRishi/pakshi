@@ -1,8 +1,9 @@
 import type { Database } from "@pakshi/runtime";
 import type { Cart, CatalogueQuery, Discount, ShippingRule } from "@repo/commerce-contract";
 import { and, asc, eq, sql, type InferSelectModel } from "drizzle-orm";
-import { Array, Effect } from "effect";
+import { Array, Clock, Effect } from "effect";
 
+import { applyLists, runningLists, type Belongs } from "./price-lists.js";
 import {
   categories,
   discounts,
@@ -124,9 +125,12 @@ const taxFor = ({ db }: Core, { market, currency }: CatalogueQuery) =>
 export const catalogue = Effect.fnUntraced(function* (
   database: Core,
   { market, currency }: CatalogueQuery,
+  belongs: Belongs,
 ) {
   const { db, batch } = database;
-  const [items, found, category, membership, taxes, methods] = yield* batch([
+  const now = yield* Clock.currentTimeMillis;
+  const [lists, items, found, category, membership, taxes, methods] = yield* batch([
+    runningLists(database, { market, currency }, now),
     listing(database, { market, currency }),
     db
       .select({ id: products.id, title: products.title, description: products.description })
@@ -152,18 +156,20 @@ export const catalogue = Effect.fnUntraced(function* (
       .orderBy(asc(shipping.id)),
   ]);
   const within = categoriesOf(category, membership);
-  const sold = Map.groupBy(items, ({ productId }) => productId);
+  const priced = yield* applyLists(items, lists, belongs);
+  const sold = Map.groupBy(priced, ({ productId }) => productId);
   const onSale = found.flatMap((product) => {
     const offers = sold.get(product.id) ?? [];
     if (!Array.isArrayNonEmpty(offers)) return [];
     const variants = Array.map(
       offers,
-      ({ variantId, variantTitle, sku, unitPrice, available, fulfilment, taxClass }) =>
+      ({ variantId, variantTitle, sku, unitPrice, reduced, available, fulfilment, taxClass }) =>
         coded({
           id: variantId,
           title: variantTitle,
           sku,
           unitPrice,
+          reduced,
           available,
           fulfilment,
           taxClass,
@@ -186,10 +192,13 @@ export const catalogue = Effect.fnUntraced(function* (
 export const terms = Effect.fnUntraced(function* (
   database: Core,
   { market, currency, lines, discountCode, delivery }: Cart,
+  belongs: Belongs,
 ) {
   const { db, batch } = database;
   const ids = lines.map((line) => line.variantId);
-  const [items, taxes, methods, rules] = yield* batch([
+  const now = yield* Clock.currentTimeMillis;
+  const [lists, items, taxes, methods, rules] = yield* batch([
+    runningLists(database, { market, currency }, now),
     listing(database, { market, currency }, ids),
     taxFor(database, { market, currency }),
     db
@@ -216,7 +225,9 @@ export const terms = Effect.fnUntraced(function* (
       ),
   ]);
   return {
-    offers: new Map(items.map((offer) => [offer.variantId, offer])),
+    offers: new Map(
+      (yield* applyLists(items, lists, belongs)).map((offer) => [offer.variantId, offer]),
+    ),
     tax: taxes[0],
     method: methods.map(method)[0],
     discount: rules.map(discount)[0],

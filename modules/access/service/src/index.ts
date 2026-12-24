@@ -23,7 +23,7 @@ export class Purchases extends Context.Service<
     readonly refund: (purchase: Purchase) => Effect.Effect<void, Error>;
     /**
      * Names what the module sells or asks about, so that staff can choose it when they give
-     * access. Call it once, while the module is built.
+     * access. Call it while the module is built, once for each kind of thing.
      */
     readonly names: (resources: Effect.Effect<readonly NamedResource[], Error>) => void;
   }

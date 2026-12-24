@@ -255,6 +255,14 @@ function Lines({ order }: { order: Order }) {
                     {t("orders.each", { price: money(line.unitPrice) })}
                   </span>
                 )}
+                {line.reduced && (
+                  <span className="text-muted block">
+                    {t("orders.reduced", {
+                      label: line.reduced.label,
+                      price: money(line.reduced.from),
+                    })}
+                  </span>
+                )}
                 {line.discount > 0 && (
                   <span className="text-muted block">
                     {line.discountLabel ?? t("orders.discount")} {money(-line.discount)}

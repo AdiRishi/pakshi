@@ -132,7 +132,12 @@ export const CatalogueVariant = Schema.Struct({
   id: name,
   title: name,
   sku,
+  /** What this visitor pays. */
   unitPrice: positive,
+  /** Null at the normal price. Otherwise that price, and the price list that lowered it. */
+  reduced: Schema.NullOr(
+    Schema.Struct({ from: positive, label: name, endsAt: Schema.NullOr(Schema.Natural) }),
+  ),
   /** Null for something that cannot run out. */
   available: Schema.NullOr(Schema.Natural),
   fulfilment,
