@@ -20,7 +20,7 @@ modules: {
 
 The first provider takes new payments. To move to another one, put it first and keep the old one after it. Each checkout saves its provider and merchant account, so old payments and refunds still reach the right one.
 
-The operator sets the ID and the keys of the account on the host, such as `PAKSHI_STRIPE_MERCHANT` and `PAKSHI_STRIPE_SECRET_KEY`. A missing or malformed key stops the release and names the setting. Point the provider's webhook at `webhooks/payments/<provider>` below the Runtime's [public address](/architecture/modules#define-a-module).
+The operator sets the ID and the keys of the account on the host, such as `PAKSHI_STRIPE_MERCHANT` and `PAKSHI_STRIPE_SECRET_KEY`. A missing or malformed key stops the release and names the setting. With Stripe, use a normal secret key, which starts with `sk_test_`. Pakshi also accepts one with limited permissions, which starts with `rk_test_`, but nobody has tested that yet. Point the provider's webhook at `webhooks/payments/<provider>` below the Runtime's [public address](/architecture/modules#define-a-module).
 
 Before a release goes live, Payments tries each account whose settings came with it. If the key doesn't work or belongs to another account, or if the provider doesn't answer, the release stops and the site keeps the settings it had. A release that brings no new settings for an account doesn't try it, so a shop can still change its home page while its provider is down. The exception is a provider that the live release doesn't use, for example after a rollback. Its saved keys may be old, so Payments tries them again.
 

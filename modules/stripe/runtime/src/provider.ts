@@ -86,11 +86,11 @@ export function stripeProvider({
     timeout,
   });
 
-  async function forMerchant<A>(action: (account: Stripe.Account) => Promise<A>): Promise<A> {
+  async function forMerchant<A>(action: () => Promise<A>): Promise<A> {
     try {
       const account = await stripe.accounts.retrieveCurrent();
       if (account.id !== merchant) throw new Error("Stripe account mismatch.");
-      return await action(account);
+      return await action();
     } catch {
       throw new Error("Could not confirm the Stripe checkout.");
     }
@@ -172,11 +172,10 @@ export function stripeProvider({
   }
 
   function start(request: PaymentRequest) {
-    return forMerchant(async (account) => {
+    return forMerchant(async () => {
       const { checkoutId, title, amount, currency, returnUrl, presentation } = request;
       if (!withinReplayWindow(request.createdAt)) throw new Error("Unresolved Stripe checkout.");
       if (
-        !account.charges_enabled ||
         !supportsPayment(capabilities, request) ||
         !Number.isSafeInteger(amount) ||
         amount <= 0 ||
