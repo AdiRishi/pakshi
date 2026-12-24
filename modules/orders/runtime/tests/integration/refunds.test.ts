@@ -46,6 +46,8 @@ it.effect(
     Effect.gen(function* () {
       const stock = new Stock();
       const orders = yield* open({ stock });
+      const other = { ...parcel, checkoutId: "checkout-3", paymentId: "pay-3" };
+      const untouched = yield* place(orders, other);
       const placed = yield* place(orders, parcel);
       const packed = yield* update(orders, { ...edit(placed), action: "pack" });
       yield* orders.refund(refund);
@@ -72,6 +74,7 @@ it.effect(
       const read = yield* orders.get({ orderId: placed.orderId }, parcel.buyer);
       expect(read).toMatchObject({ status: "cancelled", refunded: 2850 });
       expect(read).not.toHaveProperty("buyer");
+      expect(yield* orders.staff.get(untouched)).toEqual(untouched);
     }),
 );
 

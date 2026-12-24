@@ -1024,6 +1024,7 @@ export const fr: typeof en = {
       noAccess: "Demandez à une personne autorisée à rembourser les paiements de réessayer.",
       again: "Réessayer",
       started: "Finalisation de l'achat en cours",
+      running: "Une nouvelle tentative est déjà en cours",
     },
   },
   store: {

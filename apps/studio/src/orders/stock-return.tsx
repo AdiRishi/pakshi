@@ -17,7 +17,8 @@ export function StockReturn({ order }: { order: Order }) {
   const { orderId, terms } = order;
   const restock = useMutation({
     mutationFn: () => api.orders("restock", { orderId }),
-    onSuccess: () => toasts.add({ title: t("orders.stock.started") }),
+    onSuccess: ({ started }) =>
+      toasts.add({ title: t(started ? "orders.stock.started" : "payments.delivery.running") }),
     onError: (error) => toasts.add({ title: describeError(t, error) }),
     onSettled: () =>
       Promise.all(

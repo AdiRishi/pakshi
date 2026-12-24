@@ -14,10 +14,12 @@ export const encodeTerms = Schema.encodeSync(Terms);
 export const encodeReturned = Schema.encodeSync(Returned);
 
 /** Goods that have to go back to stock and are not there yet. */
-export const unreturned = "restore IS NOT NULL AND restored_at IS NULL";
+const waiting = sql`FROM orders_actions a
+  WHERE a.order_id = orders_records.order_id AND restore IS NOT NULL AND restored_at IS NULL`;
+export const owesGoods = sql`EXISTS (SELECT 1 ${waiting})`;
 const stockReturn = sql<StockReturn>`(SELECT CASE WHEN count(*) = 0 THEN NULL
   WHEN orders_records.failed_job IS NULL THEN 'pending' ELSE 'failed' END
-  FROM orders_actions a WHERE a.order_id = orders_records.order_id AND ${sql.raw(unreturned)})`;
+  ${waiting})`;
 
 /** Rounds down for each part of a line, and the last unit back brings the rest. */
 function returnedValue({ terms, returned }: Pick<Order, "terms" | "returned">) {

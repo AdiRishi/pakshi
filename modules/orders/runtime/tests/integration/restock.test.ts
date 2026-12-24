@@ -2,6 +2,7 @@ import { expect, it } from "@effect/vitest";
 import { shared } from "@repo/module-fixture";
 import { env } from "cloudflare:workers";
 import { Effect } from "effect";
+import * as TestClock from "effect/testing/TestClock";
 
 import { edit, open, parcel, place, Stock, update } from "../orders.ts";
 
@@ -108,9 +109,10 @@ it.effect("a return that failed for one order says nothing about the others", ()
     const other = { ...parcel, checkoutId: "checkout-3", paymentId: "pay-3" };
     const kept = yield* place(orders, { ...other, checkoutId: "checkout-4", paymentId: "pay-4" });
     const cancelled = yield* place(orders, other);
+    const without = yield* open({ browser });
+    yield* update(without, { ...edit(cancelled), action: "cancel" });
     yield* orders.staff.restock(placed);
     yield* orders.giveUp();
-    yield* orders.staff.update({ ...edit(cancelled), action: "cancel" });
     const waiting = Effect.map(
       Effect.forEach([placed, cancelled, kept], orders.staff.get),
       (found) => found.map((order) => order?.stockReturn),
@@ -118,7 +120,7 @@ it.effect("a return that failed for one order says nothing about the others", ()
     expect(yield* waiting).toEqual(["failed", "pending", null]);
 
     stock.refuses.clear();
-    yield* orders.work();
+    yield* orders.resume();
     expect(stock.restored()).toHaveLength(1);
     expect(yield* waiting).toEqual(["failed", null, null]);
     yield* orders.pass();
@@ -176,4 +178,77 @@ it.effect(
     expect(browser.queue).toHaveLength(101);
   }),
   20_000,
+);
+
+it.effect("the hourly pass leaves a return to the queue while it is still retrying", () =>
+  Effect.gen(function* () {
+    const stock = new Stock();
+    const browser = shared();
+    const orders = yield* open({ stock, browser });
+    stock.refuses.add("refund");
+    const placed = yield* place(orders, parcel);
+    yield* update(orders, { ...edit(placed), action: "cancel" });
+    yield* orders.pass();
+    yield* TestClock.adjust("2 hours");
+    yield* orders.pass();
+    expect(browser.queue).toHaveLength(1);
+    yield* orders.giveUp();
+    stock.refuses.clear();
+    expect(yield* orders.staff.restock(placed)).toEqual({ started: true });
+    yield* orders.work();
+    expect(stock.restored()).toHaveLength(1);
+  }),
+);
+
+it.effect("the hourly pass starts a return again once the queue has lost it", () =>
+  Effect.gen(function* () {
+    const stock = new Stock();
+    const browser = shared();
+    const orders = yield* open({ stock, browser });
+    stock.failOnce = true;
+    const placed = yield* place(orders, parcel);
+    yield* update(orders, { ...edit(placed), action: "cancel" });
+    browser.queue.length = 0;
+    yield* TestClock.adjust("4 hours");
+    yield* orders.resume();
+    expect(stock.restored()).toHaveLength(1);
+    expect(yield* orders.staff.get(placed)).toMatchObject({ stockReturn: null });
+  }),
+);
+
+it.effect("a late notice about a finished job does not hold back the next return", () =>
+  Effect.gen(function* () {
+    const stock = new Stock();
+    const browser = shared();
+    const orders = yield* open({ stock, browser });
+    const placed = yield* place(orders, parcel);
+    const packed = yield* update(orders, { ...edit(placed), action: "pack" });
+    const sent = yield* update(orders, { ...edit(packed), action: "dispatch" });
+    const delivered = yield* update(orders, { ...edit(sent), action: "deliver" });
+    stock.failOnce = true;
+    const first = yield* update(orders, { ...edit(delivered), action: "return", lines });
+    const [late] = browser.queue;
+    yield* orders.work();
+    expect(stock.restored()).toHaveLength(1);
+    if (!late) throw new Error("Nothing was retried.");
+    browser.queue.push(late);
+    yield* orders.giveUp();
+    const without = yield* open({ browser });
+    yield* update(without, { ...edit(first), action: "return", lines });
+    yield* orders.resume();
+    expect(stock.restored()).toHaveLength(2);
+  }),
+);
+
+it.effect("a retry that the queue refuses stays failed, so staff can try once more", () =>
+  Effect.gen(function* () {
+    const { browser, orders, placed } = yield* refused;
+    browser.queue.push = () => {
+      throw new Error("The queue is unavailable.");
+    };
+    yield* Effect.flip(orders.staff.restock(placed));
+    expect(yield* orders.staff.get(placed)).toMatchObject({ stockReturn: "failed" });
+    browser.queue.push = Array.prototype.push;
+    expect(yield* orders.staff.restock(placed)).toEqual({ started: true });
+  }),
 );

@@ -51,16 +51,14 @@ export function transition(order: State & Pick<Order, "terms">, change: OrderCha
 }
 
 export function restoration(
-  order: Pick<Order, "orderId" | "checkoutId" | "terms">,
+  order: Pick<Order, "orderId" | "terms">,
   change: OrderChange,
 ): StockRestoration | null {
   if (change.action !== "return" && change.action !== "cancel") return null;
-  const { orderId, checkoutId, terms } = order;
+  const { orderId, terms } = order;
   if (terms.stockedBy === null) return null;
   const returned = change.action === "return";
   return {
-    orderId,
-    checkoutId,
     reference: terms.reference,
     idempotencyKey: returned ? change.revision : orderId,
     reason: returned ? "return" : "refund",

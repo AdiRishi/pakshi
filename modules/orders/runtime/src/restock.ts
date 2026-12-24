@@ -7,7 +7,7 @@ import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
-import { unreturned, type Records } from "./records.js";
+import { owesGoods, type Records } from "./records.js";
 import { actions, orders } from "./tables.js";
 
 /** Takes back into stock whatever an order still owes the shelf. */
@@ -61,8 +61,12 @@ export function openRestock(
     yield* run(db.update(orders).set({ failedJob: null }).where(eq(orders.orderId, orderId)));
   });
 
+  /** The notice can come after another job has finished the work. Then nothing has failed. */
   const gaveUp = (orderId: string, failedJob: string) =>
-    run(db.update(orders).set({ failedJob }).where(eq(orders.orderId, orderId)));
+    run(
+      db.run(sql`UPDATE ${orders} SET failed_job = ${failedJob}
+        WHERE order_id = ${orderId} AND ${owesGoods}`),
+    );
 
   /** Tries a return that failed for good again. `false` if none has, or if a retry is running. */
   const retry = Effect.fnUntraced(function* (orderId: string) {
@@ -86,13 +90,11 @@ export function openRestock(
     for (let after = ""; ;) {
       const rows = yield* run(
         db.all<{ orderId: string }>(sql`SELECT order_id AS orderId FROM ${orders}
-          WHERE order_id > ${after} AND failed_job IS NULL AND EXISTS (
-            SELECT 1 FROM orders_actions a
-            WHERE a.order_id = orders_records.order_id AND ${sql.raw(unreturned)})
+          WHERE order_id > ${after} AND failed_job IS NULL AND ${owesGoods}
           ORDER BY order_id LIMIT 100`),
       );
       const [first, ...others] = yield* Effect.forEach(rows, ({ orderId }) =>
-        saveRestock(jobs, orderId),
+        jobs.saveIfLost(Restock, { orderId }, orderId),
       );
       if (!first) return;
       yield* batch([first, ...others]);

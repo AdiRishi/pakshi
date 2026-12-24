@@ -997,6 +997,7 @@ export const en = {
       noAccess: "Ask someone who can refund payments to try it again.",
       again: "Try again",
       started: "Completing the purchase",
+      running: "Pakshi is already trying this again",
     },
   },
   store: {

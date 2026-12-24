@@ -350,6 +350,8 @@ export const openSite = Effect.fnUntraced(function* (
     loseCheck,
     loseQueue,
     waiting,
+    /** How many copies of a job the queue holds. */
+    queued: (name: string) => queue.filter((job: { name: string }) => job.name === name).length,
     giveUp,
   };
 });

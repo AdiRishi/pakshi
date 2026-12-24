@@ -28,7 +28,7 @@ Payments sends the total refunded so far, with the number of its latest `change`
 
 A cancellation or a return saves the goods to restore and a `restock` job in the same batch as the change. The job is keyed by the order, and it can run again safely, because the other module takes each return once by its `idempotencyKey`. It tries every return of the order that is still waiting, even if one of them fails.
 
-If the module that counts the goods is switched off, the goods wait. The hourly schedule `return-waiting-goods` starts those returns again, and any whose job was lost. If the queue gives up on a job, the order says `failed`. The schedule then leaves it alone until staff use the `restock` operation or record another return.
+If the module that counts the goods is switched off, the goods wait. The hourly schedule `return-waiting-goods` starts those returns again, and any whose job was lost. If the queue gives up on a job, the order says `failed`. The schedule then leaves it alone until staff use the `restock` operation. Recording another return also starts it again, unless that module is switched off.
 
 ## Private links
 

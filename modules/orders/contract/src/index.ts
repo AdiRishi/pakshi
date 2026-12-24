@@ -4,7 +4,7 @@ import { OrderQuantity, OrderTerms, StaffOrder } from "./orders.ts";
 
 export * from "./orders.ts";
 
-const { buyer, paymentId, checkoutId, currency, amount, orderId } = StaffOrder.fields;
+const { buyer, paymentId, checkoutId, currency, amount } = StaffOrder.fields;
 const payment = { buyer, paymentId, checkoutId, currency, amount };
 
 export const PaidOrder = Schema.Struct({ ...payment, terms: OrderTerms }).check(
@@ -44,8 +44,6 @@ export const OrderRefund = Schema.Struct({
 export type OrderRefund = typeof OrderRefund.Type;
 
 export const StockRestoration = Schema.Struct({
-  orderId,
-  checkoutId,
   reference: OrderTerms.fields.reference,
   idempotencyKey: Schema.NonEmptyString,
   reason: Schema.Literals(["refund", "return"]),

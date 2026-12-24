@@ -110,7 +110,8 @@ export function useDelivery(checkoutId: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: () => api.payments("deliver", { checkoutId }),
-    onSuccess: () => toasts.add({ title: t("payments.delivery.started") }),
+    onSuccess: ({ started }) =>
+      toasts.add({ title: t(started ? "payments.delivery.started" : "payments.delivery.running") }),
     onError: (error) => toasts.add({ title: describeError(t, error) }),
     onSettled: () =>
       Promise.all(

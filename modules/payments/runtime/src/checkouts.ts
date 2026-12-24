@@ -287,7 +287,7 @@ export function openCheckouts({ db, run, batch }: Database["Service"], jobs: Job
             .limit(100),
         );
         const [first, ...others] = yield* Effect.forEach(rows, ({ checkoutId }) =>
-          jobs.save(job, { checkoutId }, { key: checkoutId }),
+          jobs.saveIfLost(job, { checkoutId }, checkoutId),
         );
         if (!first) break;
         yield* batch([first, ...others]);
