@@ -3,7 +3,7 @@ import { readFile, writeFile } from "node:fs/promises";
 const guides = new URL("../../../docs/guide/", import.meta.url);
 const site = "https://adirishi.github.io/pakshi";
 
-/** In the terminal, a link names the command that prints the page. */
+/** In the terminal, the command that prints a page follows the words of the link to it. */
 function printed(body: string) {
   return (
     body
@@ -11,8 +11,9 @@ function printed(body: string) {
       .replaceAll(/^\{\/\*.*?\*\/\}\n\n/gmsu, "")
       .replaceAll(
         /\[([^[\]\n]+)\]\(\/guide\/([a-z-]+)(?:#[^)]*)?\)/gu,
-        "`pnpm exec pakshi docs $2`",
+        "$1 (`pnpm exec pakshi docs $2`)",
       )
+      .replaceAll(/\[([^[\]\n]+)\]\(#[^)]*\)/gu, "$1")
       .replaceAll(/\]\((\/[^)]*)\)/gu, `](${site}$1)`)
   );
 }

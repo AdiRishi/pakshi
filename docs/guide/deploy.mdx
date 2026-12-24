@@ -56,6 +56,8 @@ pnpm exec pakshi deploy --prebuilt --account-id "$CLOUDFLARE_ACCOUNT_ID" --name 
 
 `--prebuilt` puts online exactly what `pnpm check` tested. It prints one line of JSON with the address of the `site` and of `studio`, and an `inviteFile`. Give the owner the link in that file privately. It creates their account, and stops working after 48 hours. For a new one, run the same command again. If the owner has an account but forgot the password, `pnpm exec pakshi reset-password owner@clinic.example` with the same `--account-id` and `--name` makes a link that works for 30 minutes.
 
+Studio has one owner. Ask them to invite a second person under **Team** with every permission, so that a lost password doesn't stop the work.
+
 The live site starts empty. Records, entries and photos on your computer stay there. Staff add the real ones in Studio, or you do with the [Staff API](/guide/staff-api) and the `headerFile` that the command printed.
 
 If the command stops, read the message, fix what it names and run it again. `HTTP 403` means that Cloudflare refused. If the message has the code 10042, R2 isn't turned on. Otherwise the token usually lacks a permission from step 2, or belongs to another account.

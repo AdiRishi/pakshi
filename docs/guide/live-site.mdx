@@ -48,12 +48,47 @@ Work with `pnpm dev`, which has its own data. A deployment never replaces what s
 | Rename a field | Keep its old name as the key: `mobile: text({ key: "phone" })`. Without the key, it's a new and empty field. |
 | Rename a collection | Change its `label` instead. |
 | Change the type of a field | Add a new field with another name. |
-| Remove a field | Set `internal: true`, and staff no longer see it. It can go for good once no record has a value. In a collection with `publishing: true`, set `readOnly: true` instead. |
+| Remove a field | Empty it first, [as below](#remove-a-field-that-has-values). |
 | Remove a collection or an option of a `select` | Possible once no record uses it. |
 | Remove a module | Deploy it. Its data stays, and comes back with the module. An open payment or other unfinished work stops the deployment. |
 | Add a `unique` rule | Change the records that break it first. The rule can apply before the new version is online. |
 
 The deployment compares your change with the stored records. If one is in the way, it stops, the site stays as it is, and the message says which field and how many records. `pnpm dev` doesn't stop you from removing a field, so a change can work on your computer and be refused here.
+
+### Remove a field that has values
+
+This takes two deployments. In this example, the clinic no longer wants the notes on its appointments.
+
+1. Take the field out of your forms and pages. Set `internal: true` and remove `required: true`, so that staff no longer see it and your code can clear it. Add this button to `pakshi.config.ts`, and deploy.
+
+   ```ts
+   action("appointments", "clearNotes", {
+     label: "Delete all notes",
+     record: false,
+     confirm: "This can’t be undone.",
+     async run({ site }) {
+       for (let round = 0; round < 10; round++) {
+         const { items } = await site.data.appointments.list({
+           // Every text matches this, so it finds each record that has a note.
+           where: { note: { gte: "" } },
+           limit: 50,
+         });
+         if (!items.length) return { status: "done", message: "No notes are left." };
+         const batch = site.data.batch();
+         for (const { id } of items) batch.appointments.update(id, { changes: { note: null } });
+         if ((await batch.commit()).status !== "saved") break;
+       }
+       return { status: "refused", message: "Some notes are left. Press again." };
+     },
+   }),
+   ```
+
+2. Staff press **Delete all notes** until none are left. One press clears up to 500.
+3. Remove the field and the button, and deploy again.
+
+For a date, look for `{ gte: "0001-01-01" }`, and for a `select` use `in` with all its options. Backups and Cloudflare's own copies of the database keep the old values for a while, as [Remove a person's data](/operations/personal-data) explains.
+
+In a collection with `publishing: true`, set `readOnly: true` instead of `internal`. Your code can only clear the drafts, with `site.content.services.drafts.update`, and staff publish each one. The history of an entry keeps the old text until staff delete the entry.
 
 ## 3. Back up
 
