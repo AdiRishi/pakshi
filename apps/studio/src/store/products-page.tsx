@@ -8,6 +8,7 @@ import { Button } from "../components/button.tsx";
 import { SearchInput } from "../components/search-box.tsx";
 import { Empty } from "../components/states.tsx";
 import { useLocale } from "../i18n/index.ts";
+import { Thumbnail } from "../images/photo.tsx";
 import { formatMoney } from "../money.ts";
 import { ArrangeButton } from "./arrange.tsx";
 import { mainRegion, priceOf, productState, regionsOf, stockOf, type Region } from "./catalogue.ts";
@@ -109,6 +110,8 @@ interface ProductRowProps {
 
 function ProductRow({ overview, product, region }: ProductRowProps) {
   const { t } = useTranslation();
+  const [image] = product.images;
+  const illustrated = overview.products.some(({ images }) => images.length > 0);
   const variants = overview.variants.filter(({ productId }) => productId === product.id);
   const goods = variants.filter(({ fulfilment }) => fulfilment.kind === "physical");
   const available = goods.reduce(
@@ -128,12 +131,19 @@ function ProductRow({ overview, product, region }: ProductRowProps) {
       params={{ product: product.id }}
       className="hover:bg-mist grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 rounded-lg px-3 py-3 transition-colors duration-150 sm:grid-cols-[minmax(0,1fr)_9rem_8.5rem]"
     >
-      <span className="min-w-0">
-        <span className="block truncate text-base font-medium">{product.title}</span>
-        <span className="text-muted tabular-nums">
-          {goods.length > 0
-            ? t("store.product.stocked", { count: available })
-            : t("store.product.variantCount", { count: variants.length })}
+      <span className="flex min-w-0 items-center gap-3">
+        {image ? (
+          <Thumbnail id={image} className="size-11" />
+        ) : (
+          illustrated && <span className="bg-mist size-11 shrink-0 rounded-md" />
+        )}
+        <span className="min-w-0">
+          <span className="block truncate text-base font-medium">{product.title}</span>
+          <span className="text-muted tabular-nums">
+            {goods.length > 0
+              ? t("store.product.stocked", { count: available })
+              : t("store.product.variantCount", { count: variants.length })}
+          </span>
         </span>
       </span>
       <span className="text-muted max-sm:order-last max-sm:col-span-2 sm:pt-0.5">

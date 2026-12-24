@@ -1,3 +1,4 @@
+import { MediaId, MediaView } from "@repo/media-contract";
 import { taxClass, TaxMode, TaxRates } from "@repo/quotes";
 import { Schema } from "effect";
 
@@ -18,6 +19,8 @@ const product = {
   description: Schema.String.check(Schema.isMaxLength(8000)),
   /** The IDs of its categories. */
   categories: Schema.Array(name).check(Schema.isUnique(), Schema.isMaxLength(100)),
+  /** The IDs of its images in the library, with the main one first. Empty on a site without Media. */
+  images: Schema.Array(MediaId).check(Schema.isUnique(), Schema.isMaxLength(100)),
   active: Schema.Boolean,
 };
 export const Product = Schema.Struct({ ...product, revision });
@@ -149,6 +152,8 @@ export const CatalogueProduct = Schema.Struct({
   title: name,
   description: product.description,
   categories: product.categories,
+  /** What `site.media.getMany` returns, with the main one first. */
+  images: Schema.Array(MediaView),
   variants: Schema.NonEmptyArray(CatalogueVariant),
 });
 export type CatalogueProduct = typeof CatalogueProduct.Type;

@@ -173,11 +173,12 @@ export const openRelease = Effect.fnUntraced(function* (options: ReleaseOptions)
 
   return {
     permissions: [...modules.values()].flatMap(({ module }) =>
-      Object.entries(module.permissions).map(([name, { label, help, needs }]) => ({
+      Object.entries(module.permissions).map(([name, { label, help, needs, includes }]) => ({
         id: `${module.name}.${name}`,
         label,
         ...(help !== undefined && { help }),
         ...(needs !== undefined && { needs: `${module.name}.${needs}` }),
+        ...(includes !== undefined && { includes }),
       })),
     ),
     /** Runs other Runtime code as if it belonged to this module. */

@@ -1,3 +1,4 @@
+import type { Media } from "@pakshi/media-service";
 import type { Payments } from "@pakshi/payment-service";
 import type { Database, DatabaseError, Statement } from "@pakshi/runtime";
 import type {
@@ -18,6 +19,7 @@ import type {
   SaveVariant,
   StockQuery,
 } from "@repo/commerce-contract";
+import { imageTypes } from "@repo/fields";
 import { sql, type SQL } from "drizzle-orm";
 import { Clock, Effect } from "effect";
 
@@ -27,7 +29,11 @@ import { digest, write } from "./writes.js";
 
 type Fields = Readonly<Record<string, string | number | null>>;
 
-export function staffOperations(database: Database["Service"], { stocked }: Payments["Service"]) {
+export function staffOperations(
+  database: Database["Service"],
+  { stocked }: Payments["Service"],
+  media: Media["Service"] | undefined,
+) {
   const { db, run } = database;
   function save(
     table: string,
@@ -70,8 +76,9 @@ export function staffOperations(database: Database["Service"], { stocked }: Paym
     });
   }
 
-  const saveProduct = (data: SaveProduct) =>
-    save(
+  const saveProduct = Effect.fnUntraced(function* (data: SaveProduct) {
+    const images = data.images.map((id) => ({ id, accept: imageTypes }));
+    const result = yield* save(
       "commerce_products",
       data,
       { id: data.id },
@@ -83,15 +90,30 @@ export function staffOperations(database: Database["Service"], { stocked }: Paym
       {
         placed: true,
         requires: sql`NOT EXISTS (SELECT 1 FROM json_each(${JSON.stringify(data.categories)}) AS wanted
-          WHERE wanted.value NOT IN (SELECT id FROM commerce_categories))`,
+          WHERE wanted.value NOT IN (SELECT id FROM commerce_categories))
+          AND ${media?.present(images) ?? sql`${images.length}=0`}`,
         also: (saved) => [
           db.run(sql`DELETE FROM commerce_product_categories
             WHERE product_id=${data.id} AND ${saved}`),
           db.run(sql`INSERT INTO commerce_product_categories(product_id,category_id)
             SELECT ${data.id},value FROM json_each(${JSON.stringify(data.categories)}) WHERE ${saved}`),
+          // Without Media the images are hidden, not gone, so they come back with it.
+          ...(media
+            ? [
+                db.run(sql`DELETE FROM commerce_product_images
+                  WHERE product_id=${data.id} AND ${saved}`),
+                db.run(sql`INSERT INTO commerce_product_images(product_id,position,image_id)
+                  SELECT ${data.id},key,value FROM json_each(${JSON.stringify(data.images)})
+                  WHERE ${saved}`),
+              ]
+            : []),
         ],
       },
     );
+    if (result.status !== "conflict" || !images.length) return result;
+    const usable = media && !(yield* media.missing(images)).size;
+    return usable ? result : ({ status: "invalid" } as const);
+  });
 
   const saveCategory = (data: SaveCategory) =>
     save("commerce_categories", data, { id: data.id }, { title: data.title }, { placed: true });
@@ -272,7 +294,10 @@ export function staffOperations(database: Database["Service"], { stocked }: Paym
   });
 
   const overview = Effect.fnUntraced(function* (): Effect.fn.Return<Overview, DatabaseError> {
-    return { ...(yield* Catalogue.overview(database)), ...(yield* Balances.balances(database)) };
+    return {
+      ...(yield* Catalogue.overview(database, media)),
+      ...(yield* Balances.balances(database)),
+    };
   });
 
   const stockChanges = ({ variantId }: StockQuery) => Balances.stockHistory(database, variantId);

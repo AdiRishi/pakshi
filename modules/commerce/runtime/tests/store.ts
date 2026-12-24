@@ -1,5 +1,6 @@
 import { Purchases } from "@pakshi/access-service";
 import { Customers } from "@pakshi/customer-service";
+import media from "@pakshi/media-runtime";
 import { Orders } from "@pakshi/order-service";
 import {
   Payments,
@@ -20,6 +21,7 @@ import {
 } from "@pakshi/runtime";
 import type * as Commerce from "@repo/commerce-contract";
 import type { ModuleOperations } from "@repo/commerce-contract/operations";
+import type { MediaDeleted, MediaStarted, MediaUploaded } from "@repo/media-contract";
 import { auth, openModules, shared } from "@repo/module-fixture";
 import { openDatabase } from "@repo/runtime-context";
 import { env } from "cloudflare:workers";
@@ -35,6 +37,7 @@ declare global {
       DB: D1Database;
       FILES: R2Bucket;
       LIMITER: RateLimit;
+      IMAGES: ImagesBinding;
     }
   }
 }
@@ -142,11 +145,12 @@ interface Identity {
 const open = Effect.fnUntraced(function* (
   discounts: Discounts,
   { customerId, recipientId }: Identity,
+  library: boolean,
 ) {
   const { payments, later } = openPayments();
   const customer = customerId ?? recipientId;
   const site = yield* openModules(
-    { db: env.DB, files: env.FILES, limiter: env.LIMITER },
+    { db: env.DB, files: env.FILES, limiter: env.LIMITER, images: env.IMAGES },
     {
       modules: [
         auth,
@@ -155,6 +159,7 @@ const open = Effect.fnUntraced(function* (
         module,
         ...(customer === undefined ? [] : [customers(customer)]),
         ...(recipientId === undefined ? [] : [access]),
+        ...(library ? [media] : []),
       ],
       handlers: Object.fromEntries(
         Object.entries(discounts).map(([variantId, run]) => [
@@ -184,8 +189,8 @@ interface CartKey {
 }
 
 /** A shop as its visitors, staff and Payments use it. Every shop of a test shares one database. */
-export function commerce(discounts: Discounts = {}) {
-  const as = (identity: Identity = {}) => open(discounts, identity);
+export function commerce(discounts: Discounts = {}, { library = false } = {}) {
+  const as = (identity: Identity = {}) => open(discounts, identity, library);
   const visit = Effect.fnUntraced(function* <Result>(
     operationName: string,
     { buyer, ...input }: { readonly buyer: string },
@@ -232,7 +237,38 @@ export function commerce(discounts: Discounts = {}) {
     return yield* ask((source) => source.review(key));
   });
 
+  /** Puts an image in the library as staff do. */
+  const upload = Effect.fnUntraced(function* (alt: string) {
+    const { staff: member, release, during } = yield* as();
+    const bytes = Uint8Array.fromBase64(png);
+    const details = { name: "map.png", type: "image/png", bytes: bytes.length, folder: "", alt };
+    const started = yield* member<MediaStarted>("media", "start", { ...details, private: false });
+    const part = release.findStaffOperation("/api/media/part")?.raw;
+    if (started.status === "refused" || !part) throw new Error("The upload was refused.");
+    const url = `https://staff.walks.example/?id=${started.id}&part=1`;
+    const priya = { id: "priya", email: null, owner: false, permissions: [] };
+    const answer = yield* during((context) =>
+      release.runStaff(part(new Request(url, { method: "PUT", body: bytes })), {
+        ...context,
+        staff: priya,
+      }),
+    );
+    const { tag } = yield* Effect.promise(() => answer.json<{ tag: string }>());
+    const done = yield* member<MediaUploaded>("media", "finish", { id: started.id, parts: [tag] });
+    if (done.status === "refused") throw new Error(done.reason);
+    return done.file;
+  });
+
   return {
+    upload,
+    /** What a visitor's browser gets for an image. */
+    shows: Effect.fnUntraced(function* (id: string) {
+      const { release, during } = yield* as();
+      const request = new Request(`https://runtime/public/${id}/small`);
+      return (yield* during((context) => release.request("media", request, context))).ok;
+    }),
+    deleteImage: ({ id, version }: { readonly id: string; readonly version: string }) =>
+      Effect.flatMap(as(), (site) => site.staff<MediaDeleted>("media", "delete", { id, version })),
     site: {
       catalogue: (query: Commerce.CatalogueQuery) =>
         visit<Commerce.Catalogue | null>("catalogue", { buyer: "guest:reader", ...query }),
@@ -342,6 +378,9 @@ export function commerce(discounts: Discounts = {}) {
       change((source) => source.refundGift(input)),
   };
 }
+const png =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
+
 export type Shop = ReturnType<typeof commerce>;
 
 export const uk = { market: "uk", currency: "GBP" };
@@ -352,6 +391,7 @@ export const product = {
   title: "Harbour map",
   description: "A trail map",
   categories: [],
+  images: [],
   active: true,
 };
 export const variant = {
@@ -409,8 +449,7 @@ export const saved = Effect.fnUntraced(function* (
   return result.revision;
 });
 
-export const setup = Effect.fnUntraced(function* () {
-  const shop = commerce();
+export const setup = Effect.fnUntraced(function* (shop: Shop = commerce()) {
   const { staff } = shop;
   const productRevision = yield* saved(staff.saveProduct(product));
   yield* saved(staff.saveVariant(variant));

@@ -8,10 +8,21 @@ import { useSession } from "../session.ts";
 
 /** Explains a permission in the reader's language. */
 export function usePermissionText() {
+  const { t } = useTranslation();
   const { available } = useSession();
+  const find = (permission: string) => available.find(({ id }) => id === permission);
   return (permission: string) => {
-    const { label = permission, help } = available.find(({ id }) => id === permission) ?? {};
-    return { label: readLabel(label), ...(help && { help: readLabel(help) }) };
+    const { label = permission, help, includes = [] } = find(permission) ?? {};
+    // One that belongs to a module that this site doesn't have gives nothing.
+    const included = includes.flatMap((id) => {
+      const other = find(id);
+      return other ? [readLabel(other.label)] : [];
+    });
+    const notes = [
+      ...(help ? [readLabel(help)] : []),
+      ...(included.length ? [t("team.includes", { permissions: included.join(", ") })] : []),
+    ];
+    return { label: readLabel(label), ...(notes.length > 0 && { help: notes.join(" ") }) };
   };
 }
 

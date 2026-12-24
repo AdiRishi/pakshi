@@ -42,7 +42,15 @@ export interface Bindings {
   readonly db: D1Database;
   readonly files: Parameters<typeof openRelease>[0]["files"];
   readonly limiter: RateLimit;
+  /** Needed to upload images. */
+  readonly images?: Parameters<typeof openRelease>[0]["images"];
 }
+
+const noImages: Bindings["images"] = {
+  input() {
+    throw new Error("These modules resize no images.");
+  },
+};
 
 export interface Settings {
   readonly modules: readonly (RuntimeModule | ModuleEntry)[];
@@ -58,7 +66,7 @@ export interface Settings {
 
 /** Deploys a release with these modules and runs it as its visitors, staff and queue do. */
 export const openModules = Effect.fnUntraced(function* (
-  { db, files, limiter }: Bindings,
+  { db, files, limiter, images = noImages }: Bindings,
   { modules, secrets = {}, given, simulated = false, handlers = {} }: Settings,
   { queue, guests, live } = shared(),
 ) {
@@ -69,11 +77,7 @@ export const openModules = Effect.fnUntraced(function* (
     db,
     files,
     limiter,
-    images: {
-      input() {
-        throw new Error("These modules resize no images.");
-      },
-    },
+    images,
     moduleSecret: "one long secret for each environment",
     secrets,
     queue: {

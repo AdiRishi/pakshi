@@ -1165,6 +1165,9 @@ export const fr: typeof en = {
       titleRequired: "Saisissez un nom.",
       description: "Description",
       active: "Afficher dans la boutique",
+      images: "Images",
+      imagesHelp: "La première est l'image principale. Faites-les glisser pour changer l'ordre.",
+      addImage: "Ajouter une image",
       activeHelp: "Chaque variante a aussi besoin d'un prix pour être achetée.",
       hidden: "Masqué dans la boutique",
       saved: "Produit enregistré",
@@ -1691,6 +1694,7 @@ export const fr: typeof en = {
     emailInvalid: "Saisissez une adresse complète, comme nom@exemple.com.",
     access: "Ce que cette personne peut faire",
     accessRequired: "Choisissez au moins une autorisation.",
+    includes: "Donne aussi : {{permissions}}.",
     notYours: "Vous pouvez seulement donner les autorisations que vous avez.",
     create: "Créer le lien d'invitation",
     exists:

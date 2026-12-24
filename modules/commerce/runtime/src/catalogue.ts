@@ -1,3 +1,4 @@
+import type { Media } from "@pakshi/media-service";
 import type { Database } from "@pakshi/runtime";
 import type { Cart, CatalogueQuery, Discount, ShippingRule } from "@repo/commerce-contract";
 import { and, asc, eq, sql, type InferSelectModel } from "drizzle-orm";
@@ -9,6 +10,7 @@ import {
   discounts,
   prices,
   productCategories,
+  productImages,
   products,
   shipping,
   stock,
@@ -17,6 +19,8 @@ import {
 } from "./tables.js";
 
 type Core = Database["Service"];
+/** Undefined on a site without Media. */
+type Library = Media["Service"] | undefined;
 
 function method({ freeAbove, ...rule }: InferSelectModel<typeof shipping>): ShippingRule {
   return freeAbove === null ? rule : { ...rule, freeAbove };
@@ -48,31 +52,52 @@ function categoriesOf(all: readonly Pick<Category, "id">[], memberships: readonl
   };
 }
 
+type Images = Pick<InferSelectModel<typeof productImages>, "productId" | "imageId">;
+
+function imagesOf(all: readonly Images[]) {
+  const found = Map.groupBy(all, ({ productId }) => productId);
+  return (productId: string) => found.get(productId)?.map(({ imageId }) => imageId) ?? [];
+}
+
+const pictures = ({ db }: Core) =>
+  db
+    .select({ productId: productImages.productId, imageId: productImages.imageId })
+    .from(productImages)
+    .orderBy(asc(productImages.position));
+
 /** Everything staff have entered, whether it is on sale or not. */
-export const overview = Effect.fnUntraced(function* ({ db, batch }: Core) {
-  const [category, membership, product, variant, price, taxes, methods, rules] = yield* batch([
-    db.select().from(categories).orderBy(asc(categories.position), asc(categories.id)),
-    db.select().from(productCategories),
-    db.select().from(products).orderBy(asc(products.position), asc(products.id)),
-    db.select().from(variants).orderBy(asc(variants.position), asc(variants.id)),
-    db
-      .select()
-      .from(prices)
-      .orderBy(asc(prices.market), asc(prices.currency), asc(prices.variantId)),
-    db.select().from(tax).orderBy(asc(tax.market), asc(tax.currency)),
-    db
-      .select()
-      .from(shipping)
-      .orderBy(asc(shipping.market), asc(shipping.currency), asc(shipping.id)),
-    db
-      .select()
-      .from(discounts)
-      .orderBy(asc(discounts.market), asc(discounts.currency), asc(discounts.code)),
-  ]);
+export const overview = Effect.fnUntraced(function* (database: Core, media: Library) {
+  const { db, batch } = database;
+  const [category, membership, images, product, variant, price, taxes, methods, rules] =
+    yield* batch([
+      db.select().from(categories).orderBy(asc(categories.position), asc(categories.id)),
+      db.select().from(productCategories),
+      pictures(database),
+      db.select().from(products).orderBy(asc(products.position), asc(products.id)),
+      db.select().from(variants).orderBy(asc(variants.position), asc(variants.id)),
+      db
+        .select()
+        .from(prices)
+        .orderBy(asc(prices.market), asc(prices.currency), asc(prices.variantId)),
+      db.select().from(tax).orderBy(asc(tax.market), asc(tax.currency)),
+      db
+        .select()
+        .from(shipping)
+        .orderBy(asc(shipping.market), asc(shipping.currency), asc(shipping.id)),
+      db
+        .select()
+        .from(discounts)
+        .orderBy(asc(discounts.market), asc(discounts.currency), asc(discounts.code)),
+    ]);
   const within = categoriesOf(category, membership);
+  const shown = imagesOf(media ? images : []);
   return {
     categories: category,
-    products: product.map((item) => ({ ...item, categories: within(item.id) })),
+    products: product.map((item) => ({
+      ...item,
+      categories: within(item.id),
+      images: shown(item.id),
+    })),
     variants: variant.map(coded),
     prices: price,
     taxes,
@@ -124,12 +149,13 @@ const taxFor = ({ db }: Core, { market, currency }: CatalogueQuery) =>
 
 export const catalogue = Effect.fnUntraced(function* (
   database: Core,
+  media: Library,
   { market, currency }: CatalogueQuery,
   belongs: Belongs,
 ) {
   const { db, batch } = database;
   const now = yield* Clock.currentTimeMillis;
-  const [lists, items, found, category, membership, taxes, methods] = yield* batch([
+  const [lists, items, found, category, membership, images, taxes, methods] = yield* batch([
     runningLists(database, { market, currency }, now),
     listing(database, { market, currency }),
     db
@@ -142,6 +168,7 @@ export const catalogue = Effect.fnUntraced(function* (
       .from(categories)
       .orderBy(asc(categories.position), asc(categories.id)),
     db.select().from(productCategories),
+    pictures(database),
     taxFor(database, { market, currency }),
     db
       .select()
@@ -177,12 +204,18 @@ export const catalogue = Effect.fnUntraced(function* (
     );
     return [{ ...product, categories: within(product.id), variants }];
   });
+  const shown = imagesOf(images);
+  const views = media ? yield* media.views(onSale.flatMap(({ id }) => shown(id))) : [];
+  const library = new Map(views.map((image) => [image.id, image]));
   const filled = new Set(onSale.flatMap((product) => product.categories));
   return {
     market,
     currency,
     categories: category.filter(({ id }) => filled.has(id)),
-    products: onSale,
+    products: onSale.map((product) => ({
+      ...product,
+      images: shown(product.id).flatMap((id) => library.get(id) ?? []),
+    })),
     tax: taxes[0] ?? null,
     shipping: methods.map(method),
   };

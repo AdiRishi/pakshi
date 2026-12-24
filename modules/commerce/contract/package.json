@@ -16,6 +16,7 @@
     "compile": "node src/generate.ts && tsc"
   },
   "dependencies": {
+    "@repo/media-contract": "workspace:*",
     "@repo/quotes": "workspace:*",
     "effect": "catalog:"
   },

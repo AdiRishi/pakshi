@@ -162,7 +162,9 @@ const shop = await site.commerce.catalogue({ market: "uk", currency: "GBP" })
 const maps = shop?.products.filter(({ categories }) => categories.includes("maps"))
 ```
 
-A product has a `title`, a `description`, the IDs of its `categories` and at least one variant. A variant has its own `id`, which a cart line names, a `unitPrice`, a tax class and `available`. That is `null` for something that can't run out, such as a recording. Variants without a price in this market are left out, and so are products without any variant to buy. `shop.categories` holds the ID and title of each category with something on sale.
+A product has a `title`, a `description`, the IDs of its `categories`, its `images` and at least one variant. A variant has its own `id`, which a cart line names, a `unitPrice`, a tax class and `available`. That is `null` for something that can't run out, such as a recording. Variants without a price in this market are left out, and so are products without any variant to buy. `shop.categories` holds the ID and title of each category with something on sale.
+
+Staff choose the images from the [library](/capabilities/media) and put them in order. The first one is the main one. `images` has what `site.media.getMany` returns, so a page can show them without a second request. Visitors can open an image while a product with **Show in the store** has it, and nobody can delete it while any product does. On a site without `media()`, `images` is always empty.
 
 Categories are a flat list, and a product can be in several. A shop that needs headings above them can group them in its own code.
 
