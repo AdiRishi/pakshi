@@ -47,32 +47,20 @@ it("changes only what site code sends and leaves the live page alone", async () 
   expect(cleared.data).toEqual({ title: "Harbour", leader: jo.id });
 });
 
-it("publishes and withdraws the version it read, and history names the site", async () => {
-  const draft = await saved(
-    site.code.save("walks", { locale: "en", values: { title: "Imported" } }),
-  );
+it("prepares a draft that visitors see only once staff publish it", async () => {
+  const values = { title: "Imported" };
+  const draft = await saved(site.code.save("walks", { locale: "en", values }));
   expect(await site.get("walks", draft.id)).toBeNull();
-  const live = await saved(site.code.publish("walks", draft));
-  expect((await site.get("walks", draft.id))?.data).toMatchObject({ title: "Imported" });
-  const edited = await saved(site.save("walks", { ...live, data: { title: "Edited by staff" } }));
-  expect(await site.code.publish("walks", live)).toEqual({ status: "conflict" });
-  await saved(site.code.withdraw("walks", edited));
-  expect(await site.get("walks", draft.id)).toBeNull();
+  await saved(site.publish("walks", draft));
+  expect((await site.get("walks", draft.id))?.data).toMatchObject(values);
   const history = await site.history("walks", draft.id);
   expect(history.map(({ action, actor }) => [action, actor])).toEqual([
-    ["withdraw", "site"],
-    ["save", "editor"],
-    ["publish", "site"],
+    ["publish", "editor"],
     ["save", "site"],
   ]);
 });
 
-it("holds site code to the same rules before anything becomes public", async () => {
-  const draft = await saved(site.code.save("walks", { locale: "en", values: { guide: "Jo" } }));
-  expect(await site.code.publish("walks", draft)).toEqual({
-    status: "invalid",
-    errors: { title: "required" },
-  });
+it("holds site code to the rules for a draft", async () => {
   const unknown = { leader: crypto.randomUUID() };
   expect(await site.code.save("walks", { locale: "en", values: unknown })).toEqual({
     status: "invalid",

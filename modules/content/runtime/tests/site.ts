@@ -3,7 +3,6 @@ import type {
   Change,
   Collection,
   Decision,
-  Deletion,
   Draft,
   DraftPage,
   DraftQuery,
@@ -12,6 +11,7 @@ import type {
   Query,
   Restore,
   Schedule,
+  SiteDeletion,
   SiteWrite,
   Values,
   Write,
@@ -206,12 +206,8 @@ export async function open(
         invoke<DraftPage>("content", "drafts", { collection, ...query }),
       save: (collection: string, input: SiteWrite) =>
         invoke<Change>("content", "save", { collection, ...input }),
-      publish: (collection: string, input: Decision) =>
-        invoke<Change>("content", "publish", { collection, ...decision(input) }),
-      withdraw: (collection: string, input: Decision) =>
-        invoke<Change>("content", "withdraw", { collection, ...decision(input) }),
       delete: (collection: string, input: Decision) =>
-        invoke<Deletion>("content", "delete", { collection, ...decision(input) }),
+        invoke<SiteDeletion>("content", "delete", { collection, ...decision(input) }),
     },
     shownImages: async (ids: readonly string[]) =>
       (await invoke<{ id: string }[]>("media", "getMany", ids)).map(({ id }) => id),

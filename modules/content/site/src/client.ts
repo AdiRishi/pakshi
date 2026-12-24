@@ -1,11 +1,11 @@
 import type {
   Change,
   ContentOptions,
-  Deletion,
   DraftPage,
   Draft,
   Entry,
   Page,
+  SiteDeletion,
 } from "@repo/content-contract/site";
 import { encodeValues, type Encodable } from "@repo/fields/site";
 import type { Connection } from "pakshi";
@@ -25,18 +25,13 @@ export function contentClient(
   { collections, defaultLocale }: ContentOptions,
 ) {
   function collectionClient(collection: string) {
-    const change = async (operation: string, input: Loose) => {
-      const result = await connection.invoke<Change>(operation, { collection, ...input });
+    const save = async (values: Loose, locale: string, rest: Loose = {}) => {
+      const input = { collection, locale, values: encodeValues(values), ...rest };
+      const result = await connection.invoke<Change>("save", input);
       return "draft" in result
         ? { ...result, draft: decodeDraft(collections, result.draft) }
         : result;
     };
-    const decide =
-      (action: "publish" | "withdraw") =>
-      (id: string, { locale = defaultLocale, version }: Reviewed) =>
-        change(action, { id, locale, version });
-    const save = (values: Loose, locale: string, rest: Loose = {}) =>
-      change("save", { locale, values: encodeValues(values), ...rest });
     return {
       async get(id: string, query: Request = {}) {
         const input = { collection, id, query: encodeQuery(query) };
@@ -48,10 +43,8 @@ export function contentClient(
         const page = await connection.invoke<Page>("list", input);
         return { ...page, items: page.items.map((entry) => decodeEntry(collections, entry)) };
       },
-      publish: decide("publish"),
-      withdraw: decide("withdraw"),
       delete: (id: string, { locale = defaultLocale, version }: Reviewed) =>
-        connection.invoke<Deletion>("delete", { collection, id, locale, version }),
+        connection.invoke<SiteDeletion>("delete", { collection, id, locale, version }),
       drafts: {
         async get(id: string, { locale = defaultLocale }: InLanguage = {}) {
           const draft = await connection.invoke<Draft | null>("draft", { collection, id, locale });

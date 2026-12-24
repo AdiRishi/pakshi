@@ -119,6 +119,23 @@ it("lets site code delete the version it read", async () => {
   expect(await site.code.delete("leaders", next)).toEqual({ status: "deleted" });
 });
 
+it("keeps an entry that staff scheduled when site code deletes it", async () => {
+  const site = await open(collections);
+  const at = Date.now() + 60_000;
+  const lee = await saved(site.save("leaders", { locale: "en", data: { title: "Lee" } }));
+  const planned = await saved(site.schedule("leaders", { ...lee, at }));
+  const refused = { status: "scheduled", locales: ["en"] };
+  expect(await site.code.delete("leaders", planned)).toEqual(refused);
+
+  const kim = await saved(site.save("leaders", { locale: "en", data: { title: "Kim" } }));
+  const racing = await open(collections, {
+    db: beforeChange(() => saved(site.schedule("leaders", { ...kim, at }))),
+  });
+  expect(await racing.code.delete("leaders", kim)).toEqual({ status: "conflict" });
+  expect(await site.draft("leaders", kim.id)).toMatchObject({ scheduledAt: at });
+  expect(await site.delete("leaders", planned)).toEqual({ status: "deleted" });
+});
+
 it("refuses a draft whose reference is deleted while it is being saved", async () => {
   const site = await open(collections);
   const lee = await saved(site.save("leaders", { locale: "en", data: { title: "Lee" } }));

@@ -6,7 +6,7 @@ import type { ContentClient, ContentEntry } from "./types.js";
 
 export type {
   Collection,
-  Deletion,
+  SiteDeletion as Deletion,
   Entry,
   Field,
   FieldOptions,

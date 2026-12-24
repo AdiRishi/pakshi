@@ -243,11 +243,10 @@ ${guides.join("\n")}
   list and get only return what is published. Staff edit and publish drafts in Studio.
   Site code can also write drafts, for an import or to fill in a new field.
   const result = await collection.drafts.update(id, { version, changes })
-  Handle saved, invalid, conflict and missing. Then await collection.publish(id, { version }).
-  Pass the version of the draft you read. Never show a draft to visitors.
-  publish shows the whole draft, with anything staff have not finished. After createIfAbsent,
-  publish only if result.created is true, because a repeat returns the draft as it is now.
-  delete(id, { version }) works once the entry is withdrawn and nothing refers to it.`;
+  Handle saved, invalid, conflict and missing. Pass the version of the draft you read.
+  Never show a draft to visitors. Only staff publish and withdraw, one entry at a time in Studio.
+  delete(id, { version }) works for an entry that is not live or scheduled and that nothing
+  refers to.`;
 }
 
 export function mediaGuide(client: string) {

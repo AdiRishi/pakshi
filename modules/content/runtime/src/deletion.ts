@@ -1,6 +1,6 @@
 import type { Database } from "@pakshi/runtime";
 import { fieldOfKey, invalid } from "@repo/collections";
-import type { ContentOptions, Decision, Deletion } from "@repo/content-contract";
+import type { ContentOptions, Decision, Deletion, SiteDeletion } from "@repo/content-contract";
 import { titleField } from "@repo/fields";
 import { and, eq, exists, inArray, ne, notExists, or, sql, type SQL } from "drizzle-orm";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
@@ -105,10 +105,12 @@ export function openDeletion(
     );
   });
 
-  return Effect.fnUntraced(function* (
+  /** `check` can refuse first. Whatever it read cannot change unseen, as every change is a new version. */
+  const remove = Effect.fnUntraced(function* <Refused>(
     collection: string,
     { id, locale, version }: Decision,
-  ): Effect.fn.Return<Deletion, Error> {
+    check: Effect.Effect<Refused | undefined, Error>,
+  ): Effect.fn.Return<Deletion | Refused, Error> {
     // Read before the draft, so a save in between is noticed when the entry is deleted.
     const [current] = yield* run(
       db.select({ version: entries.version }).from(entries).where(eq(entries.id, id)),
@@ -126,6 +128,8 @@ export function openDeletion(
       .where(and(eq(table._entry, id), isLive(table)));
     const live = yield* run(shown);
     if (live.length) return { status: "live", locales: live.map((row) => row.locale) };
+    const refused = yield* check;
+    if (refused) return refused;
     const users = db
       .select({ id: entries.id, collection: entries.collection })
       .from(entries)
@@ -164,4 +168,24 @@ export function openDeletion(
     ]);
     return { status: marked.length ? "deleted" : "conflict" };
   });
+
+  return {
+    /** For staff, who may also drop what they scheduled. */
+    always: (collection: string, entry: Decision) => remove(collection, entry, Effect.undefined),
+    /** For site code, which cannot undo a publication that staff approved. */
+    unlessScheduled(collection: string, entry: Decision): Effect.Effect<SiteDeletion, Error> {
+      const waiting = run(
+        db
+          .select({ locale: schedules.locale })
+          .from(schedules)
+          .where(eq(schedules.entry, entry.id)),
+      );
+      const check = Effect.map(waiting, (rows) =>
+        rows.length
+          ? ({ status: "scheduled", locales: rows.map((row) => row.locale) } as const)
+          : undefined,
+      );
+      return remove(collection, entry, check);
+    },
+  };
 }

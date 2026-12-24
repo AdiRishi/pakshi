@@ -30,6 +30,7 @@ import {
   Restore,
   Revision,
   Schedule,
+  SiteDeletion,
   StaffConfig,
   SiteWrite,
   Write,
@@ -185,22 +186,10 @@ export default defineModule({
           Change,
           ({ collection, ...input }) => editor.saveForSite(collection, input),
         ),
-        publish: operation(
-          Schema.Struct({ ...In, ...Decision.fields }),
-          Change,
-          ({ collection, ...input }) =>
-            editor.mutate(collection, { action: "publish", input }, siteActor),
-        ),
-        withdraw: operation(
-          Schema.Struct({ ...In, ...Decision.fields }),
-          Change,
-          ({ collection, ...input }) =>
-            editor.mutate(collection, { action: "withdraw", input }, siteActor),
-        ),
         delete: operation(
           Schema.Struct({ ...In, ...Decision.fields }),
-          Deletion,
-          ({ collection, ...input }) => remove(collection, input),
+          SiteDeletion,
+          ({ collection, ...input }) => remove.unlessScheduled(collection, input),
         ),
       },
       jobs: [handleJob(PublishScheduled, ({ payload }) => editor.runScheduled(payload))],
@@ -261,7 +250,7 @@ export default defineModule({
           input: Schema.Struct({ ...Shown, ...Decision.fields }),
           output: Schema.Union([...Deletion.members, Outdated]),
           run: ({ collection, fieldsVersion: shown, ...input }) =>
-            whenShown({ collection, fieldsVersion: shown }, remove(collection, input)),
+            whenShown({ collection, fieldsVersion: shown }, remove.always(collection, input)),
         }),
         preview: staffOperation({
           permission: ["edit", "publish"],

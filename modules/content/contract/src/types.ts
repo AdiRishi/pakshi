@@ -106,6 +106,11 @@ export type Deletion =
       }[];
     };
 
+/** Only staff decide what visitors see, so site code cannot delete what they scheduled. */
+export type SiteDeletion =
+  | Deletion
+  | { readonly status: "scheduled"; readonly locales: readonly string[] };
+
 /** What a staff client needs to build its forms. */
 export type StaffConfig = Omit<ContentOptions, "collections"> & {
   readonly collections: Readonly<

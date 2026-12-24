@@ -59,7 +59,7 @@ A collection becomes publishable when its definition includes [`publishing: true
 
 | Caller | What they can do |
 | --- | --- |
-| Site code | Read published entries through `site.content`. Read, save, publish and withdraw drafts through [calls of their own](#work-with-drafts-in-site-code). |
+| Site code | Read published entries through `site.content`. Prepare drafts through [calls of their own](#work-with-drafts-in-site-code). It cannot publish or withdraw. |
 | Staff who can edit | Save drafts and [preview them on the site](#preview-a-draft). |
 | Staff who can publish | Make a reviewed draft public, withdraw a published entry, or [delete an entry](#delete-an-entry). |
 
@@ -75,26 +75,21 @@ Media keeps files that older revisions refer to, so restoring a revision brings 
 
 ## Work with drafts in site code
 
-Site code is trusted, so it can do what an editor and a publisher can. Use this to import entries from another system or to [fill a new field](/architecture/migrations#fill-a-new-field-on-a-live-site).
+Site code can prepare drafts, and [only staff publish them](/decisions#only-staff-publish-content). Use this to import entries from another system or to [fill a new field](/architecture/migrations#fill-a-new-field-on-a-live-site).
 
-```ts title="Import a walk and publish it" check
-const { walks } = site.content
-const imported = await walks.drafts.createIfAbsent(row.reference, {
+```ts title="Import a walk as a draft" check
+return site.content.walks.drafts.createIfAbsent(row.reference, {
 	title: row.name,
 	startsAt: row.start,
 	meetingPoint: row.place,
 })
-// A repeat finds the draft that staff may have edited since.
-if (imported.status !== "saved" || !imported.created) return imported
-return walks.publish(imported.draft.id, { version: imported.draft.version })
 ```
 
-If the reply to `publish` is lost, the next import leaves the entry as a draft, and staff publish it in Studio.
+Staff then review and publish each entry in Studio. They cannot publish several at once, so an import of 300 walks needs 300 publications.
 
 - `drafts.get` and `drafts.list` return what staff see in Studio. Keep the result away from visitors, because nothing else marks it as private.
 - `drafts.create`, `drafts.createIfAbsent` and `drafts.update` save a draft. Visitors see no change. An update keeps the fields it leaves out, and `null` clears one.
-- `publish` and `withdraw` are the only calls that change what visitors see. Saving never does. `publish` shows the whole draft, so pass a version that your code wrote or checked, not simply the latest one.
-- `delete` removes an entry under [the same rules as in Studio](#delete-an-entry).
+- `delete` removes an entry that visitors can't see, under [the same rules as in Studio](#delete-an-entry). It also refuses with `scheduled` while a publication that staff scheduled is waiting.
 - A new draft gets the `default` of each field you leave out. Site code can also set `readOnly` fields, which staff can see but not change.
 - Every change except a create takes the `version` you read. If someone has edited the draft since, the result is `conflict` and nothing changes.
 

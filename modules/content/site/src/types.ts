@@ -1,6 +1,6 @@
 import type {
   ContentOptions,
-  Deletion,
+  SiteDeletion,
   Entry,
   Field,
   Fields,
@@ -66,12 +66,11 @@ interface CollectionClient<
   F extends Fields = FieldsOf<C, N>,
 > {
   readonly drafts: Drafts<C, N>;
-  /** Shows visitors the draft with this version. */
-  publish(id: string, draft: Reviewed<C>): Promise<DraftChange<C, N>>;
-  /** Hides the entry from visitors in one language and keeps the draft. */
-  withdraw(id: string, draft: Reviewed<C>): Promise<DraftChange<C, N>>;
-  /** Removes the entry in every language, with its history. Nothing brings it back. */
-  delete(id: string, draft: Reviewed<C>): Promise<Deletion>;
+  /**
+   * Removes an entry in every language, with its history. Nothing brings it back. It is refused
+   * while visitors can see the entry, or will because staff scheduled it.
+   */
+  delete(id: string, draft: Reviewed<C>): Promise<SiteDeletion>;
   get<const Include extends References<F> = never>(
     id: string,
     query?: Lookup<C, Include>,
@@ -120,7 +119,7 @@ export type DraftChange<C extends Options, N extends Name<C>> =
   /** `conflict` means the draft or the site's fields changed after this version was read. */
   | { readonly status: "conflict" | "missing" };
 
-/** Reads and writes drafts. Nothing here changes what visitors see. */
+/** Reads and writes drafts. Visitors see nothing of it until staff publish. */
 export interface Drafts<C extends Options, N extends Name<C>, F extends Fields = FieldsOf<C, N>> {
   get(id: string, options?: InLanguage<C>): Promise<ContentDraft<C, N> | null>;
   /** The latest change first, up to 100 at a time. The default is 25. */

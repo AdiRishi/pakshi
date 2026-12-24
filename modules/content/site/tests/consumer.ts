@@ -127,9 +127,10 @@ export async function importWalk(site: Client<typeof config>) {
   });
   if (changed.status === "invalid") return Object.keys(changed.errors);
   if (changed.status !== "saved") return changed.status;
-  const live = await walks.publish(id, { locale: "fr", version: changed.draft.version });
+  const removed = await walks.delete(id, { locale: "fr", version: changed.draft.version });
+  if (removed.status === "scheduled" || removed.status === "live") return removed.locales;
   const { items, nextCursor } = await walks.drafts.list({ limit: 50 });
-  return live.status === "saved" ? { items: items.length, nextCursor } : live.status;
+  return { items: items.length, nextCursor };
 }
 
 export async function rejectInvalidCalls(site: Client<typeof config>) {
@@ -146,8 +147,10 @@ export async function rejectInvalidCalls(site: Client<typeof config>) {
   await site.calendar.trails.list();
   // @ts-expect-error A published entry has no unversioned write.
   await site.calendar.walks.save({});
-  // @ts-expect-error Publishing needs the version that was read.
-  await site.calendar.walks.publish("one", {});
+  // @ts-expect-error Only staff publish.
+  await site.calendar.walks.publish("one", { version: "1" });
+  // @ts-expect-error Deleting needs the version that was read.
+  await site.calendar.walks.delete("one", {});
   // @ts-expect-error A draft change is checked against the collection's fields.
   await site.calendar.walks.drafts.create({ places: "twelve" });
   // @ts-expect-error Locale names come from the site configuration.

@@ -18,6 +18,7 @@ export type Decision = Content.Decision;
 export type Restore = Content.Restore;
 export type Schedule = Content.Schedule;
 export type Deletion = Content.Deletion;
+export type SiteDeletion = Content.SiteDeletion;
 export type StaffConfig = Content.StaffConfig;
 export type Query = Content.Query;
 export type DraftQuery = Content.DraftQuery;
@@ -175,6 +176,11 @@ export const Deletion = Schema.Union([
     ),
   }),
 ]) satisfies Schema.Codec<Deletion>;
+
+export const SiteDeletion = Schema.Union([
+  ...Deletion.members,
+  Schema.Struct({ status: Schema.Literal("scheduled"), locales: Schema.Array(Schema.String) }),
+]) satisfies Schema.Codec<SiteDeletion>;
 
 export const PreviewGrant = Schema.Struct({
   token: Schema.String,

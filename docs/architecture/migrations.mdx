@@ -110,7 +110,10 @@ A rename preserves the value as it stands. Creating [shared leader profiles](/ar
 1. **Release the new field without `required`.** Add `leader: reference("leaders")` beside `guide`. The previous release can still save walks without it.
 2. **Fill it with a [workflow](/architecture/execution#use-a-workflow-for-a-process-that-waits).** Each step handles one page of walks. If the Worker stops, the run continues from the last finished step.
 3. **Settle what the workflow could not.** Staff choose the leader wherever a name has no match or more than one.
-4. **Make the field `required`, or remove the old one, in a later release.** The Runtime refuses that release while a stored record breaks the new rule, and says how many do.
+4. **Review and publish.** The workflow only fills drafts, and [only staff publish](/capabilities/content#who-can-see-drafts). Studio marks each walk that has unpublished changes. Staff publish them one at a time, so 286 published walks need 286 publications. A shared field such as `leader` reaches every live language at once. A field with `localized: true` has to be published in each language.
+5. **Make the field `required` in a later release.** The Runtime refuses that release while a live entry breaks the new rule, and says how many do. It also refuses to drop a field that still has values. To remove `guide` as well, let the workflow set `guide: null` in the same change.
+
+A walk that staff scheduled before step 2 doesn't have the new value. Schedule it again after the workflow. Otherwise it goes live without a leader, or is cancelled if the field is required by then.
 
 ```ts title="src/walk-leaders.ts"
 import type { Client } from "pakshi"
@@ -167,9 +170,7 @@ Declare `"walk-leaders": workflow<Record<string, never>>()` in `defineSite` and 
 
 The version stops the workflow from overwriting someone else's edit. A walk that staff save during the run ends up in the list, or behind the page the workflow has reached. Start another run with a new key until the list holds only walks that staff must settle.
 
-The workflow changes drafts, so visitors see the leaders once each walk is published. Site code can publish as well, with `site.content.walks.publish(id, { version })`. That also publishes any unfinished edit in the draft, so publish only the walks whose drafts matched the live version before the change, and leave the others to staff.
-
-A collection without `publishing` works the same way. List the records with `site.data`, and pass each record's version to `update`.
+A collection without `publishing` works the same way, without step 4. List the records with `site.data`, and pass each record's version to `update`.
 
 ### Tighten rules last
 
