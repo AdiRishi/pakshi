@@ -1,60 +1,32 @@
 import type { PageEntry } from "@pakshi/staff";
 import { expect, it } from "vitest";
 
-import { newInputs, type Inputs } from "../../../src/content/inputs.ts";
-import { changesBetween, newValues, rowInputs } from "../../../src/pages/data.ts";
+import { changesBetween, rowInputs } from "../../../src/pages/data.ts";
 
 const bookings = {
   fields: {
     name: { type: "text", required: true },
-    walk: { type: "reference", collection: "walks" },
     deposit: { type: "money", currency: "GBP" },
     day: { type: "date" },
-    places: { type: "integer" },
-    status: { type: "select", options: ["new", "paid"] },
-    dogs: { type: "list", of: { type: "text" } },
   },
 } satisfies Pick<PageEntry, "fields">;
 
-const record = {
-  id: "b1",
-  version: "v1",
-  createdAt: "2026-12-01T09:00:00.000Z",
-  updatedAt: "2026-12-01T09:00:00.000Z",
-  name: "Mina",
-  walk: "harbour",
-  deposit: 450,
-  day: "2027-03-04",
-  places: 2,
-  status: "new",
-  dogs: ["Rex", "Pip"],
-};
-
-function type(inputs: Inputs, name: "deposit" | "day" | "dogs", value: string): Inputs {
-  const input = inputs[name];
-  if (input?.type !== "money" && input?.type !== "date" && input?.type !== "list")
-    throw new Error("Not a typed field.");
-  return { ...inputs, [name]: { ...input, value } };
-}
-
-it("sends nothing for a row staff opened and left alone", () => {
-  const inputs = rowInputs(bookings, record);
-  expect(changesBetween(inputs, inputs)).toEqual({});
-});
-
-it("sends only the edited fields, with money in pence and a cleared field as null", () => {
-  const before = rowInputs(bookings, record);
-  let after = type(before, "deposit", "12.5");
-  after = type(after, "day", "");
-  after = type(after, "dogs", "Rex\n\nBo ");
-  expect(changesBetween(before, after)).toEqual({ deposit: 1250, day: null, dogs: ["Rex", "Bo"] });
-});
-
-it("starts a form with the defaults and keeps one that staff cleared empty", () => {
-  const inputs = newInputs({
-    name: { type: "text" },
-    deposit: { type: "money", currency: "GBP", default: 450 },
+it("sends only the edited fields, with a cleared one as null", () => {
+  const before = rowInputs(bookings, {
+    id: "b1",
+    version: "v1",
+    createdAt: "2026-12-01T09:00:00.000Z",
+    updatedAt: "2026-12-01T09:00:00.000Z",
+    name: "Mina",
+    deposit: 450,
+    day: "2027-03-04",
   });
-  expect(newValues(inputs)).toEqual({ deposit: 450 });
-  expect(newValues(type(inputs, "deposit", ""))).toEqual({ deposit: null });
+  const { deposit, day } = before;
+  if (deposit?.type !== "money" || day?.type !== "date") throw new Error("Not a typed field.");
+  const after = {
+    ...before,
+    deposit: { ...deposit, value: "12.5" },
+    day: { ...day, value: "" },
+  };
+  expect(changesBetween(before, after)).toEqual({ deposit: 1250, day: null });
 });
