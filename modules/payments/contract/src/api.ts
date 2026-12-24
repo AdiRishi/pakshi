@@ -1,4 +1,4 @@
-/** TEMPORARY. Goes with the ports of Commerce, Orders and Subscriptions. */
+/** TEMPORARY. Goes with the ports of Commerce and Orders. */
 import type {
   Cart,
   CartQuery,
@@ -11,11 +11,9 @@ import type {
   SaveResult,
 } from "@repo/commerce-contract/site";
 import type { Order, OrderByCheckout, OrderQuery } from "@repo/orders-contract/site";
-import type { Membership } from "@repo/subscriptions-contract/site";
 
 type Operation<Input, Result> = { input: Input; result: Result };
 type Unauthenticated = { readonly status: "forbidden" };
-export type Pass = Omit<Membership, "customerId">;
 
 export type CommerceOperations = {
   prepare: Operation<Prepare, PrepareResult | Unauthenticated>;
@@ -30,9 +28,4 @@ export type OrderOperations = {
   byCheckout: Operation<OrderByCheckout, Order | null>;
 };
 
-export type SubscriptionOperations = {
-  subscriptions: Operation<null, readonly Pass[]>;
-  stopRenewals: Operation<string, boolean>;
-};
-
-export type Shop = CommerceOperations & OrderOperations & SubscriptionOperations;
+export type Shop = CommerceOperations & OrderOperations;

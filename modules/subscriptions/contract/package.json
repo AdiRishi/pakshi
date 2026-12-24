@@ -13,7 +13,6 @@
     "compile": "node src/generate.ts && tsc"
   },
   "dependencies": {
-    "@repo/protocol": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

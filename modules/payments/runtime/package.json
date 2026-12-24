@@ -34,6 +34,7 @@
     "@pakshi/mips-runtime": "workspace:*",
     "@pakshi/razorpay-runtime": "workspace:*",
     "@pakshi/stripe-runtime": "workspace:*",
+    "@pakshi/subscriptions-runtime": "workspace:*",
     "@repo/package-checks": "workspace:*",
     "@repo/payments-contract": "workspace:*",
     "@repo/protocol": "workspace:*",

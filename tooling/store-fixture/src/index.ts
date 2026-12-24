@@ -1,20 +1,12 @@
 import access from "@pakshi/access-runtime";
-import { Memberships } from "@pakshi/access-service";
 import * as Commerce from "@pakshi/commerce-runtime";
 import { Customers } from "@pakshi/customer-service";
 import customers from "@pakshi/customers-runtime";
 import { Orders } from "@pakshi/order-service";
 import { makeOrders, orders as orderService } from "@pakshi/orders-runtime";
 import { PaymentProvider, Payments, QuoteSource, type Sale } from "@pakshi/payment-service";
-import {
-  Database,
-  defineModule,
-  type Json,
-  type JsonObject,
-  type RuntimeModule,
-} from "@pakshi/runtime";
-import { Passes } from "@pakshi/subscription-service";
-import { makeSubscriptions } from "@pakshi/subscriptions-runtime";
+import { defineModule, type Json, type JsonObject, type RuntimeModule } from "@pakshi/runtime";
+import subscriptions from "@pakshi/subscriptions-runtime";
 import * as Modules from "@repo/module-fixture";
 import type {
   CheckoutResult,
@@ -25,6 +17,7 @@ import type {
 } from "@repo/payments-contract";
 import type { ModuleOperations } from "@repo/payments-contract/operations";
 import { openDatabase } from "@repo/runtime-context";
+import type { Pass } from "@repo/subscriptions-contract";
 import { Context, Effect, Layer, Option, Schema } from "effect";
 
 import { RefundingMerchant, type Merchant } from "./merchant.ts";
@@ -102,29 +95,11 @@ export interface Bindings extends Modules.Bindings {
   readonly payments: RuntimeModule;
 }
 
-const openSubscriptions = Effect.gen(function* () {
-  const services = {
-    database: yield* Database,
-    customers: yield* Customers,
-    access: yield* Memberships,
-  };
-  return makeSubscriptions(services);
-});
-const subscriptionsModule = defineModule({
-  name: "subscriptions",
-  options: none,
-  needs: [Customers, Memberships],
-  provides: [Passes],
-  layer: () => Layer.effect(Passes, openSubscriptions),
-  make: Effect.fnUntraced(function* () {
-    const { initialize } = yield* openSubscriptions;
-    return { prepare: () => Effect.succeed(initialize()) };
-  }),
-});
-
 /** What visitors own on this database, also while the site has switched the module off. */
 export function records(bindings: Modules.Bindings) {
-  const open = Modules.openModules(bindings, { modules: [Modules.auth, customers, access] });
+  const open = Modules.openModules(bindings, {
+    modules: [Modules.auth, customers, access, subscriptions],
+  });
   const visit = { waitUntil: () => {}, callSite: null };
   const service = Effect.fnUntraced(function* <Service, Value>(
     key: Context.Service<Service, Value>,
@@ -133,22 +108,18 @@ export function records(bindings: Modules.Bindings) {
     const found = yield* release.within("access", Effect.serviceOption(key), visit);
     return Option.getOrThrow(found);
   });
-  const subscriptions = Effect.gen(function* () {
-    return makeSubscriptions({
-      database: openDatabase(bindings.db),
-      customers: yield* service(Customers),
-      access: yield* service(Memberships),
-    });
-  });
-  const resources = Effect.fnUntraced(function* (
+  const ask = Effect.fnUntraced(function* <Result>(
+    module: string,
+    operation: string,
     userId: string,
-    requested: readonly string[] | null = null,
+    input: Json,
   ) {
     const { call } = yield* open;
-    return new Set(
-      yield* call<string[]>("access", "resources", "user:" + userId, requested && [...requested]),
-    );
+    return yield* call<Result>(module, operation, "user:" + userId, input);
   });
+  const resources = (userId: string, requested: string[] | null = null) =>
+    Effect.map(ask<string[]>("access", "resources", userId, requested), (found) => new Set(found));
+  const passes = (userId: string) => ask<Pass[]>("subscriptions", "list", userId, null);
   return {
     customers: {
       resolve: (userId: string) =>
@@ -162,10 +133,11 @@ export function records(bindings: Modules.Bindings) {
         Effect.map(resources(userId, [resource]), (open) => open.has(resource)),
     },
     subscriptions: {
-      get: (agreementId: string) => Effect.flatMap(subscriptions, ({ get }) => get(agreementId)),
-      list: (userId: string) => Effect.flatMap(subscriptions, ({ list }) => list(userId)),
-      cancelAtPeriodEnd: (agreementId: string) =>
-        Effect.flatMap(subscriptions, ({ cancelAtPeriodEnd }) => cancelAtPeriodEnd(agreementId)),
+      list: passes,
+      get: (userId: string, agreementId: string) =>
+        Effect.map(passes(userId), (all) => all.find((pass) => pass.agreementId === agreementId)),
+      cancelAtPeriodEnd: (userId: string, agreementId: string) =>
+        ask<boolean>("subscriptions", "cancelAtPeriodEnd", userId, agreementId),
     },
   };
 }
@@ -203,7 +175,7 @@ export const openSite = Effect.fnUntraced(function* (
   const modules = {
     customers,
     access,
-    subscriptions: subscriptionsModule,
+    subscriptions,
     orders: feature("orders", Orders, orderService(orders), orders.initialize),
     commerce: feature(
       "commerce",

@@ -121,6 +121,13 @@ export function accessGuide(client: string) {
   An authorised operator can look up the reference with pakshi inspect.`;
 }
 
+export function membershipsGuide(client: string) {
+  return `Memberships
+  const passes = await ${client}.list()
+  Each renewal needs a new payment. Pass the original agreementId when renewing.
+  To stop renewals, use ${client}.cancelAtPeriodEnd(agreementId).`;
+}
+
 /** `visitor` is the site's Auth client, for the offers that need to know who they are for. */
 export function checkoutGuide(
   client: string,

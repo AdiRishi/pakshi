@@ -1,26 +1,23 @@
-import type { SubscriptionOperations } from "@repo/payments-contract/api";
-import type { Connection } from "pakshi";
+import type { Pass } from "@repo/subscriptions-contract/site";
+import { defineSiteModule } from "pakshi";
 
-export type { Pass } from "@repo/payments-contract/api";
+export type { Pass } from "@repo/subscriptions-contract/site";
 
+/** Keeps the passes that visitors buy. Needs Access, Customers and Auth. */
 export function subscriptions() {
-  return {
-    id: "subscriptions" as const,
-    client(connection: Connection) {
-      return {
-        list() {
-          return connection.invoke<SubscriptionOperations["subscriptions"]["result"]>(
-            "subscriptions",
-            null,
-          );
-        },
-        cancelAtPeriodEnd(agreementId: string) {
-          return connection.invoke<SubscriptionOperations["stopRenewals"]["result"]>(
-            "stopRenewals",
-            agreementId,
-          );
-        },
-      };
-    },
-  };
+  return defineSiteModule({
+    id: "subscriptions",
+    runtime: "@pakshi/subscriptions-runtime",
+    options: {},
+    client: (connection) => ({
+      /** Every pass of the signed-in visitor, including those that have ended. */
+      list() {
+        return connection.invoke<Pass[]>("list", null);
+      },
+      /** Stops renewals and keeps what is paid. Returns false if the visitor has no such pass. */
+      cancelAtPeriodEnd(agreementId: string) {
+        return connection.invoke<boolean>("cancelAtPeriodEnd", agreementId);
+      },
+    }),
+  });
 }
