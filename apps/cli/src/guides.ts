@@ -156,26 +156,34 @@ export const bookingsGuide = `Take bookings
   when the time is taken. when names required fields, with true or false for each option of a
   select. To cancel, update status to "cancelled". Do not delete the record.
 
-  Site code runs in UTC, so getHours() is not the clinic's hour. Keep one time zone in your code:
+  Site code runs in UTC, so getHours() is not the clinic's hour, and new Date("2027-01-04T09:00") is
+  not nine o'clock there. Keep one time zone in your code, and list a day from startOfDay(day) to
+  startOfDay(day, 1):
     // src/clinic-time.ts
     export const timeZone = "Europe/London"
-    const clock = new Intl.DateTimeFormat("sv-SE", {
-      timeZone, dateStyle: "short", timeStyle: "medium",
-    })
+    const clock = new Intl.DateTimeFormat("sv-SE", { timeZone, dateStyle: "short", timeStyle: "medium" })
+    /** The clinic's day and time, such as "2027-07-01" and "17:30:00". */
     export function localTime(at: Date) {
       const [day = "", time = ""] = clock.format(at).split(" ")
-      return { day, time } // "2027-07-01" and "17:30:00"
+      return { day, time }
     }
-    // The moment a day starts at the clinic. startOfDay(day, 1) is the end of that day.
-    export function startOfDay(day: string, later = 0) {
-      const offset = (at: Date) => {
-        const local = localTime(at)
-        return Date.parse(local.day + "T" + local.time + "Z") - at.getTime()
+    /** The moment of a day and time at the clinic, such as "2027-07-01" and "09:00". */
+    export function momentAt(day: string, time: string) {
+      const wanted = Date.parse(day + "T" + time + "Z")
+      const read = (at: number) => {
+        const local = localTime(new Date(at))
+        return Date.parse(local.day + "T" + local.time + "Z")
       }
-      const date = new Date(day + "T00:00:00Z")
-      const midnight = date.setUTCDate(date.getUTCDate() + later)
-      const near = new Date(midnight - offset(new Date(midnight)))
-      return new Date(midnight - offset(near))
+      // The clocks may change that day, so try the offsets of the day before and the day after.
+      const using = (at: number) => wanted - (read(at) - at)
+      const [before, after] = [using(wanted - 86_400_000), using(wanted + 86_400_000)]
+      return new Date(read(before) !== wanted && read(after) === wanted ? after : before)
+    }
+    /** The moment a day starts at the clinic. later moves on by that many days. */
+    export function startOfDay(day: string, later = 0) {
+      const date = new Date(day)
+      date.setUTCDate(date.getUTCDate() + later)
+      return momentAt(date.toISOString().slice(0, 10), "00:00")
     }
 
   Give reception an action above the list that runs your own checks:
@@ -196,12 +204,14 @@ export const bookingsGuide = `Take bookings
           return { status: "refused", message: "That time is taken." }
         if (result.status === "invalid")
           return { status: "refused", message: "Check " + Object.keys(result.errors).join(", ") }
+        if (result.record.status === "cancelled")
+          return { status: "refused", message: "That booking was cancelled. Press again to rebook." }
         return { status: "done", message: "Booked " + input.patient }
       },
     })
   key stays the same when staff press the button again after a lost reply, so createIfAbsent finds
   the booking that was saved. On the site, use a key of the form's own. A key keeps finding its
-  first record, even a cancelled one, so book again with a new key.
+  first record, even a cancelled one, so check record.status and book again with a new key.
   A reference to a published entry must exist and be published, or the write is "invalid".
 
   Staff need "Manage records". They see Today, Tomorrow and This week for a collection's first

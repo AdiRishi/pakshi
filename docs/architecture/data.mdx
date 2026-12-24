@@ -83,7 +83,7 @@ The database enforces the rule for site code and for staff in Studio. A second b
 Two details matter when site code moves appointments.
 
 - **Swapping two times takes two saves.** The database checks the rule after each change, so a batch that swaps them returns `duplicate`. Cancel the first appointment. Then, in one batch, move the second into its place and book the first at the other time.
-- **A key finds the first record for good.** `createIfAbsent` returns the record that its key created, even if it was cancelled since. Use a new key when the same person books again.
+- **A key finds the first record for good.** `createIfAbsent` returns the record that its key created, even if it was cancelled since. Check `result.record.status` before you tell anyone that they are booked, and use a new key when the same person books again.
 
 ### Keep the site's time zone in its own code
 
@@ -100,20 +100,32 @@ export function localTime(at: Date) {
 	return { day, time }
 }
 
-/** The moment a day starts at the clinic, `later` days after the given one. */
-export function startOfDay(day: string, later = 0) {
-	const offset = (at: Date) => {
-		const local = localTime(at)
-		return Date.parse(`${local.day}T${local.time}Z`) - at.getTime()
+/** The moment of a day and time at the clinic, such as "2027-07-01" and "09:00". */
+export function momentAt(day: string, time: string) {
+	const wanted = Date.parse(`${day}T${time}Z`)
+	const read = (at: number) => {
+		const local = localTime(new Date(at))
+		return Date.parse(`${local.day}T${local.time}Z`)
 	}
-	const date = new Date(`${day}T00:00:00Z`)
-	const midnight = date.setUTCDate(date.getUTCDate() + later)
-	const near = new Date(midnight - offset(new Date(midnight)))
-	return new Date(midnight - offset(near))
+	// The clocks may change that day, so try the offsets of the day before and the day after.
+	const using = (at: number) => wanted - (read(at) - at)
+	const [before, after] = [using(wanted - 86_400_000), using(wanted + 86_400_000)]
+	return new Date(read(before) !== wanted && read(after) === wanted ? after : before)
+}
+
+/** The moment a day starts at the clinic. `later` moves on by that many days. */
+export function startOfDay(day: string, later = 0) {
+	const date = new Date(day)
+	date.setUTCDate(date.getUTCDate() + later)
+	return momentAt(date.toISOString().slice(0, 10), "00:00")
 }
 ```
 
-`localTime(startsAt).time >= "17:00"` then means after five at the clinic. A day is not always 24 hours long, so find the end of today with `startOfDay(day, 1)` instead of adding hours. In Studio, staff see and enter times in the time zone of their own browser, and the page says which one.
+- **Check opening hours** with `localTime(startsAt).time >= "17:00"`, which means five or later at the clinic.
+- **Offer a time** with `momentAt(day, "09:00")`. `new Date("2027-01-04T09:00")` would be 09:00 in UTC, which is the evening in Auckland.
+- **List a day** from `startOfDay(day)` to `startOfDay(day, 1)`. Don't add hours to the start of a day, because it is 23 or 25 hours long when the clocks change.
+
+In Studio, staff see and enter times in the time zone of their own browser, and the page says which one.
 
 ### How the Runtime stores it
 
@@ -198,7 +210,7 @@ Every query works without an index. A collection of a few hundred records needs 
 - A dentist's page shows their week: `["dentist", "startsAt"]`.
 - A patient sees their own visits: `["patientUser", "startsAt"]`.
 
-Pakshi already indexes the date a record was added, each reference and each unique rule. A unique rule with a condition may not speed up a query, so declare an index for the same fields if you also list by them. `contains` and `empty` read the whole collection unless another condition narrows it, so combine them with a date or a status on a large one.
+Pakshi ends each index with the record's ID, so a page of records that share a value is as cheap as any other. It already indexes the date a record was added, each reference and each unique rule. A unique rule with a condition may not speed up a query, so declare an index for the same fields if you also list by them. `contains` and `empty` read the whole collection unless another condition narrows it, so combine them with a date or a status on a large one.
 
 ### Suggest missing indexes
 

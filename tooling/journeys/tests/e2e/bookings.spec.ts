@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
 import { expect, type Locator } from "@playwright/test";
@@ -40,10 +41,11 @@ const actions = `, [
       const { time } = localTime(input.startsAt);
       if (time < "08:00" || time >= "17:00")
         return { status: "refused", message: "The clinic is open from 08:00 to 17:00." };
-      const { status } = await site.data.appointments.createIfAbsent(key, input);
-      return status === "saved"
-        ? { status: "done", message: "Booked " + input.patient }
-        : { status: "refused", message: "That time is taken." };
+      const result = await site.data.appointments.createIfAbsent(key, input);
+      if (result.status !== "saved") return { status: "refused", message: "That time is taken." };
+      if (result.record.status === "cancelled")
+        return { status: "refused", message: "That booking was cancelled. Press again to rebook." };
+      return { status: "done", message: "Booked " + input.patient };
     },
   }),
   action("appointments", "cancel", {
@@ -57,17 +59,20 @@ const actions = `, [
   }),
 ]);`;
 
-/** The helper from `pakshi docs`, for the time zone these tests run in. */
-const clinicTime = `const clock = new Intl.DateTimeFormat("sv-SE", {
-  timeZone: "${Intl.DateTimeFormat().resolvedOptions().timeZone}",
-  dateStyle: "short",
-  timeStyle: "medium",
-});
-export function localTime(at: Date) {
-  const [day = "", time = ""] = clock.format(at).split(" ");
-  return { day, time };
+const zone = "Europe/London";
+
+/** Reads the clinic's time helper from what `pakshi docs` prints, as an author would copy it. */
+async function readClinicTime(cwd: string) {
+  const { stdout } = await run("pnpm", ["exec", "pakshi", "docs"], { cwd });
+  const code = /src\/clinic-time\.ts\n(.*?)\n\n/su.exec(stdout)?.[1];
+  if (!code?.includes(zone)) throw new Error("The guide has no time helper.");
+  return code;
 }
-`;
+
+interface ClinicTime {
+  readonly momentAt: (day: string, time: string) => Date;
+  readonly startOfDay: (day: string) => Date;
+}
 
 /** The clinic's own pages, reduced to the calls they make. */
 const routes = `if (pathname === "/appointments" && request.method === "GET") {
@@ -93,6 +98,32 @@ const routes = `if (pathname === "/appointments" && request.method === "GET") {
     }
     return start.fetch`;
 
+test("the guide's time helper is right on the days the clocks change", async ({ createSite }) => {
+  const cwd = await createSite("clinic-time");
+  const code = await readClinicTime(cwd);
+  const page = await readFile(
+    new URL("../../../../docs/architecture/data.mdx", import.meta.url),
+    "utf8",
+  );
+  const words = (text: string) => text.replaceAll(/`\$\{|\}`|[\s"+`${}]/gu, "");
+  expect(words(page)).toContain(words(code.slice(code.indexOf("export function localTime"))));
+
+  for (const [place, day, time, moment] of [
+    ["America/Havana", "2027-03-14", undefined, "2027-03-14T05:00:00.000Z"],
+    ["America/Santiago", "2026-09-06", undefined, "2026-09-06T04:00:00.000Z"],
+    ["Atlantic/Azores", "2027-03-28", undefined, "2027-03-28T01:00:00.000Z"],
+    ["Pacific/Auckland", "2026-09-27", "09:00", "2026-09-26T20:00:00.000Z"],
+    ["Pacific/Auckland", "2027-04-04", "09:00", "2027-04-03T21:00:00.000Z"],
+    ["Europe/London", "2027-07-01", "09:00", "2027-07-01T08:00:00.000Z"],
+  ] as const) {
+    const file = join(cwd, `${place.replace("/", "-")}.ts`);
+    await writeFile(file, code.replace(zone, place));
+    const { momentAt, startOfDay }: ClinicTime = await import(pathToFileURL(file).href);
+    const found = time ? momentAt(day, time) : startOfDay(day);
+    expect(found.toISOString(), `${place} ${day}`).toBe(moment);
+  }
+});
+
 const twoDigits = (value: number) => String(value).padStart(2, "0");
 
 /** An hour today or later, as a time and as the browser's date and time control takes it. */
@@ -109,6 +140,9 @@ test("a cancelled appointment frees its time for reception and for patients on t
   request,
 }) => {
   const cwd = await createSite("clinic");
+  const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
+  const clinicTime = await readClinicTime(cwd);
+  await writeFile(join(cwd, "src/clinic-time.ts"), clinicTime.replace(zone, timeZone));
   const config = join(cwd, "pakshi.config.ts");
   const worker = join(cwd, "src/worker.ts");
   await writeFile(
@@ -122,7 +156,6 @@ test("a cancelled appointment frees its time for reception and for patients on t
       .replace("collections: {", "collections: { " + collections)
       .replace(/\);\s*$/u, actions),
   );
-  await writeFile(join(cwd, "src/clinic-time.ts"), clinicTime);
   await writeFile(
     worker,
     'import { runSiteCall, type SiteCall } from "pakshi/server";\n' +
@@ -185,6 +218,25 @@ test("a cancelled appointment frees its time for reception and for patients on t
   expect(ben).toMatchObject({ patient: "Ben Ode", dentist: "Dr Marlow" });
   expect(ben.id).not.toBe(first);
 
+  // Someone cancels a booking whose reply was lost, so pressing again must not call it booked.
+  await owner.getByRole("button", { name: "Book an appointment" }).click();
+  await fill(booking, "Dana Fox");
+  await booking.getByLabel("Starts").fill(at(11).typed);
+  await loseReply(owner, "/api/data/action");
+  await submit.click();
+  await expect(booking.getByRole("alert")).toContainText("Studio couldn't reach the server");
+  const dana = (await visits()).find(({ patient }: { patient: string }) => patient === "Dana Fox");
+  await request.post(new URL("/cancel/" + dana.id, site.site).href);
+  await submit.click();
+  await expect(booking.getByRole("alert")).toContainText("That booking was cancelled.");
+  await submit.click();
+  await expect(owner.getByText("Booked Dana Fox")).toBeVisible();
+  const rebooked = (await visits()).filter(
+    ({ patient }: { patient: string }) => patient === "Dana Fox",
+  );
+  expect(rebooked).toHaveLength(1);
+  expect(rebooked[0].id).not.toBe(dana.id);
+
   await owner.getByRole("button", { name: "Book an appointment" }).click();
   await fill(booking, "Chloe Lim");
   await booking.getByRole("button", { name: "Book an appointment" }).click();
@@ -208,24 +260,24 @@ test("a cancelled appointment frees its time for reception and for patients on t
   await owner.getByRole("radio", { name: "Today" }).click();
   const names = owner.getByRole("rowheader");
   await expect(names.first()).toHaveText("Early Bird");
-  await expect(names).toHaveCount(4);
+  await expect(names).toHaveCount(6);
   await expect(owner.getByText("Tomorrow Tom")).toHaveCount(0);
 
   await owner.getByLabel("Add a filter").selectOption({ label: "Status" });
   const status = owner.getByRole("group", { name: "Status" });
   await status.getByLabel("Value").selectOption({ label: "Booked" });
-  await expect(names).toHaveText(["Early Bird", "Chloe Lim"]);
+  await expect(names).toHaveText(["Early Bird", "Chloe Lim", "Dana Fox"]);
   await owner.getByLabel("Add a filter").selectOption({ label: "Dentist" });
   const chosen = owner.getByRole("group", { name: "Dentist" }).first();
   await expect(chosen.getByRole("listitem")).toHaveCount(0);
   await chosen.getByRole("combobox", { name: "Value, Choose an entry" }).click();
   await owner.getByRole("option", { name: "Dr Marlow" }).click();
   await expect(chosen.getByRole("listitem")).toHaveText("Dr Marlow");
-  await expect(names).toHaveText(["Early Bird", "Chloe Lim"]);
+  await expect(names).toHaveText(["Early Bird", "Chloe Lim", "Dana Fox"]);
   await owner.getByRole("button", { name: "Reverse the order" }).click();
-  await expect(names).toHaveText(["Chloe Lim", "Early Bird"]);
+  await expect(names).toHaveText(["Dana Fox", "Chloe Lim", "Early Bird"]);
   await owner.reload();
-  await expect(names).toHaveText(["Chloe Lim", "Early Bird"]);
+  await expect(names).toHaveText(["Dana Fox", "Chloe Lim", "Early Bird"]);
   const starts = owner.getByRole("columnheader", { name: "Starts" });
   await expect(starts).toHaveAttribute("aria-sort", "descending");
 
@@ -238,7 +290,7 @@ test("a cancelled appointment frees its time for reception and for patients on t
   await expect(editing).toHaveCount(0);
   await expect(owner.getByRole("table")).toHaveCount(0);
   const cards = owner.getByRole("listitem").getByRole("heading", { level: 2 });
-  await expect(cards).toHaveText(["Chloe Lim-Reyes", "Early Bird"]);
+  await expect(cards).toHaveText(["Dana Fox", "Chloe Lim-Reyes", "Early Bird"]);
   await owner.setViewportSize({ width: 1280, height: 720 });
   await owner.getByRole("radio", { name: "Any day" }).click();
   await owner.getByLabel("Add a filter").selectOption({ label: "Patient" });

@@ -1,13 +1,15 @@
 ---
 "pakshi": minor
 "@pakshi/content": minor
+"@pakshi/content-runtime": minor
 "@pakshi/data-runtime": minor
+"@pakshi/runtime": patch
 "@pakshi/staff": minor
 "create-pakshi": minor
 "@pakshi/cli": minor
 ---
 
-Give a field a `default`, such as `select(["booked", "cancelled"], { required: true, default: "booked" })`. New records can leave it out, and Studio fills it into the form. When a release adds a required field with a default, existing records get the default.
+Give a field a `default`, such as `select(["booked", "cancelled"], { required: true, default: "booked" })`. New records can leave it out, and Studio fills it into the form. When a release adds a required field with a default, existing records get the default. Reads, filters, ordering and unique rules all treat a missing value as the default.
 
 Add a condition to a unique rule with `unique: [{ fields: ["dentist", "startsAt"], when: { status: { booked: true, arrived: true, cancelled: false } } }]`. A cancelled appointment then frees its time, and an option added later must be decided before the site builds.
 

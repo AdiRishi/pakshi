@@ -32,6 +32,8 @@ async function changeElsewhere(owner: Page, staffURL: string, notes: string) {
   await expect(owner.getByText(notes)).toBeAttached();
 }
 
+const history = "Led the harbour walk in rain and wind. ".repeat(12) + "Allergic to penicillin.";
+
 /** Submits without a connection, then again once it is back. */
 async function submitOffline(owner: Page, dialog: Locator, action: string) {
   const submit = dialog.getByRole("button", { name: action });
@@ -60,6 +62,7 @@ test("staff choose a published entry and never overwrite a change they have not 
           day: text({ label: "Day", required: true }),
           leader: reference("leaders", { label: "Leader", required: true }),
           notes: text({ label: "Notes" }),
+          history: text({ label: "History", multiline: true, readOnly: true, default: ${JSON.stringify(history)} }),
         } }) },`,
       )
       .replace(
@@ -100,6 +103,9 @@ test("staff choose a published entry and never overwrite a change they have not 
 
   await rota.getByRole("button", { name: "Edit Saturday" }).click();
   const editing = owner.getByRole("dialog", { name: "Edit record" });
+  // The table cuts this short, so the dialog has to show the end of it.
+  await expect(editing.getByText("Allergic to penicillin.")).toBeVisible();
+  await expect(editing.getByRole("textbox", { name: "History" })).toHaveCount(0);
   await editing.getByLabel("Notes").fill("Bring the map");
   await changeElsewhere(owner, site.staffURL, "Meet at the harbour");
   // A second press must not send the version that the refused one brought in.
@@ -121,4 +127,13 @@ test("staff choose a published entry and never overwrite a change they have not 
   await rota.getByRole("button", { name: "Announce" }).click();
   await announcing.getByLabel("Message").fill("No walk today");
   await submitOffline(owner, announcing, "Announce");
+
+  const { items } = await (await site.staff.get("content/leaders?locale=en")).json();
+  const [{ id, version }] = items;
+  await site.staff.post(`content/leaders/${id}/withdraw?field=name&field=bio`, {
+    data: { id, locale: "en", version },
+  });
+  await owner.reload();
+  await expect(rota).toContainText("No longer available");
+  await expect(rota).not.toContainText(id);
 });
