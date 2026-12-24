@@ -12,6 +12,8 @@ interface Namespaces {
 
 interface Platform {
   name: string;
+  /** Where the projects are, such as `*.sites.example`. */
+  address: string;
   bucketName: string;
   ticketBucketName: string;
   workflowCode: { production: string; preview: string };
@@ -90,6 +92,7 @@ export async function installDispatch(auth: CloudflareAuth, platform: Platform, 
     owner: name,
     source: sources.dispatcher,
     bindings: [
+      { name: "SITE_ADDRESS", type: "plain_text", text: platform.address },
       { name: "ROUTES", type: "r2_bucket", bucket_name: bucketName },
       { name: "DRAFT_PREVIEWS", type: "r2_bucket", bucket_name: platform.ticketBucketName },
       { name: "PRODUCTION", type: "dispatch_namespace", namespace: production.sites },

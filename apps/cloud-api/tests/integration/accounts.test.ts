@@ -16,7 +16,6 @@ const host = { ...owner, "X-Pakshi-Activation": "activation" };
 const operator = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("operator"));
 const target: Project = {
   project,
-  hostname: "walks.example.com",
   environment: "production",
   owner: "host",
   grants: [],
@@ -24,20 +23,16 @@ const target: Project = {
 };
 
 beforeEach(async () => {
-  const { hostname, owner, accessDigest } = target;
   const route = {
     project,
-    hostname,
-    owner,
-    accessDigest,
-    activatedBy: owner,
+    accessDigest: target.accessDigest,
     environment: "production",
     buildId: "b".repeat(64),
     deployment: 1,
     site: workerName("walks", "site", "0".repeat(12)),
     runtime: workerName("walks", "runtime", "0".repeat(12)),
   } satisfies Route;
-  await env.RELEASES.put(routeKey(hostname), JSON.stringify(route));
+  await env.RELEASES.put(routeKey(project), JSON.stringify(route));
 });
 
 function controlWorker() {
@@ -84,6 +79,7 @@ function controlWorker() {
   };
   const bindings = {
     INSTALLATION: "club",
+    SITE_ADDRESS: "*.example.com",
     CONTROL: config,
     CLOUD_ACCOUNTS: true,
     ACTIVATION_TOKEN: "activation",

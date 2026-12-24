@@ -15,7 +15,6 @@ import { lockOperator, manageDomain } from "../../src/domains.ts";
 const hostname = "maps.example.com";
 const zone = "b".repeat(32);
 const attach = ["attach", hostname, "--zone-id", zone];
-const canonical = "private-site-walks.operator.workers.dev";
 const route = {
   project: "walks",
   environment: "production" as const,
@@ -23,9 +22,6 @@ const route = {
   deployment: 1,
   site: "walks-site-000000000001",
   runtime: "walks-runtime-000000000001",
-  hostname: canonical,
-  owner: "club",
-  activatedBy: "club",
   accessDigest: "c".repeat(64),
 };
 
@@ -49,7 +45,7 @@ function installation(context: TestContext) {
     if (path === "/projects/walks")
       return Response.json({
         route,
-        hostname: canonical,
+        hostname: "private-site-walks.operator.workers.dev",
         environment: "production",
         owner: "club",
         role: network.role,
@@ -82,9 +78,6 @@ function installation(context: TestContext) {
       hostname: name,
       generation,
       providerId,
-      canonical,
-      owner: "club",
-      environment: "production",
       project: "walks",
     };
     if (change.action === "activate" && change.primary) {
@@ -102,7 +95,6 @@ function installation(context: TestContext) {
     return await manageDomain(args, {
       db,
       api,
-      canonical,
       project: "walks",
       owner: "club",
       actor: "club",
@@ -276,10 +268,7 @@ await test("an outdated challenge cannot reclaim a name after another owner has 
     generation: randomUUID(),
     providerId: "c".repeat(32),
     state: "detached",
-    canonical: "private-site-other.operator.workers.dev",
-    owner: "someone-else",
     project: "other",
-    environment: "production",
   });
   await assert.rejects(run(["verify", hostname]), /domain moved/u);
   assert.equal(bindings.size, 0);

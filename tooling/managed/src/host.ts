@@ -157,13 +157,13 @@ export async function openHost(directory: string, action: string, client = provi
       owner,
       grants,
       expiresAt,
-      hostname: host + "-site-" + project + suffix,
       accessDigest: hash(secret("access-" + project)),
     })),
   });
   // The longest name of a project's own resources adds ten characters to this one.
   if (control.projects.some((project) => siteId(host, project).length > 53))
     throw new Error("Shorten the installation or project name.");
+  const address = `${host}-site-*${suffix}`;
   const api = host + "-api";
   const url = "https://" + api + suffix;
   const provisioned = setup
@@ -203,6 +203,7 @@ export async function openHost(directory: string, action: string, client = provi
       {
         ...provisioned,
         name: host,
+        address,
         ingresses: control.projects.map((p) => host + "-site-" + p.project),
       },
       {
@@ -247,6 +248,7 @@ export async function openHost(directory: string, action: string, client = provi
         { name: "STAFF_TOKENS", type: "secret_text", text: JSON.stringify(staff) },
         { name: "STAFF_DB", type: "d1", id: databaseId },
         { name: "INSTALLATION", type: "plain_text", text: host },
+        { name: "SITE_ADDRESS", type: "plain_text", text: address },
         { name: "STAFF_ORIGIN", type: "plain_text", text: url },
         { name: "STAFF_SECRET", type: "secret_text", text: secret("staff-auth") },
         { name: "ACTIVATION_TOKEN", type: "secret_text", text: activationToken },
@@ -256,6 +258,7 @@ export async function openHost(directory: string, action: string, client = provi
     await attachQueues({ accountId, name: host, stateDirectory }, api);
   }
   return {
+    address,
     auth,
     queueName,
     host,

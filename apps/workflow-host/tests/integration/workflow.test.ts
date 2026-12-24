@@ -48,14 +48,11 @@ const updated = {
   sdk: "modules-v3",
 };
 const id = "club-walks";
-const hostname = "walks.example";
+const project = "walks";
 const route = (deployment: number) =>
   ({
-    project: "walks",
+    project,
     environment: "production",
-    hostname,
-    owner: "club",
-    activatedBy: "club",
     accessDigest: "a".repeat(64),
     buildId: "b".repeat(64),
     deployment,
@@ -135,7 +132,7 @@ function installation(mode: Mode, deployment: number) {
             HOST: {
               type: "worker",
               worker: managedName,
-              props: { environment: id, hostname },
+              props: { environment: id, project },
             },
           }
         : {
@@ -172,7 +169,7 @@ async function startSite(mode: Mode) {
   async function switchTo(deployment: number) {
     if (mode === "standalone") return;
     const routes = await mf.getR2Bucket("ROUTES", managedName);
-    await routes.put(routeKey(hostname), JSON.stringify(route(deployment)));
+    await routes.put(routeKey(project), JSON.stringify(route(deployment)));
   }
   await switchTo(1);
   if (mode === "managed") {
@@ -264,8 +261,8 @@ it("restricts a managed preview to its private SDK, until it expires", async () 
       ORIGINAL: { type: "json", value: pin },
       UPDATED: { type: "json", value: updated },
       RUNTIME: { type: "worker", worker: preview },
-      HOST: { ...service, props: { environment: preview, hostname } },
-      OTHER: { ...service, props: { environment: "club-other", hostname } },
+      HOST: { ...service, props: { environment: preview, project } },
+      OTHER: { ...service, props: { environment: "club-other", project } },
     },
   });
   const mf = new Miniflare({
@@ -279,7 +276,7 @@ it("restricts a managed preview to its private SDK, until it expires", async () 
   const code = await mf.getR2Bucket("WORKFLOW_CODE", managedName);
   await code.put(workflowCodeKey({ environment: preview, revision: pin.revision }), isolation);
   const routes = await mf.getR2Bucket("ROUTES", managedName);
-  await routes.put(routeKey(hostname), draft(Date.now() + 60_000));
+  await routes.put(routeKey(project), draft(Date.now() + 60_000));
   const env = await mf.getBindings<{
     RUNTIME: Runtime;
     HOST: ManagedWorkflowHost;
@@ -306,6 +303,6 @@ it("restricts a managed preview to its private SDK, until it expires", async () 
   );
   await expect(async () => env.OTHER.status(run)).rejects.toThrow("Invalid workflow destination.");
 
-  await routes.put(routeKey(hostname), draft(1));
+  await routes.put(routeKey(project), draft(1));
   expect((await outcome("late-booking")).output).toMatchObject({ own: false });
 });

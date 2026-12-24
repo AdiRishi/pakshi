@@ -13,7 +13,7 @@ import {
   probe,
   type Change,
 } from "@repo/deploy";
-import { siteId } from "@repo/domains";
+import { siteHostname, siteId } from "@repo/domains";
 import { createDomainProvider } from "@repo/hostnames";
 import { activeDeployment } from "@repo/publish-worker";
 import { printReport, readDeployment } from "@repo/recovery-kit";
@@ -65,19 +65,23 @@ export async function runOperator(argv: string[]) {
   using lock = new DatabaseSync(join(directory, "operator.sqlite"));
   lockOperator(lock);
   const cloud = await openHost(directory, action);
-  const { auth, config, control, url, secret, resources, activationToken } = cloud;
+  const { address, auth, config, control, url, secret, resources, activationToken } = cloud;
   if (action === "setup") {
     for (const { project, owner } of control.projects) {
       await probe(fetch, new URL("/projects/" + project, url), {
         headers: { Authorization: "Bearer " + secret("operator-" + owner) },
       });
     }
-    console.log(JSON.stringify({ url, projects: control.projects.map((p) => p.hostname) }));
+    console.log(
+      JSON.stringify({
+        url,
+        projects: control.projects.map((p) => siteHostname(address, p.project)),
+      }),
+    );
     return;
   }
   const selected = config.projects.find((entry) => entry.project === project);
-  const hostname = control.projects.find((entry) => entry.project === project)?.hostname;
-  if (!selected || !project || !hostname) throw new Error("Choose a configured project.");
+  if (!selected || !project) throw new Error("Choose a configured project.");
   const { owner, environment, mode } = selected;
   const actor = process.env.PAKSHI_OPERATOR ?? owner;
   if (!control.operators.some((operator) => operator.id === actor))
@@ -106,7 +110,7 @@ export async function runOperator(argv: string[]) {
     {
       project,
       environment,
-      hostname,
+      hostname: siteHostname(address, project),
       sites,
       runtimes,
       gateway: `${cloud.host}-gateway-${environment}`,
@@ -166,7 +170,6 @@ export async function runOperator(argv: string[]) {
         owner,
         actor,
         environment,
-        canonical: hostname,
         installation: cloud.host,
         activationToken,
         auth,

@@ -4,7 +4,7 @@ import { createControl } from "@repo/cloud-client";
 import { cloudHost } from "@repo/cloud-host";
 import { bundle as runtime, cloudflareAccount, target } from "@repo/cloudflare-account";
 import { deployRelease, type Change } from "@repo/deploy";
-import { siteId } from "@repo/domains";
+import { siteHostname, siteId } from "@repo/domains";
 import {
   Miniflare,
   type MiniflareOptions,
@@ -44,7 +44,8 @@ type Worker = MiniflareOptions["workers"][number];
 export async function pakshiCloud(context: TestContext, projects: readonly string[]) {
   const account = cloudflareAccount(context);
   const domain = "team.workers.dev";
-  const hostname = (project: string) => `${installation}-site-${project}.${domain}`;
+  const address = `${installation}-site-*.${domain}`;
+  const hostname = (project: string) => siteHostname(address, project);
   const url = `https://${installation}-api.${domain}`;
   const [api, dispatcher] = await Promise.all([
     bundle("apps/cloud-api/src/index.ts"),
@@ -90,6 +91,7 @@ export async function pakshiCloud(context: TestContext, projects: readonly strin
     workers: [
       worker("control", api, {
         INSTALLATION: { type: "text", value: installation },
+        SITE_ADDRESS: { type: "text", value: address },
         CONTROL: {
           type: "json",
           value: {
@@ -108,7 +110,6 @@ export async function pakshiCloud(context: TestContext, projects: readonly strin
                   { operator: "guide", role: "publisher" },
                   { operator: "helper", role: "reader" },
                 ],
-                hostname: hostname(project),
                 accessDigest: await hash(credential("access-" + project)),
               })),
             ),
@@ -131,6 +132,7 @@ export async function pakshiCloud(context: TestContext, projects: readonly strin
         PRODUCTION_RUNTIMES: sites,
       }),
       worker("dispatcher", dispatcher, {
+        SITE_ADDRESS: { type: "text", value: address },
         ROUTES: releases,
         DRAFT_PREVIEWS: drafts,
         PRODUCTION: sites,

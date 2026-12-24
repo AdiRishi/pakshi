@@ -1,6 +1,6 @@
 import {
-  matchesDomain,
   previewKey,
+  projectAt,
   readDomain,
   routeKey,
   routeSchema,
@@ -9,6 +9,8 @@ import {
 } from "@repo/domains";
 
 interface Bindings {
+  /** Where the projects are, such as `*.sites.example`. */
+  SITE_ADDRESS: string;
   ROUTES: R2Bucket;
   DRAFT_PREVIEWS: R2Bucket;
   PRODUCTION: DispatchNamespace;
@@ -52,7 +54,7 @@ async function previewRequest(request: Request, route: Route, bucket: R2Bucket) 
     onlyIf: new Headers({ "If-None-Match": "*" }),
   });
   if (!claimed) return reject(403);
-  return new Request("https://" + route.hostname + "/__pakshi/preview", {
+  return new Request(`https://${new URL(request.url).hostname}/__pakshi/preview`, {
     method: "POST",
     body: form,
     redirect: "manual",
@@ -141,18 +143,17 @@ function redirectAlias(request: Request, hostname: string) {
 async function dispatch(request: Request, env: Bindings) {
   const { hostname, pathname } = new URL(request.url);
   const preview = pathname === "/__pakshi/preview";
-  let record = await env.ROUTES.get(routeKey(hostname));
+  let project = projectAt(env.SITE_ADDRESS, hostname);
   let claim: DomainClaim | null = null;
-  if (!record) {
-    if (preview || pathname === "/api/ready" || hostname.endsWith(".workers.dev"))
-      return reject(404);
+  if (!project) {
+    if (preview || pathname === "/api/ready") return reject(404);
     claim = await readDomain(env.ROUTES, hostname);
     if (claim?.state !== "active") return reject(404);
-    record = await env.ROUTES.get(routeKey(claim.canonical));
-    if (!record) return reject(503);
+    project = claim.project;
   }
+  const record = await env.ROUTES.get(routeKey(project));
+  if (!record) return reject(404);
   const route = routeSchema.parse(await record.json());
-  if (claim ? !matchesDomain(claim, route) : route.hostname !== hostname) return reject(503);
   if (route.environment === "preview" && route.expiresAt <= Date.now()) return reject(410);
   if (claim?.primary) return redirectAlias(request, claim.primary.hostname);
 

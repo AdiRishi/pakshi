@@ -4,12 +4,13 @@ import {
   customHostnameSchema,
   domainChangeSchema,
   isWorkerOf,
-  matchesDomain,
   previewKey,
+  projectAt,
   readDomain,
   type Route,
   servedDomains,
   setDomain,
+  siteHostname,
   siteId,
 } from "@repo/domains";
 import { consumeJobs, type JobMessage, type QueuedJob } from "@repo/jobs";
@@ -51,6 +52,8 @@ interface RuntimeNamespace {
 interface Bindings {
   /** Prefixes the ID of every site that this installation owns. */
   INSTALLATION: string;
+  /** Where the projects are, such as `*.sites.example`. */
+  SITE_ADDRESS: string;
   CONTROL: ControlConfig;
   CLOUD_ACCOUNTS?: boolean;
   ACTIVATION_TOKEN: string;
@@ -81,6 +84,9 @@ function runtime(env: Bindings, target: Project, name: string) {
     target.environment === "production" ? env.PRODUCTION_RUNTIMES : env.PREVIEW_RUNTIMES;
   return namespace.get(name);
 }
+
+const siteOrigin = (env: Bindings, { project }: Project) =>
+  "https://" + siteHostname(env.SITE_ADDRESS, project);
 
 function sites(env: Bindings, target: Project) {
   return target.environment === "production" ? env.PRODUCTION_SITES : env.PREVIEW_SITES;
@@ -159,7 +165,7 @@ async function proxyStaff(
         status: z.literal("issued"),
         token: z.string().min(1),
         expiresAt: z.int().positive(),
-        url: z.literal("https://" + route.hostname + "/__pakshi/preview"),
+        url: z.literal(siteOrigin(env, target) + "/__pakshi/preview"),
       }),
       z.object({ status: z.enum(["conflict", "changed"]) }),
     ])
@@ -231,7 +237,7 @@ async function staff(
   if (!actor && request.headers.has("Authorization")) {
     return proxyStaff(scoped, env, target, await cliStaff(request, env, target));
   }
-  const studio = serveStudio(request, "https://" + target.hostname);
+  const studio = serveStudio(request, siteOrigin(env, target));
   if (studio) return studio;
 
   const { method } = request;
@@ -289,12 +295,12 @@ async function domain(request: Request, bucket: R2Bucket, target: Project, hostn
     if (!claim) return Response.json(null);
     if (claim.state === "detached")
       return Response.json({ state: claim.state, generation: claim.generation });
-    return matchesDomain(claim, route) ? Response.json(claim) : domainConflict();
+    return claim.project === target.project ? Response.json(claim) : domainConflict();
   }
   const change = domainChangeSchema.safeParse(await request.json().catch(() => null));
   if (!change.success || change.data.hostname !== hostname)
     return new Response("Invalid domain change", { status: 400 });
-  const claim = await setDomain(bucket, route, change.data);
+  const claim = await setDomain(bucket, target.project, change.data);
   return claim ? Response.json(claim) : domainConflict();
 }
 
@@ -369,13 +375,13 @@ async function handle(request: Request, env: Bindings) {
   if (!actor || !role || role === "staff") return forbidden();
   const bucket = env.RELEASES;
   if (operation === undefined && method === "GET") {
-    const { owner, hostname, environment, expiresAt } = target;
+    const { owner, environment, expiresAt } = target;
+    const hostname = siteHostname(env.SITE_ADDRESS, target.project);
     const { route } = await release(bucket, target);
     return Response.json({ owner, hostname, environment, expiresAt, role, route });
   }
   if (operation === "domains" && !rest.length && method === "GET") {
-    const { route } = await release(bucket, target);
-    return Response.json(route ? await servedDomains(bucket, route) : []);
+    return Response.json(await servedDomains(bucket, target.project));
   }
   if (operation === "domains" && rest.length === 1 && (method === "GET" || method === "PUT")) {
     if (
@@ -386,7 +392,7 @@ async function handle(request: Request, env: Bindings) {
       return forbidden();
     const hostname = customHostnameSchema.safeParse(rest[0]);
     if (!hostname.success) return new Response("Invalid custom hostname", { status: 400 });
-    if (config.projects.some((p) => p.hostname === hostname.data)) return domainConflict();
+    if (projectAt(env.SITE_ADDRESS, hostname.data)) return domainConflict();
     return domain(request, bucket, target, hostname.data);
   }
   const publishes =
@@ -398,7 +404,7 @@ async function handle(request: Request, env: Bindings) {
       ? switchRoute(request, {
           bucket,
           target,
-          actor,
+          origin: siteOrigin(env, target),
           sites: sites(env, target),
           installation: env.INSTALLATION,
         })

@@ -81,7 +81,7 @@ Staff calls and payment webhooks don't take this route. They arrive at addresses
 
 A request from a visitor goes through these steps.
 
-1. **The dispatcher finds the site.** On the private host it reads the active release for the hostname from R2. If no site matches, it returns an error and never falls back to another site. An unknown address and a site that is temporarily unavailable should give different errors. The dispatcher checks the expiry in the preview route on every request.
+1. **The dispatcher finds the site.** The project's name is part of its own address, such as `walks.sites.example`. For a custom domain, the dispatcher reads the project from the domain's claim. Then it reads that project's active release from R2. If no site matches, it returns an error and never falls back to another site. An unknown address and a site that is temporarily unavailable should give different errors. The dispatcher checks the expiry in the preview route on every request.
 2. **The Site Worker runs.** It has limits on CPU time and on the number of requests it can make. Pakshi Cloud runs customer sites in untrusted dispatch namespaces to isolate them from each other. If the page needs no data, the request ends here.
 3. **The SDK gateway finds the Runtime.** When Pakshi deploys the site, the publisher gives it a private connection to the gateway. The gateway reads the publisher-assigned Runtime identity from the service binding through `ctx.props`. The site cannot override it. The gateway rejects missing or inconsistent identities. [Verifying the binding](#verify-the-runtime-connection) is a prerequisite for launch.
 4. **The Runtime does the work.** It checks who is calling, and then runs the operation against its own database.
@@ -211,7 +211,7 @@ A deployment holds a lease in the site's deployment record. It checks the lease 
 
 ### Route records in R2
 
-A private R2 record for each hostname names the live deployment, its Site Worker and its Runtime. The control Worker writes it in one conditional step, so visitors never get a site with the wrong Runtime. Staff requests, webhooks, jobs and workflows read the same record.
+A private R2 record for each project names the live deployment, its Site Worker and its Runtime. The control Worker writes it in one conditional step, so visitors never get a site with the wrong Runtime. Staff requests, webhooks, jobs and workflows read the same record.
 
 This costs an extra read for each request. If the dispatcher later caches these records, follow these rules.
 

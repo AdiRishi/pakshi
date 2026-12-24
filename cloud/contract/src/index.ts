@@ -1,7 +1,6 @@
 import {
   digestSchema,
   domainClaimSchema,
-  hostnameSchema,
   operatorSchema,
   routeSchema,
   targetSchema,
@@ -26,7 +25,6 @@ export const projectAccessSchema = targetSchema.extend({
 
 const project = projectAccessSchema
   .extend({
-    hostname: hostnameSchema,
     accessDigest: digestSchema,
   })
   .strict()
@@ -48,7 +46,6 @@ export const controlConfigSchema = z
       ids.size === operators.length &&
       new Set(operators.map((o) => o.tokenHash)).size === operators.length &&
       new Set(projects.map((p) => p.project)).size === projects.length &&
-      new Set(projects.map((p) => p.hostname)).size === projects.length &&
       projects.every(
         ({ owner, grants }) =>
           ids.has(owner) &&
@@ -56,7 +53,7 @@ export const controlConfigSchema = z
           new Set(grants.map((g) => g.operator)).size === grants.length,
       )
     );
-  }, "Projects, hostnames and credentials must be unique. Check all owners and grants.");
+  }, "Projects and credentials must be unique. Check all owners and grants.");
 
 export type ControlConfig = z.infer<typeof controlConfigSchema>;
 
@@ -69,7 +66,7 @@ export type DomainStatus = z.infer<typeof domainStatusSchema>;
 
 export const currentSchema = z.object({
   owner: operatorSchema,
-  hostname: hostnameSchema,
+  hostname: z.hostname(),
   environment: targetSchema.shape.environment,
   expiresAt: z.int().positive().optional(),
   role: releaseRole.or(z.literal("owner")),

@@ -3,7 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { parseArgs } from "node:util";
 
 import type { createControl } from "@repo/cloud-client";
-import { matchesDomain, operatorSchema, projectSchema, type Target } from "@repo/domains";
+import { projectSchema, type Target } from "@repo/domains";
 import {
   type DomainProvider,
   domainTargetSchema,
@@ -16,7 +16,6 @@ import { z } from "zod";
 interface Operator extends Target {
   owner: string;
   actor: string;
-  canonical: string | undefined;
   installation: string;
   activationToken: string;
   auth: CloudflareAuth;
@@ -38,8 +37,6 @@ export function lockOperator(db: DatabaseSync) {
 
 const bindingSchema = z.strictObject({
   project: projectSchema,
-  owner: operatorSchema,
-  canonical: z.hostname(),
   accountId: z.string(),
   target: domainTargetSchema,
   primary: z.hostname().optional(),
@@ -83,19 +80,10 @@ async function prepare(input: ReturnType<typeof command>, host: Operator) {
   const { hostname, action } = input;
   const { project, owner, auth, api, activationToken, db, installation } = host;
   const current = await api.current(project);
-  const { route, hostname: canonical } = current;
   if (host.actor !== owner || current.role !== "owner" || current.owner !== owner)
     throw new Error("Only the configured project owner can manage a domain.");
-  if (
-    host.environment !== "production" ||
-    current.environment !== "production" ||
-    canonical !== host.canonical ||
-    route?.hostname !== canonical ||
-    route.environment !== "production" ||
-    route.project !== project ||
-    route.owner !== owner
-  )
-    throw new Error("Choose a deployed production site with matching ownership and hosting.");
+  if (host.environment !== "production" || current.environment !== "production" || !current.route)
+    throw new Error("Choose a deployed production site.");
 
   const service = installation + "-dispatch";
   const row = db.prepare("SELECT state FROM domains WHERE hostname=?").get(hostname);
@@ -105,8 +93,6 @@ async function prepare(input: ReturnType<typeof command>, host: Operator) {
     (binding.accountId !== auth.accountId ||
       binding.target.service !== service ||
       binding.project !== project ||
-      binding.owner !== owner ||
-      binding.canonical !== canonical ||
       binding.target.hostname !== hostname ||
       (binding.target.kind === "saas" && binding.target.generation !== binding.generation))
   )
@@ -121,7 +107,7 @@ async function prepare(input: ReturnType<typeof command>, host: Operator) {
     (claim.generation !== binding?.generation ||
       claim.providerId !== binding.providerId ||
       claim.primary?.hostname !== binding.primary ||
-      !matchesDomain(claim, route) ||
+      claim.project !== project ||
       claim.hostname !== hostname)
   )
     throw new Error("This hostname has a different active claim. Check the operator state.");
@@ -141,14 +127,12 @@ async function prepare(input: ReturnType<typeof command>, host: Operator) {
         if (
           destination?.state !== "active" ||
           destination.primary ||
-          !matchesDomain(destination, route)
+          destination.project !== project
         )
           throw new Error("Choose an active primary hostname for this project.");
       }
       binding = {
         project,
-        owner,
-        canonical,
         accountId: auth.accountId,
         target,
         primary,

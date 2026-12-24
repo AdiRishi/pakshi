@@ -3,18 +3,12 @@ import { isWorkerOf, pairSchema, routeKey, routeSchema, siteId } from "@repo/dom
 import { dispatchSite, type SiteWorker } from "@repo/site-callbacks/dispatch";
 
 export async function release(bucket: R2Bucket, target: Project) {
-  const key = routeKey(target.hostname);
+  const key = routeKey(target.project);
   const object = await bucket.get(key);
   if (!object) return { route: null, key, onlyIf: new Headers({ "If-None-Match": "*" }) };
   const route = routeSchema.parse(await object.json());
-  if (
-    route.hostname !== target.hostname ||
-    route.project !== target.project ||
-    route.environment !== target.environment ||
-    route.owner !== target.owner
-  ) {
-    throw new Error("The saved route belongs to a different project or owner.");
-  }
+  if (route.environment !== target.environment)
+    throw new Error("The saved route belongs to another environment.");
   return { route, key, onlyIf: { etagMatches: object.etag } };
 }
 
@@ -25,10 +19,9 @@ export interface SiteNamespace {
 }
 
 /** Whether the site shows a page, and says that this build reaches this Runtime. */
-async function ready(sites: SiteNamespace, { hostname }: Project, site: string, expected: string) {
+async function ready(sites: SiteNamespace, origin: string, site: string, expected: string) {
   const worker = dispatchSite(sites, site);
-  const visit = (path: string) =>
-    worker.fetch(new Request(`https://${hostname}${path}`, { redirect: "manual" }));
+  const visit = (path: string) => worker.fetch(new Request(origin + path, { redirect: "manual" }));
   const response = await visit("/api/ready");
   if (response.status !== 200 || !response.body) return false;
   // The site could answer without end.
@@ -50,13 +43,14 @@ export async function switchRoute(
   {
     bucket,
     target,
-    actor,
+    origin,
     sites,
     installation,
   }: {
     bucket: R2Bucket;
     target: Project;
-    actor: string;
+    /** The project's own address. */
+    origin: string;
     sites: SiteNamespace;
     installation: string;
   },
@@ -73,18 +67,15 @@ export async function switchRoute(
   if (route && route.deployment >= deployment)
     return new Response("A newer deployment is live.", { status: 409 });
   const expected = [buildId, siteId(installation, target), runtime].join(":");
-  if (!(await ready(sites, target, site, expected)))
+  if (!(await ready(sites, origin, site, expected)))
     return new Response("The new site does not answer yet.", { status: 503 });
-  const { project, environment, hostname, owner, accessDigest, expiresAt } = target;
+  const { project, environment, accessDigest, expiresAt } = target;
   const next = routeSchema.parse({
     ...input.data,
     project,
     environment,
-    hostname,
-    owner,
     accessDigest,
     ...(expiresAt !== undefined && { expiresAt }),
-    activatedBy: actor,
   });
   const saved = await bucket.put(key, JSON.stringify(next), { onlyIf });
   return saved

@@ -19,9 +19,6 @@ const build = {
   project: "weekend-walks",
   buildId: "a".repeat(64),
   deployment: 7,
-  hostname: "club.example",
-  owner: "owner",
-  activatedBy: "team",
   accessDigest: "dd61c07f9886de9da8afc46e0718a2d36dc9ad098c825a1e8e35e38e8e122983",
 };
 
@@ -32,9 +29,9 @@ const production: Route = {
   runtime: "weekend-walks-runtime-000000000007",
 };
 
-const other = { ...production, project: "another", hostname: "another.example", owner: "another" };
 const second: Route = {
-  ...other,
+  ...production,
+  project: "another",
   site: "another-site-000000000007",
   runtime: "another-runtime-000000000007",
 };
@@ -48,14 +45,15 @@ const preview: Route = {
 };
 
 const headers = { "X-Pakshi-Access": "access-code" };
-const address = "https://club.example";
+const address = "https://weekend-walks.club.example";
 
 async function activate(route: Route) {
-  await env.ROUTES.put("routes/club.example", JSON.stringify(route));
+  await env.ROUTES.put(routeKey(route.project), JSON.stringify(route));
 }
 
 function visit(request: Request) {
   return dispatcher.fetch(request, {
+    SITE_ADDRESS: "*.club.example",
     ROUTES: env.ROUTES,
     DRAFT_PREVIEWS: env.DRAFT_PREVIEWS,
     PRODUCTION: {
@@ -147,19 +145,19 @@ const detach = { ...primary, action: "detach" } as const;
 const custom = "https://" + primary.hostname;
 
 it("points an alias at the primary domain of its own project, while there is one", async () => {
-  expect(await setDomain(env.ROUTES, production, alias)).toBeNull();
-  await setDomain(env.ROUTES, production, primary);
-  expect(await setDomain(env.ROUTES, second, alias)).toBeNull();
-  expect(await setDomain(env.ROUTES, production, alias)).toMatchObject({
+  expect(await setDomain(env.ROUTES, production.project, alias)).toBeNull();
+  await setDomain(env.ROUTES, production.project, primary);
+  expect(await setDomain(env.ROUTES, second.project, alias)).toBeNull();
+  expect(await setDomain(env.ROUTES, production.project, alias)).toMatchObject({
     primary: { hostname: primary.hostname },
   });
-  expect(await setDomain(env.ROUTES, production, detach)).toBeNull();
+  expect(await setDomain(env.ROUTES, production.project, detach)).toBeNull();
 });
 
 it("redirects an alias to its primary domain, and refuses requests with credentials", async () => {
   await activate(production);
-  await setDomain(env.ROUTES, production, primary);
-  await setDomain(env.ROUTES, production, alias);
+  await setDomain(env.ROUTES, production.project, primary);
+  await setDomain(env.ROUTES, production.project, alias);
   const url = "https://" + alias.hostname + "//outside.example/path?language=fr";
   const result = await visit(new Request(url));
   expect(result.status).toBe(307);
@@ -172,7 +170,7 @@ it("redirects an alias to its primary domain, and refuses requests with credenti
 
 it("isolates the visitor grant and guest cookies when a hostname moves, even with the same access code", async () => {
   await activate(production);
-  await setDomain(env.ROUTES, production, primary);
+  await setDomain(env.ROUTES, production.project, primary);
   const login = await visit(new Request(custom + "/__pakshi/access", { method: "POST", headers }));
   const grant = login.headers.get("Set-Cookie")?.split(";")[0];
   const url = custom + "/api/guest";
@@ -186,9 +184,9 @@ it("isolates the visitor grant and guest cookies when a hostname moves, even wit
     cookie: "__Host-guest=walker",
   });
 
-  await setDomain(env.ROUTES, production, detach);
-  await env.ROUTES.put(routeKey(second.hostname), JSON.stringify(second));
-  await setDomain(env.ROUTES, second, {
+  await setDomain(env.ROUTES, production.project, detach);
+  await activate(second);
+  await setDomain(env.ROUTES, second.project, {
     ...domain(primary.hostname),
     previousGeneration: primary.generation,
   });

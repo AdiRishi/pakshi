@@ -3,7 +3,7 @@ import {
   wrapWorkflowBinding,
   type WorkflowRunner,
 } from "@cloudflare/dynamic-workflows";
-import { routeKey, routeSchema, type Target } from "@repo/domains";
+import { projectSchema, routeKey, routeSchema, type Target } from "@repo/domains";
 import type { ModuleCall } from "@repo/protocol";
 import {
   terminalStatuses,
@@ -42,11 +42,11 @@ interface Bindings {
 /** The project that a Runtime belongs to. Its deployment sets this. */
 interface Project {
   readonly environment: string;
-  readonly hostname: string;
+  readonly project: string;
 }
 
 /** Travels with a run, which can outlive the Runtime that started it. */
-const destination = z.strictObject({ hostname: z.hostname(), run: workflowRunSchema });
+const destination = z.strictObject({ project: projectSchema, run: workflowRunSchema });
 type Destination = z.infer<typeof destination>;
 
 const unavailable = () => new Error("Invalid workflow destination.");
@@ -59,8 +59,8 @@ async function hasCode(
 }
 
 /** The Runtime that visitors have now. It can run every release that an open run started with. */
-async function liveRuntime({ ROUTES, RUNTIMES, ENVIRONMENT }: Bindings, hostname: string) {
-  const saved = await ROUTES.get(routeKey(hostname));
+async function liveRuntime({ ROUTES, RUNTIMES, ENVIRONMENT }: Bindings, project: string) {
+  const saved = await ROUTES.get(routeKey(project));
   if (!saved) throw unavailable();
   const route = routeSchema.parse(await saved.json());
   if (
@@ -89,8 +89,8 @@ export default class ManagedWorkflows
   }
 
   #host() {
-    const { hostname } = this.ctx.props;
-    return cloudflareWorkflows((run) => wrapWorkflowBinding({ hostname, run: this.#own(run) }));
+    const { project } = this.ctx.props;
+    return cloudflareWorkflows((run) => wrapWorkflowBinding({ project, run: this.#own(run) }));
   }
 
   create(run: WorkflowRun) {
@@ -122,12 +122,12 @@ export class WorkflowSdk
   implements WorkflowRuntime
 {
   async #connection(run: WorkflowRun) {
-    const { hostname, run: pinned } = this.ctx.props;
+    const { project, run: pinned } = this.ctx.props;
     if (pinned.id !== run.id || pinned.environment !== run.environment)
       throw new Error("Invalid workflow identity.");
     if (!(await hasCode(this.env, pinned)))
       throw new WorkflowCodeMissing("Workflow code withdrawn.");
-    return { runtime: await liveRuntime(this.env, hostname), pinned };
+    return { runtime: await liveRuntime(this.env, project), pinned };
   }
 
   async workflowInput(run: WorkflowRun) {

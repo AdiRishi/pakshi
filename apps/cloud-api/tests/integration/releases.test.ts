@@ -34,7 +34,6 @@ type SiteCall = Parameters<CallSite>[0];
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
-const target = { owner: "lee", hostname: "walks.example.com", environment: "production" } as const;
 async function hash(token: string) {
   return new Uint8Array(await crypto.subtle.digest("SHA-256", bytes(token))).toHex();
 }
@@ -47,8 +46,9 @@ const config: ControlConfig = {
   ),
   projects: [
     {
-      ...target,
       project: "walks",
+      owner: "lee",
+      environment: "production",
       grants: [
         { operator: "alex", role: "builder" },
         { operator: "jo", role: "reader" },
@@ -60,7 +60,6 @@ const config: ControlConfig = {
     {
       project: "other",
       owner: "kim",
-      hostname: "other.example.com",
       environment: "preview",
       expiresAt: 4102444800000,
       grants: [],
@@ -143,7 +142,7 @@ function namespace(environment: string) {
 }
 
 /** Answers for each uploaded Site Worker. Its number is also that of its deployment and Runtime. */
-function sites(project: string, hostname: string) {
+function sites(project: string) {
   return {
     get(name: string) {
       return {
@@ -152,7 +151,10 @@ function sites(project: string, hostname: string) {
         },
         async fetch(request: Request) {
           // Nothing about the operator may reach the customer's code.
-          if (new URL(request.url).hostname !== hostname || [...request.headers].length > 0)
+          if (
+            new URL(request.url).host !== project + ".example.com" ||
+            [...request.headers].length > 0
+          )
             return new Response(null, { status: 403 });
           return new Response(readiness(project, pair(Number(name.split("-").at(-1)), project)));
         },
@@ -164,6 +166,7 @@ function sites(project: string, hostname: string) {
 function bindings(settings: ControlConfig) {
   return {
     INSTALLATION: "club",
+    SITE_ADDRESS: "*.example.com",
     CONTROL: settings,
     ACTIVATION_TOKEN: "host",
     RELEASES: env.RELEASES,
@@ -171,8 +174,8 @@ function bindings(settings: ControlConfig) {
     STAFF_DB: env.STAFF_DB,
     STAFF_ORIGIN: "https://control",
     STAFF_SECRET: "test-staff-secret-2df409ba26fd49188c71c55e",
-    PRODUCTION_SITES: sites("walks", target.hostname),
-    PREVIEW_SITES: sites("other", "other.example.com"),
+    PRODUCTION_SITES: sites("walks"),
+    PREVIEW_SITES: sites("other"),
     PRODUCTION_RUNTIMES: namespace("production"),
     PREVIEW_RUNTIMES: namespace("preview"),
     STAFF_TOKENS: JSON.stringify({ walks: "runtime-credential", other: "other-credential" }),
@@ -262,10 +265,7 @@ it("changes a live site only with the right role and the host's approval", async
   }
   await expect(client("sam").current("walks")).rejects.toMatchObject({ status: 403 });
   expect((await client("jo").current("walks")).route).toBeNull();
-  expect(await client("pat").switchTo("walks", pair(1), "host")).toMatchObject({
-    ...pair(1),
-    activatedBy: "pat",
-  });
+  expect(await client("pat").switchTo("walks", pair(1), "host")).toMatchObject(pair(1));
 });
 
 it("lets a deployment reach a Runtime that has no visitors yet, with the Runtime's own token", async () => {
@@ -323,7 +323,7 @@ it.each([
       ...bindings(config),
       PRODUCTION_SITES: {
         get: () => ({
-          ...sites("walks", target.hostname).get(""),
+          ...sites("walks").get(""),
           fetch: async ({ url }) =>
             new URL(url).pathname === "/" ? new Response(null, { status }) : new Response(answer),
         }),

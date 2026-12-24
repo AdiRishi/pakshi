@@ -140,7 +140,7 @@ export function cloudHost(cloud: Installation, target: CloudProject): Host {
           type: "service",
           name: "WORKFLOW_HOST",
           service: target.workflowHost,
-          props: { environment, hostname },
+          props: { environment, project },
         },
       ],
     });

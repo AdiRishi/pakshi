@@ -39,6 +39,7 @@ await test("managed workflow hosts have separate loaders, code and Runtime names
     { accountId: "account", token: "test" },
     {
       name: "private",
+      address: "private-site-*.team.workers.dev",
       ingresses: [],
       bucketName: "releases",
       ticketBucketName: "tickets",
