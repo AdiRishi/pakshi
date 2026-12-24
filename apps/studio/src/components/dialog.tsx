@@ -17,6 +17,11 @@ interface DialogProps {
 
 const sizes = { medium: "sm:max-w-lg", large: "sm:max-w-2xl", wide: "sm:max-w-5xl" };
 
+/** Escape puts back what staff are moving in a list. It must not close the dialog around it as well. */
+const isMoving = ({ target }: Event) =>
+  target instanceof Element &&
+  target.closest("[aria-roledescription=sortable][aria-pressed=true]") !== null;
+
 export function Dialog({
   open,
   onClose,
@@ -31,8 +36,12 @@ export function Dialog({
     <BaseDialog.Root
       open={open}
       disablePointerDismissal={modal !== undefined}
-      onOpenChange={(next) => {
-        if (!next) onClose();
+      onOpenChange={(next, details) => {
+        if (details.reason === "escape-key" && isMoving(details.event)) {
+          details.cancel();
+          // The list needs the key too, or the move goes on.
+          details.allowPropagation();
+        } else if (!next) onClose();
       }}
     >
       <BaseDialog.Portal>

@@ -68,7 +68,7 @@ export function MediaField({ label, input, onChange }: MediaFieldProps) {
           accept={accept}
           private={input.field.private === true}
           field={label}
-          chosen={id}
+          chosen={[id]}
           onPick={set}
           onClose={() => setPicking(false)}
         />

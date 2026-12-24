@@ -1,12 +1,17 @@
 import type { CommerceOverview as Overview, Product } from "@pakshi/staff";
+import { imageTypes } from "@repo/fields/site";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { api } from "../api.ts";
 import { Checkbox } from "../components/checkbox.tsx";
 import { controlClass, Field, TextField } from "../components/field.tsx";
 import { FormDialog } from "../components/form-dialog.tsx";
+import { ImagePicker } from "../images/picker.tsx";
+import { useOpens } from "../shell/entries.ts";
 import { maxName, newId } from "./catalogue.ts";
 import { useEdits, useSave, type Input } from "./data.ts";
+import { ImagesField } from "./images-field.tsx";
 
 interface ProductDialogProps {
   overview: Overview;
@@ -18,6 +23,8 @@ interface ProductDialogProps {
 
 export function ProductDialog({ overview, product, onClose, onSaved }: ProductDialogProps) {
   const { t } = useTranslation();
+  const hasLibrary = useOpens()("/files");
+  const [picking, setPicking] = useState(false);
   const save = useSave({
     operation: "saveProduct",
     send: (input: Input<"saveProduct">, idempotencyKey) =>
@@ -34,6 +41,7 @@ export function ProductDialog({ overview, product, onClose, onSaved }: ProductDi
         title: product?.title ?? "",
         description: product?.description ?? "",
         categories: product?.categories ?? [],
+        images: product?.images ?? [],
         active: product?.active ?? true,
       },
       revision: product?.revision ?? null,
@@ -65,6 +73,20 @@ export function ProductDialog({ overview, product, onClose, onSaved }: ProductDi
       problem={save.problem}
       onClose={onClose}
       onSubmit={submit}
+      // Outside the form, or the picker's own upload form would also save the product.
+      after={
+        picking && (
+          <ImagePicker
+            title={t("content.chooseImage")}
+            field={t("store.product.images")}
+            accept={imageTypes}
+            private={false}
+            chosen={fields.images}
+            onPick={(id) => edit({ images: [...new Set([...fields.images, id])] })}
+            onClose={() => setPicking(false)}
+          />
+        )
+      }
     >
       <TextField
         label={t("store.product.title")}
@@ -87,6 +109,13 @@ export function ProductDialog({ overview, product, onClose, onSaved }: ProductDi
           />
         )}
       </Field>
+      {hasLibrary && (
+        <ImagesField
+          value={fields.images}
+          onChange={(images) => edit({ images })}
+          onAdd={() => setPicking(true)}
+        />
+      )}
       {overview.categories.length > 0 && (
         <fieldset className="grid gap-2.5">
           <legend className="mb-1.5 font-medium">{t("store.sections.categories")}</legend>

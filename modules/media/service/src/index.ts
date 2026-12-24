@@ -1,11 +1,11 @@
 import type { DatabaseError, FileError } from "@pakshi/runtime";
-import type { MediaUse, PreviewImages } from "@repo/media-contract/site";
+import type { MediaUse, MediaView, PreviewImages } from "@repo/media-contract/site";
 import type { SQL } from "drizzle-orm";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 
-export type { MediaUse, PreviewImages } from "@repo/media-contract/site";
+export type { MediaUse, MediaView, PreviewImages } from "@repo/media-contract/site";
 
 /** What a module does with files. Each condition is over its own tables, and gets a file's ID. */
 export interface MediaUses {
@@ -42,6 +42,11 @@ export class Media extends Context.Service<
      * because staff can delete a file after `missing` has looked for it.
      */
     readonly present: (wanted: readonly WantedFile[]) => SQL;
+    /**
+     * What a page needs to show these, in the order of the IDs. It leaves out private files. The
+     * caller makes the rest public with `uses`.
+     */
+    readonly views: (ids: readonly string[]) => Effect.Effect<readonly MediaView[], DatabaseError>;
     /** Small copies to embed in one private page, up to a fixed total size. */
     readonly preview: (
       ids: readonly string[],

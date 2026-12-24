@@ -1,4 +1,4 @@
-export { acceptedTypes, acceptsType } from "./files.ts";
+export { acceptedTypes, acceptsType, imageTypes } from "./files.ts";
 export { brokenLimit, limitsOf } from "./limits.ts";
 export {
   checkFields,

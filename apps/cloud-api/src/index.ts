@@ -136,7 +136,13 @@ const siteAccess = z.object({
   modules: z.array(z.string()),
   timeZone: z.string().optional(),
   permissions: z.array(
-    z.object({ id: z.string(), label, help: label.optional(), needs: z.string().optional() }),
+    z.object({
+      id: z.string(),
+      label,
+      help: label.optional(),
+      needs: z.string().optional(),
+      includes: z.array(z.string()).optional(),
+    }),
   ),
 }) satisfies z.ZodType<SiteAccess>;
 

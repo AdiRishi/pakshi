@@ -69,8 +69,8 @@ export default defineModule({
     browse: {
       label: { en: "See files", fr: "Voir les fichiers" },
       help: {
-        en: "Look through the images and other files. Editing content includes this.",
-        fr: "Parcourir les images et les autres fichiers. La modification du contenu l'inclut.",
+        en: "Look through the images and other files.",
+        fr: "Parcourir les images et les autres fichiers.",
       },
     },
     manage: {
@@ -100,9 +100,10 @@ export default defineModule({
   layer: () =>
     Layer.effect(
       Media,
-      Effect.map(Library, ({ missing, present, preview, uses }) => ({
+      Effect.map(Library, ({ missing, present, views, preview, uses }) => ({
         missing,
         present,
+        views,
         preview,
         uses,
       })),

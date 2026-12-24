@@ -5,6 +5,7 @@ import { quietButtonClass, QuietButton } from "../../components/account-fields";
 import { BasketLink } from "../../components/basket-link";
 import { PlainPage } from "../../components/plain-page";
 import { formatMoney } from "../../money";
+import { publishedPhoto } from "../../photo";
 import { type CatalogueItem, getCatalogue } from "../../shop";
 import { shopMessages } from "../../shop-messages";
 
@@ -75,18 +76,26 @@ function Shop() {
         </>
       )}
       <ul>
-        {products.map(({ id, title, description, variants }) => (
+        {products.map(({ id, title, description, images: [image], variants }) => (
           <li
             key={id}
             className="border-ink/15 grid gap-x-16 gap-y-6 border-b py-10 first:pt-0 last:border-b-0 lg:grid-cols-[minmax(0,1fr)_28rem]"
           >
             <div>
+              {image && (
+                <img
+                  {...publishedPhoto(image)}
+                  alt={image.alt}
+                  sizes="(min-width: 38rem) 34rem, 90vw"
+                  className="mb-6 aspect-[3/2] w-full max-w-[34rem] rounded-2xl object-cover"
+                />
+              )}
               <h2 className="text-3xl!">{title}</h2>
               <p className="mt-3 max-w-[34rem] text-lg leading-relaxed whitespace-pre-line">
                 {description}
               </p>
             </div>
-            <ul className="grid gap-5">
+            <ul className="grid content-start gap-5">
               {variants.map((item) => {
                 const held =
                   basket?.lines.find((line) => line.variantId === item.id)?.quantity ?? 0;

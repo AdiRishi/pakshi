@@ -15,6 +15,8 @@ export interface ModulePermission {
   readonly help?: Label | undefined;
   /** The ID of another permission that this one is useless without. */
   readonly needs?: string | undefined;
+  /** The IDs of permissions that this one gives as well. */
+  readonly includes?: readonly string[] | undefined;
 }
 
 export interface Member {

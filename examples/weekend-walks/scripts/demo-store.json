@@ -27,7 +27,8 @@
       "title": "Harbour Loop map",
       "description": "A pocket map tracing the mail route past the ferry steps and through the market.",
       "active": true,
-      "categories": ["maps"]
+      "categories": ["maps"],
+      "images": []
     },
     {
       "revision": null,
@@ -36,7 +37,8 @@
       "title": "Harbour Loop audio walk",
       "description": "Three short soundscapes with a listening journal. The first stop is free.",
       "active": true,
-      "categories": ["audio"]
+      "categories": ["audio"],
+      "images": []
     },
     {
       "revision": null,
@@ -45,7 +47,8 @@
       "title": "Postcards from the quay",
       "description": "Six letterpress cards showing boats, buildings and wildlife around the quay.",
       "active": true,
-      "categories": ["gifts"]
+      "categories": ["gifts"],
+      "images": []
     }
   ],
   "variants": [

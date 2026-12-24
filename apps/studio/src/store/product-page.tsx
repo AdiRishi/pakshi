@@ -9,6 +9,7 @@ import { Button, IconButton } from "../components/button.tsx";
 import { CopyButton } from "../components/copy-button.tsx";
 import { Empty, Loading, LoadFailed } from "../components/states.tsx";
 import { useLocale } from "../i18n/index.ts";
+import { Thumbnail } from "../images/photo.tsx";
 import { formatMoney } from "../money.ts";
 import { ArrangeButton } from "./arrange.tsx";
 import {
@@ -81,6 +82,13 @@ function Details({ overview, product }: { overview: Overview; product: Product }
             <p className="mt-2 max-w-prose wrap-anywhere whitespace-pre-line">
               {product.description}
             </p>
+          )}
+          {product.images.length > 0 && (
+            <div className="mt-4 flex flex-wrap gap-2">
+              {product.images.map((id) => (
+                <Thumbnail key={id} id={id} className="size-20" />
+              ))}
+            </div>
           )}
         </header>
 
