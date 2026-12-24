@@ -26,7 +26,7 @@ it.effect("a refund made in the merchant's dashboard withdraws access and cancel
     const partial = { id: "re_1", kind: "refund", amount: 220, status: "succeeded" } as const;
     expect(yield* checkout.webhook(merchant.reverse(checkoutId, partial))).toBe(true);
     yield* checkout.drain();
-    expect(yield* access.read.resources("kim")).toEqual(listener);
+    expect(yield* access.resources("kim")).toEqual(listener);
     expect(yield* orderFor(orders, checkoutId)).toMatchObject({
       status: "placed",
       refunded: 220,
@@ -36,7 +36,7 @@ it.effect("a refund made in the merchant's dashboard withdraws access and cancel
     expect(yield* checkout.webhook(rest)).toBe(true);
     expect(yield* checkout.webhook(rest)).toBe(true);
     yield* checkout.drain();
-    expect(yield* access.read.resources("kim")).toEqual(new Set());
+    expect(yield* access.resources("kim")).toEqual(new Set());
     expect(yield* orderFor(orders, checkoutId)).toMatchObject({
       status: "cancelled",
       refunded: 2220,
@@ -58,7 +58,7 @@ it.effect("a dispute stops staff refunding twice, and withdraws access only when
     const dispute = { id: "dp_1", kind: "dispute", amount: 2220, status: "pending" } as const;
     yield* checkout.webhook(merchant.reverse(checkoutId, dispute));
     yield* checkout.drain();
-    expect(yield* access.read.resources("kim")).toEqual(listener);
+    expect(yield* access.resources("kim")).toEqual(listener);
     expect(yield* checkout.balance(checkoutId)).toMatchObject({
       pending: 2220,
       nextKey: null,
@@ -69,7 +69,7 @@ it.effect("a dispute stops staff refunding twice, and withdraws access only when
     yield* checkout.drain();
     yield* checkout.webhook(merchant.reverse(checkoutId, { ...dispute, status: "succeeded" }));
     yield* checkout.drain();
-    expect(yield* access.read.resources("kim")).toEqual(new Set());
+    expect(yield* access.resources("kim")).toEqual(new Set());
     expect(yield* checkout.balance(checkoutId)).toMatchObject({ full: true, refunded: 2220 });
   }),
 );
@@ -92,7 +92,7 @@ it.effect("a refund the bank sends back can be refunded again without undoing th
       attempts: [{ refundId: "re_1", status: "failed", applied: true }],
     });
     const reversed = Effect.gen(function* () {
-      expect(yield* access.read.resources("kim")).toEqual(new Set());
+      expect(yield* access.resources("kim")).toEqual(new Set());
       expect(yield* orderFor(orders, checkoutId)).toMatchObject({ status: "cancelled" });
       const inventory = yield* commerce.staff.overview();
       expect(inventory.stock).toMatchObject([{ onHand: 5 }]);
@@ -179,7 +179,7 @@ it.effect("two halves don't make a full refund when the bank sent one back", () 
       balance: { refunded: 1110, full: false },
     });
     expect(yield* orderFor(orders, checkoutId)).toMatchObject({ status: "placed", refunded: 1110 });
-    expect(yield* access.read.resources("kim")).toEqual(listener);
+    expect(yield* access.resources("kim")).toEqual(listener);
   }),
 );
 
@@ -195,7 +195,7 @@ it.effect("staff are told when a dispute that reversed a purchase is won after a
     yield* checkout.drain();
     const balance = yield* checkout.balance(checkoutId);
     expect(balance).toMatchObject({ refunded: 0, full: false, overturned: true });
-    expect(yield* access.read.resources("kim")).toEqual(new Set());
+    expect(yield* access.resources("kim")).toEqual(new Set());
     expect(yield* orderFor(orders, checkoutId)).toMatchObject({ status: "cancelled" });
 
     const { nextKey } = balance;
@@ -213,7 +213,7 @@ it.effect("a won dispute leaves the purchase alone, even if its notice never arr
     merchant.reverse(checkoutId, { ...dispute, status: "failed" });
     yield* TestClock.adjust("1 day");
     yield* checkout.drain();
-    expect(yield* access.read.resources("kim")).toEqual(listener);
+    expect(yield* access.resources("kim")).toEqual(listener);
     const balance = yield* checkout.balance(checkoutId);
     expect(balance.nextKey).not.toBeNull();
     expect(balance.overturned).toBe(false);
@@ -268,7 +268,7 @@ it.effect("reconciling after a restore finds refunds the database has forgotten"
       refunded: 2220,
     });
     yield* checkout.drain();
-    expect(yield* access.read.resources("kim")).toEqual(new Set());
+    expect(yield* access.resources("kim")).toEqual(new Set());
     expect(merchant.issued.size).toBe(1);
   }),
 );
@@ -296,7 +296,7 @@ it.effect("reconciling a payment the database never saw applies the refund that 
       refunded: 2220,
     });
     yield* checkout.drain();
-    expect(yield* access.read.resources("kim")).toEqual(new Set());
+    expect(yield* access.resources("kim")).toEqual(new Set());
     expect(yield* orderFor(orders, checkoutId)).toMatchObject({ status: "cancelled" });
     expect((yield* commerce.staff.overview()).stock).toMatchObject([{ onHand: 5, held: 0 }]);
   }),

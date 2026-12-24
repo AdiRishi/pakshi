@@ -269,8 +269,8 @@ await test("a rollback keeps payments and customer records, and distinguishes em
   const exported =
     formTables +
     `
-    CREATE TABLE customers(id TEXT PRIMARY KEY, user_id TEXT UNIQUE) STRICT;
-    INSERT INTO customers VALUES('listener', 'visitor');
+    CREATE TABLE customers_records(id TEXT PRIMARY KEY, user_id TEXT UNIQUE) STRICT;
+    INSERT INTO customers_records VALUES('listener', 'visitor');
     CREATE TABLE payments_checkouts(checkout_id TEXT PRIMARY KEY, status TEXT NOT NULL,
       lease TEXT, lease_ends_at INTEGER) STRICT;
     INSERT INTO payments_checkouts VALUES('harbour-1', 'paid', NULL, NULL);
@@ -289,7 +289,7 @@ await test("a rollback keeps payments and customer records, and distinguishes em
   assert.partialDeepStrictEqual(JSON.parse(readFileSync(join(archive, "manifest.json"), "utf8")), {
     format: 5,
   });
-  assert.equal(report.counts.customers, 1);
+  assert.equal(report.counts.customers_records, 1);
   assert.equal(report.counts.subscription_periods, 0);
   assert.equal(report.counts.payments_checkouts, 1);
   assert.equal(report.counts.payments_refunds, undefined);

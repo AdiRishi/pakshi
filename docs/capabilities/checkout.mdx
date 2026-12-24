@@ -93,7 +93,7 @@ const checkout = await site.checkout.start({
 
 </CodeGroup>
 
-Selecting `harbour-audio` makes `recipient` a required input in the SDK. The Runtime verifies the current session and resolves the listener's customer record through Customers. Checkout saves that record's ID as the recipient. For `printed-map`, the SDK requires no recipient.
+Selecting `harbour-audio` makes `recipient` a required input in the SDK. The Runtime verifies the current session and resolves the listener's customer record through [Customers](/capabilities/identity#users-and-customers). Checkout saves that record's ID as the recipient. For `printed-map`, the SDK requires no recipient.
 
 Checkout turns the offer into a quote with one line and accepts it at once. Everything after that is the same as for a cart. If the buyer changes their mind, `site.checkout.cancel({ idempotencyKey })` stops an unpaid purchase.
 

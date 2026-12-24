@@ -1,7 +1,7 @@
 import type { Confirmation, PaymentsOptions } from "@repo/payments-contract";
 import {
-  features,
   openSite,
+  records,
   RefundingMerchant,
   shared,
   type Settings,
@@ -84,7 +84,7 @@ export const storefront = Effect.fnUntraced(function* ({
   return { checkout, merchant, deploy };
 });
 
-export const { access, customers, subscriptions } = features(env.DB);
+export const { access, customers, subscriptions } = records(bindings);
 
 export const ready = Effect.fnUntraced(function* (operation: Effect.Effect<Confirmation, Error>) {
   const result = yield* operation;

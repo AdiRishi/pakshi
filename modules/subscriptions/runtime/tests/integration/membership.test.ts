@@ -1,9 +1,14 @@
 import { expect, it } from "@effect/vitest";
-import { makeAccess } from "@pakshi/access-runtime";
-import { makeCustomers } from "@pakshi/customers-runtime";
+import access from "@pakshi/access-runtime";
+import { Memberships, Purchases } from "@pakshi/access-service";
+import { Customers } from "@pakshi/customer-service";
+import customers from "@pakshi/customers-runtime";
+import { auth, openModules } from "@repo/module-fixture";
+import { openDatabase } from "@repo/runtime-context";
 import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Option from "effect/Option";
 import * as TestClock from "effect/testing/TestClock";
 
 import { makeSubscriptions } from "../../src/index.ts";
@@ -12,6 +17,8 @@ declare global {
   namespace Cloudflare {
     interface Env {
       DB: D1Database;
+      FILES: R2Bucket;
+      LIMITER: RateLimit;
     }
   }
 }
@@ -20,20 +27,47 @@ const january = 1_735_689_600_000;
 const february = 1_738_368_000_000;
 const march = 1_740_787_200_000;
 
-function library() {
-  const db = env.DB;
-  const customers = makeCustomers(db);
-  const access = makeAccess({ db, customers });
-  const subscriptions = makeSubscriptions({ db, customers, access: access.memberships });
-  return { customers, subscriptions, access };
-}
+const bindings = { db: env.DB, files: env.FILES, limiter: env.LIMITER };
+const visit = { waitUntil: () => {}, callSite: null };
+
+/** Opens a site with Access installed, and Subscriptions beside it until that is a module too. */
+const library = Effect.gen(function* () {
+  const { release, call } = yield* openModules(bindings, { modules: [auth, customers, access] });
+  const services = yield* release.within(
+    "access",
+    Effect.all({
+      customers: Effect.serviceOption(Customers),
+      memberships: Effect.serviceOption(Memberships),
+      purchases: Effect.serviceOption(Purchases),
+    }),
+    visit,
+  );
+  const people = Option.getOrThrow(services.customers);
+  const subscriptions = makeSubscriptions({
+    database: openDatabase(env.DB),
+    customers: people,
+    access: Option.getOrThrow(services.memberships),
+  });
+  const resources = Effect.fnUntraced(function* (userId: string, requested: string[] | null) {
+    return new Set(yield* call<string[]>("access", "resources", "user:" + userId, requested));
+  });
+  return {
+    customers: people,
+    subscriptions,
+    purchases: Option.getOrThrow(services.purchases),
+    read: {
+      resources: (userId: string) => resources(userId, null),
+      hasMany: resources,
+      has: (userId: string, resource: string) =>
+        Effect.map(resources(userId, [resource]), (found) => found.has(resource)),
+    },
+  };
+});
 
 const open = Effect.fnUntraced(function* () {
-  const { customers, subscriptions, access } = library();
-  yield* customers.initialize();
-  yield* access.initialize();
-  yield* subscriptions.initialize();
-  return { customers, subscriptions, read: access.read, purchases: access.purchases };
+  const services = yield* library;
+  yield* services.subscriptions.initialize();
+  return services;
 });
 
 const januaryPass = {
@@ -306,14 +340,16 @@ it.effect("invalid timestamps cannot consume a checkout", () =>
 
 it.effect("a failed grant rolls back the period so another Worker can fulfil it", () =>
   Effect.gen(function* () {
-    const { customers, subscriptions } = library();
-    yield* customers.initialize();
-    yield* subscriptions.initialize();
+    const { customers, subscriptions } = yield* open();
+    const tables = env.DB.prepare("ALTER TABLE access_memberships RENAME TO away");
+    yield* Effect.promise(() => tables.run());
     yield* TestClock.setTime(january);
     const period = { ...januaryPass, customerId: yield* customers.resolve("listener") };
     expect(Exit.isFailure(yield* Effect.exit(subscriptions.fulfil(period)))).toBe(true);
     expect(yield* subscriptions.get("pass-1")).toBeNull();
 
+    const repaired = env.DB.prepare("ALTER TABLE away RENAME TO access_memberships");
+    yield* Effect.promise(() => repaired.run());
     const restarted = yield* open();
     yield* restarted.subscriptions.fulfil(period);
     expect(yield* restarted.subscriptions.get("pass-1")).toMatchObject({ status: "active" });

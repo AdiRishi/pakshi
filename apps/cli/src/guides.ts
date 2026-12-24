@@ -112,6 +112,15 @@ export function emailGuide(client: string) {
   Cloudflare Email Service.`;
 }
 
+export function accessGuide(client: string) {
+  return `Access
+  Check await ${client}.has(resource) before returning private files.
+  Use ${client}.hasMany(resources) for a list. Disable shared caching.
+  When a signed-in listener asks for help, call await ${client}.reportProblem({ resource, checkoutId }).
+  Omit checkoutId if unknown. Give the listener the reference when status is "reported".
+  An authorised operator can look up the reference with pakshi inspect.`;
+}
+
 /** `visitor` is the site's Auth client, for the offers that need to know who they are for. */
 export function checkoutGuide(
   client: string,

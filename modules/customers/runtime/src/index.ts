@@ -1,49 +1,46 @@
-import type { D1Database } from "@cloudflare/workers-types";
 import { Customers } from "@pakshi/customer-service";
+import { Database, defineModule } from "@pakshi/runtime";
+import { eq } from "drizzle-orm";
+import { sqliteTable, text } from "drizzle-orm/sqlite-core";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
-const decodeCustomer = Schema.decodeUnknownSync(Schema.Struct({ id: Schema.String }));
+const records = sqliteTable("customers_records", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").unique(),
+});
 
-export function makeCustomers(db: D1Database) {
-  const initialize = () =>
-    Effect.asVoid(
-      Effect.promise(() =>
-        db
-          .prepare(`CREATE TABLE IF NOT EXISTS customers (
-            id TEXT PRIMARY KEY,
-            user_id TEXT UNIQUE
-          ) STRICT`)
-          .run(),
-      ),
-    );
-
-  const byUser = (userId: string) =>
-    db.prepare("SELECT id FROM customers WHERE user_id = ?").bind(userId);
+const customers = Effect.gen(function* () {
+  const { db, run, batch } = yield* Database;
+  const byUser = (userId: string) => db.select().from(records).where(eq(records.userId, userId));
 
   const resolve = Effect.fnUntraced(function* (userId: string) {
-    const [, customer] = yield* Effect.promise(() =>
-      db.batch([
-        db
-          .prepare(`INSERT INTO customers (id, user_id) VALUES (?, ?)
-            ON CONFLICT(user_id) DO NOTHING`)
-          .bind(crypto.randomUUID(), userId),
-        byUser(userId),
-      ]),
-    );
-    return decodeCustomer(customer?.results[0]).id;
+    const id = crypto.randomUUID();
+    const [, [customer]] = yield* batch([
+      db.insert(records).values({ id, userId }).onConflictDoNothing({ target: records.userId }),
+      byUser(userId),
+    ]);
+    return customer?.id ?? id;
   });
+  const lookup = Effect.fnUntraced(function* (userId: string) {
+    const [customer] = yield* run(byUser(userId));
+    return customer?.id ?? null;
+  });
+  const userId = Effect.fnUntraced(function* (customerId: string) {
+    const [customer] = yield* run(db.select().from(records).where(eq(records.id, customerId)));
+    return customer?.userId ?? null;
+  });
+  return { resolve, lookup, userId };
+});
 
-  return {
-    initialize,
-    resolve,
-    lookup: (userId: string) => Effect.promise(() => byUser(userId).first<string>("id")),
-    userId: (id: string) =>
-      Effect.promise(() =>
-        db.prepare("SELECT user_id FROM customers WHERE id = ?").bind(id).first<string>("user_id"),
-      ),
-  };
-}
-
-export const customers = (db: D1Database) => Layer.succeed(Customers, makeCustomers(db));
+export default defineModule({
+  name: "customers",
+  options: Schema.Struct({}),
+  provides: [Customers],
+  migrations: [
+    ["CREATE TABLE customers_records (id TEXT PRIMARY KEY, user_id TEXT UNIQUE) STRICT"],
+  ],
+  layer: () => Layer.effect(Customers, customers),
+  make: () => Effect.succeed({}),
+});

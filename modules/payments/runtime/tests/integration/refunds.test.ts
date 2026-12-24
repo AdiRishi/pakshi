@@ -13,7 +13,7 @@ const paid = Effect.gen(function* () {
   yield* checkout.webhook(merchant.notice(checkoutId));
   yield* checkout.drain();
   const request = { checkoutId, amount: 800, idempotencyKey: "return-1" };
-  const canListen = access.read.has("kim", "harbour-loop");
+  const canListen = access.has("kim", "harbour-loop");
   return { checkout, merchant, deploy, request, checkoutId, canListen };
 });
 
@@ -148,7 +148,7 @@ it.effect("a refund before fulfilment never leaves the buyer with access", () =>
     yield* checkout.refund({ checkoutId, amount: 800, idempotencyKey: "at-once" });
     yield* checkout.drain();
     yield* checkout.drain();
-    expect(yield* access.read.has("kim", "harbour-loop")).toBe(false);
+    expect(yield* access.has("kim", "harbour-loop")).toBe(false);
     expect((yield* checkout.get(checkoutId)).balance).toMatchObject({
       full: true,
       applying: false,

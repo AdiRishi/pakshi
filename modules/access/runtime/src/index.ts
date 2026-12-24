@@ -1,129 +1,87 @@
-import type { D1Database } from "@cloudflare/workers-types";
-import {
-  Purchases,
-  type Access,
-  type MembershipGrants,
-  type Purchase,
-} from "@pakshi/access-service";
-import { activeGrants } from "@repo/access-contract";
+import { Memberships, Purchases } from "@pakshi/access-service";
+import { Customers } from "@pakshi/customer-service";
+import { Caller, Database, defineModule, operation, Users } from "@pakshi/runtime";
+import { AccessProblem, ProblemReport } from "@repo/access-contract";
+import { lte } from "drizzle-orm";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
-interface AccessOptions {
-  db: D1Database;
-  customers: { lookup(userId: string): Effect.Effect<string | null> };
-}
+import { openLibrary, openMemberships, openPurchases } from "./grants.js";
+import { migrations, reports } from "./tables.js";
 
-export function makeAccess({ db, customers }: AccessOptions) {
-  const initialize = () =>
-    Effect.asVoid(
-      Effect.promise(() =>
-        db.batch([
-          db.prepare(`CREATE TABLE IF NOT EXISTS access_purchases (
-            checkout_id TEXT NOT NULL,
-            customer_id TEXT NOT NULL,
-            resource TEXT NOT NULL,
-            refunded_at INTEGER,
-            PRIMARY KEY (checkout_id, resource)
-          ) STRICT`),
-          db.prepare(`CREATE INDEX IF NOT EXISTS access_owned
-            ON access_purchases(customer_id, resource) WHERE refunded_at IS NULL`),
-          db.prepare(`CREATE TABLE IF NOT EXISTS access_memberships (
-            checkout_id TEXT NOT NULL,
-            agreement_id TEXT NOT NULL,
-            customer_id TEXT NOT NULL,
-            resource TEXT NOT NULL,
-            starts_at INTEGER NOT NULL,
-            ends_at INTEGER NOT NULL,
-            revoked_at INTEGER,
-            PRIMARY KEY (checkout_id, resource)
-          ) STRICT`),
-          db.prepare(`CREATE INDEX IF NOT EXISTS access_periods
-            ON access_memberships(customer_id, resource, ends_at) WHERE revoked_at IS NULL`),
-          db.prepare(`CREATE INDEX IF NOT EXISTS access_agreement
-            ON access_memberships(agreement_id) WHERE revoked_at IS NULL`),
-        ]),
-      ),
-    );
+const reportLifetime = 24 * 60 * 60 * 1000;
+const decodeProblem = Schema.decodeUnknownOption(AccessProblem, { onExcessProperty: "error" });
 
-  const resources = Effect.fnUntraced(function* (userId: string, requested?: readonly string[]) {
-    if (requested?.length === 0) return new Set<string>();
-    const customerId = yield* customers.lookup(userId);
-    if (customerId === null) return new Set<string>();
-    const now = yield* Clock.currentTimeMillis;
-    const filter = requested ? "AND resource IN (SELECT value FROM json_each(?3))" : "";
-    const rows = yield* Effect.promise(() =>
-      db
-        .prepare(`SELECT DISTINCT resource FROM (${activeGrants}) WHERE customer_id = ?1 ${filter}`)
-        .bind(customerId, now, ...(requested ? [JSON.stringify(requested)] : []))
-        .all<{ resource: string }>(),
-    );
-    return new Set(rows.results.map((row) => row.resource));
-  });
+export default defineModule({
+  name: "access",
+  options: Schema.Struct({}),
+  needs: [Users, Customers],
+  provides: [Purchases, Memberships],
+  migrations,
+  layer: () =>
+    Layer.merge(
+      Layer.effect(Purchases, Effect.map(Database, openPurchases)),
+      Layer.effect(Memberships, Effect.map(Database, openMemberships)),
+    ),
+  make: Effect.fnUntraced(function* () {
+    const database = yield* Database;
+    const { db, run } = database;
+    const library = openLibrary(database, yield* Customers);
+    const signedIn = Effect.flatMap(Caller, ({ user }) => user);
 
-  const read: Access = {
-    has: (userId, resource) =>
-      Effect.map(resources(userId, [resource]), (result) => result.has(resource)),
-    hasMany: resources,
-    resources,
-  };
-
-  const record = Effect.fnUntraced(function* (
-    { checkoutId, customerId, resources }: Purchase,
-    refundedAt: number | null,
-  ) {
-    const saved = yield* Effect.promise(() =>
-      db
-        .prepare(`WITH incoming AS (
-            SELECT DISTINCT ?2 AS customer_id, value AS resource FROM json_each(?3)
-          ), previous AS MATERIALIZED (
-            SELECT customer_id, resource FROM access_purchases WHERE checkout_id = ?1
-          )
-          INSERT INTO access_purchases (checkout_id, customer_id, resource, refunded_at)
-          SELECT ?1, customer_id, resource, ?4 FROM incoming
-          WHERE NOT EXISTS (SELECT 1 FROM previous) OR (
-            NOT EXISTS (SELECT * FROM previous EXCEPT SELECT * FROM incoming) AND
-            NOT EXISTS (SELECT * FROM incoming EXCEPT SELECT * FROM previous)
-          )
-          ON CONFLICT(checkout_id, resource) DO UPDATE
-          SET refunded_at = coalesce(access_purchases.refunded_at, excluded.refunded_at)
-          RETURNING checkout_id`)
-        .bind(checkoutId, customerId, JSON.stringify(resources), refundedAt)
-        .first(),
-    );
-    if (!saved) return yield* Effect.fail(new Error("The purchase does not match this checkout."));
-  });
-
-  const purchases = {
-    fulfil: (purchase: Purchase) => record(purchase, null),
-    refund: (purchase: Purchase) =>
-      Effect.flatMap(Clock.currentTimeMillis, (now) => record(purchase, now)),
-  };
-
-  const memberships: MembershipGrants = {
-    grant: ({ checkoutId, agreementId, customerId, startsAt, endsAt }, included) =>
-      db
-        .prepare(`INSERT INTO access_memberships
-          (checkout_id, agreement_id, customer_id, starts_at, ends_at, resource)
-          SELECT ?, ?, ?, ?, ?, value FROM json_each(?) WHERE changes() = 1
-          ON CONFLICT(checkout_id, resource) DO NOTHING`)
-        .bind(checkoutId, agreementId, customerId, startsAt, endsAt, JSON.stringify(included)),
-    refund: ({ checkoutId, agreementId, customerId }, refundedAt) =>
-      db
-        .prepare(`UPDATE access_memberships SET revoked_at = ?
-          WHERE checkout_id = ? AND agreement_id = ? AND customer_id = ?
-            AND revoked_at IS NULL AND changes() = 1`)
-        .bind(refundedAt, checkoutId, agreementId, customerId),
-    cancel: (agreementId, cancelledAt) =>
-      db
-        .prepare(`UPDATE access_memberships SET revoked_at = ?
-          WHERE agreement_id = ? AND revoked_at IS NULL AND changes() = 1`)
-        .bind(cancelledAt, agreementId),
-  };
-
-  return { initialize, read, purchases, memberships };
-}
-
-export const purchases = (access: ReturnType<typeof makeAccess>) =>
-  Layer.succeed(Purchases, access.purchases);
+    return {
+      site: {
+        /** Everything the visitor can open, or whichever of the named resources they can. */
+        resources: operation(
+          Schema.NullOr(Schema.Array(Schema.String)),
+          Schema.Array(Schema.String),
+          Effect.fnUntraced(function* (requested) {
+            const user = yield* signedIn;
+            return user ? yield* library(user.id, requested) : [];
+          }),
+        ),
+        reportProblem: operation(
+          Schema.Json,
+          ProblemReport,
+          Effect.fnUntraced(function* (input) {
+            const user = yield* signedIn;
+            if (!user) return { status: "forbidden" } as const;
+            // The site passes on what the browser sent, so this is a visitor's mistake.
+            const problem = decodeProblem(input);
+            if (Option.isNone(problem)) return { status: "invalid" } as const;
+            const { resource, checkoutId = null } = problem.value;
+            const granted = (yield* library(user.id, [resource])).length > 0;
+            const reference = "pk_" + crypto.getRandomValues(new Uint8Array(8)).toHex();
+            const expiresAt = (yield* Clock.currentTimeMillis) + reportLifetime;
+            yield* run(
+              db.insert(reports).values({
+                reference,
+                userId: user.id,
+                resource,
+                checkoutId: checkoutId?.toLowerCase(),
+                granted,
+                expiresAt,
+              }),
+            );
+            return { status: "reported", reference, expiresAt } as const;
+          }),
+        ),
+      },
+      schedules: [
+        {
+          name: "delete-expired-reports",
+          cron: "0 * * * *",
+          timezone: "UTC",
+          runInPreviews: true,
+          run: Effect.fnUntraced(function* () {
+            const now = yield* Clock.currentTimeMillis;
+            yield* run(db.delete(reports).where(lte(reports.expiresAt, now)));
+          }),
+        },
+      ],
+    };
+  }),
+});

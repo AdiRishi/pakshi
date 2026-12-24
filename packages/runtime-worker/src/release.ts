@@ -20,6 +20,8 @@ export interface Bindings extends BuiltinBindings, WorkflowBindings {
   readonly RUN_ID: string;
   /** Where anyone reaches this Runtime, ending in a slash. */
   readonly PUBLIC_URL?: string;
+  /** Set when this Runtime only checks the database, while another one owns the queue. */
+  readonly CANDIDATE?: string;
   /** Set by the host for a preview environment. */
   readonly PREVIEW?: boolean;
   readonly SITE?: { pakshi: CallSite } | undefined;

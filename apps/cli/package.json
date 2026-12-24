@@ -19,7 +19,9 @@
   "dependencies": {
     "@alchemy.run/cloudflare": "catalog:",
     "@effect/platform-node": "catalog:",
+    "@pakshi/access-runtime": "workspace:*",
     "@pakshi/content-runtime": "workspace:*",
+    "@pakshi/customers-runtime": "workspace:*",
     "@pakshi/data-runtime": "workspace:*",
     "@pakshi/email-runtime": "workspace:*",
     "@pakshi/forms-runtime": "workspace:*",

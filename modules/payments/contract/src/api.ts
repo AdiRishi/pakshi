@@ -1,4 +1,4 @@
-/** TEMPORARY. Goes with the ports of Commerce, Orders, Access and Subscriptions. */
+/** TEMPORARY. Goes with the ports of Commerce, Orders and Subscriptions. */
 import type {
   Cart,
   CartQuery,
@@ -17,8 +17,6 @@ type Operation<Input, Result> = { input: Input; result: Result };
 type Unauthenticated = { readonly status: "forbidden" };
 export type Pass = Omit<Membership, "customerId">;
 
-export type AccessProblem = { readonly resource: string; readonly checkoutId?: string };
-
 export type CommerceOperations = {
   prepare: Operation<Prepare, PrepareResult | Unauthenticated>;
   catalogue: Operation<CatalogueQuery, Catalogue | null>;
@@ -32,19 +30,9 @@ export type OrderOperations = {
   byCheckout: Operation<OrderByCheckout, Order | null>;
 };
 
-export type AccessOperations = {
-  resources: Operation<readonly string[] | null, readonly string[]>;
-  reportProblem: Operation<
-    AccessProblem,
-    | Unauthenticated
-    | { readonly status: "invalid" }
-    | { readonly status: "reported"; readonly reference: string; readonly expiresAt: number }
-  >;
-};
-
 export type SubscriptionOperations = {
   subscriptions: Operation<null, readonly Pass[]>;
   stopRenewals: Operation<string, boolean>;
 };
 
-export type Shop = CommerceOperations & OrderOperations & AccessOperations & SubscriptionOperations;
+export type Shop = CommerceOperations & OrderOperations & SubscriptionOperations;

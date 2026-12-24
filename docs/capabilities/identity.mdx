@@ -134,6 +134,8 @@ A **user** is someone with a sign-in account on one site. The Auth module uses B
 
 A **customer** is a business record that can hold purchases and access grants. The two are separate because a site can have either one without the other. A private members' area may have no purchases, and a shop may sell to guests who never create an account.
 
+Add `customers: customers()` from `@pakshi/customers` to the site's modules to keep these records. Access and Subscriptions need it, and a release that lacks it stops with that message. A site that sells only to guests can leave it out.
+
 When an offer requires a customer, Checkout asks Customers to resolve or create the record. Checkout saves the intended recipient before starting payment. Signing out cannot change who receives access when [payment is confirmed](/capabilities/checkout#fulfil-the-purchase).
 
 ## Staff use a separate API

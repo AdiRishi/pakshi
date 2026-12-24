@@ -205,7 +205,7 @@ it.effect("a paid sale waits for a module that was switched off, then completes"
     expect(yield* checkout.get(checkoutId)).toMatchObject({ delivery: "pending" });
     yield* TestClock.adjust("1 hour");
     yield* checkout.drain();
-    expect(yield* access.read.has("kim", "harbour-loop")).toBe(true);
+    expect(yield* access.has("kim", "harbour-loop")).toBe(true);
   }),
 );
 
@@ -260,7 +260,7 @@ it.effect("a failed journal leaves the listener access and hears about the same 
       },
     });
     const { checkoutId } = yield* ready(checkout.start(recording));
-    expect(yield* access.read.has("kim", "harbour-loop")).toBe(false);
+    expect(yield* access.has("kim", "harbour-loop")).toBe(false);
     merchant.pay(checkoutId);
     yield* checkout.webhook(merchant.notice(checkoutId));
     yield* checkout.drain();
@@ -271,7 +271,7 @@ it.effect("a failed journal leaves the listener access and hears about the same 
       fulfilment: "fulfilled",
       refunded: 0,
     });
-    expect(yield* access.read.resources("kim")).toEqual(new Set(["harbour-loop"]));
+    expect(yield* access.resources("kim")).toEqual(new Set(["harbour-loop"]));
     open = true;
     yield* checkout.drain();
     yield* checkout.drain();
@@ -331,7 +331,7 @@ it.effect("a prepaid renewal extends only its own agreement and can be refunded 
       startsAt: january,
       endsAt: february,
     });
-    expect(yield* access.read.resources("kim")).toEqual(new Set(["harbour-loop", "headland"]));
+    expect(yield* access.resources("kim")).toEqual(new Set(["harbour-loop", "headland"]));
 
     const renewal = { ...pass, agreementId, idempotencyKey: "renewal" };
     const stranger = { ...renewal, buyer: "user:sally", subscriber: "sally" };
@@ -345,11 +345,11 @@ it.effect("a prepaid renewal extends only its own agreement and can be refunded 
     ]);
     yield* checkout.refund({ checkoutId, amount: 1000, idempotencyKey: "credit" });
     yield* checkout.drain();
-    expect(yield* access.read.has("kim", "headland")).toBe(true);
+    expect(yield* access.has("kim", "headland")).toBe(true);
     yield* checkout.refund({ checkoutId, amount: 500, idempotencyKey: "final" });
     yield* checkout.drain();
     expect(yield* subscriptions.get(agreementId)).toMatchObject({ status: "refunded" });
-    expect(yield* access.read.resources("kim")).toEqual(new Set(["harbour-loop"]));
+    expect(yield* access.resources("kim")).toEqual(new Set(["harbour-loop"]));
   }),
 );
 
@@ -380,9 +380,9 @@ it.effect("ending a pass honours a renewal already opened and refuses the next m
       status: "invalid",
     });
     yield* TestClock.setTime(february);
-    expect(yield* access.read.has("kim", "headland")).toBe(true);
+    expect(yield* access.has("kim", "headland")).toBe(true);
     yield* TestClock.setTime(march);
-    expect(yield* access.read.has("kim", "headland")).toBe(false);
+    expect(yield* access.has("kim", "headland")).toBe(false);
   }),
 );
 
@@ -474,7 +474,7 @@ it.effect("delivering one buyer's purchase leaves other open checkouts alone", (
     yield* checkout.webhook(provider.notice(checkoutId));
     reads = 0;
     yield* checkout.work();
-    expect(yield* access.read.has("kim", "harbour-loop")).toBe(true);
+    expect(yield* access.has("kim", "harbour-loop")).toBe(true);
     expect(reads).toBe(0);
   }),
 );
