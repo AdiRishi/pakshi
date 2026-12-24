@@ -69,6 +69,8 @@ In the code examples, `site` is the SDK client from `pakshi/server` for the curr
 
 **Guests who submit a form or start a checkout.** A site can accept guest submissions without installing Auth. Before the first write, the starter requests a guest credential from the Runtime in a separate request. The site sets a secure, HTTP-only cookie for that exact hostname. If the credential came back with the first submission and that reply was lost, the guest would have no way to prove that the submission was theirs. The response that carries the credential must never be cached, because every guest would then share one identity. The credential proves continuity across retries. It grants no access to records.
 
+The credential is a long random ID, which nobody can guess. The Runtime doesn't record that it gave one out, so a crawler or an uptime check that opens a page with a form writes nothing to the database. Only when the guest sends or buys something does the Runtime save a digest of the credential with it. A guest therefore still sees their order in the same browser after the site was restored from a backup.
+
 If a guest loses the credential, the Runtime cannot tell whether a retry comes from the same person. It must then refuse the retry and leave the original submission or purchase as it was. It must not treat the retry as a new one, because that could create a duplicate or charge someone twice.
 
 **Staff.** The staff API checks the staff member's session and their current permissions on every call. When a staff member uses an action written by the site, the Runtime passes the site a verified staff identity but never the staff session itself. See [identity and permissions](/capabilities/identity#staff-actions-in-site-code).
