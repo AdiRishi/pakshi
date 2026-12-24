@@ -61,7 +61,7 @@ A collection becomes publishable when its definition includes [`publishing: true
 | --- | --- |
 | Site code | Read published entries through `site.content`. Read, save, publish and withdraw drafts through [calls of their own](#work-with-drafts-in-site-code). |
 | Staff who can edit | Save drafts and [preview them on the site](#preview-a-draft). |
-| Staff who can publish | Make a reviewed draft public, or withdraw a published entry. |
+| Staff who can publish | Make a reviewed draft public, withdraw a published entry, or [delete an entry](#delete-an-entry). |
 
 Publishable collections are only in `site.content`. `get` and `list` there never return a draft, so a missing filter cannot expose one.
 
@@ -91,28 +91,30 @@ return walks.publish(imported.draft.id, { version: imported.draft.version })
 - `drafts.get` and `drafts.list` return what staff see in Studio. Keep the result away from visitors, because nothing else marks it as private.
 - `drafts.create`, `drafts.createIfAbsent` and `drafts.update` save a draft. Visitors see no change. An update keeps the fields it leaves out, and `null` clears one.
 - `publish` and `withdraw` are the only calls that change what visitors see. Saving never does.
+- `delete` removes an entry under [the same rules as in Studio](#delete-an-entry).
+- A new draft gets the `default` of each field you leave out. Site code can also set `readOnly` fields, which staff can see but not change.
 - Every change except a create takes the `version` you read. If someone has edited the draft since, the result is `conflict` and nothing changes.
 
 The history in Studio shows these changes as made by the site. Each call uses the default language unless you pass `locale`.
 
 ## Publish the revision that was reviewed
 
-An organiser corrects the meeting point on Harbour Loop. Saving the draft leaves the public calendar unchanged. When the organiser chooses **Publish**, Studio sends the version the organiser reviewed and the names of the fields on the form.
+An organiser corrects the meeting point on Harbour Loop. Saving the draft leaves the public calendar unchanged. When the organiser chooses **Publish**, Studio sends the version the organiser reviewed and the version of the fields on the form.
 
 ```ts title="Staff client"
 await staff.content.publish("walks", {
 	id: walkId,
 	locale: "en",
 	version: reviewedVersion,
-	fields: Object.keys(editorFields),
+	fieldsVersion: collections.walks.fieldsVersion,
 })
 ```
 
 An open tab can fetch a newer draft while it still shows an older set of fields. If the fields have changed, Studio stops the save or publication. Choose **Reload** to open the current form in a new tab. The original tab keeps your unsaved work so you can copy it across.
 
-Custom editors using `@pakshi/staff` must pass `fields` on every Content write, decision and preview request. Use the top-level field names that built the form, including blank fields. After a [rename](/architecture/migrations#ask-before-guessing-at-a-rename), send the name shown by the current definition, such as `startLocation`. The Runtime resolves its storage key. A save replaces the visible values, so leaving a field out of `data` clears it.
+Custom editors using `@pakshi/staff` read each collection's fields and `fieldsVersion` with `staff.content.config(null)`. Keep the two together and pass that `fieldsVersion` with every write, decision and preview request. It changes when a field is added, removed or renamed, also inside a group or a block. If it is out of date, nothing is saved and the result is `{ status: "changed" }`. Keep the edit and reload the form before trying again.
 
-If the list differs from the collection, nothing is saved and the result is `{ status: "changed" }`. Keep the edit and reload the form before trying again.
+A save replaces the visible values, so leaving a field out of `data` clears it. Leave out `readOnly` fields, which keep their value. Each block has an `id`. Send it back when you edit or move the block, so that parts hidden by a rollback stay with it. A new block needs no `id`.
 
 Before publishing, Content checks two things.
 
@@ -122,6 +124,17 @@ Before publishing, Content checks two things.
 The starter reads the live revision on each request, so a publication or a withdrawal shows on the next page load. Neither one needs a site deployment.
 
 An ordinary field update must never change whether something is published. Otherwise it would skip these checks.
+
+## Delete an entry
+
+Deleting removes an entry in every language, with its history and any scheduled publication. Nothing brings it back except a [restored backup](/operations/recovery). In Studio, open the entry and choose **More actions**, then **Delete entry**. It needs `content.publish`.
+
+Content refuses in two cases, and says what to do.
+
+- **Visitors can still see it.** Withdraw the entry in each language first.
+- **Another entry uses it**, in a draft, in a scheduled revision or on the site. Studio lists up to ten of them with a link to each.
+
+A record in `site.data` that points at the entry keeps the ID and reads the entry as `null`, as it does after a withdrawal. If staff restore an older revision that points at a deleted entry, that reference is left out. Images stay in the library. A key passed to `drafts.createIfAbsent` can be used again, so an import that still contains the entry creates it anew.
 
 ## Load only what a page needs
 

@@ -18,4 +18,10 @@ A published collection follows the same rules as `site.data` when its fields cha
 
 `pakshi backfill` is gone. Fill a new field on a live site with a workflow, as the guide to schema changes shows.
 
-Module authors can run a saved job later with `jobs.save(job, payload, { at })` and check a member's current access with the `Staff` service. A permission can include another module's permission with `includes`. The `Media` service from `@pakshi/media-service` lets a module check image IDs and decide which images visitors can see.
+Fields inside a group or a block of a published collection can be added, renamed with a `key` or hidden by a rollback without losing values. Published fields also accept `default` and `readOnly`. Custom editors pass the collection's `fieldsVersion`, from `staff.content.config(null)`, in place of the field names. They send each block's `id` back.
+
+Delete an entry in Studio, or with `site.content.<collection>.delete`. It is refused while visitors can see the entry or another entry uses it.
+
+Cloudflare Images now makes the smaller copies of an upload, as WebP, and Studio no longer does it in the browser. `staff.uploadImage` takes only the original and returns `saved` or `refused` with a reason. Pass the visitor's request to `site.media.read` so that browsers can reuse an image they already have.
+
+Module authors can make such copies with the `Images` service. They can also check a member's current access with the `Staff` service. A permission can include another module's permission with `includes`. The `Media` service from `@pakshi/media-service` lets a module check image IDs and decide which images visitors can see.

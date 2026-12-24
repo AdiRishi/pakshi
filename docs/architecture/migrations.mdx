@@ -23,19 +23,20 @@ Locally, the Runtime applies simple additions straight away. When a field disapp
 
 ### What you can change in a local run
 
-With `pakshi dev`, you can add a collection or an optional top-level field. You can also [rename a field](#ask-before-guessing-at-a-rename), change labels, reorder fields, and add or remove indexes. Existing entries can omit the new fields. Their stored versions and published revisions stay the same. Adding, hiding, or renaming a Content field changes the [draft version Studio uses for review](/capabilities/content#publish-the-revision-that-was-reviewed).
+With `pakshi dev`, you can add a collection or an optional field, on its own or inside a group or a block. You can also [rename a field](#ask-before-guessing-at-a-rename), change labels, reorder fields, and add or remove indexes. Existing entries can omit the new fields. Their stored versions and published revisions stay the same. Adding, hiding, or renaming a Content field changes the [draft version Studio uses for review](/capabilities/content#publish-the-revision-that-was-reviewed).
 
 Remove an optional field to hide it. Restore the same storage key and definition to see its values again. An edit to a record in `site.data` preserves its hidden fields. Saving another Content field preserves the hidden draft value. Publishing keeps the previously published value separate from unpublished edits. Hidden columns still count towards [D1's column limit](#check-physical-limits-before-deployment).
 
 The Runtime checks every module before switching configurations. It compares each changed field with the values already stored. For a collection with `publishing: true`, that includes drafts and what is live.
 
-- A field can become `required` once every record has a value. Blank text and an empty list don't count. In a published collection, only the live entries need one, because a draft may be incomplete. Release a new field without `required`, [fill in the existing records](#fill-a-new-field-on-a-live-site), then make it required. In `site.data`, a field with a `default` needs only one release, because the Runtime gives the default to every record without a value. If the release that is still live saves one more record before the switch, the new release reads the default there too. Changing the default later affects new records only.
+- A field can become `required` once every record has a value. Blank text and an empty list don't count. In a published collection, only the live entries need one, because a draft may be incomplete. Release a new field without `required`, [fill in the existing records](#fill-a-new-field-on-a-live-site), then make it required. A field with a `default` needs only one release, because a missing value then means the default. That also covers a record that the live release saves without the field before the switch. Changing the default later affects new records only.
 - A unique rule, or a new condition on one, can be added once the stored records follow it. In a published collection, live entries have to follow it.
 - A `select` can drop an option that no record uses, and a `group` can change shape if every stored value still fits.
 - A collection that holds records cannot be renamed. A name that only differs in capital letters or underscores, such as `Bookings` and `bookings`, is refused even while the collection is empty, because both would use one table.
 - A field cannot start storing a different kind of value, such as a number in place of text. A stored field cannot start or stop being `localized`. Give the new field its own `key`.
+- The default language of published collections can change once every entry that is live in the old one is also live in the new one. A language can go once nothing is live in it. Otherwise pages would disappear from the site.
 
-The message names the field and how many records are in the way. For a removed option, it also names the option, so staff can filter by it in Studio. To try a different structure, run `pnpm exec pakshi dev --fresh` for a separate, disposable database. You can also correct the definition and save the file again.
+The message names the field or language and how many records are in the way. For a removed option, it also names the option, so staff can filter by it in Studio. To try a different structure, run `pnpm exec pakshi dev --fresh` for a separate, disposable database. You can also correct the definition and save the file again.
 
 ### What reaches a release
 
@@ -90,7 +91,9 @@ startLocation: text({ key: "meetingPoint" }),
 
 Harbour Loop now returns `"Clock tower"` in `startLocation`. Use `startLocation` in the new build's queries, indexes, and Studio forms. A previous build still reads `meetingPoint`. Both builds use the same stored value. The rename leaves drafts, publications, and scheduled snapshots in place and uses no extra column.
 
-Keep `key: "meetingPoint"` on later renames too. To reuse `meetingPoint` for a separate field, give that field a new key, such as `meetingPoint: text({ key: "assemblyArea" })`. Two fields in the same collection cannot share a key. A group or a list of blocks has one key for the whole value. Its nested fields cannot declare keys.
+Keep `key: "meetingPoint"` on later renames too. To reuse `meetingPoint` for a separate field, give that field a new key, such as `meetingPoint: text({ key: "assemblyArea" })`. Two fields in the same collection cannot share a key.
+
+In a collection with `publishing: true`, a field inside a group or a block can have a key too, and the same rules apply. The message names the whole path, such as `walks.body.stop.note`. A rollback hides such a field and keeps its value in drafts, live pages and history. In a collection without `publishing`, the parts of a group cannot have keys, because an edit replaces the whole group. There, rename the group itself and copy the values.
 
 The same applies to a collection without `publishing`. In the repair shop, `bike: text()` becomes `model: text({ key: "bike" })`.
 
