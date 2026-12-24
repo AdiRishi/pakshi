@@ -48,15 +48,14 @@ export async function probe(
 }
 
 export async function verifyAssets(site: string, build: ReleaseBuild) {
-  const files = build.assets.filter(
-    ({ path }) => path.startsWith("assets/") || /\.(?:m?js|css)$/iu.test(path),
-  );
+  const files = build.assets.filter(({ path }) => /\.(?:m?js|css)$/iu.test(path));
   const concurrency = 6;
   for (let start = 0; start < files.length; start += concurrency) {
     await Promise.all(
       files.slice(start, start + concurrency).map(({ path, bytes }) => {
         const url = new URL(site);
-        url.pathname = path;
+        // Cloudflare redirects to this form of the path, and the probe follows no redirect.
+        url.pathname = path.split("/").map(encodeURIComponent).join("/");
         return probe(fetch, url, {}, bytes);
       }),
     );

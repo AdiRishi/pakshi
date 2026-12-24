@@ -54,14 +54,9 @@ export default defineSite({
 ## 2. Recognise the browser
 
 ```diff title="src/worker.ts"
--import { createClient, runSiteCall, type RuntimeBinding, type SiteCall } from "pakshi/server";
-+import {
-+  createClient,
+   createClient,
 +  issueGuest,
-+  runSiteCall,
-+  type RuntimeBinding,
-+  type SiteCall,
-+} from "pakshi/server";
+   runSiteCall,
 @@
 -    server: { requestContext: { site: Client<typeof config> } };
 +    server: { requestContext: { site: Client<typeof config>; newGuest(): Promise<string> } };

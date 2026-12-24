@@ -68,6 +68,34 @@ await test("Studio follows the order of the code, also when only the order chang
   assert.deepEqual(await shown(), ["patient", "time", "email"]);
 });
 
+await test("visitors get every public file, with the site's own rules for them", async (context) => {
+  const { publish, page, site } = await account(context);
+  const file = (path: string, text: string) => ({ path, bytes: Buffer.from(text) });
+  await publish(
+    seal(
+      "files",
+      { modules: [forms()] },
+      {
+        assets: [
+          file("menu.pdf", "%PDF-1.7 Menu"),
+          file(".well-known/security.txt", "Contact: mailto:walks@example.com"),
+          file("film.mp4", "film"),
+          file("print@2x.css", "p {}"),
+          file("_headers", "/menu.pdf\n  X-Robots-Tag: noindex"),
+        ],
+        workerFirst: ["/*.mp4"],
+      },
+    ),
+  );
+  const menu = await fetch(site + "/menu.pdf");
+  assert.equal(await menu.text(), "%PDF-1.7 Menu");
+  assert.equal(menu.headers.get("Content-Type"), "application/pdf");
+  assert.equal(menu.headers.get("X-Robots-Tag"), "noindex");
+  assert.equal(await page("/.well-known/security.txt"), "Contact: mailto:walks@example.com");
+  // The site's own code answers here, so that it can send part of a film.
+  assert.equal(await page("/film.mp4"), "files");
+});
+
 await test("simultaneous deployments take turns", async (context) => {
   const { publish, page } = await account(context);
   await publish(seal("calendar", { modules: [forms()] }));

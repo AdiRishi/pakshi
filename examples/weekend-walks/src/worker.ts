@@ -6,6 +6,8 @@ import {
   createClient,
   issueGuest,
   runSiteCall,
+  serveFile,
+  type AssetsBinding,
   type RuntimeBinding,
   type SiteCall,
 } from "pakshi/server";
@@ -32,6 +34,7 @@ declare module "@tanstack/react-start" {
 interface Bindings {
   PAKSHI_BUILD_ID?: string;
   PAKSHI_RELEASE?: string;
+  ASSETS: AssetsBinding;
   PAKSHI: RuntimeBinding & { fetch(url: string): Promise<Response> };
 }
 
@@ -89,6 +92,9 @@ export default class WeekendWalks extends WorkerEntrypoint<Bindings> {
         headers: { "Cache-Control": "no-store" },
       });
     }
+
+    const file = await serveFile(request, env.ASSETS);
+    if (file) return file;
 
     if (url.pathname === "/__pakshi/preview") {
       return previewDraft(request, createClient(config, env).content);

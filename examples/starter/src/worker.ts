@@ -1,7 +1,14 @@
 import start from "@tanstack/react-start/server-entry";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import type { Client } from "pakshi";
-import { createClient, runSiteCall, type RuntimeBinding, type SiteCall } from "pakshi/server";
+import {
+  createClient,
+  runSiteCall,
+  serveFile,
+  type AssetsBinding,
+  type RuntimeBinding,
+  type SiteCall,
+} from "pakshi/server";
 
 import config from "../pakshi.config";
 import { previewDraft } from "./preview";
@@ -15,6 +22,7 @@ declare module "@tanstack/react-start" {
 interface Bindings {
   PAKSHI_BUILD_ID?: string;
   PAKSHI_RELEASE?: string;
+  ASSETS: AssetsBinding;
   PAKSHI: RuntimeBinding & { fetch(url: string): Promise<Response> };
 }
 
@@ -34,6 +42,9 @@ export default class Site extends WorkerEntrypoint<Bindings> {
         headers: { "Cache-Control": "no-store" },
       });
     }
+
+    const file = await serveFile(request, this.env.ASSETS);
+    if (file) return file;
 
     const site = createClient(config, this.env, {
       address: request.headers.get("CF-Connecting-IP") ?? undefined,

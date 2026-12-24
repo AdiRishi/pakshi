@@ -1,13 +1,15 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { basename, join, relative, sep } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { basename, extname, join, relative, sep } from "node:path";
 
 import { settingPrefix, siteSettingName, type SiteSettings } from "@repo/protocol";
 import {
-  assetPath,
+  countHeaderRules,
+  pathProblem,
   refuseExposedSettings,
   sealBuild,
   sourceDirectories,
   sourcePath,
+  workerFirstRule,
   type BuildFile,
   type ReleaseBuild,
   type WorkflowBundle,
@@ -15,6 +17,7 @@ import {
 import { loadSiteConfig } from "@repo/site-config";
 import * as Schema from "effect/Schema";
 import { getExtendsChain } from "get-tsconfig";
+import mime from "mime";
 
 import { rejectLinks } from "./files.ts";
 import { localValues } from "./local-settings.ts";
@@ -36,14 +39,16 @@ const workerConfig = Schema.decodeUnknownSync(
             worker: Schema.Literal("pakshi-runtime"),
             exportName: Schema.Literal("SiteApi"),
           }),
+          ASSETS: Schema.optionalKey(Schema.Struct({ type: Schema.Literal("assets") })),
         }),
         [
           Schema.Record(
-            Schema.String.check(Schema.isPattern(/^(?!PAKSHI$)/u)),
+            Schema.String.check(Schema.isPattern(/^(?!(?:PAKSHI|ASSETS)$)/u)),
             Schema.Struct({ type: Schema.Literal("secret") }),
           ),
         ],
       ),
+      assets: Schema.optionalKey(Schema.Struct({ runWorkerFirst: Schema.Array(workerFirstRule) })),
       manifest: Schema.Struct({
         type: Schema.Literal("partial"),
         mainModule: Schema.NonEmptyString,
@@ -55,6 +60,9 @@ const workerConfig = Schema.decodeUnknownSync(
 );
 
 type Kind = "source" | "assets" | "bundle";
+
+/** Tools leave these beside public files. Nobody means to publish them. */
+const clutter = new Set([".DS_Store", ".gitignore", ".gitkeep"]);
 
 function find(root: string, kind: Kind) {
   rejectLinks(root);
@@ -69,7 +77,8 @@ function find(root: string, kind: Kind) {
         continue;
       }
       if (entry.isDirectory()) {
-        if (entry.name !== "node_modules" && !entry.name.startsWith(".")) walk(path + "/");
+        const skipped = entry.name === "node_modules" || entry.name.startsWith(".");
+        if (kind === "assets" || entry.name === ".well-known" || !skipped) walk(path + "/");
         continue;
       }
       if (!entry.isFile()) throw new Error(`Expected a regular file at ${path}.`);
@@ -77,8 +86,9 @@ function find(root: string, kind: Kind) {
         leftOut.push(path);
         continue;
       }
-      if (kind === "assets" && !assetPath(path)) continue;
-      if (kind === "bundle" && path.endsWith(".map")) continue;
+      if (kind === "assets" && clutter.has(entry.name)) continue;
+      // A source map contains the site's code.
+      if (kind !== "source" && path.endsWith(".map")) continue;
       paths.push(path);
     }
   }
@@ -91,6 +101,54 @@ function collect(root: string, kind: Kind) {
     path,
     bytes: readFileSync(join(root, path)),
   }));
+}
+
+const largestAsset = 25 * 1024 * 1024;
+const mostHeaderRules = 100;
+
+/** TypeScript's extensions are also those of a video format. */
+const isMedia = (path: string) =>
+  /^(?:audio|video)\//u.test(mime.getType(path) ?? "") && !/\.m?ts$/iu.test(path);
+
+/** Cloudflare's rules for the paths that reach the Worker first. A `*` also matches slashes. */
+function reachesWorker(path: string, rules: readonly string[]) {
+  const matches = (rule: string) => {
+    const parts = rule.split("*").map((part) => RegExp.escape(part));
+    return new RegExp(`^${parts.join(".*")}$`, "u").test("/" + path);
+  };
+  return (
+    rules.some(matches) && !rules.some((rule) => rule.startsWith("!") && matches(rule.slice(1)))
+  );
+}
+
+function assetProblem({ path, bytes }: BuildFile, workerFirst: readonly string[]) {
+  const problem = pathProblem(path);
+  if (problem) return `${problem}.`;
+  // A site keeps its migrations in such files, so only public ones are refused.
+  if (/\.sql$/iu.test(path)) return "may be a copy of a database.";
+  if (bytes.byteLength > largestAsset) return "is larger than 25 MiB, the most Cloudflare serves.";
+  if (isMedia(path) && !reachesWorker(path, workerFirst))
+    return `needs "/*${extname(path)}" in assets.runWorkerFirst in cloudflare.config.ts, so that a player can ask for part of it. Then src/worker.ts has to answer with serveFile.`;
+  return undefined;
+}
+
+/** Everything the site serves as a file, which is `public` and what Vite makes of `src`. */
+function collectAssets(workerFirst: readonly string[]) {
+  const assets = collect(join(output, "assets"), "assets");
+  const problems = assets.flatMap((file) => {
+    const problem = assetProblem(file, workerFirst);
+    if (!problem) return [];
+    const source = join("public", file.path);
+    return [`  ${existsSync(source) ? source : file.path} ${problem}`];
+  });
+  const rules = countHeaderRules(assets);
+  if (rules > mostHeaderRules)
+    problems.push(
+      `  public/_headers needs ${rules} rules, with one for the content type of each kind of file. Cloudflare reads only ${mostHeaderRules}.`,
+    );
+  if (problems.length)
+    throw new Error(`These files can't go online as they are:\n${problems.join("\n")}`);
+  return assets;
 }
 
 const generated = "src/routeTree.gen.ts";
@@ -115,8 +173,9 @@ Keep the site's files in ${folders}. ${names}`;
 function readOutput(settings: SiteSettings = {}) {
   const file = join(output, "worker.config.json");
   rejectLinks(file);
-  const { manifest, env } = workerConfig(readFileSync(file, "utf8"));
-  const bound = new Set(Object.keys(env).filter((name) => name !== "PAKSHI"));
+  const { manifest, env, assets } = workerConfig(readFileSync(file, "utf8"));
+  const workerFirst = assets?.runWorkerFirst ?? [];
+  const bound = new Set(Object.keys(env).filter((name) => name !== "PAKSHI" && name !== "ASSETS"));
   const declared = new Set(Object.keys(settings).map(siteSettingName));
   const prefix = settingPrefix("site");
   const unprefixed = [...bound].find((name) => !name.startsWith(prefix));
@@ -137,7 +196,8 @@ function readOutput(settings: SiteSettings = {}) {
   return {
     mainModule: manifest.mainModule,
     modules: collect(join(output, "bundle"), "bundle"),
-    assets: collect(join(output, "assets"), "assets"),
+    assets: collectAssets(workerFirst),
+    workerFirst,
   };
 }
 
