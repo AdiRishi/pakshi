@@ -41,7 +41,7 @@ const config = defineSite({
 });
 
 export async function buy(binding: RuntimeBinding, visitor: { id: string }, key: string) {
-  const { shop } = createClient(config, binding, { cookie: "session" });
+  const { shop } = createClient(config, { PAKSHI: binding }, { cookie: "session" });
   const audio = await shop.start({ offer: "audio", recipient: visitor, idempotencyKey: key });
   if (audio.status === "ready" && audio.action.kind === "hosted") return audio.action.url;
   if (audio.status === "pending") return shop.status(audio.checkoutId);
@@ -68,10 +68,9 @@ export async function annotated(
   tax: OfferTax,
   visitor: { id: string },
 ) {
-  const { shop } = createClient(
-    defineSite({ modules: { shop: checkout({ offers, tax }) } }),
-    binding,
-  );
+  const { shop } = createClient(defineSite({ modules: { shop: checkout({ offers, tax }) } }), {
+    PAKSHI: binding,
+  });
   return shop.start({ offer: "audio", recipient: visitor, idempotencyKey: "annotated" });
 }
 
@@ -89,7 +88,7 @@ export async function renew(
 }
 
 export async function offers(binding: RuntimeBinding, key: string) {
-  const site = createClient(config, binding, { guest: await issueGuest(binding) });
+  const site = createClient(config, { PAKSHI: binding }, { guest: await issueGuest(binding) });
   await site.shop.start({ offer: "map", idempotencyKey: key });
   await site.shop.start({ offer: "pass", subscriber: { id: "walker" }, idempotencyKey: key });
   // @ts-expect-error A recording needs a recipient, even with a guest credential.
@@ -123,7 +122,7 @@ export const untaxed = checkout({
 });
 
 export async function basket(binding: RuntimeBinding, key: string) {
-  const site = createClient(defineSite({ modules: { shop: products } }), binding);
+  const site = createClient(defineSite({ modules: { shop: products } }), { PAKSHI: binding });
   const plan = await site.shop.prepare({ cartId: key });
   // @ts-expect-error This site sells only from its Commerce catalogue.
   await site.shop.start({ offer: "map", idempotencyKey: key });

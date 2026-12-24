@@ -1,8 +1,10 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 
+import { settingPrefix, siteSettingName, type SiteSettings } from "@repo/protocol";
 import {
   assetPath,
+  refuseExposedSettings,
   sealBuild,
   sourceDirectories,
   sourcePath,
@@ -15,6 +17,7 @@ import * as Schema from "effect/Schema";
 import { getExtendsChain } from "get-tsconfig";
 
 import { rejectLinks } from "./files.ts";
+import { localValues } from "./local-settings.ts";
 import { loadBuild, saveBuild } from "./storage.ts";
 import { buildWorkflows } from "./workflows.ts";
 
@@ -25,13 +28,21 @@ const workerConfig = Schema.decodeUnknownSync(
       name: Schema.NonEmptyString,
       compatibilityDate: Schema.Literal("2026-12-01"),
       compatibilityFlags: Schema.Tuple([Schema.Literal("nodejs_compat")]),
-      env: Schema.Struct({
-        PAKSHI: Schema.Struct({
-          type: Schema.Literal("worker"),
-          worker: Schema.Literal("pakshi-runtime"),
-          exportName: Schema.Literal("SiteApi"),
+      env: Schema.StructWithRest(
+        Schema.Struct({
+          PAKSHI: Schema.Struct({
+            type: Schema.Literal("worker"),
+            worker: Schema.Literal("pakshi-runtime"),
+            exportName: Schema.Literal("SiteApi"),
+          }),
         }),
-      }),
+        [
+          Schema.Record(
+            Schema.String.check(Schema.isPattern(/^(?!PAKSHI$)/u)),
+            Schema.Struct({ type: Schema.Literal("secret") }),
+          ),
+        ],
+      ),
       manifest: Schema.Struct({
         type: Schema.Literal("partial"),
         mainModule: Schema.NonEmptyString,
@@ -66,10 +77,28 @@ function collect(root: string, kind: "source" | "assets" | "bundle") {
   return files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 }
 
-function readOutput() {
-  const settings = join(output, "worker.config.json");
-  rejectLinks(settings);
-  const { manifest } = workerConfig(readFileSync(settings, "utf8"));
+function readOutput(settings: SiteSettings = {}) {
+  const file = join(output, "worker.config.json");
+  rejectLinks(file);
+  const { manifest, env } = workerConfig(readFileSync(file, "utf8"));
+  const bound = new Set(Object.keys(env).filter((name) => name !== "PAKSHI"));
+  const declared = new Set(Object.keys(settings).map(siteSettingName));
+  const prefix = settingPrefix("site");
+  const unprefixed = [...bound].find((name) => !name.startsWith(prefix));
+  if (unprefixed)
+    throw new Error(
+      `cloudflare.config.ts lists ${unprefixed}. Name it ${prefix}${unprefixed} there, and declare ${unprefixed} in settings in defineSite.`,
+    );
+  const missing = [...declared.difference(bound)];
+  const unknown = [...bound.difference(declared)];
+  if (missing.length)
+    throw new Error(
+      `Add this to env in cloudflare.config.ts, then build again:\n${missing.map((name) => `  ${name}: bindings.secret(),`).join("\n")}`,
+    );
+  if (unknown.length)
+    throw new Error(
+      `cloudflare.config.ts lists settings that pakshi.config.ts does not declare. Remove them, or add them to settings in defineSite:\n${unknown.map((name) => `  ${name.slice(prefix.length)}: "text",`).join("\n")}`,
+    );
   return {
     mainModule: manifest.mainModule,
     modules: collect(join(output, "bundle"), "bundle"),
@@ -77,10 +106,14 @@ function readOutput() {
   };
 }
 
-export async function captureBuild(projectFiles: readonly string[] = []) {
-  const output = readOutput();
+/** Pass the operator's values, if there are any, to refuse a build that contains one. */
+export async function captureBuild(
+  projectFiles: readonly string[] = [],
+  operator: Readonly<Record<string, string>> = {},
+) {
+  const { runtime, workflows: declared, settings, dependencies } = await loadSiteConfig("build");
+  const output = readOutput(settings);
   const source = collect(".", "source");
-  const { runtime, workflows: declared, dependencies } = await loadSiteConfig("build");
   const { workflows, dependencies: inputs } = await buildWorkflows(declared);
   const captured = new Set(source.map((file) => file.path));
   const configs = captured.has("tsconfig.json")
@@ -104,7 +137,10 @@ export async function captureBuild(projectFiles: readonly string[] = []) {
     source,
     config: runtime,
     ...(workflows.length && { workflows }),
+    ...(Object.keys(settings).length && { settings }),
   });
+  if (build.settings)
+    for (const values of [operator, localValues()]) refuseExposedSettings(build, values);
   await saveBuild(build);
   return build;
 }
@@ -114,10 +150,14 @@ export async function loadPreview(): Promise<{
   runtime: ReleaseBuild["config"];
   dependencies: string[];
   workflows: readonly WorkflowBundle[];
+  settings: SiteSettings;
 }> {
-  const { id, config, source, workflows = [] } = await loadBuild();
-  if (sealBuild({ ...readOutput(), source, config, workflows }).id !== id) {
+  const { id, config, source, workflows = [], settings } = await loadBuild();
+  const output = readOutput(settings);
+  if (
+    sealBuild({ ...output, source, config, workflows, ...(settings && { settings }) }).id !== id
+  ) {
     throw new Error("The preview files have changed. Run pnpm build before starting a preview.");
   }
-  return { id, runtime: config, dependencies: [], workflows };
+  return { id, runtime: config, dependencies: [], workflows, settings: settings ?? {} };
 }

@@ -234,7 +234,7 @@ async function addPhotos(cwd: string) {
   await writeFile(join(cwd, "src/photos.ts"), example("src/photos.ts"));
   await writeFile(join(cwd, "src/services.ts"), example("src/services.ts"));
   await addImport("src/worker.ts", 'import { servePhoto } from "./photos";');
-  const client = "const site = createClient(config, PAKSHI);";
+  const client = "const site = createClient(config, this.env);";
   const serve = example("In src/worker.ts, after createClient");
   await change("src/worker.ts", client, client + "\n" + serve);
   const list = "src/components/service-list.tsx";

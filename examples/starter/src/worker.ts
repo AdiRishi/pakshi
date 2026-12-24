@@ -30,7 +30,7 @@ export default class Site extends WorkerEntrypoint<Bindings> {
       });
     }
 
-    const site = createClient(config, PAKSHI);
+    const site = createClient(config, this.env);
     if (pathname === "/__pakshi/preview") return previewDraft(request, site.content);
     return start.fetch(request, { context: { site } });
   }

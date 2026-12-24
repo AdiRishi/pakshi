@@ -18,7 +18,15 @@ test("creating a site in the current directory keeps local data out of Git", () 
   const result = createSite(directory.path);
 
   expect(result.status).toBe(0);
-  expect(readFileSync(join(directory.path, ".gitignore"), "utf8")).toContain(".pakshi/");
+  const git = (...args: string[]) =>
+    spawnSync("git", args, { cwd: directory.path, encoding: "utf8" }).stdout;
+  git("init");
+  const local = [".dev.vars", ".dev.vars.production", ".env", ".pakshi/data"];
+  expect(
+    git("check-ignore", ...local)
+      .trim()
+      .split("\n"),
+  ).toEqual(local);
 });
 
 test("creating a site leaves a nonempty directory untouched", () => {

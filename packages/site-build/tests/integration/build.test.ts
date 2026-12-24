@@ -2,7 +2,13 @@ import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promis
 import { join } from "node:path";
 
 import { decodeBuild, encodeBuild, sealBuild } from "@repo/release-format";
-import { captureBuild, loadBuild, loadPreview, restoreSource } from "@repo/site-build";
+import {
+  captureBuild,
+  loadBuild,
+  loadPreview,
+  localSettings,
+  restoreSource,
+} from "@repo/site-build";
 import { beforeEach, expect, it } from "vitest";
 
 const output = ".cloudflare/output/v1/workers/default";
@@ -14,7 +20,7 @@ const settings = {
   manifest: { type: "partial", mainModule: "index.js", modules: {} },
 };
 const config = `
-export default { callbacks: [], workflows: [], modules: { forms: {
+export default { callbacks: [], workflows: [], settings: {}, modules: { forms: {
   id: "forms",
   runtime: "@pakshi/forms-runtime",
   options: { definitions: { enquiry: {
@@ -106,6 +112,102 @@ it("rejects an output that targets another Runtime", async () => {
   await expect(captureBuild()).rejects.toThrow(Error);
 });
 
+const declaring = (settings: string) => config.replace("settings: {}", `settings: ${settings}`);
+const bind = (...names: string[]) =>
+  writeFile(
+    join(output, "worker.config.json"),
+    JSON.stringify({
+      ...settings,
+      env: {
+        ...settings.env,
+        ...Object.fromEntries(names.map((name) => [name, { type: "secret" }])),
+      },
+    }),
+  );
+
+it("prints the lines to add when cloudflare.config.ts misses a declared setting", async () => {
+  await writeFile("pakshi.config.ts", declaring('{ SMS_KEY: "text", SMS_ON: "boolean" }'));
+  await bind("PAKSHI_SITE_SMS_ON");
+  await expect(captureBuild()).rejects.toThrow("\n  PAKSHI_SITE_SMS_KEY: bindings.secret(),");
+  await bind("PAKSHI_SITE_SMS_KEY", "PAKSHI_SITE_SMS_ON", "PAKSHI_SITE_OLD_KEY");
+  await expect(captureBuild()).rejects.toThrow("does not declare");
+});
+
+it("saves the names and types of settings and none of their values", async () => {
+  await writeFile("pakshi.config.ts", declaring('{ SMS_KEY: "text" }'));
+  await writeFile(".dev.vars", "PAKSHI_SITE_SMS_KEY=local-private-key");
+  await bind("PAKSHI_SITE_SMS_KEY");
+  const build = await captureBuild([], { PAKSHI_SITE_SMS_KEY: "live-private-key" });
+  expect((await loadBuild()).settings).toEqual({ SMS_KEY: "text" });
+  expect((await loadPreview()).settings).toEqual({ SMS_KEY: "text" });
+  expect(Buffer.from(encodeBuild(build)).includes("private-key")).toBe(false);
+});
+
+it.each([
+  ["src/sms.ts", "local-private-key"],
+  [join(output, "assets/app.js"), "local-private-key"],
+  [join(output, "bundle/index.js"), "live-private-key"],
+])("refuses a build whose %s contains the value of a setting", async (file, value) => {
+  await writeFile("pakshi.config.ts", declaring('{ SMS_KEY: "text" }'));
+  await writeFile(".dev.vars", "PAKSHI_SITE_SMS_KEY=local-private-key");
+  await bind("PAKSHI_SITE_SMS_KEY");
+  await writeFile(file, `const key = "${value}";`);
+  const error = await captureBuild([], { PAKSHI_SITE_SMS_KEY: "live-private-key" }).catch(String);
+  expect(error).toContain("contains the value of PAKSHI_SITE_SMS_KEY");
+  expect(error).not.toContain(value);
+});
+
+it.each([
+  ["a private key on several lines", "-----BEGIN KEY-----\nabc123\n-----END KEY-----"],
+  ["a key with a quote in it", 'clinic"private"key'],
+])("finds %s as it is written in source", async (_kind, value) => {
+  await writeFile("pakshi.config.ts", declaring('{ SMS_KEY: "text" }'));
+  await bind("PAKSHI_SITE_SMS_KEY");
+  await writeFile("src/sms.ts", `const key = ${JSON.stringify(value)};`);
+  await expect(captureBuild([], { PAKSHI_SITE_SMS_KEY: value })).rejects.toThrow("src/sms.ts");
+});
+
+it("says what to do when the value it found is public", async () => {
+  await writeFile("pakshi.config.ts", declaring('{ SMS_FROM: "text" }'));
+  await bind("PAKSHI_SITE_SMS_FROM");
+  await writeFile("src/contact.ts", 'export const phone = "+441632960123";');
+  await expect(captureBuild([], { PAKSHI_SITE_SMS_FROM: "+441632960123" })).rejects.toThrow(
+    "remove the setting",
+  );
+});
+
+it.each([".dev.vars.production", ".dev.vars.development"])(
+  "refuses %s, which Cloudflare would read instead of the checked values",
+  async (file) => {
+    await writeFile("pakshi.config.ts", declaring('{ SMS_KEY: "text" }'));
+    await bind("PAKSHI_SITE_SMS_KEY");
+    await writeFile(".dev.vars", "PAKSHI_SITE_SMS_KEY=local-private-key");
+    await writeFile(file, "PAKSHI_SITE_SMS_KEY=other-private-key");
+    await expect(captureBuild()).rejects.toThrow(file);
+    expect(() => localSettings({ SMS_KEY: "text" })).toThrow(file);
+  },
+);
+
+it("names a binding that lacks the prefix, and the name to use", async () => {
+  await writeFile("pakshi.config.ts", declaring('{ SMS_KEY: "text" }'));
+  await bind("SMS_KEY");
+  await expect(captureBuild()).rejects.toThrow("PAKSHI_SITE_SMS_KEY");
+});
+
+it("accepts settings whose values are public in the source anyway", async () => {
+  await writeFile(
+    "pakshi.config.ts",
+    declaring('{ SMS_FROM: "text", SMS_HOST: "url", SMS_ON: "boolean" }'),
+  );
+  await bind("PAKSHI_SITE_SMS_FROM", "PAKSHI_SITE_SMS_HOST", "PAKSHI_SITE_SMS_ON");
+  await writeFile(
+    ".dev.vars",
+    "PAKSHI_SITE_SMS_FROM=Clinic\nPAKSHI_SITE_SMS_HOST=http://localhost:4000/\nPAKSHI_SITE_SMS_ON=true",
+  );
+  await writeFile("src/sms.ts", 'export const test = ["Clinic", "http://localhost:4000/", true];');
+  await expect(captureBuild()).resolves.toMatchObject({ settings: { SMS_FROM: "text" } });
+});
+
 it("rejects binding requests added to a portable build", async () => {
   const original = encodeBuild(await captureBuild());
   const bytes = Buffer.concat([
@@ -165,7 +267,7 @@ const calendar = {
 it("keeps a content-only build independent of its SDK alias and local changes", async () => {
   await writeFile(
     "pakshi.config.ts",
-    `export default { callbacks: [], workflows: [], modules: { calendar: { ...${JSON.stringify(calendar)}, client() {} } } };`,
+    `export default { callbacks: [], workflows: [], settings: {}, modules: { calendar: { ...${JSON.stringify(calendar)}, client() {} } } };`,
   );
   await captureBuild();
   await writeFile("pakshi.config.ts", config);
@@ -176,7 +278,7 @@ it("keeps a content-only build independent of its SDK alias and local changes", 
 it("packages Auth on its own under its permanent ID", async () => {
   await writeFile(
     "pakshi.config.ts",
-    'export default { callbacks: [], workflows: [], modules: { members: { id: "auth", client() {} } } };',
+    'export default { callbacks: [], workflows: [], settings: {}, modules: { members: { id: "auth", client() {} } } };',
   );
   const build = decodeBuild(encodeBuild(await captureBuild()));
   expect(build.config).toEqual({ auth: { id: "auth" } });
@@ -198,7 +300,7 @@ it("rejects duplicate module IDs instead of overwriting one SDK alias with anoth
   const content = JSON.stringify(calendar);
   await writeFile(
     "pakshi.config.ts",
-    `export default { callbacks: [], workflows: [], modules: { calendar: ${content}, listings: ${content} } };`,
+    `export default { callbacks: [], workflows: [], settings: {}, modules: { calendar: ${content}, listings: ${content} } };`,
   );
   await expect(captureBuild()).rejects.toThrow("Add the content module only once.");
 });

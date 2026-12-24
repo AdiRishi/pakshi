@@ -47,7 +47,7 @@ export default defineSite({
 `;
 
 /** Sells both offers from plain routes, so nothing else in the starter is involved. */
-const routes = `    const site = createClient(config, PAKSHI, { cookie: request.headers.get("cookie") ?? "" });
+const routes = `    const site = createClient(config, this.env, { cookie: request.headers.get("cookie") ?? "" });
     if (pathname.startsWith("/__pakshi/auth/")) return site.auth.handle(request);
     if (pathname === "/buy/recording") {
       const recipient = await site.auth.requireUser();

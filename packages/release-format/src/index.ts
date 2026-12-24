@@ -8,4 +8,5 @@ export {
   parseBuildId,
   sealBuild,
 } from "./build.ts";
+export { operatorSettings, refuseExposedSettings } from "./settings.ts";
 export { assetPath, sourcePath, sourceDirectories } from "./paths.ts";

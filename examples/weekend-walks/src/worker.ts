@@ -91,7 +91,7 @@ export default class WeekendWalks extends WorkerEntrypoint<Bindings> {
     }
 
     if (url.pathname === "/__pakshi/preview") {
-      return previewDraft(request, createClient(config, env.PAKSHI).content);
+      return previewDraft(request, createClient(config, env).content);
     }
 
     if (url.pathname.startsWith(photoPath)) {
@@ -100,7 +100,7 @@ export default class WeekendWalks extends WorkerEntrypoint<Bindings> {
       }
       const address = photoAddress.safeParse(url.pathname.slice(photoPath.length).split("/"));
       if (!address.success) return new Response(null, { status: 404 });
-      return createClient(config, env.PAKSHI).media.read(...address.data, request);
+      return createClient(config, env).media.read(...address.data, request);
     }
 
     // Local sites share a hostname, and browser cookies ignore ports.
@@ -111,7 +111,7 @@ export default class WeekendWalks extends WorkerEntrypoint<Bindings> {
       .find((entry) => entry.startsWith(cookie + "="))
       ?.slice(cookie.length + 1);
     const address = request.headers.get("CF-Connecting-IP") ?? undefined;
-    const site = createClient(config, env.PAKSHI, {
+    const site = createClient(config, env, {
       guest,
       address,
       cookie: request.headers.get("Cookie") ?? undefined,
@@ -121,7 +121,7 @@ export default class WeekendWalks extends WorkerEntrypoint<Bindings> {
     if (url.pathname.startsWith("/__pakshi/auth/")) return site.auth.handle(request);
     if (!["/api/guest", "/api/group-enquiry", "/api/group-enquiry/upload"].includes(url.pathname)) {
       return start.fetch(request, {
-        context: { site, guestSite: createClient(config, env.PAKSHI, { guest }) },
+        context: { site, guestSite: createClient(config, env, { guest }) },
       });
     }
     if (request.method !== "POST") return new Response(null, { status: 405 });

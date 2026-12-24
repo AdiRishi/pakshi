@@ -212,7 +212,7 @@ Forms accepts about 20 new submissions a minute from one visitor, and as many up
 Pass the visitor's IP address to `createClient`, so that clearing cookies doesn't reset the count. Without it, Forms counts each guest credential.
 
 ```ts title="src/worker.ts"
-const site = createClient(config, env.PAKSHI, {
+const site = createClient(config, env, {
 	guest,
 	address: request.headers.get("CF-Connecting-IP") ?? undefined,
 })

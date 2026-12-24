@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@repo/module-plan": "workspace:*",
+    "@repo/protocol": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

@@ -43,7 +43,7 @@ export default defineSite({ modules: { auth: auth() } })
 Create the SDK client for each request. In the starter, `guest` is the existing guest credential. If the site has no guest operations, omit that option.
 
 ```ts
-const site = createClient(config, env.PAKSHI, {
+const site = createClient(config, env, {
   guest,
   cookie: request.headers.get("Cookie") ?? undefined,
 })

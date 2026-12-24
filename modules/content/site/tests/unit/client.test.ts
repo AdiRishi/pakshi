@@ -60,7 +60,7 @@ const runtime: RuntimeBinding = {
 };
 
 await test("datetime filters cross RPC as UTC strings and only declared dates are hydrated", async () => {
-  const site = createClient(config, runtime);
+  const site = createClient(config, { PAKSHI: runtime });
   const page = await site.calendar.walks.list({
     locale: "fr",
     include: { leader: true },
@@ -75,7 +75,7 @@ await test("datetime filters cross RPC as UTC strings and only declared dates ar
 });
 
 await test("an undefined filter cannot silently turn a targeted query into a full list", async () => {
-  const site = createClient(config, runtime);
+  const site = createClient(config, { PAKSHI: runtime });
   await assert.rejects(
     // @ts-expect-error JavaScript callers can pass an explicit undefined.
     site.calendar.walks.list({ where: { leader: undefined } }),
@@ -94,7 +94,7 @@ await test("a draft change sends dates and cleared fields, and reads back typed 
     live: null,
     data: { title: "Harbour", startsAt: start, leader: "ada" },
   };
-  const site = createClient(config, {
+  const PAKSHI: typeof runtime = {
     ...runtime,
     async invoke({ operation, input }) {
       assert.equal(operation, "save");
@@ -106,7 +106,8 @@ await test("a draft change sends dates and cleared fields, and reads back typed 
       });
       return { status: "saved", draft };
     },
-  });
+  };
+  const site = createClient(config, { PAKSHI });
   const result = await site.calendar.walks.drafts.update("harbour", {
     version: "v1",
     changes: { startsAt: new Date(start), note: null, title: undefined },
