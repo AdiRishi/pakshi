@@ -34,6 +34,7 @@ pnpm add @pakshi/auth
 ```diff title="src/worker.ts"
      const site = createClient(config, this.env, {
 +      cookie: request.headers.get("Cookie") ?? undefined,
+       guest,
        address: request.headers.get("CF-Connecting-IP") ?? undefined,
      });
 +    if (pathname.startsWith("/__pakshi/auth/")) return site.auth.handle(request);
@@ -363,3 +364,4 @@ If codes fail to send, staff see why in Studio under **Activity**, in **Failed s
 ## Next
 
 - Sell something: [Selling](/guide/selling)
+- Sell a membership: [Passes](/guide/passes)

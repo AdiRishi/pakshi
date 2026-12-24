@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { expect } from "@playwright/test";
 
-import { followGuide } from "../guide.ts";
+import { applyGuide, followGuide } from "../guide.ts";
 import { acceptInvitation, launch, test } from "../installed-site.ts";
 import { photo } from "./photo.ts";
 
@@ -53,17 +53,22 @@ test("a developer adds a field to a new site, and staff publish a service with i
   await expect(visitor.getByText("Ready in three days")).toBeVisible();
 });
 
-test("Editable pages and photos: visitors see a service with its photo", async ({
+test("Editable pages and photos: visitors see a service with its photo and longer text", async ({
   createSite,
   page,
 }) => {
   const cwd = await createSite("photos");
-  await followGuide(cwd, "content");
+  await applyGuide(cwd, "content");
+  await followGuide(cwd, "content", "richtext");
   await using site = await launch(cwd, "--fresh", "--built", "--owner=owner@example.com");
   await acceptInvitation(page, site.inviteFile);
   await page.getByRole("link", { name: "New entry" }).click();
   await page.getByLabel("Name", { exact: true }).fill("Gilding");
   await page.getByLabel("Starting price in pounds").fill("90");
+  const about = page.getByRole("textbox", { name: "About this service" });
+  await about.fill("We use real gold leaf.");
+  await about.press("ControlOrMeta+a");
+  await page.getByRole("button", { name: "Bold" }).click();
   await page.getByRole("button", { name: /Choose an image$/u }).click();
   const frame = { ...(await photo(page, 1440)), name: "frame.png" };
   await page.getByRole("dialog").locator('input[type="file"]').first().setInputFiles(frame);
@@ -77,4 +82,5 @@ test("Editable pages and photos: visitors see a service with its photo", async (
   await page.goto(site.site);
   const shown = page.getByRole("img", { name: "A gilded frame" });
   await shown.evaluate((photo: HTMLImageElement) => photo.decode());
+  await expect(page.getByRole("strong")).toHaveText("We use real gold leaf.");
 });

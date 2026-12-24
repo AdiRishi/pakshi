@@ -1,0 +1,227 @@
+---
+title: "Passes"
+description: "Sell a month of access that ends by itself"
+---
+
+Use this when people pay for a period, such as a membership, a course or a library that is open for a month. In this example, a dental clinic sells a care plan. Its members see the number of a dentist who answers at weekends.
+
+This continues [Visitor accounts](/guide/accounts), because a pass belongs to an account. **Each period is a payment of its own.** Pakshi never charges anyone again, so a member who wants another month buys it. Read what [Selling](/guide/selling) says about real payments first.
+
+```sh
+pnpm add @pakshi/access @pakshi/customers @pakshi/payments @pakshi/subscriptions
+```
+
+## 1. Say what the pass opens
+
+```ts title="src/offers.ts"
+import { libraryPass } from "@pakshi/payments";
+
+/** Amounts are in pence. */
+export const offers = {
+  "care-month": {
+    title: "Care plan, one month",
+    amount: 1500,
+    currency: "GBP",
+    taxClass: "standard",
+    // The name of the pass, its months, and everything that it opens.
+    fulfilment: libraryPass("care", 1, ["weekend-line"]),
+  },
+} as const;
+
+/** 20% VAT, already in the prices. Ask the owner which rate applies. */
+export const tax = { mode: "inclusive", rates: { standard: 2000 } } as const;
+```
+
+```diff title="pakshi.config.ts"
++import { access } from "@pakshi/access";
+ import { auth } from "@pakshi/auth";
+@@
++import { customers } from "@pakshi/customers";
+ import { email } from "@pakshi/email";
+@@
++import { checkout } from "@pakshi/payments";
++import { subscriptions } from "@pakshi/subscriptions";
+ import {
+   action,
+@@
+ import { confirmBooking, remindPatients } from "./src/emails.ts";
++import { offers, tax } from "./src/offers.ts";
+@@
+     auth: auth(),
++    customers: customers(),
++    access: access(),
++    subscriptions: subscriptions(),
++    checkout: checkout({ offers, tax, returnPath: "/care" }),
+```
+
+Buyers come back to `/care` after the payment.
+
+## 2. Sell it on the server
+
+```ts title="src/care.ts"
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+
+import { inWords } from "./clinic-time";
+
+/** Null when nobody is signed in. */
+export const openCare = createServerFn().handler(async ({ context: { site } }) => {
+  if (!(await site.auth.currentUser())) return null;
+  const [member, passes] = await Promise.all([
+    site.access.has("weekend-line"),
+    site.subscriptions.list(),
+  ]);
+  const until = passes.find(({ renews }) => renews)?.paidThrough;
+  return {
+    // What members pay for leaves the server only for a member.
+    phone: member ? "020 7946 0123" : null,
+    until: until ? inWords(new Date(until)) : null,
+  };
+});
+
+const payment = z.object({ key: z.uuidv4() });
+
+/** Answers with the address of the payment page, or null if this payment is already closed. */
+export const buyMonth = createServerFn({ method: "POST" })
+  .validator(payment)
+  .handler(async ({ context: { site }, data: { key } }) => {
+    const subscriber = await site.auth.requireUser();
+    let result = await site.checkout.recover({ idempotencyKey: key });
+    if (!result) {
+      const pass = (await site.subscriptions.list()).find(({ renews }) => renews);
+      const started = await site.checkout.start({
+        offer: "care-month",
+        subscriber,
+        idempotencyKey: key,
+        // The new month follows the one they have. Without this, it would start today.
+        ...(pass && { agreementId: pass.agreementId }),
+      });
+      if (!("checkoutId" in started)) throw new Error(`No payment started: ${started.status}`);
+      result = started;
+    }
+    if (result.status !== "ready") return null;
+    if (result.action.kind !== "hosted") throw new Error("This site has no payment form.");
+    return result.action.url;
+  });
+
+/** A pass has no order. It is there once the payment is fulfilled. */
+export const checkPayment = createServerFn({ method: "POST" })
+  .validator(payment)
+  .handler(async ({ context: { site }, data: { key } }) => {
+    const found = await site.checkout.recover({ idempotencyKey: key });
+    if (found?.status === "paid" && found.fulfilment === "pending") return "pending";
+    return found && found.status;
+  });
+```
+
+## 3. Add the page
+
+The same page sells the pass, waits for the payment and shows what the pass opens.
+
+```tsx title="src/routes/care.tsx"
+import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+
+import { buyMonth, checkPayment, openCare } from "../care";
+
+export const Route = createFileRoute("/care")({ loader: () => openCare(), component: CarePage });
+
+const messages = {
+  ready: "You haven’t paid yet. Press the button to continue.",
+  pending: "We’re waiting for your payment to arrive. This page updates by itself.",
+  paid: "Thank you. We have your payment.",
+  expired: "Your last payment was not finished. You haven’t paid.",
+  rejected: "The payment was refused. You haven’t paid.",
+  failed: "We couldn’t reach the clinic. Reload this page to see where you are.",
+};
+
+function CarePage() {
+  const care = Route.useLoaderData();
+  const router = useRouter();
+  const [status, setStatus] = useState<keyof typeof messages>();
+  // Until the page knows how the last payment ended, nobody can start another.
+  const [busy, setBusy] = useState(true);
+
+  // A payment page can only send the buyer back, not say why.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let open = true;
+    async function look() {
+      const key = localStorage.getItem("care-payment");
+      const found = key && (await checkPayment({ data: { key } }).catch(() => "failed" as const));
+      if (!open) return;
+      if (found) setStatus(found);
+      if (found === "pending" || found === "failed") return (timer = setTimeout(look, 2000));
+      if (found && found !== "ready") localStorage.removeItem("care-payment");
+      if (found === "paid") await router.invalidate();
+      setBusy(false);
+    }
+    void look();
+    return () => {
+      open = false;
+      clearTimeout(timer);
+    };
+  }, [router]);
+
+  async function buy() {
+    setBusy(true);
+    // The same key until this payment closes, so nobody pays twice for one month.
+    const key = localStorage.getItem("care-payment") ?? crypto.randomUUID();
+    localStorage.setItem("care-payment", key);
+    try {
+      const url = await buyMonth({ data: { key } });
+      if (url) window.location.assign(url);
+      else window.location.reload();
+    } catch {
+      setStatus("failed");
+    }
+    setBusy(false);
+  }
+
+  return (
+    <main className="page section">
+      <h1 className="heading">Care plan</h1>
+      {status && <p role="status">{messages[status]}</p>}
+      {care?.phone && <p>At weekends, call our dentist on {care.phone}.</p>}
+      {care?.until && <p>Your plan ends on {care.until}.</p>}
+      {care ? (
+        <button disabled={busy} onClick={buy} className="mt-8 border p-2">
+          {care.until ? "Add another month, £15" : "Join for a month, £15"}
+        </button>
+      ) : (
+        <p>
+          <a href="/account" className="underline">
+            Sign in
+          </a>{" "}
+          to join or to see your plan.
+        </p>
+      )}
+    </main>
+  );
+}
+```
+
+```diff title="src/routes/account.tsx"
+       {appointments.length === 0 && <p className="mt-8">You have no appointments.</p>}
++      <p className="mt-8">
++        <a href="/care" className="underline">
++          Your care plan
++        </a>
++      </p>
+```
+
+## Check it
+
+Run `pnpm check`, then `pnpm dev`. Sign in at `/account`, follow **Your care plan**, and join. After **Simulate payment**, the page shows the number and the day the plan ends. Add another month, and that day moves by a month. Sign out, and the number is gone. In Studio, the pass is under **Passes**, where staff can also give one or end it.
+
+## If your case differs
+
+- **Several passes:** give each its own name in `libraryPass`, and look for its `plan` in `site.subscriptions.list()`.
+- **Lower prices in the shop for members:** put the name of the price group in the list of what the pass opens. [Shop](/guide/shop#if-your-case-differs) says how to name a group.
+- **The site also sells goods:** there is one `returnPath` for both. `site.orders.byCheckout` always answers `null` for a pass, so keep what was bought beside the key, and send the buyer of a pass on to this page.
+- **No more months:** `await site.subscriptions.cancelAtPeriodEnd(agreementId)`. The member keeps what is paid.
+- **Something to open for good,** such as one course: `personalAccess`, as in [Selling](/guide/selling#if-your-case-differs).
+
+## Next
+
+- Give members a file: [Files and downloads](/guide/files)

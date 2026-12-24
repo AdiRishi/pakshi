@@ -84,5 +84,34 @@ export interface Values {
   readonly [name: string]: Value;
 }
 
+type RichTextMark =
+  | { readonly type: "bold" | "italic" }
+  /** Pakshi only saves `http`, `https`, `mailto` and `tel` links, and links within the site. */
+  | { readonly type: "link"; readonly attrs: { readonly href: string } };
+
+/** A part of a rich text, such as a paragraph or the words in it. */
+export type RichTextNode =
+  | { readonly type: "text"; readonly text: string; readonly marks?: readonly RichTextMark[] }
+  | { readonly type: "hardBreak"; readonly marks?: readonly RichTextMark[] }
+  | { readonly type: "horizontalRule" }
+  | { readonly type: "paragraph"; readonly content?: readonly RichTextNode[] }
+  | {
+      readonly type: "heading";
+      readonly attrs: { readonly level: 2 | 3 };
+      readonly content?: readonly RichTextNode[];
+    }
+  | {
+      readonly type: "blockquote" | "bulletList" | "listItem";
+      readonly content: readonly RichTextNode[];
+    }
+  | {
+      readonly type: "orderedList";
+      readonly attrs?: { readonly start: number; readonly type?: null };
+      readonly content: readonly RichTextNode[];
+    };
+
+/** The value of a `richText` field. */
+export type RichText = { readonly type: "doc"; readonly content: readonly RichTextNode[] };
+
 export type Problem = "required" | "invalid" | "unique" | "reference" | "media" | Limit;
 export type Problems = Readonly<Record<string, string>>;

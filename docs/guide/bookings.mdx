@@ -729,7 +729,19 @@ Wherever else you read one, its fields are in `data` too, such as `treatment.dat
 
 - **No emails to patients:** leave out step 6, and the fields `email` and `reminded`.
 - **Days that close later:** a closed day doesn't touch the appointments it already has. Staff move or cancel those.
-- **A number of places:** keep the places left on a record. Queue both writes on `site.data.batch()`: `increment(id, { by: { left: -1 }, if: { left: { gte: 1 } } })` and the booking. Then `await batch.commit()`. It saves both or neither, and returns `unmet` when no place is left.
+- **A number of places,** such as a class for ten: count the bookings. Don't save how many places are left, because that number stays wrong once staff with **Delete records** delete a booking. With a collection `classes` of your own, `claim` becomes:
+
+  ```ts
+  const lesson = await site.data.classes.get(id);
+  // Count after reading the class, so that a booking in between ends in a conflict.
+  const booked = await site.data.appointments.count({ class: id, status: "booked" });
+  if (!lesson || booked >= lesson.places) return { status: "taken", free: [] } as const;
+  const batch = site.data.batch();
+  batch.classes.update(id, { ifVersion: lesson.version, changes: {} });
+  return { status: "free", batch, values: { class: id } } as const;
+  ```
+
+  `book` still answers a repeated press first, and looks again when someone else was faster.
 
 ## Next
 

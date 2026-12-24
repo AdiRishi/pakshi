@@ -273,6 +273,8 @@ const result = await batch.commit()
 if (result.status === "unmet") return { status: "full" }
 ```
 
+A saved count is right only while every change goes through it. If staff may delete bookings in Studio, count the bookings instead, as [Bookings](/guide/bookings#if-your-case-differs) does.
+
 The `if` condition is checked in the same commit as the writes. When it fails, `commit` returns `unmet` with the record that stopped the batch, and saves nothing. A repeat with the same key returns `exists` and takes no second place. Every write in the batch depends on every condition, so the case in the warning above cannot happen.
 
 The SDK does not offer general transactions to site code. D1 cannot hold a transaction open while TypeScript makes a decision, and we don't want to imply that it can. Two sites that need the same rules can share an [independent reservations module](/architecture/modules#ways-to-extend-pakshi).

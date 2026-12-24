@@ -39,6 +39,12 @@ call data/treatments.list '{"where":{"minutes":"60"},"orderBy":{"name":"asc"},"l
 
 The address is `data/`, the collection and what to do. `key` is any text of yours. A second `create` with the same key changes nothing and answers `exists`, so you can repeat the command.
 
+`list` answers with up to 100 records, 25 by default. Send `nextCursor` as `cursor` for the next page. It is `null` on the last one.
+
+```json
+{ "items": [{ "id": "…", "version": "…", "name": "Filling", "minutes": "60" }], "nextCursor": null }
+```
+
 To change or delete a record, send the `id` and `version` that `create` and `list` answer with.
 
 ```sh
@@ -46,9 +52,17 @@ call data/treatments.update '{"id":"RECORD_ID","version":"VERSION","changes":{"n
 call data/treatments.delete '{"id":"RECORD_ID","version":"VERSION"}'
 ```
 
-- **A reference** is the other record's ID.
+- **A reference** is the other record's ID, which `titles` finds by name.
 - **A `datetime`** is text in UTC, such as `"2030-03-04T09:00:00.000Z"`.
 - **A `readOnly` field** can't be set here either. Use an action.
+
+Studio uses `titles` when staff choose a record in a field or a button. Name the page they are on, and the collection to search:
+
+```sh
+call data/appointments.titles '{"collection":"treatments","search":"filling"}'
+```
+
+It answers with a list, such as `[{"id":"…","title":"White filling"}]`.
 
 ## 4. Press a button
 
@@ -98,7 +112,7 @@ Every answer has a `status`. Only `saved`, `done` and `exists` mean that it work
 
 ## Other modules
 
-`call email/testInbox null` prints the simulated emails, `call forms/inbox '{}'` the messages from visitors, and `call jobs/list '{}'` the schedules and failed jobs. In a [test](/guide/testing), `local.staff` has the same calls with types, so your editor shows every operation and its input.
+`call email/testInbox null` prints the simulated emails, `call forms/inbox '{}'` the messages from visitors, and `call jobs/list '{}'` the schedules and failed jobs. `call access/people.titles '{"collection":"people","search":"asha@"}'` finds the ID of a visitor's account, which `access/people.run.give` asks for as `person`. In a [test](/guide/testing), `local.staff` has the same calls with types, so your editor shows every operation and its input.
 
 ## Next
 

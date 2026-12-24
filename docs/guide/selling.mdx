@@ -55,34 +55,9 @@ export default defineSite({
 });
 ```
 
-Both paths are the page in step 4. Buyers come back to it after they paid, and staff can send its link to someone who lost their order.
+Both paths are the page in step 3. Buyers come back to it after they paid, and staff can send its link to someone who lost their order.
 
-## 2. Recognise the buyer
-
-A purchase belongs to the browser that made it. This gives a browser a private ID the first time it sends something.
-
-```diff title="src/worker.ts"
-   createClient,
-+  issueGuest,
-   runSiteCall,
-@@
-+    const cookies = request.headers.get("Cookie") ?? "";
-+    const known = /(?:^|;\s*)__Host-guest=([^;]+)/u.exec(cookies)?.[1];
-+    const guest = request.method === "POST" ? await issueGuest(PAKSHI, known) : known;
-     const site = createClient(config, this.env, {
-+      guest,
-@@
--    return start.fetch(request, { context: { site } });
-+    const response = await start.fetch(request, { context: { site } });
-+    if (guest === known) return response;
-+    const reply = new Response(response.body, response);
-+    const year = 365 * 24 * 60 * 60;
-+    const cookie = `__Host-guest=${guest}; Path=/; Max-Age=${year}; Secure; HttpOnly; SameSite=Lax`;
-+    reply.headers.append("Set-Cookie", cookie);
-+    return reply;
-```
-
-## 3. Start a payment
+## 2. Start a payment
 
 ```ts title="src/purchases.ts"
 import { createServerFn } from "@tanstack/react-start";
@@ -95,6 +70,9 @@ const purchase = z.object({
   key: z.uuidv4(),
   contact: z.object({ name: z.string().trim().min(1).max(256), email: z.email().max(254) }),
 });
+
+/** A purchase belongs to the browser that made it, so the browser needs its private ID first. */
+export const openShop = createServerFn().handler(({ context }) => context.remember());
 
 /** Answers with the address of the payment page. */
 export const buy = createServerFn({ method: "POST" })
@@ -161,7 +139,7 @@ export function price(amount: number, currency = "GBP") {
 }
 ```
 
-## 4. Add the pages
+## 3. Add the pages
 
 ```tsx title="src/routes/shop.tsx"
 import { createFileRoute, useHydrated, useNavigate } from "@tanstack/react-router";
@@ -169,9 +147,9 @@ import { useState } from "react";
 
 import { price, purchaseOf, savePurchase } from "../my-purchase";
 import { offerIds, offers } from "../offers";
-import { buy } from "../purchases";
+import { buy, openShop } from "../purchases";
 
-export const Route = createFileRoute("/shop")({ component: Shop });
+export const Route = createFileRoute("/shop")({ loader: () => openShop(), component: Shop });
 
 function Shop() {
   const navigate = useNavigate();
@@ -343,7 +321,7 @@ Then press **Buy** again and close the payment page. The shop continues that sam
 +    checkout: checkout({ providers: ["stripe"], offers, tax, returnPath: "/order" }),
 ```
 
-In Stripe's test mode, the owner creates a key and a webhook. The webhook's address is `https://<name>-runtime.<account>.workers.dev/webhooks/payments/stripe`, where `<name>` is the name of the site. Stripe asks which events to send there. Choose all those that start with `checkout.session.`, `refund.` and `charge.dispute.`, and `charge.refunded`. Set these where you run the deployment:
+In Stripe's test mode, the owner creates a key and a webhook. The webhook's address is `https://<name>-runtime.<subdomain>.workers.dev/webhooks/payments/stripe`. [Deploy](/guide/deploy#1-ask-the-owner) says where to find both parts before the site is online. Stripe asks which events to send there. Choose all those that start with `checkout.session.`, `refund.` and `charge.dispute.`, and `charge.refunded`. Set these where you run the deployment:
 
 - `PAKSHI_STRIPE_MERCHANT` is the ID of the Stripe account.
 - `PAKSHI_STRIPE_SECRET_KEY` is the test key. It starts with `sk_test_` or `rk_test_`.
@@ -359,7 +337,7 @@ The deployment tries the key before the site goes online, and stops if it doesn'
 - **Buyers who have an account:** leave out `contact`, and Pakshi takes the name and address from their account. If the account has no name, `start` returns `incomplete`, so ask for it then.
 - **Show a signed-in buyer all their orders:** `const { items } = await site.orders.list()`, newest first. An order from before they signed in stays with the browser that made it.
 - **A download or a page that only buyers can open:** this needs [Visitor accounts](/guide/accounts), and `access()` and `customers()` from `@pakshi/access` and `@pakshi/customers`. Use `fulfilment: personalAccess("bridge-course")`, and pass `recipient: await site.auth.requireUser()` to `start`. Keep the file in a private field, and check `await site.access.has("bridge-course")` right before you send it, as in [Files and downloads](/guide/files). Staff can also give access or end it, under **Access** in Studio.
-- **Access for a month:** also add `subscriptions()` from `@pakshi/subscriptions`, and use `libraryPass("all-courses", 1, ["bridge-course", "poker-course"])` with `subscriber` in place of `recipient`. It's paid once and ends by itself. [Audio walks](/audio-walks) explains both.
+- **Access for a month,** such as a membership: [Passes](/guide/passes).
 - **The buyer changes their mind:** `await site.checkout.cancel({ idempotencyKey: key })` closes an unpaid payment.
 
 ## Next
