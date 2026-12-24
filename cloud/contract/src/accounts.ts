@@ -23,8 +23,7 @@ export const organizationSchema = z.strictObject({
   role: organizationRoleSchema,
   personal: z.boolean(),
 });
-export const projectInfoSchema = registeredProjectSchema.omit({ source: true, drafts: true });
-export const visibleProjectSchema = projectInfoSchema.extend({ role: projectRoleSchema });
+export const visibleProjectSchema = registeredProjectSchema.extend({ role: projectRoleSchema });
 
 export const loginRequestSchema = z.strictObject({
   project: projectSchema.optional(),

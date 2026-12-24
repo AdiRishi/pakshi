@@ -178,13 +178,15 @@ it("intersects a session with live roles and never restores it after removing an
   const approve = (scopes: string[]) =>
     api("approve", guest.headers, JSON.stringify({ code, project, organization, scopes }));
   expect((await approve(["publish"])).status).toBe(403);
-  expect((await approve(["source.read", "preview"])).status).toBe(204);
+  expect((await approve(["source.read", "source.write"])).status).toBe(204);
   const request = current(bearer(token));
-  await expect(authorizeProject(request, bindings, project, "preview")).resolves.toMatchObject({
-    account: guest.account,
-  });
+  await expect(authorizeProject(request, bindings, project, "source.write")).resolves.toMatchObject(
+    {
+      account: guest.account,
+    },
+  );
   const reader = await projects.grant({ ...grant, revision: builder.revision, role: "reader" });
-  await expect(authorizeProject(request, bindings, project, "preview")).rejects.toMatchObject({
+  await expect(authorizeProject(request, bindings, project, "source.write")).rejects.toMatchObject({
     status: 403,
   });
   expect(await (await api("scopes", bearer(token))).json()).toMatchObject({
@@ -227,23 +229,25 @@ it("accepts a CI credential for its own scopes without turning it into an accoun
   const { credential, id } = await projects.issueCredential({
     account,
     project,
-    scopes: ["preview"],
+    scopes: ["source.write"],
     expiresAt,
   });
   const request = current(bearer(credential));
   expect(await (await api("scopes", bearer(credential))).json()).toEqual({
     organization,
     project,
-    scopes: ["preview"],
+    scopes: ["source.write"],
     expiresAt,
   });
   await expect(requireAccount(request, bindings)).rejects.toMatchObject({ status: 401 });
   await expect(authorizeProject(request, bindings, project, "publish")).rejects.toMatchObject({
     status: 403,
   });
-  await expect(authorizeProject(request, bindings, project, "preview")).resolves.toMatchObject({
-    account,
-  });
+  await expect(authorizeProject(request, bindings, project, "source.write")).resolves.toMatchObject(
+    {
+      account,
+    },
+  );
   await projects.revokeCredential({ account, project, id });
   expect((await api("scopes", bearer(credential))).status).toBe(401);
 });

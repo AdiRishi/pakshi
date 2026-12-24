@@ -15,7 +15,6 @@
     "@effect/platform-node": "catalog:",
     "@repo/bindings": "workspace:*",
     "@repo/hostnames": "workspace:*",
-    "@repo/limits": "workspace:*",
     "alchemy": "catalog:",
     "effect": "catalog:"
   },
