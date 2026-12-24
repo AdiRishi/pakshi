@@ -331,9 +331,11 @@ const release = Effect.fnUntraced(function* (
     async prepare(connection: { token: string; version: string | undefined }) {
       const runtime = connect(connection);
       await saveBuild(host, build);
+      await session.hold();
       // Until it is promoted, only this command can reach the new Runtime.
       if (connection.version) await host.stageRuntime(connection.version);
       await runtime.initialize(runtimeName(name));
+      await session.hold();
       // Only code that the database has accepted, so an older checkout can't replace a newer module.
       await saveModules(host, config, modules);
       await catchUp(runtime);
@@ -349,6 +351,8 @@ const release = Effect.fnUntraced(function* (
       await history.start(record, revision.definition);
       begun = runtime;
       await runtime.begin(toSwitch(record));
+      // The pages are replaced next.
+      await session.hold();
     },
     async confirm(connection: { token: string; version: string | undefined }) {
       const runtime = connect(connection);
@@ -405,7 +409,7 @@ const release = Effect.fnUntraced(function* (
           ),
         ),
         Effect.flatMap((outcome) =>
-          outcome
+          outcome && outcome !== reason(cause)
             ? new DeploymentError({ message: `${reason(cause)}\n${outcome}`, cause })
             : Effect.void,
         ),
@@ -417,7 +421,7 @@ const release = Effect.fnUntraced(function* (
   if (!output)
     return yield* new DeploymentError({ message: "The deployment did not record its resources." });
   const { databaseId, runtimeVersion } = output;
-  const addresses = yield* attempt(() => syncAddresses(host, host.query(databaseId)));
+  const addresses = yield* attempt(() => syncAddresses(host, host.query(databaseId), session.hold));
   yield* attempt(() => history.finish(record, "live"));
   const { headerFile } = yield* attempt(() =>
     saveStaffHeader({ accountId, name }, Redacted.value(output.staffToken)),

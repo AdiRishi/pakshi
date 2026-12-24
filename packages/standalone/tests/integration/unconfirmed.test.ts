@@ -11,6 +11,7 @@ import {
   expireLease,
   forms,
   instead,
+  outcome,
   records,
   refuse,
   seal,
@@ -114,7 +115,7 @@ await test("a deployment that slept too long changes nothing of the one that rep
   writeVault();
   const keep = (name: string) => seal(name, { modules: [vault] });
   await publish(keep("calendar"), { PAKSHI_VAULT_TOKEN: "key-zero" });
-  instead(context, "/schema/prepare", async (send) => {
+  const bravo = instead(context, "/schema/prepare", async (send) => {
     const answer = await send();
     using db = new DatabaseSync("deploy.sqlite");
     db.exec(expireLease);
@@ -123,10 +124,9 @@ await test("a deployment that slept too long changes nothing of the one that rep
     });
     return answer;
   });
-  await assert.rejects(
-    publish(keep("alpha"), { PAKSHI_VAULT_TOKEN: "key-alpha" }),
-    /Another deployment has replaced this one/u,
-  );
+  const alpha = await outcome(publish(keep("alpha"), { PAKSHI_VAULT_TOKEN: "key-alpha" }));
+  await bravo();
+  assert.match(alpha, /took over this site while this one was paused/u);
   assert.equal(await page(), "bravo");
   assert.deepEqual(recorded(), [
     [1, "live"],
@@ -139,16 +139,15 @@ await test("a deployment that slept too long changes nothing of the one that rep
 await test("a deployment that was replaced before it could confirm says so", async (context) => {
   const { publish, page } = await account(context);
   await publish(seal("calendar", { modules: [forms()] }));
-  instead(context, "/schema/confirm", async () => {
+  const bravo = instead(context, "/schema/confirm", async () => {
     using db = new DatabaseSync("deploy.sqlite");
     db.exec(expireLease);
     await publish(seal("bravo", { modules: [forms()] }));
     return new Response("Refused by the test.", { status: 409 });
   });
-  await assert.rejects(
-    publish(seal("alpha", { modules: [forms()] })),
-    /Refused by the test.*Another deployment has replaced this one/su,
-  );
+  const alpha = await outcome(publish(seal("alpha", { modules: [forms()] })));
+  await bravo();
+  assert.match(alpha, /Refused by the test.*took over this site while this one was paused/su);
   assert.equal(await page(), "bravo");
 });
 

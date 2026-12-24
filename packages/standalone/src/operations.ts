@@ -21,7 +21,7 @@ import { runtimeName, type Target } from "./target.ts";
 
 const openLive = Effect.fnUntraced(function* ({ accountId, name }: Target, openHost: OpenHost) {
   const session = yield* openSession({ accountId, name }, openHost, "existing");
-  const { host, history } = session;
+  const { host, history, hold } = session;
   const releases = yield* attempt(history.releases);
   const release = releases.findLast(({ status }) => status === "live");
   const installed = yield* session.output;
@@ -30,7 +30,7 @@ const openLive = Effect.fnUntraced(function* ({ accountId, name }: Target, openH
   const token = Redacted.value(installed.staffToken);
   return {
     host,
-    history,
+    hold,
     release,
     installed,
     token,
@@ -127,9 +127,9 @@ export function destroy(target: Target, openHost: OpenHost = cloudflareHost) {
 }
 
 const openHostnames = Effect.fnUntraced(function* (target: Target, openHost: OpenHost) {
-  const { host, installed } = yield* openLive(target, openHost);
+  const { host, hold, installed } = yield* openLive(target, openHost);
   const query = host.query(installed.databaseId);
-  return { host, sync: (main?: string) => attempt(() => syncAddresses(host, query, main)) };
+  return { host, sync: (main?: string) => attempt(() => syncAddresses(host, query, hold, main)) };
 });
 
 /** A new hostname needs a DNS record and a certificate before it answers. */
