@@ -314,6 +314,7 @@ export function razorpayProvider({
           const existing = items.find((item) => item.receipt === reference);
           return existing ? readRefund(input, existing.id) : { status: "rejected" };
         }
+        let id: string;
         try {
           const refund = await request(
             path + "/refund",
@@ -321,11 +322,12 @@ export function razorpayProvider({
             JSON.stringify({ amount, receipt: reference, speed: "normal" }),
             reference,
           );
-          return await readRefund(input, refund.id);
+          id = refund.id;
         } catch (error) {
           if (error instanceof api.Refused) return { status: "rejected" };
           throw error;
         }
+        return readRefund(input, id);
       },
       read: readRefund,
     },

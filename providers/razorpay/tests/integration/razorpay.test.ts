@@ -442,6 +442,18 @@ it("sends a normal refund once per refund reference and reconciles the provider'
   expect((await refunds.read(refund, "rfnd_Walks")).status).toBe("succeeded");
 });
 
+it("doesn't call a refund refused when only the check after it fails", async () => {
+  const { provider, routes } = testAccount();
+  const { refunds } = provider;
+  if (!refunds) throw new Error("No refunds for account.");
+  routes.set("POST /v1/payments/pay_Walks/refund", Response.json(pendingRefund));
+  routes.set(
+    "GET /v1/refunds/rfnd_Walks",
+    Response.json({ error: { code: "BAD_REQUEST_ERROR" } }, { status: 400 }),
+  );
+  await expect(refunds.start(refund)).rejects.toThrow(/Razorpay/u);
+});
+
 it("refuses to refund a different payment or an amount beyond the original charge", async () => {
   const { provider, routes, writes } = testAccount();
   if (!provider.refunds) throw new Error("No refunds for account.");
