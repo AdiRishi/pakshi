@@ -1,4 +1,4 @@
-import type { Field, FieldOptions, Fields, ListItem } from "./types.js";
+import type { Field, FieldOptions, Fields, Label, ListItem } from "./types.js";
 
 function scalar<const Kind extends Field["type"]>(type: Kind) {
   type Options = Omit<Extract<Field, { type: Kind }>, "type">;
@@ -22,7 +22,11 @@ export const money = scalar("money");
 
 export function select<
   const Choices extends readonly [string, ...string[]],
-  const Options extends FieldOptions & { readonly default?: NoInfer<Choices>[number] },
+  const Options extends FieldOptions & {
+    readonly default?: NoInfer<Choices>[number];
+    /** What staff read for an option, as in `{ noShow: "Did not come" }`. */
+    readonly optionLabels?: { readonly [Option in NoInfer<Choices>[number]]?: Label };
+  },
 >(
   options: Choices,
   settings?: Options,

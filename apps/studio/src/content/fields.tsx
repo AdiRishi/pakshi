@@ -11,7 +11,7 @@ import { UnitField } from "../components/unit-field.tsx";
 import { fromLocalInput, toLocalInput } from "../format.ts";
 import { readLabel } from "../i18n/index.ts";
 import { BlocksField } from "./blocks-field.tsx";
-import { fieldLabel } from "./entries.ts";
+import { fieldLabel, optionName } from "./entries.ts";
 import { Cluster, SourceText, useProblem } from "./field-frame.tsx";
 import type { Input, Inputs } from "./inputs.ts";
 import { MediaField } from "./media-field.tsx";
@@ -148,7 +148,7 @@ export function InputField({ label, path, input, onChange }: InputFieldProps) {
               <option value="">{t("content.noOption")}</option>
               {input.field.options.map((option) => (
                 <option key={option} value={option}>
-                  {fieldLabel(option)}
+                  {optionName(input.field, option)}
                 </option>
               ))}
             </Select>
