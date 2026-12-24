@@ -120,6 +120,13 @@ export const loadModules = Effect.fnUntraced(function* (
   return { modules: loaded, services: provided };
 });
 
+/** A query that a module declares may only run much later, so a mistake in it must show now. */
+const checkQuery = (d1: D1Database, module: string, field: string, query: string) =>
+  Effect.tryPromise({
+    try: () => d1.prepare(`SELECT * FROM (${query}) LIMIT 0`).all(),
+    catch: (error) => invalid(`The ${field} query of ${module} does not work. ${String(error)}`),
+  });
+
 /** For a backup, which reads them from the exported database because it runs no module code. */
 const fileQueries = Effect.fnUntraced(function* (d1: D1Database, modules: LoadedModules) {
   const changes = [
@@ -133,11 +140,7 @@ const fileQueries = Effect.fnUntraced(function* (d1: D1Database, modules: Loaded
       changes.push(d1.prepare("DELETE FROM runtime_files WHERE module = ?").bind(name));
       continue;
     }
-    yield* Effect.tryPromise({
-      try: () => d1.prepare(`SELECT * FROM (${query}) LIMIT 0`).all(),
-      catch: (error) =>
-        invalid(`The requiredFiles query of ${name} does not work. ${String(error)}`),
-    });
+    yield* checkQuery(d1, name, "requiredFiles", query);
     changes.push(
       d1
         .prepare(
@@ -156,34 +159,45 @@ export interface PreparedRelease {
   readonly live?: (module: string) => JsonObject | undefined;
 }
 
+/** Checks the history of all these modules, then runs the migrations that are missing. */
+export const migrateModules = Effect.fnUntraced(function* (
+  d1: D1Database,
+  modules: readonly RuntimeModule[],
+) {
+  yield* Effect.tryPromise({
+    try: async () => {
+      const apply = await prepareMigrations(
+        d1,
+        modules.map(({ name, migrations, privateMigrations }) => ({
+          module: name,
+          migrations,
+          privateMigrations,
+        })),
+      );
+      await apply();
+    },
+    catch: (error) =>
+      error instanceof MigrationError ? invalid(error.message) : new Error(String(error)),
+  });
+});
+
 /** Installs migrations, checks every module against the stored data, then applies its changes. */
 export const prepareModules = Effect.fnUntraced(function* (
   d1: D1Database,
   modules: LoadedModules,
   { hides, live }: PreparedRelease,
 ) {
-  const migrate = (run: () => Promise<void>) =>
-    Effect.tryPromise({
-      try: run,
-      catch: (error) =>
-        error instanceof MigrationError ? invalid(error.message) : new Error(String(error)),
-    });
-  let apply = async () => {};
-  yield* migrate(async () => {
-    apply = await prepareMigrations(
-      d1,
-      [...modules.values()].map(({ module }) => ({
-        module: module.name,
-        migrations: module.migrations,
-        privateMigrations: module.privateMigrations,
-      })),
-    );
-  });
-  yield* migrate(() => apply());
+  yield* migrateModules(
+    d1,
+    [...modules.values()].map(({ module }) => module),
+  );
   const changes: Effect.Effect<void, Error>[] = [];
   for (const [name, { handlers }] of modules)
     if (handlers.prepare) changes.push(yield* handlers.prepare({ hides, live: live?.(name) }));
   const queries = yield* fileQueries(d1, modules);
+  for (const { module } of modules.values())
+    if (module.unfinished !== null)
+      yield* checkQuery(d1, module.name, "unfinished", module.unfinished);
   for (const change of changes) yield* change;
   yield* Effect.promise(() => d1.batch(queries));
 });

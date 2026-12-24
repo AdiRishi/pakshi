@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomBytes } from "node:crypto";
+import { createHmac } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 
 import { EmailAddress } from "@repo/email-contract";
@@ -8,28 +8,12 @@ import * as Schema from "effect/Schema";
 
 import { cloudflare, type CloudflareAuth, json, script, type WorkerTarget } from "./api.ts";
 import { uploadAssets } from "./assets.ts";
-import {
-  activeDeployment,
-  compatibility,
-  configureWorker,
-  ensureWorker,
-  readRuntimeSource,
-  stageVersion,
-  workerModule,
-} from "./standalone.ts";
-import { registerWorkflow, workflowWorkerName } from "./workflows.ts";
+import { compatibility, configureWorker, ensureWorker, workerModule } from "./workers.ts";
 
-export { registerWorkflow, workflowWorkerName } from "./workflows.ts";
+export { releaseAssets } from "./assets.ts";
+export { registerWorkflow } from "./workflows.ts";
 export { cloudflare, type CloudflareAuth, CloudflareError } from "./api.ts";
-export {
-  activateWorker,
-  activeDeployment,
-  configureWorker,
-  ensureWorker,
-  getSubdomain,
-  readRuntimeSource,
-  stageRuntimeUpgrade,
-} from "./standalone.ts";
+export { activeDeployment, configureWorker, ensureWorker, getSubdomain } from "./workers.ts";
 
 export type WorkerBinding = { name: string } & (
   | { type: "workflow"; workflow_name: string; class_name: string }
@@ -105,73 +89,6 @@ export async function uploadWorker(auth: CloudflareAuth, worker: TrustedWorker) 
   return receipt;
 }
 
-const workflowSettings = Schema.is(
-  Schema.Struct({
-    bindings: Schema.Tuple([
-      Schema.Struct({
-        type: Schema.Literal("service"),
-        name: Schema.Literal("RUNTIME"),
-        entrypoint: Schema.Literal("WorkflowOperations"),
-        service: Schema.String,
-        props: Schema.optionalKey(Schema.Struct({ revision: Schema.String })),
-      }),
-    ]),
-  }),
-);
-
-export async function installWorkflow(
-  auth: CloudflareAuth,
-  {
-    owner,
-    runtime,
-    revision,
-    bytes,
-  }: {
-    owner: string;
-    runtime: string;
-    revision: string;
-    bytes: Uint8Array | undefined;
-  },
-) {
-  const name = workflowWorkerName(runtime, revision);
-  let installed = await activeDeployment(auth, name, owner);
-  if (!installed) {
-    if (!bytes) throw new Error(`Missing retained workflow code for ${revision}.`);
-    if (createHash("sha256").update(bytes).digest("hex") !== revision)
-      throw new Error("The workflow bundle has changed since it was sealed.");
-    await uploadWorker(auth, {
-      name,
-      owner,
-      source: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes),
-      bindings: [
-        {
-          type: "service",
-          name: "RUNTIME",
-          service: runtime,
-          entrypoint: "WorkflowOperations",
-          props: { revision },
-        },
-      ],
-    });
-    installed = await activeDeployment(auth, name, owner);
-  }
-  if (!installed) throw new Error(`Could not confirm workflow code for ${revision}.`);
-  const source = await readRuntimeSource(auth, name, installed.versionId);
-  const settings = await cloudflare(auth, script({ name }) + "/settings");
-  if (
-    createHash("sha256").update(source).digest("hex") !== revision ||
-    !workflowSettings(settings) ||
-    settings.bindings[0].service !== runtime ||
-    (settings.bindings[0].props && settings.bindings[0].props.revision !== revision)
-  )
-    throw new Error(`The installed workflow ${revision} has changed.`);
-  await registerWorkflow(auth, {
-    name,
-    className: "SiteWorkflow",
-    mode: bytes ? "install" : "retain",
-  });
-}
-
 interface Runtime {
   name: string;
   source: string;
@@ -224,25 +141,27 @@ export function checkProviders(runtime: Providers & Pick<Runtime, "config">) {
   const sells = runtime.config.modules?.some(({ id }) => id === "payments");
   if (sells && runtime.mode !== "simulated")
     throw new Error("Pakshi cannot take real payments yet. Publish this site as a simulation.");
+  const authEmailFrom = checkAuthSender(runtime);
   return {
     mode: runtime.mode,
-    authEmailFrom: checkAuthSender(runtime),
+    ...(authEmailFrom && { authEmailFrom }),
     settings: moduleSettings(runtime),
   };
 }
 
-export function runtimeFingerprint(
-  runtime: Providers & ({ runtimeSource: string } | { staffToken: string }),
-) {
-  const { mode, authEmailFrom, settings: modules } = runtime;
-  const settings = JSON.stringify([mode, authEmailFrom, modules]);
-  if ("runtimeSource" in runtime)
-    return createHash("sha256")
-      .update(JSON.stringify([runtime.runtimeSource, settings]))
-      .digest("hex");
-  // A managed fingerprint is visible in the Worker settings. Keep addresses private.
-  return createHmac("sha256", runtime.staffToken).update(settings).digest("hex");
+export function runtimeFingerprint(runtime: Providers & { staffToken: string }) {
+  const { mode, authEmailFrom, settings } = runtime;
+  // The fingerprint is visible in the Worker settings. Keep addresses private.
+  return createHmac("sha256", runtime.staffToken)
+    .update(JSON.stringify([mode, authEmailFrom, settings]))
+    .digest("hex");
 }
+
+/** The key of each count names its environment, so every Runtime can share a namespace. */
+export const rateLimit = {
+  namespaceId: "7725744",
+  simple: { limit: 20, period: 60 },
+} as const;
 
 function runtimeBindings(runtime: Runtime, providers = checkProviders(runtime)) {
   const { mode, staffToken, runId, config, databaseId } = runtime;
@@ -259,12 +178,11 @@ function runtimeBindings(runtime: Runtime, providers = checkProviders(runtime)) 
     { name: "RUN_ID", type: "plain_text", text: runId },
     { name: "STAFF_TOKEN", type: "secret_text", text: staffToken },
     { name: "MODE", type: "plain_text", text: mode },
-    // The key of each count names its environment, so every Runtime can share a namespace.
     {
       name: "LIMITER",
       type: "ratelimit",
-      namespace_id: "7725744",
-      simple: { limit: 20, period: 60 },
+      namespace_id: rateLimit.namespaceId,
+      simple: rateLimit.simple,
     },
     ...Object.entries(settings).map(
       ([name, text]) => ({ name, type: "secret_text", text }) as const,
@@ -320,31 +238,6 @@ export async function publishRuntime(auth: CloudflareAuth, runtime: ManagedRunti
   return receipt.deployment_id;
 }
 
-// Cloudflare resolves both sides of a service binding against deployed versions.
-export async function stageSiteTarget(auth: CloudflareAuth, name: string, owner: string) {
-  await ensureWorker(auth, name, owner);
-  const unavailable = "export default { fetch() { return new Response(null, {status: 503}) } }";
-  return stageVersion(auth, name, trustedBody(unavailable, []));
-}
-
-export async function stageRuntime(
-  auth: CloudflareAuth,
-  runtime: Omit<Runtime, "publicUrl"> & { owner: string; staffOrigin: string; project: string },
-) {
-  const bindings = runtimeBindings({ ...runtime, publicUrl: new URL(runtime.staffOrigin).href });
-  // A later site release can add callbacks without replacing the installed Runtime.
-  await ensureWorker(auth, runtime.project, runtime.owner);
-  bindings.push({ name: "SITE", type: "service", service: runtime.project });
-  const body = trustedBody(runtime.source, [
-    ...bindings,
-    { name: "STAFF_PROJECT", type: "plain_text", text: runtime.project },
-    { name: "STAFF_ORIGIN", type: "plain_text", text: runtime.staffOrigin },
-    { name: "STAFF_SECRET", type: "secret_text", text: randomBytes(32).toString("hex") },
-  ]);
-  await ensureWorker(auth, runtime.name, runtime.owner);
-  return stageVersion(auth, runtime.name, body);
-}
-
 interface Gateway {
   name: string;
   namespace: string;
@@ -352,54 +245,22 @@ interface Gateway {
   props: Record<string, string | number>;
 }
 
-type Site = {
+type Site = Gateway & {
   build: ReleaseBuild;
   previous?: ReleaseBuild | undefined;
-} & (
-  | (Gateway & {
-      /** The operator's values for the site's own code, by their full names. */
-      settings: Readonly<Record<string, string>>;
-    })
-  | {
-      name: string;
-      owner: string;
-      service: string;
-      release: string;
-      schema: string;
-      deployment: number;
-      namespace?: never;
-    }
-);
+  /** The operator's values for the site's own code, by their full names. */
+  settings: Readonly<Record<string, string>>;
+};
 
 export async function stageSite(auth: CloudflareAuth, site: Site) {
   const path = script(site);
-  if (site.namespace === undefined) await ensureWorker(auth, site.name, site.owner);
-  const { build, previous, service } = site;
+  const { build, previous, service, props } = site;
   const assets = await uploadAssets(auth, path, build.assets, previous?.assets);
-  const binding: WorkerBinding = {
-    type: "service",
-    name: "PAKSHI",
-    service,
-    ...(site.namespace === undefined
-      ? {
-          entrypoint: "SiteApi",
-          props: { release: site.release, schema: site.schema, deployment: site.deployment },
-        }
-      : { props: site.props }),
-  };
-  const bindings: WorkerBinding[] = [binding];
-  if (site.namespace === undefined)
-    bindings.push(
-      { name: "PAKSHI_BUILD_ID", type: "plain_text", text: build.id },
-      { name: "PAKSHI_RELEASE", type: "plain_text", text: site.release },
-    );
-  else
-    for (const [name, text] of Object.entries(site.settings))
-      bindings.push({ name, type: "secret_text", text });
+  const bindings: WorkerBinding[] = [{ type: "service", name: "PAKSHI", service, props }];
+  for (const [name, text] of Object.entries(site.settings))
+    bindings.push({ name, type: "secret_text", text });
   const body = workerBody(build.mainModule, build.modules, bindings, { assets });
-  if (site.namespace === undefined) return stageVersion(auth, site.name, body);
   await cloudflare(auth, path, { method: "PUT", body });
-  return site.name;
 }
 
 const isSiteBindings = Schema.is(
@@ -489,10 +350,9 @@ async function readRuntimeBindings(auth: CloudflareAuth, target: RuntimeStorage)
 
 export async function verifyRuntimeStorage(
   auth: CloudflareAuth,
-  target: RuntimeStorage & ({ namespace: string } | { versionId: string }),
+  target: RuntimeStorage & { namespace: string },
 ) {
   await readRuntimeBindings(auth, target);
-  if ("versionId" in target) return target.versionId;
   const deployment = await managedDeployment(auth, target);
   if (!deployment) throw new Error("The managed Runtime deployment is missing.");
   return deployment;

@@ -87,7 +87,7 @@ export interface Providers {
   readonly settings: Readonly<Record<string, string>>;
 }
 
-/** Starts the Runtime once with its real settings, so a missing one stops the deployment here. */
+/** Prepares this release once with its real settings, so a mistake stops the deployment here. */
 export async function checkRuntime(
   contents: string,
   config: RuntimeConfig,
@@ -133,6 +133,14 @@ export async function checkRuntime(
   });
   try {
     await initializeRuntime(runtime, token, runId);
+    const response = await (
+      await runtime.getWorker()
+    ).fetch("http://127.0.0.1/schema/prepare", {
+      method: "POST",
+      headers: { authorization: "Bearer " + token },
+      body: JSON.stringify(config),
+    });
+    if (!response.ok) throw new Error(await response.text());
   } finally {
     await runtime.dispose();
   }

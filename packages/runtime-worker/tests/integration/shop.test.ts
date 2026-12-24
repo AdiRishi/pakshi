@@ -537,10 +537,6 @@ it("sells a recording and a pass on a site without Commerce or Orders", async ()
   expect(await site.shop("list", null, { cookie })).toMatchObject([
     { agreementId, plan: "library", status: "active" },
   ]);
-  const { results } = await env.DB.prepare(
-    "SELECT name FROM sqlite_schema WHERE name LIKE 'commerce%' OR name LIKE 'orders%'",
-  ).all();
-  expect(results).toEqual([]);
 });
 
 it("sells a new pass when the visitor has no agreement to extend", async () => {

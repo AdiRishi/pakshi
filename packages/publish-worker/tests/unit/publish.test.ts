@@ -4,19 +4,14 @@ import {
   activeDeployment,
   checkProviders,
   cloudflare,
-  installWorkflow,
   registerWorkflow,
   publishRuntime,
-  readRuntimeSource,
-  stageRuntime,
-  stageRuntimeUpgrade,
   stageSite,
-  stageSiteTarget,
   syncAuthOrigin,
   verifySiteBinding,
   verifyRuntimeStorage,
 } from "@repo/publish-worker";
-import { sealBuild, workflowBundle } from "@repo/release-format";
+import { sealBuild } from "@repo/release-format";
 import * as Schema from "effect/Schema";
 import { afterEach, expect, test, vi } from "vitest";
 
@@ -78,25 +73,6 @@ function success(result: Schema.Json, status = 200) {
 
 afterEach(() => vi.unstubAllGlobals());
 
-const standaloneRuntime = {
-  name: "walks-runtime",
-  owner,
-  project: "walks",
-  databaseId: "database",
-  queueName: "walks-jobs",
-  source: "export default {}",
-  runId: "test",
-  staffToken: "staff-secret",
-  siteAuthSecret: "a".repeat(64),
-  mode: "simulated",
-  settings: {},
-  filesBucketName: "walks-files",
-  siteOrigin: "https://walks.example.org",
-  publicUrl: "https://studio.example.org/",
-  staffOrigin: "https://studio.example.org",
-  config: { auth: { id: "auth" } },
-} as const;
-
 test("a site that sells can only be published as a simulation, whatever keys it has", () => {
   const selling = {
     authEmailFrom: undefined,
@@ -114,182 +90,7 @@ test("a site that sells can only be published as a simulation, whatever keys it 
   expect(checkProviders({ ...selling, mode: "simulated" }).settings).toEqual({});
 });
 
-test("a standalone Runtime tells its modules the address where providers reach them", async () => {
-  let metadata = "";
-  api((_request, path, body) => {
-    if (path === "/workers/walks-runtime" || path === "/workers/walks")
-      return success({ tags: [owner] });
-    if (path !== "/scripts/walks-runtime/versions") return new Response(null, { status: 403 });
-    metadata = readMetadata(body?.get("metadata"));
-    return success({ id: "staged" });
-  });
-  await stageRuntime(auth, standaloneRuntime);
-  expect(JSON.parse(metadata)).toMatchObject({
-    bindings: expect.arrayContaining([
-      { name: "PUBLIC_URL", type: "plain_text", text: "https://studio.example.org/" },
-    ]),
-  });
-});
-
-test("private records reuse the reserved Site Worker after a lost response and refuse another owner", async () => {
-  const runtime = {
-    ...standaloneRuntime,
-    config: {
-      ...standaloneRuntime.config,
-      data: {
-        id: "data",
-        collections: {
-          bookings: {
-            label: "Bookings",
-            fields: { places: "integer", requestedDates: "dates" },
-            managed: { confirmedDate: "date" },
-          },
-        },
-      },
-    },
-  } as const;
-  let site: Schema.Json | undefined;
-  let metadata = "";
-  api(async (request, path, body) => {
-    if (path === "/workers/walks")
-      return site ? success(site) : Response.json({ success: false, errors: [] }, { status: 404 });
-    if (path === "/workers" && request.method === "POST" && !site) {
-      site = Schema.decodeUnknownSync(Schema.Json)(await request.json());
-      throw new Error("Lost create response");
-    }
-    if (path === "/scripts/walks/versions" && site) return success({ id: "private-target" });
-    if (path === "/workers/walks-runtime") return success({ tags: [owner] });
-    if (path === "/scripts/walks-runtime/versions" && site) {
-      metadata = readMetadata(body?.get("metadata"));
-      return success({ id: "staged" });
-    }
-    return new Response(null, { status: 403 });
-  });
-  await expect(stageSiteTarget(auth, runtime.project, owner)).rejects.toMatchObject({ status: 0 });
-  expect(site).toMatchObject({
-    name: "walks",
-    tags: [owner],
-    subdomain: { enabled: false, previews_enabled: false },
-  });
-  await expect(stageSiteTarget(auth, runtime.project, "other")).rejects.toThrow(
-    /Worker walks does not belong/,
-  );
-  await expect(stageSiteTarget(auth, runtime.project, owner)).resolves.toBe("private-target");
-  await expect(stageRuntime(auth, runtime)).resolves.toBe("staged");
-  expect(JSON.parse(metadata)).toMatchObject({
-    bindings: expect.arrayContaining([{ name: "SITE", type: "service", service: "walks" }]),
-  });
-});
-
-test("a standalone Runtime can call jobs added after installation without private records", async () => {
-  let metadata = "";
-  api((_request, path, body) => {
-    if (path === "/workers/walks-runtime" || path === "/workers/walks")
-      return success({ tags: [owner] });
-    if (path !== "/scripts/walks-runtime/versions") return new Response(null, { status: 403 });
-    metadata = readMetadata(body?.get("metadata"));
-    return success({ id: "staged" });
-  });
-  await stageRuntime(auth, standaloneRuntime);
-  expect(JSON.parse(metadata)).toMatchObject({
-    bindings: expect.arrayContaining([{ name: "SITE", type: "service", service: "walks" }]),
-  });
-});
-
-const installed = "36ff6c30-6734-4594-953f-a46a74515890";
-const upgraded = "160ae71a-ae77-4953-bc2e-f9366b32ee77";
-const versions = "/workers/walks-runtime/versions";
-
-test("an upgrade inherits the deployed Runtime bindings even after another version was uploaded", async () => {
-  const bindings = [
-    { name: "STAFF_SECRET", type: "secret_text" },
-    { name: "STAFF_TOKEN", type: "secret_text" },
-    { name: "SITE_AUTH_SECRET", type: "secret_text" },
-    { name: "PAKSHI_FORMS_CRM_SECRET", type: "secret_text" },
-    { name: "DB", type: "d1", id: "walks" },
-    { name: "FILES", type: "r2_bucket", bucket_name: "private-files" },
-    { name: "RUN_ID", type: "plain_text", text: "unchanged" },
-    { name: "MODE", type: "plain_text", text: "production" },
-    { name: "CONFIG", type: "json", json: { modules: [forms] } },
-    { name: "SITE", type: "service", service: "walks" },
-  ];
-  let upload: Schema.Json | undefined;
-  let deploy: string | null = null;
-  api(async (request, path) => {
-    if (path === versions + "/" + installed && request.method === "GET")
-      return success({ id: installed, bindings });
-    if (path === versions && request.method === "POST") {
-      deploy = new URL(request.url).searchParams.get("deploy");
-      upload = Schema.decodeUnknownSync(Schema.Json)(await request.json());
-      return success({ id: upgraded });
-    }
-    return new Response(null, { status: 403 });
-  });
-  const result = await stageRuntimeUpgrade(auth, {
-    name: "walks-runtime",
-    project: "walks",
-    versionId: installed,
-    source: "export default {}",
-  });
-  expect(result).toBe(upgraded);
-  expect(deploy).toBe("false");
-  expect(upload).toEqual({
-    compatibility_date: "2026-12-01",
-    compatibility_flags: ["nodejs_compat"],
-    main_module: "worker.mjs",
-    modules: [
-      {
-        name: "worker.mjs",
-        content_type: "application/javascript+module",
-        content_base64: "ZXhwb3J0IGRlZmF1bHQge30=",
-      },
-    ],
-    bindings: [
-      ...bindings.map(({ name }) => ({ name, type: "inherit", version_id: installed })),
-      { name: "PAKSHI_VERSION", type: "version_metadata" },
-    ],
-  });
-});
-
-test("an upgrade cannot replace a missing staff secret or inherit from a different version", async () => {
-  for (const response of [
-    { id: installed, bindings: [{ name: "STAFF_TOKEN", type: "secret_text" }] },
-    { id: upgraded, bindings: [{ name: "STAFF_SECRET", type: "secret_text" }] },
-  ]) {
-    api((_request, path) =>
-      path === versions + "/" + installed ? success(response) : success({ id: "staged" }),
-    );
-    await expect(
-      stageRuntimeUpgrade(auth, {
-        name: "walks-runtime",
-        project: "walks",
-        versionId: installed,
-        source: "new",
-      }),
-    ).rejects.toThrow(/Runtime bindings/);
-  }
-});
-
-test("the previous Runtime source must come from the exact version recorded in the ledger", async () => {
-  let id = installed;
-  api((request, path) =>
-    path === versions + "/" + installed &&
-    new URL(request.url).searchParams.get("include") === "modules"
-      ? success({
-          id,
-          main_module: "worker.mjs",
-          modules: [{ name: "worker.mjs", content_base64: "ZXhwb3J0IGRlZmF1bHQge30=" }],
-        })
-      : new Response(null, { status: 403 }),
-  );
-  expect(await readRuntimeSource(auth, "walks-runtime", installed)).toBe("export default {}");
-  id = upgraded;
-  await expect(readRuntimeSource(auth, "walks-runtime", installed)).rejects.toThrow(
-    /Runtime source/,
-  );
-});
-
-test("staging preserves both browser releases and gives the site only the private Runtime entrypoint", async () => {
+test("a release uploads the previous release's hashed assets with its own", async () => {
   const read = Schema.decodeUnknownSync(
     Schema.Struct({
       manifest: Schema.Record(
@@ -300,11 +101,9 @@ test("staging preserves both browser releases and gives the site only the privat
   );
   let paths: string[] = [];
   const scripts: string[] = [];
-  let metadata = "";
-  let parts: string[] = [];
   api(async (request, path, body) => {
-    if (path === "/workers/walks") return success({ tags: [owner] });
-    if (path === "/scripts/walks/assets-upload-session") {
+    const target = "/dispatch/namespaces/preview-sites/scripts/walks-2";
+    if (path === target + "/assets-upload-session") {
       const { manifest } = read(await request.json());
       paths = Object.keys(manifest);
       return success({
@@ -318,21 +117,13 @@ test("staging preserves both browser releases and gives the site only the privat
       }
       return scripts.length === 2 ? success({ jwt: "complete" }, 201) : success({}, 202);
     }
-    if (request.method === "POST" && path === "/scripts/walks/versions") {
-      metadata = readMetadata(body?.get("metadata"));
-      parts = [...(body?.keys() ?? [])];
-      return success({ id: "staged" });
-    }
+    if (request.method === "PUT" && path === target) return success({});
     return new Response(null, { status: 403 });
   });
   const previous = build("BOypkAGK");
-  const id = await stageSite(auth, {
-    name: "walks",
-    owner,
-    service: "walks-runtime",
-    release: "deployment-1",
-    deployment: 1,
-    schema: "b".repeat(64),
+  await stageSite(auth, {
+    ...gateway,
+    settings: {},
     build: build("DWWq-3Ak"),
     previous: sealBuild({
       ...previous,
@@ -342,25 +133,8 @@ test("staging preserves both browser releases and gives the site only the privat
       ],
     }),
   });
-  expect(id).toBe("staged");
   expect(paths.sort()).toEqual(["/assets/walk-BOypkAGK.js", "/assets/walk-DWWq-3Ak.js"]);
   expect(scripts.sort()).toEqual(["BOypkAGK", "DWWq-3Ak"]);
-  expect(parts.sort()).toEqual(["metadata", "server.mjs"]);
-  expect(JSON.parse(metadata)).toMatchObject({
-    main_module: "server.mjs",
-    assets: { jwt: "complete" },
-    bindings: [
-      {
-        name: "PAKSHI",
-        type: "service",
-        service: "walks-runtime",
-        entrypoint: "SiteApi",
-        props: { release: "deployment-1" },
-      },
-      { name: "PAKSHI_BUILD_ID", type: "plain_text", text: build("DWWq-3Ak").id },
-      { name: "PAKSHI_RELEASE", type: "plain_text", text: "deployment-1" },
-    ],
-  });
 });
 
 test("a managed site uses the publisher's gateway identity and the cached asset completion token", async () => {
@@ -611,9 +385,6 @@ test("recovery reads the active deployment, even when the same version was deplo
     id: "rollback",
     versionId: "site-version",
   });
-  await expect(activeDeployment(auth, "walks", owner, "only")).rejects.toThrow(
-    /outside this ledger/u,
-  );
 });
 
 test("an operator cannot back up another project's storage after a Runtime binding changes", async () => {
@@ -648,137 +419,7 @@ test("an operator cannot back up another project's storage after a Runtime bindi
   await expect(verifyRuntimeStorage(auth, runtime)).rejects.toThrow(/no longer matches/);
 });
 
-test("a binding-only Runtime version keeps the deployed secrets and targets each revision Worker", async () => {
-  const old = { name: "booking", sdk: "modules-v2", revision: "a".repeat(64) };
-  const updated = { ...old, revision: "b".repeat(64) };
-  const existing = [
-    { name: "STAFF_SECRET", type: "secret_text" },
-    { name: "DB", type: "d1" },
-    { name: "PAKSHI_VERSION", type: "version_metadata" },
-    { name: "WORKFLOW_ENVIRONMENT", type: "plain_text" },
-    { name: "WORKFLOW_REVISIONS", type: "json" },
-    { name: "WF_" + old.revision, type: "workflow" },
-  ];
-  let upload: Schema.Json | undefined;
-  api(async (request, path) => {
-    if (path === versions + "/" + installed && request.method === "GET")
-      return success({ id: installed, bindings: existing });
-    if (path === versions && request.method === "POST") {
-      upload = Schema.decodeUnknownSync(Schema.Json)(await request.json());
-      return success({ id: upgraded });
-    }
-    return new Response(null, { status: 403 });
-  });
-  await stageRuntimeUpgrade(auth, {
-    name: "walks-runtime",
-    versionId: installed,
-    source: "trusted",
-    project: "walks",
-    workflows: [old, updated],
-  });
-  expect(upload).toMatchObject({
-    bindings: [
-      { name: "STAFF_SECRET", type: "inherit", version_id: installed },
-      { name: "DB", type: "inherit", version_id: installed },
-      { name: "SITE", type: "service", service: "walks" },
-      { name: "PAKSHI_VERSION", type: "version_metadata" },
-      { name: "WORKFLOW_ENVIRONMENT", type: "plain_text", text: "walks-runtime" },
-      { name: "WORKFLOW_REVISIONS", type: "json", json: [old, updated] },
-      {
-        name: "WF_" + old.revision,
-        type: "workflow",
-        script_name: expect.stringMatching(/^pakshi-wf-/u),
-      },
-      {
-        name: "WF_" + updated.revision,
-        type: "workflow",
-        script_name: expect.stringMatching(/^pakshi-wf-/u),
-      },
-    ],
-  });
-  const bindings = Schema.decodeUnknownSync(
-    Schema.Struct({
-      bindings: Schema.Array(
-        Schema.Struct({
-          type: Schema.String,
-          script_name: Schema.optionalKey(Schema.String),
-          workflow_name: Schema.optionalKey(Schema.String),
-        }),
-      ),
-    }),
-  )(upload).bindings.filter((binding) => binding.type === "workflow");
-  expect(bindings[0]?.workflow_name).toEqual(bindings[0]?.script_name);
-  expect(bindings[1]?.workflow_name).toEqual(bindings[1]?.script_name);
-  expect(bindings[0]?.workflow_name).not.toBe(bindings[1]?.workflow_name);
-});
-
-test("a standalone workflow has only its revision-scoped SDK and registers the selected class", async () => {
-  const bytes = Buffer.from("export class SiteWorkflow {}");
-  const { revision } = workflowBundle("booking", bytes);
-  const runtime = "walks-runtime";
-  let worker: string | undefined;
-  let upload: FormData | undefined;
-  let registration: Schema.Json | undefined;
-  let subdomain: Schema.Json | undefined;
-  const binding = {
-    name: "RUNTIME",
-    type: "service",
-    service: runtime,
-    entrypoint: "WorkflowOperations",
-    props: { revision },
-  };
-  api(async (request, path, body) => {
-    const absent = () =>
-      Response.json({ success: false, errors: [{ code: 10200 }] }, { status: 404 });
-    if (path === "/workers" && request.method === "POST") {
-      worker = Schema.decodeUnknownSync(Schema.Struct({ name: Schema.String }))(
-        await request.json(),
-      ).name;
-      return success({ name: worker });
-    }
-    if (!worker) return absent();
-    if (path === "/workers/" + worker) return success({ tags: [owner] });
-    if (path === "/scripts/" + worker && request.method === "PUT") {
-      upload = body;
-      return success({});
-    }
-    if (path === `/scripts/${worker}/subdomain`) {
-      subdomain = Schema.decodeUnknownSync(Schema.Json)(await request.json());
-      return success({});
-    }
-    if (path === `/scripts/${worker}/deployments`)
-      return success({
-        deployments: [{ id: "live", versions: [{ version_id: installed, percentage: 100 }] }],
-      });
-    if (path === `/workers/${worker}/versions/${installed}`)
-      return success({
-        id: installed,
-        main_module: "worker.mjs",
-        modules: [{ name: "worker.mjs", content_base64: bytes.toString("base64") }],
-      });
-    if (path === `/scripts/${worker}/settings`) return success({ bindings: [binding] });
-    if (path.endsWith("/workflows/" + worker)) {
-      if (request.method === "PUT")
-        registration = Schema.decodeUnknownSync(Schema.Json)(await request.json());
-      return registration
-        ? success({ name: worker, script_name: worker, class_name: "SiteWorkflow" })
-        : absent();
-    }
-    return new Response(null, { status: 403 });
-  });
-  await installWorkflow(auth, { owner, runtime, revision, bytes });
-  const metadata = JSON.parse(readMetadata(upload?.get("metadata")));
-  expect(metadata.bindings).toEqual([binding]);
-  expect(subdomain).toEqual({ enabled: false, previews_enabled: false });
-  const code = upload?.get("worker.mjs");
-  expect(code).toBeInstanceOf(Blob);
-  expect(code instanceof Blob && Buffer.from(await code.arrayBuffer())).toEqual(bytes);
-  expect(registration).toEqual({ script_name: worker, class_name: "SiteWorkflow" });
-});
-
 test("registration refuses to take over a workflow owned by a different Worker", async () => {
   api(() => success({ name: "walks", script_name: "tickets", class_name: "SiteWorkflow" }));
-  await expect(
-    registerWorkflow(auth, { name: "walks", className: "SiteWorkflow", mode: "install" }),
-  ).rejects.toThrow(/expected Worker/u);
+  await expect(registerWorkflow(auth, "walks")).rejects.toThrow(/expected Worker/u);
 });

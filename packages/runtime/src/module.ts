@@ -131,6 +131,11 @@ interface ModuleDefinition<
    * `SELECT id FROM forms_uploads WHERE receipt IS NOT NULL`. A backup reports any that is missing.
    */
   readonly requiredFiles?: string;
+  /**
+   * SQL that selects an ID for each piece of work that cannot finish without this module, such
+   * as an open payment. A release that drops the module is refused while there is any.
+   */
+  readonly unfinished?: string;
   /** Runs once for each release in a Worker isolate, so it must not do any I/O. */
   readonly make: (
     options: Options,
@@ -177,6 +182,7 @@ export interface RuntimeModule<Handlers extends ModuleHandlers = ModuleHandlers>
   readonly migrations: Migrations;
   readonly privateMigrations: Migrations;
   readonly requiredFiles: string | null;
+  readonly unfinished: string | null;
   readonly configure: (
     options: JsonObject,
   ) => Effect.Effect<ConfiguredModule<Handlers>, InvalidRelease>;
@@ -245,6 +251,7 @@ export function defineModule<
     migrations,
     privateMigrations,
     requiredFiles: requiredFiles ?? null,
+    unfinished: definition.unfinished ?? null,
     configure: (input) =>
       decode(input).pipe(
         Effect.mapError(

@@ -26,8 +26,9 @@ export async function probe(
 ) {
   const bytes =
     expected instanceof Uint8Array || expected === undefined ? expected : Buffer.from(expected);
-  // A workers.dev route and its assets can propagate at different times.
-  for (let attempt = 0; attempt < 30; attempt++) {
+  let status: number | undefined;
+  // Some Cloudflare locations keep answering with a new Worker's first version for more than a minute.
+  for (let attempt = 0; attempt < 120; attempt++) {
     if (attempt > 0) await sleep(1000);
     const response = await fetch(url, {
       ...init,
@@ -35,12 +36,15 @@ export async function probe(
       signal: AbortSignal.timeout(5000),
       cache: "no-store",
     }).catch(() => undefined);
+    status = response?.status;
     if (!response) continue;
     if (await matches(response, bytes).catch(() => false)) return;
     if (response.status === 400 && url.pathname === "/initialize")
       throw new Error("The Runtime rejected the module configuration.");
   }
-  throw new Error(`Could not confirm the deployment at ${url.href}.`);
+  throw new Error(
+    `Could not confirm the deployment at ${url.href}. The last request got ${status ? "HTTP " + status : "no response"}.`,
+  );
 }
 
 interface AssetCheck {

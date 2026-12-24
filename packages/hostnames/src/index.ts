@@ -6,7 +6,8 @@ import { cloudflare, missingBinding, type CloudflareAuth } from "./cloudflare.ts
 import { bindingId, type DomainTarget, type DomainStatus, domainTargetSchema } from "./contract.ts";
 import { ownershipRecord } from "./normalize.ts";
 
-export { normalizeHostname, ownershipRecord } from "./normalize.ts";
+export { workerDomains } from "./cloudflare.ts";
+export { normalizeDomain, normalizeHostname, ownershipRecord } from "./normalize.ts";
 export { type DomainTarget, type DomainStatus, domainTargetSchema } from "./contract.ts";
 
 interface ProviderOptions {

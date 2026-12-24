@@ -255,7 +255,7 @@ Set `webhook: "crm"` alongside `definitions` to send a `form.submitted` event fo
 
 The name `crm` is part of both settings. On the production publisher, set `PAKSHI_FORMS_CRM_URL` to the receiver's public HTTPS endpoint and `PAKSHI_FORMS_CRM_SECRET` to a private `whsec_` key encoding 32 random bytes in Base64. Keep those values out of the site source. A missing or malformed value stops the deployment. Simulation signs and verifies locally without contacting the endpoint.
 
-Keep both settings for later site releases. The host stops a release if either has changed since the Runtime was installed. For now, turn on notifications and webhooks before the first deployment, because an installed Runtime cannot take new settings.
+The site keeps both settings for later deployments. On a standalone site you can add, change or rename a destination [in any later deployment](/operations/releases#change-provider-settings-and-secrets).
 
 Use a [Standard Webhooks](https://www.standardwebhooks.com/) verifier with the original request body and the `webhook-id`, `webhook-timestamp` and `webhook-signature` headers. Verify the signature and timestamp before accepting the event. The JSON body contains `type`, `timestamp` and `data`. The data includes the form, revision, receipt, submission time, language when present, answers and attachment metadata. Files remain private.
 

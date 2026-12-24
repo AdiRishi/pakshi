@@ -2,7 +2,7 @@ import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test"
 import { assert } from "vitest";
 
 import Runtime, { SiteApi } from "../src/index.ts";
-import { memoryQueue, siteClient } from "./client.ts";
+import { memoryQueue, setUp, siteClient } from "./client.ts";
 
 export async function startWithVisitors(
   host: Omit<ConstructorParameters<typeof Runtime>[1], "JOBS"> & {
@@ -21,8 +21,7 @@ export async function startWithVisitors(
   const context = createExecutionContext();
   const runtime = new Runtime(context, bindings);
   const site = siteClient(new SiteApi(context, bindings));
-  const init = await runtime.fetch(staff("initialize", "POST"));
-  assert.equal(init.status, 200);
+  await setUp(runtime, bindings);
   const origin = bindings.SITE_ORIGIN;
   function auth(path: string, body: Record<string, string>, cookie = "") {
     return site.authHandle(

@@ -12,7 +12,6 @@ export interface StaffBindings {
   readonly STAFF_TOKEN?: string;
   readonly STAFF_SECRET?: string;
   readonly STAFF_PROJECT?: string;
-  readonly PAKSHI_VERSION?: WorkerVersionMetadata;
   readonly STAFF_ORIGIN?: string;
   readonly WORKFLOW_ENVIRONMENT?: string;
 }
@@ -160,21 +159,12 @@ const notFound = () => new Response("Not found", { status: 404 });
 const route = Effect.fnUntraced(function* (
   request: Request,
   services: StaffServices,
-  env: StaffBindings,
   actor: StaffMember | "operator",
 ) {
   const { operations, initialize, testCodes, handleSchema, workflows } = services;
   const { method } = request;
   const { pathname } = new URL(request.url);
   const version = request.headers.get("X-Pakshi-Version");
-  if (
-    (pathname === "/initialize" ||
-      pathname.startsWith("/schema/") ||
-      pathname.startsWith("/workflow-catalogue")) &&
-    version &&
-    env.PAKSHI_VERSION?.id !== version
-  )
-    return new Response("Waiting for the requested Runtime version.", { status: 409 });
   if (/^\/(?:workflows|workflow-catalogue)(?:\/|$)/u.test(pathname)) {
     if (workflows)
       return yield* Effect.promise(() => workflows.handle(request, actor === "operator"));
@@ -204,7 +194,7 @@ export async function handleStaff(request: Request, env: StaffBindings, services
     access instanceof Response
       ? access
       : await Effect.runPromise(
-          Effect.match(route(request, services, env, access), {
+          Effect.match(route(request, services, access), {
             onSuccess: (response) => response,
             onFailure: () => new Response("Invalid request", { status: 400 }),
           }),

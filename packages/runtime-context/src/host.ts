@@ -35,6 +35,8 @@ export function moduleFiles(bucket: Bucket, module: string): Files["Service"] {
 /** Cloudflare's codes for a used-up plan, and for an image in a format it cannot read. */
 const overQuota = 9422;
 const unreadable = [9520, 9523];
+/** A damaged PNG gets 9516, which Cloudflare also uses for its own faults. */
+const damaged = /error during decoding/u;
 
 export function images(binding: Pick<ImagesBinding, "input">): Images["Service"] {
   return {
@@ -51,10 +53,11 @@ export function images(binding: Pick<ImagesBinding, "input">): Images["Service"]
         },
         catch: (error) => {
           const code = error instanceof Error && "code" in error ? Number(error.code) : 0;
+          const message = error instanceof Error ? error.message : "Cloudflare Images failed.";
+          const cannotRead = unreadable.includes(code) || damaged.test(message);
           return new ImageError({
-            message: error instanceof Error ? error.message : "Cloudflare Images failed.",
-            reason:
-              code === overQuota ? "quota" : unreadable.includes(code) ? "unreadable" : "failed",
+            message,
+            reason: code === overQuota ? "quota" : cannotRead ? "unreadable" : "failed",
           });
         },
       }),

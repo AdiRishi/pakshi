@@ -5,10 +5,10 @@ import { fileURLToPath } from "node:url";
 
 import type { Module, RuntimeConfig } from "@repo/module-plan";
 import * as Schema from "effect/Schema";
-import { build, type Plugin } from "esbuild";
+import { build, type BuildOptions, type Plugin } from "esbuild";
 
 import { checkRuntime, type Providers } from "./simulated.js";
-export { initializeRuntime, simulatedWorker } from "./simulated.js";
+export { checkRuntime, initializeRuntime, simulatedWorker, type Providers } from "./simulated.js";
 
 const readCatalogue = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Record(Schema.String, Schema.NonEmptyString)),
@@ -22,9 +22,8 @@ export interface ModuleSource {
 }
 
 /** Pakshi's own modules come with the installed CLI. */
-function ownModule(runtime: string) {
-  if (!runtime.startsWith("@pakshi/")) return;
-  return fileURLToPath(import.meta.resolve(runtime));
+export function isOwnModule({ runtime }: Module) {
+  return runtime.startsWith("@pakshi/");
 }
 
 function projectModule({ id, runtime }: Module, project: string) {
@@ -39,12 +38,12 @@ function projectModule({ id, runtime }: Module, project: string) {
 }
 
 async function locate(modules: readonly Module[], { catalogue, project = "." }: ModuleSource) {
-  const others = modules.some(({ runtime }) => !ownModule(runtime));
   const approved =
-    catalogue && others ? readCatalogue(await readFile(catalogue, "utf8")) : undefined;
+    catalogue && !modules.every(isOwnModule)
+      ? readCatalogue(await readFile(catalogue, "utf8"))
+      : undefined;
   return modules.map((module) => {
-    const own = ownModule(module.runtime);
-    if (own) return own;
+    if (isOwnModule(module)) return fileURLToPath(import.meta.resolve(module.runtime));
     if (!approved || !catalogue) return projectModule(module, project);
     const file = Object.hasOwn(approved, module.id) ? approved[module.id] : undefined;
     if (!file) throw new Error(`The host has not approved the ${module.id} module.`);
@@ -55,24 +54,85 @@ async function locate(modules: readonly Module[], { catalogue, project = "." }: 
 /** Every module must share one copy of these with the Runtime. */
 export const sharedPackages = ["effect", "drizzle-orm", "@pakshi/runtime"];
 
-function shared(source: string): Plugin {
+const output = {
+  bundle: true,
+  // Both source comments and generated identifiers can contain local paths.
+  minifyWhitespace: true,
+  minifyIdentifiers: true,
+  platform: "neutral",
+  conditions: ["workerd", "worker", "import"],
+  mainFields: ["module", "main"],
+  format: "esm",
+  write: false,
+} satisfies BuildOptions;
+const platform = ["cloudflare:*", "node:*"];
+
+async function bundle(options: BuildOptions) {
+  const { outputFiles } = await build({ ...options, ...output });
+  const [file] = outputFiles;
+  if (!file) throw new Error("Missing assembled Runtime.");
+  return file.text;
+}
+
+/** The code of each module by ID, without the packages that it shares with the Runtime. */
+export async function bundleModules(modules: readonly Module[], from: ModuleSource = {}) {
+  const files = await locate(modules, from);
+  return new Map(
+    await Promise.all(
+      modules.map(async ({ id }, index) => {
+        const code = await bundle({
+          entryPoints: files.slice(index, index + 1),
+          external: [...platform, ...sharedPackages],
+        });
+        return [id, code] as const;
+      }),
+    ),
+  );
+}
+
+function supply(code: ReadonlyMap<string, string>): Plugin {
   const packages = sharedPackages.join("|");
   return {
     name: "pakshi-runtime",
     setup(plugin) {
-      plugin.onResolve({ filter: /^pakshi:runtime$/ }, () => ({
-        path: "runtime.mjs",
-        namespace: "pakshi",
-      }));
-      plugin.onLoad({ filter: /.*/, namespace: "pakshi" }, () => ({
-        contents: source,
-        resolveDir: dirname(fileURLToPath(import.meta.url)),
-      }));
+      plugin.onResolve({ filter: /^pakshi:/ }, ({ path }) => ({ path, namespace: "pakshi" }));
+      plugin.onLoad({ filter: /.*/, namespace: "pakshi" }, ({ path }) => {
+        const contents = code.get(path);
+        return contents === undefined
+          ? undefined
+          : { contents, resolveDir: dirname(fileURLToPath(import.meta.url)) };
+      });
       plugin.onResolve({ filter: new RegExp(`^(?:${packages})(?:/.*)?$`) }, ({ path }) => ({
         path: fileURLToPath(import.meta.resolve(path)),
       }));
     },
   };
+}
+
+/** Joins the Runtime and its modules into one Worker. */
+export function linkRuntime(source: string, modules: ReadonlyMap<string, string>) {
+  const ids = [...modules.keys()].sort();
+  const imports = ids.map(
+    (id, index) => `import module${index} from "pakshi:module/${id}";
+install(module${index});`,
+  );
+  return bundle({
+    stdin: {
+      contents: `import { install } from "pakshi:runtime";
+export { default, SiteApi, WorkflowOperations } from "pakshi:runtime";
+${imports.join("\n")}`,
+      resolveDir: process.cwd(),
+    },
+    plugins: [
+      supply(
+        new Map([
+          ["pakshi:runtime", source],
+          ...Array.from(modules, ([id, code]) => ["pakshi:module/" + id, code] as const),
+        ]),
+      ),
+    ],
+    external: platform,
+  });
 }
 
 /** Bundles the Runtime with the modules this release uses. */
@@ -81,33 +141,7 @@ export async function assembleRuntime(
   { modules = [] }: RuntimeConfig,
   from: ModuleSource = {},
 ) {
-  const files = await locate(modules, from);
-  const imports = files.map(
-    (file, index) => `import module${index} from ${JSON.stringify(file)};
-install(module${index});`,
-  );
-  const result = await build({
-    stdin: {
-      contents: `import { install } from "pakshi:runtime";
-export { default, SiteApi, WorkflowOperations } from "pakshi:runtime";
-${imports.join("\n")}`,
-      resolveDir: process.cwd(),
-    },
-    plugins: [shared(source)],
-    bundle: true,
-    // Both source comments and generated identifiers can contain local paths.
-    minifyWhitespace: true,
-    minifyIdentifiers: true,
-    platform: "neutral",
-    conditions: ["workerd", "worker", "import"],
-    mainFields: ["module", "main"],
-    format: "esm",
-    external: ["cloudflare:*", "node:*"],
-    write: false,
-  });
-  const [bundle] = result.outputFiles;
-  if (!bundle) throw new Error("Missing assembled Runtime.");
-  return bundle.text;
+  return linkRuntime(source, await bundleModules(modules, from));
 }
 
 export async function deploymentRuntime(
@@ -116,7 +150,7 @@ export async function deploymentRuntime(
   providers: Providers,
   from: ModuleSource = {},
 ) {
-  const bundle = await assembleRuntime(source, config, from);
-  if (config.modules) await checkRuntime(bundle, config, providers);
-  return bundle;
+  const runtime = await assembleRuntime(source, config, from);
+  if (config.modules) await checkRuntime(runtime, config, providers);
+  return runtime;
 }

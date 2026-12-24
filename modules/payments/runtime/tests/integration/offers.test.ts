@@ -192,9 +192,10 @@ it.effect("staff can find what a signed-in customer bought, even if nobody recei
 it.effect("a paid sale waits for a module that was switched off, then completes", () =>
   Effect.gen(function* () {
     const { checkout, merchant, deploy } = yield* storefront();
+    const without = yield* deploy({ features: ["customers", "orders"], offers: {} });
+    // The buyer still has a page of the release before.
     const { checkoutId } = yield* ready(checkout.start(recording));
     merchant.pay(checkoutId);
-    const without = yield* deploy({ features: ["customers", "orders"], offers: {} });
     yield* TestClock.adjust("1 minute");
     yield* without.drain();
     yield* without.giveUp();

@@ -3,7 +3,7 @@ import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
 import Runtime, { SiteApi } from "../../src/index.ts";
-import { memoryQueue, siteClient } from "../client.ts";
+import { memoryQueue, setUp, siteClient } from "../client.ts";
 
 it("sends the site's own wording through the configured sender and keeps the code out of responses", async () => {
   const messages: (EmailMessageBuilder | EmailMessage)[] = [];
@@ -37,10 +37,7 @@ it("sends the site's own wording through the configured sender and keeps the cod
   const runtime = new Runtime(context, bindings);
   const site = siteClient(new SiteApi(context, bindings));
   const headers = { Authorization: "Bearer operator-token" };
-  expect(
-    (await runtime.fetch(new Request("https://staff/initialize", { method: "POST", headers })))
-      .status,
-  ).toBe(200);
+  await setUp(runtime, bindings);
   const result = await site.authHandle(
     new Request(origin + "/__pakshi/auth/email-otp/send-verification-otp", {
       method: "POST",
