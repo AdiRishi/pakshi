@@ -13,7 +13,13 @@ import { attempt, DeploymentError } from "./attempt.ts";
 import { loadBuild, loadWorkflow, saveBuild } from "./builds.ts";
 import { environment, type EnvironmentRelease } from "./environment.ts";
 import type { Host, OpenHost, RuntimeId } from "./host.ts";
-import { assemble, buildModules, saveModules, type RuntimeBundle } from "./modules.ts";
+import {
+  assemble,
+  buildModules,
+  checkReleases,
+  saveModules,
+  type RuntimeBundle,
+} from "./modules.ts";
 import { probe, verifyAssets } from "./probes.ts";
 import { runtimeClient, type Switch } from "./runtime.ts";
 import { openSession, run, type Output } from "./session.ts";
@@ -252,17 +258,26 @@ const release = Effect.fnUntraced(function* (
   }
   // A test site stays one, so that a forgotten option never sends real email.
   const mode = simulated || saved?.mode === "simulated" ? "simulated" : "production";
-  const { providers, own, values } = yield* attempt(() =>
-    selectSettings(mode, saved?.values ?? {}, change.settings, [...deployed.values()], {
-      build,
-      live,
-    }),
+  const { source, runtimeOnly } = yield* attempt(() =>
+    assemble(host, target, [...deployed.values()], modules),
+  );
+  const held = yield* attempt(() => host.runtimeOnly.list());
+  const { providers, own, values, moved, kept } = yield* attempt(() =>
+    selectSettings(
+      mode,
+      saved?.values ?? {},
+      change.settings,
+      [...deployed.values()],
+      { build, live },
+      { runtimeOnly, held },
+    ),
   );
   // A build that was live before can't be edited any more, and may have to come back.
   if (!releases.some(({ buildId, status }) => status === "live" && buildId === build.id))
     yield* attempt(async () => refuseExposedSettings(build, own.site));
-  const source = yield* attempt(() =>
-    assemble(host, target, [...deployed.values()], modules, providers),
+  const given = { ...providers.settings, ...moved };
+  yield* attempt(() =>
+    checkReleases(source, [...deployed.values()], { mode, settings: given }, kept),
   );
 
   // Open pages can come from the release before this build.
@@ -315,7 +330,21 @@ const release = Effect.fnUntraced(function* (
       // Only code that the database has accepted, so an older checkout can't replace a newer module.
       await saveModules(host, config, modules);
       await catchUp(runtime);
-      await runtime.prepare(revision);
+      const unread = await runtime.prepare(
+        revision,
+        mode === "simulated"
+          ? []
+          : Object.keys(change.settings).filter(
+              (setting) => change.settings[setting] && !Object.hasOwn(own.site, setting),
+            ),
+      );
+      if (unread.length) {
+        const problem = `This release does not read ${unread.join(", ")}. Check the spelling`;
+        // The new Runtime would take over a key that nothing has tried.
+        if (unread.some((setting) => runtimeOnly.some((prefix) => setting.startsWith(prefix))))
+          throw new Error(`${problem}, or leave it out. The site keeps the settings it had.`);
+        console.warn(problem + ".");
+      }
       // The live release can use the new values from here. If this deployment stops later, the
       // next one must not bring back a value that the operator has replaced.
       await history.saveSettings({ mode, values });
@@ -365,6 +394,7 @@ const release = Effect.fnUntraced(function* (
     build,
     providers,
     own,
+    runtimeOnly: [...Object.keys(moved), ...kept],
     id: label,
     deployment,
     source,
@@ -375,6 +405,8 @@ const release = Effect.fnUntraced(function* (
   const resources = environment(host, selected, steps);
   progress("Uploading the Runtime.");
   if (host.claim) yield* host.claim(session.stack, resources, !releases.length);
+  yield* attempt(session.hold);
+  yield* attempt(() => host.runtimeOnly.stage(moved, kept));
   yield* session.stack.apply(resources).pipe(
     // Alchemy only reports this once everything else has gone through.
     Effect.catchTag("DestroyError", ({ failures, blocked }) => {

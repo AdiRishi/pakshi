@@ -1,6 +1,6 @@
 import { InvalidRelease, type RuntimeModule } from "@pakshi/runtime";
 import { moduleNames, releaseId, RuntimeConfig } from "@repo/module-plan";
-import type { Json } from "@repo/protocol";
+import { settingPrefix, type Json } from "@repo/protocol";
 import {
   localQueue,
   migrateModules,
@@ -45,6 +45,8 @@ export interface Bindings extends WorkflowBindings {
   readonly PUBLIC_URL?: string;
   /** Set when this Runtime only checks the database, while another one owns the queue. */
   readonly CANDIDATE?: string;
+  /** Set while a release is checked on another machine. The host has these settings. */
+  readonly SAVED_SETTINGS?: readonly string[];
   /** Set by the host for a preview environment. */
   readonly PREVIEW?: boolean;
   readonly SITE?: { pakshi: CallSite } | undefined;
@@ -83,6 +85,13 @@ const installed = new Map<string, RuntimeModule>();
 export function install(module: RuntimeModule) {
   if (installed.has(module.name)) throw new Error(`Duplicate module: ${module.name}.`);
   installed.set(module.name, module);
+}
+
+/** How the names of the settings start that only the Runtime may have. */
+export function runtimeOnlySettings() {
+  return [...installed.values()].flatMap(({ name, runtimeOnlySettings: only }) =>
+    only ? [settingPrefix(name)] : [],
+  );
 }
 
 export function isLocal(env: Bindings) {
@@ -127,6 +136,7 @@ function build(
       images: env.IMAGES,
       moduleSecret: env.MODULE_SECRET ?? "",
       secrets: moduleSecrets(env),
+      savedSecrets: env.SAVED_SETTINGS,
       environment: {
         id: env.RUN_ID,
         siteOrigin: env.SITE_ORIGIN ?? "",
@@ -235,7 +245,12 @@ export function migrateInstalled({ DB }: Bindings) {
 }
 
 /** Checks a release against the stored data and the live one, applies its additive changes and saves it. */
-export async function prepare(env: Bindings, config: RuntimeConfig, current?: OpenRelease) {
+export async function prepare(
+  env: Bindings,
+  config: RuntimeConfig,
+  current?: OpenRelease,
+  given: readonly string[] | null = null,
+) {
   if (current) await checkDropped(env.DB, config);
   const { id, definition } = await releaseId(config);
   // A new site answers with an empty release, which has nothing to settle.
@@ -247,6 +262,7 @@ export async function prepare(env: Bindings, config: RuntimeConfig, current?: Op
   const change = release.prepare({
     hides,
     live: (module) => live?.config.modules?.find(({ id }) => id === module)?.options,
+    given,
   });
   // Another initializer can install the same table after this one looked.
   await Effect.runPromise(

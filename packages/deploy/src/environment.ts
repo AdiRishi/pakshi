@@ -28,6 +28,8 @@ export interface EnvironmentRelease {
   /** This release's configuration and that of each other one the Runtime still has to run. */
   readonly providers: ReturnType<typeof checkProviders>;
   readonly own: OwnSettings;
+  /** The names of the settings that only the Runtime may read. The host has their values. */
+  readonly runtimeOnly: readonly string[];
   readonly workflows: {
     readonly pins: readonly WorkflowRevision[];
     readonly code: ReadonlyMap<string, Uint8Array>;

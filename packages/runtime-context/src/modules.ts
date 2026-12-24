@@ -14,6 +14,7 @@ import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 import * as Scope from "effect/Scope";
 
+import { SavedSetting } from "./host.ts";
 import { MigrationError, prepareMigrations } from "./migrations.ts";
 import { pageOperations } from "./studio.ts";
 
@@ -108,7 +109,14 @@ export const loadModules = Effect.fnUntraced(function* (
   }
   const loaded = new Map<string, LoadedModule>();
   for (const { module, make } of configured) {
-    const handlers = yield* make(Context.merge(provided, core(module.name)));
+    const handlers = yield* make(Context.merge(provided, core(module.name))).pipe(
+      Effect.catchIf(
+        (error) => error instanceof SavedSetting,
+        () => Effect.succeed(null),
+      ),
+    );
+    // This is a check without the host's saved settings, and the new Runtime repeats it.
+    if (!handlers) continue;
     const { studio } = handlers;
     loaded.set(module.name, {
       module,
@@ -157,6 +165,8 @@ export interface PreparedRelease {
   readonly hides: boolean;
   /** A module's options in the release that visitors see now. */
   readonly live?: (module: string) => JsonObject | undefined;
+  /** The full names of the settings that the operator sets with this release. */
+  readonly given?: readonly string[] | null;
 }
 
 /** Checks the history of all these modules, then runs the migrations that are missing. */
@@ -185,7 +195,7 @@ export const migrateModules = Effect.fnUntraced(function* (
 export const prepareModules = Effect.fnUntraced(function* (
   d1: D1Database,
   modules: LoadedModules,
-  { hides, live }: PreparedRelease,
+  { hides, live, given = null }: PreparedRelease,
 ) {
   yield* migrateModules(
     d1,
@@ -193,7 +203,8 @@ export const prepareModules = Effect.fnUntraced(function* (
   );
   const changes: Effect.Effect<void, Error>[] = [];
   for (const [name, { handlers }] of modules)
-    if (handlers.prepare) changes.push(yield* handlers.prepare({ hides, live: live?.(name) }));
+    if (handlers.prepare)
+      changes.push(yield* handlers.prepare({ hides, live: live?.(name), given }));
   const queries = yield* fileQueries(d1, modules);
   for (const { module } of modules.values())
     if (module.unfinished !== null)

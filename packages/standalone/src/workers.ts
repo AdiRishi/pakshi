@@ -29,12 +29,20 @@ export function buildsBucket(name: string) {
 export const builds = (name: string, options = {}) =>
   Cloudflare.R2.Bucket("Builds", { name: buildsBucket(name), publicAccess: false, ...options });
 
+export const placeholderScript =
+  "export default { fetch() { return new Response(null, { status: 503 }) } }";
+
 const published = { enabled: true, previewsEnabled: false };
 
 interface Addresses extends Pick<Host, "site" | "staff" | "local"> {
   readonly name: string;
   readonly workerExists: (worker: string) => Promise<boolean>;
+  /** Binds a Runtime-only setting. Workers on this machine cannot inherit one. */
+  readonly bindSetting?: (name: string) => SettingBinding;
 }
+type SettingBinding =
+  | { readonly type: "inherit"; readonly name: string }
+  | { readonly type: "secret_text"; readonly name: string; readonly text: string };
 
 /** The Workers of a standalone site. They keep their names, so a release replaces them in place. */
 export function standaloneWorkers({
@@ -43,6 +51,7 @@ export function standaloneWorkers({
   staff,
   local,
   workerExists,
+  bindSetting = (name) => ({ type: "inherit", name }),
 }: Addresses): Pick<Host, "environment" | "claim" | "runtimeWorker"> {
   const environment = runtimeName(name);
 
@@ -63,7 +72,7 @@ export function standaloneWorkers({
     Cloudflare.Worker(id, {
       ...address(origin),
       name: worker,
-      script: "export default { fetch() { return new Response(null, { status: 503 }) } }",
+      script: placeholderScript,
       compatibility: uploads.compatibility,
       observability: uploads.observability,
       workersDev: published,
@@ -83,7 +92,7 @@ export function standaloneWorkers({
   });
 
   const runtimeWorker = Effect.fnUntraced(function* (
-    { workflows, own, deployment, revision, directory }: EnvironmentRelease,
+    { workflows, own, deployment, revision, directory, runtimeOnly }: EnvironmentRelease,
     props: RuntimeProps,
   ) {
     const queues = yield* jobQueues(name);
@@ -108,6 +117,8 @@ export function standaloneWorkers({
         WORKFLOW_REVISIONS: workflowRevisions(workflows.pins),
       },
     });
+    for (const setting of runtimeOnly)
+      yield* worker.bind(setting, { bindings: [bindSetting(setting)] });
     yield* worker.bind("SITE", { bindings: [{ type: "service", name: "SITE", service: name }] });
     // If someone deletes the Runtime, Cloudflare drops its consumers and never restores a binding
     // to it. Alchemy's record can't show that. Each deployment uploads a new version, so whatever

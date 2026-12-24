@@ -5,6 +5,7 @@ import {
   isOwnModule,
   linkRuntime,
   type Providers,
+  runtimeOnlySettings,
 } from "@repo/runtime-assembly";
 
 import type { Host } from "./host.ts";
@@ -37,16 +38,15 @@ export async function buildModules(
 }
 
 /**
- * Assembles a Runtime that can run each of these releases, and starts it once for each with the
- * settings it will have. A checkout may no longer contain another release's modules, so those
- * come from the code that the site last deployed.
+ * Assembles a Runtime that can run each of these releases, and asks it which settings only
+ * it may have. A checkout may no longer contain another release's modules, so those come from the
+ * code that the site last deployed.
  */
 export async function assemble(
   host: Host,
   { runtimeSource }: RuntimeBundle,
   releases: readonly RunningRelease[],
   built: ModuleCode,
-  providers: Providers,
 ) {
   const others = new Map(
     releases
@@ -61,11 +61,25 @@ export async function assemble(
   for (const id of others.keys())
     if (!code.has(id)) code.set(id, new TextDecoder().decode(await host.readObject(saved(id))));
   const source = await linkRuntime(runtimeSource, code);
+  const [release] = releases;
+  return {
+    source,
+    runtimeOnly: release && code.size ? await runtimeOnlySettings(source, release.config) : [],
+  };
+}
+
+/** Starts the Runtime once for each release, with the settings it will have. */
+export async function checkReleases(
+  source: string,
+  releases: readonly RunningRelease[],
+  providers: Providers,
+  saved: readonly string[],
+) {
   for (const release of releases) {
     const { config } = release;
-    if (config.modules) await checkFor(release, () => checkRuntime(source, config, providers));
+    if (config.modules)
+      await checkFor(release, () => checkRuntime(source, config, providers, saved));
   }
-  return source;
 }
 
 /** Keeps a build's modules for later deployments that still have to run it. */

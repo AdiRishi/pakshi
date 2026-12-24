@@ -66,10 +66,14 @@ export interface ModuleHandlers<Permission extends string = string> {
    * applies the changes the checks returned. `hides` is true
    * when stored data may disappear from view, because this release has run here before.
    * `live` holds the module's options in the release that visitors see now, if there is one.
+   * `given` holds the full names of the settings that the operator sets with this deployment,
+   * such as `PAKSHI_VAULT_TOKEN`, so a module can try a new key while the old one is still live.
+   * It is null in a check that must not reach anything, such as the CLI's on the operator's machine.
    */
   readonly prepare?: (release: {
     readonly hides: boolean;
     readonly live: JsonObject | undefined;
+    readonly given: readonly string[] | null;
   }) => Effect.Effect<Effect.Effect<void, Error>, Error>;
   /**
    * Does what has to wait until this release is live, such as removing an index that only an
@@ -113,6 +117,16 @@ interface ModuleDefinition<
   /** Permanent. Tables, permissions and pending jobs refer to it. */
   readonly name: string;
   readonly options: Schema.Decoder<Options>;
+  /**
+   * Set this if one of the module's settings is a key that nobody may read back, or if some of
+   * them only work together. Pakshi then keeps them all on the Runtime with its release, and out
+   * of the site's deployment record. A release that never goes live takes its settings with it.
+   * Read each one in `make`. If the operator sets one that no module reads there, the CLI refuses
+   * the release. It also checks a release on the operator's machine, where a saved one is missing.
+   * It leaves out a module whose `make` reads one there, and the new Runtime checks that module
+   * before it goes live.
+   */
+  readonly runtimeOnlySettings?: boolean;
   /** Services of other modules. Read an optional one with `Effect.serviceOption`. */
   readonly needs?: Needs;
   /** Services for other modules. Their keys start with this module's name, as in "email/Email". */
@@ -183,6 +197,7 @@ export interface RuntimeModule<Handlers extends ModuleHandlers = ModuleHandlers>
   readonly privateMigrations: Migrations;
   readonly requiredFiles: string | null;
   readonly unfinished: string | null;
+  readonly runtimeOnlySettings: boolean;
   readonly configure: (
     options: JsonObject,
   ) => Effect.Effect<ConfiguredModule<Handlers>, InvalidRelease>;
@@ -252,6 +267,7 @@ export function defineModule<
     privateMigrations,
     requiredFiles: requiredFiles ?? null,
     unfinished: definition.unfinished ?? null,
+    runtimeOnlySettings: definition.runtimeOnlySettings ?? false,
     configure: (input) =>
       decode(input).pipe(
         Effect.mapError(

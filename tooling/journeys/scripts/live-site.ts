@@ -45,6 +45,7 @@ export default defineModule({
   name: "vault",
   options: Schema.Struct({}),
   permissions: { manage: { label: "Manage the vault" } },
+  runtimeOnlySettings: true,
   migrations: [["CREATE TABLE vault_visits (id TEXT PRIMARY KEY) STRICT"]],
   make: Effect.fnUntraced(function* () {
     const { mode, siteOrigin } = yield* Environment;
