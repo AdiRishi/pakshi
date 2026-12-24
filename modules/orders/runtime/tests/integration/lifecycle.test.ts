@@ -67,6 +67,10 @@ it.effect("the site hears about a parcel with its tracking number, and about mon
     yield* orders.refund({ ...parcel, refunded: 500, change: 1 });
     // The bank returned that refund to the shop, so the buyer has less than they were told.
     yield* orders.refund({ ...parcel, refunded: 0, change: 2 });
+    // This one was refunded and sent back before there was an order.
+    const late = { ...parcel, checkoutId: "checkout-9", paymentId: "pay-9" };
+    yield* place(orders, late);
+    yield* orders.refund({ ...late, refunded: 0, change: 2 });
     yield* orders.work();
     expect(heard).toMatchObject([
       { payload: { change: "dispatched", order: { status: "dispatched", tracking: "GB1" } } },

@@ -532,3 +532,20 @@ it.effect("an abandoned checkout is checked ever less often, and not at all afte
     expect(yield* readsAfter("7 days")).toBe(0);
   }),
 );
+
+it.effect("a checkout that was paid late while the merchant was silent is never deleted", () =>
+  Effect.gen(function* () {
+    const { checkout, merchant, checkoutId } = yield* abandoned;
+    merchant.pay(checkoutId);
+    merchant.unavailable = true;
+    for (let day = 0; day < 33; day++) {
+      yield* TestClock.adjust("1 day");
+      yield* checkout.drain();
+    }
+    yield* checkout.cleanUp();
+    merchant.unavailable = false;
+    expect(yield* checkout.reconcile(checkoutId)).toMatchObject({ status: "paid" });
+    yield* checkout.drain();
+    expect(yield* access.has("kim", "harbour-loop")).toBe(true);
+  }),
+);

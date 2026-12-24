@@ -141,8 +141,9 @@ export function checkout<
       /**
        * Sells an offer to the current visitor. Something to collect needs `contact`, unless their
        * account has a name. Without one it returns `incomplete`. The same key with other details
-       * is a `conflict`, so cancel that purchase and start another to correct them. Jobs, events and staff actions have no visitor, so
-       * there it returns `forbidden`.
+       * is a `conflict`, so cancel that purchase and start another to correct them.
+       *
+       * Jobs, events and staff actions have no visitor, so there it returns `forbidden`.
        */
       start(input: Purchase<Catalogue>) {
         const people: Partial<Recipient & Subscriber> = input;

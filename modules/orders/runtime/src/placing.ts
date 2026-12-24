@@ -43,7 +43,8 @@ export function openPlacing(database: Database["Service"], save: SaveChange): Or
     const saved = yield* save(order, {
       next: { ...cancelled, refunded, refundChange: change },
       restore: cancelled && restoration(order, cancel),
-      event: refunded < order.refunded ? null : "refunded",
+      // A gift card can pay for everything, and then nothing goes back through the provider.
+      event: refunded > order.refunded || amount === 0 ? "refunded" : null,
     });
     // Staff may have sent the goods in the meantime, so decide again.
     if (!saved) yield* refund(input);

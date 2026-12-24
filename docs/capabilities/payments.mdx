@@ -172,7 +172,7 @@ Pakshi honours a verified late payment once. It takes the goods and gift credit 
 
 The Runtime checks an open payment after waiting as long as the payment has already been open, and at least once an hour. Each check is a saved job that plans the next one. New payments get checked first, and abandoned ones don't hold them up. A site does no such work unless a payment is open, or expired within the last four days at a provider that can still take it.
 
-The Runtime deletes an expired or refused checkout 30 days later, with the buyer's name and address. It keeps one that [staff settled by hand](#settle-a-payment-by-hand).
+The Runtime deletes an expired or refused checkout 30 days later, with the buyer's name and address. It keeps one that [staff settled by hand](#settle-a-payment-by-hand), and one that the provider hasn't answered about, because the buyer may have paid. A payment that arrives after the deletion shows only in the provider's dashboard.
 
 ## Confirm a payment
 

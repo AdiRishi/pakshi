@@ -18,7 +18,7 @@ The list says why a job failed but not whose data it holds, so that people who o
 
 Staff can't see the records of an [internal collection](/architecture/data#define-a-collection), so they can't delete them either. Keep a reference to the person's record there instead of a name or an address. If that isn't possible, the site needs an action that deletes them.
 
-Baskets and payments that nobody finished also hold a name, an email address and maybe a delivery address. The Runtime deletes them by itself, 30 days after the last change to the basket or the end of the payment. It keeps a payment that [staff settled by hand](/capabilities/payments#settle-a-payment-by-hand).
+Baskets and payments that nobody finished also hold a name, an email address and maybe a delivery address. The Runtime deletes them by itself, 30 days after the last change to the basket or the end of the payment. It keeps a payment that [staff settled by hand](/capabilities/payments#settle-a-payment-by-hand), and one that the provider hasn't answered about until it does.
 
 A site with several collections about one person can offer its own [staff action](/architecture/execution#give-pakshi-your-sites-code-to-run) that deletes all of them in one batch.
 

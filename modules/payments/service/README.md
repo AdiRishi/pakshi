@@ -86,7 +86,7 @@ forget: (key, deleted) => [
 - Without `reclaim`, `settle` only confirms a hold that is still there. Payments asks this before it reverses a sale.
 - `release` returns statements that Payments commits as it closes the checkout. Add `closed` to each condition. It is false if the buyer paid first.
 - `forget` returns statements that Payments commits as it deletes a checkout that nobody paid, 30 days later. Keep the quote until then, because a late payment can still settle it.
-- Each quote has the buyer's `contact`. Ask for it, or take it from the account of a signed-in visitor. A sale of goods needs a name, or `confirm` returns `incomplete`.
+- Each quote has the buyer's `contact`. Ask for it, or call `accountContact(user)` for a signed-in visitor. A sale of goods needs a name without spaces around it and a valid address. Otherwise `confirm` returns `incomplete` before anyone pays.
 - `buyer` is `user:<id>` or `guest:<id>`. Compare it in every method, so a buyer can only use their own quote.
 - For a signed-in buyer, save the ID from `Customers.resolve` with the quote and return it as `customerId` from `review`. Set the quote's `recipientId` to the same ID if the site has Access, and to null otherwise. Payments compares both with whoever confirms, and answers `changed` if they differ.
 - `settle`, `refundGift` and `restock` can run again for the same sale.

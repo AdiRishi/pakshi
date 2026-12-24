@@ -9,9 +9,10 @@ import type {
   PurchaseKey,
   Terms,
 } from "@repo/payments-contract";
-import type { Contact, Quote } from "@repo/quotes";
+import { Contact, type Quote } from "@repo/quotes";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import type { Checkouts } from "./checkouts.js";
 import { offerQuotes, sameSelection, type Selection } from "./offers.js";
@@ -48,8 +49,9 @@ function storedKey(key: CheckoutKey): PurchaseKey {
   return { buyer, idempotencyKey };
 }
 
-/** Staff can't hand over or send goods without knowing whose they are. */
-const isAddressed = ({ delivery, contact }: Quote) => delivery === null || contact.name !== "";
+const isContact = Schema.is(Contact);
+/** Staff can't hand over goods without knowing whose they are, and Orders refuses such a sale. */
+const isAddressed = ({ delivery, contact }: Quote) => delivery === null || isContact(contact);
 
 export function openCheckout({
   checkouts,

@@ -102,6 +102,7 @@ export const priceSeat = Effect.fnUntraced(function* (
   { db, run }: Database["Service"],
   { userId, customerId }: { readonly userId: string; readonly customerId: string },
   seat: string,
+  name = userId,
 ) {
   const id = crypto.randomUUID();
   const buyer = "user:" + userId;
@@ -109,7 +110,7 @@ export const priceSeat = Effect.fnUntraced(function* (
     id,
     currency: "GBP",
     recipientId: customerId,
-    contact: { name: userId, email: userId + "@walks.example" },
+    contact: { name, email: userId + "@walks.example" },
     lines: [
       {
         variantId: seat,

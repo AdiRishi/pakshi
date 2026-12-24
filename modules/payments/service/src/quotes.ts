@@ -4,7 +4,7 @@ import type { SQL } from "drizzle-orm";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 
-export type { Quote, QuoteLine } from "@repo/quotes";
+export { accountContact, type Contact, type Quote, type QuoteLine } from "@repo/quotes";
 
 export interface QuoteKey {
   readonly buyer: string;

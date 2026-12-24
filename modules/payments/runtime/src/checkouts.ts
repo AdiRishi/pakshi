@@ -340,7 +340,7 @@ export function openCheckouts({ db, run, batch }: Database["Service"], jobs: Job
   /**
    * Deletes unpaid checkouts 30 days later, with what their buyers entered. `forgetting` deletes
    * the purchase in the same batch. It returns null while its module is switched off, and then both
-   * wait. A checkout that staff settled by hand stays, because it can still be reconciled.
+   * wait. A checkout that can still turn out to be paid stays, because it can be reconciled.
    */
   const forget = Effect.fnUntraced(function* (
     forgetting: (row: Checkout) => ((deleted: SQL) => readonly Statement[]) | null,
@@ -351,6 +351,11 @@ export function openCheckouts({ db, run, batch }: Database["Service"], jobs: Job
       lt(checkouts.expiresAt, now - 30 * 24 * hour),
       or(isNull(checkouts.lateUntil), lte(checkouts.lateUntil, now)),
       isNull(checkouts.settledBy),
+      // The buyer may have paid while the provider was silent.
+      isNull(checkouts.unansweredSince),
+      // Money that went back shows that somebody paid.
+      sql`NOT EXISTS (SELECT 1 FROM payments_refunds r
+        WHERE r.checkout_id = payments_checkouts.checkout_id)`,
     );
     for (let after = ""; ;) {
       const rows = yield* run(
