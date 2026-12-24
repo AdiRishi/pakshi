@@ -5,7 +5,7 @@ description: "Put the site online in the owner's Cloudflare account"
 
 Use this when the owner asks you to put the site online for the first time. If it's online already, follow [Change a live site](/guide/live-site).
 
-Pakshi can't take real payments yet. A site that sells can only go online as a test site, as described at the end of this page.
+Pakshi can't take real payments yet. A site that sells can go online with the test keys of a payment provider, as described in [Selling](/guide/selling#before-you-deploy).
 
 ## 1. Ask the owner
 
@@ -43,6 +43,8 @@ export PAKSHI_FORMS_PRACTICE_EMAIL=desk@clinic.example
 
 If one is missing, the deployment stops before anything goes online, and names it. You only set them once, because Pakshi keeps them. To clear one, deploy with an empty value, as in `PAKSHI_EMAIL_FROM= pnpm exec pakshi deploy …`.
 
+If you set a name that the site doesn't read, the deployment says so. For the settings of a payment provider, it stops. Check the spelling, and that the module is in `pakshi.config.ts`.
+
 ## 4. Write down where it runs
 
 Add the account ID and the name to `AGENTS.md`, and commit. The next agent needs them, and neither is a secret. Do it before you deploy, because the live site saves this file with its source. An edit afterwards gives your copy another [build ID](/guide/live-site#1-start-from-the-live-version) than the live site.
@@ -54,11 +56,13 @@ pnpm check
 pnpm exec pakshi deploy --prebuilt --account-id "$CLOUDFLARE_ACCOUNT_ID" --name marlow-dental --owner owner@clinic.example
 ```
 
-`--prebuilt` puts online exactly what `pnpm check` tested. It prints one line of JSON with the address of the `site` and of `studio`, and an `inviteFile`. Give the owner the link in that file privately. It creates their account, and stops working after 48 hours. For a new one, run the same command again. If the owner has an account but forgot the password, `pnpm exec pakshi reset-password owner@clinic.example` with the same `--account-id` and `--name` makes a link that works for 30 minutes.
+`--prebuilt` puts online exactly what `pnpm check` tested. The last line that it prints has the address of the `site` and of `studio`, and an `inviteFile`. Give the owner the link in that file privately. It creates their account, and stops working after 48 hours. For a new one, run the same command again. If the owner has an account but forgot the password, `pnpm exec pakshi reset-password owner@clinic.example` with the same `--account-id` and `--name` makes a link that works for 30 minutes.
 
 Studio has one owner. Ask them to invite a second person under **Team** with every permission, so that a lost password doesn't stop the work.
 
 The live site starts empty. Records, entries and photos on your computer stay there. Staff add the real ones in Studio, or you do with the [Staff API](/guide/staff-api) and the `headerFile` that the command printed.
+
+The command prints a line at each step. "Reading the deployment record." can stay for a minute or more, because it waits there while another deployment of the site runs or was just stopped.
 
 If the command stops, read the message, fix what it names and run it again. `HTTP 403` means that Cloudflare refused. If the message has the code 10042, R2 isn't turned on. Otherwise the token usually lacks a permission from step 2, or belongs to another account.
 
@@ -76,7 +80,7 @@ The first domain that answers becomes the main address, which links in emails us
 
 Open the site and do what a visitor does, with your own name and address. Find the result in Studio, and see that the email arrives. Then delete your test record.
 
-The deployment also lists what still needs you or the staff, such as an email that failed. This command shows the list again:
+Before its last line, the deployment lists what still needs you or the staff, such as an email that failed. This command shows the list again:
 
 ```sh
 pnpm exec pakshi status --account-id "$CLOUDFLARE_ACCOUNT_ID" --name marlow-dental
@@ -84,14 +88,14 @@ pnpm exec pakshi status --account-id "$CLOUDFLARE_ACCOUNT_ID" --name marlow-dent
 
 ## Try it on a test site first
 
-Follow the same steps with another name, such as `marlow-dental-test`, and add `--simulate-email` to `pakshi deploy`. No email leaves the site then.
+Follow the same steps with another name, such as `marlow-dental-test`, and add `--simulate-email` to the first `pakshi deploy`. The site stays a test site from then on, also after later deployments and rollbacks. It simulates email, webhooks and payments.
 
-- **Pass the option every time you deploy the test site,** and never for a real one. If you forget it, the deployment stops when a setting such as `PAKSHI_EMAIL_FROM` is missing. If all of them are set in your shell, the site starts to send real emails, with no warning.
+- **Only the first deployment decides.** If the site went online without the option, it's a real one. Start again under another name.
 - **Schedules still run by the clock,** and your code still calls other providers, so set their test keys.
 - **It doesn't use the address you set for a form's notices.** They go to an invented one, such as `practice@example.com`. Check the real address on the real site.
 - **To read the emails,** run `call email/testInbox null` with the [Staff API](/guide/staff-api). Sign-in codes are there at once. Other emails can take several seconds.
 
-**The real site is a new one.** You can't rename the test site, so deploy again under the real name, without `--simulate-email`. It starts empty. Nothing that staff or you added to the test site comes along, not even the Studio accounts.
+**The real site is a new one.** A test site can't become a real one, so deploy again under the real name, without `--simulate-email`. It starts empty. Nothing that staff or you added to the test site comes along, not even the Studio accounts.
 
 When you're done with the test site, delete it with all its data:
 
