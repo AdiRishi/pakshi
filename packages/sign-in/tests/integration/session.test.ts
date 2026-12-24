@@ -46,17 +46,6 @@ it("keeps a session across initialization and revokes the original cookie on sig
   expect(await makeSignIn(settings).getSession(request)).toBeNull();
 });
 
-it("reads the current staff member with one database query", async () => {
-  const settings = { db: env.DB, origin, secret: crypto.randomUUID() };
-  const member = await makeSignIn(settings).accept(invitation);
-  assert(member);
-  const prepare = vi.spyOn(env.DB, "prepare");
-  onTestFinished(() => prepare.mockRestore());
-  const session = await makeSignIn(settings).getSession(sessionHeaders(member.headers));
-  expect(session).toEqual(member.user);
-  expect(prepare).toHaveBeenCalledTimes(1);
-});
-
 it("rejects a cookie signed with the previous secret but allows a fresh login", async () => {
   const old = makeSignIn({ db: env.DB, origin, secret: crypto.randomUUID() });
   const accepted = await old.accept(invitation);

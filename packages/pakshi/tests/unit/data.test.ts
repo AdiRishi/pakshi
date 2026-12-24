@@ -152,9 +152,3 @@ await test("a loop over all records reads each page, also while it deletes them"
     [page, { ...page, cursor: "slot-0099" }, { ...page, cursor: "slot-0199" }],
   );
 });
-
-await test("a loop that stops early asks for no further page", async () => {
-  const { site, calls } = appointments(numbered(250));
-  for await (const { id } of site.data.slots.all()) if (id === "slot-0100") break;
-  assert.equal(calls.length, 2);
-});

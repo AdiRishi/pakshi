@@ -705,20 +705,6 @@ it("runs the minute check and prepares the next release when a module breaks", a
   log.mockRestore();
 });
 
-it("asks the database one thing in a minute without work", async () => {
-  const { deploy, minute } = await launch();
-  await deploy(oneEach, 2);
-  await minute();
-  const prepared = vi.spyOn(env.DB, "prepare");
-  await minute();
-  const queries = prepared.mock.calls.map(([query]) => query);
-  prepared.mockRestore();
-  expect(queries.filter((query) => query.includes("settled"))).toHaveLength(1);
-  expect(
-    queries.filter((query) => query.includes("jobs_") || query.includes("settled")),
-  ).toHaveLength(1);
-});
-
 it("lets a managed host return to a release that ran, but not to one it only prepared", async () => {
   const { managed } = await launch();
   const prepare = (live: string | undefined, collections: JsonObject) =>

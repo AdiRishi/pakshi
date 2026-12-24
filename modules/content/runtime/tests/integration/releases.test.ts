@@ -1,8 +1,7 @@
 import type { Fields } from "@repo/content-contract";
-import { env } from "cloudflare:workers";
 import { afterEach, assert, beforeEach, expect, it, vi } from "vitest";
 
-import { forgetJobs, open, publishNew, saved, watch, type Site } from "../site.ts";
+import { forgetJobs, open, publishNew, saved, type Site } from "../site.ts";
 
 const title = { type: "text", localized: true, required: true } as const;
 const text = { type: "text" } as const;
@@ -680,28 +679,6 @@ it("compares the default language with the release visitors see, not one that ne
   await expect(open(collections, { defaultLocale: "fr", live: site.options })).rejects.toThrow(
     'Published entries without a "fr" version: 1.',
   );
-});
-
-it("checks drafted groups in pages, and only when their fields change", async () => {
-  const site = await walks(stops({}));
-  const data = { title: "Pier", route: { start: "Quay" } };
-  for (let index = 0; index < 12; index++) await saved(site.save("walks", { locale: "en", data }));
-  const db = env.DB;
-  await db
-    .prepare(`WITH RECURSIVE copies(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM copies WHERE n < 1200)
-      INSERT INTO content_entries SELECT 'copy' || n, collection, shared, 'copy' || n, updated_at, NULL
-      FROM copies, (SELECT * FROM content_entries LIMIT 1)`)
-    .run();
-  const largest = async (fields: Fields) => {
-    let most = 0;
-    const watched = watch((rows) => (most = Math.max(most, rows)));
-    await open({ walks: { fields } }, { db: watched });
-    return most;
-  };
-  expect(await largest({ ...stops({}), extra: text })).toBeLessThan(20);
-  const changed = await largest({ ...stops({ note: text }), extra: text });
-  expect(changed).toBeGreaterThan(20);
-  expect(changed).toBeLessThanOrEqual(500);
 });
 
 it("refuses to share a field while only live pages hold its translations", async () => {

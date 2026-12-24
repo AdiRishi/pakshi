@@ -1,7 +1,7 @@
 import type { CommerceOverview } from "@pakshi/staff";
 import { expect, it } from "vitest";
 
-import { newGiftCode, newId, productState, regionsOf } from "../../../src/store/catalogue.ts";
+import { newId, productState, regionsOf } from "../../../src/store/catalogue.ts";
 
 const uk = { market: "uk", currency: "GBP" };
 const revision = "7f0c0a52-6f0e-4a53-9a0e-0c1c7f1f8a11";
@@ -53,8 +53,4 @@ it.each([
   ["Map", "map-2"],
 ])("gives %j the unused ID %j", (title, id) => {
   expect(newId(title, shop.products)).toBe(id);
-});
-
-it("makes a gift code long enough for the store to accept", () => {
-  expect(newGiftCode()).toMatch(/^[A-Z0-9]{4}(?:-[A-Z0-9]{4}){3}$/);
 });

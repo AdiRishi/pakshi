@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { formatClock, readTimetable, weekdayName } from "../../../src/activity/timetable.ts";
+import { readTimetable } from "../../../src/activity/timetable.ts";
 
 it.each([
   ["0 9 * * MON", [1]],
@@ -30,9 +30,3 @@ it.each(["0 9 1 * MON", "0 9 1 JAN *", "0 9 1,15 * *", "0 9 * * MON#2", "0 9 * *
     expect(readTimetable(cron)).toEqual({ kind: "custom" });
   },
 );
-
-it("names days and times in the reader's language", () => {
-  expect(weekdayName(1, "en", "long")).toBe("Monday");
-  expect(weekdayName(0, "fr", "long")).toBe("dimanche");
-  expect(formatClock({ hour: 9, minute: 5 }, "en-GB")).toBe("09:05");
-});

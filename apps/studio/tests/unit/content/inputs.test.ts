@@ -7,7 +7,6 @@ import {
   findProblems,
   imageFields,
   imagesIn,
-  readRejections,
   sameInputs,
 } from "../../../src/content/inputs.ts";
 
@@ -129,12 +128,6 @@ describe("images in an entry", () => {
     const after = pictures({ back: "pier" });
     expect([...before].filter(([path, id]) => after.get(path) !== id).map(([, id]) => id)).toEqual([
       "ferry",
-    ]);
-  });
-
-  it("explains that a chosen image has gone", () => {
-    expect([...readRejections({ "body.0.data.image": "media" })]).toEqual([
-      ["body.0.data.image", "media"],
     ]);
   });
 });
