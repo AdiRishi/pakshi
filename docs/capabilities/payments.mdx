@@ -7,6 +7,29 @@ A buyer clicks Pay. The Runtime asks the provider to create a payment session, b
 
 [Checkout](/capabilities/checkout) saves the terms and recipient. Payments records the attempt before contacting the provider. An adapter implements the provider-specific steps to start, find, verify and close that payment.
 
+## Choose who takes payments
+
+Each provider is a module of its own. The site adds it and names it in `checkout`.
+
+```ts title="Take payments with Stripe"
+modules: {
+	stripe: stripe({ currencies: ["GBP"] }),
+	checkout: checkout({ providers: ["stripe"], offers, tax }),
+}
+```
+
+The first provider takes new payments. To move to another one, put it first and keep the old one after it until its last payment has been settled. Each checkout saves its provider, so old payments and refunds still reach the right one.
+
+The operator sets the keys on the host, such as `PAKSHI_STRIPE_SECRET_KEY`. A missing or malformed key stops the release and names the setting. Point the provider's webhook at `webhooks/payments/<provider>` below the Runtime's [public address](/architecture/modules#define-a-module).
+
+Local sites and previews use a test merchant with its own payment page, whichever provider the site has chosen. They need no keys.
+
+<Callout type="warning" title="Pakshi cannot take real payments yet">
+  Publishing refuses a production site that sells. The provider modules accept test keys only.
+</Callout>
+
+A provider module is an ordinary [module](/architecture/modules#define-a-module), so anyone can publish one. It lists `PaymentProvider("<its name>")` from `@pakshi/payment-service` in `provides`, and returns an adapter.
+
 ## What an adapter must do
 
 When an owner [connects a merchant account](/operations/hosting#connect-a-provider), the adapter reports what that account can do. Accounts with the same provider can differ. One might allow recurring payments while another only allows one-off payments. Before creating a payment, the adapter checks that the account supports the requested operation, currency, and presentation together.
@@ -88,7 +111,7 @@ A refused refund is `failed`. If the provider gave no refund ID, the refund may 
 
 An open payment page holds stock, gift credit and the basket. Each checkout therefore has 35 minutes. Stripe requires at least 30 minutes on a new session, and the rest covers a retry after a lost reply.
 
-The Runtime closes the session when the time runs out. A buyer who returns to the basket can close it sooner with `site.checkout.cancel({ quoteId })`. For an offer, pass its purchase key as `idempotencyKey`. Both paths ask the provider first. The database expires the checkout and releases its holds in one commit.
+The Runtime closes the session when the time runs out. A buyer who returns to the basket can close it sooner with `site.checkout.cancel(quote)`. For an offer, pass its purchase key as `idempotencyKey`. Both paths ask the provider first. The database expires the checkout and releases its holds in one commit.
 
 | What the provider reports | What happens |
 | --- | --- |
@@ -102,7 +125,7 @@ If the first reply was lost, no buyer ever received the payment link. The Runtim
 
 Stripe sessions and Razorpay payment links close at the provider. Razorpay Orders and mIPS orders have no way to close, so Pakshi stops offering them. A buyer who still has that payment form open can pay late. Pakshi honours a verified late payment once. It takes the goods and gift credit again if they are still available. Otherwise the payment stays paid with fulfilment outstanding, and staff can restock the goods or refund it.
 
-The Runtime checks an open payment after waiting as long as the payment has already been open. New payments get checked first, and abandoned ones don't hold them up.
+The Runtime checks an open payment after waiting as long as the payment has already been open, and at least once an hour. Each check is a saved job that plans the next one. New payments get checked first, and abandoned ones don't hold them up. A site with no open payment does no work.
 
 ## Confirm a payment
 

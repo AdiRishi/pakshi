@@ -46,7 +46,7 @@ The site author selects modules in code. Each operation declares the capabilitie
 | Media | Uploaded files, access, and retention | The host supplies object storage. |
 | [Auth](/capabilities/identity) | Site sign-in and sessions | Sign-in works independently of commerce. |
 | Customers | Business records and their links to verified users | A customer can exist without a login. Linking a user requires a verified identity. |
-| [Payments](/capabilities/payments) | Checkout, quotes, payment attempts, and verification | The offer determines the fulfilment modules and provider capabilities required. |
+| [Payments](/capabilities/payments) | Checkout, quotes, payment attempts, and verification | The offer determines the fulfilment modules and provider capabilities required. A live site also needs a provider's module, such as Stripe. |
 | Access | Grants and access checks | A purchase or a membership can supply a grant for the same customer. |
 | Orders | The order and the agreed terms for physical goods | A guest order needs no site login. |
 | Subscriptions | Billing agreements and paid periods | Renewals require recurring billing through Payments. Plans that grant access use Access. |
@@ -56,7 +56,7 @@ The [audio walk](/audio-walks) combines Payments and Access. The club uses Auth 
 
 Payments accepts a quote and does not care who priced it. An offer in the site's code becomes a quote with one line. Commerce prices a cart. Both use the same payment, tax, fulfilment and refund code, so a site can [choose per item](/capabilities/checkout#choose-an-offer-or-a-product).
 
-If an offer needs modules the site has not enabled, the build stops and names them all.
+If an offer needs modules the site has not enabled, the release stops and names them all. Local development shows this when the site starts, and a deployment before it uploads anything.
 
 ```text title="Missing module"
 The offer "harbour-audio" grants access. Enable Auth with @pakshi/auth and Access with @pakshi/access.
@@ -118,7 +118,7 @@ export default defineModule({
 - `requiredFiles` is a query for the key in `Files` of every file that the module's rows need, as in `SELECT id FROM forms_uploads WHERE receipt IS NOT NULL`. A [backup](/operations/recovery#rehearse-a-recovery) reports any that is missing. Leave out files that the module may delete at any time.
 - `prepare` checks stored data against the new settings and returns the additive change to make. The Runtime first installs every module's migrations. It then runs every check, and applies the changes they return only when all of them pass. A refused release can leave its migrations installed. The live release ignores the tables and columns it does not know. `prepare` receives `{ hides, live }`. `hides` is true for a release that visitors have seen before, as in a rollback, and `live` holds the module's options in the release that is live now, if there is one.
 
-Module webhooks only work on a standalone Runtime for now. Pakshi Cloud has no public `/webhooks` address, so a provider cannot reach a module on a managed site.
+`Environment.publicUrl` is where anyone on the internet reaches the Runtime. A module's webhook is at `webhooks/<module>/<name>` below it, such as `https://studio.example.org/webhooks/payments/stripe`. On Pakshi Cloud, the address starts with the project's staff address. Both hosts pass the request to the live release and answer `404` for a webhook that no module declares. The Runtime removes cookies from the request. It adds a policy to the reply that stops scripts from running, because staff sign in on the same origin.
 
 Every module can use these services.
 
@@ -132,7 +132,7 @@ Every module can use these services.
 | `Secrets` | Settings that the operator keeps on the host. |
 | `Limiter` | Cloudflare's rate limiter, against spam and abuse. |
 | `Staff` | Whether a staff member still holds one of the module's permissions. A job asks before it finishes something that a member approved earlier. |
-| `Environment` | The environment's ID and origin, and whether it is simulated. |
+| `Environment` | The environment's ID, the site's origin, the Runtime's public address, and whether it is simulated. |
 | `Caller` | The guest, signed-in user or staff member behind this call, and the visitor's IP address if the site passes it on. One visitor can use a whole IPv6 `/64` network, so an IPv6 address arrives as that network. The Runtime looks up the signed-in user only if the module asks. |
 
 Use Drizzle for queries. Put a subquery that you select inside a second `sql` fragment. In a query on one table, and in `returning`, Drizzle removes the table names from columns directly inside a selected fragment. The query still runs, but it can return another row's data.
@@ -163,6 +163,10 @@ A module that needs another module's service lists it in `needs`. The other modu
 ```text title="A missing module"
 subscriptions needs Access. Add the access module to modules in pakshi.config.ts.
 ```
+
+Two modules can use each other. The Runtime builds every service before it runs any `make`. A `layer` therefore uses only its own tables and `needs`, and `make` looks up anything else with `Effect.serviceOption`. Commerce needs Payments, and Payments finds Commerce with `QuoteSource("commerce")` when a checkout names it. The key of such a service contains the module's name, so Payments needs no list of the modules that price sales or take payments.
+
+Some writes in two modules must commit together. One module's service then returns statements, and the other module adds them to its batch. An SQL condition goes with them, so neither module names the other's tables. When Payments closes a checkout, it asks Commerce for the statements that release the goods. It passes a condition that is true only if the checkout is closed.
 
 A staff operation is available at `POST /api/<module>/<operation>`, with JSON in and out. A handler in `staffHttp` has the same kind of address and receives the whole request, with any method. Use it for downloads and uploads. The Runtime adds a `sandbox` policy and `nosniff` to every response, so a page or a file that a visitor supplied cannot run scripts with the staff session. On managed hosting, the handler gets every request header except cookies, `Authorization`, `Origin`, `Sec-Fetch-*` and `X-Pakshi-*`. The Runtime checks the permission each one declares, such as `reservations.manage`, and the staff owner can grant that permission on the team page. An operation can list several permissions, and a member needs any one of them. Neither the Runtime nor Studio keeps a list of modules.
 

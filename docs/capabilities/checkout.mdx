@@ -14,13 +14,13 @@ A site can sell from two places. Both use the same payment, fulfilment, tax and 
 | | Offer | Product |
 | --- | --- | --- |
 | Defined in | The site's code | Commerce, edited by staff in Studio |
-| Price changes | Only before the site goes live | At any time |
+| Price changes | With a release | At any time |
 | Stock | None | Counted, and held while the buyer pays |
 | Bought | One at a time, from a button | In a cart, with discounts and gift cards |
 | Can sell | Access, a prepaid pass, or one item to collect | Access, or goods to collect or post |
 | Needs | Access or Orders, or Access and Subscriptions for a pass | Commerce and Orders, plus Access for recordings |
 
-Choose an offer when the price is fixed and there is nothing to count. A live site can't change an offer yet. The installed Runtime keeps the offers and tax rates it started with, and publishing refuses a build where they differ. A membership site can sell a recording and a pass with Auth, Payments, Access and Subscriptions alone. Choose a product when staff set the price, when you can run out, or when buyers want several things at once.
+Choose an offer when the price is fixed and there is nothing to count. A release can change an offer or a tax rate. A checkout that is already open keeps the terms it started with. A membership site can sell a recording and a pass with Auth, Payments, Access and Subscriptions alone. Choose a product when staff set the price, when you can run out, or when buyers want several things at once.
 
 Sell each thing one way. An offer and a product for the same recording have separate prices, and a change to one leaves the other behind.
 
@@ -58,7 +58,7 @@ export const offers = {
 export const tax = { mode: "inclusive", rates: { standard: 2000, zero: 0 } } as const
 ```
 
-Pass both to `checkout({ offers, tax })`. A tax class without a rate is a type error. The build also checks that the site enables every module each offer needs. If one is missing, the message names the offer, the module and its package.
+Pass both to `checkout({ offers, tax })`. A tax class without a rate is a type error. A release also stops if the site lacks a module that an offer needs. If one is missing, the message names the offer, the module and its package.
 
 End both constants with `as const`, and don't annotate them with a type such as `Record<string, Offer>`. An annotation hides which offer needs a `recipient`, so the compiler stops checking it.
 
@@ -108,7 +108,7 @@ A guest has a printed map in the cart. They add Harbour Loop. The cart now needs
 TypeScript cannot predict the contents of a cart. It can tell the agent what each result makes available.
 
 ```ts title="Prepare the current cart on the server"
-const plan = await site.checkout.prepare({ cartId })
+const plan = await site.commerce.prepare({ cartId })
 
 switch (plan.status) {
 	case "incomplete":
@@ -164,7 +164,7 @@ If someone edits the price list, existing quotes keep their price until they exp
 
 ### Accept a quote once
 
-The buyer confirms, and the site calls `site.checkout.confirm({ quoteId: quote.id })`. The Runtime evaluates the request in order.
+The buyer confirms, and the site calls `site.checkout.confirm(quote)`. A quote carries the name of the module that priced it, which the site cannot write itself. If only the quote's ID comes back from a form, `site.commerce.quote(id)` names it again. The Runtime evaluates the request in order.
 
 1. It verifies that the caller can use the quote.
 2. If a purchase already exists for this quote, the Runtime returns it even if the quote has since expired. The buyer accepted in time, and this call is a retry.
@@ -178,7 +178,7 @@ The database holds the only copy of the accepted quote. After a [database restor
 
 The Runtime treats a payment as complete only after it has [verified it with the provider](/capabilities/payments#confirm-a-payment). A browser redirect alone cannot establish payment.
 
-When the payment is verified, the Runtime saves the payment and the work needed to fulfil it in one commit. A provider can report the same payment more than once, so fulfilment is tied to the purchase and not to the message. If fulfilment fails, the purchase stays paid with work outstanding, and that work is retried. A retry must never charge the buyer again.
+When the payment is verified, the Runtime saves the payment and the work needed to fulfil it in one commit. A provider can report the same payment more than once, so fulfilment is tied to the purchase and not to the message. If fulfilment fails, the purchase stays paid with work outstanding, and that work is retried for about six hours. A retry must never charge the buyer again. After that, Studio marks the payment and its order, and staff can try again there. A purchase that waits for a module that is switched off, or for goods that sold out, has not failed. Pakshi tries it again every hour.
 
 Each module then does its part.
 
