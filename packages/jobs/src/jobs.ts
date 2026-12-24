@@ -302,8 +302,8 @@ export function makeJobs({ database, queue, environment, schedules: owned }: Opt
     const old = sql`failed_at <= ${iso(now - keepFailures)}
       AND (status = 'failed' OR failed_at <= ${iso(now - keepRetrying)})`;
     const rows = yield* run(
-      db.all<{ module: string | null; name: string; cron: string; timezone: string; at: string }>(
-        sql`SELECT module, name, cron, timezone, next_at AS at FROM jobs_schedules
+      db.all<{ module: string | null; name: string; cron: string; timeZone: string; at: string }>(
+        sql`SELECT module, name, cron, time_zone AS timeZone, next_at AS at FROM jobs_schedules
           UNION ALL SELECT NULL, 'saved', '', '', '' WHERE EXISTS (
             SELECT 1 FROM jobs_saved WHERE due_at <= ${iso(now)})
           UNION ALL SELECT NULL, 'failures', '', '', '' WHERE EXISTS (
@@ -332,10 +332,10 @@ export function makeJobs({ database, queue, environment, schedules: owned }: Opt
     const changes: Statement[] = [];
     const started: string[] = [];
     for (const schedule of owned().filter(({ automatic }) => automatic)) {
-      const { module, name, cron, timezone } = schedule;
+      const { module, name, cron, timeZone } = schedule;
       const known = stored.get(scheduleKey(schedule));
       stored.delete(scheduleKey(schedule));
-      const same = known?.cron === cron && known.timezone === timezone;
+      const same = known?.cron === cron && known.timeZone === timeZone;
       if (same && known.at > iso(now)) continue;
       const nextAt = iso(nextRun(schedule, now));
       // After an outage a schedule runs once for the time it missed, then catches up.
@@ -344,10 +344,10 @@ export function makeJobs({ database, queue, environment, schedules: owned }: Opt
         changes.push(
           db
             .insert(schedules)
-            .values({ module, name, cron, timezone, nextAt })
+            .values({ module, name, cron, timeZone, nextAt })
             .onConflictDoUpdate({
               target: [schedules.module, schedules.name],
-              set: { cron, timezone, nextAt },
+              set: { cron, timeZone, nextAt },
             }),
         );
     }
@@ -446,7 +446,7 @@ export function makeJobs({ database, queue, environment, schedules: owned }: Opt
     const now = yield* Clock.currentTimeMillis;
     const planned = owned().map(({ automatic, ...schedule }) => {
       const known = stored.get(scheduleKey(schedule));
-      const same = known?.cron === schedule.cron && known.timezone === schedule.timezone;
+      const same = known?.cron === schedule.cron && known.timeZone === schedule.timeZone;
       const nextAt = same ? known.nextAt : iso(nextRun(schedule, now));
       return { ...schedule, nextAt: automatic ? nextAt : null, lastAt: known?.lastAt ?? null };
     });

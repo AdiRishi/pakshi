@@ -80,7 +80,18 @@ export default defineModule({
           live: Option.getOrUndefined(running),
         });
       },
-      settle: () => settleSchema(database, tables, layout(tables)),
+      settle: Effect.fnUntraced(function* () {
+        const { hidden = [], shown = [] } = Object.groupBy(tables, ([name]) =>
+          options.collections[name]?.internal ? "hidden" : "shown",
+        );
+        // Staff cannot change internal records, so what is wrong with them is for the operator.
+        const internal = yield* settleSchema(database, new Map(hidden), layout(tables)).pipe(
+          Effect.mapError(({ message }) => new Error(message)),
+          Effect.exit,
+        );
+        yield* settleSchema(database, new Map(shown), layout(tables));
+        yield* internal;
+      }),
       site: {
         get: operation(GetInput, Schema.NullOr(StoredRecord), get),
         list: operation(ListInput, RecordPage, list),

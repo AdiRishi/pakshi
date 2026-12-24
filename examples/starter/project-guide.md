@@ -4,7 +4,7 @@ Use Node 26 and the pnpm version in `package.json`. Keep the lockfile and local 
 
 ## Understand the site
 
-Read `README.md` and `pakshi.config.ts`. Run `pnpm exec pakshi docs` for examples that use this site's module names and fields. The framing workshop is an example. Replace the business details and layout with the owner's brief.
+Read `README.md` and `pakshi.config.ts`. Run `pnpm exec pakshi docs` for examples that use this site's module names and fields. The framing workshop is an example. Replace the business details and layout with the owner's brief. Set `timeZone` in `pakshi.config.ts` to where the business is, because Studio shows every time in that zone.
 
 Keep business rules in server code. Use the typed client from the request context for access to Pakshi. Staff manage published entries in Studio. Preserve their edits, collection names, and field identities when you change the design.
 

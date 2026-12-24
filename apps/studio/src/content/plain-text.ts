@@ -1,8 +1,8 @@
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 
+import { useClock, type Clock } from "../clock.ts";
 import { formatDate, formatMoment } from "../format.ts";
-import { useLocale } from "../i18n/index.ts";
 import { formatMoney, parseMoney } from "../money.ts";
 import { richTextToPlain } from "./document.ts";
 import { fieldLabel } from "./entries.ts";
@@ -10,7 +10,7 @@ import type { Input, Inputs } from "./inputs.ts";
 
 interface Reading {
   t: TFunction;
-  locale: string;
+  clock: Clock;
   /** An image's ID means nothing to a reader, so it needs a name to be worth showing. */
   imageName: (id: string) => string;
 }
@@ -26,7 +26,8 @@ function joined(inputs: Inputs, reading: Reading) {
 }
 
 function toPlainText(input: Input, reading: Reading): string {
-  const { t, locale, imageName } = reading;
+  const { t, clock, imageName } = reading;
+  const { locale } = clock;
   switch (input.type) {
     case "text":
     case "list":
@@ -46,7 +47,7 @@ function toPlainText(input: Input, reading: Reading): string {
     case "date":
       return input.value && formatDate(input.value, locale);
     case "datetime":
-      return input.value && formatMoment(Date.parse(input.value), locale);
+      return input.value && formatMoment(Date.parse(input.value), clock);
     case "boolean":
       return t(input.value ? "common.yes" : "common.no");
     case "richText":
@@ -66,6 +67,6 @@ function toPlainText(input: Input, reading: Reading): string {
 /** Reads any value as text, for previews, translation help and comparisons. */
 export function usePlainText(imageName: Reading["imageName"] = () => "") {
   const { t } = useTranslation();
-  const locale = useLocale();
-  return (input: Input) => toPlainText(input, { t, locale, imageName });
+  const clock = useClock();
+  return (input: Input) => toPlainText(input, { t, clock, imageName });
 }

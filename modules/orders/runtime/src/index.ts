@@ -139,7 +139,7 @@ export default defineModule({
         {
           name: "return-waiting-goods",
           cron: "0 * * * *",
-          timezone: "UTC",
+          timeZone: "UTC",
           runInPreviews: true,
           run: () => resume,
         },

@@ -202,6 +202,7 @@ async function proxyStaff(
 const label = z.union([z.string(), z.object({ en: z.string() }).catchall(z.string())]);
 const siteAccess = z.object({
   modules: z.array(z.string()),
+  timeZone: z.string().optional(),
   permissions: z.array(
     z.object({ id: z.string(), label, help: label.optional(), needs: z.string().optional() }),
   ),

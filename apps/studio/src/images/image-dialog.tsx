@@ -6,6 +6,7 @@ import { useState, type SubmitEvent } from "react";
 import { useTranslation } from "react-i18next";
 
 import { api, can, describeError } from "../api.ts";
+import { useClock } from "../clock.ts";
 import { Button, buttonClass } from "../components/button.tsx";
 import { Dialog, DialogActions } from "../components/dialog.tsx";
 import { controlClass, Field } from "../components/field.tsx";
@@ -13,7 +14,6 @@ import { LeaveGuard } from "../components/leave-guard.tsx";
 import { Alert, Empty, Loading, LoadFailed } from "../components/states.tsx";
 import { toasts } from "../components/toasts.tsx";
 import { formatBytes } from "../format.ts";
-import { useLocale } from "../i18n/index.ts";
 import { useSession } from "../session.ts";
 import { imageQuery, imageUrl, refreshImages, rememberImage } from "./data.ts";
 import { FolderField } from "./folder-field.tsx";
@@ -248,7 +248,7 @@ function Fact({ label, children }: { label: string; children: string }) {
 /** Describes the file as it was uploaded, which only staff can download. */
 function File({ asset }: { asset: MediaAsset }) {
   const { t } = useTranslation();
-  const locale = useLocale();
+  const { locale, timeZone } = useClock();
   const { id, width, height, bytes, type, createdAt } = asset;
   const size = (pixels: number) => pixels.toLocaleString(locale);
   return (
@@ -260,7 +260,7 @@ function File({ asset }: { asset: MediaAsset }) {
         </p>
         <p>
           {t("images.added", {
-            date: new Date(createdAt).toLocaleDateString(locale, { dateStyle: "medium" }),
+            date: new Date(createdAt).toLocaleDateString(locale, { dateStyle: "medium", timeZone }),
           })}
         </p>
       </div>

@@ -22,6 +22,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { api, can, formsQuery, submissionQuery } from "../api.ts";
+import { useClock } from "../clock.ts";
 import { Button, buttonClass, IconButton } from "../components/button.tsx";
 import { CopyButton } from "../components/copy-button.tsx";
 import { Segments } from "../components/segments.tsx";
@@ -73,7 +74,7 @@ export function SubmissionPage() {
 
 function Submission({ submission }: { submission: SubmissionDetail }) {
   const { t, i18n } = useTranslation();
-  const locale = useLocale();
+  const clock = useClock();
   const languageName = useLanguageName();
   const session = useSession();
   const { data: forms = [] } = useQuery(formsQuery);
@@ -128,7 +129,7 @@ function Submission({ submission }: { submission: SubmissionDetail }) {
           >
             {contact ?? formName}
           </h1>
-          <p className="text-muted mt-1">{formatMoment(submittedAt, locale)}</p>
+          <p className="text-muted mt-1">{formatMoment(submittedAt, clock)}</p>
         </div>
         <div className="flex items-center gap-1">
           {contact && (

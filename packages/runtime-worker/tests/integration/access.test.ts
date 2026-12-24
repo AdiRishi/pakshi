@@ -203,6 +203,7 @@ it("checks each operation against the member's own permissions", async () => {
 
 const standalone = {
   ...defaults,
+  CONFIG: { ...release(), timeZone: "Europe/London" },
   STAFF_ORIGIN: "https://staff",
   STAFF_PROJECT: "walks",
   STAFF_SECRET: crypto.randomUUID(),
@@ -222,7 +223,12 @@ it("lets the first standalone owner archive a submission in Studio", async () =>
       body: JSON.stringify({ token, name: "Ada", password: "the mountain trail" }),
     }),
   );
-  expect(await accepted.json()).toMatchObject({ project: "walks", owner: true, ...owner });
+  expect(await accepted.json()).toMatchObject({
+    project: "walks",
+    timeZone: "Europe/London",
+    owner: true,
+    ...owner,
+  });
   const cookie = accepted.headers
     .getSetCookie()
     .map((value) => value.split(";")[0])

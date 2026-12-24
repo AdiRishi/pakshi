@@ -241,3 +241,173 @@ it("lists the IDs behind each reference and names them for staff", async () => {
     'The site has no "guides" collection.',
   );
 });
+
+const clinic = {
+  appointments: {
+    label: "Appointments",
+    fields: { patient: { type: "text", required: true } },
+  },
+  bookedTimes: {
+    internal: true,
+    fields: {
+      at: { type: "text", required: true, unique: true },
+      appointment: { type: "reference", collection: "appointments", required: true },
+    },
+  },
+} satisfies Collections;
+
+it("lists records in the collection's own order unless staff ask for another", async () => {
+  const at = { type: "date", required: true } as const;
+  const site = await open({ visits: { fields: { at }, orderBy: { at: "desc" } } });
+  for (const day of ["2027-01-05", "2027-01-07", "2027-01-06"])
+    await add(site, "visits", { at: day });
+  const days = async (query: Json) =>
+    (await site.staff<RowPage>("visits.list", query)).items.map((row) => row["at"]);
+  expect(await days({})).toEqual(["2027-01-07", "2027-01-06", "2027-01-05"]);
+  expect(await days({ orderBy: { at: "asc" } })).toEqual([
+    "2027-01-05",
+    "2027-01-06",
+    "2027-01-07",
+  ]);
+  await expect(open({ visits: { fields: { at }, orderBy: { day: "asc" } } })).rejects.toThrow(
+    "Studio cannot show the page visits of data. Order it by one of these: createdAt",
+  );
+});
+
+it("keeps an internal collection between the site's code and its database", async () => {
+  const site = await open(clinic);
+  const { id, version } = await add(site, "appointments", { patient: "Asha" });
+  const time = { at: "09:00", appointment: id };
+  const saved = await site.save({
+    type: "create",
+    collection: "bookedTimes",
+    id: "one",
+    values: time,
+  });
+  expect(
+    await site.invoke("get", { collection: "bookedTimes", id: "one", include: ["appointment"] }),
+  ).toEqual({
+    ...saved,
+    appointment: expect.objectContaining({ id, patient: "Asha" }),
+  });
+
+  await expect(site.staff("bookedTimes.list", {})).rejects.toThrow("Unknown staff operation.");
+  await expect(site.staff("bookedTimes.delete", { id: "one" })).rejects.toThrow(
+    "Unknown staff operation.",
+  );
+  await expect(site.staff("appointments.titles", { collection: "bookedTimes" })).rejects.toThrow(
+    'The site has no "bookedTimes" collection.',
+  );
+  expect(await site.staff("appointments.delete", { id, version: version ?? "" })).toEqual({
+    status: "referenced",
+  });
+
+  // Its records are untouched when staff may see them again.
+  const { bookedTimes, appointments } = clinic;
+  const visible = await open({ appointments, bookedTimes: { fields: bookedTimes.fields } });
+  expect(await visible.staff("bookedTimes.list", {})).toMatchObject({
+    items: [{ id: "one", ...time }],
+  });
+});
+
+it("refuses a release in which staff would meet an internal collection", async () => {
+  const slot = { type: "reference", collection: "bookedTimes" } as const;
+  const { appointments, bookedTimes } = clinic;
+  const book = { label: "Book", record: false } as const;
+  await expect(
+    open({ bookedTimes, appointments: { ...appointments, fields: { slot } } }),
+  ).rejects.toThrow(
+    "Staff see appointments.slot, so it cannot point at bookedTimes, which is internal.",
+  );
+  await expect(
+    open({
+      bookedTimes,
+      appointments: { ...appointments, actions: { book: { ...book, input: { slot } } } },
+    }),
+  ).rejects.toThrow("Staff see appointments.actions.book.slot");
+  await expect(
+    open({ appointments, bookedTimes: { ...bookedTimes, actions: { book } } }),
+  ).rejects.toThrow("Staff cannot see bookedTimes, so remove its actions or internal: true.");
+});
+
+it("keeps an internal field to the site's code, and refuses one that staff would have to fill in", async () => {
+  const patient = { type: "text", required: true } as const;
+  const token = { type: "text", internal: true } as const;
+  const site = await open({ visits: { fields: { token, patient } } });
+  await site.save({
+    type: "create",
+    collection: "visits",
+    id: "one",
+    values: { patient: "Asha", token: "t-1" },
+  });
+  const { items } = await site.staff<RowPage>("visits.list", {});
+  expect(items).toEqual([expect.not.objectContaining({ token: "t-1" })]);
+  expect(await site.staff("visits.titles", { collection: "visits" })).toEqual([
+    { id: "one", title: "Asha" },
+  ]);
+  await expect(site.staff("visits.list", { where: { token: "t-1" } })).rejects.toThrow(
+    'cannot filter by "token"',
+  );
+  const update = { id: "one", version: items[0]?.version ?? "", changes: { token: "t-2" } };
+  expect(await site.staff("visits.update", update)).toMatchObject({ status: "invalid" });
+  expect(await site.invoke("get", { collection: "visits", id: "one" })).toMatchObject({
+    token: "t-1",
+  });
+  await expect(
+    open({ visits: { fields: { patient, token: { ...token, required: true } } } }),
+  ).rejects.toThrow("Give visits.token a default.");
+});
+
+it("offers an action only for records that match, and refuses it for the others", async () => {
+  const visits = {
+    fields: {
+      patient: { type: "text", required: true },
+      status: {
+        type: "select",
+        options: ["booked", "cancelled"],
+        required: true,
+        readOnly: true,
+        default: "booked",
+      },
+      paid: { type: "boolean", required: true, default: false },
+      token: { type: "text", internal: true, required: true, default: "none" },
+    },
+  } satisfies Collections[string];
+  const when = { status: { booked: true, cancelled: false }, paid: false };
+  const cancel = { label: "Cancel visit", when };
+  const ran: Json[] = [];
+  const site = await open(
+    { visits: { ...visits, actions: { cancel } } },
+    {
+      handlers: ["action:visits.cancel"],
+      async answer(_handler, input) {
+        ran.push(input);
+        return { status: "done" };
+      },
+    },
+  );
+  const [entry] = await site.pages();
+  expect(entry?.actions).toEqual([{ name: "cancel", record: true, input: {}, ...cancel }]);
+  const run = async (id: string, status: string, paid: boolean) => {
+    const values = { patient: "Asha", status, paid };
+    const saved = await site.save({ type: "create", collection: "visits", id, values });
+    const seen = { id, version: saved?.version ?? "", key: id, input: {} };
+    return site.staff<ActionResult>("visits.run.cancel", seen);
+  };
+  expect(await run("open", "booked", false)).toEqual({ status: "done" });
+  expect(await run("gone", "cancelled", false)).toEqual({ status: "conflict" });
+  expect(await run("paid", "booked", true)).toEqual({ status: "conflict" });
+  expect(ran).toMatchObject([{ record: { id: "open" } }]);
+
+  for (const [broken, message] of [
+    [
+      { when: { status: { booked: true } } },
+      'Say whether visits.status counts when it is "cancelled"',
+    ],
+    [{ when: { token: "x" } }, "The action cancel cannot depend on visits.token."],
+    [{ when, record: false }, "visits.actions.cancel starts from no record"],
+  ] as const)
+    await expect(
+      open({ visits: { ...visits, actions: { cancel: { label: "Cancel visit", ...broken } } } }),
+    ).rejects.toThrow(message);
+});

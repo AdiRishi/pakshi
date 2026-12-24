@@ -129,8 +129,8 @@ function Row({ columns, dated, ...props }: TableRowProps) {
             aria-labelledby={titleId}
             className="flex min-w-0 items-center justify-end gap-1.5"
           >
-            {row.actions.length > 2 ? (
-              <ActionMenu title={title} row={row} />
+            {row.crowded ? (
+              row.actions.length > 0 && <ActionMenu title={title} row={row} />
             ) : (
               <ActionButtons {...row} />
             )}

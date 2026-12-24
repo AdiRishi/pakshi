@@ -5,13 +5,13 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { api, describeError } from "../api.ts";
+import { useClock } from "../clock.ts";
 import { Button } from "../components/button.tsx";
 import { useCopy } from "../components/copy-button.tsx";
 import { Dialog, DialogActions } from "../components/dialog.tsx";
 import { TextField } from "../components/field.tsx";
 import { Alert } from "../components/states.tsx";
 import { formatMoment } from "../format.ts";
-import { useLocale } from "../i18n/index.ts";
 
 export function LinkDialog({ orderId, onClose }: { orderId: string; onClose: () => void }) {
   const { t } = useTranslation();
@@ -47,7 +47,7 @@ export function LinkDialog({ orderId, onClose }: { orderId: string; onClose: () 
 
 function IssuedLink({ link, onClose }: { link: OrderLink; onClose: () => void }) {
   const { t } = useTranslation();
-  const locale = useLocale();
+  const clock = useClock();
   const { copied, copy } = useCopy(link.url);
   return (
     <Dialog
@@ -55,7 +55,7 @@ function IssuedLink({ link, onClose }: { link: OrderLink; onClose: () => void })
       modal="alert"
       onClose={onClose}
       title={t("orders.link.ready")}
-      description={t("orders.link.readyHelp", { when: formatMoment(link.expiresAt, locale) })}
+      description={t("orders.link.readyHelp", { when: formatMoment(link.expiresAt, clock) })}
     >
       <output className="sr-only">{copied && t("common.copied")}</output>
       <div className="mt-5">

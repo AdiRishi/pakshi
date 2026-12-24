@@ -4,11 +4,11 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { can, teamQuery } from "../api.ts";
+import { useClock } from "../clock.ts";
 import { Button } from "../components/button.tsx";
 import { Dialog, DialogActions } from "../components/dialog.tsx";
 import { Loading, LoadFailed } from "../components/states.tsx";
 import { formatMoment } from "../format.ts";
-import { useLocale } from "../i18n/index.ts";
 import { useSession } from "../session.ts";
 import { FieldChanges } from "./changes.tsx";
 import { historyQuery } from "./data.ts";
@@ -96,7 +96,7 @@ function Version({
   onRestore,
 }: VersionProps) {
   const { t } = useTranslation();
-  const uiLocale = useLocale();
+  const clock = useClock();
   const session = useSession();
   const actorName = useActorName();
   const { id, action, actor, createdAt, data, problems } = revision;
@@ -115,7 +115,7 @@ function Version({
         <span className="font-medium">{t(`content.history.action.${action}`)}</span>
         <span className="text-muted flex-1">{actorName(actor)}</span>
         <time dateTime={new Date(createdAt).toISOString()} className="text-muted tabular-nums">
-          {formatMoment(createdAt, uiLocale, "medium")}
+          {formatMoment(createdAt, clock, "medium")}
         </time>
       </button>
       {expanded && (

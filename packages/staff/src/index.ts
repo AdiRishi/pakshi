@@ -252,7 +252,7 @@ export interface JobSchedule {
   readonly module: string;
   readonly name: string;
   readonly cron: string;
-  readonly timezone: string;
+  readonly timeZone: string;
   readonly nextAt: string | null;
   readonly lastAt: string | null;
 }

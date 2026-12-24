@@ -98,6 +98,15 @@ In a collection with `publishing: true`, a field inside a group or a block can h
 
 The same applies to a collection without `publishing`. In the repair shop, `bike: text()` becomes `model: text({ key: "bike" })`.
 
+### Retire a field
+
+A live site can't drop a field while records still have a value for it. In a collection without `publishing`, retire it in two releases.
+
+1. Set `internal: true` on the field. Staff no longer see it, and the site's code can still read it. A `required` field also needs a `default`, or must stop being required, because staff can't fill it in.
+2. Clear the stored values with the site's code, such as [a workflow that goes through the records](#fill-a-new-field-on-a-live-site). Then remove the field from the definition.
+
+In a collection with `publishing: true`, a field can't be `internal`. Keep it with `readOnly: true` until it is empty.
+
 Removing a field, or disabling a module, only hides its data. Actually deleting data is a separate operation that needs its own permission and must respect any legal retention rules.
 
 ### Check physical limits before deployment

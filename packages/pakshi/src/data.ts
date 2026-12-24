@@ -106,7 +106,7 @@ export type Where<F extends Fields> = {
 } & {
   readonly [K in Exclude<keyof F, keyof Comparable<F>>]?: Empty;
 };
-type SortKey<F extends Fields> = Plain<F> | "createdAt" | "updatedAt";
+export type SortKey<F extends Fields> = Plain<F> | "createdAt" | "updatedAt";
 
 export type Guard<F extends Fields> = {
   /** Refuses the change if someone saved the record after this version was read. */
@@ -155,8 +155,12 @@ interface Page<Item> {
   readonly nextCursor: string | null;
 }
 
+/** Lets an action find the fields of the collection it belongs to. */
+export declare const fieldsOf: unique symbol;
+
 /** One collection's records. Helpers can accept this without knowing the rest of the site. */
 export interface RecordsClient<F extends Fields> {
+  readonly [fieldsOf]?: F;
   get(id: string): Promise<RecordOf<F> | null>;
   list(query?: Query<F>): Promise<Page<RecordOf<F>>>;
   /**

@@ -16,7 +16,7 @@ const config = defineSite(
     schedule({
       name: "reminders",
       cron: "0 9 * * *",
-      timezone: "Europe/London",
+      timeZone: "Europe/London",
       run: ({ site }) => void seen.push(site.settings.SMS_KEY),
     }),
   ],

@@ -1,16 +1,17 @@
 import type { DiscountInput, DiscountProposal } from "@repo/commerce-contract/site";
 import type { ActionReply, StoredRecord } from "@repo/data-contract/site";
-import { decodeValues, type Fields, type Label } from "@repo/fields/site";
+import { decodeValues, type Fields, type Label, type When as Conditions } from "@repo/fields/site";
 import type { Json, JsonObject } from "@repo/protocol";
 
-import { decodeRecord, type ActionValues, type Targets } from "./data.js";
+import type { When } from "./conditions.js";
+import { decodeRecord, type ActionValues, type fieldsOf, type Targets } from "./data.js";
 
 type Awaitable<T> = T | Promise<T>;
 
 /** Site code the Runtime can run. `handler` is its permanent name. */
 export interface Callback<Site> {
   readonly handler: string;
-  readonly schedule?: { readonly name: string; readonly cron: string; readonly timezone: string };
+  readonly schedule?: { readonly name: string; readonly cron: string; readonly timeZone?: string };
   readonly action?: {
     readonly collection: string;
     readonly name: string;
@@ -18,6 +19,7 @@ export interface Callback<Site> {
     readonly record: boolean;
     readonly input: Fields;
     readonly confirm?: Label;
+    readonly when?: Conditions;
   };
   run(site: Site, input: Json, targets: Targets): Promise<Json>;
 }
@@ -66,7 +68,7 @@ export function on<Site>(
 
 export interface ScheduledRun {
   readonly name: string;
-  readonly timezone: string;
+  readonly timeZone: string;
   /** The time this run was due, which can be earlier than now after an outage. */
   readonly scheduledAt: Date;
   /** Staff started this run by hand. */
@@ -79,23 +81,25 @@ export function schedule<Site>({
 }: {
   readonly name: string;
   readonly cron: string;
-  readonly timezone: string;
+  /** The site's own zone unless this names another. */
+  readonly timeZone?: string;
   readonly run: (input: Delivery & ScheduledRun & { readonly site: Site }) => Awaitable<void>;
 }): Callback<Site> {
-  const { name, timezone } = declared;
+  const { name } = declared;
   return {
     handler: "schedule:" + name,
     schedule: declared,
     async run(site, input) {
       // SAFETY: The Runtime sends every scheduled run in this form.
-      const { id, attempt, scheduledAt, manual } = input as JobInput<{
+      const { id, attempt, scheduledAt, manual, timeZone } = input as JobInput<{
         scheduledAt: string;
         manual: boolean;
+        timeZone: string;
       }>;
       await run({
         site,
         name,
-        timezone,
+        timeZone,
         deliveryId: id,
         attempt,
         scheduledAt: new Date(scheduledAt),
@@ -133,6 +137,14 @@ type RecordIn<Site, Name> = Site extends { data: infer Data }
     : never
   : never;
 
+type FieldsIn<Site, Name> = Site extends { data: infer Data }
+  ? Name extends keyof Data
+    ? Data[Name] extends { readonly [fieldsOf]?: infer F extends Fields }
+      ? F
+      : never
+    : never
+  : never;
+
 type ActionCall = {
   readonly staff: StaffMember & JsonObject;
   readonly record: StoredRecord | null;
@@ -158,6 +170,7 @@ export function action<
     record: fromRecord,
     input: fields,
     confirm,
+    when,
     run,
   }: {
     readonly label: Label;
@@ -166,6 +179,11 @@ export function action<
     /** `false` for an action that needs no record, such as one that creates it. */
     readonly record?: FromRecord;
     readonly input?: Input;
+    /**
+     * Offers the action only for records that match, as in `{ status: { booked: true, cancelled:
+     * false } }`. The Runtime checks it before the action runs.
+     */
+    readonly when?: FromRecord extends false ? never : When<FieldsIn<NoInfer<Site>, Name>>;
     readonly run: (
       context: {
         readonly site: Site;
@@ -189,6 +207,8 @@ export function action<
       record: fromRecord !== false,
       input: fields ?? {},
       ...(confirm && { confirm }),
+      // SAFETY: A condition holds plain values, whatever the fields of the collection are.
+      ...(when && { when: when as Conditions }),
     },
     async run(site, call, targets) {
       // SAFETY: The Data module checked the input and read the record before this call.

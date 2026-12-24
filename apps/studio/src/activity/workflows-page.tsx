@@ -5,13 +5,14 @@ import clsx from "clsx";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { useClock } from "../clock.ts";
 import { Button } from "../components/button.tsx";
 import { LoadMore } from "../components/load-more.tsx";
 import { moveRowFocus } from "../components/row-focus.ts";
 import { Segments } from "../components/segments.tsx";
 import { Empty, Loading, LoadFailed } from "../components/states.tsx";
+import { TimeZoneNote } from "../components/time-zone-note.tsx";
 import { formatMoment, formatRecent } from "../format.ts";
-import { useLocale } from "../i18n/index.ts";
 import { SectionPicker } from "../shell/section-picker.tsx";
 import { runsQuery } from "./data.ts";
 import { fieldLabel } from "./details.ts";
@@ -113,6 +114,10 @@ function Runs({ query, selected }: RunsProps) {
   }
   return (
     <div data-rows className="min-h-0 flex-1 overflow-y-auto overscroll-contain pt-2 pb-4">
+      <TimeZoneNote
+        times={runs.flatMap(({ startedAt }) => startedAt ?? [])}
+        className="text-muted px-4 pt-3 text-sm lg:px-5"
+      />
       <ul className="px-2">
         {runs.map((run) => (
           <li key={run.id}>
@@ -126,7 +131,7 @@ function Runs({ query, selected }: RunsProps) {
 }
 
 function RunRow({ run, selected }: { run: WorkflowReport; selected: boolean }) {
-  const locale = useLocale();
+  const clock = useClock();
   const search = route.useSearch();
   const { id, key, name, status, startedAt } = run;
   return (
@@ -146,10 +151,10 @@ function RunRow({ run, selected }: { run: WorkflowReport; selected: boolean }) {
         {startedAt !== null && (
           <time
             dateTime={new Date(startedAt).toISOString()}
-            title={formatMoment(startedAt, locale)}
+            title={formatMoment(startedAt, clock)}
             className="text-muted tabular-nums"
           >
-            {formatRecent(startedAt, locale)}
+            {formatRecent(startedAt, clock)}
           </time>
         )}
       </span>

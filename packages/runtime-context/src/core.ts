@@ -79,10 +79,10 @@ export const siteModule = defineModule({
         .map((handler) =>
           handleJob(siteEvent(handler), (job) => Effect.asVoid(callSite(handler, { ...job }))),
         ),
-      schedules: schedules.map(({ name, cron, timezone }) => ({
+      schedules: schedules.map(({ name, cron, timeZone }) => ({
         name,
         cron,
-        timezone,
+        timeZone,
         run: ({ id, attempt, scheduledAt, manual }) =>
           Effect.asVoid(
             callSite("schedule:" + name, {
@@ -90,6 +90,7 @@ export const siteModule = defineModule({
               attempt,
               scheduledAt: scheduledAt.toISOString(),
               manual,
+              timeZone,
             }),
           ),
       })),

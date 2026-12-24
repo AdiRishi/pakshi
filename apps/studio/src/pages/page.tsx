@@ -6,9 +6,11 @@ import { Plus } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { useClock } from "../clock.ts";
 import { Button } from "../components/button.tsx";
 import { LoadMore } from "../components/load-more.tsx";
 import { Alert, Empty, Loading, LoadFailed } from "../components/states.tsx";
+import { TimeZoneNote } from "../components/time-zone-note.tsx";
 import { useWide } from "../components/use-wide.ts";
 import { readLabel } from "../i18n/index.ts";
 import { placesIn, useEntries } from "../shell/entries.ts";
@@ -23,7 +25,7 @@ import { RowTable } from "./row-table.tsx";
 import { Toolbar } from "./toolbar.tsx";
 import { useListed } from "./use-listed.ts";
 import { usePageAction } from "./use-page-action.ts";
-import { knownView } from "./view.ts";
+import { knownView, momentsIn } from "./view.ts";
 
 /** Draws any page that a module describes. */
 export function ModulePage() {
@@ -53,7 +55,11 @@ function Rows({ page }: { page: PageEntry }) {
   const view = knownView(page, useSearch({ from: "/pages/$module/$page" }));
   const navigate = useNavigate({ from: "/pages/$module/$page" });
   const [adding, setAdding] = useState(false);
-  const query = useInfiniteQuery({ ...rowsQuery(page, view), placeholderData: keepPreviousData });
+  const { timeZone } = useClock();
+  const query = useInfiniteQuery({
+    ...rowsQuery(page, view, timeZone),
+    placeholderData: keepPreviousData,
+  });
   const items = query.data?.pages.flatMap((part) => part.items);
   const rows = useListed(page, items ?? []);
   const wide = useWide();
@@ -114,6 +120,10 @@ function Rows({ page }: { page: PageEntry }) {
           }}
         />
       </header>
+      <TimeZoneNote
+        times={momentsIn(page, view, items ?? [])}
+        className="text-muted px-5 pt-4 text-sm lg:px-8"
+      />
       {list()}
       <LoadMore query={query} label={t("records.more")} className="px-5 pt-3 lg:px-8" />
       {adding && <EditDialog onClose={() => setAdding(false)} />}

@@ -3,8 +3,8 @@ import clsx from "clsx";
 import { Clock } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import { useClock } from "../clock.ts";
 import { formatMoment } from "../format.ts";
-import { useLocale } from "../i18n/index.ts";
 import { useConfig } from "./data.ts";
 import { stateOf, type State } from "./entries.ts";
 
@@ -36,11 +36,11 @@ export function StateMark({ fields, draft }: { fields: Fields; draft: ContentDra
 
 export function ScheduleMark({ at }: { at: number }) {
   const { t } = useTranslation();
-  const locale = useLocale();
+  const clock = useClock();
   return (
     <span className="mt-0.5 flex items-start gap-1.5">
       <Clock aria-hidden className="mt-0.75 size-3.5 shrink-0" />
-      {t("content.scheduledFor", { when: formatMoment(at, locale, "medium") })}
+      {t("content.scheduledFor", { when: formatMoment(at, clock, "medium") })}
     </span>
   );
 }

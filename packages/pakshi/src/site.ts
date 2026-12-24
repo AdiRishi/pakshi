@@ -1,5 +1,5 @@
 import type { ActionDefinition, UniqueRule } from "@repo/data-contract/site";
-import type { Fields, Keys, Label, References, ValueOf } from "@repo/fields/site";
+import type { Fields, Label, References } from "@repo/fields/site";
 import {
   settingPattern,
   settingTypes,
@@ -11,27 +11,24 @@ import {
 import type { Connection, SiteModule } from "@repo/sdk-client";
 
 import type { Callback } from "./callbacks.js";
-import { dataClient, type Collections, type DataClient, type Targets } from "./data.js";
+import type { Problem, When } from "./conditions.js";
+import {
+  dataClient,
+  type Collections,
+  type DataClient,
+  type SortKey,
+  type Targets,
+} from "./data.js";
 
 type Groups<F extends Fields> = readonly (readonly (keyof F & string)[])[];
 
-type Comparable = "text" | "integer" | "number" | "boolean" | "date" | "money" | "select";
-
-/** No value fits this, so TypeScript shows the message. */
-interface Problem<Message extends string> {
-  readonly problem: Message;
-}
-
-/**
- * Only records that match every condition count. A select says yes or no for each option, so
- * an option added later must be decided too.
- */
-type When<F extends Fields> = {
-  readonly [K in Keys<F, Comparable>]?: F[K] extends { required: true }
-    ? F[K] extends { type: "select"; options: readonly (infer Option extends string)[] }
-      ? Readonly<Record<Option, boolean>>
-      : ValueOf<F[K]>
-    : Problem<"Make this field required. A unique rule would miss a record without a value.">;
+/** The first part offers the names, and the second refuses any other. */
+type OrderBy<F extends Fields, Order> = {
+  readonly [K in SortKey<F>]?: "asc" | "desc";
+} & {
+  readonly [
+    K in Exclude<keyof Order, SortKey<F>>
+  ]: Problem<"Order by a field with one plain value, or by createdAt or updatedAt.">;
 };
 
 /** Checks each rule in its own form, so that an error points at the part that is wrong. */
@@ -43,13 +40,18 @@ type CheckedRules<F extends Fields, Rules> = {
 
 interface PrivateCollection extends DefinedCollection {
   readonly publishing?: never;
+  /** Only site code uses these records. Studio and the staff API leave them out. */
+  readonly internal?: true;
   /** Each rule allows one record per combination of values. A missing value is exempt. */
   readonly unique?: readonly UniqueRule[];
+  /** The order in which Studio opens the list, by one field. */
+  readonly orderBy?: Readonly<Record<string, "asc" | "desc">>;
 }
 
 /** Drafts and published revisions, from the Content module. */
 export interface PublishedCollection extends DefinedCollection {
   readonly publishing: true;
+  readonly internal?: never;
 }
 
 interface DefinedCollection {
@@ -77,6 +79,12 @@ export function collection<
 >(
   definition: Definition & {
     readonly indexes?: Groups<Definition["fields"]>;
+    readonly orderBy?: Definition extends { readonly publishing: true }
+      ? never
+      : OrderBy<
+          Definition["fields"],
+          Definition extends { readonly orderBy: infer Order } ? Order : {}
+        >;
     readonly unique?: Definition extends { readonly unique: infer Rules }
       ? CheckedRules<Definition["fields"], Rules>
       : never;
@@ -90,6 +98,9 @@ type PublishedNames<C extends AnyCollections> = {
 }[keyof C];
 type Published<C extends AnyCollections> = Pick<C, PublishedNames<C>>;
 type Private<C extends AnyCollections> = Omit<C, PublishedNames<C>>;
+type InternalNames<C extends AnyCollections> = {
+  [Name in keyof C]: C[Name] extends { internal: true } ? Name : never;
+}[keyof C];
 
 /** Lets a module type its client from the site's published collections. */
 export interface PublishedClient {
@@ -169,6 +180,8 @@ type WorkflowClient<W> =
     : never;
 
 export interface SiteConfig {
+  /** Where the business is, such as `Europe/London`. */
+  readonly timeZone?: string;
   /** The names and types of the values that the site's own code needs. Never the values. */
   readonly settings: SiteSettings;
   /** Records the Data module stores. */
@@ -237,12 +250,21 @@ export type Client<Config> =
         Part<Config, "settings", Readonly<Record<string, string>>>
       >;
 
-/** A published entry can only point at other published entries. */
+/**
+ * A published entry can only point at other published entries. Records that staff see cannot
+ * point at internal ones, which Studio could neither name nor offer.
+ */
 type Valid<C extends AnyCollections> = {
   readonly [Name in keyof C]: {
     readonly fields: {
       readonly [K in References<C[Name]["fields"]>]: {
-        readonly collection: Name extends PublishedNames<C> ? PublishedNames<C> : keyof C;
+        readonly collection: Name extends PublishedNames<C>
+          ? PublishedNames<C>
+          : Name extends InternalNames<C>
+            ? keyof C
+            : C[Name]["fields"][K] extends { internal: true }
+              ? keyof C
+              : Exclude<keyof C, InternalNames<C>>;
       };
     };
   };
@@ -269,7 +291,7 @@ function declaredActions(callbacks: readonly Callback<never>[], records: Collect
   const declared: Declared = {};
   for (const { action } of callbacks) {
     if (!action) continue;
-    const { collection, name, label, record, input, confirm } = action;
+    const { collection, name, label, record, input, confirm, when } = action;
     if (!Object.hasOwn(records, collection))
       throw new Error(
         `The action ${name} needs a collection. ${collection} is not in this site's records.`,
@@ -279,12 +301,24 @@ function declaredActions(callbacks: readonly Callback<never>[], records: Collect
       [name]: {
         label,
         ...(confirm && { confirm }),
+        ...(when && { when }),
         ...(!record && { record }),
         ...(Object.keys(input).length && { input }),
       },
     };
   }
   return declared;
+}
+
+function withZone(callback: Callback<never>, siteZone: string | undefined): Callback<never> {
+  const { schedule } = callback;
+  if (!schedule) return callback;
+  const { timeZone = siteZone } = schedule;
+  if (timeZone === undefined)
+    throw new Error(
+      `The schedule ${schedule.name} needs a time zone. Set timeZone in defineSite, such as "Europe/London".`,
+    );
+  return { ...callback, schedule: { ...schedule, timeZone } };
 }
 
 export function defineSite<
@@ -298,6 +332,11 @@ export function defineSite<
     /** Your name for each module in the SDK, such as `site.forms`. */
     readonly modules?: M;
     readonly workflows?: W;
+    /**
+     * Where the business is, such as `Europe/London`. Studio shows and reads every time in this
+     * zone, and schedules follow it.
+     */
+    readonly timeZone?: string;
     /** What this site's own code needs from its operator, such as `{ SMS_KEY: "text" }`. */
     readonly settings?: S;
   },
@@ -309,11 +348,13 @@ export function defineSite(
     modules = {},
     workflows = {},
     settings = {},
+    timeZone,
   }: {
     readonly collections?: AnyCollections;
     readonly modules?: Modules;
     readonly workflows?: Workflows;
     readonly settings?: SiteSettings;
+    readonly timeZone?: string;
   },
   callbacks: readonly Callback<never>[] = [],
 ): SiteConfig {
@@ -357,7 +398,8 @@ export function defineSite(
     published,
     modules: installed,
     workflows: Object.keys(workflows),
-    callbacks,
+    callbacks: callbacks.map((callback) => withZone(callback, timeZone)),
     settings,
+    ...(timeZone !== undefined && { timeZone }),
   };
 }

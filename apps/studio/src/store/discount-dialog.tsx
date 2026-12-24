@@ -3,13 +3,14 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { api } from "../api.ts";
+import { momentAt, useClock, type Clock } from "../clock.ts";
 import { Checkbox } from "../components/checkbox.tsx";
 import { Field, TextField } from "../components/field.tsx";
 import { FormDialog } from "../components/form-dialog.tsx";
 import { Segments } from "../components/segments.tsx";
+import { useTimeZoneNote } from "../components/time-zone-note.tsx";
 import { UnitField } from "../components/unit-field.tsx";
-import { timeZoneName, toLocalInput } from "../format.ts";
-import { useLocale } from "../i18n/index.ts";
+import { toLocalInput } from "../format.ts";
 import { decimalInput, moneyInput, parseDecimal, parseMoney } from "../money.ts";
 import { maxName, regionName, regionsOf, sameRegion, type Region } from "./catalogue.ts";
 import { useEdits, useSave, type Input } from "./data.ts";
@@ -23,17 +24,18 @@ interface DiscountDialogProps {
   onClose: () => void;
 }
 
-const localInput = (time: number | undefined) =>
-  time === undefined ? "" : toLocalInput(new Date(time).toISOString());
+const localInput = (time: number | undefined, clock: Clock) =>
+  time === undefined ? "" : toLocalInput(new Date(time).toISOString(), clock);
 
-function timeOf(text: string) {
-  const time = new Date(text).getTime();
-  return text && !Number.isNaN(time) ? time : undefined;
+function timeOf(text: string, { timeZone }: Clock) {
+  const time = momentAt(text, timeZone);
+  return Number.isNaN(time) ? undefined : time;
 }
 
 export function DiscountDialog({ overview, region, discount, onClose }: DiscountDialogProps) {
   const { t } = useTranslation();
-  const locale = useLocale();
+  const clock = useClock();
+  const note = useTimeZoneNote();
   const [chosen, setChosen] = useState(region);
   const { market, currency } = chosen;
   const save = useSave({
@@ -53,8 +55,8 @@ export function DiscountDialog({ overview, region, discount, onClose }: Discount
         percent: benefit?.kind === "percent" ? decimalInput(benefit.basisPoints, 2) : "",
         amount: benefit?.kind === "fixed" ? moneyInput(benefit.amount, currency) : "",
         minimum: discount?.minimumSubtotal ? moneyInput(discount.minimumSubtotal, currency) : "",
-        starts: localInput(discount?.startsAt),
-        ends: localInput(discount?.endsAt),
+        starts: localInput(discount?.startsAt, clock),
+        ends: localInput(discount?.endsAt, clock),
         active: discount?.active ?? true,
       },
       revision: discount?.revision ?? null,
@@ -71,8 +73,8 @@ export function DiscountDialog({ overview, region, discount, onClose }: Discount
   const validPercent = basisPoints !== undefined && basisPoints > 0 && basisPoints <= 10_000;
   const amount = parseMoney(fields.amount, currency);
   const minimumSubtotal = fields.minimum.trim() ? parseMoney(fields.minimum, currency) : 0;
-  const startsAt = timeOf(fields.starts);
-  const endsAt = timeOf(fields.ends);
+  const startsAt = timeOf(fields.starts, clock);
+  const endsAt = timeOf(fields.ends, clock);
   const backwards = startsAt !== undefined && endsAt !== undefined && endsAt <= startsAt;
 
   function terms(): Discount["benefit"] | undefined {
@@ -200,7 +202,7 @@ export function DiscountDialog({ overview, region, discount, onClose }: Discount
         />
       </div>
       <p className="text-muted -mt-2 text-pretty">
-        {t("store.discount.timesHelp", { zone: timeZoneName(locale) })}
+        {t("store.discount.timesHelp")} {note([startsAt, endsAt])}
       </p>
       <Checkbox
         label={t("store.discount.active")}

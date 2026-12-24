@@ -17,6 +17,7 @@ import { journals } from "./src/collections/journals.ts";
 import { leaders } from "./src/collections/leaders.ts";
 import { walks } from "./src/collections/walks.ts";
 import { confirmBooking } from "./src/confirm-booking.ts";
+import { timeZone } from "./src/dates.ts";
 import { groupEnquiry } from "./src/forms/group-enquiry.ts";
 import { startJournal } from "./src/journals.server.ts";
 import { defaultLocale, locales } from "./src/locale.ts";
@@ -24,6 +25,7 @@ import { offers, tax } from "./src/offers.ts";
 
 export default defineSite(
   {
+    timeZone,
     collections: { walks, leaders, bookings, journals },
     modules: {
       auth: auth({
@@ -64,7 +66,6 @@ export default defineSite(
     schedule({
       name: "check-calendar",
       cron: "0 9 * * MON",
-      timezone: "Europe/London",
       async run({ site, scheduledAt }) {
         for (const locale of locales) {
           const { items } = await site.content.walks.list({

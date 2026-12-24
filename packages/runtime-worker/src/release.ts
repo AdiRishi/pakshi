@@ -15,6 +15,8 @@ import {
   initializeReleases,
   markRan,
   markSettled,
+  readProblems,
+  saveProblems,
 } from "./deployments.ts";
 import { workflowModules, type WorkflowBindings } from "./workflows.ts";
 
@@ -89,7 +91,12 @@ async function readConfig(env: Bindings, id: string | undefined) {
   return decodeConfig(saved);
 }
 
-function build(env: Bindings, config: RuntimeConfig, { label, deployment, workflows }: Selection) {
+function build(
+  env: Bindings,
+  id: string,
+  config: RuntimeConfig,
+  { label, deployment, workflows }: Selection,
+) {
   const modules = (config.modules ?? []).map(({ id: name, options }) => {
     const module = installed.get(name);
     if (!module) throw new MissingModule(name);
@@ -122,6 +129,7 @@ function build(env: Bindings, config: RuntimeConfig, { label, deployment, workfl
         deployment,
         listed: workflows ?? env.STAFF_PROJECT !== undefined,
       }),
+      problems: Effect.promise(() => readProblems(env.DB, id)),
     }),
   );
 }
@@ -138,14 +146,14 @@ class MissingModule extends Error {
 const opened = new WeakMap<Bindings, Map<string, OpenRelease>>();
 
 export async function open(env: Bindings, selection: Selection = {}): Promise<OpenRelease> {
-  const { id, label, deployment, workflows } = selection;
-  const key = JSON.stringify([id, label, deployment, workflows]);
+  const { label, deployment, workflows } = selection;
+  const key = JSON.stringify([selection.id, label, deployment, workflows]);
   const known = opened.get(env)?.get(key);
   if (known) return known;
   // Only a finished build is kept. Another request may not wait for this one's I/O.
   const config = await readConfig(env, selection.id);
-  const release = await build(env, config, selection);
-  const entry = { id: id ?? (await releaseId(config)).id, config, release };
+  const id = selection.id ?? (await releaseId(config)).id;
+  const entry = { id, config, release: await build(env, id, config, selection) };
   const releases = opened.get(env) ?? new Map<string, OpenRelease>();
   opened.set(env, releases.set(key, entry));
   return entry;
@@ -158,9 +166,9 @@ export const isInvalidRelease = Schema.is(
 
 /** Removes what only earlier releases needed, now that this one is live. */
 function settle({ DB }: Bindings, { id, release }: OpenRelease) {
-  return Effect.andThen(
-    release.settle(),
-    Effect.promise(() => markSettled(DB, id)),
+  return release.settle().pipe(
+    Effect.tapError(({ problems }) => Effect.promise(() => saveProblems(DB, id, problems))),
+    Effect.andThen(Effect.promise(() => markSettled(DB, id))),
   );
 }
 
@@ -189,7 +197,7 @@ export async function prepare(env: Bindings, config: RuntimeConfig, current?: Op
     await settleNow(env, current);
   }
   const hides = isLocal(env) || (await hasRun(env.DB, id));
-  const release = await build(env, config, {});
+  const release = await build(env, id, config, {});
   const change = release.prepare({
     hides,
     live: (module) => current?.config.modules?.find(({ id }) => id === module)?.options,
