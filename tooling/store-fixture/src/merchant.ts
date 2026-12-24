@@ -24,8 +24,8 @@ export class Merchant implements PaymentProvider {
   refuse = false;
   unavailable = false;
 
-  constructor(merchant = "walks") {
-    this.provider = merchant;
+  constructor(merchant = "walks", provider = merchant) {
+    this.provider = provider;
     this.merchant = merchant;
   }
 

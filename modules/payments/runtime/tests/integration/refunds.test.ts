@@ -24,8 +24,15 @@ it.effect("refunds require a paid checkout, a capable merchant and a positive ex
     expect(yield* checkout.refund(input)).toEqual({ status: "unpaid" });
     merchant.pay(checkoutId);
     yield* checkout.webhook(merchant.notice(checkoutId));
-    const replaced = yield* deploy({ merchants: [new Merchant("without-refunds")] });
-    expect(yield* replaced.refund(input)).toEqual({ status: "unsupported" });
+    const cash = new Merchant("without-refunds");
+    const other = yield* deploy({ merchants: [cash, merchant] });
+    const second = yield* ready(other.start({ ...recording, idempotencyKey: "second" }));
+    cash.pay(second.checkoutId);
+    yield* other.webhook(cash.notice(second.checkoutId));
+    yield* other.work();
+    expect(yield* other.refund({ ...input, ...second, idempotencyKey: "cash" })).toEqual({
+      status: "unsupported",
+    });
     expect(yield* checkout.refund({ ...input, amount: 0 })).toEqual({ status: "invalid" });
     for (const amount of [-10, 0.01, Number.MAX_SAFE_INTEGER + 1])
       expect(yield* Effect.flip(checkout.refund({ ...input, amount }))).toMatchObject({

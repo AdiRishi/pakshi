@@ -36,6 +36,7 @@
     "@pakshi/stripe-runtime": "workspace:*",
     "@repo/package-checks": "workspace:*",
     "@repo/payments-contract": "workspace:*",
+    "@repo/protocol": "workspace:*",
     "@repo/quotes": "workspace:*",
     "@repo/store-fixture": "workspace:*",
     "@repo/testing": "workspace:*",

@@ -18,7 +18,9 @@ modules: {
 }
 ```
 
-The first provider takes new payments. To move to another one, put it first and keep the old one after it until its last payment has been settled. Each checkout saves its provider, so old payments and refunds still reach the right one.
+The first provider takes new payments. To move to another one, put it first and keep the old one after it. Each checkout saves its provider and merchant account, so old payments and refunds still reach the right one. A release stops if it cannot reach an account with payments that are open or can still be refunded. The message names the account and how to connect it again.
+
+A site can use one account with each provider. It cannot move to a new account with the same provider while the old one has such payments.
 
 The operator sets the keys on the host, such as `PAKSHI_STRIPE_SECRET_KEY`. A missing or malformed key stops the release and names the setting. Point the provider's webhook at `webhooks/payments/<provider>` below the Runtime's [public address](/architecture/modules#define-a-module).
 
@@ -28,7 +30,7 @@ Local sites and previews use a test merchant with its own payment page, whicheve
   Publishing refuses a production site that sells. The provider modules accept test keys only.
 </Callout>
 
-A provider module is an ordinary [module](/architecture/modules#define-a-module), so anyone can publish one. It lists `PaymentProvider("<its name>")` from `@pakshi/payment-service` in `provides`, and returns an adapter.
+A provider module is an ordinary [module](/architecture/modules#define-a-module), so anyone can publish one. It lists `PaymentProvider("<its name>")` from `@pakshi/payment-service` in `provides`, and returns an adapter. A provider with its own payment page needs nothing else. A form inside the site uses the embedded action with `provider: "other"`. No real provider has used that action yet.
 
 ## What an adapter must do
 

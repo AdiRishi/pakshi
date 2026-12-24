@@ -1,0 +1,38 @@
+import type { PaymentProvider } from "@pakshi/payment-service";
+import { InvalidRelease, type Database } from "@pakshi/runtime";
+import { settingPrefix } from "@repo/protocol";
+import { sql } from "drizzle-orm";
+import * as Effect from "effect/Effect";
+
+import { checkouts } from "./tables.js";
+import { testMerchant } from "./test-merchant.js";
+
+/**
+ * Stops a release that cannot reach an account with payments left to settle. Without the
+ * account, nobody could close an open checkout, refund a sale or hear about a dispute.
+ */
+export const checkAccounts = Effect.fnUntraced(function* (
+  { db, run }: Database["Service"],
+  connected: readonly PaymentProvider[],
+) {
+  const used = yield* run(
+    db.all<{ provider: string; merchant: string; payments: number }>(sql`
+      SELECT provider, merchant, count(*) AS payments FROM ${checkouts}
+      WHERE provider != ${testMerchant} AND json_extract(terms, '$.quote.amount') > 0
+        AND (status = 'pending' OR (status = 'paid'
+          AND coalesce(refunded, 0) < json_extract(terms, '$.quote.amount')))
+      GROUP BY provider, merchant ORDER BY provider, merchant`),
+  );
+  const unreachable = used.find(
+    ({ provider, merchant }) =>
+      !connected.some((item) => item.provider === provider && item.merchant === merchant),
+  );
+  if (!unreachable) return;
+  const { provider, merchant, payments } = unreachable;
+  const fix = connected.some((item) => item.provider === provider)
+    ? `Set the ${settingPrefix(provider)} settings of that account again.`
+    : `Keep "${provider}" in checkout's providers, after the provider that takes new payments.`;
+  return yield* new InvalidRelease({
+    message: `${payments} ${payments === 1 ? "payment" : "payments"} through the "${provider}" account "${merchant}" ${payments === 1 ? "is" : "are"} open or can still be refunded. ${fix}`,
+  });
+});

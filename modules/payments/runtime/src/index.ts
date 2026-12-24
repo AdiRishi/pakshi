@@ -40,6 +40,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import { checkAccounts } from "./accounts.js";
 import { openCheckout, type CheckoutKey } from "./checkout.js";
 import { hour, openCheckouts, type Account, type Checkouts } from "./checkouts.js";
 import { openDelivery } from "./delivery.js";
@@ -218,6 +219,9 @@ export default defineModule({
       });
 
     return {
+      // A simulated copy of a live site has its payments, but never reaches a real account.
+      prepare: () =>
+        Effect.as(test ? Effect.void : checkAccounts(database, providers), Effect.void),
       site: {
         start: operation(
           Schema.Json,

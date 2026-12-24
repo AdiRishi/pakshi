@@ -2839,6 +2839,9 @@ importers:
       '@repo/payments-contract':
         specifier: workspace:*
         version: link:../contract
+      '@repo/protocol':
+        specifier: workspace:*
+        version: link:../../../packages/protocol
       '@repo/quotes':
         specifier: workspace:*
         version: link:../quotes

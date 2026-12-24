@@ -27,7 +27,7 @@ export default defineModule({
 - Set the adapter's `provider` to the module's name. Payments saves it with each checkout.
 - Read keys inside `connect`. Payments only runs it in a live environment, and uses its test merchant otherwise.
 - Payments answers `/webhooks/payments/<name>` and passes the unmodified body and headers to `verify`. Return `acknowledge` if the provider expects a particular reply.
-- An embedded form that Pakshi doesn't know returns the action `{ kind: "embedded", provider: "other", module, values }`. Your site package reads `values` in the browser.
+- An embedded form that Pakshi doesn't know returns the action `{ kind: "embedded", provider: "other", module, values }`. Your site package reads `values` in the browser. No real provider has used this action yet, so expect it to change.
 
 A module that prices sales, such as Commerce, provides `QuoteSource("<its name>")` in the same way.
 
