@@ -19,8 +19,8 @@ const runtime: RuntimeBinding = {
 };
 
 await test("each request uses its own site session independently of the guest credential", async () => {
-  const member = createClient(config, runtime, { cookie: session, guest: "guest-1" });
-  const guest = createClient(config, runtime, { guest: "guest-1" });
+  const member = createClient(config, { PAKSHI: runtime }, { cookie: session, guest: "guest-1" });
+  const guest = createClient(config, { PAKSHI: runtime }, { guest: "guest-1" });
   assert.deepEqual(await member.members.currentUser(), user);
   assert.equal(await guest.members.currentUser(), null);
   await assert.rejects(guest.members.requireUser(), SignInRequired);
@@ -29,16 +29,18 @@ await test("each request uses its own site session independently of the guest cr
 
 await test("requireUser keeps a Runtime outage distinct from a missing session", async () => {
   const site = createClient(config, {
-    ...runtime,
-    async invoke() {
-      throw new Error("Runtime unavailable");
+    PAKSHI: {
+      ...runtime,
+      async invoke() {
+        throw new Error("Runtime unavailable");
+      },
     },
   });
   await assert.rejects(site.members.requireUser(), /Runtime unavailable/);
 });
 
 await test("the session route uses the incoming request and retains the cache policy", async () => {
-  const site = createClient(config, runtime);
+  const site = createClient(config, { PAKSHI: runtime });
   const request = new Request("https://walks.example/__pakshi/auth/session", {
     headers: { Cookie: session },
   });

@@ -13,7 +13,7 @@ const config = defineSite({ modules: { email: email() } }, [
 ]);
 
 export async function confirm(binding: RuntimeBinding, patient: string) {
-  const site = createClient(config, binding);
+  const site = createClient(config, { PAKSHI: binding });
   await site.email.send({
     to: [patient, "desk@clinic.example"],
     replyTo: "desk@clinic.example",

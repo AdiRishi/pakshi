@@ -9,7 +9,7 @@ export async function image(
   id: string,
   size: MediaSize,
 ): Promise<Response | null> {
-  const site: Client<typeof config> = createClient(config, binding);
+  const site: Client<typeof config> = createClient(config, { PAKSHI: binding });
   const photos: readonly MediaView[] = await site.gallery.getMany([id]);
   const photo = photos.find((item) => item.id === id);
   if (!photo?.variants.some((variant) => variant.size === size)) return null;

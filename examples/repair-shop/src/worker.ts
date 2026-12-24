@@ -35,7 +35,7 @@ export default class Site extends WorkerEntrypoint<Bindings> {
       });
     }
 
-    const site = createClient(config, PAKSHI, {
+    const site = createClient(config, this.env, {
       cookie: request.headers.get("Cookie") ?? undefined,
     });
     if (pathname === "/__pakshi/preview") return previewDraft(request, site.content);

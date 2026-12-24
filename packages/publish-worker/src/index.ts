@@ -358,7 +358,10 @@ type Site = {
   build: ReleaseBuild;
   previous?: ReleaseBuild | undefined;
 } & (
-  | Gateway
+  | (Gateway & {
+      /** The operator's values for the site's own code, by their full names. */
+      settings: Readonly<Record<string, string>>;
+    })
   | {
       name: string;
       owner: string;
@@ -392,6 +395,9 @@ export async function stageSite(auth: CloudflareAuth, site: Site) {
       { name: "PAKSHI_BUILD_ID", type: "plain_text", text: build.id },
       { name: "PAKSHI_RELEASE", type: "plain_text", text: site.release },
     );
+  else
+    for (const [name, text] of Object.entries(site.settings))
+      bindings.push({ name, type: "secret_text", text });
   const body = workerBody(build.mainModule, build.modules, bindings, { assets });
   if (site.namespace === undefined) return stageVersion(auth, site.name, body);
   await cloudflare(auth, path, { method: "PUT", body });
@@ -413,6 +419,10 @@ const isSiteBindings = Schema.is(
         ),
       }),
       Schema.Struct({ name: Schema.Literal("ASSETS"), type: Schema.Literal("assets") }),
+      Schema.Struct({
+        name: Schema.TemplateLiteral([settingPrefix("site"), Schema.String]),
+        type: Schema.Literal("secret_text"),
+      }),
     ]),
   ),
 );

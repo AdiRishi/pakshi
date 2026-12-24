@@ -164,6 +164,39 @@ export async function read(site: Site) {
   return reserved;
 }
 
+/** A site without modules still gets a typed client in its own jobs. */
+const texting = defineSite(
+  {
+    settings: { SMS_KEY: "text", SMS_URL: "url", SMS_LIMIT: "integer", SMS_ON: "boolean" },
+    collections: { texts: collection({ fields: { sent: integer({ required: true }) } }) },
+  },
+  [
+    schedule({
+      name: "texts",
+      cron: "0 9 * * *",
+      timezone: "Europe/London",
+      async run({ site }) {
+        const limit: number = site.settings.SMS_LIMIT;
+        await site.data.texts.create({ sent: limit });
+      },
+    }),
+  ],
+);
+
+export function remind({ settings }: Client<typeof texting>, site: Site) {
+  const key: string = settings.SMS_KEY;
+  const url: string = settings.SMS_URL;
+  const limit: number = settings.SMS_LIMIT;
+  const on: boolean = settings.SMS_ON;
+  // @ts-expect-error A misspelled setting does not exist.
+  console.log(settings.SMS_KYE);
+  // @ts-expect-error This site declares no settings.
+  console.log(site.settings.SMS_KEY);
+  // @ts-expect-error Only the four types are accepted.
+  defineSite({ settings: { SMS_KEY: "secret" } });
+  return { key, url, limit, on };
+}
+
 /** The recipe in the docs for appointments of different lengths. */
 export async function reserve(site: Site, dentist: string, startsAt: Date, minutes: number) {
   const batch = site.data.batch();
@@ -256,7 +289,7 @@ export class Worker {
 
   async fetch(cookie: string) {
     const guest = await issueGuest(this.env.PAKSHI);
-    const site: Site = createClient(config, this.env.PAKSHI, { cookie, guest });
+    const site: Site = createClient(config, this.env, { cookie, guest });
     return site.data.bookings.count();
   }
 }

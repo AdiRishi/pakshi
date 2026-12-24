@@ -378,9 +378,16 @@ test("a managed site uses the publisher's gateway identity and the cached asset 
   });
   await stageSite(auth, {
     ...gateway,
+    settings: { PAKSHI_SITE_SMS_KEY: "key-for-tests" },
     build: build("BOypkAGK"),
   });
-  expect(JSON.parse(metadata)).toMatchObject({ assets: { jwt: "cached" }, bindings: [service] });
+  expect(JSON.parse(metadata)).toMatchObject({
+    assets: { jwt: "cached" },
+    bindings: [
+      service,
+      { name: "PAKSHI_SITE_SMS_KEY", type: "secret_text", text: "key-for-tests" },
+    ],
+  });
 });
 
 test("a production Runtime gets its storage, limiter and mail bindings", async () => {

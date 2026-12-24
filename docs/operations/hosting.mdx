@@ -92,7 +92,64 @@ When someone changes the default account, only new operations use it. A purchase
 
 ### Secrets for a team's own integrations
 
-A team may write its own integration with a service that Pakshi doesn't support. The operator can set a secret for the site's code in one environment. Anyone who can publish the site can then read that secret, so never put the credentials for a Pakshi-managed provider there.
+A clinic may send text messages through a provider that Pakshi doesn't support. Its own code then needs that provider's key. The site declares what it needs, and the operator supplies the values for one environment.
+
+Anyone who can publish the site can read these values, so never put the credentials for a Pakshi-managed provider there. Pakshi keeps them out of the build, the Runtime, backups and its own messages.
+
+1. Declare each name and its type in `pakshi.config.ts`. The types are `text`, `url`, `integer` and `boolean`.
+
+   ```ts
+   export default defineSite(
+     {
+       settings: { SMS_KEY: "text", SMS_URL: "url", SMS_ON: "boolean" },
+       collections: { appointments },
+     },
+     [
+       schedule({
+         name: "reminders",
+         cron: "0 9 * * *",
+         timezone: "Europe/London",
+         async run({ site }) {
+           const { SMS_KEY, SMS_URL, SMS_ON } = site.settings
+           if (!SMS_ON) return
+           await fetch(SMS_URL, { method: "POST", headers: { authorization: `Bearer ${SMS_KEY}` } })
+         },
+       }),
+     ],
+   )
+   ```
+
+2. List the same names in `env` in `cloudflare.config.ts`, with `PAKSHI_SITE_` in front. If one is missing, `pnpm build` prints the line to add.
+
+   ```ts
+   PAKSHI_SITE_SMS_KEY: bindings.secret(),
+   ```
+
+3. For local development, put test values in `.dev.vars` in the site directory. Git ignores this file. Don't use `.dev.vars.development` or `.dev.vars.production`, because Pakshi refuses them. `pnpm dev` stops and names a value that is missing or malformed. `pnpm build` and `pnpm check` work without the values.
+
+   ```sh
+   PAKSHI_SITE_SMS_KEY=test-key
+   PAKSHI_SITE_SMS_URL=https://sms.example/test
+   PAKSHI_SITE_SMS_ON=false
+   ```
+
+4. To deploy, set the same names in the publisher's environment, as for [a module's settings](/architecture/modules#what-a-module-contains). A missing or malformed value stops the deployment before anything goes live.
+
+Server code, jobs, staff actions, events and workflows all read `site.settings`. Every declared setting needs a value. To let an operator switch something off, declare a `boolean` as above.
+
+**Previews and simulated sites need values of their own.** Pakshi has no stand-in for a team's own provider. Use the provider's test key, never the one from production.
+
+**Adding a setting or changing a value is an ordinary deployment.** The build doesn't have to change. Jobs, actions and workflow steps that start after the deployment read the new value. One that is already running finishes with the old value, so keep an old key valid for a few minutes.
+
+**Workflows on managed hosting can't read settings.** Their code cannot reach outside services either. Send the text from a job or an event there.
+
+`pnpm build` refuses a build that contains the value of a setting, in the source or in a browser file. A managed host repeats the check before it publishes a new build. A rollback skips it, because a saved build can't be edited.
+
+- **The check misses some leaks.** It looks for text of 12 characters or more and for addresses with a path. It doesn't find a shorter value, or one that is encoded or split into parts.
+- **A public value doesn't belong here.** If the site shows a phone number on its contact page, write it in the source and remove the setting.
+- **The check can't see what the code does while the site runs.** Never return a setting to a page or put it in an error message. A page can show the message of an error.
+
+**Standalone hosting can't supply these settings yet.** `pakshi deploy` stops with a message for a site that declares any.
 
 ## Call the site from the Runtime
 

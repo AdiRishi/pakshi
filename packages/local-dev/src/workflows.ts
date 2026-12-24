@@ -7,6 +7,7 @@ import {
   workflowCatalogueSchema,
   workflowRevisions,
 } from "@repo/workflow-protocol";
+import * as Record from "effect/Record";
 import type { Miniflare, MiniflareWorkerConfig } from "miniflare";
 
 const prefix = "pakshi-workflow-";
@@ -15,7 +16,11 @@ export function isWorkflowWorker(name: string) {
   return name.startsWith(prefix);
 }
 
-export function localWorkflows(storage: string, active: readonly WorkflowBundle[]) {
+export function localWorkflows(
+  storage: string,
+  active: readonly WorkflowBundle[],
+  settings: Readonly<Record<string, string>>,
+) {
   const directory = join(storage, "workflows");
   const enabled = active.length > 0 || existsSync(directory);
   const available = [...active];
@@ -49,6 +54,7 @@ export function localWorkflows(storage: string, active: readonly WorkflowBundle[
               exportName: "WorkflowOperations",
               props: { revision },
             },
+            ...Record.map(settings, (value) => ({ type: "text", value }) as const),
           },
         },
       });

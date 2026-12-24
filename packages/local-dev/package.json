@@ -13,6 +13,7 @@
     "@pakshi/commerce-runtime": "workspace:*",
     "@repo/commerce-contract": "workspace:*",
     "@repo/module-plan": "workspace:*",
+    "@repo/protocol": "workspace:*",
     "@repo/provision": "workspace:*",
     "@repo/release-format": "workspace:*",
     "@repo/runtime-assembly": "workspace:*",

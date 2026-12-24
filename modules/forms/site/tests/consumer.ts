@@ -66,9 +66,13 @@ const config = defineSite({
 });
 
 export async function submit(binding: RuntimeBinding) {
-  const site: Client<typeof config> = createClient(config, binding, {
-    guest: await issueGuest(binding),
-  });
+  const site: Client<typeof config> = createClient(
+    config,
+    { PAKSHI: binding },
+    {
+      guest: await issueGuest(binding),
+    },
+  );
   const form: PublishedForm | null = await site.enquiries.get("booking");
   if (!form) return;
   const attempt = { revision: form.revision, idempotencyKey: "group-1" };

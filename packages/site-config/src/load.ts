@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { planModules, readSite, type RuntimeConfig, type SiteConfig } from "@repo/module-plan";
+import { settingTypes, type SiteSettings } from "@repo/protocol";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 
@@ -14,6 +15,7 @@ const isSite = Schema.is(
       Schema.Struct({ handler: Schema.String, schedule: Schema.optionalKey(Schema.Unknown) }),
     ),
     workflows: Schema.Array(Schema.String),
+    settings: Schema.Record(Schema.String, Schema.Literals(settingTypes)),
   }),
 );
 
@@ -27,6 +29,7 @@ export async function loadSiteConfig(command: "serve" | "build" = "serve"): Prom
   runtime: RuntimeConfig;
   /** Workflows the site declares. Each needs a file in src/workflows. */
   workflows: readonly string[];
+  settings: SiteSettings;
   dependencies: string[];
 }> {
   const vite = await siteVite();
@@ -37,7 +40,7 @@ export async function loadSiteConfig(command: "serve" | "build" = "serve"): Prom
   if (!loaded) throw new Error("Run this command in a site containing pakshi.config.ts.");
   if (!isSite(loaded.config))
     throw new Error("Export the result of defineSite from pakshi.config.ts.");
-  const { modules, callbacks, workflows } = loaded.config;
+  const { modules, callbacks, workflows, settings } = loaded.config;
   const site = {
     handlers: callbacks.flatMap(({ handler, schedule }) => (schedule ? [] : [handler])),
     schedules: callbacks.flatMap(({ schedule }) => (schedule ? [schedule] : [])),
@@ -50,6 +53,7 @@ export async function loadSiteConfig(command: "serve" | "build" = "serve"): Prom
     config,
     runtime: planModules(config),
     workflows,
+    settings,
     dependencies: loaded.dependencies.map((file) => resolve(file)),
   };
 }

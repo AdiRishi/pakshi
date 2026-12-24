@@ -16,7 +16,7 @@ export interface WorkflowContext<Site, Input> {
 
 interface Definition<Site, Input> {
   /** Connects the run to the release that started it. */
-  readonly connect: (binding: ModuleBinding) => Site;
+  readonly connect: (binding: ModuleBinding, env: WorkflowBindings) => Site;
   readonly input: { parse(value: Json): Input };
   readonly run: (context: WorkflowContext<Site, Input>) => Promise<Json | void>;
 }
@@ -40,10 +40,13 @@ export function createWorkflow<Site, Input>({
           JSON.stringify(await this.env.RUNTIME.workflowInput(run)),
         );
         const { RUNTIME } = this.env;
-        const site = connect({
-          invoke: (call) => RUNTIME.workflowInvoke(run, call),
-          request: (module, request) => RUNTIME.workflowRequest(run, module, request),
-        });
+        const site = connect(
+          {
+            invoke: (call) => RUNTIME.workflowInvoke(run, call),
+            request: (module, request) => RUNTIME.workflowRequest(run, module, request),
+          },
+          this.env,
+        );
         return execute({ input: schema.parse(JSON.parse(saved)), step, site });
       }
     };

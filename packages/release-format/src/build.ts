@@ -2,6 +2,7 @@ import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 
 import { RuntimeConfig, validateModules } from "@repo/module-plan";
+import { settingPattern, settingTypes, type SiteSettings } from "@repo/protocol";
 import * as Schema from "effect/Schema";
 
 import { assetPath, modulePath, requiredSource, sourcePath } from "./paths.ts";
@@ -18,6 +19,8 @@ export interface ReleaseBuild {
   readonly modules: readonly BuildFile[];
   readonly assets: readonly BuildFile[];
   readonly workflows?: readonly WorkflowBundle[];
+  /** The names and types of what the site's own code needs from its operator. */
+  readonly settings?: SiteSettings;
   readonly source: readonly BuildFile[];
 }
 
@@ -56,6 +59,11 @@ function describeWorkflows(bundles: readonly WorkflowBundle[]) {
   return Schema.decodeSync(workflowFiles)(entries);
 }
 
+const siteSettings = Schema.Record(
+  Schema.String.check(Schema.isPattern(settingPattern)),
+  Schema.Literals(settingTypes),
+);
+
 const manifest = Schema.Struct({
   format: Schema.Literal(2).annotate({
     message: "Unsupported build format. Build the site again and deploy to a fresh Runtime.",
@@ -71,6 +79,7 @@ const manifest = Schema.Struct({
   source: files,
   sourceRevision: digest,
   workflows: Schema.optionalKey(workflowFiles),
+  settings: Schema.optionalKey(siteSettings),
 });
 const parseHeader = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Struct({ id: digest, manifest })),
@@ -96,6 +105,7 @@ function headerFor(build: Omit<ReleaseBuild, "id">) {
     source,
     sourceRevision: sha256(Buffer.from(JSON.stringify(source))),
     ...(build.workflows?.length && { workflows: describeWorkflows(build.workflows) }),
+    ...(build.settings && { settings: Schema.decodeSync(siteSettings)(build.settings) }),
   };
   return { id: sha256(Buffer.from(JSON.stringify(metadata))), manifest: metadata };
 }
@@ -179,6 +189,7 @@ export function decodeBuild(bytes: Uint8Array): ReleaseBuild {
         bytes: readFile(pin.name, size, pin.revision),
       })),
     }),
+    ...(manifest.settings && { settings: manifest.settings }),
   };
   if (offset !== bytes.byteLength) throw new Error("Unexpected data after the build.");
   validateBuild(build);

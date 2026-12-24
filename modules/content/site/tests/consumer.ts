@@ -51,7 +51,7 @@ const config = defineSite({
 });
 
 export async function render(binding: RuntimeBinding) {
-  const site: Client<typeof config> = createClient(config, binding);
+  const site: Client<typeof config> = createClient(config, { PAKSHI: binding });
   const page = await site.calendar.walks.list({
     locale: "fr",
     fallback: true,

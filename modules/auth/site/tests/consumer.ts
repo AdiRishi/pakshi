@@ -6,9 +6,13 @@ import { createClient, type RuntimeBinding } from "pakshi/server";
 const config = defineSite({ modules: { members: auth() } });
 
 export async function profile(binding: RuntimeBinding, request: Request) {
-  const site: Client<typeof config> = createClient(config, binding, {
-    cookie: request.headers.get("Cookie") ?? undefined,
-  });
+  const site: Client<typeof config> = createClient(
+    config,
+    { PAKSHI: binding },
+    {
+      cookie: request.headers.get("Cookie") ?? undefined,
+    },
+  );
   const user: SiteUser = await site.members.requireUser();
   return user.email;
 }
