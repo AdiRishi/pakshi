@@ -40,7 +40,9 @@ export function HistoryDialog(props: HistoryDialogProps) {
       description={t("content.history.help")}
     >
       {history.isPending && <Loading rows={4} />}
-      {history.isError && <LoadFailed error={history.error} retry={() => history.refetch()} />}
+      {history.isError && !history.data && (
+        <LoadFailed error={history.error} retry={() => history.refetch()} />
+      )}
       <ol className="mt-4 -mr-2 max-h-[55dvh] overflow-y-auto overscroll-contain pr-2">
         {history.data?.map((revision) => (
           <Version

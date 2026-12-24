@@ -182,7 +182,7 @@ function Editor({ place, draft, drafts, onCreated }: EditorProps) {
   }
 
   function preview() {
-    if (isReady(false)) editor.preview();
+    if (isReady(false)) editor.preview(() => showProblems(false));
   }
 
   const saveShortcut = useEffectEvent((event: KeyboardEvent) => {

@@ -111,7 +111,7 @@ export function useMark() {
         change.archived !== undefined && client.invalidateQueries({ queryKey: inboxKey }),
       ]),
     onError: (error, { receipt }, previous) => {
-      // Offline, the refetch below waits for the connection.
+      // Offline, the refetch below fails too.
       if (previous) applyMark(client, { receipt, change: previous });
       toasts.add({
         type: "error",

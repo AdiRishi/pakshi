@@ -223,22 +223,25 @@ export function useEntryEditor({
     },
     onSuccess: (change, step) => {
       if (change.status === "saved") toasts.add({ title: t(`content.done.${step.kind}`) });
-      if (change.status === "missing") {
-        toasts.add({ type: "error", title: t("content.failed"), description: t("error.missing") });
-      }
-      if (
-        change.status === "invalid" &&
-        !isTooLate(change) &&
-        !Object.keys(change.errors).some(isField)
-      ) {
-        toasts.add({ type: "error", title: t("content.failed"), description: t("error.server") });
-      }
+      explain(change);
       if (change.status === "conflict" && step.kind !== "save" && step.kind !== "merge") {
         toasts.add({ type: "error", title: t("content.superseded") });
       }
     },
     onError: (error) => fail(error),
   });
+
+  /** Says why nothing changed, unless a field or a dialog shows it. */
+  function explain(change: Change) {
+    if (change.status === "missing")
+      toasts.add({ type: "error", title: t("content.failed"), description: t("error.missing") });
+    if (
+      change.status === "invalid" &&
+      !isTooLate(change) &&
+      !Object.keys(change.errors).some(isField)
+    )
+      toasts.add({ type: "error", title: t("content.failed"), description: t("error.server") });
+  }
 
   function fail(error: Error) {
     if (error instanceof StaffError && error.status === 412) {
@@ -254,12 +257,14 @@ export function useEntryEditor({
   }
 
   const previewing = useMutation({
-    mutationFn: async (tab: PreviewTab) => {
+    mutationFn: async ({ tab, onInvalid }: { tab: PreviewTab; onInvalid: () => void }) => {
       let target = base.draft;
       if (!target || dirty) {
         const saved = await store(target, inputs);
         if (saved.status !== "saved") {
           tab.close();
+          explain(saved);
+          if (saved.status === "invalid") onInvalid();
           return;
         }
         target = saved.draft;
@@ -269,7 +274,7 @@ export function useEntryEditor({
         await api.content.preview(collection, { id, locale, version, fields: Object.keys(inputs) }),
       );
     },
-    onError: (error, tab) => {
+    onError: (error, { tab }) => {
       tab.close();
       if (error instanceof StaffError && error.status === 409) {
         toasts.add({ type: "error", title: t("content.superseded") });
@@ -283,10 +288,10 @@ export function useEntryEditor({
   });
 
   /** Opens the tab during the click, because browsers block tabs that open after a wait. */
-  function preview() {
+  function preview(onInvalid: () => void) {
     const tab = openPreviewTab(t("content.preview.opening"));
     if (tab) {
-      previewing.mutate(tab);
+      previewing.mutate({ tab, onInvalid });
       return;
     }
     toasts.add({

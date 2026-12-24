@@ -1,6 +1,7 @@
 import { StaffError, type Session } from "@pakshi/staff";
 import {
   MutationCache,
+  onlineManager,
   QueryCache,
   QueryClient,
   QueryClientProvider,
@@ -65,9 +66,13 @@ function createClient(): QueryClient {
     defaultOptions: {
       queries: {
         staleTime: 10_000,
-        retry: (failures, error) => !(error instanceof StaffError) && failures < 2,
+        retry: (failures, error) =>
+          !(error instanceof StaffError) && failures < 2 && onlineManager.isOnline(),
+        // The default holds a request made offline without telling anyone.
+        networkMode: "always",
+        // That mode turns this off.
+        refetchOnReconnect: true,
       },
-      // The default holds a save made offline without telling anyone.
       mutations: { networkMode: "always" },
     },
   });
