@@ -7,34 +7,6 @@ import { basket, buyer, cart, page, rehearsal } from "./checkout.ts";
 
 const run = Effect.runPromise;
 
-await test("a buyer opens a payment page after backup and pays on that page after restore", async (context) => {
-  const { checkout, recipientId, backup, restore, pay, delivered } = await rehearsal(context);
-  const report = await backup();
-  assert.equal(report.counts.payments_checkouts, 0);
-  const key = { buyer, idempotencyKey: "recording-1" };
-  const original = page(await run(checkout.start({ ...key, offer: "recording", recipientId })));
-  const restored = await restore();
-  const { checkoutId, url } = original;
-  assert.ok((await run(restored.status({ buyer: "guest:other", checkoutId }))) === null);
-  const resumed = page(await run(restored.recover(key)));
-  assert.equal(resumed.checkoutId, checkoutId);
-  assert.ok(resumed.url === url);
-  await pay(restored, url);
-  await run(restored.drain());
-  const paid = await run(restored.recover(key));
-  assert.equal(paid?.status, "paid");
-  assert.partialDeepStrictEqual(paid, {
-    checkoutId,
-    fulfilment: "fulfilled",
-    refunded: 0,
-  });
-  assert.equal(await run(restored.access.read.has("kim", "harbour")), true);
-  assert.deepEqual(
-    delivered.map((event) => event.checkoutId),
-    [checkoutId],
-  );
-});
-
 await test("the held cart settles its saved stock and gift credit once after restore", async (context) => {
   const { checkout, recipientId, backup, restore, pay, delivered } = await rehearsal(context);
   const { key, confirmation, giftCardCode } = await basket(checkout, recipientId);
@@ -84,7 +56,7 @@ await test("a later refund reverses the saved sale without reviving order links 
     ),
   );
   await pay(checkout, pass.url);
-  const { key, confirmation, giftCardCode } = await basket(checkout, recipientId);
+  const { confirmation, giftCardCode } = await basket(checkout, recipientId);
   const { checkoutId, url } = page(confirmation);
   await pay(checkout, url);
   await run(checkout.refund({ checkoutId, idempotencyKey: "partial", amount: 100 }));
@@ -125,9 +97,6 @@ await test("a later refund reverses the saved sale without reviving order links 
   ]) {
     assert.equal(report.counts[name], undefined);
   }
-  const final = { checkoutId, idempotencyKey: "remaining", amount: 900 };
-  assert.deepEqual(await run(checkout.refund(final)), { status: "succeeded", refunded: 1000 });
-
   const restored = await restore();
   assert.equal(await run(restored.customers.lookup("kim")), recipientId);
   assert.partialDeepStrictEqual(await run(restored.subscriptions.list("kim")), [
@@ -144,13 +113,7 @@ await test("a later refund reverses the saved sale without reviving order links 
     refunds: [{ refunded: 100 }],
   });
   assert.equal((await run(restored.orders.staff.update(pack))).status, "updated");
-  const recovered = await run(restored.recover(key));
-  assert.equal(recovered?.status, "paid");
-  assert.partialDeepStrictEqual(recovered, {
-    checkoutId,
-    refunded: 1000,
-  });
-  await run(restored.drain());
+  const final = { checkoutId, idempotencyKey: "remaining", amount: 900 };
   assert.deepEqual(await run(restored.refund(final)), { status: "succeeded", refunded: 1000 });
   await run(restored.drain());
   assert.partialDeepStrictEqual(await run(restored.orders.staff.get({ orderId })), {
@@ -198,23 +161,4 @@ await test("a gift-only sale and its reversal survive without a payment session"
   assert.partialDeepStrictEqual(await run(restored.commerce.staff.overview()), {
     giftCards: [{ balance: 2000, held: 0 }],
   });
-});
-
-await test("a paid cart missing its accepted quote stays pending for reconciliation", async (context) => {
-  const { checkout, recipientId, backup, restore, pay, delivered } = await rehearsal(context);
-  await backup();
-  const { key, confirmation } = await basket(checkout, recipientId);
-  const { checkoutId, url } = page(confirmation);
-  const restored = await restore();
-  await pay(restored, url);
-  const recovered = await run(restored.recover(key));
-  assert.equal(recovered?.status, "paid");
-  assert.partialDeepStrictEqual(recovered, {
-    checkoutId,
-    fulfilment: "pending",
-    refunded: 0,
-  });
-  assert.equal(await run(restored.orders.site.byCheckout({ checkoutId }, buyer)), null);
-  assert.equal(await run(restored.access.read.has("kim", "harbour")), false);
-  assert.deepEqual(delivered, []);
 });

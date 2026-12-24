@@ -8,14 +8,6 @@ import { assert, expect, it, onTestFinished, vi } from "vitest";
 import type Runtime from "../../src/index.ts";
 import { startWithVisitors } from "../visitors.ts";
 
-declare global {
-  namespace Cloudflare {
-    interface Env {
-      PAYMENT_ATTEMPTS: R2Bucket;
-    }
-  }
-}
-
 const shop = (host?: Partial<ConstructorParameters<typeof Runtime>[1]>) =>
   startWithVisitors({
     DB: env.DB,
@@ -25,7 +17,6 @@ const shop = (host?: Partial<ConstructorParameters<typeof Runtime>[1]>) =>
     MODE: "simulated",
     SITE_ORIGIN: "https://walks.example",
     PAYMENT_URL: "https://staff.example/projects/walks/staff/",
-    PAYMENT_ATTEMPTS: env.PAYMENT_ATTEMPTS,
     CONFIG: {
       auth: { id: "auth" },
       access: { id: "access" },

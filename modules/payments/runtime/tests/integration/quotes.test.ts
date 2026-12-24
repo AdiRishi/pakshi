@@ -1,5 +1,4 @@
 import { expect, it } from "@effect/vitest";
-import { env } from "cloudflare:workers";
 import { Effect } from "effect";
 import { TestClock } from "effect/testing";
 
@@ -154,56 +153,41 @@ it.effect("reversing a gift-only sale restores credit, access and goods without 
   }),
 );
 
-it.effect(
-  "a failed checkout start resumes with the saved merchant and holds until verified expiry",
-  () =>
-    Effect.gen(function* () {
-      const { merchant, checkout, options } = yield* storefront();
-      const claim = yield* basket(checkout);
-      const interrupted = makeCheckout({
-        ...options,
-        attempts: {
-          get: env.ATTEMPTS.get.bind(env.ATTEMPTS),
-          put: async () => {
-            throw new Error("The recovery bucket is unavailable");
-          },
-        },
-      });
-      const pending = yield* interrupted.confirm({ ...claim, presentation: "embedded" });
-      if (pending.status !== "pending") throw new Error(pending.status);
-      const { checkoutId } = pending;
-      expect(merchant.sessions.size).toBe(0);
+it.effect("holds outlast an unreachable merchant and end at verified expiry", () =>
+  Effect.gen(function* () {
+    const { merchant, checkout, options } = yield* storefront();
+    const claim = yield* basket(checkout);
+    merchant.loseReply = true;
+    const pending = yield* checkout.confirm({ ...claim, presentation: "embedded" });
+    if (pending.status !== "pending") throw new Error(pending.status);
+    const { checkoutId } = pending;
+    const replacement = new Merchant("replacement");
+    const resumed = makeCheckout({
+      ...options,
+      provider: replacement,
+      previousProviders: [merchant],
+    });
+    merchant.unavailable = true;
+    yield* TestClock.adjust("1 day");
+    yield* resumed.drain();
+    expect(yield* resumed.confirm(claim)).toEqual(pending);
+    const held = yield* resumed.commerce.staff.overview();
+    expect(held.stock).toMatchObject([{ onHand: 5, held: 2 }]);
+    expect(held.giftCards).toMatchObject([{ balance: 300, held: 300 }]);
 
-      yield* TestClock.adjust("1 hour");
-      const replacement = new Merchant("replacement");
-      const resumed = makeCheckout({
-        ...options,
-        provider: replacement,
-        previousProviders: [merchant],
-      });
-      yield* resumed.drain();
-      expect(merchant.session(checkoutId).request.presentation).toBe("embedded");
-      expect(replacement.sessions.size).toBe(0);
-      merchant.unavailable = true;
-      yield* TestClock.adjust("1 day");
-      yield* resumed.drain();
-      expect(yield* resumed.confirm(claim)).toEqual(pending);
-      const held = yield* resumed.commerce.staff.overview();
-      expect(held.stock).toMatchObject([{ onHand: 5, held: 2 }]);
-      expect(held.giftCards).toMatchObject([{ balance: 300, held: 300 }]);
-
-      merchant.unavailable = false;
-      const session = merchant.session(checkoutId);
-      session.current = { ...session.current, status: "expired" };
-      yield* TestClock.adjust("1 minute");
-      yield* resumed.drain();
-      expect(yield* resumed.confirm(claim)).toEqual({ checkoutId, status: "expired" });
-      const released = yield* resumed.commerce.staff.overview();
-      expect(released.stock).toMatchObject([{ onHand: 5, held: 0 }]);
-      expect(released.giftCards).toMatchObject([{ balance: 300, held: 0 }]);
-      expect(yield* resumed.commerce.accepted(claim)).toBeNull();
-      expect(merchant.sessions.size).toBe(1);
-    }),
+    merchant.unavailable = false;
+    const session = merchant.session(checkoutId);
+    session.current = { ...session.current, status: "expired" };
+    yield* TestClock.adjust("1 minute");
+    yield* resumed.drain();
+    expect(yield* resumed.confirm(claim)).toEqual({ checkoutId, status: "expired" });
+    const released = yield* resumed.commerce.staff.overview();
+    expect(released.stock).toMatchObject([{ onHand: 5, held: 0 }]);
+    expect(released.giftCards).toMatchObject([{ balance: 300, held: 0 }]);
+    expect(yield* resumed.commerce.accepted(claim)).toBeNull();
+    expect(merchant.sessions.size).toBe(1);
+    expect(replacement.sessions.size).toBe(0);
+  }),
 );
 
 it.effect(
@@ -329,33 +313,6 @@ it.effect(
       expect(available.giftCards).toMatchObject([{ available: 300, held: 0 }]);
       const open = yield* ready(checkout.confirm(claim));
       expect(yield* checkout.recover(claim)).toEqual(open);
-    }),
-);
-
-it.effect(
-  "a previously accepted hold resumes with its original terms after the quote deadline",
-  () =>
-    Effect.gen(function* () {
-      const { checkout, merchant, options } = yield* storefront();
-      const claim = yield* basket(checkout);
-      expect((yield* checkout.commerce.accept(claim)).status).toBe("accepted");
-      yield* TestClock.adjust("1 day");
-      const resumed = makeCheckout(options);
-      const original = yield* ready(resumed.confirm(claim));
-      expect(yield* resumed.confirm(claim)).toEqual(original);
-      expect(yield* resumed.confirm({ ...claim, recipientId: claim.customerId })).toEqual({
-        status: "conflict",
-      });
-      expect(yield* resumed.confirm({ ...claim, customerId: claim.recipientId })).toEqual({
-        status: "conflict",
-      });
-      expect(merchant.sessions.size).toBe(1);
-      merchant.pay(original.checkoutId);
-      yield* resumed.drain();
-      expect(yield* resumed.access.read.resources("kim")).toEqual(
-        new Set(["harbour-loop", "beach"]),
-      );
-      expect(yield* resumed.access.read.resources("alex")).toEqual(new Set());
     }),
 );
 

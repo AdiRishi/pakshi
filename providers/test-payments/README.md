@@ -1,6 +1,6 @@
 # Host a simulated checkout
 
-Use `@repo/test-payments` only for local runs and simulated previews. It needs no gateway credentials and makes no outbound requests. Give each environment its own private D1 database and R2 bucket.
+Use `@repo/test-payments` only for local runs and simulated previews. It needs no gateway credentials and makes no outbound requests. Give each environment its own private D1 database.
 
 ## Connect the Runtime
 
@@ -18,7 +18,7 @@ const test = makeTestPayments({
   basePath: "/projects/walks/staff/",
   siteOrigin: "https://walks.example",
 });
-const payments = makePayments({ db, attempts, provider: test.provider, fulfil, onRefund });
+const payments = makePayments({ db, provider: test.provider, fulfil, onRefund });
 const notify = (event: PaymentWebhook) => Effect.runPromise(payments.webhook(event));
 ```
 
@@ -44,4 +44,4 @@ Pass these options in `settings` when constructing the provider. The defaults co
 | `refund: "lose-reply"` | The merchant records a refund but loses the first reply. Retry with the original reference. |
 | `refund: "failed"`     | The refund fails. A new reference can still refund the available balance.                   |
 
-Run `pnpm exec turbo run typecheck test --filter=@repo/test-payments --cache=local:w` at the workspace root. The Worker tests use local D1 and R2 with outbound requests disabled. To rehearse a Runtime restore, keep the merchant ledger and original R2 bucket intact.
+Run `pnpm exec turbo run typecheck test --filter=@repo/test-payments --cache=local:w` at the workspace root. The Worker tests use local D1 with outbound requests disabled. To rehearse a Runtime restore, keep the merchant ledger intact.

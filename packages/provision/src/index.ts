@@ -79,7 +79,6 @@ function context(target: Target) {
 const bucketNames = {
   media: "assets",
   "form-files": "uploads",
-  payments: "attempts",
 } as const;
 type BucketStage = keyof typeof bucketNames;
 
@@ -98,7 +97,6 @@ export function installedStorage(target: Target, config: RuntimeConfig) {
     return {
       databaseId,
       ...(config.media && { mediaBucketName: yield* bucket("media") }),
-      ...(config.payments && { paymentBucketName: yield* bucket("payments") }),
       ...(hasFormFiles(config) && { formFilesBucketName: yield* bucket("form-files") }),
     };
   }).pipe(
@@ -171,7 +169,6 @@ export async function provisionBuckets(target: Target, config: RuntimeConfig) {
   }
   return {
     ...(config.media && { mediaBucketName: await provision("media") }),
-    ...(config.payments && { paymentBucketName: await provision("payments") }),
     ...(hasFormFiles(config) && { formFilesBucketName: await provision("form-files") }),
   };
 }

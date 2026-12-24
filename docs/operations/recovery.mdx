@@ -132,7 +132,7 @@ Format 5 includes installed checkout tables even after a rollback hides the shop
 | Stock and gift credit | Compare balances and holds in `commerce_stock` and `commerce_gift_cards` with `commerce_stock_changes` and `commerce_gift_changes`. Keep `commerce_writes` so retries recognise earlier adjustments. |
 | Pending site events | Inspect `evidence_payments_paid_events`. These records cannot deliver `checkout.paid`. Check which events the site already accepted before any replay. |
 
-The archive keeps provider references and gift code hashes. It excludes order links, payment actions, merchant secrets and the simulated merchant's private tables. Keep the original private R2 bucket and its entire `payments/` history separately. **Never rewind that history with D1.** The backup and restore commands leave it untouched.
+The archive keeps provider references and gift code hashes. It excludes order links, payment actions, merchant secrets and the simulated merchant's private tables.
 
 ## Trace an error to the release that caused it
 
@@ -170,11 +170,9 @@ A buyer opens a payment page at 10:05. At 10:10, the operator restores the datab
 
 A search for completed charges would miss the open session. If the buyer retries, creating another session could leave them with two payable links.
 
-Before contacting the provider, Payments must preserve an independent copy of the checkout ID, idempotency key, buyer, recipient, agreed terms, presentation, merchant account, and chosen endpoint. It adds provider references as they become available. This record must survive even if the provider's first reply is lost.
+Pakshi keeps no second copy of payment data. The checkout, its terms and its session ID live only in the database, so a restore loses every checkout opened after the recovery point. The provider still has its own record of each session, and the session carries the checkout ID.
 
-After recovery, the Runtime verifies the caller again. A user signs in again. A guest presents the original guest credential. If the caller is authorised and the original session is still payable, Payments returns it. If identity or payment status is uncertain, Payments keeps the attempt pending for review. A replacement requires evidence that the original can no longer be paid and has no pending or successful charge.
-
-For a cart, the payment attempt points to the accepted quote and cart revision in private R2 storage. Checkout checks the original buyer, recipient, prices, physical items and gift credit before rebuilding missing holds. It never calculates a replacement quote. If stock, credit or fulfilment records conflict, Checkout withholds the payment action. A verified payment stays paid with fulfilment pending while the operator reconciles the records.
+An operator therefore [reconciles the provider's sessions](#reconcile-payments-with-the-provider) by checkout ID before reopening the shop. If the restored database has the checkout, a verified payment can complete it. If the checkout is missing, Pakshi cannot rebuild what the buyer agreed to. The operator refunds that payment in the provider's dashboard and contacts the buyer.
 
 ### Operator procedure
 
@@ -189,39 +187,39 @@ For a cart, the payment attempt points to the accepted quote and cart revision i
     The operator restores the production database from the selected recovery point or backup. The host advances the recovery generation and invalidates restored sessions, sign-in links and order links before admitting users. The operator checks current permissions against the restored grants.
   </Step>
   <Step title="Reconcile outside activity">
-    The operator compares the restored records with later submissions, [payment attempts](#reconcile-payment-attempts), saved webhooks and workflow runs. Pakshi matches operations by their original IDs so a repair can complete outstanding work without repeating a charge or notification.
+    The operator compares the restored records with later submissions, [payment sessions](#reconcile-payments-with-the-provider), saved webhooks and workflow runs. Pakshi matches operations by their original IDs so a repair can complete outstanding work without repeating a charge or notification.
   </Step>
   <Step title="Resume verified operations">
     The Runtime rechecks permissions and current state before each replay. The operator reopens the site only when unresolved operations can remain paused for review.
   </Step>
 </Steps>
 
-### Reconcile payment attempts
+### Reconcile payments with the provider
 
 Keep checkout and scheduled jobs paused. Use the trusted Runtime on the restored working database. Keep the inspection directory read-only.
 
-1. Verify the original R2 bucket and the accounts that opened the payment sessions. Configure earlier merchants through `previousProviders`. Stop if the history is incomplete. Keep account credentials, signed notices and browser actions out of logs.
-2. If you import rows into an empty database, load balances and movements before creating the balance triggers. Otherwise historical movements can change the balances twice. Run `checkout.initialize()` to create missing tables, indexes and triggers. It does not scan R2.
-3. Read the checkout ID in each R2 object under `payments/keys/`. Match its `payments/attempts/<checkoutId>` record with the merchant's records. Include open sessions.
-4. For a direct offer, call `checkout.recover({ buyer, idempotencyKey })` with the original application key. For a cart, call `checkout.recover({ buyer, quoteId })`. Omit the storage prefix `direct:` or `quote:` from the saved key. Check the returned checkout ID. Never start a replacement to resolve an uncertain payment.
-5. Verify stored notices through `checkout.webhook` with the original merchant, body and headers. If a signature has expired, request a fresh notice or check with the merchant.
-6. Review reservations and refunds before calling `checkout.drain()`. A drain can open a reserved session or retry a refund. Check stock, credit, orders and grants after each batch. Deduplicate site events by checkout ID.
+1. Verify the accounts that opened the payment sessions. Configure earlier merchants through `previousProviders`. Keep account credentials, signed notices and browser actions out of logs.
+2. If you import rows into an empty database, load balances and movements before creating the balance triggers. Otherwise historical movements can change the balances twice. Run `checkout.initialize()` to create missing tables, indexes and triggers.
+3. In the provider's dashboard, list the sessions, payments, refunds and disputes since the recovery point. Each session carries its checkout ID.
+4. Close open sessions whose checkout is missing from the restored database. Refund payments whose checkout is missing and contact those buyers.
+5. Verify stored notices through `checkout.webhook` with the original merchant, body and headers. If a signature has expired, ask the provider to send the notice again.
+6. Compare stock, gift credit, orders and grants with what staff handed over. Then run `checkout.drain()` and check them again. Deduplicate site events by checkout ID.
 
-For a cart, R2 preserves the payment terms and quote ID. If D1 lost the accepted quote or its holds, a verified payment can still show `fulfilment: "pending"`. Recover the original records before fulfilment. Repricing today's cart could change the buyer's order. A sale paid entirely with gift credit has no merchant session. Reconcile those sales and reversals against the latest store records.
+A sale paid entirely with gift credit has no provider session. Reconcile those sales and reversals against the latest store records.
 
 ### Practise the restore
 
-Run the checkout rehearsal at the workspace root. It uses a local D1 export, the surviving R2 attempts and a simulated merchant.
+Run the checkout rehearsal at the workspace root. It uses a local D1 export and a simulated merchant.
 
 ```sh
 pnpm exec turbo run compile --filter=@repo/recovery-kit
 pnpm --filter @repo/recovery-kit exec node --test tests/commerce.test.ts
 ```
 
-The tests cover payment after restore, a missing quote, gift credit, refunds and inactive deliveries. Before launch, verify the hosted export and restore procedure, webhook capture, access invalidation and recovery with [each configured provider](/contributing/verification#before-accepting-live-payments).
+The tests cover payment after restore, gift credit, refunds and inactive deliveries. Before launch, verify the hosted export and restore procedure, webhook capture, access invalidation and recovery with [each configured provider](/contributing/verification#before-accepting-live-payments).
 
 Rehearse the whole procedure before a site depends on it. The rehearsal must include these three cases.
 
-- A buyer pays through a page they opened before the restore. The purchase must be fulfilled once.
+- A buyer pays through a page they opened before the restore. If the restored database has the checkout, the purchase must be fulfilled once.
 - A staff member whose access was removed before the restore tries to use an old session. This must fail.
 - Someone submits an approval that was issued before the restore, and its version number happens to match a restored record. This must also fail.

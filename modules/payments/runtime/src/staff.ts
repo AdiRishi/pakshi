@@ -3,8 +3,7 @@ import { Effect, Schema } from "effect";
 
 import type { Database } from "./checkouts.js";
 import type { CheckoutModules } from "./fulfilment.js";
-import { Refund } from "./recovery.js";
-import type { RefundInput } from "./refunds.js";
+import { Refund, type RefundInput } from "./refunds.js";
 
 export const PaymentList = Schema.Struct({
   q: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(256))),

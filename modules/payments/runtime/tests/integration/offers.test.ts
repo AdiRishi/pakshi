@@ -1,5 +1,4 @@
 import { expect, it } from "@effect/vitest";
-import { env } from "cloudflare:workers";
 import { Effect } from "effect";
 import { TestClock } from "effect/testing";
 
@@ -107,36 +106,33 @@ it.effect(
     }),
 );
 
-it.effect(
-  "a guest receives the original collection terms after D1 recovery and a release change",
-  () =>
-    Effect.gen(function* () {
-      const { checkout, merchant, options } = yield* storefront();
-      const { checkoutId } = yield* ready(checkout.start(map));
-      const restored = makeCheckout({ ...options, db: env.RESTORED, offers: {} });
-      yield* restored.initialize();
-      merchant.pay(checkoutId);
-      expect(yield* restored.recover(map)).toMatchObject({ checkoutId, status: "paid" });
-      yield* restored.drain();
-      const order = yield* restored.orders.site.byCheckout({ checkoutId }, buyer);
-      expect(order).toMatchObject({
-        status: "placed",
-        amount: 500,
-        terms: {
-          delivery: { kind: "collection", label: "Clock tower" },
-          lines: [{ title: "Printed map", quantity: 1, unitPrice: 500, kind: "physical" }],
-        },
-      });
-      expect(yield* restored.orders.site.byCheckout({ checkoutId }, "guest:other")).toBeNull();
-      yield* restored.refund({ checkoutId, idempotencyKey: "refund", amount: 500 });
-      yield* restored.drain();
-      expect(yield* restored.orders.site.byCheckout({ checkoutId }, buyer)).toMatchObject({
-        orderId: order?.orderId,
-        status: "cancelled",
-        refunded: 500,
-      });
-      expect((yield* restored.orders.staff.list()).items).toMatchObject([{ stockPending: false }]);
-    }),
+it.effect("a guest receives the original collection terms after a release change", () =>
+  Effect.gen(function* () {
+    const { checkout, merchant, options } = yield* storefront();
+    const { checkoutId } = yield* ready(checkout.start(map));
+    const later = makeCheckout({ ...options, offers: {} });
+    merchant.pay(checkoutId);
+    expect(yield* later.recover(map)).toMatchObject({ checkoutId, status: "paid" });
+    yield* later.drain();
+    const order = yield* later.orders.site.byCheckout({ checkoutId }, buyer);
+    expect(order).toMatchObject({
+      status: "placed",
+      amount: 500,
+      terms: {
+        delivery: { kind: "collection", label: "Clock tower" },
+        lines: [{ title: "Printed map", quantity: 1, unitPrice: 500, kind: "physical" }],
+      },
+    });
+    expect(yield* later.orders.site.byCheckout({ checkoutId }, "guest:other")).toBeNull();
+    yield* later.refund({ checkoutId, idempotencyKey: "refund", amount: 500 });
+    yield* later.drain();
+    expect(yield* later.orders.site.byCheckout({ checkoutId }, buyer)).toMatchObject({
+      orderId: order?.orderId,
+      status: "cancelled",
+      refunded: 500,
+    });
+    expect((yield* later.orders.staff.list()).items).toMatchObject([{ stockPending: false }]);
+  }),
 );
 
 it.effect(

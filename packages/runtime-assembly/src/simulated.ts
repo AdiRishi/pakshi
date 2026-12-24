@@ -38,7 +38,6 @@ export function simulatedWorker(
       ...(config.media && { MEDIA: { type: "r2", name: "media" } }),
       ...(hasFormFiles(config) && { FORM_FILES: { type: "r2", name: "form-files" } }),
       ...(config.payments && {
-        PAYMENT_ATTEMPTS: { type: "r2", name: "payment-attempts" },
         PAYMENT_URL: { type: "text", value: settings.paymentUrl ?? "http://127.0.0.1/" },
       }),
       MODE: { type: "text", value: "simulated" },

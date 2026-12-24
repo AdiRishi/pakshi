@@ -15,7 +15,6 @@ import { identifyGuest } from "./guests.ts";
 import { activeRelease, runtimeJobs, type ReleaseBindings } from "./release.ts";
 
 export interface ShopBindings extends ReleaseBindings {
-  readonly PAYMENT_ATTEMPTS?: R2Bucket;
   readonly PAYMENT_URL?: string;
 }
 
@@ -27,9 +26,9 @@ export function store(
     handlersReady = false,
   }: { discounts?: CheckoutOptions["discounts"]; handlersReady?: boolean } = {},
 ) {
-  const { CONFIG: config, DB: db, PAYMENT_ATTEMPTS: attempts, SITE_ORIGIN: siteOrigin } = env;
+  const { CONFIG: config, DB: db, SITE_ORIGIN: siteOrigin } = env;
   if (!config.payments) return;
-  if (!attempts || !siteOrigin || !env.PAYMENT_URL) throw new Error("Missing payment bindings.");
+  if (!siteOrigin || !env.PAYMENT_URL) throw new Error("Missing payment bindings.");
   if (env.MODE !== "simulated") throw new Error("Connect a payment provider before selling.");
   const base = new URL(env.PAYMENT_URL);
   const test = makeTestPayments({
@@ -42,7 +41,6 @@ export function store(
   const { offers, presentation, returnPath } = config.payments;
   const checkout = makeCheckout({
     db,
-    attempts,
     offers,
     presentation,
     discounts,
