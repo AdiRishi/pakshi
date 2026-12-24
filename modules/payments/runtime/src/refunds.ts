@@ -17,7 +17,7 @@ import {
   type Checkouts,
   type Paid,
 } from "./checkouts.js";
-import { CheckRefunds, Deliver } from "./jobs.js";
+import { CheckRefunds } from "./jobs.js";
 import { checkouts, refunds } from "./tables.js";
 
 type Refund = typeof refunds.$inferSelect;
@@ -51,7 +51,7 @@ function matches(result: PaymentRefund, request: RefundRequest) {
 export function openRefunds(
   { db, run, batch }: Database["Service"],
   jobs: Jobs["Service"],
-  { find }: Pick<Checkouts, "find">,
+  { find, deliver }: Pick<Checkouts, "find" | "deliver">,
   account: (key: Account) => PaymentProvider | undefined,
 ) {
   const checkAt = (checkoutId: string, at: number) =>
@@ -73,7 +73,7 @@ export function openRefunds(
       db.run(sql`UPDATE ${refunds} SET counted_in = (
           SELECT refund_change FROM payments_checkouts WHERE checkout_id = ${checkoutId})
         WHERE checkout_id = ${checkoutId} AND status = 'succeeded' AND counted_in IS NULL`),
-      yield* jobs.save(Deliver, { checkoutId }),
+      yield* deliver(checkoutId),
     ] satisfies Statement[];
   });
 

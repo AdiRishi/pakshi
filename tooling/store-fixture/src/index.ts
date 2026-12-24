@@ -280,16 +280,10 @@ export const openSite = Effect.fnUntraced(function* (
   /** Runs what is due by now as well. */
   const drain = () => Effect.andThen(release.tick(), work());
 
-  const check = (checkoutId: string, dead: boolean) =>
+  const check = (checkoutId: string, dead: boolean, name = "check") =>
     during((visit) => {
       const payload = { checkoutId };
-      const body = {
-        environment: "walks",
-        id: "check",
-        module: "payments",
-        name: "check",
-        payload,
-      };
+      const body = { environment: "walks", id: name, module: "payments", name, payload };
       return release.deliver({ body, attempts: 1, dead }, visit);
     });
   /** The queue takes the planned check of a checkout and then gives up on it. */
@@ -386,6 +380,9 @@ export const openSite = Effect.fnUntraced(function* (
     drain,
     /** Runs the check of one checkout, as if its time had come. */
     checkNow: (checkoutId: string) => check(checkoutId, false),
+    checkRefundsNow: (checkoutId: string) => check(checkoutId, false, "check-refunds"),
+    /** The queue can send a message twice. */
+    deliverAgain: (checkoutId: string) => check(checkoutId, false, "deliver"),
     loseCheck,
     loseQueue,
     waiting,

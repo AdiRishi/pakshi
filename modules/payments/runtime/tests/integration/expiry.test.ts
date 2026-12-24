@@ -335,3 +335,32 @@ it.effect(
       expect((yield* commerce.site.cart(cart))?.acceptedQuoteId).toBeNull();
     }),
 );
+
+it.effect("an order placed late shows what was refunded while the buyer waited", () =>
+  Effect.gen(function* () {
+    const site = yield* shop();
+    const { checkout, merchant, commerce, orders } = site;
+    const claim = yield* basket(site);
+    const { checkoutId } = yield* ready(checkout.confirm(claim));
+    yield* checkout.cancel(claim);
+    const { staff } = commerce;
+    const count = Effect.fnUntraced(function* (idempotencyKey: string, delta: number) {
+      const map = (yield* staff.overview()).stock[0];
+      if (!map) throw new Error("Missing stock");
+      const { revision } = map;
+      const change = { variantId: "map", reason: "Count", revision, idempotencyKey, delta };
+      yield* staff.adjustStock(change);
+    });
+    yield* count("gone", -5);
+    merchant.pay(checkoutId);
+    yield* checkout.webhook(merchant.notice(checkoutId));
+    yield* checkout.drain();
+    yield* checkout.refund({ checkoutId, idempotencyKey: "sorry", amount: 220 });
+    yield* checkout.drain();
+    yield* count("new-print", 5);
+    yield* TestClock.adjust("1 hour");
+    yield* checkout.drain();
+    yield* checkout.drain();
+    expect(yield* orderFor(orders, checkoutId)).toMatchObject({ status: "placed", refunded: 220 });
+  }),
+);

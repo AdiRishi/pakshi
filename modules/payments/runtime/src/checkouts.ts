@@ -77,6 +77,8 @@ export function openCheckouts({ db, run, batch }: Database["Service"], jobs: Job
 
   const checkAt = (checkoutId: string, at: number) =>
     jobs.save(Check, { checkoutId }, { key: checkoutId, at: new Date(at) });
+  /** One key for each sale, so a sale that fails is one failure in Activity. */
+  const deliver = (checkoutId: string) => jobs.save(Deliver, { checkoutId }, { key: checkoutId });
 
   /**
    * The request that inserts a checkout holds its first lease and opens the session. The next
@@ -87,9 +89,7 @@ export function openCheckouts({ db, run, batch }: Database["Service"], jobs: Job
     const covered = terms.quote.amount === 0;
     const receipt = covered ? creditReceipt(checkoutId) : null;
     const leaseEndsAt = createdAt + leaseMillis;
-    const follow = covered
-      ? yield* jobs.save(Deliver, { checkoutId })
-      : yield* checkAt(checkoutId, leaseEndsAt);
+    const follow = covered ? yield* deliver(checkoutId) : yield* checkAt(checkoutId, leaseEndsAt);
     return (allowed: SQL): readonly [Statement, Statement] => [
       db.run(sql`INSERT INTO ${checkouts}
         (checkout_id, buyer, idempotency_key, provider, merchant, terms, created_at, expires_at,
@@ -148,7 +148,7 @@ export function openCheckouts({ db, run, batch }: Database["Service"], jobs: Job
           SET session_id = ${session.id}, payment_id = ${paymentId}, status = 'paid',
             lease = NULL, lease_ends_at = NULL, outstanding = 1
           WHERE ${mine} AND status != 'paid'`),
-        yield* jobs.save(Deliver, { checkoutId }),
+        yield* deliver(checkoutId),
       ]);
     else
       yield* run(
@@ -191,19 +191,22 @@ export function openCheckouts({ db, run, batch }: Database["Service"], jobs: Job
 
   /**
    * Records the delivery once, with the statements that announce it. A repeated job breaks the
-   * primary key, so its batch commits nothing.
+   * primary key, so its batch commits nothing. An order placed for this row knows its refunds and
+   * no later ones, so those must be passed on again.
    */
   const recordDelivery = Effect.fnUntraced(function* (
-    checkoutId: string,
+    { checkoutId, refundChange }: Paid,
     now: number,
     announce: readonly Statement[],
   ) {
+    const known = sql`min(applied_change, ${refundChange})`;
     yield* batch([
       db.insert(deliveries).values({ checkoutId, deliveredAt: now }),
       db
         .update(checkouts)
         .set({
-          outstanding: ne(checkouts.refundChange, checkouts.appliedChange),
+          appliedChange: known,
+          outstanding: ne(checkouts.refundChange, known),
           failedJob: null,
         })
         .where(eq(checkouts.checkoutId, checkoutId)),
@@ -216,13 +219,21 @@ export function openCheckouts({ db, run, batch }: Database["Service"], jobs: Job
     );
   });
 
-  const applied = (checkoutId: string, change: number) =>
-    run(
-      db.run(sql`UPDATE ${checkouts} SET applied_change = ${change}, failed_job = NULL,
-          outstanding = refund_change != ${change} OR NOT EXISTS (
-            SELECT 1 FROM payments_deliveries d WHERE d.checkout_id = ${checkoutId})
-        WHERE checkout_id = ${checkoutId} AND applied_change < ${change}`),
+  /** Does nothing if the sale was delivered after the caller looked. */
+  const applied = (checkoutId: string, change: number, delivery: "delivered" | "undelivered") => {
+    const done = sql`EXISTS (SELECT 1 FROM payments_deliveries d
+      WHERE d.checkout_id = ${checkoutId})`;
+    return run(
+      db.run(
+        delivery === "delivered"
+          ? sql`UPDATE ${checkouts} SET applied_change = ${change}, failed_job = NULL,
+              outstanding = refund_change != ${change}
+            WHERE checkout_id = ${checkoutId} AND applied_change < ${change}`
+          : sql`UPDATE ${checkouts} SET applied_change = ${change}
+            WHERE checkout_id = ${checkoutId} AND applied_change < ${change} AND NOT ${done}`,
+      ),
     );
+  };
 
   /** Another delivery may have finished what this one could not. */
   const gaveUp = (checkoutId: string, failedJob: string) =>
@@ -286,6 +297,7 @@ export function openCheckouts({ db, run, batch }: Database["Service"], jobs: Job
     reserve,
     claim,
     release,
+    deliver,
     accept,
     close,
     checkAt,

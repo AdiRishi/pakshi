@@ -1,12 +1,14 @@
 import { expect, it } from "@effect/vitest";
+import { Orders } from "@pakshi/order-service";
 import type { PaymentRequest } from "@pakshi/payment-service";
 import { defineModule, type Json } from "@pakshi/runtime";
 import { Passes } from "@pakshi/subscription-service";
 import { RefundingMerchant } from "@repo/store-fixture";
+import { env } from "cloudflare:workers";
 import { Effect, Fiber, Layer, Schema } from "effect";
 import { TestClock } from "effect/testing";
 
-import { access, buyer, membership, ready, recording, storefront } from "../storefront.ts";
+import { access, buyer, map, membership, ready, recording, storefront } from "../storefront.ts";
 
 const subscriptionsThat = (fulfil: () => Effect.Effect<void, Error>) =>
   defineModule({
@@ -99,10 +101,10 @@ it.effect("a sale is announced once when two deliveries of it overlap", () =>
     });
     const { checkoutId } = yield* ready(checkout.start(membership));
     merchant.pay(checkoutId);
-    const notice = merchant.notice(checkoutId);
-    yield* Effect.all([checkout.webhook(notice), checkout.webhook(notice)], { concurrency: 2 });
+    yield* checkout.webhook(merchant.notice(checkoutId));
     const first = yield* Effect.forkChild(checkout.work());
     yield* Effect.promise(() => reached.promise);
+    yield* checkout.deliverAgain(checkoutId);
     yield* checkout.work();
     expect(heard).toHaveLength(1);
     finish.resolve();
@@ -202,5 +204,94 @@ it.effect("a buyer's request that dies at the provider leaves a check behind", (
     yield* TestClock.adjust("1 second");
     yield* checkout.drain();
     expect(yield* checkout.get(checkoutId)).toMatchObject({ status: "paid", delivery: "done" });
+  }),
+);
+
+it.effect("staff can refund the rest of a sale that never arrives, after a partial refund", () =>
+  Effect.gen(function* () {
+    const { outage, checkoutId } = yield* failed;
+    const refund = Effect.fnUntraced(function* (amount: number) {
+      const { nextKey } = yield* outage.balance(checkoutId);
+      if (!nextKey) throw new Error("Staff cannot refund");
+      return yield* outage.staff("refund", { checkoutId, idempotencyKey: nextKey, amount });
+    });
+    expect(yield* refund(500)).toEqual({ status: "succeeded", refunded: 500 });
+    yield* outage.work();
+    expect(yield* outage.get(checkoutId)).toMatchObject({
+      delivery: "failed",
+      balance: { refunded: 500, applying: false },
+    });
+    expect(yield* refund(1000)).toEqual({ status: "succeeded", refunded: 1500 });
+  }),
+);
+
+it.effect("an order hears of a refund made while it was being placed", () =>
+  Effect.gen(function* () {
+    const reached = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    const order = { change: 0, refunded: 0 };
+    let placing = 0;
+    const orders = defineModule({
+      name: "orders",
+      options: Schema.Struct({}),
+      provides: [Orders],
+      layer: () =>
+        Layer.succeed(Orders, {
+          fulfil: () =>
+            Effect.tryPromise({
+              async try() {
+                if (placing++) throw new Error("locked");
+                reached.resolve();
+                await finish.promise;
+                placing = 0;
+              },
+              catch: () => new Error("The orders table is locked."),
+            }),
+          refund: ({ change, refunded }) =>
+            Effect.sync(() => {
+              if (change > order.change) Object.assign(order, { change, refunded });
+            }),
+        }),
+      make: () => Effect.succeed({}),
+    });
+    const { checkout, merchant } = yield* storefront({ replacement: orders });
+    const { checkoutId } = yield* ready(checkout.start(map));
+    merchant.pay(checkoutId);
+    yield* checkout.webhook(merchant.notice(checkoutId));
+    const first = yield* Effect.forkChild(checkout.work());
+    yield* Effect.promise(() => reached.promise);
+    yield* checkout.refund({ checkoutId, idempotencyKey: "crease", amount: 200 });
+    yield* checkout.deliverAgain(checkoutId);
+    expect(yield* checkout.balance(checkoutId)).toMatchObject({ applying: false });
+    finish.resolve();
+    yield* Fiber.join(first);
+    expect(order).toMatchObject({ refunded: 200 });
+    expect(yield* checkout.get(checkoutId)).toMatchObject({
+      delivery: "done",
+      balance: { refunded: 200, applying: false },
+    });
+  }),
+);
+
+it.effect("a sale that staff completed leaves no failure behind in Activity", () =>
+  Effect.gen(function* () {
+    const { checkout, merchant, deploy } = yield* storefront();
+    const { checkoutId } = yield* ready(checkout.start(membership));
+    merchant.pay(checkoutId);
+    yield* checkout.webhook(merchant.notice(checkoutId));
+    const outage = yield* deploy({ replacement: broken });
+    yield* outage.drain();
+    yield* TestClock.adjust("1 hour");
+    yield* outage.drain();
+    yield* outage.giveUp();
+    const failures = Effect.promise(async () => {
+      const { results } = await env.DB.prepare("SELECT status FROM jobs_failures").all();
+      return results;
+    });
+    expect(yield* failures).toEqual([{ status: "failed" }]);
+    expect(yield* checkout.staff("deliver", { checkoutId })).toEqual({ started: true });
+    yield* checkout.work();
+    expect(yield* checkout.get(checkoutId)).toMatchObject({ delivery: "done" });
+    expect(yield* failures).toEqual([]);
   }),
 );

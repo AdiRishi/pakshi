@@ -9,6 +9,7 @@ import * as Array from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 
 import { isPaid, type Checkouts, type Paid } from "./checkouts.js";
@@ -133,21 +134,27 @@ export const openDelivery = Effect.fnUntraced(function* (
         if (!orders) return yield* new NotYet();
         const payment = { checkoutId, paymentId, buyer, amount, currency };
         yield* orders.fulfil({ ...payment, terms: orderTerms(terms, delivery) });
+        const { refunded, refundChange: change } = row;
+        if (change > 0) yield* orders.refund({ ...payment, refunded: refunded ?? 0, change });
       }
     } else if (!reversed) return yield* new NotYet();
     yield* checkouts.recordDelivery(
-      checkoutId,
+      row,
       yield* Clock.currentTimeMillis,
       reversed ? [] : yield* announcement(row),
     );
   });
 
-  /** Passes on the refunded total. The sale goes back once the buyer has the whole amount. */
+  /**
+   * Passes on the refunded total. The sale goes back once the buyer has the whole amount. Until
+   * then, an undelivered sale has nobody to tell, because its delivery reads the total itself.
+   */
   const applyRefunds = Effect.fnUntraced(function* (row: Paid, delivered: boolean) {
     const { checkoutId, paymentId, buyer, terms, refundChange: change } = row;
     const { id: quoteId, amount, currency, delivery, giftCard } = terms.quote;
-    if (yield* settle(row, { reclaim: false })) {
-      if (row.refunded === amount) {
+    const full = row.refunded === amount;
+    if ((delivered || full) && (yield* settle(row, { reclaim: false }))) {
+      if (full) {
         yield* grant(row, "refund");
         const from = terms.source === null ? null : source(terms.source);
         if (from && giftCard > 0)
@@ -159,7 +166,7 @@ export const openDelivery = Effect.fnUntraced(function* (
         yield* orders.refund({ ...payment, refunded: row.refunded ?? 0, change });
       }
     }
-    yield* checkouts.applied(checkoutId, change);
+    yield* checkouts.applied(checkoutId, change, delivered ? "delivered" : "undelivered");
   });
 
   /** Returns whether the work is done. If not, the sale stays outstanding for the next pass. */
@@ -173,7 +180,15 @@ export const openDelivery = Effect.fnUntraced(function* (
   return Effect.fnUntraced(function* (checkoutId: string) {
     const row = yield* checkouts.find(checkoutId);
     if (!isPaid(row)) return;
-    const delivered = (yield* checkouts.delivered(checkoutId)) || (yield* orLater(fulfil(row)));
-    if (row.refundChange !== row.appliedChange) yield* orLater(applyRefunds(row, delivered));
+    const delivery = yield* Effect.exit(
+      Effect.flatMap(checkouts.delivered(checkoutId), (done) =>
+        done ? Effect.succeed(true) : orLater(fulfil(row)),
+      ),
+    );
+    // Staff can refund the rest only once this refund is passed on, even if delivery fails.
+    const current = yield* checkouts.find(checkoutId);
+    if (isPaid(current) && current.refundChange !== current.appliedChange)
+      yield* orLater(applyRefunds(current, Exit.isSuccess(delivery) && delivery.value));
+    yield* delivery;
   });
 });
