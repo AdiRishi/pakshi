@@ -57,6 +57,8 @@ const PageEntry = Schema.Struct({
     update: Schema.Boolean,
     delete: Schema.Boolean,
   }),
+  confirmDelete: note,
+  empty: note,
   actions: Schema.Array(
     Schema.Struct({
       name: segment,

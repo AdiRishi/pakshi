@@ -898,7 +898,7 @@ it("keeps the account when the site's event cannot be saved with the deletion", 
   expect(await visitor.told()).toEqual([{ handler: deleted, id: user.id }]);
 });
 
-const history = "/api/auth/history";
+const history = "/api/auth/changes.list";
 
 it("lets permitted staff delete an account and remembers who did it for a year", async () => {
   vi.setSystemTime("2027-01-04T09:00:00.000Z");
@@ -921,11 +921,14 @@ it("lets permitted staff delete an account and remembers who did it for a year",
   expect(release.findStaffOperation(remove)?.permissions).toEqual(["auth.delete"]);
   expect(release.findStaffOperation(history)?.permissions).toEqual(["auth.visitors"]);
   const at = "2027-01-04T09:00:00.000Z";
-  const staff = { id: "priya", email: "priya@walks.example" };
-  const changes = [
-    { id: expect.any(Number), at, staff, action: "deleted", visitor: user.id },
-    { id: expect.any(Number), at, staff, action: "two-step-off", visitor: user.id },
-  ];
+  const entry = { id: expect.any(String), at, staff: "priya@walks.example", visitor: user.id };
+  const changes = {
+    items: [
+      { ...entry, deleted: true, twoStepOff: false },
+      { ...entry, deleted: false, twoStepOff: true },
+    ],
+    nextCursor: null,
+  };
   expect(await visitor.staff(history, {})).toEqual(changes);
 
   vi.setSystemTime("2028-01-04T08:00:00.000Z");
@@ -936,20 +939,88 @@ it("lets permitted staff delete an account and remembers who did it for a year",
   expect(await traces("priya")).toEqual([]);
 });
 
+const readPage = Schema.decodeUnknownSync(
+  Schema.Struct({
+    items: Schema.Array(Schema.JsonObject),
+    nextCursor: Schema.NullOr(Schema.String),
+  }),
+);
+
+it("lists every account for staff, newest first, and finds one by part of its address", async () => {
+  const visitor = browser();
+  const user = await visitor.signIn();
+  await visitor.enroll();
+  const list = async (query: Json) =>
+    readPage(await visitor.staff("/api/auth/visitors.list", query));
+  const add = (id: string, createdAt: string) =>
+    env.DB.prepare(
+      `INSERT INTO auth_user (id, name, email, emailVerified, createdAt, updatedAt)
+        VALUES (?1, '', ?1 || '@walks.example', 1, ?2, ?2)`,
+    ).bind(id, createdAt);
+  await env.DB.batch([
+    add("adela", "2020-01-04T09:00:00.000Z"),
+    add("bruno", "2020-01-05T09:00:00.000Z"),
+    add("chloe", "2020-01-05T09:00:00.000Z"),
+  ]);
+  expect((await list({})).items).toMatchObject([
+    { id: user.id, email, twoStep: true, createdAt: expect.stringMatching(/^20\d\d-/u) },
+    { id: "chloe", twoStep: false },
+    { id: "bruno" },
+    { id: "adela" },
+  ]);
+  const first = await list({ limit: 2 });
+  expect(first.items).toHaveLength(2);
+  // Staff delete the last account on the page, and someone signs up, before they read on.
+  await visitor.staff("/api/auth/deleteVisitor", { id: "chloe" });
+  await add("dario", "2099-01-05T09:00:00.000Z").run();
+  expect(await list({ limit: 2, cursor: first.nextCursor })).toMatchObject({
+    items: [{ id: "bruno" }, { id: "adela" }],
+    nextCursor: null,
+  });
+
+  const search = async (address: Json) =>
+    (await list({ where: { email: address } })).items.map(({ id }) => id);
+  expect(await search({ contains: " ADEL " })).toEqual([user.id, "adela"]);
+  expect(await search({ contains: "b" })).toEqual(["bruno"]);
+  expect(await search("Adela@walks.example")).toEqual(["adela"]);
+  expect(await search({ contains: "%" })).toEqual([]);
+  expect(await search({ empty: true })).toEqual([]);
+});
+
+it("lets staff turn off two-step sign-in and delete an account from the page, each with its own permission", async () => {
+  const visitor = browser();
+  const user = await visitor.signIn();
+  await visitor.enroll();
+  const run = "/api/auth/visitors.run.turnOffTwoStep";
+  const remove = "/api/auth/visitors.delete";
+  const press = (id: string) => visitor.staff(run, { id, key: crypto.randomUUID(), input: {} });
+  expect(await press(user.id)).toEqual({ status: "done" });
+  expect(await visitor.currentUser()).toBeNull();
+  // The first reply was lost, so staff press it again.
+  expect(await press(user.id)).toEqual({ status: "done" });
+  expect(await visitor.staff(remove, { id: user.id })).toEqual({ status: "deleted" });
+  expect(await visitor.staff(remove, { id: user.id })).toEqual({ status: "missing" });
+  expect(await press(user.id)).toEqual({ status: "missing" });
+  expect(readPage(await visitor.staff(history, {})).items).toMatchObject([
+    { deleted: true },
+    { twoStepOff: true },
+  ]);
+  const release = await visitor.ready;
+  expect(
+    ["visitors.list", "changes.list", "visitors.run.turnOffTwoStep", "visitors.delete"].map(
+      (name) => release.findStaffOperation("/api/auth/" + name)?.permissions,
+    ),
+  ).toEqual([["auth.visitors"], ["auth.visitors"], ["auth.manage"], ["auth.delete"]]);
+});
+
 it("records a visitor's own deletion, so staff can repeat it by ID after a restore", async () => {
   const visitor = browser();
   const user = await visitor.signIn();
   const { results } = await env.DB.prepare("SELECT * FROM auth_user").all<Record<string, string>>();
   await visitor.send("/delete-user", {});
-  expect(await visitor.staff(history, {})).toEqual([
-    {
-      id: expect.any(Number),
-      at: expect.any(String),
-      staff: null,
-      action: "deleted",
-      visitor: user.id,
-    },
-  ]);
+  expect(await visitor.staff(history, {})).toMatchObject({
+    items: [{ staff: null, deleted: true, visitor: user.id }],
+  });
   const [row = {}] = results;
   await env.DB.prepare(
     `INSERT INTO auth_user (${Object.keys(row).join(",")}) VALUES (${Object.keys(row)
@@ -970,12 +1041,8 @@ it("keeps a deletion in reach however many changes follow it", async () => {
   await visitor.staff("/api/auth/deleteVisitor", { email });
   const everyone = { everyone: true };
   expect(await visitor.staff("/api/auth/turnOffTwoStep", everyone)).toEqual({ visitors: 0 });
-  const page = async (query: Json) => {
-    const listed = await visitor.staff(history, query);
-    assert(Array.isArray(listed));
-    return listed;
-  };
-  expect(await page({})).toHaveLength(1);
+  const page = async (query: Json) => readPage(await visitor.staff(history, query));
+  expect((await page({})).items).toHaveLength(1);
 
   await env.DB.batch(
     Array.from({ length: 100 }, () =>
@@ -984,12 +1051,13 @@ it("keeps a deletion in reach however many changes follow it", async () => {
       ),
     ),
   );
-  const newest = await page({});
-  expect(newest).toHaveLength(100);
-  expect(newest.some(({ action }) => action === "deleted")).toBe(false);
-  expect(await page({ before: newest.at(-1)?.id ?? 0 })).toMatchObject([
-    { action: "deleted", visitor: user.id },
-  ]);
+  const { items, nextCursor } = await page({ limit: 100 });
+  expect(items).toHaveLength(100);
+  expect(items.some(({ deleted: gone }) => gone)).toBe(false);
+  expect(await page({ limit: 100, cursor: nextCursor })).toMatchObject({
+    items: [{ deleted: true, visitor: user.id }],
+    nextCursor: null,
+  });
 });
 
 it("records one deletion and one event when a visitor and staff delete at the same time", async () => {
@@ -1003,9 +1071,10 @@ it("records one deletion and one event when a visitor and staff delete at the sa
   onTestFinished(() => batch.mockRestore());
   expect(await visitor.staff("/api/auth/deleteVisitor", { email })).toEqual({ deleted: false });
   await visitor.settled();
-  expect(await visitor.staff(history, {})).toMatchObject([
-    { staff: null, action: "deleted", visitor: user.id },
-  ]);
+  expect(await visitor.staff(history, {})).toMatchObject({
+    items: [{ staff: null, deleted: true, visitor: user.id }],
+    nextCursor: null,
+  });
   expect(await visitor.told()).toEqual([{ handler: deleted, id: user.id }]);
 });
 

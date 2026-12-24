@@ -80,6 +80,7 @@ function Rows({ page }: { page: PageEntry }) {
     }
     if (!items.length) {
       if (view.where) return <Empty title={t("records.noMatch")} />;
+      if (page.empty) return <Empty title={readLabel(page.empty)} />;
       return <Empty title={t("records.empty")} help={t("records.emptyHelp")} />;
     }
     return (

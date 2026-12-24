@@ -126,7 +126,7 @@ function describe(
     badge: badge !== undefined,
   };
   if (item.type === "screen") return { type: "screen", ...shown };
-  const { name, fields, filters, sorts, orderBy, actions, operations } = item;
+  const { name, fields, filters, sorts, orderBy, actions, operations, confirmDelete, empty } = item;
   const can = (operation: string) => {
     const declared = operations[operation];
     return declared !== undefined && allows(module, declared);
@@ -140,6 +140,8 @@ function describe(
     filters,
     sorts,
     ...(orderBy && { orderBy }),
+    ...(confirmDelete && { confirmDelete }),
+    ...(empty && { empty }),
     can: { create: can("create"), update: can("update"), delete: can("delete") },
     actions: actions.filter((action) => can(`run.${action.name}`)),
   };

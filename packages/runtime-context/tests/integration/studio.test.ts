@@ -76,8 +76,10 @@ const kennel = defineModule({
             } as const),
           delete: {
             permission: "sell",
+            confirm: "Its new owner gets an email.",
             run: () => Effect.succeed({ status: "deleted" } as const),
           },
+          empty: "Every dog has a home",
           actions: {
             walk: action({
               label: "Walk",
@@ -248,6 +250,8 @@ it("says what a member may do on a page, and counts only what they may open", as
   )<readonly StudioEntry[]>("studio/entries");
   expect(sold).toMatchObject({
     can: { create: true, delete: true },
+    confirmDelete: "Its new owner gets an email.",
+    empty: "Every dog has a home",
     actions: [
       { name: "walk", record: true, confirm: "The dog comes back tired." },
       { name: "feed" },
