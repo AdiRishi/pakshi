@@ -20,6 +20,9 @@ export async function installPreview(directory: string) {
     "@pakshi/customers",
     "@pakshi/access",
     "@pakshi/subscriptions",
+    "@pakshi/stripe",
+    "@pakshi/razorpay",
+    "@pakshi/mips",
   ]);
   await writeFile(
     join(directory, "package.json"),

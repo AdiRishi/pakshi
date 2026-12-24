@@ -119,6 +119,9 @@
         "@pakshi/media#compile",
         "@pakshi/commerce#compile",
         "@pakshi/access#compile",
+        "@pakshi/stripe#compile",
+        "@pakshi/razorpay#compile",
+        "@pakshi/mips#compile",
         "@pakshi/customers#compile",
         "@pakshi/subscriptions#compile",
         "pakshi#compile"
