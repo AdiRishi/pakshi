@@ -25,13 +25,60 @@ export default defineModule({
 ```
 
 - Set the adapter's `provider` to the module's name. Payments saves it with each checkout.
+- `secrets.get("KEY")` in the module `acme-pay` reads `PAKSHI_ACMEPAY_KEY`. The name of a setting leaves out the module's hyphens.
 - Read keys inside `connect`. Payments only runs it in a live environment, and uses its test merchant otherwise.
 - Payments answers `/webhooks/payments/<name>` and passes the unmodified body and headers to `verify`. Return `acknowledge` if the provider expects a particular reply.
 - An embedded form that Pakshi doesn't know returns the action `{ kind: "embedded", provider: "other", module, values }`. Your site package reads `values` in the browser. No real provider has used this action yet, so expect it to change.
 
-A module that prices sales, such as Commerce, provides `QuoteSource("<its name>")` in the same way.
+The site adds the module and names it in `checkout({ providers: ["acme-pay"] })`. A misspelt name stops the release.
 
 The Stripe, Razorpay and mIPS modules have passed local tests with controlled HTTP. The [provider sandbox and launch checks](../../../docs/contributing/verification.mdx#before-accepting-live-payments) remain open.
+
+## Price sales in your own module
+
+A module that prices sales and holds the goods in them, such as Commerce, provides `QuoteSource("<its name>")`. This one sells each theatre seat once. The [complete module](../runtime/tests/tickets.ts) runs in the Payments tests.
+
+```ts
+// In the migration: the database allows one held or paid quote for each seat.
+`CREATE UNIQUE INDEX tickets_taken ON tickets_quotes (seat) WHERE state IN ('held', 'paid')`;
+
+// In the source, where `mine` selects the quote by its ID and its buyer:
+accept: Effect.fnUntraced(function* (claim, open) {
+  const held = sql`EXISTS (SELECT 1 FROM tickets_quotes
+    WHERE id = ${claim.quoteId} AND buyer = ${claim.buyer} AND state = 'held')`;
+  yield* batch([
+    db.run(sql`UPDATE OR IGNORE ${quotes} SET state = 'held'
+      WHERE ${mine(claim)} AND state = 'open'`),
+    ...open(held),
+  ]);
+  const quote = yield* find(claim);
+  if (!quote) return { status: "missing" };
+  if (quote.state === "open") return { status: "unavailable" };
+  return { status: quote.state === "held" ? "accepted" : "expired" };
+}),
+settle: Effect.fnUntraced(function* (payment, { reclaim }) {
+  const from = reclaim ? sql`state IN ('held', 'released')` : sql`state = 'held'`;
+  yield* run(db.run(sql`UPDATE OR IGNORE ${quotes} SET state = 'paid'
+    WHERE ${mine(payment)} AND ${from}`));
+  const quote = yield* find(payment);
+  return quote?.state === "paid" ? quote.terms : null;
+}),
+release: (key, closed) =>
+  Effect.succeed([
+    db.update(quotes).set({ state: "released" })
+      .where(and(mine(key), eq(quotes.state, "held"), closed)),
+  ]),
+```
+
+- `accept` commits the hold and the statements from `open` in one batch. Those statements save the checkout if `held` is true, so write `held` against your own tables.
+- `settle` runs after the buyer has paid. With `reclaim`, the hold may have ended and someone else may have taken the goods. **Check that they are still free**, or you sell them twice. Return null if they are gone. The sale then waits for staff to refund it, or for the goods to come back.
+- Without `reclaim`, `settle` only confirms a hold that is still there. Payments asks this before it reverses a sale.
+- `release` returns statements that Payments commits as it closes the checkout. Add `closed` to each condition. It is false if the buyer paid first.
+- `buyer` is `user:<id>` or `guest:<id>`. Compare it in every method, so a buyer can only use their own quote.
+- For a signed-in buyer, save the ID from `Customers.resolve` with the quote and return it as `customerId` from `review`. Set the quote's `recipientId` to the same ID if the site has Access, and to null otherwise. Payments compares both with whoever confirms, and answers `changed` if they differ.
+- `settle`, `refundGift` and `restock` can run again for the same sale.
+
+Your site package returns a `QuoteReference` from its own call. The site passes that to `site.checkout.confirm`.
 
 ## What Payments does with an adapter
 

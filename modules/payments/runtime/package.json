@@ -38,6 +38,7 @@
     "@repo/payments-contract": "workspace:*",
     "@repo/protocol": "workspace:*",
     "@repo/quotes": "workspace:*",
+    "@repo/runtime-context": "workspace:*",
     "@repo/store-fixture": "workspace:*",
     "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",
