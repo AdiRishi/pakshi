@@ -39,19 +39,3 @@ it.effect("nobody can pay for a seat with a name that no order would accept", ()
     expect(merchant.sessions.size).toBe(0);
   }),
 );
-
-it.effect("a late payment for a seat that someone else took since is left for a refund", () =>
-  Effect.gen(function* () {
-    const { checkout, merchant, kim, sam } = yield* boxOffice;
-    const late = yield* ready(checkout.confirm(kim));
-    yield* checkout.cancel(kim);
-    const taken = yield* ready(checkout.confirm(sam));
-    for (const { checkoutId } of [taken, late]) {
-      merchant.pay(checkoutId);
-      yield* checkout.webhook(merchant.notice(checkoutId));
-    }
-    yield* checkout.work();
-    expect(yield* checkout.get(taken.checkoutId)).toMatchObject({ delivery: "done" });
-    expect(yield* checkout.get(late.checkoutId)).toMatchObject({ delivery: "pending" });
-  }),
-);

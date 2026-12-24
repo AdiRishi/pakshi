@@ -296,11 +296,6 @@ export const openSite = Effect.fnUntraced(function* (
     const job = { id: name, module: "payments", name };
     return deliver({ ...job, payload: { checkoutId } }, { dead });
   };
-  /** The queue takes the planned check of a checkout and then gives up on it. */
-  const loseCheck = Effect.fnUntraced(function* (checkoutId: string) {
-    yield* Effect.promise(() => db.prepare("DELETE FROM jobs_saved WHERE name = 'check'").run());
-    yield* check(checkoutId, true);
-  });
   /** What a restore or a local restart does to work that has left the database. */
   const loseQueue = () =>
     Effect.promise(async () => {
@@ -385,12 +380,9 @@ export const openSite = Effect.fnUntraced(function* (
     balance: (checkoutId: string) => Effect.map(get(checkoutId), ({ balance }) => balance),
     work,
     drain,
-    /** Runs the check of one checkout, as if its time had come. */
-    checkNow: (checkoutId: string) => check(checkoutId, false),
     checkRefundsNow: (checkoutId: string) => check(checkoutId, false, "check-refunds"),
     /** The queue can send a message twice. */
     deliverAgain: (checkoutId: string) => check(checkoutId, false, "deliver"),
-    loseCheck,
     loseQueue,
     waiting,
     /** What each module does once a day with what nobody finished. */

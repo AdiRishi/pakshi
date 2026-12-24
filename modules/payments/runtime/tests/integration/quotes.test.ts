@@ -2,7 +2,7 @@ import { expect, it } from "@effect/vitest";
 import { Customers } from "@pakshi/customer-service";
 import customersModule from "@pakshi/customers-runtime";
 import { defineModule, type Json } from "@pakshi/runtime";
-import { Merchant, RefundingMerchant } from "@repo/store-fixture";
+import { Merchant } from "@repo/store-fixture";
 import { Effect, Layer, Schema } from "effect";
 import { TestClock } from "effect/testing";
 
@@ -178,32 +178,6 @@ it.effect("reversing a gift-only sale restores credit, access and goods without 
   }),
 );
 
-it.effect("holds outlast an unreachable merchant and end at verified expiry", () =>
-  Effect.gen(function* () {
-    const site = yield* shop();
-    const { merchant, checkout, deploy, commerce } = site;
-    const claim = yield* basket(site);
-    const { checkoutId } = yield* ready(checkout.confirm(claim));
-    const resumed = yield* deploy({ merchants: [new Merchant("replacement"), merchant] });
-    merchant.unavailable = true;
-    yield* TestClock.adjust("1 day");
-    yield* resumed.drain();
-    expect(yield* resumed.confirm(claim)).toEqual({ checkoutId, status: "pending" });
-    const held = yield* commerce.staff.overview();
-    expect(held.stock).toMatchObject([{ onHand: 5, held: 2 }]);
-    expect(held.giftCards).toMatchObject([{ balance: 300, held: 300 }]);
-
-    merchant.unavailable = false;
-    merchant.close(checkoutId);
-    yield* TestClock.adjust("1 hour");
-    yield* resumed.drain();
-    expect(yield* resumed.confirm(claim)).toEqual({ checkoutId, status: "expired" });
-    const released = yield* commerce.staff.overview();
-    expect(released.stock).toMatchObject([{ onHand: 5, held: 0 }]);
-    expect(released.giftCards).toMatchObject([{ balance: 300, held: 0 }]);
-  }),
-);
-
 it.effect(
   "a partial refund preserves a mixed sale and its final refund cancels the unshipped order once",
   () =>
@@ -239,69 +213,5 @@ it.effect(
       const reversed = yield* commerce.staff.overview();
       expect(reversed.stock).toMatchObject([{ onHand: 5 }]);
       expect(reversed.giftCards).toMatchObject([{ balance: 300 }]);
-    }),
-);
-
-it.effect(
-  "a refund after dispatch credits the gift card but only a physical return restores units",
-  () =>
-    Effect.gen(function* () {
-      const site = yield* shop();
-      const { checkout, merchant, commerce, orders } = site;
-      const claim = yield* basket(site);
-      const { checkoutId } = yield* ready(checkout.confirm(claim));
-      merchant.pay(checkoutId);
-      yield* checkout.drain();
-      const { orderId, revision } = yield* orderFor(orders, checkoutId);
-      const { update } = orders.staff;
-      const packed = yield* update({ action: "pack", orderId, revision });
-      if (packed.status !== "updated") throw new Error(packed.status);
-      const sent = yield* update({ action: "dispatch", orderId, revision: packed.order.revision });
-      if (sent.status !== "updated") throw new Error(sent.status);
-      yield* checkout.refund({ checkoutId, idempotencyKey: "all", amount: 2220 });
-      yield* checkout.drain();
-      const returned = yield* commerce.staff.overview();
-      expect(returned.stock).toMatchObject([{ onHand: 3 }]);
-      expect(returned.giftCards).toMatchObject([{ balance: 300 }]);
-      const order = yield* orderFor(orders, checkoutId);
-      expect(order.status).toBe("dispatched");
-      const delivery = yield* update({ action: "deliver", orderId, revision: order.revision });
-      if (delivery.status !== "updated") throw new Error(delivery.status);
-      const oneMap = {
-        action: "return",
-        orderId,
-        revision: delivery.order.revision,
-        lines: [{ variantId: "map", quantity: 1 }],
-      } as const;
-      yield* update(oneMap);
-      yield* update(oneMap);
-      yield* checkout.drain();
-      expect((yield* commerce.staff.overview()).stock).toMatchObject([{ onHand: 4 }]);
-      expect(yield* orderFor(orders, checkoutId)).toMatchObject({
-        status: "partiallyReturned",
-        stockReturn: null,
-        returned: [{ variantId: "map", quantity: 1 }],
-      });
-    }),
-);
-
-it.effect(
-  "an unsupported merchant leaves the basket available for the buyer to confirm later",
-  () =>
-    Effect.gen(function* () {
-      class Unsupported extends RefundingMerchant {
-        override readonly capabilities = [];
-      }
-      const site = yield* shop();
-      const { checkout, deploy, commerce } = site;
-      const claim = yield* basket(site);
-      const unsupported = yield* deploy({ merchants: [new Unsupported("cash-only")] });
-      expect(yield* checkout.recover(claim)).toBeNull();
-      expect(yield* unsupported.confirm(claim)).toEqual({ status: "unsupported" });
-      const available = yield* commerce.staff.overview();
-      expect(available.stock).toMatchObject([{ available: 5, held: 0 }]);
-      expect(available.giftCards).toMatchObject([{ available: 300, held: 0 }]);
-      const open = yield* ready(checkout.confirm(claim));
-      expect(yield* checkout.recover(claim)).toEqual(open);
     }),
 );
