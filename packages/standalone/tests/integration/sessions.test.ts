@@ -334,8 +334,7 @@ await test("a release needs the old storage keys to rename fields and can roll b
     data: { meetingPoint: "Clock tower" },
   });
   assert.partialDeepStrictEqual(await draft.json(), { status: "saved" });
-  const booking = await call("data/create", {
-    collection: "bookings",
+  const booking = await call("data/bookings.create", {
     key: "first",
     values: { guest: "Mina", leader: "Ada" },
   });

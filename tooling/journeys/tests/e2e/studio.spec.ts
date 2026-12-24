@@ -23,6 +23,9 @@ import { photo } from "./photo.ts";
 const email = "owner@example.com";
 const runCommand = promisify(execFile);
 
+/** Staff land on the first page of the navigation, which is the site's own records. */
+const openInbox = (owner: Page) => owner.getByRole("link", { name: /^Inbox/ }).click();
+
 test("a site owner can archive and restore a guest enquiry in Studio", async ({
   weekendWalks,
   browser,
@@ -32,6 +35,7 @@ test("a site owner can archive and restore a guest enquiry in Studio", async ({
   const { site, staffURL, inviteFile } = run;
   await using owner = await browser.newPage();
   const password = await acceptInvitation(owner, inviteFile);
+  await openInbox(owner);
   await expect(owner.getByText("No requests yet")).toBeVisible();
 
   await fillEnquiry(page, site);
@@ -77,6 +81,7 @@ test("a site owner can archive and restore a guest enquiry in Studio", async ({
   expect((await read(owner, staffURL)).status()).toBe(401);
   await owner.getByLabel("Password", { exact: true }).fill(password);
   await owner.getByRole("button", { name: "Sign in" }).click();
+  await openInbox(owner);
   await enquiry.click();
   await expect(reference).toBeVisible();
 });
@@ -96,6 +101,7 @@ test("a request says why its email has not arrived while the site keeps trying",
     .toMatchObject({ notification: { status: "pending", error: expect.any(String) } });
   await using owner = await browser.newPage();
   await acceptInvitation(owner, run.inviteFile);
+  await openInbox(owner);
   await owner.getByRole("link", { name: answers.email }).click();
   const enquiry = owner.getByRole("article");
   await expect(enquiry.getByText("Not sent yet. Pakshi keeps trying.")).toBeVisible();
@@ -110,6 +116,7 @@ test("an owner can export a request and erase it without a visitor retry restori
   await using run = await launch(weekendWalks, "--fresh", "--built", `--owner=${email}`);
   await using owner = await browser.newPage();
   await acceptInvitation(owner, run.inviteFile);
+  await openInbox(owner);
   await fillEnquiry(page, run.site);
   const attempt = await send(page);
   const receipt = await readReceipt(page);
@@ -158,6 +165,7 @@ test("a shorter period cannot replace one that a colleague chose while staff wer
   await using run = await launch(weekendWalks, "--fresh", "--built", `--owner=${email}`);
   await using owner = await browser.newPage();
   await acceptInvitation(owner, run.inviteFile);
+  await openInbox(owner);
   await owner.getByRole("button", { name: "Keep requests" }).click();
   await owner.getByRole("combobox", { name: "Keep requests" }).selectOption({ label: "30 days" });
   await owner.getByRole("button", { name: "Save", exact: true }).click();
@@ -190,6 +198,7 @@ test("only staff can download the original photo attached to a guest enquiry", a
   await using run = await launch(weekendWalks, "--fresh", "--built", `--owner=${email}`);
   await using owner = await browser.newPage();
   await acceptInvitation(owner, run.inviteFile);
+  await openInbox(owner);
   await publishQuestions(run.staff, [
     {
       id: "meetingPoint",
@@ -520,7 +529,8 @@ test("staff can confirm bookings with different development and built Worker nam
     await visitor.getByRole("button", { name: "Send request" }).click();
     const [offered] = readProposal((await sending).postDataJSON()).requestedDates;
     await visitor.getByRole("link", { name: "See my bookings" }).click();
-    await owner.getByRole("link", { name: "Bookings", exact: true }).first().click();
+    // Staff land on the bookings, so the page was open before this one arrived.
+    await owner.reload();
     const booking = owner.getByRole("row").filter({ hasText: "party@example.com" });
     await booking.getByRole("button", { name: "Confirm a date" }).click();
     const dialog = owner.getByRole("dialog", { name: "Confirm a date" });
