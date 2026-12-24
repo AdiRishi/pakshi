@@ -5,6 +5,13 @@ import { credentials } from "./credentials.ts";
 import { authorize, RegistryError, type AccessRequest } from "./database.ts";
 import { organizationDirectory, type Destination } from "./organizations.ts";
 
+/** Names that visitors would take for a page of Pakshi Cloud itself. */
+const reserved = new Set(
+  "account accounts admin api app auth billing cloud console dashboard docs help login mail pakshi signin status studio support www".split(
+    " ",
+  ),
+);
+
 export function createProjects(db: D1Database) {
   const directory = organizationDirectory(db);
 
@@ -14,6 +21,7 @@ export function createProjects(db: D1Database) {
 
   async function create({ account, organization, ...input }: Destination & { project: string }) {
     const project = projectSchema.parse(input.project);
+    if (reserved.has(project)) throw new RegistryError(409, `${project} is a reserved name.`);
     const [created] = await db.batch<RegisteredProject>([
       db
         .prepare(`INSERT INTO cloud_project (project, organization)

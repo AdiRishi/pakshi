@@ -118,6 +118,19 @@ export async function readInvitation(db: D1Database, secret: string) {
 export async function acceptInvitation(db: D1Database, secret: string, account: string) {
   const digest = await tokenHash(secret);
   const now = Date.now();
+  const joined = await db
+    .prepare(`SELECT ifnull(i.project, i.organization) AS place FROM cloud_invitation i
+      WHERE token_hash = ?1 AND (
+        EXISTS (SELECT 1 FROM cloud_access a WHERE a.project = i.project AND a.account = ?2)
+        OR i.project IS NULL AND EXISTS (SELECT 1 FROM cloud_member m
+          WHERE m.organization = i.organization AND m.account = ?2 AND m.role <> 'guest'))`)
+    .bind(digest, account)
+    .first<string>("place");
+  if (joined)
+    throw new CloudError(
+      409,
+      `You already have a role in ${joined}. Ask the person who invited you to change it.`,
+    );
   const valid = "FROM cloud_invitation WHERE token_hash = ?1 AND expires_at > ?2";
   const results = await db.batch([
     db

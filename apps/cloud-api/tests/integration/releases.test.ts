@@ -1,9 +1,9 @@
 import { projectSecret, workerName, type Pair } from "@repo/domains";
 import type { Session } from "@repo/permissions";
 import type { CallSite } from "@repo/site-callbacks/types";
-import { assert, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { installed, operator, origin, type Headers } from "../cloud.ts";
+import { installed, operator, type Headers } from "../cloud.ts";
 
 interface LiveSite {
   readonly site: CallSite;
@@ -185,38 +185,28 @@ it.each([
   expect((await control.current("walks")).route).toEqual(live);
 });
 
-it("keeps the operator's token out of every Studio, except to reset a password", async () => {
-  const { send, lee, editor } = await studio();
+it("keeps the operator's token away from a project's data, except to reset a password", async () => {
+  const { send, control, lee, editor } = await studio();
   const email = "editor@example.com";
   for (const path of ["modules", "team", "api/content/config", "session"])
     expect((await send(staff + path, operator)).status).toBe(403);
+  for (const path of [
+    "/api/forms/list",
+    "/modules",
+    "/initialize/../api/forms/list",
+    "//modules",
+  ]) {
+    const answer = await control.runtime(
+      "walks",
+      { name: pair(1).runtime, path },
+      { method: "POST" },
+    );
+    expect(answer.status).toBe(403);
+  }
   expect((await send(staff + "bootstrap", operator, { email })).status).toBe(403);
   for (const headers of [lee.headers, editor, { Authorization: "Bearer wrong" }])
     expect((await send(staff + "password-resets", headers, { email })).ok).toBe(false);
   expect((await send(staff + "password-resets", operator, { email })).status).toBe(200);
-});
-
-it("uses current project grants and sends only verified staff details to the Runtime", async () => {
-  const { send, lee, kim, editor, sessions } = await studio();
-  const [owner, member] = sessions;
-  assert(owner && member);
-  const headers = {
-    ...editor,
-    "X-Pakshi-Staff": owner.id,
-    "X-Pakshi-Permissions": '["payments.refund"]',
-  };
-  const path = "api/content/config";
-  expect(await (await send(staff + path, headers)).json()).toMatchObject({
-    path: "/api/content/config",
-    authorization: credential,
-    staff: member.id,
-    permissions: '["content.edit"]',
-  });
-  expect((await send("/projects/other/staff/" + path, headers)).status).toBe(403);
-  expect((await send(staff + path, kim.headers)).status).toBe(403);
-  const removal = await send(staff + "team/" + member.id, lee.headers, undefined, "DELETE");
-  expect(removal.ok).toBe(true);
-  expect((await send(staff + path, headers)).ok).toBe(false);
 });
 
 it("gives a module the headers and body of a raw request, but no header with authority", async () => {
@@ -239,10 +229,4 @@ it("gives a module the headers and body of a raw request, but no header with aut
   for (const name of ["cookie", "origin", "sec-fetch-site", "x-pakshi-owner", "x-pakshi-release"])
     expect(received.headers).not.toHaveProperty(name);
   expect((await upload({ ...headers, Origin: "https://walks.example.com" })).status).toBe(403);
-});
-
-it("serves Studio under the staff prefix", async () => {
-  const { send } = await installed();
-  const page = await send(staff + "studio/", { Origin: origin });
-  expect(page.headers.get("Content-Type")).toContain("text/html");
 });

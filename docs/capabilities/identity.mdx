@@ -251,7 +251,7 @@ Before issuing a link, verify the person's identity and staff email through a tr
 
 Send the link in `resetFile` privately to that person. Keep it out of logs and shared chats. The link works once, expires after 30 minutes and stops working if the member is removed. Issuing another link for the same account replaces the first, even across managed projects.
 
-Open the link, enter the staff email and choose a password of 12 to 128 characters. Sign in again. The reset ends every Studio session for that account and clears its sign-in cooldown. Project permissions and visitor accounts stay unchanged.
+Open the link, enter the staff email and choose a password of 12 to 128 characters. Sign in again. The reset ends every Studio session for that account and clears its sign-in cooldown. On Pakshi Cloud, it also ends CLI sessions, CI credentials and open invitations that the person sent. Project permissions and visitor accounts stay unchanged.
 
 Custom staff clients can call `staff.resetPassword({ email, token, password })` on the originating project. Studio reads the token from the `#reset=` fragment and removes it from browser history. Send the token only in the JSON body of the same-origin `POST password-resets/complete` request.
 
@@ -304,11 +304,13 @@ A project can also have publishers, builders and readers. A publisher can change
 
 The commands save the link in a private file and send no email. Give the link only to that person. It works once, for 48 hours, and only with an account for the invited address. Somebody without an account makes one on the same page.
 
-An invitation ends early if the person who sent it loses the role that allowed it. To withdraw one, use `pakshi projects grant` or `pakshi organizations member` with the role `remove`. The same commands change the role of somebody who has already joined.
+An invitation ends early if the person who sent it loses the role that allowed it. To withdraw one, use `pakshi projects grant` or `pakshi organizations member` with the role `remove`. The same commands change the role of somebody who has already joined. Somebody from outside the organization has to join each project through its own link.
 
 If the Studio's owner leaves the project, the next project admin who joins owns the Studio. An organization owner can also give themselves the role with `pakshi projects grant`.
 
-Pakshi Cloud ties project roles to a membership. When someone leaves, it revokes the roles, staff grants, pending invitations, and credentials associated with that membership. The organization retains the project and source. If the person rejoins, the new membership cannot reactivate their old grants. The same applies when someone loses the `staff` or `admin` role on a project. They need a new Studio invitation if the role is restored. Their access to unrelated organizations and personal purchases stays intact.
+Some names, such as `www`, `login` and `studio`, are reserved, because visitors would take them for a page of Pakshi Cloud.
+
+Pakshi Cloud ties project roles to a membership. When someone leaves, it revokes the roles, staff grants, pending invitations, and credentials associated with that membership. The organization retains the project and source. If the person rejoins, the new membership cannot reactivate their old grants. The same applies when someone loses the `staff` or `admin` role on a project. They need a new Studio invitation if the role is restored. An admin who becomes `staff` needs one too, and no longer owns the Studio. Their access to unrelated organizations and personal purchases stays intact.
 
 [Previews and project transfer](/operations/ownership) explains how a project moves to a different organization.
 
@@ -319,7 +321,7 @@ Pakshi Cloud ties project roles to a membership. When someone leaves, it revokes
 - **A session can never do more than the person.** The API checks both the session permissions and the current role on every call. If the person loses a role, their existing sessions lose it immediately.
 - **A session never gains permissions by itself.** If the person is promoted, or a new module is installed, they have to log in again to use the new permissions.
 - **Sensitive permissions are separate.** Transferring a project, billing, and managing the organization are not part of the normal selection.
-- **CI can use narrower credentials** that only allow what the job needs.
+- **CI can use narrower credentials** that only allow what the job needs. They last for a year at most.
 
 `pakshi auth scopes` lists what the current session can do. `pakshi login --read-only` is meant for investigating problems. It leaves out raw logs by default, because they can contain personal information.
 

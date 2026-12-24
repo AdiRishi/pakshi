@@ -39,6 +39,7 @@ export async function installed(workers: Partial<Bindings> = {}) {
     STAFF_ORIGIN: origin,
     STAFF_SECRET: "test-staff-secret-2df409ba26fd49188c71c55e",
     VERSION: { id: "one", tag: "", timestamp: "" },
+    LIMITER: { limit: async () => ({ success: true }) },
     SITES: missing,
     RUNTIMES: missing,
     ...workers,

@@ -48,6 +48,8 @@ interface Bindings {
   STAFF_SECRET: string;
   STAFF_ORIGIN: string;
   RUNTIMES: RuntimeNamespace;
+  /** Counts what each visitor tries before they have signed in. */
+  LIMITER: RateLimit;
   VERSION: WorkerVersionMetadata;
 }
 
@@ -188,12 +190,23 @@ async function domain(request: Request, bucket: R2Bucket, project: string, hostn
   return claim ? Response.json(claim) : domainConflict();
 }
 
+/** What a deployment asks a Runtime. The rest of its API reads and changes the site's data. */
+const deploymentPaths = new Set([
+  "/initialize",
+  "/schema/prepare",
+  "/schema/begin",
+  "/schema/confirm",
+  "/schema/cancel",
+  "/workflow-catalogue/activate",
+]);
+
 /** Passes one of the deployment's requests on to a Runtime, which may have no visitors yet. */
 async function reachRuntime(request: Request, env: Bindings, project: string, rest: string[]) {
   const [name = "", ...path] = rest;
-  if (!isWorkerOf(project, "runtime", name)) return forbidden();
   const url = new URL("https://staff");
   url.pathname = path.join("/");
+  if (!isWorkerOf(project, "runtime", name) || !deploymentPaths.has(url.pathname))
+    return forbidden();
   url.search = new URL(request.url).search;
   const headers = staffHeaders(env, project);
   for (const header of ["X-Pakshi-Version", "X-Pakshi-Given"]) {
@@ -248,8 +261,21 @@ async function operate(
   return notFound();
 }
 
+/** Requests that anyone can send, and that check a password or save something. */
+const opensAccess =
+  /^\/(?:cloud\/auth\/(?:device|session|accept)|projects\/[^/]+\/staff\/(?:session|invitations\/accept|password-resets\/complete))$/u;
+
 async function handle(request: Request, env: Bindings) {
   const { pathname } = new URL(request.url);
+  if (/^(?:POST|PUT)$/u.test(request.method) && opensAccess.test(pathname)) {
+    const address = request.headers.get("CF-Connecting-IP") ?? "";
+    const { success } = await env.LIMITER.limit({ key: `${env.INSTALLATION}:sign-in:${address}` });
+    if (!success)
+      return new Response("Too many attempts. Wait a minute and try again.", {
+        status: 429,
+        headers: { "Retry-After": "60" },
+      });
+  }
   const operator = isOperator(request, env.OPERATOR_TOKEN);
   const [, resource, project = "", ...rest] = pathname.split("/");
   if (resource === "cloud") {

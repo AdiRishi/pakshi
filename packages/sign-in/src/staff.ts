@@ -24,19 +24,22 @@ export async function initializeSignIn(db: D1Database) {
   const plan = await getMigrations({ ...tables(names), database: db });
   if (plan.schemaProblems.length) throw new Error(plan.schemaProblems.join("\n"));
   await plan.runMigrations();
-  await db.batch(
-    sessionTriggers(names, "staff").map((sql) =>
-      db.prepare(sql.replace("CREATE TRIGGER", "CREATE TRIGGER IF NOT EXISTS")),
-    ),
-  );
-  await db
-    .prepare(`CREATE TRIGGER IF NOT EXISTS staff_replace_reset
+  const triggers = [
+    ...sessionTriggers(names, "staff"),
+    `CREATE TRIGGER staff_replace_reset
       AFTER INSERT ON staff_verification WHEN NEW.identifier GLOB 'reset:*'
       BEGIN
         DELETE FROM staff_verification WHERE value = NEW.value AND id <> NEW.id
           AND identifier GLOB 'reset:*';
-      END`)
-    .run();
+      END`,
+  ];
+  // A new version may change a trigger, so installing one replaces it.
+  await db.batch(
+    triggers.flatMap((sql) => [
+      db.prepare(`DROP TRIGGER IF EXISTS ${sql.split(" ")[2]}`),
+      db.prepare(sql),
+    ]),
+  );
 }
 
 interface Credentials {

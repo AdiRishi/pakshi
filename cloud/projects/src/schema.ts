@@ -1,3 +1,5 @@
+import { replaceTriggers } from "./database.ts";
+
 export async function initializeProjects(db: D1Database) {
   const statements = [
     `CREATE TABLE IF NOT EXISTS cloud_organization (
@@ -25,13 +27,13 @@ export async function initializeProjects(db: D1Database) {
       FOREIGN KEY (organization, account) REFERENCES cloud_member ON DELETE CASCADE
     ) STRICT`,
     "CREATE INDEX IF NOT EXISTS cloud_grantee ON cloud_grant(organization, account)",
-    `CREATE TRIGGER IF NOT EXISTS cloud_member_removed
+    `CREATE TRIGGER cloud_member_removed
       BEFORE DELETE ON cloud_member BEGIN
         UPDATE cloud_project SET revision = revision + 1 WHERE project IN (
           SELECT project FROM cloud_grant WHERE organization = OLD.organization AND account = OLD.account
         );
       END`,
-    `CREATE TRIGGER IF NOT EXISTS cloud_external_member
+    `CREATE TRIGGER cloud_external_member
       BEFORE INSERT ON cloud_grant BEGIN
         INSERT INTO cloud_member (organization, account, role) VALUES (NEW.organization, NEW.account, 'guest')
         ON CONFLICT DO NOTHING;
@@ -54,18 +56,18 @@ export async function initializeProjects(db: D1Database) {
     ) STRICT`,
     "CREATE INDEX IF NOT EXISTS cloud_project_tokens ON cloud_credential(project, account)",
     "CREATE INDEX IF NOT EXISTS cloud_member_tokens ON cloud_credential(organization, account)",
-    `CREATE TRIGGER IF NOT EXISTS cloud_member_changed
+    `CREATE TRIGGER cloud_member_changed
       AFTER UPDATE OF role ON cloud_member WHEN NEW.role <> OLD.role BEGIN
         DELETE FROM cloud_credential WHERE organization = OLD.organization AND account = OLD.account;
       END`,
-    `CREATE TRIGGER IF NOT EXISTS cloud_grant_changed
+    `CREATE TRIGGER cloud_grant_changed
       AFTER UPDATE OF role ON cloud_grant WHEN NEW.role <> OLD.role BEGIN
         DELETE FROM cloud_credential WHERE project = OLD.project AND account = OLD.account;
       END`,
-    `CREATE TRIGGER IF NOT EXISTS cloud_grant_removed
+    `CREATE TRIGGER cloud_grant_removed
       AFTER DELETE ON cloud_grant BEGIN
         DELETE FROM cloud_credential WHERE project = OLD.project AND account = OLD.account;
       END`,
   ];
-  await db.batch(statements.map((sql) => db.prepare(sql)));
+  await db.batch(replaceTriggers(statements).map((sql) => db.prepare(sql)));
 }

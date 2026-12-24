@@ -164,6 +164,34 @@ it("makes a project's creator the owner of its Studio, and gives people from the
   expect(await staff.session(editor.account)).toMatchObject({ owner: true });
 });
 
+it("takes the Studio away from an admin who becomes staff", async () => {
+  const { account, organization } = await join();
+  const kim = await join("kim@example.com");
+  await projects.setMember({ account, organization, member: kim.account, role: "member" });
+  const { revision } = await projects.create({ account: kim.account, organization, project });
+  const studio = directory(env.DB, project);
+  expect(await studio.session(kim.account)).toMatchObject({ owner: true });
+  await projects.grant({ account, project, member: kim.account, revision, role: "staff" });
+  expect(await studio.session(kim.account)).toBeNull();
+});
+
+it("refuses an invitation that is too old, and keeps one that would change nothing", async () => {
+  const { account, organization } = await join();
+  const guest = await join("guest@example.com");
+  await projects.create({ account, organization, project });
+  const accept = async (token: string) =>
+    (await api("accept", guest.headers, JSON.stringify({ token }))).status;
+  const input = { account, project, email: "guest@example.com" };
+  const builder = await inviteToProject(env.DB, { ...input, role: "builder" });
+  await joinStudio(account, guest.account, "guest@example.com");
+  expect(await accept(builder.token)).toBe(409);
+  expect(
+    (await api("invitation", browser(), JSON.stringify({ token: builder.token }))).status,
+  ).toBe(200);
+  vi.setSystemTime(Date.now() + 49 * 60 * 60_000);
+  expect(await accept(builder.token)).toBe(410);
+});
+
 it("signs the terminal in once, after approval in a browser on the same origin", async () => {
   const { headers } = await join();
   const { code, token } = await start();

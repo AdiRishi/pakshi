@@ -24,7 +24,7 @@ export function moduleSettings({ mode, config, settings }: Configured) {
   );
 }
 
-/** The key of each count names its environment, so every Runtime can share a namespace. */
+/** The key of each count names its owner, so every Worker can share a namespace. */
 export const rateLimit = {
   namespaceId: "7725744",
   simple: { limit: 20, period: 60 },

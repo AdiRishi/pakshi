@@ -92,7 +92,7 @@ export async function accounts(
     if (method === "GET") return Response.json(await organizationMembers(db, key));
     const { role, email } = await cloudInput(request, membershipInputSchema);
     const withdrawn = role === null && (await withdrawInvitation(db, email, { organization: key }));
-    const member = await findMember(db, key, email);
+    const member = await findMember(db, email, { organization: key });
     if (member) await projects.setMember({ account, organization: key, member, role });
     else if (!withdrawn) throw notInvited("organizations");
     return new Response(null, { status: 204 });
@@ -111,7 +111,7 @@ export async function accounts(
     if (method === "GET") return Response.json(await projectMembers(db, key));
     const { role, email, revision } = await cloudInput(request, grantInputSchema);
     const withdrawn = role === null && (await withdrawInvitation(db, email, { project: key }));
-    const member = await findMember(db, project.organization, email);
+    const member = await findMember(db, email, project);
     if (!member) {
       if (withdrawn) return Response.json(project);
       throw notInvited("projects");

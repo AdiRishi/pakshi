@@ -72,15 +72,16 @@ it("lets only the operator invite somebody who has no part in anything yet", asy
   expect((await send(path, operator, { email: editor })).status).toBe(200);
 });
 
-it("creates a project where the login allows it, and lets only its admins change who has access", async () => {
+it("creates a project where the login allows it, under a name that isn't reserved", async () => {
   const { send, join, login } = await cloud();
   const { headers, organization } = await join(admin);
   const other = await join(editor);
   const scopes = ["projects.create", "manage", "source.read"];
   const cli = await login(headers, organization, scopes, null);
-  const create = (destination: string) =>
-    send("/cloud/projects", cli, { project, organization: destination });
+  const create = (destination: string, name = project) =>
+    send("/cloud/projects", cli, { project: name, organization: destination });
   expect((await create(other.organization)).status).toBe(403);
+  expect((await create(organization, "login")).status).toBe(409);
   expect(await (await create(organization)).json()).toEqual({
     project,
     organization,
@@ -92,29 +93,41 @@ it("creates a project where the login allows it, and lets only its admins change
     project,
     scopes: ["manage", "source.read"],
   });
+});
 
-  const grants = "/cloud/projects/walks/grants";
-  const invitations = "/cloud/projects/walks/invitations";
-  const grant = (revision: number, role: string | null) =>
-    send(grants, cli, { email: editor, role, revision }, "PUT");
-  // Anyone could have made the account with this address, so naming it gives no access.
-  expect((await grant(1, "builder")).status).toBe(404);
-  expect((await send(invitations, other.headers, { email: admin, role: "admin" })).status).toBe(
-    403,
-  );
-  const invited = await send(invitations, cli, { email: editor, role: "builder" });
-  const { token } = await invited.json<{ token: string }>();
-  expect(await (await send("/cloud/projects", other.headers)).json()).toEqual([]);
-  expect((await send("/cloud/auth/accept", other.headers, { token })).status).toBe(200);
-  expect(await (await send("/cloud/projects", other.headers)).json()).toMatchObject([
-    { project, organization, revision: 2, role: "builder" },
+it("gives nobody a role by their address alone, not even a guest of another project", async () => {
+  const { send, join, create } = await cloud();
+  const owner = await join(admin);
+  const guest = await join(editor);
+  await create(project, owner);
+  await create("rides", owner);
+  const change = (path: string, role: string | null, actor = owner) =>
+    send(
+      path,
+      actor.headers,
+      { email: editor, role, ...(path.includes("grants") && { revision: 1 }) },
+      "PUT",
+    );
+  const members = `/cloud/organizations/${owner.organization}/members`;
+  expect((await change("/cloud/projects/rides/grants", "builder")).status).toBe(404);
+
+  // Somebody else's project admin could have made this account and given it its address.
+  const invitation = await send("/cloud/projects/rides/invitations", owner.headers, {
+    email: editor,
+    role: "builder",
+  });
+  const { token } = await invitation.json<{ token: string }>();
+  expect((await send("/cloud/auth/accept", guest.headers, { token })).status).toBe(200);
+  expect((await change("/cloud/projects/walks/grants", "admin")).status).toBe(404);
+  expect((await change(members, "owner")).status).toBe(404);
+  expect(await (await send("/cloud/projects", guest.headers)).json()).toMatchObject([
+    { project: "rides", role: "builder", revision: 2 },
   ]);
 
+  const grants = "/cloud/projects/rides/grants";
   const promotion = { email: editor, role: "admin", revision: 2 };
-  expect((await send(grants, other.headers, promotion, "PUT")).status).toBe(403);
-  expect((await grant(1, null)).status).toBe(409);
-  expect((await grant(2, null)).status).toBe(200);
-  expect(await (await send("/cloud/projects", other.headers)).json()).toEqual([]);
+  expect((await send(grants, guest.headers, promotion, "PUT")).status).toBe(403);
+  expect((await send(grants, owner.headers, promotion, "PUT")).status).toBe(200);
 });
 
 it("ends an invitation that is withdrawn before somebody accepts it", async () => {
@@ -162,7 +175,7 @@ it("issues a credential for no more than the login may do, until it is revoked",
   expect((await send("/cloud/auth/scopes", ci)).status).toBe(401);
 });
 
-it("passes a Studio member on with their permissions, until they lose their role", async () => {
+it("passes a Studio member on with only their own permissions, until they lose their role", async () => {
   const { send, accept, join, login, create } = await cloud();
   const owner = await join(admin);
   const other = await join(editor);
@@ -177,7 +190,8 @@ it("passes a Studio member on with their permissions, until they lose their role
   const session = await send(base + "session", headers);
   const { id } = await session.json<{ id: string }>();
   const cli = await login(headers, owner.organization, ["staff"]);
-  for (const actor of [cli, headers]) {
+  const forged = { "X-Pakshi-Owner": "1", "X-Pakshi-Permissions": '["payments.refund"]' };
+  for (const actor of [cli, { ...headers, ...forged }]) {
     expect(await (await send(base + "api/booking/cancel", actor, {})).json()).toEqual({
       id,
       email: editor,
@@ -186,9 +200,9 @@ it("passes a Studio member on with their permissions, until they lose their role
       cookie: null,
     });
   }
-  const [{ revision }] = await (
+  const [{ revision } = { revision: 0 }] = await (
     await send("/cloud/projects", owner.headers)
-  ).json<[{ revision: number }]>();
+  ).json<{ revision: number }[]>();
   const change = { email: editor, role: "publisher", revision };
   expect((await send("/cloud/projects/walks/grants", owner.headers, change, "PUT")).ok).toBe(true);
   expect((await send(base + "workflows", headers)).status).toBe(403);
@@ -234,16 +248,28 @@ it("keeps managing an organization's members separate from administering its pro
   ]);
 });
 
-it("ends Cloud and terminal sessions when the password is reset", async () => {
+it("ends everything that the old password opened when it is reset", async () => {
   const { send, join, login, create } = await cloud();
   const { headers, organization } = await join(admin);
   await create(project, { headers, organization });
   const cli = await login(headers, organization, ["manage"]);
+  const issued = await send("/cloud/projects/walks/credentials", headers, {
+    scopes: ["publish"],
+    expiresAt: Date.now() + 60_000,
+  });
+  const { credential } = await issued.json<{ credential: string }>();
+  const invited = await send("/cloud/projects/walks/invitations", headers, {
+    email: editor,
+    role: "admin",
+  });
+  const { token } = await invited.json<{ token: string }>();
   const recovery = await send(base + "password-resets", operator, { email: admin });
   const reset = await recovery.json<{ token: string }>();
   const change = { email: admin, token: reset.token, password: "a different walking trail" };
   const changed = await send(base + "password-resets/complete", { Origin: origin }, change);
   expect(changed.status).toBe(204);
-  expect((await send("/cloud/auth/scopes", cli)).status).toBe(401);
+  const ci = { Authorization: "Bearer " + credential };
+  for (const actor of [cli, ci]) expect((await send("/cloud/auth/scopes", actor)).status).toBe(401);
   expect((await send("/cloud/organizations", headers)).status).toBe(401);
+  expect((await send("/cloud/auth/invitation", { Origin: origin }, { token })).status).toBe(410);
 });

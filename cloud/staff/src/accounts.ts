@@ -44,15 +44,21 @@ export async function cloudInput<S extends z.ZodType>(request: Request, schema: 
 }
 
 /**
- * Finds somebody who has accepted an invitation to the organization or to one of its projects.
- * Cloud doesn't check email addresses, so an address alone never names a person to give access to.
+ * Finds somebody whose access an owner or admin may change by address. Cloud doesn't check email
+ * addresses, so a guest of one project is nobody to the rest of the organization.
  */
-export async function findMember(db: D1Database, organization: string, email: string) {
+export async function findMember(
+  db: D1Database,
+  email: string,
+  { organization, project }: { organization: string; project?: string },
+) {
   return db
-    .prepare(`SELECT account FROM cloud_member JOIN staff_user ON id = account
-      WHERE organization = ? AND email = ?`)
-    .bind(organization, email)
-    .first<string>("account");
+    .prepare(`SELECT id FROM staff_user WHERE email = ?1 AND (
+      EXISTS (SELECT 1 FROM cloud_member
+        WHERE organization = ?2 AND account = id AND role <> 'guest')
+      OR EXISTS (SELECT 1 FROM cloud_access WHERE project = ?3 AND account = id))`)
+    .bind(email, organization, project ?? null)
+    .first<string>("id");
 }
 
 async function signIn(request: Request, env: CloudBindings) {

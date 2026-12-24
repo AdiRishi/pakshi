@@ -146,11 +146,11 @@ The Alchemy stack in `infra` creates these resources.
 | Cloud database | Accounts, organizations, projects, roles and Studio members. |
 | Two buckets | Releases with their routes, and the code of workflows. |
 
-The stack makes three secrets. The first is the operator's token, which deploys projects and invites the first person. It opens no project's Studio. The second signs the sessions of accounts. The third is a key from which each project's own secrets are derived, so creating a project stores no new secret.
+The stack makes three secrets. The first is the operator's token, which deploys projects, invites the first person and resets passwords. It can't read a project's data. The second signs the sessions of accounts. The third is a key from which each project's own secrets are derived, so creating a project stores no new secret.
 
 **Anyone who can deploy Workers in the installation's Cloudflare account can read these secrets.** Alchemy keeps the record of the stack in a Worker of its own in that account, and encrypts each entry. The key is in the account's Secrets Store, which every Worker can be bound to. The machine of everyone who has run the command also holds a token that reads the record. So give access to the account only to people who may act as the operator, and keep nothing else there.
 
-A real installation refuses to delete its database, buckets, namespaces and secrets.
+The operator can [replace the first two](https://github.com/AdiRishi/pakshi/blob/main/tooling/managed/README.md#replace-a-secret). A real installation refuses to delete the third, its database, its buckets and its namespaces.
 
 ### Give each project an address
 

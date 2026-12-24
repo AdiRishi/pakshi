@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import { siteAddressSchema } from "@repo/domains";
+import { rateLimit } from "@repo/publish-worker";
 import * as Alchemy from "alchemy";
 import * as Output from "alchemy/Output";
 import * as Config from "effect/Config";
@@ -42,9 +43,7 @@ const PrepareDatabase = Alchemy.Action(
 const kept = Effect.gen(function* () {
   return {
     id: yield* Alchemy.makeRandom("Installation", { bytes: 3 }),
-    operatorToken: yield* Alchemy.makeRandom("OperatorToken"),
     projectKey: yield* Alchemy.makeRandom("ProjectKey"),
-    staffSecret: yield* Alchemy.makeRandom("StaffSecret"),
     database: yield* Cloudflare.D1.Database("Database"),
     releases: yield* Cloudflare.R2.Bucket("Releases"),
     workflowCode: yield* Cloudflare.R2.Bucket("WorkflowCode"),
@@ -62,8 +61,10 @@ export const cloud = Effect.gen(function* () {
       new Error(`The Cloudflare login is for account ${signedIn}, not for ${accountId}.`),
     );
   const address = siteAddressSchema.parse(yield* Config.String("SITE_ADDRESS"));
-  const { id, operatorToken, projectKey, staffSecret, ...data } = yield* kept;
-  const { database, releases, workflowCode, sites, runtimes } = data;
+  const { id, projectKey, database, releases, workflowCode, sites, runtimes } = yield* kept;
+  // An operator can replace these two.
+  const operatorToken = yield* Alchemy.makeRandom("OperatorToken");
+  const staffSecret = yield* Alchemy.makeRandom("StaffSecret");
   // A project's own resources start with this name, and Cloudflare limits their length.
   const name = Output.map(id, (text) => "cloud-" + Redacted.value(text));
 
@@ -111,6 +112,7 @@ export const cloud = Effect.gen(function* () {
       RELEASES: releases,
       SITES: sites,
       RUNTIMES: runtimes,
+      LIMITER: Cloudflare.Workers.RateLimit("LIMITER", rateLimit),
       VERSION: Cloudflare.Workers.VersionMetadata("VERSION"),
     },
   });

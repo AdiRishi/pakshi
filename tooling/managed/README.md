@@ -23,6 +23,23 @@ Alchemy shows what it will create and asks before it starts. On the first run it
 
 To update Pakshi Cloud, update the checkout and run the same command. The projects keep their Runtimes until you publish them again.
 
+### Change the address pattern
+
+**Don't change `SITE_ADDRESS` once projects are live.** Every old address stops at once. Each Runtime keeps its old address until you publish the project again, and until then people may not be able to sign in there. If another Worker already has the new route, the update stops after it has removed the old one, and every project is offline.
+
+### Replace a secret
+
+Replace the operator's token when an operator leaves or when it may have leaked. First take away that person's access to the Cloudflare account. Then make Alchemy forget the token, and update the installation. That makes a new one.
+
+```sh
+pnpm --filter @repo/cloud-infra exec alchemy state delete Pakshi/prod/OperatorToken
+pnpm run deploy
+```
+
+Do the same with `Pakshi/prod/StaffSecret` to replace the key that signs sessions. That signs everybody out of Pakshi Cloud and Studio. Passwords and CLI sessions stay valid.
+
+**Never do this with `ProjectKey`.** Every project's deployment record is encrypted with a key that comes from it, so nobody could publish any project again.
+
 ## Invite the first person
 
 ```sh
