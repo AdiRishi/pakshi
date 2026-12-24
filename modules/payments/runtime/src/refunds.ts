@@ -148,7 +148,8 @@ export function makeRefunds(
           SELECT coalesce((SELECT reference FROM payments_refunds
               WHERE checkout_id = ?2 AND (refund_id = ?1 OR reference = ?3)), ?1),
             ?4, ?2, 'merchant:' || ?1, ?5, ?6, ?1, ?7 WHERE true
-          ON CONFLICT (reference) DO UPDATE SET refund_id = excluded.refund_id, status = excluded.status
+          ON CONFLICT (reference) DO UPDATE SET refund_id = excluded.refund_id, status = excluded.status,
+            due_at = CASE excluded.status WHEN 'pending' THEN payments_refunds.due_at ELSE 0 END
           WHERE payments_refunds.status = 'pending' AND payments_refunds.amount = excluded.amount`)
             .bind(id, checkoutId, reference, kind, amount, now, status),
         ),

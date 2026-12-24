@@ -70,6 +70,8 @@ it.effect("a dispute stops staff refunding twice, and withdraws access only when
       attempts: [{ kind: "dispute", status: "pending" }],
     });
 
+    yield* TestClock.adjust("1 day");
+    yield* checkout.drain();
     yield* checkout.webhook(merchant.reverse(checkoutId, { ...dispute, status: "succeeded" }));
     yield* checkout.drain();
     expect(yield* checkout.access.read.resources("kim")).toEqual(new Set());
