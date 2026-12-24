@@ -1025,6 +1025,25 @@ it("counts wrong passwords for a deletion together with those at sign-in", async
   expect(await visitor.currentUser()).not.toBeNull();
 });
 
+it.each([
+  ["/change-password", (guess: string) => ({ currentPassword: guess, newPassword: replacement })],
+  ["/two-factor/enable", (guess: string) => ({ password: guess })],
+])("limits password guesses with a stolen session at %s", async (path, body) => {
+  const visitor = browser();
+  await visitor.signIn();
+  await visitor.setPassword();
+  await visitor.signInWithPassword();
+  const from = (host: number) => ({ "CF-Connecting-IP": `198.51.100.${host}` });
+  for (let guess = 0; guess < 9; guess++)
+    expect((await visitor.send(path, body(`wrong password ${guess}`), from(guess))).status).toBe(
+      400,
+    );
+  expect((await visitor.send(path, body(password), from(9))).status).toBe(429);
+  expect((await browser({}, "203.0.113.10").signInWithPassword()).status).toBe(429);
+  wait(5 * minute + 1000);
+  expect((await visitor.send(path, body(password), from(10))).status).toBe(200);
+});
+
 it("forgets an address in the request counts within a day, even on a quiet site", async () => {
   const visitor = browser();
   // A schedule counts from the first check after a release.

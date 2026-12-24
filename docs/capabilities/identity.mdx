@@ -118,7 +118,7 @@ A code lasts five minutes and allows three wrong guesses. The Runtime counts req
 | Limit | Applies to |
 | --- | --- |
 | 3 codes in five minutes | Each recipient |
-| 10 password attempts in five minutes, at sign-in or to delete the account | Each account |
+| 10 password attempts in five minutes, at sign-in and wherever else a visitor enters the password | Each account |
 | 10 code requests and 10 code sign-ins a minute | Each client address |
 | 3 password sign-ins, 3 two-step requests or 3 attempts to delete an account in ten seconds | Each client address |
 
@@ -164,7 +164,7 @@ curl --fail --silent --header "@$headerFile" --json '{"email":"patient@example.c
 
 | What | What happens |
 | --- | --- |
-| Address, name, password, two-step sign-in, sessions and unused codes | Deleted. |
+| Address, name, password, two-step sign-in, sessions and unused codes | Deleted. The [request counts](#limits) can hold the address for up to a day. |
 | Purchases, passes, orders and payments | Kept as evidence of the sale. They hold the ID of an account that no longer exists. A delivery address on an order stays. |
 | Access to recordings and other paid content | Lost. A new account with the same address gets a new ID, so the purchases don't come back. |
 | The site's own records | Kept until [the site's code handles the deletion](#remove-the-sites-own-records). |

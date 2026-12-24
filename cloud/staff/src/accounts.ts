@@ -11,7 +11,14 @@ import { checkPassword } from "@repo/staff-directory";
 import { z } from "zod";
 
 import { bearer, browserAccount, CloudError, identity, type CloudBindings } from "./access.ts";
-import { approveLogin, reviewLogin, revokeLogin, sessionScopes, startLogin } from "./login.ts";
+import {
+  approveLogin,
+  reviewLogin,
+  revokeLogin,
+  sessionScopes,
+  startLogin,
+  type ReadSiteAccess,
+} from "./login.ts";
 import { initializeCloud } from "./schema.ts";
 
 const invitation = z.strictObject({ email: accountEmailSchema });
@@ -81,7 +88,12 @@ async function signIn(request: Request, env: CloudBindings, joining: boolean) {
   return Response.json({ email, name }, { headers: login.headers });
 }
 
-export async function accountAuth(request: Request, env: CloudBindings, operator: boolean) {
+export async function accountAuth(
+  request: Request,
+  env: CloudBindings,
+  operator: boolean,
+  readSite: ReadSiteAccess,
+) {
   const { method, headers } = request;
   const { pathname, origin } = new URL(request.url);
   const db = env.STAFF_DB;
@@ -122,7 +134,7 @@ export async function accountAuth(request: Request, env: CloudBindings, operator
     return Response.json(await reviewLogin(db, account, code));
   }
   if (pathname === "/cloud/auth/approve" && method === "POST") {
-    await approveLogin(db, account, await cloudInput(request, loginApprovalSchema));
+    await approveLogin(db, account, await cloudInput(request, loginApprovalSchema), readSite);
     return new Response(null, { status: 204 });
   }
   if (pathname === "/cloud/auth/deny" && method === "POST") {

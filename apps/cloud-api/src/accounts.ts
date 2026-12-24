@@ -17,6 +17,7 @@ import {
   projectMembers,
   requireAccount,
   type CloudBindings,
+  type ReadSiteAccess,
 } from "@repo/cloud-staff";
 import { operatorSchema, projectSchema } from "@repo/domains";
 import { createProjects } from "@repo/projects";
@@ -31,12 +32,13 @@ export async function accounts(
   env: CloudBindings,
   config: ControlConfig,
   operator: boolean,
+  readSite: ReadSiteAccess,
 ) {
   const { pathname, origin } = new URL(request.url);
   const { method } = request;
   if (origin !== env.STAFF_ORIGIN) throw new CloudError(403, "Use the Cloud control origin.");
   if (pathname === "/cloud/login" && method === "GET") return loginPage();
-  if (pathname.startsWith("/cloud/auth/")) return accountAuth(request, env, operator);
+  if (pathname.startsWith("/cloud/auth/")) return accountAuth(request, env, operator, readSite);
 
   const db = env.STAFF_DB;
   const projects = createProjects(db);

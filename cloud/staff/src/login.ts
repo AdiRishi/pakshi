@@ -7,7 +7,7 @@ import {
 } from "@repo/cloud-contract";
 import { createProjects, RegistryError } from "@repo/projects";
 import { roleScopes, token, tokenHash } from "@repo/projects/database";
-import { directory } from "@repo/staff-directory";
+import { directory, type SiteAccess } from "@repo/staff-directory";
 
 import { cliAccount, CloudError, type requireAccount } from "./access.ts";
 
@@ -60,11 +60,27 @@ function allowed(role: ProjectRole, owner: boolean, readOnly: boolean, staff: bo
   return scopes;
 }
 
-async function staffGrants(db: D1Database, project: string, account: string) {
+/** Reads what a site's modules declare. The project's name starts with its environment. */
+export type ReadSiteAccess = (project: string) => Promise<SiteAccess>;
+
+async function staffGrants(
+  db: D1Database,
+  project: string,
+  account: string,
+  readSite?: ReadSiteAccess,
+) {
   const members = await Promise.all(
-    ["production", "preview"].map((environment) =>
-      directory(db, environment + ":" + project).session(account),
-    ),
+    ["production", "preview"].map(async (environment) => {
+      const name = environment + ":" + project;
+      const member = await directory(db, name).session(account);
+      // Only an owner holds permissions that are not in the staff database.
+      if (!member?.owner || !readSite) return member;
+      const site = await readSite(name).catch((cause: Error) => {
+        console.error(cause.message);
+        throw new CloudError(503, `${project} did not say which permissions it has. Try again.`);
+      });
+      return directory(db, name, site).session(account);
+    }),
   );
   return members.flatMap((member) =>
     member ? [{ id: member.id, project: member.project, permissions: member.permissions }] : [],
@@ -117,7 +133,12 @@ export async function reviewLogin(db: D1Database, account: string, code: string)
   return { readOnly, choices, destinations };
 }
 
-export async function approveLogin(db: D1Database, account: string, input: LoginApproval) {
+export async function approveLogin(
+  db: D1Database,
+  account: string,
+  input: LoginApproval,
+  readSite: ReadSiteAccess,
+) {
   const { code, project, organization, scopes } = input;
   const { choices, destinations } = await reviewLogin(db, account, code);
   const choice = project
@@ -138,7 +159,8 @@ export async function approveLogin(db: D1Database, account: string, input: Login
   ) {
     throw new CloudError(403, `Missing projects.create permission for ${organization}.`);
   }
-  const staff = project && scopes.includes("staff") ? await staffGrants(db, project, account) : [];
+  const staff =
+    project && scopes.includes("staff") ? await staffGrants(db, project, account, readSite) : [];
   if (scopes.includes("staff") && !staff.length)
     throw new CloudError(403, `Missing environment staff permissions for ${project}.`);
   const digest = await tokenHash(code);
