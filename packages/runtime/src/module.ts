@@ -97,6 +97,8 @@ export interface PermissionDefinition<Permission extends string = string> {
   readonly includes?: readonly string[];
 }
 
+type Migrations = readonly (readonly [string, ...string[]])[];
+
 type Provided<Needs extends readonly Context.Service.Any[]> = Context.Service.Identifier<
   Needs[number]
 >;
@@ -116,11 +118,14 @@ interface ModuleDefinition<
   /** Services for other modules. Their keys start with this module's name, as in "email/Email". */
   readonly provides?: Offers;
   readonly permissions?: Readonly<Record<Permission, PermissionDefinition<NoInfer<Permission>>>>;
+  /** The first entry is migration 1. Append new ones and never edit an installed one. */
+  readonly migrations?: Migrations;
   /**
-   * The first entry is migration 1. Append new ones and never edit an installed one. A backup
-   * leaves out a table whose name starts with `<module>_private_`, such as one for sessions.
+   * Makes the tables that a backup leaves out, such as one for sessions. They run after
+   * `migrations`, and again from the first one in a restored database. Each table's name starts
+   * with `<module>_private_`. Only a foreign key or a trigger can name one of the other tables.
    */
-  readonly migrations?: readonly (readonly [string, ...string[]])[];
+  readonly privateMigrations?: Migrations;
   /**
    * SQL that selects the key in `Files` of each file the module's rows need, such as
    * `SELECT id FROM forms_uploads WHERE receipt IS NOT NULL`. A backup reports any that is missing.
@@ -169,7 +174,8 @@ export interface RuntimeModule<Handlers extends ModuleHandlers = ModuleHandlers>
   readonly needs: readonly string[];
   readonly provides: readonly string[];
   readonly permissions: Readonly<Record<string, PermissionDefinition>>;
-  readonly migrations: readonly (readonly [string, ...string[]])[];
+  readonly migrations: Migrations;
+  readonly privateMigrations: Migrations;
   readonly requiredFiles: string | null;
   readonly configure: (
     options: JsonObject,
@@ -181,9 +187,21 @@ export function tablePrefix(module: string) {
   return module.replaceAll("-", "") + "_";
 }
 
-function checkTables(name: string, migrations: RuntimeModule["migrations"]) {
+function checkTables(name: string, migrations: Migrations, privateMigrations: Migrations) {
   const prefix = tablePrefix(name);
-  for (const sql of migrations.flat()) {
+  const hidden = prefix + "private_";
+  for (const sql of migrations.flat())
+    if (sql.includes(hidden))
+      throw new Error(`Move what ${name} does with ${hidden} tables to privateMigrations.`);
+  for (const sql of privateMigrations.flat()) {
+    const own = sql.replace(/\bREFERENCES\s+\w+|^\s*CREATE TRIGGER\b.*?\sON\s+\w+/gisu, "");
+    const other = own.match(new RegExp(`\\b${prefix}(?!private_)\\w+`, "u"))?.[0];
+    if (other)
+      throw new Error(
+        `Only use ${hidden} tables in the privateMigrations of ${name}, not ${other}.`,
+      );
+  }
+  for (const sql of [...migrations, ...privateMigrations].flat()) {
     const table = /^\s*CREATE TABLE (?:IF NOT EXISTS )?["`]?(\w+)/iu.exec(sql)?.[1];
     if (table && !table.startsWith(prefix))
       throw new Error(`Start the name of ${name}'s table ${table} with "${prefix}".`);
@@ -200,14 +218,23 @@ export function defineModule<
   definition: ModuleDefinition<Options, Needs, Offers, Permission, Handlers> &
     Provider<Options, Needs, Offers>,
 ): RuntimeModule<Handlers> {
-  const { name, options, layer, permissions, migrations = [], requiredFiles, make } = definition;
+  const {
+    name,
+    options,
+    layer,
+    permissions,
+    migrations = [],
+    privateMigrations = [],
+    requiredFiles,
+    make,
+  } = definition;
   const needs = definition.needs?.map(({ key }) => key) ?? [];
   const provides = definition.provides?.map(({ key }) => key) ?? [];
   if (!/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u.test(name))
     throw new Error(`Use lowercase letters, digits and hyphens for the module name "${name}".`);
   if (provides.some((key) => !key.startsWith(name + "/")))
     throw new Error(`Start the key of each service ${name} provides with "${name}/".`);
-  checkTables(name, migrations);
+  checkTables(name, migrations, privateMigrations);
   const decode = decodeInput(options);
   type Services = Context.Context<CoreServices | Provided<Needs> | Provided<Offers>>;
   return {
@@ -216,6 +243,7 @@ export function defineModule<
     provides,
     permissions: permissions ?? {},
     migrations,
+    privateMigrations,
     requiredFiles: requiredFiles ?? null,
     configure: (input) =>
       decode(input).pipe(

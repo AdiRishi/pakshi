@@ -211,7 +211,7 @@ An operator therefore [reconciles the provider's sessions](#reconcile-payments-w
 Keep checkout and scheduled jobs paused. Use the trusted Runtime on the restored working database. Keep the inspection directory read-only.
 
 1. Verify the accounts that opened the payment sessions. Set the keys of each account that has open or refundable payments, and keep every provider that the restored sales used in `providers`. A site can use one account with each provider, so restore an older account in a separate environment. Keep account credentials, signed notices and browser actions out of logs.
-2. If you import rows into an empty database, load balances and movements before creating the balance triggers. Otherwise historical movements can change the balances twice. Deploying the release creates missing tables, indexes and triggers before it goes live.
+2. If you import rows into an empty database, load balances and movements before creating the balance triggers. Otherwise historical movements can change the balances twice. Deploying the release creates missing tables, indexes and triggers of Commerce before it goes live. It also creates each module's private tables again, empty.
 3. In the provider's dashboard, list the sessions, payments, refunds and disputes since the recovery point. Each session carries its checkout ID. Stripe calls it the client reference ID. Razorpay calls it the receipt or reference ID.
 4. Call `POST /api/payments/reconcile` on the staff API with each `checkoutId`. It asks the provider for that checkout's session, refunds and disputes, and updates the saved checkout.
 

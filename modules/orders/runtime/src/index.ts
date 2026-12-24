@@ -35,7 +35,7 @@ import { openPlacing } from "./placing.js";
 import { openRecords } from "./records.js";
 import { openRestock, Restock } from "./restock.js";
 import { openStaff } from "./staff.js";
-import { migrations } from "./tables.js";
+import { migrations, privateMigrations } from "./tables.js";
 import { openVisitors } from "./visitors.js";
 
 const decodeQuery = Schema.decodeUnknownOption(OrderQuery);
@@ -47,6 +47,7 @@ export default defineModule({
   needs: [Payments],
   provides: [Orders],
   migrations,
+  privateMigrations,
   permissions: {
     read: {
       label: { en: "View orders", fr: "Consulter les commandes" },

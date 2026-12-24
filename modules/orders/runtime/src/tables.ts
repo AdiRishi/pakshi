@@ -52,15 +52,20 @@ export const migrations = [
     ) STRICT`,
     "CREATE INDEX orders_recent ON orders_records (created_at, order_id)",
     "CREATE INDEX orders_status ON orders_records (status, created_at, order_id)",
-    `CREATE TABLE orders_private_links (
-      order_id TEXT PRIMARY KEY REFERENCES orders_records (order_id),
-      token_hash TEXT NOT NULL, expires_at INTEGER NOT NULL
-    ) STRICT`,
     `CREATE TABLE orders_actions (
       order_id TEXT NOT NULL REFERENCES orders_records (order_id), revision TEXT NOT NULL,
       command TEXT, restore TEXT, restored_at INTEGER, PRIMARY KEY (order_id, revision)
     ) STRICT`,
     `CREATE INDEX orders_restocks ON orders_actions (order_id)
       WHERE restore IS NOT NULL AND restored_at IS NULL`,
+  ],
+] as const;
+
+export const privateMigrations = [
+  [
+    `CREATE TABLE orders_private_links (
+      order_id TEXT PRIMARY KEY REFERENCES orders_records (order_id),
+      token_hash TEXT NOT NULL, expires_at INTEGER NOT NULL
+    ) STRICT`,
   ],
 ] as const;

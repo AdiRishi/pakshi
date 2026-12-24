@@ -191,7 +191,7 @@ Before a migration rebuilds a table, check what refers to it, and test on a copy
 
 Each module ships numbered migrations for its own tables. The host derives the site's SQL from validated collection definitions. An uploaded build cannot supply arbitrary SQL. Before applying changes, the migration runner verifies every module's recorded history by module, number, and checksum.
 
-The runner records each migration in `runtime_migrations` within the same batch as the change itself. If a deployment times out, that history shows exactly which steps finished, so a retry can carry on from there. Steps that already succeeded stay in place.
+The runner records each migration in `runtime_migrations` within the same batch as the change itself. [Private migrations](/architecture/modules#change-a-modules-tables) have their own record, `runtime_private_migrations`. If a deployment times out, that history shows exactly which steps finished, so a retry can carry on from there. Steps that already succeeded stay in place.
 
 Never edit a migration after it has run somewhere. Fix a mistake with a new migration. On failure, the runner names the module and the number of the migration.
 

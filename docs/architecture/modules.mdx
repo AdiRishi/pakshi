@@ -371,4 +371,15 @@ Before it deploys a Runtime with independent modules, the CLI starts it once aga
 
 `migrations` is a list of steps, and each step is a list of SQL statements that run together. The first step is number 1. Append a new step for each change and leave the earlier ones as they are. The Runtime stops if an installed step has been edited. [Apply migrations safely](/architecture/migrations#apply-migrations-safely) explains the history it keeps.
 
-Every table name must start with the module's name and an underscore, without hyphens. A site cannot use two modules whose names differ only in hyphens, such as `garden-shed` and `gardenshed`, because they would share tables and settings. The backup command includes every table and every private file that the release's modules own, so keep provider secrets out of them. A backup leaves out a table whose name starts with `<module>_private_`, such as `orders_private_links`. Use that for sessions, link tokens, password hashes and other credentials. A table in the backup must not refer to a private one. In a restored database, the next release makes the private tables again, empty.
+Every table name must start with the module's name and an underscore, without hyphens. A site cannot use two modules whose names differ only in hyphens, such as `garden-shed` and `gardenshed`, because they would share tables and settings. The backup command includes every table and every private file that the release's modules own, so keep provider secrets out of them.
+
+Put sessions, link tokens, password hashes and other credentials in a private table. Its name starts with `<module>_private_`, such as `orders_private_links`, and `privateMigrations` creates it. That list works like `migrations` and runs after it.
+
+```ts title="A table that a backup leaves out"
+migrations: [["CREATE TABLE orders_records (...) STRICT"]],
+privateMigrations: [
+	["CREATE TABLE orders_private_links (order_id TEXT REFERENCES orders_records (order_id), ...) STRICT"],
+],
+```
+
+A backup has neither the private tables nor the record of their migrations. In a restored database, the next release therefore runs `privateMigrations` again from the start and the tables come back empty. Every statement in the list may only use private tables, and the release stops if one names another table of the module. A foreign key and the table that a trigger watches are the exceptions.
