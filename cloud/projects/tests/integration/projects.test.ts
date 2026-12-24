@@ -67,7 +67,7 @@ it("leaves one owner when two owners try to remove each other", async () => {
 it("does not revive grants or credentials when a member rejoins", async () => {
   await registry.createOrganization({ account: "kim", organization: "personal" });
   await registry.create({ account: "kim", organization: "personal", project: "mine" });
-  await registry.create({ ...member, project, source: "src/a" });
+  await registry.create({ ...member, project });
   const { credential } = await registry.issueCredential({
     account: "kim",
     project,
@@ -82,7 +82,7 @@ it("does not revive grants or credentials when a member rejoins", async () => {
   ).rejects.toMatchObject({ status: 403 });
   await expect(
     registry.authorize({ actor: owner, project, scope: "source.read" }),
-  ).resolves.toMatchObject({ project: { source: "src/a" } });
+  ).resolves.toMatchObject({ project: { organization: "walkers" } });
 });
 
 it("limits outside developers to their project and revokes their credentials when their grant is removed", async () => {
@@ -95,9 +95,11 @@ it("limits outside developers to their project and revokes their credentials whe
     member: "agency",
     role: "builder",
   });
-  await expect(registry.authorize({ actor, project, scope: "preview" })).resolves.toMatchObject({
+  await expect(
+    registry.authorize({ actor, project, scope: "source.write" }),
+  ).resolves.toMatchObject({
     role: "builder",
-    scopes: ["source.read", "source.write", "preview"],
+    scopes: ["source.read", "source.write"],
   });
   await expect(
     registry.create({ ...actor, organization: "walkers", project: "unrelated" }),
@@ -108,7 +110,7 @@ it("limits outside developers to their project and revokes their credentials whe
   const { credential } = await registry.issueCredential({
     ...actor,
     project,
-    scopes: ["preview"],
+    scopes: ["source.write"],
     expiresAt: deadline(),
   });
   const revoked = await registry.grant({
@@ -126,7 +128,7 @@ it("limits outside developers to their project and revokes their credentials whe
     role: "publisher",
   });
   await expect(
-    registry.authorize({ actor: { credential }, project, scope: "preview" }),
+    registry.authorize({ actor: { credential }, project, scope: "source.write" }),
   ).rejects.toMatchObject({ status: 403 });
   await expect(registry.authorize({ actor, project, scope: "publish" })).resolves.toMatchObject({
     role: "publisher",
@@ -134,7 +136,7 @@ it("limits outside developers to their project and revokes their credentials whe
 });
 
 it("checks the project and permissions of a deployment credential on each use", async () => {
-  const { revision } = await registry.create({ ...owner, project });
+  await registry.create({ ...owner, project });
   await registry.create({ ...owner, project: "other" });
   const { id, credential } = await registry.issueCredential({
     ...owner,
@@ -149,21 +151,21 @@ it("checks the project and permissions of a deployment credential on each use", 
     account: "dee",
     scopes: ["source.write"],
   });
-  await expect(registry.markPublished({ actor, project, revision })).rejects.toMatchObject({
+  await expect(registry.authorize({ actor, project, scope: "publish" })).rejects.toMatchObject({
     status: 403,
   });
   await expect(
-    registry.update({ actor, project: "other", revision, source: "src/b" }),
+    registry.authorize({ actor, project: "other", scope: "source.write" }),
   ).rejects.toMatchObject({ status: 403 });
   await registry.revokeCredential({ ...owner, project, id });
-  await expect(
-    registry.update({ actor, project, revision, source: "src/b" }),
-  ).rejects.toMatchObject({ status: 403 });
+  await expect(registry.authorize({ actor, project, scope: "source.write" })).rejects.toMatchObject(
+    { status: 403 },
+  );
 });
 
-it("rejects a queued publish after the issuer loses admin rights", async () => {
+it("rejects a credential after its issuer loses admin rights, even once they regain them", async () => {
   await registry.setMember({ ...owner, member: "kim", role: "admin" });
-  const { revision } = await registry.create({ ...owner, project });
+  await registry.create({ ...owner, project });
   const { credential } = await registry.issueCredential({
     ...member,
     project,
@@ -173,22 +175,20 @@ it("rejects a queued publish after the issuer loses admin rights", async () => {
   await registry.setMember({ ...owner, member: "kim", role: "member" });
   await registry.setMember({ ...owner, member: "kim", role: "admin" });
   await expect(
-    registry.markPublished({ actor: { credential }, project, revision }),
+    registry.authorize({ actor: { credential }, project, scope: "publish" }),
   ).rejects.toMatchObject({ status: 403 });
 });
 
-it("commits exactly one competing change based on a reviewed revision", async () => {
-  const { revision } = await registry.create({ ...owner, project, source: "src/a" });
-  const change = { actor: owner, project, revision };
+it("commits exactly one of two role changes based on the same revision", async () => {
+  const { revision } = await registry.create({ ...owner, project });
+  const change = { ...owner, project, revision, role: "reader" } as const;
   const results = await Promise.allSettled([
-    registry.update({ ...change, source: "src/b" }),
-    registry.markPublished(change),
+    registry.grant({ ...change, member: "jo" }),
+    registry.grant({ ...change, member: "sam" }),
   ]);
-  expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
   expect(results.find((r) => r.status === "rejected")?.reason).toMatchObject({ status: 409 });
-  const current = await registry.authorize({ ...change, scope: "source.read" });
-  expect(current.project.revision).toBe(2);
-  expect(current.project.source).toBe(current.project.published ? "src/a" : "src/b");
+  const visible = [...(await registry.list("jo")), ...(await registry.list("sam"))];
+  expect(visible).toEqual([{ project, organization: "walkers", revision: 2, role: "reader" }]);
 });
 
 afterEach(() => vi.useRealTimers());
@@ -200,10 +200,10 @@ it("rejects credentials at the exact deadline without a cleanup run", async () =
   const { credential } = await registry.issueCredential({
     ...owner,
     project,
-    scopes: ["preview"],
+    scopes: ["source.write"],
     expiresAt,
   });
-  const read = () => registry.authorize({ actor: { credential }, project, scope: "preview" });
+  const read = () => registry.authorize({ actor: { credential }, project, scope: "source.write" });
   await expect(read()).resolves.toMatchObject({ account: "dee" });
   vi.setSystemTime(expiresAt);
   await expect(read()).rejects.toMatchObject({ status: 403 });

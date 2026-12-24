@@ -8,7 +8,7 @@ import {
   membershipInputSchema,
   organizationMemberSchema,
   organizationSchema,
-  projectInfoSchema,
+  registeredProjectSchema,
   projectInputSchema,
   projectMemberSchema,
   sessionScopesSchema,
@@ -111,7 +111,7 @@ export function createAccounts(
         method: "POST",
         body: JSON.stringify(projectInputSchema.parse(input)),
       });
-      return result(response, projectInfoSchema);
+      return result(response, registeredProjectSchema);
     },
     async grants(project: string) {
       const response = await request(`/projects/${projectSchema.parse(project)}/grants`);
@@ -122,7 +122,7 @@ export function createAccounts(
         method: "PUT",
         body: JSON.stringify(grantInputSchema.parse(input)),
       });
-      return result(response, projectInfoSchema);
+      return result(response, registeredProjectSchema);
     },
     async issueCredential(project: string, input: z.input<typeof credentialInputSchema>) {
       const response = await request(`/projects/${projectSchema.parse(project)}/credentials`, {

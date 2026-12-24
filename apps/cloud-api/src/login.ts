@@ -4,22 +4,14 @@ const permissions: Record<SessionScope, string> = {
   "projects.create": "Create a project in this organization",
   "source.read": "Read source and build history",
   "source.write": "Upload source and builds",
-  preview: "Create and update previews",
   publish: "Publish to production",
-  transfer: "Transfer this project",
   manage: "Change project roles",
   staff: "Use my current Studio permissions",
   "organizations.manage": "Manage organization members and create organizations",
   "credentials.manage": "Issue and revoke CI credentials",
 };
 
-const routine: SessionScope[] = [
-  "projects.create",
-  "source.read",
-  "source.write",
-  "preview",
-  "publish",
-];
+const routine: SessionScope[] = ["projects.create", "source.read", "source.write", "publish"];
 
 export function loginPage() {
   const nonce = crypto.randomUUID();
@@ -143,10 +135,8 @@ function select() {
   byId("warning").hidden = true;
   byId("environment").textContent = "";
   if (!target) return;
-  const {project, preview, published, scopes} = target;
-  byId("environment").textContent = project
-    ? "Production " + (published ? "is live" : "is unpublished") + (preview ? ". Preview at " + preview.hostname : ". No active preview.")
-    : "These permissions apply to the project you create.";
+  const {project, scopes} = target;
+  if (!project) byId("environment").textContent = "These permissions apply to the project you create.";
   for (const scope of scopes) {
     const label = document.createElement("label");
     const box = document.createElement("input");
