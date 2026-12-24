@@ -565,6 +565,9 @@ importers:
       '@repo/deploy':
         specifier: workspace:*
         version: link:../../packages/deploy
+      '@repo/domains':
+        specifier: workspace:*
+        version: link:../../cloud/domains
       '@repo/email-contract':
         specifier: workspace:*
         version: link:../../modules/email/contract

@@ -55,6 +55,7 @@
     "@repo/content-contract": "workspace:*",
     "@repo/data-contract": "workspace:*",
     "@repo/deploy": "workspace:*",
+    "@repo/domains": "workspace:*",
     "@repo/email-contract": "workspace:*",
     "@repo/forms-contract": "workspace:*",
     "@repo/local-dev": "workspace:*",
