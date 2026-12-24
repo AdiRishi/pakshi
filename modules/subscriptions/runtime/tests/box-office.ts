@@ -109,7 +109,6 @@ export const open = Effect.gen(function* () {
     },
     read: {
       resources: (userId: string) => resources(userId, null),
-      hasMany: resources,
       has: (userId: string, resource: string) =>
         Effect.map(resources(userId, [resource]), (found) => found.has(resource)),
     },
