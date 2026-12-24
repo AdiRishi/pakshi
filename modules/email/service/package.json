@@ -17,11 +17,11 @@
     "test": "check-package"
   },
   "dependencies": {
-    "@cloudflare/workers-types": "catalog:",
+    "@pakshi/runtime": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {
-    "@repo/delivery": "workspace:*",
+    "@repo/email-contract": "workspace:*",
     "@repo/package-checks": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "typescript": "catalog:"
