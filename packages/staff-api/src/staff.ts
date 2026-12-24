@@ -2,28 +2,22 @@ import type { makeContent } from "@pakshi/content-runtime";
 import type { makeEmail } from "@pakshi/email-runtime";
 import type { makeForms } from "@pakshi/forms-runtime";
 import type { makeMedia } from "@pakshi/media-runtime";
+import type { StaffMember } from "@pakshi/runtime";
 import { Draft, InboxChange, InboxQuery, PublishInput, Retention } from "@repo/forms-contract";
-import type { makeJobs } from "@repo/jobs";
 import { moduleNames, type RuntimeConfig } from "@repo/module-plan";
-import { permitsModule } from "@repo/permissions";
-import { ModuleGrants } from "@repo/permissions/schema";
-import type { makeRecords } from "@repo/records";
-import type { InvokeStaff, StaffActor } from "@repo/records/types";
-import { authorize, isOperatorLink, issuesSession } from "@repo/staff-directory";
+import { isModuleOperation, requestGrants, type ModulePermission } from "@repo/permissions";
+import { Grants } from "@repo/permissions/schema";
+import { authorize, isOperatorLink } from "@repo/staff-directory";
 import type { makeTestInbox } from "@repo/test-inbox";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { routeContent } from "./content.ts";
-import { routeJobs } from "./jobs.ts";
 import { routeMedia } from "./media.ts";
-import { routeRecords } from "./records.ts";
 import { routeShop, type ShopServices } from "./shop.ts";
 
 export interface StaffBindings {
-  readonly CONFIG: RuntimeConfig;
-  readonly SITE?: { staffAction: InvokeStaff } | undefined;
   readonly SITE_ORIGIN?: string;
   readonly DB: D1Database;
   readonly STAFF_TOKEN?: string;
@@ -34,27 +28,32 @@ export interface StaffBindings {
   readonly WORKFLOW_ENVIRONMENT?: string;
 }
 
-/** Names with a colon are capabilities of this Runtime. A module name can't contain one. */
-async function enabledModules(
-  env: StaffBindings,
-  request: Request,
-  { jobs }: Pick<StaffServices, "jobs">,
-) {
-  const names = moduleNames(env.CONFIG);
+/** What the release's modules declare for staff. */
+export interface ModuleOperations {
+  readonly permissions: readonly ModulePermission[];
+  readonly find: (path: string) => {
+    readonly permission: string;
+    readonly run: (input: Schema.Json, staff: StaffMember) => Effect.Effect<Schema.Json, Error>;
+  } | null;
+}
+
+function enabledModules(env: StaffBindings, request: Request, config: RuntimeConfig) {
+  const names = moduleNames(config);
   if (
     env.WORKFLOW_ENVIRONMENT &&
     (env.STAFF_PROJECT || request.headers.has("X-Pakshi-Workflow-Deployment"))
   )
-    names.push("workflows", "workflows:list");
-  if (await Effect.runPromise(jobs().reportable())) names.push("jobs:report");
+    names.push("workflows");
   return names;
 }
 
 export interface StaffServices extends ShopServices {
-  readonly jobs: () => ReturnType<typeof makeJobs>;
+  readonly config: RuntimeConfig;
+  readonly operations: ModuleOperations;
   readonly workflows:
     | { handle(request: Request, operator: boolean): Promise<Response> }
     | undefined;
+  /** Prepares, switches and backfills releases for the deployment host. */
   readonly handleSchema: (request: Request) => Promise<Response>;
   readonly testCodes?:
     | (() => Promise<{ messages: readonly { email: string; subject: string; text: string }[] }>)
@@ -62,7 +61,6 @@ export interface StaffServices extends ShopServices {
   readonly initialize: Effect.Effect<string, { readonly message: string }>;
   readonly content: ReturnType<typeof makeContent> | undefined;
   readonly media: ReturnType<typeof makeMedia> | undefined;
-  readonly records: ReturnType<typeof makeRecords> | undefined;
   readonly forms:
     | Pick<
         ReturnType<typeof makeForms>,
@@ -126,15 +124,22 @@ function validBearer(request: Request, token: string) {
   return expected.length === supplied.length && crypto.subtle.timingSafeEqual(expected, supplied);
 }
 
-const decodeGrants = Schema.decodeOption(Schema.fromJsonString(ModuleGrants));
+const decodeGrants = Schema.decodeOption(Schema.fromJsonString(Grants));
+const decodeInput = Schema.decodeEffect(Schema.fromJsonString(Schema.Json));
+
+const isInvalidInput = Schema.is(Schema.TaggedStruct("InvalidInput", { message: Schema.String }));
+
+interface Actor extends StaffMember {
+  readonly permissions: readonly string[];
+}
 const unauthorized = () =>
   new Response("Unauthorized", { status: 401, headers: { "WWW-Authenticate": "Bearer" } });
 
 async function authenticate(
   request: Request,
   env: StaffBindings,
-  services: () => StaffServices,
-): Promise<Response | StaffActor | "operator"> {
+  { config, operations }: StaffServices,
+): Promise<Response | Actor | "operator"> {
   const { STAFF_TOKEN: token, STAFF_PROJECT: project, STAFF_SECRET: secret } = env;
   if (!token?.trim()) return unauthorized();
   const trusted = request.headers.has("Authorization");
@@ -142,16 +147,16 @@ async function authenticate(
   if (project) {
     if (trusted && !isOperatorLink(new URL(request.url).pathname)) return "operator";
     if (!secret?.trim()) return unauthorized();
-    const access = await authorize(request, {
+    return authorize(request, {
       db: env.DB,
       secret,
       project,
       trusted,
-      modules: issuesSession(request, new URL(request.url).pathname)
-        ? await enabledModules(env, request, services())
-        : [],
+      site: async () => ({
+        modules: enabledModules(env, request, config),
+        permissions: operations.permissions,
+      }),
     });
-    return access instanceof Response ? access : { id: access.id, owner: access.owner };
   }
 
   if (!trusted) return unauthorized();
@@ -159,11 +164,42 @@ async function authenticate(
   const grants = request.headers.get("X-Pakshi-Permissions");
   if (id === null && grants === null) return "operator";
   const permissions = decodeGrants(grants ?? "");
-  if (!id || Option.isNone(permissions) || !permitsModule(request, permissions.value)) {
+  if (!id || Option.isNone(permissions) || !requestGrants(request, permissions.value).length) {
     return new Response("Forbidden", { status: 403 });
   }
-  return { id, owner: request.headers.get("X-Pakshi-Owner") === "1" };
+  return {
+    id,
+    email: request.headers.get("X-Pakshi-Email"),
+    owner: request.headers.get("X-Pakshi-Owner") === "1",
+    permissions: permissions.value,
+  };
 }
+
+/** `POST /api/<module>/<operation>`, with JSON in and out. */
+const callModule = Effect.fnUntraced(function* (
+  request: Request,
+  { find }: ModuleOperations,
+  actor: Actor | "operator",
+) {
+  const operation = find(new URL(request.url).pathname);
+  if (!operation) return notFound();
+  if (request.method !== "POST")
+    return new Response("Use POST for this operation.", { status: 405 });
+  const staff =
+    actor === "operator" ? { id: actor, email: null, owner: true, permissions: [] } : actor;
+  if (!staff.owner && !staff.permissions.includes(operation.permission))
+    return new Response("Forbidden", { status: 403 });
+  const input = yield* decodeInput(yield* Effect.promise(() => request.text()));
+  const { id, email, owner } = staff;
+  return yield* Effect.match(operation.run(input, { id, email, owner }), {
+    onSuccess: (output) => Response.json(output),
+    onFailure: (error) => {
+      if (isInvalidInput(error)) return new Response(error.message, { status: 400 });
+      console.error(`${new URL(request.url).pathname} failed: ${error.message}`);
+      return new Response("The operation failed.", { status: 500 });
+    },
+  });
+});
 
 const notFound = () => new Response("Not found", { status: 404 });
 
@@ -179,15 +215,15 @@ const route = Effect.fnUntraced(function* (
   request: Request,
   services: StaffServices,
   env: StaffBindings,
-  actor: StaffActor | "operator",
-  invoke?: InvokeStaff,
+  actor: Actor | "operator",
 ) {
   const {
+    config,
+    operations,
     initialize,
     forms,
     content,
     media,
-    records,
     notifications,
     testCodes,
     handleSchema,
@@ -237,37 +273,25 @@ const route = Effect.fnUntraced(function* (
     return Response.json(yield* Effect.promise(testCodes));
   }
   if (pathname === "/modules" && method === "GET")
-    return Response.json(yield* Effect.promise(() => enabledModules(env, request, services)));
-  if (pathname === "/jobs" || pathname.startsWith("/jobs/"))
-    return yield* routeJobs(request, services.jobs(), actor === "operator" ? actor : actor.id);
-  if (
-    resource === "records" ||
-    resource === "commerce" ||
-    resource === "orders" ||
-    resource === "payments"
-  ) {
+    return Response.json({
+      modules: enabledModules(env, request, config),
+      permissions: operations.permissions,
+    });
+  if (isModuleOperation(request)) return yield* callModule(request, operations, actor);
+  if (resource === "commerce" || resource === "orders" || resource === "payments") {
     if (actor === "operator" || actor.id === "operator" || actor.id.startsWith("operator:")) {
       return new Response("Forbidden", { status: 403 });
     }
-    if (resource !== "records") return yield* routeShop(request, services);
-    if (!records || !env.CONFIG.data) return notFound();
-    const site = env.SITE;
-    return yield* routeRecords({
-      request,
-      config: env.CONFIG.data,
-      records,
-      actor,
-      invoke: env.STAFF_PROJECT ? site && ((input) => site.staffAction(input)) : invoke,
-    });
+    return yield* routeShop(request, services);
   }
   if (media && (pathname === "/media" || pathname.startsWith("/media/"))) {
     return yield* Effect.promise(() => routeMedia(request, media));
   }
-  if (pathname === "/content" && method === "GET") return Response.json(env.CONFIG.content ?? null);
-  if (pathname.startsWith("/content/") && content && env.CONFIG.content) {
+  if (pathname === "/content" && method === "GET") return Response.json(config.content ?? null);
+  if (pathname.startsWith("/content/") && content && config.content) {
     return yield* routeContent({
       request,
-      config: env.CONFIG.content,
+      config: config.content,
       content,
       actor: actor === "operator" ? actor : actor.id,
       siteOrigin: env.SITE_ORIGIN,
@@ -314,7 +338,7 @@ const route = Effect.fnUntraced(function* (
     const receipt = yield* decodeId(id);
     if (action === undefined && method === "GET") return result(yield* forms.open(receipt));
     if (action === undefined && method === "DELETE") return mutation(yield* forms.remove(receipt));
-    if (action === "retry-webhook" && method === "POST" && env.CONFIG.forms?.webhook) {
+    if (action === "retry-webhook" && method === "POST" && config.forms?.webhook) {
       return Response.json({ retried: yield* forms.retryWebhook(receipt) });
     }
     if (action === "retry" && method === "POST" && notifications) {
@@ -343,18 +367,13 @@ const route = Effect.fnUntraced(function* (
   return notFound();
 });
 
-export async function handleStaff(
-  request: Request,
-  env: StaffBindings,
-  services: () => StaffServices,
-  invoke?: InvokeStaff,
-) {
+export async function handleStaff(request: Request, env: StaffBindings, services: StaffServices) {
   const access = await authenticate(request, env, services);
   const response =
     access instanceof Response
       ? access
       : await Effect.runPromise(
-          Effect.match(route(request, services(), env, access, invoke), {
+          Effect.match(route(request, services, env, access), {
             onSuccess: (response) => response,
             onFailure: () => new Response("Invalid request", { status: 400 }),
           }),

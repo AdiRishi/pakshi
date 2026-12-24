@@ -2,10 +2,16 @@ import { createExecutionContext } from "cloudflare:test";
 import { assert } from "vitest";
 
 import Runtime, { SiteApi } from "../src/index.ts";
+import { memoryQueue, siteClient } from "./client.ts";
 
 export async function startWithVisitors(
-  bindings: ConstructorParameters<typeof Runtime>[1] & { SITE_ORIGIN: string; STAFF_TOKEN: string },
+  host: Omit<ConstructorParameters<typeof Runtime>[1], "JOBS"> & {
+    SITE_ORIGIN: string;
+    STAFF_TOKEN: string;
+  },
 ) {
+  const jobs = memoryQueue();
+  const bindings = { ...host, JOBS: jobs.queue };
   function staff(path: string, method = "GET") {
     return new Request((bindings.STAFF_ORIGIN ?? "https://staff") + "/" + path, {
       method,
@@ -14,7 +20,7 @@ export async function startWithVisitors(
   }
   const context = createExecutionContext();
   const runtime = new Runtime(context, bindings);
-  const site = new SiteApi(context, bindings);
+  const site = siteClient(new SiteApi(context, bindings));
   const init = await runtime.fetch(staff("initialize", "POST"));
   assert.equal(init.status, 200);
   const origin = bindings.SITE_ORIGIN;
@@ -41,5 +47,5 @@ export async function startWithVisitors(
     assert(cookie);
     return cookie;
   }
-  return { runtime, site, login, auth, context };
+  return { runtime, site, login, auth, context, jobs };
 }

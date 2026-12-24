@@ -11,10 +11,14 @@
     "compile": "tsc"
   },
   "dependencies": {
+    "@pakshi/data-runtime": "workspace:*",
+    "@pakshi/runtime": "workspace:*",
     "@repo/bindings": "workspace:*",
+    "@repo/jobs": "workspace:*",
     "@repo/module-plan": "workspace:*",
     "@repo/release-format": "workspace:*",
     "@repo/runtime-worker": "workspace:*",
+    "drizzle-orm": "catalog:",
     "effect": "catalog:",
     "esbuild": "catalog:",
     "miniflare": "catalog:"

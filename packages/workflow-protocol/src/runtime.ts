@@ -1,4 +1,4 @@
-import type { Json, ModuleBinding, ModuleRequest } from "@repo/protocol";
+import type { Json, ModuleBinding, ModuleCall } from "@repo/protocol";
 import { z } from "zod";
 
 import {
@@ -18,7 +18,10 @@ interface Options {
   readonly db: D1Database;
   readonly environment: string;
   readonly host: WorkflowHost;
-  readonly sdks: ReadonlyMap<string, ModuleBinding>;
+  /** SDK contracts this Runtime still answers. */
+  readonly sdks: ReadonlySet<string>;
+  /** Connects a run to the release it started with. */
+  readonly connect: (release: string | undefined) => ModuleBinding;
 }
 
 export interface WorkflowStart {
@@ -29,8 +32,7 @@ export interface WorkflowStart {
 
 export interface WorkflowReport extends WorkflowRun {
   readonly key: string;
-  /** Null for a run saved before the Runtime recorded start times. */
-  readonly startedAt: number | null;
+  readonly startedAt: number;
   readonly status: "pending" | WorkflowStatus;
   readonly output?: Json;
   readonly issue:
@@ -127,26 +129,20 @@ const matches = `environment = ? AND id = ? AND name = ? AND revision = ? AND sd
 const columns =
   "environment, id, name, business_key AS key, revision, sdk, status, issue, started_at AS startedAt";
 
-export function makeWorkflowRuns({ db, host, environment, sdks }: Options) {
+export function makeWorkflowRuns({ db, host, environment, sdks, connect }: Options) {
   environmentSchema.parse(environment);
 
   async function initialize() {
-    const added = [
-      { table: "workflow_catalogue", column: "deployment", type: "INTEGER NOT NULL DEFAULT 0" },
-      { table: "workflow_runs", column: "started_at", type: "INTEGER" },
-    ].map(({ table, column, type }) => ({
-      present: db.prepare("SELECT 1 FROM pragma_table_info(?) WHERE name = ?").bind(table, column),
-      add: db.prepare(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`),
-    }));
     await db.batch([
       db.prepare(`CREATE TABLE IF NOT EXISTS workflow_catalogue (
-        environment TEXT PRIMARY KEY, active TEXT NOT NULL, deployment INTEGER NOT NULL DEFAULT 0
+        environment TEXT PRIMARY KEY, active TEXT NOT NULL, deployment INTEGER NOT NULL DEFAULT 0,
+        release TEXT
       ) STRICT`),
       db.prepare(`CREATE TABLE IF NOT EXISTS workflow_runs (
         environment TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, business_key TEXT NOT NULL,
         revision TEXT NOT NULL, sdk TEXT NOT NULL, input TEXT NOT NULL,
         status TEXT NOT NULL DEFAULT 'pending', issue TEXT, checked_at INTEGER NOT NULL DEFAULT 0,
-        started_at INTEGER, PRIMARY KEY (environment, id), UNIQUE (environment, name, business_key)
+        started_at INTEGER NOT NULL, release TEXT, PRIMARY KEY (environment, id), UNIQUE (environment, name, business_key)
       ) STRICT`),
       db.prepare(`CREATE INDEX IF NOT EXISTS workflow_recovery
         ON workflow_runs (environment, checked_at) WHERE ${open}`),
@@ -161,21 +157,12 @@ export function makeWorkflowRuns({ db, host, environment, sdks }: Options) {
         FOREIGN KEY (environment, run_id) REFERENCES workflow_runs (environment, id)
       ) STRICT`),
     ]);
-    for (const { present, add } of added) {
-      if (await present.first()) continue;
-      try {
-        await add.run();
-      } catch (error) {
-        // Two initializers can both observe the old schema.
-        if (!(await present.first())) throw error;
-      }
-    }
   }
 
   async function activate(
     active: readonly WorkflowRevision[],
     retained: readonly WorkflowRevision[] = [],
-    deployment?: number,
+    { deployment, release }: { deployment?: number; release?: string | undefined } = {},
   ) {
     if (new Set(active.map((r) => r.name)).size !== active.length) {
       throw new InvalidWorkflow("Select one active revision per workflow.");
@@ -187,17 +174,24 @@ export function makeWorkflowRuns({ db, host, environment, sdks }: Options) {
 
     // A concurrent start must either pin the new revision or block retirement of the old one.
     const result = await db
-      .prepare(`INSERT INTO workflow_catalogue (environment, active, deployment)
-      SELECT ?1, ?2, coalesce(?4, 0) WHERE NOT EXISTS (
+      .prepare(`INSERT INTO workflow_catalogue (environment, active, deployment, release)
+      SELECT ?1, ?2, coalesce(?4, 0), ?5 WHERE NOT EXISTS (
         SELECT 1 FROM workflow_runs r WHERE r.environment = ?1 AND ${open} AND NOT EXISTS (
           SELECT 1 FROM json_each(?3) pin
           WHERE pin.value ->> 'name' = r.name AND pin.value ->> 'revision' = r.revision
             AND pin.value ->> 'sdk' = r.sdk
         )
-      ) ON CONFLICT (environment) DO UPDATE SET active = excluded.active, deployment = excluded.deployment
+      ) ON CONFLICT (environment) DO UPDATE SET active = excluded.active,
+        deployment = excluded.deployment, release = excluded.release
       WHERE (?4 IS NULL AND deployment = 0) OR excluded.deployment > deployment
          OR (excluded.deployment = deployment AND excluded.active = active)`)
-      .bind(environment, JSON.stringify(active), JSON.stringify(supported), deployment ?? null)
+      .bind(
+        environment,
+        JSON.stringify(active),
+        JSON.stringify(supported),
+        deployment ?? null,
+        release ?? null,
+      )
       .run();
     if (!result.meta.changes)
       throw new WorkflowInUse("Keep the code and SDK of each open workflow.");
@@ -300,13 +294,14 @@ export function makeWorkflowRuns({ db, host, environment, sdks }: Options) {
     return saved;
   }
 
+  /** The catalogue pins the code and the release together, so a run never mixes two releases. */
   async function start(request: WorkflowStart, deployment?: number) {
     const { name, key, input } = startSchema.parse(request);
     const value = encode(input);
     const [, found] = await db.batch<WorkflowReport & { input: string }>([
       db
-        .prepare(`INSERT INTO workflow_runs (environment, id, name, business_key, revision, sdk, input, started_at)
-        SELECT ?1, ?2, ?3, ?4, pin.value ->> 'revision', pin.value ->> 'sdk', ?5, ?7
+        .prepare(`INSERT INTO workflow_runs (environment, id, name, business_key, revision, sdk, input, started_at, release)
+        SELECT ?1, ?2, ?3, ?4, pin.value ->> 'revision', pin.value ->> 'sdk', ?5, ?7, release
         FROM workflow_catalogue, json_each(active) pin
         WHERE environment = ?1 AND pin.value ->> 'name' = ?3 AND (?6 IS NULL OR deployment = ?6)
         ON CONFLICT (environment, name, business_key) DO NOTHING`)
@@ -430,13 +425,12 @@ export function makeWorkflowRuns({ db, host, environment, sdks }: Options) {
 
   function authorize(run: WorkflowRun) {
     const pin = workflowRunSchema.parse(run);
-    const sdk = sdks.get(pin.sdk);
-    if (!sdk || pin.environment !== environment) throw new WorkflowUnavailable();
-    return { sdk, params: [environment, pin.id, pin.name, pin.revision, pin.sdk] };
+    if (!sdks.has(pin.sdk) || pin.environment !== environment) throw new WorkflowUnavailable();
+    return [environment, pin.id, pin.name, pin.revision, pin.sdk];
   }
 
   async function workflowInput(run: WorkflowRun): Promise<Json> {
-    const { params } = authorize(run);
+    const params = authorize(run);
     // Execution itself confirms creation even if the create response never arrives.
     const accepted = await db
       .prepare(`UPDATE workflow_runs SET status = 'running'
@@ -447,15 +441,21 @@ export function makeWorkflowRuns({ db, host, environment, sdks }: Options) {
     return z.json().parse(JSON.parse(accepted.input));
   }
 
-  async function workflowInvoke(run: WorkflowRun, request: ModuleRequest) {
-    const { sdk, params } = authorize(run);
+  async function connection(run: WorkflowRun) {
     const accepted = await db
-      .prepare(`SELECT 1 FROM workflow_runs WHERE ${matches}`)
-      .bind(...params)
-      .first();
+      .prepare(`SELECT release FROM workflow_runs WHERE ${matches}`)
+      .bind(...authorize(run))
+      .first<{ release: string | null }>();
     if (!accepted) throw new WorkflowUnavailable();
-    const { name, version, method, input } = request;
-    return sdk.invoke({ name, version, method, input });
+    return connect(accepted.release ?? undefined);
+  }
+
+  async function workflowInvoke(run: WorkflowRun, { module, operation, input }: ModuleCall) {
+    return (await connection(run)).invoke({ module, operation, input });
+  }
+
+  async function workflowRequest(run: WorkflowRun, module: string, request: Request) {
+    return (await connection(run)).request(module, request);
   }
 
   return {
@@ -470,5 +470,6 @@ export function makeWorkflowRuns({ db, host, environment, sdks }: Options) {
     recover,
     workflowInput,
     workflowInvoke,
+    workflowRequest,
   };
 }

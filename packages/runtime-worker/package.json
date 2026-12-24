@@ -25,14 +25,12 @@
     "@repo/diagnostics": "workspace:*",
     "@repo/email-provider": "workspace:*",
     "@repo/forms-contract": "workspace:*",
-    "@repo/jobs": "workspace:*",
     "@repo/media-contract": "workspace:*",
     "@repo/migrations": "workspace:*",
     "@repo/module-plan": "workspace:*",
     "@repo/payments-contract": "workspace:*",
     "@repo/protocol": "workspace:*",
-    "@repo/records": "workspace:*",
-    "@repo/runtime-rpc": "workspace:*",
+    "@repo/runtime-context": "workspace:*",
     "@repo/schema-plan": "workspace:*",
     "@repo/site-callbacks": "workspace:*",
     "@repo/staff-api": "workspace:*",
@@ -48,8 +46,10 @@
   "devDependencies": {
     "@cloudflare/vitest-plugin": "catalog:",
     "@cloudflare/workers-types": "catalog:",
+    "@repo/sdk-client": "workspace:*",
     "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",
+    "drizzle-orm": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

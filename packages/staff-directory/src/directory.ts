@@ -2,12 +2,18 @@ import {
   permissions,
   type Invitation,
   type Member,
-  type Permission,
+  type ModulePermission,
   type Session,
 } from "@repo/permissions";
 import { Grants } from "@repo/permissions/schema";
 import { initializeSignIn } from "@repo/sign-in";
 import * as Schema from "effect/Schema";
+
+/** What the site's modules offer to staff. */
+export interface SiteAccess {
+  readonly modules: readonly string[];
+  readonly permissions: readonly ModulePermission[];
+}
 
 const lifetime = 48 * 60 * 60 * 1000;
 const decodeGrants = Schema.decodeSync(Schema.fromJsonString(Grants));
@@ -73,13 +79,13 @@ interface MemberRow {
   permissions: string;
 }
 
-function member(row: MemberRow): Member {
+function member(row: MemberRow, available: readonly string[]): Member {
   return {
     id: row.id,
     email: row.email,
     name: row.name,
     owner: Boolean(row.owner),
-    permissions: row.owner ? [...permissions] : [...decodeGrants(row.permissions)],
+    permissions: row.owner ? [...available] : [...decodeGrants(row.permissions)],
   };
 }
 
@@ -119,7 +125,13 @@ export async function canPublish(
   );
 }
 
-export function directory(db: D1Database, project: string, modules: readonly string[]) {
+export function directory(
+  db: D1Database,
+  project: string,
+  { modules, permissions: declared }: SiteAccess = { modules: [], permissions: [] },
+) {
+  const available = [...permissions, ...declared.map(({ id }) => id)];
+
   function findMember(email: string) {
     return db
       .prepare(`${selectMembers} AND u.email = ?`)
@@ -132,7 +144,14 @@ export function directory(db: D1Database, project: string, modules: readonly str
       .prepare(`${selectMembers} AND m.user_id = ?`)
       .bind(project, userId)
       .first<MemberRow>();
-    return row && { ...member(row), project, modules: [...modules] };
+    return (
+      row && {
+        ...member(row, available),
+        project,
+        modules: [...modules],
+        modulePermissions: [...declared],
+      }
+    );
   }
 
   async function team() {
@@ -151,7 +170,7 @@ export function directory(db: D1Database, project: string, modules: readonly str
       permissions: [...decodeGrants(row.permissions)],
       expiresAt: row.expires_at,
     }));
-    return { members: users.results.map(member), invitations };
+    return { members: users.results.map((row) => member(row, available)), invitations };
   }
 
   async function bootstrap(email: string) {
@@ -167,7 +186,7 @@ export function directory(db: D1Database, project: string, modules: readonly str
         project,
         email,
         await tokenHash(token),
-        JSON.stringify(permissions),
+        JSON.stringify(available),
         Date.now() + lifetime,
         project,
       )
@@ -175,7 +194,7 @@ export function directory(db: D1Database, project: string, modules: readonly str
     return result.meta.changes ? { token } : null;
   }
 
-  async function invite(actor: Session, email: string, grants: readonly Permission[]) {
+  async function invite(actor: Session, email: string, grants: readonly string[]) {
     const token = crypto.randomUUID();
     const now = Date.now();
     const result = await db
@@ -238,7 +257,7 @@ export function directory(db: D1Database, project: string, modules: readonly str
     return result.meta.changes > 0;
   }
 
-  async function changeMember(actor: Session, id: string, grants: readonly Permission[] | null) {
+  async function changeMember(actor: Session, id: string, grants: readonly string[] | null) {
     if (actor.id === id) return false;
     const target = `WHERE project = ? AND id = ? AND owner = 0 AND ${withinGrants}`;
     const params = [project, id, actor.id, JSON.stringify(actor.permissions)];
@@ -250,5 +269,16 @@ export function directory(db: D1Database, project: string, modules: readonly str
     return (await change.run()).meta.changes > 0;
   }
 
-  return { findMember, session, team, bootstrap, invite, invitation, redeem, cancel, changeMember };
+  return {
+    available,
+    findMember,
+    session,
+    team,
+    bootstrap,
+    invite,
+    invitation,
+    redeem,
+    cancel,
+    changeMember,
+  };
 }

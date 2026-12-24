@@ -3,30 +3,35 @@ import { makeCheckout, type CheckoutOptions } from "@pakshi/payments-runtime/che
 import type { SiteUser } from "@repo/auth-contract/site";
 import { Prepare } from "@repo/commerce-contract";
 import { reportAccess } from "@repo/diagnostics";
+import type { BuiltinConfig } from "@repo/module-plan";
 import { AccessProblem, Confirm, Recovery, Start } from "@repo/payments-contract";
-import type { Shop, Visitor } from "@repo/payments-contract/api";
-import { checkoutPaid } from "@repo/site-callbacks";
+import type { Shop } from "@repo/payments-contract/api";
 import { makeTestPayments } from "@repo/test-payments";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { identifyGuest } from "./guests.ts";
-import { activeRelease, runtimeJobs, type ReleaseBindings } from "./release.ts";
-
-export interface ShopBindings extends ReleaseBindings {
+export interface ShopBindings {
+  readonly DB: D1Database;
+  readonly MODE?: string;
+  readonly SITE_ORIGIN?: string;
   readonly PAYMENT_URL?: string;
+}
+
+interface ShopServices {
+  /** Runs work after the reply. */
+  readonly defer: (work: Effect.Effect<void>) => void;
+  /** Tells the site about a paid checkout. Fails while its handlers may be changing. */
+  readonly announce: NonNullable<CheckoutOptions["enqueuePaid"]>;
+  readonly discounts?: CheckoutOptions["discounts"];
 }
 
 export function store(
   env: ShopBindings,
-  context: ExecutionContext,
-  {
-    discounts = {},
-    handlersReady = false,
-  }: { discounts?: CheckoutOptions["discounts"]; handlersReady?: boolean } = {},
+  config: BuiltinConfig,
+  { defer, announce, discounts = {} }: ShopServices,
 ) {
-  const { CONFIG: config, DB: db, SITE_ORIGIN: siteOrigin } = env;
+  const { DB: db, SITE_ORIGIN: siteOrigin } = env;
   if (!config.payments) return;
   if (!siteOrigin || !env.PAYMENT_URL) throw new Error("Missing payment bindings.");
   if (env.MODE !== "simulated") throw new Error("Connect a payment provider before selling.");
@@ -44,19 +49,12 @@ export function store(
     offers,
     presentation,
     discounts,
-    enqueuePaid: Effect.fnUntraced(function* ({ checkoutId: id, offer, recipientId, resources }) {
-      // The old handler list would discard this event, so leave it saved until the switch ends.
-      const ready = env.STAFF_PROJECT
-        ? yield* Effect.promise(async () => (await activeRelease(env)) !== undefined)
-        : handlersReady;
-      if (!ready) return yield* Effect.fail("The release's handlers are not registered yet.");
-      yield* runtimeJobs(env).emit(checkoutPaid({ id, offer, recipientId, resources }));
-    }),
+    enqueuePaid: announce,
     returnOrigin: new URL(returnPath, siteOrigin).href,
     provider: test.provider,
   });
   const notify = (event: PaymentWebhook) => Effect.runPromise(checkout.webhook(event));
-  const deliver = () => context.waitUntil(Effect.runPromise(checkout.drain()));
+  const deliver = () => defer(checkout.drain());
   return {
     checkout,
     deliver,
@@ -104,25 +102,24 @@ const needsDelivery = Schema.is(
   Schema.Struct({ status: Schema.Literal("paid"), fulfilment: Schema.Literal("pending") }),
 );
 
+export interface Shopper {
+  readonly user: SiteUser | null;
+  readonly guestId: string | null;
+}
+
 export async function visitShop<K extends keyof Shop>(
   env: ShopBindings,
+  config: BuiltinConfig,
+  services: ShopServices,
   operation: K,
   input: Shop[K]["input"],
-  visitor: Visitor,
-  user: SiteUser | null,
-  context: ExecutionContext,
-  discounts?: CheckoutOptions["discounts"],
+  { user, guestId }: Shopper,
 ): Promise<Shop[K]["result"]> {
-  const shop = store(env, context, { discounts });
+  const shop = store(env, config, services);
   if (!shop) throw new Error("Payments are disabled.");
   const { checkout } = shop;
   const { commerce, orders, access, customers, subscriptions } = checkout;
-  const config = env.CONFIG;
 
-  const guestId =
-    (!user || operation === "claimCart") &&
-    visitor.guest &&
-    (await Effect.runPromise(identifyGuest(env.DB, visitor.guest)));
   const guest = guestId ? "guest:" + guestId : null;
   const account = user && "user:" + user.id;
   const buyer = account ?? guest;
@@ -242,7 +239,6 @@ export async function visitShop<K extends keyof Shop>(
       return Effect.runPromise(subscriptions.cancelAtPeriodEnd(agreementId));
     },
   };
-  if (!Object.hasOwn(methods, operation)) throw new Error("Unknown shop operation.");
   const result = await methods[operation](input);
   if (needsDelivery(result)) shop.deliver();
   return result;

@@ -1,5 +1,4 @@
 import { createStaffClient, type Permission } from "@pakshi/staff";
-import { makeJobs } from "@repo/jobs";
 import { initializeStaff } from "@repo/staff-directory";
 import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
@@ -17,17 +16,7 @@ declare global {
 
 const origin = "https://studio.example.com";
 export const operator = { Authorization: "Bearer test-staff" };
-const runtime: StaffBindings = {
-  DB: env.DB,
-  STAFF_TOKEN: "test-staff",
-  CONFIG: {
-    extensions: [
-      { id: "extension", name: "commerce", version: "1.0.0", options: {} },
-      { id: "extension", name: "orders", version: "1.0.0", options: {} },
-      { id: "extension", name: "payments", version: "1.0.0", options: {} },
-    ],
-  },
-};
+const runtime: StaffBindings = { DB: env.DB, STAFF_TOKEN: "test-staff" };
 export const standalone: StaffBindings = {
   ...runtime,
   STAFF_SECRET: crypto.randomUUID(),
@@ -39,25 +28,22 @@ type Shop = Pick<StaffServices, "commerce" | "orders" | "payments" | "orderUrl">
 
 export function staff(shop: Shop, bindings = runtime) {
   return (request: Request) =>
-    handleStaff(request, bindings, () => ({
+    handleStaff(request, bindings, {
       ...shop,
+      config: {
+        commerce: { id: "commerce" },
+        orders: { id: "orders", path: "/orders" },
+        payments: { id: "payments", presentation: "hosted", returnPath: "/checkout", offers: {} },
+      },
+      operations: { permissions: [], find: () => null },
       content: undefined,
       forms: undefined,
       media: undefined,
-      records: undefined,
       workflows: undefined,
       notifications: undefined,
-      jobs: () =>
-        makeJobs({
-          db: env.DB,
-          environmentId: "walks",
-          revision: "1",
-          preview: false,
-          handlers: [],
-        }),
       initialize: Effect.succeed("walks"),
       handleSchema: async () => new Response(null, { status: 404 }),
-    }));
+    });
 }
 
 export async function studio(shop: Shop, permissions?: Permission[]) {

@@ -179,7 +179,7 @@ async function startSite(mode: Mode) {
 }
 
 it.each(["standalone", "managed"] as const)(
-  "replays a recorded quote under the original %s code and SDK after a switch",
+  "replays a recorded quote under the original %s code and release after a switch",
   async (mode) => {
     const { api, restart, waitForQuote } = await startSite(mode);
     const [{ id: runId, issue }, retry] = await Promise.all([
@@ -197,14 +197,14 @@ it.each(["standalone", "managed"] as const)(
     await current.signal(runId);
     await expect.poll(async () => (await current.inspect(runId))?.status).toBe("complete");
     expect(await current.inspect(runId)).toMatchObject({ status: "complete", output: true });
-    expect(await current.payment("bay-9")).toEqual({ cents: 1500, hours: 48, sdk: "modules-v2" });
+    expect(await current.payment("bay-9")).toEqual({ cents: 1500, hours: 48, release: "spring" });
 
     const next = await current.start("bay-10");
     expect(await waitForQuote(next.id, "second")).toBe(1500);
     await current.decide("bay-10", "approved");
     await current.signal(next.id);
     await expect.poll(async () => (await current.inspect(next.id))?.status).toBe("complete");
-    expect(await current.payment("bay-10")).toEqual({ cents: 1500, hours: 24, sdk: "modules-v3" });
+    expect(await current.payment("bay-10")).toEqual({ cents: 1500, hours: 24, release: "summer" });
   },
 );
 
