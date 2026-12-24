@@ -88,3 +88,19 @@ pnpm operator reset-password lee@example.com
 ```
 
 Share the link in `resetFile` only with that person. The link expires after 30 minutes. Changing the password cancels every other link. [Resetting the password](../../docs/capabilities/identity.mdx#reset-a-studio-password) ends everything that the old password opened. The person keeps their roles.
+
+## Uninstall
+
+This deletes every project for good. Tell the customers first, and [back up](../../docs/operations/recovery.mdx) what somebody still needs. `<installation>` stands for the `name` that the installation printed, such as `cloud-768727`.
+
+1. **Take off the protection.** In `infra/src/cloud.ts`, change `Alchemy.RemovalPolicy.protect(isShared)` to `Alchemy.RemovalPolicy.destroy()`, and run `pnpm run deploy`. Until then, Alchemy refuses to delete what the projects can't lose.
+2. **Empty the two shared buckets** in the Cloudflare dashboard. The installation printed their names as `releases` and `workflowCode`. Cloudflare doesn't delete a bucket that has files.
+3. **Delete the installation:**
+
+   ```sh
+   pnpm --filter @repo/cloud-infra exec alchemy destroy --stage prod
+   ```
+
+4. **Delete what belongs to the projects.** Alchemy doesn't know about it. In the dashboard, delete the queues, D1 databases and R2 buckets whose names start with `<installation>-`. Do this after step 3, because Cloudflare keeps a queue while a Runtime uses it.
+5. **Delete the container's images,** all of `pakshi-releaseservice-…` with the commands for [old images](#look-into-a-deployment).
+6. **Delete the second token,** `PROJECTS_API_TOKEN`, and `~/.pakshi/cloud` on every operator's computer.
