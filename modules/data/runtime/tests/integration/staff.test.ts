@@ -27,7 +27,11 @@ function booked(result: CommitResult): StoredRecord {
 it("lets staff create and edit records but not a field only the site may change", async () => {
   const { staff } = await open(walks);
   const saved = booked(
-    await staff("create", { collection: "bookings", values: { contact: "sam@example.com" } }),
+    await staff("create", {
+      collection: "bookings",
+      key: "add-1",
+      values: { contact: "sam@example.com" },
+    }),
   );
   expect(
     await staff("update", {
@@ -59,6 +63,20 @@ it("lets staff create and edit records but not a field only the site may change"
   ).toEqual({ items: [edited], nextCursor: null });
 });
 
+it("adds a record once when staff repeat it after a lost reply", async () => {
+  const { staff, invoke } = await open(walks);
+  const add = (key: string) =>
+    staff<CommitResult>("create", {
+      collection: "bookings",
+      key,
+      values: { contact: "sam@example.com" },
+    });
+  const first = booked(await add("form-1"));
+  expect(await add("form-1")).toMatchObject({ status: "exists", record: { id: first.id } });
+  expect(await invoke("count", { collection: "bookings" })).toBe(1);
+  expect(booked(await add("form-2")).id).not.toBe(first.id);
+});
+
 it("gives staff the default of a field that only the site may set", async () => {
   const status = { type: "select", options: ["booked", "cancelled"] } as const;
   const visits = {
@@ -80,7 +98,8 @@ it("gives staff the default of a field that only the site may set", async () => 
       },
     },
   );
-  const create = (values: Json) => staff<CommitResult>("create", { collection: "visits", values });
+  const create = (values: Json) =>
+    staff<CommitResult>("create", { collection: "visits", key: crypto.randomUUID(), values });
   const asha = booked(await create({ patient: "Asha" }));
   expect(asha).toMatchObject({ status: "booked", minutes: 30 });
   expect(booked(await create({ patient: "Ben", minutes: null }))).not.toHaveProperty("minutes");
@@ -109,7 +128,11 @@ it("runs an action in the site with the staff member, the reviewed record and ch
     },
   });
   const record = booked(
-    await staff("create", { collection: "bookings", values: { contact: "sam@example.com" } }),
+    await staff("create", {
+      collection: "bookings",
+      key: "add-1",
+      values: { contact: "sam@example.com" },
+    }),
   );
   const act = (input: Json, version = record.version) =>
     staff<ActionResult>("action", {
@@ -180,7 +203,11 @@ it("shows staff the message when the site's action throws", async () => {
     },
   });
   const { id, version } = booked(
-    await staff("create", { collection: "bookings", values: { contact: "sam@example.com" } }),
+    await staff("create", {
+      collection: "bookings",
+      key: "add-1",
+      values: { contact: "sam@example.com" },
+    }),
   );
   expect(
     await staff("action", {

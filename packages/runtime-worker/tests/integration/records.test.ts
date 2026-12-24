@@ -170,7 +170,11 @@ it("lets staff without access to Content choose a published entry by its title",
   );
 
   const values = { patient: "Asha", dentist: marlow.id };
-  const saved = await staff("api/data/create", { collection: "visits", values }, reception);
+  const saved = await staff(
+    "api/data/create",
+    { collection: "visits", key: "add-1", values },
+    reception,
+  );
   expect(await saved.json()).toMatchObject({ record: { dentistId: marlow.id } });
   const listed = await staff("api/data/list", { collection: "visits" }, reception);
   expect((await listed.json<RecordPage>()).items).toHaveLength(1);

@@ -114,11 +114,14 @@ const condition = {
   if: Schema.optionalKey(filters),
 };
 
+/** Recognises a repeat of the same write. */
+export const Key = Schema.NonEmptyString.check(Schema.isMaxLength(512));
+
 const operationInput = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("create"),
     ...target,
-    key: Schema.optionalKey(Schema.NonEmptyString.check(Schema.isMaxLength(512))),
+    key: Schema.optionalKey(Key),
     values,
   }),
   Schema.Struct({
@@ -184,7 +187,7 @@ export const StaffAction = Schema.Struct({
   action: name,
   id: Schema.optionalKey(target.id),
   version: Schema.optionalKey(Schema.String),
-  key: Schema.NonEmptyString.check(Schema.isMaxLength(512)),
+  key: Key,
   input: values,
 }) satisfies Schema.Codec<Data.StaffAction>;
 

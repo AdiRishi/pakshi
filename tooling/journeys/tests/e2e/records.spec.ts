@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 import { expect, type Locator, type Page } from "@playwright/test";
 import * as Schema from "effect/Schema";
 
+import { loseReply } from "../http.ts";
 import { acceptInvitation, launch, test } from "../installed-site.ts";
 
 const run = promisify(execFile);
@@ -87,7 +88,13 @@ test("staff choose a published entry and never overwrite a change they have not 
   await adding.getByLabel("Day").fill("Saturday");
   await adding.getByRole("combobox", { name: "Leader, Choose an entry" }).click();
   await owner.getByRole("option", { name: "Priya Nair" }).click();
-  await submitOffline(owner, adding, "Save");
+  // The record is saved, but its reply is lost, so staff press again.
+  await loseReply(owner, "/api/data/create");
+  await adding.getByRole("button", { name: "Save" }).click();
+  await expect(adding.getByRole("alert")).toContainText("Studio couldn't reach the server");
+  await adding.getByRole("button", { name: "Save" }).click();
+  await expect(adding).toHaveCount(0);
+  await expect(owner.getByRole("rowheader")).toHaveCount(1);
   const rota = owner.getByRole("row").filter({ hasText: "Saturday" });
   await expect(rota).toContainText("Priya Nair");
 

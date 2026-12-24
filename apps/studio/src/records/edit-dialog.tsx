@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { api, describeError } from "../api.ts";
+import { once } from "../attempts.ts";
 import { FormDialog } from "../components/form-dialog.tsx";
 import { toasts } from "../components/toasts.tsx";
 import { newInputs } from "../content/inputs.ts";
@@ -37,10 +38,14 @@ export function EditDialog({ collection, record, onClose }: EditDialogProps) {
             version: record.version,
             changes: changesBetween(initial, form.inputs),
           })
-        : api.data("create", { collection: name, values: newValues(form.inputs) }),
+        : // Pressing Save again after a lost reply finds the record that was added.
+          once("record-create", { collection: name, values: newValues(form.inputs) }, (add, key) =>
+            api.data("create", { ...add, key }),
+          ),
     onSuccess: (result) => {
       switch (result.status) {
         case "saved":
+        case "exists":
           toasts.add({ title: t("records.saved") });
           onClose();
           break;

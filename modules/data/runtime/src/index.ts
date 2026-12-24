@@ -20,6 +20,7 @@ import {
   EntriesInput,
   EntryTitle,
   GetInput,
+  Key,
   ListInput,
   Operations,
   RecordPage,
@@ -56,7 +57,11 @@ const Collections = Schema.Array(
   }),
 );
 
-const StaffCreate = Schema.Struct({ collection: Schema.String, values: Schema.JsonObject });
+const StaffCreate = Schema.Struct({
+  collection: Schema.String,
+  key: Key,
+  values: Schema.JsonObject,
+});
 const StaffUpdate = Schema.Struct({
   collection: Schema.String,
   id: Schema.NonEmptyString,
@@ -208,13 +213,13 @@ export default defineModule({
           permission: "manage",
           input: StaffCreate,
           output: CommitResult,
-          run: Effect.fnUntraced(function* ({ collection, values }) {
+          run: Effect.fnUntraced(function* ({ collection, key, values }) {
             return (
               (yield* readOnly(collection, values)) ??
               (yield* commit(
                 database,
                 tables,
-                [{ type: "create", collection, id: crypto.randomUUID(), values }],
+                [{ type: "create", collection, id: crypto.randomUUID(), key, values }],
                 published,
               ))
             );
