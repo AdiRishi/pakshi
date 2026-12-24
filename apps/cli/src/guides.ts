@@ -25,14 +25,19 @@ export function authGuide(client: string) {
   if (new URL(request.url).pathname.startsWith("/__pakshi/auth/")) return ${client}.handle(request)
   Forward Auth requests before calling start.fetch.
 
-  In the browser, send JSON to the same origin. Use Content-Type: application/json.
-  POST /__pakshi/auth/request-code with { email, locale } where locale is "en" or "fr".
-  After { ok: true }, ask for the six-digit code as text, including any leading zero.
-  POST /__pakshi/auth/verify-code with { email, code }.
-  If the response is { mfaRequired: true }, send the second code to
-  POST /__pakshi/auth/verify-mfa with { code }.
-  A successful sign-in returns { user } and sets the visitor's session cookie.
-  To check a lost reply, GET /__pakshi/auth/session. A signed-out visitor gets { user: null }.
+  In the browser, use Better Auth's client. Each call returns { data, error }.
+  import { createAuthClient } from "@pakshi/auth/client"
+  const visitors = createAuthClient()
+  await visitors.emailOtp.sendVerificationOtp({ email, type: "sign-in" })
+  Ask for the six-digit code as text, including any leading zero.
+  await visitors.signIn.emailOtp({ email, otp })
+  If data contains twoFactorRedirect, ask for the second code and call
+  await visitors.twoFactor.verifyTotp({ code })
+  await visitors.getSession()  // data is null when signed out
+  await visitors.signOut()
+
+  Sign-in emails use the page's <html lang>. English is built in. Add other languages in pakshi.config.ts.
+  auth: auth({ codeEmails: { fr: { subject: "Votre code", text: "Votre code est {code}." } } })
 
   Read the visitor in server code.
   const user = await ${client}.currentUser()  // null when signed out
