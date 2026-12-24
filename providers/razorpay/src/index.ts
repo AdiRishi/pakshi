@@ -192,6 +192,13 @@ export function razorpayProvider({
     };
   }
 
+  async function findRefund(input: RefundRequest) {
+    const path = "payments/" + encodeURIComponent(input.payment.paymentId) + "/refunds?count=100";
+    const { items } = await request(path, api.refunds);
+    const existing = items.find((item) => item.receipt === input.reference);
+    return existing ? readRefund(input, existing.id) : null;
+  }
+
   const provider: PaymentProvider = {
     provider: "razorpay",
     merchant,
@@ -309,11 +316,8 @@ export function razorpayProvider({
           throw new Error("Razorpay payment mismatch.");
         }
         // A completed full refund changes the payment status from captured to refunded.
-        if (charge.status === "refunded") {
-          const { items } = await request(path + "/refunds?count=100", api.refunds);
-          const existing = items.find((item) => item.receipt === reference);
-          return existing ? readRefund(input, existing.id) : { status: "rejected" };
-        }
+        if (charge.status === "refunded")
+          return (await findRefund(input)) ?? { status: "rejected" };
         let id: string;
         try {
           const refund = await request(
@@ -324,8 +328,9 @@ export function razorpayProvider({
           );
           id = refund.id;
         } catch (error) {
-          if (error instanceof api.Refused) return { status: "rejected" };
-          throw error;
+          if (!(error instanceof api.Refused)) throw error;
+          // Razorpay also refuses to repeat a refund that an earlier request made.
+          return (await findRefund(input)) ?? { status: "rejected" };
         }
         return readRefund(input, id);
       },

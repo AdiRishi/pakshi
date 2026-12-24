@@ -72,7 +72,13 @@ export const refund = Schema.Struct({
   status: Schema.NonEmptyString,
 });
 
-/** Razorpay evaluated the request and changed nothing. Other errors leave the outcome unknown. */
+const failure = Schema.Struct({
+  error: Schema.Struct({ description: Schema.optionalKey(Schema.String) }),
+});
+// Razorpay's refund errors have no reason code. The operation can be our own earlier request.
+const busy = /operation is in progress/iu;
+
+/** Razorpay evaluated this request and declined it. Other errors leave the outcome unknown. */
 export class Refused extends Error {}
 
 export function razorpayApi(keyId: string, keySecret: string) {
@@ -93,7 +99,10 @@ export function razorpayApi(keyId: string, keySecret: string) {
         redirect: "manual",
         signal: AbortSignal.timeout(8000),
       });
-      if (response.status === 400) throw new Refused("Razorpay refused the request.");
+      if (response.status === 400) {
+        const { error } = Schema.decodeUnknownSync(failure)(await response.json());
+        if (!busy.test(error.description ?? "")) throw new Refused("Razorpay refused the request.");
+      }
       if (!response.ok) throw new Error("Razorpay request failed.");
       return Schema.decodeUnknownSync(schema)(await response.json());
     } catch (error) {

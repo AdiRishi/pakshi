@@ -442,6 +442,56 @@ it("sends a normal refund once per refund reference and reconciles the provider'
   expect((await refunds.read(refund, "rfnd_Walks")).status).toBe("succeeded");
 });
 
+const refundPath = "POST /v1/payments/pay_Walks/refund";
+const refundsPath = "GET /v1/payments/pay_Walks/refunds?count=100";
+
+function refusal(description: string) {
+  const error = { code: "BAD_REQUEST_ERROR", description, source: null, step: null, reason: null };
+  return Response.json({ error: { ...error, metadata: {} } }, { status: 400 });
+}
+
+it.each(["Duplicate receipt found for this refund request.", "Refund has already been processed."])(
+  "finds the partial refund that a lost reply hid when a retry gets %j",
+  async (reason) => {
+    const { provider, routes } = testAccount();
+    const { refunds } = provider;
+    if (!refunds) throw new Error("No refunds for account.");
+    routes.set(refundPath, new Response('{"id":"rfnd_'));
+    await expect(refunds.start(refund)).rejects.toThrow(/Razorpay/u);
+
+    const processed = { ...pendingRefund, status: "processed" };
+    const earlier = { ...processed, id: "rfnd_Desk", receipt: null };
+    routes.set(refundPath, refusal(reason));
+    routes.set(refundsPath, Response.json({ entity: "collection", items: [earlier, processed] }));
+    routes.set("GET /v1/refunds/rfnd_Walks", Response.json(processed));
+    expect(await refunds.start(refund)).toEqual({
+      id: "rfnd_Walks",
+      paymentId: "pay_Walks",
+      amount: 25000,
+      currency: "INR",
+      status: "succeeded",
+    });
+  },
+);
+
+it("leaves a refund open when Razorpay can't say whether it exists", async () => {
+  const { provider, routes } = testAccount();
+  const { refunds } = provider;
+  if (!refunds) throw new Error("No refunds for account.");
+  routes.set(refundsPath, Response.json({ entity: "collection", items: [] }));
+  routes.set(
+    refundPath,
+    refusal("Request failed because another payment operation is in progress."),
+  );
+  await expect(refunds.start(refund)).rejects.toThrow(/Razorpay/u);
+
+  routes.set(refundPath, refusal("Refund has already been processed."));
+  for (const status of [400, 502]) {
+    routes.set(refundsPath, Response.json({ error: { code: "ERROR" } }, { status }));
+    await expect(refunds.start(refund)).rejects.toThrow(/Razorpay/u);
+  }
+});
+
 it("doesn't call a refund refused when only the check after it fails", async () => {
   const { provider, routes } = testAccount();
   const { refunds } = provider;
@@ -566,6 +616,8 @@ it("tells a refusal from an unanswered request, for checkouts and refunds alike"
   const reply = (status: number) =>
     Response.json({ error: { code: "BAD_REQUEST_ERROR", description: "No" } }, { status });
   routes.set(linkLookup, Response.json({ payment_links: [] }));
+  const unrelated = { ...pendingRefund, receipt: "another-refund" };
+  routes.set(refundsPath, Response.json({ entity: "collection", items: [unrelated] }));
   routes.set("POST /v1/payment_links", reply(400));
   routes.set("POST /v1/payments/pay_Walks/refund", reply(400));
   expect(await provider.start(hosted)).toEqual({ status: "rejected" });

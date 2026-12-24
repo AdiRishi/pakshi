@@ -78,7 +78,7 @@ Each provider needs its own way to find a session, and one provider's rules can 
   A provider that no longer remembers a key may still have taken the money. Payments retains the attempt until the adapter or an authorised operator can establish its outcome. The same applies [after a database restore](/operations/recovery#a-buyer-can-still-pay-after-a-restore).
 </Callout>
 
-An adapter returns `rejected` only when the provider evaluated the request and created nothing. Every other error leaves the outcome unknown. A refused refund is `failed`, and staff can try again.
+An adapter returns `rejected` only when the provider evaluated the request and created nothing. Every other error leaves the outcome unknown. A refused retry isn't enough, because the provider can refuse it when the first request worked. Razorpay does this for refunds, so the adapter looks for a refund with the same reference before it returns `rejected`. A refused refund is `failed`, and staff can try again.
 
 ## Close an unpaid payment
 
