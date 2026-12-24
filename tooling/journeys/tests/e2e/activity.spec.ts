@@ -97,8 +97,10 @@ test("an owner runs a job and sees a decision through after lost replies", async
   // A local reload empties the queue, so the job fails for good.
   await writeFile(config, (await readFile(config, "utf8")) + "\n");
   const dismiss = failed.getByRole("button", { name: /^Dismiss/ });
+  // Reloading the page while the Runtime restarts can leave the browser on its own error page.
   await expect(async () => {
-    await page.reload();
+    await page.getByRole("link", { name: "Workflows" }).click();
+    await page.getByRole("link", { name: "Jobs", exact: true }).click();
     await expect(dismiss).toHaveCount(2, { timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
   await dismiss.first().click();
