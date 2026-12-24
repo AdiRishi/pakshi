@@ -89,6 +89,7 @@ export const routeShop = Effect.fnUntraced(function* (
       return {
         ...order,
         linkAvailable: page !== null,
+        giftReturned: payment?.giftReturned ?? 0,
         balance: payment?.balance ?? null,
       };
     });

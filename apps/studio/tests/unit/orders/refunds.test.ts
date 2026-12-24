@@ -30,7 +30,9 @@ it("keeps gift credit separate from the refundable charge after a partial refund
       },
     ],
   } satisfies RefundHistory;
-  expect(saleTotals({ amount: 1000, giftCard: 300, balance: partial })).toMatchObject({
+  expect(
+    saleTotals({ amount: 1000, giftCard: 300, giftReturned: 0, balance: partial }),
+  ).toMatchObject({
     total: 1300,
     giftReturned: 0,
     retained: 1100,
@@ -54,39 +56,46 @@ it("excludes an unconfirmed refund from the amount available without counting it
       },
     ],
   } satisfies RefundHistory;
-  expect(saleTotals({ amount: 800, giftCard: 0, balance: waiting })).toMatchObject({
-    retained: 800,
-    refundable: 600,
-    refunded: 0,
-  });
+  expect(saleTotals({ amount: 800, giftCard: 0, giftReturned: 0, balance: waiting })).toMatchObject(
+    {
+      retained: 800,
+      refundable: 600,
+      refunded: 0,
+    },
+  );
 });
 
-it("owes the charge but not the gift credit after the bank sends a full refund back", () => {
-  const attempt = {
-    kind: "refund",
-    amount: 800,
-    createdAt: 100,
-    refundId: "refund",
-    status: "failed",
-  } as const;
-  const owed = { ...balance, failed: true, nextKey: "again" };
-  const sentBack = { ...owed, attempts: [{ ...attempt, applied: true }] };
-  expect(saleTotals({ amount: 800, giftCard: 300, balance: sentBack })).toMatchObject({
+it("counts gift credit as returned only when the store returned it", () => {
+  const half = { kind: "refund", amount: 400, createdAt: 100, applied: true } as const;
+  const twoHalves = {
+    ...balance,
+    refunded: 400,
+    attempts: [
+      { ...half, refundId: "first", status: "failed" },
+      { ...half, refundId: "second", status: "succeeded" },
+    ],
+  } satisfies RefundHistory;
+  const sale = { amount: 800, giftCard: 300, giftReturned: 0 };
+  expect(saleTotals({ ...sale, balance: twoHalves })).toMatchObject({
+    giftReturned: 0,
+    retained: 700,
+  });
+
+  const sentBack = {
+    ...balance,
+    failed: true,
+    attempts: [{ ...half, amount: 800, refundId: "all", status: "failed" }],
+  } satisfies RefundHistory;
+  expect(saleTotals({ ...sale, giftReturned: 300, balance: sentBack })).toMatchObject({
     full: false,
-    refunded: 0,
     refundable: 800,
     giftReturned: 300,
     retained: 800,
   });
-  const refused = { ...owed, attempts: [{ ...attempt, applied: false }] };
-  expect(saleTotals({ amount: 800, giftCard: 300, balance: refused })).toMatchObject({
-    giftReturned: 0,
-    retained: 1100,
-  });
 });
 
 it("shows gift credit as returning only after a zero-due reversal and as returned once applied", () => {
-  const sale = { kind: "refund", amount: 0, giftCard: 1300 };
+  const sale = { amount: 0, giftCard: 1300, giftReturned: 0 };
   expect(saleTotals({ ...sale, balance })).toMatchObject({
     full: false,
     retained: 1300,
@@ -107,7 +116,7 @@ it("shows gift credit as returning only after a zero-due reversal and as returne
     giftReturned: 0,
   });
   const applied = { ...confirmed, attempts: [{ ...reversal, applied: true }] };
-  expect(saleTotals({ ...sale, balance: applied })).toMatchObject({
+  expect(saleTotals({ ...sale, giftReturned: 1300, balance: applied })).toMatchObject({
     total: 1300,
     refunded: 0,
     retained: 0,

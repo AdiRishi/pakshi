@@ -166,10 +166,11 @@ export function staffPayments(db: Database, review?: CheckoutModules["commerce"]
       paymentId,
       buyer,
     } = item;
-    const quote =
+    const sale =
       review && fulfilment.kind === "order" && !fulfilment.collection
-        ? (yield* review({ buyer, quoteId: fulfilment.reference }))?.terms
-        : undefined;
+        ? yield* review({ buyer, quoteId: fulfilment.reference })
+        : null;
+    const quote = sale?.terms;
     return {
       ...summary(item),
       offer,
@@ -178,6 +179,7 @@ export function staffPayments(db: Database, review?: CheckoutModules["commerce"]
       recipientId:
         fulfilment.kind === "order" ? (fulfilment.recipientId ?? null) : fulfilment.customerId,
       giftCard: quote?.giftCard ?? 0,
+      giftReturned: sale?.giftReturned ?? 0,
       hasGoods: quote ? quote.delivery !== null : fulfilment.kind === "order",
       hasAccess: quote
         ? quote.lines.some((line) => line.fulfilment.kind === "access")

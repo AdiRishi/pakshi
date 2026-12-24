@@ -140,6 +140,34 @@ it.effect("a refund saved as refused counts once the merchant says it was paid",
   }),
 );
 
+it.effect("a returned refund that goes through after all can complete a full refund", () =>
+  Effect.gen(function* () {
+    const { checkout, merchant, checkoutId } = yield* paidBasket;
+    const first = { id: "re_1", kind: "refund", amount: 1110, status: "succeeded" } as const;
+    for (const refund of [
+      first,
+      { ...first, status: "failed" },
+      { ...first, id: "re_2" },
+    ] as const) {
+      yield* checkout.webhook(merchant.reverse(checkoutId, refund));
+      yield* checkout.drain();
+    }
+    expect(yield* checkout.staff.get({ checkoutId })).toMatchObject({
+      giftReturned: 0,
+      balance: { refunded: 1110, full: false },
+    });
+    expect(yield* checkout.access.read.resources("kim")).toEqual(listener);
+
+    yield* checkout.webhook(merchant.reverse(checkoutId, first));
+    yield* checkout.drain();
+    expect(yield* checkout.staff.get({ checkoutId })).toMatchObject({
+      giftReturned: 300,
+      balance: { refunded: 2220, full: true, applying: false },
+    });
+    expect(yield* checkout.access.read.resources("kim")).toEqual(new Set());
+  }),
+);
+
 it.effect("a won dispute leaves the purchase alone, even if its notice never arrives", () =>
   Effect.gen(function* () {
     const { checkout, merchant, checkoutId } = yield* paidBasket;

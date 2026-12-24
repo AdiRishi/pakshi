@@ -13,22 +13,17 @@ export function refundSentBack({ attempts }: RefundHistory) {
 }
 
 type Receipt =
-  | Pick<StaffPayment, "amount" | "giftCard" | "balance">
-  | Pick<StaffOrder, "amount" | "terms" | "balance" | "refunded" | "refunds">;
+  | Pick<StaffPayment, "amount" | "giftCard" | "giftReturned" | "balance">
+  | Pick<StaffOrder, "amount" | "terms" | "giftReturned" | "balance" | "refunded" | "refunds">;
 
 export function saleTotals(sale: Receipt) {
-  const { amount, balance } = sale;
+  const { amount, balance, giftReturned } = sale;
   const giftCard = "terms" in sale ? sale.terms.giftCard : sale.giftCard;
   const refunded = balance?.refunded ?? ("refunded" in sale ? sale.refunded : 0);
   const full =
     balance?.full ?? ("refunds" in sale && sale.refunds.length > 0 && refunded === amount);
   const total = amount + giftCard;
-  const giftPending = full && giftCard > 0 && balance?.applying === true;
-  const applied = balance?.attempts.filter((attempt) => attempt.applied) ?? [];
-  // The gift card keeps its credit when the bank sends the rest of a full refund back.
-  const reversed =
-    full || (applied.length > 0 && applied.reduce((sum, item) => sum + item.amount, 0) >= amount);
-  const giftReturned = reversed && !giftPending ? giftCard : 0;
+  const giftPending = full && giftCard > giftReturned && balance?.applying === true;
   return {
     total,
     giftCard,

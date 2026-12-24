@@ -69,6 +69,8 @@ export type {
 
 export interface StaffOrder extends Orders.StaffOrder {
   readonly linkAvailable: boolean;
+  /** Gift credit that went back to the card, in minor units. */
+  readonly giftReturned: number;
   readonly balance: RefundHistory | null;
 }
 
@@ -131,6 +133,8 @@ export interface StaffPayment extends PaymentSummary {
   readonly recipientId: string | null;
   readonly paymentId: string | null;
   readonly giftCard: number;
+  /** Gift credit that went back to the card, in minor units. */
+  readonly giftReturned: number;
   readonly hasGoods: boolean;
   readonly hasAccess: boolean;
   readonly balance: RefundHistory;
