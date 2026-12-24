@@ -3,16 +3,17 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { workflowRevisions, type WorkflowRevision } from "@repo/workflow-protocol";
 import type * as Schema from "effect/Schema";
 
+/** Sends a request to one Runtime. */
+export type Send = (path: string, init: RequestInit) => Promise<Response>;
+
 interface Connection {
-  /** The Runtime Worker. */
-  readonly name: string;
-  readonly staff: string;
+  readonly send: Send;
   readonly token: string;
   /**
-   * The version that must answer. Cloudflare can still route a request to another one for a
+   * The Runtime that must answer. Cloudflare can still route a request to another one for a
    * short time, so the Runtime checks it as well.
    */
-  readonly version?: string | undefined;
+  readonly id?: string | undefined;
 }
 
 export interface Switch {
@@ -23,18 +24,11 @@ export interface Switch {
 
 const waiting = "Waiting for the requested Runtime version.";
 
-export function runtimeClient({ name, staff, token, version }: Connection) {
-  const authorization = { authorization: `Bearer ${token}` };
-  const headers = version
-    ? {
-        ...authorization,
-        "X-Pakshi-Version": version,
-        "Cloudflare-Workers-Version-Overrides": `${name}="${version}"`,
-      }
-    : authorization;
+export function runtimeClient({ send, token, id }: Connection) {
+  const headers = { authorization: `Bearer ${token}`, ...(id && { "X-Pakshi-Version": id }) };
 
   /** Repeats a request until `read` accepts the answer. A new address takes time to propagate. */
-  async function send<A>(
+  async function ask<A>(
     path: string,
     init: RequestInit,
     read: (status: number, answer: string) => A | undefined,
@@ -42,7 +36,7 @@ export function runtimeClient({ name, staff, token, version }: Connection) {
     let last = "no response";
     for (let attempt = 0; attempt < 30; attempt++) {
       if (attempt > 0) await sleep(1000);
-      const response = await fetch(new URL(path, staff), {
+      const response = await send(path, {
         ...init,
         redirect: "error",
         cache: "no-store",
@@ -59,7 +53,7 @@ export function runtimeClient({ name, staff, token, version }: Connection) {
 
   function post(path: string, body: string, expected: string, extra: Record<string, string> = {}) {
     const init = { method: "POST", headers: { ...headers, ...extra }, body };
-    return send(path, init, (status, answer) => {
+    return ask(path, init, (status, answer) => {
       if (status === 200 && answer === expected) return true;
       if (status === 400 || (status === 409 && answer !== waiting))
         throw new Error("Cannot publish this release. " + answer);
@@ -71,9 +65,8 @@ export function runtimeClient({ name, staff, token, version }: Connection) {
     json({ version: release, revision, deployment });
 
   return {
-    headers: authorization,
     initialize: (environment: string) =>
-      post("/initialize", "", version ? environment + ":" + version : environment),
+      post("/initialize", "", id ? environment + ":" + id : environment),
     /** Checks a release against the stored data, migrates for it and saves it. */
     prepare: ({ id, definition }: { id: string; definition: string }) =>
       post("/schema/prepare", definition, id),
@@ -81,11 +74,8 @@ export function runtimeClient({ name, staff, token, version }: Connection) {
     confirm: (next: Switch) => post("/schema/confirm", transition(next), next.revision),
     /** Returns false if the release was already confirmed. */
     cancel: (next: Switch) =>
-      send(
-        "/schema/cancel",
-        { method: "POST", headers, body: transition(next) },
-        (status, answer) =>
-          status === 200 ? true : status === 409 && answer !== waiting ? false : undefined,
+      ask("/schema/cancel", { method: "POST", headers, body: transition(next) }, (status, answer) =>
+        status === 200 ? true : status === 409 && answer !== waiting ? false : undefined,
       ),
     selectWorkflows: (active: readonly WorkflowRevision[], deployment: number) =>
       post(

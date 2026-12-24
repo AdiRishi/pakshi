@@ -10,8 +10,8 @@ import * as Schema from "effect/Schema";
 import { syncAddresses } from "./addresses.ts";
 import { attempt, DeploymentError } from "./attempt.ts";
 import { loadBuild, loadWorkflow, saveBuild } from "./builds.ts";
-import { environment, reservedSite, type EnvironmentRelease } from "./environment.ts";
-import type { Host, OpenHost } from "./host.ts";
+import { environment, type EnvironmentRelease } from "./environment.ts";
+import type { Host, OpenHost, RuntimeId } from "./host.ts";
 import { assemble, buildModules, saveModules, type RuntimeBundle } from "./modules.ts";
 import { probe, verifyAssets } from "./probes.ts";
 import { runtimeClient, type Switch } from "./runtime.ts";
@@ -23,7 +23,7 @@ import {
   type Settings,
 } from "./settings.ts";
 import { Replaced, type Query, type Release, type ReleaseSwitch } from "./store.ts";
-import { runtimeName, type Target } from "./target.ts";
+import type { Target } from "./target.ts";
 
 export type Change =
   | {
@@ -152,47 +152,23 @@ async function selectWorkflows(
 }
 
 /** What the site says about itself. It asks the Runtime, so this also tests their connection. */
-async function askSite(site: string) {
+export async function askSite(site: string) {
   const response = await fetch(new URL("/api/ready", site), {
     cache: "no-store",
     signal: AbortSignal.timeout(10_000),
   }).catch(() => undefined);
   if (!response?.ok) return;
-  const [build, , version] = (await response.text()).split(":");
-  return { build, version };
-}
-
-const deadline = 60_000;
-
-/**
- * Waits until the site's own calls reach the new Runtime. They change over a little later than
- * the Runtime's public address, and a new Site Worker must not call the old Runtime.
- */
-async function reachThroughSite(site: string, version: string) {
-  const started = Date.now();
-  let reached = 0;
-  let answered = false;
-  while (Date.now() - started < deadline) {
-    const answer = await askSite(site);
-    answered ||= answer !== undefined;
-    reached = answer?.version === version ? reached + 1 : 0;
-    if (reached === 5) return;
-    // A site that cannot answer at all must still accept the deployment that repairs it.
-    if (!answered && Date.now() - started > deadline / 4) return;
-    await sleep(250);
-  }
-  throw new Error(
-    "The live site still reaches the previous Runtime, so its pages were not replaced. The live release keeps working. Run the command again.",
-  );
+  const [build, , runtime] = (await response.text()).split(":");
+  return { build, runtime };
 }
 
 /** Waits until visitors get this build and it reaches this Runtime. */
-async function confirmSite(site: string, build: string, version: string | undefined) {
+async function confirmSite(site: string, build: string, runtime: RuntimeId) {
   const started = Date.now();
   // Cloudflare can keep sending visitors to the old pages for more than a minute.
-  while (Date.now() - started < 2 * deadline) {
+  while (Date.now() - started < 120_000) {
     const answer = await askSite(site);
-    if (answer?.build === build && (!version || answer.version === version)) return;
+    if (answer?.build === build && (!runtime || answer.runtime === runtime)) return;
     await sleep(1000);
   }
   throw new Error(`Visitors do not get the new build at ${site} yet.`);
@@ -250,7 +226,7 @@ const release = Effect.fnUntraced(function* (
   const revision = yield* attempt(() => identify(config));
   // The installed Runtime may be broken or gone, so nothing before the new one depends on it.
   const required = installed
-    ? yield* attempt(() => readWorkflows(host.query(installed.databaseId), runtimeName(name)))
+    ? yield* attempt(() => readWorkflows(host.query(installed.databaseId), host.environment))
     : [];
   const workflows = yield* attempt(() => selectWorkflows(host, required, build));
 
@@ -299,13 +275,8 @@ const release = Effect.fnUntraced(function* (
   const record = { deployment, buildId: build.id, revision: revision.id, rollback };
   const label = releaseId(build.id, deployment);
   let begun: ReturnType<typeof runtimeClient> | undefined;
-  const connect = (connection: { token: string; version: string | undefined }) =>
-    runtimeClient({
-      name: runtimeName(name),
-      staff: host.staff,
-      token: connection.token,
-      version: connection.version,
-    });
+  const connect = async ({ token, id }: { token: string; id: RuntimeId }) =>
+    runtimeClient({ send: await host.connect(id), token, id });
   /** Writes down which of the earlier deployments visitors have, before anything builds on it. */
   async function catchUp(runtime: ReturnType<typeof runtimeClient>) {
     const open = new Map<string, Switch>();
@@ -326,25 +297,22 @@ const release = Effect.fnUntraced(function* (
   }
 
   const steps = {
-    async prepare(connection: { token: string; version: string | undefined }) {
-      const runtime = connect(connection);
+    async prepare(connection: { token: string; id: RuntimeId }) {
       await saveBuild(host, build);
       await session.hold();
-      // Until it is promoted, only this command can reach the new Runtime.
-      if (connection.version) await host.stageRuntime(connection.version);
-      await runtime.initialize(runtimeName(name));
+      const runtime = await connect(connection);
+      await runtime.initialize(host.environment);
       await session.hold();
       // Only code that the database has accepted, so an older checkout can't replace a newer module.
       await saveModules(host, config, modules);
       await catchUp(runtime);
       await runtime.prepare(revision);
-      // The live release uses the new values from here. If this deployment stops later, the next
-      // one must not bring back a value that the operator has replaced.
+      // The live release can use the new values from here. If this deployment stops later, the
+      // next one must not bring back a value that the operator has replaced.
       await history.saveSettings({ mode, values });
-      if (connection.version) {
+      if (connection.id) {
         await session.hold();
-        await host.promoteRuntime(connection.version);
-        if (releases.length) await reachThroughSite(host.site, connection.version);
+        await host.takeOver?.(connection.id, releases.length > 0);
       }
       await history.start(record, revision.definition);
       begun = runtime;
@@ -352,10 +320,14 @@ const release = Effect.fnUntraced(function* (
       // The pages are replaced next.
       await session.hold();
     },
-    async confirm(connection: { token: string; version: string | undefined }) {
-      const runtime = connect(connection);
+    async confirm(connection: { token: string; id: RuntimeId }) {
+      const runtime = begun ?? (await connect(connection));
+      if (host.switchTo) {
+        await session.hold();
+        await host.switchTo(label);
+      }
       await verifyAssets({ site: host.site, build });
-      await confirmSite(host.site, build.id, connection.version);
+      await confirmSite(host.site, build.id, connection.id);
       await probe(fetch, new URL(host.site), {});
       await runtime.confirm(toSwitch(record));
       await runtime.selectWorkflows(build.workflows ?? [], deployment);
@@ -378,7 +350,6 @@ const release = Effect.fnUntraced(function* (
 
   const selected: EnvironmentRelease = {
     name,
-    host,
     directory: session.directory,
     build,
     providers,
@@ -390,14 +361,13 @@ const release = Effect.fnUntraced(function* (
     workflows,
     retained,
   };
-  // Every name must be free before the first Worker goes up.
-  if (!releases.length) yield* session.checkNames(environment(selected, steps));
-  if (!(yield* attempt(() => host.workerExists(name))))
-    yield* session.apply(reservedSite({ name, host }), ["Site"]);
-  yield* session.apply(environment(selected, steps)).pipe(
-    Effect.tapCause((cause) => {
+  const resources = environment(host, selected, steps);
+  if (host.claim) yield* host.claim(session.stack, resources, !releases.length);
+  yield* session.stack.apply(resources).pipe(
+    Effect.catchCause((cause) => {
+      const failed = Effect.failCause(cause);
       const runtime = begun;
-      if (!runtime) return Effect.void;
+      if (!runtime) return failed;
       return attempt(() => settleUp(runtime)).pipe(
         Effect.catch(({ cause }) =>
           Effect.succeed(
@@ -409,7 +379,7 @@ const release = Effect.fnUntraced(function* (
         Effect.flatMap((outcome) =>
           outcome && outcome !== reason(cause)
             ? new DeploymentError({ message: `${reason(cause)}\n${outcome}`, cause })
-            : Effect.void,
+            : failed,
         ),
       );
     }),
@@ -418,7 +388,7 @@ const release = Effect.fnUntraced(function* (
   const output = yield* session.output;
   if (!output)
     return yield* new DeploymentError({ message: "The deployment did not record its resources." });
-  const { databaseId, runtimeVersion } = output;
+  const { databaseId, runtime } = output;
   const addresses = yield* attempt(() => syncAddresses(host, host.query(databaseId), session.hold));
   yield* attempt(() => history.finish(record, "live"));
   return {
@@ -430,7 +400,7 @@ const release = Effect.fnUntraced(function* (
     staff: host.staff + "/",
     main: addresses.main,
     otherAddresses: addresses.others,
-    runtimeVersion,
+    runtimeVersion: runtime,
     databaseId,
     staffToken: output.staffToken,
   };

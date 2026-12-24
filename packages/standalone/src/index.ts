@@ -11,5 +11,6 @@ export {
   resetStaffPassword,
 } from "./operations.ts";
 export type { OpenHost } from "./host.ts";
+export { standaloneWorkers } from "./workers.ts";
 export type { OperatorSettings } from "@repo/deploy";
 export { printReport, restoreBackup } from "@repo/recovery-kit";

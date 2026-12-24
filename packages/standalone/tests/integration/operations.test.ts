@@ -26,6 +26,7 @@ import {
   calendar,
   forms,
   interrupted,
+  onEachHost,
   seal,
   target,
   vault,
@@ -44,47 +45,58 @@ const content = calendar({
   walks: { publishing: true, fields: { title: { type: "text", localized: true } } },
 });
 
-await test("a rollback deploys the earlier build and keeps changes made since", async (context) => {
-  const { publish, page, operate, open } = await account(context);
-  await assert.rejects(
-    rollback({ ...bundle, settings: {} }, open),
-    /No deployed site named walks/u,
-  );
-  const first = await publish(seal("calendar", { modules: [forms()] }));
-  await assert.rejects(rollback({ ...bundle, settings: {} }, open), /earlier build/u);
-  await publish(seal("map", { modules: [forms(), content] }));
-  await operate("forms/setRetention", { form: "walk", days: 30, previous: null });
-  await assert.rejects(
-    rollback({ ...bundle, settings: {}, buildId: "f".repeat(64) }, open),
-    /earlier build/u,
-  );
-  await assert.rejects(
-    rollback({ ...bundle, settings: {} }, interrupted(open, "after the switch")),
-    /Connection lost/u,
-  );
-  const restored = await rollback({ ...bundle, settings: {} }, open);
-  assert.equal(restored.buildId, first.buildId);
-  assert.equal(await page(), "calendar");
-  assert.equal(await page("/assets/map-Xb6x2vDt.js"), 'console.log("map")');
-  assert.equal((await operate("content/list", { collection: "walks", locale: "en" })).status, 404);
-  assert.deepEqual(await (await operate("forms/retention", { form: "walk" })).json(), { days: 30 });
-});
+await onEachHost(
+  "a rollback deploys the earlier build and keeps changes made since",
+  async (context, account) => {
+    const { publish, page, operate, open } = await account(context);
+    await assert.rejects(
+      rollback({ ...bundle, settings: {} }, open),
+      /No deployed site named walks/u,
+    );
+    const first = await publish(seal("calendar", { modules: [forms()] }));
+    await assert.rejects(rollback({ ...bundle, settings: {} }, open), /earlier build/u);
+    await publish(seal("map", { modules: [forms(), content] }));
+    await operate("forms/setRetention", { form: "walk", days: 30, previous: null });
+    await assert.rejects(
+      rollback({ ...bundle, settings: {}, buildId: "f".repeat(64) }, open),
+      /earlier build/u,
+    );
+    await assert.rejects(
+      rollback({ ...bundle, settings: {} }, interrupted(open, "after the switch")),
+      /Connection lost/u,
+    );
+    const restored = await rollback({ ...bundle, settings: {} }, open);
+    assert.equal(restored.buildId, first.buildId);
+    assert.equal(await page(), "calendar");
+    assert.equal(await page("/assets/map-Xb6x2vDt.js"), 'console.log("map")');
+    assert.equal(
+      (await operate("content/list", { collection: "walks", locale: "en" })).status,
+      404,
+    );
+    assert.deepEqual(await (await operate("forms/retention", { form: "walk" })).json(), {
+      days: 30,
+    });
+  },
+);
 
-await test("a rollback after an interrupted deployment returns to the last confirmed build", async (context) => {
-  const { publish, page, open } = await account(context);
-  await publish(seal("calendar", { modules: [forms()] }));
-  await publish(seal("map", { modules: [forms()] }));
-  await assert.rejects(
-    publish(
-      seal("list", { modules: [forms()] }),
-      "simulated",
-      interrupted(open, "after the switch"),
-    ),
-    /Connection lost/u,
-  );
-  await rollback({ ...bundle, settings: {} }, open);
-  assert.equal(await page(), "map");
-});
+await onEachHost(
+  "a rollback after an interrupted deployment returns to the last confirmed build",
+  async (context, account) => {
+    const { publish, page, open } = await account(context);
+    await publish(seal("calendar", { modules: [forms()] }));
+    await publish(seal("map", { modules: [forms()] }));
+    await assert.rejects(
+      publish(
+        seal("list", { modules: [forms()] }),
+        "simulated",
+        interrupted(open, "after the switch"),
+      ),
+      /Connection lost/u,
+    );
+    await rollback({ ...bundle, settings: {} }, open);
+    assert.equal(await page(), "map");
+  },
+);
 
 await test("another developer gets the source that visitors see, also while a deployment is unfinished", async (context) => {
   const { publish, open } = await account(context);

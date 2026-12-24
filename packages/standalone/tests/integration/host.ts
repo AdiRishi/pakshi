@@ -1,7 +1,5 @@
 import "./offline.ts";
 import assert from "node:assert/strict";
-import { randomInt } from "node:crypto";
-import { once } from "node:events";
 import {
   globSync,
   mkdirSync,
@@ -10,11 +8,10 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { TestContext } from "node:test";
+import { test, type TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
@@ -22,7 +19,13 @@ import * as Cloudflare from "@alchemy.run/cloudflare";
 import { StaffConfig } from "@repo/content-contract";
 import { sealBuild, type ReleaseBuild } from "@repo/release-format";
 import { sharedPackages } from "@repo/runtime-assembly";
-import { deploy, destroy, type OpenHost, type OperatorSettings } from "@repo/standalone";
+import {
+  deploy,
+  destroy,
+  standaloneWorkers,
+  type OpenHost,
+  type OperatorSettings,
+} from "@repo/standalone";
 import * as Alchemy from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import { buildProviders } from "alchemy/Alchemist/Operations";
@@ -35,7 +38,10 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import { build } from "esbuild";
 
-export const target = { accountId: "a".repeat(32), name: "walks" };
+import { freePort, target } from "./ports.ts";
+import { routedAccount } from "./routed.ts";
+
+export { target };
 
 const { outputFiles } = await build({
   entryPoints: [fileURLToPath(import.meta.resolve("@repo/runtime-worker"))],
@@ -292,27 +298,26 @@ const readContent = Schema.decodeUnknownSync(StaffConfig);
 const readStatus = Schema.decodeUnknownSync(Schema.Struct({ status: Schema.String }));
 const readRows = Schema.decodeUnknownSync(Schema.Array(Schema.Json));
 
-/** Picks a port below the range that the system hands to other processes. */
-async function freePort(): Promise<number> {
-  const port = randomInt(20_000, 32_000);
-  const server = createServer().listen(port, "localhost");
-  try {
-    await once(server, "listening");
-  } catch {
-    return freePort();
-  }
-  server.close();
-  await once(server, "close");
-  return port;
+type Hosting = "standalone" | "routed";
+
+/** Runs a test on a host that replaces its Workers, and on one that switches a route. */
+export async function onEachHost(
+  name: string,
+  run: (context: TestContext, open: typeof account, hosting: Hosting) => Promise<void>,
+) {
+  for (const hosting of ["standalone", "routed"] as const)
+    await test(`${name} (${hosting})`, (context) =>
+      run(context, (inner) => account(inner, hosting), hosting));
 }
 
 /** Real Workers, D1 and R2 on this machine. Only the account's API is replaced. */
-export async function account(context: TestContext) {
+export async function account(context: TestContext, hosting: Hosting = "standalone") {
   const directory = mkdtempDisposableSync(join(tmpdir(), "standalone-"));
   const original = process.cwd();
   process.chdir(directory.path);
-  const site = "http://localhost:" + (await freePort());
-  const staff = "http://localhost:" + (await freePort());
+  const routed = hosting === "routed" ? await routedAccount() : undefined;
+  const site = routed?.site ?? "http://localhost:" + (await freePort());
+  const staff = routed?.staff ?? "http://localhost:" + (await freePort());
   const path = join(directory.path, "deploy.sqlite");
   let database: DatabaseSync | undefined;
   // The Workers keep running between deployments, as they do on Cloudflare.
@@ -321,6 +326,7 @@ export async function account(context: TestContext) {
     // Alchemy keeps its local queues for the life of the process, so the next site would share them.
     if (database) await destroy(target, open);
     await Effect.runPromise(Scope.close(scope, Exit.void));
+    routed?.close();
     process.chdir(original);
     directory.remove();
   });
@@ -352,7 +358,21 @@ export async function account(context: TestContext) {
     }
     throw new Error(`The site has no database ${id}. Found ${files.join(", ")}.`);
   }
+  const workerExists = (worker: string) =>
+    fetch(worker === target.name ? site : staff).then(
+      () => true,
+      () => false,
+    );
   const open: OpenHost = async () => ({
+    ...(routed
+      ? routed.workers()
+      : {
+          ...standaloneWorkers({ name: target.name, site, staff, local: true, workerExists }),
+          async siteRelease() {
+            const answer = await fetch(site + "/release");
+            return answer.ok ? answer.text() : undefined;
+          },
+        }),
     providers: Layer.succeed(
       Cloudflare.Providers,
       Context.getUnsafe(providers, Cloudflare.Providers),
@@ -392,18 +412,7 @@ export async function account(context: TestContext) {
             .map((row) => ({ ...row })),
         );
       },
-    workerExists: (worker) =>
-      fetch(worker === target.name ? site : staff).then(
-        () => true,
-        () => false,
-      ),
-    async siteRelease() {
-      const answer = await fetch(site + "/release");
-      return answer.ok ? answer.text() : undefined;
-    },
-    // A Worker on this machine has one version.
-    async stageRuntime() {},
-    async promoteRuntime() {},
+    connect: async () => (path, init) => fetch(new URL(path, staff), init),
     hostnames: {
       list: async () => [...hostnames],
       async attach(hostname) {

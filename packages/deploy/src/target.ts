@@ -11,11 +11,3 @@ export function checkTarget({ accountId, name }: Target) {
       "Specify a Worker name of 1 to 53 lowercase letters, numbers or internal hyphens.",
     );
 }
-
-export function runtimeName(name: string) {
-  return name + "-runtime";
-}
-
-export function buildsBucket(name: string) {
-  return name + "-builds";
-}

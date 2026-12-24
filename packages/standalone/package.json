@@ -20,6 +20,8 @@
     "@repo/release-format": "workspace:*",
     "@repo/site-build": "workspace:*",
     "@repo/studio-contract": "workspace:*",
+    "@repo/workflow-protocol": "workspace:*",
+    "alchemy": "catalog:",
     "effect": "catalog:"
   },
   "devDependencies": {
@@ -29,7 +31,6 @@
     "@repo/runtime-worker": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "catalog:",
-    "alchemy": "catalog:",
     "esbuild": "catalog:",
     "typescript": "catalog:"
   }
