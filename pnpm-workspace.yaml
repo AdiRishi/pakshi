@@ -6,7 +6,6 @@ packages:
   - modules/*/*
   - packages/*
   - scripts
-  - studio/*
   - tooling/*
 
 # Node gives each address 250 ms to connect before trying the next. Cloudflare's

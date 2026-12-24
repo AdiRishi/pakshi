@@ -30,7 +30,6 @@
     "@repo/module-fixture": "workspace:*",
     "@repo/orders-contract": "workspace:*",
     "@repo/package-checks": "workspace:*",
-    "@repo/payments-contract": "workspace:*",
     "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "typescript": "catalog:",
