@@ -4,6 +4,7 @@ import { expect, type Page } from "@playwright/test";
 import * as Schema from "effect/Schema";
 
 import { callStaff } from "../group-enquiry.ts";
+import { roomInMinute } from "../http.ts";
 import { acceptInvitation, launch, test } from "../installed-site.ts";
 import { signInVisitor, verificationEmail } from "../visitor.ts";
 
@@ -123,6 +124,7 @@ test("bookings require the current visitor and reject a supplied owner or contac
   }
   await expect(await page.request.post(url.href, { headers, data: attempt })).toBeOK();
   // Nobody can fill the calendar with requests.
+  await roomInMinute();
   const more = () => page.request.post(url.href, { headers, data: attempt });
   const statuses = (await Promise.all(Array.from({ length: 21 }, more))).map((r) => r.status());
   expect(new Set(statuses)).toEqual(new Set([200, 429]));

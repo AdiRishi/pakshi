@@ -7,7 +7,7 @@ import { expect, type APIRequestContext, type APIResponse, type Page } from "@pl
 import { Decision, StaffConfig, type Write } from "@repo/content-contract";
 import * as Schema from "effect/Schema";
 
-import { authenticatedResponse } from "../http.ts";
+import { authenticatedResponse, roomInMinute } from "../http.ts";
 import { launch, launchDemo, test } from "../installed-site.ts";
 import { photo } from "./photo.ts";
 
@@ -149,6 +149,7 @@ test("a new site can limit its visitors, in development and as a build", async (
   await run("pnpm", ["check"], { cwd });
   for (const flags of [[], ["--built"]] as const) {
     await using site = await launch(cwd, "--fresh", ...flags);
+    await roomInMinute();
     const answers = [];
     for (let call = 0; call < 21; call++)
       answers.push(await (await request.get(new URL("/book", site.site).href)).json());

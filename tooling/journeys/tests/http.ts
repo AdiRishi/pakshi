@@ -1,3 +1,5 @@
+import { setTimeout as sleep } from "node:timers/promises";
+
 import type { APIResponse, Page } from "@playwright/test";
 
 export async function authenticatedResponse(pending: Promise<APIResponse>) {
@@ -19,4 +21,10 @@ export async function loseReply(page: Page, path: string) {
     },
     { times: 1 },
   );
+}
+
+/** Waits for the next minute if this one is almost over. Rate limits start again on the minute. */
+export async function roomInMinute() {
+  const left = 60_000 - (Date.now() % 60_000);
+  if (left < 10_000) await sleep(left);
 }
