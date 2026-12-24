@@ -61,7 +61,7 @@ const allowed = new Set([
   ...deliveries,
   ...checkoutTables,
   "site_user",
-  "site_factor",
+  "site_two_factor",
 ]);
 
 export function hasFormRetention(tables: readonly string[]) {
@@ -101,7 +101,7 @@ export function backupTables(
   }
   if (config.auth) {
     tables.push("site_user");
-    if (format >= 2) tables.push("site_factor");
+    if (format >= 2) tables.push("site_two_factor");
   }
   if (config.forms) {
     tables.push(...formTables);

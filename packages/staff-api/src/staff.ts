@@ -57,7 +57,7 @@ export interface StaffServices extends ShopServices {
     | undefined;
   readonly handleSchema: (request: Request) => Promise<Response>;
   readonly testCodes?:
-    | (() => Promise<{ messages: readonly { email: string; locale: string; code: string }[] }>)
+    | (() => Promise<{ messages: readonly { email: string; subject: string; text: string }[] }>)
     | undefined;
   readonly initialize: Effect.Effect<string, { readonly message: string }>;
   readonly content: ReturnType<typeof makeContent> | undefined;

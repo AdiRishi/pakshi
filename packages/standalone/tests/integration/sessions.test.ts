@@ -102,23 +102,25 @@ async function installed(context: TestContext, config: Parameters<typeof save>[1
   };
   async function login(email: string) {
     const requested = await runtime.dispatchFetch(
-      site + "/__pakshi/auth/request-code",
-      post(site, { email, locale: "en" }),
+      site + "/__pakshi/auth/email-otp/send-verification-otp",
+      post(site, { email, type: "sign-in" }),
     );
-    assert.deepEqual(await requested.json(), { ok: true });
+    assert.deepEqual(await requested.json(), { success: true });
     const inbox = await runtime.dispatchFetch(staff + "/test-auth-inbox", operator);
     const { messages } = Schema.decodeUnknownSync(
       Schema.Struct({
-        messages: Schema.Array(Schema.Struct({ email: Schema.String, code: Schema.String })),
+        messages: Schema.Array(Schema.Struct({ email: Schema.String, text: Schema.String })),
       }),
     )(await inbox.json());
     const message = messages.find((item) => item.email === email);
-    assert.ok(message);
+    const otp = message?.text.match(/\d{6}/u)?.[0];
+    assert.ok(otp);
     const visitor = await runtime.dispatchFetch(
-      site + "/__pakshi/auth/verify-code",
-      post(site, { email, code: message.code }),
+      site + "/__pakshi/auth/sign-in/email-otp",
+      post(site, { email, otp }),
     );
-    return { cookie: cookies(visitor), identity: await visitor.json() };
+    assert.equal(visitor.status, 200);
+    return { cookie: cookies(visitor) };
   }
   return {
     host,
@@ -577,7 +579,14 @@ await test("Studio and visitor cookies survive activation of an upgraded Runtime
   const staffCookie = cookies(owner);
   const staffIdentity = await owner.json();
 
-  const { cookie: visitorCookie, identity: visitorIdentity } = await login("visitor@example.com");
+  const { cookie: visitorCookie } = await login("visitor@example.com");
+  const visitorSession = async () => {
+    const response = await runtime.dispatchFetch(site + "/__pakshi/auth/get-session", {
+      headers: { cookie: visitorCookie },
+    });
+    const Session = Schema.Struct({ user: Schema.Struct({ email: Schema.String }) });
+    return Schema.decodeUnknownSync(Session)(await response.json());
+  };
 
   const next = randomUUID();
   const versions = "/workers/workers/walks-runtime/versions";
@@ -652,9 +661,5 @@ await test("Studio and visitor cookies survive activation of an upgraded Runtime
   });
   assert.equal(staffSession.status, 200);
   assert.deepEqual(await staffSession.json(), staffIdentity);
-  const visitorSession = await runtime.dispatchFetch(site + "/__pakshi/auth/session", {
-    headers: { cookie: visitorCookie },
-  });
-  assert.equal(visitorSession.status, 200);
-  assert.deepEqual(await visitorSession.json(), visitorIdentity);
+  assert.deepEqual(await visitorSession(), { user: { email: "visitor@example.com" } });
 });
