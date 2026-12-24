@@ -45,7 +45,7 @@ Public reads use the requested locale. Set `fallback: true` to use the default t
 
 Studio saves the draft and requests a single-use preview for that exact version and locale. It sends the grant in a form POST to the configured site origin. The grant expires in 60 seconds. Another save invalidates it. To view the draft again, open a new preview in Studio.
 
-The starter calls `site.content.preview(token, { fallback: true })` and renders one HTML document with the public walk component. The grant gives the site access to that draft and [small copies of its images](/capabilities/media#who-can-see-a-file). Other drafts, original files and the staff API remain private. The managed dispatcher also checks that the deployment still matches. Preview responses disable caching, scripts and framing.
+The starter calls `site.content.preview(token, { fallback: true })` and renders one HTML document with the public walk component. The grant gives the site access to that draft and [small copies of its images](/capabilities/media#who-can-see-a-file). Other drafts, original files and the staff API remain private. Preview responses disable caching, scripts and framing.
 
 ## Schedule publication
 

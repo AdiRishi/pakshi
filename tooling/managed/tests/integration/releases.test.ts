@@ -11,7 +11,7 @@ import {
   writeVault,
 } from "@repo/cloudflare-account";
 
-import { pakshiCloud } from "./cloud.ts";
+import { installation, pakshiCloud } from "./cloud.ts";
 
 const config = { modules: [vault] };
 const change = (page: string) => ({
@@ -40,6 +40,13 @@ await test("each project gets its own release, and only the Workers that visitor
   assert.deepEqual(await live("rides"), rides);
   assert.equal(uploaded("rides").length, 2);
   assert.deepEqual(account.liveBinding(rides.runtime, "MODE"), "production");
+  // A site that fills its queue must not hold up another site's jobs.
+  assert.deepEqual([...account.queues.values()].map(({ name }) => name).toSorted(), [
+    `${installation}-rides-jobs`,
+    `${installation}-rides-jobs-dead`,
+    `${installation}-walks-jobs`,
+    `${installation}-walks-jobs-dead`,
+  ]);
 });
 
 await test("a deployment that stops leaves a working site, and the next one goes through", async (context) => {

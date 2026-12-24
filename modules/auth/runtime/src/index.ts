@@ -138,7 +138,6 @@ export default defineModule({
           name: "clean-up",
           cron: "0 3 * * *",
           timeZone: "UTC",
-          runInPreviews: true,
           run: accounts.cleanUp,
         },
       ],

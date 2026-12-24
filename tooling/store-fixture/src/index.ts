@@ -62,7 +62,7 @@ export interface Settings {
   /** The names of the settings that the operator gives with this release. Leave it out to try none. */
   readonly given?: readonly string[];
   readonly signIn?: boolean;
-  /** Runs without real providers, as a preview does. */
+  /** Runs without real providers, as a local site does. */
   readonly simulated?: boolean;
   /** The features this release has switched on besides Payments and sign-in. */
   readonly features?: readonly Feature[];
@@ -293,7 +293,7 @@ export const openSite = Effect.fnUntraced(function* (
   };
 
   const check = (checkoutId: string, dead: boolean, name = "check") => {
-    const job = { environment: "walks", id: name, module: "payments", name };
+    const job = { id: name, module: "payments", name };
     return deliver({ ...job, payload: { checkoutId } }, { dead });
   };
   /** The queue takes the planned check of a checkout and then gives up on it. */

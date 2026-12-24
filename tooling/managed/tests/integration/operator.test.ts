@@ -11,19 +11,10 @@ import { credential, installation, pakshiCloud } from "./cloud.ts";
 const installed = {
   "-api": [
     { name: "RELEASES", type: "r2_bucket", bucket_name: "releases" },
-    { name: "DRAFT_PREVIEWS", type: "r2_bucket", bucket_name: "drafts" },
-    ...["PRODUCTION", "PREVIEW"].flatMap((stage) =>
-      ["SITES", "RUNTIMES"].map((kind) => ({
-        name: `${stage}_${kind}`,
-        type: "dispatch_namespace",
-        namespace: `${stage}-${kind}`.toLowerCase(),
-      })),
-    ),
+    { name: "SITES", type: "dispatch_namespace", namespace: "sites" },
+    { name: "RUNTIMES", type: "dispatch_namespace", namespace: "runtimes" },
   ],
-  "-workflows-production": [
-    { name: "WORKFLOW_CODE", type: "r2_bucket", bucket_name: "workflow-code" },
-  ],
-  "-workflows-preview": [{ name: "WORKFLOW_CODE", type: "r2_bucket", bucket_name: "preview-code" }],
+  "-workflows": [{ name: "WORKFLOW_CODE", type: "r2_bucket", bucket_name: "workflow-code" }],
 };
 
 /** An installation that setup has already finished. */
@@ -45,7 +36,6 @@ async function operator(context: TestContext) {
   const project = {
     project: "walks",
     owner: "club",
-    environment: "production",
     mode: "production",
   };
   const grants = [
@@ -70,8 +60,6 @@ async function operator(context: TestContext) {
     "operator-stranger",
     "runtime-walks",
     "runtime-rides",
-    "access-walks",
-    "access-rides",
     "record-walks",
   ])
     writeFileSync("state/credentials/" + name, credential(name));

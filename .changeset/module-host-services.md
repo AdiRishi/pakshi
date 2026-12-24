@@ -14,5 +14,3 @@ Sign or encrypt with `Secrets.key(name)`, a key that Pakshi makes for the module
 Pass the visitor's `address` to `createClient` so that modules can limit abuse by IP address. A module sees an IPv6 visitor as their `/64` network.
 
 Set `requiredFiles` to a query for the files a module's rows need, so a backup can report a missing one.
-
-Set `runInPreviews` on a module's schedule that only looks after its own data. Other schedules still wait for staff to start them in a preview.

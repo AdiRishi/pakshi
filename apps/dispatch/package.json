@@ -8,7 +8,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@repo/domains": "workspace:*"
+    "@repo/domains": "workspace:*",
+    "@repo/site-callbacks": "workspace:*"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "catalog:",

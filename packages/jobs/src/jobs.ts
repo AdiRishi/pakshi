@@ -18,6 +18,7 @@ import * as Schema from "effect/Schema";
 
 import { failures, saved, schedules } from "./tables.ts";
 
+const jobsSuffix = "-jobs";
 const deadSuffix = "-dead";
 
 /** With the delays below, a provider gets almost six hours to recover before the queue gives up. */
@@ -27,8 +28,6 @@ const firstRetrySeconds = 20;
 const lostAfter = (firstRetrySeconds * 2 ** (jobRetries - 1) + 3600) * 1000;
 
 export interface JobMessage {
-  /** One queue can serve several environments. */
-  readonly environment: string;
   readonly id: string;
   readonly module: string;
   readonly name: string;
@@ -75,8 +74,6 @@ export async function consumeJobs(
 
 export interface OwnedSchedule extends Schedule {
   readonly module: string;
-  /** Runs by the clock. Otherwise staff start it by hand, as for most schedules in a preview. */
-  readonly automatic: boolean;
 }
 
 /** Work for the minute check besides jobs. Whether it is due is part of the check's one query. */
@@ -88,7 +85,6 @@ export interface Chore {
 interface Options {
   readonly database: Database["Service"];
   readonly queue: JobQueue;
-  readonly environment: string;
   /** What this release runs by the clock. The list is only complete once its modules are built. */
   readonly schedules: () => readonly OwnedSchedule[];
 }
@@ -102,6 +98,16 @@ const sweepAfter = 30_000;
 const keepFailures = 30 * 86_400_000;
 /** The queue finishes any retry within a week, so an older row was left behind by a success. */
 const keepRetrying = keepFailures + 7 * 86_400_000;
+
+/** Every site has a queue of its own, so that no other site waits behind its jobs. */
+export function jobQueue(site: string) {
+  return site + jobsSuffix;
+}
+
+/** Whose jobs a queue holds, or its dead-letter queue. */
+export function queueOwner(queue: string) {
+  return queue.slice(0, queue.lastIndexOf(jobsSuffix));
+}
 
 /** Names the dead-letter queue, so one consumer can tell the two apart. */
 export function deadLetterQueue(queue: string) {
@@ -120,7 +126,7 @@ const size = (value: Json) => new TextEncoder().encode(JSON.stringify(value)).by
 const scheduleKey = ({ module, name }: Pick<OwnedSchedule, "module" | "name">) =>
   JSON.stringify([module, name]);
 
-export function makeJobs({ database, queue, environment, schedules: owned }: Options) {
+export function makeJobs({ database, queue, schedules: owned }: Options) {
   const { db, run, batch } = database;
 
   const enqueue = <A>(send: () => Promise<A>) =>
@@ -145,7 +151,7 @@ export function makeJobs({ database, queue, environment, schedules: owned }: Opt
         const bytes = new TextEncoder().encode(payload).length + 500;
         if (chunk.length && total + bytes > maxBatch) break;
         chunk.push({
-          body: { environment, id, module, name, payload: JSON.parse(payload), savedAt },
+          body: { id, module, name, payload: JSON.parse(payload), savedAt },
         });
         total += bytes;
       }
@@ -213,14 +219,12 @@ export function makeJobs({ database, queue, environment, schedules: owned }: Opt
       );
       if (running) return false;
       const value = yield* encode(name, codec, payload);
-      yield* enqueue(() => queue.send({ environment, id, module, name, payload: value }));
+      yield* enqueue(() => queue.send({ id, module, name, payload: value }));
       return true;
     }),
     send: ({ name, payload: codec }, payload) =>
       Effect.flatMap(encode(name, codec, payload), (value) =>
-        enqueue(() =>
-          queue.send({ environment, id: crypto.randomUUID(), module, name, payload: value }),
-        ),
+        enqueue(() => queue.send({ id: crypto.randomUUID(), module, name, payload: value })),
       ),
     save: Effect.fnUntraced(function* ({ name, payload: codec }, payload, { key, at } = {}) {
       const value = yield* encode(name, codec, payload);
@@ -325,13 +329,13 @@ export function makeJobs({ database, queue, environment, schedules: owned }: Opt
         ),
       );
 
-    const stored = new Map<string, Omit<OwnedSchedule, "automatic"> & { readonly at: string }>();
+    const stored = new Map<string, OwnedSchedule & { readonly at: string }>();
     for (const { module, ...row } of rows)
       if (module !== null) stored.set(scheduleKey({ module, name: row.name }), { module, ...row });
 
     const changes: Statement[] = [];
     const started: string[] = [];
-    for (const schedule of owned().filter(({ automatic }) => automatic)) {
+    for (const schedule of owned()) {
       const { module, name, cron, timeZone } = schedule;
       const known = stored.get(scheduleKey(schedule));
       stored.delete(scheduleKey(schedule));
@@ -444,11 +448,11 @@ export function makeJobs({ database, queue, environment, schedules: owned }: Opt
       (yield* run(db.select().from(schedules))).map((row) => [scheduleKey(row), row]),
     );
     const now = yield* Clock.currentTimeMillis;
-    const planned = owned().map(({ automatic, ...schedule }) => {
+    const planned = owned().map((schedule) => {
       const known = stored.get(scheduleKey(schedule));
       const same = known?.cron === schedule.cron && known.timeZone === schedule.timeZone;
       const nextAt = same ? known.nextAt : iso(nextRun(schedule, now));
-      return { ...schedule, nextAt: automatic ? nextAt : null, lastAt: known?.lastAt ?? null };
+      return { ...schedule, nextAt, lastAt: known?.lastAt ?? null };
     });
     return { failures: listed, schedules: planned };
   });
@@ -471,7 +475,7 @@ export function makeJobs({ database, queue, environment, schedules: owned }: Opt
     if (!row) return false;
     const { module, name } = row;
     const payload: Json = JSON.parse(row.payload);
-    yield* enqueue(() => queue.send({ environment, id, module, name, payload })).pipe(
+    yield* enqueue(() => queue.send({ id, module, name, payload })).pipe(
       Effect.tapError(() =>
         run(db.update(failures).set({ status: "failed" }).where(eq(failures.id, id))),
       ),
@@ -511,7 +515,7 @@ export function makeJobs({ database, queue, environment, schedules: owned }: Opt
     ),
     (rows) =>
       rows.map(({ id, module, name, payload, attempts }): QueuedJob => {
-        const body = { environment, id, module, name, payload: JSON.parse(payload) };
+        const body = { id, module, name, payload: JSON.parse(payload) };
         return { body, attempts, dead: true };
       }),
   );
@@ -523,7 +527,6 @@ export function makeJobs({ database, queue, environment, schedules: owned }: Opt
     const payload = { scheduledAt: iso(yield* Clock.currentTimeMillis), manual: true };
     yield* enqueue(() =>
       queue.send({
-        environment,
         id,
         module,
         name: `schedule:${name}`,

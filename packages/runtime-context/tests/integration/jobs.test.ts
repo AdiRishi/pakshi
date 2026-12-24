@@ -23,10 +23,7 @@ afterEach(() => vi.useRealTimers());
 
 const bindings = (queue: JobQueue = env.JOBS) => ({ ...env, JOBS: queue });
 
-async function ready({
-  queue,
-  ...settings
-}: { queue?: JobQueue; preview?: boolean; closing?: null } = {}) {
+async function ready({ queue, ...settings }: { queue?: JobQueue; closing?: null } = {}) {
   const release = await openKitchen(bindings(queue), settings);
   await Effect.runPromise(release.prepare({ hides: false }));
   await Effect.runPromise(release.tick());
@@ -228,18 +225,15 @@ it("runs a missed schedule once for the time it missed, however many checks over
   expect(Date.parse(String(schedule?.next_at))).toBeGreaterThan(Date.now());
 });
 
-it("keeps a preview quiet until someone runs a schedule by hand", async () => {
-  const kitchen = await ready({ preview: true });
-  expect(await staff(kitchen, "list")).toMatchObject({
-    schedules: [{ module: "kitchen", name: "close", nextAt: null }],
-  });
-  await Effect.runPromise(kitchen.tick());
-  expect(await rows("SELECT * FROM jobs_saved")).toEqual([]);
+it("runs a schedule by hand and keeps its next time", async () => {
+  const kitchen = await ready();
+  const before = await staff(kitchen, "list");
   const run = { module: "kitchen", name: "close", id: crypto.randomUUID() };
   expect(await staff(kitchen, "run", run)).toEqual({ started: true });
   await vi.waitFor(async () =>
     expect(await attempts()).toMatchObject([{ note: expect.stringContaining("by hand") }]),
   );
+  expect(await staff(kitchen, "list")).toEqual(before);
 });
 
 it("follows the live release when it moves or drops a schedule, without running the old time", async () => {

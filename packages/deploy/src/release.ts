@@ -155,10 +155,9 @@ async function selectWorkflows(
 }
 
 /** What the site says about itself. It asks the Runtime, so this also tests their connection. */
-export async function askSite(site: string, headers: Host["access"] = {}) {
+export async function askSite(site: string) {
   const response = await fetch(new URL("/api/ready", site), {
     cache: "no-store",
-    headers,
     signal: AbortSignal.timeout(10_000),
   }).catch(() => undefined);
   if (!response?.ok) return;
@@ -167,11 +166,11 @@ export async function askSite(site: string, headers: Host["access"] = {}) {
 }
 
 /** Waits until visitors get this build and it reaches this Runtime. */
-async function confirmSite({ site, access }: Host, build: string, runtime: RuntimeId) {
+async function confirmSite({ site }: Host, build: string, runtime: RuntimeId) {
   const started = Date.now();
   // Cloudflare can keep sending visitors to the old pages for more than a minute.
   while (Date.now() - started < 120_000) {
-    const answer = await askSite(site, access);
+    const answer = await askSite(site);
     if (answer?.build === build && (!runtime || answer.runtime === runtime)) return;
     await sleep(1000);
   }
@@ -368,10 +367,9 @@ const release = Effect.fnUntraced(function* (
         { buildId: build.id, deployment, site, runtime: output.runtime },
         session.hold,
       );
-      const headers = { ...host.access };
-      await verifyAssets({ site: host.site, build, headers });
+      await verifyAssets(host.site, build);
       await confirmSite(host, build.id, output.runtime);
-      await probe(fetch, new URL(host.site), { headers });
+      await probe(fetch, new URL(host.site));
       await runtime.confirm(toSwitch(record));
       await runtime.selectWorkflows(build.workflows ?? [], deployment);
     },

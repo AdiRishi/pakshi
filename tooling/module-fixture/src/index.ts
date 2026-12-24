@@ -40,7 +40,7 @@ export interface Settings {
   readonly secrets?: Readonly<Record<string, string>>;
   /** The names of the settings that the operator gives with this release. Leave it out to try none. */
   readonly given?: readonly string[];
-  /** Runs without real providers, as a preview does. */
+  /** Runs without real providers, as a local site does. */
   readonly simulated?: boolean;
   /** The site's own code, by the name of the event or hook it handles. */
   readonly handlers?: Readonly<Record<string, (input: Json) => Promise<Json>>>;
@@ -75,7 +75,6 @@ export const openModules = Effect.fnUntraced(function* (
       siteOrigin: "https://walks.example",
       publicUrl: "https://staff.walks.example/",
       mode: simulated ? "simulated" : "live",
-      preview: false,
       release: null,
     },
     site: { handlers: Object.keys(handlers), schedules: [] },
@@ -155,7 +154,6 @@ export const openModules = Effect.fnUntraced(function* (
     /** Runs a schedule of one of the modules now. */
     runSchedule: (module: string, name: string) =>
       deliver({
-        environment: "walks",
         id: crypto.randomUUID(),
         module,
         name: "schedule:" + name,

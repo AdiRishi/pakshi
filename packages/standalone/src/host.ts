@@ -121,6 +121,7 @@ export async function cloudflareHost({ accountId, name }: Target): Promise<Stand
     providers: Cloudflare.providers(),
     site,
     staff,
+    publicUrl: staff + "/",
     async siteRelease() {
       const settings = await workerSettings(name);
       return settings?.bindings.find((binding) => binding.name === "PAKSHI_RELEASE")?.text;

@@ -4,12 +4,13 @@
 
 | Function                                                                 | Use                                                                                                                                                                                                   |
 | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `makeJobs({ database, queue, environment, schedules })`                  | Create the jobs of one environment. `automatic: false` leaves a schedule for staff to run by hand, as in most previews.                                                                               |
+| `makeJobs({ database, queue, schedules })`                               | Create the jobs of one site.                                                                                                                                                                          |
 | `forModule(name)`                                                        | The `Jobs` service for one module. `send` goes straight to the queue. `save` returns a statement for the caller's batch, and takes a later time in `at` and a `key` for work that may be saved again. |
 | `tick(chore)`                                                            | Run every minute. It saves the schedules that are due, sends any saved job the queue never received, deletes failures after 30 days, and runs the chore if its condition holds.                       |
 | `deliver(job, handle)`                                                   | Run one message. `false` asks the queue to try again.                                                                                                                                                 |
 | `report(before)`, `retry(id)`, `dismiss(id)`, `runNow(module, name, id)` | Read failures and schedules, run them by hand, and delete a failure.                                                                                                                                  |
 | `consumeJobs(batch, run)`                                                | Acknowledge or retry each message in a Worker's `queue` handler.                                                                                                                                      |
+| `jobQueue(site)`, `queueOwner(queue)`                                    | Name a site's queue, and find the site of a queue or its dead-letter queue.                                                                                                                           |
 
 ## Set up the queues
 

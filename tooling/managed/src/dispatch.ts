@@ -1,22 +1,13 @@
-import {
-  registerWorkflow,
-  uploadWorker,
-  type CloudflareAuth,
-  type WorkerBinding,
-} from "@repo/publish-worker";
-
-interface Namespaces {
-  sites: string;
-  runtimes: string;
-}
+import { registerWorkflow, uploadWorker, type CloudflareAuth } from "@repo/publish-worker";
 
 interface Platform {
   name: string;
+  /** Where the projects are, such as `*.sites.example`. */
+  address: string;
   bucketName: string;
-  ticketBucketName: string;
-  workflowCode: { production: string; preview: string };
-  production: Namespaces;
-  preview: Namespaces;
+  workflowCode: string;
+  sites: string;
+  runtimes: string;
   ingresses: readonly string[];
 }
 
@@ -24,82 +15,53 @@ interface Sources {
   dispatcher: string;
   gateway: string;
   workflowHost: string;
-  outbound: string;
   ingress: string;
 }
 
-export function workflowHostName(host: string, environment: "production" | "preview") {
-  return host + "-workflows-" + environment;
+export function workflowHostName(host: string) {
+  return host + "-workflows";
+}
+
+export function gatewayName(host: string) {
+  return host + "-gateway";
 }
 
 export async function installDispatch(auth: CloudflareAuth, platform: Platform, sources: Sources) {
-  const { name, production, preview, bucketName, ingresses } = platform;
-  const workers = {
-    production: `${name}-gateway-production`,
-    preview: `${name}-gateway-preview`,
-    dispatcher: `${name}-dispatch`,
-    outbound: `${name}-outbound`,
-  };
-  const outbound = { worker: { service: workers.outbound } };
+  const { name, bucketName, ingresses } = platform;
+  const sites = { name: "SITES", type: "dispatch_namespace", namespace: platform.sites } as const;
+  const runtimes = {
+    name: "RUNTIMES",
+    type: "dispatch_namespace",
+    namespace: platform.runtimes,
+  } as const;
+  const routes = { name: "ROUTES", type: "r2_bucket", bucket_name: bucketName } as const;
   await uploadWorker(auth, {
-    name: workers.outbound,
+    name: gatewayName(name),
     owner: name,
-    source: sources.outbound,
-    bindings: [],
+    source: sources.gateway,
+    bindings: [sites, runtimes],
   });
-  for (const environment of ["production", "preview"] as const) {
-    const runtimes: WorkerBinding =
-      environment === "preview"
-        ? { name: "RUNTIMES", type: "dispatch_namespace", namespace: preview.runtimes, outbound }
-        : { name: "RUNTIMES", type: "dispatch_namespace", namespace: production.runtimes };
-    await uploadWorker(auth, {
-      name: workers[environment],
-      owner: name,
-      source: sources.gateway,
-      bindings: [
-        runtimes,
-        environment === "preview"
-          ? { name: "SITES", type: "dispatch_namespace", namespace: preview.sites, outbound }
-          : { name: "SITES", type: "dispatch_namespace", namespace: production.sites },
-      ],
-    });
-    const host = workflowHostName(name, environment);
-    await uploadWorker(auth, {
-      name: host,
-      owner: name,
-      source: sources.workflowHost,
-      bindings: [
-        runtimes,
-        { name: "ENVIRONMENT", type: "plain_text", text: environment },
-        { name: "ROUTES", type: "r2_bucket", bucket_name: bucketName },
-        { name: "LOADER", type: "worker_loader" },
-        { name: "WORKFLOWS", type: "workflow", workflow_name: host, class_name: "DynamicWorkflow" },
-        {
-          name: "WORKFLOW_CODE",
-          type: "r2_bucket",
-          bucket_name: platform.workflowCode[environment],
-        },
-        { name: "LIMITS", type: "json", json: { cpuMs: 100, subRequests: 50 } },
-      ],
-    });
-    await registerWorkflow(auth, host);
-  }
-
+  const host = workflowHostName(name);
   await uploadWorker(auth, {
-    name: workers.dispatcher,
+    name: host,
+    owner: name,
+    source: sources.workflowHost,
+    bindings: [
+      runtimes,
+      routes,
+      { name: "LOADER", type: "worker_loader" },
+      { name: "WORKFLOWS", type: "workflow", workflow_name: host, class_name: "DynamicWorkflow" },
+      { name: "WORKFLOW_CODE", type: "r2_bucket", bucket_name: platform.workflowCode },
+    ],
+  });
+  await registerWorkflow(auth, host);
+
+  const dispatcher = `${name}-dispatch`;
+  await uploadWorker(auth, {
+    name: dispatcher,
     owner: name,
     source: sources.dispatcher,
-    bindings: [
-      { name: "ROUTES", type: "r2_bucket", bucket_name: bucketName },
-      { name: "DRAFT_PREVIEWS", type: "r2_bucket", bucket_name: platform.ticketBucketName },
-      { name: "PRODUCTION", type: "dispatch_namespace", namespace: production.sites },
-      {
-        name: "PREVIEW",
-        type: "dispatch_namespace",
-        namespace: preview.sites,
-        outbound,
-      },
-    ],
+    bindings: [{ name: "SITE_ADDRESS", type: "plain_text", text: platform.address }, routes, sites],
   });
   for (const ingress of ingresses) {
     await uploadWorker(auth, {
@@ -107,8 +69,7 @@ export async function installDispatch(auth: CloudflareAuth, platform: Platform, 
       owner: name,
       source: sources.ingress,
       workersDev: true,
-      bindings: [{ name: "DISPATCHER", type: "service", service: workers.dispatcher }],
+      bindings: [{ name: "DISPATCHER", type: "service", service: dispatcher }],
     });
   }
-  return workers;
 }

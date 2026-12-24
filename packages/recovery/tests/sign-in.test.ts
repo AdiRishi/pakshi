@@ -118,7 +118,6 @@ await test("a restored site has its visitors but none of their sessions, passwor
     }),
     identity: {
       host: "standalone",
-      environment: "production",
       project: "walks",
       databaseId: "walks-db",
       deployment: 1,

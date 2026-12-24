@@ -8,16 +8,12 @@ import control from "../../src/index.ts";
 
 const walks: Project = {
   project: "walks",
-  hostname: "walks.host.workers.dev",
   owner: "lee",
   grants: [{ operator: "sam", role: "publisher" }],
-  environment: "production",
-  accessDigest: "a".repeat(64),
 };
 const tours: Project = {
   ...walks,
   project: "tours",
-  hostname: "tours.host.workers.dev",
   owner: "kim",
   grants: [],
 };
@@ -35,18 +31,16 @@ const namespace = {
 function send(request: Request) {
   return control.fetch(request, {
     INSTALLATION: "club",
+    SITE_ADDRESS: "*.club.example",
     CONTROL: { operators, projects: [walks, tours] },
     ACTIVATION_TOKEN: "host",
     RELEASES: env.RELEASES,
-    DRAFT_PREVIEWS: env.DRAFT_PREVIEWS,
     STAFF_DB: env.STAFF_DB,
     STAFF_ORIGIN: "https://control",
     STAFF_SECRET: "test-staff-secret-2df409ba26fd49188c71c55e",
     STAFF_TOKENS: "{}",
-    PRODUCTION_SITES: namespace,
-    PREVIEW_SITES: namespace,
-    PRODUCTION_RUNTIMES: namespace,
-    PREVIEW_RUNTIMES: namespace,
+    SITES: namespace,
+    RUNTIMES: namespace,
   });
 }
 const owner = createControl("https://control", "lee", send);
@@ -56,17 +50,12 @@ const other = createControl("https://control", "kim", send);
 async function publish(target: Project) {
   const route = {
     project: target.project,
-    owner: target.owner,
-    hostname: target.hostname,
-    environment: target.environment,
-    accessDigest: target.accessDigest,
     deployment: 1,
     buildId: "b".repeat(64),
-    activatedBy: target.owner,
     site: workerName(target.project, "site", "0".repeat(12)),
     runtime: workerName(target.project, "runtime", "0".repeat(12)),
   };
-  await env.RELEASES.put(routeKey(target.hostname), JSON.stringify(route));
+  await env.RELEASES.put(routeKey(target.project), JSON.stringify(route));
 }
 
 const hostname = "www.walks.example.com";
@@ -82,6 +71,12 @@ it("connects a domain only for the project's owner with the host's approval", as
   await expect(publisher.setDomain("walks", change, "host")).rejects.toMatchObject({ status: 403 });
   await expect(owner.setDomain("walks", change, "fake")).rejects.toMatchObject({ status: 403 });
   expect(await owner.readDomain("walks", hostname, "host")).toBeNull();
+});
+
+it("never connects another project's own address as a custom domain", async () => {
+  await publish(walks);
+  const taken = { ...change, hostname: "tours.club.example" };
+  await expect(owner.setDomain("walks", taken, "host")).rejects.toMatchObject({ status: 409 });
 });
 
 it("gives a connected domain to another project only after its owner detaches it", async () => {
@@ -104,7 +99,7 @@ it("gives a connected domain to another project only after its owner detaches it
     { ...fresh, previousGeneration: change.generation },
     "host",
   );
-  expect(assigned).toMatchObject({ state: "active", owner: "kim", project: "tours" });
+  expect(assigned).toMatchObject({ state: "active", project: "tours" });
   expect([await owner.domains("walks"), await other.domains("tours")]).toEqual([[], [hostname]]);
   await expect(owner.setDomain("walks", detach, "host")).rejects.toMatchObject({ status: 409 });
 });

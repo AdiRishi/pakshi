@@ -1,10 +1,10 @@
 # Run a private Pakshi Cloud installation
 
-This operator tool runs in a trusted checkout. It installs a shared dispatcher, separate production and preview SDK gateways, a control Worker, and a workers.dev address for each configured target. It needs access to Workers for Platforms, Workers, Workflows, Dynamic Workers, R2 and D1. It does not accept public signups or run build scripts.
+This operator tool runs in a trusted checkout. It installs a shared dispatcher, an SDK gateway, a Worker for background work, a workflow host, a control Worker, and a workers.dev address for each configured project. It needs access to Workers for Platforms, Workers, Workflows, Dynamic Workers, Queues, R2 and D1. It does not accept public signups or run build scripts.
 
 ## Set up the host
 
-Use a private state directory outside the site and the repository. Back it up as a unit. It contains the Alchemy state, the installation identity, and the operator, visitor, and Runtime credentials. Run commands against one copy of this directory. The operator serializes changes using a local SQLite lock.
+Use a private state directory outside the site and the repository. Back it up as a unit. It contains the Alchemy state, the installation identity, and the operator and Runtime credentials. Run commands against one copy of this directory. The operator serializes changes using a local SQLite lock.
 
 Set `CLOUDFLARE_ACCOUNT_ID` and use the corresponding Alchemy profile or `CLOUDFLARE_API_TOKEN`. Choose a short installation name. Create the directory with mode 0700 and put the following in `host.json`, replacing the example account ID.
 
@@ -16,7 +16,6 @@ Set `CLOUDFLARE_ACCOUNT_ID` and use the corresponding Alchemy profile or `CLOUDF
     {
       "project": "walks",
       "owner": "club",
-      "environment": "production",
       "mode": "simulated",
       "grants": [{ "operator": "guide", "role": "staff" }]
     }
@@ -24,7 +23,7 @@ Set `CLOUDFLARE_ACCOUNT_ID` and use the corresponding Alchemy profile or `CLOUDF
 }
 ```
 
-Use a distinct project slug for each target. To add an isolated preview, set its `environment` to `preview`, its `mode` to `simulated`, and its `expiresAt` to a future Unix timestamp in milliseconds. Expiry stops serving requests. Operators retain the build and data for inspection. This private host has no automatic cleanup.
+Use a distinct name for each project. Its address contains the name.
 
 From the Pakshi repository, run the following commands. Use absolute paths for all files and directories.
 
@@ -33,10 +32,6 @@ pnpm install --frozen-lockfile
 pnpm exec turbo run compile --filter=@repo/managed...
 pnpm --filter @repo/managed operator "$STATE" setup
 ```
-
-Setup installs a private workflow host and code bucket for each of production and previews. Keep the two Runtime namespaces and code buckets separate.
-
-Setup creates a separate R2 bucket for draft preview tickets. The dispatcher checks expiry on every preview request. R2 removes abandoned tickets under `draft-previews/` after one day. This rule leaves the build bucket untouched.
 
 Setup generates credentials in `$STATE/credentials`. A grant change takes effect when you run setup again. A publisher can publish through the operator. Switching a site to a new release also requires the host's separate credential. Staff can use the staff API. The owner has all project permissions. The host operator controls the account and can act as any of these identities. Give other clients only their own token.
 
@@ -52,7 +47,7 @@ For a project in `"mode": "production"`, write the provider settings into a priv
 | Form email         | For `notify: "duty"`, set `PAKSHI_FORMS_DUTY_EMAIL` to the address that receives notifications.                                                                                               |
 | Form webhooks      | For `webhook: "crm"`, supply the public HTTPS endpoint in `PAKSHI_FORMS_CRM_URL` and the [signing key](../../docs/capabilities/forms.mdx#send-a-signed-webhook) in `PAKSHI_FORMS_CRM_SECRET`. |
 
-If the site [declares settings of its own](../../docs/operations/hosting.mdx#secrets-for-a-teams-own-integrations), also set each `PAKSHI_SITE_*` name that the operator asks for. These are needed in every mode, so give a simulated project or a preview test values of its own. To change a value, set the new one and publish the same build file again.
+If the site [declares settings of its own](../../docs/operations/hosting.mdx#secrets-for-a-teams-own-integrations), also set each `PAKSHI_SITE_*` name that the operator asks for. These are needed in every mode, so give a simulated project test values of its own. To change a value, set the new one and publish the same build file again.
 
 Use `"mode": "simulated"` to test without sending email or contacting a webhook. The operator ignores production provider credentials in this mode. A project that was published once as a simulation stays one. To read simulated email and sign-in codes, send `null` as JSON in a POST request to `api/email/testInbox` relative to the returned `staff` URL. Use the project owner's `headerFile`. Keep this header and the codes private.
 
@@ -72,9 +67,9 @@ Every deployment uploads the Runtime from this checkout. To update Pakshi for a 
 
 The first deployment creates a private R2 bucket for the project's files. Only the Runtime gets the bucket binding. Keep public bucket access disabled. A release or rollback keeps the bucket and its files.
 
-The site requires a private access credential. Use the returned `accessFile` value in the `X-Pakshi-Access` header on a POST to `/__pakshi/access` to start a browser session. The dispatcher removes that credential before calling the site. The staff URL and header file work separately. Use the [deployed release check](../journeys/README.md) to exercise both.
+**The site is public as soon as the first deployment finishes.** The staff URL and header file work separately. Use the [deployed release check](../journeys/README.md) to exercise both. The command also prints the `webhooks` address. Give a payment provider `<webhooks>payments/<provider>`.
 
-The operator keeps every build, and deletes the Workers of the release before the live one. Budget for Workers, Workers for Platforms, D1, R2, and scheduled delivery checks while the host runs.
+The operator keeps every build, and deletes the Workers of the release before the live one. Budget for Workers, Workers for Platforms, D1, R2, and a queue message for each project every minute while the host runs.
 
 ### Recover an interrupted release
 
@@ -92,7 +87,7 @@ pnpm --filter @repo/managed operator "$STATE" invite-owner walks lee@example.com
 
 Send the link in `inviteFile` privately to the recipient. The command does not send email. The link works once and expires after 48 hours. Run the command again to replace a lost invitation before acceptance. After acceptance, the Studio owner manages the team in Studio.
 
-Studio uses the control Worker's address and a separate D1 database for staff accounts. A staff member can use one sign-in across projects on this host. Each project and environment has its own grants. The operator roles in `host.json` give no browser access.
+Studio uses the control Worker's address and a separate D1 database for staff accounts. A staff member can use one sign-in across projects on this host. Each project has its own grants. The operator roles in `host.json` give no browser access.
 
 ## Reset a Studio password
 
@@ -106,9 +101,9 @@ Share the link in `resetFile` only with that person. The link expires after 30 m
 
 ## Connect a production domain
 
-Run these commands on the trusted host after publishing a production build. Use the configured project owner. The operator checks the owner session and the host activation credential. A grant to publish builds does not grant domain access.
+Run these commands on the trusted host after publishing a build. Use the configured project owner. The operator checks the owner session and the host activation credential. A grant to publish builds does not grant domain access.
 
-Choose a new subdomain such as `walks.example.com`. Keep the original `workers.dev` address for publication checks and draft previews. Keep staff credentials on the control Worker's address. Use credentials that can read Workers, zones, Worker routes and DNS records, and manage the selected type of domain.
+Choose a new subdomain such as `walks.example.com`. The project's `workers.dev` address keeps working. Keep staff credentials on the control Worker's address. Use credentials that can read Workers, zones, Worker routes and DNS records, and manage the selected type of domain.
 
 ### Start an attachment
 
@@ -138,7 +133,7 @@ Pick one of these configurations.
 3. For SaaS, publish the CNAME and any additional TXT records in the response. Keep the ownership record in place.
 4. Repeat `verify` until it reports `active`. Only `verify` activates routing. To check DNS and certificate status without activating, run `pnpm --filter @repo/managed operator "$STATE" domain walks status walks.example.com`.
 
-The primary hostname has its own visitor session. To connect an alias, repeat the steps for a second hostname and add `--primary walks.example.com` to its `attach` command. An alias temporarily redirects GET and HEAD requests without credentials to the verified primary. Send visitor access requests directly to the primary.
+To connect an alias, repeat the steps for a second hostname and add `--primary walks.example.com` to its `attach` command. An alias redirects every request to the verified primary.
 
 Give the operator permission to query and write the project's D1 database. It records the active primary there as one of the site's addresses. Aliases cannot handle sign-in. If D1 fails after routing starts, repeat `verify` or `status` to restore sign-in.
 
@@ -158,7 +153,7 @@ Keep `operator.sqlite` with the rest of the private host state. It stores each o
 
 The dispatcher reads one R2 registry per installation on each custom hostname request. Concurrent edits use conditional writes. If a claim changes during an operation, check its status before retrying. Keep edits on the same operator machine.
 
-The dispatcher gives each assignment its own cookie names and removes incoming authorization headers. Set site cookies with `Secure`, `Path=/` and no `Domain`. Review existing service workers, browser storage and cached content before reassigning a hostname. A new assignment cannot clear data already stored by visitors' browsers.
+A visitor's browser keeps its cookies, service workers and cached pages when a hostname moves to another project, as it does on any host. Review them before you reassign a hostname.
 
 ## Inspect or back up a project
 

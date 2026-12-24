@@ -38,9 +38,9 @@ If a deployment stops, run the same command again. While a site switch is unreso
 
 ### Managed
 
-Run [managed setup](../../tooling/managed/README.md#set-up-the-host) before publishing. Production and previews have separate workflow hosts, Runtime namespaces and private R2 buckets.
+Run [managed setup](../../tooling/managed/README.md#set-up-the-host) before publishing. It installs one workflow host with a private R2 bucket for the code.
 
-A deployment stores the sealed bundles by project and revision. The [dynamic host](src/host.ts) checks the checksum before it loads code, and a preview's expiry before it forwards an SDK request. The loaded Worker gets one connection for its run and no outbound network access.
+A deployment stores the sealed bundles by project and revision. The [dynamic host](src/host.ts) checks the checksum before it loads code. The loaded Worker gets one connection for its run and no outbound network access.
 
 If a deployment stops after the switch, new starts can return HTTP 409. Publish the build again to finish it. A run looks up the live Runtime in the project's R2 route for each request, so it continues after a deployment has replaced the Runtime that started it.
 

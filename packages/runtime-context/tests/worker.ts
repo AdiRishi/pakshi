@@ -123,15 +123,11 @@ export const kitchen = defineModule({
 });
 
 interface Settings {
-  readonly preview?: boolean;
   /** When the kitchen closes each day, or null if this release has no schedule. */
   readonly closing?: string | null;
 }
 
-export function openKitchen(
-  env: Bindings,
-  { preview = false, closing = "0 22 * * *" }: Settings = {},
-) {
+export function openKitchen(env: Bindings, { closing = "0 22 * * *" }: Settings = {}) {
   return Effect.runPromise(
     openRelease({
       db: env.DB,
@@ -146,7 +142,6 @@ export function openKitchen(
         siteOrigin: "https://kitchen.example",
         publicUrl: "https://staff.example/",
         mode: "live",
-        preview,
         release: null,
       },
       site: { handlers: ["event:order.placed"], schedules: [] },

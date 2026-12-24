@@ -90,7 +90,6 @@ async function open({ live = false, secrets = from }: { live?: boolean; secrets?
         siteOrigin: "https://clinic.example",
         publicUrl: "https://staff.example/",
         mode: live ? "live" : "simulated",
-        preview: false,
         release: null,
       },
       site: { handlers: [], schedules: [] },

@@ -103,7 +103,6 @@ function openSite(
           serves: (address) => Effect.succeed(addresses.has(address)),
           publicUrl: "https://staff.example/",
           mode: "live",
-          preview: false,
           release: null,
         },
         site: { handlers, schedules: [] },
