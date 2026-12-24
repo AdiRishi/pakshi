@@ -20,18 +20,51 @@ modules: {
 
 The first provider takes new payments. To move to another one, put it first and keep the old one after it. Each checkout saves its provider and merchant account, so old payments and refunds still reach the right one.
 
-A site can use one account with each provider. A release stops if it would disconnect an account with an open payment, or with a refund or dispute that is not settled. The message names the account and what to keep. Once everything is settled, the site can move to a new account with the same provider, or drop the provider.
+The operator sets the ID and the keys of the account on the host, such as `PAKSHI_STRIPE_MERCHANT` and `PAKSHI_STRIPE_SECRET_KEY`. A missing or malformed key stops the release and names the setting. Point the provider's webhook at `webhooks/payments/<provider>` below the Runtime's [public address](/architecture/modules#define-a-module).
 
-A busy shop nearly always has an open checkout. To move to a new account with the same provider, it has to switch in a quiet hour, when nobody has paid or opened a checkout for about 35 minutes. Otherwise it has to wait until Pakshi supports two accounts at one provider.
+Before a release goes live, Payments tries each account whose settings came with it. If the key doesn't work or belongs to another account, or if the provider doesn't answer, the release stops and the site keeps the settings it had. A release that brings no new settings for an account doesn't try it, so a shop can still change its home page while its provider is down. The exception is a provider that the live release doesn't use, for example after a rollback. Its saved keys may be old, so Payments tries them again.
 
-Pakshi then no longer reaches the old account. Studio cannot refund its sales, and tells staff to use the provider's own dashboard. Pakshi doesn't hear about that refund or about a later dispute, so the sale still shows as paid, and the access and the order stay as they are. If the operator connects the account again, [reconciling the payment](/operations/recovery#reconcile-payments-with-the-provider) records what happened there.
+If you set a new account ID, set all the other settings of that account with it. Otherwise the new ID goes with a saved key of the old account. Stripe names the account that a key belongs to, so Payments notices. Razorpay doesn't. There, Payments checks whether the key can read the shop's newest checkout, so it can't notice the mistake before the first one.
 
-The operator sets the keys on the host, such as `PAKSHI_STRIPE_SECRET_KEY`. A missing or malformed key stops the release and names the setting. Point the provider's webhook at `webhooks/payments/<provider>` below the Runtime's [public address](/architecture/modules#define-a-module).
+If you set a Razorpay ID and all its keys together, Payments only checks that the key works. It can't tell that the key belongs to a different account. An [older account](#move-to-a-new-account) is the exception, because its keys must be able to read its own checkouts.
+
+Nobody can try a webhook secret, because only the provider can sign a message. After you change one, send a test event from the provider's dashboard and check that Pakshi answered with 200. With a wrong secret, payments still arrive through the [regular checks](#close-an-unpaid-payment), but Pakshi doesn't hear about refunds and disputes that happen elsewhere.
+
+Payments doesn't try Stripe's publishable key either, because only the embedded form in the buyer's browser uses it. After you change that key, open a checkout and look at the form.
+
+### Replace a key
+
+1. Create the new key at the provider. If the old one has leaked, revoke it now.
+2. Set the new key and deploy.
+3. Revoke the old key.
+
+A deployment doesn't need the key again. If a CI job passes it every time, Payments also tries it every time, and an outage at the provider then stops the job. Leave the key out of the job.
+
+| Key | How long the old one can still work |
+| --- | --- |
+| Stripe API key | [Up to 7 days](https://docs.stripe.com/keys). |
+| Stripe webhook secret | [Up to 24 hours](https://docs.stripe.com/webhooks). Stripe signs with both secrets, so either one passes. |
+| Razorpay API key | [24 hours, if you choose that](https://razorpay.com/docs/payments/dashboard/account-settings/api-keys). |
+| Razorpay webhook secret | We found no overlap. Change it at Razorpay first and deploy at once. Razorpay repeats the messages that failed in between. |
+
+### Move to a new account
+
+A site can use two accounts with the same provider. The usual settings belong to the one that takes new payments. The older one has the same settings with `OLD_` in their names.
+
+1. Point the new account's webhook at the same address as the old one's.
+2. Set the old account's ID and keys as `PAKSHI_STRIPE_OLD_MERCHANT`, `PAKSHI_STRIPE_OLD_SECRET_KEY` and so on. Pakshi can't copy the saved keys, because nobody can read them back. If you no longer have them, create new ones for the old account.
+3. Set the new account's ID and keys under the usual names, and deploy.
+
+New payments then go to the new account. The old one keeps its open checkouts, refunds and disputes.
+
+To drop the old account, set its `OLD_` settings to nothing and deploy. The release stops while a payment, a refund or a dispute there isn't settled, and names the account. It also stops while a buyer can still pay an expired checkout, which takes up to four days at Razorpay and mIPS. The message says until when. After that, Pakshi no longer reaches the account. Studio can't refund its sales, and tells staff to use the provider's own dashboard. Pakshi doesn't hear about that refund or about a later dispute, so the sale still shows as paid, and the access and the order stay as they are. If the operator connects the account again, [reconciling the payment](/operations/recovery#reconcile-payments-with-the-provider) records what happened there.
+
+Studio shows the provider and the account of each payment, so staff know which dashboard to open.
 
 Local sites and previews use a test merchant with its own payment page, whichever provider the site has chosen. They need no keys.
 
 <Callout type="warning" title="Pakshi cannot take real payments yet">
-  Publishing refuses a production site that sells. The provider modules accept test keys only.
+  The provider modules accept test keys only, and nothing has run against a real provider. Pakshi Cloud refuses a production site that sells.
 </Callout>
 
 A provider module is an ordinary [module](/architecture/modules#define-a-module), so anyone can publish one. It lists `PaymentProvider("<its name>")` from `@pakshi/payment-service` in `provides`, and returns an adapter. A provider with its own payment page needs nothing else. A form inside the site uses the embedded action with `provider: "other"`. No real provider has used that action yet.

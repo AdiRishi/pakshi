@@ -11,7 +11,7 @@ import { compatibility, configureWorker, ensureWorker, workerModule } from "./wo
 
 export { releaseAssets } from "./assets.ts";
 export { registerWorkflow } from "./workflows.ts";
-export { cloudflare, type CloudflareAuth, CloudflareError } from "./api.ts";
+export { cloudflare, type CloudflareAuth, CloudflareError, json } from "./api.ts";
 export { activeDeployment, configureWorker, ensureWorker, getSubdomain } from "./workers.ts";
 
 export type WorkerBinding = { name: string } & (
@@ -111,7 +111,11 @@ interface Runtime {
 type Providers = Pick<Runtime, "mode" | "settings">;
 
 /** The operator's settings for these modules. A simulated environment uses no real provider. */
-function moduleSettings({ mode, config, settings }: Pick<Runtime, "mode" | "config" | "settings">) {
+export function moduleSettings({
+  mode,
+  config,
+  settings,
+}: Pick<Runtime, "mode" | "config" | "settings">) {
   const prefixes = (config.modules ?? []).map(({ id }) => settingPrefix(id));
   return Object.fromEntries(
     Object.entries(mode === "simulated" ? {} : settings)

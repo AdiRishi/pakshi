@@ -8,7 +8,13 @@ import * as Schema from "effect/Schema";
 import { build, type BuildOptions, type Plugin } from "esbuild";
 
 import { checkRuntime, type Providers } from "./simulated.js";
-export { checkRuntime, initializeRuntime, simulatedWorker, type Providers } from "./simulated.js";
+export {
+  checkRuntime,
+  initializeRuntime,
+  runtimeOnlySettings,
+  simulatedWorker,
+  type Providers,
+} from "./simulated.js";
 
 const readCatalogue = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Record(Schema.String, Schema.NonEmptyString)),

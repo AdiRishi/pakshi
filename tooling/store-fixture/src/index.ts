@@ -59,6 +59,8 @@ export interface Settings {
   /** Real provider modules, with the site's options and the operator's settings for them. */
   readonly providers?: readonly { readonly module: RuntimeModule; readonly options: JsonObject }[];
   readonly secrets?: Readonly<Record<string, string>>;
+  /** The names of the settings that the operator gives with this release. Leave it out to try none. */
+  readonly given?: readonly string[];
   readonly signIn?: boolean;
   /** Runs without real providers, as a preview does. */
   readonly simulated?: boolean;
@@ -72,13 +74,23 @@ export interface Settings {
 
 const none = Schema.Struct({});
 
-const provider = (merchant: Merchant) =>
+/** A provider's module. The first of these accounts takes new payments. */
+const provider = (name: string, accounts: readonly Merchant[]) =>
   defineModule({
-    name: merchant.provider,
+    name,
     options: none,
-    provides: [PaymentProvider(merchant.provider)],
+    provides: [PaymentProvider(name)],
     layer: () =>
-      Layer.succeed(PaymentProvider(merchant.provider), { connect: Effect.succeed(merchant) }),
+      Layer.succeed(PaymentProvider(name), {
+        connect: Effect.succeed(
+          accounts.map((adapter, index) => ({
+            adapter,
+            settings: ["MERCHANT", "KEY", "WEBHOOK_SECRET"].map((name) =>
+              index === 0 ? name : "OLD_" + name,
+            ),
+          })),
+        ),
+      }),
     make: () => Effect.succeed({}),
   });
 
@@ -163,6 +175,7 @@ export const openSite = Effect.fnUntraced(function* (
     features: enabled = ["customers", "access", "subscriptions", "orders"],
     replacement,
   } = settings;
+  const connected = Map.groupBy(merchants, ({ provider: name }) => name);
   const modules = {
     customers,
     access,
@@ -174,7 +187,7 @@ export const openSite = Effect.fnUntraced(function* (
     module: payments,
     options: {
       providers: [
-        ...merchants.map((merchant) => merchant.provider),
+        ...connected.keys(),
         ...(settings.providers ?? []).map(({ module }) => module.name),
       ],
       offers: json(settings.offers ?? {}),
@@ -192,9 +205,10 @@ export const openSite = Effect.fnUntraced(function* (
         ...(settings.signIn === false ? [] : [Modules.auth]),
         ...enabled.filter((name) => name !== replacement?.name).map((name) => modules[name]),
         ...(replacement ? [replacement] : []),
-        ...merchants.map(provider),
+        ...Array.from(connected, ([name, accounts]) => provider(name, accounts)),
       ],
       secrets: settings.secrets ?? {},
+      ...(settings.given && { given: settings.given }),
       simulated: settings.simulated ?? false,
       handlers: {
         ...(onPaid && { "event:checkout.paid": async (event) => (await onPaid(event)) ?? null }),

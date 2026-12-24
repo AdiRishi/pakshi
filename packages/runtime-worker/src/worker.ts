@@ -19,6 +19,7 @@ import {
   newestRelease,
   open,
   prepare,
+  runtimeOnlySettings,
   settleNow,
   isInvalidRelease,
   isLocal,
@@ -48,6 +49,7 @@ interface Connection extends Selection {
 /** Whether a staff member holds a permission now, by its full name. */
 type StaffCheck = (member: string, permission: string) => Promise<boolean>;
 
+const decodeNames = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(Schema.String)));
 const isInvalidInput = Schema.is(Schema.TaggedStruct("InvalidInput", { message: Schema.String }));
 
 /** What a managed host says about the environment it routes to. */
@@ -300,7 +302,10 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
   async #prepareRelease(request: Request, current: OpenRelease | undefined) {
     if (!current) return new Response("A release is in progress.", { status: 409 });
     let config;
+    let given;
     try {
+      const names = request.headers.get("X-Pakshi-Given");
+      given = names === null ? null : decodeNames(names);
       config = decodeConfig(await request.text());
       validateModules(config);
     } catch (error) {
@@ -308,7 +313,9 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
       return new Response(`Invalid release. ${reason}`, { status: 400 });
     }
     try {
-      return new Response((await prepare(this.env, config, current)).id);
+      const { id, release } = await prepare(this.env, config, current, given);
+      const unread = JSON.stringify(release.unread(given ?? []));
+      return new Response(id, { headers: { "X-Pakshi-Unread": unread } });
     } catch (error) {
       if (isInvalidRelease(error)) return new Response(error.message, { status: 400 });
       throw error;
@@ -325,6 +332,10 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
   async #staff(request: Request, managed?: ManagedRelease) {
     const { env } = this;
     const { pathname } = new URL(request.url);
+    if (pathname === "/runtime-only-settings" && env.STAFF_TOKEN)
+      return validBearer(request, env.STAFF_TOKEN)
+        ? Response.json(runtimeOnlySettings())
+        : new Response("Unauthorized", { status: 401 });
     // The first request creates the tables that record releases.
     if (pathname === "/initialize") return this.#answerStaff(request, await open(env), managed);
     const live = env.STAFF_PROJECT ? await liveRelease(env) : await open(env, managed);

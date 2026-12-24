@@ -1,18 +1,19 @@
 import { setTimeout as sleep } from "node:timers/promises";
 
 import * as Cloudflare from "@alchemy.run/cloudflare";
-import { askSite, type Host, type Query, type Target } from "@repo/deploy";
+import { askSite, uploads, type Host, type Query, type Target } from "@repo/deploy";
 import { workerDomains } from "@repo/hostnames";
 import { cloudflareToken } from "@repo/provision";
 import {
   cloudflare,
   CloudflareError,
   getSubdomain,
+  json,
   type CloudflareAuth,
 } from "@repo/publish-worker";
 import * as Schema from "effect/Schema";
 
-import { buildsBucket, runtimeName, standaloneWorkers } from "./workers.ts";
+import { buildsBucket, placeholderScript, runtimeName, standaloneWorkers } from "./workers.ts";
 
 /** What standalone's other commands need beside a release. */
 export interface StandaloneHost extends Host {
@@ -36,6 +37,13 @@ const readBindings = Schema.decodeUnknownSync(
     bindings: Schema.Array(
       Schema.Struct({ name: Schema.String, text: Schema.optionalKey(Schema.String) }),
     ),
+  }),
+);
+const readVersion = Schema.decodeUnknownSync(
+  Schema.Struct({
+    resources: Schema.Struct({
+      bindings: Schema.Array(Schema.Struct({ name: Schema.String, type: Schema.String })),
+    }),
   }),
 );
 const readDeployments = Schema.decodeUnknownSync(
@@ -186,6 +194,49 @@ export async function cloudflareHost({ accountId, name }: Target): Promise<Stand
     async siteRelease() {
       const settings = await workerSettings(name);
       return settings?.bindings.find((binding) => binding.name === "PAKSHI_RELEASE")?.text;
+    },
+    runtimeOnly: {
+      async list() {
+        if (!(await workerExists(runtimeName(name)))) return [];
+        const version = await liveVersion();
+        const { resources } = readVersion(
+          await cloudflare(auth, `/workers/scripts/${runtimeName(name)}/versions/${version}`),
+        );
+        return resources.bindings
+          .filter(({ name, type }) => type === "secret_text" && name.startsWith("PAKSHI_"))
+          .map(({ name }) => name);
+      },
+      /**
+       * An upload can only inherit from the newest version, which may hold a key that was refused.
+       * So this makes a version that has the live one's keys and the given ones, and no traffic.
+       */
+      async stage(given, kept) {
+        if (!Object.keys(given).length && !kept.length) return;
+        const version_id = await liveVersion();
+        await cloudflare(
+          auth,
+          `/workers/workers/${runtimeName(name)}/versions`,
+          json("POST", {
+            main_module: "settings.js",
+            compatibility_date: uploads.compatibility.date,
+            modules: [
+              {
+                name: "settings.js",
+                content_type: "application/javascript+module",
+                content_base64: Buffer.from(placeholderScript).toString("base64"),
+              },
+            ],
+            bindings: [
+              ...Object.entries(given).map(([name, text]) => ({ type: "secret_text", name, text })),
+              ...kept.map((name) => ({
+                type: "inherit",
+                name,
+                version_id: version_id ?? "latest",
+              })),
+            ],
+          }),
+        );
+      },
     },
     // A version without traffic answers the requests that name it, while visitors, jobs and staff
     // stay on the live one.

@@ -187,6 +187,10 @@ interface CoreOptions {
   readonly images: Pick<ImagesBinding, "input">;
   readonly moduleSecret: string;
   readonly secrets: Readonly<Record<string, string>>;
+  /** Settings that only the live Runtime has, during a check that cannot read them. */
+  readonly savedSecrets?: readonly string[] | undefined;
+  /** Collects the full names of the settings that the modules read. */
+  readonly asked: Set<string>;
   readonly site: SiteOptions;
 }
 
@@ -200,6 +204,8 @@ export function coreServices({
   images: imagesBinding,
   moduleSecret,
   secrets,
+  savedSecrets = [],
+  asked,
   site,
 }: CoreOptions) {
   const serves = (origin: string) =>
@@ -228,7 +234,10 @@ export function coreServices({
       Context.add(Files, moduleFiles(files, module)),
       Context.add(Images, images(imagesBinding)),
       Context.add(Limiter, moduleLimiter(limiter, environment.id, module)),
-      Context.add(Secrets, moduleSecrets(secrets, moduleSecret, module, environment.mode)),
+      Context.add(
+        Secrets,
+        moduleSecrets(secrets, savedSecrets, moduleSecret, module, environment.mode, asked),
+      ),
       Context.add(Staff, moduleStaff(module)),
       Context.add(Jobs, jobs.forModule(module)),
     );

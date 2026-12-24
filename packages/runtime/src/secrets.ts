@@ -22,6 +22,12 @@ export class Secrets extends Context.Service<
       value: Schema.Codec<A, string>,
       expects: string,
     ) => Effect.Effect<A, InvalidRelease>;
+    /** Like `get`, for a setting that may be missing. Gives `null` then. */
+    readonly find: <A>(
+      name: string,
+      value: Schema.Codec<A, string>,
+      expects: string,
+    ) => Effect.Effect<A | null, InvalidRelease>;
     /**
      * A key that Pakshi makes for this environment, such as one that signs cookies. It is 64
      * hexadecimal characters and stays the same in every release. Each module and name has its

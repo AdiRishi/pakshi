@@ -231,6 +231,19 @@ export function mipsProvider(config: MipsSettings): PaymentProvider {
     async reversals() {
       return [];
     },
+    async check() {
+      // mIPS only looks up an order for an operator of this merchant.
+      const id_order = orderReference(crypto.randomUUID());
+      await post(
+        "orders_management",
+        {
+          authentify,
+          instruction: "get_order_all_data",
+          order: { id_order, currency: config.currencies[0] ?? "MUR", amount: 1 },
+        },
+        orders,
+      );
+    },
     // Only mIPS can tell whether a notice is genuine, by decrypting it.
     async verify(body) {
       const encrypted = ciphertext(body);

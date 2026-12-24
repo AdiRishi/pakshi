@@ -218,6 +218,12 @@ export function References({ sale }: { sale: Sale }) {
     ...(sale.paymentId && sale.amount > 0
       ? [{ label: t("orders.paymentId"), value: sale.paymentId }]
       : []),
+    ...("account" in sale && sale.account
+      ? [
+          { label: t("payments.provider"), value: sale.account.provider },
+          { label: t("payments.account"), value: sale.account.merchant },
+        ]
+      : []),
     ...("recipientId" in sale && sale.recipientId
       ? [{ label: t("payments.recipientId"), value: sale.recipientId }]
       : []),

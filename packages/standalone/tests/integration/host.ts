@@ -323,6 +323,9 @@ export async function account(
     Effect.runPromise,
   );
   const hostnames = new Set<string>();
+  /** The Runtime-only settings of the live Runtime, and those of the next one. */
+  let held: OperatorSettings = {};
+  let staged: OperatorSettings = {};
   /** The file that holds this site's D1 database. */
   function openLocalDatabase(id: string) {
     const files = globSync(join(directory.path, "alchemy/local/**/*.sqlite"));
@@ -344,7 +347,18 @@ export async function account(
     ...(routed
       ? routed.workers()
       : {
-          ...standaloneWorkers({ name: target.name, site, staff, local: true, workerExists }),
+          ...standaloneWorkers({
+            name: target.name,
+            site,
+            staff,
+            local: true,
+            workerExists,
+            bindSetting: (name) => ({ type: "secret_text", name, text: staged[name] ?? "" }),
+          }),
+          // A refused setting never gets this far.
+          async switchTo() {
+            held = staged;
+          },
           async siteRelease() {
             const answer = await fetch(site + "/release");
             return answer.ok ? answer.text() : undefined;
@@ -390,6 +404,15 @@ export async function account(
         );
       },
     connect: async () => (path, init) => fetch(new URL(path, staff), init),
+    runtimeOnly: {
+      list: async () => Object.keys(held),
+      async stage(given, kept) {
+        staged = {
+          ...Object.fromEntries(kept.map((name) => [name, held[name] ?? ""])),
+          ...given,
+        };
+      },
+    },
     hostnames: {
       list: async () => [...hostnames],
       async attach(hostname) {

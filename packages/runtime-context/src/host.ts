@@ -99,12 +99,33 @@ export function moduleLimiter(
 
 const encoder = new TextEncoder();
 
+/** A module asked for a saved setting that only the new Runtime can read. */
+export class SavedSetting extends InvalidRelease {}
+
 export function moduleSecrets(
   secrets: Readonly<Record<string, string>>,
+  saved: readonly string[],
   environmentSecret: string,
   module: string,
   mode: Environment["Service"]["mode"],
+  asked: Set<string>,
 ): Secrets["Service"] {
+  const read = <A>(name: string, value: Schema.Codec<A, string>, expects: string) => {
+    const setting = settingPrefix(module) + name;
+    asked.add(setting);
+    if (mode === "simulated")
+      return new InvalidRelease({
+        message: `${module} cannot read ${setting}, because a simulated environment has no operator settings. The module must check Environment.mode first.`,
+      });
+    if (saved.includes(setting))
+      return new SavedSetting({
+        message: `${module} must read ${setting} in make, because the CLI can't read it back.`,
+      });
+    return Schema.decodeUnknownEffect(value)(secrets[setting]).pipe(
+      // The value is private, so the message must not repeat it.
+      Effect.mapError(() => new InvalidRelease({ message: `Set ${setting} to ${expects}.` })),
+    );
+  };
   return {
     key: (name) =>
       Effect.promise(async () => {
@@ -114,16 +135,13 @@ export function moduleSecrets(
         const derivation = { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(), info };
         return new Uint8Array(await crypto.subtle.deriveBits(derivation, source, 256)).toHex();
       }),
-    get: (name, value, expects) => {
+    get: read,
+    find: (name, value, expects) => {
       const setting = settingPrefix(module) + name;
-      if (mode === "simulated")
-        return new InvalidRelease({
-          message: `${module} cannot read ${setting}, because a simulated environment has no operator settings. The module must check Environment.mode first.`,
-        });
-      return Schema.decodeUnknownEffect(value)(secrets[setting]).pipe(
-        // The value is private, so the message must not repeat it.
-        Effect.mapError(() => new InvalidRelease({ message: `Set ${setting} to ${expects}.` })),
-      );
+      asked.add(setting);
+      const missing =
+        mode === "live" && !Object.hasOwn(secrets, setting) && !saved.includes(setting);
+      return missing ? Effect.succeed(null) : read(name, value, expects);
     },
   };
 }

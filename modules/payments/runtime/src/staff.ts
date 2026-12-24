@@ -179,7 +179,7 @@ export function openStaff({ db, run }: Database["Service"]) {
   ) {
     const row = yield* find(checkoutId);
     if (!row) return null;
-    const { buyer, paymentId, terms } = row.checkout;
+    const { buyer, paymentId, provider, merchant, terms } = row.checkout;
     const { quote } = terms;
     const silent = isSilent(row.checkout, yield* Clock.currentTimeMillis);
     const waiting: readonly Unanswered[] =
@@ -189,6 +189,7 @@ export function openStaff({ db, run }: Database["Service"]) {
     return {
       ...describe(row),
       paymentId: quote.amount > 0 ? paymentId : null,
+      account: quote.amount > 0 ? { provider, merchant } : null,
       recipientId: quote.recipientId,
       giftCard: sale?.state === "released" ? 0 : quote.giftCard,
       giftReturned: sale?.giftReturned ?? 0,

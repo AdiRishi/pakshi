@@ -932,6 +932,8 @@ export const en = {
     noCharge: "No provider charge",
     charged: "Charged {{amount}}",
     checkoutId: "Checkout ID",
+    provider: "Payment provider",
+    account: "Merchant account",
     recipientId: "Recipient ID",
     findOrder: "Find this order",
     status: {
