@@ -1,4 +1,4 @@
-import { mkdir, mkdtempDisposable, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, mkdtempDisposable, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import {
@@ -54,7 +54,9 @@ export async function loadBuild(id?: string): Promise<ReleaseBuild> {
 export async function restoreSource(build: ReleaseBuild, destination: string) {
   if (sealBuild(build).id !== build.id)
     throw new Error("The source does not match the requested build.");
-  await mkdir(destination, { mode: 0o700 });
+  await mkdir(destination, { recursive: true, mode: 0o700 });
+  if ((await readdir(destination)).length)
+    throw new Error(`${destination} is not empty. Choose another folder.`);
   for (const { path, bytes } of build.source) {
     const file = join(destination, path);
     await mkdir(dirname(file), { recursive: true });

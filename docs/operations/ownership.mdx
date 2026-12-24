@@ -57,7 +57,7 @@ The client can choose to keep the original developer on the project. That option
 The club asks [a different agent](/audio-walks#a-different-agent-takes-over) to change the calendar. The original developer has left and the latest draft contains an unfinished redesign. The agent needs the version visitors see. Pakshi Cloud therefore keeps a copy of the source behind every [build that could be deployed again](/operations/releases). Each project has a private Git repository in [Cloudflare Artifacts](https://developers.cloudflare.com/artifacts/). The team doesn't need a GitHub account or any knowledge of Git.
 
 <Callout type="info" title="Not built yet">
-  The Git repositories and `pakshi pull` don't exist yet. Each stored build already contains the source it was made from, and the first `pakshi pull` will read it from there.
+  For Pakshi Cloud projects, the Git repositories and `pakshi pull` don't exist yet. Each stored build already contains the source it was made from, and the first `pakshi pull` will read it from there.
 </Callout>
 
 The copy includes the source, the lockfile, the `AGENTS.md` instructions, and the site's [migrations](/architecture/migrations#during-development-change-the-local-database-freely). It leaves out secrets, local Git history, installed packages, uploaded media, and personal data. Only Pakshi can create or move the references that mark each release.
@@ -66,4 +66,15 @@ A new agent runs `pakshi pull weekend-walks`. If the person using it has permiss
 
 For an externally built deployment, the CLI identifies who supplied the source snapshot. Pakshi can [verify the saved commit without proving which files produced a prebuilt upload](/operations/releases#build-once-in-any-of-three-places).
 
-Teams that host the site themselves keep using their own source control.
+### Get the source of a standalone site
+
+Teams that host the site themselves keep using their own source control. If a developer has no copy, access to the Cloudflare account is enough. The folder must be new or empty.
+
+```sh
+pnpm dlx @pakshi/cli pull my-site --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE"
+cd my-site
+pnpm install
+pnpm build
+```
+
+This is the source of the pages that visitors see, even if a deployment was interrupted. The build gets [the same ID as the live one](/operations/releases#build-once-in-any-of-three-places). The source has no provider keys, and the next deployment doesn't need them, because the site [keeps the settings you leave out](/operations/releases#change-provider-settings-and-secrets).

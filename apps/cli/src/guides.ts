@@ -411,6 +411,7 @@ export const deploymentGuide = `Deploy to your Cloudflare account
   To change the site, its modules or its provider settings, deploy again. Any checkout with the credentials can do it.
   If a command stops, run it again. A PAKSHI_* setting you leave out keeps its value. Set it to nothing to clear it.
   pnpm exec pakshi status --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE" lists what needs you or the staff.
+  pnpm exec pakshi pull my-copy --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE" saves the live site's source in a new folder.
   pnpm exec pakshi rollback deploys the previous build again and keeps the live data.
   To rename a stored field, set key to its old name. A release is refused if entries still
   use the language or field it takes away, and the message says what to do first.`;
