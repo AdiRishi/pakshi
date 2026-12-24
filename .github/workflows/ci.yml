@@ -13,13 +13,14 @@ concurrency:
   group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+  TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
+
 jobs:
-  verify:
-    name: Verify
+  packages:
+    name: Packages
     runs-on: ubuntu-latest
-    env:
-      TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
-      TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -28,15 +29,42 @@ jobs:
       - run: pnpm check:boundaries
       - run: pnpm typecheck
       - run: pnpm lint
-      - run: pnpm --filter @repo/journeys exec playwright install --with-deps chromium --only-shell
       # Turbo's default of ten starves the Worker tests on a small runner until they time out.
-      - run: pnpm test --concurrency=4
+      - run: pnpm test --filter='!@repo/journeys' --concurrency=4
       - run: pnpm build
       - uses: actions/upload-pages-artifact@v5
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
           path: apps/docs/dist
           include-hidden-files: true
+
+  journeys:
+    name: Journeys ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: pnpm --filter @repo/journeys exec playwright install --with-deps chromium --only-shell
+      - run: pnpm exec turbo run preview-packages --filter=@repo/journeys
+      - run: pnpm --filter @repo/journeys test --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+
+  # Branch protection requires this one check.
+  verify:
+    name: Verify
+    if: always()
+    needs: [packages, journeys]
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "$PACKAGES $JOURNEYS" = "success success"
+        env:
+          PACKAGES: ${{ needs.packages.result }}
+          JOURNEYS: ${{ needs.journeys.result }}
 
   deploy:
     name: Deploy docs
