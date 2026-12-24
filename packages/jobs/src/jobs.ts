@@ -23,6 +23,8 @@ const deadSuffix = "-dead";
 /** With the delays below, a provider gets almost six hours to recover before the queue gives up. */
 export const jobRetries = 10;
 const firstRetrySeconds = 20;
+/** An hour more than the longest wait between two attempts, in case the queue is behind. */
+const lostAfter = (firstRetrySeconds * 2 ** (jobRetries - 1) + 3600) * 1000;
 
 export interface JobMessage {
   /** One queue can serve several environments. */
@@ -176,7 +178,34 @@ export function makeJobs({ database, queue, environment, schedules: owned }: Opt
     );
   }
 
+  const jobId = (module: string, name: string, key: string) => JSON.stringify([module, name, key]);
+
   const forModule = (module: string): Jobs["Service"] => ({
+    saveIfLost: Effect.fnUntraced(function* ({ name, payload: codec }, payload, key) {
+      const value = JSON.stringify(yield* encode(name, codec, payload));
+      const id = jobId(module, name, key);
+      const revision = crypto.randomUUID();
+      const now = yield* Clock.currentTimeMillis;
+      (yield* Invocation).after(sendSaved(revision));
+      return db
+        .insert(saved)
+        .select(
+          sql`SELECT ${id}, ${module}, ${name}, ${value}, ${iso(now + sweepAfter)}, ${revision},
+            ${databaseTime} WHERE NOT ${exists(
+              db
+                .select({ found: sql`1` })
+                .from(failures)
+                .where(
+                  and(
+                    eq(failures.id, id),
+                    eq(failures.status, "retrying"),
+                    gt(failures.failedAt, iso(now - lostAfter)),
+                  ),
+                ),
+            )}`,
+        )
+        .onConflictDoNothing();
+    }),
     retry: Effect.fnUntraced(function* (id, { name, payload: codec }, payload) {
       if (yield* retry(id, module)) return true;
       const [running] = yield* run(
@@ -195,7 +224,7 @@ export function makeJobs({ database, queue, environment, schedules: owned }: Opt
       ),
     save: Effect.fnUntraced(function* ({ name, payload: codec }, payload, { key, at } = {}) {
       const value = yield* encode(name, codec, payload);
-      const id = key === undefined ? crypto.randomUUID() : JSON.stringify([module, name, key]);
+      const id = key === undefined ? crypto.randomUUID() : jobId(module, name, key);
       const revision = crypto.randomUUID();
       if (!at) (yield* Invocation).after(sendSaved(revision));
       const dueAt = at?.toISOString() ?? iso((yield* Clock.currentTimeMillis) + sweepAfter);

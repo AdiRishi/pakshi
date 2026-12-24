@@ -172,6 +172,7 @@ export const prepareModules = Effect.fnUntraced(function* (
       [...modules.values()].map(({ module }) => ({
         module: module.name,
         migrations: module.migrations,
+        privateMigrations: module.privateMigrations,
       })),
     );
   });

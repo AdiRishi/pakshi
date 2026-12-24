@@ -1,5 +1,6 @@
 import access from "@pakshi/access-runtime";
 import customers from "@pakshi/customers-runtime";
+import orders from "@pakshi/orders-runtime";
 import { checkout, libraryPass } from "@pakshi/payments";
 import payments from "@pakshi/payments-runtime";
 import subscriptions from "@pakshi/subscriptions-runtime";
@@ -16,6 +17,7 @@ install(payments);
 install(customers);
 install(access);
 install(subscriptions);
+install(orders);
 
 const library = [
   { id: "customers", runtime: "@pakshi/customers-runtime", options: {} },
@@ -25,10 +27,10 @@ const library = [
 
 const shopConfig = {
   auth: { id: "auth" },
-  orders: { id: "orders", path: "/order" },
   commerce: { id: "commerce" },
   modules: [
     ...library,
+    { id: "orders", runtime: "@pakshi/orders-runtime", options: { path: "/order" } },
     {
       id: "payments",
       runtime: "@pakshi/payments-runtime",
@@ -452,15 +454,15 @@ it("issues a guest order once and keeps the receipt private across checkout retr
   expect(order.amount).toBe(325);
   const other = { guest: await site.guest() };
   expect(await site.shop("byCheckout", query, other)).toBeNull();
-  expect(await site.shop("order", { orderId: order.orderId }, other)).toBeNull();
+  expect(await site.shop("get", { orderId: order.orderId }, other)).toBeNull();
 
-  const link = await manage(runtime, "orders/issue-link", { orderId: order.orderId });
+  const link = await manage(runtime, "api/orders/issueLink", { orderId: order.orderId });
   assert.equal(link.status, 200);
   const page = new URL((await link.json<{ url: string }>()).url);
   expect(page.origin + page.pathname).toBe("https://walks.example/order");
   const token = new URLSearchParams(page.hash.slice(1)).get("token");
   assert(token);
-  expect(await site.shop("order", { orderId: order.orderId, token }, other)).toEqual(order);
+  expect(await site.shop("get", { orderId: order.orderId, token }, other)).toEqual(order);
 });
 
 it("sells a recording and a pass on a site without Commerce or Orders", async () => {

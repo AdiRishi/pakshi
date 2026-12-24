@@ -2,6 +2,7 @@ import type { AccessProblem, ProblemReport } from "@repo/access-contract";
 import type { SiteUser } from "@repo/auth-contract/site";
 import type { Entry, Page, Query } from "@repo/content-contract";
 import type { SubmitInput, SubmitResult, UploadInput, UploadResult } from "@repo/forms-contract";
+import type { Order, OrderByCheckout, OrderQuery } from "@repo/orders-contract";
 import type {
   CheckoutResult,
   CheckoutStatus,
@@ -23,6 +24,8 @@ type Shop = Features & {
   resources: { input: readonly string[] | null; result: string[] };
   reportProblem: { input: AccessProblem; result: ProblemReport };
   list: { input: null; result: Pass[] };
+  get: { input: OrderQuery; result: Order | null };
+  byCheckout: { input: OrderByCheckout; result: Order | null };
   cancelAtPeriodEnd: { input: string; result: boolean };
   start: { input: typeof Start.Type; result: CheckoutResult };
   status: { input: string; result: CheckoutStatus | null };
@@ -42,7 +45,7 @@ const shopModules = {
   cart: "commerce",
   claimCart: "commerce",
   saveCart: "commerce",
-  order: "orders",
+  get: "orders",
   byCheckout: "orders",
   resources: "access",
   reportProblem: "access",

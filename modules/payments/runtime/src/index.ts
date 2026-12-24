@@ -8,10 +8,10 @@ import {
   defineModule,
   Environment,
   handleJob,
-  InvalidInput,
   InvalidRelease,
   Jobs,
   operation,
+  personInStudio,
   screen,
   staffOperation,
   Users,
@@ -184,16 +184,6 @@ export default defineModule({
       yield* database.batch([yield* plan(checkoutId, (yield* Clock.currentTimeMillis) + hour)]);
     });
 
-    /** The person in Studio who refunds or settles a payment. */
-    const member = Effect.gen(function* () {
-      const { staff: person } = yield* Caller;
-      if (!person || /^operator(?::|$)/u.test(person.id))
-        return yield* new InvalidInput({
-          message: "Sign in to Studio to refund a payment. A deployment token cannot.",
-        });
-      return person.email ?? person.id;
-    });
-
     /** Whoever is buying, and the customer they buy as. */
     const shopper = Effect.gen(function* () {
       const caller = yield* Caller;
@@ -245,6 +235,7 @@ export default defineModule({
           permission: "refund",
         }),
       ],
+      health: staff.health,
       // A simulated copy of a live site has its payments, but never reaches a real account.
       prepare: () =>
         Effect.as(test ? Effect.void : checkAccounts(database, providers), Effect.void),
@@ -356,7 +347,7 @@ export default defineModule({
           input: RefundInput,
           output: RefundResult,
           run: Effect.fnUntraced(function* (input) {
-            yield* member;
+            yield* personInStudio;
             const problem = yield* staff.reviewRefund(input);
             return problem ? { status: problem } : yield* refunds.refund(input);
           }),
@@ -365,7 +356,8 @@ export default defineModule({
           permission: "refund",
           input: SettleInput,
           output: SettleResult,
-          run: (input) => Effect.flatMap(member, (by) => payments.settle(input, by)),
+          run: (input) =>
+            Effect.flatMap(personInStudio, ({ id, email }) => payments.settle(input, email ?? id)),
         }),
         deliver: staffOperation({
           permission: "refund",

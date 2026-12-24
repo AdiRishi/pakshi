@@ -58,6 +58,22 @@ it.effect("staff see a sale whose delivery failed for good, and can try it again
   }),
 );
 
+it.effect("the hourly pass starts no second delivery while the queue is still retrying", () =>
+  Effect.gen(function* () {
+    const { checkout, merchant, deploy } = yield* storefront();
+    const { checkoutId } = yield* ready(checkout.start(membership));
+    merchant.pay(checkoutId);
+    yield* checkout.webhook(merchant.notice(checkoutId));
+    const outage = yield* deploy({ replacement: broken });
+    yield* outage.work();
+    for (let hour = 0; hour < 2; hour += 1) {
+      yield* TestClock.adjust("1 hour");
+      yield* outage.drain();
+    }
+    expect(outage.queued("deliver")).toBe(1);
+  }),
+);
+
 it.effect("staff see which modules a sale needs, so a missing one can be named", () =>
   Effect.gen(function* () {
     const { checkout, checkoutId } = yield* failed;

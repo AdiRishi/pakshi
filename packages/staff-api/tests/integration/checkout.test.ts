@@ -25,7 +25,7 @@ it("lets a refund manager follow a delayed digital payment and refund it without
     expect(body).not.toContain("https://pay.example");
     expect(body).not.toContain(buyer);
   }
-  await expect(api.orders.list()).rejects.toMatchObject({ status: 403 });
+  await expect(api.orders("list", {})).rejects.toMatchObject({ status: 403 });
   merchant.pay(checkoutId);
   await Effect.runPromise(checkout.webhook(merchant.notice(checkoutId)));
   await settle();
@@ -72,10 +72,10 @@ it("keeps a lost partial refund visible after sign-in, then lets staff refund th
   merchant.loseRefundReply = true;
   const checkoutId = await pay(await start("map", "map"));
   await settle();
-  const [item] = (await api.orders.list()).items;
+  const [item] = (await api.orders("list", {})).items;
   assert(item);
   const { orderId } = item;
-  const first = await api.orders.get({ orderId });
+  const first = await api.orders("get", { orderId });
   assert(first?.balance?.nextKey);
   expect(first.terms.delivery).toMatchObject({ kind: "collection", label: "Clock tower" });
   const partial = { checkoutId, amount: 100, idempotencyKey: first.balance.nextKey };
@@ -83,8 +83,8 @@ it("keeps a lost partial refund visible after sign-in, then lets staff refund th
   await api.signOut();
   await api.signIn({ email: "member@example.com", password: "a long enough password" });
   const outstanding = { refunded: 0, pending: 100, applying: false, full: false };
-  expect((await api.orders.list()).items).toMatchObject([{ orderId, balance: outstanding }]);
-  expect((await api.orders.get({ orderId }))?.balance).toMatchObject({
+  expect((await api.orders("list", {})).items).toMatchObject([{ orderId, balance: outstanding }]);
+  expect((await api.orders("get", { orderId }))?.balance).toMatchObject({
     ...outstanding,
     nextKey: null,
   });
@@ -99,7 +99,7 @@ it("keeps a lost partial refund visible after sign-in, then lets staff refund th
     status: "conflict",
   });
   await settle();
-  const remaining = await api.orders.get({ orderId });
+  const remaining = await api.orders("get", { orderId });
   assert(remaining?.balance?.nextKey);
   expect(remaining).toMatchObject({
     status: "placed",
@@ -109,7 +109,7 @@ it("keeps a lost partial refund visible after sign-in, then lets staff refund th
   expect(await api.payments("refund", last)).toEqual({ status: "pending", refunded: 100 });
   expect(await api.payments("refund", last)).toEqual({ status: "succeeded", refunded: 500 });
   await settle();
-  expect(await api.orders.get({ orderId })).toMatchObject({
+  expect(await api.orders("get", { orderId })).toMatchObject({
     status: "cancelled",
     balance: { full: true, refunded: 500, attempts: [{ amount: 100 }, { amount: 400 }] },
   });
@@ -123,11 +123,11 @@ it("keeps mixed-cart access and credit after a partial refund, then restores cre
   ]);
   const checkoutId = await pay(await mixedCart(checkout, api, 300));
   await settle();
-  const [item] = (await api.orders.list()).items;
+  const [item] = (await api.orders("list", {})).items;
   assert(item);
   expect(item).toMatchObject({ amount: 1000, giftCard: 300, checkoutId });
   const { orderId } = item;
-  const order = await api.orders.get({ orderId });
+  const order = await api.orders("get", { orderId });
   assert(order?.balance?.nextKey);
   expect(order.terms).toMatchObject({
     subtotal: 1300,
@@ -144,7 +144,7 @@ it("keeps mixed-cart access and credit after a partial refund, then restores cre
     api.payments("refund", { ...request, idempotencyKey: payment.balance.nextKey }),
   ]);
   await settle();
-  const partial = await api.orders.get({ orderId });
+  const partial = await api.orders("get", { orderId });
   assert(partial?.balance?.nextKey);
   expect(partial).toMatchObject({
     refunded: 200,
@@ -157,7 +157,7 @@ it("keeps mixed-cart access and credit after a partial refund, then restores cre
     giftCards: [{ balance: 0 }],
     stock: [{ onHand: 4 }],
   });
-  const cancelled = await api.orders.update({
+  const cancelled = await api.orders("update", {
     orderId,
     revision: partial.revision,
     action: "cancel",
@@ -177,7 +177,7 @@ it("keeps mixed-cart access and credit after a partial refund, then restores cre
     stock: [{ onHand: 5 }],
   });
   expect(await Effect.runPromise(checkout.access.has("kim", "loop"))).toBe(false);
-  expect(await api.orders.get({ orderId })).toMatchObject({
+  expect(await api.orders("get", { orderId })).toMatchObject({
     giftReturned: 300,
     balance: { full: true, refunded: 1000, nextKey: null },
   });
@@ -193,7 +193,7 @@ it("reverses a gift-funded sale exactly once without claiming a cash refund", as
   assert(result.status === "paid");
   const { checkoutId } = result;
   await settle();
-  const [item] = (await api.orders.list()).items;
+  const [item] = (await api.orders("list", {})).items;
   assert(item);
   expect(item).toMatchObject({ amount: 0, giftCard: 1300, balance: { full: false } });
   const payment = await api.payments("get", { checkoutId });
@@ -201,7 +201,7 @@ it("reverses a gift-funded sale exactly once without claiming a cash refund", as
   expect(payment).toMatchObject({ amount: 0, giftCard: 1300, paymentId: null });
   const refund = { checkoutId, idempotencyKey: payment.balance.nextKey, amount: 0 };
   expect(await api.payments("refund", refund)).toEqual({ status: "succeeded", refunded: 0 });
-  expect((await api.orders.get({ orderId: item.orderId }))?.balance).toMatchObject({
+  expect((await api.orders("get", { orderId: item.orderId }))?.balance).toMatchObject({
     full: true,
     applying: true,
     nextKey: null,
@@ -209,7 +209,7 @@ it("reverses a gift-funded sale exactly once without claiming a cash refund", as
   await settle();
   expect(await api.payments("refund", refund)).toEqual({ status: "succeeded", refunded: 0 });
   await settle();
-  expect((await api.orders.list()).items).toMatchObject([
+  expect((await api.orders("list", {})).items).toMatchObject([
     {
       status: "cancelled",
       amount: 0,
@@ -302,10 +302,10 @@ it("shows a sale that could not be completed on its order, not only on its payme
   const { api, start, pay, settle } = await shop(["orders.read", "payments.refund"]);
   const checkoutId = await pay(await start("map", "map"));
   await settle();
-  const [item] = (await api.orders.list()).items;
+  const [item] = (await api.orders("list", {})).items;
   assert(item);
-  expect(await api.orders.get({ orderId: item.orderId })).toMatchObject({ delivery: "done" });
+  expect(await api.orders("get", { orderId: item.orderId })).toMatchObject({ delivery: "done" });
   await env.DB.exec("UPDATE payments_checkouts SET failed_job = 'job-1'");
-  expect(await api.orders.get({ orderId: item.orderId })).toMatchObject({ delivery: "failed" });
+  expect(await api.orders("get", { orderId: item.orderId })).toMatchObject({ delivery: "failed" });
   expect(await api.payments("get", { checkoutId })).toMatchObject({ delivery: "failed" });
 });

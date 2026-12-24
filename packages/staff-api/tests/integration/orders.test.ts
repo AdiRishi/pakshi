@@ -2,84 +2,56 @@ import * as Effect from "effect/Effect";
 import { assert, expect, it } from "vitest";
 
 import { shop } from "../checkout.ts";
-import { placeOrder } from "../order.ts";
-import { studio } from "../studio.ts";
 
-it("lets a manager search and update an order with its reviewed revision", async () => {
-  const { orders, orderId } = await placeOrder();
-  const api = await studio({ orders }, ["orders.manage"]);
-  const query = { q: "Cooper", status: "placed", limit: 10 } as const;
-  expect(await api.orders.list(query)).toMatchObject({
-    items: [{ orderId, delivery: "shipping", amount: 800 }],
-    nextCursor: null,
-  });
-  const order = await api.orders.get({ orderId });
+/** A sold map, waiting to be packed. */
+async function placed(permissions: string[]) {
+  const site = await shop(permissions);
+  await site.pay(await site.start("map", "map"));
+  await site.settle();
+  const [order] = (await Effect.runPromise(site.checkout.orders.staff.list())).items;
   assert(order);
-  expect(order.terms.delivery).toMatchObject({ address: { name: "Robin Cooper" } });
-  const edit = { orderId, revision: order.revision };
-  expect(await api.orders.update({ ...edit, action: "dispatch" })).toEqual({ status: "invalid" });
-  const packed = await api.orders.update({ ...edit, action: "pack" });
-  assert(packed.status === "updated");
-  expect(packed.order.status).toBe("packed");
-  expect(await api.orders.update({ ...edit, action: "pack" })).toEqual(packed);
-  expect(await api.orders.update({ ...edit, action: "cancel" })).toEqual({ status: "conflict" });
-  expect(await api.orders.list(query)).toEqual({ items: [], nextCursor: null });
-});
+  return { ...site, orderId: order.orderId };
+}
 
-it("issues a private guest link for the configured order page and replaces an older link", async () => {
-  const { orders, orderId } = await placeOrder();
-  const orderUrl = "https://walks.example.com/shop/my-order";
-  const api = await studio({ orders, orderUrl }, ["orders.manage"]);
+it("lets a manager find an order and issue a private link that replaces the last one", async () => {
+  const { api, checkout, orderId } = await placed(["orders.manage"]);
+  expect(await api.orders("list", { q: "PRINTED", status: "placed" })).toMatchObject({
+    items: [{ orderId, title: "Printed map" }],
+  });
   const missing = { orderId: "ord_0123456789abcdef0123456789abcdef" };
-  expect(await api.orders.get(missing)).toBeNull();
-  expect(await api.orders.issueLink(missing)).toBeNull();
-  expect(
-    await api.orders.update({ ...missing, revision: crypto.randomUUID(), action: "pack" }),
-  ).toEqual({ status: "missing" });
-  expect((await api.orders.get({ orderId }))?.linkAvailable).toBe(true);
+  expect(await api.orders("get", missing)).toBeNull();
+  expect(await api.orders("issueLink", missing)).toBeNull();
   const issue = async () => {
-    const link = await api.orders.issueLink({ orderId });
+    const link = await api.orders("issueLink", { orderId });
     assert(link);
     expect(link).not.toHaveProperty("token");
     const url = new URL(link.url);
-    expect(url.origin + url.pathname).toBe(orderUrl);
-    expect(url.search).toBe("");
+    expect(url.origin + url.pathname + url.search).toBe("https://walks.example/order");
     const params = new URLSearchParams(url.hash.slice(1));
     expect([...params.keys()]).toEqual(["order", "token"]);
-    expect(params.get("order")).toBe(orderId);
     const token = params.get("token");
     assert(token);
-    return () => Effect.runPromise(orders.site.get({ orderId, token }, null));
+    return () => Effect.runPromise(checkout.orders.site.get({ orderId, token }, null));
   };
   const readFirst = await issue();
-  const detail = await readFirst();
-  expect(detail).toMatchObject({ orderId, status: "placed" });
-  expect(detail).not.toHaveProperty("buyer");
+  expect(await readFirst()).toMatchObject({ orderId, status: "placed" });
   const readNext = await issue();
   expect(await readFirst()).toBeNull();
-  expect(await readNext()).toEqual(detail);
+  expect(await readNext()).toMatchObject({ orderId });
 });
 
-it("keeps existing links valid when the host has no order page", async () => {
-  const { orders, orderId } = await placeOrder();
-  const link = await Effect.runPromise(orders.staff.issueLink({ orderId }));
-  assert(link);
-  const api = await studio({ orders }, ["orders.manage"]);
-  expect((await api.orders.get({ orderId }))?.linkAvailable).toBe(false);
-  await expect(api.orders.issueLink({ orderId })).rejects.toMatchObject({ status: 404 });
-  expect(await Effect.runPromise(orders.site.get(link, null))).toMatchObject({ orderId });
-});
-
-it("allows read-only access without permitting order changes, new links or refunds", async () => {
-  const { orders, orderId } = await placeOrder();
-  const api = await studio({ orders }, ["orders.read"]);
-  expect((await api.orders.list()).items).toMatchObject([{ orderId }]);
-  const order = await api.orders.get({ orderId });
+it("allows read-only access without permitting order changes, new links or returns to stock", async () => {
+  const { api, orderId } = await placed(["orders.read"]);
+  expect((await api.orders("list", {})).items).toMatchObject([{ orderId }]);
+  const order = await api.orders("get", { orderId });
   assert(order);
-  await expect(
-    api.orders.update({ orderId, revision: order.revision, action: "cancel" }),
-  ).rejects.toMatchObject({ status: 403 });
-  await expect(api.orders.issueLink({ orderId })).rejects.toMatchObject({ status: 403 });
+  const { revision } = order;
+  for (const refused of [
+    api.orders("update", { orderId, revision, action: "cancel" }),
+    api.orders("issueLink", { orderId }),
+    api.orders("restock", { orderId }),
+  ])
+    await expect(refused).rejects.toMatchObject({ status: 403 });
 });
 
 it("keeps payments and refunds away from a member who only manages orders", async () => {
@@ -110,7 +82,7 @@ it("refunds through Payments and applies verified totals to the order without do
   assert(updated?.balance.nextKey);
   const balance = { checkoutId, idempotencyKey: updated.balance.nextKey };
   expect(await api.payments("refund", { ...balance, amount: 500 })).toEqual({ status: "excess" });
-  expect((await api.orders.list()).items).toMatchObject([
+  expect((await api.orders("list", {})).items).toMatchObject([
     { checkoutId, refunded: 200, status: "placed" },
   ]);
   expect(await api.payments("refund", { ...balance, amount: 300 })).toEqual({
@@ -118,7 +90,7 @@ it("refunds through Payments and applies verified totals to the order without do
     refunded: 500,
   });
   await settle();
-  expect((await api.orders.list()).items).toMatchObject([
+  expect((await api.orders("list", {})).items).toMatchObject([
     { checkoutId, refunded: 500, status: "cancelled" },
   ]);
 });

@@ -19,7 +19,7 @@ export function LinkDialog({ orderId, onClose }: { orderId: string; onClose: () 
   const issue = useMutation({
     mutationFn: async () => {
       // Keep the private URL out of the mutation cache.
-      setLink(await api.orders.issueLink({ orderId }));
+      setLink(await api.orders("issueLink", { orderId }));
     },
   });
   if (link) return <IssuedLink link={link} onClose={onClose} />;

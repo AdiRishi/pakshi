@@ -17,6 +17,7 @@
     "test": "check-package"
   },
   "dependencies": {
+    "@pakshi/runtime": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

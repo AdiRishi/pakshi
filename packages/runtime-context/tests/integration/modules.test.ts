@@ -476,3 +476,28 @@ it("keeps the query for a module's files beside its rows, for a backup to run", 
   await prepare(gallery());
   expect(await saved()).toEqual([]);
 });
+
+it("refuses a module that mixes the tables a backup keeps with those it leaves out", () => {
+  const vault = (migrations: string, privateMigrations: string) => () =>
+    defineModule({
+      name: "vault",
+      options: Schema.Struct({}),
+      migrations: [[migrations]],
+      privateMigrations: [[privateMigrations]],
+      make: () => Effect.succeed({}),
+    });
+  const items = "CREATE TABLE vault_items (id TEXT PRIMARY KEY)";
+  const codes = "CREATE TABLE vault_private_codes (id TEXT REFERENCES vault_items (id))";
+  const trigger = `CREATE TRIGGER vault_lock AFTER UPDATE ON vault_items
+    BEGIN DELETE FROM vault_private_codes; END`;
+  expect(vault(items, codes)).not.toThrow();
+  expect(vault(items, trigger)).not.toThrow();
+  expect(vault(codes, codes)).toThrow("privateMigrations");
+  for (const statement of [
+    items,
+    "INSERT INTO vault_private_codes SELECT id FROM vault_items",
+    "ALTER TABLE vault_private_codes RENAME TO vault_codes",
+    "CREATE TRIGGER vault_lock AFTER UPDATE ON vault_items BEGIN DELETE FROM vault_items; END",
+  ])
+    expect(vault(items, statement)).toThrow("not vault_");
+});

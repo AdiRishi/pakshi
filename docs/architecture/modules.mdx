@@ -162,7 +162,7 @@ Two modules can use each other. The Runtime builds every service before it runs 
 
 Some writes in two modules must commit together. One module's service then returns statements, and the other module adds them to its batch. An SQL condition goes with them, so neither module names the other's tables. When Payments closes a checkout, it asks Commerce for the statements that release the goods. It passes a condition that is true only if the checkout is closed. A module that sells passes works the same way with Access. It saves the paid period and adds the statement from `Memberships.grant`, with the condition that the period is saved.
 
-A staff operation is available at `POST /api/<module>/<operation>`, with JSON in and out. A handler in `staffHttp` has the same kind of address and receives the whole request, with any method. Use it for downloads and uploads. The Runtime adds a `sandbox` policy and `nosniff` to every response, so a page or a file that a visitor supplied cannot run scripts with the staff session. On managed hosting, the handler gets every request header except cookies, `Authorization`, `Origin`, `Sec-Fetch-*` and `X-Pakshi-*`. The Runtime checks the permission each one declares, such as `reservations.manage`, and the staff owner can grant that permission on the team page. An operation can list several permissions, and a member needs any one of them. `null` allows every member. Neither the Runtime nor Studio keeps a list of modules.
+A staff operation is available at `POST /api/<module>/<operation>`, with JSON in and out. A handler in `staffHttp` has the same kind of address and receives the whole request, with any method. Use it for downloads and uploads. The Runtime adds a `sandbox` policy and `nosniff` to every response, so a page or a file that a visitor supplied cannot run scripts with the staff session. On managed hosting, the handler gets every request header except cookies, `Authorization`, `Origin`, `Sec-Fetch-*` and `X-Pakshi-*`. The Runtime checks the permission each one declares, such as `reservations.manage`, and the staff owner can grant that permission on the team page. An operation can list several permissions, and a member needs any one of them. A deployment token passes every check. If a named person must answer for the change, such as a refund, start the operation with `personInStudio`, which refuses the token. `null` allows every member. Neither the Runtime nor Studio keeps a list of modules.
 
 ### Give staff a page
 
@@ -371,4 +371,15 @@ Before it deploys a Runtime with independent modules, the CLI starts it once aga
 
 `migrations` is a list of steps, and each step is a list of SQL statements that run together. The first step is number 1. Append a new step for each change and leave the earlier ones as they are. The Runtime stops if an installed step has been edited. [Apply migrations safely](/architecture/migrations#apply-migrations-safely) explains the history it keeps.
 
-Every table name must start with the module's name and an underscore, without hyphens. A site cannot use two modules whose names differ only in hyphens, such as `garden-shed` and `gardenshed`, because they would share tables and settings. The backup command includes every table and every private file that the release's modules own, so keep provider secrets and short-lived credentials out of them.
+Every table name must start with the module's name and an underscore, without hyphens. A site cannot use two modules whose names differ only in hyphens, such as `garden-shed` and `gardenshed`, because they would share tables and settings. The backup command includes every table and every private file that the release's modules own, so keep provider secrets out of them.
+
+Put sessions, link tokens, password hashes and other credentials in a private table. Its name starts with `<module>_private_`, such as `orders_private_links`, and `privateMigrations` creates it. That list works like `migrations` and runs after it.
+
+```ts title="A table that a backup leaves out"
+migrations: [["CREATE TABLE orders_records (...) STRICT"]],
+privateMigrations: [
+	["CREATE TABLE orders_private_links (order_id TEXT REFERENCES orders_records (order_id), ...) STRICT"],
+],
+```
+
+A backup has neither the private tables nor the record of their migrations. In a restored database, the next release therefore runs `privateMigrations` again from the start and the tables come back empty. Every statement in the list may only use private tables, and the release stops if one names another table of the module. A foreign key and the table that a trigger watches are the exceptions.

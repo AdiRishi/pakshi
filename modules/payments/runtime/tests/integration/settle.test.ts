@@ -40,10 +40,14 @@ it.effect("staff close a checkout by hand once the provider has been silent for 
     yield* checkout.drain();
     expect(yield* checkout.staff("settle", unpaid)).toEqual({ status: "early" });
     expect(yield* checkout.get(checkoutId)).toMatchObject({ status: "pending", unanswered: [] });
+    expect(yield* checkout.problems()).toEqual([]);
 
     yield* TestClock.adjust("1 day");
     yield* checkout.drain();
     expect(yield* checkout.get(checkoutId)).toMatchObject({ unanswered: [{ kind: "payment" }] });
+    expect(yield* checkout.problems()).toMatchObject([
+      { module: "payments", for: "staff", open: `/payments/${checkoutId}` },
+    ]);
     expect((yield* Effect.flip(deploy({ merchants: [next] }))).message).toContain(
       "If the provider has not answered for a day, settle it by hand in Studio, under Payments.",
     );
@@ -53,6 +57,7 @@ it.effect("staff close a checkout by hand once the provider has been silent for 
       settled: { by: "priya", at: 25 * 60 * 60 * 1000 },
       unanswered: [],
     });
+    expect(yield* checkout.problems()).toEqual([]);
     const { stock, giftCards } = yield* commerce.staff.overview();
     expect(stock).toMatchObject([{ held: 0, available: 5 }]);
     expect(giftCards).toMatchObject([{ held: 0, available: 300 }]);
@@ -95,12 +100,14 @@ it.effect.each([
     expect((yield* checkout.get(checkoutId)).unanswered).toEqual([
       { kind: "refund", reference, amount: 800 },
     ]);
+    expect(yield* checkout.problems()).toMatchObject([{ open: `/payments/${checkoutId}` }]);
     expect(yield* checkout.staff("settle", { checkoutId, reference, outcome })).toEqual({
       status: "settled",
     });
     yield* checkout.work();
     const { balance, unanswered } = yield* checkout.get(checkoutId);
     expect(unanswered).toEqual([]);
+    expect(yield* checkout.problems()).toEqual([]);
     expect(balance).toMatchObject({
       refunded,
       unconfirmed: false,

@@ -288,15 +288,15 @@ it("expires unused links after 48 hours and lets a manager cancel an invitation 
 
 it("applies grant changes and removal to an active session before the next operation", async () => {
   const { send } = await owner();
-  const token = await tokenOf(await invite(send, "sam@example.com", ["orders.read"]));
+  const token = await tokenOf(await invite(send, "sam@example.com", ["workflows.manage"]));
   const sam = await signedIn(await accept(token, "Sam"));
-  expect(await sam.send("POST", "/orders/list")).toMatchObject({ id: sam.session.id });
-  expect(await sam.send("POST", "/orders/update")).toMatchObject({ status: 403 });
+  expect(await sam.send("GET", "/workflows")).toMatchObject({ id: sam.session.id });
+  expect(await sam.send("GET", "/commerce")).toMatchObject({ status: 403 });
   expect(await sam.send("GET", "/team")).toMatchObject({ status: 403 });
   const path = "/team/" + sam.session.id;
   const permissions = ["commerce.manage"];
   expect(await send("PUT", path, JSON.stringify({ permissions }))).toMatchObject({ status: 204 });
-  expect(await sam.send("POST", "/orders/list")).toMatchObject({ status: 403 });
+  expect(await sam.send("GET", "/workflows")).toMatchObject({ status: 403 });
   expect(await sam.send("GET", "/commerce")).toMatchObject({ permissions });
   expect(await send("DELETE", path)).toMatchObject({ status: 204 });
   expect(await sam.send("GET", "/session")).toMatchObject({ status: 401 });
