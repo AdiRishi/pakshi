@@ -1,0 +1,127 @@
+import {
+  Database,
+  defineJob,
+  defineModule,
+  handleJob,
+  Jobs,
+  operation,
+  type Json,
+} from "@pakshi/runtime";
+import { sql } from "drizzle-orm";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+
+import { consumeJobs, openRelease, type JobMessage, type JobQueue } from "../src/index.ts";
+
+interface Bindings {
+  readonly DB: D1Database;
+  readonly JOBS: JobQueue;
+}
+
+const Tidy = defineJob("tidy", Schema.Null);
+const Notify = defineJob("notify", Schema.Struct({ order: Schema.String, failures: Schema.Int }));
+const place = Schema.Struct({ order: Schema.String, failures: Schema.Int });
+
+/** Saves an order and tells the kitchen about it in a job. */
+export const kitchen = defineModule({
+  name: "kitchen",
+  options: Schema.Struct({ closing: Schema.NullOr(Schema.String) }),
+  migrations: [
+    [
+      "CREATE TABLE kitchen_orders (id TEXT PRIMARY KEY, tidied TEXT) STRICT",
+      "CREATE TABLE kitchen_attempts (job TEXT, attempt INTEGER, note TEXT) STRICT",
+    ],
+  ],
+  make: Effect.fnUntraced(function* ({ closing }) {
+    const { db, run, batch } = yield* Database;
+    const jobs = yield* Jobs;
+    const attempts = (id: string, attempt: number, note: string) =>
+      run(db.run(sql`INSERT INTO kitchen_attempts VALUES (${id}, ${attempt}, ${note})`));
+    return {
+      site: {
+        order: operation(
+          place,
+          Schema.Null,
+          Effect.fnUntraced(function* (input) {
+            const notify = yield* jobs.save(Notify, input);
+            yield* batch([
+              db.run(sql`INSERT INTO kitchen_orders (id) VALUES (${input.order})`),
+              notify,
+              yield* jobs.save(Tidy, null),
+            ]);
+            return null;
+          }),
+        ),
+        ping: operation(place, Schema.Null, (input) => Effect.as(jobs.send(Notify, input), null)),
+      },
+      jobs: [
+        handleJob(Tidy, ({ payload }) =>
+          run(db.run(sql`UPDATE kitchen_orders SET tidied = ${String(payload)}`)),
+        ),
+        handleJob(
+          Notify,
+          Effect.fnUntraced(function* ({ id, attempt, payload }) {
+            yield* attempts(id, attempt, payload.order);
+            if (attempt <= payload.failures)
+              return yield* Effect.fail(new Error(`The printer is out of paper (${attempt}).`));
+          }),
+        ),
+      ],
+      schedules:
+        closing === null
+          ? []
+          : [
+              {
+                name: "close",
+                cron: closing,
+                timezone: "Europe/London",
+                run: ({ id, attempt, scheduledAt, manual }) =>
+                  attempts(
+                    id,
+                    attempt,
+                    `${scheduledAt.toISOString()} ${manual ? "by hand" : "on time"}`,
+                  ),
+              },
+            ],
+    };
+  }),
+});
+
+interface Settings {
+  readonly preview?: boolean;
+  /** When the kitchen closes each day, or null if this release has no schedule. */
+  readonly closing?: string | null;
+}
+
+export function openKitchen(
+  env: Bindings,
+  { preview = false, closing = "0 22 * * *" }: Settings = {},
+) {
+  return Effect.runPromise(
+    openRelease({
+      db: env.DB,
+      queue: env.JOBS,
+      environment: {
+        id: "kitchen",
+        siteOrigin: "https://kitchen.example",
+        mode: "live",
+        preview,
+        release: null,
+      },
+      site: { handlers: ["event:order.placed"], schedules: [] },
+      modules: [{ module: kitchen, options: { closing } }],
+    }),
+  );
+}
+
+export default {
+  async queue(batch: MessageBatch<JobMessage>, env: Bindings, context: ExecutionContext) {
+    const release = await openKitchen(env);
+    const callSite = async (_handler: string, input: Json) => input;
+    await consumeJobs(batch, (job) =>
+      Effect.runPromise(
+        release.deliver(job, { waitUntil: (work) => context.waitUntil(work), callSite }),
+      ),
+    );
+  },
+};

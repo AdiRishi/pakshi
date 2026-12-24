@@ -1,0 +1,141 @@
+import {
+  InvalidRelease,
+  type CoreServices,
+  type Environment,
+  type InvocationServices,
+  type RuntimeModule,
+  type StaffMember,
+} from "@pakshi/runtime";
+import { makeJobs, type JobQueue, type OwnedSchedule, type QueuedJob } from "@repo/jobs";
+import type { Credentials, Json, JsonObject, ModuleCall } from "@repo/protocol";
+import { SiteOptions } from "@repo/site-callbacks";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+
+import {
+  arrive,
+  coreServices,
+  guestsModule,
+  jobsModule,
+  siteModule,
+  type Arrival,
+} from "./core.ts";
+import { openDatabase } from "./database.ts";
+import {
+  findStaffOperation,
+  invokeSite,
+  receiveWebhook,
+  requestSite,
+  runJob,
+  type FoundOperation,
+} from "./dispatch.ts";
+import { loadModules, prepareModules, type LoadedModules, type ModuleEntry } from "./modules.ts";
+
+export interface ReleaseOptions {
+  readonly db: D1Database;
+  readonly queue: JobQueue;
+  readonly environment: Environment["Service"];
+  readonly site: SiteOptions;
+  readonly modules: readonly ModuleEntry[];
+}
+
+type Visit = Omit<Arrival, "credentials" | "staff">;
+
+const decodeSchedules = Schema.decodeUnknownEffect(SiteOptions.fields.schedules);
+
+const ownedSchedules = Effect.fnUntraced(function* (modules: LoadedModules) {
+  const owned: OwnedSchedule[] = [];
+  for (const [module, { handlers }] of modules) {
+    const declared = (handlers.schedules ?? []).map(({ name, cron, timezone }) => ({
+      name,
+      cron,
+      timezone,
+    }));
+    const schedules = yield* decodeSchedules(declared).pipe(
+      Effect.mapError(
+        ({ message }) =>
+          new InvalidRelease({ message: `Invalid schedules in ${module}. ${message}` }),
+      ),
+    );
+    owned.push(...schedules.map((schedule) => ({ module, ...schedule })));
+  }
+  return owned;
+});
+
+/** Builds everything one release can do. The result holds no request data and can be reused. */
+export const openRelease = Effect.fnUntraced(function* (options: ReleaseOptions) {
+  const { db, queue, environment, site } = options;
+  const database = openDatabase(db);
+  const jobs = makeJobs({
+    database,
+    queue,
+    environment: environment.id,
+    schedules: () => schedules,
+    automatic: !environment.preview,
+  });
+  const core = coreServices({ database, jobs, environment, site });
+  const entry = (module: RuntimeModule, settings: JsonObject = {}): ModuleEntry => ({
+    module,
+    options: settings,
+  });
+  const { modules, services } = yield* loadModules(
+    [
+      entry(jobsModule(jobs)),
+      entry(guestsModule),
+      entry(siteModule, {
+        handlers: site.handlers,
+        schedules: site.schedules.map((schedule) => ({ ...schedule })),
+      }),
+      ...options.modules,
+    ],
+    core,
+  );
+  const schedules = yield* ownedSchedules(modules);
+
+  return {
+    permissions: [...modules.values()].flatMap(({ module }) =>
+      Object.entries(module.permissions).map(([name, { label }]) => ({
+        id: `${module.name}.${name}`,
+        label,
+      })),
+    ),
+    /** Runs other Runtime code as if it belonged to this module. */
+    within: <A, E>(
+      module: string,
+      effect: Effect.Effect<A, E, CoreServices | InvocationServices>,
+      visit: Visit & { readonly staff?: StaffMember | null },
+    ): Effect.Effect<A, E> =>
+      arrive(Effect.provideContext(effect, core(module)), database, services, visit),
+    prepare: (release: { readonly hides: boolean }) => prepareModules(db, modules, release),
+    /** Runs what is due and picks up any schedule this release adds, changes or removes. */
+    tick: jobs.tick,
+    invoke: (call: ModuleCall, visit: Visit): Effect.Effect<Json, Error> =>
+      arrive(invokeSite(modules, call), database, services, {
+        ...visit,
+        credentials: call.credentials,
+      }),
+    request: (
+      module: string,
+      request: Request,
+      visit: Visit & { readonly credentials?: Credentials | undefined },
+    ): Effect.Effect<Response, Error> =>
+      arrive(requestSite(modules, module, request), database, services, visit),
+    webhook: (request: Request, visit: Visit): Effect.Effect<Response, Error> =>
+      arrive(receiveWebhook(modules, request), database, services, visit),
+    findStaffOperation: (path: string) => findStaffOperation(modules, path),
+    runStaffOperation: (
+      { run }: FoundOperation,
+      input: Json,
+      visit: Visit & { readonly staff: StaffMember },
+    ): Effect.Effect<Json, Error> => arrive(run(input), database, services, visit),
+    /** Keeps a job until a release is live to run it. */
+    hold: jobs.hold,
+    /** `false` asks the queue to try again. */
+    deliver: (job: QueuedJob, visit: Visit) =>
+      jobs.deliver(job, (message, attempt) =>
+        arrive(runJob(modules, message, { id: message.id, attempt }), database, services, visit),
+      ),
+  };
+});
+
+export type Release = Effect.Success<ReturnType<typeof openRelease>>;

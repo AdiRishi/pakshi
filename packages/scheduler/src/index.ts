@@ -1,2 +1,1 @@
-export { Schedule, ScheduleEvent } from "./calendar.ts";
-export { makeScheduler } from "./scheduler.ts";
+export { nextRun, Schedule } from "./calendar.ts";

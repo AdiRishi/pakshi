@@ -18,13 +18,12 @@
   },
   "dependencies": {
     "@cloudflare/workers-types": "catalog:",
+    "drizzle-orm": "catalog:",
     "effect": "catalog:"
   },
   "devDependencies": {
-    "@repo/migrations": "workspace:*",
     "@repo/package-checks": "workspace:*",
     "@repo/protocol": "workspace:*",
-    "@repo/runtime-context": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "typescript": "catalog:"
   }
