@@ -1,6 +1,7 @@
 import { RuntimeConfig } from "@repo/module-plan";
 import { makeBucketState, type BucketObjects } from "alchemy/State/BucketState";
 import { StateStoreError } from "alchemy/State/State";
+import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
@@ -132,6 +133,10 @@ const settings = Schema.decodeUnknownSync(
 );
 const encodeSettings = Schema.encodeSync(Schema.fromJsonString(Settings));
 
+export class Replaced extends Data.TaggedError("Replaced") {
+  override readonly message = "Another deployment has replaced this one. Run the command again.";
+}
+
 /** `hold` fails once another deployment has taken the lease, so a slow one can't overwrite it. */
 function deploymentHistory(query: Query, hold: () => Promise<void>) {
   return {
@@ -157,7 +162,7 @@ function deploymentHistory(query: Query, hold: () => Promise<void>) {
         config,
         String(Number(rollback)),
       );
-      if (!rows.length) throw new Error(replaced);
+      if (!rows.length) throw new Replaced();
     },
     async finish(
       { deployment, buildId }: Pick<Release, "deployment" | "buildId">,
@@ -172,7 +177,7 @@ function deploymentHistory(query: Query, hold: () => Promise<void>) {
         String(deployment),
         buildId,
       );
-      if (!rows.length) throw new Error(replaced);
+      if (!rows.length) throw new Replaced();
     },
     async saveSettings(value: Settings) {
       await hold();
@@ -183,8 +188,6 @@ function deploymentHistory(query: Query, hold: () => Promise<void>) {
     },
   };
 }
-
-const replaced = "Another deployment has replaced this one. Run the command again.";
 
 const locked = (error: StateStoreError) => error.message.startsWith("another deploy holds");
 
@@ -226,9 +229,7 @@ export const openStore = Effect.fnUntraced(function* (
     Effect.runPromise(
       check.pipe(
         Effect.asVoid,
-        Effect.mapError((error) =>
-          error.message.includes("was lost") ? new DeploymentError({ message: replaced }) : error,
-        ),
+        Effect.mapError((error) => (error.message.includes("was lost") ? new Replaced() : error)),
       ),
     );
   return { state, hold, history: deploymentHistory(query, hold) };

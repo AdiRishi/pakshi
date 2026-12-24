@@ -24,7 +24,7 @@ import {
   type Settings,
 } from "./settings.ts";
 import { saveStaffHeader } from "./staff.ts";
-import type { Query, Release, ReleaseSwitch } from "./store.ts";
+import { Replaced, type Query, type Release, type ReleaseSwitch } from "./store.ts";
 import { runtimeName, type Target } from "./target.ts";
 
 type Change =
@@ -390,9 +390,12 @@ const release = Effect.fnUntraced(function* (
       const runtime = begun;
       if (!runtime) return Effect.void;
       return attempt(() => settleUp(runtime)).pipe(
-        Effect.orElseSucceed(
-          () =>
-            "Studio and background jobs can stay paused until a deployment finishes. Run the command again.",
+        Effect.catch(({ cause }) =>
+          Effect.succeed(
+            cause instanceof Replaced
+              ? cause.message
+              : "Studio and background jobs can stay paused until a deployment finishes. Run the command again.",
+          ),
         ),
         Effect.flatMap((outcome) =>
           outcome

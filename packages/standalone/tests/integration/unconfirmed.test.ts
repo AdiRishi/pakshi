@@ -136,6 +136,22 @@ await test("a deployment that slept too long changes nothing of the one that rep
   assert.equal(await call("vault/read"), "key-bravo");
 });
 
+await test("a deployment that was replaced before it could confirm says so", async (context) => {
+  const { publish, page } = await account(context);
+  await publish(seal("calendar", { modules: [forms()] }));
+  instead(context, "/schema/confirm", async () => {
+    using db = new DatabaseSync("deploy.sqlite");
+    db.exec(expireLease);
+    await publish(seal("bravo", { modules: [forms()] }));
+    return new Response("Refused by the test.", { status: 409 });
+  });
+  await assert.rejects(
+    publish(seal("alpha", { modules: [forms()] })),
+    /Refused by the test.*Another deployment has replaced this one/su,
+  );
+  assert.equal(await page(), "bravo");
+});
+
 await test("the deployment after a restored record finds the live release again", async (context) => {
   const { publish, page, call } = await account(context);
   await publish(seal("one", { modules: [forms()] }));
