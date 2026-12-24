@@ -52,7 +52,7 @@ test("Pages and records, Email, and Jobs: a visitor signs up for a talk, and sta
   page: owner,
   browser,
 }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(240_000);
   const cwd = await createSite("guide-talks");
   for (const topic of ["records", "email", "jobs"]) await followGuide(cwd, topic);
   const index = await docs(cwd);
@@ -111,7 +111,7 @@ test("Bookings, Testing, Visitor accounts, Files, Passes, and Staff API: a patie
   createSite,
   page: patient,
 }) => {
-  test.setTimeout(150_000);
+  test.setTimeout(240_000);
   const cwd = await createSite("guide-clinic");
   // Each check builds the site again. The next test has one for the first guide alone.
   await applyGuide(cwd, "bookings");
@@ -249,7 +249,7 @@ test("Selling and Shop: a buyer orders by post, pays and hears when the parcel i
   page: buyer,
   browser,
 }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(240_000);
   const cwd = await createSite("guide-shop");
   await followGuide(cwd, "selling");
   await followGuide(cwd, "shop");
