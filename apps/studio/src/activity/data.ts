@@ -1,28 +1,22 @@
-import type { DeliveryInfo, JobsReport, WorkflowList, WorkflowQuery } from "@pakshi/staff";
+import type { WorkflowList, WorkflowQuery } from "@pakshi/staff";
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
 import { api } from "../api.ts";
 
 export const jobsKey = ["jobs"];
 export const workflowsKey = ["workflows"];
-export const jobsPageSize = 100;
+const failuresPageSize = 100;
 const runsPageSize = 50;
 
-export type DeliveryStatus = DeliveryInfo["status"];
-
-export const jobsQuery = (status: DeliveryStatus | undefined) =>
-  infiniteQueryOptions({
-    queryKey: [...jobsKey, status ?? "all"],
-    queryFn: ({ pageParam }) =>
-      api.jobs.list({ ...(status && { status }), ...(pageParam && { before: pageParam }) }),
-    initialPageParam: "",
-    getNextPageParam: ({ deliveries }: JobsReport) =>
-      deliveries.length === jobsPageSize ? deliveries.at(-1)?.deliveryId : undefined,
-    refetchInterval: ({ state }) =>
-      state.data?.pages[0]?.deliveries.some((delivery) => delivery.status === "pending")
-        ? 5_000
-        : 60_000,
-  });
+export const jobsQuery = infiniteQueryOptions({
+  queryKey: jobsKey,
+  queryFn: ({ pageParam }) => api.jobs("list", pageParam ? { before: pageParam } : {}),
+  initialPageParam: "",
+  getNextPageParam: ({ failures }) =>
+    failures.length === failuresPageSize ? failures.at(-1)?.id : undefined,
+  refetchInterval: ({ state }) =>
+    state.data?.pages[0]?.failures.some(({ status }) => status === "retrying") ? 5_000 : 60_000,
+});
 
 const endedStatuses = new Set(["complete", "terminated", "errored", "timed_out", "missing_code"]);
 

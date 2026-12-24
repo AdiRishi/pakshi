@@ -11,8 +11,9 @@ import { useScope, type Amend } from "./scope.ts";
 
 export function useProblem(path: string) {
   const { t } = useTranslation();
-  const problem = useScope().problems.get(path);
-  return problem && t(`content.problem.${problem}`);
+  const { area, problems } = useScope();
+  const problem = problems.get(path);
+  return problem && t(`${area}.problem.${problem}`);
 }
 
 interface ClusterProps {

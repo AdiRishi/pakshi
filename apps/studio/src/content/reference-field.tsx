@@ -13,14 +13,7 @@ import { useLanguageName } from "../i18n/index.ts";
 import { collectionKey, entryQuery, useConfig } from "./data.ts";
 import { titleOf } from "./entries.ts";
 import { EntryTitle } from "./entry-title.tsx";
-import type { InputOf } from "./inputs.ts";
-import { useScope, type Amend } from "./scope.ts";
-
-interface ReferenceFieldProps {
-  label: string;
-  input: InputOf<"reference">;
-  onChange: (amend: Amend) => void;
-}
+import { useScope, type ReferenceFieldProps } from "./scope.ts";
 
 export function ReferenceField({ label, input, onChange }: ReferenceFieldProps) {
   const { t } = useTranslation();

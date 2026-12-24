@@ -1,6 +1,7 @@
 import type { Field, Fields, Value, Values } from "@pakshi/staff";
 import { z } from "zod/mini";
 
+import { moneyInput, parseMoney } from "../money.ts";
 import { isBlankDocument, RichText } from "./document.ts";
 
 export type Block =
@@ -13,8 +14,16 @@ interface InputValues {
   media: string;
   /** An ISO 8601 instant, or an empty string. */
   datetime: string;
+  /** A calendar day as YYYY-MM-DD, or an empty string. */
+  date: string;
+  select: string;
   /** Exactly what the author typed, so a half-typed number survives. */
   number: string;
+  integer: string;
+  /** In the currency's main unit, such as pounds. */
+  money: string;
+  /** One item on each line. */
+  list: string;
   boolean: boolean;
   /** `unreadable` holds a document with formatting this editor would destroy. */
   richText: { document?: RichText; unreadable?: Value };
@@ -37,6 +46,8 @@ export interface Inputs {
 }
 
 const Text = z.catch(z.string(), "");
+const Lines = z.catch(z.array(z.union([z.string(), z.number()])), []);
+const Amount = z.catch(z.optional(z.number()), undefined);
 const Flag = z.catch(z.boolean(), false);
 const NumberText = z.catch(z.pipe(z.number(), z.transform(String)), "");
 const Ids = z.catch(
@@ -66,8 +77,21 @@ function decodeInput(field: Field, value: Value | undefined): Input {
       return { type: field.type, field, value: Text.parse(value) };
     case "datetime":
       return { type: field.type, field, value: Text.parse(value) };
+    case "date":
+      return { type: field.type, field, value: Text.parse(value) };
+    case "select":
+      return { type: field.type, field, value: Text.parse(value) };
     case "number":
       return { type: field.type, field, value: NumberText.parse(value) };
+    case "integer":
+      return { type: field.type, field, value: NumberText.parse(value) };
+    case "money": {
+      const amount = Amount.parse(value);
+      const text = amount === undefined ? "" : moneyInput(amount, field.currency);
+      return { type: field.type, field, value: text };
+    }
+    case "list":
+      return { type: field.type, field, value: Lines.parse(value).join("\n") };
     case "boolean":
       return { type: field.type, field, value: Flag.parse(value) };
     case "richText":
@@ -102,6 +126,26 @@ function parseNumber(text: string) {
   return entered ? Number(entered) : undefined;
 }
 
+type Numeric = InputOf<"number" | "integer" | "money">;
+
+function readNumber({ field, value }: Numeric) {
+  if (field.type === "money") return parseMoney(value, field.currency);
+  const number = parseNumber(value);
+  const valid = field.type === "integer" ? Number.isSafeInteger(number) : Number.isFinite(number);
+  return valid ? number : undefined;
+}
+
+function readLines({ field, value }: InputOf<"list">): Value {
+  const lines = value.split("\n").map((line) => line.trim());
+  const items = lines.filter(Boolean);
+  if (field.of.type !== "number" && field.of.type !== "integer") return items;
+  // An item that is not a number is sent as typed, so the site can say what is wrong.
+  return items.map((item) => {
+    const number = parseNumber(item);
+    return Number.isFinite(number) && number !== undefined ? number : item;
+  });
+}
+
 export function isBlank(input: Input): boolean {
   switch (input.type) {
     case "boolean":
@@ -128,10 +172,12 @@ function encodeInput(input: Input): Value | undefined {
   if (input.type === "boolean") return input.value;
   if (isBlank(input)) return undefined;
   switch (input.type) {
-    case "number": {
-      const value = parseNumber(input.value);
-      return Number.isFinite(value) ? value : undefined;
-    }
+    case "number":
+    case "integer":
+    case "money":
+      return readNumber(input);
+    case "list":
+      return readLines(input);
     case "richText":
       return input.value.unreadable ?? input.value.document;
     case "reference":
@@ -206,7 +252,11 @@ export function findProblems(inputs: Inputs, goingLive: boolean) {
         problems.set(path, "required");
         continue;
       }
-      if (input.type === "number" && !blank && !Number.isFinite(parseNumber(input.value))) {
+      if (
+        (input.type === "number" || input.type === "integer" || input.type === "money") &&
+        !blank &&
+        readNumber(input) === undefined
+      ) {
         problems.set(path, "number");
       }
       if (input.type === "group" && !blank) visit(input.value, `${path}.`);

@@ -1,11 +1,11 @@
-import { permissions, type Permission } from "@pakshi/staff";
+import { permissions, type Permission, type Session } from "@pakshi/staff";
 import { useTranslation } from "react-i18next";
 
 import { can } from "../api.ts";
 import { Checkbox } from "../components/checkbox.tsx";
 import { isUsed, useSession } from "../session.ts";
 
-export const permissionKeys = {
+const permissionKeys = {
   "inbox.read": "inboxRead",
   "inbox.manage": "inboxManage",
   "inbox.delete": "inboxDelete",
@@ -14,7 +14,6 @@ export const permissionKeys = {
   "content.edit": "contentEdit",
   "content.publish": "contentPublish",
   "media.manage": "mediaManage",
-  "records.manage": "recordsManage",
   "commerce.manage": "commerceManage",
   "orders.read": "ordersRead",
   "orders.manage": "ordersManage",
@@ -23,34 +22,56 @@ export const permissionKeys = {
   "team.manage": "teamManage",
 } as const satisfies Record<Permission, string>;
 
-const reading: Partial<Record<Permission, Permission>> = {
-  "inbox.manage": "inbox.read",
-  "inbox.delete": "inbox.read",
-  "orders.manage": "orders.read",
-};
+const isBuiltin = (permission: string): permission is Permission =>
+  Object.hasOwn(permissionKeys, permission);
+
+/** Explains a permission, including those the site's own modules declare. */
+export function usePermissionText() {
+  const { t } = useTranslation();
+  const { modulePermissions } = useSession();
+  return (permission: string) =>
+    isBuiltin(permission)
+      ? {
+          label: t(`team.permission.${permissionKeys[permission]}`),
+          help: t(`team.permissionHelp.${permissionKeys[permission]}`),
+        }
+      : { label: modulePermissions.find(({ id }) => id === permission)?.label ?? permission };
+}
+
+function availablePermissions(session: Session): string[] {
+  const builtin = permissions.filter((permission) => isUsed(session, permission));
+  return [...builtin, ...session.modulePermissions.map(({ id }) => id)];
+}
+
+const reading = new Map([
+  ["inbox.manage", "inbox.read"],
+  ["inbox.delete", "inbox.read"],
+  ["orders.manage", "orders.read"],
+  ["jobs.manage", "jobs.read"],
+]);
 
 /** Acting on requests or orders is useless without reading them, so these move together. */
-function toggle(value: readonly Permission[], permission: Permission, on: boolean) {
+function toggle(value: readonly string[], permission: string, on: boolean) {
   const next = new Set(value);
   if (on) next.add(permission);
   else next.delete(permission);
-  const read = reading[permission];
+  const read = reading.get(permission);
   if (on && read) next.add(read);
-  if (!on)
-    permissions.filter((item) => reading[item] === permission).forEach((item) => next.delete(item));
-  return permissions.filter((item) => next.has(item));
+  if (!on) for (const item of value) if (reading.get(item) === permission) next.delete(item);
+  return [...next];
 }
 
 interface PermissionFieldsProps {
-  value: readonly Permission[];
-  onChange: (value: Permission[]) => void;
+  value: readonly string[];
+  onChange: (value: string[]) => void;
   error: string | undefined;
 }
 
 export function PermissionFields({ value, onChange, error }: PermissionFieldsProps) {
   const { t } = useTranslation();
   const session = useSession();
-  const used = permissions.filter((permission) => isUsed(session, permission));
+  const describe = usePermissionText();
+  const used = availablePermissions(session);
   const limited = used.some((permission) => !can(session, permission));
   return (
     <fieldset>
@@ -60,8 +81,7 @@ export function PermissionFields({ value, onChange, error }: PermissionFieldsPro
         {used.map((permission) => (
           <Checkbox
             key={permission}
-            label={t(`team.permission.${permissionKeys[permission]}`)}
-            help={t(`team.permissionHelp.${permissionKeys[permission]}`)}
+            {...describe(permission)}
             checked={value.includes(permission)}
             disabled={!can(session, permission)}
             onChange={(on) => onChange(toggle(value, permission, on))}

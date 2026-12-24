@@ -1,10 +1,10 @@
-import type { JobsReport } from "@pakshi/staff";
+import type { JobSchedule } from "@pakshi/staff";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { api, describeError } from "../api.ts";
+import { api, can, describeError } from "../api.ts";
 import { once } from "../attempts.ts";
 import { Button } from "../components/button.tsx";
 import { Dialog, DialogActions } from "../components/dialog.tsx";
@@ -12,14 +12,13 @@ import { Alert, Empty } from "../components/states.tsx";
 import { toasts } from "../components/toasts.tsx";
 import { timeZoneName } from "../format.ts";
 import { useLocale } from "../i18n/index.ts";
+import { useSession } from "../session.ts";
 import { jobsKey } from "./data.ts";
-import { fieldLabel } from "./details.ts";
+import { jobLabel } from "./details.ts";
 import { Fact, Technical } from "./technical.tsx";
 import { formatClock, readTimetable, sameClock, weekdayName, type Timetable } from "./timetable.ts";
 
-type Schedule = JobsReport["schedules"][number];
-
-export function Schedules({ schedules }: Pick<JobsReport, "schedules">) {
+export function Schedules({ schedules }: { schedules: readonly JobSchedule[] }) {
   const { t } = useTranslation();
   if (!schedules.length) {
     return (
@@ -30,7 +29,7 @@ export function Schedules({ schedules }: Pick<JobsReport, "schedules">) {
     <section aria-label={t("activity.jobs.schedules")} className="mt-4 px-5 lg:px-8">
       <ul>
         {schedules.map((schedule) => (
-          <ScheduleRow key={schedule.name} schedule={schedule} />
+          <ScheduleRow key={`${schedule.module}.${schedule.name}`} schedule={schedule} />
         ))}
       </ul>
     </section>
@@ -63,12 +62,14 @@ const mondayFirst = (days: readonly number[]) =>
   days.toSorted((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
 
 /** The next departure on the left, as on a ferry board, and the days it runs below the name. */
-function ScheduleRow({ schedule }: { schedule: Schedule }) {
+function ScheduleRow({ schedule }: { schedule: JobSchedule }) {
   const { t } = useTranslation();
   const locale = useLocale();
   const describe = useTimetableText();
   const [running, setRunning] = useState(false);
-  const { name, cron, timezone, nextAt } = schedule;
+  const session = useSession();
+  const { cron, timezone } = schedule;
+  const nextAt = schedule.nextAt === null ? null : Date.parse(schedule.nextAt);
   const timetable = readTimetable(cron);
   const inZone = (options: Intl.DateTimeFormatOptions, zone: string | undefined = timezone) =>
     nextAt === null ? "" : new Date(nextAt).toLocaleString(locale, { ...options, timeZone: zone });
@@ -90,7 +91,7 @@ function ScheduleRow({ schedule }: { schedule: Schedule }) {
         )}
       </p>
       <div className="min-w-0">
-        <h2 className="text-base wrap-anywhere">{fieldLabel(name)}</h2>
+        <h2 className="text-base wrap-anywhere">{jobLabel(schedule)}</h2>
         <p className="mt-0.5">{describe(timetable)}</p>
         <p className="text-muted first-letter:uppercase">
           {timeZoneName(locale, timezone)}
@@ -110,11 +111,13 @@ function ScheduleRow({ schedule }: { schedule: Schedule }) {
         </div>
       </div>
       <div className="max-sm:col-start-2">
-        <Button onClick={() => setRunning(true)}>{t("activity.jobs.run")}</Button>
+        {can(session, "jobs.manage") && (
+          <Button onClick={() => setRunning(true)}>{t("activity.jobs.run")}</Button>
+        )}
       </div>
       {running && (
         <RunDialog
-          name={name}
+          schedule={schedule}
           next={
             nextAt === null
               ? undefined
@@ -158,36 +161,27 @@ function Week({ days }: { days: readonly number[] }) {
 }
 
 interface RunDialogProps {
-  name: string;
+  schedule: JobSchedule;
   next: string | undefined;
   onClose: () => void;
 }
 
-function RunDialog({ name, next, onClose }: RunDialogProps) {
+function RunDialog({ schedule, next, onClose }: RunDialogProps) {
   const { t } = useTranslation();
   const client = useQueryClient();
-  const job = fieldLabel(name);
+  const job = jobLabel(schedule);
+  const { module, name } = schedule;
   const run = useMutation({
-    mutationFn: async () => {
-      const { triggered } = await once("run-job", name, (input, key) =>
-        api.jobs.trigger(input, key),
-      );
-      if (triggered) return "started";
-      // The Runtime gives the same answer for a repeated key and for a job that has gone.
-      const { schedules } = await api.jobs.list();
-      return schedules.some((schedule) => schedule.name === name) ? "repeated" : "gone";
-    },
-    onSuccess: (outcome) => {
-      if (outcome === "gone") return;
-      toasts.add(
-        outcome === "started"
-          ? { title: t("activity.jobs.started", { job }) }
-          : { title: t("activity.jobs.repeated"), description: t("activity.jobs.repeatedHelp") },
-      );
+    mutationFn: () =>
+      once("run-job", { module, name }, (input, id) => api.jobs("run", { ...input, id })),
+    onSuccess: ({ started }) => {
+      if (!started) return;
+      toasts.add({ title: t("activity.jobs.started", { job }) });
       onClose();
     },
     onSettled: () => client.invalidateQueries({ queryKey: jobsKey }),
   });
+  const gone = run.data?.started === false;
   return (
     <Dialog
       open
@@ -197,13 +191,9 @@ function RunDialog({ name, next, onClose }: RunDialogProps) {
       onClose={onClose}
     >
       {next && <p className="mt-3 text-pretty">{t("activity.jobs.runKeeps", { when: next })}</p>}
-      {(run.error || run.data === "gone") && (
+      {(run.error || gone) && (
         <div className="mt-4">
-          <Alert>
-            {run.error
-              ? `${describeError(t, run.error)} ${t("activity.jobs.safeRepeat")}`
-              : t("activity.jobs.gone")}
-          </Alert>
+          <Alert>{run.error ? describeError(t, run.error) : t("activity.jobs.gone")}</Alert>
         </div>
       )}
       <DialogActions>
@@ -211,7 +201,7 @@ function RunDialog({ name, next, onClose }: RunDialogProps) {
         <Button
           variant="primary"
           pending={run.isPending}
-          disabled={run.data === "gone"}
+          disabled={gone}
           onClick={() => run.mutate()}
         >
           {t("activity.jobs.run")}

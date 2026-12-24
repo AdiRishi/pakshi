@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { activitySections } from "../activity/sections.ts";
 import { contentQuery, recordCollectionsQuery, unreadQuery } from "../api.ts";
 import mark from "../assets/pakshi.svg?inline";
-import { collectionLabel } from "../content/entries.ts";
+import { collectionLabel, fieldLabel } from "../content/entries.ts";
 import { siteName } from "../format.ts";
 import { useSession } from "../session.ts";
 import { storeSections } from "../store/sections.ts";
@@ -167,10 +167,14 @@ function RecordCollections() {
   if (collections.length < 2) return null;
   return (
     <ul aria-label={t("shell.records")} className="mb-1.5 grid gap-0.5">
-      {collections.map(({ id, label }) => (
-        <li key={id}>
-          <Link to="/records/$collection" params={{ collection: id }} className={collectionClass}>
-            <span className="truncate">{label}</span>
+      {collections.map((collection) => (
+        <li key={collection.name}>
+          <Link
+            to="/records/$collection"
+            params={{ collection: collection.name }}
+            className={collectionClass}
+          >
+            <span className="truncate">{fieldLabel(collection.name, collection)}</span>
           </Link>
         </li>
       ))}

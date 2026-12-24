@@ -24,6 +24,7 @@ import { FieldList } from "./fields.tsx";
 import { HistoryDialog } from "./history-dialog.tsx";
 import { decode, encode, sameInputs } from "./inputs.ts";
 import { PublishDialog } from "./publish-dialog.tsx";
+import { ReferenceField } from "./reference-field.tsx";
 import { ScopeProvider } from "./scope.ts";
 import { StateDot, StateMark, useEntryState } from "./state-mark.tsx";
 import { isTooLate, useEntryEditor, type Step } from "./use-entry-editor.ts";
@@ -344,6 +345,8 @@ function Editor({ place, draft, drafts, onCreated }: EditorProps) {
         )}
         <ScopeProvider
           value={{
+            area: "content",
+            Reference: ReferenceField,
             locale,
             readOnly: !canEdit || editor.needsReload,
             problems,

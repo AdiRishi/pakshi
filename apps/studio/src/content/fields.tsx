@@ -4,6 +4,8 @@ import { useTranslation } from "react-i18next";
 
 import { Checkbox } from "../components/checkbox.tsx";
 import { controlClass, Field } from "../components/field.tsx";
+import { Select } from "../components/select.tsx";
+import { UnitField } from "../components/unit-field.tsx";
 import { fromLocalInput, timeZoneName, toLocalInput } from "../format.ts";
 import { useLocale } from "../i18n/index.ts";
 import { BlocksField } from "./blocks-field.tsx";
@@ -11,7 +13,6 @@ import { fieldLabel } from "./entries.ts";
 import { Cluster, SourceText, useProblem } from "./field-frame.tsx";
 import type { Input, Inputs } from "./inputs.ts";
 import { MediaField } from "./media-field.tsx";
-import { ReferenceField } from "./reference-field.tsx";
 import { useScope, type Amend } from "./scope.ts";
 
 const RichTextField = lazy(async () => ({
@@ -39,7 +40,12 @@ export function FieldList({ inputs, names, prefix = "", onChange }: FieldListPro
         const change = (amend: Amend) => onChange(name, amend);
         return (
           <div key={name} className="grid grid-cols-1 gap-2">
-            <InputField name={name} path={prefix + name} input={input} onChange={change} />
+            <InputField
+              label={fieldLabel(name, input.field)}
+              path={prefix + name}
+              input={input}
+              onChange={change}
+            />
             {original && <SourceText original={original} input={input} onChange={change} />}
           </div>
         );
@@ -49,17 +55,16 @@ export function FieldList({ inputs, names, prefix = "", onChange }: FieldListPro
 }
 
 interface InputFieldProps {
-  name: string;
+  label: string;
   path: string;
   input: Input;
   onChange: (amend: Amend) => void;
 }
 
-function InputField({ name, path, input, onChange }: InputFieldProps) {
+export function InputField({ label, path, input, onChange }: InputFieldProps) {
   const { t } = useTranslation();
-  const { locale, readOnly } = useScope();
+  const { locale, readOnly, Reference } = useScope();
   const error = useProblem(path);
-  const label = fieldLabel(name, input.field);
   const tag = input.field.required && input.type !== "boolean" ? t("content.required") : undefined;
   const writing = { lang: locale, dir: "auto", readOnly } as const;
 
@@ -90,14 +95,88 @@ function InputField({ name, path, input, onChange }: InputFieldProps) {
           }
         </Field>
       );
+    case "list": {
+      const { of } = input.field;
+      return (
+        <Field
+          label={label}
+          tag={tag}
+          error={error}
+          help={
+            of.type === "select"
+              ? t("content.listOptions", { options: of.options.join(", ") })
+              : t("content.list")
+          }
+        >
+          {(control) => (
+            <textarea
+              {...control}
+              {...writing}
+              rows={3}
+              value={input.value}
+              onChange={({ target }) => onChange(() => ({ ...input, value: target.value }))}
+              className={clsx(textClass, "h-auto field-sizing-content min-h-20 py-2 lg:h-auto")}
+            />
+          )}
+        </Field>
+      );
+    }
+    case "select":
+      return (
+        <Field label={label} tag={tag} error={error}>
+          {(control) => (
+            <Select
+              {...control}
+              disabled={readOnly}
+              value={input.value}
+              onChange={({ target }) => onChange(() => ({ ...input, value: target.value }))}
+            >
+              <option value="">{t("content.noOption")}</option>
+              {input.field.options.map((option) => (
+                <option key={option} value={option}>
+                  {fieldLabel(option)}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+      );
+    case "money":
+      return (
+        <UnitField
+          label={label}
+          tag={tag}
+          error={error}
+          unit={input.field.currency}
+          readOnly={readOnly}
+          value={input.value}
+          onChange={({ target }) => onChange(() => ({ ...input, value: target.value }))}
+        />
+      );
+    case "date":
+      return (
+        <Field label={label} tag={tag} error={error}>
+          {(control) => (
+            <input
+              {...control}
+              type="date"
+              readOnly={readOnly}
+              value={input.value}
+              onChange={({ target }) => onChange(() => ({ ...input, value: target.value }))}
+              className={clsx(textClass, "sm:max-w-48")}
+            />
+          )}
+        </Field>
+      );
     case "number":
+    case "integer":
       return (
         <Field label={label} tag={tag} error={error}>
           {(control) => (
             <input
               {...control}
               readOnly={readOnly}
-              inputMode="decimal"
+              inputMode={input.type === "integer" ? "numeric" : "decimal"}
               autoComplete="off"
               value={input.value}
               onChange={({ target }) => onChange(() => ({ ...input, value: target.value }))}
@@ -150,7 +229,7 @@ function InputField({ name, path, input, onChange }: InputFieldProps) {
     case "reference":
       return (
         <Cluster label={label} tag={tag} path={path}>
-          {() => <ReferenceField label={label} input={input} onChange={onChange} />}
+          {() => <Reference label={label} input={input} onChange={onChange} />}
         </Cluster>
       );
     case "group":
