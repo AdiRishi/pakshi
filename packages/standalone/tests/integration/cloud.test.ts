@@ -11,6 +11,7 @@ import {
   detachHostname,
   readStandalone,
   readStatus,
+  rollback,
 } from "@repo/standalone";
 import * as Schema from "effect/Schema";
 
@@ -28,12 +29,12 @@ const config = {
   modules: [records({ bookings: { fields }, enquiries: { fields }, reviews: { fields } })],
 };
 const publish = (name: string, build: ReleaseBuild["config"] = config) =>
-  deploy({ ...bundle, mode: "simulated", settings: {}, build: seal(name, build) });
+  deploy({ ...bundle, simulated: true, settings: {}, build: seal(name, build) });
 const page = async (path: string) => (await fetch("https://walks.team.workers.dev" + path)).text();
 const refused = (text = "Refused by the test.") => new Response(text, { status: 400 });
 
 const readAccess = Schema.decodeUnknownSync(
-  Schema.Struct({ staff: Schema.String, headerFile: Schema.String }),
+  Schema.Struct({ staff: Schema.String, headerFile: Schema.String, mode: Schema.String }),
 );
 
 async function deployed(context: TestContext) {
@@ -54,7 +55,7 @@ await test("a deployment that stops leaves a working site, and the next one goes
   const attempt = (name: string) =>
     deploy({
       ...bundle,
-      mode: "production",
+      simulated: false,
       settings: { PAKSHI_VAULT_TOKEN: "key-" + name },
       build: seal(name, vaulted),
     });
@@ -170,7 +171,7 @@ export class SiteWorkflow extends WorkflowEntrypoint { async run() {} }`),
 await test("a deployment repairs a Runtime that was deleted, with its queues and workflows", async (context) => {
   const account = cloudflareAccount(context);
   const build = seal("calendar", config, { workflows: [review] });
-  const publishAgain = () => deploy({ ...bundle, mode: "simulated", settings: {}, build });
+  const publishAgain = () => deploy({ ...bundle, simulated: true, settings: {}, build });
   await publishAgain();
   // Alchemy asks for a missing Worker again after 1, 2, 4 and 8 seconds before it makes a new one.
   const wait = globalThis.setTimeout;
@@ -201,7 +202,7 @@ await test("a release counts as live although a Worker it replaced could not be 
   const refuse = (answers: (request: Request) => boolean, answer = lost) =>
     account.interrupt((request) => (answers(request) ? answer() : undefined));
   const accept = refuse(({ url }) => url.endsWith("/schema/prepare"), refused);
-  const first = { ...bundle, mode: "simulated", settings: {} } as const;
+  const first = { ...bundle, simulated: true, settings: {} } as const;
   await assert.rejects(
     deploy({ ...first, build: seal("calendar", config, { workflows: [review] }) }),
     /Refused/u,
@@ -304,6 +305,22 @@ await test("inspect gives a new checkout the staff credential", async (context) 
   assert.equal(access.staff, "https://walks-runtime.team.workers.dev/");
   assert.equal(readFileSync(access.headerFile, "utf8"), header);
   assert.equal(statSync(access.headerFile).mode & 0o777, 0o600);
+});
+
+await test("the first deployment decides whether a site is a test site", async (context) => {
+  cloudflareAccount(context);
+  const send = (page: string, simulated: boolean) =>
+    deploy({ ...bundle, simulated, settings: {}, build: seal(page, config) });
+  const mode = async () => readAccess(await readStandalone(target, { action: "inspect" })).mode;
+  await send("calendar", true);
+  await send("map", false);
+  assert.equal(await mode(), "simulated");
+  await rollback({ ...bundle, settings: {} });
+  assert.equal(await mode(), "simulated");
+  await destroy(target);
+  await send("calendar", false);
+  await assert.rejects(send("map", true), /a name of its own/u);
+  assert.equal(await mode(), "production");
 });
 
 await test("deleting a site removes everything it created", async (context) => {

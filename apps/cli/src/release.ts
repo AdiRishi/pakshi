@@ -44,7 +44,9 @@ const publication = {
   owner,
   simulateEmail: Flag.Boolean("simulate-email").pipe(
     Flag.withDefault(false),
-    Flag.withDescription("Simulate email, webhooks and checkout on a dedicated test site"),
+    Flag.withDescription(
+      "Make a new site a test site, which simulates email, webhooks and checkout from then on",
+    ),
   ),
 };
 
@@ -71,7 +73,7 @@ async function publishSite(
     accountId,
     name,
     ...(await runtimeBundle()),
-    mode: simulateEmail ? "simulated" : "production",
+    simulated: simulateEmail,
     settings,
     build,
   });

@@ -8,7 +8,6 @@ import { account, forms, members, records, seal } from "./host.ts";
 
 await test("another checkout deploys with only the account's credentials, and visitors stay signed in", async (context) => {
   const { publish, page, site, call, operate, staffApi } = await account(context);
-  const settings = { PAKSHI_EMAIL_FROM: "walks@example.com" };
   const first = await publish(seal("members", members));
   const send = (path: string, body: Schema.Json) =>
     fetch(site + "/__pakshi/auth/" + path, {
@@ -31,8 +30,8 @@ await test("another checkout deploys with only the account's credentials, and vi
 
   mkdirSync("second-checkout");
   process.chdir("second-checkout");
-  await assert.rejects(publish(seal("directory", members), {}), /PAKSHI_EMAIL_FROM/u);
-  const second = await publish(seal("directory", members), settings);
+  // It doesn't have to know that this is a test site, which needs no mail settings.
+  const second = await publish(seal("directory", members), {});
   assert.equal(await page(), "directory");
   assert.equal(second.databaseId, first.databaseId);
   assert.equal(statSync(second.headerFile).mode & 0o777, 0o600);

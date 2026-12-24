@@ -29,13 +29,13 @@ async function release(
 export function deploy(
   {
     build,
-    mode,
+    simulated,
     settings,
     ...target
   }: Target & RuntimeBundle & Extract<Change, { build: ReleaseBuild }>,
   openHost: OpenHost = cloudflareHost,
 ) {
-  return release(target, { build, mode, settings }, openHost);
+  return release(target, { build, simulated, settings }, openHost);
 }
 
 export function rollback(

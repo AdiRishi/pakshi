@@ -454,8 +454,8 @@ export async function account(
     ) =>
       deploy(
         settings === "simulated"
-          ? { ...bundle, mode: "simulated", settings: {}, build }
-          : { ...bundle, mode: "production", settings, build },
+          ? { ...bundle, simulated: true, settings: {}, build }
+          : { ...bundle, simulated: false, settings, build },
         host,
       ),
   };

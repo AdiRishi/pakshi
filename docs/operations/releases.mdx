@@ -136,7 +136,7 @@ To rename a destination in `forms.notify` or `forms.webhook`, set the new name's
 
 To replace a key, create the new one at the provider, deploy, and then revoke the old one. If a key has leaked, revoke it first. The site's calls to that provider then fail until the deployment finishes.
 
-`--simulate-email` applies to one deployment. Pass it every time you deploy a test site. The mode also applies to the live site a moment before its pages change. If you pass the option for a real site by mistake, its email goes to the test inbox until you deploy without it. The CLI refuses to switch a site to real providers while a release that still runs sells through the test merchant.
+The first deployment decides whether a site is a test site. Add `--simulate-email` to it, and the site simulates email, webhooks and checkout from then on. Later deployments and rollbacks don't need the option. A test site can't become a real one, and the CLI refuses the option for a site that is already live with real email. Give the test site and the real one different names. `pakshi inspect` shows `mode` as `simulated` or `production`.
 
 The CLI generates the staff credential and the module secret, which protects visitors' sessions, once. They stay the same across deployments, so visitors and staff remain signed in.
 

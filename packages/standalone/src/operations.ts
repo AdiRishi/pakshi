@@ -43,6 +43,7 @@ const openLive = Effect.fnUntraced(function* ({ accountId, name }: Target, openH
   const token = Redacted.value(installed.staffToken);
   return {
     host,
+    history,
     hold,
     release,
     installed,
@@ -105,7 +106,7 @@ export function readStandalone(
 ) {
   return run(
     Effect.gen(function* () {
-      const { host, installed, release, token, build } = yield* openLive(target, openHost);
+      const { host, history, installed, release, token, build } = yield* openLive(target, openHost);
       const { runtime: runtimeVersion = "local", databaseId, filesBucketName } = installed;
       const report = yield* attempt(() =>
         readDeployment(
@@ -123,7 +124,8 @@ export function readStandalone(
       );
       if (operation.action !== "inspect") return report;
       const { headerFile } = yield* attempt(() => saveStaffHeader(target, token));
-      return { ...report, staff: host.staff + "/", headerFile };
+      const settings = yield* attempt(history.settings);
+      return { ...report, mode: settings?.mode, staff: host.staff + "/", headerFile };
     }),
   );
 }

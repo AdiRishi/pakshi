@@ -17,19 +17,15 @@ import { assemble, buildModules, saveModules, type RuntimeBundle } from "./modul
 import { probe, verifyAssets } from "./probes.ts";
 import { runtimeClient, type Switch } from "./runtime.ts";
 import { openSession, run, type Output } from "./session.ts";
-import {
-  selectSettings,
-  type OperatorSettings,
-  type RunningRelease,
-  type Settings,
-} from "./settings.ts";
+import { selectSettings, type OperatorSettings, type RunningRelease } from "./settings.ts";
 import { Replaced, type Query, type Release, type ReleaseSwitch } from "./store.ts";
 import type { Target } from "./target.ts";
 
 export type Change =
   | {
       readonly build: ReleaseBuild;
-      readonly mode: Settings["mode"];
+      /** Makes a new site a test site, which sends no real email and stays one. */
+      readonly simulated: boolean;
       readonly settings: OperatorSettings;
     }
   | { readonly rollback: string | undefined; readonly settings: OperatorSettings };
@@ -208,6 +204,11 @@ const release = Effect.fnUntraced(function* (
   const releases = yield* attempt(() => follow(host, recorded, seen));
   const saved = yield* attempt(history.settings);
   const current = releases.findLast(({ status }) => status === "live");
+  const simulated = "build" in change && change.simulated;
+  if (simulated && current && saved?.mode === "production")
+    return yield* new DeploymentError({
+      message: `${name} sends real email, so it cannot become a test site. Deploy the test site under a name of its own.`,
+    });
   if (!("build" in change) && !current)
     return yield* new DeploymentError({ message: `Deploy ${name} before changing it.` });
 
@@ -245,7 +246,8 @@ const release = Effect.fnUntraced(function* (
         : `Deployment ${number}, which an open workflow run uses,`;
     deployed.set(id, { config: release.config, name });
   }
-  const mode = "mode" in change ? change.mode : (saved?.mode ?? "production");
+  // A test site stays one, so that a forgotten option never sends real email.
+  const mode = simulated || saved?.mode === "simulated" ? "simulated" : "production";
   const { providers, own, values } = yield* attempt(() =>
     selectSettings(mode, saved?.values ?? {}, change.settings, [...deployed.values()], {
       build,
