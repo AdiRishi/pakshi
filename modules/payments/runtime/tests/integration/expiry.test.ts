@@ -1,19 +1,15 @@
 import { expect, it } from "@effect/vitest";
-import type { makeCommerce } from "@pakshi/commerce-runtime";
 import type { PaymentRequest } from "@pakshi/payment-service";
+import { RefundingMerchant } from "@repo/store-fixture";
 import { Effect } from "effect";
 import { TestClock } from "effect/testing";
 
-import { makeCheckout } from "../../src/index.ts";
-import { basket, orderFor, shop } from "../basket.ts";
-import { RefundingMerchant } from "../merchant.ts";
-import { buyer, ready, recording, storefront } from "../storefront.ts";
-
-type Commerce = ReturnType<typeof makeCommerce>;
+import { basket, orderFor, quoteFor, shop } from "../basket.ts";
+import { access, buyer, ready, recording, storefront, type Checkout } from "../storefront.ts";
 
 const cart = { buyer, cartId: "walks" };
 
-const balances = Effect.fnUntraced(function* ({ staff }: Commerce) {
+const balances = Effect.fnUntraced(function* ({ staff }: Checkout["commerce"]) {
   const { stock, giftCards } = yield* staff.overview();
   return { map: stock[0], card: giftCards[0] };
 });
@@ -43,8 +39,8 @@ it.effect("an abandoned checkout gives its stock, credit and basket back after 3
 it.effect("the merchant learns when each session must stop taking payment", () =>
   Effect.gen(function* () {
     yield* TestClock.setTime(1_770_000_000_000);
-    const { checkout, merchant, recipientId } = yield* storefront();
-    const { checkoutId } = yield* ready(checkout.start({ ...recording, recipientId }));
+    const { checkout, merchant } = yield* storefront();
+    const { checkoutId } = yield* ready(checkout.start(recording));
     expect(merchant.session(checkoutId).request).toMatchObject({
       createdAt: 1_770_000_000_000,
       expiresAt: 1_770_002_100_000,
@@ -65,7 +61,7 @@ it.effect("a buyer who cancels can edit the basket and buy it again", () =>
     });
     expect(yield* balances(commerce)).toMatchObject({ map: { held: 0 }, card: { held: 0 } });
 
-    const { cart: readCart, saveCart, prepare } = commerce.site;
+    const { cart: readCart, saveCart } = commerce.site;
     const current = yield* readCart(cart);
     if (!current) throw new Error("Missing cart");
     const { market, currency, delivery, revision } = current;
@@ -81,11 +77,7 @@ it.effect("a buyer who cancels can edit the basket and buy it again", () =>
         giftCardCode: null,
       }),
     ).toMatchObject({ status: "saved" });
-    const plan = yield* prepare(cart);
-    if (plan.status !== "ready") throw new Error(plan.status);
-    const second = yield* ready(
-      checkout.confirm({ source: "commerce", buyer, quoteId: plan.quote.id }),
-    );
+    const second = yield* ready(checkout.confirm(yield* quoteFor(commerce)));
     merchant.pay(second.checkoutId);
     yield* checkout.drain();
     expect((yield* orderFor(orders, second.checkoutId)).terms.lines).toMatchObject([
@@ -139,11 +131,7 @@ it.effect(
       const claim = yield* basket(site);
       const { checkoutId } = yield* ready(checkout.confirm(claim));
       yield* checkout.cancel(claim);
-      const { prepare } = commerce.site;
-      const { recipientId } = claim;
-      const plan = yield* prepare({ ...cart, recipientId });
-      if (plan.status !== "ready") throw new Error(plan.status);
-      const second = { source: "commerce", buyer, quoteId: plan.quote.id, recipientId };
+      const second = yield* quoteFor(commerce);
       yield* ready(checkout.confirm(second));
       yield* checkout.cancel(second);
 
@@ -168,7 +156,7 @@ it.effect(
 it.effect("a late payment for goods that have since sold can be refunded and never ships", () =>
   Effect.gen(function* () {
     const site = yield* shop();
-    const { checkout, merchant, commerce, orders, access } = site;
+    const { checkout, merchant, commerce, orders } = site;
     const claim = yield* basket(site);
     const { checkoutId } = yield* ready(checkout.confirm(claim));
     yield* checkout.cancel(claim);
@@ -192,7 +180,7 @@ it.effect("a late payment for goods that have since sold can be refunded and nev
     expect(yield* access.read.resources("kim")).toEqual(new Set());
 
     // The hold ended before the money came, so the card still has its credit.
-    const { giftCard, balance } = (yield* checkout.staff.get({ checkoutId })) ?? {};
+    const { giftCard, balance } = yield* checkout.get(checkoutId);
     expect(giftCard).toBe(0);
     if (!balance?.nextKey) throw new Error("Staff cannot refund");
     yield* checkout.refund({ checkoutId, idempotencyKey: balance.nextKey, amount: 2220 });
@@ -209,7 +197,7 @@ it.effect("a late payment for goods that have since sold can be refunded and nev
     yield* checkout.drain();
     expect(yield* orders.site.byCheckout({ checkoutId }, buyer)).toBeNull();
     expect(yield* balances(commerce)).toMatchObject({ map: { onHand: 5, held: 0 } });
-    expect((yield* checkout.staff.get({ checkoutId }))?.balance).toMatchObject({
+    expect((yield* checkout.get(checkoutId)).balance).toMatchObject({
       full: true,
       applying: false,
     });
@@ -227,7 +215,7 @@ it.effect("a checkout the merchant refuses closes at once and frees the basket",
     expect(yield* checkout.confirm(claim)).toEqual(refused);
     expect(yield* balances(commerce)).toMatchObject({ map: { held: 0 }, card: { held: 0 } });
     expect((yield* commerce.site.cart(cart))?.acceptedQuoteId).toBeNull();
-    expect((yield* checkout.staff.list({ status: "rejected" })).items).toHaveLength(1);
+    expect((yield* checkout.staff("list", { status: "rejected" })).items).toHaveLength(1);
   }),
 );
 
@@ -255,9 +243,9 @@ it.effect("a crowd of abandoned checkouts cannot delay a payment whose notice wa
       }
     }
     const provider = new Counting();
-    const { checkout, access, recipientId } = yield* storefront({ provider });
+    const { checkout } = yield* storefront({ merchant: provider });
     const start = (idempotencyKey: string) =>
-      ready(checkout.start({ ...recording, recipientId, idempotencyKey }));
+      ready(checkout.start({ ...recording, idempotencyKey }));
     for (let index = 0; index < 12; index++) yield* start("abandoned-" + index);
     yield* TestClock.adjust("10 minutes");
     yield* checkout.drain();
@@ -275,11 +263,13 @@ it.effect("a crowd of abandoned checkouts cannot delay a payment whose notice wa
 it.effect("two workers closing the same checkout release its holds once", () =>
   Effect.gen(function* () {
     const site = yield* shop();
-    const { checkout, options, commerce } = site;
+    const { checkout, commerce } = site;
     const claim = yield* basket(site);
     yield* ready(checkout.confirm(claim));
     yield* TestClock.adjust("36 minutes");
-    yield* Effect.all([checkout.drain(), makeCheckout(options).drain()], { concurrency: 2 });
+    yield* Effect.all([checkout.cancel(claim), checkout.drain(), checkout.cancel(claim)], {
+      concurrency: "unbounded",
+    });
     const changes = yield* commerce.staff.stockChanges({ variantId: "map" });
     expect(changes.map(({ kind }) => kind)).toEqual(["release", "hold", "adjustment"]);
   }),
@@ -311,7 +301,7 @@ it.effect("a late payment waits for new stock and then ships once", () =>
     yield* checkout.drain();
     expect(yield* orders.site.byCheckout({ checkoutId }, buyer)).toBeNull();
     yield* count("new-print", 3);
-    yield* TestClock.adjust("1 minute");
+    yield* TestClock.adjust("1 hour");
     yield* checkout.drain();
     yield* checkout.drain();
     expect(yield* orderFor(orders, checkoutId)).toMatchObject({ status: "placed" });
@@ -324,10 +314,12 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const site = yield* shop();
-      const { checkout, options, commerce } = site;
+      const { checkout, deploy, commerce } = site;
       const claim = yield* basket(site);
       const { checkoutId } = yield* ready(checkout.confirm(claim));
-      const without = makeCheckout({ ...options, sources: {} });
+      const without = yield* deploy({
+        features: ["customers", "access", "subscriptions", "orders"],
+      });
       yield* TestClock.adjust("36 minutes");
       yield* without.drain();
       expect(yield* without.status({ buyer, checkoutId })).toEqual({

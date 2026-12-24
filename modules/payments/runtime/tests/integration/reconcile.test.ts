@@ -22,8 +22,8 @@ it.effect("an operator finds a payment the restored database never saw, by check
     const { checkout, merchant, commerce, orders, checkoutId } = yield* confirmThenRewind;
     merchant.pay(checkoutId);
     const paid = { checkoutId, status: "paid", fulfilment: "pending", refunded: 0 };
-    expect(yield* checkout.reconcile({ checkoutId })).toEqual(paid);
-    expect(yield* checkout.reconcile({ checkoutId })).toEqual(paid);
+    expect(yield* checkout.reconcile(checkoutId)).toEqual(paid);
+    expect(yield* checkout.reconcile(checkoutId)).toEqual(paid);
     yield* checkout.drain();
     expect(yield* orderFor(orders, checkoutId)).toMatchObject({ status: "placed", amount: 2220 });
     expect((yield* commerce.staff.overview()).stock).toMatchObject([{ onHand: 3, held: 0 }]);
@@ -33,12 +33,12 @@ it.effect("an operator finds a payment the restored database never saw, by check
 it.effect("a closed session frees the basket and an open one keeps its original link", () =>
   Effect.gen(function* () {
     const { checkout, merchant, commerce, claim, checkoutId } = yield* confirmThenRewind;
-    expect(yield* checkout.reconcile({ checkoutId })).toEqual({ checkoutId, status: "pending" });
+    expect(yield* checkout.reconcile(checkoutId)).toEqual({ checkoutId, status: "pending" });
     const { current } = merchant.session(checkoutId);
     if (current.status !== "open") throw new Error(current.status);
     expect(yield* checkout.recover(claim)).toMatchObject({ action: current.action });
     merchant.close(checkoutId);
-    expect(yield* checkout.reconcile({ checkoutId })).toEqual({ checkoutId, status: "expired" });
+    expect(yield* checkout.reconcile(checkoutId)).toEqual({ checkoutId, status: "expired" });
     expect((yield* commerce.staff.overview()).stock).toMatchObject([{ held: 0 }]);
     expect(merchant.sessions.size).toBe(1);
   }),
@@ -48,10 +48,10 @@ it.effect("reconciling says when a checkout is missing or its merchant cannot an
   Effect.gen(function* () {
     const { checkout, merchant, checkoutId } = yield* confirmThenRewind;
     merchant.unavailable = true;
-    expect(yield* checkout.reconcile({ checkoutId })).toEqual({ status: "unreachable" });
+    expect(yield* checkout.reconcile(checkoutId)).toEqual({ status: "unreachable" });
     yield* Effect.promise(() =>
       env.DB.batch(tables.map((name) => env.DB.prepare(`DELETE FROM ${name}`))),
     );
-    expect(yield* checkout.reconcile({ checkoutId })).toEqual({ status: "missing" });
+    expect(yield* checkout.reconcile(checkoutId)).toEqual({ status: "missing" });
   }),
 );

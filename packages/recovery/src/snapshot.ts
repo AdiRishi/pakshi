@@ -3,17 +3,14 @@ import { constants as sqlite, DatabaseSync } from "node:sqlite";
 import type { ReleaseBuild } from "@repo/release-format";
 import { z } from "zod";
 
-const evidence = ["content_schedules", "payments_paid_events"];
-const payments = ["payments_checkouts", "payments_refunds"];
+const evidence = ["content_schedules"];
 
 // Each initializer installs its tables together. A rollback can leave the whole group behind.
 const checkoutModules = [
   ["customers"],
   ["access_purchases", "access_memberships"],
   ["subscription_agreements", "subscription_periods"],
-  ["orders", "orders_actions", "orders_refunds"],
-  payments,
-  ["payments_paid_events"],
+  ["orders", "orders_actions"],
   [
     "commerce_writes",
     "commerce_products",
@@ -39,7 +36,7 @@ const coreModules = ["runtime", "jobs", "guests", "workflow"];
 /** Sessions, codes and staff accounts stay out of an archive that developers can open. */
 const privateOwners = new Set(["staff", "site", "test"]);
 /** Features that are not modules yet also keep secrets, so only their listed tables qualify. */
-const unported = new Set(["payments", "commerce", "orders"]);
+const unported = new Set(["commerce", "orders"]);
 
 function owner(table: string) {
   return /^([a-z][a-z0-9]*)_[a-z0-9_]+$/u.exec(table)?.[1];
@@ -145,9 +142,9 @@ export async function importSnapshot(
   }
   db.setAuthorizer(null);
   checkTables(db, tables);
-  for (const name of payments) {
-    if (tables.includes(name)) db.exec(`UPDATE ${name} SET lease=NULL WHERE lease IS NOT NULL`);
-  }
+  // Whoever held a lease is gone, so the first check after a restore may ask the provider.
+  if (tables.includes("payments_checkouts"))
+    db.exec("UPDATE payments_checkouts SET lease=NULL, lease_ends_at=NULL WHERE lease IS NOT NULL");
   for (const name of evidence) {
     if (tables.includes(name)) db.exec(`ALTER TABLE ${name} RENAME TO evidence_${name}`);
   }

@@ -1,0 +1,133 @@
+import { expect, it } from "@effect/vitest";
+import mips from "@pakshi/mips-runtime";
+import razorpay from "@pakshi/razorpay-runtime";
+import stripe from "@pakshi/stripe-runtime";
+import { Effect } from "effect";
+
+import { offers, storefront, type Settings } from "../storefront.ts";
+
+const { audio, library, map } = offers;
+const both = { currencies: ["GBP"], presentations: ["hosted", "embedded"], refunds: true };
+const stripeKeys = {
+  PAKSHI_STRIPE_MERCHANT: "acct_walks",
+  PAKSHI_STRIPE_SECRET_KEY: "sk_test_walks",
+  PAKSHI_STRIPE_WEBHOOK_SECRET: "whsec_walks",
+  PAKSHI_STRIPE_PUBLISHABLE_KEY: "pk_test_walks",
+};
+const razorpayKeys = {
+  PAKSHI_RAZORPAY_MERCHANT: "acc_walks",
+  PAKSHI_RAZORPAY_KEY_ID: "rzp_test_walks",
+  PAKSHI_RAZORPAY_KEY_SECRET: "key",
+  PAKSHI_RAZORPAY_WEBHOOK_SECRET: "webhook",
+};
+const mipsKeys = {
+  PAKSHI_MIPS_API_ORIGIN: "https://api.mips.mu",
+  PAKSHI_MIPS_PAYMENT_ORIGIN: "https://go.mips.mu",
+  PAKSHI_MIPS_MERCHANT: "merchant",
+  PAKSHI_MIPS_ENTITY_ID: "entity",
+  PAKSHI_MIPS_OPERATOR_ID: "operator",
+  PAKSHI_MIPS_OPERATOR_PASSWORD: "operator-password",
+  PAKSHI_MIPS_USERNAME: "walks",
+  PAKSHI_MIPS_PASSWORD: "password",
+  PAKSHI_MIPS_SALT: "salt",
+  PAKSHI_MIPS_CIPHER_KEY: "cipher",
+};
+const withStripe = { merchants: [], providers: [{ module: stripe, options: both }] };
+const withRazorpay = { merchants: [], providers: [{ module: razorpay, options: both }] };
+const withMips = {
+  merchants: [],
+  providers: [
+    {
+      module: mips,
+      options: { currencies: ["MUR"], orderAmountUnit: "major", useOrderLink: false },
+    },
+  ],
+};
+
+const refused: readonly [string, Settings, string][] = [
+  [
+    "a recording without Access",
+    { features: [], offers: { "harbour-audio": audio } },
+    'The offer "harbour-audio" grants access. Enable Access with @pakshi/access.',
+  ],
+  [
+    "a pass without Subscriptions",
+    { features: ["access"], offers: { "library-monthly": library } },
+    'The offer "library-monthly" sells a pass. Enable Subscriptions with @pakshi/subscriptions.',
+  ],
+  [
+    "a recording without Auth or Access",
+    { signIn: false, features: [], offers: { "harbour-audio": audio } },
+    'The offer "harbour-audio" grants access. Enable Auth with @pakshi/auth and Access with @pakshi/access.',
+  ],
+  [
+    "a map without Orders",
+    { features: [], offers: { "printed-map": map } },
+    'The offer "printed-map" is something to collect. Enable Orders with @pakshi/orders.',
+  ],
+  [
+    "an offer in a tax class without a rate",
+    { offers: { "printed-map": { ...map, taxClass: "zero" } } },
+    'The offer "printed-map" has no rate for the tax class "zero".',
+  ],
+  [
+    "a live shop without a provider",
+    { merchants: [] },
+    'Choose who takes payments, such as checkout({ providers: ["stripe"] }), in pakshi.config.ts.',
+  ],
+  [
+    "an embedded form for the test merchant",
+    { simulated: true, presentation: "embedded" },
+    'The test merchant needs presentation: "hosted".',
+  ],
+  [
+    "a live Stripe key",
+    { ...withStripe, secrets: { ...stripeKeys, PAKSHI_STRIPE_SECRET_KEY: "sk_live_walks" } },
+    'Set PAKSHI_STRIPE_SECRET_KEY to a secret or restricted test key, which starts with "sk_test_" or "rk_test_".',
+  ],
+  [
+    "a live Razorpay key",
+    { ...withRazorpay, secrets: { ...razorpayKeys, PAKSHI_RAZORPAY_KEY_ID: "rzp_live_walks" } },
+    'Set PAKSHI_RAZORPAY_KEY_ID to a test key ID, which starts with "rzp_test_".',
+  ],
+  [
+    "a mIPS address outside mips.mu",
+    {
+      ...withMips,
+      secrets: { ...mipsKeys, PAKSHI_MIPS_API_ORIGIN: "https://mips.mu.example.org" },
+    },
+    "Set PAKSHI_MIPS_API_ORIGIN to the sandbox's HTTPS API origin at mips.mu.",
+  ],
+];
+
+for (const [mistake, settings, message] of refused)
+  it.effect(`a release stops with the fix for ${mistake}`, () =>
+    Effect.gen(function* () {
+      expect(yield* Effect.flip(storefront(settings))).toMatchObject({
+        _tag: "InvalidRelease",
+        message,
+      });
+    }),
+  );
+
+it.effect.each([
+  ["stripe", { ...withStripe, secrets: stripeKeys }],
+  ["razorpay", { ...withRazorpay, secrets: razorpayKeys }],
+  ["mips", { ...withMips, secrets: mipsKeys }],
+] satisfies [string, Settings][])(
+  "%s takes its keys from the operator, and refuses a forged notice",
+  ([name, settings]) =>
+    Effect.gen(function* () {
+      const { checkout } = yield* storefront(settings);
+      const address = `https://staff.walks.example/webhooks/payments/${name}`;
+      const forged = new Request(address, { method: "POST", body: "{}" });
+      expect((yield* checkout.visit(forged)).ok).toBe(false);
+    }),
+);
+
+it.effect("a preview needs no keys, whichever provider the site has chosen", () =>
+  Effect.gen(function* () {
+    const { checkout } = yield* storefront({ ...withStripe, simulated: true });
+    expect((yield* checkout.staff("list", {})).items).toEqual([]);
+  }),
+);

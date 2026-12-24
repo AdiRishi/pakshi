@@ -974,6 +974,13 @@ export const fr: typeof en = {
       fulfilment:
         "Paiement confirmé. Le traitement de l'achat est en attente. S'il n'avance pas, les articles sont peut-être épuisés. Réapprovisionnez-les ou remboursez le paiement.",
     },
+    delivery: {
+      failed: "Le client a payé, mais l'achat n'a pas pu être finalisé",
+      help: "Pakshi a arrêté après plusieurs heures d'essais. Réessayez ou remboursez le paiement.",
+      noAccess: "Demandez à une personne autorisée à rembourser les paiements de réessayer.",
+      again: "Réessayer",
+      started: "Finalisation de l'achat en cours",
+    },
   },
   store: {
     section: "Partie de la boutique",

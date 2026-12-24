@@ -210,7 +210,7 @@ const route = Effect.fnUntraced(function* (
       permissions: operations.permissions,
     });
   if (isModuleOperation(request)) return yield* callModule(request, operations, actor);
-  if (resource === "commerce" || resource === "orders" || resource === "payments") {
+  if (resource === "commerce" || resource === "orders") {
     if (actor === "operator" || actor.id === "operator" || actor.id.startsWith("operator:")) {
       return new Response("Forbidden", { status: 403 });
     }

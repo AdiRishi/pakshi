@@ -289,7 +289,6 @@ await test("a rollback keeps customer records and distinguishes empty modules fr
   assert.equal(report.counts.customers, 1);
   assert.equal(report.counts.subscription_periods, 0);
   assert.equal(report.counts.payments_checkouts, undefined);
-  assert.equal(report.counts.evidence_payments_paid_events, undefined);
   assert.deepEqual(await restoreBackup({ archive, directory }), report);
 });
 

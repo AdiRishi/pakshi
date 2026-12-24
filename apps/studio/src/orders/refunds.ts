@@ -25,22 +25,14 @@ type Receipt =
   | Pick<StaffPayment, "amount" | "giftCard" | "giftReturned" | "balance">
   | Pick<
       StaffOrder,
-      | "amount"
-      | "terms"
-      | "giftReturned"
-      | "balance"
-      | "refunded"
-      | "refunds"
-      | "returned"
-      | "returnedValue"
+      "amount" | "terms" | "giftReturned" | "balance" | "refunded" | "returned" | "returnedValue"
     >;
 
 export function saleTotals(sale: Receipt) {
   const { amount, balance, giftReturned } = sale;
   const giftCard = "terms" in sale ? sale.terms.giftCard : sale.giftCard;
   const refunded = balance?.refunded ?? ("refunded" in sale ? sale.refunded : 0);
-  const full =
-    balance?.full ?? ("refunds" in sale && sale.refunds.length > 0 && refunded === amount);
+  const full = balance?.full ?? false;
   const total = amount + giftCard;
   const giftPending = full && giftCard > giftReturned && balance?.applying === true;
   return {

@@ -24,27 +24,27 @@ export const standalone: StaffBindings = {
   STAFF_ORIGIN: origin,
 };
 
-type Shop = Pick<StaffServices, "commerce" | "orders" | "payments" | "orderUrl">;
+type Shop = Partial<
+  Pick<StaffServices, "commerce" | "orders" | "sales" | "orderUrl" | "operations">
+>;
 
 export function staff(shop: Shop, bindings = runtime) {
   return (request: Request) =>
     handleStaff(request, bindings, {
+      sales: () => Effect.succeed(new Map()),
+      operations: {
+        permissions: [
+          { id: "notes.read", label: "Read notes" },
+          { id: "payments.refund", label: "Refund payments" },
+        ],
+        find: () => null,
+        run: () => Effect.die("No operation was found."),
+      },
       ...shop,
       config: {
         commerce: { id: "commerce" },
         orders: { id: "orders", path: "/orders" },
-        payments: {
-          id: "payments",
-          presentation: "hosted",
-          returnPath: "/checkout",
-          offers: {},
-          tax: { mode: "inclusive", rates: {} },
-        },
-      },
-      operations: {
-        permissions: [{ id: "notes.read", label: "Read notes" }],
-        find: () => null,
-        run: () => Effect.die("No operation was found."),
+        modules: [{ id: "payments", runtime: "@pakshi/payments-runtime", options: {} }],
       },
       workflows: undefined,
       initialize: Effect.succeed("walks"),

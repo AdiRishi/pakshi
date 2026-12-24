@@ -20,6 +20,7 @@
     "@cloudflare/workers-types": "catalog:",
     "@pakshi/access-service": "workspace:*",
     "@pakshi/customer-service": "workspace:*",
+    "@pakshi/subscription-service": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

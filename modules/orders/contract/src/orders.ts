@@ -106,15 +106,11 @@ export const Order = Schema.Struct({
 });
 export type Order = typeof Order.Type;
 
-export const RefundEvidence = Schema.Struct({ refundId: identifier, refunded: Schema.Natural });
-export type RefundEvidence = typeof RefundEvidence.Type;
-
 export const SavedOrder = Schema.Struct({
   ...Order.fields,
   buyer: identifier,
   paymentId: identifier,
   revision: uuid,
-  refunds: Schema.Array(RefundEvidence),
   stockPending: Schema.Boolean,
 });
 export const StaffOrder = Schema.Struct({

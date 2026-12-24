@@ -280,7 +280,7 @@ export async function runOperator(argv: string[]) {
       }),
       config: installation.config,
       siteOrigin: "https://" + hostname,
-      ...(installation.config.payments && { paymentUrl: staff }),
+      publicUrl: staff,
       staffToken: secret("runtime-" + project),
       runId,
       mode,

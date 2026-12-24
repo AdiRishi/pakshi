@@ -151,7 +151,6 @@ const recording = {
 const order = {
   amount: 2520,
   refunded: 0,
-  refunds: [],
   giftReturned: 0,
   balance,
   returned: [{ variantId: "map", quantity: 1 }],

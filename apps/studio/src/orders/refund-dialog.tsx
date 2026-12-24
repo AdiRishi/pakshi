@@ -41,7 +41,7 @@ export function RefundDialog({ sale, onClose }: RefundDialogProps) {
     ? sale.terms.lines.some((line) => line.kind === "access")
     : sale.hasAccess;
   const refund = useMutation({
-    mutationFn: (input: RefundInput) => api.payments.refund(input),
+    mutationFn: (input: RefundInput) => api.payments("refund", input),
     onSuccess: (result, input) => {
       if (result.status === "succeeded" || result.status === "pending") {
         toasts.add({

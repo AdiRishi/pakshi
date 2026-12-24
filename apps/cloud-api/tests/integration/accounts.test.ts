@@ -49,6 +49,9 @@ function controlWorker() {
         async managedStaff(): Promise<never> {
           throw new Error("No site deployed");
         },
+        async managedWebhook(): Promise<never> {
+          throw new Error("No site deployed");
+        },
         async managedJob(): Promise<never> {
           throw new Error("No site deployed");
         },
@@ -287,11 +290,11 @@ it("requires both a project role and live environment grants before passing a st
   await send(
     base + "team/" + id,
     headers,
-    JSON.stringify({ permissions: ["commerce.manage", "payments.refund"] }),
+    JSON.stringify({ permissions: ["commerce.manage", "orders.manage"] }),
     "PUT",
   );
-  expect((await send(base + "payments/list", cli, "{}")).status).toBe(403);
-  expect((await send(base + "payments/list", other.headers, "{}")).status).toBe(200);
+  expect((await send(base + "orders/list", cli, "{}")).status).toBe(403);
+  expect((await send(base + "orders/list", other.headers, "{}")).status).toBe(200);
   await grant(2, "publisher");
   expect((await send(base + "commerce", other.headers)).status).toBe(403);
   expect((await send(base + "commerce", cli)).status).toBe(403);

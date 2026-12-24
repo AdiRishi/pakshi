@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 
-import { OrderQuantity, OrderTerms, RefundEvidence, StaffOrder } from "./orders.ts";
+import { OrderQuantity, OrderTerms, StaffOrder } from "./orders.ts";
 
 export * from "./orders.ts";
 
@@ -36,7 +36,8 @@ export type PaidOrder = typeof PaidOrder.Type;
 
 export const OrderRefund = Schema.Struct({
   ...payment,
-  ...RefundEvidence.fields,
+  /** The total returned to the buyer in minor units, including lost disputes. */
+  refunded: Schema.Natural,
   /** Goes up each time the total changes, so a late message with an older total is ignored. */
   change: Schema.Natural,
 }).check(Schema.makeFilter(({ amount, refunded }) => refunded <= amount));

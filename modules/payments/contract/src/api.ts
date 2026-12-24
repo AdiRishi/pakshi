@@ -1,8 +1,4 @@
-import type {
-  CheckoutResult,
-  CheckoutStatus,
-  Confirmation as Confirmed,
-} from "@repo/checkout/types";
+/** TEMPORARY. Goes with the ports of Commerce, Orders, Access and Subscriptions. */
 import type {
   Cart,
   CartQuery,
@@ -15,26 +11,16 @@ import type {
   SaveResult,
 } from "@repo/commerce-contract/site";
 import type { Order, OrderByCheckout, OrderQuery } from "@repo/orders-contract/site";
-import type { AccessProblem, Confirm, Recovery, Start } from "@repo/payments-contract/site";
 import type { Membership } from "@repo/subscriptions-contract/site";
-
-export type { CheckoutResult, CheckoutStatus } from "@repo/checkout/types";
 
 type Operation<Input, Result> = { input: Input; result: Result };
 type Unauthenticated = { readonly status: "forbidden" };
-export type Confirmation = Confirmed | Unauthenticated;
 export type Pass = Omit<Membership, "customerId">;
 
-export type CheckoutOperations = {
-  start: Operation<Start, CheckoutResult | Unauthenticated>;
-  status: Operation<string, CheckoutStatus | null>;
-  recover: Operation<Recovery, CheckoutStatus | null>;
-  cancel: Operation<Recovery, CheckoutStatus | null>;
-  prepare: Operation<Prepare, PrepareResult | Unauthenticated>;
-  confirm: Operation<Confirm, Confirmation>;
-};
+export type AccessProblem = { readonly resource: string; readonly checkoutId?: string };
 
 export type CommerceOperations = {
+  prepare: Operation<Prepare, PrepareResult | Unauthenticated>;
   catalogue: Operation<CatalogueQuery, Catalogue | null>;
   cart: Operation<CartQuery, Cart | null>;
   claimCart: Operation<ClaimCart, SaveResult | Unauthenticated>;
@@ -61,21 +47,4 @@ export type SubscriptionOperations = {
   stopRenewals: Operation<string, boolean>;
 };
 
-export type Shop = CheckoutOperations &
-  CommerceOperations &
-  OrderOperations &
-  AccessOperations &
-  SubscriptionOperations;
-
-export interface Visitor {
-  readonly guest?: string | undefined;
-  readonly cookie?: string | undefined;
-}
-
-export interface ShopBinding<Operations extends Record<string, Operation<unknown, unknown>>> {
-  shop<K extends keyof Operations>(
-    operation: K,
-    input: Operations[K]["input"],
-    visitor: Visitor,
-  ): Promise<Operations[K]["result"]>;
-}
+export type Shop = CommerceOperations & OrderOperations & AccessOperations & SubscriptionOperations;

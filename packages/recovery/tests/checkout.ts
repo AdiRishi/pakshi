@@ -4,24 +4,21 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
 
-import type {
-  CheckoutOptions,
-  CheckoutPaid,
-  Confirmation,
-  PaymentWebhook,
-} from "@pakshi/payments-runtime";
+import payments from "@pakshi/payments-runtime";
+import type { Json } from "@pakshi/runtime";
+import type { Confirmation } from "@repo/payments-contract";
 import { createBackup, restoreBackup } from "@repo/recovery-kit";
-import { openShop, type Shop } from "@repo/store-fixture";
-import { makeTestPayments } from "@repo/test-payments";
+import { openSite, RefundingMerchant, shared, type Settings, type Site } from "@repo/store-fixture";
 import { Effect } from "effect";
 
 import { loadCopy, localSource, siteBuild, twoDatabases } from "./database.ts";
 
 const run = Effect.runPromise;
-export const buyer = "guest:walks";
-const build = siteBuild({ auth: { id: "auth" } });
-const siteOrigin = "https://walks.example";
-const origin = "https://merchant.example";
+export const buyer = "user:kim";
+const build = siteBuild({
+  auth: { id: "auth" },
+  modules: [{ id: "payments", runtime: "@pakshi/payments-runtime", options: {} }],
+});
 const identity = {
   host: "standalone",
   environment: "production",
@@ -48,15 +45,12 @@ export async function rehearsal(context: TestContext) {
     DB.prepare("INSERT INTO site_account VALUES (?)").bind(privateValue),
     DB.prepare("CREATE TABLE test_auth_messages(code TEXT)"),
     DB.prepare("INSERT INTO test_auth_messages VALUES (?)").bind(privateValue),
-    DB.prepare("CREATE TABLE payments_credentials(secret TEXT)"),
-    DB.prepare("INSERT INTO payments_credentials VALUES (?)").bind(privateValue),
   ]);
-  const merchant = makeTestPayments({ db: DB, origin, siteOrigin, merchant: "walks" });
-  await merchant.initialize();
-  const options = {
-    db: DB,
-    provider: merchant.provider,
-    returnOrigin: siteOrigin,
+  const merchant = new RefundingMerchant();
+  const delivered: Json[] = [];
+  const settings = {
+    merchants: [merchant],
+    features: ["customers", "access", "subscriptions", "orders", "commerce"],
     tax: { mode: "inclusive", rates: { standard: 2000 } },
     offers: {
       recording: {
@@ -74,13 +68,20 @@ export async function rehearsal(context: TestContext) {
         fulfilment: { kind: "pass", plan: "islands", periodMonths: 1, resources: ["island"] },
       },
     },
-    enqueuePaid: () => Effect.fail("Handoff paused"),
-  } satisfies CheckoutOptions;
-  const checkout = await openShop(options);
+    onPaid: async (event) => void delivered.push(event),
+  } satisfies Settings;
+  const unused = () => assert.fail("A shop keeps no files.");
+  const on = (db: typeof DB) => ({
+    payments,
+    db,
+    files: { put: unused, get: unused, delete: unused },
+    limiter: { limit: async () => ({ success: true }) },
+  });
+  const browser = shared();
+  const checkout = await run(openSite(on(DB), settings, browser));
   const recipientId = await run(checkout.customers.resolve("kim"));
   const archive = join(root.path, "archive");
   const directory = join(root.path, "inspection");
-  const delivered: CheckoutPaid[] = [];
 
   async function backup(...credentials: string[]) {
     const report = await createBackup({
@@ -89,57 +90,26 @@ export async function rehearsal(context: TestContext) {
       identity,
       source: localSource(DB),
     });
-    const { results } = await DB.prepare(
-      "SELECT token, webhook_key FROM test_payment_sessions",
-    ).all<{
-      token: string;
-      webhook_key: string | null;
-    }>();
-    const privateData = [
-      privateValue,
-      ...credentials,
-      ...results.flatMap(({ token, webhook_key }) => [token, webhook_key]),
-    ];
     for (const name of ["database.sqlite", "manifest.json", "build.pakshi"]) {
       const bytes = readFileSync(join(archive, name));
-      for (const value of privateData) {
-        if (value) assert.equal(bytes.includes(value), false, `Credential in ${name}`);
-      }
+      for (const value of [privateValue, ...credentials])
+        assert.equal(bytes.includes(value), false, `Credential in ${name}`);
     }
     assert.equal(report.objects, 0);
+    delivered.length = 0;
     return report;
   }
 
+  /** The queue does not survive the restore, unlike the staff member's open page. */
   async function restore() {
     await restoreBackup({ archive, directory });
     await loadCopy(join(directory, "database.sqlite"), RESTORED);
-    return openShop({
-      ...options,
-      db: RESTORED,
-      offers: {},
-      enqueuePaid: (event) =>
-        Effect.sync(() => {
-          delivered.push(event);
-        }),
-    });
+    return run(openSite(on(RESTORED), { ...settings, offers: {} }, { ...browser, queue: [] }));
   }
 
-  async function pay(service: Shop, url: string) {
-    const notices: PaymentWebhook[] = [];
-    const response = await merchant.fetch(
-      new Request(url, {
-        method: "POST",
-        headers: { Origin: origin },
-        body: new URLSearchParams({ decision: "pay" }),
-      }),
-      async (notice) => {
-        notices.push(notice);
-        return true;
-      },
-    );
-    assert.equal(response.status, 303);
-    const [notice] = notices;
-    assert.ok(notice);
+  async function pay(service: Site, checkoutId: string) {
+    merchant.pay(checkoutId);
+    const notice = merchant.notice(checkoutId);
     assert.ok(await run(service.webhook(notice)));
     await run(service.drain());
     assert.ok(await run(service.webhook(notice)));
@@ -156,7 +126,7 @@ export function page(result: Confirmation | null) {
 
 export const cart = { buyer, cartId: "gifts" };
 
-export async function basket(checkout: Shop, recipientId: string, credit = 300) {
+export async function basket(checkout: Site, recipientId: string, credit = 300) {
   const { staff, site } = checkout.commerce;
   const giftCardCode = crypto.randomUUID();
   const market = { market: "uk", currency: "GBP" };
@@ -259,8 +229,8 @@ export async function basket(checkout: Shop, recipientId: string, credit = 300) 
     }),
   ];
   for (const write of writes) assert.equal((await run(write)).status, "saved");
-  const prepared = await run(site.prepare({ ...cart, recipientId }));
+  const prepared = await run(site.prepare({ ...cart, recipientId, customerId: recipientId }));
   assert.equal(prepared.status, "ready");
   const key = { source: "commerce", buyer, quoteId: prepared.quote.id };
-  return { key, confirmation: await run(checkout.confirm({ ...key, recipientId })), giftCardCode };
+  return { key, confirmation: await run(checkout.confirm(key)), giftCardCode };
 }

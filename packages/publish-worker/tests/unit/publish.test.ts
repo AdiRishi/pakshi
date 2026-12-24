@@ -91,32 +91,12 @@ const standaloneRuntime = {
   settings: {},
   filesBucketName: "walks-files",
   siteOrigin: "https://walks.example.org",
+  publicUrl: "https://studio.example.org/",
   staffOrigin: "https://studio.example.org",
   config: { auth: { id: "auth" } },
 } as const;
 
-test("a standalone Runtime that sells opens checkout on the staff address", async () => {
-  const runtime = {
-    ...standaloneRuntime,
-    config: {
-      payments: {
-        id: "payments",
-        presentation: "hosted",
-        returnPath: "/orders",
-        tax: { mode: "inclusive", rates: { zero: 0 } },
-        offers: {
-          map: {
-            title: "Map",
-            amount: 500,
-            currency: "GBP",
-            taxClass: "zero",
-            fulfilment: { kind: "order", collection: "Ferry" },
-          },
-        },
-      },
-      orders: { id: "orders", path: "/orders" },
-    },
-  } as const;
+test("a standalone Runtime tells its modules the address where providers reach them", async () => {
   let metadata = "";
   api((_request, path, body) => {
     if (path === "/workers/walks-runtime" || path === "/workers/walks")
@@ -125,10 +105,10 @@ test("a standalone Runtime that sells opens checkout on the staff address", asyn
     metadata = readMetadata(body?.get("metadata"));
     return success({ id: "staged" });
   });
-  await stageRuntime(auth, runtime);
+  await stageRuntime(auth, standaloneRuntime);
   expect(JSON.parse(metadata)).toMatchObject({
     bindings: expect.arrayContaining([
-      { name: "PAYMENT_URL", type: "plain_text", text: "https://studio.example.org/" },
+      { name: "PUBLIC_URL", type: "plain_text", text: "https://studio.example.org/" },
     ]),
   });
 });
@@ -409,6 +389,7 @@ test("a production Runtime gets its storage, limiter and mail bindings", async (
     staffToken: "staff-secret",
     mode: "production",
     siteOrigin: "https://walks.example.org",
+    publicUrl: "https://studio.example.org/",
     settings: {},
     config: {},
     filesBucketName: "walks-files",
@@ -418,6 +399,7 @@ test("a production Runtime gets its storage, limiter and mail bindings", async (
       { name: "STAFF_TOKEN", type: "secret_text", text: "staff-secret" },
       { name: "DB", type: "d1", id: "database" },
       { name: "SITE_ORIGIN", type: "plain_text", text: "https://walks.example.org" },
+      { name: "PUBLIC_URL", type: "plain_text", text: "https://studio.example.org/" },
       { name: "PREVIEW", type: "json", json: true },
       { name: "FILES", type: "r2_bucket", bucket_name: "walks-files" },
       { name: "IMAGES", type: "images" },
@@ -448,6 +430,7 @@ const formsRuntime = {
   staffToken: "staff-secret",
   mode: "production",
   siteOrigin: "https://walks.example.org",
+  publicUrl: "https://studio.example.org/",
   filesBucketName: "walks-files",
   settings: { ...settings, PAKSHI_CLOUD_TOKEN: "operator", PATH: "/usr/bin" },
   config: { modules: [email, forms] },
@@ -490,6 +473,7 @@ test("Auth restricts the production sender and gives simulated Runtimes no mail 
     filesBucketName: "walks-files",
     settings: {},
     siteOrigin: "https://walks.example.org",
+    publicUrl: "https://studio.example.org/",
     authEmailFrom: "login@example.org",
   } as const;
   let metadata = "";

@@ -94,6 +94,7 @@ export async function open(
       environment: {
         id: "walks",
         siteOrigin: "https://walks.example",
+        publicUrl: "https://staff.walks.example/",
         mode: "simulated",
         preview: false,
         release: null,

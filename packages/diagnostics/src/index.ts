@@ -1,5 +1,5 @@
 import type { Access } from "@pakshi/access-service";
-import type { AccessProblem } from "@repo/payments-contract/site";
+import type { AccessProblem } from "@repo/payments-contract/api";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 

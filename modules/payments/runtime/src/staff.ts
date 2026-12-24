@@ -1,63 +1,20 @@
-import { Attempt, Terms } from "@repo/checkout";
-import { Effect, Schema } from "effect";
+import type { QuoteSource, RefundBalance, Sale } from "@pakshi/payment-service";
+import type { Database } from "@pakshi/runtime";
+import type { PaymentDetail, PaymentList, RefundInput } from "@repo/payments-contract";
+import { and, desc, eq, or, sql, type SQL } from "drizzle-orm";
+import * as Effect from "effect/Effect";
 
-import type { Database } from "./checkouts.js";
-import { resourcesIn } from "./fulfilment.js";
-import { Refund, type RefundInput } from "./refunds.js";
-import type { QuoteSources } from "./sources.js";
+import type { Checkout } from "./checkouts.js";
+import { resourcesIn } from "./delivery.js";
+import { checkouts, deliveries, refunds } from "./tables.js";
 
-export const PaymentList = Schema.Struct({
-  q: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(256))),
-  status: Schema.optionalKey(
-    Schema.Literals(["pending", "paid", "expired", "rejected", "refunding", "refunded", "failed"]),
-  ),
-  cursor: Schema.optionalKey(Attempt.fields.checkoutId),
-  limit: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 }))),
-});
-export type PaymentList = typeof PaymentList.Type;
-const validList = Schema.is(PaymentList);
+interface Row {
+  readonly checkout: Checkout;
+  readonly delivered: boolean;
+  readonly attempts: PaymentDetail["balance"]["attempts"];
+}
 
-const row = Schema.Struct({
-  checkoutId: Attempt.fields.checkoutId,
-  createdAt: Attempt.fields.createdAt,
-  buyer: Attempt.fields.buyer,
-  terms: Schema.fromJsonString(Terms),
-  status: Schema.Literals(["pending", "paid", "expired", "rejected"]),
-  paymentId: Schema.NullOr(Schema.NonEmptyString),
-  fulfilled: Schema.BooleanFromBit,
-  attempts: Schema.fromJsonString(
-    Schema.Array(
-      Schema.Struct({
-        kind: Refund.fields.kind,
-        createdAt: Refund.fields.createdAt,
-        refundId: Refund.fields.refundId,
-        status: Refund.fields.status,
-        amount: Schema.Natural,
-        applied: Schema.BooleanFromBit,
-      }),
-    ),
-  ),
-});
-type Row = typeof row.Type;
-const decode = Schema.decodeUnknownSync(Schema.NullOr(row));
-const decodeRows = Schema.decodeUnknownSync(Schema.Array(row));
-const decodeReview = Schema.decodeUnknownSync(
-  Schema.NullOr(Schema.Struct({ ...row.fields, retry: Schema.BooleanFromBit })),
-);
-
-const columns = `c.checkout_id AS checkoutId, c.created_at AS createdAt, c.buyer, c.terms,
-  c.status,
-  CASE WHEN json_extract(c.terms, '$.quote.amount') > 0 THEN c.payment_id END AS paymentId,
-  c.fulfilled_at IS NOT NULL AS fulfilled,
-  (SELECT json_group_array(json_object(
-    'kind', r.kind, 'amount', r.amount, 'createdAt', r.created_at,
-    'refundId', CASE WHEN r.amount > 0 THEN r.refund_id END,
-    'status', r.status, 'applied', CASE r.status
-      WHEN 'succeeded' THEN r.notified_at IS NOT NULL ELSE r.counted_at IS NOT NULL END
-  ) ORDER BY r.created_at, r.rowid) FROM payments_refunds r
-    WHERE r.checkout_id = c.checkout_id) AS attempts`;
-
-function balance({ attempts, terms }: Row) {
+function balance({ attempts, checkout: { terms } }: Row): RefundBalance {
   let refunded = 0;
   let pending = 0;
   let applying = false;
@@ -77,27 +34,38 @@ function balance({ attempts, terms }: Row) {
     }
     overturned ||= attempt.kind === "dispute" && attempt.status === "failed" && attempt.applied;
   }
-  const refunds = attempts.filter(({ kind }) => kind === "refund");
-  const failed = refunds.at(-1)?.status === "failed";
+  const returns = attempts.filter(({ kind }) => kind === "refund");
+  const failed = returns.at(-1)?.status === "failed";
   const unconfirmed =
-    !full && refunds.some(({ status, refundId }) => status === "failed" && !refundId);
+    !full && returns.some(({ status, refundId }) => status === "failed" && !refundId);
   overturned &&= !full;
   return { refunded, pending, applying, disputed, overturned, full, failed, unconfirmed };
 }
 
 function history(row: Row) {
+  const { checkoutId, status } = row.checkout;
   const totals = balance(row);
-  const open = row.status === "paid" && !totals.pending && !totals.applying && !totals.full;
+  const open = status === "paid" && !totals.pending && !totals.applying && !totals.full;
   // Staff reviewing the same balance share a key, including across tabs or a lost reply.
-  const nextKey = open ? `staff:${row.checkoutId}:${row.attempts.length}` : null;
+  const nextKey = open ? `staff:${checkoutId}:${row.attempts.length}` : null;
   return { ...totals, nextKey, attempts: row.attempts };
 }
 
-function summary({ checkoutId, createdAt, terms, status, fulfilled }: Row) {
+function deliveryOf({ checkout, delivered }: Row): Sale["delivery"] {
+  if (checkout.failedJob) return "failed";
+  return delivered ? "done" : "pending";
+}
+
+function describe(row: Row) {
+  const { checkoutId, createdAt, terms, status } = row.checkout;
   const { lines, amount, currency } = terms.quote;
   const [{ title }] = lines;
-  return { checkoutId, createdAt, title, amount, currency, status, fulfilled };
+  const delivery = status === "paid" ? deliveryOf(row) : null;
+  return { checkoutId, createdAt, title, amount, currency, status, delivery };
 }
+
+const has = (condition: SQL) => sql`EXISTS (SELECT 1 FROM payments_refunds r
+  WHERE r.checkout_id = ${checkouts.checkoutId} AND ${condition})`;
 
 function filter(status: NonNullable<PaymentList["status"]>) {
   switch (status) {
@@ -105,77 +73,108 @@ function filter(status: NonNullable<PaymentList["status"]>) {
     case "paid":
     case "expired":
     case "rejected":
-      return `c.status = '${status}'`;
+      return eq(checkouts.status, status);
     case "refunding":
-      return `EXISTS (SELECT 1 FROM payments_refunds r WHERE r.checkout_id = c.checkout_id
-        AND r.status != 'failed' AND r.notified_at IS NULL)`;
+      return or(has(sql`r.status = 'pending'`), sql`refund_change != applied_change`);
     case "refunded":
-      return `EXISTS (SELECT 1 FROM payments_refunds r WHERE r.checkout_id = c.checkout_id
-        AND r.status = 'succeeded')`;
+      return has(sql`r.status = 'succeeded'`);
     case "failed":
-      return `(SELECT r.status FROM payments_refunds r
-        WHERE r.checkout_id = c.checkout_id AND r.kind = 'refund'
+      return sql`(SELECT r.status FROM payments_refunds r
+        WHERE r.checkout_id = ${checkouts.checkoutId} AND r.kind = 'refund'
         ORDER BY r.created_at DESC, r.rowid DESC LIMIT 1) = 'failed'`;
   }
 }
 
-export function staffPayments(db: Database, sources: QuoteSources) {
-  const list = Effect.fnUntraced(function* (input: PaymentList = {}) {
-    if (!validList(input)) return yield* Effect.fail("invalid" as const);
-    const { q, status, cursor, limit = 25 } = input;
-    const conditions: string[] = [];
-    const values: string[] = [];
-    const search = q?.trim();
-    if (search) {
-      conditions.push(`(instr(lower(c.checkout_id), lower(?1)) OR instr(lower(c.payment_id), lower(?1))
-        OR instr(lower(json_extract(c.terms, '$.quote.lines[0].title')), lower(?1))
-        OR instr(lower(json_extract(c.terms, '$.customerId')), lower(?1))
-        OR instr(lower(json_extract(c.terms, '$.quote.recipientId')), lower(?1))
-        OR EXISTS (SELECT 1 FROM payments_refunds r WHERE r.checkout_id = c.checkout_id
-          AND instr(lower(r.refund_id), lower(?1))))`);
-      values.push(search);
-    }
-    if (status) conditions.push(filter(status));
-    if (cursor) {
-      conditions.push(`(c.created_at, c.checkout_id) < (
-        SELECT created_at, checkout_id FROM payments_checkouts WHERE checkout_id = ?)`);
-      values.push(cursor);
-    }
-    const where = conditions.length ? "WHERE " + conditions.join(" AND ") : "";
-    const rows = yield* Effect.promise(() =>
+const contains = (value: SQL, text: string) => sql`instr(lower(${value}), lower(${text}))`;
+
+export function openStaff({ db, run }: Database["Service"]) {
+  const attemptsOf = (checkoutIds: readonly string[]) =>
+    run(
       db
-        .prepare(`SELECT ${columns} FROM payments_checkouts c ${where}
-        ORDER BY c.created_at DESC, c.checkout_id DESC LIMIT ?`)
-        .bind(...values, limit + 1)
-        .all(),
+        .select()
+        .from(refunds)
+        .where(
+          sql`${refunds.checkoutId} IN (SELECT value FROM json_each(${JSON.stringify(checkoutIds)}))`,
+        )
+        .orderBy(refunds.createdAt, sql`rowid`),
     );
-    const items = decodeRows(rows.results.slice(0, limit)).map((item) => ({
-      ...summary(item),
-      balance: balance(item),
+
+  const rows = Effect.fnUntraced(function* (where: SQL | undefined, limit: number) {
+    const found = yield* run(
+      db
+        .select({ checkout: checkouts, deliveredAt: deliveries.deliveredAt })
+        .from(checkouts)
+        .leftJoin(deliveries, eq(deliveries.checkoutId, checkouts.checkoutId))
+        .where(where)
+        .orderBy(desc(checkouts.createdAt), desc(checkouts.checkoutId))
+        .limit(limit),
+    );
+    const all = found.length
+      ? yield* attemptsOf(found.map(({ checkout }) => checkout.checkoutId))
+      : [];
+    return found.map(({ checkout, deliveredAt }): Row => ({
+      checkout,
+      delivered: deliveredAt !== null,
+      attempts: all
+        .filter(({ checkoutId }) => checkoutId === checkout.checkoutId)
+        .map(({ kind, createdAt, refundId, status, amount, countedIn }) => ({
+          kind,
+          createdAt,
+          refundId: amount > 0 ? refundId : null,
+          status,
+          amount,
+          applied: countedIn !== null && countedIn <= checkout.appliedChange,
+        })),
     }));
+  });
+
+  const find = Effect.fnUntraced(function* (checkoutId: string) {
+    const [row] = yield* rows(eq(checkouts.checkoutId, checkoutId), 1);
+    return row ?? null;
+  });
+
+  const list = Effect.fnUntraced(function* ({ q, status, cursor, limit = 25 }: PaymentList) {
+    const search = q?.trim();
+    const found = yield* rows(
+      and(
+        search
+          ? or(
+              contains(sql`${checkouts.checkoutId}`, search),
+              contains(sql`${checkouts.paymentId}`, search),
+              contains(sql`json_extract(terms, '$.quote.lines[0].title')`, search),
+              contains(sql`json_extract(terms, '$.customerId')`, search),
+              contains(sql`json_extract(terms, '$.quote.recipientId')`, search),
+              has(contains(sql`r.refund_id`, search)),
+            )
+          : undefined,
+        status && filter(status),
+        cursor
+          ? sql`(${checkouts.createdAt}, ${checkouts.checkoutId}) < (
+              SELECT created_at, checkout_id FROM payments_checkouts WHERE checkout_id = ${cursor})`
+          : undefined,
+      ),
+      limit + 1,
+    );
+    const items = found.slice(0, limit).map((row) => ({ ...describe(row), balance: balance(row) }));
     return {
       items,
-      nextCursor: rows.results.length > limit ? (items.at(-1)?.checkoutId ?? null) : null,
+      nextCursor: found.length > limit ? (items.at(-1)?.checkoutId ?? null) : null,
     };
   });
 
-  const get = Effect.fnUntraced(function* ({ checkoutId }: Pick<Attempt, "checkoutId">) {
-    const item = decode(
-      yield* Effect.promise(() =>
-        db
-          .prepare(`SELECT ${columns} FROM payments_checkouts c WHERE c.checkout_id = ?`)
-          .bind(checkoutId)
-          .first(),
-      ),
-    );
-    if (!item) return null;
-    const { buyer, paymentId, terms } = item;
+  const get = Effect.fnUntraced(function* (
+    checkoutId: string,
+    source: (module: string) => QuoteSource | null,
+  ) {
+    const row = yield* find(checkoutId);
+    if (!row) return null;
+    const { buyer, paymentId, terms } = row.checkout;
     const { quote } = terms;
-    const source = terms.source === null ? undefined : sources[terms.source];
-    const sale = source && (yield* source.review({ buyer, quoteId: quote.id }));
+    const from = terms.source === null ? null : source(terms.source);
+    const sale = from && (yield* from.review({ buyer, quoteId: quote.id }));
     return {
-      ...summary(item),
-      paymentId,
+      ...describe(row),
+      paymentId: quote.amount > 0 ? paymentId : null,
       recipientId: quote.recipientId,
       giftCard: sale?.state === "released" ? 0 : quote.giftCard,
       giftReturned: sale?.giftReturned ?? 0,
@@ -183,41 +182,36 @@ export function staffPayments(db: Database, sources: QuoteSources) {
       taxMode: quote.taxMode,
       hasGoods: quote.delivery !== null,
       hasAccess: resourcesIn(quote).length > 0,
-      balance: history(item),
+      balance: history(row),
     };
   });
 
-  const balances = Effect.fnUntraced(function* (checkoutIds: readonly string[]) {
-    const rows = yield* Effect.promise(() =>
-      db
-        .prepare(`SELECT ${columns} FROM payments_checkouts c
-        WHERE c.status = 'paid' AND c.checkout_id IN (SELECT value FROM json_each(?))`)
-        .bind(JSON.stringify(checkoutIds))
-        .all(),
+  const sales = Effect.fnUntraced(function* (checkoutIds: readonly string[]) {
+    const found = yield* rows(
+      and(
+        eq(checkouts.status, "paid"),
+        sql`${checkouts.checkoutId} IN (SELECT value FROM json_each(${JSON.stringify(checkoutIds)}))`,
+      ),
+      checkoutIds.length,
     );
-    return new Map(decodeRows(rows.results).map((item) => [item.checkoutId, balance(item)]));
+    return new Map(
+      found.map((row) => [
+        row.checkout.checkoutId,
+        { balance: history(row), delivery: deliveryOf(row) },
+      ]),
+    );
   });
 
-  const reviewRefund = Effect.fnUntraced(function* ({
-    checkoutId,
-    idempotencyKey,
-  }: Pick<RefundInput, "checkoutId" | "idempotencyKey">) {
-    const item = decodeReview(
-      yield* Effect.promise(() =>
-        db
-          .prepare(`SELECT ${columns}, EXISTS (
-          SELECT 1 FROM payments_refunds r WHERE r.checkout_id = c.checkout_id AND r.idempotency_key = ?
-        ) AS retry FROM payments_checkouts c WHERE c.checkout_id = ?`)
-          .bind(idempotencyKey, checkoutId)
-          .first(),
-      ),
-    );
-    if (item?.status !== "paid") return "unpaid" as const;
-    if (item.retry) return null;
-    const { full, nextKey } = history(item);
+  /** Whether staff are looking at the latest refunds. Returns the problem, if there is one. */
+  const reviewRefund = Effect.fnUntraced(function* ({ checkoutId, idempotencyKey }: RefundInput) {
+    const row = yield* find(checkoutId);
+    if (row?.checkout.status !== "paid") return "unpaid" as const;
+    const made = yield* attemptsOf([checkoutId]);
+    if (made.some((refund) => refund.idempotencyKey === idempotencyKey)) return null;
+    const { full, nextKey } = history(row);
     if (full) return "excess" as const;
     return nextKey === idempotencyKey ? null : ("conflict" as const);
   });
 
-  return { list, get, balances, reviewRefund };
+  return { list, get, sales, reviewRefund };
 }

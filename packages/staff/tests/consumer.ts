@@ -153,13 +153,13 @@ export async function dispatchOrder({ orders }: StaffClient) {
 }
 
 export async function refund({ payments }: StaffClient, q: string) {
-  const page: PaymentPage = await payments.list({ q, status: "paid" });
+  const page: PaymentPage = await payments("list", { q, status: "paid" });
   const item = page.items[0];
   if (!item) return;
   const { checkoutId } = item;
-  const payment: StaffPayment | null = await payments.get({ checkoutId });
+  const payment: StaffPayment | null = await payments("get", { checkoutId });
   if (!payment?.balance.nextKey) return;
-  const result: RefundResult = await payments.refund({
+  const result: RefundResult = await payments("refund", {
     checkoutId,
     idempotencyKey: payment.balance.nextKey,
     amount: payment.amount - payment.balance.refunded,
@@ -178,7 +178,7 @@ export async function invalidShopRequests({ commerce, orders, payments }: StaffC
   });
   // @ts-expect-error A return needs line quantities.
   await orders.update({ orderId: "order", revision: "rev", action: "return" });
-  await payments.refund({
+  await payments("refund", {
     checkoutId: "checkout",
     amount: 100,
     idempotencyKey: "r",

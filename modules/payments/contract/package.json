@@ -7,6 +7,9 @@
     "./site": {
       "types": "./dist/site.d.ts"
     },
+    "./operations": {
+      "types": "./dist/operations.d.ts"
+    },
     "./api": "./dist/api.js"
   },
   "scripts": {
@@ -14,10 +17,10 @@
     "compile": "node src/generate.ts && tsc"
   },
   "dependencies": {
-    "@repo/checkout": "workspace:*",
     "@repo/commerce-contract": "workspace:*",
     "@repo/orders-contract": "workspace:*",
     "@repo/protocol": "workspace:*",
+    "@repo/quotes": "workspace:*",
     "@repo/subscriptions-contract": "workspace:*",
     "effect": "catalog:"
   },

@@ -9,6 +9,7 @@ import {
 import { makeJobs, type JobQueue, type OwnedSchedule, type QueuedJob } from "@repo/jobs";
 import type { Credentials, Json, JsonObject, ModuleCall } from "@repo/protocol";
 import { SiteOptions } from "@repo/site-callbacks";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -136,7 +137,12 @@ export const openRelease = Effect.fnUntraced(function* (options: ReleaseOptions)
       effect: Effect.Effect<A, E, CoreServices | InvocationServices>,
       visit: Visit & { readonly staff?: StaffMember | null },
     ): Effect.Effect<A, E> =>
-      arrive(Effect.provideContext(effect, core(module)), database, services, visit),
+      arrive(
+        Effect.provideContext(effect, Context.merge(services, core(module))),
+        database,
+        services,
+        visit,
+      ),
     prepare: (release: PreparedRelease) => prepareModules(db, modules, release),
     /** Runs what is due and picks up any schedule this release adds, changes or removes. */
     tick: jobs.tick,

@@ -1,6 +1,4 @@
 import { makeOrders, type PaidOrder } from "@pakshi/orders-runtime";
-import type { PaymentProvider, PaymentRequest, RefundRequest } from "@pakshi/payment-service";
-import { makeCheckout } from "@pakshi/payments-runtime";
 import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
 
@@ -54,66 +52,4 @@ export async function placeOrder() {
   await Effect.runPromise(orders.initialize());
   const orderId = await Effect.runPromise(orders.fulfil(sale));
   return { orders, orderId };
-}
-
-async function charge({ checkoutId, amount, currency }: PaymentRequest) {
-  return {
-    checkoutId,
-    id: "session",
-    paymentId: "payment-map",
-    amount,
-    currency,
-    status: "paid",
-  } as const;
-}
-
-async function refund({ reference, payment, amount }: RefundRequest) {
-  return {
-    id: reference,
-    paymentId: payment.paymentId,
-    currency: payment.currency,
-    amount,
-    status: "succeeded",
-  } as const;
-}
-
-const merchant: PaymentProvider = {
-  provider: "simulated",
-  merchant: "walks",
-  capabilities: [{ currency: "GBP", presentation: "hosted" }],
-  start: charge,
-  find: charge,
-  read: charge,
-  expire: charge,
-  verify: async () => null,
-  reversals: async () => [],
-  refunds: { start: refund },
-};
-
-export async function paidOrder() {
-  const orders = makeOrders({ db: env.DB });
-  const payments = makeCheckout({
-    db: env.DB,
-    provider: merchant,
-    returnOrigin: "https://walks.example.com/thanks",
-    tax: { mode: "inclusive", rates: { zero: 0 } },
-    offers: {
-      map: {
-        title: "Map",
-        amount: sale.amount,
-        currency: sale.currency,
-        taxClass: "zero",
-        fulfilment: { kind: "order", collection: "Clock tower" },
-      },
-    },
-    orders,
-  });
-  await Effect.runPromise(orders.initialize());
-  await Effect.runPromise(payments.initialize());
-  const checkout = await Effect.runPromise(
-    payments.start({ buyer: sale.buyer, idempotencyKey: "buy-map", offer: "map" }),
-  );
-  if (checkout.status !== "paid") throw new Error(checkout.status);
-  await Effect.runPromise(payments.drain());
-  return { orders, payments, checkoutId: checkout.checkoutId };
 }

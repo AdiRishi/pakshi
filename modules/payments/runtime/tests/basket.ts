@@ -1,12 +1,10 @@
-import { makeCommerce, type CommerceOptions, type SaveResult } from "@pakshi/commerce-runtime";
-import { makeOrders } from "@pakshi/orders-runtime";
-import { env } from "cloudflare:workers";
+import type { CommerceOptions, SaveResult } from "@pakshi/commerce-runtime";
 import { Effect } from "effect";
 
-import { buyer, storefront, type Storefront } from "./storefront.ts";
+import { buyer, customers, storefront, type Checkout, type Settings } from "./storefront.ts";
 
-type Commerce = ReturnType<typeof makeCommerce>;
-type Orders = ReturnType<typeof makeOrders>;
+type Commerce = Checkout["commerce"];
+type Orders = Checkout["orders"];
 
 const create = (idempotencyKey: string) => ({ idempotencyKey, revision: null });
 const market = { market: "uk", currency: "GBP" };
@@ -32,29 +30,17 @@ const saved = Effect.fnUntraced(function* (effect: Effect.Effect<SaveResult>) {
   if (status !== "saved") throw new Error(status);
 });
 
-interface Shop extends Storefront {
-  readonly commerce: Commerce;
-}
-
 /** The same site with Commerce, five maps in stock, 10% added tax and £1 postage. */
 export const shop = Effect.fnUntraced(function* (
   discounts: CommerceOptions["discounts"] = {},
-): Effect.fn.Return<Shop> {
-  const { DB: db } = env;
-  const commerce = makeCommerce({ db, discounts });
-  const orders = makeOrders({
-    db,
-    restoreStock: Effect.fnUntraced(function* ({ reference, idempotencyKey, lines, reason }) {
-      const { status } = yield* commerce.restock({
-        quoteId: reference,
-        idempotencyKey,
-        lines,
-        reason,
-      });
-      if (status !== "saved") return yield* Effect.fail(status);
-    }),
+  settings: Settings = {},
+) {
+  const site = yield* storefront({
+    features: ["customers", "access", "subscriptions", "orders", "commerce"],
+    discounts,
+    ...settings,
   });
-  yield* commerce.initialize();
+  const { commerce, orders } = site.checkout;
   const { staff } = commerce;
   for (const { id, title, amount, fulfilment } of variants) {
     const item = { ...create(id), id, title, active };
@@ -85,7 +71,7 @@ export const shop = Effect.fnUntraced(function* (
       amount: 100,
     }),
   );
-  return { ...(yield* storefront({ orders, sources: { commerce } })), commerce, orders };
+  return { ...site, commerce, orders };
 });
 
 const address = {
@@ -97,8 +83,11 @@ const address = {
 };
 const giftCardCode = "d390f5439984400fa2c5b63df7e67109";
 
-/** Two maps and two recordings for Kim, bought by Alex, with some gift credit. */
-export const basket = Effect.fnUntraced(function* ({ commerce, customers }: Shop, credit = 300) {
+/** Two maps and two recordings for Kim, with some gift credit. */
+export const basket = Effect.fnUntraced(function* (
+  { commerce }: { readonly commerce: Commerce },
+  credit = 300,
+) {
   const { site, staff } = commerce;
   yield* saved(
     staff.issueGiftCard({
@@ -125,15 +114,24 @@ export const basket = Effect.fnUntraced(function* ({ commerce, customers }: Shop
       delivery: { methodId: "post", address },
     }),
   );
-  const recipientId = yield* customers.resolve("kim");
-  const customerId = yield* customers.resolve("alex");
-  const result = yield* site.prepare({ ...cart, recipientId, customerId });
-  if (result.status !== "ready") throw new Error(JSON.stringify(result));
-  return { source: "commerce", buyer, quoteId: result.quote.id, recipientId, customerId };
+  return yield* quoteFor(commerce);
 });
 
-export const orderFor = Effect.fnUntraced(function* ({ site, staff }: Orders, checkoutId: string) {
-  const order = yield* site.byCheckout({ checkoutId }, buyer);
+/** Prices the basket for the signed-in buyer, as the site's own operation does. */
+export const quoteFor = Effect.fnUntraced(function* ({ site }: Commerce) {
+  const customerId = yield* customers.resolve("kim");
+  const result = yield* site.prepare({
+    buyer,
+    cartId: "walks",
+    recipientId: customerId,
+    customerId,
+  });
+  if (result.status !== "ready") throw new Error(JSON.stringify(result));
+  return { source: "commerce", buyer, quoteId: result.quote.id };
+});
+
+export const orderFor = Effect.fnUntraced(function* ({ staff }: Orders, checkoutId: string) {
+  const [order] = (yield* staff.list({ q: checkoutId })).items;
   const found = order && (yield* staff.get({ orderId: order.orderId }));
   if (!found) throw new Error("Missing order");
   return found;

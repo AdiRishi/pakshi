@@ -3,7 +3,6 @@ export const permissions = [
   "commerce.manage",
   "orders.read",
   "orders.manage",
-  "payments.refund",
   "workflows.manage",
   "team.manage",
 ] as const;
@@ -46,7 +45,6 @@ const routes: [RegExp, Permission[]][] = [
   ],
   [/^POST \/orders\/(?:list|get)$/, ["orders.read", "orders.manage"]],
   [/^POST \/orders\/(?:update|issue-link)$/, ["orders.manage"]],
-  [/^POST \/payments\/(?:list|get|refund|reconcile)$/, ["payments.refund"]],
   [/^(?:POST \/workflows(?:\/[^/]+\/signals)?|GET \/workflows(?:\/[^/]+)?)$/, ["workflows.manage"]],
 ];
 

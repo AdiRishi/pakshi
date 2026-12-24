@@ -5,6 +5,7 @@ import {
   personalAccess,
   type Offer,
   type OfferTax,
+  type QuoteReference,
 } from "@pakshi/payments";
 import { defineSite } from "pakshi";
 import { createClient, issueGuest, type RuntimeBinding } from "pakshi/server";
@@ -121,10 +122,13 @@ export const untaxed = checkout({
   offers: { map: { ...map, taxClass: "standard" } },
 });
 
-export async function basket(binding: RuntimeBinding, key: string) {
+export async function basket(binding: RuntimeBinding, key: string, quote: QuoteReference) {
   const site = createClient(defineSite({ modules: { shop: products } }), { PAKSHI: binding });
-  const plan = await site.shop.prepare({ cartId: key });
   // @ts-expect-error This site sells only from its Commerce catalogue.
   await site.shop.start({ offer: "map", idempotencyKey: key });
-  return plan.status === "ready" ? site.shop.confirm({ quoteId: plan.quote.id }) : plan;
+  // @ts-expect-error Only the module that priced a quote can name it.
+  await site.shop.confirm({ source: "commerce", id: key });
+  await site.shop.confirm(quote);
+  await site.shop.cancel(quote);
+  return site.shop.recover(quote);
 }

@@ -1,3 +1,4 @@
+import type { D1PreparedStatement } from "@cloudflare/workers-types";
 import {
   Order,
   OrderChange,
@@ -106,8 +107,7 @@ export function changes(db: Database, restoreStock?: RestoreStock) {
   const onRefund = Effect.fnUntraced(function* (input: OrderRefund) {
     const decoded = decodeRefund(input);
     if (Option.isNone(decoded)) return yield* Effect.fail("invalid" as const);
-    const { checkoutId, paymentId, buyer, amount, currency, refundId, refunded, change } =
-      decoded.value;
+    const { checkoutId, paymentId, buyer, amount, currency, refunded, change } = decoded.value;
     const order = yield* Effect.promise(() => find(db, { checkoutId }));
     if (!order) return yield* Effect.fail("missing" as const);
     if (
@@ -119,13 +119,7 @@ export function changes(db: Database, restoreStock?: RestoreStock) {
       return yield* Effect.fail("conflict" as const);
 
     const { orderId, revision } = order;
-    const writes = [
-      db
-        .prepare(`INSERT INTO orders_refunds (order_id, refund_id, refunded) VALUES (?, ?, ?)
-        ON CONFLICT(order_id, refund_id) DO UPDATE SET refunded = excluded.refunded
-        WHERE excluded.refunded > orders_refunds.refunded`)
-        .bind(orderId, refundId, refunded),
-    ];
+    const writes: D1PreparedStatement[] = [];
     // Dispatch may have won since the payment check. Decide whether goods are
     // still in hand in the same batch that records the verified total.
     if (refunded === amount) {

@@ -209,9 +209,6 @@ export function References({ sale }: { sale: Sale }) {
     ...("recipientId" in sale && sale.recipientId
       ? [{ label: t("payments.recipientId"), value: sale.recipientId }]
       : []),
-    ...("refunds" in sale && !sale.balance && sale.amount > 0
-      ? sale.refunds.map(({ refundId }) => ({ label: t("orders.refundId"), value: refundId }))
-      : []),
   ];
   return (
     <section>

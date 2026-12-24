@@ -50,7 +50,14 @@ function open(db: D1Database, sent: Json[] = []) {
           sent.push(...messages.map(({ body }) => body.payload));
         },
       },
-      environment: { id: "walks", siteOrigin: "", mode: "live", preview: false, release: null },
+      environment: {
+        id: "walks",
+        siteOrigin: "",
+        publicUrl: "https://staff.example/",
+        mode: "live",
+        preview: false,
+        release: null,
+      },
       site: { handlers: [], schedules: [] },
       modules: [{ module: walks, options: {} }],
     }),

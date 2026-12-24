@@ -179,7 +179,8 @@ interface Runtime {
   /** Carries background jobs. */
   queueName: string;
   filesBucketName: string;
-  paymentUrl?: string;
+  /** Where anyone reaches this Runtime, ending in a slash. */
+  publicUrl: string;
   staffToken: string;
   runId: string;
   config: ReleaseBuild["config"];
@@ -219,10 +220,10 @@ function moduleSettings({ mode, config, settings }: Pick<Runtime, "mode" | "conf
 }
 
 export function checkProviders(runtime: Providers & Pick<Runtime, "config">) {
-  if (runtime.config.payments && runtime.mode !== "simulated")
-    throw new Error("Connect a merchant account before publishing checkout.");
-  if (runtime.config.payments?.presentation === "embedded")
-    throw new Error("The simulated merchant requires hosted checkout.");
+  // Payment keys would be stored in plain text in the deployment's database.
+  const sells = runtime.config.modules?.some(({ id }) => id === "payments");
+  if (sells && runtime.mode !== "simulated")
+    throw new Error("Pakshi cannot take real payments yet. Publish this site as a simulation.");
   return {
     mode: runtime.mode,
     authEmailFrom: checkAuthSender(runtime),
@@ -254,6 +255,7 @@ function runtimeBindings(runtime: Runtime, providers = checkProviders(runtime)) 
     { name: "JOBS", type: "queue", queue_name: runtime.queueName },
     { name: "CONFIG", type: "json", json: Schema.decodeUnknownSync(Schema.Json)(config) },
     { name: "SITE_ORIGIN", type: "plain_text", text: runtime.siteOrigin },
+    { name: "PUBLIC_URL", type: "plain_text", text: runtime.publicUrl },
     { name: "RUN_ID", type: "plain_text", text: runId },
     { name: "STAFF_TOKEN", type: "secret_text", text: staffToken },
     { name: "MODE", type: "plain_text", text: mode },
@@ -269,10 +271,6 @@ function runtimeBindings(runtime: Runtime, providers = checkProviders(runtime)) 
     ),
   ];
   if (mode === "production") bindings.push({ name: "EMAIL", type: "send_email" });
-  if (config.payments) {
-    if (!runtime.paymentUrl) throw new Error("Missing the trusted checkout endpoint.");
-    bindings.push({ name: "PAYMENT_URL", type: "plain_text", text: runtime.paymentUrl });
-  }
   if (config.auth) {
     if (
       !runtime.siteAuthSecret ||
@@ -331,9 +329,9 @@ export async function stageSiteTarget(auth: CloudflareAuth, name: string, owner:
 
 export async function stageRuntime(
   auth: CloudflareAuth,
-  runtime: Runtime & { owner: string; staffOrigin: string; project: string },
+  runtime: Omit<Runtime, "publicUrl"> & { owner: string; staffOrigin: string; project: string },
 ) {
-  const bindings = runtimeBindings({ ...runtime, paymentUrl: new URL(runtime.staffOrigin).href });
+  const bindings = runtimeBindings({ ...runtime, publicUrl: new URL(runtime.staffOrigin).href });
   // A later site release can add callbacks without replacing the installed Runtime.
   await ensureWorker(auth, runtime.project, runtime.owner);
   bindings.push({ name: "SITE", type: "service", service: runtime.project });
@@ -512,7 +510,7 @@ export async function managedDeployment(
 export async function verifyManagedProviders(
   auth: CloudflareAuth,
   target: RuntimeStorage &
-    Pick<ManagedRuntime, "namespace" | "siteOrigin" | "workflowHost" | "paymentUrl"> &
+    Pick<ManagedRuntime, "namespace" | "siteOrigin" | "workflowHost" | "publicUrl"> &
     Providers,
 ) {
   const get = await readRuntimeBindings(auth, target);
@@ -532,7 +530,7 @@ export async function verifyManagedProviders(
   if (
     get("MODE")?.text !== target.mode ||
     get("SITE_ORIGIN")?.text !== target.siteOrigin ||
-    get("PAYMENT_URL")?.text !== (target.config.payments ? target.paymentUrl : undefined) ||
+    get("PUBLIC_URL")?.text !== target.publicUrl ||
     (get("EMAIL")?.type === "send_email") !== (target.mode === "production") ||
     (target.authEmailFrom
       ? sender?.type !== "send_email" ||

@@ -40,7 +40,7 @@ interface Installation {
     | "siteOrigin"
     | "mode"
     | "workflowHost"
-    | "paymentUrl"
+    | "publicUrl"
   >;
 }
 

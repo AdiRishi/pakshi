@@ -5,7 +5,6 @@ packages:
   - infra
   - modules/*/*
   - packages/*
-  - providers/*
   - scripts
   - studio/*
   - tooling/*
