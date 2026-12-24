@@ -178,7 +178,7 @@ The database holds the only copy of the accepted quote. After a [database restor
 
 The Runtime treats a payment as complete only after it has [verified it with the provider](/capabilities/payments#confirm-a-payment). A browser redirect alone cannot establish payment.
 
-When the payment is verified, the Runtime saves the payment and the work needed to fulfil it in one commit. A provider can report the same payment more than once, so fulfilment is tied to the purchase and not to the message. If fulfilment fails, the purchase stays paid with work outstanding, and that work is retried for about six hours. A retry must never charge the buyer again. After that, Studio marks the payment and its order, and staff can try again there. A purchase that waits for a module that is switched off, or for goods that sold out, has not failed. Pakshi tries it again every hour.
+When the payment is verified, the Runtime saves the payment and the work needed to fulfil it in one commit. A provider can report the same payment more than once, so fulfilment is tied to the purchase and not to the message. If fulfilment fails, the purchase stays paid with work outstanding, and that work is retried for about six hours. A retry must never charge the buyer again. After that, Studio marks the payment and its order, and staff can try again there. A purchase that waits for a module that is switched off, or for goods that sold out, has not failed. Pakshi tries it again every hour. If a module is off, Studio names it in place of the button, because trying again would not help.
 
 Each module then does its part.
 

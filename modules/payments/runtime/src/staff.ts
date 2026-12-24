@@ -5,7 +5,7 @@ import { and, desc, eq, or, sql, type SQL } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 
 import type { Checkout } from "./checkouts.js";
-import { resourcesIn } from "./delivery.js";
+import { modulesFor, resourcesIn } from "./delivery.js";
 import { checkouts, deliveries, refunds } from "./tables.js";
 
 interface Row {
@@ -182,6 +182,7 @@ export function openStaff({ db, run }: Database["Service"]) {
       taxMode: quote.taxMode,
       hasGoods: quote.delivery !== null,
       hasAccess: resourcesIn(quote).length > 0,
+      needs: modulesFor(terms),
       balance: history(row),
     };
   });
@@ -197,7 +198,11 @@ export function openStaff({ db, run }: Database["Service"]) {
     return new Map(
       found.map((row) => [
         row.checkout.checkoutId,
-        { balance: history(row), delivery: deliveryOf(row) },
+        {
+          balance: history(row),
+          delivery: deliveryOf(row),
+          needs: modulesFor(row.checkout.terms),
+        },
       ]),
     );
   });

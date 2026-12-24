@@ -1,7 +1,12 @@
 import type { RefundHistory } from "@pakshi/staff";
 import { expect, it } from "vitest";
 
-import { refundWarnings, saleTotals, suggestedRefund } from "../../../src/orders/refunds.ts";
+import {
+  missingModules,
+  refundWarnings,
+  saleTotals,
+  suggestedRefund,
+} from "../../../src/orders/refunds.ts";
 
 const balance: RefundHistory = {
   applying: false,
@@ -15,6 +20,17 @@ const balance: RefundHistory = {
   pending: 0,
   refunded: 0,
 };
+
+it("names the module a sale waits for, until there is nothing left to do", () => {
+  const sale = { delivery: "failed", balance, needs: ["access", "orders"] } as const;
+  expect(missingModules(sale, ["orders", "payments"])).toEqual(["Access"]);
+  expect(missingModules(sale, ["access", "orders"])).toEqual([]);
+  expect(missingModules({ ...sale, delivery: "done" }, ["orders"])).toEqual([]);
+  const refunding = { ...balance, applying: true };
+  expect(missingModules({ ...sale, delivery: "done", balance: refunding }, ["orders"])).toEqual([
+    "Access",
+  ]);
+});
 
 it("keeps gift credit separate from the refundable charge after a partial refund", () => {
   const partial = {

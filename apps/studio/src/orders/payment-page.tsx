@@ -13,6 +13,7 @@ import { paymentQuery, usePaymentSearch } from "./data.ts";
 import { DeliveryProblem } from "./delivery-problem.tsx";
 import { References, RefundProgress, Refunds, SaleHeader, Tax, Totals } from "./receipt.tsx";
 import { RefundDialog } from "./refund-dialog.tsx";
+import { missingModules } from "./refunds.ts";
 import { shortId } from "./workflow.ts";
 
 export function PaymentDetailPage() {
@@ -72,7 +73,7 @@ function Details({ payment }: { payment: StaffPayment }) {
           </output>
         )}
         <DeliveryProblem sale={payment} />
-        {delivery === "pending" && (
+        {delivery === "pending" && !missingModules(payment, session.modules).length && (
           <output className="bg-mist block rounded-xl p-4 text-pretty">
             {t("payments.help.fulfilment")}
           </output>

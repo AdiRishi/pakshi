@@ -975,6 +975,11 @@ export const fr: typeof en = {
         "Paiement confirmé. Le traitement de l'achat est en attente. S'il n'avance pas, les articles sont peut-être épuisés. Réapprovisionnez-les ou remboursez le paiement.",
     },
     delivery: {
+      waiting: "Cet achat a besoin de {{modules}}, que le site a désactivé",
+      waitingHelp:
+        "Demandez au développeur du site de le réactiver. L'achat sera alors finalisé dans l'heure. Vous pouvez aussi rembourser le paiement.",
+      failedHelp:
+        "Demandez au développeur du site de le réactiver. Revenez ensuite ici pour réessayer. Vous pouvez aussi rembourser le paiement.",
       failed: "Le client a payé, mais l'achat n'a pas pu être finalisé",
       help: "Pakshi a arrêté après plusieurs heures d'essais. Réessayez ou remboursez le paiement.",
       noAccess: "Demandez à une personne autorisée à rembourser les paiements de réessayer.",

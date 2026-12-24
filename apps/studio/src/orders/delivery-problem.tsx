@@ -3,9 +3,10 @@ import { useTranslation } from "react-i18next";
 
 import { can } from "../api.ts";
 import { Button } from "../components/button.tsx";
+import { useLocale } from "../i18n/index.ts";
 import { useSession } from "../session.ts";
 import { useDelivery } from "./data.ts";
-import type { Sale } from "./refunds.ts";
+import { missingModules, type Sale } from "./refunds.ts";
 
 export function Notice({
   title,
@@ -14,7 +15,7 @@ export function Notice({
 }: {
   title: string;
   help: string;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   return (
     <section className="bg-beak-wash flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl p-4">
@@ -30,8 +31,24 @@ export function Notice({
 /** A sale that the Runtime gave up on waits here, because nobody looks for it under Activity. */
 export function DeliveryProblem({ sale }: { sale: Sale }) {
   const { t } = useTranslation();
-  const canRetry = can(useSession(), "payments.refund");
+  const locale = useLocale();
+  const session = useSession();
+  const canRetry = can(session, "payments.refund");
   const delivery = useDelivery(sale.checkoutId);
+  const missing = missingModules(sale, session.modules);
+  if (missing.length)
+    return (
+      <Notice
+        title={t("payments.delivery.waiting", {
+          modules: new Intl.ListFormat(locale).format(missing),
+        })}
+        help={t(
+          sale.delivery === "failed"
+            ? "payments.delivery.failedHelp"
+            : "payments.delivery.waitingHelp",
+        )}
+      />
+    );
   if (sale.delivery !== "failed") return null;
   return (
     <Notice

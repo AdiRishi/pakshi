@@ -86,6 +86,8 @@ export interface StaffOrder extends Orders.StaffOrder {
   readonly balance: Payments.RefundHistory | null;
   /** Whether the buyer has what they paid for. Staff can try a failed delivery again. */
   readonly delivery: "pending" | "failed" | "done" | null;
+  /** The modules that deliver this sale. It waits while one of them is switched off. */
+  readonly needs: readonly string[];
 }
 
 export interface OrderPage {

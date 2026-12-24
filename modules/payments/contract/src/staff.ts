@@ -75,6 +75,8 @@ export const PaymentDetail = Schema.Struct({
   taxMode: Quote.fields.taxMode,
   hasGoods: Schema.Boolean,
   hasAccess: Schema.Boolean,
+  /** The modules that deliver this sale. It waits while one of them is switched off. */
+  needs: Schema.Array(Schema.String),
   balance: RefundHistory,
 });
 export type PaymentDetail = typeof PaymentDetail.Type;

@@ -9,6 +9,8 @@ export interface Sale {
   readonly balance: RefundHistory;
   /** Whether the buyer has what they paid for. A failed delivery waits for staff to try again. */
   readonly delivery: "pending" | "failed" | "done";
+  /** The modules that deliver this sale. It waits while one of them is switched off. */
+  readonly needs: readonly string[];
 }
 
 /** What another module can show about a payment. */

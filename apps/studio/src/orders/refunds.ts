@@ -8,6 +8,18 @@ export function refundOutstanding(balance: RefundBalance | null) {
   return !!balance && (balance.pending > 0 || balance.applying);
 }
 
+/** Modules that a paid sale still needs and the site has switched off. */
+export function missingModules(
+  { delivery, balance, needs }: Pick<Sale, "delivery" | "balance" | "needs">,
+  installed: readonly string[],
+) {
+  const unfinished = delivery === "pending" || delivery === "failed" || balance?.applying;
+  if (!unfinished) return [];
+  return needs
+    .filter((name) => !installed.includes(name))
+    .map((name) => name.charAt(0).toUpperCase() + name.slice(1));
+}
+
 /** What staff must know before they refund again. */
 export function refundWarnings({ attempts, unconfirmed }: RefundHistory) {
   const latest = attempts.findLast(({ kind }) => kind === "refund");

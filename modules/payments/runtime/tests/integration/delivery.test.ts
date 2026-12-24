@@ -54,6 +54,19 @@ it.effect("staff see a sale whose delivery failed for good, and can try it again
   }),
 );
 
+it.effect("staff see which modules a sale needs, so a missing one can be named", () =>
+  Effect.gen(function* () {
+    const { checkout, checkoutId } = yield* failed;
+    expect(yield* checkout.get(checkoutId)).toMatchObject({ needs: ["subscriptions"] });
+    expect((yield* checkout.sales([checkoutId])).get(checkoutId)).toMatchObject({
+      delivery: "failed",
+      needs: ["subscriptions"],
+    });
+    const map = yield* ready(checkout.start({ ...recording, offer: "audio" }));
+    expect(yield* checkout.get(map.checkoutId)).toMatchObject({ needs: ["access"] });
+  }),
+);
+
 it.effect("a sale that never arrived can be refunded, which settles it", () =>
   Effect.gen(function* () {
     const { checkout, checkoutId } = yield* failed;

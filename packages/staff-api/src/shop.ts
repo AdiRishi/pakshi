@@ -91,6 +91,7 @@ export const routeShop = Effect.fnUntraced(function* (
         giftReturned: priced?.giftReturned ?? 0,
         balance: sale?.balance ?? null,
         delivery: sale?.delivery ?? null,
+        needs: sale?.needs ?? [],
       };
     });
     const list = Effect.fnUntraced(function* (input: Orders.OrderList) {

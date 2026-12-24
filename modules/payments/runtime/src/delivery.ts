@@ -25,6 +25,17 @@ export function resourcesIn({ lines }: Quote) {
   return [...new Set(resources)];
 }
 
+/** The modules that complete a sale. Each service that delivery uses belongs to one of them. */
+export function modulesFor({ source, quote }: Terms) {
+  const kinds = new Set(quote.lines.map(({ fulfilment }) => fulfilment.kind));
+  return [
+    ...(source === null ? [] : [source]),
+    ...(kinds.has("access") ? ["access"] : []),
+    ...(kinds.has("pass") ? ["subscriptions"] : []),
+    ...(quote.delivery ? ["orders"] : []),
+  ];
+}
+
 function orderTerms(
   { source: stockedBy, quote }: Terms,
   delivery: NonNullable<Quote["delivery"]>,

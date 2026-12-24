@@ -951,6 +951,11 @@ export const en = {
         "Payment confirmed. The purchase is waiting for fulfilment. If it stays here, the goods may have sold out. Restock them or refund the payment.",
     },
     delivery: {
+      waiting: "This purchase needs {{modules}}, which the site has switched off",
+      waitingHelp:
+        "Ask the site's developer to switch it back on. The purchase then completes within an hour. You can also refund the payment.",
+      failedHelp:
+        "Ask the site's developer to switch it back on. Then come back here to try again. You can also refund the payment.",
       failed: "The customer paid, but this purchase could not be completed",
       help: "Pakshi stopped after several hours of trying. Try again, or refund the payment.",
       noAccess: "Ask someone who can refund payments to try it again.",
