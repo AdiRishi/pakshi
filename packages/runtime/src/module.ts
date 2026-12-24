@@ -6,13 +6,15 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 
 import type { Database } from "./database.js";
-import type { InvocationServices } from "./invocation.js";
+import type { Files } from "./files.js";
 import type { JobHandler, Jobs, Schedule } from "./jobs.js";
-import type { Operation, StaffOperation } from "./operation.js";
+import type { Limiter } from "./limiter.js";
+import type { Operation, RequestHandler, StaffOperation, StaffRequest } from "./operation.js";
+import type { Secrets } from "./secrets.js";
 import type { Environment, Site } from "./site.js";
 
 /** Available to every module. */
-export type CoreServices = Database | Jobs | Site | Environment;
+export type CoreServices = Database | Files | Jobs | Limiter | Secrets | Site | Environment;
 
 /** Stops a release before it goes live. Name the setting or field and how to fix it. */
 export class InvalidRelease extends Schema.TaggedError<
@@ -27,12 +29,12 @@ export interface ModuleHandlers<Permission extends string = string> {
   readonly site?: Readonly<Record<string, Operation>>;
   /** Called by Studio, the CLI and custom staff apps. */
   readonly staff?: Readonly<Record<string, StaffOperation<Permission>>>;
+  /** Called at `/api/<module>/<name>` with any method, beside the operations in `staff`. */
+  readonly staffHttp?: Readonly<Record<string, StaffRequest<Permission>>>;
   /** Requests the site passes on whole, such as an upload or a file. */
-  readonly http?: (request: Request) => Effect.Effect<Response, Error, InvocationServices>;
+  readonly http?: RequestHandler;
   /** Public addresses for other services, at `/webhooks/<module>/<name>`. Verify the sender. */
-  readonly webhooks?: Readonly<
-    Record<string, (request: Request) => Effect.Effect<Response, Error, InvocationServices>>
-  >;
+  readonly webhooks?: Readonly<Record<string, RequestHandler>>;
   readonly jobs?: readonly JobHandler[];
   readonly schedules?: readonly Schedule[];
   /**

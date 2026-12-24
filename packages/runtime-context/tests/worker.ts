@@ -3,6 +3,7 @@ import {
   defineJob,
   defineModule,
   handleJob,
+  JobRefused,
   Jobs,
   operation,
   type Json,
@@ -15,11 +16,14 @@ import { consumeJobs, openRelease, type JobMessage, type JobQueue } from "../src
 
 interface Bindings {
   readonly DB: D1Database;
+  readonly FILES: R2Bucket;
+  readonly LIMITER: RateLimit;
   readonly JOBS: JobQueue;
 }
 
 const Tidy = defineJob("tidy", Schema.Null);
 const Notify = defineJob("notify", Schema.Struct({ order: Schema.String, failures: Schema.Int }));
+const Weigh = defineJob("weigh", Schema.Struct({ order: Schema.String, failures: Schema.Int }));
 const place = Schema.Struct({ order: Schema.String, failures: Schema.Int });
 
 /** Saves an order and tells the kitchen about it in a job. */
@@ -52,11 +56,25 @@ export const kitchen = defineModule({
             return null;
           }),
         ),
+        weigh: operation(place, Schema.Null, (input) => Effect.as(jobs.send(Weigh, input), null)),
+        again: operation(Schema.String, Schema.Boolean, (id) => jobs.retry(id)),
         ping: operation(place, Schema.Null, (input) => Effect.as(jobs.send(Notify, input), null)),
       },
       jobs: [
         handleJob(Tidy, ({ payload }) =>
           run(db.run(sql`UPDATE kitchen_orders SET tidied = ${String(payload)}`)),
+        ),
+        handleJob(
+          Weigh,
+          Effect.fnUntraced(function* ({ id, attempt, payload: { order, failures } }) {
+            yield* attempts(id, attempt, order);
+            const message = `Cannot weigh ${order}.`;
+            if (failures === 0) return;
+            return yield* failures < 0
+              ? new JobRefused({ message })
+              : Effect.fail(new Error(message));
+          }),
+          ({ id, error, payload }) => attempts(id, 0, `${payload.order}: ${error}`),
         ),
         handleJob(
           Notify,
@@ -101,6 +119,9 @@ export function openKitchen(
     openRelease({
       db: env.DB,
       queue: env.JOBS,
+      files: env.FILES,
+      limiter: env.LIMITER,
+      secrets: {},
       environment: {
         id: "kitchen",
         siteOrigin: "https://kitchen.example",

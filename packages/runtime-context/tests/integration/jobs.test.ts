@@ -12,6 +12,8 @@ declare global {
   namespace Cloudflare {
     interface Env {
       DB: D1Database;
+      FILES: R2Bucket;
+      LIMITER: RateLimit;
       JOBS: JobQueue;
     }
   }
@@ -19,7 +21,7 @@ declare global {
 
 afterEach(() => vi.useRealTimers());
 
-const bindings = (queue: JobQueue = env.JOBS) => ({ DB: env.DB, JOBS: queue });
+const bindings = (queue: JobQueue = env.JOBS) => ({ ...env, JOBS: queue });
 
 async function ready({ queue, ...settings }: { queue?: JobQueue; preview?: boolean } = {}) {
   const release = await openKitchen(bindings(queue), settings);
@@ -29,7 +31,12 @@ async function ready({ queue, ...settings }: { queue?: JobQueue; preview?: boole
 }
 type Kitchen = Awaited<ReturnType<typeof ready>>;
 
-async function call(kitchen: Kitchen, operation: "order" | "ping", order: string, failures = 0) {
+async function call(
+  kitchen: Kitchen,
+  operation: "order" | "ping" | "weigh",
+  order: string,
+  failures = 0,
+) {
   const context = createExecutionContext();
   await Effect.runPromise(
     kitchen.invoke(
@@ -42,9 +49,9 @@ async function call(kitchen: Kitchen, operation: "order" | "ping", order: string
 
 async function staff(kitchen: Kitchen, operation: string, input: Json = {}) {
   const found = kitchen.findStaffOperation("/api/jobs/" + operation);
-  if (!found) throw new Error("Unknown operation.");
+  if (!found?.run) throw new Error("Unknown operation.");
   return Effect.runPromise(
-    kitchen.runStaffOperation(found, input, {
+    kitchen.runStaff(found.run(input), {
       waitUntil: () => {},
       callSite: null,
       staff: { id: "chef", email: null, owner: true },
@@ -106,6 +113,47 @@ it("keeps a dead letter with its last error until staff run it again", async () 
   );
   expect(await rows("SELECT count(DISTINCT job) AS jobs FROM kitchen_attempts")).toEqual([
     { jobs: 1 },
+  ]);
+});
+
+it("tells the module why the queue gave up, and lets it run the same job again", async () => {
+  const kitchen = await ready();
+  await call(kitchen, "weigh", "flour", 1);
+  const notes = [1, 2, 3].map((attempt) => ({ attempt, note: "flour" }));
+  const gaveUp = { attempt: 0, note: "flour: Cannot weigh flour." };
+  await vi.waitFor(async () => expect(await attempts()).toEqual([...notes, gaveUp]), 5000);
+
+  const [{ id } = { id: "" }] = await rows("SELECT id FROM jobs_failures");
+  await env.DB.prepare(
+    "UPDATE jobs_failures SET payload = json_set(payload, '$.failures', 0)",
+  ).run();
+  const again = (module: string) =>
+    Effect.runPromise(
+      kitchen.invoke(
+        { module, operation: "again", input: String(id) },
+        { waitUntil: () => {}, callSite: null },
+      ),
+    );
+  expect(await again("kitchen")).toBe(true);
+  await vi.waitFor(async () => expect(await attempts()).toHaveLength(5), 5000);
+  expect(await rows("SELECT count(DISTINCT job) AS jobs FROM kitchen_attempts")).toEqual([
+    { jobs: 1 },
+  ]);
+  await vi.waitFor(async () => expect(await rows("SELECT * FROM jobs_failures")).toEqual([]));
+  expect(await again("kitchen")).toBe(false);
+});
+
+it("does not repeat a job that its module refused", async () => {
+  const kitchen = await ready();
+  await call(kitchen, "weigh", "air", -1);
+  await vi.waitFor(async () =>
+    expect(await staff(kitchen, "list")).toMatchObject({
+      failures: [{ name: "weigh", status: "failed", attempts: 1, error: "Cannot weigh air." }],
+    }),
+  );
+  expect(await attempts()).toEqual([
+    { attempt: 1, note: "air" },
+    { attempt: 0, note: "air: Cannot weigh air." },
   ]);
 });
 
@@ -277,6 +325,9 @@ it("keeps jobs with the same key apart, whichever module or job they belong to",
   const release = await Effect.runPromise(
     openRelease({
       db: env.DB,
+      files: env.FILES,
+      limiter: env.LIMITER,
+      secrets: {},
       queue: { send: offline, sendBatch: offline },
       environment: { id: "walks", siteOrigin: "", mode: "live", preview: false, release: null },
       site: { handlers: [], schedules: [] },

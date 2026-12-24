@@ -24,17 +24,22 @@ import { openDatabase } from "./database.ts";
 import {
   findStaffOperation,
   invokeSite,
+  jobGaveUp,
   receiveWebhook,
   requestSite,
   runJob,
-  type FoundOperation,
 } from "./dispatch.ts";
+import type { Bucket } from "./host.ts";
 import { loadModules, prepareModules, type LoadedModules, type ModuleEntry } from "./modules.ts";
 
 export interface ReleaseOptions {
   readonly db: D1Database;
   readonly queue: JobQueue;
   readonly environment: Environment["Service"];
+  readonly files: Bucket;
+  readonly limiter: RateLimit;
+  /** The operator's settings, by their full names. */
+  readonly secrets: Readonly<Record<string, string>>;
   readonly site: SiteOptions;
   readonly modules: readonly ModuleEntry[];
 }
@@ -64,7 +69,7 @@ const ownedSchedules = Effect.fnUntraced(function* (modules: LoadedModules) {
 
 /** Builds everything one release can do. The result holds no request data and can be reused. */
 export const openRelease = Effect.fnUntraced(function* (options: ReleaseOptions) {
-  const { db, queue, environment, site } = options;
+  const { db, queue, environment, files, limiter, secrets, site } = options;
   const database = openDatabase(db);
   const jobs = makeJobs({
     database,
@@ -73,7 +78,15 @@ export const openRelease = Effect.fnUntraced(function* (options: ReleaseOptions)
     schedules: () => schedules,
     automatic: !environment.preview,
   });
-  const core = coreServices({ database, jobs, environment, site });
+  const core = coreServices({
+    database,
+    jobs,
+    environment,
+    files,
+    limiter,
+    secrets,
+    site,
+  });
   const entry = (module: RuntimeModule, settings: JsonObject = {}): ModuleEntry => ({
     module,
     options: settings,
@@ -123,17 +136,20 @@ export const openRelease = Effect.fnUntraced(function* (options: ReleaseOptions)
     webhook: (request: Request, visit: Visit): Effect.Effect<Response, Error> =>
       arrive(receiveWebhook(modules, request), database, services, visit),
     findStaffOperation: (path: string) => findStaffOperation(modules, path),
-    runStaffOperation: (
-      { run }: FoundOperation,
-      input: Json,
+    runStaff: <A>(
+      effect: Effect.Effect<A, Error, InvocationServices>,
       visit: Visit & { readonly staff: StaffMember },
-    ): Effect.Effect<Json, Error> => arrive(run(input), database, services, visit),
+    ): Effect.Effect<A, Error> => arrive(effect, database, services, visit),
     /** Keeps a job until a release is live to run it. */
     hold: jobs.hold,
     /** `false` asks the queue to try again. */
     deliver: (job: QueuedJob, visit: Visit) =>
-      jobs.deliver(job, (message, attempt) =>
-        arrive(runJob(modules, message, { id: message.id, attempt }), database, services, visit),
+      jobs.deliver(
+        job,
+        (message, attempt) =>
+          arrive(runJob(modules, message, { id: message.id, attempt }), database, services, visit),
+        (message, failure) =>
+          arrive(jobGaveUp(modules, message, failure), database, services, visit),
       ),
   };
 });

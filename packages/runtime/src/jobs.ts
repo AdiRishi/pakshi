@@ -32,6 +32,15 @@ export class JobError extends Schema.TaggedError<JobError, { readonly brand: uni
   },
 ) {}
 
+/** Fails a job for good. The queue does not try it again, because every attempt would fail. */
+export class JobRefused extends Schema.TaggedError<JobRefused, { readonly brand: unique symbol }>()(
+  "JobRefused",
+  {
+    /** Staff see this. */
+    message: Schema.String,
+  },
+) {}
+
 export class Jobs extends Context.Service<
   Jobs,
   {
@@ -49,6 +58,8 @@ export class Jobs extends Context.Service<
       payload: Payload,
       key?: string,
     ) => Effect.Effect<Statement, JobError, Invocation>;
+    /** Runs a job the queue gave up on again, under the same ID. `false` if none is waiting. */
+    readonly retry: (id: string) => Effect.Effect<boolean, Error>;
   }
 >()("runtime/Jobs") {}
 
@@ -58,13 +69,29 @@ export interface JobHandler {
     payload: Json,
     delivery: Delivery,
   ) => Effect.Effect<void, Error, InvocationServices>;
+  readonly gaveUp?: (
+    payload: Json,
+    failure: JobFailure,
+  ) => Effect.Effect<void, Error, InvocationServices>;
 }
 
-/** Delivery is at least once, so `run` must be safe to repeat. A failure is retried. */
+export interface JobFailure {
+  readonly id: string;
+  /** Why the last attempt failed. */
+  readonly error: string;
+}
+
+/**
+ * Delivery is at least once, so `run` must be safe to repeat. A failure is retried, unless it
+ * is `JobRefused`. `gaveUp` runs after the last attempt has failed and may also repeat.
+ */
 export function handleJob<Payload>(
   { name, payload }: Job<Payload>,
   run: (
     delivery: Delivery & { readonly payload: Payload },
+  ) => Effect.Effect<void, Error, InvocationServices>,
+  gaveUp?: (
+    failure: JobFailure & { readonly payload: Payload },
   ) => Effect.Effect<void, Error, InvocationServices>,
 ): JobHandler {
   const decode = Schema.decodeUnknownEffect(payload);
@@ -72,6 +99,10 @@ export function handleJob<Payload>(
     name,
     run: (value, delivery) =>
       Effect.flatMap(decode(value), (decoded) => run({ ...delivery, payload: decoded })),
+    ...(gaveUp && {
+      gaveUp: (value, failure) =>
+        Effect.flatMap(decode(value), (decoded) => gaveUp({ ...failure, payload: decoded })),
+    }),
   };
 }
 

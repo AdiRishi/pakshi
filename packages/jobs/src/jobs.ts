@@ -1,4 +1,12 @@
-import { Invocation, JobError, type Database, type Jobs, type Statement } from "@pakshi/runtime";
+import {
+  Invocation,
+  JobError,
+  JobRefused,
+  type Database,
+  type JobFailure,
+  type Jobs,
+  type Statement,
+} from "@pakshi/runtime";
 import type { Json } from "@repo/protocol";
 import { nextRun, type Schedule } from "@repo/scheduler";
 import { and, asc, desc, eq, exists, lte, or, sql, type SQL } from "drizzle-orm";
@@ -83,6 +91,7 @@ function isDeadLetterQueue(queue: string) {
   return queue.endsWith(deadSuffix);
 }
 
+const isRefused = Schema.is(JobRefused);
 const iso = (at: number) => new Date(at).toISOString();
 const size = (value: Json) => new TextEncoder().encode(JSON.stringify(value)).byteLength;
 
@@ -149,6 +158,7 @@ export function makeJobs({ database, queue, environment, schedules: owned, autom
   }
 
   const forModule = (module: string): Jobs["Service"] => ({
+    retry: (id) => retry(id, module),
     send: ({ name, payload: codec }, payload) =>
       Effect.flatMap(encode(name, codec, payload), (value) =>
         enqueue(() =>
@@ -265,33 +275,37 @@ export function makeJobs({ database, queue, environment, schedules: owned, autom
   const recordFailure = Effect.fnUntraced(function* (
     { id, module, name, payload }: JobMessage,
     failure: Pick<typeof failures.$inferInsert, "status" | "attempts" | "error">,
+    dead = false,
   ) {
     const failedAt = iso(yield* Clock.currentTimeMillis);
     // The dead-letter queue does not repeat why the last attempt failed.
-    const error = failure.status === "failed" ? sql`${failures.error}` : failure.error;
-    const attempts = failure.status === "failed" ? sql`${failures.attempts}` : failure.attempts;
-    yield* run(
+    const error = dead ? sql`${failures.error}` : failure.error;
+    const attempts = dead ? sql`${failures.attempts}` : failure.attempts;
+    const [recorded] = yield* run(
       db
         .insert(failures)
         .values({ id, module, name, payload: JSON.stringify(payload), ...failure, failedAt })
         .onConflictDoUpdate({
           target: failures.id,
           set: { status: failure.status, attempts, error, failedAt },
-        }),
+        })
+        .returning({ error: failures.error }),
     );
+    return recorded?.error ?? failure.error;
   });
 
   /** Runs one message. `false` asks the queue to try again. */
   const deliver = Effect.fnUntraced(function* (
     { body, attempts, dead }: QueuedJob,
     handle: (message: JobMessage, attempt: number) => Effect.Effect<void, Error>,
+    gaveUp: (message: JobMessage, failure: JobFailure) => Effect.Effect<void, Error>,
   ) {
-    if (dead)
-      return yield* recordFailure(body, {
-        status: "failed",
-        attempts,
-        error: "The job stopped before it could report an error.",
-      }).pipe(Effect.isSuccess);
+    const bury = (error: string) =>
+      recordFailure(body, { status: "failed", attempts, error }, dead).pipe(
+        Effect.flatMap((reason) => gaveUp(body, { id: body.id, error: reason })),
+        Effect.isSuccess,
+      );
+    if (dead) return yield* bury("The job stopped before it could report an error.");
     const exit = yield* Effect.exit(handle(body, attempts));
     if (Exit.isSuccess(exit)) {
       yield* Effect.ignore(run(db.delete(failures).where(eq(failures.id, body.id))));
@@ -300,6 +314,7 @@ export function makeJobs({ database, queue, environment, schedules: owned, autom
     const cause = Cause.squash(exit.cause);
     const error = cause instanceof Error ? cause.message : String(cause);
     console.error(`${body.module} job ${body.name} failed on attempt ${attempts}: ${error}`);
+    if (isRefused(cause)) return yield* bury(error);
     yield* Effect.ignore(recordFailure(body, { status: "retrying", attempts, error }));
     return false;
   });
@@ -341,12 +356,18 @@ export function makeJobs({ database, queue, environment, schedules: owned, autom
   });
 
   /** Sends a failed job again under the same ID. */
-  const retry = Effect.fnUntraced(function* (id: string) {
+  const retry = Effect.fnUntraced(function* (id: string, owner?: string) {
     const [row] = yield* run(
       db
         .update(failures)
         .set({ status: "retrying" })
-        .where(and(eq(failures.id, id), eq(failures.status, "failed")))
+        .where(
+          and(
+            eq(failures.id, id),
+            eq(failures.status, "failed"),
+            owner === undefined ? undefined : eq(failures.module, owner),
+          ),
+        )
         .returning(),
     );
     if (!row) return false;

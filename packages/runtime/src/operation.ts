@@ -41,12 +41,26 @@ export function operation<Input, Sent extends Json, Output, Returned extends Jso
   };
 }
 
+/** One permission, or several of which a member needs any one. */
+export type Allowed<Permission extends string> = Permission | readonly Permission[];
+
 export interface StaffOperation<
   Permission extends string = string,
   Input extends Json = never,
   Output extends Json = Json,
 > extends Operation<Input, Output> {
-  readonly permission: Permission;
+  readonly permission: Allowed<Permission>;
+}
+
+/** Answers a whole request, such as an upload, a download or a webhook. */
+export type RequestHandler = (
+  request: Request,
+) => Effect.Effect<Response, Error, InvocationServices>;
+
+/** A staff request that is not JSON, such as an upload or a download. */
+export interface StaffRequest<Permission extends string = string> {
+  readonly permission: Allowed<Permission>;
+  readonly run: RequestHandler;
 }
 
 export function staffOperation<
@@ -61,10 +75,17 @@ export function staffOperation<
   output,
   run,
 }: {
-  readonly permission: Permission;
+  readonly permission: Allowed<Permission>;
   readonly input: Schema.Codec<Input, Sent>;
   readonly output: Schema.Codec<Output, Returned>;
   readonly run: (input: Input) => Effect.Effect<Output, Error, InvocationServices>;
 }): StaffOperation<Permission, Sent, Returned> {
   return { ...operation(input, output, run), permission };
+}
+
+/** Checks the permission's name against the module's own, as `staffOperation` does. */
+export function staffRequest<const Permission extends string>(
+  request: StaffRequest<Permission>,
+): StaffRequest<Permission> {
+  return request;
 }

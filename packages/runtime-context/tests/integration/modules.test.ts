@@ -1,10 +1,14 @@
 import {
   Caller,
+  Files,
+  Limiter,
+  Secrets,
   defineModule,
   InvalidRelease,
   Invocation,
   operation,
   staffOperation,
+  staffRequest,
   Users,
   type RuntimeModule,
 } from "@pakshi/runtime";
@@ -91,6 +95,9 @@ const open = (...entries: Entries) =>
     openRelease({
       db: env.DB,
       queue: env.JOBS,
+      files: env.FILES,
+      limiter: env.LIMITER,
+      secrets: { PAKSHI_SHED_KEY: "oak", PAKSHI_WEATHER_KEY: "private" },
       environment: {
         id: "walks",
         siteOrigin: "https://walks.example",
@@ -199,11 +206,11 @@ it("resolves the signed-in user only through Auth, and a guest by their credenti
 it("finds staff operations and webhooks by the module that declares them", async () => {
   const release = await open([walks], [weather, { today: "Rain" }]);
   const cancel = release.findStaffOperation("/api/walks/cancel");
-  expect(cancel?.permission).toBe("walks.manage");
+  expect(cancel?.permissions).toEqual(["walks.manage"]);
   expect(
-    cancel &&
+    cancel?.run &&
       (await Effect.runPromise(
-        release.runStaffOperation(cancel, null, {
+        release.runStaff(cancel.run(null), {
           ...visit,
           staff: { id: "priya", email: null, owner: false },
         }),
@@ -272,4 +279,75 @@ it("runs work added by follow-up work, and refuses work added once everything ha
   await Promise.all(work);
   expect(ran).toEqual(["first", "last"]);
   expect(() => kept(Effect.void)).toThrow("already finished");
+});
+
+/** Two modules that differ only in name, to show what each may reach. */
+const store = (name: string) =>
+  defineModule({
+    name,
+    options: Schema.Struct({}),
+    permissions: { read: { label: "Read" }, write: { label: "Write" } },
+    make: Effect.fnUntraced(function* () {
+      const files = yield* Files;
+      const limiter = yield* Limiter;
+      const key = yield* (yield* Secrets).get("KEY", Schema.NonEmptyString, "the shed's key");
+      return {
+        site: {
+          key: operation(Schema.Null, Schema.String, () => Effect.succeed(key)),
+          allow: operation(Schema.String, Schema.Boolean, limiter.allow),
+        },
+        staffHttp: {
+          note: staffRequest({
+            permission: ["read", "write"],
+            run: Effect.fnUntraced(function* (request) {
+              if (request.method === "DELETE") yield* files.delete(["note"]);
+              if (request.method === "PUT")
+                yield* files.put("note", yield* Effect.promise(() => request.bytes()));
+              const note = yield* files.get("note");
+              return new Response(note?.body ?? "Nothing here");
+            }),
+          }),
+        },
+      };
+    }),
+  });
+
+it("passes a raw staff request to its module, whose files no other module can reach", async () => {
+  const [shed, barn] = await Promise.all([open([store("shed")]), open([store("weather")])]);
+  const note = async (release: typeof shed, name: string, method: string, body?: string) => {
+    const found = release.findStaffOperation(`/api/${name}/note`);
+    if (!found?.raw) throw new Error("Unknown staff request.");
+    expect(found.permissions).toEqual([`${name}.read`, `${name}.write`]);
+    const request = new Request("https://staff/api/" + name, { method, body: body ?? null });
+    const staff = { id: "priya", email: null, owner: false };
+    const response = await Effect.runPromise(
+      release.runStaff(found.raw(request), { ...visit, staff }),
+    );
+    return response.text();
+  };
+  expect(await note(shed, "shed", "PUT", "rake")).toBe("rake");
+  expect(await note(barn, "weather", "GET")).toBe("Nothing here");
+  await note(barn, "weather", "DELETE");
+  expect(await note(shed, "shed", "GET")).toBe("rake");
+});
+
+it("gives a module its own settings and names the one that is missing", async () => {
+  const shed = await open([store("shed")]);
+  const key = { module: "shed", operation: "key", input: null };
+  expect(await Effect.runPromise(shed.invoke(key, visit))).toBe("oak");
+  await expect(open([store("garden-shed")])).rejects.toThrow(
+    "Set PAKSHI_GARDENSHED_KEY to the shed's key.",
+  );
+});
+
+it("counts each key of each module apart", async () => {
+  const [shed, barn] = await Promise.all([open([store("shed")]), open([store("weather")])]);
+  const allow = (release: typeof shed, module: string, input: string) =>
+    Effect.runPromise(release.invoke({ module, operation: "allow", input }, visit));
+  const answers = [];
+  for (let i = 0; i < 40; i++) answers.push(await allow(shed, "shed", "ada"));
+  expect(answers[0]).toBe(true);
+  expect(answers.at(-1)).toBe(false);
+  expect(await allow(shed, "shed", "grace")).toBe(true);
+  expect(await allow(barn, "weather", "ada")).toBe(true);
 });
