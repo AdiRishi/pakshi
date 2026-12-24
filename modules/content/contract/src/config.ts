@@ -20,6 +20,11 @@ export function checkContent(
       throw new Error(`Rename the collection "${name}". The SDK uses that name.`);
     checkFields(fields, name, { collections: names, nestedKeys: true });
     checkGroups(fields, name, indexes);
+    for (const [field, { internal }] of Object.entries(fields))
+      if (internal)
+        throw new Error(
+          `${name}.${field} cannot be internal, because staff publish it with the entry. Use readOnly: true.`,
+        );
     if (!hasMedia && hasMediaFields(fields))
       throw new Error(
         `${name} has an image field, which needs Media. Add media() from @pakshi/media to modules in pakshi.config.ts.`,

@@ -110,7 +110,7 @@ Anyone who can publish the site can read these values, so never put the credenti
        schedule({
          name: "reminders",
          cron: "0 9 * * *",
-         timezone: "Europe/London",
+         timeZone: "Europe/London",
          async run({ site }) {
            const { SMS_KEY, SMS_URL, SMS_ON } = site.settings
            if (!SMS_ON) return

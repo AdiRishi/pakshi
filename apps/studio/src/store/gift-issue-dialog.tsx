@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { api } from "../api.ts";
+import { addDays, startOfDay, useClock } from "../clock.ts";
 import { Button } from "../components/button.tsx";
 import { useCopy } from "../components/copy-button.tsx";
 import { Dialog, DialogActions } from "../components/dialog.tsx";
@@ -48,6 +49,7 @@ function IssueForm({ overview, onClose, onIssued }: IssueFormProps) {
   const [value, setValue] = useState("");
   const [lastDay, setLastDay] = useState("");
   const [checked, setChecked] = useState(false);
+  const { timeZone } = useClock();
   const save = useSave({
     operation: "issueGiftCard",
     send: (input: Issued, idempotencyKey) =>
@@ -57,8 +59,8 @@ function IssueForm({ overview, onClose, onIssued }: IssueFormProps) {
   const id = name.trim();
   const taken = !save.isPending && overview.giftCards.some((card) => card.id === id);
   const amount = parseMoney(value, currency);
-  // The card works through the whole of its last day, in the time zone of the member.
-  const expiresAt = lastDay ? new Date(`${lastDay}T23:59:59.999`).getTime() : undefined;
+  // The card works through the whole of its last day.
+  const expiresAt = lastDay ? startOfDay(addDays(lastDay, 1), timeZone) - 1 : undefined;
   const past = expiresAt !== undefined && isPast(expiresAt);
 
   function nameProblem() {

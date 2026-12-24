@@ -25,6 +25,10 @@ export const en = {
     load: "This didn't load",
     notFound: "This page doesn't exist",
   },
+  timeZone: {
+    own: "Times are in your time zone, {{zone}}.",
+    site: "Times are in {{zone}}.",
+  },
   sortable: {
     drag: "Reorder {{item}}",
     help: "Press Space or Enter to pick up an item, use the arrow keys to move it, then press Space or Enter to drop it. Press Escape to cancel.",
@@ -477,7 +481,6 @@ export const en = {
     sharedTitle: "Shared by all languages",
     sharedHelp: "Each of these has one value. Publishing a change updates every live language.",
     copySource: "Copy",
-    timeZone: "In your time zone, {{zone}}.",
     addBlock: "Add block",
     removeBlock: "Remove block",
     blockRemoved: "{{block}} block removed",
@@ -1230,7 +1233,7 @@ export const en = {
       minimum: "Minimum spend",
       startsAt: "Starts",
       endsAt: "Ends",
-      timesHelp: "Leave the times empty to start now or never end. They use {{zone}}.",
+      timesHelp: "Leave the times empty to start now or never end.",
       backwards: "The end has to come after the start.",
       active: "Accept this code",
       off: "{{value}} off",
@@ -1302,6 +1305,7 @@ export const en = {
       is: "Is",
       yes: "Yes",
       no: "No",
+      upcoming: "Upcoming",
       today: "Today",
       tomorrow: "Tomorrow",
       week: "This week",
@@ -1342,7 +1346,7 @@ export const en = {
       referenced:
         "A record in {{collection}} still refers to this one. Change or delete that record first.",
       referencedElsewhere:
-        "A record that this version of the site doesn't show still refers to this one. Ask the person who runs the site for help.",
+        "The site still keeps something for this record that Studio doesn't show. If the record has a button that ends it, such as Cancel, use that first. Otherwise, ask the person who runs the site for help.",
     },
     problem: {
       required: "Fill this in.",
@@ -1373,11 +1377,12 @@ export const en = {
       at: "{{days}} at {{time}}",
       several: "{{days}}, several times a day",
       local: "{{time}} where you are",
+      atSite: "{{time}} in {{zone}}",
       next: "Next run",
       noNext: "Manual",
       preview: "Previews don't run this job on its schedule. You can still run it by hand.",
       cron: "Cron expression",
-      timezone: "Time zone",
+      timeZone: "Time zone",
       run: "Run now",
       runTitle: "Run {{job}} now?",
       runHelp:

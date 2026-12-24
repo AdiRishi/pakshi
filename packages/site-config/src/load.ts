@@ -16,6 +16,7 @@ const isSite = Schema.is(
     ),
     workflows: Schema.Array(Schema.String),
     settings: Schema.Record(Schema.String, Schema.Literals(settingTypes)),
+    timeZone: Schema.optionalKey(Schema.String),
   }),
 );
 
@@ -40,13 +41,14 @@ export async function loadSiteConfig(command: "serve" | "build" = "serve"): Prom
   if (!loaded) throw new Error("Run this command in a site containing pakshi.config.ts.");
   if (!isSite(loaded.config))
     throw new Error("Export the result of defineSite from pakshi.config.ts.");
-  const { modules, callbacks, workflows, settings } = loaded.config;
+  const { modules, callbacks, workflows, settings, timeZone } = loaded.config;
   const site = {
     handlers: callbacks.flatMap(({ handler, schedule }) => (schedule ? [] : [handler])),
     schedules: callbacks.flatMap(({ schedule }) => (schedule ? [schedule] : [])),
   };
   const config = readSite({
     modules: Record.map(modules, (module) => Record.remove(module, "client")),
+    ...(timeZone !== undefined && { timeZone }),
     ...(callbacks.length && { site }),
   });
   return {

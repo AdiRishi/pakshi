@@ -6,13 +6,15 @@ import { Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { api, can } from "../api.ts";
+import { useClock } from "../clock.ts";
 import { buttonClass } from "../components/button.tsx";
 import { controlClass } from "../components/field.tsx";
 import { LoadMore } from "../components/load-more.tsx";
 import { SearchBox } from "../components/search-box.tsx";
 import { Empty, Loading, LoadFailed } from "../components/states.tsx";
+import { TimeZoneNote } from "../components/time-zone-note.tsx";
 import { capitalize, formatMoment, formatRecent } from "../format.ts";
-import { useLanguageName, useLocale } from "../i18n/index.ts";
+import { useLanguageName } from "../i18n/index.ts";
 import { useSession } from "../session.ts";
 import { collectionKey, unsaved, useConfig, usePlace } from "./data.ts";
 import { collectionLabel, firstDate } from "./entries.ts";
@@ -141,6 +143,10 @@ function Entries({ collection, definition, locale }: Place) {
               help={t(canEdit ? "content.emptyHelp" : "content.emptyReadHelp")}
             />
           ))}
+        <TimeZoneNote
+          times={(items ?? []).map(({ updatedAt }) => updatedAt)}
+          className="text-muted px-5 pt-4 text-sm lg:px-8"
+        />
         <ul
           className={clsx(
             "mt-3 px-2 transition-opacity lg:px-5",
@@ -161,7 +167,7 @@ function Entries({ collection, definition, locale }: Place) {
 
 function Row({ draft, fields }: { draft: ContentDraft; fields: Fields }) {
   const { t } = useTranslation();
-  const uiLocale = useLocale();
+  const clock = useClock();
   const { collection, id, locale, updatedAt } = draft;
   const date = Date.parse(firstDate(fields, draft.data));
   return (
@@ -176,7 +182,7 @@ function Row({ draft, fields }: { draft: ContentDraft; fields: Fields }) {
           <EntryTitle draft={draft} />
         </span>
         {!Number.isNaN(date) && (
-          <span className="text-muted">{formatMoment(date, uiLocale, "medium")}</span>
+          <span className="text-muted">{formatMoment(date, clock, "medium")}</span>
         )}
       </span>
       <span className="text-muted max-sm:order-last max-sm:col-span-2 sm:pt-0.5">
@@ -185,11 +191,11 @@ function Row({ draft, fields }: { draft: ContentDraft; fields: Fields }) {
       </span>
       <time
         dateTime={new Date(updatedAt).toISOString()}
-        title={formatMoment(updatedAt, uiLocale)}
+        title={formatMoment(updatedAt, clock)}
         className="text-muted pt-0.5 text-right tabular-nums"
       >
         <span className="sr-only">{t("content.updated")} </span>
-        {formatRecent(updatedAt, uiLocale)}
+        {formatRecent(updatedAt, clock)}
       </time>
     </Link>
   );

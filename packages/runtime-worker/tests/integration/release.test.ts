@@ -142,6 +142,9 @@ async function launch(collections: JsonObject = calendar.collections) {
   return { staff, schema, offered, form, client, deploy, jobs, minute, managed, managedMinute };
 }
 
+const health = async (staff: Awaited<ReturnType<typeof launch>>["staff"]) =>
+  (await staff("/api/jobs/health", null)).json();
+
 it("shows the active name in Studio while retained pages keep reading the same publication", async () => {
   const point = { type: "text" } as const;
   const original = { walks: { ...walks, fields: { meetingPoint: point } } };
@@ -541,9 +544,18 @@ it("restores a missing rule, and runs the minute's other work when it cannot", a
     "visits allows one record per at. Combinations stored more than once: 1.",
   );
   expect((await env.DB.prepare("SELECT id FROM jobs_failures").all()).results).toEqual([]);
+  expect(await health(staff)).toEqual([
+    {
+      module: "data",
+      for: "staff",
+      message:
+        "visits allows one record per at. Combinations stored more than once: 1. Change those records first.",
+    },
+  ]);
 
   await env.DB.prepare("DELETE FROM data_visits WHERE rowid = 1").run();
   await minute();
+  expect(await health(staff)).toEqual([]);
   expect(await book(staff, "nine")).toBe("duplicate");
   log.mockRestore();
 });
@@ -590,6 +602,17 @@ it("keeps trying to restore a rule after another release was refused", async () 
   await minute();
   log.mockRestore();
   expect(await book(staff, "nine")).toBe("duplicate");
+});
+
+it("asks the operator to change internal records, because staff cannot", async () => {
+  const internal = bookings({ unique: [["at"]], internal: true });
+  const { staff, minute } = await launchBroken(internal, bookings(), bookings());
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  await minute();
+  log.mockRestore();
+  expect(await health(staff)).toMatchObject([
+    { module: "data", for: "operator", message: expect.stringContaining("visits allows one") },
+  ]);
 });
 
 it("settles one collection when another still has duplicates", async () => {
@@ -663,6 +686,9 @@ it("runs the minute check and prepares the next release when a module breaks", a
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
   await minute();
   expect(log.mock.calls.join()).toContain("broken: The other service hung up.");
+  expect(await health(staff)).toEqual([
+    { module: "broken", for: "operator", message: "The other service hung up." },
+  ]);
   expect((await env.DB.prepare("SELECT id FROM jobs_failures").all()).results).toEqual([]);
   expect((await staff("/schema/prepare", withBroken(false))).status).toBe(200);
   log.mockRestore();

@@ -318,7 +318,7 @@ export default defineModule({
         {
           name: "resume-outstanding-sales",
           cron: "0 * * * *",
-          timezone: "UTC",
+          timeZone: "UTC",
           runInPreviews: true,
           run: () => resume,
         },

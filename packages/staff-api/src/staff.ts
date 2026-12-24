@@ -73,6 +73,7 @@ const unauthorized = () =>
 
 const siteAccess = ({ config, operations }: StaffServices) => ({
   modules: moduleNames(config),
+  ...(config.timeZone !== undefined && { timeZone: config.timeZone }),
   permissions: operations.permissions,
 });
 

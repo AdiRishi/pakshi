@@ -39,6 +39,8 @@ it("names the module that image fields need, however deep they are", () => {
   const image = { type: "media" } as const;
   const body = { type: "blocks", blocks: { stop: { photo: image } } } as const;
   expect(() => check(walks({ body }))).toThrow(/walks has an image field.*media\(\)/u);
+  const note = { type: "text", internal: true } as const;
+  expect(() => check(walks({ note }))).toThrow("walks.note cannot be internal");
 });
 
 it("keeps the name of the preview call free", () => {

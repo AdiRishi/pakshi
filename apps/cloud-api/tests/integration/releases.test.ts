@@ -1147,7 +1147,7 @@ it("forwards an upload with the member's own grants and the original multipart b
 it("runs staff operations, schedules and queued jobs on the live release of the right project", async () => {
   const report = build("weekly-report", {
     handlers: [],
-    schedules: [{ name: "groups", timezone: "Europe/London", cron: "0 9 * * MON" }],
+    schedules: [{ name: "groups", timeZone: "Europe/London", cron: "0 9 * * MON" }],
   });
   const { id: weekly } = await releaseId(report.config);
   const call = { handler: "schedule:groups", input: null };

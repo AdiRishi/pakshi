@@ -2,9 +2,9 @@ import type { BalanceChange } from "@pakshi/staff";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
+import { useClock } from "../clock.ts";
 import { Loading, LoadFailed } from "../components/states.tsx";
 import { formatMoment } from "../format.ts";
-import { useLocale } from "../i18n/index.ts";
 
 interface ChangesProps {
   query: UseQueryResult<readonly BalanceChange[]>;
@@ -14,7 +14,7 @@ interface ChangesProps {
 /** Every movement of a stock count or a gift card balance, including holds during checkout. */
 export function Changes({ query, format }: ChangesProps) {
   const { t } = useTranslation();
-  const locale = useLocale();
+  const clock = useClock();
   if (!query.data) {
     return (
       <div className="border-line -mx-6 mt-6 border-t">
@@ -42,7 +42,7 @@ export function Changes({ query, format }: ChangesProps) {
             <span className="min-w-0 flex-1">
               <span className="block wrap-anywhere">{reason ?? t(`store.change.${kind}`)}</span>
               <time dateTime={new Date(createdAt).toISOString()} className="text-muted">
-                {formatMoment(createdAt, locale, "medium")}
+                {formatMoment(createdAt, clock, "medium")}
               </time>
             </span>
             <span className={delta ? "font-medium tabular-nums" : "text-muted tabular-nums"}>

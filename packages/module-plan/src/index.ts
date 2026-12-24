@@ -1,4 +1,4 @@
-import { SiteOptions } from "@repo/site-callbacks";
+import { SiteOptions, TimeZone } from "@repo/site-callbacks";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 
@@ -20,11 +20,13 @@ type Settings = Module | (typeof BuiltinSettings)["Type"];
 /** What `pakshi.config.ts` declares, without its functions. */
 export interface SiteConfig {
   readonly modules: Readonly<Record<string, Settings>>;
+  readonly timeZone?: string;
   readonly site?: SiteOptions;
 }
 
 interface Declared {
   readonly modules: Readonly<Record<string, object>>;
+  readonly timeZone?: string;
   readonly site?: object;
 }
 
@@ -37,6 +39,7 @@ export function readSite(declared: Declared): SiteConfig {
   );
   const Site = Schema.Struct({
     modules: Schema.Struct(modules),
+    timeZone: Schema.optionalKey(TimeZone),
     site: Schema.optionalKey(SiteOptions),
   });
   return Schema.decodeUnknownSync(Site, { errors: "all", onExcessProperty: "error" })(declared);
@@ -49,6 +52,8 @@ export function readSite(declared: Declared): SiteConfig {
 export const RuntimeConfig = Schema.Struct({
   ...BuiltinConfig.fields,
   modules: Schema.optionalKey(Schema.Array(Module)),
+  /** Where the business is. Studio shows every time in this zone. */
+  timeZone: Schema.optionalKey(TimeZone),
   site: Schema.optionalKey(SiteOptions),
 });
 export type RuntimeConfig = typeof RuntimeConfig.Type;
@@ -64,7 +69,7 @@ export function validateModules(config: RuntimeConfig) {
   });
 }
 
-export function planModules({ modules, site }: SiteConfig): RuntimeConfig {
+export function planModules({ modules, timeZone, site }: SiteConfig): RuntimeConfig {
   const names = new Set<string>();
   const generic: Module[] = [];
   const builtin: [string, Settings][] = [];
@@ -78,6 +83,7 @@ export function planModules({ modules, site }: SiteConfig): RuntimeConfig {
     ...Object.fromEntries(builtin),
     ...(builtin.length && names.size > 1 && { order: [...names] }),
     ...(generic.length && { modules: generic }),
+    ...(timeZone !== undefined && { timeZone }),
     ...(site && { site }),
   });
   validateModules(config);

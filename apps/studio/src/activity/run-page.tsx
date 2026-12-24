@@ -6,6 +6,7 @@ import { ArrowLeft, Check } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import { useClock } from "../clock.ts";
 import { Button } from "../components/button.tsx";
 import { Loading, LoadFailed } from "../components/states.tsx";
 import { formatMoment } from "../format.ts";
@@ -122,7 +123,7 @@ function Run({ run }: { run: WorkflowDetail }) {
 /** The stops the run has made, in the style of an order's route. */
 function Progress({ run }: { run: WorkflowDetail }) {
   const { t } = useTranslation();
-  const locale = useLocale();
+  const clock = useClock();
   const { status, startedAt, signals } = run;
   const ended = hasEnded(run);
   return (
@@ -130,7 +131,7 @@ function Progress({ run }: { run: WorkflowDetail }) {
       <h2 className="sr-only">{t("activity.workflows.progress")}</h2>
       <ol>
         <Stop done title={t("activity.workflows.startedStep")}>
-          {startedAt !== null && formatMoment(startedAt, locale)}
+          {startedAt !== null && formatMoment(startedAt, clock)}
         </Stop>
         {signals.map(({ type, delivered }) => (
           <Stop key={type} done={delivered} title={fieldLabel(type)}>

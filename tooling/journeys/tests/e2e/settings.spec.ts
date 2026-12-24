@@ -82,7 +82,7 @@ test("a clinic's own provider key works in server code and never leaves it", asy
         /\}\);\s*$/u,
         `}, [
           schedule({
-            name: "reminders", cron: "0 9 * * *", timezone: "Europe/London",
+            name: "reminders", cron: "0 9 * * *", timeZone: "Europe/London",
             async run({ site, deliveryId }) {
               await text(site, "job");
               await site.workflows.reminder.start(deliveryId, null);

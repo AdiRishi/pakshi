@@ -59,6 +59,11 @@ Both kinds of collection go in the same `collections` object and use the same fi
 - `required`, `unique`, `label` and `key` apply to any top-level field. `unique: [["listener", "walk"]]` on the collection allows one record for each combination. A record with a missing value is exempt. A rule can also have a [condition](#free-a-time-when-its-booking-is-cancelled).
 - `default` gives a new record a value when the caller leaves the field out, as in `status: select(["booked", "cancelled"], { required: true, default: "booked" })`. It works on top-level fields that hold one plain value, and TypeScript then makes the field optional in `create`. Studio fills it into the form. Passing `null` leaves an optional field empty.
 - `readOnly: true` means staff can see the field but only the site's code can change it. If the field is also `required`, give it a `default` so that staff can still add records in Studio.
+- `internal: true` leaves a field to the site's code. Studio and the staff API neither show nor accept it. If the field is also `required`, it needs a `default`. A collection with `publishing: true` can't have one.
+
+`orderBy: { requestedBy: "asc" }` on a collection without `publishing` sets the order in which Studio opens the list. It takes one field with a plain value, or `createdAt` or `updatedAt`. Without it, Studio shows the newest record first. Staff can choose another order, and a query in the site's code always names its own.
+
+`internal: true` on a collection leaves it to the site's code. Studio and the staff API don't show or change its records, not even for the owner. Use it for records that must stay in step with others, such as [the steps of an appointment](#book-appointments-of-different-lengths). An internal collection can point at one that staff see, but not the other way round, and it can't have actions. A backup includes it. You can add or remove `internal` in any release. The stored records don't change, so removing it shows staff everything saved so far.
 
 ### Free a time when its booking is cancelled
 
@@ -125,7 +130,17 @@ export function startOfDay(day: string, later = 0) {
 - **Offer a time** with `momentAt(day, "09:00")`. `new Date("2027-01-04T09:00")` would be 09:00 in UTC, which is the evening in Auckland.
 - **List a day** from `startOfDay(day)` to `startOfDay(day, 1)`. Don't add hours to the start of a day, because it is 23 or 25 hours long when the clocks change.
 
-In Studio, staff see and enter times in the time zone of their own browser, and the page says which one.
+Give the same constant to `defineSite`.
+
+```ts title="pakshi.config.ts"
+import { timeZone } from "./src/clinic-time"
+
+export default defineSite({ timeZone, collections, modules })
+```
+
+Studio then shows and reads every time on the clinic's clock, wherever staff are. **Today** starts at midnight there. If someone's own clock shows another time, Studio names the zone above the list and beside each time they enter. A time that the clocks skip moves on by the change, and one that happens twice means the first. Schedules follow the zone too, unless they name another. The staff API still sends and takes times in UTC, and its session includes `timeZone`.
+
+Without `timeZone`, staff see and enter times in the time zone of their own browser, and Studio always says which one.
 
 ### How the Runtime stores it
 
@@ -231,10 +246,11 @@ The two indexes in the example serve different pages. The first lists walks for 
 
 ```ts title="Each step of a dentist's day belongs to one appointment"
 const steps = collection({
+	internal: true,
 	fields: {
-		dentist: reference("dentists", { required: true, readOnly: true }),
-		at: datetime({ required: true, readOnly: true }),
-		appointment: reference("appointments", { required: true, readOnly: true }),
+		dentist: reference("dentists", { required: true }),
+		at: datetime({ required: true }),
+		appointment: reference("appointments", { required: true }),
 	},
 	unique: [["dentist", "at"]],
 })
@@ -248,7 +264,7 @@ for (let passed = 0; passed < minutes; passed += 15)
 const { status } = await batch.commit() // "duplicate" when any step is taken
 ```
 
-To cancel, delete the steps and change the status in one batch. The time is then free, and the appointment stays in the history. A batch holds 50 operations, which is over twelve hours of 15-minute steps. Leave the unique rule off `appointments`, and make `startsAt`, `minutes`, `dentist` and `status` `readOnly` there too. Otherwise staff could move a step or an appointment in Studio without the other. Staff then book and move appointments through [actions](/group-walks#confirm-a-date-in-studio), which keep the steps right.
+To cancel, delete the steps and change the status in one batch. The time is then free, and the appointment stays in the history. A batch holds 50 operations, which is over twelve hours of 15-minute steps. Leave the unique rule off `appointments`, and make `startsAt`, `minutes`, `dentist` and `status` `readOnly` there. Otherwise staff could move an appointment in Studio without its steps, which they don't see because the collection is `internal`. Staff book, move and cancel appointments through [actions](/group-walks#confirm-a-date-in-studio), which keep the steps right. Studio refuses to delete an appointment that still has steps.
 
 ### Limit how often one visitor can book
 

@@ -1,6 +1,7 @@
-import { Schedule } from "@repo/scheduler";
+import { Schedule, TimeZone } from "@repo/scheduler";
 import * as Schema from "effect/Schema";
 
+export { TimeZone };
 export type { CallSite } from "./types.ts";
 
 /** The code a release's Site Worker can run for the Runtime. */

@@ -2,10 +2,10 @@ import type { PageEntry, Row } from "@pakshi/staff";
 import { useTranslation } from "react-i18next";
 import { z } from "zod/mini";
 
+import { useClock } from "../clock.ts";
 import type { Input } from "../content/inputs.ts";
 import { usePlainText } from "../content/plain-text.ts";
 import { formatMoment } from "../format.ts";
-import { useLocale } from "../i18n/index.ts";
 import { referenceIds, rowInputs, rowTitle } from "./data.ts";
 import { useTitles } from "./titles.ts";
 
@@ -24,7 +24,7 @@ export interface ListedRow {
 export function useListed(page: PageEntry, rows: readonly Row[]): readonly ListedRow[] {
   const { t } = useTranslation();
   const plainText = usePlainText();
-  const locale = useLocale();
+  const clock = useClock();
   const { titles, pending } = useTitles(
     page,
     Object.entries(page.fields).flatMap(([name, field]) =>
@@ -45,14 +45,14 @@ export function useListed(page: PageEntry, rows: readonly Row[]): readonly Liste
         .map((id) => titles.get(id) ?? (pending ? "" : t("records.unavailable")))
         .join(", ");
     if (input.type === "datetime" && input.value)
-      return formatMoment(Date.parse(input.value), locale, "medium");
+      return formatMoment(Date.parse(input.value), clock, "medium");
     return plainText(input);
   }
 
   return rows.map((row) => {
     const added = Moment.parse(row["createdAt"]);
     const created =
-      added === undefined ? undefined : formatMoment(Date.parse(added), locale, "medium");
+      added === undefined ? undefined : formatMoment(Date.parse(added), clock, "medium");
     const title = rowTitle(page, row) || created || row.id;
     const texts = Object.entries(rowInputs(page, row)).flatMap(([name, input]) => {
       const text = read(input);

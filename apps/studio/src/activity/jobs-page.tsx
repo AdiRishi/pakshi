@@ -5,13 +5,14 @@ import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { api, can, describeError, refreshList } from "../api.ts";
+import { useClock } from "../clock.ts";
 import { Button } from "../components/button.tsx";
 import { LoadMore } from "../components/load-more.tsx";
 import { Mark } from "../components/mark.tsx";
 import { Empty, Loading, LoadFailed } from "../components/states.tsx";
+import { TimeZoneNote } from "../components/time-zone-note.tsx";
 import { toasts } from "../components/toasts.tsx";
 import { formatMoment } from "../format.ts";
-import { useLocale } from "../i18n/index.ts";
 import { useSession } from "../session.ts";
 import { SectionPicker } from "../shell/section-picker.tsx";
 import { healthQuery, jobsKey, jobsQuery } from "./data.ts";
@@ -41,6 +42,10 @@ export function JobsPage() {
             <section className="mt-6">
               <h2 className="px-5 text-lg lg:px-8">{t("activity.jobs.problems")}</h2>
               <Health />
+              <TimeZoneNote
+                times={failures.map(({ failedAt }) => Date.parse(failedAt))}
+                className="text-muted mt-2 px-5 text-sm lg:px-8"
+              />
               {failures.length ? (
                 <ul className="mt-2 px-5 lg:px-8">
                   {failures.map((failure) => (
@@ -78,7 +83,7 @@ function NoFailures() {
 
 function Failure({ failure }: { failure: JobFailure }) {
   const { t } = useTranslation();
-  const locale = useLocale();
+  const clock = useClock();
   const session = useSession();
   const client = useQueryClient();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -123,7 +128,7 @@ function Failure({ failure }: { failure: JobFailure }) {
               {t(`activity.jobs.status.${status}`)}
             </Mark>
             <time dateTime={failedAt} className="text-muted tabular-nums">
-              {formatMoment(Date.parse(failedAt), locale, "medium")}
+              {formatMoment(Date.parse(failedAt), clock, "medium")}
             </time>
           </p>
           <p className="mt-1.5 wrap-anywhere">{error}</p>

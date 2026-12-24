@@ -12,6 +12,8 @@ export type FieldOptions = {
   readonly localized?: boolean;
   /** Staff can read the field, but only site code can change it. */
   readonly readOnly?: boolean;
+  /** Only site code uses the field. Studio and the staff API leave it out. Not for published collections. */
+  readonly internal?: boolean;
 };
 
 type Default<Value> = {

@@ -6,7 +6,7 @@ const config = defineSite({ modules: { email: email() } }, [
   schedule({
     name: "morning-summary",
     cron: "0 7 * * *",
-    timezone: "Europe/London",
+    timeZone: "Europe/London",
     run: ({ site }) =>
       site.email.send({ to: "desk@clinic.example", subject: "Today", text: "Four visits." }),
   }),

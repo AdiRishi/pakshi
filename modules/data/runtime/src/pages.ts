@@ -19,7 +19,9 @@ import {
 } from "@repo/data-contract";
 import {
   isScalar,
+  matches,
   readableName,
+  shownFields,
   titleField,
   type Field,
   type Fields,
@@ -82,6 +84,9 @@ const needsVersion = (version: string | undefined) =>
 
 /** The record browser: one page for each collection, with the site's own actions. */
 export function recordPages({ collections, published: entries }: DataOptions, records: Records) {
+  const shown = Object.fromEntries(
+    Object.entries(collections).filter(([, { internal }]) => !internal),
+  );
   const labelOf = (name: string): Label => collections[name]?.label ?? readableName(name);
 
   /** Staff may choose a published entry without access to Content, so they see only its title. */
@@ -90,7 +95,7 @@ export function recordPages({ collections, published: entries }: DataOptions, re
     ids,
     search = "",
   }: TitlesQuery): Effect.fn.Return<readonly Title[], Error> {
-    const target = collections[collection];
+    const target = shown[collection];
     if (!target) {
       if (Option.isNone(records.published) || !entries.includes(collection))
         return yield* new InvalidInput({ message: `The site has no "${collection}" collection.` });
@@ -142,6 +147,9 @@ export function recordPages({ collections, published: entries }: DataOptions, re
                 const record = yield* records.get(collection, id);
                 if (!record) return { status: "missing" } as const;
                 if (record.version !== seen) return { status: "conflict" } as const;
+                // Another release can have offered it, or a staff app that ignores the condition.
+                if (shown.when && !matches(shown.when, record))
+                  return { status: "conflict" } as const;
                 return yield* run(name, record, { key, input });
               }),
             })
@@ -151,7 +159,7 @@ export function recordPages({ collections, published: entries }: DataOptions, re
   }
 
   function pageOf(collection: string, definition: DataCollection): StudioPage<"manage" | "delete"> {
-    const { fields } = definition;
+    const fields = shownFields(definition.fields);
     return page(collection, {
       label: labelOf(collection),
       permission: "manage",
@@ -162,6 +170,7 @@ export function recordPages({ collections, published: entries }: DataOptions, re
         "updatedAt",
         ...Object.entries(fields).flatMap(([name, field]) => (canFollow(field) ? [name] : [])),
       ],
+      ...(definition.orderBy && { orderBy: definition.orderBy }),
       list: (query) =>
         Effect.map(records.list({ ...query, collection }), ({ items, nextCursor }) => ({
           items: items.map((record) => toRow(fields, record)),
@@ -186,7 +195,10 @@ export function recordPages({ collections, published: entries }: DataOptions, re
           if (result.status === "missing") return { status: "missing" } as const;
           if (result.status !== "referenced") return { status: "conflict" } as const;
           const { by } = result;
-          return { status: "referenced", ...(by !== undefined && { by: labelOf(by) }) } as const;
+          return {
+            status: "referenced",
+            ...(by !== undefined && shown[by] && { by: labelOf(by) }),
+          } as const;
         }),
       },
       actions: actionsOf(collection, definition),
@@ -197,7 +209,7 @@ export function recordPages({ collections, published: entries }: DataOptions, re
     group(
       "records",
       { label: { en: "Records", fr: "Dossiers" }, icon: "clipboard" },
-      Object.entries(collections).map(([name, definition]) => pageOf(name, definition)),
+      Object.entries(shown).map(([name, definition]) => pageOf(name, definition)),
     ),
   ];
 }

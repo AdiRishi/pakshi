@@ -336,7 +336,7 @@ it("seals what the site handles without the code that handles it", async () => {
     "pakshi.config.ts",
     siteWith(`
       on("checkout.paid", async () => { throw new Error("private"); }),
-      schedule({ name: "report", cron: "0 9 * * MON", timezone: "Europe/London", async run() {} }),
+      schedule({ name: "report", cron: "0 9 * * MON", timeZone: "Europe/London", async run() {} }),
     `),
   );
   const selected = await captureBuild();
@@ -344,7 +344,7 @@ it("seals what the site handles without the code that handles it", async () => {
     auth: { id: "auth" },
     site: {
       handlers: ["event:checkout.paid"],
-      schedules: [{ name: "report", timezone: "Europe/London", cron: "0 9 * * MON" }],
+      schedules: [{ name: "report", timeZone: "Europe/London", cron: "0 9 * * MON" }],
     },
   });
   expect((await loadBuild(selected.id)).config).toEqual(selected.config);
@@ -353,11 +353,11 @@ it("seals what the site handles without the code that handles it", async () => {
 it.each([
   [
     "a day that never comes",
-    'schedule({ name: "report", cron: "0 9 31 FEB *", timezone: "UTC", run() {} })',
+    'schedule({ name: "report", cron: "0 9 31 FEB *", timeZone: "UTC", run() {} })',
   ],
   [
     "an unknown time zone",
-    'schedule({ name: "report", cron: "0 9 * * MON", timezone: "Europe/Nowhere", run() {} })',
+    'schedule({ name: "report", cron: "0 9 * * MON", timeZone: "Europe/Nowhere", run() {} })',
   ],
   ["two handlers for an event", 'on("checkout.paid", () => {}), on("checkout.paid", () => {})'],
 ])("rejects %s before publication", async (_problem, callbacks) => {

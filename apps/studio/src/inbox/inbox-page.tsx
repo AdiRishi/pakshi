@@ -6,12 +6,14 @@ import { MailWarning, WebhookOff } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { formsQuery } from "../api.ts";
+import { useClock } from "../clock.ts";
 import { LoadMore } from "../components/load-more.tsx";
 import { moveRowFocus } from "../components/row-focus.ts";
 import { SearchInput, useSearchInput } from "../components/search-box.tsx";
 import { Segments } from "../components/segments.tsx";
 import { Select } from "../components/select.tsx";
 import { Empty, Loading, LoadFailed } from "../components/states.tsx";
+import { TimeZoneNote } from "../components/time-zone-note.tsx";
 import { displayName, formatDay, formatMoment, formatTime } from "../format.ts";
 import { useLocale } from "../i18n/index.ts";
 import { ExportRequests } from "./export-requests.tsx";
@@ -109,7 +111,7 @@ function Filters() {
 
 function Requests({ selected }: { selected: string | undefined }) {
   const { t } = useTranslation();
-  const locale = useLocale();
+  const clock = useClock();
   const { data: forms = [] } = useQuery(formsQuery);
   const inbox = useInbox();
   const { items } = inbox;
@@ -120,7 +122,7 @@ function Requests({ selected }: { selected: string | undefined }) {
   }
   if (!items.length && !inbox.hasNextPage) return <NoRequests />;
 
-  const days = Map.groupBy(items, (item) => formatDay(item.submittedAt, t, locale));
+  const days = Map.groupBy(items, (item) => formatDay(item.submittedAt, t, clock));
   return (
     <div
       data-rows
@@ -129,6 +131,10 @@ function Requests({ selected }: { selected: string | undefined }) {
         inbox.isPlaceholderData && "opacity-60",
       )}
     >
+      <TimeZoneNote
+        times={items.map(({ submittedAt }) => submittedAt)}
+        className="text-muted px-4 pt-3 text-sm lg:px-5"
+      />
       {Array.from(days, ([day, requests]) => (
         <section key={day}>
           <h2 className="text-muted sticky top-0 z-10 bg-white px-4 pt-4 pb-1.5 text-sm first-letter:uppercase lg:px-5">
@@ -161,6 +167,7 @@ interface RequestProps {
 function Request({ item, form, selected }: RequestProps) {
   const { t } = useTranslation();
   const locale = useLocale();
+  const clock = useClock();
   const { search } = useInboxFilters();
   const { title, rest } = summarize(item, form, locale);
   return (
@@ -187,10 +194,10 @@ function Request({ item, form, selected }: RequestProps) {
         </span>
         <time
           dateTime={new Date(item.submittedAt).toISOString()}
-          title={formatMoment(item.submittedAt, locale)}
+          title={formatMoment(item.submittedAt, clock)}
           className="text-muted tabular-nums"
         >
-          {formatTime(item.submittedAt, locale)}
+          {formatTime(item.submittedAt, clock)}
         </time>
       </span>
       <span className="text-muted mt-0.5 block truncate">

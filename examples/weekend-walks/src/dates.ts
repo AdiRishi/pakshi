@@ -1,6 +1,6 @@
 import type { Locale } from "./locale";
 
-const timeZone = "Europe/London";
+export const timeZone = "Europe/London";
 const region = { en: "en-GB", fr: "fr-FR" } satisfies Record<Locale, string>;
 
 const clubDay = new Intl.DateTimeFormat("en-CA", {

@@ -63,10 +63,3 @@ export function weekdayName(day: number, locale: string, weekday: "long" | "narr
     timeZone: "UTC",
   });
 }
-
-/** Whether two places read the same time on their clocks at one moment. */
-export function sameClock(time: number, timeZone: string) {
-  const read = (zone?: string) =>
-    new Date(time).toLocaleString("en", { dateStyle: "short", timeStyle: "short", timeZone: zone });
-  return read(timeZone) === read();
-}

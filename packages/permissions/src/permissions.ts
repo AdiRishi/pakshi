@@ -29,6 +29,8 @@ export interface Session extends Member {
   project: string;
   /** The modules in the site's configuration. */
   modules: readonly string[];
+  /** Where the business is. Without one, staff read times where they are. */
+  timeZone?: string;
   /** Every permission of this site, whoever holds it. */
   available: readonly ModulePermission[];
 }

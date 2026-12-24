@@ -110,7 +110,7 @@ export const kitchen = defineModule({
               {
                 name: "close",
                 cron: closing,
-                timezone: "Europe/London",
+                timeZone: "Europe/London",
                 runInPreviews: closesInPreviews,
                 run: ({ id, attempt, scheduledAt, manual }) =>
                   attempts(

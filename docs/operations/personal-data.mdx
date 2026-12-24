@@ -16,6 +16,8 @@ Priya asks the walking club to delete everything it has about her. Staff can del
 
 The list says why an email failed but not who it was for, so that people who only look after jobs don't see addresses. If you can't tell which one is Priya's, dismiss every failed email you no longer need. The Runtime deletes a failed job by itself 30 days after its last attempt.
 
+Staff can't see the records of an [internal collection](/architecture/data#define-a-collection), so they can't delete them either. Keep a reference to the person's record there instead of a name or an address. If that isn't possible, the site needs an action that deletes them.
+
 A site with several collections about one person can offer its own [staff action](/architecture/execution#give-pakshi-your-sites-code-to-run) that deletes all of them in one batch.
 
 ## What a deletion doesn't cover

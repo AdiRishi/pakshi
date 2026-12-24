@@ -6,9 +6,10 @@ import type {
   UniqueRule,
   Value,
   Values,
+  When,
 } from "@repo/fields/site";
 
-export type { Comparison, Filters, Scalar, UniqueRule } from "@repo/fields/site";
+export type { Comparison, Filters, Scalar, UniqueRule, When } from "@repo/fields/site";
 
 // Type aliases stay assignable to JSON, which interfaces are not.
 export type ActionDefinition = {
@@ -19,12 +20,18 @@ export type ActionDefinition = {
   readonly input?: Fields;
   /** What staff read before they agree. Studio names the record itself. */
   readonly confirm?: Label;
+  /** Offers the action only for records that match. */
+  readonly when?: When;
 };
 
 export type DataCollection = {
+  /** Only site code uses these records. Staff neither see nor change them. */
+  readonly internal?: true;
   readonly label?: Label;
   readonly fields: Fields;
   readonly indexes?: readonly (readonly string[])[];
+  /** The order in which Studio opens the list. */
+  readonly orderBy?: Readonly<Record<string, "asc" | "desc">>;
   /** Each rule allows one record per combination of values. A missing value is exempt. */
   readonly unique?: readonly UniqueRule[];
   readonly actions?: Readonly<Record<string, ActionDefinition>>;

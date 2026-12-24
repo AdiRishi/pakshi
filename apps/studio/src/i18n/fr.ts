@@ -27,6 +27,10 @@ export const fr: typeof en = {
     load: "Le chargement a échoué",
     notFound: "Cette page n'existe pas",
   },
+  timeZone: {
+    own: "Les heures sont dans votre fuseau horaire : {{zone}}.",
+    site: "Les heures sont dans ce fuseau horaire : {{zone}}.",
+  },
   sortable: {
     drag: "Déplacer {{item}}",
     help: "Appuyez sur Espace ou Entrée pour saisir un élément, déplacez-le avec les flèches, puis appuyez sur Espace ou Entrée pour le déposer. Appuyez sur Échap pour annuler.",
@@ -491,7 +495,6 @@ export const fr: typeof en = {
     sharedHelp:
       "Chaque champ a une seule valeur. Publier une modification met à jour toutes les langues en ligne.",
     copySource: "Copier",
-    timeZone: "Dans votre fuseau horaire, {{zone}}.",
     addBlock: "Ajouter un bloc",
     removeBlock: "Supprimer le bloc",
     blockRemoved: "Bloc {{block}} supprimé",
@@ -1260,8 +1263,7 @@ export const fr: typeof en = {
       minimum: "Achat minimum",
       startsAt: "Début",
       endsAt: "Fin",
-      timesHelp:
-        "Laissez vide pour commencer tout de suite ou ne jamais finir. Fuseau horaire : {{zone}}.",
+      timesHelp: "Laissez vide pour commencer tout de suite ou ne jamais finir.",
       backwards: "La fin doit venir après le début.",
       active: "Accepter ce code",
       off: "−{{value}}",
@@ -1334,6 +1336,7 @@ export const fr: typeof en = {
       is: "Est",
       yes: "Oui",
       no: "Non",
+      upcoming: "À venir",
       today: "Aujourd'hui",
       tomorrow: "Demain",
       week: "Cette semaine",
@@ -1376,7 +1379,7 @@ export const fr: typeof en = {
       referenced:
         "Un dossier de la collection {{collection}} renvoie encore à celui-ci. Modifiez-le ou supprimez-le d'abord.",
       referencedElsewhere:
-        "Un dossier que cette version du site n'affiche pas renvoie encore à celui-ci. Demandez de l'aide à la personne qui gère le site.",
+        "Le site conserve encore pour ce dossier des données que Studio n'affiche pas. Si le dossier a un bouton qui y met fin, comme Annuler, utilisez-le d'abord. Sinon, demandez de l'aide à la personne qui gère le site.",
     },
     problem: {
       required: "Remplissez ce champ.",
@@ -1407,12 +1410,13 @@ export const fr: typeof en = {
       at: "{{days}} à {{time}}",
       several: "{{days}}, plusieurs fois par jour",
       local: "{{time}} chez vous",
+      atSite: "{{time}}, {{zone}}",
       next: "Prochaine exécution",
       noNext: "Manuel",
       preview:
         "Les aperçus ne lancent pas cette tâche automatiquement. Vous pouvez toujours la lancer à la main.",
       cron: "Expression cron",
-      timezone: "Fuseau horaire",
+      timeZone: "Fuseau horaire",
       run: "Lancer",
       runTitle: "Lancer {{job}} maintenant ?",
       runHelp:

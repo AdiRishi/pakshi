@@ -15,7 +15,7 @@ A module can give staff a page in Studio without any React code. Describe it wit
 
 Studio's navigation, permissions and counts now come from the site's modules, in the order of `pakshi.config.ts`. Staff land on the first entry they may use. `staff.studio("entries", null)` returns the same list to any staff app.
 
-Labels can be text or text by language, as in `{ en: "Seats", fr: "Places" }`. The team page now shows every permission in the reader's language.
+Labels can be text or text by language, as in `{ en: "Seats", fr: "Places" }`. The team page shows a permission in the reader's language if its module offers it.
 
 A staff action can set `confirm`, which staff read before they agree.
 

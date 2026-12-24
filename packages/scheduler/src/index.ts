@@ -1,1 +1,1 @@
-export { nextRun, Schedule } from "./calendar.ts";
+export { nextRun, Schedule, TimeZone } from "./calendar.ts";

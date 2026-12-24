@@ -2,6 +2,7 @@ import type { RefundBalance, StaffPayment } from "@pakshi/staff";
 import { useEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import { useClock } from "../clock.ts";
 import { CopyButton } from "../components/copy-button.tsx";
 import { formatMoment } from "../format.ts";
 import { useLocale } from "../i18n/index.ts";
@@ -16,7 +17,7 @@ interface HeaderProps {
 }
 
 export function SaleHeader({ title, createdAt, children }: HeaderProps) {
-  const locale = useLocale();
+  const clock = useClock();
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     // The list that held the focus is hidden on small screens.
@@ -29,7 +30,7 @@ export function SaleHeader({ title, createdAt, children }: HeaderProps) {
         <h1 ref={heading} tabIndex={-1} className="text-xl tabular-nums outline-none lg:text-2xl">
           {title}
         </h1>
-        <p className="text-muted mt-1">{formatMoment(createdAt, locale)}</p>
+        <p className="text-muted mt-1">{formatMoment(createdAt, clock)}</p>
       </div>
       {children}
     </header>
@@ -154,6 +155,7 @@ export function RefundLabel({ balance, currency }: { balance: RefundBalance; cur
 export function Refunds({ sale }: { sale: Sale }) {
   const { t } = useTranslation();
   const locale = useLocale();
+  const clock = useClock();
   const { balance, currency } = sale;
   if (!balance?.attempts.length) return null;
   const { giftCard } = saleTotals(sale);
@@ -173,13 +175,13 @@ export function Refunds({ sale }: { sale: Sale }) {
                       : t(`orders.refund.${kind === "dispute" ? "dispute" : "state"}.${status}`)}
                 </p>
                 <time className="text-muted text-sm" dateTime={new Date(createdAt).toISOString()}>
-                  {formatMoment(createdAt, locale, "medium")}
+                  {formatMoment(createdAt, clock, "medium")}
                 </time>
                 {settled && (
                   <p className="text-muted text-sm">
                     {t("payments.settledBy", {
                       name: settled.by,
-                      date: formatMoment(settled.at, locale, "medium"),
+                      date: formatMoment(settled.at, clock, "medium"),
                     })}
                   </p>
                 )}
