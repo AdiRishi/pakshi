@@ -27,16 +27,9 @@ export function isBackupTable(name: string) {
   return allowed.has(name) || isModuleTable(name);
 }
 
-export function backupTables(
-  { config }: ReleaseBuild,
-  format: 1 | 2 | 3 | 4 | 5,
-  moduleTables: string[] = [],
-) {
+export function backupTables({ config }: ReleaseBuild, moduleTables: string[] = []) {
   const tables = moduleTables.filter(isModuleTable);
-  if (config.auth) {
-    tables.push("site_user");
-    if (format >= 2) tables.push("site_two_factor");
-  }
+  if (config.auth) tables.push("site_user", "site_two_factor");
   if (!tables.length) throw new Error("No application tables to export.");
   return [...new Set(tables)];
 }

@@ -49,9 +49,8 @@ const identity = z.strictObject({
 export type BackupIdentity = z.infer<typeof identity>;
 
 const digest = z.string().regex(/^[0-9a-f]{64}$/u);
-const currentFormat = 5;
 const manifest = z.strictObject({
-  format: z.literal([1, 2, 3, 4, currentFormat]),
+  format: z.literal(5),
   identity,
   buildId: digest,
   bookmark: z.string().min(1),
@@ -61,9 +60,9 @@ const manifest = z.strictObject({
   objects: z.int().nonnegative(),
   bytes: z.int().nonnegative(),
   /** How many private files each module has in the archive. */
-  files: z.record(z.string(), z.int().nonnegative()).default({}),
+  files: z.record(z.string(), z.int().nonnegative()),
   /** Files that the modules' rows need but the bucket did not have. */
-  missing: z.array(z.string()).default([]),
+  missing: z.array(z.string()),
 });
 type Manifest = z.infer<typeof manifest>;
 export type BackupReport = Omit<Manifest, "format" | "checksums">;
@@ -211,7 +210,7 @@ export async function createBackup(options: {
     const { modules } = build.config;
     const moduleTables = await source.moduleTables?.();
     if (modules && !moduleTables) throw new Error("Cannot list module tables.");
-    const tables = backupTables(build, currentFormat, moduleTables);
+    const tables = backupTables(build, moduleTables);
     const { bookmark, sql } = await source.exportDatabase(tables);
     await importSnapshot(file, tables, sql);
     chmodSync(file, 0o400);
@@ -238,7 +237,7 @@ export async function createBackup(options: {
     checksums[database] = (await transfer(localStream(file))).sha256;
     checksums[release] = checksum(data);
     return manifest.parse({
-      format: currentFormat,
+      format: 5,
       identity: target,
       buildId: build.id,
       bookmark,
@@ -283,7 +282,7 @@ export async function restoreBackup({
     const copy = await transfer(localStream(archivePath(root, database)), file);
     if (copy.sha256 !== expected.checksums[database]) throw new Error("Invalid database checksum.");
     const inventory = Object.keys(expected.counts).map((name) => name.replace(/^evidence_/u, ""));
-    const counts = inspectSnapshot(file, backupTables(build, expected.format, inventory));
+    const counts = inspectSnapshot(file, backupTables(build, inventory));
     const files = Object.keys(expected.checksums).filter(
       (key) => key !== database && key !== release,
     );
