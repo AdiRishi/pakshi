@@ -313,6 +313,23 @@ export function razorpayProvider({
       return { id, checkoutId, amount, currency, status: "expired", lateUntil };
     },
     reversals,
+    async check(latest) {
+      if (!latest) {
+        await request("orders?count=1", api.orders);
+        return;
+      }
+      const path = latest.presentation === "hosted" ? "payment_links/" : "orders/";
+      let owner: string | undefined;
+      try {
+        const { notes } = await request(path + encodeURIComponent(latest.sessionId), api.owned);
+        owner = notes.pakshi_merchant;
+      } catch (error) {
+        // Razorpay knows this key, but not that checkout. So it belongs to another account.
+        if (!(error instanceof api.Refused)) throw error;
+      }
+      if (owner === undefined ? latest.merchant === merchant : owner !== merchant)
+        throw new Error("The Razorpay key belongs to another account.");
+    },
     async verify(body, headers) {
       const payload = await signedNotice(
         body,

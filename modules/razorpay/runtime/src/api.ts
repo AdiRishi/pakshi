@@ -41,6 +41,8 @@ export const link = Schema.Struct({
     ),
   ),
 });
+/** What an order and a payment link have in common. */
+export const owned = Schema.Struct({ notes: terms.notes });
 export const orders = Schema.Struct({
   items: Schema.Array(Schema.Struct({ id: orderId, receipt: Schema.NullOr(Schema.String) })),
 });

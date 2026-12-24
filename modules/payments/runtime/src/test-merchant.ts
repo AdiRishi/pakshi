@@ -125,6 +125,7 @@ export function openTestMerchant({ db, run }: Database["Service"], address: stri
     },
     // Its page tells Payments about a payment itself, so nothing arrives from outside.
     verify: async () => "forged",
+    check: async () => {},
     refunds: {
       async start(request) {
         const { payment, reference, amount, createdAt } = request;

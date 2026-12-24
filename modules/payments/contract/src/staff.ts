@@ -83,6 +83,8 @@ export const PaymentPage = Schema.Struct({
 export const PaymentDetail = Schema.Struct({
   ...summary,
   paymentId: Schema.NullOr(Schema.String),
+  /** Whose dashboard shows this payment. Null if gift credit covered the sale. */
+  account: Schema.NullOr(Schema.Struct({ provider: Schema.String, merchant: Schema.String })),
   recipientId: Schema.NullOr(Schema.String),
   giftCard: Schema.Natural,
   giftReturned: Schema.Natural,

@@ -954,6 +954,8 @@ export const fr: typeof en = {
     noCharge: "Aucun débit externe",
     charged: "{{amount}} débités",
     checkoutId: "Identifiant d'achat",
+    provider: "Prestataire de paiement",
+    account: "Compte marchand",
     recipientId: "Identifiant du bénéficiaire",
     findOrder: "Rechercher la commande",
     status: {

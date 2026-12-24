@@ -6,6 +6,7 @@ A provider is a module that returns an adapter. Payments finds it by its module'
 export default defineModule({
   name: "acme-pay",
   options: Schema.Struct({ currencies: Schema.NonEmptyArray(Schema.String) }),
+  runtimeOnlySettings: true,
   provides: [PaymentProvider("acme-pay")],
   layer: ({ currencies }) =>
     Layer.effect(
@@ -13,9 +14,13 @@ export default defineModule({
       Effect.gen(function* () {
         const secrets = yield* Secrets;
         return {
-          connect: Effect.map(
-            secrets.get("KEY", Schema.NonEmptyString, "your Acme Pay key"),
-            (key) => acmeProvider({ key, currencies }),
+          connect: connectAccounts(
+            secrets,
+            Effect.fnUntraced(function* (get) {
+              const merchant = yield* get("MERCHANT", Schema.NonEmptyString, "your Acme Pay ID");
+              const key = yield* get("KEY", Schema.NonEmptyString, "your Acme Pay key");
+              return acmeProvider({ merchant, key, currencies });
+            }),
           ),
         };
       }),
@@ -26,8 +31,11 @@ export default defineModule({
 
 - Set the adapter's `provider` to the module's name. Payments saves it with each checkout.
 - `secrets.get("KEY")` in the module `acme-pay` reads `PAKSHI_ACMEPAY_KEY`. The name of a setting leaves out the module's hyphens.
+- `runtimeOnlySettings` keeps the ID and the keys together on the Runtime, where nobody can read them back.
 - Read keys inside `connect`. Payments only runs it in a live environment, and uses its test merchant otherwise.
-- Payments answers `/webhooks/payments/<name>` and passes the unmodified body and headers to `verify`. Set `acknowledgement` if the provider reads the answer.
+- `connectAccounts` reads your settings once for the account that takes new payments. If the operator has set `OLD_MERCHANT`, it reads them again with `OLD_` in front.
+- `check` proves that the keys work and belong to `merchant`. Payments calls it before a release that brings new settings goes live. If your provider can't say whose keys they are, use the checkout that `check` gets. These keys must be able to read it if this account took it, and must not if another one did. It is null if there is nothing to compare.
+- Payments answers `/webhooks/payments/<name>` for both accounts and passes the unmodified body and headers to `verify`. Set `acknowledgement` if the provider reads the answer.
 - An embedded form that Pakshi doesn't know returns the action `{ kind: "embedded", provider: "other", module, values }`. Your site package reads `values` in the browser. No real provider has used this action yet, so expect it to change.
 
 The site adds the module and names it in `checkout({ providers: ["acme-pay"] })`. A misspelt name stops the release.

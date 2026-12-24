@@ -1,7 +1,8 @@
-import type { InvalidRelease } from "@pakshi/runtime";
+import type { InvalidRelease, Secrets } from "@pakshi/runtime";
 import type { PaymentAction } from "@repo/payments-contract";
 import * as Context from "effect/Context";
-import type * as Effect from "effect/Effect";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 export type { PaymentAction } from "@repo/payments-contract";
 export * from "./quotes.js";
@@ -89,6 +90,12 @@ export interface PaymentRefund {
   readonly status: "pending" | "succeeded" | "failed";
 }
 
+export interface KnownCheckout {
+  readonly merchant: string;
+  readonly sessionId: string;
+  readonly presentation: PaymentPresentation;
+}
+
 /** Throw when the outcome is unknown, such as after a timeout. */
 export interface PaymentProvider {
   /** The name of the provider's module. */
@@ -118,6 +125,12 @@ export interface PaymentProvider {
   decrypt?(encrypted: string): Promise<PaymentNotice | null>;
   /** What the answer to an accepted message must say, if the provider reads it. */
   readonly acknowledgement?: string;
+  /**
+   * Fails unless the keys work and belong to `merchant`. It changes nothing at the provider. A
+   * provider that can't say whose keys they are gets a checkout to compare. Its account can be
+   * another one, if the operator changed the ID and left out some of the keys.
+   */
+  check(latest: KnownCheckout | null): Promise<void>;
   readonly refunds?: {
     /** Repeating the original request must return the same refund. */
     start(request: RefundRequest): Promise<PaymentRefund | PaymentRejection>;
@@ -141,10 +154,42 @@ export function supportsPayment(
   );
 }
 
-export interface ProviderConnection {
-  /** Reads the operator's keys, so Payments only asks for it when the environment is live. */
-  readonly connect: Effect.Effect<PaymentProvider, InvalidRelease>;
+export interface PaymentAccount {
+  readonly adapter: PaymentProvider;
+  /** Every setting that it was connected with, without the module's prefix. */
+  readonly settings: readonly string[];
 }
+
+export interface ProviderConnection {
+  /**
+   * Reads the operator's keys, so Payments only asks for it when the environment is live. The
+   * first account takes new payments. The other one still settles its own. See `connectAccounts`.
+   */
+  readonly connect: Effect.Effect<readonly PaymentAccount[], InvalidRelease>;
+}
+
+const older = "OLD_";
+
+/**
+ * Connects the account that takes new payments. If the operator has set `OLD_MERCHANT`, it also
+ * connects the one before it, whose settings all start with `OLD_`.
+ */
+export const connectAccounts = Effect.fnUntraced(function* (
+  { get, find }: Pick<Secrets["Service"], "get" | "find">,
+  connect: (get: Secrets["Service"]["get"]) => Effect.Effect<PaymentProvider, InvalidRelease>,
+) {
+  const open = Effect.fnUntraced(function* (prefix: string) {
+    const settings: string[] = [];
+    const adapter = yield* connect((name, value, expects) => {
+      settings.push(prefix + name);
+      return get(prefix + name, value, expects);
+    });
+    return { adapter, settings };
+  });
+  const current = yield* open("");
+  if ((yield* find(older + "MERCHANT", Schema.String, "")) === null) return [current];
+  return [current, yield* open(older)];
+});
 
 /**
  * How Payments reaches a provider. A provider's module lists `PaymentProvider("stripe")` in

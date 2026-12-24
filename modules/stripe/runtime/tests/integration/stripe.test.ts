@@ -514,6 +514,14 @@ it("finds a session by checkout ID among the account's sessions without creating
   expect(submitted).toEqual([]);
 });
 
+it("confirms an account only if the key belongs to it", async () => {
+  const { provider, responses, submitted } = testAccount();
+  await provider.check(null);
+  responses.set("/v1/account", Response.json({ id: "acct_other", object: "account" }));
+  await expect(provider.check(null)).rejects.toThrow(/Stripe/u);
+  expect(submitted).toEqual([]);
+});
+
 it("rejects stale Stripe signatures even for a genuine event body", async () => {
   const { provider } = testAccount();
   const { body } = await signedNotice({});

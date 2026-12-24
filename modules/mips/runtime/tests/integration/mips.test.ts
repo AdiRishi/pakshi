@@ -213,6 +213,14 @@ it("requires the configured order amount unit and never guesses based on the exp
   expect((await provider.read(purchase, reference)).status).toBe("paid");
 });
 
+it("confirms an account only if mIPS answers for its operator", async () => {
+  const { provider, routes } = testMerchant();
+  routes.set("/api/orders_management", Response.json({ operation_status: "success" }));
+  await provider.check(null);
+  routes.set("/api/orders_management", Response.json({ operation_status: "fail" }));
+  await expect(provider.check(null)).rejects.toThrow(/mIPS/u);
+});
+
 it("rejects a mismatched session and ambiguous order history", async () => {
   const { provider, routes } = testMerchant();
   await expect(provider.read(purchase, "other")).rejects.toThrow(/mIPS/u);

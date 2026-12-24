@@ -1,4 +1,5 @@
 import type {
+  KnownCheckout,
   PaymentNotice,
   PaymentProvider,
   PaymentRefund,
@@ -96,6 +97,14 @@ export class Merchant implements PaymentProvider {
     _paymentId: string,
   ): Promise<readonly PaymentReversal[]> {
     return [];
+  }
+
+  /** Its keys can read its own sessions, and no others. As at Razorpay, they don't name an account. */
+  async check(latest: KnownCheckout | null) {
+    if (this.unavailable) throw new Error("The merchant is down");
+    if (!latest) return;
+    const mine = latest.merchant === this.merchant;
+    if (this.sessions.has(latest.sessionId) !== mine) throw new Error("Another account's keys");
   }
 
   notice(checkoutId: string, sessionId = this.session(checkoutId).current.id) {
