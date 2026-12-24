@@ -274,7 +274,7 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
       return new Response(`Invalid release. ${reason}`, { status: 400 });
     }
     try {
-      return new Response((await prepare(this.env, config)).id);
+      return new Response((await prepare(this.env, config, current.config)).id);
     } catch (error) {
       if (isInvalidRelease(error)) return new Response(error.message, { status: 400 });
       throw error;

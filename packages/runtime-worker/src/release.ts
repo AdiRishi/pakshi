@@ -158,14 +158,17 @@ export const isInvalidRelease = Schema.is(
   Schema.TaggedStruct("InvalidRelease", { message: Schema.String }),
 );
 
-/** Checks a release against the stored data, applies its additive changes and saves it. */
-export async function prepare(env: Bindings, config: RuntimeConfig) {
+/** Checks a release against the stored data and the live one, applies its additive changes and saves it. */
+export async function prepare(env: Bindings, config: RuntimeConfig, current?: RuntimeConfig) {
   await initializeReleases(env.DB);
   const { id, definition } = await releaseId(config);
   const known = await env.DB.prepare("SELECT 1 FROM runtime_releases WHERE id=?").bind(id).first();
   const hides = known !== null || isLocal(env);
   const release = await build(env, config, {});
-  const change = release.prepare({ hides });
+  const change = release.prepare({
+    hides,
+    live: (module) => current?.modules?.find(({ id }) => id === module)?.options,
+  });
   // Another initializer can install the same table after this one looked.
   await Effect.runPromise(
     Effect.retry(change, { times: 1, while: (error) => !isInvalidRelease(error) }),

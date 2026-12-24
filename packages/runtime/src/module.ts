@@ -53,9 +53,11 @@ export interface ModuleHandlers<Permission extends string = string> {
    * The Runtime installs every module's migrations, then runs every check, and only then
    * applies the changes the checks returned. `hides` is true
    * when stored data may disappear from view, because this release has run here before.
+   * `live` holds the module's options in the release that visitors see now, if there is one.
    */
   readonly prepare?: (release: {
     readonly hides: boolean;
+    readonly live: JsonObject | undefined;
   }) => Effect.Effect<Effect.Effect<void, Error>, Error>;
 }
 

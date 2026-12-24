@@ -30,7 +30,13 @@ import {
   runJob,
 } from "./dispatch.ts";
 import type { Bucket } from "./host.ts";
-import { loadModules, prepareModules, type LoadedModules, type ModuleEntry } from "./modules.ts";
+import {
+  loadModules,
+  prepareModules,
+  type PreparedRelease,
+  type LoadedModules,
+  type ModuleEntry,
+} from "./modules.ts";
 
 export interface ReleaseOptions {
   readonly db: D1Database;
@@ -132,7 +138,7 @@ export const openRelease = Effect.fnUntraced(function* (options: ReleaseOptions)
       visit: Visit & { readonly staff?: StaffMember | null },
     ): Effect.Effect<A, E> =>
       arrive(Effect.provideContext(effect, core(module)), database, services, visit),
-    prepare: (release: { readonly hides: boolean }) => prepareModules(db, modules, release),
+    prepare: (release: PreparedRelease) => prepareModules(db, modules, release),
     /** Runs what is due and picks up any schedule this release adds, changes or removes. */
     tick: jobs.tick,
     invoke: (call: ModuleCall, visit: Visit): Effect.Effect<Json, Error> =>
