@@ -6,7 +6,7 @@ import { RepairCard } from "../components/repair-card";
 import { SignIn } from "../components/sign-in";
 import { SiteHeader } from "../components/site-header";
 import { shop } from "../shop";
-import { signOut } from "../sign-in";
+import { visitors } from "../sign-in";
 import { type RepairPage, getRider, listRepairs } from "../site.functions";
 
 export const Route = createFileRoute("/repairs")({
@@ -65,7 +65,8 @@ function MyRepairs() {
               type="button"
               className="link cursor-pointer font-medium"
               onClick={() => {
-                signOut()
+                visitors
+                  .signOut({ fetchOptions: { throw: true } })
                   .then(() => router.invalidate())
                   .catch(() => setProblem("We could not sign you out. Try again."));
               }}

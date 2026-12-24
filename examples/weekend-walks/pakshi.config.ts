@@ -19,7 +19,14 @@ import { offers } from "./src/offers.ts";
 export default defineSite(
   {
     modules: {
-      auth: auth(),
+      auth: auth({
+        codeEmails: {
+          fr: {
+            subject: "Votre code de vérification",
+            text: "Votre code de vérification est {code}. Il expire dans {minutes} minutes. Ne communiquez jamais ce code. Si vous ne l'avez pas demandé, ignorez cet e-mail.",
+          },
+        },
+      }),
       data: data({
         collections: {
           bookings: {

@@ -127,7 +127,7 @@ export async function rehearsal(context: TestContext) {
     DB.prepare("CREATE TABLE site_user(id TEXT PRIMARY KEY, email TEXT NOT NULL) STRICT"),
     DB.prepare("INSERT INTO site_user VALUES('kim','kim@example.org')"),
     DB.prepare(
-      "CREATE TABLE site_factor(userId TEXT PRIMARY KEY REFERENCES site_user(id), state TEXT NOT NULL) STRICT",
+      "CREATE TABLE site_two_factor(userId TEXT PRIMARY KEY REFERENCES site_user(id), state TEXT NOT NULL) STRICT",
     ),
     DB.prepare("CREATE TABLE site_session(token TEXT)"),
     DB.prepare("INSERT INTO site_session VALUES (?)").bind(privateValue),

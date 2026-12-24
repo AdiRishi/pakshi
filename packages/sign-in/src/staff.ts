@@ -6,28 +6,20 @@ import {
   identity,
   initializeDirectory,
   options,
-  signInWithPassword,
+  passwordPolicy,
   type Directory,
 } from "./directory.ts";
 
-const passwordPolicy = { enabled: true, minPasswordLength: 12, maxPasswordLength: 128 };
-
 export async function initializeSignIn(db: D1Database) {
   await initializeDirectory("staff", db);
-  await db.batch([
-    db.prepare(`CREATE TRIGGER IF NOT EXISTS staff_replace_reset
+  await db
+    .prepare(`CREATE TRIGGER IF NOT EXISTS staff_replace_reset
       AFTER INSERT ON staff_verification WHEN NEW.identifier GLOB 'reset:*'
       BEGIN
         DELETE FROM staff_verification WHERE value = NEW.value AND id <> NEW.id
           AND identifier GLOB 'reset:*';
-      END`),
-    // Better Auth revokes before the password write. D1 can admit a sign-in between the two.
-    db.prepare(`CREATE TRIGGER IF NOT EXISTS staff_revoke_sessions
-      AFTER UPDATE OF password ON staff_account
-      BEGIN
-        DELETE FROM staff_session WHERE userId = NEW.userId;
-      END`),
-  ]);
+      END`)
+    .run();
 }
 
 interface Credentials {
@@ -43,10 +35,11 @@ export function makeSignIn(directory: Directory) {
 
   async function signIn({ email, password }: Credentials) {
     try {
-      const login = await signInWithPassword("staff", directory.db, email, () =>
-        api.signInEmail({ body: { email, password }, returnHeaders: true }),
-      );
-      return login && { user: identity(login.response.user), headers: login.headers };
+      const { response, headers } = await api.signInEmail({
+        body: { email, password },
+        returnHeaders: true,
+      });
+      return { user: identity(response.user), headers };
     } catch (error) {
       if (!isAPIError(error)) throw error;
       if (error.statusCode === 400 || error.body?.code === codes.INVALID_EMAIL_OR_PASSWORD.code) {

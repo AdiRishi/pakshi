@@ -21,6 +21,9 @@ try {
     }
     await copyFile(fixture, join(cwd, "consumer.ts"));
   }
+  // Names the modules a dependency's own types expect from another runtime.
+  const ambient = "tests/ambient.d.ts";
+  if (existsSync(ambient)) await copyFile(ambient, join(cwd, "ambient.d.ts"));
   await writeFile(
     join(cwd, "package.json"),
     JSON.stringify({ private: true, type: "module", dependencies }),

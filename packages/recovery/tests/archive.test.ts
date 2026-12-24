@@ -88,8 +88,8 @@ INSERT INTO collection_fields VALUES('records_626f6f6b696e6773','confirmedDate',
 INSERT INTO collection_fields VALUES('records_626f6f6b696e6773','estimate','integer',0);
 CREATE TABLE site_user (id TEXT PRIMARY KEY,email TEXT NOT NULL) STRICT;
 INSERT INTO site_user VALUES ('visitor','camille@example.com');
-CREATE TABLE site_factor (userId TEXT PRIMARY KEY REFERENCES site_user(id) ON DELETE CASCADE,state TEXT NOT NULL) STRICT;
-INSERT INTO site_factor VALUES('visitor','encrypted-state');
+CREATE TABLE site_two_factor (userId TEXT PRIMARY KEY REFERENCES site_user(id) ON DELETE CASCADE,state TEXT NOT NULL) STRICT;
+INSERT INTO site_two_factor VALUES('visitor','encrypted-state');
 CREATE TABLE records_626f6f6b696e6773(
   id TEXT PRIMARY KEY,owner TEXT NOT NULL,idempotency_key TEXT NOT NULL,version TEXT NOT NULL,created_at INTEGER NOT NULL,
   field_706c61636573 INTEGER NOT NULL,field_7265717565737465644461746573 TEXT NOT NULL,
@@ -130,7 +130,7 @@ function backup(directory: string, sql = dump, missing?: string) {
         new Set(tables),
         new Set([
           "site_user",
-          "site_factor",
+          "site_two_factor",
           "records_626f6f6b696e6773",
           "collection_fields",
           "forms_revisions",
@@ -214,7 +214,7 @@ await test("rehearsal preserves the build, submission, draft, ready media and in
     "camille@example.com",
   );
   assert.equal(
-    db.prepare("SELECT state FROM site_factor WHERE userId='visitor'").get()?.state,
+    db.prepare("SELECT state FROM site_two_factor WHERE userId='visitor'").get()?.state,
     "encrypted-state",
   );
   assert.equal(db.prepare("SELECT lease FROM evidence_email_deliveries").get()?.lease, null);
@@ -222,7 +222,7 @@ await test("rehearsal preserves the build, submission, draft, ready media and in
   assert.equal(
     db
       .prepare(
-        "SELECT 1 FROM sqlite_schema WHERE name IN ('email_deliveries','guests','staff_sessions','site_session','site_verification','test_auth_messages','site_account','site_factor_session','site_enrollment')",
+        "SELECT 1 FROM sqlite_schema WHERE name IN ('email_deliveries','guests','staff_sessions','site_session','site_verification','test_auth_messages','site_account')",
       )
       .get(),
     undefined,
@@ -520,7 +520,7 @@ await test("the export cannot attach databases, inject triggers or include crede
 await test("a missing application table or broken reference prevents publication", async () => {
   using temp = mkdtempDisposableSync(join(tmpdir(), "broken-"));
   const archive = join(temp.path, "archive");
-  await assert.rejects(backup(archive, dump.replace(/^.*site_factor.*$/gmu, "")), /incomplete/);
+  await assert.rejects(backup(archive, dump.replace(/^.*site_two_factor.*$/gmu, "")), /incomplete/);
   await assert.rejects(backup(archive, dump.split("CREATE TABLE content_media")[0]), /incomplete/);
   await assert.rejects(backup(archive, dump.replace("('r',0,0)", "('missing',0,0)")), /incomplete/);
   assert.deepEqual(readdirSync(temp.path), []);

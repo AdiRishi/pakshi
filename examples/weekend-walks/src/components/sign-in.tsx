@@ -1,14 +1,7 @@
 import { useState } from "react";
 
 import { accountMessages } from "../account-messages";
-import {
-  isEmail,
-  requestCode,
-  signInWithPassword,
-  signOut,
-  verifyCode,
-  verifySecondStep,
-} from "../auth";
+import { isEmail, requestCode, signInWithPassword, verifyCode, verifySecondStep } from "../auth";
 import type { Locale } from "../locale";
 import { messages } from "../messages";
 import {
@@ -42,7 +35,7 @@ export function SignIn({ locale, onVerified, cookiesBlocked }: SignInProps) {
   const [focus, setFocus] = useState<"email" | "password" | null>(null);
   const [resent, setResent] = useState(false);
   const { pending, problem, attempt, reject, clearProblem } = useAttempt<
-    "send" | "verify" | "password" | "factor" | "cancel"
+    "send" | "verify" | "password" | "factor"
   >({
     startsWith: cookiesBlocked
       ? { field: "email", message: "cookiesBlocked", wrongEntry: false }
@@ -70,7 +63,7 @@ export function SignIn({ locale, onVerified, cookiesBlocked }: SignInProps) {
         unavailable: "sendFailed",
       },
       async () => {
-        await requestCode(email, locale);
+        await requestCode(email);
         setCode("");
         setPassword("");
         setResent(step === "code");
@@ -203,20 +196,7 @@ export function SignIn({ locale, onVerified, cookiesBlocked }: SignInProps) {
     <ol className="route trail sign-in">
       <Stop state="passed">
         <p className="text-lg font-bold">{email}</p>
-        <TextButton
-          pending={pending !== null}
-          onClick={() => {
-            if (step !== "factor") return returnToEmail();
-            attempt(
-              "cancel",
-              { field: factor.kind, invalid: "cancelFailed", unavailable: "cancelFailed" },
-              async () => {
-                await signOut();
-                returnToEmail();
-              },
-            );
-          }}
-        >
+        <TextButton pending={pending !== null} onClick={returnToEmail}>
           {step === "factor" ? account.startAgain : t.changeEmail}
         </TextButton>
       </Stop>
@@ -265,8 +245,6 @@ export function SignIn({ locale, onVerified, cookiesBlocked }: SignInProps) {
               onChange={setFactor}
               pending={pending !== null}
               problem={problem}
-              takesFocus
-              hint={account.factorHint}
               t={account}
             />
             <Button pending={pending !== null} className="mt-4 w-full">

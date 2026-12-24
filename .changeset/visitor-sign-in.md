@@ -7,4 +7,4 @@
 "create-pakshi": minor
 ---
 
-Let visitors sign in with an emailed code on English and French account pages. Configure a separate sender with `PAKSHI_AUTH_EMAIL_FROM`. Pass `{ guest, cookie }` to `createClient` in place of a single guest credential. Use a fresh Runtime when adding Auth to a site.
+Let visitors sign in with an emailed code. Import `createAuthClient` from `@pakshi/auth/client` for a typed browser client, and pass `/__pakshi/auth/` requests to `site.auth.handle`. Write the email in the site's languages with `auth({ codeEmails })`. English is the fallback. Configure a separate sender with `PAKSHI_AUTH_EMAIL_FROM`. Pass `{ guest, cookie }` to `createClient` in place of a single guest credential.

@@ -30,10 +30,11 @@ const en = {
   passwordOn: "If you forget it, sign in with an emailed code and change it here.",
   createPassword: "Create password",
   changePassword: "Change password",
-  checkEmail: "Check it's you",
+  checkIdentity: "Check it's you",
   checkEmailHint: "We'll email you a code before anything changes.",
   codeSent: "Code emailed",
   emailedCode: "Code from our email",
+  currentPassword: "Current password",
   newPassword: "New password",
   newPasswordHint: "At least 12 characters. Several unrelated words work well.",
   choosePassword: "Choose a password",
@@ -50,7 +51,7 @@ const en = {
   setUp: "Set up",
   continue: "Continue",
   checking: "Checking…",
-  setupExpired: "This setup key has expired. Cancel and start setup again to get a new key.",
+  setUpHint: "You'll need an authenticator app on your phone.",
   linkApp: "Link your authenticator app",
   linkAppHint: "Scan this with an authenticator app, or enter the key by hand.",
   enterKeyHint: "Enter this key in an authenticator app.",
@@ -74,11 +75,9 @@ const en = {
 
   newBackupCodes: "New backup codes",
   replaceCodesHint: "This replaces your current backup codes, including any you haven't used.",
-  codesLost:
-    "Two-step sign-in is on, but your backup codes didn't reach this page. Make a new set with the next code your app shows.",
   makeCodes: "Make new codes",
   makingCodes: "Making codes…",
-  codesReplaced: "Your new backup codes are ready to use. We signed you out on your other devices.",
+  codesReplaced: "Your new backup codes are ready to use.",
   turnOff: "Turn off",
   turnOffHint:
     "You'll sign in without a code from your app, and your backup codes will stop working.",
@@ -89,23 +88,20 @@ const en = {
   problems: {
     ...messages.en.signInProblems,
     passwordMissing: "Enter your password.",
+    passwordWrong: "That password is wrong. Try again.",
+    stale: "Sign out, then sign in again. You can change this for ten minutes after you sign in.",
     passwordRefused: "That email and password don't match. Try again, or use an emailed code.",
     passwordUnchecked: "We couldn't sign you in. Check your connection and try again.",
-    cancelFailed: "We couldn't cancel this sign-in. Check your connection and try Start again.",
     appCodeRefused: "That code didn't work. Wait for your app to show a new one, then enter it.",
     secondStepRefused:
       "That code didn't work. Wait for your app to show a new one, or start again if you've tried a few times.",
-    backupCodeIncomplete: "Enter all 18 letters and digits of a backup code.",
-    backupCodeRefused: "That backup code is wrong or already used. Try another one.",
+    backupCodeIncomplete: "Enter all 10 letters and digits of a backup code.",
     secondStepBackupRefused:
       "That backup code is wrong or already used. Try another one, or start again if you've tried a few times.",
     passwordLength: "Use between 12 and 128 characters.",
-    passwordCodesRefused:
-      "One of those codes is wrong or has expired. Send a new email code, and wait for your app to show a new one.",
     changeUnconfirmed:
       "We didn't get a reply, so we can't tell whether that worked. Send a new code and try again.",
-    factorUnconfirmed:
-      "We didn't get a reply. Check your connection, then try again with a new code from your app.",
+    twoStepUnconfirmed: "We didn't get a reply. Check your connection, then try again.",
   },
 };
 
@@ -145,10 +141,11 @@ const fr: AccountMessages = {
     "En cas d'oubli, connectez-vous avec un code reçu par e-mail et changez-le sur cette page.",
   createPassword: "Créer un mot de passe",
   changePassword: "Changer le mot de passe",
-  checkEmail: "Confirmez votre identité",
+  checkIdentity: "Confirmez votre identité",
   checkEmailHint: "Nous envoyons un code à votre adresse avant toute modification.",
   codeSent: "Code envoyé par e-mail",
   emailedCode: "Code reçu par e-mail",
+  currentPassword: "Mot de passe actuel",
   newPassword: "Nouveau mot de passe",
   newPasswordHint:
     "Au moins 12 caractères. Plusieurs mots sans rapport entre eux conviennent bien.",
@@ -168,8 +165,7 @@ const fr: AccountMessages = {
   setUp: "Configurer",
   continue: "Continuer",
   checking: "Vérification…",
-  setupExpired:
-    "Cette clé a expiré. Annulez la configuration et recommencez pour obtenir une nouvelle clé.",
+  setUpHint: "Il vous faut une application d'authentification sur votre téléphone.",
   linkApp: "Associez votre application d'authentification",
   linkAppHint: "Scannez ce code avec une application d'authentification, ou saisissez la clé.",
   enterKeyHint: "Saisissez cette clé dans une application d'authentification.",
@@ -195,12 +191,9 @@ const fr: AccountMessages = {
   newBackupCodes: "Nouveaux codes de secours",
   replaceCodesHint:
     "Vos codes de secours actuels seront remplacés, même ceux que vous n'avez pas utilisés.",
-  codesLost:
-    "La validation en deux étapes est activée, mais vos codes de secours ne sont pas arrivés sur cette page. Créez-en de nouveaux avec le prochain code affiché par votre application.",
   makeCodes: "Créer de nouveaux codes",
   makingCodes: "Création des codes…",
-  codesReplaced:
-    "Vos nouveaux codes de secours sont prêts. Vos autres appareils ont été déconnectés.",
+  codesReplaced: "Vos nouveaux codes de secours sont prêts.",
   turnOff: "Désactiver",
   turnOffHint:
     "Vous vous connecterez sans code de votre application, et vos codes de secours ne fonctionneront plus.",
@@ -212,25 +205,24 @@ const fr: AccountMessages = {
   problems: {
     ...messages.fr.signInProblems,
     passwordMissing: "Saisissez votre mot de passe.",
+    passwordWrong: "Ce mot de passe est incorrect. Réessayez.",
+    stale:
+      "Déconnectez-vous, puis reconnectez-vous. Vous pourrez faire cette modification dans les dix minutes suivantes.",
     passwordRefused:
       "L'adresse et le mot de passe ne correspondent pas. Réessayez ou utilisez un code reçu par e-mail.",
     passwordUnchecked: "La connexion a échoué. Vérifiez votre connexion internet, puis réessayez.",
-    cancelFailed: "La connexion n'a pas pu être annulée. Vérifiez votre réseau et réessayez.",
     appCodeRefused:
       "Ce code n'a pas fonctionné. Attendez que votre application en affiche un nouveau, puis saisissez-le.",
     secondStepRefused:
       "Ce code n'a pas fonctionné. Attendez que votre application en affiche un nouveau, ou recommencez après plusieurs essais.",
-    backupCodeIncomplete: "Saisissez les 18 lettres et chiffres d'un code de secours.",
-    backupCodeRefused: "Ce code de secours est incorrect ou déjà utilisé. Essayez-en un autre.",
+    backupCodeIncomplete: "Saisissez les 10 lettres et chiffres d'un code de secours.",
     secondStepBackupRefused:
       "Ce code de secours est incorrect ou déjà utilisé. Essayez-en un autre, ou recommencez après plusieurs essais.",
     passwordLength: "Utilisez entre 12 et 128 caractères.",
-    passwordCodesRefused:
-      "L'un de ces codes est incorrect ou a expiré. Demandez un nouveau code par e-mail et attendez que votre application en affiche un autre.",
     changeUnconfirmed:
       "Nous n'avons pas reçu de réponse et ne savons pas si l'opération a abouti. Demandez un nouveau code et réessayez.",
-    factorUnconfirmed:
-      "Nous n'avons pas reçu de réponse. Vérifiez votre connexion internet, puis réessayez avec un nouveau code de votre application.",
+    twoStepUnconfirmed:
+      "Nous n'avons pas reçu de réponse. Vérifiez votre connexion internet, puis réessayez.",
   },
 };
 

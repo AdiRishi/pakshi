@@ -4,7 +4,8 @@
   "license": "MIT",
   "type": "module",
   "exports": {
-    ".": "./dist/index.js"
+    ".": "./dist/index.js",
+    "./client": "./dist/client.js"
   },
   "publishConfig": {
     "access": "public",
@@ -17,6 +18,7 @@
     "test": "check-package && node --test tests/**/*.test.ts"
   },
   "dependencies": {
+    "better-auth": "catalog:",
     "pakshi": "workspace:*"
   },
   "devDependencies": {
