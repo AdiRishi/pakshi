@@ -156,12 +156,10 @@ export const openRelease = Effect.fnUntraced(function* (options: ReleaseOptions)
     core,
   );
   const { modules, services } = loaded;
-  const places: readonly Place[] = yield* layOut(modules, [
-    ...options.modules.map(({ module }) => module.name),
-    "jobs",
-    ...hostModules.map(({ module }) => module.name),
-    "team",
-  ]);
+  const places: readonly Place[] = yield* layOut(modules, {
+    site: options.modules.map(({ module }) => module.name),
+    runtime: ["jobs", ...hostModules.map(({ module }) => module.name), "team"],
+  });
   const schedules = yield* ownedSchedules(modules, environment.preview);
   const deliver = (job: QueuedJob, visit: Visit) =>
     jobs.deliver(

@@ -204,6 +204,32 @@ it("offers each member only what their permissions open, in the site's order", a
   expect(await entries()).toEqual([]);
 });
 
+it("keeps Jobs first under Activity when a module adds a page there", async () => {
+  const mail = defineModule({
+    name: "mail",
+    options: Schema.Struct({}),
+    permissions: { read: { label: "See lost letters" } },
+    make: () =>
+      Effect.succeed({
+        studio: [
+          group("activity", { label: "Mail" }, [
+            screen("/mail/lost", { label: "Lost letters", permission: "read" }),
+          ]),
+        ],
+      }),
+  });
+  const { member, operator } = await open(1, [{ module: mail, options: {} }]);
+  expect(outline(await operator("studio/entries"))).toEqual([
+    "/pages/kennel/dogs",
+    { yard: ["/yard/gate"] },
+    { activity: ["/activity/jobs", "/mail/lost"] },
+    "/team",
+  ]);
+  expect(outline(await member("mail.read")("studio/entries"))).toEqual([
+    { activity: ["/mail/lost"] },
+  ]);
+});
+
 it("says what a member may do on a page, and counts only what they may open", async () => {
   const { member } = await open(7);
   const [seen] = await member("kennel.look")<readonly StudioEntry[]>("studio/entries");

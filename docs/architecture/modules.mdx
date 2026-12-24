@@ -207,7 +207,7 @@ Each operation is also part of the staff API, at an address such as `POST /api/r
 
 A label is text, or text in several languages, such as `{ en: "Seats", fr: "Places" }`. Studio shows the reader's language, or English. Permissions, fields and actions take the same labels. A permission can add `help` for the team page, and `needs` for another permission that it is useless without.
 
-`group("activity", { label: "Activity" }, [...])` puts several pages under one heading. Modules that use the same group name share it. Studio's navigation follows `pakshi.config.ts` from top to bottom, and staff land on the first entry they may use.
+`group("activity", { label: "Activity" }, [...])` puts several pages under one heading. Modules that use the same group name share it. Studio's navigation follows `pakshi.config.ts` from top to bottom, and staff land on the first entry they may use. A page that you add to **Activity** comes after Jobs and Workflows.
 
 **If a page isn't enough,** build your own screen on the staff API. `POST /api/studio/entries` returns the pages and operations that the signed-in member may use, and [`@pakshi/staff`](/capabilities/identity#staff-use-a-separate-api) calls them. A module can't add React code to Studio, because a script there could act as the member. `screen("/inbox", { ... })` only opens screens that Studio itself ships.
 
