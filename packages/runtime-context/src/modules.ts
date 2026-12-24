@@ -3,9 +3,10 @@ import {
   type CoreServices,
   type ModuleHandlers,
   type RuntimeModule,
+  tablePrefix,
 } from "@pakshi/runtime";
 import { MigrationError, prepareMigrations } from "@repo/migrations";
-import type { JsonObject } from "@repo/protocol";
+import { settingPrefix, type JsonObject } from "@repo/protocol";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Scope from "effect/Scope";
@@ -39,6 +40,12 @@ export const planModules = Effect.fnUntraced(function* (entries: readonly Module
   for (const entry of entries) {
     const { name, provides } = entry.module;
     if (byName.has(name)) return yield* invalid(`Add the ${name} module only once.`);
+    const prefix = tablePrefix(name);
+    const other = [...byName.keys()].find((known) => tablePrefix(known) === prefix);
+    if (other)
+      return yield* invalid(
+        `The ${other} and ${name} modules would share the ${prefix} tables and the ${settingPrefix(name)} settings. Remove one of them.`,
+      );
     byName.set(name, entry);
     for (const service of provides) providers.set(service, entry);
   }

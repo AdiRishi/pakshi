@@ -23,7 +23,10 @@ export class Caller extends Context.Service<
     /** Resolved by the Auth module when first read. */
     readonly user: Effect.Effect<SiteUser | null>;
     readonly staff: StaffMember | null;
-    /** The visitor's IP address, if the site passes it on. Use it only to limit abuse. */
+    /**
+     * The visitor's IP address, if the site passes it on. For IPv6 it is their /64 network, such
+     * as `2001:db8:0:7::/64`, because a visitor can choose the rest. Use it only to limit abuse.
+     */
     readonly address: string | null;
   }
 >()("runtime/Caller") {}

@@ -114,6 +114,7 @@ export default defineModule({
 - `name` is permanent. The module's tables start with it, and its permissions, pending jobs and staff addresses use it.
 - `options` is the schema for what the site sets in `pakshi.config.ts`. An invalid setting stops the release.
 - `make` returns what the module can do. Besides `site`, `staff` and `jobs`, it can return `schedules`, `webhooks` at `/webhooks/<module>/<name>`, `http` for whole requests that the site passes on, such as an upload, and `staffHttp` for whole requests from staff.
+- A schedule runs by the clock in production. In a preview it waits until someone starts it, unless it sets `runInPreviews: true`. Set that for work that only looks after the module's own data, such as deleting old files. Leave it out if the work contacts people or other services.
 - `prepare` checks stored data against the new settings and returns the additive change to make. The Runtime first installs every module's migrations. It then runs every check, and applies the changes they return only when all of them pass. A refused release can leave its migrations installed. The live release ignores the tables and columns it does not know.
 
 Module webhooks only work on a standalone Runtime for now. Pakshi Cloud has no public `/webhooks` address, so a provider cannot reach a module on a managed site.
@@ -129,9 +130,9 @@ Every module can use these services.
 | `Secrets` | Settings that the operator keeps on the host. |
 | `Limiter` | Cloudflare's rate limiter, against spam and abuse. |
 | `Environment` | The environment's ID and origin, and whether it is simulated. |
-| `Caller` | The guest, signed-in user or staff member behind this call, and the visitor's IP address if the site passes it on. The Runtime looks up the signed-in user only if the module asks. |
+| `Caller` | The guest, signed-in user or staff member behind this call, and the visitor's IP address if the site passes it on. One visitor can use a whole IPv6 `/64` network, so an IPv6 address arrives as that network. The Runtime looks up the signed-in user only if the module asks. |
 
-A module reads a setting with `secrets.get("CRM_URL", schema, "a public HTTPS address")`. For a module named `forms`, that is `PAKSHI_FORMS_CRM_URL` on the publisher. The deployment uploads every variable that starts with the prefix of one of the site's modules, and stops if a module cannot read what it needs.
+A module reads a setting with `secrets.get("CRM_URL", schema, "a public HTTPS address")`. For a module named `forms`, that is `PAKSHI_FORMS_CRM_URL` on the publisher. The deployment uploads every variable that starts with the prefix of one of the site's modules, and stops if a module cannot read what it needs. A simulated environment has no operator settings. Check that `Environment.mode` is `"live"` before you read one, and use a stand-in for the provider otherwise. Email keeps its messages in a test inbox, for example.
 
 ```text title="A missing setting"
 Set PAKSHI_FORMS_CRM_URL to a public HTTPS address.
@@ -277,4 +278,4 @@ Before it deploys a Runtime with independent modules, the CLI starts it once aga
 
 `migrations` is a list of steps, and each step is a list of SQL statements that run together. The first step is number 1. Append a new step for each change and leave the earlier ones as they are. The Runtime stops if an installed step has been edited. [Apply migrations safely](/architecture/migrations#apply-migrations-safely) explains the history it keeps.
 
-Every table name must start with the module's name and an underscore, without hyphens. The backup command includes every table the release's modules own, so keep provider secrets and short-lived credentials out of them.
+Every table name must start with the module's name and an underscore, without hyphens. A site cannot use two modules whose names differ only in hyphens, such as `garden-shed` and `gardenshed`, because they would share tables and settings. The backup command includes every table the release's modules own, so keep provider secrets and short-lived credentials out of them.

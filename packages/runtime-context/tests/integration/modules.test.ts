@@ -90,7 +90,9 @@ const auth = defineModule({
 
 type Entries = readonly (readonly [RuntimeModule, Record<string, string>?])[];
 
-const open = (...entries: Entries) =>
+const open = (...entries: Entries) => openIn("live", ...entries);
+
+const openIn = (mode: "live" | "simulated", ...entries: Entries) =>
   Effect.runPromise(
     openRelease({
       db: env.DB,
@@ -101,7 +103,7 @@ const open = (...entries: Entries) =>
       environment: {
         id: "walks",
         siteOrigin: "https://walks.example",
-        mode: "live",
+        mode,
         preview: false,
         release: null,
       },
@@ -143,6 +145,45 @@ const loop = [
   }),
 ] as const;
 
+/** Two modules that differ only in name, to show what each may reach. */
+const store = (name: string) =>
+  defineModule({
+    name,
+    options: Schema.Struct({}),
+    permissions: { read: { label: "Read" }, write: { label: "Write" } },
+    make: Effect.fnUntraced(function* () {
+      const files = yield* Files;
+      const limiter = yield* Limiter;
+      const key = yield* (yield* Secrets).get("KEY", Schema.NonEmptyString, "the shed's key");
+      return {
+        site: {
+          key: operation(Schema.Null, Schema.String, () => Effect.succeed(key)),
+          allow: operation(Schema.String, Schema.Boolean, limiter.allow),
+          knock: operation(
+            Schema.Null,
+            Schema.Boolean,
+            Effect.fnUntraced(function* () {
+              const { address } = yield* Caller;
+              return yield* limiter.allow(`knock:${address}`);
+            }),
+          ),
+        },
+        staffHttp: {
+          note: staffRequest({
+            permission: ["read", "write"],
+            run: Effect.fnUntraced(function* (request) {
+              if (request.method === "DELETE") yield* files.delete(["note"]);
+              if (request.method === "PUT")
+                yield* files.put("note", yield* Effect.promise(() => request.bytes()));
+              const note = yield* files.get("note");
+              return new Response(note?.body ?? "Nothing here");
+            }),
+          }),
+        },
+      };
+    }),
+  });
+
 it.each<{ problem: string; entries: Entries; message: string }>([
   {
     problem: "missing dependency",
@@ -166,6 +207,12 @@ it.each<{ problem: string; entries: Entries; message: string }>([
       [weather, { today: "Rain" }],
     ],
     message: "Add the weather module only once.",
+  },
+  {
+    problem: "clash between two names that need the same tables and settings",
+    entries: [[store("shed")], [store("sh-ed")]],
+    message:
+      "The shed and sh-ed modules would share the shed_ tables and the PAKSHI_SHED_ settings. Remove one of them.",
   },
   {
     problem: "invalid settings",
@@ -281,37 +328,6 @@ it("runs work added by follow-up work, and refuses work added once everything ha
   expect(() => kept(Effect.void)).toThrow("already finished");
 });
 
-/** Two modules that differ only in name, to show what each may reach. */
-const store = (name: string) =>
-  defineModule({
-    name,
-    options: Schema.Struct({}),
-    permissions: { read: { label: "Read" }, write: { label: "Write" } },
-    make: Effect.fnUntraced(function* () {
-      const files = yield* Files;
-      const limiter = yield* Limiter;
-      const key = yield* (yield* Secrets).get("KEY", Schema.NonEmptyString, "the shed's key");
-      return {
-        site: {
-          key: operation(Schema.Null, Schema.String, () => Effect.succeed(key)),
-          allow: operation(Schema.String, Schema.Boolean, limiter.allow),
-        },
-        staffHttp: {
-          note: staffRequest({
-            permission: ["read", "write"],
-            run: Effect.fnUntraced(function* (request) {
-              if (request.method === "DELETE") yield* files.delete(["note"]);
-              if (request.method === "PUT")
-                yield* files.put("note", yield* Effect.promise(() => request.bytes()));
-              const note = yield* files.get("note");
-              return new Response(note?.body ?? "Nothing here");
-            }),
-          }),
-        },
-      };
-    }),
-  });
-
 it("passes a raw staff request to its module, whose files no other module can reach", async () => {
   const [shed, barn] = await Promise.all([open([store("shed")]), open([store("weather")])]);
   const note = async (release: typeof shed, name: string, method: string, body?: string) => {
@@ -338,6 +354,9 @@ it("gives a module its own settings and names the one that is missing", async ()
   await expect(open([store("garden-shed")])).rejects.toThrow(
     "Set PAKSHI_GARDENSHED_KEY to the shed's key.",
   );
+  await expect(openIn("simulated", [store("shed")])).rejects.toThrow(
+    "shed cannot read PAKSHI_SHED_KEY, because a simulated environment has no operator settings.",
+  );
 });
 
 it("counts each key of each module apart", async () => {
@@ -350,4 +369,27 @@ it("counts each key of each module apart", async () => {
   expect(answers.at(-1)).toBe(false);
   expect(await allow(shed, "shed", "grace")).toBe(true);
   expect(await allow(barn, "weather", "ada")).toBe(true);
+});
+
+it("limits an IPv6 visitor by their network, because they choose the rest of the address", async () => {
+  const shed = await open([store("shed")]);
+  const knock = (address: string) =>
+    Effect.runPromise(
+      shed.invoke(
+        { module: "shed", operation: "knock", input: null, credentials: { address } },
+        visit,
+      ),
+    );
+  const answers = [];
+  for (let i = 1; i <= 40; i++) answers.push(await knock(`2001:db8:0:7:${i.toString(16)}::1`));
+  expect(answers[0]).toBe(true);
+  expect(answers.at(-1)).toBe(false);
+  expect(await knock("2001:DB8::7:0:0:0:9")).toBe(false);
+  expect(await knock("2001:db8:0:8::1")).toBe(true);
+
+  for (let i = 0; i < 40; i++) await knock("198.51.100.4");
+  expect(await knock("198.51.100.4")).toBe(false);
+  expect(await knock("::ffff:198.51.100.4")).toBe(false);
+  expect(await knock("::ffff:198.51.100.5")).toBe(true);
+  expect(await knock("198.51.100.6")).toBe(true);
 });

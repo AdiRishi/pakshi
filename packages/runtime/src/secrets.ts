@@ -14,7 +14,8 @@ export class Secrets extends Context.Service<
     /**
      * Reads `PAKSHI_<MODULE>_<NAME>`. A missing or malformed value stops the release, with
      * a message made from `expects`, such as "an HTTPS address". Only call it for a setting
-     * the module needs. A simulated environment has none.
+     * the module needs. A simulated environment has no settings, so check `Environment.mode`
+     * first and use a stand-in for the provider there.
      */
     readonly get: <A>(
       name: string,
