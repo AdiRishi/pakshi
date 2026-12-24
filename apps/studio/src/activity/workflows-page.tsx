@@ -12,10 +12,10 @@ import { Segments } from "../components/segments.tsx";
 import { Empty, Loading, LoadFailed } from "../components/states.tsx";
 import { formatMoment, formatRecent } from "../format.ts";
 import { useLocale } from "../i18n/index.ts";
+import { SectionPicker } from "../shell/section-picker.tsx";
 import { runsQuery } from "./data.ts";
 import { fieldLabel } from "./details.ts";
 import { RunMark } from "./run-mark.tsx";
-import { SectionPicker } from "./section-picker.tsx";
 import { StartDialog } from "./start-dialog.tsx";
 
 const route = getRouteApi("/activity/workflows");
@@ -49,7 +49,7 @@ export function WorkflowsPage() {
               </Button>
             )}
           </div>
-          <SectionPicker section="workflows" />
+          <SectionPicker />
           <Segments
             label={t("activity.workflows.show")}
             value={state ?? "all"}

@@ -13,6 +13,7 @@ import { Select } from "../components/select.tsx";
 import { Alert, Empty, Loading, LoadFailed } from "../components/states.tsx";
 import { useWide } from "../components/use-wide.ts";
 import { fieldLabel } from "../content/entries.ts";
+import { readLabel } from "../i18n/index.ts";
 import { ActionDialog } from "./action-dialog.tsx";
 import { findCollection, type Collections } from "./data.ts";
 import { EditDialog } from "./edit-dialog.tsx";
@@ -203,7 +204,7 @@ function CollectionActions({ collection }: { collection: StaffCollection }) {
               else run.mutate({ action: action.name, input: {} });
             }}
           >
-            {action.label}
+            {readLabel(action.label)}
           </Button>
         ))}
       {run.problem && <Alert>{run.problem}</Alert>}

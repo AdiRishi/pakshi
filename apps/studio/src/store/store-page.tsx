@@ -1,16 +1,14 @@
 import type { CommerceOverview as Overview } from "@pakshi/staff";
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Select } from "../components/select.tsx";
 import { Loading, LoadFailed } from "../components/states.tsx";
+import { SectionPicker } from "../shell/section-picker.tsx";
 import { overviewQuery } from "./data.ts";
-import { storeSections, type StoreSection } from "./sections.ts";
 
 interface StorePageProps {
-  section: StoreSection["label"];
+  section: "products" | "stock" | "regions" | "discounts" | "giftCards";
   /** Drawn beside the title once the shop has loaded. */
   action: (overview: Overview) => ReactNode;
   children: (overview: Overview) => ReactNode;
@@ -18,7 +16,6 @@ interface StorePageProps {
 
 export function StorePage({ section, action, children }: StorePageProps) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const { data: overview, ...query } = useQuery(overviewQuery);
   const title = t(`store.sections.${section}`);
 
@@ -31,22 +28,7 @@ export function StorePage({ section, action, children }: StorePageProps) {
             <h1 className="text-xl">{title}</h1>
             {overview && action(overview)}
           </div>
-          <div className="lg:hidden">
-            <Select
-              aria-label={t("store.section")}
-              value={section}
-              onChange={({ target }) => {
-                const next = storeSections.find(({ label }) => label === target.value);
-                if (next) navigate({ to: next.to }).catch(reportError);
-              }}
-            >
-              {storeSections.map(({ label }) => (
-                <option key={label} value={label}>
-                  {t(`store.sections.${label}`)}
-                </option>
-              ))}
-            </Select>
-          </div>
+          <SectionPicker />
         </header>
         {overview ? (
           children(overview)

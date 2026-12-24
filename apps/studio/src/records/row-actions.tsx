@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { Button, IconButton } from "../components/button.tsx";
 import { Menu, MenuItem } from "../components/menu.tsx";
+import { readLabel } from "../i18n/index.ts";
 import type { ListedRecord } from "./use-listed.ts";
 import { useRecordAction } from "./use-record-action.ts";
 
@@ -64,7 +65,7 @@ export function ActionButtons({ actions, busy, running, start }: RowActions) {
       disabled={busy}
       onClick={() => start(action)}
     >
-      {action.label}
+      {readLabel(action.label)}
     </Button>
   ));
 }
@@ -83,7 +84,7 @@ export function ActionMenu({ title, row }: { title: string; row: RowActions }) {
     >
       {row.actions.map((action) => (
         <MenuItem key={action.name} onClick={() => row.start(action)}>
-          {action.label}
+          {readLabel(action.label)}
         </MenuItem>
       ))}
     </Menu>

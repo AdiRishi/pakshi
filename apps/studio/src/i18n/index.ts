@@ -1,3 +1,4 @@
+import type { Label } from "@pakshi/staff";
 import i18next from "i18next";
 import { initReactI18next, useTranslation } from "react-i18next";
 import { z } from "zod/mini";
@@ -32,6 +33,12 @@ function preferred(): Language {
 export function useLocale() {
   const { i18n } = useTranslation();
   return navigator.languages.find((tag) => tag.split("-")[0] === i18n.language) ?? i18n.language;
+}
+
+/** Picks the reader's language. Whoever shows it also uses translations, so it follows a change. */
+export function readLabel(label: Label): string {
+  if (!(label instanceof Object)) return label;
+  return label[i18next.language] ?? label.en;
 }
 
 /** Names a language of the site in the language Studio is shown in. */

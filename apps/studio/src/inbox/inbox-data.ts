@@ -10,7 +10,7 @@ import {
 import { getRouteApi, useNavigate, useRouter } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 
-import { api, describeError, submissionQuery, unreadQuery } from "../api.ts";
+import { api, describeError, submissionQuery, badgesQuery } from "../api.ts";
 import { toasts } from "../components/toasts.tsx";
 
 const inboxRoute = getRouteApi("/inbox");
@@ -107,7 +107,7 @@ export function useMark() {
     },
     onSuccess: (_result, { change }) =>
       Promise.all([
-        client.invalidateQueries({ queryKey: unreadQuery.queryKey }),
+        client.invalidateQueries({ queryKey: badgesQuery.queryKey }),
         change.archived !== undefined && client.invalidateQueries({ queryKey: inboxKey }),
       ]),
     onError: (error, { receipt }, previous) => {
@@ -158,7 +158,7 @@ export function useDelete(receipt: string) {
           },
       );
       await Promise.all([
-        client.invalidateQueries({ queryKey: unreadQuery.queryKey }),
+        client.invalidateQueries({ queryKey: badgesQuery.queryKey }),
         client.invalidateQueries({ queryKey: inboxKey }),
       ]);
     },

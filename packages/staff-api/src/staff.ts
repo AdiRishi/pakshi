@@ -40,16 +40,6 @@ export interface ModuleOperations {
   ) => Effect.Effect<A, Error>;
 }
 
-function enabledModules(env: StaffBindings, request: Request, config: RuntimeConfig) {
-  const names = moduleNames(config);
-  if (
-    env.WORKFLOW_ENVIRONMENT &&
-    (env.STAFF_PROJECT || request.headers.has("X-Pakshi-Workflow-Deployment"))
-  )
-    names.push("workflows");
-  return names;
-}
-
 export interface StaffServices extends ShopServices {
   readonly config: RuntimeConfig;
   readonly operations: ModuleOperations;
@@ -81,10 +71,15 @@ const isInvalidInput = Schema.is(Schema.TaggedStruct("InvalidInput", { message: 
 const unauthorized = () =>
   new Response("Unauthorized", { status: 401, headers: { "WWW-Authenticate": "Bearer" } });
 
+const siteAccess = ({ config, operations }: StaffServices) => ({
+  modules: moduleNames(config),
+  permissions: operations.permissions,
+});
+
 async function authenticate(
   request: Request,
   env: StaffBindings,
-  { operations }: StaffServices,
+  services: StaffServices,
 ): Promise<Response | StaffMember | "operator"> {
   const { STAFF_TOKEN: token, STAFF_PROJECT: project, STAFF_SECRET: secret } = env;
   if (!token?.trim()) return unauthorized();
@@ -98,9 +93,7 @@ async function authenticate(
       secret,
       project,
       trusted,
-      site: async () => ({
-        permissions: operations.permissions,
-      }),
+      site: async () => siteAccess(services),
     });
   }
 
@@ -171,7 +164,7 @@ const route = Effect.fnUntraced(function* (
   env: StaffBindings,
   actor: StaffMember | "operator",
 ) {
-  const { config, operations, initialize, testCodes, handleSchema, workflows } = services;
+  const { operations, initialize, testCodes, handleSchema, workflows } = services;
   const { method } = request;
   const { pathname } = new URL(request.url);
   const [, resource] = pathname.split("/");
@@ -202,11 +195,7 @@ const route = Effect.fnUntraced(function* (
   if (pathname === "/test-auth-inbox" && method === "GET" && actor === "operator" && testCodes) {
     return Response.json(yield* Effect.promise(testCodes));
   }
-  if (pathname === "/modules" && method === "GET")
-    return Response.json({
-      modules: enabledModules(env, request, config),
-      permissions: operations.permissions,
-    });
+  if (pathname === "/modules" && method === "GET") return Response.json(siteAccess(services));
   if (isModuleOperation(request)) return yield* callModule(request, operations, actor);
   if (resource === "commerce" || resource === "orders") {
     if (actor === "operator" || actor.id === "operator" || actor.id.startsWith("operator:")) {

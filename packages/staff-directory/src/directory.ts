@@ -11,6 +11,7 @@ import * as Schema from "effect/Schema";
 
 /** What the site's modules offer to staff. */
 export interface SiteAccess {
+  readonly modules: readonly string[];
   readonly permissions: readonly ModulePermission[];
 }
 
@@ -129,7 +130,7 @@ export async function memberAllows(
 export function directory(
   db: D1Database,
   project: string,
-  { permissions: declared }: SiteAccess = { permissions: [] },
+  { modules, permissions: declared }: SiteAccess = { modules: [], permissions: [] },
 ) {
   const available = [...new Set([...permissions, ...declared.map(({ id }) => id)])];
 
@@ -149,6 +150,7 @@ export function directory(
       row && {
         ...member(row, available),
         project,
+        modules,
         available: declared,
       }
     );

@@ -177,14 +177,6 @@ it("limits starts and decisions to authorised staff and release selection to the
     workflows: [{ name: "booking", fields: [{ name: "bookingId", kind: "text" }] }],
     runs: [{ id, key: "walk-5", status: "waiting" }],
   });
-  expect(await (await runtime.fetch(staff("modules"))).json()).toMatchObject({
-    modules: ["booking", "workflows"],
-  });
-  const undeployed = { Authorization: operator.Authorization };
-  expect(await (await runtime.fetch(staff("modules", undefined, undeployed))).json()).toEqual({
-    modules: ["booking"],
-    permissions: expect.any(Array),
-  });
   expect((await runtime.fetch(staff(path + "/signals", signal, reader))).status).toBe(403);
   expect((await runtime.fetch(staff(path + "/signals", signal, member))).status).toBe(200);
   expect(await (await runtime.fetch(staff(path, undefined, member))).json()).toMatchObject({
@@ -257,6 +249,17 @@ it("keeps a run started by staff on the release that was live", async () => {
   const { id } = reportId.parse(await started.json());
   await activate(summer);
   expect(await season(id)).toBe("spring");
+});
+
+it("offers workflow runs in Studio only if the site has workflows", async () => {
+  const { runtime, spring } = await managed();
+  const offers = async (workflows: boolean) => {
+    const release = { id: spring.release, deployment: spring.deployment, workflows };
+    const entries = await runtime.managedStaff(release, staff("api/studio/entries", null, member));
+    return (await entries.text()).includes('"/activity/workflows"');
+  };
+  expect(await offers(true)).toBe(true);
+  expect(await offers(false)).toBe(false);
 });
 
 it("asks a site to retry a start while its workflow code is changing", async () => {

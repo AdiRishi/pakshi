@@ -16,9 +16,17 @@ export const sessionQuery = queryOptions({
   staleTime: 60_000,
 });
 
-export const unreadQuery = queryOptions({
-  queryKey: ["unread"],
-  queryFn: async () => (await api.forms("unread", null)).unread,
+/** What the site's modules offer this member. */
+export const entriesQuery = queryOptions({
+  queryKey: ["studio", "entries"],
+  queryFn: () => api.studio("entries", null),
+  staleTime: 60_000,
+});
+
+/** What waits in each place that has a badge. */
+export const badgesQuery = queryOptions({
+  queryKey: ["studio", "badges"],
+  queryFn: () => api.studio("badges", null),
   refetchInterval: 60_000,
 });
 

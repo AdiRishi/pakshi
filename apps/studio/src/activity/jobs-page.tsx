@@ -13,11 +13,11 @@ import { toasts } from "../components/toasts.tsx";
 import { formatMoment } from "../format.ts";
 import { useLocale } from "../i18n/index.ts";
 import { useSession } from "../session.ts";
+import { SectionPicker } from "../shell/section-picker.tsx";
 import { jobsKey, jobsQuery } from "./data.ts";
 import { jobLabel } from "./details.ts";
 import { DismissJob } from "./dismiss-job.tsx";
 import { Schedules } from "./schedules.tsx";
-import { SectionPicker } from "./section-picker.tsx";
 import { Fact, Technical } from "./technical.tsx";
 
 export function JobsPage() {
@@ -33,7 +33,7 @@ export function JobsPage() {
       <div className="mx-auto max-w-3xl pt-5 pb-16 lg:pt-10">
         <header className="grid gap-4 px-5 lg:px-8">
           <h1 className="flex min-h-10 items-center text-xl lg:min-h-9">{title}</h1>
-          <SectionPicker section="jobs" />
+          <SectionPicker />
         </header>
         {latest ? (
           <>

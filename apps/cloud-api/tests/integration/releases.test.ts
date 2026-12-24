@@ -129,6 +129,7 @@ function namespace(environment: string, pending = new Set<string>()) {
           const path = new URL(request.url).pathname;
           if (path === "/modules")
             return Response.json({
+              modules: ["kennel", "content", "media"],
               permissions: [
                 { id: "kennel.manage", label: "Manage the kennel" },
                 { id: "content.edit", label: "Edit content" },

@@ -33,6 +33,8 @@ export interface Member {
 
 export interface Session extends Member {
   project: string;
+  /** The modules in the site's configuration. */
+  modules: readonly string[];
   /** Every permission of this site, whoever holds it. */
   available: readonly ModulePermission[];
 }

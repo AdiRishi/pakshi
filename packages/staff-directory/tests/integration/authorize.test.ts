@@ -21,7 +21,7 @@ const available = [
   { id: "content.publish", label: "Publish content" },
   { id: "media.manage", label: "Upload and organise images" },
 ];
-const site = async () => ({ permissions: available });
+const site = async () => ({ modules: ["kennel"], permissions: available });
 const secret = crypto.randomUUID();
 const email = "ada@example.com";
 const password = "walking on the beach";

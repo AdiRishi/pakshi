@@ -2,6 +2,7 @@ import type { StaffCollection, StoredRecord } from "@pakshi/staff";
 
 import { FormDialog } from "../components/form-dialog.tsx";
 import { newInputs } from "../content/inputs.ts";
+import { readLabel } from "../i18n/index.ts";
 import { newValues } from "./data.ts";
 import { RecordFields, useRecordForm } from "./record-form.tsx";
 import { useRecordAction } from "./use-record-action.ts";
@@ -21,9 +22,9 @@ export function ActionDialog({ collection, action, record, title, onClose }: Act
   const form = useRecordForm(newInputs(action.input));
   return (
     <FormDialog
-      title={action.label}
+      title={readLabel(action.label)}
       description={title}
-      action={action.label}
+      action={readLabel(action.label)}
       pending={run.isPending}
       problem={run.problem}
       onClose={onClose}
