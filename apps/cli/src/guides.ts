@@ -1,5 +1,7 @@
 import { globSync } from "node:fs";
 
+import type { DataOptions } from "@repo/data-contract";
+
 export function addAuthGuide() {
   const [archive] = globSync("pakshi-packages/pakshi-auth-[0-9]*.tgz");
   const install = archive
@@ -46,82 +48,78 @@ export function authGuide(client: string) {
   For production, set PAKSHI_AUTH_EMAIL_FROM on the publisher to a Cloudflare Email Service sender.`;
 }
 
-export const addRecordsGuide = `Add private records
-  Private records require Auth. Import { data } from "pakshi" and add this entry to modules in pakshi.config.ts.
-  data: data({ collections: {
-    requests: { label: "Requests", fields: { subject: "text" }, managed: { stage: "text" } },
-  } })
-  Add staffAction to the default WorkerEntrypoint in src/worker.ts for Studio.
-  Run pnpm exec pakshi docs again for your collection clients and a typed staffAction example.`;
+export const addRecordsGuide = `Add records
+  Import { collection, defineSite, text } from "pakshi" in pakshi.config.ts and add collections.
+  defineSite({
+    collections: {
+      requests: collection({ label: "Requests", fields: {
+        subject: text({ required: true }), stage: text(),
+      } }),
+    },
+    modules: { ... },
+  })
+  Site code can read and change every record. It decides which ones a visitor may see.
+  Set publishing: true on a collection whose entries staff draft and publish.
+  Run pnpm exec pakshi docs again for the calls each collection has.`;
 
-export const staffGuide = `Private record access
-  Send every visitor field in values. Omit managed fields. Auth sets the owner.
-  Use a new key per submission. Reuse the key and values after a lost reply.
-  Check result.status for saved, invalid, conflict, forbidden or missing. Only saved has result.record.
-  Pass retryOnly: true to recover a previous save without creating a new record.
-  list returns { items, nextCursor } for the signed-in visitor. A missing session or invalid cursor returns null.
-  Each record has id, owner, createdAt, version and values. Managed values are absent until staff set them.
-  Pass a non-null nextCursor to list for the next page. Keep private responses out of shared caches.
+export function recordsGuide(collections: DataOptions["collections"]) {
+  const listed = Object.entries(collections).map(
+    ([name, { fields, actions = {} }]) =>
+      `  site.data.${name}: ${Object.keys(fields).join(", ")}` +
+      (Object.keys(actions).length ? `. Staff actions: ${Object.keys(actions).join(", ")}` : ""),
+  );
+  const [name = "requests"] = Object.keys(collections);
+  const records = `site.data.${name}`;
+  return `Records
+${listed.join("\n")}
+  const page = await ${records}.list({ where, orderBy, include, limit, cursor })
+  const record = await ${records}.get(id)
+  const total = await ${records}.count(where)
+  const result = await ${records}.create(values)
+  await ${records}.createIfAbsent(key, values)  // safe to repeat after a lost reply
+  await ${records}.update(id, { ifVersion: record.version, changes })
+  await ${records}.increment(id, { by: { places: -1 }, if: { places: { gte: 1 } } })
+  await ${records}.delete(id)
+  Check result.status. Only saved has a record. An invalid write names each field in errors.
+  To save several records together, use site.data.batch(), queue the changes, then await commit().
+  Site code reads every record. Check who is asking before you return one, and keep private
+  responses out of shared caches.`;
+}
 
-Staff actions in src/worker.ts
-  Keep the default export, a class that extends WorkerEntrypoint. Add staffAction beside fetch.
-  The Runtime calls this method privately after checking records.manage. Do not add a public route.
-  Import the types at the top of the file.
-  import type { StaffInvocation, StaffDecision } from "pakshi/server"
-
-  This example lets the owner close a request with a text subject and a managed text stage.
-  Adapt the collection ID, fields and permissions to your site.
-  async staffAction(input: StaffInvocation): Promise<StaffDecision> {
-    if (input.collection !== "requests" || !input.actor.owner) return { status: "forbidden" }
-    if (input.operation === "list") {
-      return {
-        status: "allowed",
-        cards: input.records.map(({ id, values }) => ({
-          id, title: String(values.subject), description: String(values.stage ?? "Open"),
-          choices: values.stage ? [] : [{ label: "Close", value: "close" }],
-        })),
-      }
-    }
-    if (input.value !== "close") return { status: "invalid" }
-    if (input.record.values.stage) return { status: "conflict" }
-    return { status: "update", changes: { stage: "Closed" } }
-  }
-
-  Both operations receive collection and the verified actor { id, owner }.
-  list receives locale and records. Each card must use a distinct ID on that page.
-  apply receives the current record and the chosen value. Recheck the choice before returning changes.
-  The Runtime checks the reviewed version and saves only managed fields. Reload after a conflict.
-  pnpm check calls list with an empty page and accepts a policy refusal.
-  Test apply in Studio and verify privacy with a second visitor.`;
-
-export const jobsGuide = `Site jobs and discount hooks
-  Import { defineSite, on, schedule, defineDiscount } from "pakshi" in pakshi.config.ts.
-  Give defineSite a second argument with the callbacks this release accepts.
-  export default defineSite({ modules }, [
+export const callbacksGuide = `Staff actions, jobs and discounts
+  Import { action, defineDiscount, defineSite, on, schedule } from "pakshi" in pakshi.config.ts.
+  Give defineSite a second argument with the code Pakshi may run.
+  export default defineSite({ collections, modules }, [
+    action("requests", "close", {
+      label: "Close",
+      input: { note: text({ label: "Note" }) },
+      async run({ site, record, staff, input }) {
+        if (!staff.owner) return { status: "refused", message: "Only the owner can close a request." }
+        await site.data.requests.update(record.id, { changes: { stage: "Closed" } })
+        return { status: "done", message: "Request closed" }
+      },
+    }),
     schedule({
       name: "weekly", cron: "0 9 * * MON", timezone: "Europe/London",
-      run: async ({ site, scheduledAt, manual, deliveryId }) => sendReport(site, scheduledAt, manual, deliveryId),
+      run: ({ site, scheduledAt, deliveryId }) => sendReport(site, scheduledAt, deliveryId),
     }),
-    on("checkout.paid", async ({ site, checkout }) => {
-      if (checkout.recipientId) await startJournal(site, checkout)
-    }),
-    defineDiscount("group", async ({ quantity }) =>
+    on("checkout.paid", ({ site, checkout }) => startJournal(site, checkout)),
+    defineDiscount("group", ({ quantity }) =>
       quantity >= 10 ? { label: "Group", percentOff: 15 } : null),
   ])
-  Supply sendReport and startJournal in your site. Every attempt gets a new SDK without a visitor session.
-  Keep the deliveryId as the external idempotency key. A paid handler can use createIfAbsent with checkout.id for the saved recipient.
-  Check the write result and throw if it failed. A discount only calculates and returns a proposal.
+  Each one receives the whole site client. Studio shows an action as a button on every record.
+  A schedule or event can run more than once. Use deliveryId as the key for external calls.
+  Throw to try again later.
 
-  In src/worker.ts import { runJob, runDiscount, type JobInvocation, type DiscountInvocation } from "pakshi/server".
-  Add these private methods beside fetch on the default WorkerEntrypoint. Do not expose them over HTTP.
-  job(input: JobInvocation) { return runJob(config, this.env, input) }
-  discount(input: DiscountInvocation) { return runDiscount(config, this.env, input) }
+  In src/worker.ts import { runSiteCall, type SiteCall } from "pakshi/server".
+  Add this method beside fetch on the default WorkerEntrypoint. Do not expose it over HTTP.
+  pakshi(call: SiteCall) { return runSiteCall(config, this.env, call) }
 
-  Use the staff API with the operator header file for this environment.
-  GET /jobs lists schedules and recent deliveries. Filter by status or page with before=<deliveryId>.
-  POST /jobs/trigger with JSON {"name":"weekly","key":"one-test"} starts a manual run.
-  Reuse the key after a lost reply. Managed previews skip automatic runs.
-  POST /jobs/<deliveryId>/retry retries an exhausted delivery after a fix.`;
+  Use the staff API with the operator header file for this environment. Every call is a POST with JSON.
+  /api/jobs/list with {} returns the schedules and the jobs that failed.
+  /api/jobs/run with {"module":"site","name":"weekly","id":"<new UUID>"} starts a run now. Previews only run by hand.
+  /api/jobs/retry with {"id":"<job>"} tries a failed job again after a fix.
+  /api/data/list with {"collection":"requests"} reads records.`;
 
 export const deploymentGuide = `Deploy to your Cloudflare account
   Set worker.name in cloudflare.config.ts for local development. A built preview uses the saved name.
@@ -134,5 +132,5 @@ export const deploymentGuide = `Deploy to your Cloudflare account
   pnpm exec pakshi deploy --prebuilt --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE" --owner "$OWNER_EMAIL"
   Use --simulate-email only for a dedicated test site. Keep the owner invitation private.
   Store .pakshi/builds and .pakshi/deployments together in private persistent storage.
-  You can add collections, optional Content fields, optional visitor fields and staff-managed fields.
+  You can add collections and optional fields.
   Keep the installed modules, locales and provider settings unchanged.`;
