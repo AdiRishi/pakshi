@@ -27,11 +27,16 @@ export interface VerifiedRefund {
   readonly refundId: string;
   /** The total returned to the buyer in minor units, including lost disputes. */
   readonly refunded: number;
+  /** Goes up each time the total changes, which it can do in both directions. */
+  readonly change: number;
 }
 
 export interface Options {
   readonly db: Database;
-  /** Apply each verified refund idempotently by checkoutId and refundId, even if fulfilment needs a retry. */
+  /**
+   * Apply the total idempotently by checkoutId, even if fulfilment needs a retry. The total falls
+   * when the buyer's bank returns a refund or the merchant wins back a lost dispute.
+   */
   readonly onRefund: (purchase: Paid, refund: VerifiedRefund) => Effect.Effect<void, string>;
 }
 
@@ -46,6 +51,9 @@ export const table = `CREATE TABLE IF NOT EXISTS payments_refunds (
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'succeeded', 'failed')),
   due_at INTEGER NOT NULL DEFAULT 0,
   lease TEXT,
+  -- When a total that includes this refund was first sent to the other modules.
+  counted_at INTEGER,
+  -- When the other modules applied the total for the current status.
   notified_at INTEGER,
   UNIQUE (checkout_id, idempotency_key),
   UNIQUE (checkout_id, refund_id),
@@ -98,14 +106,29 @@ function matches(result: PaymentRefund, request: RefundRequest) {
   );
 }
 
-/** A dispute can cover money that an earlier refund already returned, so the charge caps the total. */
-export function verifiedTotal(db: Database, checkoutId: string) {
+/** Null until a refund succeeds. A sale with nothing due can have one of zero. */
+export async function verifiedTotal(db: Database, checkoutId: string) {
   return db
-    .prepare(`SELECT min(json_extract(terms, '$.quote.amount'), (
-      SELECT sum(amount) FROM payments_refunds WHERE checkout_id = c.checkout_id AND status = 'succeeded'
-    )) AS refunded FROM payments_checkouts c WHERE checkout_id = ?`)
+    .prepare(
+      "SELECT refunded, refund_change AS change FROM payments_checkouts WHERE checkout_id = ?",
+    )
     .bind(checkoutId)
-    .first<number>("refunded");
+    .first<{ refunded: number | null; change: number }>();
+}
+
+/**
+ * Follows every write that can change a refund's status, in the same batch. A dispute can cover
+ * money that an earlier refund already returned, so the charge caps the total.
+ */
+function recount(db: Database, checkoutId: string) {
+  return db
+    .prepare(`UPDATE payments_checkouts AS c
+      SET refunded = t.refunded, refund_change = refund_change + 1
+      FROM (SELECT min(json_extract(terms, '$.quote.amount'), (
+        SELECT sum(amount) FROM payments_refunds WHERE checkout_id = ?1 AND status = 'succeeded'
+      )) AS refunded FROM payments_checkouts WHERE checkout_id = ?1) t
+      WHERE c.checkout_id = ?1 AND c.refunded IS NOT t.refunded`)
+    .bind(checkoutId);
 }
 
 export function makeRefunds(
@@ -114,7 +137,7 @@ export function makeRefunds(
   account: (attempt: Attempt) => PaymentProvider | undefined,
 ) {
   async function total(checkoutId: string) {
-    return (await verifiedTotal(db, checkoutId)) ?? 0;
+    return (await verifiedTotal(db, checkoutId))?.refunded ?? 0;
   }
 
   async function get({ checkoutId, idempotencyKey }: RefundInput) {
@@ -140,8 +163,8 @@ export function makeRefunds(
     if (reversals.value.length === 0) return true;
     const now = yield* Clock.currentTimeMillis;
     yield* Effect.promise(() =>
-      db.batch(
-        reversals.value.map(({ id, kind, reference, amount, status }) =>
+      db.batch([
+        ...reversals.value.map(({ id, kind, reference, amount, status }) =>
           db
             .prepare(`INSERT INTO payments_refunds
           (reference, kind, checkout_id, idempotency_key, amount, created_at, refund_id, status)
@@ -149,6 +172,7 @@ export function makeRefunds(
               WHERE checkout_id = ?2 AND (refund_id = ?1 OR reference = ?3)), ?1),
             ?4, ?2, 'merchant:' || ?1, ?5, ?6, ?1, ?7 WHERE true
           ON CONFLICT (reference) DO UPDATE SET refund_id = excluded.refund_id, status = excluded.status,
+            notified_at = NULL,
             due_at = CASE excluded.status WHEN 'pending' THEN payments_refunds.due_at ELSE 0 END
           WHERE payments_refunds.amount = excluded.amount AND (payments_refunds.status = 'pending'
             -- The buyer's bank can return a refund that the merchant had confirmed.
@@ -157,7 +181,8 @@ export function makeRefunds(
             OR (payments_refunds.status = 'failed' AND payments_refunds.refund_id IS NULL))`)
             .bind(id, checkoutId, reference, kind, amount, now, status),
         ),
-      ),
+        recount(db, checkoutId),
+      ]),
     );
     return true;
   });
@@ -173,11 +198,13 @@ export function makeRefunds(
     const [refundId, status] =
       value.status === "rejected" ? [null, "failed"] : [value.id, value.status];
     yield* Effect.promise(() =>
-      db
-        .prepare(`UPDATE payments_refunds SET refund_id = ?, status = ?
+      db.batch([
+        db
+          .prepare(`UPDATE payments_refunds SET refund_id = ?, status = ?
       WHERE reference = ? AND status = 'pending'`)
-        .bind(refundId, status, refund.reference)
-        .run(),
+          .bind(refundId, status, refund.reference),
+        recount(db, row.checkoutId),
+      ]),
     );
   });
 
@@ -217,12 +244,14 @@ export function makeRefunds(
     if (row.terms.quote.amount === 0) {
       // A zero-due sale has one local reversal and no merchant transaction.
       yield* Effect.promise(() =>
-        db
-          .prepare(`INSERT INTO payments_refunds
+        db.batch([
+          db
+            .prepare(`INSERT INTO payments_refunds
           (checkout_id, idempotency_key, amount, reference, created_at, refund_id, status)
           VALUES (?, ?, 0, ?, ?, ?, 'succeeded') ON CONFLICT DO NOTHING`)
-          .bind(checkoutId, idempotencyKey, crypto.randomUUID(), now, creditReceipt(checkoutId))
-          .run(),
+            .bind(checkoutId, idempotencyKey, crypto.randomUUID(), now, creditReceipt(checkoutId)),
+          recount(db, checkoutId),
+        ]),
       );
     } else if (account(row)?.refunds) {
       const reference = crypto.randomUUID();
@@ -269,10 +298,12 @@ export function makeRefunds(
         decode(
           await db
             .prepare(`UPDATE payments_refunds
-        SET lease = hex(randomblob(16)), due_at = ?1 + ?2
+        SET lease = hex(randomblob(16)), due_at = ?1 + ?2,
+          counted_at = CASE status WHEN 'succeeded' THEN coalesce(counted_at, ?1) ELSE counted_at END
         WHERE reference = (
           SELECT r.reference FROM payments_refunds r JOIN payments_checkouts c USING (checkout_id)
-          WHERE r.status = 'succeeded' AND r.notified_at IS NULL AND r.due_at <= ?1
+          WHERE (r.status = 'succeeded' OR (r.status = 'failed' AND r.counted_at IS NOT NULL))
+            AND r.notified_at IS NULL AND r.due_at <= ?1
             AND c.status = 'paid'
           ORDER BY r.due_at, r.rowid LIMIT 1
         ) RETURNING ${columns}`)
@@ -283,16 +314,18 @@ export function makeRefunds(
       if (!claim?.refundId) break;
       const row = yield* Effect.promise(() => findCheckout(claim.checkoutId));
       if (row?.status !== "paid") continue;
-      const refunded = yield* Effect.promise(() => total(row.checkoutId));
+      const verified = yield* Effect.promise(() => verifiedTotal(db, row.checkoutId));
+      if (!verified) continue;
+      const { refunded, change } = verified;
       const delivered = yield* Effect.isSuccess(
-        onRefund(row, { refundId: claim.refundId, refunded }),
+        onRefund(row, { refundId: claim.refundId, refunded: refunded ?? 0, change }),
       );
       if (delivered)
         yield* Effect.promise(() =>
           db
             .prepare(`UPDATE payments_refunds
-        SET notified_at = ?, lease = NULL WHERE reference = ? AND lease = ?`)
-            .bind(now, claim.reference, claim.lease)
+        SET notified_at = ?, lease = NULL WHERE reference = ? AND lease = ? AND status = ?`)
+            .bind(now, claim.reference, claim.lease, claim.status)
             .run(),
         );
     }

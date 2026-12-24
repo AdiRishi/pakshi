@@ -132,6 +132,8 @@ An early inquiry from the bank takes no money, so Pakshi ignores it until it bec
 
 A bank can send a confirmed refund back days later, for example when the account is closed. The refund then becomes `failed` and no longer counts as money returned. Studio shows it as declined, says that the bank sent the money back, and lets staff refund the payment again. If a full refund already reversed the purchase, it stays reversed. Pakshi doesn't grant the access again, reopen the order or take back the gift credit, because the customer is still owed the money.
 
+The buyer's order page always shows the current total, so the amount refunded goes down again in both cases. Payments numbers each change of the total, and Orders ignores a message with an older number.
+
 ## Test every adapter
 
 Before a site can use an adapter, it has to pass these cases for each kind of payment that it offers.

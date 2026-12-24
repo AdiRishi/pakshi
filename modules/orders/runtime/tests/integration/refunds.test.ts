@@ -6,8 +6,8 @@ import { TestClock } from "effect/testing";
 import { makeOrders, type StockRestoration } from "../../src/index.ts";
 import { edit, map, parcel, place, setup, update, withStock } from "../orders.ts";
 
-const refund = { ...parcel, refundId: "refund-1", refunded: 500 };
-const full = { ...parcel, refundId: "refund-2", refunded: 2850 };
+const refund = { ...parcel, refundId: "refund-1", refunded: 500, change: 1 };
+const full = { ...parcel, refundId: "refund-2", refunded: 2850, change: 2 };
 
 it.effect("an early refund stays retryable and only matching payment evidence can apply", () =>
   Effect.gen(function* () {
@@ -22,7 +22,7 @@ it.effect("an early refund stays retryable and only matching payment evidence ca
     ]) {
       expect(yield* Effect.flip(orders.onRefund({ ...refund, ...mismatch }))).toBe("conflict");
     }
-    for (const refunded of [0, -1, 100.5, 2851]) {
+    for (const refunded of [-1, 100.5, 2851]) {
       expect(yield* Effect.flip(orders.onRefund({ ...refund, refunded }))).toBe("invalid");
     }
     expect(yield* orders.staff.get(placed)).toMatchObject({ refunds: [], refunded: 0 });
@@ -158,4 +158,25 @@ it.effect(
         },
       ]);
     }),
+);
+
+it.effect("a lower total from a later change only corrects the number the buyer sees", () =>
+  Effect.gen(function* () {
+    const { orders, restored } = yield* withStock;
+    const { orderId } = yield* place(orders, parcel);
+    yield* orders.onRefund(full);
+    const returned = { ...full, refunded: 500, change: 3 };
+    yield* orders.onRefund(returned);
+    yield* orders.onRefund(full);
+    yield* orders.onRefund(refund);
+    expect(yield* orders.site.get({ orderId }, parcel.buyer)).toMatchObject({
+      status: "cancelled",
+      refunded: 500,
+    });
+    yield* orders.onRefund({ ...returned, refunded: 0, change: 4 });
+    expect(yield* orders.site.get({ orderId }, parcel.buyer)).toMatchObject({ refunded: 0 });
+    yield* orders.onRefund({ ...full, change: 5 });
+    expect(yield* orders.site.get({ orderId }, parcel.buyer)).toMatchObject({ refunded: 2850 });
+    expect(restored()).toHaveLength(1);
+  }),
 );

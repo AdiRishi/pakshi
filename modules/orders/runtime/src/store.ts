@@ -25,7 +25,8 @@ export const tables = [
     status TEXT NOT NULL DEFAULT 'placed',
     tracking TEXT,
     returned TEXT NOT NULL DEFAULT '[]',
-    refunded INTEGER NOT NULL DEFAULT 0 CHECK (refunded BETWEEN 0 AND amount)
+    refunded INTEGER NOT NULL DEFAULT 0 CHECK (refunded BETWEEN 0 AND amount),
+    refund_change INTEGER NOT NULL DEFAULT 0
   ) STRICT`,
   "CREATE INDEX IF NOT EXISTS orders_recent ON orders(created_at, order_id)",
   "CREATE INDEX IF NOT EXISTS orders_status ON orders(status, created_at, order_id)",

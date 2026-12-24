@@ -52,7 +52,8 @@ const columns = `c.checkout_id AS checkoutId, c.created_at AS createdAt, c.buyer
   (SELECT json_group_array(json_object(
     'kind', r.kind, 'amount', r.amount, 'createdAt', r.created_at,
     'refundId', CASE WHEN r.amount > 0 THEN r.refund_id END,
-    'status', r.status, 'applied', r.notified_at IS NOT NULL
+    'status', r.status, 'applied', CASE r.status
+      WHEN 'succeeded' THEN r.notified_at IS NOT NULL ELSE r.counted_at IS NOT NULL END
   ) ORDER BY r.created_at, r.rowid) FROM payments_refunds r
     WHERE r.checkout_id = c.checkout_id) AS attempts`;
 

@@ -102,7 +102,7 @@ export function fulfilment(
     const full = refund?.refunded === amount;
     // A zero total is a reversal only when a verified refund actually exists.
     const reversed =
-      full || (yield* Effect.promise(() => verifiedTotal(db, checkoutId))) === amount;
+      full || (yield* Effect.promise(() => verifiedTotal(db, checkoutId)))?.refunded === amount;
     if (source) {
       const payment = { buyer, checkoutId, amount, currency, quoteId };
       if (!(yield* source.settle(payment, { reclaim: !reversed }))) {

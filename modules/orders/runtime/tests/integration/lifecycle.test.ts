@@ -162,7 +162,7 @@ it.effect("a full refund while the shop is switched off returns the goods once i
     const without = yield* setup;
     yield* place(without, parcel);
     const { terms: _, ...payment } = parcel;
-    yield* without.onRefund({ ...payment, refundId: "all", refunded: parcel.amount });
+    yield* without.onRefund({ ...payment, refundId: "all", refunded: parcel.amount, change: 1 });
     yield* orders.drain();
     expect(restored()).toHaveLength(1);
   }),

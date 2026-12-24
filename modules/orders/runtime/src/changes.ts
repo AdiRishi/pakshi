@@ -106,7 +106,8 @@ export function changes(db: Database, restoreStock?: RestoreStock) {
   const onRefund = Effect.fnUntraced(function* (input: OrderRefund) {
     const decoded = decodeRefund(input);
     if (Option.isNone(decoded)) return yield* Effect.fail("invalid" as const);
-    const { checkoutId, paymentId, buyer, amount, currency, refundId, refunded } = decoded.value;
+    const { checkoutId, paymentId, buyer, amount, currency, refundId, refunded, change } =
+      decoded.value;
     const order = yield* Effect.promise(() => find(db, { checkoutId }));
     if (!order) return yield* Effect.fail("missing" as const);
     if (
@@ -131,16 +132,17 @@ export function changes(db: Database, restoreStock?: RestoreStock) {
       writes.push(
         db
           .prepare(`INSERT INTO orders_actions (order_id, revision, restore)
-        SELECT order_id, revision, ? FROM orders WHERE order_id = ? AND ${beforeHandover}`)
-          .bind(request(order, { orderId, revision, action: "cancel" }), orderId),
+        SELECT order_id, revision, ? FROM orders
+        WHERE order_id = ? AND refund_change < ? AND ${beforeHandover}`)
+          .bind(request(order, { orderId, revision, action: "cancel" }), orderId, change),
       );
     }
     writes.push(
       db
-        .prepare(`UPDATE orders SET refunded = ?1, revision = ?2,
+        .prepare(`UPDATE orders SET refunded = ?1, revision = ?2, refund_change = ?4,
       status = CASE WHEN ?1 = amount AND ${beforeHandover} THEN 'cancelled' ELSE status END
-      WHERE order_id = ?3 AND (refunded < ?1 OR (amount = 0 AND ${beforeHandover}))`)
-        .bind(refunded, crypto.randomUUID(), orderId),
+      WHERE order_id = ?3 AND refund_change < ?4`)
+        .bind(refunded, crypto.randomUUID(), orderId, change),
     );
     yield* Effect.promise(() => db.batch(writes));
     if (refunded === amount) yield* drain(orderId);

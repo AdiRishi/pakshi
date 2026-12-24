@@ -6,7 +6,7 @@ import { vi } from "vitest";
 
 import type { Checkout } from "../../src/index.ts";
 import { basket, orderFor, shop } from "../basket.ts";
-import { ready } from "../storefront.ts";
+import { buyer, ready } from "../storefront.ts";
 
 const listener = new Set(["harbour-loop", "beach"]);
 
@@ -106,6 +106,7 @@ it.effect("a refund the bank sends back can be refunded again without undoing th
       expect(inventory.giftCards).toMatchObject([{ balance: 300 }]);
     });
     yield* reversed;
+    expect(yield* orders.site.byCheckout({ checkoutId }, buyer)).toMatchObject({ refunded: 0 });
 
     const { nextKey } = balance;
     if (!nextKey) throw new Error("Staff can't refund again");
@@ -114,6 +115,7 @@ it.effect("a refund the bank sends back can be refunded again without undoing th
     yield* checkout.drain();
     expect(yield* balanceOf(checkout, checkoutId)).toMatchObject({ full: true, applying: false });
     yield* reversed;
+    expect(yield* orders.site.byCheckout({ checkoutId }, buyer)).toMatchObject({ refunded: 2220 });
   }),
 );
 
@@ -169,7 +171,7 @@ it.effect("a slow answer from the merchant can't hide a refund the bank sent bac
 
 it.effect("two halves don't make a full refund when the bank sent one back", () =>
   Effect.gen(function* () {
-    const { checkout, merchant, access, checkoutId } = yield* paidBasket;
+    const { checkout, merchant, orders, access, checkoutId } = yield* paidBasket;
     const first = { id: "re_1", kind: "refund", amount: 1110, status: "succeeded" } as const;
     for (const refund of [
       first,
@@ -183,6 +185,7 @@ it.effect("two halves don't make a full refund when the bank sent one back", () 
       giftReturned: 0,
       balance: { refunded: 1110, full: false },
     });
+    expect(yield* orderFor(orders, checkoutId)).toMatchObject({ status: "placed", refunded: 1110 });
     expect(yield* access.read.resources("kim")).toEqual(listener);
   }),
 );

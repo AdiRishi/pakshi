@@ -53,6 +53,8 @@ export const table = `CREATE TABLE IF NOT EXISTS payments_checkouts (
   fulfilled_at INTEGER,
   due_at INTEGER NOT NULL DEFAULT 0,
   lease TEXT,
+  refunded INTEGER,
+  refund_change INTEGER NOT NULL DEFAULT 0,
   UNIQUE (buyer, idempotency_key),
   UNIQUE (provider, merchant, session_id),
   UNIQUE (provider, merchant, payment_id),

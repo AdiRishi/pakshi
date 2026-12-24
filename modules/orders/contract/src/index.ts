@@ -37,9 +37,9 @@ export type PaidOrder = typeof PaidOrder.Type;
 export const OrderRefund = Schema.Struct({
   ...payment,
   ...RefundEvidence.fields,
-}).check(
-  Schema.makeFilter(({ amount, refunded }) => refunded <= amount && (amount === 0 || refunded > 0)),
-);
+  /** Goes up each time the total changes, so a late message with an older total is ignored. */
+  change: Schema.Natural,
+}).check(Schema.makeFilter(({ amount, refunded }) => refunded <= amount));
 export type OrderRefund = typeof OrderRefund.Type;
 
 export const StockRestoration = Schema.Struct({
