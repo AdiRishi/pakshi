@@ -1,0 +1,68 @@
+import * as Schema from "effect/Schema";
+
+import type * as Types from "./types.ts";
+
+const flag = Schema.optionalKey(Schema.Boolean);
+export const label = Schema.optionalKey(Schema.NonEmptyString.check(Schema.isTrimmed()));
+const options = {
+  key: Schema.optionalKey(Schema.NonEmptyString),
+  label,
+  required: flag,
+  unique: flag,
+  localized: flag,
+  readOnly: flag,
+};
+const choices = Schema.NonEmptyArray(Schema.NonEmptyString).check(Schema.isUnique());
+const select = { type: Schema.Literal("select"), options: choices };
+const item = Schema.Union([
+  Schema.Struct({ type: Schema.Literals(["text", "integer", "number", "date", "datetime"]) }),
+  Schema.Struct(select),
+]) satisfies Schema.Codec<Types.ListItem>;
+
+export const Fields = Schema.Record(
+  Schema.String,
+  Schema.suspend((): Schema.Codec<Types.Field> => Field),
+).check(Schema.isBetweenProperties(1, 80));
+
+export const Field = Schema.Union([
+  Schema.Struct({ type: Schema.Literal("text"), ...options, multiline: flag }),
+  Schema.Struct({
+    type: Schema.Literals([
+      "integer",
+      "number",
+      "boolean",
+      "date",
+      "datetime",
+      "media",
+      "richText",
+    ]),
+    ...options,
+  }),
+  Schema.Struct({ ...options, ...select }),
+  Schema.Struct({
+    type: Schema.Literal("money"),
+    ...options,
+    currency: Schema.String.check(Schema.isPattern(/^[A-Z]{3}$/u)),
+  }),
+  Schema.Struct({
+    type: Schema.Literal("reference"),
+    ...options,
+    collection: Schema.NonEmptyString,
+    many: flag,
+  }),
+  Schema.Struct({ type: Schema.Literal("list"), ...options, of: item }),
+  Schema.Struct({ type: Schema.Literal("group"), ...options, fields: Fields }),
+  Schema.Struct({
+    type: Schema.Literal("blocks"),
+    ...options,
+    blocks: Schema.Record(Schema.String, Fields).check(Schema.isMinProperties(1)),
+  }),
+]);
+
+export type Field = Types.Field;
+export type Fields = Types.Fields;
+
+/** Groups of field names that share an index or a rule. */
+export const FieldGroups = Schema.Array(
+  Schema.Array(Schema.NonEmptyString).check(Schema.isNonEmpty(), Schema.isUnique()),
+).check(Schema.isUnique());

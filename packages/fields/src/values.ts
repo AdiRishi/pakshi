@@ -4,7 +4,7 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import { richTextProblem } from "./rich-text.ts";
-import type { Fields, Values } from "./types.ts";
+import type { Field, Fields, ListItem, Value, Values } from "./types.ts";
 
 const isGroup = Schema.is(Schema.JsonObject);
 const decodeBlocks = Schema.decodeUnknownOption(
@@ -23,7 +23,45 @@ export const isDate = Schema.is(
   ),
 );
 
-export function validateValues(fields: Fields, data: Values, publishing: boolean) {
+export const isDay = Schema.is(
+  Schema.String.check(
+    Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u),
+    Schema.makeFilter((text) => {
+      const day = DateTime.make(text);
+      return Option.isSome(day) && DateTime.formatIsoDateUtc(day.value) === text;
+    }),
+  ),
+);
+
+/** Whether a plain value suits its field. Always false for a field that holds several values. */
+export function isScalarValue(field: Field | ListItem, value: Value) {
+  switch (field.type) {
+    case "text":
+      return Predicate.isString(value);
+    case "integer":
+    case "money":
+      return Number.isSafeInteger(value);
+    case "number":
+      return Number.isFinite(value);
+    case "boolean":
+      return Predicate.isBoolean(value);
+    case "date":
+      return isDay(value);
+    case "datetime":
+      return isDate(value);
+    case "select":
+      return Predicate.isString(value) && field.options.includes(value);
+    case "media":
+      return isId(value);
+    case "reference":
+      return !field.many && isId(value);
+    default:
+      return false;
+  }
+}
+
+/** Names each field with a problem. A draft may leave required fields empty. */
+export function validateValues(fields: Fields, data: Values, complete: boolean) {
   const errors = new Map<string, string>();
 
   function visit(fields: Fields, values: Values, prefix: string) {
@@ -33,7 +71,7 @@ export function validateValues(fields: Fields, data: Values, publishing: boolean
     for (const [key, field] of Object.entries(fields)) {
       const path = prefix + key;
       const value = Object.hasOwn(values, key) ? values[key] : undefined;
-      const required = publishing && field.required === true;
+      const required = complete && field.required === true;
       if (value == null) {
         if (required) errors.set(path, "required");
         continue;
@@ -43,17 +81,23 @@ export function validateValues(fields: Fields, data: Values, publishing: boolean
           if (!Predicate.isString(value)) errors.set(path, "invalid");
           else if (required && !value.trim()) errors.set(path, "required");
           break;
-        case "datetime":
-          if (!isDate(value)) errors.set(path, "invalid");
-          break;
+        case "integer":
         case "number":
-          if (!Number.isFinite(value)) errors.set(path, "invalid");
-          break;
         case "boolean":
-          if (!Predicate.isBoolean(value)) errors.set(path, "invalid");
-          break;
+        case "date":
+        case "datetime":
+        case "select":
+        case "money":
         case "media":
-          if (!isId(value)) errors.set(path, "invalid");
+          if (!isScalarValue(field, value)) errors.set(path, "invalid");
+          break;
+        case "list":
+          if (!Array.isArray(value)) errors.set(path, "invalid");
+          else if (required && !value.length) errors.set(path, "required");
+          else {
+            for (const [index, item] of value.entries())
+              if (!isScalarValue(field.of, item)) errors.set(path + "." + index, "invalid");
+          }
           break;
         case "reference":
           if (!field.many) {

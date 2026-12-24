@@ -1,0 +1,198 @@
+import { checkFields, checkGroups, checkNames, FieldGroups, Fields, label } from "@repo/fields";
+import * as Schema from "effect/Schema";
+
+import type * as Data from "./types.ts";
+
+export type * from "./types.ts";
+
+export type DataOptions = Data.DataOptions;
+export type GetInput = Data.GetInput;
+export type CountInput = Data.CountInput;
+export type ListInput = Data.ListInput;
+export type Operation = Data.Operation;
+export type StoredRecord = Data.StoredRecord;
+export type RecordPage = Data.RecordPage;
+export type CommitResult = Data.CommitResult;
+export type StaffAction = Data.StaffAction;
+export type ActionResult = Data.ActionResult;
+
+const name = Schema.NonEmptyString;
+const names = Schema.Array(name).check(Schema.isUnique());
+
+export const DataOptions = Schema.Struct({
+  collections: Schema.Record(
+    Schema.String,
+    Schema.Struct({
+      label,
+      fields: Fields,
+      indexes: Schema.optionalKey(FieldGroups),
+      unique: Schema.optionalKey(FieldGroups),
+      actions: Schema.optionalKey(
+        Schema.Record(
+          Schema.String,
+          Schema.Struct({ label: Schema.NonEmptyString, input: Schema.optionalKey(Fields) }),
+        ),
+      ),
+    }),
+  ).check(Schema.isMinProperties(1)),
+  published: names,
+}) satisfies Schema.Codec<Data.DataOptions>;
+
+const scalar = Schema.Union([Schema.String, Schema.Finite, Schema.Boolean]);
+const bound = Schema.optionalKey(scalar);
+const filters = Schema.Record(
+  Schema.String,
+  Schema.NullOr(
+    Schema.Union([
+      scalar,
+      Schema.Struct({
+        gt: bound,
+        gte: bound,
+        lt: bound,
+        lte: bound,
+        in: Schema.optionalKey(Schema.Array(scalar)),
+      }).check(Schema.isMinProperties(1)),
+    ]),
+  ),
+).check(Schema.isMaxProperties(15));
+const include = Schema.optionalKey(names);
+
+export const GetInput = Schema.Struct({
+  collection: name,
+  id: Schema.String,
+  include,
+}) satisfies Schema.Codec<Data.GetInput>;
+
+export const CountInput = Schema.Struct({
+  collection: name,
+  where: Schema.optionalKey(filters),
+}) satisfies Schema.Codec<Data.CountInput>;
+
+export const ListInput = Schema.Struct({
+  ...CountInput.fields,
+  orderBy: Schema.optionalKey(
+    Schema.Record(Schema.String, Schema.Literals(["asc", "desc"])).check(Schema.isMaxProperties(5)),
+  ),
+  include,
+  limit: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 }))),
+  cursor: Schema.optionalKey(Schema.NonEmptyString),
+}) satisfies Schema.Codec<Data.ListInput>;
+
+const values = Schema.JsonObject;
+const target = { collection: name, id: Schema.NonEmptyString.check(Schema.isMaxLength(256)) };
+const condition = {
+  ifVersion: Schema.optionalKey(Schema.String),
+  if: Schema.optionalKey(filters),
+};
+
+const operationInput = Schema.Union([
+  Schema.Struct({
+    type: Schema.Literal("create"),
+    ...target,
+    key: Schema.optionalKey(Schema.NonEmptyString.check(Schema.isMaxLength(512))),
+    values,
+  }),
+  Schema.Struct({
+    type: Schema.Literal("update"),
+    ...target,
+    ...condition,
+    changes: Schema.optionalKey(values),
+    by: Schema.optionalKey(Schema.Record(Schema.String, Schema.Finite)),
+  }),
+  Schema.Struct({ type: Schema.Literals(["delete", "check"]), ...target, ...condition }),
+]);
+
+const isBatch = (
+  operations: readonly Data.Operation[],
+): operations is readonly [Data.Operation, ...Data.Operation[]] =>
+  operations.length > 0 && operations.length <= 50;
+
+/** One change per record keeps every check true until the commit. */
+export const Operations = Schema.Array(operationInput)
+  .pipe(Schema.refine(isBatch, { message: "A batch saves between 1 and 50 operations." }))
+  .check(
+    Schema.makeFilter(
+      (operations) =>
+        new Set(operations.map(({ collection, id }) => JSON.stringify([collection, id]))).size ===
+          operations.length || "Change each record only once in a batch.",
+    ),
+  ) satisfies Schema.Codec<
+  readonly [Data.Operation, ...Data.Operation[]],
+  readonly Data.Operation[]
+>;
+
+export const StoredRecord = Schema.StructWithRest(
+  Schema.Struct({
+    id: Schema.String,
+    version: Schema.String,
+    createdAt: Schema.String,
+    updatedAt: Schema.String,
+  }),
+  [Schema.JsonObject],
+) satisfies Schema.Codec<Data.StoredRecord>;
+
+export const RecordPage = Schema.Struct({
+  items: Schema.Array(StoredRecord),
+  nextCursor: Schema.NullOr(Schema.String),
+}) satisfies Schema.Codec<Data.RecordPage>;
+
+const problems = Schema.Record(Schema.String, Schema.String);
+const operation = Schema.Int;
+
+export const CommitResult = Schema.Union([
+  Schema.Struct({ status: Schema.Literal("saved"), record: Schema.NullOr(StoredRecord) }),
+  Schema.Struct({ status: Schema.Literal("exists"), operation, record: StoredRecord }),
+  Schema.Struct({ status: Schema.Literal("invalid"), operation, errors: problems }),
+  Schema.Struct({
+    status: Schema.Literals(["missing", "conflict", "unmet", "referenced"]),
+    operation,
+  }),
+  Schema.Struct({ status: Schema.Literal("duplicate"), collection: name, fields: names }),
+]) satisfies Schema.Codec<Data.CommitResult>;
+
+export const StaffAction = Schema.Struct({
+  ...target,
+  action: name,
+  version: Schema.String,
+  input: values,
+}) satisfies Schema.Codec<Data.StaffAction>;
+
+/** What the site's own code may answer. */
+export const ActionReply = Schema.Union([
+  Schema.Struct({
+    status: Schema.Literal("done"),
+    message: Schema.optionalKey(Schema.String),
+  }),
+  Schema.Struct({ status: Schema.Literal("refused"), message: Schema.NonEmptyString }),
+]);
+
+export const ActionResult = Schema.Union([
+  ...ActionReply.members,
+  Schema.Struct({ status: Schema.Literal("invalid"), errors: problems }),
+  Schema.Struct({ status: Schema.Literals(["missing", "conflict"]) }),
+]) satisfies Schema.Codec<Data.ActionResult>;
+
+const systemNames = ["id", "version", "createdAt", "updatedAt"];
+
+export function checkCollections({ collections, published }: Data.DataOptions) {
+  checkNames(Object.keys(collections), "collections");
+  if (Object.hasOwn(collections, "batch"))
+    throw new Error('Rename the collection "batch". The SDK uses that name.');
+  const known = [...Object.keys(collections), ...published];
+  for (const [collection, { fields, indexes, unique, actions = {} }] of Object.entries(
+    collections,
+  )) {
+    checkFields(fields, collection, { collections: known });
+    checkGroups(fields, collection, indexes);
+    checkGroups(fields, collection, unique);
+    checkNames(Object.keys(actions), collection + ".actions");
+    for (const [field, { type, localized }] of Object.entries(fields)) {
+      const path = `${collection}.${field}`;
+      if (systemNames.includes(field)) throw new Error(`Rename ${path}. Every record has its own.`);
+      if (localized || type === "media")
+        throw new Error(
+          `${path} needs publishing: true on ${collection}. Only published collections have translations and public files.`,
+        );
+    }
+  }
+}

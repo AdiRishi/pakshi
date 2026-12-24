@@ -1,7 +1,6 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import {
   Query,
-  isDate,
   isScalar,
   type ContentConfig,
   type Entry,
@@ -11,7 +10,7 @@ import {
   type Value,
   type Values,
 } from "@repo/content-contract";
-import { storageKey } from "@repo/fields";
+import { isScalarValue, storageKey } from "@repo/fields";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
@@ -51,22 +50,11 @@ function visible(collection: string, locales: readonly string[]) {
   return `(SELECT * FROM ${source} live WHERE live.withdrawn = 0 AND ${selected})`;
 }
 
+const ranged = new Set<Field["type"]>(["text", "number", "integer", "money", "date", "datetime"]);
+
 function scalar(field: Field, value: string | number | boolean) {
-  switch (field.type) {
-    case "number":
-      if (Predicate.isNumber(value)) return value;
-      break;
-    case "boolean":
-      if (Predicate.isBoolean(value)) return Number(value);
-      break;
-    case "datetime":
-      if (isDate(value)) return value;
-      break;
-    case "text":
-    case "media":
-      if (Predicate.isString(value)) return value;
-  }
-  throw new Error("Invalid content filter");
+  if (!isScalarValue(field, value)) throw new Error("Invalid content filter");
+  return Predicate.isBoolean(value) ? Number(value) : value;
 }
 
 function filters(
@@ -96,8 +84,7 @@ function filters(
           : `${col} = ${id}`,
       );
     } else if (Predicate.isObject(value)) {
-      if (field.type !== "text" && field.type !== "number" && field.type !== "datetime")
-        throw new Error("Unsupported range filter");
+      if (!ranged.has(field.type)) throw new Error("Unsupported range filter");
       if (value.gte !== undefined) clauses.push(`${col} >= ${bind(scalar(field, value.gte))}`);
       if (value.lte !== undefined) clauses.push(`${col} <= ${bind(scalar(field, value.lte))}`);
     } else {

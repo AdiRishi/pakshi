@@ -1,11 +1,11 @@
-import type { ContentApi } from "@repo/content-contract/site";
+import type { Collection, Entry, Page } from "@repo/content-contract/site";
+import type { Connection, PublishedClient, PublishingModule } from "pakshi";
 
 import { decodeEntry, encodeQuery, type Request } from "./transport.js";
-import type { ContentClient, Options, ReferencesTo } from "./types.js";
+import type { ContentClient, Options } from "./types.js";
 
 export type {
   Collection,
-  ContentApi as ContentBinding,
   ContentConfig,
   Entry,
   Field,
@@ -15,52 +15,56 @@ export type {
   Query,
   Values,
 } from "@repo/content-contract/site";
-export {
-  blocks,
-  boolean,
-  collection,
-  datetime,
-  group,
-  media,
-  number,
-  reference,
-  richText,
-  text,
-} from "./fields.js";
 export type { ContentClient, ContentEntry, Preview } from "./types.js";
 
-export function content<const C extends Options>(
-  options: C & {
-    readonly defaultLocale: C["locales"][number];
-    readonly collections: ReferencesTo<C>;
-  },
-): C & { readonly id: "content"; client(binding: ContentApi): ContentClient<C> };
-export function content(options: Options) {
-  const { collections } = options;
+type Languages = Pick<Options, "locales" | "defaultLocale">;
+
+type WithCollections<L, C> = L & { readonly collections: C };
+
+/** Types `site.content` from the collections in `pakshi.config.ts`. */
+export interface TypedContent<L extends Languages> extends PublishedClient {
+  readonly client: this["collections"] extends Options["collections"]
+    ? ContentClient<WithCollections<L, this["collections"]>>
+    : never;
+}
+
+/** Stores collections with `publishing: true`, in these languages. */
+export function content<const L extends Languages>(
+  languages: L & { readonly defaultLocale: L["locales"][number] },
+): PublishingModule<TypedContent<L>>;
+export function content(languages: Languages): PublishingModule {
   return {
-    ...options,
-    id: "content" as const,
-    client(binding: ContentApi) {
-      function reader(name: string) {
-        return {
-          async get(id: string, query: Request = {}) {
-            const entry = await binding.contentGet(name, id, encodeQuery(query));
-            return entry && decodeEntry(collections, entry);
-          },
-          async list(query: Request = {}) {
-            const page = await binding.contentList(name, encodeQuery(query));
-            return { ...page, items: page.items.map((entry) => decodeEntry(collections, entry)) };
-          },
-        };
-      }
-      const readers = Object.keys(collections).map((name) => [name, reader(name)] as const);
-      return {
-        ...Object.fromEntries(readers),
-        async preview(token: string, options?: { fallback?: boolean }) {
-          const entry = await binding.contentPreview(token, options?.fallback);
-          return entry && decodeEntry(collections, entry);
-        },
-      };
+    id: "content",
+    publishes: true,
+    withCollections: (collections) => ({
+      ...languages,
+      id: "content",
+      collections,
+      client: (connection) => contentClient(connection, collections),
+    }),
+  };
+}
+
+function contentClient(connection: Connection, collections: Readonly<Record<string, Collection>>) {
+  function reader(collection: string) {
+    return {
+      async get(id: string, query: Request = {}) {
+        const input = { collection, id, query: encodeQuery(query) };
+        const entry = await connection.invoke<Entry | null>("get", input);
+        return entry && decodeEntry(collections, entry);
+      },
+      async list(query: Request = {}) {
+        const input = { collection, query: encodeQuery(query) };
+        const page = await connection.invoke<Page>("list", input);
+        return { ...page, items: page.items.map((entry) => decodeEntry(collections, entry)) };
+      },
+    };
+  }
+  return {
+    ...Object.fromEntries(Object.keys(collections).map((name) => [name, reader(name)])),
+    async preview(token: string, { fallback = false }: { fallback?: boolean } = {}) {
+      const entry = await connection.invoke<Entry | null>("preview", { token, fallback });
+      return entry && decodeEntry(collections, entry);
     },
   };
 }

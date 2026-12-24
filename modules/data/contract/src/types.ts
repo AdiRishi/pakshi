@@ -1,0 +1,142 @@
+import type { Fields, Problems, Value, Values } from "@repo/fields/site";
+
+// Type aliases stay assignable to JSON, which interfaces are not.
+export type ActionDefinition = {
+  readonly label: string;
+  /** What staff fill in before the action runs. */
+  readonly input?: Fields;
+};
+
+export type DataCollection = {
+  readonly label?: string;
+  readonly fields: Fields;
+  readonly indexes?: readonly (readonly string[])[];
+  /** Each rule allows one record per combination of values. A missing value is exempt. */
+  readonly unique?: readonly (readonly string[])[];
+  readonly actions?: Readonly<Record<string, ActionDefinition>>;
+};
+
+export type DataOptions = {
+  readonly collections: Readonly<Record<string, DataCollection>>;
+  /** Published collections, which records can point at but the Content module stores. */
+  readonly published: readonly string[];
+};
+
+export type Scalar = string | number | boolean;
+
+export type Comparison = {
+  readonly gt?: Scalar;
+  readonly gte?: Scalar;
+  readonly lt?: Scalar;
+  readonly lte?: Scalar;
+  readonly in?: readonly Scalar[];
+};
+
+/** `null` finds records without a value. */
+export type Filters = Readonly<Record<string, Scalar | null | Comparison>>;
+
+export type GetInput = {
+  readonly collection: string;
+  readonly id: string;
+  readonly include?: readonly string[];
+};
+
+export type CountInput = {
+  readonly collection: string;
+  readonly where?: Filters;
+};
+
+export type ListInput = CountInput & {
+  readonly orderBy?: Readonly<Record<string, "asc" | "desc">>;
+  readonly include?: readonly string[];
+  readonly limit?: number;
+  readonly cursor?: string;
+};
+
+export type Condition = {
+  /** Refuses the change if the record was saved since this version was read. */
+  readonly ifVersion?: string;
+  /** Refuses the change unless the stored record matches. */
+  readonly if?: Filters;
+};
+
+type Target = {
+  readonly collection: string;
+  readonly id: string;
+};
+
+export type Operation =
+  | (Target & {
+      readonly type: "create";
+      /** Skips the whole commit if a record with this key exists. */
+      readonly key?: string;
+      readonly values: Values;
+    })
+  | (Target &
+      Condition & {
+        readonly type: "update";
+        readonly changes?: Values;
+        readonly by?: Readonly<Record<string, number>>;
+      })
+  | (Target & Condition & { readonly type: "delete" })
+  | (Target & Condition & { readonly type: "check" });
+
+/** Datetimes are ISO 8601 text here, and `Date` in the SDK. */
+export type StoredRecord = Values & {
+  readonly id: string;
+  readonly version: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+};
+
+export type RecordPage = {
+  readonly items: readonly StoredRecord[];
+  readonly nextCursor: string | null;
+};
+
+export type CommitResult =
+  /** The record is `null` after a deletion, and after a batch of several operations. */
+  | { readonly status: "saved"; readonly record: StoredRecord | null }
+  | { readonly status: "exists"; readonly operation: number; readonly record: StoredRecord }
+  | { readonly status: "invalid"; readonly operation: number; readonly errors: Problems }
+  | {
+      /** `referenced` means other records still point at the one to delete. */
+      readonly status: "missing" | "conflict" | "unmet" | "referenced";
+      readonly operation: number;
+    }
+  | {
+      readonly status: "duplicate";
+      readonly collection: string;
+      readonly fields: readonly string[];
+    };
+
+export type StaffAction = {
+  readonly collection: string;
+  readonly action: string;
+  readonly id: string;
+  readonly version: string;
+  readonly input: Values;
+};
+
+/** What the site's own code may answer. */
+export type ActionReply =
+  | { readonly status: "done"; readonly message?: string }
+  | { readonly status: "refused"; readonly message: string };
+
+export type ActionResult =
+  | ActionReply
+  | { readonly status: "invalid"; readonly errors: Problems }
+  | { readonly status: "missing" | "conflict" };
+
+export type { Value, Values };
+
+export type StaffCollection = {
+  readonly name: string;
+  readonly label: string;
+  readonly fields: Fields;
+  readonly actions: readonly {
+    readonly name: string;
+    readonly label: string;
+    readonly input: Fields;
+  }[];
+};
