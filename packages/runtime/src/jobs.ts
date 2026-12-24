@@ -139,10 +139,5 @@ export interface Schedule {
   readonly cron: string;
   /** An IANA name such as "Europe/London", so the job keeps its local time when clocks change. */
   readonly timeZone: string;
-  /**
-   * Also runs by the clock in a preview, where schedules otherwise wait for someone to start
-   * them. Set it for work that only looks after the module's own data, such as deleting files.
-   */
-  readonly runInPreviews?: boolean;
   readonly run: (run: ScheduledRun) => Effect.Effect<void, Error, InvocationServices>;
 }

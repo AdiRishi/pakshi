@@ -24,7 +24,6 @@ const build = siteBuild({
 });
 const identity = {
   host: "standalone",
-  environment: "production",
   project: "walks",
   databaseId: "walks-db",
   deployment: 2,

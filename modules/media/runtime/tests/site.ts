@@ -73,7 +73,6 @@ export async function open(images: ImagesBinding = env.IMAGES) {
         siteOrigin: "https://walks.example",
         publicUrl: "https://staff.walks.example/",
         mode: "simulated",
-        preview: false,
         release: null,
       },
       site: { handlers: [], schedules: [] },
@@ -125,7 +124,6 @@ export async function open(images: ImagesBinding = env.IMAGES) {
 
   async function runSchedule(name: string) {
     const body: JobMessage = {
-      environment: "walks",
       id: crypto.randomUUID(),
       module: "media",
       name: "schedule:" + name,

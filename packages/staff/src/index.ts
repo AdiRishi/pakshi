@@ -245,7 +245,7 @@ export interface JobSchedule {
   readonly name: string;
   readonly cron: string;
   readonly timeZone: string;
-  readonly nextAt: string | null;
+  readonly nextAt: string;
   readonly lastAt: string | null;
 }
 

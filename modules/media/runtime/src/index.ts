@@ -83,7 +83,6 @@ export default defineModule({
           cron: "17 * * * *",
           timeZone: "UTC",
           run: library.discardUnfinished,
-          runInPreviews: true,
         },
       ],
       studio: [screen("/images", { label: "Images", icon: "images", permission: browse })],

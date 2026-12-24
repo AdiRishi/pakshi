@@ -75,7 +75,6 @@ export default defineModule({
           name: "delete-expired-reports",
           cron: "0 * * * *",
           timeZone: "UTC",
-          runInPreviews: true,
           run: Effect.fnUntraced(function* () {
             const now = yield* Clock.currentTimeMillis;
             yield* run(db.delete(reports).where(lte(reports.expiresAt, now)));

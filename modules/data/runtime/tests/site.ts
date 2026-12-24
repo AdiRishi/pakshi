@@ -46,7 +46,6 @@ export async function open(
         siteOrigin: "https://clinic.example",
         publicUrl: "https://staff.example/",
         mode: "simulated",
-        preview: false,
         release: null,
       },
       site: { handlers, schedules: [] },

@@ -33,7 +33,7 @@ const JobReport = Schema.Struct({
       name: Schema.String,
       cron: Schema.String,
       timeZone: Schema.String,
-      nextAt: Schema.NullOr(Schema.String),
+      nextAt: Schema.String,
       lastAt: Schema.NullOr(Schema.String),
     }),
   ),
