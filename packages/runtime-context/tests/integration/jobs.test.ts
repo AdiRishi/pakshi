@@ -23,7 +23,10 @@ afterEach(() => vi.useRealTimers());
 
 const bindings = (queue: JobQueue = env.JOBS) => ({ ...env, JOBS: queue });
 
-async function ready({ queue, ...settings }: { queue?: JobQueue; preview?: boolean } = {}) {
+async function ready({
+  queue,
+  ...settings
+}: { queue?: JobQueue; preview?: boolean; closesInPreviews?: boolean } = {}) {
   const release = await openKitchen(bindings(queue), settings);
   await Effect.runPromise(release.prepare({ hides: false }));
   await Effect.runPromise(release.tick());
@@ -273,6 +276,18 @@ it("keeps previews quiet until someone runs a schedule by hand", async () => {
     { note: expect.stringContaining("by hand") },
   ]);
   expect(await rows("SELECT DISTINCT job FROM kitchen_attempts")).toEqual([{ job: id }]);
+});
+
+it("runs a schedule by the clock in a preview when its module asks for it", async () => {
+  const kitchen = await ready({ preview: true, closesInPreviews: true });
+  await dueAt("2026-07-01T21:00:00.000Z");
+  await Effect.runPromise(kitchen.tick());
+  await vi.waitFor(async () =>
+    expect(await attempts()).toMatchObject([{ note: "2026-07-01T21:00:00.000Z on time" }]),
+  );
+  expect(await staff(kitchen, "list")).toMatchObject({
+    schedules: [{ name: "close", nextAt: expect.any(String), lastAt: "2026-07-01T21:00:00.000Z" }],
+  });
 });
 
 const past = "2026-07-01T21:00:00.000Z";

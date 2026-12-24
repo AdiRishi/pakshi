@@ -29,14 +29,17 @@ const place = Schema.Struct({ order: Schema.String, failures: Schema.Int });
 /** Saves an order and tells the kitchen about it in a job. */
 export const kitchen = defineModule({
   name: "kitchen",
-  options: Schema.Struct({ closing: Schema.NullOr(Schema.String) }),
+  options: Schema.Struct({
+    closing: Schema.NullOr(Schema.String),
+    closesInPreviews: Schema.Boolean,
+  }),
   migrations: [
     [
       "CREATE TABLE kitchen_orders (id TEXT PRIMARY KEY, tidied TEXT) STRICT",
       "CREATE TABLE kitchen_attempts (job TEXT, attempt INTEGER, note TEXT) STRICT",
     ],
   ],
-  make: Effect.fnUntraced(function* ({ closing }) {
+  make: Effect.fnUntraced(function* ({ closing, closesInPreviews }) {
     const { db, run, batch } = yield* Database;
     const jobs = yield* Jobs;
     const attempts = (id: string, attempt: number, note: string) =>
@@ -93,6 +96,7 @@ export const kitchen = defineModule({
                 name: "close",
                 cron: closing,
                 timezone: "Europe/London",
+                runInPreviews: closesInPreviews,
                 run: ({ id, attempt, scheduledAt, manual }) =>
                   attempts(
                     id,
@@ -109,11 +113,12 @@ interface Settings {
   readonly preview?: boolean;
   /** When the kitchen closes each day, or null if this release has no schedule. */
   readonly closing?: string | null;
+  readonly closesInPreviews?: boolean;
 }
 
 export function openKitchen(
   env: Bindings,
-  { preview = false, closing = "0 22 * * *" }: Settings = {},
+  { preview = false, closing = "0 22 * * *", closesInPreviews = false }: Settings = {},
 ) {
   return Effect.runPromise(
     openRelease({
@@ -130,7 +135,7 @@ export function openKitchen(
         release: null,
       },
       site: { handlers: ["event:order.placed"], schedules: [] },
-      modules: [{ module: kitchen, options: { closing } }],
+      modules: [{ module: kitchen, options: { closing, closesInPreviews } }],
     }),
   );
 }

@@ -1274,7 +1274,7 @@ export const en = {
       local: "{{time}} where you are",
       next: "Next run",
       noNext: "Manual",
-      preview: "Previews don't run jobs on a schedule. You can still run this one by hand.",
+      preview: "Previews don't run this job on its schedule. You can still run it by hand.",
       cron: "Cron expression",
       timezone: "Time zone",
       run: "Run now",

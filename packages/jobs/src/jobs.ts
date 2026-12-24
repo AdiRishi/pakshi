@@ -71,6 +71,8 @@ export async function consumeJobs(
 
 export interface OwnedSchedule extends Schedule {
   readonly module: string;
+  /** Runs by the clock. Otherwise staff start it by hand, as for most schedules in a preview. */
+  readonly automatic: boolean;
 }
 
 interface Options {
@@ -79,8 +81,6 @@ interface Options {
   readonly environment: string;
   /** What this release runs by the clock. The list is only complete once its modules are built. */
   readonly schedules: () => readonly OwnedSchedule[];
-  /** Previews only run schedules by hand. */
-  readonly automatic: boolean;
 }
 
 /** Cloudflare accepts 128 KB in a message and 256 KB in a batch. */
@@ -105,7 +105,7 @@ const size = (value: Json) => new TextEncoder().encode(JSON.stringify(value)).by
 const scheduleKey = ({ module, name }: Pick<OwnedSchedule, "module" | "name">) =>
   JSON.stringify([module, name]);
 
-export function makeJobs({ database, queue, environment, schedules: owned, automatic }: Options) {
+export function makeJobs({ database, queue, environment, schedules: owned }: Options) {
   const { db, run, batch } = database;
 
   const enqueue = <A>(send: () => Promise<A>) =>
@@ -199,7 +199,7 @@ export function makeJobs({ database, queue, environment, schedules: owned, autom
 
   /** Saves the run that is due and moves the schedule on. Only one of two overlapping checks can. */
   const startDue = Effect.fnUntraced(function* (
-    { module, name }: OwnedSchedule,
+    { module, name }: Pick<OwnedSchedule, "module" | "name">,
     at: string,
     nextAt: string,
   ) {
@@ -243,13 +243,13 @@ export function makeJobs({ database, queue, environment, schedules: owned, autom
             SELECT 1 FROM jobs_saved WHERE saved_at <= ${overdue})`,
       ),
     );
-    const stored = new Map<string, OwnedSchedule & { readonly at: string }>();
+    const stored = new Map<string, Omit<OwnedSchedule, "automatic"> & { readonly at: string }>();
     for (const { module, ...row } of rows)
       if (module !== null) stored.set(scheduleKey({ module, name: row.name }), { module, ...row });
 
     const changes: Statement[] = [];
     const started: string[] = [];
-    for (const schedule of automatic ? owned() : []) {
+    for (const schedule of owned().filter(({ automatic }) => automatic)) {
       const { module, name, cron, timezone } = schedule;
       const known = stored.get(scheduleKey(schedule));
       stored.delete(scheduleKey(schedule));
@@ -353,7 +353,7 @@ export function makeJobs({ database, queue, environment, schedules: owned, autom
       (yield* run(db.select().from(schedules))).map((row) => [scheduleKey(row), row]),
     );
     const now = yield* Clock.currentTimeMillis;
-    const planned = owned().map((schedule) => {
+    const planned = owned().map(({ automatic, ...schedule }) => {
       const known = stored.get(scheduleKey(schedule));
       const same = known?.cron === schedule.cron && known.timezone === schedule.timezone;
       const nextAt = same ? known.nextAt : iso(nextRun(schedule, now));

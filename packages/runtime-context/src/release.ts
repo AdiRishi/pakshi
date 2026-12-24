@@ -48,7 +48,7 @@ type Visit = Omit<Arrival, "credentials" | "staff">;
 
 const decodeSchedules = Schema.decodeUnknownEffect(SiteOptions.fields.schedules);
 
-const ownedSchedules = Effect.fnUntraced(function* (modules: LoadedModules) {
+const ownedSchedules = Effect.fnUntraced(function* (modules: LoadedModules, preview: boolean) {
   const owned: OwnedSchedule[] = [];
   for (const [module, { handlers }] of modules) {
     const declared = (handlers.schedules ?? []).map(({ name, cron, timezone }) => ({
@@ -62,7 +62,11 @@ const ownedSchedules = Effect.fnUntraced(function* (modules: LoadedModules) {
           new InvalidRelease({ message: `Invalid schedules in ${module}. ${message}` }),
       ),
     );
-    owned.push(...schedules.map((schedule) => ({ module, ...schedule })));
+    const inPreviews = new Set(
+      handlers.schedules?.flatMap(({ name, runInPreviews }) => (runInPreviews ? [name] : [])),
+    );
+    for (const schedule of schedules)
+      owned.push({ module, ...schedule, automatic: !preview || inPreviews.has(schedule.name) });
   }
   return owned;
 });
@@ -76,7 +80,6 @@ export const openRelease = Effect.fnUntraced(function* (options: ReleaseOptions)
     queue,
     environment: environment.id,
     schedules: () => schedules,
-    automatic: !environment.preview,
   });
   const core = coreServices({
     database,
@@ -103,7 +106,7 @@ export const openRelease = Effect.fnUntraced(function* (options: ReleaseOptions)
     ],
     core,
   );
-  const schedules = yield* ownedSchedules(modules);
+  const schedules = yield* ownedSchedules(modules, environment.preview);
 
   return {
     permissions: [...modules.values()].flatMap(({ module }) =>

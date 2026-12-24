@@ -9,4 +9,6 @@ Modules can store private files with `Files`, read the operator's settings with 
 
 Declare staff downloads and uploads in `staffHttp`, and link to them with `staff.moduleUrl`. A staff operation can accept any one of several permissions. A job can fail for good with `JobRefused`, tell its module when the queue gives up, and be run again with `jobs.retry`.
 
-Pass the visitor's `address` to `createClient` so that modules can limit abuse by IP address.
+Pass the visitor's `address` to `createClient` so that modules can limit abuse by IP address. A module sees an IPv6 visitor as their `/64` network.
+
+Set `runInPreviews` on a module's schedule that only looks after its own data. Other schedules still wait for staff to start them in a preview.

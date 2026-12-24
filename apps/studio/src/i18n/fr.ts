@@ -1306,7 +1306,7 @@ export const fr: typeof en = {
       next: "Prochaine exécution",
       noNext: "Manuel",
       preview:
-        "Les aperçus ne lancent pas les tâches planifiées. Vous pouvez toujours lancer celle-ci à la main.",
+        "Les aperçus ne lancent pas cette tâche automatiquement. Vous pouvez toujours la lancer à la main.",
       cron: "Expression cron",
       timezone: "Fuseau horaire",
       run: "Lancer",
