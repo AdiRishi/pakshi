@@ -18,11 +18,11 @@ test("staff write a walk with a photo, preview it, publish it and translate it",
     await press("Publish");
     await expect(owner.getByText("Published", { exact: true }).first()).toBeVisible();
   };
-  await owner.getByRole("link", { name: "Images", exact: true }).click();
+  await owner.getByRole("link", { name: "Files", exact: true }).click();
   const jetty = { ...(await photo(owner, 1440)), name: "jetty.png" };
   await owner.locator('input[type="file"]').first().setInputFiles(jetty);
   await owner.getByRole("dialog").getByRole("textbox").first().fill("The west jetty");
-  await press("Upload 1 image");
+  await press("Upload 1 file");
   await expect(owner.getByRole("link", { name: "The west jetty" })).toBeVisible();
 
   await owner.getByRole("link", { name: "Walks", exact: true }).click();

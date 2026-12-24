@@ -59,5 +59,7 @@ export async function followGuide(cwd: string, topic: string, variant?: string) 
       kind === "diff" ? change(path, await readFile(file, "utf8"), text) : text,
     );
   }
-  await run("pnpm", ["check"], { cwd });
+  await run("pnpm", ["check"], { cwd }).catch(({ stdout }: { stdout: string }) => {
+    throw new Error(`The site fails its check after the guide ${topic}:\n${stdout}`);
+  });
 }

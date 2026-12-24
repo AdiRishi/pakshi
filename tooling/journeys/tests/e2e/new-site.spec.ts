@@ -68,7 +68,7 @@ test("Editable pages and photos: visitors see a service with its photo", async (
   const frame = { ...(await photo(page, 1440)), name: "frame.png" };
   await page.getByRole("dialog").locator('input[type="file"]').first().setInputFiles(frame);
   await page.getByRole("dialog").last().getByRole("textbox").first().fill("A gilded frame");
-  await page.getByRole("button", { name: "Upload 1 image" }).click();
+  await page.getByRole("button", { name: "Upload 1 file" }).click();
   await expect(page.getByRole("button", { name: "Remove frame.png" })).toBeVisible();
   await page.getByRole("button", { name: "Review and publish" }).click();
   await page.getByRole("button", { name: "Publish", exact: true }).click();
