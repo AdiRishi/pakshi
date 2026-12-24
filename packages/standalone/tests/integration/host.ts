@@ -241,22 +241,19 @@ export default defineModule({
 export const vault = { id: "vault", runtime: "./vault.ts", options: {} };
 
 /**
- * Runs `work` in place of the first request to this path, or a later one, and passes on what it
- * returns. If it fails, the client only sees a lost request and sends another, so await the
- * returned function.
+ * Runs `work` in place of the first request to this path, and passes on what it returns. If it
+ * fails, the client only sees a lost request and sends another, so await the returned function.
  */
 export function instead(
   context: TestContext,
   path: string,
   work: (send: () => Promise<Response>) => Promise<Response>,
-  skipped = 0,
 ) {
   const send = globalThis.fetch;
-  let left = skipped;
   let answer: Promise<Response> | undefined;
   context.mock.method(globalThis, "fetch", (async (input, init) => {
     const { pathname } = new URL(input instanceof Request ? input.url : input);
-    if (answer || pathname !== path || left-- > 0) return send(input, init);
+    if (answer || pathname !== path) return send(input, init);
     answer = work(() => send(input, init));
     return answer;
   }) satisfies typeof fetch);
