@@ -18,7 +18,10 @@ const refusals = new Map([
   ["E_VALIDATION_ERROR", "Cloudflare did not accept the message or one of its addresses."],
   ["E_TOO_MANY_RECIPIENTS", "The email has more than 50 recipients."],
   ["E_CONTENT_TOO_LARGE", "The email is too large."],
-  ["E_RECIPIENT_NOT_ALLOWED", "Cloudflare does not allow email to this recipient."],
+  [
+    "E_RECIPIENT_NOT_ALLOWED",
+    `Cloudflare only lets this sender email verified addresses. ${badSender}`,
+  ],
   [
     "E_RECIPIENT_PLAN_RESTRICTED",
     "This Cloudflare plan only sends to verified addresses. Verify the recipient or change the plan.",
