@@ -81,7 +81,7 @@ await test("empty and non-application selections cannot initiate D1 exports", as
     ["media_assets", "staff_session"],
     ["credentials"],
     ["content_live_616"],
-    ["forms_webhook_deliveries", "test_webhook_deliveries"],
+    ["forms_deliveries", "test_webhook_deliveries"],
     ["orders", "orders_links"],
     ["payments_checkouts", "test_payment_sessions"],
     ["payments_refunds", "test_payment_refunds"],
@@ -175,15 +175,15 @@ await test("missing or partial R2 data fails the backup without exposing the res
   }
 });
 
-await test("attachment reads use only the Forms bucket and an exact UUID path", async () => {
+await test("attachment reads use only the bucket of private files and an exact UUID path", async () => {
   const attachment = "forms/261cb5f5-14b0-4f78-ba85-21e204368274";
   const provider: typeof fetch = async (input, init) => {
     const request = new Request(input, init);
-    assert.equal(request.url, `${account}/r2/buckets/private-forms/objects/${attachment}`);
+    assert.equal(request.url, `${account}/r2/buckets/private-files/objects/${attachment}`);
     assert.equal(request.headers.get("authorization"), "Bearer operator-token");
     return new Response("attachment");
   };
-  const source = cloudflareSource({ ...target, formFilesBucketName: "private-forms" }, provider);
+  const source = cloudflareSource({ ...target, filesBucketName: "private-files" }, provider);
   assert.equal(await new Response(await source.readObject(attachment)).text(), "attachment");
   for (const key of ["forms/..", attachment + "/original", attachment + "?list"]) {
     await assert.rejects(source.readObject(key), /Invalid object key/);

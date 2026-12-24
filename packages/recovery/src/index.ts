@@ -23,14 +23,8 @@ import { z } from "zod";
 
 import { cloudflareSource } from "./cloudflare.ts";
 import { inspectDeployment } from "./inspect.ts";
-import {
-  backupTables,
-  checkoutTables,
-  hasFormRetention,
-  importSnapshot,
-  inspectSnapshot,
-} from "./snapshot.ts";
-export { cloudflareSource, hasFormRetention, inspectDeployment };
+import { backupTables, checkoutTables, importSnapshot, inspectSnapshot } from "./snapshot.ts";
+export { cloudflareSource, inspectDeployment };
 
 export interface BackupSource {
   readonly databaseId?: string;
@@ -166,19 +160,15 @@ export async function createBackup(options: {
     const build = decodeBuild(data);
     writeFileSync(join(path, release), data, privateFile);
     const file = join(path, database);
-    const { forms, content, modules } = build.config;
+    const { content, modules } = build.config;
     const moduleTables = await source.moduleTables?.();
-    let format: Manifest["format"] =
-      forms && moduleTables && !hasFormRetention(moduleTables) ? 2 : 3;
+    let format: Manifest["format"] = 3;
     if (modules && !moduleTables) throw new Error("Cannot list module tables.");
     const checkout = moduleTables?.some((table) => checkoutTables.has(table));
     const revisions = moduleTables?.includes("runtime_releases");
     const collections =
       content && (revisions || !moduleTables || moduleTables.includes(schemaTable));
-    if (checkout || collections) {
-      if (format === 2) throw new Error("This backup requires a complete Forms schema.");
-      format = checkout || revisions ? currentFormat : 4;
-    }
+    if (checkout || collections) format = checkout || revisions ? currentFormat : 4;
     const tables = backupTables(build, format, moduleTables);
     const { bookmark, sql } = await source.exportDatabase(tables);
     await importSnapshot(file, tables, sql);

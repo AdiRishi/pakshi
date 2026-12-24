@@ -13,7 +13,7 @@ export interface DatabaseTarget {
 
 interface CloudflareTarget extends DatabaseTarget {
   readonly mediaBucketName?: string;
-  readonly formFilesBucketName?: string;
+  readonly filesBucketName?: string;
 }
 
 const snapshot = z.object({
@@ -104,7 +104,7 @@ export function databaseQuery(target: DatabaseTarget, send: typeof fetch) {
 }
 
 export function cloudflareSource(
-  { accountId, token, databaseId, mediaBucketName, formFilesBucketName }: CloudflareTarget,
+  { accountId, token, databaseId, mediaBucketName, filesBucketName }: CloudflareTarget,
   send: typeof fetch = fetch,
 ): Required<BackupSource> {
   async function download(operation: string, url: string, init: RequestInit) {
@@ -180,7 +180,7 @@ export function cloudflareSource(
       const parsed = objectKey.safeParse(key.split("/"));
       if (!parsed.success) throw new Error("Invalid object key.");
       const [module] = parsed.data;
-      const bucketName = module === "forms" ? formFilesBucketName : mediaBucketName;
+      const bucketName = module === "forms" ? filesBucketName : mediaBucketName;
       if (!bucketName || !/^[a-z0-9-]+$/u.test(bucketName))
         throw new Error(`A ${module} backup requires a valid R2 bucket.`);
       const url = `${accountUrl(accountId)}/r2/buckets/${bucketName}/objects/${key}`;
