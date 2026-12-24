@@ -809,8 +809,20 @@ export const en = {
       failed: "Refund declined",
       history: "Refund history",
       state: { pending: "Awaiting confirmation", succeeded: "Refunded", failed: "Declined" },
+      dispute: {
+        pending: "Disputed",
+        succeeded: "Dispute lost",
+        failed: "Dispute won",
+        overturned: "Lost dispute won back",
+      },
+      overturned:
+        "This dispute first counted as lost, then the bank decided for you and the money is yours again. Anything the loss reversed stays reversed. Contact the customer, and refund them if they aren't getting what they bought.",
+      disputed:
+        "The customer's bank is disputing this payment. Answer the dispute in the payment provider's dashboard. The customer keeps the purchase unless you lose.",
       confirming:
         "Waiting for the payment provider to confirm a refund of {{amount}}. If this takes long, check the payment with the provider.",
+      sentBack:
+        "The refund went through, but the customer's bank sent the money back. Refund them again or pay them another way. Anything an earlier full refund reversed stays reversed.",
       uncertain: "The refund may have gone through. Check its status before trying again.",
       problem: {
         invalid: "The payment provider can't use this amount. Check it and try again.",

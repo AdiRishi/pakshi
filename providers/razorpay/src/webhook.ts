@@ -1,10 +1,11 @@
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { linkId, orderId } from "./api.js";
+import { linkId, orderId, paymentId } from "./api.js";
 
 const envelope = { entity: Schema.Literal("event"), account_id: Schema.NonEmptyString };
 const payment = Schema.Struct({ entity: Schema.Struct({ order_id: orderId }) });
+const reversal = Schema.Struct({ entity: Schema.Struct({ payment_id: paymentId }) });
 const notice = Schema.decodeUnknownOption(
   Schema.fromJsonString(
     Schema.Union([
@@ -35,6 +36,23 @@ const notice = Schema.decodeUnknownOption(
         ...envelope,
         event: Schema.Literals(["payment.captured", "payment.authorized", "payment.failed"]),
         payload: Schema.Struct({ payment }),
+      }),
+      Schema.Struct({
+        ...envelope,
+        event: Schema.Literals(["refund.created", "refund.processed", "refund.failed"]),
+        payload: Schema.Struct({ refund: reversal }),
+      }),
+      Schema.Struct({
+        ...envelope,
+        event: Schema.Literals([
+          "payment.dispute.created",
+          "payment.dispute.won",
+          "payment.dispute.lost",
+          "payment.dispute.closed",
+          "payment.dispute.under_review",
+          "payment.dispute.action_required",
+        ]),
+        payload: Schema.Struct({ dispute: reversal }),
       }),
     ]),
   ),

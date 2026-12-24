@@ -2,6 +2,7 @@ import {
   type PaymentCapability,
   type PaymentProvider,
   type PaymentRequest,
+  type PaymentReversal,
   type PaymentSession,
   type PaymentRefund,
   type RefundRequest,
@@ -24,12 +25,28 @@ type Terms = Pick<PaymentRequest, "checkoutId" | "amount" | "currency">;
 
 function capturedPayment(terms: Terms, orderId: string, payment: typeof api.payment.Type) {
   return (
-    payment.status === "captured" &&
+    // A refund in the dashboard can arrive before Pakshi has seen the payment.
+    (payment.status === "captured" || payment.status === "refunded") &&
     payment.captured &&
     payment.order_id === orderId &&
     payment.amount === terms.amount &&
     payment.currency === terms.currency
   );
+}
+
+function refundStatus(status: string): PaymentRefund["status"] {
+  if (status === "processed") return "succeeded";
+  return status === "failed" ? "failed" : "pending";
+}
+
+function disputeStatus(status: string): PaymentRefund["status"] {
+  if (status === "lost") return "succeeded";
+  return status === "won" || status === "closed" ? "failed" : "pending";
+}
+
+/** A bank's early query takes no money, and a refund can still settle it. */
+function isQuery({ phase, status }: { phase: string; status: string }) {
+  return (phase === "fraud" || phase === "retrieval") && status !== "lost";
 }
 
 /** A declined card leaves the order open. Razorpay returns an authorised payment that isn't captured. */
@@ -183,20 +200,53 @@ export function razorpayProvider({
       paymentId: refund.payment_id,
       amount,
       currency: refund.currency,
-      status:
-        refund.status === "processed"
-          ? "succeeded"
-          : refund.status === "failed"
-            ? "failed"
-            : "pending",
+      status: refundStatus(refund.status),
     };
   }
 
+  async function refundsOf(paymentId: string) {
+    const path = "payments/" + encodeURIComponent(paymentId) + "/refunds?count=100";
+    return (await request(path, api.refunds)).items;
+  }
+
   async function findRefund(input: RefundRequest) {
-    const path = "payments/" + encodeURIComponent(input.payment.paymentId) + "/refunds?count=100";
-    const { items } = await request(path, api.refunds);
+    const items = await refundsOf(input.payment.paymentId);
     const existing = items.find((item) => item.receipt === input.reference);
     return existing ? readRefund(input, existing.id) : null;
+  }
+
+  async function reversals(
+    { createdAt, currency }: PaymentRequest,
+    paymentId: string,
+  ): Promise<PaymentReversal[]> {
+    const refunds = await refundsOf(paymentId);
+    const disputes: NonNullable<(typeof api.disputes.Type)["items"]>[number][] = [];
+    // Razorpay cannot filter disputes by payment.
+    for (let skip = 0, more = true; more; skip += 100) {
+      const from = Math.floor(createdAt / 1000);
+      const page = await request(`disputes?from=${from}&count=100&skip=${skip}`, api.disputes);
+      const items = page.items ?? [];
+      disputes.push(...items.filter((item) => item.payment_id === paymentId && !isQuery(item)));
+      more = page.has_more ?? false;
+    }
+    if ([...refunds, ...disputes].some((item) => item.currency !== currency))
+      throw new Error("Razorpay reversal mismatch.");
+    return [
+      ...refunds.map(({ id, receipt, amount, status }) => ({
+        id,
+        kind: "refund" as const,
+        reference: receipt ?? null,
+        amount,
+        status: refundStatus(status),
+      })),
+      ...disputes.map(({ id, amount, status }) => ({
+        id,
+        kind: "dispute" as const,
+        reference: null,
+        amount,
+        status: disputeStatus(status),
+      })),
+    ];
   }
 
   const provider: PaymentProvider = {
@@ -268,6 +318,7 @@ export function razorpayProvider({
       const { checkoutId, amount, currency } = input;
       return { id, checkoutId, amount, currency, status: "expired" };
     },
+    reversals,
     async verify(body, headers) {
       const notice = await signedNotice(
         body,
@@ -277,6 +328,8 @@ export function razorpayProvider({
       );
       if (!notice) return null;
       const { payload } = notice;
+      if ("refund" in payload) return { paymentId: payload.refund.entity.payment_id };
+      if ("dispute" in payload) return { paymentId: payload.dispute.entity.payment_id };
       if ("payment_link" in payload) {
         const link = payload.payment_link.entity;
         return { sessionId: link.id, checkoutId: link.reference_id };
@@ -338,7 +391,6 @@ export function razorpayProvider({
         }
         return readRefund(input, id);
       },
-      read: readRefund,
     },
   };
 }

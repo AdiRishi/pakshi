@@ -49,9 +49,20 @@ export interface PaymentRejection {
   readonly status: "rejected";
 }
 
-export interface PaymentNotice {
-  readonly checkoutId: string;
-  readonly sessionId: string;
+/** A reason to look again. A payment ID means that money may have gone back to the buyer. */
+export type PaymentNotice =
+  | { readonly checkoutId: string; readonly sessionId: string }
+  | { readonly paymentId: string };
+
+/** Money taken back from a paid session, whoever asked for it. */
+export interface PaymentReversal {
+  readonly id: string;
+  readonly kind: "refund" | "dispute";
+  /** Matches `RefundRequest.reference` if the refund came from there. */
+  readonly reference: string | null;
+  readonly amount: number;
+  /** A lost dispute has `succeeded` and a won one has `failed`. */
+  readonly status: PaymentRefund["status"];
 }
 
 export interface RefundRequest {
@@ -83,14 +94,16 @@ export interface PaymentProvider {
   read(request: PaymentRequest, sessionId: string): Promise<PaymentSession>;
   /** Stop taking payment. The result is `paid` if the buyer was first, or `pending` if a charge is in flight. */
   expire(request: PaymentRequest, sessionId: string): Promise<PaymentSession>;
-  /** Pass the unmodified body. A notice identifies a session to read, never a settled payment. */
+  /** Every refund and dispute of a payment, including those made in the merchant's dashboard. */
+  reversals(request: PaymentRequest, paymentId: string): Promise<readonly PaymentReversal[]>;
+  /** Pass the unmodified body. A notice says what to read, never what happened. */
   verify(
     body: string,
     headers: { get(name: string): string | null },
   ): Promise<PaymentNotice | null>;
   readonly refunds?: {
+    /** Repeating the original request must return the same refund. */
     start(request: RefundRequest): Promise<PaymentRefund | PaymentRejection>;
-    read(request: RefundRequest, refundId: string): Promise<PaymentRefund>;
   };
 }
 

@@ -1,5 +1,10 @@
 import type { D1Database } from "@cloudflare/workers-types";
-import type { PaymentProvider, PaymentRefund, RefundRequest } from "@pakshi/payment-service";
+import type {
+  PaymentProvider,
+  PaymentRefund,
+  PaymentReversal,
+  RefundRequest,
+} from "@pakshi/payment-service";
 
 export type RefundOutcome = "succeeded" | "failed" | "lose-reply";
 
@@ -14,6 +19,20 @@ export const refundTable = `CREATE TABLE IF NOT EXISTS test_payment_refunds (
 const paid = `s.status = 'paid' AND s.merchant = ? AND s.id = ? AND s.checkout_id = ?
   AND s.payment_id = ? AND s.amount = ? AND s.currency = ?`;
 
+export async function refundsOf(
+  db: Pick<D1Database, "prepare">,
+  merchant: string,
+  paymentId: string,
+) {
+  const { results } = await db
+    .prepare(`SELECT r.id, 'refund' AS kind, r.reference, r.amount, r.status
+      FROM test_payment_refunds r JOIN test_payment_sessions s ON r.session_id = s.id
+      WHERE s.merchant = ? AND s.payment_id = ? ORDER BY r.rowid`)
+    .bind(merchant, paymentId)
+    .all<PaymentReversal>();
+  return results;
+}
+
 export function refundLedger(
   db: Pick<D1Database, "prepare">,
   merchant: string,
@@ -23,19 +42,18 @@ export function refundLedger(
     return [merchant, id, checkoutId, paymentId, amount, currency];
   }
 
-  async function read({ payment, reference, amount, createdAt }: RefundRequest, id?: string) {
+  async function read({ payment, reference, amount, createdAt }: RefundRequest) {
     const refund = await db
       .prepare(`SELECT r.id, s.payment_id AS paymentId, r.amount, s.currency, r.status
       FROM test_payment_refunds r JOIN test_payment_sessions s ON r.session_id = s.id
       WHERE ${paid} AND r.merchant = s.merchant AND r.reference = ? AND r.amount = ? AND r.created_at = ?`)
       .bind(...paymentTerms(payment), reference, amount, createdAt)
       .first<PaymentRefund>();
-    if (!refund || (id !== undefined && id !== refund.id)) throw new Error("Test refund mismatch.");
+    if (!refund) throw new Error("Test refund mismatch.");
     return refund;
   }
 
   return {
-    read,
     async start(request) {
       const { payment, reference, amount, createdAt } = request;
       if (!reference || !Number.isSafeInteger(amount) || amount < 1) {

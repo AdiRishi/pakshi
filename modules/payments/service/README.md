@@ -10,7 +10,7 @@ These Runtime adapters have passed local tests with controlled HTTP. The [provid
 - `rejected` means the provider refused and created nothing. A thrown error means the outcome is unknown. Keep that attempt pending.
 - Set `expiresAt` before you start. Call `expire(request, sessionId)` to stop taking payment. A `paid` result means the buyer was first. A `pending` result means a charge is in flight.
 - Send only an open session's `action` to the authorised buyer. Keep actions out of logs and shared caches.
-- Register separate host-owned webhook URLs per environment and merchant. Pass the original body text and headers to `verify`. A notice identifies the checkout and session to read. Compare them with saved references. Settle once per purchase after a verified `paid` result. Browser callbacks cannot confirm payment.
+- Register separate host-owned webhook URLs per environment and merchant. Pass the original body text and headers to `verify`. A notice identifies a session to read, or a payment whose refunds and disputes to read with `reversals`. Compare it with the saved references. Settle once per purchase after a verified `paid` result. Browser callbacks cannot confirm payment.
 
 ## Stripe
 
@@ -18,7 +18,7 @@ These Runtime adapters have passed local tests with controlled HTTP. The [provid
 
 A repeated start replays the original request with the checkout ID as the [Stripe idempotency key](https://docs.stripe.com/api/idempotent_requests), then reads current state. Replay stops eight seconds before 24 hours. Stripe cannot search by client reference, so `find` reads the sessions created in the checkout's own time window. `expiresAt` must leave Stripe [at least 30 minutes](https://docs.stripe.com/api/checkout/sessions/create).
 
-Subscribe the test account's [snapshot webhook](https://docs.stripe.com/webhooks) to Checkout Session completion, expiry, and asynchronous payment success and failure. Verify `Stripe-Signature` on arrival. Return a prompt 2xx after durable acceptance.
+Subscribe the test account's [snapshot webhook](https://docs.stripe.com/webhooks) to `checkout.session.completed`, `checkout.session.expired`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `refund.created`, `refund.updated`, `refund.failed`, `charge.dispute.created`, `charge.dispute.updated` and `charge.dispute.closed`. Verify `Stripe-Signature` on arrival. Return a prompt 2xx after durable acceptance.
 
 ## Razorpay
 
@@ -28,7 +28,7 @@ Embedded [Orders](https://razorpay.com/docs/api/orders/fetch-all) use the checko
 
 A declined card leaves an Order in the `attempted` state. The buyer can try again on the same Order until a payment is authorised. Payment Links close through `expire`. Razorpay cannot close an Order, so `expire` only reports that none of its payments is in flight.
 
-Subscribe the merchant's [test webhook](https://razorpay.com/docs/webhooks/validate-test) to `order.paid` or the applicable `payment_link.paid`, `payment_link.cancelled`, and `payment_link.expired` events. Verify `X-Razorpay-Signature`. Payment-only events require an order lookup. Return [2xx within five seconds](https://razorpay.com/docs/webhooks/best-practices) after durable acceptance.
+Subscribe the merchant's [test webhook](https://razorpay.com/docs/webhooks/validate-test) to `order.paid` or the applicable `payment_link.paid`, `payment_link.cancelled`, and `payment_link.expired` events. Add the `refund.*` and `payment.dispute.*` events. Verify `X-Razorpay-Signature`. Payment-only events require an order lookup. Return [2xx within five seconds](https://razorpay.com/docs/webhooks/best-practices) after durable acceptance.
 
 ## mIPS
 
@@ -44,7 +44,7 @@ The [mIPS API portal](https://docs.mips.mu/) exposed no public project during re
 
 ## Refunds
 
-Set `enableRefunds` only for a confirmed [Stripe](https://docs.stripe.com/api/refunds/create) or [Razorpay](https://razorpay.com/docs/api/refunds/create-normal) account. The mIPS adapter omits refunds. Save the paid session, amount, separate refund UUID, and creation time. Reuse the same `RefundRequest` after a lost reply. Save the provider refund ID for `refunds.read`. If lookup cannot verify a refund, keep it pending for review.
+Set `enableRefunds` only for a confirmed [Stripe](https://docs.stripe.com/api/refunds/create) or [Razorpay](https://razorpay.com/docs/api/refunds/create-normal) account. The mIPS adapter omits refunds. Save the paid session, amount, separate refund UUID, and creation time. Reuse the same `RefundRequest` after a lost reply. Read later changes with `reversals`. It lists the refunds that started in the provider's dashboard too.
 
 ## Local checks
 

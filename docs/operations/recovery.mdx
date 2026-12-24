@@ -201,14 +201,14 @@ Keep checkout and scheduled jobs paused. Use the trusted Runtime on the restored
 1. Verify the accounts that opened the payment sessions. Configure earlier merchants through `previousProviders`. Keep account credentials, signed notices and browser actions out of logs.
 2. If you import rows into an empty database, load balances and movements before creating the balance triggers. Otherwise historical movements can change the balances twice. Run `checkout.initialize()` to create missing tables, indexes and triggers.
 3. In the provider's dashboard, list the sessions, payments, refunds and disputes since the recovery point. Each session carries its checkout ID. Stripe calls it the client reference ID. Razorpay calls it the receipt or reference ID.
-4. Call `checkout.reconcile({ checkoutId })` for each checkout ID, or `POST /payments/reconcile` on the staff API. It asks the provider for that checkout's session and updates the saved checkout.
+4. Call `checkout.reconcile({ checkoutId })` for each checkout ID, or `POST /payments/reconcile` on the staff API. It asks the provider for that checkout's session, refunds and disputes, and updates the saved checkout.
 
    | Result | What to do |
    | --- | --- |
-   | `paid` | The next drain fulfils the purchase. |
+   | `paid` | The next drain fulfils the purchase and applies its refunds. |
    | `pending` | The session is open or a charge is in flight. |
    | `expired`, `rejected` | Nobody can pay. The stock, gift credit and basket are free. |
-   | `unreachable` | The provider didn't answer, or its account is missing from the configuration. Try again. |
+   | `unreachable` | The provider didn't answer, or its account is missing from the configuration. Try again before you run a drain, because a drain completes a paid session without looking for refunds. |
    | `missing` | The restored database has no record of the sale. Close the session in the provider's dashboard. If the buyer paid, refund the payment and contact them. |
 
 5. Verify stored notices through `checkout.webhook` with the original merchant, body and headers. If a signature has expired, ask the provider to send the notice again.

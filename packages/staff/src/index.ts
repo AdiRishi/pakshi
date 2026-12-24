@@ -69,6 +69,8 @@ export type {
 
 export interface StaffOrder extends Orders.StaffOrder {
   readonly linkAvailable: boolean;
+  /** Gift credit that went back to the card, in minor units. */
+  readonly giftReturned: number;
   readonly balance: RefundHistory | null;
 }
 
@@ -94,6 +96,10 @@ export interface RefundBalance {
   readonly pending: number;
   /** A verified refund is still being applied to the purchase. */
   readonly applying: boolean;
+  /** The buyer's bank is reviewing part of the charge. */
+  readonly disputed: boolean;
+  /** A dispute that had counted as lost was won, and the customer hasn't been refunded in full. */
+  readonly overturned: boolean;
   /** Includes a confirmed reversal of a zero-due sale. */
   readonly full: boolean;
   readonly failed: boolean;
@@ -103,6 +109,7 @@ export interface RefundHistory extends RefundBalance {
   /** Reuse this key for retries. Read the new balance before requesting another refund. */
   readonly nextKey: string | null;
   readonly attempts: readonly {
+    readonly kind: "refund" | "dispute";
     readonly refundId: string | null;
     readonly amount: number;
     readonly createdAt: number;
@@ -128,6 +135,8 @@ export interface StaffPayment extends PaymentSummary {
   readonly recipientId: string | null;
   readonly paymentId: string | null;
   readonly giftCard: number;
+  /** Gift credit that went back to the card, in minor units. */
+  readonly giftReturned: number;
   readonly hasGoods: boolean;
   readonly hasAccess: boolean;
   readonly balance: RefundHistory;
