@@ -1,6 +1,6 @@
 import { InvalidInput, type Database } from "@pakshi/runtime";
 import { isScalar, isScalarValue, type Field, type Value } from "@repo/fields";
-import type { Comparison, Filters, Scalar } from "@repo/fields/site";
+import type { Comparison, Filters, OrderBy, Scalar } from "@repo/fields/site";
 import {
   and,
   asc,
@@ -13,8 +13,12 @@ import {
   isNull,
   lt,
   lte,
+  not,
+  notExists,
+  or,
   sql,
   type SQL,
+  type SQLWrapper,
 } from "drizzle-orm";
 import type { RunnableQuery } from "drizzle-orm/runnable-query";
 import * as Effect from "effect/Effect";
@@ -26,8 +30,6 @@ import { orDefault, type CollectionTable, type FieldLinks, type PlainColumn } fr
 const identifier = { type: "text" } as const satisfies Field;
 const comparisons = { gt, gte, lt, lte } as const;
 const bounds = ["gt", "gte", "lt", "lte"] as const;
-
-export type OrderBy = Readonly<Record<string, "asc" | "desc">>;
 
 export function invalid(message: string) {
   return new InvalidInput({ message });
@@ -42,6 +44,8 @@ export function valuesOf(values: readonly Value[]) {
 export interface Queryable {
   readonly target: Pick<CollectionTable, "collection" | "columns" | "links" | "rowId">;
   readonly system: Readonly<Record<string, PlainColumn>> & { readonly id: PlainColumn };
+  /** Whether a reference to this ID leads anywhere for the reader. Without it, each one does. */
+  readonly leads?: (collection: string, id: SQLWrapper) => SQL;
 }
 
 interface QueryColumn extends PlainColumn {
@@ -99,12 +103,21 @@ export const filterBy = Effect.fnUntraced(function* (
   const conditions: (SQL | undefined)[] = [];
   for (const [name, value] of Object.entries(filters)) {
     const path = `${target.collection}.${name}`;
-    const links = target.links.get(name)?.table;
+    const stored = target.columns.get(name);
+    const linked = target.links.get(name);
+    const links = linked?.table;
+    const reference = linked?.field ?? stored?.field;
+    const leads = (id: SQLWrapper) =>
+      reference?.type === "reference" ? source.leads?.(reference.collection, id) : undefined;
+    if (links && (value === null || (isComparison(value) && value.empty))) {
+      conditions.push(notExists(linkedTo(db, target, links, leads(links.target))));
+      continue;
+    }
+    const seen = stored && leads(stored.column);
+    const orUnseen = (empty: SQL) => (seen ? or(empty, not(seen)) : empty);
     if (isComparison(value) && value.empty) {
-      const stored = target.columns.get(name);
-      if (stored) conditions.push(isEmpty(stored));
-      else if (links) conditions.push(sql`NOT ${exists(linkedTo(db, target, links))}`);
-      else return yield* invalid(`Cannot filter by ${path}.`);
+      if (!stored) return yield* invalid(`Cannot filter by ${path}.`);
+      conditions.push(orUnseen(isEmpty(stored)));
       continue;
     }
     const { column, field, fallback }: PlainColumn = links
@@ -120,27 +133,25 @@ export const filterBy = Effect.fnUntraced(function* (
 
     if (isComparison(value) && value.contains !== undefined && (field.type !== "text" || links))
       return yield* invalid(`Only a text field can contain text. Check the filter for ${path}.`);
-    const stored = orDefault(column, fallback);
+    const current = orDefault(column, fallback);
     const bind = (item: Scalar) => sql.param(item, column);
     const matches = () => {
-      if (value === null) return isNull(stored);
-      if (!isComparison(value)) return eq(stored, bind(value));
+      if (value === null) return orUnseen(isNull(current));
+      if (!isComparison(value)) return and(eq(current, bind(value)), leads(bind(value)));
       return and(
         ...bounds.flatMap((bound) => {
           const limit = value[bound];
-          return limit === undefined ? [] : [comparisons[bound](stored, bind(limit))];
+          return limit === undefined ? [] : [comparisons[bound](current, bind(limit))];
         }),
-        value.in && sql`${stored} IN ${valuesOf(value.in)}`,
+        value.in && sql`${current} IN ${valuesOf(value.in)}`,
         // D1 limits a LIKE pattern to 50 bytes.
         value.contains === undefined
           ? undefined
-          : sql`instr(lower(${stored}), lower(${value.contains})) > 0`,
+          : sql`instr(lower(${current}), lower(${value.contains})) > 0`,
+        leads(column),
       );
     };
-
-    if (!links) conditions.push(matches());
-    else if (value === null) conditions.push(sql`NOT ${exists(linkedTo(db, target, links))}`);
-    else conditions.push(exists(linkedTo(db, target, links, matches())));
+    conditions.push(links ? exists(linkedTo(db, target, links, matches())) : matches());
   }
   return and(...conditions);
 });

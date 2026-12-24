@@ -1,4 +1,4 @@
-import type { Fields, Label, Values } from "@repo/fields/site";
+import type { Fields, Filters, Label, OrderBy, Values } from "@repo/fields/site";
 
 export type { Field, FieldOptions, Fields, Value, Values } from "@repo/fields/site";
 
@@ -19,13 +19,8 @@ export type ContentOptions = {
 export type Query = {
   readonly locale?: string;
   readonly fallback?: boolean;
-  readonly where?: Readonly<
-    Record<
-      string,
-      string | number | boolean | { readonly gte?: string | number; readonly lte?: string | number }
-    >
-  >;
-  readonly orderBy?: Readonly<Record<string, "asc" | "desc">>;
+  readonly where?: Filters;
+  readonly orderBy?: OrderBy;
   readonly include?: Readonly<Record<string, boolean>>;
   readonly limit?: number;
   readonly cursor?: string;

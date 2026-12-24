@@ -16,7 +16,14 @@ export {
 } from "./builders.js";
 export type * from "./infer.js";
 export { readableName, titleField } from "./title.js";
-export { decodeValues, encodeValues, type DecodedValues, type Encodable } from "./transport.js";
+export {
+  decodeValues,
+  encodeFilters,
+  encodeValues,
+  type DecodedValues,
+  type Encodable,
+} from "./transport.js";
 export type * from "./types.js";
 export type * from "./query.js";
 export { matches } from "./when.js";
+export type * from "./where.js";

@@ -2,25 +2,26 @@ import type {
   CommitResult,
   Condition,
   DataCollection,
-  Filters,
   Operation,
   RecordPage,
   StoredRecord,
 } from "@repo/data-contract/site";
 import {
   decodeValues,
+  encodeFilters,
   encodeValues,
-  type AtLeastOne,
   type DataOf,
   type DecodedValues,
   type Encodable,
   type Fields,
   type Keys,
   type NeededKeys,
+  type Plain,
   type References,
   type RequiredKeys,
   type ValueOf,
   type Values,
+  type Where as Filterable,
 } from "@repo/fields/site";
 import type { Json } from "@repo/protocol";
 import { largestPage, readAll, type Connection } from "@repo/sdk-client";
@@ -83,29 +84,8 @@ export type Changes<F extends Fields> = {
     | undefined;
 };
 
-type Plain<F extends Fields> = Keys<
-  F,
-  "text" | "integer" | "number" | "boolean" | "date" | "datetime" | "select" | "money"
->;
-type Comparable<F extends Fields> = { readonly [K in Plain<F>]: ValueOf<F[K]> } & {
-  readonly [K in References<F>]: string;
-} & Pick<System, "id" | "createdAt" | "updatedAt">;
-
-type Range<T> = Readonly<Record<"gt" | "gte" | "lt" | "lte", T>> & { readonly in: readonly T[] };
-type Filter<T, More = unknown> = T | null | AtLeastOne<Range<T> & More>;
-/** Finds records without a value. Blank text and an empty list count as empty. */
-type Empty = { readonly empty: true };
-/** Finds text anywhere in the field. Ignores case for the letters A to Z. */
-type Contains = { readonly contains: string };
-
-export type Where<F extends Fields> = {
-  readonly [K in keyof Comparable<F>]?: Filter<
-    Comparable<F>[K],
-    K extends keyof F ? (K extends Keys<F, "text"> ? Contains & Empty : Empty) : unknown
-  >;
-} & {
-  readonly [K in Exclude<keyof F, keyof Comparable<F>>]?: Empty;
-};
+type Details = Pick<System, "id" | "createdAt" | "updatedAt">;
+export type Where<F extends Fields> = Filterable<F, Details>;
 export type SortKey<F extends Fields> = Plain<F> | "createdAt" | "updatedAt";
 
 export type Guard<F extends Fields> = {
@@ -271,17 +251,6 @@ interface LooseQuery {
 interface LooseGuard {
   readonly ifVersion?: string;
   readonly if?: Loose;
-}
-
-/** An undefined filter would vanish on the way to the Runtime and match every record. */
-function encodeFilters(collection: string, filters: Loose) {
-  for (const [name, value] of Object.entries(filters)) {
-    const bounds = value instanceof Object && !(value instanceof Date) ? Object.values(value) : [];
-    if (value === undefined || bounds.includes(undefined))
-      throw new Error(`The filter ${collection}.${name} is undefined. Leave it out to match all.`);
-  }
-  // SAFETY: Filter types only allow plain values and comparisons, and the Runtime checks them.
-  return encodeValues(filters) as Filters;
 }
 
 /** Everything a reference can point at. The Data module stores the first kind. */

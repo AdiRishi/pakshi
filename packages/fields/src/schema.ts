@@ -70,6 +70,29 @@ export const When = Schema.Record(
   Schema.Union([scalar, Schema.Record(Schema.String, Schema.Boolean)]),
 ).check(Schema.isMinProperties(1)) satisfies Schema.Codec<Query.When>;
 
+const bound = Schema.optionalKey(scalar);
+export const Filters = Schema.Record(
+  Schema.String,
+  Schema.NullOr(
+    Schema.Union([
+      scalar,
+      Schema.Struct({
+        gt: bound,
+        gte: bound,
+        lt: bound,
+        lte: bound,
+        in: Schema.optionalKey(Schema.Array(scalar)),
+        contains: Schema.optionalKey(Schema.NonEmptyString),
+        empty: Schema.optionalKey(Schema.Literal(true)),
+      }).check(Schema.isMinProperties(1)),
+    ]),
+  ),
+).check(Schema.isMaxProperties(15)) satisfies Schema.Codec<Query.Filters>;
+
+export const OrderBy = Schema.Record(Schema.String, Schema.Literals(["asc", "desc"])).check(
+  Schema.isMaxProperties(5),
+) satisfies Schema.Codec<Query.OrderBy>;
+
 /** Groups of field names that share an index or a rule. */
 export const FieldGroups = Schema.Array(
   Schema.Array(Schema.NonEmptyString).check(Schema.isNonEmpty(), Schema.isUnique()),

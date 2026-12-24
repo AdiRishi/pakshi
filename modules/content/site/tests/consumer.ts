@@ -60,7 +60,10 @@ export async function render(binding: RuntimeBinding) {
       startsAt: { gte: new Date() },
       guided: true,
       places: { lte: 30 },
-      leader: "ada",
+      leader: { in: ["ada", "lee"] },
+      title: { contains: "harbour" },
+      details: { empty: true },
+      id: { in: ["one", "two"] },
     },
     orderBy: { startsAt: "asc" },
     include: { leader: true, assistants: true },
@@ -171,7 +174,9 @@ export async function rejectInvalidCalls(site: Client<typeof config>) {
   await site.calendar.walks.list({ where: { startsAt: { gte: "2026-12-01" } } });
   // @ts-expect-error An empty range would drop the filter.
   await site.calendar.walks.list({ where: { startsAt: {} } });
-  // @ts-expect-error Relationships need an equality filter and cannot be sorted.
+  // @ts-expect-error Only text can contain text.
+  await site.calendar.walks.list({ where: { places: { contains: "3" } } });
+  // @ts-expect-error A reference says nothing about the order of what it points at.
   await site.calendar.walks.list({ orderBy: { leader: "desc" } });
 }
 

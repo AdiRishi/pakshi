@@ -20,6 +20,7 @@ export function checkContent(
       throw new Error(`Rename the collection "${name}". The SDK uses that name.`);
     checkFields(fields, name, { collections: names, nestedKeys: true });
     checkGroups(fields, name, indexes);
+    if (Object.hasOwn(fields, "id")) throw new Error(`Rename ${name}.id. Every entry has its own.`);
     for (const [field, { internal }] of Object.entries(fields))
       if (internal)
         throw new Error(

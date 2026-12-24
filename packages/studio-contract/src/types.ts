@@ -5,6 +5,7 @@ import type {
   JsonOf,
   Label,
   NeededKeys,
+  OrderBy,
   Problems,
   Values,
   When,
@@ -104,7 +105,7 @@ export type Row = Values & {
 
 export type PageQuery = {
   readonly where?: Filters;
-  readonly orderBy?: Readonly<Record<string, "asc" | "desc">>;
+  readonly orderBy?: OrderBy;
   readonly cursor?: string;
   /** Up to 100. The default is 25. */
   readonly limit?: number;

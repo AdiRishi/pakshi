@@ -7,7 +7,7 @@ import type {
   Page,
   Query,
 } from "@repo/content-contract/site";
-import type { AtLeastOne, DataOf, Keys, References, ValueOf } from "@repo/fields/site";
+import type { DataOf, Plain, References, ValueOf, Where } from "@repo/fields/site";
 
 type Options = ContentOptions;
 type Name<C extends Options> = keyof C["collections"] & string;
@@ -42,21 +42,14 @@ export type ContentEntry<
   readonly data: Data<FieldsOf<C, N>, Draft> & Expanded<C, FieldsOf<C, N>, Include>;
 };
 
-type Ordered = "text" | "number" | "integer" | "money" | "date" | "datetime";
-type Sortable = Ordered | "boolean" | "select" | "media";
-
-type Filter<F extends Field> =
-  | (F extends Ref ? string : ValueOf<F>)
-  | (F["type"] extends Ordered ? AtLeastOne<Record<"gte" | "lte", ValueOf<F>>> : never);
-
 type Lookup<C extends Options, Include extends string> = Pick<Query, "fallback"> & {
   readonly locale?: C["locales"][number];
   readonly include?: [Include] extends [never] ? never : Readonly<Record<Include, true>>;
 };
 
 type Selection<C extends Options, F extends Fields, Include extends string> = Lookup<C, Include> & {
-  readonly where?: { readonly [K in Keys<F, Sortable | "reference">]?: Filter<F[K]> };
-  readonly orderBy?: { readonly [K in Keys<F, Sortable>]?: "asc" | "desc" };
+  readonly where?: Where<F, Pick<Entry, "id">>;
+  readonly orderBy?: { readonly [K in Plain<F>]?: "asc" | "desc" };
 };
 
 type Search<C extends Options, F extends Fields, Include extends string> = Selection<

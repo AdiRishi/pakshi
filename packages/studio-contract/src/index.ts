@@ -1,4 +1,4 @@
-import { Fields, Label, When } from "@repo/fields";
+import { Fields, Filters, Label, OrderBy, When } from "@repo/fields";
 import * as Schema from "effect/Schema";
 
 import type * as Studio from "./types.ts";
@@ -93,35 +93,13 @@ export const Badges = Schema.Record(
   Schema.Int,
 ) satisfies Schema.Codec<Studio.Badges>;
 
-const scalar = Schema.Union([Schema.String, Schema.Finite, Schema.Boolean]);
-const bound = Schema.optionalKey(scalar);
 const values = Schema.JsonObject;
 const version = Schema.optionalKey(Schema.String);
 const Row = Schema.StructWithRest(Schema.Struct({ id: name, version }), [values]);
 
 export const PageQuery = Schema.Struct({
-  where: Schema.optionalKey(
-    Schema.Record(
-      Schema.String,
-      Schema.NullOr(
-        Schema.Union([
-          scalar,
-          Schema.Struct({
-            gt: bound,
-            gte: bound,
-            lt: bound,
-            lte: bound,
-            in: Schema.optionalKey(Schema.Array(scalar)),
-            contains: Schema.optionalKey(Schema.NonEmptyString),
-            empty: Schema.optionalKey(Schema.Literal(true)),
-          }).check(Schema.isMinProperties(1)),
-        ]),
-      ),
-    ).check(Schema.isMaxProperties(15)),
-  ),
-  orderBy: Schema.optionalKey(
-    Schema.Record(Schema.String, Direction).check(Schema.isMaxProperties(5)),
-  ),
+  where: Schema.optionalKey(Filters),
+  orderBy: Schema.optionalKey(OrderBy),
   cursor: Schema.optionalKey(name),
   limit: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 }))),
 }) satisfies Schema.Codec<Studio.PageQuery>;

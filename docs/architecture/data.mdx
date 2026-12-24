@@ -137,7 +137,7 @@ Published collections are read through `site.content`, which only ever returns p
 | `increment(id, { ifVersion, if, by })` | The same, for numbers. |
 | `delete(id, { ifVersion, if })` | `deleted`, or why the record is still there. |
 
-A `where` value must match exactly, and every condition must hold. For anything else, use one of these.
+A `where` value must match exactly, and every condition must hold. For anything else, use one of these, also for published entries.
 
 | Condition | Finds |
 | --- | --- |
@@ -175,7 +175,7 @@ The query API must protect visibility and preserve the ordering of results.
 
 - **Reject a filter whose value is `undefined`.** If a site passes `leader: undefined`, the SDK must throw an error. Otherwise the key disappears when the request is encoded, and a search for one leader's walks silently returns everyone's. Leaving the filter out altogether is fine, because the author has clearly asked for all walks.
 - **Apply visibility first.** Choose the published revision of each record before filtering, sorting, or paging. If filters ran against drafts, a public search could return wrong results and reveal what a draft says.
-- **Hide unpublished references.** If a walk's leader has no published revision, return `null` for both `leaderId` and the expanded `leader` record. The stored reference is unaffected.
+- **Hide unpublished references.** If a walk's leader has no published revision, return `null` for both `leaderId` and the expanded `leader` record. A filter follows the same rule. `{ leader: null }` finds that walk, and the leader's ID does not. The stored reference is unaffected.
 - **Only include what was asked for.** Every result contains `leaderId`. The expanded `leader` record is only there when the query uses `include`. When a record in `site.data` includes a published entry, Content decides what is visible.
 - **Break ties when sorting.** Two walks can start at the same time, so sort by the requested field and then by record ID. Without that, a walk can appear on two pages or on none.
 - **Tie each page cursor to its query.** The cursor for the next page is only valid for the same collection, filters, and sort order. The site checks access again for every page. If records change while someone is paging, an item can still move between pages.

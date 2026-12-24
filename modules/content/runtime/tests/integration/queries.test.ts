@@ -69,6 +69,32 @@ it("gives each listed entry its own references, without those that were withdraw
   expect((await site.list("walks", { where: { guides: lee.id } })).items).toEqual([]);
 });
 
+it("filters by any condition, and never through an entry that visitors cannot see", async () => {
+  const lee = await publish("leaders", { name: "Lee" });
+  const kim = await publish("leaders", { name: "Kim" });
+  await publish("walks", { title: "Harbour loop", places: 3, leader: lee.id, guides: [lee.id] });
+  await publish("walks", { title: "Hill climb", places: 8, leader: kim.id, guides: [kim.id] });
+  await publish("walks", { title: "Old harbour", places: 12 });
+  const titles = async (where: NonNullable<Query["where"]>) =>
+    (await site.list("walks", { where, orderBy: { title: "asc" } })).items.map(
+      ({ data }) => data.title,
+    );
+  expect(await titles({ title: { contains: "HARBOUR" } })).toEqual(["Harbour loop", "Old harbour"]);
+  expect(await titles({ places: { gt: 3, lt: 12 } })).toEqual(["Hill climb"]);
+  expect(await titles({ places: { in: [3, 12] } })).toEqual(["Harbour loop", "Old harbour"]);
+  expect(await titles({ leader: { in: [lee.id, kim.id] } })).toEqual([
+    "Harbour loop",
+    "Hill climb",
+  ]);
+  expect(await titles({ leader: null })).toEqual(["Old harbour"]);
+
+  await saved(site.withdraw("leaders", lee));
+  expect(await titles({ leader: { in: [lee.id, kim.id] } })).toEqual(["Hill climb"]);
+  expect(await titles({ guides: { in: [lee.id, kim.id] } })).toEqual(["Hill climb"]);
+  expect(await titles({ leader: null })).toEqual(["Harbour loop", "Old harbour"]);
+  expect(await titles({ guides: { empty: true } })).toEqual(["Harbour loop", "Old harbour"]);
+});
+
 it("pages through every entry once across ties and missing values", async () => {
   const morning = "2027-03-18T10:00:00.000Z";
   const afternoon = "2027-03-18T13:00:00.000Z";

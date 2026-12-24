@@ -8,7 +8,7 @@ export {
   snakeCase,
   storageKey,
 } from "./names.ts";
-export { Field, FieldGroups, Fields, Label, label, When } from "./schema.ts";
+export { Field, FieldGroups, Fields, Filters, Label, label, OrderBy, When } from "./schema.ts";
 export { readableName, titleField } from "./title.ts";
 export type { ListItem, Problem, Problems, Value, Values } from "./types.ts";
 export type { Block } from "./values.ts";

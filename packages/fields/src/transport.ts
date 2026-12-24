@@ -1,3 +1,4 @@
+import type { Filters } from "./query.js";
 import type { Fields, Value, Values } from "./types.js";
 
 export type Encodable = Value | Date | undefined | readonly Encodable[] | EncodableValues;
@@ -28,6 +29,17 @@ export function encodeValues(values: EncodableValues): Values {
     if (result !== undefined) encoded[name] = result;
   }
   return encoded;
+}
+
+/** An undefined filter would vanish on the way to the Runtime and match every record. */
+export function encodeFilters(collection: string, filters: EncodableValues) {
+  for (const [name, value] of Object.entries(filters)) {
+    const bounds = isPlain(value) ? Object.values(value) : [];
+    if (value === undefined || bounds.includes(undefined))
+      throw new Error(`The filter ${collection}.${name} is undefined. Leave it out to match all.`);
+  }
+  // SAFETY: Filter types only allow plain values and comparisons, and the Runtime checks them.
+  return encodeValues(filters) as Filters;
 }
 
 export type Decoded = Value | Date | readonly Decoded[] | DecodedValues;
