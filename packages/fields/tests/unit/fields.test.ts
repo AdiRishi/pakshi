@@ -1,83 +1,81 @@
 import { expect, it } from "vitest";
 
-import { checkFields, validateValues, withDefaults, type Fields } from "../../src/index.ts";
-import { decodeValues, encodeValues } from "../../src/site.ts";
+import { checkFields, validateValues, type Fields, type Values } from "../../src/index.ts";
 
-const fields = {
-  places: { type: "integer", required: true },
-  price: { type: "money", currency: "GBP" },
-  day: { type: "date" },
-  size: { type: "select", options: ["small", "large"] },
-  days: { type: "list", of: { type: "date" }, required: true },
-} satisfies Fields;
-
-it("names plain and listed values of the wrong kind", () => {
-  expect(
-    validateValues(
-      fields,
-      { places: 2.5, price: 4.5, day: "2027-02-29", size: "medium", days: ["2027-01-04", "soon"] },
-      true,
-    ),
-  ).toEqual({
-    places: "invalid",
-    price: "invalid",
-    day: "invalid",
-    size: "invalid",
-    "days.1": "invalid",
-  });
-  expect(validateValues(fields, { days: [] }, true)).toEqual({
-    places: "required",
-    days: "required",
-  });
-});
-
-it("treats undefined as missing and keeps dates inside groups and lists as dates", () => {
-  const at = new Date("2027-01-04T09:00:00.000Z");
-  const encoded = encodeValues({
-    note: undefined,
-    cleared: null,
-    visit: { at, room: undefined },
-    slots: [at],
-  });
-  expect(encoded).toEqual({
-    cleared: null,
-    visit: { at: "2027-01-04T09:00:00.000Z" },
-    slots: ["2027-01-04T09:00:00.000Z"],
-  });
-  expect(
-    decodeValues(
-      {
-        cleared: { type: "text" },
-        visit: { type: "group", fields: { at: { type: "datetime" } } },
-        slots: { type: "list", of: { type: "datetime" } },
+it("accepts an incomplete draft and names every missing answer when it is published", () => {
+  const fields = {
+    accessible: { type: "boolean", required: true },
+    days: { type: "list", of: { type: "date" }, required: true },
+    body: {
+      type: "blocks",
+      blocks: {
+        directions: {
+          route: { type: "group", fields: { description: { type: "text", required: true } } },
+        },
       },
-      encoded,
-    ),
-  ).toEqual({ visit: { at }, slots: [at] });
-});
-
-it("fills in a default only where no answer was given", () => {
-  const visit = {
-    status: { type: "select", options: ["booked", "cancelled"], required: true, default: "booked" },
-    minutes: { type: "integer", default: 0 },
-    reminder: { type: "boolean", default: false },
-    note: { type: "text" },
+    },
   } satisfies Fields;
-  expect(withDefaults(visit, {})).toEqual({ status: "booked", minutes: 0, reminder: false });
-  const answered = { status: "cancelled", minutes: null, reminder: true };
-  expect(withDefaults(visit, answered)).toEqual(answered);
+  const data = {
+    accessible: false,
+    days: [],
+    body: [{ type: "directions", data: { route: { description: " " } } }],
+  };
+  expect(validateValues(fields, data, false)).toEqual({});
+  expect(validateValues(fields, data, true)).toEqual({
+    days: "required",
+    "body.0.data.route.description": "required",
+  });
 });
 
-it.each([
-  [{ type: "select", options: ["booked"], default: "arrived" }, /visits\.field cannot use/u],
-  [{ type: "integer", default: 1.5 }, /visits\.field cannot use/u],
-  [{ type: "date", default: "tomorrow" }, /visits\.field cannot use/u],
-  [{ type: "text", required: true, default: " " }, /visits\.field cannot use/u],
-  [{ type: "text", unique: true, default: "one" }, /unique/u],
-  [{ type: "group", fields: { size: { type: "text", default: "one" } } }, /top-level/u],
-] satisfies [Fields[string], RegExp][])(
-  "refuses a default that cannot work: %o",
-  (field, reason) => {
-    expect(() => checkFields({ field }, "visits", { collections: [] })).toThrow(reason);
-  },
-);
+it("refuses values of the wrong kind and values that no field declares, also in a draft", () => {
+  const fields = {
+    price: { type: "money", currency: "GBP" },
+    days: { type: "list", of: { type: "date" } },
+    size: { type: "select", options: ["small", "large"] },
+    body: { type: "blocks", blocks: { stop: { name: { type: "text" } } } },
+  } satisfies Fields;
+  const data = {
+    price: 4.5,
+    days: ["2028-02-29", "2027-02-29"],
+    size: "medium",
+    body: [
+      { type: "stop", data: { secret: "hidden" } },
+      { type: "unknown", data: {} },
+    ],
+  };
+  expect(validateValues(fields, data, false)).toEqual({
+    price: "invalid",
+    "days.1": "invalid",
+    size: "invalid",
+    "body.0.data.secret": "invalid",
+    "body.1": "invalid",
+  });
+});
+
+it("refuses formatted text that could run a script on the site", () => {
+  const check = (paragraph: Values) => {
+    const body = { type: "doc", content: [{ type: "paragraph", ...paragraph }] };
+    return validateValues({ body: { type: "richText" } }, { body }, false);
+  };
+  const link = (href: string) =>
+    check({
+      content: [{ type: "text", text: "Route", marks: [{ type: "link", attrs: { href } }] }],
+    });
+  expect(link("/itinerary")).toEqual({});
+  expect(link("https://example.org/map")).toEqual({});
+  expect(link("javaScript:alert(1)")).toEqual({ body: "invalid" });
+  expect(check({ attrs: { onclick: "alert(1)" } })).toEqual({ body: "invalid" });
+});
+
+it("refuses two fields that would be stored in one place", () => {
+  const text = { type: "text" } as const;
+  const same = { startAt: text, start_at: text };
+  for (const fields of [
+    { meetingPoint: text, startLocation: { ...text, key: "meetingPoint" } },
+    same,
+    { route: { type: "group", fields: same } },
+  ] satisfies Fields[])
+    expect(() =>
+      checkFields(fields, "walks", { collections: ["walks"], nestedKeys: true }),
+    ).toThrow(/walks/u);
+});
