@@ -113,10 +113,11 @@ test("an installed site shows why a scheduled job failed and finishes a later ru
     .poll(failures)
     .toMatchObject([{ status: "retrying", error: "The mail server moved." }]);
   await writeFile(config, working);
-  // The reload drops connections while the Runtime restarts.
+  // The Runtime restarts twice and drops connections. It gives up on the lost job only at the end,
+  // so staff can retry as soon as they see the failure.
   await expect(async () => {
     expect(await failures()).toMatchObject([{ status: "failed" }]);
-  }).toPass({ timeout: 15_000 });
+  }).toPass({ timeout: 15_000, intervals: [10] });
   await retry();
   await expect.poll(failures).toEqual([]);
 });

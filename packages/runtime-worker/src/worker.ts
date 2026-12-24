@@ -272,7 +272,7 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
     if (env.STAFF_PROJECT) await initializeStaff(env.DB);
     const { release } = await prepare(env, env.CONFIG);
     // A local queue lives in memory, so it is empty whenever the Runtime starts.
-    if (isLocal(env))
+    if (isLocal(env) && !env.CANDIDATE)
       await Effect.runPromise(release.abandonRetries(visit(ctx, { site: siteWorker(env) })));
     return env.RUN_ID;
   }

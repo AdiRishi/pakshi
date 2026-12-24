@@ -122,7 +122,11 @@ export async function launch({
     const main = worker(config);
     const workers = [{ config: main }, ...config.workflows.configure(main)];
     // The candidate only checks the database, so it must not take jobs from the live one.
-    if (next) workers.push({ config: { ...worker(next), name: candidate, triggers: [] } });
+    if (next) {
+      const checked = worker(next);
+      const env = { ...checked.env, CANDIDATE: { type: "text" as const, value: "true" } };
+      workers.push({ config: { ...checked, name: candidate, triggers: [], env } });
+    }
     return {
       host: "127.0.0.1",
       port: 0,

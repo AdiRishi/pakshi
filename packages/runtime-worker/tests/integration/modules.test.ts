@@ -328,7 +328,16 @@ it("lets staff run a job again after a local restart loses its queue", async () 
 
   const lost = memoryQueue();
   const { STAFF_ORIGIN: _, ...settings } = bindings;
-  const local = new Runtime(context, { ...settings, STAFF_PROJECT: "local", JOBS: lost.queue });
+  const here = { ...settings, STAFF_PROJECT: "local", JOBS: lost.queue };
+  const checked = new Runtime(context, { ...here, CANDIDATE: "true" });
+  const initialize = new Request("http://127.0.0.1/initialize", {
+    method: "POST",
+    headers: { authorization: `Bearer ${settings.STAFF_TOKEN}` },
+  });
+  assert((await checked.fetch(initialize)).ok);
+  expect(await failures()).toMatchObject([{ status: "retrying" }]);
+
+  const local = new Runtime(context, here);
   const call = async (path: string, input: Json = {}) => {
     const request = new Request("http://127.0.0.1" + path, {
       method: "POST",
