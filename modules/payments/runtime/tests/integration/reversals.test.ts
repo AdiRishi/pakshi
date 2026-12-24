@@ -79,6 +79,42 @@ it.effect("a dispute stops staff refunding twice, and withdraws access only when
   }),
 );
 
+it.effect("a refund the bank sends back can be refunded again without undoing the reversal", () =>
+  Effect.gen(function* () {
+    const { checkout, merchant, checkoutId } = yield* paidBasket;
+    const refund = { id: "re_1", kind: "refund", amount: 2220, status: "succeeded" } as const;
+    yield* checkout.webhook(merchant.reverse(checkoutId, refund));
+    yield* checkout.drain();
+
+    const returned = merchant.reverse(checkoutId, { ...refund, status: "failed" });
+    expect(yield* checkout.webhook(returned)).toBe(true);
+    yield* checkout.drain();
+    const balance = yield* balanceOf(checkout, checkoutId);
+    expect(balance).toMatchObject({
+      refunded: 0,
+      full: false,
+      failed: true,
+      attempts: [{ refundId: "re_1", status: "failed", applied: true }],
+    });
+    const reversed = Effect.gen(function* () {
+      expect(yield* checkout.access.read.resources("kim")).toEqual(new Set());
+      expect(yield* orderFor(checkout, checkoutId)).toMatchObject({ status: "cancelled" });
+      const inventory = yield* checkout.commerce.staff.overview();
+      expect(inventory.stock).toMatchObject([{ onHand: 5 }]);
+      expect(inventory.giftCards).toMatchObject([{ balance: 300 }]);
+    });
+    yield* reversed;
+
+    const { nextKey } = balance;
+    if (!nextKey) throw new Error("Staff can't refund again");
+    const again = { checkoutId, idempotencyKey: nextKey, amount: 2220 };
+    expect(yield* checkout.refund(again)).toEqual({ status: "succeeded", refunded: 2220 });
+    yield* checkout.drain();
+    expect(yield* balanceOf(checkout, checkoutId)).toMatchObject({ full: true, applying: false });
+    yield* reversed;
+  }),
+);
+
 it.effect("a won dispute leaves the purchase alone, even if its notice never arrives", () =>
   Effect.gen(function* () {
     const { checkout, merchant, checkoutId } = yield* paidBasket;

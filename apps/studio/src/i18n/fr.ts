@@ -836,6 +836,8 @@ export const fr: typeof en = {
         "La banque du client conteste ce paiement. Répondez au litige dans le tableau de bord du prestataire de paiement. Le client garde son achat, sauf si vous perdez.",
       confirming:
         "Le prestataire de paiement doit encore confirmer un remboursement de {{amount}}. Si l'attente se prolonge, vérifiez le paiement auprès de lui.",
+      sentBack:
+        "Le remboursement est passé, mais la banque du client a renvoyé l'argent. Remboursez-le à nouveau ou payez-le autrement. Ce qu'un remboursement intégral a déjà annulé reste annulé.",
       uncertain: "Le remboursement a peut-être abouti. Vérifiez son état avant de réessayer.",
       problem: {
         invalid: "Le prestataire de paiement n'accepte pas ce montant. Vérifiez-le et réessayez.",

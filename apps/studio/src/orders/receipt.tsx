@@ -7,7 +7,7 @@ import { formatMoment } from "../format.ts";
 import { useLocale } from "../i18n/index.ts";
 import { desktop } from "../inbox/inbox-data.ts";
 import { formatMoney } from "../money.ts";
-import { saleTotals, type Sale } from "./refunds.ts";
+import { refundSentBack, saleTotals, type Sale } from "./refunds.ts";
 
 interface HeaderProps {
   title: string;
@@ -97,7 +97,9 @@ export function RefundProgress({ sale }: { sale: Sale }) {
     );
   if (balance.failed)
     return (
-      <p className="bg-beak-wash rounded-xl p-4 text-pretty">{t("orders.refund.problem.failed")}</p>
+      <p className="bg-beak-wash rounded-xl p-4 text-pretty">
+        {t(refundSentBack(balance) ? "orders.refund.sentBack" : "orders.refund.problem.failed")}
+      </p>
     );
   return null;
 }

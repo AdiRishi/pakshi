@@ -61,6 +61,30 @@ it("excludes an unconfirmed refund from the amount available without counting it
   });
 });
 
+it("owes the charge but not the gift credit after the bank sends a full refund back", () => {
+  const attempt = {
+    kind: "refund",
+    amount: 800,
+    createdAt: 100,
+    refundId: "refund",
+    status: "failed",
+  } as const;
+  const owed = { ...balance, failed: true, nextKey: "again" };
+  const sentBack = { ...owed, attempts: [{ ...attempt, applied: true }] };
+  expect(saleTotals({ amount: 800, giftCard: 300, balance: sentBack })).toMatchObject({
+    full: false,
+    refunded: 0,
+    refundable: 800,
+    giftReturned: 300,
+    retained: 800,
+  });
+  const refused = { ...owed, attempts: [{ ...attempt, applied: false }] };
+  expect(saleTotals({ amount: 800, giftCard: 300, balance: refused })).toMatchObject({
+    giftReturned: 0,
+    retained: 1100,
+  });
+});
+
 it("shows gift credit as returning only after a zero-due reversal and as returned once applied", () => {
   const sale = { kind: "refund", amount: 0, giftCard: 1300 };
   expect(saleTotals({ ...sale, balance })).toMatchObject({

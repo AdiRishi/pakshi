@@ -814,6 +814,8 @@ export const en = {
         "The customer's bank is disputing this payment. Answer the dispute in the payment provider's dashboard. The customer keeps the purchase unless you lose.",
       confirming:
         "Waiting for the payment provider to confirm a refund of {{amount}}. If this takes long, check the payment with the provider.",
+      sentBack:
+        "The refund went through, but the customer's bank sent the money back. Refund them again or pay them another way. Anything an earlier full refund reversed stays reversed.",
       uncertain: "The refund may have gone through. Check its status before trying again.",
       problem: {
         invalid: "The payment provider can't use this amount. Check it and try again.",

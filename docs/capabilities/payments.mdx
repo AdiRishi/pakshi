@@ -121,7 +121,9 @@ Staff can refund a payment in the provider's dashboard, and a buyer's bank can d
 | Won | Nothing changes. |
 | Lost | The disputed amount counts as refunded. |
 
-An early inquiry from the bank takes no money, so Pakshi ignores it until it becomes a dispute. mIPS reports neither refunds nor disputes.
+An early inquiry from the bank takes no money, so Pakshi ignores it until it becomes a dispute. Stripe calls these warnings. Razorpay calls them the fraud and retrieval phases, and Pakshi records one of those only if the merchant loses. mIPS reports neither refunds nor disputes.
+
+A bank can send a confirmed refund back days later, for example when the account is closed. The refund then becomes `failed` and no longer counts as money returned. Studio shows it as declined, says that the bank sent the money back, and lets staff refund the payment again. If a full refund already reversed the purchase, it stays reversed. Pakshi doesn't grant the access again, reopen the order or take back the gift credit, because the customer is still owed the money.
 
 ## Test every adapter
 
@@ -137,5 +139,6 @@ Before a site can use an adapter, it has to pass these cases for each kind of pa
 - The buyer pays while the session is being closed.
 - Staff refund the payment in the provider's dashboard.
 - The buyer's bank opens a dispute, and the merchant wins or loses it.
+- The buyer's bank sends back a refund that the provider had confirmed.
 
 Run these cases with simulated providers and in each provider's own test environment. A simulation can only reproduce the behaviour its author anticipated.

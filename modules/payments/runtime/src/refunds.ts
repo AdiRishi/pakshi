@@ -150,7 +150,9 @@ export function makeRefunds(
             ?4, ?2, 'merchant:' || ?1, ?5, ?6, ?1, ?7 WHERE true
           ON CONFLICT (reference) DO UPDATE SET refund_id = excluded.refund_id, status = excluded.status,
             due_at = CASE excluded.status WHEN 'pending' THEN payments_refunds.due_at ELSE 0 END
-          WHERE payments_refunds.status = 'pending' AND payments_refunds.amount = excluded.amount`)
+          WHERE payments_refunds.amount = excluded.amount AND (payments_refunds.status = 'pending'
+            -- The buyer's bank can return a refund that the merchant had confirmed.
+            OR (payments_refunds.status = 'succeeded' AND excluded.status = 'failed'))`)
             .bind(id, checkoutId, reference, kind, amount, now, status),
         ),
       ),
