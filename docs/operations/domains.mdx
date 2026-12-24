@@ -42,3 +42,5 @@ pnpm exec pakshi domain detach example.com --account-id "$CLOUDFLARE_ACCOUNT_ID"
 ```
 
 The command detaches only the hostname you name, and visitors can no longer sign in there. It refuses to detach the main address. Choose another one first, which can be the `workers.dev` address.
+
+**Keep the hostname for seven days after you detach it.** Don't let its registration lapse and don't give it to anyone else before then. A visitor's sign-in lasts that long, and their browser still sends it to the old hostname. A new owner could use it on your main address.
