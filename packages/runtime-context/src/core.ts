@@ -68,12 +68,13 @@ const moduleStaff = (module: string): Staff["Service"] => ({
   }),
 });
 
-/** Runs the site's own handlers for events and schedules, as background jobs. */
+/** Tells the site its address, and runs its handlers for events and schedules as background jobs. */
 export const siteModule = defineModule({
   name: "site",
   options: SiteOptions,
   make: ({ handlers, schedules }) =>
-    Effect.succeed({
+    Effect.map(Environment, ({ siteOrigin }) => ({
+      site: { url: operation(Schema.Null, Schema.String, () => Effect.succeed(siteOrigin)) },
       jobs: handlers
         .filter((handler) => handler.startsWith("event:"))
         .map((handler) =>
@@ -94,7 +95,7 @@ export const siteModule = defineModule({
             }),
           ),
       })),
-    }),
+    })),
 });
 
 const guests = sqliteTable("guests_credentials", { id: text("id").primaryKey() });

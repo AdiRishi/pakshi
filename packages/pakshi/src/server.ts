@@ -75,6 +75,7 @@ export function createClient<const Config extends SiteConfig>(
       ]),
     ),
     settings: settingsClient(settings, env),
+    url: () => connect(binding, "site").invoke<string>("url", null),
     limit: (name: string) =>
       connect(binding, "limits", credentials).invoke<boolean>("allow", { name }),
   };

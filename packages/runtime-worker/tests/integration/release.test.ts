@@ -106,6 +106,20 @@ async function launch() {
   return site;
 }
 
+it("gives site code the main address, which is the first one until there is a domain", async () => {
+  const config = withCollections(calendar.collections);
+  const address = async () => {
+    const { staff, client } = await start();
+    const revision = await (await staff("/schema/prepare", config)).text();
+    return client(revision).invoke("site", "url", null);
+  };
+  expect(await address()).toBe("https://walks.example");
+  await env.DB.exec(
+    "INSERT INTO runtime_addresses VALUES ('https://walks.example', 0), ('https://club.example', 1), ('https://old.example', 0)",
+  );
+  expect(await address()).toBe("https://club.example");
+});
+
 it("rejects a release that drops a stored value and accepts a rollback to a confirmed one", async () => {
   const { staff, offered, form, deploy } = await launch();
   await deploy(withCollections(expanded), 2);

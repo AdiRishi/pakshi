@@ -21,7 +21,7 @@ Deployments and rollbacks never change the hostnames, including ones you add in 
 
 ## Choose the main address
 
-Payments return to the main address, and links in email use it. The first hostname you attach becomes the main one as soon as it shows this site. To choose another, run this command.
+Payments return to the main address, and links in email use it. The site's own code gets it from [`site.url()`](/architecture/execution#give-pakshi-your-sites-code-to-run). The first hostname you attach becomes the main one as soon as it shows this site. To choose another, run this command.
 
 ```sh
 pnpm exec pakshi domain main www.example.com --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE"
