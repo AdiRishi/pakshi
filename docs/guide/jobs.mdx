@@ -230,7 +230,25 @@ export default defineWorkflow({
 +  }),
 ```
 
-Staff see each run under **Activity**, with its result. To wait for an answer instead of a time, use `step.waitForEvent`, and send the answer from an action with `signal`. [Jobs and workflows](/architecture/execution#use-a-workflow-for-a-process-that-waits) has an example.
+Staff see each run under **Activity**, with its result. 
+
+**To wait for an answer instead of a time,** name the answer in `defineSite`, wait for it in the workflow, and send it from an action.
+
+```ts
+// pakshi.config.ts
+booking: workflow<{ bookingId: string }, { "staff-decision": { date: string } }>(),
+
+// src/workflows/booking.ts, inside `run`
+const { payload } = await step.waitForEvent<{ date: string }>("Choose a date", {
+  type: "staff-decision", timeout: "7 days",
+});
+
+// An action or a server function
+const run = await site.workflows.booking.start(booking.id, { bookingId: booking.id });
+await site.workflows.booking.signal(run.id, "staff-decision", { date: input.date });
+```
+
+A run keeps the code it started with, also after a deployment. Things can change while it waits, so read the record again before you act on the answer.
 
 ## Check it
 

@@ -8,7 +8,6 @@ dist/
 .turbo/
 .alchemy/
 .blume/
-.examples/
 .wrangler/
 apps/cloud-releases/image/
 coverage/

@@ -356,10 +356,11 @@ If codes fail to send, staff see why in Studio under **Activity**, in **Failed s
 
 - **A page only for signed-in visitors:** return `null` from its server function when `site.auth.currentUser()` is `null`, and show the sign-in form. Hiding a link isn't enough.
 - **An email in another language:** `auth({ codeEmails: { fr: { subject: "Votre code", text: "Votre code est {code}." } } })`. It follows the `lang` of your `<html>`.
-- **Passwords and two-step sign-in:** both work through `visitors`. [Identity and permissions](/capabilities/identity#sign-in-from-the-browser) has the calls.
+- **Passwords:** `visitors.signIn.email({ email, password })` signs in. To set or replace one, call `visitors.emailOtp.requestPasswordReset({ email })`, then `visitors.emailOtp.resetPassword({ email, otp, password })` with the code from the email.
+- **Two-step sign-in:** `visitors.twoFactor.enable()` returns `totpURI` for the QR code, and `backupCodes`. Confirm it with `visitors.twoFactor.verifyTotp({ code })`. From then on, a sign-in returns `twoFactorRedirect` in `data`, and the visitor has no session until `verifyTotp` or `verifyBackupCode({ code })` has worked. `disable()` turns it off. For an account with a password, pass `{ password }` to `enable` and `disable`. A 403 with the code `SESSION_NOT_FRESH` means that the visitor signed in more than ten minutes ago and has to do it again.
 - **Someone who can't sign in wants their account deleted:** check who they are first. In Studio, staff find the account under **Visitors** and choose **Delete record**. This also runs `forget`.
 - **Someone lost the phone with their authenticator app:** staff check who they are, and turn off two-step sign-in under **Visitors**.
-- **Someone wants everything about them deleted:** their account is only one part. Appointments booked by phone since they last opened their page still have their address, so look for it in Studio too. [Remove a person's data](/operations/personal-data) lists the others.
+- **Someone wants everything about them deleted:** their account is only one part. Appointments booked by phone since they last opened their page still have their address, so look for it in Studio too. [Delete a person's data](/guide/personal-data) lists the others.
 
 ## Next
 

@@ -104,14 +104,14 @@ Before it starts, it says which site the backup is from, whether the new one sen
 - **Everything saved since the backup.**
 - **Staff accounts.** `--owner` prints a file with a link for the owner, who then invites everybody else in Studio. At the end, the command lists who was on the staff and what each person could do.
 - **Scheduled publications.** The site cancels them when their time comes, because the person who approved them has no account any more. Schedule them again.
-- **The passwords of visitors.** They sign in with a code and can choose a new one. If `marlow-dental-deploy` is gone, [turn off two-step sign-in](/capabilities/identity#turn-off-two-step-sign-in-for-a-visitor) for visitors who use it, because its key was there.
+- **The passwords of visitors.** They sign in with a code and can choose a new one. If `marlow-dental-deploy` is gone, turn off two-step sign-in for visitors who use it, because its key was there. Staff do that for one person under **Visitors**. For everybody, run `call auth/turnOffTwoStep '{"everyone":true}'`, with `call` from the [Staff API](/guide/staff-api#1-get-access).
 - **The site's settings,** unless `marlow-dental-deploy` still exists. Set them as [for the first deployment](/guide/deploy). The command stops and names one that is missing. Set the keys of a payment account in any case if someone deleted `marlow-dental-runtime` too.
 
 Jobs that waited at the time of the backup run again, and so does each schedule that was due since then. The command names them. Somebody can get an email twice. A site with more than 900 files takes longer, because Cloudflare limits how many it accepts in five minutes.
 
 **Files above 300 MB,** such as long videos, don't come back by themselves, because Cloudflare's API doesn't take them. The command lists each one, and the site works without them. Copy them into the bucket `marlow-dental-files` with [rclone](https://developers.cloudflare.com/r2/examples/rclone/), under the name that the command prints.
 
-If the command stops, read the message and run the same command again. It continues where it was. Until it has finished, `pakshi deploy` is refused. Afterwards, attach the [domain](/operations/domains) again if the site is new.
+If the command stops, read the message and run the same command again. It continues where it was. Until it has finished, `pakshi deploy` is refused. Afterwards, attach the [domain](/guide/deploy#6-connect-the-domain) again if the site is new.
 
 ## Check what happened since
 
@@ -140,11 +140,11 @@ If the command stops, read the message and run the same command again. It contin
 
 3. **Order numbers.** They carry on from the last order that the site still knows. A new order can get the number of a lost one, so check the invoices that were already sent.
 4. **Staff.** Someone who was removed since then is on the staff again after you went back in time. Look at the list in Studio, and remove them again.
-5. **Deleted data.** What people asked you to delete since then is back. [Delete it again](/operations/personal-data).
+5. **Deleted data.** What people asked you to delete since then is back. [Delete it again](/guide/personal-data).
 6. **Problems.** See what the site itself reports:
 
    ```sh
    pnpm exec pakshi status --account-id "$CLOUDFLARE_ACCOUNT_ID" --name marlow-dental
    ```
 
-[Diagnostics and recovery](/operations/recovery#check-checkout-and-store-data) lists which table to look at for orders, stock and gift cards.
+For a closer look at a shop, sales are in the tables that start with `payments_`, orders in `orders_`, and stock and gift cards in `commerce_`.

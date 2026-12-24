@@ -8,12 +8,7 @@
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/README.md", "$TURBO_ROOT$/docs/**"]
     },
     "typecheck": {
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/docs/**",
-        "$TURBO_ROOT$/examples/weekend-walks/pakshi.config.ts",
-        "$TURBO_ROOT$/examples/weekend-walks/src/**"
-      ]
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/**"]
     }
   }
 }

@@ -1,6 +1,6 @@
 # Sign in to Pakshi Cloud
 
-The operator [invites the first person](../../tooling/managed/README.md#invite-the-first-person). [Invite somebody](../../docs/capabilities/identity.mdx#invite-somebody) explains who can invite others, and why every role needs a link that the person accepts.
+The operator [invites the first person](../../tooling/managed/README.md#invite-the-first-person). [Work on a project](../../tooling/managed/README.md#work-on-a-project) says who can invite others. Every role comes with a link that the person accepts, because Pakshi Cloud doesn't check email addresses. If an address alone gave access, somebody could make an account with another person's.
 
 ## Connect the CLI
 

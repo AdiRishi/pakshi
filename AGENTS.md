@@ -1,21 +1,21 @@
 # Working on Pakshi
 
-## Lead agent
+## Start here
 
-If you're handling the user's request directly, start with [the specification](docs/index.mdx). It describes what Pakshi does today. Read the pages and the source for your task yourself before you make or delegate changes.
+The code and its tests say what Pakshi does. This file says what must stay true, and [ROADMAP.md](ROADMAP.md) says what is left.
 
-Two older sources explain why Pakshi is the way it is. Look things up there when a task raises a question that the specification doesn't answer, or before you build something from "Later" in the [roadmap](<docs/(how-pakshi-works)/roadmap.mdx>).
+`docs/` is part of the product, not a plan. It's what Pakshi's users give their own agents: one page to start from, and the guides that `pakshi docs` prints. Change a guide when you change what it describes. Before you change what is stored on a live site, read [the rules for it](packages/deploy/README.md#keep-existing-sites-working).
 
-1. [Agent website platform](https://app.t3.codes/threads/1ce2f9ab-650b-487b-9a9c-7f195b1c174c/3fb424f5-9054-438e-928c-675b87b42601) is the original design discussion with Adi. In T3 Code, use `t3_thread_search` or `t3_thread_read` with the two IDs after `/threads/` as `environmentId` and `threadId`, in that order. Distinguish Adi's decisions from agent proposals.
-2. [The design notes](/home/arishi/.t3/scratch/2026-12-22-okay-this-is-going-to-87b42601/pakshi/README.md) were written during that discussion.
+Two older sources explain why Pakshi is the way it is. Look things up there when a task needs it, for example before you build something from "Later" in the roadmap. Both are from before Pakshi was built, so the code and the decisions below come first.
 
-Both are from before Pakshi was built. Where they differ from the specification, follow the specification. Adi's decisions below come before all of them.
+- [Agent website platform](https://app.t3.codes/threads/1ce2f9ab-650b-487b-9a9c-7f195b1c174c/3fb424f5-9054-438e-928c-675b87b42601) is the original design discussion with Adi. In T3 Code, use `t3_thread_search` or `t3_thread_read` with the two IDs after `/threads/` as `environmentId` and `threadId`, in that order. Distinguish Adi's decisions from agent proposals.
+- [The design notes](/home/arishi/.t3/scratch/2026-12-22-okay-this-is-going-to-87b42601/pakshi/README.md) were written during that discussion.
 
 When delegating, include the decisions and constraints the subagent needs for its task.
 
 ## Adi's decisions
 
-Only Adi changes these. If your work conflicts with one, stop and ask, or raise it with the lead agent. Never edit the specification to match code that departs from a decision. When a PR changes `docs/` to describe different behaviour, name the old behaviour and the reason in the PR description.
+Only Adi changes these. If your work conflicts with one, stop and ask, or raise it with the lead agent. Never change a test or a guide to match code that departs from a decision. When a PR changes behaviour that a test or a guide describes, name the old behaviour and the reason in the PR description.
 
 - **The site is a full backend.** Site code can read and write every record in the collections it defines, including from jobs and workflows. It decides who may see each record. Don't add ownership rules or a permission language for them. Modules protect their own invariants and expose their data, such as the form inbox and payments, only through the operations they declare.
 - **One module system.** Built-in and third-party modules use the same public API, including staff operations, jobs, webhooks and Studio screens. Neither the Runtime nor Studio keeps a list of known modules.
@@ -30,7 +30,7 @@ Only Adi changes these. If your work conflicts with one, stop and ask, or raise 
 
 ## Subagents
 
-If another agent assigned you a task, read the relevant [specification](docs/index.mdx) and source code. Skip the design discussion and the design notes unless your assignment calls for them. Raise decisions that affect the wider architecture with the lead agent.
+If another agent assigned you a task, read the code and the tests it touches. Skip the design discussion and the design notes unless your assignment calls for them. Raise decisions that affect the wider architecture with the lead agent.
 
 ## All agents
 

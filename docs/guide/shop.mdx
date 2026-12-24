@@ -419,11 +419,11 @@ The live shop starts empty, so staff set it up in Studio before you link to it. 
 - **Other emails about an order:** `change` also says `packed`, `tracked` when staff add or correct a tracking number, `delivered`, `collected`, `cancelled`, `returned` and `refunded`. For goods to collect, `packed` means that they are ready. To confirm an order, use `checkout.paid`, as in [Selling](/guide/selling#if-your-case-differs).
 - **Categories:** `shop.categories` has those that staff made, and each product lists the IDs of its own. For one category, use `shop.products.filter(({ categories }) => categories.includes("hanging"))`.
 - **Photos of the products:** add `media: media()` from `@pakshi/media` to the modules, and the route from [Editable pages and photos](/guide/content) that serves them. Staff then choose images for each product. `images` on a product has them, with the main one first, so return `photoProps(images[0])` with the item if it has one, and show it as that guide does.
-- **Sales:** staff add a price list in Studio. Show `variant.reduced?.from` beside the price. See [Lower a price for a time or a group](/capabilities/checkout#lower-a-price-for-a-time-or-a-group).
+- **Sales:** staff add a price list in Studio. Show `variant.reduced?.from` beside the price. The lowest price always wins. In the EU, a shop has to show its lowest price of the last 30 days when it announces a reduction. Pakshi keeps no price history, so check that yourself.
 - **Lower prices for members:** name the group with `commerce({ groups: { members: "Members" } })`, and staff add a price list for it. Whoever can open `members`, through [a pass](/guide/passes) or because staff gave it to them under **Access**, sees and pays those prices while signed in.
 - **Discount codes and gift cards:** staff make them in Studio. Pass `discountCode` or `giftCardCode` to `saveCart`.
 - **A lower price for ten or more:** `defineDiscount("kit-small", ({ quantity }) => quantity >= 10 ? { percentOff: 15, label: "Group rate" } : null)` in `defineSite`, beside your [jobs](/guide/jobs).
-- **A basket that stays while people browse:** keep one `cartId` in the browser, read it with `site.commerce.cart({ cartId })`, and pass its `revision` to `saveCart`. [Checkout](/capabilities/checkout#sell-a-cart) explains it.
+- **A basket that stays while people browse:** keep one `cartId` in the browser, read it with `site.commerce.cart({ cartId })`, and pass its `revision` to `saveCart`. The basket has no prices of its own, so call `prepare` again whenever it changes.
 
 ## Next
 

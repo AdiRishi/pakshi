@@ -1,6 +1,6 @@
 # Background jobs
 
-`@repo/jobs` sends jobs to Cloudflare Queues for the Runtime and any managed host. Module authors use the `Jobs` service from `@pakshi/runtime` instead. [Jobs and workflows](../../docs/architecture/execution.mdx) describes the behaviour they can rely on.
+`@repo/jobs` sends jobs to Cloudflare Queues for the Runtime and any managed host. Module authors use the `Jobs` service from `@pakshi/runtime` instead.
 
 | Function                                                                 | Use                                                                                                                                                                                                   |
 | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -227,7 +227,30 @@ Add a kind to `controls` once your page can show it. Until then, staff can't pub
 | `multiChoice` | A list of `options` |
 | `file` | The ID that `site.forms.upload` returns for the file |
 
-The page above only holds text, so change `answers` and the validator in `src/contact.ts` for a kind that sends something else. [Forms and the staff inbox](/capabilities/forms) explains files, steps, conditions and translations.
+The page above only holds text, so change `answers` and the validator in `src/contact.ts` for a kind that sends something else. 
+**A question that depends on another,** and a second step. A step without visible questions disappears, and hidden answers are never sent.
+
+```ts
+{
+  id: "phone",
+  control: "phone",
+  label: "Phone number",
+  step: "How we reach you",
+  required: true,
+  showWhen: { question: "call", equals: true },
+  translations: { fr: { label: "Téléphone", step: "Pour vous joindre" } },
+}
+```
+
+**A file.** Name what it takes, as in `accept: ["application/pdf", "image/jpeg", "image/png"], maxBytes: 4 * 1024 * 1024`. Those types and WebP are possible, up to 8 MiB for each file. Upload it on the server before the form is sent, and use the ID as the answer. It stays valid for an hour.
+
+```ts
+const result = await site.forms.upload("contact", {
+  revision, question: "photo", filename: file.name, type: file.type, size: file.size,
+}, request)
+```
+
+The body of `request` is the file itself. For `uploaded`, `result.id` is the answer. For `changed`, staff have published new questions, so show those first.
 
 ## Next
 
