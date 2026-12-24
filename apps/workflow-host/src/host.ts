@@ -4,7 +4,7 @@ import {
   type WorkflowRunner,
 } from "@cloudflare/dynamic-workflows";
 import { runtimeName, targetSchema, type Target } from "@repo/domains";
-import type { ModuleRequest } from "@repo/protocol";
+import type { ModuleCall } from "@repo/protocol";
 import {
   revisionSchema,
   terminalStatuses,
@@ -124,9 +124,14 @@ export class WorkflowSdk extends WorkerEntrypoint<Bindings, Route> implements Wo
     return runtime.workflowInput(pinned);
   }
 
-  async workflowInvoke(run: WorkflowRun, request: ModuleRequest) {
+  async workflowInvoke(run: WorkflowRun, call: ModuleCall) {
     const { runtime, pinned } = await this.#connection(run);
-    return runtime.workflowInvoke(pinned, request);
+    return runtime.workflowInvoke(pinned, call);
+  }
+
+  async workflowRequest(run: WorkflowRun, module: string, request: Request) {
+    const { runtime, pinned } = await this.#connection(run);
+    return runtime.workflowRequest(pinned, module, request);
   }
 }
 

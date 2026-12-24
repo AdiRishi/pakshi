@@ -4,6 +4,7 @@ import { env } from "cloudflare:workers";
 import { assert, expect, it } from "vitest";
 
 import Runtime, { SiteApi } from "../../src/index.ts";
+import { memoryQueue, siteClient } from "../client.ts";
 
 const title = { type: "text", required: true, localized: true } as const;
 const walk: Write = { locale: "fr", data: { title: "Le port" } };
@@ -12,6 +13,7 @@ async function start(fields: Fields = { title }) {
   const context = createExecutionContext();
   const bindings = {
     DB: env.DB,
+    JOBS: memoryQueue().queue,
     CONFIG: {
       content: {
         id: "content",
@@ -25,7 +27,7 @@ async function start(fields: Fields = { title }) {
     MODE: "simulated",
   };
   const runtime = new Runtime(context, bindings);
-  const site = new SiteApi(context, bindings);
+  const site = siteClient(new SiteApi(context, bindings));
   const auth = { Authorization: "Bearer host-token" };
   const response = await runtime.fetch(
     new Request("https://staff/initialize", { method: "POST", headers: auth }),
@@ -65,7 +67,7 @@ async function start(fields: Fields = { title }) {
 it("exposes the enabled module without a Forms installation", async () => {
   const { runtime, auth, staff } = await start();
   const modules = await runtime.fetch(new Request("https://staff/modules", { headers: auth }));
-  expect(await modules.json()).toEqual(["content"]);
+  expect(await modules.json()).toMatchObject({ modules: ["content"] });
   const forms = await runtime.fetch(new Request("https://staff/forms", { headers: auth }));
   expect(forms.status).toBe(404);
   expect((await staff("?locale=fr&cursor=invalid")).status).toBe(400);

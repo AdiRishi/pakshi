@@ -1,4 +1,6 @@
+import { defineModule, InvalidInput, operation } from "@pakshi/runtime";
 import type { ModuleBinding } from "@repo/protocol";
+import type { ModuleEntry } from "@repo/runtime-context";
 import type { StaffBindings } from "@repo/staff-api";
 import {
   sameWorkflowRevision,
@@ -18,9 +20,11 @@ import {
   type WorkflowReport,
 } from "@repo/workflow-protocol/runtime";
 import { standaloneWorkflows } from "@repo/workflow-protocol/worker";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { z } from "zod";
 
-import { currentRelease } from "./release.ts";
+import { currentDeployment } from "./deployments.ts";
 
 export interface WorkflowBindings extends Pick<
   StaffBindings,
@@ -37,27 +41,36 @@ function result(report: WorkflowReport | null) {
   return report ? Response.json(report) : notFound();
 }
 
-export function workflowService(env: WorkflowBindings, sdk: ModuleBinding) {
+export function workflowService(
+  env: WorkflowBindings,
+  connect: (release: string | undefined) => ModuleBinding,
+  /** The caller's deployment. A start is refused while another one owns the workflow code. */
+  deployment?: number,
+) {
   if (!env.WORKFLOW_ENVIRONMENT) return;
   const { WORKFLOW_ENVIRONMENT: environment, WORKFLOW_HOST: managed } = env;
   const bindings = (env.WORKFLOW_REVISIONS ?? []).flatMap((pin) => {
     const binding = env[workflowBindingName(pin)];
     return binding ? [{ ...pin, binding }] : [];
   });
-  const sdks = new Map([["modules-v2", sdk]]);
+  const sdks = new Set(["modules-v2"]);
   const runs = makeWorkflowRuns({
     db: env.DB,
     environment,
     host: managed ?? standaloneWorkflows(bindings),
     sdks,
+    connect,
   });
 
   async function select(request: Request, activate: boolean) {
-    const { active, deployment } = workflowSelectionSchema.parse(await request.json());
+    const selected = workflowSelectionSchema.parse(await request.json());
+    const { active, deployment } = selected;
+    let { release } = selected;
     if (activate && env.STAFF_ORIGIN) {
-      const release = await currentRelease(env.DB);
-      if (release?.status !== "active" || release.deployment !== deployment)
+      const current = await currentDeployment(env.DB);
+      if (current?.status !== "active" || current.number !== deployment)
         return new Response("Confirm the site release first.", { status: 409 });
+      ({ release } = current);
     }
     const current = await runs.selection();
     if (
@@ -79,7 +92,7 @@ export function workflowService(env: WorkflowBindings, sdk: ModuleBinding) {
       : pins.every((pin) => bindings.some((entry) => sameWorkflowRevision(entry, pin)));
     if (!supported || !available)
       return new Response("Keep the code and SDK of each open workflow.", { status: 409 });
-    if (activate) await runs.activate(active, required, deployment);
+    if (activate) await runs.activate(active, required, { deployment, release });
     return new Response(String(deployment));
   }
 
@@ -103,16 +116,8 @@ export function workflowService(env: WorkflowBindings, sdk: ModuleBinding) {
       }
     }
     if (pathname === "/workflows" && method === "POST") {
-      const deployment = managed
-        ? z.coerce
-            .number()
-            .int()
-            .positive()
-            .parse(request.headers.get("X-Pakshi-Workflow-Deployment"))
-        : env.STAFF_ORIGIN
-          ? (await currentRelease(env.DB))?.deployment
-          : undefined;
-      return result(await runs.start(await request.json(), deployment));
+      const current = env.STAFF_ORIGIN ? await currentDeployment(env.DB) : null;
+      return result(await runs.start(await request.json(), deployment ?? current?.number));
     }
     if (pathname === "/workflows" && method === "GET")
       return Response.json(await runs.list(Object.fromEntries(searchParams)));
@@ -142,4 +147,62 @@ export function workflowService(env: WorkflowBindings, sdk: ModuleBinding) {
   }
 
   return { ...runs, handle };
+}
+
+const Started = Schema.Struct({ id: Schema.String, status: Schema.String });
+
+/** Lets the site start and signal its own workflows. A run keeps the release that started it. */
+export function workflowModules(
+  env: WorkflowBindings,
+  deployment: number | undefined,
+): ModuleEntry[] {
+  const service = workflowService(env, () => {
+    throw new WorkflowUnavailable();
+  });
+  if (!service) return [];
+  const report = (run: () => Promise<WorkflowReport | null>) =>
+    Effect.tryPromise({
+      try: async () => {
+        const found = await run();
+        return found && { id: found.id, status: found.status };
+      },
+      catch: (error) =>
+        error instanceof WorkflowConflict ||
+        error instanceof InvalidWorkflow ||
+        error instanceof WorkflowUnavailable
+          ? new InvalidInput({ message: error.message })
+          : new Error(error instanceof Error ? error.message : String(error)),
+    });
+  const module = defineModule({
+    name: "workflows",
+    options: Schema.Struct({}),
+    make: () =>
+      Effect.succeed({
+        site: {
+          start: operation(
+            Schema.Struct({ name: Schema.String, key: Schema.String, input: Schema.Json }),
+            Schema.NullOr(Started),
+            (input) => report(() => service.start(input, deployment)),
+          ),
+          signal: operation(
+            Schema.Struct({ id: Schema.String, type: Schema.String, payload: Schema.Json }),
+            Schema.NullOr(Started),
+            ({ id, type, payload }) => report(() => service.signal(id, { type, payload })),
+          ),
+          status: operation(
+            Schema.Struct({ id: Schema.String }),
+            Schema.NullOr(Started),
+            ({ id }) => report(() => service.inspect(id)),
+          ),
+        },
+        prepare: () =>
+          Effect.succeed(
+            Effect.tryPromise({
+              try: () => service.initialize(),
+              catch: (error) => new Error(String(error)),
+            }),
+          ),
+      }),
+  });
+  return [{ module, options: {} }];
 }

@@ -10,16 +10,16 @@ import {
   runtimeName,
   setDomain,
 } from "@repo/domains";
-import { mediaUploadType, moduleGrants, type ModulePermission } from "@repo/permissions";
-import type { InvokeStaff } from "@repo/records/types";
+import { consumeJobs, type JobMessage, type QueuedJob } from "@repo/jobs";
+import { mediaUploadType, requestGrants } from "@repo/permissions";
 import { dispatchSite } from "@repo/site-callbacks/dispatch";
-import type { InvokeJob, JobRelease } from "@repo/site-callbacks/types";
+import type { CallSite } from "@repo/site-callbacks/types";
 import {
   authorize,
   canPublish,
   initializeStaff,
   isOperatorLink,
-  issuesSession,
+  type SiteAccess,
 } from "@repo/staff-directory";
 import { serveStudio } from "@repo/studio-assets";
 import { z } from "zod";
@@ -36,22 +36,25 @@ import {
 } from "./releases.ts";
 import { selectWorkflows, type WorkflowPublisher } from "./workflows.ts";
 
+/** The live release, and how to reach the Site Worker that serves it. */
+interface LiveRelease {
+  readonly id: string;
+  readonly deployment: number;
+  readonly site: CallSite;
+}
+
 interface RuntimeNamespace {
   get(name: string): {
     fetch(request: Request): Promise<Response>;
-    managedRecords(request: Request, invoke: InvokeStaff): Promise<Response>;
-    managedJobs(request: Request, release: JobRelease, invoke: InvokeJob): Promise<Response>;
-    activateJobs(revision: string, release: JobRelease): Promise<void>;
-    drain(
-      canPublish: (actor: string) => Promise<boolean>,
-      schema: string | undefined,
-      release: JobRelease,
-      invoke: InvokeJob,
-    ): Promise<void>;
+    managedStaff(release: LiveRelease, request: Request): Promise<Response>;
+    managedJob(release: LiveRelease, job: QueuedJob): Promise<boolean>;
+    drain(canPublish: (actor: string) => Promise<boolean>, release: LiveRelease): Promise<void>;
   };
 }
 
 interface Bindings {
+  /** Prefixes the environment ID of every Runtime this installation owns. */
+  INSTALLATION: string;
   CONTROL: ControlConfig;
   CLOUD_ACCOUNTS?: boolean;
   ACTIVATION_TOKEN: string;
@@ -89,15 +92,15 @@ function sites(env: Bindings, target: Project) {
   return target.environment === "production" ? env.PRODUCTION_SITES : env.PREVIEW_SITES;
 }
 
-function jobRelease(route: Route): JobRelease {
-  return { deployment: route.deployment, preview: route.environment === "preview" };
-}
-
-function jobHandler(env: Bindings, target: Project, route: Route): InvokeJob {
-  return async (input) => {
-    if (expired(target) || (await release(env.RELEASES, target)).route?.site !== route.site)
-      throw new Error("The active site changed.");
-    await dispatchSite(sites(env, target), route.site).job(input);
+function live(env: Bindings, target: Project, route: Route): LiveRelease {
+  return {
+    id: route.schema,
+    deployment: route.deployment,
+    async site(call) {
+      if (expired(target) || (await release(env.RELEASES, target)).route?.site !== route.site)
+        throw new Error("The active site changed.");
+      return dispatchSite(sites(env, target), route.site).pakshi(call);
+    },
   };
 }
 
@@ -122,7 +125,12 @@ async function proxyStaff(
   request: Request,
   env: Bindings,
   target: Project,
-  session?: { id: string; owner?: boolean; permissions: readonly ModulePermission[] },
+  session?: {
+    id: string;
+    email?: string;
+    owner?: boolean;
+    permissions: readonly string[];
+  },
 ) {
   const { pathname, search } = new URL(request.url);
   const url = new URL("https://staff");
@@ -130,9 +138,11 @@ async function proxyStaff(
   url.search = search;
   const headers = staffHeaders(env, target);
   if (session) {
-    const grants = moduleGrants(request, session.permissions, session.owner);
+    const grants = requestGrants(request, session.permissions);
     if (!grants.length) return forbidden();
     headers.set("X-Pakshi-Staff", session.id);
+    if (session.email) headers.set("X-Pakshi-Email", session.email);
+    if (session.owner) headers.set("X-Pakshi-Owner", "1");
     headers.set("X-Pakshi-Permissions", JSON.stringify(grants));
   }
   if (request.method === "POST" && pathname === "/media") {
@@ -141,46 +151,20 @@ async function proxyStaff(
     headers.set("Content-Type", type);
   }
   const { route } = await release(env.RELEASES, target);
-  if (route?.schema) headers.set("X-Pakshi-Schema", route.schema);
   if (route?.workflows) headers.set("X-Pakshi-Workflow-Deployment", String(route.deployment));
   else if (pathname === "/workflows" || pathname.startsWith("/workflows/")) return notFound();
-  if (/^\/(records|jobs)(\/|$)/u.test(pathname)) {
-    if (!session) return forbidden();
-    if (!route) return notFound();
-    const service = runtime(env, target, route.runtime);
-    const scoped = new Request(url, {
-      method: request.method,
-      body: request.body,
-      headers,
-      redirect: "manual",
-    });
-    if (pathname === "/jobs" || pathname.startsWith("/jobs/"))
-      return service.managedJobs(scoped, jobRelease(route), jobHandler(env, target, route));
-    if (session.id.startsWith("operator:")) return forbidden();
-    if (session.owner) scoped.headers.set("X-Pakshi-Owner", "1");
-    return service.managedRecords(scoped, (invocation) =>
-      dispatchSite(sites(env, target), route.site).staffAction(invocation),
-    );
-  }
   const preview = request.method === "POST" && /^\/content\/[^/]+\/[^/]+\/preview$/u.test(pathname);
   if (preview && !route) return notFound();
   const service = runtime(env, target, route?.runtime ?? runtimeName(target));
-  const result = await service.fetch(
-    new Request(url, {
-      method: request.method,
-      body: request.body,
-      headers,
-      redirect: "manual",
-    }),
-  );
-  // The previous Runtime accepts inbox.read but rejects the new count route.
-  if (session && pathname === "/inbox/unread" && result.status === 403) {
-    const page = await service.fetch(
-      new Request("https://staff/inbox", { headers, redirect: "manual" }),
-    );
-    if (!page.ok) return result;
-    return Response.json(z.object({ unread: z.int().nonnegative() }).parse(await page.json()));
-  }
+  const forwarded = new Request(url, {
+    method: request.method,
+    body: request.body,
+    headers,
+    redirect: "manual",
+  });
+  const result = await (route
+    ? service.managedStaff(live(env, target, route), forwarded)
+    : service.fetch(forwarded));
   if (!preview || !route || !result.ok) return result;
   const grant = z
     .object({
@@ -193,13 +177,18 @@ async function proxyStaff(
   return Response.json(grant);
 }
 
-async function enabledModules(env: Bindings, target: Project) {
+const siteAccess = z.object({
+  modules: z.array(z.string()),
+  permissions: z.array(z.object({ id: z.string(), label: z.string() })),
+}) satisfies z.ZodType<SiteAccess>;
+
+async function readSiteAccess(env: Bindings, target: Project) {
   const result = await proxyStaff(new Request("https://staff/modules"), env, target);
   if (!result.ok) throw new Error("Could not load project modules");
-  return z.array(z.string()).parse(await result.json());
+  return siteAccess.parse(await result.json());
 }
 
-const staffOperatorGrants: readonly ModulePermission[] = [
+const staffOperatorGrants = [
   "jobs.read",
   "inbox.read",
   "inbox.manage",
@@ -209,7 +198,8 @@ const staffOperatorGrants: readonly ModulePermission[] = [
   "content.publish",
   "media.manage",
 ];
-const ownerOperatorGrants: readonly ModulePermission[] = [
+const ownerOperatorGrants = [
+  "jobs.manage",
   ...staffOperatorGrants,
   "inbox.delete",
   "workflows.manage",
@@ -308,7 +298,7 @@ async function staff(
     project: `${target.environment}:${target.project}`,
     trusted: issueLink,
     hasAccess: projectAccess(env, target),
-    modules: issuesSession(request, path) ? await enabledModules(env, target) : [],
+    site: () => readSiteAccess(env, target),
   });
   if (result instanceof Response) return result;
   return proxyStaff(scoped, env, target, result);
@@ -434,8 +424,6 @@ async function handle(request: Request, env: Bindings) {
       request,
       sites(env, target),
       workflowPublisher(env, target),
-      (route, revision) =>
-        runtime(env, target, route.runtime).activateJobs(revision, jobRelease(route)),
     );
   }
   return notFound();
@@ -464,15 +452,26 @@ async function deliver(env: Bindings, target: Project) {
           )
         );
       },
-      route.schema,
-      jobRelease(route),
-      jobHandler(env, target, route),
+      live(env, target, route),
     );
     if (route.workflows) {
       const rejected = await selectWorkflows(workflowPublisher(env, target), route);
       if (rejected) throw new Error("Could not recover the workflow catalogue.");
     }
   }
+}
+
+/** All environments share one queue. Each message names the one it belongs to. */
+async function runJob(env: Bindings, job: QueuedJob) {
+  const { projects } = controlConfigSchema.parse(env.CONTROL);
+  const target = projects.find(
+    (project) => job.body.environment === `${runtimeName(project)}-${env.INSTALLATION}`,
+  );
+  // Nothing can run the work of a removed project or an expired preview.
+  if (!target || expired(target)) return true;
+  const { route } = await release(env.RELEASES, target);
+  if (!route) return false;
+  return runtime(env, target, route.runtime).managedJob(live(env, target, route), job);
 }
 
 export default {
@@ -490,4 +489,7 @@ export default {
     const { projects } = controlConfigSchema.parse(env.CONTROL);
     for (const target of projects) context.waitUntil(deliver(env, target));
   },
-} satisfies ExportedHandler<Bindings>;
+  queue(batch, env) {
+    return consumeJobs(batch, (job) => runJob(env, job));
+  },
+} satisfies ExportedHandler<Bindings, JobMessage>;

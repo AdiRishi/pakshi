@@ -14,7 +14,7 @@ const settings = {
   manifest: { type: "partial", mainModule: "index.js", modules: {} },
 };
 const config = `
-export default { modules: { forms: {
+export default { callbacks: [], workflows: [], modules: { forms: {
   id: "forms",
   definitions: { enquiry: {
     controls: ["text"],
@@ -185,7 +185,7 @@ const calendar = {
 it("keeps a content-only build independent of its SDK alias and local changes", async () => {
   await writeFile(
     "pakshi.config.ts",
-    `export default { modules: { calendar: { ...${JSON.stringify(calendar)}, client() {} } } };`,
+    `export default { callbacks: [], workflows: [], modules: { calendar: { ...${JSON.stringify(calendar)}, client() {} } } };`,
   );
   await captureBuild();
   await writeFile("pakshi.config.ts", config);
@@ -196,7 +196,7 @@ it("keeps a content-only build independent of its SDK alias and local changes", 
 it("packages Auth on its own under its permanent ID", async () => {
   await writeFile(
     "pakshi.config.ts",
-    'export default { modules: { members: { id: "auth", client() {} } } };',
+    'export default { callbacks: [], workflows: [], modules: { members: { id: "auth", client() {} } } };',
   );
   const build = decodeBuild(encodeBuild(await captureBuild()));
   expect(build.config).toEqual({ auth: { id: "auth" } });
@@ -216,14 +216,17 @@ it("rejects duplicate module IDs instead of overwriting one SDK alias with anoth
   const content = JSON.stringify(calendar);
   await writeFile(
     "pakshi.config.ts",
-    `export default { modules: { calendar: ${content}, listings: ${content} } };`,
+    `export default { callbacks: [], workflows: [], modules: { calendar: ${content}, listings: ${content} } };`,
   );
-  await expect(captureBuild()).rejects.toThrow("Enable the content module only once.");
+  await expect(captureBuild()).rejects.toThrow("Add the content module only once.");
 });
 
 it("rejects a content manifest whose default language cannot be served", async () => {
   const content = JSON.stringify({ ...calendar, defaultLocale: "de" });
-  await writeFile("pakshi.config.ts", `export default { modules: { calendar: ${content} } };`);
+  await writeFile(
+    "pakshi.config.ts",
+    `export default { callbacks: [], workflows: [], modules: { calendar: ${content} } };`,
+  );
   await expect(captureBuild()).rejects.toThrow(Error);
 });
 
@@ -238,53 +241,93 @@ it("requires Media when a content block embeds a photo in a group", async () => 
     ...calendar,
     collections: { walks: { publishing: true, fields } },
   });
-  await writeFile("pakshi.config.ts", `export default { modules: { events: ${content} } };`);
+  await writeFile(
+    "pakshi.config.ts",
+    `export default { callbacks: [], workflows: [], modules: { events: ${content} } };`,
+  );
   await expect(captureBuild()).rejects.toThrow("Enable Media");
   await writeFile(
     "pakshi.config.ts",
-    `export default { modules: { events: ${content}, gallery: { id: "media" } } };`,
+    `export default { callbacks: [], workflows: [], modules: { events: ${content}, gallery: { id: "media" } } };`,
   );
   const build = decodeBuild(encodeBuild(await captureBuild()));
   expect(build.config.media).toEqual({ id: "media" });
   expect(build.config.content?.collections.walks?.fields).toEqual(fields);
 });
 
-it("seals the callback declarations without their executable handlers", async () => {
+const siteWith = (callbacks: string) => `
+  import { defineSite, on, schedule } from "pakshi";
+  const members = { id: "auth", client: () => ({}) };
+  export default defineSite({ modules: { members } }, [${callbacks}]);`;
+
+it("seals what the site handles without the code that handles it", async () => {
   await writeFile(
     "pakshi.config.ts",
-    `
-    export default { modules: { members: { id: "auth", client() {} } }, callbacks: [
-      { kind: "checkout.paid", version: 1, async run() { throw new Error("private"); } },
-      { kind: "schedule", version: 1, name: "report", timezone: "Europe/London", cron: "0 9 * * MON", async run() {} },
-    ] };`,
+    siteWith(`
+      on("checkout.paid", async () => { throw new Error("private"); }),
+      schedule({ name: "report", cron: "0 9 * * MON", timezone: "Europe/London", async run() {} }),
+    `),
   );
   const selected = await captureBuild();
-  expect(selected.config.callbacks).toEqual([
-    { kind: "checkout.paid", version: 1 },
-    {
-      kind: "schedule",
-      version: 1,
-      name: "report",
-      timezone: "Europe/London",
-      cron: "0 9 * * MON",
+  expect(selected.config).toEqual({
+    auth: { id: "auth" },
+    site: {
+      handlers: ["event:checkout.paid"],
+      schedules: [{ name: "report", timezone: "Europe/London", cron: "0 9 * * MON" }],
     },
-  ]);
-  expect((await loadBuild(selected.id)).config.callbacks).toEqual(selected.config.callbacks);
+  });
+  expect((await loadBuild(selected.id)).config).toEqual(selected.config);
 });
 
 it.each([
-  '{kind:"schedule", version:1, name:"report", cron:"0 9 31 FEB *", timezone:"UTC", run() {}}',
-  '{kind:"schedule", version:1, name:"report", cron:"0 9 * * MON", timezone:"Europe/Nowhere", run() {}}',
-  '{kind:"checkout.paid", version:1, run() {}}, {kind:"checkout.paid", version:1, run() {}}',
-  '{kind:"checkout.paid", version:1}',
-  '{kind:"checkout.paid", version:1, destination:"other", run() {}}',
-])("rejects invalid site callbacks before publication: %s", async (declaration) => {
+  [
+    "a day that never comes",
+    'schedule({ name: "report", cron: "0 9 31 FEB *", timezone: "UTC", run() {} })',
+  ],
+  [
+    "an unknown time zone",
+    'schedule({ name: "report", cron: "0 9 * * MON", timezone: "Europe/Nowhere", run() {} })',
+  ],
+  ["two handlers for an event", 'on("checkout.paid", () => {}), on("checkout.paid", () => {})'],
+])("rejects %s before publication", async (_problem, callbacks) => {
+  await writeFile("pakshi.config.ts", siteWith(callbacks));
+  await expect(captureBuild()).rejects.toThrow(Error);
+});
+
+it("seals the site's records as settings of the Data module", async () => {
   await writeFile(
     "pakshi.config.ts",
     `
-    export default { modules: { members: { id: "auth", client() {} } }, callbacks: [${declaration}] };`,
+    import { collection, defineSite, text } from "pakshi";
+    export default defineSite({
+      collections: { bookings: collection({ fields: { name: text({ required: true }) } }) },
+    });`,
   );
-  await expect(captureBuild()).rejects.toThrow(Error);
+  expect((await captureBuild()).config).toEqual({
+    modules: [
+      {
+        id: "data",
+        runtime: "@pakshi/data-runtime",
+        options: {
+          collections: { bookings: { fields: { name: { type: "text", required: true } } } },
+          published: [],
+        },
+      },
+    ],
+  });
+});
+
+it("needs the code of every workflow the site declares", async () => {
+  await writeFile(
+    "pakshi.config.ts",
+    `
+    import { collection, defineSite, text, workflow } from "pakshi";
+    export default defineSite({
+      collections: { bookings: collection({ fields: { name: text() } }) },
+      workflows: { reminder: workflow() },
+    });`,
+  );
+  await expect(captureBuild()).rejects.toThrow("Add src/workflows/reminder.ts");
 });
 
 it("keeps the format 2 build ID when a site has no workflows", () => {
@@ -311,10 +354,11 @@ it("seals a separate workflow Worker and previews the saved revision after a sou
   await writeFile(
     "src/workflows/booking.ts",
     `
+    import { defineSite } from "pakshi";
     import { defineWorkflow } from "pakshi/workflow";
     import { hours } from "../terms";
     export default defineWorkflow({
-      site: { modules: {} },
+      site: defineSite({}),
       input: { parse: (value) => value },
       async run({ step }) {
         return step.do("Original offer", async () => hours);

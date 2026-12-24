@@ -1,12 +1,12 @@
 import type * as Commerce from "@repo/commerce-contract/site";
 import type * as Content from "@repo/content-contract/site";
+import type { ModuleOperations as DataOperations } from "@repo/data-contract/staff";
 import * as Projection from "@repo/forms-contract/projection";
 import type * as Forms from "@repo/forms-contract/site";
-import type { DeliveryQuery, JobsReport } from "@repo/jobs";
 import type * as Media from "@repo/media-contract/site";
 import type * as Orders from "@repo/orders-contract/site";
-import type { Invitation, Member, Permission, Session } from "@repo/permissions";
-import type { RecordAction, StaffPage } from "@repo/records/types";
+import type { Invitation, Member, Session } from "@repo/permissions";
+import type { Json } from "@repo/protocol";
 import type { WorkflowSignal } from "@repo/workflow-protocol";
 import type {
   WorkflowDetail,
@@ -16,8 +16,16 @@ import type {
   WorkflowStart,
 } from "@repo/workflow-protocol/runtime";
 
-export type { RecordAction, StaffPage } from "@repo/records/types";
-export type { DeliveryInfo, DeliveryQuery, JobsReport } from "@repo/jobs";
+export type {
+  ActionResult,
+  CommitResult,
+  Filters,
+  ListInput,
+  RecordPage,
+  StaffAction,
+  StaffCollection,
+  StoredRecord,
+} from "@repo/data-contract/site";
 export type { Json } from "@repo/protocol";
 export type {
   WorkflowDetail,
@@ -258,7 +266,7 @@ export function projectForm(questions: readonly Question[], answers: Answers, lo
 type SignIn = { email: string; password: string };
 type ResetPassword = SignIn & { token: string };
 type AcceptInvitation = { token: string; name: string; password: string };
-type Invite = { email: string; permissions: Permission[] };
+type Invite = { email: string; permissions: string[] };
 type StaffInput =
   | SignIn
   | ResetPassword
@@ -289,8 +297,6 @@ type StaffInput =
   | PaymentList
   | Pick<StaffPayment, "checkoutId">
   | RefundInput
-  | RecordAction
-  | { readonly name: string; readonly key: string }
   | WorkflowStart
   | WorkflowSignal
   | FormData;
@@ -321,15 +327,65 @@ function editorPath(path: string, fields: readonly string[]) {
   return path + "?" + params;
 }
 
-function search(
-  query: InboxQuery | Content.DraftQuery | Media.MediaQuery | DeliveryQuery | WorkflowQuery,
-) {
+function search(query: InboxQuery | Content.DraftQuery | Media.MediaQuery | WorkflowQuery) {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
     if (value !== undefined && (value !== "" || key === "folder")) params.set(key, String(value));
   }
   return params;
 }
+
+type Declared = { readonly handlers?: { readonly staff?: object } };
+type Operations<Module extends Declared> = NonNullable<NonNullable<Module["handlers"]>["staff"]>;
+type InputOf<Operation> = Operation extends { input?: (input: infer Input) => void }
+  ? Input
+  : never;
+type OutputOf<Operation> = Operation extends { output?: infer Output } ? Output : never;
+
+export interface ModuleCaller<Module extends Declared> {
+  <Name extends keyof Operations<Module> & string>(
+    operation: Name,
+    input: InputOf<Operations<Module>[Name]>,
+  ): Promise<OutputOf<Operations<Module>[Name]>>;
+}
+
+export interface JobFailure {
+  readonly id: string;
+  readonly module: string;
+  readonly name: string;
+  /** The queue still holds a `retrying` job. A `failed` one waits for staff. */
+  readonly status: "retrying" | "failed";
+  readonly attempts: number;
+  readonly error: string;
+  readonly failedAt: string;
+}
+
+export interface JobSchedule {
+  readonly module: string;
+  readonly name: string;
+  readonly cron: string;
+  readonly timezone: string;
+  readonly nextAt: string | null;
+  readonly lastAt: string | null;
+}
+
+type Declares<Input, Output> = { input?: (input: Input) => void; output?: Output };
+type DataModule = { handlers?: { staff: DataOperations } };
+type JobsModule = {
+  handlers?: {
+    staff: {
+      list: Declares<
+        { readonly before?: string },
+        { readonly failures: readonly JobFailure[]; readonly schedules: readonly JobSchedule[] }
+      >;
+      retry: Declares<{ readonly id: string }, { readonly retried: boolean }>;
+      run: Declares<
+        { readonly module: string; readonly name: string; readonly id: string },
+        { readonly started: boolean }
+      >;
+    };
+  };
+};
 
 export function createStaffClient(base: URL) {
   async function send(path: string, method: string, body?: StaffInput) {
@@ -351,6 +407,23 @@ export function createStaffClient(base: URL) {
 
   async function request<T>(path: string, method = "GET", body?: StaffInput): Promise<T> {
     return (await send(path, method, body)).json();
+  }
+
+  function callModule<Module extends Declared>(module: string): ModuleCaller<Module>;
+  function callModule(module: string) {
+    return async (operation: string, input: Json) => {
+      const path = "api/" + segment(module) + "/" + segment(operation);
+      const response = await fetch(new URL(path, base), {
+        method: "POST",
+        credentials: "same-origin",
+        redirect: "error",
+        cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(input),
+      });
+      if (!response.ok) throw new StaffError(response.status);
+      return response.json();
+    };
   }
 
   function decide<T = Content.Change>(
@@ -434,17 +507,10 @@ export function createStaffClient(base: URL) {
         return request<Reconciliation>("payments/reconcile", "POST", input);
       },
     },
-    jobs: {
-      list(query: DeliveryQuery = {}) {
-        return request<JobsReport>("jobs?" + search(query));
-      },
-      trigger(name: string, key: string) {
-        return request<{ triggered: boolean }>("jobs/trigger", "POST", { name, key });
-      },
-      retry(deliveryId: string) {
-        return request<{ retried: boolean }>("jobs/" + segment(deliveryId) + "/retry", "POST");
-      },
-    },
+    /** Calls the staff operations of any module, typed from its Runtime declaration. */
+    module: callModule,
+    data: callModule<DataModule>("data"),
+    jobs: callModule<JobsModule>("jobs"),
     workflows: {
       list(query: WorkflowQuery = {}) {
         return request<WorkflowList>("workflows?" + search(query));
@@ -463,17 +529,6 @@ export function createStaffClient(base: URL) {
           payload,
         });
       },
-    },
-    recordCollections() {
-      return request<{ id: string; label: string }[]>("records");
-    },
-    records(collection: string, locale: string, cursor?: string) {
-      const query = new URLSearchParams({ locale });
-      if (cursor !== undefined) query.set("cursor", cursor);
-      return request<StaffPage>("records/" + segment(collection) + "?" + query);
-    },
-    async applyRecord(collection: string, { id, version, value }: RecordAction) {
-      await send("records/" + segment(collection), "POST", { id, version, value });
     },
     media: {
       list(query: Media.MediaQuery = {}) {
@@ -579,7 +634,7 @@ export function createStaffClient(base: URL) {
     async removeMember(id: string) {
       await send("team/" + segment(id), "DELETE");
     },
-    async updateMember(id: string, permissions: Permission[]) {
+    async updateMember(id: string, permissions: string[]) {
       await send("team/" + segment(id), "PUT", { permissions });
     },
     inbox(query: InboxQuery = {}) {

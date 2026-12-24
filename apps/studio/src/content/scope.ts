@@ -1,11 +1,21 @@
-import { createContext, use } from "react";
+import { createContext, use, type ComponentType } from "react";
 
-import type { Input, Inputs, Problems } from "./inputs.ts";
+import type { Input, InputOf, Inputs, Problems } from "./inputs.ts";
 
 /** Receives the current value, so an update that runs late, such as Undo, never revives stale data. */
 export type Amend = (current: Input) => Input;
 
+export interface ReferenceFieldProps {
+  label: string;
+  input: InputOf<"reference">;
+  onChange: (amend: Amend) => void;
+}
+
 interface FieldScope {
+  /** Published entries and private records explain the same problem differently. */
+  area: "content" | "records";
+  /** Finds entries or records to point at. */
+  Reference: ComponentType<ReferenceFieldProps>;
   /** The language being written. */
   locale: string;
   readOnly: boolean;

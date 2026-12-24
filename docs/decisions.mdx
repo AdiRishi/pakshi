@@ -107,7 +107,7 @@ Studio edits one language at a time. Shared fields update each live language wit
 ## Leave these out of the first version
 
 - Running coding agents inside Studio.
-- General transactions across site code. A way for site code to change a few known records together may come later, if a real site needs it.
+- General transactions across site code. Site code can save a known set of records together with [a batch](/architecture/data#protect-the-last-seat), but it cannot hold a transaction open while it decides what to write.
 - Transferring a site that has already been published.
 - Automatic matching of old guest purchases to a new account. A shared email address does not prove that two people are the same.
 
@@ -115,7 +115,6 @@ Studio edits one language at a time. Shared fields update each live language wit
 
 These gaps are known. Settle each one before you build the feature that depends on it, and record the answer here.
 
-- **Fields that only an action may change.** Studio's record browser can edit a site's own collections. Weekend Walks needs to restrict confirmation to its [booking action](/group-walks#confirm-a-date-in-studio). Otherwise staff could bypass the date check by editing the status directly.
 - **Studio edits in a signed-in preview.** The project outlives the preview, but we have not decided what happens to edits that staff made in the preview when it expires.
 - **Refunds.** [Checkout](/capabilities/checkout#refunds-and-shipping) lists what has to be decided before a site takes real payments.
 

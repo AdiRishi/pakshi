@@ -1,4 +1,4 @@
-import { collection, number, text } from "@pakshi/content";
+import { collection, number, text } from "pakshi";
 
 export const services = collection({
   publishing: true,

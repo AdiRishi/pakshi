@@ -1,0 +1,270 @@
+import type { DataCollection } from "@repo/data-contract";
+import type { Field } from "@repo/fields";
+import type { JsonObject } from "@repo/protocol";
+import { env } from "cloudflare:workers";
+import { expect, it } from "vitest";
+
+import { open } from "../site.ts";
+
+const patient = (values: JsonObject, id = crypto.randomUUID()) =>
+  ({ type: "create", collection: "patients", id, values }) as const;
+
+function patients(fields: Record<string, Field>, rest: Omit<DataCollection, "fields"> = {}) {
+  return { patients: { fields, ...rest } };
+}
+
+const name = { type: "text", required: true } as const;
+
+it("adds collections, optional fields and indexes without touching saved records", async () => {
+  const before = await open(patients({ name }));
+  await before.save(patient({ name: "Asha" }, "asha"));
+  const after = await open({
+    clinics: { fields: { town: { type: "text" } } },
+    patients: {
+      fields: {
+        name,
+        birthday: { type: "date" },
+        clinic: { type: "reference", collection: "clinics" },
+        visits: { type: "reference", collection: "clinics", many: true },
+      },
+      indexes: [["birthday"]],
+      unique: [["name", "birthday"]],
+    },
+  });
+  expect(await after.invoke("get", { collection: "patients", id: "asha" })).toMatchObject({
+    name: "Asha",
+    clinicId: null,
+    visitsIds: [],
+  });
+  const { results } = await env.DB.prepare(
+    "SELECT name FROM sqlite_schema WHERE name GLOB 'data_patients*' ORDER BY name",
+  ).all<{ name: string }>();
+  expect(results.map((row) => row.name)).toEqual([
+    "data_patients",
+    "data_patients_by_birthday",
+    "data_patients_by_clinic_id",
+    "data_patients_newest",
+    "data_patients_one_per_name_birthday",
+    "data_patients_visits",
+    "data_patients_visits_by_target",
+  ]);
+});
+
+it("asks about a field that disappears with stored values, and keeps them after a rename", async () => {
+  const phone = { type: "text" } as const;
+  const before = await open(patients({ name, homePhone: phone }));
+  await before.save(patient({ name: "Asha", homePhone: "020 7946 0100" }, "asha"));
+
+  await expect(open(patients({ name, phone }))).rejects.toThrow(
+    'patients.home_phone disappeared. Records with a value: 1. If you renamed the field, set key: "home_phone"',
+  );
+  const renamed = await open(patients({ name, phone: { ...phone, key: "homePhone" } }));
+  expect(await renamed.invoke("get", { collection: "patients", id: "asha" })).toMatchObject({
+    phone: "020 7946 0100",
+  });
+});
+
+it("names the key that keeps a renamed reference to one record", async () => {
+  const dentists = { fields: { name } };
+  const dentist = { type: "reference", collection: "dentists" } as const;
+  const before = await open({ dentists, ...patients({ name, dentist }) });
+  await before.save(
+    { type: "create", collection: "dentists", id: "mei", values: { name: "Mei" } },
+    patient({ name: "Asha", dentist: "mei" }, "asha"),
+  );
+  const refused = open({ dentists, ...patients({ name, regular: dentist }) });
+  await expect(refused).rejects.toThrow(
+    'patients.dentist disappeared. Records with a value: 1. If you renamed the field, set key: "dentist"',
+  );
+  const regular = { ...dentist, key: "dentist" };
+  const renamed = await open({ dentists, ...patients({ name, regular }) });
+  expect(await renamed.invoke("get", { collection: "patients", id: "asha" })).toMatchObject({
+    regularId: "mei",
+  });
+});
+
+it("lets an earlier release hide newer fields and show them again later", async () => {
+  const next = patients({ name, notes: { type: "text" } });
+  await open(patients({ name }));
+  const newer = await open(next);
+  await newer.save(patient({ name: "Asha", notes: "Prefers mornings" }, "asha"));
+
+  const rolledBack = await open(patients({ name }), { hides: true });
+  await rolledBack.save({
+    type: "update",
+    collection: "patients",
+    id: "asha",
+    changes: { name: "Asha Rao" },
+  });
+  const restored = await open(next);
+  expect(await restored.invoke("get", { collection: "patients", id: "asha" })).toMatchObject({
+    name: "Asha Rao",
+    notes: "Prefers mornings",
+  });
+});
+
+it("refuses a required field until every record has a value", async () => {
+  const before = await open(patients({ name }));
+  await before.save(patient({ name: "Asha" }, "asha"));
+  const phone = { type: "text", required: true } as const;
+  await expect(open(patients({ name, phone }))).rejects.toThrow(
+    "patients.phone is required. Records without a value: 1. Release it without required, fill in those records, then make it required.",
+  );
+
+  const optional = await open(patients({ name, phone: { type: "text" } }));
+  await expect(open(patients({ name, phone }))).rejects.toThrow("patients.phone is required");
+  await optional.save({
+    type: "update",
+    collection: "patients",
+    id: "asha",
+    changes: { phone: "020 7946 0100" },
+  });
+  await open(patients({ name, phone }));
+});
+
+it("counts a value that a write would refuse as missing", async () => {
+  const text = { type: "text" } as const;
+  const optional = {
+    phone: text,
+    days: { type: "list", of: { type: "date" } },
+    visits: { type: "reference", collection: "clinics", many: true },
+  } satisfies Record<string, Field>;
+  const clinics = { fields: { town: text } };
+  const site = (fields: Record<string, Field>) => ({ clinics, ...patients({ name, ...fields }) });
+  const before = await open(site(optional));
+  await before.save({ type: "create", collection: "clinics", id: "leith", values: {} });
+  const complete = { name: "Asha", phone: "0100", days: ["2027-01-04"], visits: ["leith"] };
+  await before.save(patient(complete));
+  await before.save(patient({ name: "Ben", phone: " ", days: [], visits: [] }, "ben"));
+  await before.save(patient({ name: "Chloe" }, "chloe"));
+  for (const [field, definition] of Object.entries(optional))
+    await expect(
+      open(site({ ...optional, [field]: { ...definition, required: true } })),
+    ).rejects.toThrow(`patients.${field} is required. Records without a value: 2.`);
+
+  await before.save({ type: "delete", collection: "patients", id: "ben" });
+  await before.save({ type: "delete", collection: "patients", id: "chloe" });
+  await open(
+    site({
+      phone: { ...optional.phone, required: true },
+      days: { ...optional.days, required: true },
+      visits: { ...optional.visits, required: true },
+    }),
+  );
+});
+
+it("refuses to return to a release whose required values an earlier one left out", async () => {
+  const phone = { type: "text", required: true } as const;
+  const contact = (extra: Record<string, Field>) =>
+    ({ type: "group", fields: { email: { type: "text" }, ...extra } }) as const;
+  const newer = patients({ name, phone, contact: contact({ postcode: phone }) });
+  const older = patients({ name, contact: contact({}) });
+  await open(older);
+  await open(newer);
+  const rolledBack = await open(older, { hides: true });
+  const asha = patient({ name: "Asha", contact: { email: "asha@example.com" } }, "asha");
+  await rolledBack.save(asha);
+  await expect(open(newer, { hides: true })).rejects.toThrow(
+    "patients.phone is required. Records without a value: 1.",
+  );
+  const optional = patients({ name, contact: contact({ postcode: phone }) });
+  await expect(open(optional, { hides: true })).rejects.toThrow(
+    "patients.contact no longer accepts every stored value. Records affected: 1.",
+  );
+});
+
+it("changes what a field means only while its stored values still fit", async () => {
+  const select = (options: [string, ...string[]]) => ({ type: "select", options }) as const;
+  const before = await open(patients({ name, plan: { type: "text" } }));
+  await before.save(patient({ name: "Asha", plan: "gold" }), patient({ name: "Ben" }));
+
+  await open(patients({ name, plan: select(["gold", "silver"]) }));
+  await open(patients({ name, plan: select(["bronze", "gold", "silver"]) }));
+  await expect(open(patients({ name, plan: select(["silver"]) }))).rejects.toThrow(
+    'patients.plan no longer accepts every stored value. Records affected: 1. Options still in use: "gold".',
+  );
+  await expect(open(patients({ name, plan: { type: "integer" } }))).rejects.toThrow(
+    "patients.plan already stores select values and cannot hold integer values",
+  );
+  await open(patients({ name, plan: { type: "text" } }));
+});
+
+it.each([
+  { many: true, stored: "references" },
+  { many: false, stored: "a reference" },
+])("refuses to point a stored field at another collection: %o", async ({ many, stored }) => {
+  const others = { dentists: { fields: { name } }, clinics: { fields: { name } } };
+  const site = (collection: string) => ({
+    ...others,
+    ...patients({ name, seen: { type: "reference", collection, many } }),
+  });
+  await open(site("dentists"));
+  await expect(open(site("clinics"))).rejects.toThrow(
+    `patients.seen already stores ${stored} to dentists and cannot hold ${stored} to clinics. Give the new field its own key, such as key: "seen2", or restore the old definition.`,
+  );
+});
+
+it("adds a unique rule only when saved records already follow it, and drops a removed one", async () => {
+  const before = await open(patients({ name }));
+  await before.save(patient({ name: "Asha" }, "one"), patient({ name: "Asha" }, "two"));
+  const strict = patients({ name }, { unique: [["name"]] });
+  await expect(open(strict)).rejects.toThrow("patients allows one record per name");
+
+  await before.save({ type: "delete", collection: "patients", id: "two" });
+  const unique = await open(strict);
+  expect(await unique.commit(patient({ name: "Asha" }))).toMatchObject({ status: "duplicate" });
+  const relaxed = await open(patients({ name }));
+  await relaxed.save(patient({ name: "Asha" }));
+});
+
+it("refuses two rules that the database would store under one name", async () => {
+  const text = { type: "text" } as const;
+  const fields = { a: text, b: text, aB: text };
+  await expect(open(patients(fields, { unique: [["a", "b"], ["aB"]] }))).rejects.toThrow(
+    "patients has two rules with the same stored name, one for a and b and one for aB.",
+  );
+  await open(patients({ ...fields, a: { ...text, unique: true } }, { unique: [["a"]] }));
+});
+
+it("refuses to drop a collection that holds records", async () => {
+  const before = await open({
+    ...patients({ name }),
+    visits: { fields: { day: { type: "date" } } },
+  });
+  await before.save(patient({ name: "Asha" }));
+  await expect(open({ visits: { fields: { day: { type: "date" } } } })).rejects.toThrow(
+    "The collection patients disappeared",
+  );
+  await open(patients({ name }));
+});
+
+it.each([0, 1])(
+  "refuses a collection whose new name shares a table, with %i records",
+  async (saved) => {
+    const before = await open({ Patients: { fields: { name } } });
+    if (saved) await before.save({ ...patient({ name: "Asha" }), collection: "Patients" });
+    for (const hides of [true, false])
+      await expect(open(patients({ name }), { hides })).rejects.toThrow(
+        "The collection patients would use the table of the earlier collection Patients.",
+      );
+  },
+);
+
+it("explains a definition that cannot work before changing the database", async () => {
+  await expect(open(patients({ createdAt: { type: "date" } }))).rejects.toThrow(
+    "Rename patients.createdAt",
+  );
+  await expect(open(patients({ photo: { type: "media" } }))).rejects.toThrow(
+    "patients.photo needs publishing: true",
+  );
+  await expect(
+    open(patients({ clinic: { type: "reference", collection: "clinics" } })),
+  ).rejects.toThrow("Unknown collection clinics at patients.clinic");
+  await expect(
+    open(patients({ homePhone: { type: "text" }, home_phone: { type: "text" } })),
+  ).rejects.toThrow('"home_phone" is taken');
+  await expect(open(patients({ name }, { unique: [["phone"]] }))).rejects.toThrow("patients.phone");
+  expect(
+    await env.DB.prepare("SELECT 1 FROM sqlite_schema WHERE name='data_patients'").first(),
+  ).toBeNull();
+});

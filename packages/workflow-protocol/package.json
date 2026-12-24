@@ -16,7 +16,6 @@
   "dependencies": {
     "@cloudflare/workers-types": "catalog:",
     "@repo/protocol": "workspace:*",
-    "@repo/sdk-client": "workspace:*",
     "zod": "catalog:"
   },
   "devDependencies": {

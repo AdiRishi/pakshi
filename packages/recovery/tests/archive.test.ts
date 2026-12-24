@@ -42,16 +42,7 @@ const forms = {
 const build = sealBuild({
   config: {
     auth: { id: "auth" },
-    data: {
-      id: "data",
-      collections: {
-        bookings: {
-          label: "Bookings",
-          fields: { partySize: { type: "integer", key: "places" }, requestedDates: "dates" },
-          managed: { date: { type: "date", key: "confirmedDate" } },
-        },
-      },
-    },
+    modules: [{ id: "data", runtime: "@pakshi/data-runtime", options: { collections: {} } }],
     media: { id: "media" },
     forms: { ...forms, notify: "events@example.com" },
   },
@@ -81,20 +72,15 @@ const collectionFields = `CREATE TABLE collection_fields(
   source TEXT NOT NULL,name TEXT NOT NULL,definition TEXT NOT NULL,required INTEGER NOT NULL,
   PRIMARY KEY(source,name)) STRICT;`;
 const dump = `PRAGMA defer_foreign_keys=TRUE;
-${collectionFields}
-INSERT INTO collection_fields VALUES('records_626f6f6b696e6773','places','integer',1);
-INSERT INTO collection_fields VALUES('records_626f6f6b696e6773','requestedDates','dates',1);
-INSERT INTO collection_fields VALUES('records_626f6f6b696e6773','confirmedDate','date',0);
-INSERT INTO collection_fields VALUES('records_626f6f6b696e6773','estimate','integer',0);
+CREATE TABLE runtime_releases(id TEXT PRIMARY KEY,config TEXT NOT NULL) STRICT;
+INSERT INTO runtime_releases VALUES('live','{}');
 CREATE TABLE site_user (id TEXT PRIMARY KEY,email TEXT NOT NULL) STRICT;
 INSERT INTO site_user VALUES ('visitor','camille@example.com');
 CREATE TABLE site_two_factor (userId TEXT PRIMARY KEY REFERENCES site_user(id) ON DELETE CASCADE,state TEXT NOT NULL) STRICT;
 INSERT INTO site_two_factor VALUES('visitor','encrypted-state');
-CREATE TABLE records_626f6f6b696e6773(
-  id TEXT PRIMARY KEY,owner TEXT NOT NULL,idempotency_key TEXT NOT NULL,version TEXT NOT NULL,created_at INTEGER NOT NULL,
-  field_706c61636573 INTEGER NOT NULL,field_7265717565737465644461746573 TEXT NOT NULL,
-  field_636f6e6669726d656444617465 TEXT,field_657374696d617465 INTEGER,UNIQUE(owner,idempotency_key)) STRICT;
-INSERT INTO records_626f6f6b696e6773 VALUES('walk-1','visitor','booking','v1',123,3,'["2027-01-03"]','2027-01-03',95);
+CREATE TABLE data_bookings(
+  id TEXT PRIMARY KEY,version TEXT NOT NULL,places INTEGER NOT NULL,confirmed_date TEXT) STRICT;
+INSERT INTO data_bookings VALUES('walk-1','v1',3,'2027-01-03');
 ${previousForms}
 ${retention}
 INSERT INTO forms_retention VALUES('walk',90);
@@ -123,27 +109,27 @@ function stream(value: string) {
   });
 }
 
+const applicationTables = [
+  "site_user",
+  "site_two_factor",
+  "runtime_releases",
+  "data_bookings",
+  "forms_revisions",
+  "forms_drafts",
+  "forms_submissions",
+  "forms_inbox",
+  "forms_retention",
+  "forms_tombstones",
+  "email_deliveries",
+  "media_assets",
+  "content_media",
+];
+
 function backup(directory: string, sql = dump, missing?: string) {
   const source: BackupSource = {
+    moduleTables: async () => [...applicationTables, "site_session", "staff_member"],
     async exportDatabase(tables) {
-      assert.deepEqual(
-        new Set(tables),
-        new Set([
-          "site_user",
-          "site_two_factor",
-          "records_626f6f6b696e6773",
-          "collection_fields",
-          "forms_revisions",
-          "forms_drafts",
-          "forms_submissions",
-          "forms_inbox",
-          "forms_retention",
-          "forms_tombstones",
-          "email_deliveries",
-          "media_assets",
-          "content_media",
-        ]),
-      );
+      assert.deepEqual(new Set(tables), new Set(applicationTables));
       return { bookmark: "d1-checkpoint", sql: stream(sql) };
     },
     async readObject(key) {
@@ -160,7 +146,7 @@ await test("rehearsal preserves the build, submission, draft, ready media and in
   const directory = join(temp.path, "inspection");
   const report = await backup(archive);
   assert.partialDeepStrictEqual(JSON.parse(readFileSync(join(archive, "manifest.json"), "utf8")), {
-    format: 4,
+    format: 3,
   });
   assert.equal(report.bookmark, "d1-checkpoint");
   assert.deepEqual(report.identity, identity);
@@ -169,29 +155,19 @@ await test("rehearsal preserves the build, submission, draft, ready media and in
   assert.equal(report.counts.media_assets, 2);
   assert.equal(report.counts.forms_retention, 1);
   assert.equal(report.counts.forms_tombstones, 1);
-  assert.equal(report.counts.records_626f6f6b696e6773, 1);
-  assert.equal(report.counts.collection_fields, 4);
+  assert.equal(report.counts.data_bookings, 1);
+  assert.equal(report.counts.runtime_releases, 1);
   assert.deepEqual(await restoreBackup({ archive, directory }), report);
   const restored = decodeBuild(readFileSync(join(directory, "build.pakshi")));
   assert.equal(restored.id, build.id);
-  const bookings = restored.config.data?.collections.bookings;
-  assert.deepEqual(bookings?.fields.partySize, { type: "integer", key: "places" });
-  assert.deepEqual(bookings?.managed.date, { type: "date", key: "confirmedDate" });
   assert.equal(readFileSync(join(directory, "media", active, "original"), "utf8"), "photo");
   assert.equal(readFileSync(join(directory, "media", archived, "large"), "utf8"), "big");
   const file = join(directory, "database.sqlite");
   assert.equal(statSync(archive).mode & 0o777, 0o700);
   assert.equal(statSync(file).mode & 0o777, 0o400);
   using db = new DatabaseSync(file, { readOnly: true });
-  const booking = db
-    .prepare(`SELECT field_706c61636573 AS places, field_636f6e6669726d656444617465 AS confirmedDate, field_657374696d617465 AS estimate
-    FROM records_626f6f6b696e6773 WHERE owner='visitor'`)
-    .get();
-  assert.deepEqual({ ...booking }, { places: 3, confirmedDate: "2027-01-03", estimate: 95 });
-  assert.equal(
-    db.prepare("SELECT definition FROM collection_fields WHERE name='estimate'").get()?.definition,
-    "integer",
-  );
+  const booking = db.prepare("SELECT places, confirmed_date FROM data_bookings").get();
+  assert.deepEqual({ ...booking }, { places: 3, confirmed_date: "2027-01-03" });
   assert.equal(db.prepare("SELECT days FROM forms_retention WHERE form='walk'").get()?.days, 90);
   assert.deepEqual(
     { ...db.prepare("SELECT * FROM forms_tombstones WHERE receipt='erased'").get() },
@@ -344,10 +320,10 @@ await test("a failed schema query cannot downgrade a Forms backup", async () => 
 await test("a Forms-only archive preserves migration checksums and rejects an omitted journal", async () => {
   using temp = mkdtempDisposableSync(join(tmpdir(), "forms-history-"));
   using installed = new DatabaseSync(":memory:");
-  const journal = `CREATE TABLE module_migrations (
-    owner TEXT NOT NULL, id INTEGER NOT NULL, checksum TEXT NOT NULL, PRIMARY KEY(owner,id)
+  const journal = `CREATE TABLE runtime_migrations (
+    module TEXT NOT NULL, number INTEGER NOT NULL, checksum TEXT NOT NULL, PRIMARY KEY(module,number)
   ) STRICT;
-  INSERT INTO module_migrations VALUES ('forms',1,'${"a".repeat(64)}');`;
+  INSERT INTO runtime_migrations VALUES ('forms',1,'${"a".repeat(64)}');`;
   const sql = previousForms + retention;
   installed.exec(sql + journal);
   const archive = join(temp.path, "archive");
@@ -361,11 +337,11 @@ await test("a Forms-only archive preserves migration checksums and rejects an om
     });
   await assert.rejects(exportForms(sql), /incomplete/);
   const report = await exportForms(sql + journal);
-  assert.equal(report.counts.module_migrations, 1);
+  assert.equal(report.counts.runtime_migrations, 1);
   assert.deepEqual(await restoreBackup({ archive, directory }), report);
   using copy = new DatabaseSync(join(directory, "database.sqlite"), { readOnly: true });
   assert.equal(
-    copy.prepare("SELECT checksum FROM module_migrations WHERE owner='forms' AND id=1").get()
+    copy.prepare("SELECT checksum FROM runtime_migrations WHERE module='forms' AND number=1").get()
       ?.checksum,
     "a".repeat(64),
   );
@@ -509,7 +485,7 @@ await test("the export cannot attach databases, inject triggers or include crede
   for (const extra of [
     `ATTACH DATABASE '${join(temp.path, "outside.db")}' AS other;`,
     "CREATE TABLE guests(id TEXT PRIMARY KEY);",
-    "CREATE TABLE records_6162(id TEXT PRIMARY KEY);",
+    "CREATE TABLE data_other(id TEXT PRIMARY KEY);",
     "CREATE TRIGGER erase AFTER INSERT ON forms_inbox BEGIN DELETE FROM forms_submissions; END;",
   ]) {
     await assert.rejects(backup(join(temp.path, "archive"), dump + extra), /unsupported SQL/);
@@ -827,24 +803,24 @@ await test("attachment size mismatches and same-size corruption leave no partial
   assert.equal(existsSync(directory), false);
 });
 
-await test("a backup includes the active module's public data tables only", async () => {
+await test("a backup includes every table the release's modules own, and no others", async () => {
   using root = mkdtempDisposableSync(join(tmpdir(), "module-backup-"));
   const archive = join(root.path, "archive");
   const directory = join(root.path, "restored");
   const moduleBuild = sealBuild({
     ...build,
     config: {
-      extensions: [{ id: "extension", name: "places", version: "1.0.0", options: {} }],
+      modules: [{ id: "dog-kennel", runtime: "@walks/kennel", options: {} }],
     },
   });
-  const table = "ext_706c61636573_seats";
+  const table = "dogkennel_stays";
   await createBackup({
     directory: archive,
     build: moduleBuild,
     identity,
     source: {
       async moduleTables() {
-        return [table, "ext_6f6c64_orders", "staff_member", "ext_706c61636573_unsafe-name"];
+        return [table, "oldmodule_orders", "staff_member", "dogkennel_unsafe-name"];
       },
       async exportDatabase(tables) {
         assert.deepEqual(tables, [table]);
@@ -876,10 +852,10 @@ await test("a rollback backup retains publications from collections absent in th
     previousContent +
     contentMetadata +
     `
-    CREATE TABLE collection_revisions(id TEXT PRIMARY KEY,definition TEXT) STRICT;
-    INSERT INTO collection_revisions VALUES('earlier','{}');
-    CREATE TABLE collection_release(version TEXT PRIMARY KEY, deployment INTEGER, revision TEXT, status TEXT) STRICT;
-    INSERT INTO collection_release VALUES ('old-calendar',3,'earlier','active');
+    CREATE TABLE runtime_releases(id TEXT PRIMARY KEY,config TEXT NOT NULL) STRICT;
+    INSERT INTO runtime_releases VALUES('earlier','{}');
+    CREATE TABLE runtime_deployments(version TEXT PRIMARY KEY, number INTEGER, release TEXT, status TEXT) STRICT;
+    INSERT INTO runtime_deployments VALUES ('old-calendar',3,'earlier','active');
     INSERT INTO collection_fields VALUES('content_live_62617973','name','{"type":"text"}',0);
     CREATE TABLE content_live_62617973(id TEXT, data TEXT) STRICT;
     INSERT INTO content_live_62617973 VALUES ('1','{"name":"Stand two"}');`;
@@ -898,5 +874,5 @@ await test("a rollback backup retains publications from collections absent in th
     db.prepare("SELECT data FROM content_live_62617973").get()?.data,
     '{"name":"Stand two"}',
   );
-  assert.equal(db.prepare("SELECT revision FROM collection_release").get()?.revision, "earlier");
+  assert.equal(db.prepare("SELECT release FROM runtime_deployments").get()?.release, "earlier");
 });

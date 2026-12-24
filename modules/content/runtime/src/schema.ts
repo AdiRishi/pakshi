@@ -58,6 +58,19 @@ export async function storedCollection(
   return { publishing: true, fields: reviewedFields(fields, reviewed) };
 }
 
+function columnType(field: Field) {
+  switch (field.type) {
+    case "number":
+    case "boolean":
+      return "REAL";
+    case "integer":
+    case "money":
+      return "INTEGER";
+    default:
+      return "TEXT";
+  }
+}
+
 // SQLite identifiers are case insensitive, even when quoted.
 const livePrefix = "content_live_";
 
@@ -109,6 +122,17 @@ function storageField(field: Field): Field {
       };
     default:
       return { ...options, type: field.type };
+    case "money":
+      return { ...options, type: field.type, currency: field.currency };
+    // A release can add a choice, so stored choices are kept as text.
+    case "select":
+      return { ...options, type: "text" };
+    case "list":
+      return {
+        ...options,
+        type: field.type,
+        of: { type: field.of.type === "select" ? "text" : field.of.type },
+      };
   }
 }
 
@@ -208,8 +232,7 @@ function projection(db: D1Database, name: string, collection: Collection): Colle
         required: Boolean(field.required),
       };
       if (!isScalar(field)) return base;
-      const type = field.type === "number" || field.type === "boolean" ? "REAL" : "TEXT";
-      return { ...base, column: { name: column(name), type, notNull: false } };
+      return { ...base, column: { name: column(name), type: columnType(field), notNull: false } };
     }),
     checkLegacy: (columns) => checkLegacy(db, name, collection, columns),
     systemColumns: [

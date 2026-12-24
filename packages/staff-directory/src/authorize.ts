@@ -1,11 +1,11 @@
-import { mediaUploadType, permitsModule, permitsTeam, type Session } from "@repo/permissions";
+import { mediaUploadType, permitsTeam, requestGrants, type Session } from "@repo/permissions";
 import { Grants } from "@repo/permissions/schema";
 import { makeSignIn, passwordRecovery } from "@repo/sign-in";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { regexes } from "zod/mini";
 
-import { directory } from "./directory.ts";
+import { directory, type SiteAccess } from "./directory.ts";
 import { checkPassword, clearAttempts } from "./throttle.ts";
 
 interface StaffContext {
@@ -13,7 +13,7 @@ interface StaffContext {
   readonly project: string;
   readonly secret: string;
   readonly trusted: boolean;
-  readonly modules: readonly string[];
+  readonly site: () => Promise<SiteAccess>;
   readonly hasAccess?: ((account: string) => Promise<boolean>) | undefined;
 }
 
@@ -51,12 +51,9 @@ export function isOperatorLink(path: string) {
   return path === "/bootstrap" || path === "/password-resets";
 }
 
-/** These replies carry the member's session, including the modules the site enables. */
-export function issuesSession({ method }: Pick<Request, "method">, path: string) {
-  return (
-    (path === "/session" && (method === "GET" || method === "POST")) ||
-    (path === "/invitations/accept" && method === "POST")
-  );
+/** Sessions list what the site's modules offer, and invitations grant it. */
+function needsSiteAccess({ method }: Pick<Request, "method">, path: string) {
+  return method !== "DELETE" && /^\/(?:session|invitations|team)(?:\/|$)/u.test(path);
 }
 
 export function sameOrigin(request: Request, origin: string) {
@@ -69,11 +66,15 @@ export function sameOrigin(request: Request, origin: string) {
 
 async function route(
   request: Request,
-  { db, project, secret, trusted, modules, hasAccess }: StaffContext,
+  { db, project, secret, trusted, site, hasAccess }: StaffContext,
 ) {
   const { method, headers } = request;
   const { pathname, origin } = new URL(request.url);
-  const staff = directory(db, project, modules);
+  const staff = directory(
+    db,
+    project,
+    needsSiteAccess(request, pathname) ? await site() : undefined,
+  );
   const settings = { db, origin, secret };
   if (trusted && method === "POST" && isOperatorLink(pathname)) {
     const body = await input(request, Target);
@@ -137,7 +138,7 @@ async function route(
   if (!session) return error(401);
   if (pathname === "/session" && method === "GET") return Response.json(session);
   const { permissions } = session;
-  if (permitsModule(request, permissions, session.owner)) return session;
+  if (requestGrants(request, permissions).length) return session;
   if (!permitsTeam(permissions, [])) return error(403);
   if (pathname === "/team" && method === "GET") return Response.json(await staff.team());
   if (pathname === "/invitations" && method === "POST") {

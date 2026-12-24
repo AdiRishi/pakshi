@@ -1,0 +1,176 @@
+import type { JsonObject } from "@repo/protocol";
+import type * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import type * as Scope from "effect/Scope";
+
+import type { Database } from "./database.js";
+import type { InvocationServices } from "./invocation.js";
+import type { JobHandler, Jobs, Schedule } from "./jobs.js";
+import type { Operation, StaffOperation } from "./operation.js";
+import type { Environment, Site } from "./site.js";
+
+/** Available to every module. */
+export type CoreServices = Database | Jobs | Site | Environment;
+
+/** Stops a release before it goes live. Name the setting or field and how to fix it. */
+export class InvalidRelease extends Schema.TaggedError<
+  InvalidRelease,
+  { readonly brand: unique symbol }
+>()("InvalidRelease", {
+  message: Schema.String,
+}) {}
+
+export interface ModuleHandlers<Permission extends string = string> {
+  /** Called by the site's server code. */
+  readonly site?: Readonly<Record<string, Operation>>;
+  /** Called by Studio, the CLI and custom staff apps. */
+  readonly staff?: Readonly<Record<string, StaffOperation<Permission>>>;
+  /** Requests the site passes on whole, such as an upload or a file. */
+  readonly http?: (request: Request) => Effect.Effect<Response, Error, InvocationServices>;
+  /** Public addresses for other services, at `/webhooks/<module>/<name>`. Verify the sender. */
+  readonly webhooks?: Readonly<
+    Record<string, (request: Request) => Effect.Effect<Response, Error, InvocationServices>>
+  >;
+  readonly jobs?: readonly JobHandler[];
+  readonly schedules?: readonly Schedule[];
+  /**
+   * Checks that stored data suits this release and returns the additive change to make.
+   * The Runtime installs every module's migrations, then runs every check, and only then
+   * applies the changes the checks returned. `hides` is true
+   * when stored data may disappear from view, because this release has run here before.
+   */
+  readonly prepare?: (release: {
+    readonly hides: boolean;
+  }) => Effect.Effect<Effect.Effect<void, Error>, Error>;
+}
+
+type Provided<Needs extends readonly Context.Service.Any[]> = Context.Service.Identifier<
+  Needs[number]
+>;
+
+interface ModuleDefinition<
+  Options,
+  Needs extends readonly Context.Service.Any[],
+  Offers extends readonly Context.Service.Any[],
+  Permission extends string,
+  Handlers extends ModuleHandlers<Permission>,
+> {
+  /** Permanent. Tables, permissions and pending jobs refer to it. */
+  readonly name: string;
+  readonly options: Schema.Decoder<Options>;
+  /** Services of other modules. Read an optional one with `Effect.serviceOption`. */
+  readonly needs?: Needs;
+  /** Services for other modules. Their keys start with this module's name, as in "email/Email". */
+  readonly provides?: Offers;
+  readonly permissions?: Readonly<Record<Permission, { readonly label: string }>>;
+  /** The first entry is migration 1. Append new ones and never edit an installed one. */
+  readonly migrations?: readonly (readonly [string, ...string[]])[];
+  /** Runs once for each release in a Worker isolate, so it must not do any I/O. */
+  readonly make: (
+    options: Options,
+  ) => Effect.Effect<
+    Handlers,
+    InvalidRelease,
+    CoreServices | Provided<NoInfer<Needs>> | Provided<NoInfer<Offers>>
+  >;
+}
+
+/** A module that provides services must build them. */
+type Provider<
+  Options,
+  Needs extends readonly Context.Service.Any[],
+  Offers extends readonly Context.Service.Any[],
+> = Offers extends readonly []
+  ? { readonly layer?: never }
+  : {
+      /** Builds everything in `provides`. */
+      readonly layer: (
+        options: Options,
+      ) => Layer.Layer<Provided<Offers>, InvalidRelease, CoreServices | Provided<Needs>>;
+    };
+
+/** A module with the settings of one release. The Runtime supplies the services. */
+interface ConfiguredModule<Handlers> {
+  readonly layer:
+    | ((
+        services: Context.Context<CoreServices>,
+      ) => Effect.Effect<Context.Context<never>, InvalidRelease, Scope.Scope>)
+    | null;
+  readonly make: (
+    services: Context.Context<CoreServices>,
+  ) => Effect.Effect<Handlers, InvalidRelease>;
+}
+
+export interface RuntimeModule<Handlers extends ModuleHandlers = ModuleHandlers> {
+  /** Only present in types, so a staff client can infer the module's operations. */
+  readonly handlers?: Handlers;
+  readonly name: string;
+  readonly needs: readonly string[];
+  readonly provides: readonly string[];
+  readonly permissions: Readonly<Record<string, { readonly label: string }>>;
+  readonly migrations: readonly (readonly [string, ...string[]])[];
+  readonly configure: (
+    options: JsonObject,
+  ) => Effect.Effect<ConfiguredModule<Handlers>, InvalidRelease>;
+}
+
+/** Every table a module owns starts with this, so the module's data can be found and backed up. */
+export function tablePrefix(module: string) {
+  return module.replaceAll("-", "") + "_";
+}
+
+function checkTables(name: string, migrations: RuntimeModule["migrations"]) {
+  const prefix = tablePrefix(name);
+  for (const sql of migrations.flat()) {
+    const table = /^\s*CREATE TABLE (?:IF NOT EXISTS )?["`]?(\w+)/iu.exec(sql)?.[1];
+    if (table && !table.startsWith(prefix))
+      throw new Error(`Start the name of ${name}'s table ${table} with "${prefix}".`);
+  }
+}
+
+export function defineModule<
+  Options,
+  const Needs extends readonly Context.Service.Any[] = [],
+  const Offers extends readonly Context.Service.Any[] = [],
+  Permission extends string = never,
+  Handlers extends ModuleHandlers<Permission> = ModuleHandlers<Permission>,
+>(
+  definition: ModuleDefinition<Options, Needs, Offers, Permission, Handlers> &
+    Provider<Options, Needs, Offers>,
+): RuntimeModule<Handlers> {
+  const { name, options, layer, permissions, migrations = [], make } = definition;
+  const needs = definition.needs?.map(({ key }) => key) ?? [];
+  const provides = definition.provides?.map(({ key }) => key) ?? [];
+  if (!/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u.test(name))
+    throw new Error(`Use lowercase letters, digits and hyphens for the module name "${name}".`);
+  if (provides.some((key) => !key.startsWith(name + "/")))
+    throw new Error(`Start the key of each service ${name} provides with "${name}/".`);
+  checkTables(name, migrations);
+  const decode = Schema.decodeUnknownEffect(options, { onExcessProperty: "error" });
+  type Services = Context.Context<CoreServices | Provided<Needs> | Provided<Offers>>;
+  return {
+    name,
+    needs,
+    provides,
+    permissions: permissions ?? {},
+    migrations,
+    configure: (input) =>
+      decode(input).pipe(
+        Effect.mapError(
+          ({ message }) => new InvalidRelease({ message: `Invalid ${name} settings. ${message}` }),
+        ),
+        Effect.map((settings) => ({
+          layer: layer
+            ? (services) =>
+                // SAFETY: The Runtime builds a module after every module in its needs.
+                Effect.provideContext(Layer.build(layer(settings)), services as Services)
+            : null,
+          make: (services) =>
+            // SAFETY: By now the context also holds everything this module provides.
+            Effect.provideContext(make(settings), services as Services),
+        })),
+      ),
+  };
+}

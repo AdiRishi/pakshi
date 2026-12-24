@@ -1,44 +1,16 @@
-import type { StaffInvocation } from "pakshi/server";
+import type { RecordOf } from "pakshi";
 import { z } from "zod";
 
+import { type repairs, stages } from "./collections/repairs.ts";
 import { formatPence } from "./money.ts";
 
-export const stages = [
-  "requested",
-  "received",
-  "estimated",
-  "repairing",
-  "ready",
-  "collected",
-] as const;
+export { stages } from "./collections/repairs.ts";
 
-const repairValues = z.object({
-  contact: z.string(),
-  phone: z.string(),
-  bike: z.string(),
-  problem: z.string(),
-  serviceId: z.string(),
-  serviceName: z.string(),
-  dropOffOn: z.iso.date(),
-  stage: z.enum(stages).default("requested"),
-  status: z.enum(["open", "cancelled"]).default("open"),
-  estimateItem: z.string().optional(),
-  estimatePence: z.int().optional(),
-  receivedOn: z.iso.date().optional(),
-  estimatedOn: z.iso.date().optional(),
-  startedOn: z.iso.date().optional(),
-  readyOn: z.iso.date().optional(),
-  collectedOn: z.iso.date().optional(),
-});
-
-export type RepairValues = z.infer<typeof repairValues>;
-export type Stage = RepairValues["stage"];
-
-type StoredValues = Extract<StaffInvocation, { operation: "apply" }>["record"]["values"];
-
-export function readRepair(values: StoredValues) {
-  return repairValues.parse(values);
-}
+export type Repair = RecordOf<typeof repairs.fields>;
+export type Stage = Repair["stage"];
+/** What the rules below read. */
+export type RepairState = Pick<Repair, "stage" | "status">;
+type Changes = Partial<Omit<Repair, "id" | "version" | "createdAt" | "updatedAt">>;
 
 export const bookingDetails = z.object({
   phone: z.string().trim().min(6).max(30),
@@ -72,104 +44,6 @@ export function estimateMenu({ price, estimates = [] }: PricedService): Estimate
     .map((option) => ({ item: option.item, pence: Math.round(option.price * 100) }));
 }
 
-export interface Step {
-  value: string;
-  label: string;
-  changes: Partial<RepairValues>;
-}
-
-/** Every change that staff can make to a repair in its current stage. */
-export function nextSteps(
-  repair: RepairValues,
-  menu: readonly EstimateOption[],
-  today: string,
-): Step[] {
-  if (repair.status === "cancelled") {
-    return [
-      {
-        value: `undo:${repair.stage}`,
-        label: `Undo: reopen this repair (${stageNames[repair.stage]})`,
-        changes: { status: "open" },
-      },
-    ];
-  }
-  const cancel: Step = {
-    value: "cancel",
-    label: "Cancel this repair",
-    changes: { status: "cancelled" },
-  };
-  const undo = (stage: Stage, label: string): Step => ({
-    value: `undo:${stage}`,
-    label: `Undo: ${label}`,
-    changes: { stage },
-  });
-  const estimates = (verb: string) =>
-    menu
-      .filter(
-        ({ item, pence }) =>
-          repair.stage === "received" ||
-          item !== repair.estimateItem ||
-          pence !== repair.estimatePence,
-      )
-      .map(({ item, pence }) => ({
-        value: `estimate:${pence}:${item}`,
-        label: `${verb} ${formatPence(pence)} for ${item}`,
-        changes: {
-          stage: "estimated",
-          estimateItem: item,
-          estimatePence: pence,
-          estimatedOn: today,
-        },
-      })) satisfies Step[];
-
-  switch (repair.stage) {
-    case "requested":
-      return [
-        {
-          value: "receive",
-          label: "Check in the bike",
-          changes: { stage: "received", receivedOn: today },
-        },
-        cancel,
-      ];
-    case "received":
-      return [...estimates("Issue estimate:"), undo("requested", "bike has not arrived"), cancel];
-    case "estimated":
-      return [
-        {
-          value: "start",
-          label: "Rider agreed, start the repair",
-          changes: { stage: "repairing", startedOn: today },
-        },
-        ...estimates("Change estimate:"),
-        undo("received", "withdraw the estimate"),
-        cancel,
-      ];
-    case "repairing":
-      return [
-        {
-          value: "finish",
-          label: "Mark ready to collect",
-          changes: { stage: "ready", readyOn: today },
-        },
-        ...estimates("Stop and ask about a new estimate:"),
-        undo("estimated", "repair has not started"),
-        cancel,
-      ];
-    case "ready":
-      return [
-        {
-          value: "collect",
-          label: "Mark collected",
-          changes: { stage: "collected", collectedOn: today },
-        },
-        undo("repairing", "back to repairing"),
-      ];
-    case "collected":
-      return [undo("ready", "not collected yet")];
-  }
-}
-
 export const stageNames: Record<Stage, string> = {
   requested: "Booked in",
   received: "Checked in",
@@ -178,3 +52,68 @@ export const stageNames: Record<Stage, string> = {
   ready: "Ready to collect",
   collected: "Collected",
 };
+
+/** Work starts only once the rider has agreed an estimate, so none of these skip that stage. */
+const next: Partial<Record<Stage, Stage>> = {
+  requested: "received",
+  estimated: "repairing",
+  repairing: "ready",
+  ready: "collected",
+};
+const dated: Partial<Record<Stage, keyof Changes>> = {
+  received: "receivedOn",
+  repairing: "startedOn",
+  ready: "readyOn",
+  collected: "collectedOn",
+};
+
+export type Outcome = { changes: Changes } | { refused: string };
+
+/** Moves a repair one stage on, or back one stage after a mistake. */
+export function moveRepair({ stage, status }: RepairState, to: Stage, today: string): Outcome {
+  if (status === "cancelled") return { refused: "Reopen this repair before you move it." };
+  if (next[stage] === to) {
+    const day = dated[to];
+    return { changes: { stage: to, ...(day && { [day]: today }) } };
+  }
+  if (stages.indexOf(to) === stages.indexOf(stage) - 1) return { changes: { stage: to } };
+  if (to === "repairing" && stage !== "ready")
+    return { refused: "Issue an estimate and get the rider's agreement first." };
+  return { refused: `This repair is at "${stageNames[stage]}". Move it one stage at a time.` };
+}
+
+export function issueEstimate(
+  { stage, status }: RepairState,
+  item: string,
+  menu: readonly EstimateOption[],
+  today: string,
+): Outcome {
+  if (status === "cancelled" || !["received", "estimated", "repairing"].includes(stage))
+    return { refused: "Check in the bike before you issue an estimate." };
+  const wanted = item.trim().toLowerCase();
+  const option = menu.find((entry) => entry.item.toLowerCase() === wanted);
+  if (!option) {
+    const choices = menu.map((entry) => `${entry.item} (${formatPence(entry.pence)})`);
+    return {
+      refused: choices.length
+        ? `The price list has no "${item}". Choose ${choices.join(", ")}.`
+        : "Publish this service again in Content to issue an estimate.",
+    };
+  }
+  return {
+    changes: {
+      stage: "estimated",
+      estimateItem: option.item,
+      estimatePence: option.pence,
+      estimatedOn: today,
+    },
+  };
+}
+
+export function setCancelled({ stage, status }: RepairState, cancelled: boolean): Outcome {
+  if (cancelled && ["ready", "collected"].includes(stage))
+    return { refused: "The work is done. Ask the rider to collect the bike." };
+  const wanted = cancelled ? "cancelled" : "open";
+  if (status === wanted) return { refused: `This repair is already ${wanted}.` };
+  return { changes: { status: wanted } };
+}

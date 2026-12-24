@@ -1,0 +1,47 @@
+import type { Json } from "@repo/protocol";
+import * as Context from "effect/Context";
+import type * as Effect from "effect/Effect";
+
+export interface SiteUser {
+  readonly id: string;
+  readonly name: string;
+  readonly email: string;
+}
+
+export interface StaffMember {
+  readonly id: string;
+  readonly email: string | null;
+  readonly owner: boolean;
+}
+
+/** Who made this call. A job has no caller, so every field is empty. */
+export class Caller extends Context.Service<
+  Caller,
+  {
+    /** A browser that has not signed in, once its credential is verified. */
+    readonly guest: Effect.Effect<string | null>;
+    /** Resolved by the Auth module when first read. */
+    readonly user: Effect.Effect<SiteUser | null>;
+    readonly staff: StaffMember | null;
+  }
+>()("runtime/Caller") {}
+
+/** What belongs to one request or queue message. Never keep it after the handler returns. */
+export class Invocation extends Context.Service<
+  Invocation,
+  {
+    /** Runs after the handler has finished, without delaying its reply. */
+    readonly after: (work: Effect.Effect<void>) => void;
+    /** Calls the Site Worker of the release this request belongs to. */
+    readonly callSite: ((handler: string, input: Json) => Promise<Json>) | null;
+  }
+>()("runtime/Invocation") {}
+
+/** Services a handler may use while it runs, but may not keep. */
+export type InvocationServices = Caller | Invocation;
+
+/** Provided by the Auth module, and used by the Runtime to resolve `Caller.user`. */
+export class Users extends Context.Service<
+  Users,
+  { readonly current: (cookie: string) => Effect.Effect<SiteUser | null> }
+>()("auth/Users") {}

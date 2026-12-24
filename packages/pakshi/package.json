@@ -22,14 +22,15 @@
     "@cloudflare/workers-types": "catalog:"
   },
   "devDependencies": {
+    "@repo/commerce-contract": "workspace:*",
+    "@repo/data-contract": "workspace:*",
     "@repo/fields": "workspace:*",
     "@repo/package-checks": "workspace:*",
-    "@repo/records": "workspace:*",
+    "@repo/protocol": "workspace:*",
     "@repo/sdk-client": "workspace:*",
-    "@repo/site-callbacks": "workspace:*",
-    "@repo/site-config": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@repo/workflow-protocol": "workspace:*",
+    "@types/node": "catalog:",
     "typescript": "catalog:"
   }
 }

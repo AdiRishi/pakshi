@@ -49,18 +49,17 @@ class Engine implements WorkflowHost {
 
 async function open(host: WorkflowHost, environment = "production-trails") {
   const sdk: ModuleBinding = {
-    async invoke({ cookie, guest, input }) {
-      return { signedIn: Boolean(cookie || guest), input };
+    async invoke({ credentials, input }) {
+      return { signedIn: credentials !== undefined, input };
     },
+    request: async () => new Response(null, { status: 404 }),
   };
   const runs = makeWorkflowRuns({
     db: env.DB,
     environment,
     host,
-    sdks: new Map([
-      [original.sdk, sdk],
-      [updated.sdk, sdk],
-    ]),
+    sdks: new Set([original.sdk, updated.sdk]),
+    connect: () => sdk,
   });
   await runs.initialize();
   return runs;
@@ -162,12 +161,10 @@ it("keeps matching keys private to each environment and rejects substituted run 
   expect(await live.workflowInput(pin)).toEqual(booking.input);
   expect(
     await live.workflowInvoke(pin, {
-      name: "walks",
-      version: "1",
-      method: "decision",
+      module: "walks",
+      operation: "decision",
       input: booking.input,
-      cookie: "visitor-session",
-      guest: "guest-credential",
+      credentials: { cookie: "visitor-session", guest: "guest-credential" },
     }),
   ).toEqual({ signedIn: false, input: booking.input });
   expect(host.events.has(run.id)).toBe(false);
@@ -191,40 +188,24 @@ it("reports a missing standalone binding and holds its pinned revision for recov
 
 it("rejects a delayed or conflicting release after selecting a newer workflow", async () => {
   const runs = await open(new Engine());
-  await runs.activate([original], [], 1);
-  await runs.activate([updated], [], 2);
-  await runs.activate([updated], [], 2);
-  await expect(runs.activate([original], [], 1)).rejects.toThrow(WorkflowInUse);
-  await expect(runs.activate([original], [], 2)).rejects.toThrow(WorkflowInUse);
+  await runs.activate([original], [], { deployment: 1 });
+  await runs.activate([updated], [], { deployment: 2 });
+  await runs.activate([updated], [], { deployment: 2 });
+  await expect(runs.activate([original], [], { deployment: 1 })).rejects.toThrow(WorkflowInUse);
+  await expect(runs.activate([original], [], { deployment: 2 })).rejects.toThrow(WorkflowInUse);
   expect(await runs.start(booking)).toMatchObject(updated);
 });
 
 it("refuses a new start while the host route and D1 disagree but preserves a saved key", async () => {
   const runs = await open(new Engine());
-  await runs.activate([original], [], 3);
+  await runs.activate([original], [], { deployment: 3 });
   const early = await runs.start(booking, 3);
   const later = { ...booking, key: "later" };
   await expect(runs.start(later, 4)).rejects.toThrow(WorkflowConflict);
-  await runs.activate([updated], [original], 4);
+  await runs.activate([updated], [original], { deployment: 4 });
   await expect(runs.start(later, 3)).rejects.toThrow(WorkflowConflict);
   expect((await runs.start(booking, 4)).id).toBe(early.id);
   expect(await runs.start(later, 4)).toMatchObject(updated);
-});
-
-it("keeps the selected implementation when opening an unnumbered catalogue", async () => {
-  await env.DB.batch([
-    env.DB.prepare(
-      "CREATE TABLE workflow_catalogue (environment TEXT PRIMARY KEY, active TEXT NOT NULL) STRICT",
-    ),
-    env.DB.prepare("INSERT INTO workflow_catalogue VALUES ('production-trails', ?)").bind(
-      JSON.stringify([original]),
-    ),
-  ]);
-  const runs = await open(new Engine());
-  expect(await runs.start(booking)).toMatchObject(original);
-  await runs.activate([updated], [original], 1);
-  await expect(runs.activate([original])).rejects.toThrow(WorkflowInUse);
-  expect(await runs.start({ ...booking, key: "later" })).toMatchObject(updated);
 });
 
 it("lists open and ended runs newest first with the names of earlier fields but none of their values", async () => {
@@ -288,21 +269,26 @@ it("lists open and ended runs newest first with the names of earlier fields but 
   expect((await other.list({ before: first.id })).runs).toEqual([]);
 });
 
-it("keeps runs saved before start times were recorded", async () => {
-  await env.DB.batch([
-    env.DB.prepare(`CREATE TABLE workflow_runs (
-      environment TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, business_key TEXT NOT NULL,
-      revision TEXT NOT NULL, sdk TEXT NOT NULL, input TEXT NOT NULL,
-      status TEXT NOT NULL DEFAULT 'pending', issue TEXT, checked_at INTEGER NOT NULL DEFAULT 0,
-      PRIMARY KEY (environment, id), UNIQUE (environment, name, business_key)) STRICT`),
-    env.DB.prepare(`INSERT INTO workflow_runs
-      (environment, id, name, business_key, revision, sdk, input, status)
-      VALUES ('production-trails', ?, 'booking', 'bay-1', ?, 'modules-v2', '{}', 'complete')`).bind(
-      crypto.randomUUID(),
-      original.revision,
-    ),
-  ]);
-  const runs = await open(new Engine());
+it("gives a run the release that started it, whatever is live when it resumes", async () => {
+  const host = new Engine();
+  const connected: (string | undefined)[] = [];
+  const runs = makeWorkflowRuns({
+    db: env.DB,
+    environment: "production-trails",
+    host,
+    sdks: new Set([original.sdk, updated.sdk]),
+    connect(release) {
+      connected.push(release);
+      return { invoke: async () => null, request: async () => new Response() };
+    },
+  });
   await runs.initialize();
-  expect((await runs.list()).runs).toMatchObject([{ key: "bay-1", startedAt: null }]);
+  await runs.activate([original], [], { deployment: 1, release: "spring" });
+  const { id } = await runs.start(booking);
+  await runs.activate([updated], [original], { deployment: 2, release: "summer" });
+  expect(await runs.start(booking)).toMatchObject({ id });
+  const pin = host.instances.get(id);
+  assert(pin);
+  await runs.workflowInvoke(pin, { module: "walks", operation: "decision", input: null });
+  expect(connected).toEqual(["spring"]);
 });

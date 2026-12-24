@@ -1,55 +1,174 @@
-import type { Client, SiteConfig } from "@repo/sdk-client";
-import type {
-  Delivery,
-  DiscountProposal,
-  DiscountInput,
-  PaidCheckout,
-  ScheduledRun,
-} from "@repo/site-callbacks/types";
+import type { DiscountInput, DiscountProposal } from "@repo/commerce-contract/site";
+import type { ActionReply, StoredRecord } from "@repo/data-contract/site";
+import { decodeValues, type Fields } from "@repo/fields/site";
+import type { Json, JsonObject } from "@repo/protocol";
 
-type Run<Site, Input, Result = void> = (
-  input: Input & { readonly site: Site },
-) => Result | Promise<Result>;
+import { decodeRecord, type Collections, type NewValues } from "./data.js";
 
-export function on<Site>(
-  event: "checkout.paid",
-  run: Run<Site, Delivery & { readonly checkout: PaidCheckout }>,
-) {
-  return { kind: event, version: 1, run } as const;
+type Awaitable<T> = T | Promise<T>;
+
+/** Site code the Runtime can run. `handler` is its permanent name. */
+export interface Callback<Site> {
+  readonly handler: string;
+  readonly schedule?: { readonly name: string; readonly cron: string; readonly timezone: string };
+  readonly action?: {
+    readonly collection: string;
+    readonly name: string;
+    readonly label: string;
+    readonly input: Fields;
+  };
+  run(site: Site, input: Json, collections: Collections): Promise<Json>;
 }
 
-export function schedule<Site>(options: {
+export interface Delivery {
+  /** Stays the same when a failed call is repeated. */
+  readonly deliveryId: string;
+  readonly attempt: number;
+}
+
+export interface PaidCheckout {
+  readonly id: string;
+  readonly offer: string;
+  /** The site user who owns the purchase, or `null` for a guest. */
+  readonly recipientId: string | null;
+  readonly resources: readonly string[];
+}
+
+type JobInput<Rest> = { readonly id: string; readonly attempt: number } & Rest;
+
+/**
+ * Runs after something has happened. A failure is retried, so the code must be safe
+ * to repeat.
+ */
+export function on<Site>(
+  event: "checkout.paid",
+  run: (
+    input: Delivery & { readonly site: Site; readonly checkout: PaidCheckout },
+  ) => Awaitable<void>,
+): Callback<Site> {
+  return {
+    handler: "event:" + event,
+    async run(site, input) {
+      // SAFETY: The Runtime sends every event in this form.
+      const { id, attempt, payload } = input as JobInput<{ payload: PaidCheckout & JsonObject }>;
+      await run({ site, deliveryId: id, attempt, checkout: payload });
+      return null;
+    },
+  };
+}
+
+export interface ScheduledRun {
+  readonly name: string;
+  readonly timezone: string;
+  /** The time this run was due, which can be earlier than now after an outage. */
+  readonly scheduledAt: Date;
+  /** Staff started this run by hand. */
+  readonly manual: boolean;
+}
+
+export function schedule<Site>({
+  run,
+  ...declared
+}: {
   readonly name: string;
   readonly cron: string;
   readonly timezone: string;
-  readonly run: Run<Site, Delivery & ScheduledRun>;
-}) {
-  return { kind: "schedule", version: 1, ...options } as const;
+  readonly run: (input: Delivery & ScheduledRun & { readonly site: Site }) => Awaitable<void>;
+}): Callback<Site> {
+  const { name, timezone } = declared;
+  return {
+    handler: "schedule:" + name,
+    schedule: declared,
+    async run(site, input) {
+      // SAFETY: The Runtime sends every scheduled run in this form.
+      const { id, attempt, scheduledAt, manual } = input as JobInput<{
+        scheduledAt: string;
+        manual: boolean;
+      }>;
+      await run({
+        site,
+        name,
+        timezone,
+        deliveryId: id,
+        attempt,
+        scheduledAt: new Date(scheduledAt),
+        manual,
+      });
+      return null;
+    },
+  };
 }
 
 export function defineDiscount<Site>(
   variantId: string,
-  run: Run<Site, DiscountInput, DiscountProposal>,
-) {
-  return { kind: "discount", variantId, run } as const;
+  run: (input: DiscountInput & { readonly site: Site }) => Awaitable<DiscountProposal>,
+): Callback<Site> {
+  return {
+    handler: "hook:discount." + variantId,
+    // SAFETY: Commerce asks for a discount in this form and checks the answer.
+    run: async (site, input) => run({ ...(input as DiscountInput & JsonObject), site }),
+  };
 }
 
-type Callback<Site> = ReturnType<
-  typeof on<Site> | typeof schedule<Site> | typeof defineDiscount<Site>
->;
-
-export interface SiteCallbacks<Config extends SiteConfig> {
-  readonly callbacks: readonly Callback<Client<Config>>[];
+export interface StaffMember {
+  readonly id: string;
+  readonly email: string | null;
+  /** The member who owns the site's staff account. */
+  readonly owner: boolean;
 }
 
-export function defineSite<const Config extends SiteConfig>(config: Config): Config;
-export function defineSite<const Config extends SiteConfig>(
-  config: Config,
-  callbacks: SiteCallbacks<NoInfer<Config>>["callbacks"],
-): Config & SiteCallbacks<Config>;
-export function defineSite<const Config extends SiteConfig>(
-  config: Config,
-  callbacks?: SiteCallbacks<Config>["callbacks"],
-) {
-  return callbacks ? { ...config, callbacks } : config;
+/** A record as one of the site's collections returns it. */
+type RecordIn<Site, Name> = Site extends { data: infer Data }
+  ? Name extends keyof Data
+    ? Data[Name] extends { get(id: string): Promise<infer Found> }
+      ? NonNullable<Found>
+      : never
+    : never
+  : never;
+
+type ActionCall = {
+  readonly staff: StaffMember & JsonObject;
+  readonly record: StoredRecord;
+  readonly input: JsonObject;
+};
+
+/**
+ * Adds a button to a record in Studio. The Runtime checks the input and that nobody has
+ * changed the record since the staff member read it. This code decides everything else.
+ */
+export function action<Site, const Name extends string, const Input extends Fields = {}>(
+  collection: Name,
+  name: string,
+  {
+    label,
+    input: fields,
+    run,
+  }: {
+    readonly label: string;
+    readonly input?: Input;
+    readonly run: (context: {
+      readonly site: Site;
+      readonly staff: StaffMember;
+      readonly record: RecordIn<NoInfer<Site>, Name>;
+      readonly input: NewValues<Input>;
+    }) => Awaitable<ActionReply | void>;
+  },
+): Callback<Site> {
+  return {
+    handler: `action:${collection}.${name}`,
+    action: { collection, name, label, input: fields ?? {} },
+    async run(site, call, collections) {
+      // SAFETY: The Data module checked the input and read the record before this call.
+      const { staff, record, input } = call as ActionCall;
+      const context = {
+        site,
+        staff,
+        record: decodeRecord(collections, collection, record),
+        input: decodeValues(fields ?? {}, input),
+      };
+      // SAFETY: The two calls above decode with the fields that `run` was typed from.
+      const reply = await run(context as never);
+      return reply ?? { status: "done" };
+    },
+  };
 }

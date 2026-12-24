@@ -1,50 +1,39 @@
 import { isDeepStrictEqual } from "node:util";
 
-import { collectionRemoval, releaseRevision, installationSettings } from "@repo/module-plan";
+import { installedSettings, releaseId } from "@repo/module-plan";
 import type { ReleaseBuild } from "@repo/release-format";
 
+/** Settings that belong to the installed Runtime Worker, which a site release keeps. */
+function installed({ modules = [], ...config }: ReleaseBuild["config"]) {
+  return { ...installedSettings(config), modules: modules.map(({ id }) => id) };
+}
+
 export function checkCompatibility(current: ReleaseBuild, next: ReleaseBuild) {
-  if (!isDeepStrictEqual(installationSettings(current.config), installationSettings(next.config))) {
+  if (!isDeepStrictEqual(installed(current.config), installed(next.config))) {
     throw new Error(
-      "The selected build requires a different module configuration. Keep the live Runtime configuration to publish or roll back site code.",
+      "The selected build needs different modules. Keep the installed ones to publish or roll back site code.",
     );
   }
 }
 
-export async function prepareSchema(
+/** Has the Runtime check, migrate for and save this release. Returns its ID. */
+export async function prepareRelease(
   send: typeof fetch,
   staff: string,
   headers: Record<string, string>,
-  previous: ReleaseBuild | undefined,
   build: ReleaseBuild,
-  selected?: string,
 ) {
-  if (!previous && !build.config.callbacks) return selected;
-  const revision = await releaseRevision(build.config);
-  if (revision.id === selected) return selected;
-  if (
-    !selected &&
-    previous &&
-    !build.config.callbacks &&
-    (await releaseRevision(previous.config)).id === revision.id
-  )
-    return;
-  const removed = previous && collectionRemoval(previous.config, build.config);
-  const url = new URL("schema/prepare", staff);
-  if (removed) url.searchParams.set("existing", "1");
-  const response = await send(url, {
+  const { id, definition } = await releaseId(build.config);
+  const response = await send(new URL("schema/prepare", staff), {
     method: "POST",
     headers,
-    body: revision.definition,
+    body: definition,
     redirect: "error",
     signal: AbortSignal.timeout(30000),
   });
-  if (response.status === 404)
-    throw new Error("Upgrade the Runtime before publishing collection or callback changes.");
-  if (response.status === 409 && removed) throw new Error(removed);
   if (response.status === 400)
     throw new Error(`Cannot publish this release. ${await response.text()}`);
-  if (!response.ok || (await response.text()) !== revision.id)
-    throw new Error("The Runtime did not confirm the selected release definitions.");
-  return revision.id;
+  if (!response.ok || (await response.text()) !== id)
+    throw new Error("The Runtime did not confirm the selected release.");
+  return id;
 }

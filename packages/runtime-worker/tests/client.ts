@@ -1,0 +1,106 @@
+import type { SiteUser } from "@repo/auth-contract/site";
+import type { Entry, Page, Query } from "@repo/content-contract";
+import type { SubmitInput, SubmitResult, UploadInput, UploadResult } from "@repo/forms-contract";
+import type { Shop } from "@repo/payments-contract/api";
+import type { Credentials, Json, ModuleBinding } from "@repo/protocol";
+import type { JobMessage, JobQueue } from "@repo/runtime-context";
+import { connect } from "@repo/sdk-client";
+
+import type Runtime from "../src/index.ts";
+
+const shopModules = {
+  start: "payments",
+  status: "payments",
+  recover: "payments",
+  cancel: "payments",
+  prepare: "payments",
+  confirm: "payments",
+  catalogue: "commerce",
+  cart: "commerce",
+  claimCart: "commerce",
+  saveCart: "commerce",
+  order: "orders",
+  byCheckout: "orders",
+  resources: "access",
+  reportProblem: "access",
+  subscriptions: "subscriptions",
+  stopRenewals: "subscriptions",
+} as const satisfies Record<keyof Shop, string>;
+
+/** The site's connection, with the types its SDK packages give each call. */
+export function siteClient(binding: ModuleBinding) {
+  const invoke = <Output>(
+    module: string,
+    operation: string,
+    input: Json,
+    credentials?: Credentials,
+  ) => connect(binding, module, credentials).invoke<Output>(operation, input);
+  return {
+    invoke,
+    shop: <Name extends keyof Shop>(
+      operation: Name,
+      input: Shop[Name]["input"],
+      visitor: Credentials,
+    ) =>
+      connect(binding, shopModules[operation], visitor).invoke<Shop[Name]["result"]>(
+        operation,
+        input,
+      ),
+    guest: (credential?: string) =>
+      invoke<string>("guests", "issue", { credential: credential ?? null }),
+    authUser: (cookie: string) => invoke<SiteUser | null>("auth", "currentUser", null, { cookie }),
+    authHandle: (request: Request) => binding.request("auth", request),
+    submit: (form: string, input: SubmitInput, guest?: string) =>
+      connect(binding, "forms", { guest }).invoke<SubmitResult>("submit", { form, input }),
+    async upload(form: string, input: UploadInput, request: Request, guest?: string) {
+      const url = new URL("https://runtime/upload/" + form);
+      url.searchParams.set("input", JSON.stringify(input));
+      const response = await binding.request("forms", new Request(url, request), { guest });
+      return response.json<UploadResult>();
+    },
+    contentGet: (collection: string, id: string, query: Query) =>
+      connect(binding, "content").invoke<Entry | null>("get", { collection, id, query }),
+    contentList: (collection: string, query: Query) =>
+      connect(binding, "content").invoke<Page>("list", { collection, query }),
+  };
+}
+
+/** Holds messages until a test delivers them, as Cloudflare would with ten retries. */
+export function memoryQueue() {
+  const live = "jobs";
+  const dead = "jobs-dead";
+  let waiting: { body: JobMessage; attempts: number; queue: string }[] = [];
+  const add = (body: JobMessage) => void waiting.push({ body, attempts: 1, queue: live });
+  const queue: JobQueue = {
+    async send(body) {
+      add(body);
+    },
+    async sendBatch(messages) {
+      for (const { body } of messages) add(body);
+    },
+  };
+  async function deliver(runtime: Runtime) {
+    const taken = waiting;
+    waiting = [];
+    for (const name of [live, dead]) {
+      const batch = {
+        queue: name,
+        messages: taken
+          .filter((message) => message.queue === name)
+          .map(({ body, attempts }) => ({
+            body,
+            attempts,
+            ack() {},
+            retry() {
+              if (attempts <= 10) waiting.push({ body, attempts: attempts + 1, queue: name });
+              else if (name === live) waiting.push({ body, attempts: 1, queue: dead });
+            },
+          })),
+      };
+      // The Runtime reads only these parts of Cloudflare's batch.
+      if (batch.messages.length) await runtime.queue(Object.assign(Object.create(null), batch));
+    }
+    return taken.length;
+  }
+  return { queue, deliver, waiting: () => waiting.length };
+}

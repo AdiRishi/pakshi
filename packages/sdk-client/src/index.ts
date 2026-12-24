@@ -1,43 +1,56 @@
-import type { RecordsApi } from "@repo/records/types";
+import type { Credentials, Json, JsonObject, ModuleBinding } from "@repo/protocol";
 
-export interface ClientOptions {
-  readonly guest?: string | undefined;
-  readonly cookie?: string | undefined;
-  readonly createIfAbsent?: RecordsApi["recordCreateIfAbsent"] | undefined;
+export type { Credentials, ModuleBinding } from "@repo/protocol";
+
+/** One module's private line to its own implementation in the Runtime. */
+export interface Connection {
+  /**
+   * Sends JSON. A date becomes ISO 8601 text and an `undefined` property is left out.
+   * `Output` is what the Runtime half declares, and the Runtime checks both directions.
+   */
+  // oxlint-disable-next-line anti-slop/no-object-parameters -- An interface is not assignable to JSON, and a module's own input types are often interfaces.
+  readonly invoke: <Output = Json>(operation: string, input: Json | object) => Promise<Output>;
+  /** Passes on a whole request, such as an upload. The path belongs to the module. */
+  readonly request: (request: Request) => Promise<Response>;
 }
 
-interface SiteModule<Binding> {
+export interface SiteModule<Client extends object = object> {
+  /** Permanent. The key in `modules` only names it in this site's SDK. */
   readonly id: string;
-  readonly client: (binding: Binding, options?: ClientOptions) => object;
+  client(connection: Connection): Client;
 }
 
-export interface SiteConfig<Binding = never> {
-  readonly modules: Readonly<Record<string, SiteModule<Binding>>>;
+/** A module with its settings for one site. */
+export interface ModuleSelection<Options extends JsonObject, Client extends object> {
+  readonly id: string;
+  /** The package or file that implements the module in the Runtime. */
+  readonly runtime: string;
+  readonly options: Options;
+  client(connection: Connection): Client;
 }
 
-export type Client<Config extends SiteConfig> = {
-  readonly [Name in keyof Config["modules"]]: ReturnType<Config["modules"][Name]["client"]>;
-};
-
-// Infer from all client parameters at once so the binding must satisfy every module.
-export type RuntimeBinding<Config extends SiteConfig> =
-  Config["modules"][keyof Config["modules"]]["client"] extends (binding: infer Binding) => object
-    ? Binding
-    : never;
-
-export function createClient<Config extends SiteConfig>(
-  config: Config,
-  binding: RuntimeBinding<Config>,
-  options?: ClientOptions,
-): Client<Config>;
-export function createClient<Binding>(
-  config: SiteConfig<Binding>,
-  binding: Binding,
-  options?: ClientOptions,
-) {
-  return Object.fromEntries(
-    Object.entries(config.modules).map(([name, module]) => [name, module.client(binding, options)]),
-  );
+/** Defines the half of a module that sites install. */
+export function defineSiteModule<const Options extends JsonObject, Client extends object>(
+  definition: ModuleSelection<Options, Client>,
+): ModuleSelection<Options, Client> {
+  return definition;
 }
 
-export { defineSiteModule, type Invoke, type SiteExtension } from "./module.ts";
+export function connect(
+  binding: ModuleBinding,
+  module: string,
+  credentials?: Credentials,
+): Connection;
+export function connect(binding: ModuleBinding, module: string, credentials?: Credentials) {
+  return {
+    // oxlint-disable-next-line anti-slop/no-object-parameters -- See `Connection.invoke`.
+    invoke: async (operation: string, input: Json | object) =>
+      binding.invoke({
+        module,
+        operation,
+        input: JSON.parse(JSON.stringify(input)),
+        credentials,
+      }),
+    request: (request: Request) => binding.request(module, request, credentials),
+  };
+}

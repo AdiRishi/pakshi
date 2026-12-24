@@ -35,20 +35,21 @@ function controlWorker() {
     get() {
       return {
         async fetch(request: Request) {
-          if (new URL(request.url).pathname === "/modules") return Response.json(["forms"]);
+          if (new URL(request.url).pathname === "/modules")
+            return Response.json({
+              modules: ["forms", "booking"],
+              permissions: [{ id: "booking.manage", label: "Manage bookings" }],
+            });
           return Response.json({
             id: request.headers.get("X-Pakshi-Staff"),
             permissions: request.headers.get("X-Pakshi-Permissions"),
             cookie: request.headers.get("Cookie"),
           });
         },
-        async managedRecords(): Promise<never> {
+        async managedStaff(): Promise<never> {
           throw new Error("No site deployed");
         },
-        async managedJobs(): Promise<never> {
-          throw new Error("No site deployed");
-        },
-        async activateJobs(): Promise<never> {
+        async managedJob(): Promise<never> {
           throw new Error("No site deployed");
         },
         async drain() {},
@@ -56,6 +57,7 @@ function controlWorker() {
     },
   };
   const bindings = {
+    INSTALLATION: "club",
     CONTROL: config,
     CLOUD_ACCOUNTS: true,
     ACTIVATION_TOKEN: "activation",
@@ -261,7 +263,7 @@ it("requires both a project role and live environment grants before passing a st
   const invitation = await send(
     base + "invitations",
     headers,
-    JSON.stringify({ email: editor, permissions: ["inbox.read"] }),
+    JSON.stringify({ email: editor, permissions: ["inbox.read", "booking.manage"] }),
   );
   const pending = await invitation.json<{ token: string }>();
   const editorSession = await send(
@@ -278,6 +280,10 @@ it("requires both a project role and live environment grants before passing a st
       cookie: null,
     });
   }
+  const booking = await send(base + "api/booking/cancel", cli, "{}");
+  expect(await booking.json()).toMatchObject({
+    permissions: expect.stringContaining("booking.manage"),
+  });
   await send(
     base + "team/" + id,
     headers,

@@ -1,0 +1,244 @@
+import type { Json } from "@pakshi/runtime";
+import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
+import { env } from "cloudflare:workers";
+import * as Effect from "effect/Effect";
+import { afterEach, expect, it, vi } from "vitest";
+
+import type { JobQueue } from "../../src/index.ts";
+import { openKitchen } from "../worker.ts";
+
+declare global {
+  namespace Cloudflare {
+    interface Env {
+      DB: D1Database;
+      JOBS: JobQueue;
+    }
+  }
+}
+
+afterEach(() => vi.useRealTimers());
+
+const bindings = (queue: JobQueue = env.JOBS) => ({ DB: env.DB, JOBS: queue });
+
+async function ready({ queue, ...settings }: { queue?: JobQueue; preview?: boolean } = {}) {
+  const release = await openKitchen(bindings(queue), settings);
+  await Effect.runPromise(release.prepare({ hides: false }));
+  await Effect.runPromise(release.tick());
+  return release;
+}
+type Kitchen = Awaited<ReturnType<typeof ready>>;
+
+async function call(kitchen: Kitchen, operation: "order" | "ping", order: string, failures = 0) {
+  const context = createExecutionContext();
+  await Effect.runPromise(
+    kitchen.invoke(
+      { module: "kitchen", operation, input: { order, failures } },
+      { waitUntil: (work) => context.waitUntil(work), callSite: null },
+    ),
+  );
+  await waitOnExecutionContext(context);
+}
+
+async function staff(kitchen: Kitchen, operation: string, input: Json = {}) {
+  const found = kitchen.findStaffOperation("/api/jobs/" + operation);
+  if (!found) throw new Error("Unknown operation.");
+  return Effect.runPromise(
+    kitchen.runStaffOperation(found, input, {
+      waitUntil: () => {},
+      callSite: null,
+      staff: { id: "chef", email: null, owner: true },
+    }),
+  );
+}
+
+const rows = async (sql: string) => (await env.DB.prepare(sql).all()).results;
+const attempts = () => rows("SELECT attempt, note FROM kitchen_attempts ORDER BY rowid");
+
+it("delivers a saved job through the queue once its order is committed", async () => {
+  const kitchen = await ready();
+  await call(kitchen, "order", "soup");
+  await vi.waitFor(async () => expect(await attempts()).toEqual([{ attempt: 1, note: "soup" }]));
+  await vi.waitFor(async () =>
+    expect(await rows("SELECT id, tidied FROM kitchen_orders")).toEqual([
+      { id: "soup", tidied: "null" },
+    ]),
+  );
+  expect(await rows("SELECT * FROM jobs_saved")).toEqual([]);
+  expect(await staff(kitchen, "list")).toMatchObject({ failures: [] });
+});
+
+it("retries a failure under the same ID and forgets it after success", async () => {
+  const kitchen = await ready();
+  await call(kitchen, "ping", "toast", 1);
+  await vi.waitFor(async () => expect(await attempts()).toHaveLength(2), 5000);
+  expect(await rows("SELECT count(DISTINCT job) AS jobs FROM kitchen_attempts")).toEqual([
+    { jobs: 1 },
+  ]);
+  await vi.waitFor(async () =>
+    expect(await staff(kitchen, "list")).toMatchObject({ failures: [] }),
+  );
+});
+
+it("keeps a dead letter with its last error until staff run it again", async () => {
+  const kitchen = await ready();
+  await call(kitchen, "ping", "roast", 3);
+  const failed = {
+    module: "kitchen",
+    name: "notify",
+    status: "failed",
+    attempts: 3,
+    error: "The printer is out of paper (3).",
+  };
+  await vi.waitFor(
+    async () => expect(await staff(kitchen, "list")).toMatchObject({ failures: [failed] }),
+    5000,
+  );
+  const [{ id } = { id: "" }] = await rows("SELECT id FROM jobs_failures");
+  await env.DB.prepare(
+    "UPDATE jobs_failures SET payload = json_set(payload, '$.failures', 0)",
+  ).run();
+  expect(await staff(kitchen, "retry", { id: String(id) })).toEqual({ retried: true });
+  await vi.waitFor(async () => expect(await attempts()).toHaveLength(4), 5000);
+  expect(await staff(kitchen, "retry", { id: String(id) })).toEqual({ retried: false });
+  await vi.waitFor(async () =>
+    expect(await staff(kitchen, "list")).toMatchObject({ failures: [] }),
+  );
+  expect(await rows("SELECT count(DISTINCT job) AS jobs FROM kitchen_attempts")).toEqual([
+    { jobs: 1 },
+  ]);
+});
+
+it("sends a job later when the queue was unreachable after the commit", async () => {
+  const offline = async () => {
+    throw new Error("Queue unavailable");
+  };
+  const kitchen = await ready({ queue: { send: offline, sendBatch: offline } });
+  await call(kitchen, "order", "stew");
+  expect(await rows("SELECT id FROM kitchen_orders")).toEqual([{ id: "stew" }]);
+  expect(await rows("SELECT name FROM jobs_saved ORDER BY name")).toEqual([
+    { name: "notify" },
+    { name: "tidy" },
+  ]);
+
+  const recovered = await openKitchen(bindings());
+  await Effect.runPromise(recovered.tick());
+  expect(await attempts()).toEqual([]);
+  await env.DB.prepare("UPDATE jobs_saved SET saved_at = '2020-01-01T00:00:00.000Z'").run();
+  await Effect.runPromise(recovered.tick());
+  await vi.waitFor(async () => expect(await attempts()).toEqual([{ attempt: 1, note: "stew" }]));
+  expect(await rows("SELECT * FROM jobs_saved")).toEqual([]);
+});
+
+it("leaves another request's unsent jobs to the sweep", async () => {
+  const sent: string[] = [];
+  const offline = async () => {
+    throw new Error("Queue unavailable");
+  };
+  await call(await ready({ queue: { send: offline, sendBatch: offline } }), "order", "stew");
+  const next = await openKitchen(
+    bindings({
+      send: offline,
+      async sendBatch(messages) {
+        sent.push(...messages.map(({ body }) => JSON.stringify(body.payload)));
+      },
+    }),
+  );
+  await call(next, "order", "soup");
+  expect(sent.toSorted()).toEqual(["null", '{"order":"soup","failures":0}'].toSorted());
+  expect(await rows("SELECT name FROM jobs_saved ORDER BY name")).toEqual([
+    { name: "notify" },
+    { name: "tidy" },
+  ]);
+});
+
+async function dueAt(time: string) {
+  await env.DB.prepare("UPDATE jobs_schedules SET next_at = ?").bind(time).run();
+}
+
+it("runs a missed schedule once for the time it missed, however many checks overlap", async () => {
+  const kitchen = await ready();
+  await dueAt("2026-07-01T21:00:00.000Z");
+  await Promise.all([Effect.runPromise(kitchen.tick()), Effect.runPromise(kitchen.tick())]);
+  await vi.waitFor(async () =>
+    expect(new Set((await attempts()).map(({ note }) => note))).toEqual(
+      new Set(["2026-07-01T21:00:00.000Z on time"]),
+    ),
+  );
+  expect(await rows("SELECT count(DISTINCT job) AS jobs FROM kitchen_attempts")).toEqual([
+    { jobs: 1 },
+  ]);
+  const [schedule] = await rows("SELECT next_at, last_at FROM jobs_schedules");
+  expect(schedule?.last_at).toBe("2026-07-01T21:00:00.000Z");
+  expect(Date.parse(String(schedule?.next_at))).toBeGreaterThan(Date.now());
+});
+
+it("keeps previews quiet until someone runs a schedule by hand", async () => {
+  const kitchen = await ready({ preview: true });
+  expect(await staff(kitchen, "list")).toMatchObject({
+    schedules: [{ module: "kitchen", name: "close", nextAt: null }],
+  });
+  await Effect.runPromise(kitchen.tick());
+  const id = crypto.randomUUID();
+  const run = (name: string) => staff(kitchen, "run", { module: "kitchen", name, id });
+  expect(await run("open")).toEqual({ started: false });
+  expect(await run("close")).toEqual({ started: true });
+  // A repeat after a lost reply carries the same ID, so the handler can recognise it.
+  expect(await run("close")).toEqual({ started: true });
+  await vi.waitFor(async () => expect(await attempts()).toHaveLength(2));
+  expect(await attempts()).toMatchObject([
+    { note: expect.stringContaining("by hand") },
+    { note: expect.stringContaining("by hand") },
+  ]);
+  expect(await rows("SELECT DISTINCT job FROM kitchen_attempts")).toEqual([{ job: id }]);
+});
+
+const past = "2026-07-01T21:00:00.000Z";
+
+it("starts a new schedule at its next time, never at one before it existed", async () => {
+  vi.setSystemTime("2026-07-01T21:00:30.000Z");
+  const kitchen = await ready();
+  expect(await staff(kitchen, "list")).toMatchObject({
+    schedules: [{ name: "close", nextAt: "2026-07-02T21:00:00.000Z", lastAt: null }],
+  });
+  await Effect.runPromise(kitchen.tick());
+  expect(await rows("SELECT * FROM jobs_saved")).toEqual([]);
+  expect(await attempts()).toEqual([]);
+});
+
+it("follows the live release when it changes a schedule, without running the old time", async () => {
+  vi.setSystemTime("2026-07-02T08:00:00.000Z");
+  await ready();
+  await dueAt(past);
+  const earlier = await openKitchen(bindings(), { closing: "0 18 * * *" });
+  await Effect.runPromise(earlier.tick());
+  expect(await staff(earlier, "list")).toMatchObject({
+    schedules: [{ cron: "0 18 * * *", nextAt: "2026-07-02T17:00:00.000Z" }],
+  });
+  expect(await rows("SELECT * FROM jobs_saved")).toEqual([]);
+  expect(await attempts()).toEqual([]);
+});
+
+it("stops a schedule the live release no longer has", async () => {
+  await ready();
+  await dueAt(past);
+  const closed = await openKitchen(bindings(), { closing: null });
+  await Effect.runPromise(closed.tick());
+  expect(await staff(closed, "list")).toMatchObject({ schedules: [] });
+  const id = crypto.randomUUID();
+  expect(await staff(closed, "run", { module: "kitchen", name: "close", id })).toEqual({
+    started: false,
+  });
+  expect(await rows("SELECT * FROM jobs_schedules")).toEqual([]);
+  expect(await rows("SELECT * FROM jobs_saved")).toEqual([]);
+  expect(await attempts()).toEqual([]);
+});
+
+it.each(["0 22 31 2 *", "every evening"])(
+  "refuses a module whose schedule can never run: %s",
+  async (closing) => {
+    await expect(openKitchen(bindings(), { closing })).rejects.toMatchObject({
+      _tag: "InvalidRelease",
+      message: expect.stringMatching(/kitchen.*cron/su),
+    });
+  },
+);

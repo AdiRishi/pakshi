@@ -1,8 +1,10 @@
 import { codeLifetimeSeconds, makeAuth, type SignInEmail } from "@pakshi/auth-runtime";
-import type { StaffBindings } from "@repo/staff-api";
+import type { BuiltinConfig } from "@repo/module-plan";
 import { waitUntil } from "cloudflare:workers";
 
-export interface AuthBindings extends StaffBindings {
+export interface AuthBindings {
+  readonly DB: D1Database;
+  readonly SITE_ORIGIN?: string;
   readonly SITE_AUTH_SECRET?: string;
   readonly AUTH_EMAIL?: SendEmail;
   readonly AUTH_EMAIL_FROM?: string;
@@ -45,10 +47,9 @@ function sender(binding: SendEmail | undefined, from: string | undefined) {
   };
 }
 
-export function siteAuth(env: AuthBindings) {
-  const { DB: db, SITE_AUTH_SECRET: secret, SITE_ORIGIN: origin } = env;
-  const config = env.CONFIG.auth;
+export function siteAuth(env: AuthBindings, { auth: config }: BuiltinConfig) {
   if (!config) return;
+  const { DB: db, SITE_AUTH_SECRET: secret, SITE_ORIGIN: origin } = env;
   if (!secret || !origin) throw new Error("Missing site sign-in configuration.");
   const mailbox = env.MODE === "simulated" ? testMailbox(db) : undefined;
   const auth = makeAuth({

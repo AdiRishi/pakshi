@@ -1,0 +1,76 @@
+import type { CommitResult, DataCollection, Operation } from "@repo/data-contract";
+import type { Json } from "@repo/protocol";
+import { openRelease } from "@repo/runtime-context";
+import { env } from "cloudflare:workers";
+import * as Effect from "effect/Effect";
+
+import data from "../src/index.ts";
+
+declare global {
+  namespace Cloudflare {
+    interface Env {
+      DB: D1Database;
+    }
+  }
+}
+
+const unused = async () => {
+  throw new Error("These tests send no jobs.");
+};
+
+export type Collections = Readonly<Record<string, DataCollection>>;
+type Answer = (handler: string, input: Json) => Promise<Json>;
+
+/** Opens a release of a site with these collections, as its Site Worker and staff see it. */
+export async function open(
+  collections: Collections,
+  {
+    hides = false,
+    answer,
+    handlers = [],
+  }: { hides?: boolean; answer?: Answer; handlers?: string[] } = {},
+) {
+  const release = await Effect.runPromise(
+    openRelease({
+      db: env.DB,
+      queue: { send: unused, sendBatch: unused },
+      environment: {
+        id: "clinic",
+        siteOrigin: "https://clinic.example",
+        mode: "simulated",
+        preview: false,
+        release: null,
+      },
+      site: { handlers, schedules: [] },
+      modules: [{ module: data, options: { collections, published: [] } }],
+    }),
+  );
+  await Effect.runPromise(release.prepare({ hides }));
+  const visit = { waitUntil: () => {}, callSite: answer ?? null };
+  const invoke = async <Result>(operation: string, input: Json) => {
+    const result = await Effect.runPromise(
+      release.invoke({ module: "data", operation, input }, visit),
+    );
+    // SAFETY: The module encodes each result with the schema this contract type comes from.
+    return result as Result;
+  };
+  const staff = async <Result>(operation: string, input: Json) => {
+    const found = release.findStaffOperation("/api/data/" + operation);
+    if (!found) throw new Error("Unknown staff operation.");
+    const result = await Effect.runPromise(
+      release.runStaffOperation(found, input, {
+        ...visit,
+        staff: { id: "priya", email: "priya@clinic.example", owner: false },
+      }),
+    );
+    // SAFETY: The module encodes each result with the schema this contract type comes from.
+    return result as Result;
+  };
+  const commit = (...operations: Operation[]) => invoke<CommitResult>("commit", operations);
+  async function save(...operations: Operation[]) {
+    const result = await commit(...operations);
+    if (result.status !== "saved") throw new Error(JSON.stringify(result));
+    return result.record;
+  }
+  return { invoke, staff, commit, save };
+}

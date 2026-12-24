@@ -1,11 +1,10 @@
 import start from "@tanstack/react-start/server-entry";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import type { Client } from "pakshi";
-import { createClient, type RuntimeBinding, type StaffInvocation } from "pakshi/server";
+import { createClient, runSiteCall, type RuntimeBinding, type SiteCall } from "pakshi/server";
 
 import config from "../pakshi.config";
 import { previewDraft } from "./preview";
-import { manageRepairs } from "./repairs.server";
 
 declare module "@tanstack/react-start" {
   interface Register {
@@ -15,12 +14,14 @@ declare module "@tanstack/react-start" {
 
 interface Bindings {
   PAKSHI_BUILD_ID?: string;
-  PAKSHI: RuntimeBinding<typeof config> & { fetch(url: string): Promise<Response> };
+  PAKSHI_RELEASE?: string;
+  PAKSHI: RuntimeBinding & { fetch(url: string): Promise<Response> };
 }
 
 export default class Site extends WorkerEntrypoint<Bindings> {
-  async staffAction(input: StaffInvocation) {
-    return manageRepairs(input, createClient(config, this.env.PAKSHI).content.services);
+  /** The Runtime calls this privately to run the staff actions in pakshi.config.ts. */
+  pakshi(call: SiteCall) {
+    return runSiteCall(config, this.env, call);
   }
 
   override async fetch(request: Request) {

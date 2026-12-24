@@ -12,7 +12,7 @@ const config = defineSite({
   },
 });
 
-export async function review(binding: RuntimeBinding<typeof config>, guest: string) {
+export async function review(binding: RuntimeBinding, guest: string) {
   const site = createClient(config, binding, { guest });
   const saved = await site.store.saveCart({
     market: "UK",
@@ -30,11 +30,7 @@ export async function review(binding: RuntimeBinding<typeof config>, guest: stri
   return prepared.quote;
 }
 
-export async function confirm(
-  binding: RuntimeBinding<typeof config>,
-  quoteId: string,
-  guest: string,
-) {
+export async function confirm(binding: RuntimeBinding, quoteId: string, guest: string) {
   const site = createClient(config, binding, { guest });
   const sale = await site.checkout.confirm({ quoteId });
   if (sale.status !== "paid") return sale.status;

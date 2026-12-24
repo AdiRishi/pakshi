@@ -1,28 +1,6 @@
-export interface FieldOptions {
-  /** Permanent storage key for a top-level field. Defaults to the field name. */
-  readonly key?: string;
-  readonly label?: string;
-  readonly required?: boolean;
-  readonly localized?: boolean;
-  readonly unique?: boolean;
-}
+import type { Fields, Values } from "@repo/fields/site";
 
-export type Field = FieldOptions &
-  (
-    | { readonly type: "text"; readonly multiline?: boolean }
-    | { readonly type: "datetime" }
-    | { readonly type: "number" }
-    | { readonly type: "boolean" }
-    | { readonly type: "richText" }
-    | { readonly type: "media" }
-    | { readonly type: "reference"; readonly collection: string; readonly many?: boolean }
-    | { readonly type: "group"; readonly fields: Fields }
-    | { readonly type: "blocks"; readonly blocks: Readonly<Record<string, Fields>> }
-  );
-
-export interface Fields {
-  readonly [key: string]: Field;
-}
+export type { Field, FieldOptions, Fields, Value, Values } from "@repo/fields/site";
 
 export interface Collection {
   readonly publishing: true;
@@ -36,11 +14,6 @@ export interface ContentConfig {
   readonly locales: readonly string[];
   readonly defaultLocale: string;
   readonly collections: Readonly<Record<string, Collection>>;
-}
-
-export type Value = string | number | boolean | null | readonly Value[] | Values;
-export interface Values {
-  readonly [key: string]: Value;
 }
 
 export interface Query {

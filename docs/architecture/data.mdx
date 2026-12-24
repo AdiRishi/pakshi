@@ -29,50 +29,45 @@ const walks = collection({
 })
 ```
 
+A reference names the other collection as it appears in `defineSite`. TypeScript rejects a name the site does not define.
+
 This is the target schema. Existing walks need slugs and leader references before the site can [make those fields required](/architecture/migrations#tighten-rules-last).
 
 Each definition supplies the SDK types, the Runtime validator, the database schema, and the field labels in Studio. The author never chooses SQL types and never receives a database connection.
 
 `publishing: true` gives the collection drafts and published revisions, and requires the Content module. [Editing and publication](/capabilities/content) explains what that adds. A collection without it, such as bookings, does not need Content.
 
+```ts title="The club's bookings"
+export const bookings = collection({
+	label: "Bookings",
+	fields: {
+		contact: text({ label: "Contact", required: true }),
+		places: integer({ label: "Places", required: true }),
+		requestedDates: list(date(), { label: "Dates offered", required: true }),
+		confirmedDate: date({ label: "Confirmed date", readOnly: true }),
+		requestedBy: text({ label: "Account", required: true, readOnly: true }),
+	},
+	indexes: [["requestedBy"], ["confirmedDate"]],
+})
+```
+
+Both kinds of collection go in the same `collections` object and use the same field builders from `pakshi`.
+
+- `text`, `integer`, `number`, `boolean`, `date`, `datetime`, `select` and `money` hold one value. `money` stores whole pence or cents, and its definition fixes the currency.
+- `reference` points at one record, or at several with `many: true`.
+- `list`, `group`, `blocks` and `richText` hold structured values. `media` holds an image from [Media](/capabilities/media), and only a published collection can use it.
+- `required`, `unique`, `label` and `key` apply to any top-level field. `unique: [["listener", "walk"]]` on the collection allows one record for each combination. A record with a missing value is exempt.
+- `readOnly: true` means staff can see the field but only the site's code can change it. A published collection cannot use it, because only staff write published entries.
+
 ### How the Runtime stores it
 
 Each environment has its own D1 database by default, and an operator can choose Postgres instead. [Design decisions](/decisions#use-d1-with-one-database-for-each-environment) explains why.
 
-- **Each collection gets its own table.** Simple fields and single references each get a column, which lets the database index them and enforce references. A field that refers to many records uses a join table.
-- **Grouped content is stored as JSON in one column.** This covers rich text, page blocks, and groups of fields that are edited together. If the Runtime indexes a value inside that JSON, the path in the query must be written out exactly as it is in the index. Binding the path as a parameter prevented local D1 from using that expression index.
-- **Foreign keys stay within one module.** For a reference between modules, or between a module and the site, store the other record's ID and check it in code. Modules upgrade separately, and a foreign key would tie their tables together. Each such reference needs a rule for deletion. When a walk is withdrawn, for example, its existing bookings and their agreed prices must remain.
+- **Each collection gets its own table.** The names are readable. `bookings` is stored in `data_bookings`, and `requestedDates` in the column `requested_dates`. Simple fields and single references each get a column, which lets the database index them and enforce references. A field that refers to many records uses a join table, such as `data_appointments_treatments`.
+- **Grouped content is stored as JSON in one column.** This covers rich text, page blocks, lists, and groups of fields that are edited together. If the Runtime indexes a value inside that JSON, the path in the query must be written out exactly as it is in the index. Binding the path as a parameter prevented local D1 from using that expression index.
+- **Foreign keys stay within one module.** For a reference between modules, or between a module and the site, store the other record's ID and check it in code. Modules upgrade separately, and a foreign key would tie their tables together. Each such reference needs a rule for deletion. When a walk is withdrawn, for example, its existing bookings and their agreed prices must remain. Within the site's own records, the database refuses to delete a record that another one still points at.
 
-Content uses D1 prepared statements and collection-specific projections. Drizzle remains the planned query builder for general records. When a D1 query joins two tables that have a column with the same name, give each selected column its own alias. Without aliases, one value can overwrite the other in the result.
-
-## Private records
-
-For an account page, enable Auth and add `data` from `pakshi` to the site's modules. A bicycle shop lets riders acknowledge repair estimates. Staff set the amount in cents.
-
-```ts title="Inside modules in pakshi.config.ts"
-data: data({
-	collections: {
-		repairs: {
-			label: "Repairs",
-			fields: {
-				bike: "text",
-				acknowledgedEstimate: { type: "integer", optional: true, editable: true },
-			},
-			managed: { estimate: "integer" },
-		},
-	},
-})
-```
-
-The Runtime takes the owner from the signed-in visitor's session. It checks the session on each call. The site decides when to offer an acknowledgement and which amount to save.
-
-- Declare visitor inputs under `fields`. A shorthand field such as `bike: "text"` is required at creation and cannot change later.
-- Set `editable: true` to allow the owner to change a field. Set `optional: true` to allow omission at creation. To clear an editable optional field, pass `null` in `changes`. Reads omit fields with no value.
-- Put staff fields under `managed`. Only a [staff action](/group-walks#confirm-a-date-in-studio) can change them. Omit `managed` for a collection with no staff fields.
-
-Use `create({ key, values })` to submit a request. Reuse the key and values after a lost response. If the visitor inputs differ from the stored values, a retry returns `conflict`. Set `retryOnly: true` if the site can accept a retry but can no longer accept a new request.
-
-Use `createIfAbsent(key, values)` to initialise a record once. The key belongs to one owner in one collection. A retry returns the current record, even if the owner or staff have edited it. Both methods return `{ status: "saved", record }` on success.
+We use Drizzle to build queries. When a D1 batch joins two tables that have a column with the same name, give each selected column its own alias. Without aliases, one value overwrites the other in the result. The same query is correct outside a batch, so test joins inside one. Drizzle's own errors repeat the values in the query, so the Runtime reports D1's message instead.
 
 ## Query records
 
@@ -87,39 +82,33 @@ const page = await site.content.walks.list({
 })
 ```
 
-Read published revisions through `site.content`. For private collections, `site.data` returns only the signed-in visitor's records.
+Published collections are read through `site.content`, which only ever returns published revisions. Ordinary collections, such as bookings, use `site.data`. For those, the site's own code must check who is allowed to see each record.
+
+`site.data` gives the site's code all of its records, in a page, a job, a staff action or a workflow. Pakshi adds no owner to a record and has no permission rules for them. [The club's booking page](/group-walks#give-groups-a-booking-history) filters by the signed-in visitor's ID.
+
+| Call | Result |
+| --- | --- |
+| `get(id, { include })` | The record, or `null`. |
+| `list({ where, orderBy, include, limit, cursor })` | Up to 100 records, 25 by default, newest first unless you choose an order. |
+| `count(where)` | How many records match. |
+| `create(values)` | `saved`, `invalid` or `duplicate`. |
+| `createIfAbsent(key, values)` | The same, and safe to repeat. A second call with the key returns the current record. |
+| `update(id, { ifVersion, if, changes })` | `saved`, or why nothing changed. |
+| `increment(id, { ifVersion, if, by })` | The same, for numbers. |
+| `delete(id, { ifVersion, if })` | `deleted`, or why the record is still there. |
+
+A `where` value must match exactly, and `null` finds records without a value. Use `gt`, `gte`, `lt`, `lte` or `in` for anything else.
+
+An `invalid` result names each field and its problem, such as `{ places: "required" }`. A key set to `undefined` in a write means the same as leaving it out. `null` clears an optional field. An `ifVersion`, `if` or filter that is present but `undefined` throws, because leaving it out would silently remove the check.
 
 The query API must protect visibility and preserve the ordering of results.
 
 - **Reject a filter whose value is `undefined`.** If a site passes `leader: undefined`, the SDK must throw an error. Otherwise the key disappears when the request is encoded, and a search for one leader's walks silently returns everyone's. Leaving the filter out altogether is fine, because the author has clearly asked for all walks.
 - **Apply visibility first.** Choose the published revision of each record before filtering, sorting, or paging. If filters ran against drafts, a public search could return wrong results and reveal what a draft says.
 - **Hide unpublished references.** If a walk's leader has no published revision, return `null` for both `leaderId` and the expanded `leader` record. The stored reference is unaffected.
-- **Only include what was asked for.** Every result contains `leaderId`. The expanded `leader` record is only there when the query uses `include`.
+- **Only include what was asked for.** Every result contains `leaderId`. The expanded `leader` record is only there when the query uses `include`. A record in `site.data` can hold the ID of a published entry but cannot expand it, because the entry's visibility belongs to Content. Read it through `site.content`.
 - **Break ties when sorting.** Two walks can start at the same time, so sort by the requested field and then by record ID. Without that, a walk can appear on two pages or on none.
-- **Tie each page cursor to its query.** The cursor for the next page is only valid for the same environment, collection, filters, and sort order. Check access again for every page. If records change while someone is paging, an item can still move between pages.
-
-### Filter a visitor's history
-
-`site.data.repairs.get(id)` returns one repair. It returns `null` if the visitor signed out, the repair belongs to another rider, or the ID is missing.
-
-```ts title="Read the rider's largest estimates first"
-const query = {
-	where: { bike: "Tourer", estimate: { gte: 10000 } },
-	orderBy: { estimate: "desc" },
-	limit: 10,
-} as const
-
-const page = await site.data.repairs.list(query)
-if (page?.nextCursor) {
-	const next = await site.data.repairs.list({ ...query, cursor: page.nextCursor })
-}
-```
-
-Filter up to 15 fields in `where`. Every condition must match. Use a value for equality or `null` for a missing optional or managed field. A date list must match in full and in order. Text, integers, and dates support `gt`, `gte`, `lt`, and `lte`. The SDK rejects `undefined` filters and bounds before it sends the query.
-
-Sort by up to five text, integer, or date fields in the order you specify. The Runtime breaks ties by ID. Missing values come first in ascending order and last in descending order. Set `limit` to a whole number between 1 and 100.
-
-By default, `list()` returns up to 25 records, newest first. If `page.nextCursor` is present, pass it to `list` to continue that default query. For a custom query, repeat the filters, order, and limit with the cursor. A cursor belongs to one environment, collection, owner, and query. The Runtime returns `null` if the visitor signed out or the query or cursor is invalid.
+- **Tie each page cursor to its query.** The cursor for the next page is only valid for the same collection, filters, and sort order. The site checks access again for every page. If records change while someone is paging, an item can still move between pages.
 
 ### Suggest missing indexes
 
@@ -133,33 +122,28 @@ The two indexes in the example serve different pages. The first lists walks for 
 
 In the club's [booking calendar](/group-walks#confirm-a-date-in-studio), two coordinators open the same pending request. One selects Tuesday, the other Friday. Only the first decision can succeed. The other coordinator must see the confirmed date before taking any further action.
 
-Every write must change the record's version, including writes by background jobs and migrations. The caller sends back the version it originally read.
+Every record therefore has a version that changes each time it is saved. The caller sends back the version it originally read.
 
-The Runtime checks the version before it calls the [club's staff action](/group-walks#confirm-a-date-in-studio). It checks again when it saves the proposed change. Staff actions and owner edits share one version.
+The [club's confirmation action](/group-walks#confirm-a-date-in-studio) checks the version twice. The Runtime checks it before it calls the site, which detects edits that happened while the coordinator was reviewing the request. The update checks again, which closes the gap between reading the record and saving it.
 
-The bicycle shop sends back the version displayed with the estimate. The site reads the amount from the repair so the rider cannot supply a different price.
-
-```ts title="Acknowledge the estimate the rider saw"
-const repair = await site.data.repairs.get(id)
-if (!repair) return { status: "missing" }
-if (repair.version !== reviewedVersion) return { status: "conflict" }
-if (repair.values.estimate === undefined) return { status: "invalid" }
-
-return site.data.repairs.update(id, {
-	ifVersion: reviewedVersion,
-	changes: { acknowledgedEstimate: repair.values.estimate },
+```ts title="Save only if the reviewed booking is still current" {2}
+const { status } = await site.data.bookings.update(booking.id, {
+	ifVersion: booking.version,
+	changes: { confirmedDate: date },
 })
 ```
 
-The Runtime checks ownership and `ifVersion` in the same statement that saves the change. On success, `saved` includes the record with its new version. A stale version returns `conflict`. Show the rider the new estimate before asking for another decision. Never substitute a fresh version for the one the person reviewed.
+The Runtime checks `ifVersion` and saves the change in one database statement. If the version no longer matches, it changes nothing and returns `conflict`, or `missing` if the record has gone. A retry must never bring a deleted record back.
 
-An owner update returns `missing` for an absent record or another visitor's record. Retrying an update cannot recreate a deleted record. The Runtime returns `forbidden` without a session and `invalid` for an empty patch, invalid value, or field without edit permission. A rejected patch changes nothing.
+For this to work, everything that writes to the record has to change its version, including background jobs and migrations. Site code should treat the version as an opaque value. Each save gives the record a new random one, so a version from before a [database restore](/operations/recovery#restore-a-database) cannot match a later save by accident.
 
-Treat versions and cursors as opaque. The Runtime signs them with the environment's site secret and binds them to its origin. A restart preserves them. A change of origin or secret invalidates them. Production restores still require a separate [recovery generation](/operations/recovery#restore-a-database) to reject versions issued before a restore under the same origin and secret.
+Site code must keep the version that the person actually saw. If it fetched a new version just before saving, the check would always pass and would protect nothing.
+
+Studio's record browser follows the same rule. Marking `confirmedDate` as `readOnly` leaves the club's action as the only way for staff to set it.
 
 ### When a form may merge changes
 
-If one editor fixes a title while another changes the price, both edits can survive. The form helper may merge fields the site treats as independent. It must reject versions from a different recovery generation before attempting a merge.
+If one editor fixes a title while another changes the price, both edits can survive. The form helper may merge fields the site treats as independent.
 
 1. Compare the original values, the submitted values, and the current values. Ignore any field that the person did not change, or that already has the submitted value.
 2. If nothing remains, report that the values are already saved. If exactly one intervening save changed only unrelated fields, retry the remaining changes once against the new version.
@@ -176,7 +160,7 @@ A private group can agree on a date without taking a place from another group. N
 | What must be true | How to write it |
 | --- | --- |
 | Staff confirm the booking that they reviewed. | Check the booking's version in the update. |
-| Concurrent increments must preserve every change. | Add to or subtract from the stored value in one statement. |
+| Concurrent increments must preserve every change. | Add to or subtract from the stored value in one statement, with `increment`. |
 | A retry must not take a second seat. | Give the reservation an idempotency key. Save the key, the booking, and the reduced seat count in the same batch. |
 
 <Callout type="warning" title="On D1, an update that matches no rows still succeeds">
@@ -185,9 +169,19 @@ A private group can agree on a date without taking a place from another group. N
 
 A counter increment counts each call separately. The SDK must never retry an increment automatically after a lost reply.
 
-A Runtime module must implement the reservation batch. Site code can change one record at a time, or add to a counter in one step, but it cannot yet save a booking and a seat count together. An [independent reservations module](/architecture/modules#ways-to-extend-pakshi) can own both.
+Site code can save several records together. A batch saves up to 50 operations in order, or none of them.
 
-The SDK does not offer general transactions to site code. D1 cannot hold a transaction open while TypeScript makes a decision, and we don't want to imply that it can.
+```ts title="Take a place and save the booking together"
+const batch = site.data.batch()
+batch.walkPlaces.increment(walkId, { by: { left: -1 }, if: { left: { gte: 1 } } })
+batch.seats.createIfAbsent(requestId, { walk: walkId, guest: user.id })
+const result = await batch.commit()
+if (result.status === "unmet") return { status: "full" }
+```
+
+The `if` condition is checked in the same commit as the writes. When it fails, `commit` returns `unmet` with the record that stopped the batch, and saves nothing. A repeat with the same key returns `exists` and takes no second place. Every write in the batch depends on every condition, so the case in the warning above cannot happen.
+
+The SDK does not offer general transactions to site code. D1 cannot hold a transaction open while TypeScript makes a decision, and we don't want to imply that it can. Two sites that need the same rules can share an [independent reservations module](/architecture/modules#ways-to-extend-pakshi).
 
 If a module needs more complicated coordination, such as temporary holds with a waiting list, give that state to one Durable Object and store it in the object's own SQLite database. Don't use a Durable Object as a lock around writes to D1. If the second write fails, the lock cannot undo the first.
 

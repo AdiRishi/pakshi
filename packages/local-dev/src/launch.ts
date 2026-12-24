@@ -2,15 +2,14 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { hasScheduledWork, moduleNames, type RuntimeConfig } from "@repo/module-plan";
+import { moduleNames, type RuntimeConfig } from "@repo/module-plan";
 import { runtimeSecrets } from "@repo/provision/runtime-secrets";
 import type { WorkflowBundle } from "@repo/release-format";
 import { assembleRuntime, simulatedWorker, initializeRuntime } from "@repo/runtime-assembly";
 import { buildWorkflows, isWorkflowEntry, loadPreview } from "@repo/site-build";
+import type { SiteWorker } from "@repo/site-callbacks/dispatch";
 import { loadSiteConfig, siteVite } from "@repo/site-config";
 import type { StaffBindings } from "@repo/staff-api";
-import { StaffListDecision } from "@repo/staff-api/records";
-import * as Schema from "effect/Schema";
 import {
   getDefaultDevRegistryPath,
   getWorkerRegistry,
@@ -32,10 +31,10 @@ interface LaunchOptions {
 
 const runtimeName = "pakshi-runtime";
 const candidate = "pakshi-candidate";
-const isListDecision = Schema.is(StaffListDecision);
 
+/** The Runtime runs jobs, hooks and staff actions in the Site Worker. */
 function needsSite(config: RuntimeConfig) {
-  return Boolean(config.data || config.callbacks?.length);
+  return config.site !== undefined;
 }
 
 function siteWorkerName() {
@@ -59,20 +58,25 @@ export async function launch({ runtimeSource, catalogue, fresh, built, storeFile
   const vite = await siteVite();
   const siteConfig = built ? await loadPreview() : await loadSiteConfig();
   const buildId = "id" in siteConfig ? siteConfig.id : runId;
-  async function prepare(config: RuntimeConfig, saved?: readonly WorkflowBundle[]) {
+  async function prepare(
+    config: RuntimeConfig,
+    declared: readonly string[],
+    saved?: readonly WorkflowBundle[],
+  ) {
     const { workflows, dependencies } = saved
       ? { workflows: saved, dependencies: [] }
-      : await buildWorkflows();
+      : await buildWorkflows(declared);
     return {
       config,
-      contents: await assembleRuntime(runtimeSource, config, catalogue),
+      contents: await assembleRuntime(runtimeSource, config, { catalogue }),
       workflows: localWorkflows(storage, workflows),
       dependencies,
     };
   }
   let current = await prepare(
     siteConfig.runtime,
-    "workflows" in siteConfig ? siteConfig.workflows : undefined,
+    "id" in siteConfig ? [] : siteConfig.workflows,
+    "id" in siteConfig ? siteConfig.workflows : undefined,
   );
   let siteOrigin: string | undefined;
   let paymentUrl: string | undefined;
@@ -96,7 +100,8 @@ export async function launch({ runtimeSource, catalogue, fresh, built, storeFile
   function options(config: typeof current, next?: typeof current): MiniflareOptions {
     const main = worker(config);
     const workers = [{ config: main }, ...config.workflows.configure(main)];
-    if (next) workers.push({ config: { ...worker(next), name: candidate } });
+    // The candidate only checks the database, so it must not take jobs from the live one.
+    if (next) workers.push({ config: { ...worker(next), name: candidate, triggers: [] } });
     return {
       host: "127.0.0.1",
       port: 0,
@@ -129,7 +134,7 @@ export async function launch({ runtimeSource, catalogue, fresh, built, storeFile
 
   async function reload() {
     const next = await loadSiteConfig();
-    const updated = await prepare(next.runtime);
+    const updated = await prepare(next.runtime, next.workflows);
     dependencies = [...next.dependencies, ...updated.dependencies];
     try {
       // The site and Studio keep the working configuration until the database is ready.
@@ -217,40 +222,23 @@ export async function launch({ runtimeSource, catalogue, fresh, built, storeFile
   siteOrigin = new URL(site).origin;
   await runtime.setOptions(options(current));
 
-  async function checkStaffActions() {
-    if (!current.config.data) return;
-    const { SITE } = await runtime.getBindings<StaffBindings>();
-    if (!SITE) throw new Error("The local Runtime needs a SITE binding for staffAction.");
-    const actor = { id: randomUUID(), owner: true };
-    for (const collection of Object.keys(current.config.data.collections)) {
-      let decision: unknown;
-      try {
-        decision = await SITE.staffAction({
-          operation: "list",
-          actor,
-          collection,
-          records: [],
-          locale: "en",
-        });
-      } catch (cause) {
-        throw new Error(
-          `Could not call staffAction for "${collection}". Check the list handler on the default WorkerEntrypoint in src/worker.ts. Run pnpm exec pakshi docs for an example.`,
-          { cause },
-        );
-      }
-      if (
-        !isListDecision(decision) ||
-        (decision.status === "allowed" && decision.cards.length > 0)
-      ) {
-        throw new Error(
-          `staffAction returned an invalid decision for the empty "${collection}" list.`,
-        );
-      }
+  /** Checks that the Runtime can run the site's own handlers. */
+  async function checkSiteCalls() {
+    if (!needsSite(current.config)) return;
+    const { SITE } = await runtime.getBindings<{ SITE?: SiteWorker }>();
+    let answer = "";
+    try {
+      await SITE?.pakshi({ handler: "check", input: null });
+    } catch (error) {
+      answer = String(error);
     }
+    if (!answer.includes("This release has no check handler"))
+      throw new Error(
+        "The Runtime cannot run this site's jobs or staff actions. Add the pakshi method to the default WorkerEntrypoint in src/worker.ts. Run pnpm exec pakshi docs for an example.",
+      );
   }
 
   async function deliver() {
-    if (!hasScheduledWork(current.config) && !current.workflows.enabled) return;
     const worker = await runtime.getWorker();
     await worker.scheduled();
   }
@@ -273,7 +261,7 @@ export async function launch({ runtimeSource, catalogue, fresh, built, storeFile
     runId,
     buildId,
     modules: moduleNames(current.config),
-    checkStaffActions,
+    checkSiteCalls,
     close: () => resources.disposeAsync(),
   };
 }

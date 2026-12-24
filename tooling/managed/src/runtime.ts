@@ -32,6 +32,8 @@ interface Installation {
     Parameters<typeof publishRuntime>[1],
     | "name"
     | "namespace"
+    | "preview"
+    | "queueName"
     | "runId"
     | "staffToken"
     | "config"
@@ -149,11 +151,9 @@ export async function prepareRuntime({
   }
 
   async function source() {
-    return deploymentRuntime(
-      await bundle("packages/runtime-worker/src/index.ts"),
-      config,
-      join(storage.stateDirectory, "modules.json"),
-    );
+    return deploymentRuntime(await bundle("packages/runtime-worker/src/index.ts"), config, {
+      catalogue: join(storage.stateDirectory, "modules.json"),
+    });
   }
 
   if (deployment) {

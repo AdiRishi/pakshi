@@ -3,12 +3,16 @@ import { randomUUID } from "node:crypto";
 import {
   checkCompatibility,
   issuePasswordReset,
-  prepareSchema,
+  prepareRelease,
   probe,
   verifyAssets,
 } from "@repo/deploy";
-import { hasScheduledWork } from "@repo/module-plan";
-import { provisionDatabase, provisionBuckets } from "@repo/provision";
+import {
+  attachQueues,
+  provisionBuckets,
+  provisionDatabase,
+  provisionQueues,
+} from "@repo/provision";
 import { runtimeSecrets } from "@repo/provision/runtime-secrets";
 import { stageRuntime, stageSite, stageSiteTarget } from "@repo/publish-worker";
 import type { ReleaseBuild } from "@repo/release-format";
@@ -28,6 +32,8 @@ const cloudflareHost = {
   ...workerHost,
   provisionDatabase,
   provisionBuckets,
+  provisionQueues,
+  attachQueues,
   ...workflowHost,
   stageRuntime,
   stageSite,
@@ -95,11 +101,7 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
   }
 
   const verified =
-    settings && installed
-      ? await settings.verify(installed, ledger.staffToken, () =>
-          host.readRuntimeSource(auth, runtimeName, installed.versionId),
-        )
-      : installed;
+    settings && installed ? settings.verify(installed, ledger.staffToken) : installed;
   if (switching) {
     const live = await workers.resolveActivation(name, switching.versionId);
     if (installed?.id)
@@ -141,15 +143,6 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
     previous ??
     (installed && installed.buildId !== build.id ? await loadBuild(installed.buildId) : undefined);
   if (baseline) checkCompatibility(baseline, build);
-  if (
-    build.config.data &&
-    verified &&
-    "sdk" in verified &&
-    verified.sdk === "legacy" &&
-    verified.buildId !== build.id &&
-    !releases.some((release) => release.buildId === build.id)
-  )
-    throw new Error("Run pakshi upgrade before publishing new code that uses private records.");
   let expectedSite: Deployment | undefined = current ?? ledger.state.siteBinding ?? undefined;
   let siteTarget = ledger.state.siteTarget;
   if (!installed && !expectedSite && !siteTarget) {
@@ -187,6 +180,7 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
       owner,
       databaseId: database.databaseId,
       ...(await host.provisionBuckets({ accountId, name, stateDirectory }, build.config)),
+      ...(await host.provisionQueues({ accountId, name, stateDirectory })),
       config: build.config,
       ...runtimeSecrets(build.config, stateDirectory),
       ...settings.providers,
@@ -206,12 +200,10 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
     ledger.save({ runtime });
     await workers.activate(runtimeName, versionId, () => ledger.save({ runtime: null }));
   }
-  const scheduled = hasScheduledWork(build.config);
-  const configureRuntime = () =>
-    host.configureWorker(auth, {
-      name: runtimeName,
-      schedules: scheduled ? ["* * * * *"] : [],
-    });
+  async function configureRuntime() {
+    await host.configureWorker(auth, { name: runtimeName, schedules: ["* * * * *"] });
+    await host.attachQueues({ accountId, name, stateDirectory }, runtimeName);
+  }
   let deployedRuntime: Deployment;
   if (runtime.id) {
     deployedRuntime = { id: runtime.id, versionId: runtime.versionId };
@@ -223,8 +215,8 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
   }
   const { runId } = runtime;
   await workers.initialize(runId);
-  const schema = await prepareSchema(host.fetch, staff, headers, baseline, build, current?.schema);
-  const selection = { buildId: build.id, ...(schema && { schema }) };
+  const schema = await prepareRelease(host.fetch, staff, headers, build);
+  const selection = { buildId: build.id, schema };
   let live: Deployment;
   const retry = current?.unconfirmed && current.buildId === build.id;
   const history = retry ? releases.slice(0, -1) : releases;
@@ -243,7 +235,7 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
   if (retry) {
     live = { versionId: current.versionId, id: current.id };
   } else {
-    const siteOptions = { name, owner, build, service: runtimeName, release, schema };
+    const siteOptions = { name, owner, build, service: runtimeName, release, schema, deployment };
     const versionId = await host.stageSite(
       auth,
       previous ? { ...siteOptions, previous } : siteOptions,
@@ -272,8 +264,7 @@ async function release(options: Publish | Rollback, host: typeof cloudflareHost)
   await openStudio(build, release);
   if (ledger.state.runtime?.workflows)
     await selectWorkflows(host, workers, "activate", build, deployment, deployedRuntime.versionId);
-  else if (baseline && (current?.unconfirmed || hasScheduledWork(baseline.config) !== scheduled))
-    await configureRuntime();
+  else if (current?.unconfirmed) await configureRuntime();
   ledger.save({
     runtime: {
       ...(verified ?? runtime),

@@ -350,6 +350,15 @@ test("tabs with old fields cannot save or publish a newer draft and keep their u
   await expect(fresh.getByLabel("Turnaround")).toHaveValue("Ready on Saturday");
 });
 
+const readProposal = Schema.decodeUnknownSync(
+  Schema.Struct({
+    key: Schema.String,
+    expectedVisitorId: Schema.String,
+    places: Schema.Int,
+    requestedDates: Schema.NonEmptyArray(Schema.String),
+  }),
+);
+
 test("staff can confirm bookings with different development and built Worker names", async ({
   createSite,
   browser,
@@ -377,13 +386,23 @@ test("staff can confirm bookings with different development and built Worker nam
     await visitor.getByLabel("How many people are coming?").fill("5");
     await visitor.getByRole("button", { name: "Next month" }).click();
     await visitor.getByRole("grid").getByRole("button").first().click();
+    const sending = visitor.waitForRequest(
+      (request) => request.method() === "POST" && request.url().endsWith("/api/bookings"),
+    );
     await visitor.getByRole("button", { name: "Send request" }).click();
+    const [offered] = readProposal((await sending).postDataJSON()).requestedDates;
     await visitor.getByRole("link", { name: "See my bookings" }).click();
     await owner.getByRole("link", { name: "Bookings", exact: true }).first().click();
-    const confirm = owner.getByRole("button", { name: /^Confirm /u });
-    await expect(confirm).toHaveCount(1);
-    await confirm.click();
-    await expect(owner.getByText(/Confirmed for /u)).toBeVisible();
+    const booking = owner.getByRole("listitem").filter({ hasText: "party@example.com" });
+    await booking.getByRole("button", { name: "Confirm a date" }).click();
+    const dialog = owner.getByRole("dialog", { name: "Confirm a date" });
+    await dialog.getByLabel("Date").fill("2099-05-18");
+    await dialog.getByRole("button", { name: "Confirm a date" }).click();
+    await expect(dialog.getByRole("alert")).toContainText("The group offered");
+    await dialog.getByLabel("Date").fill(offered);
+    await dialog.getByRole("button", { name: "Confirm a date" }).click();
+    await expect(owner.getByText(/^Confirmed for /u)).toBeVisible();
+    await expect(dialog).toHaveCount(0);
     await visitor.reload();
     await expect(visitor.getByRole("heading", { name: /^Confirmed for /u })).toBeVisible();
   }
@@ -415,46 +434,45 @@ test("only the requesting visitor sees the date that wins a concurrent confirmat
   await page.getByRole("button", { name: "Send request" }).click();
   await page.getByRole("link", { name: "See my bookings" }).click();
   await expect(page.getByRole("heading", { name: "Waiting for confirmation" })).toBeVisible();
-  const proposal = Schema.decodeUnknownSync(
-    Schema.Struct({
-      key: Schema.String,
-      expectedVisitorId: Schema.String,
-      places: Schema.Int,
-      requestedDates: Schema.Tuple([Schema.String, Schema.String]),
-    }),
-  )((await sending).postDataJSON());
+  const proposal = readProposal((await sending).postDataJSON());
   await expect(await visitor.post(url.href, { headers, data: proposal })).toBeOK();
   const dates = proposal.requestedDates;
-  const path = new URL("records/bookings", run.staffURL);
-  expect((await visitor.get(path.href + "?locale=en")).status()).toBe(401);
-  const listing = await owner.request.get(path.href + "?locale=en");
-  expect(listing.status()).toBe(200);
+  const path = new URL("api/data/", run.staffURL);
+  const call = (operation: string, data: Schema.JsonObject, client = owner.request) =>
+    client.post(new URL(operation, path).href, { headers: { Origin: path.origin }, data });
+  const listing = { collection: "bookings" };
+  expect((await call("list", listing, visitor)).status()).toBe(401);
+  const listed = await call("list", listing);
   const { items } = Schema.decodeUnknownSync(
     Schema.Struct({
       items: Schema.Array(
-        Schema.Struct({ id: Schema.String, version: Schema.String, title: Schema.String }),
+        Schema.Struct({ id: Schema.String, version: Schema.String, contact: Schema.String }),
       ),
     }),
-  )(await listing.json());
-  expect(items).toMatchObject([{ title: contact }]);
+  )(await listed.json());
+  expect(items).toMatchObject([{ contact }]);
   const entry = items[0];
   if (!entry) throw new Error("Missing request");
-  const confirm = (value: string) =>
-    owner.request.post(path.href, {
-      headers: { Origin: path.origin },
-      data: { id: entry.id, version: entry.version, value },
+  const confirm = async (date: string) => {
+    const response = await call("action", {
+      ...listing,
+      id: entry.id,
+      version: entry.version,
+      action: "confirm",
+      input: { date },
     });
-  expect((await confirm("2099-05-18")).status()).toBe(400);
-  await owner.getByRole("link", { name: "Bookings", exact: true }).first().click();
-  const actions = owner.getByRole("button", { name: /^Confirm /u });
-  await expect(actions).toHaveCount(2);
-  const first = owner.waitForResponse(
-    (response) => response.request().method() === "POST" && response.url() === path.href,
-  );
-  await actions.first().click();
-  const decisions = await Promise.all([first, confirm(dates[1])]);
-  expect(decisions.map((result) => result.status()).sort((a, b) => a - b)).toEqual([204, 409]);
-  const confirmedDate = dates[decisions.findIndex((result) => result.status() === 204)];
+    return (await response.json()).status;
+  };
+  expect(await confirm("2099-05-18")).toBe("refused");
+  const { id, version } = entry;
+  const forged = { ...listing, id, version, changes: { confirmedDate: dates[0] } };
+  expect(await (await call("update", forged)).json()).toMatchObject({
+    status: "invalid",
+    errors: { confirmedDate: "readOnly" },
+  });
+  const decisions = await Promise.all(dates.map(confirm));
+  expect(decisions.filter((status) => status === "done")).toHaveLength(1);
+  const confirmedDate = dates[decisions.indexOf("done")];
   await page.reload();
   await expect(page.getByRole("heading", { name: /^Confirmed for /u })).toBeVisible();
   expect(await (await visitor.get(url.href)).json()).toMatchObject({
@@ -531,9 +549,21 @@ test("a shop can issue a private estimate for a rider's drop-off", async ({
   await expect(page.getByText(/Booked in for/u)).toBeVisible();
 
   await owner.getByRole("link", { name: "Repairs" }).click();
-  await owner.getByRole("button", { name: "Check in the bike" }).click();
-  await owner.getByRole("button", { name: /Issue estimate: £26/u }).click();
-  await expect(owner.getByRole("button", { name: /Rider agreed/u })).toBeVisible();
+  await owner.getByRole("button", { name: "Move to a stage" }).click();
+  const stages = owner.getByRole("dialog", { name: "Move to a stage" });
+  await stages.getByLabel("Stage").selectOption("received");
+  await stages.getByRole("button", { name: "Move to a stage" }).click();
+  await expect(stages).toHaveCount(0);
+  const estimate = "Issue an estimate";
+  await owner.getByRole("button", { name: estimate }).click();
+  const dialog = owner.getByRole("dialog", { name: estimate });
+  await dialog.getByLabel("What it covers").fill("New frame");
+  await dialog.getByRole("button", { name: estimate }).click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await dialog.getByLabel("What it covers").fill("Standard work");
+  await dialog.getByRole("button", { name: estimate }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(owner.getByText("£26.00")).toBeVisible();
   await page.reload();
   await expect(page.getByText("Your estimate is ready")).toBeVisible();
   await expect(page.getByText(/£26/u)).toBeVisible();

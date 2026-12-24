@@ -1,172 +1,436 @@
 import type {
-  Bounds,
-  Changes,
-  Collection,
-  DataConfig,
-  Field,
-  FieldType,
-  PrivateRecord,
+  CommitResult,
+  Condition,
+  DataCollection,
+  Filters,
+  Operation,
   RecordPage,
-  RecordQuery,
-  RecordsApi,
-  Values,
-  WriteResult,
-} from "@repo/records/types";
-import type { ClientOptions } from "@repo/sdk-client";
+  StoredRecord,
+} from "@repo/data-contract/site";
+import {
+  decodeValues,
+  encodeValues,
+  type AtLeastOne,
+  type DataOf,
+  type DecodedValues,
+  type Encodable,
+  type Fields,
+  type Keys,
+  type References,
+  type RequiredKeys,
+  type ValueOf,
+} from "@repo/fields/site";
+import type { Json } from "@repo/protocol";
+import type { Connection } from "@repo/sdk-client";
 
-type ValueByField = {
-  text: string;
-  integer: number;
-  date: string;
-  dates: readonly string[];
-};
+export type Collections = Readonly<Record<string, DataCollection>>;
 
-type Value<F extends Field> = F extends FieldType
-  ? ValueByField[F]
-  : F extends { type: FieldType }
-    ? ValueByField[F["type"]]
-    : never;
-
-type OptionalFlag<F> = F extends FieldType ? false : F["optional" & keyof F];
-
-type FieldValues<F extends Collection["fields"], Optional extends keyof F> = {
-  readonly [K in Exclude<keyof F, Optional>]: Value<F[K]>;
-} & {
-  readonly [K in Optional]?: Value<F[K]>;
-};
-
-type Stored<F extends Collection["fields"]> = FieldValues<
-  F,
-  { [K in keyof F]: true extends OptionalFlag<F[K]> ? K : never }[keyof F]
->;
-
-type InputFields<F extends Collection["fields"]> = FieldValues<
-  F,
-  { [K in keyof F]: F[K] extends { optional: true } ? K : never }[keyof F]
->;
-
-type Managed<C extends Collection> = NonNullable<C["managed"]>;
-
-type Item<C extends Collection> = Omit<PrivateRecord, "values"> & {
-  readonly values: Stored<C["fields"]> & Partial<Stored<Managed<C>>>;
-};
-
-type Write<C extends Collection> =
-  | { readonly status: "saved"; readonly record: Item<C> }
-  | Exclude<WriteResult, { status: "saved" }>;
-
-type Page<C extends Collection> = Omit<RecordPage, "items"> & {
-  readonly items: readonly Item<C>[];
-};
-
-type CreateInput<V> = {
-  readonly key: string;
-  readonly values: V;
-  readonly owner?: never;
-  readonly retryOnly?: boolean;
-};
-
-type Initial<C extends Collection> = InputFields<C["fields"]> &
-  Partial<Record<keyof Managed<C>, never>>;
-
-type Editable<F extends Collection["fields"]> = {
-  readonly [K in keyof F as F[K] extends { editable: true } ? K : never]:
-    | Value<F[K]>
-    | (F[K] extends { optional: true } ? null : never);
-};
-
-type AtLeastOne<T> = { [K in keyof T]: Pick<T, K> & Partial<T> }[keyof T];
-
-type Patch<C extends Collection, E = Editable<C["fields"]>> = AtLeastOne<E> &
-  Partial<Record<Exclude<keyof C["fields"] | keyof Managed<C> | "owner", keyof E>, never>>;
-
-type UpdateInput<V> = {
-  readonly ifVersion: string;
-  readonly changes: V;
-  readonly owner?: never;
-};
-
-type Filter<T> =
-  | NonNullable<T>
-  | (undefined extends T ? null : never)
-  | (NonNullable<T> extends string | number ? AtLeastOne<Bounds<NonNullable<T>>> : never);
-
-type Search<V> = Pick<RecordQuery, "cursor" | "limit"> & {
-  readonly owner?: never;
-  readonly where?: { readonly [K in keyof V]?: Filter<V[K]> };
-  readonly orderBy?: AtLeastOne<{
-    readonly [K in keyof V as NonNullable<V[K]> extends string | number ? K : never]-?:
-      | "asc"
-      | "desc";
-  }>;
-};
-
-type CollectionClient<C extends Collection> = {
-  create(input: CreateInput<Initial<C>>): Promise<Write<C>>;
-  createIfAbsent(key: string, values: Initial<C>): Promise<Write<C>>;
-  get(id: string): Promise<Item<C> | null>;
-  update(id: string, input: UpdateInput<Patch<C>>): Promise<Write<C>>;
-  list(
-    query?: Search<InputFields<C["fields"]> & Partial<Stored<Managed<C>>>> | string,
-  ): Promise<Page<C> | null>;
-};
-
-function hasFilters(query: RecordQuery | string): query is Required<Pick<RecordQuery, "where">> {
-  return Object.prototype.hasOwnProperty.call(query, "where");
+interface System {
+  readonly id: string;
+  /** Changes on every save. Send it back as `ifVersion`. */
+  readonly version: string;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
 }
 
-function checkFilters(where: RecordQuery["where"]) {
-  if (where === undefined) throw new Error("Record filters cannot be undefined.");
-  for (const [field, value] of Object.entries(where)) {
-    if (
-      value === undefined ||
-      (value !== null && Object.values(value).some((bound) => bound === undefined))
-    )
-      throw new Error(`Record filter "${field}" cannot be undefined.`);
+type ReferenceIds<F extends Fields> = {
+  readonly [K in References<F> as F[K] extends { many: true } ? never : `${K}Id`]: F[K] extends {
+    required: true;
   }
+    ? string
+    : string | null;
+} & {
+  readonly [
+    K in References<F> as F[K] extends { many: true } ? `${K}Ids` : never
+  ]: readonly string[];
+};
+
+export type RecordOf<F extends Fields> = System & DataOf<F> & ReferenceIds<F>;
+
+/** The records each reference can expand to. A published entry comes from `site.content`. */
+type TargetsOf<C extends Collections, F extends Fields> = {
+  readonly [K in References<F> as F[K] extends { collection: keyof C } ? K : never]: F[K] extends {
+    collection: infer Name extends keyof C;
+  }
+    ? RecordOf<C[Name]["fields"]>
+    : never;
+};
+
+type Expanded<F extends Fields, Targets, Include extends keyof Targets> = {
+  readonly [K in Include]: K extends keyof F
+    ? F[K] extends { many: true }
+      ? readonly Targets[K][]
+      : F[K] extends { required: true }
+        ? Targets[K]
+        : Targets[K] | null
+    : never;
+};
+
+export type NewValues<F extends Fields> = {
+  readonly [K in RequiredKeys<F>]: ValueOf<F[K]>;
+} & {
+  readonly [K in Exclude<keyof F, RequiredKeys<F>>]?: ValueOf<F[K]> | undefined;
+};
+
+/** `null` clears an optional field. A field set to `undefined` is left alone. */
+export type Changes<F extends Fields> = {
+  readonly [K in keyof F]?:
+    | ValueOf<F[K]>
+    | (F[K] extends { required: true } ? never : null)
+    | undefined;
+};
+
+type Plain<F extends Fields> = Keys<
+  F,
+  "text" | "integer" | "number" | "boolean" | "date" | "datetime" | "select" | "money"
+>;
+type Comparable<F extends Fields> = { readonly [K in Plain<F>]: ValueOf<F[K]> } & {
+  readonly [K in References<F>]: string;
+} & Pick<System, "id" | "createdAt" | "updatedAt">;
+
+type Range<T> = Readonly<Record<"gt" | "gte" | "lt" | "lte", T>> & { readonly in: readonly T[] };
+type Filter<T> = T | null | AtLeastOne<Range<T>>;
+export type Where<F extends Fields> = {
+  readonly [K in keyof Comparable<F>]?: Filter<Comparable<F>[K]>;
+};
+type SortKey<F extends Fields> = Plain<F> | "createdAt" | "updatedAt";
+
+export type Guard<F extends Fields> = {
+  /** Refuses the change if someone saved the record after this version was read. */
+  readonly ifVersion?: string;
+  /** Refuses the change unless the stored record matches. */
+  readonly if?: Where<F>;
+};
+
+type Refused<Status extends string> = { readonly status: Status };
+export type Invalid = {
+  readonly status: "invalid";
+  /** `required`, `invalid` or `reference`, by field. */
+  readonly errors: Readonly<Record<string, string>>;
+};
+export type Duplicate = {
+  readonly status: "duplicate";
+  /** The fields of the unique rule that another record already satisfies. */
+  readonly fields: readonly string[];
+};
+type Saved<R> = { readonly status: "saved"; readonly record: R };
+type Changed<R> =
+  | Saved<R>
+  | Invalid
+  | Duplicate
+  /** `conflict` means a newer version exists. `unmet` means `if` did not match. */
+  | Refused<"missing" | "conflict" | "unmet">;
+
+type Increments<F extends Fields> = {
+  readonly [K in Keys<F, "integer" | "number" | "money">]?: number;
+};
+
+interface Query<F extends Fields> {
+  readonly where?: Where<F>;
+  readonly orderBy?: { readonly [K in SortKey<F>]?: "asc" | "desc" };
+  /** Up to 100. The default is 25. */
+  readonly limit?: number;
+  readonly cursor?: string | undefined;
 }
 
-type Options = Omit<DataConfig, "id">;
-export function data<const O extends Options>(
-  options: O,
-): O & {
-  readonly id: "data";
-  client(
-    binding: RecordsApi,
-    options?: ClientOptions,
-  ): {
-    readonly [Name in keyof O["collections"]]: CollectionClient<O["collections"][Name]>;
-  };
+interface Page<Item> {
+  readonly items: readonly Item[];
+  /** Pass this as `cursor` with the same query to read on. */
+  readonly nextCursor: string | null;
+}
+
+/** One collection's records. Helpers can accept this without knowing the rest of the site. */
+export interface RecordsClient<F extends Fields> {
+  get(id: string): Promise<RecordOf<F> | null>;
+  list(query?: Query<F>): Promise<Page<RecordOf<F>>>;
+  count(where?: Where<F>): Promise<number>;
+  create(values: NewValues<F>): Promise<Saved<RecordOf<F>> | Invalid | Duplicate>;
+  /** Saves the record once for this key. A repeat returns the current record unchanged. */
+  createIfAbsent(
+    key: string,
+    values: NewValues<F>,
+  ): Promise<(Saved<RecordOf<F>> & { readonly created: boolean }) | Invalid | Duplicate>;
+  update(
+    id: string,
+    change: Guard<F> & { readonly changes: Changes<F> },
+  ): Promise<Changed<RecordOf<F>>>;
+  /** Adds to stored numbers in one step, so concurrent calls all count. */
+  increment(
+    id: string,
+    change: Guard<F> & { readonly by: Increments<F> },
+  ): Promise<Changed<RecordOf<F>>>;
+  /** `referenced` means other records still point at this one. */
+  delete(
+    id: string,
+    guard?: Guard<F>,
+  ): Promise<Refused<"deleted" | "missing" | "conflict" | "unmet" | "referenced">>;
+}
+
+/** TypeScript accepts any object where a collection has nothing to include, so refuse it. */
+type Included<Targets, Names extends keyof Targets> = {
+  readonly include: [keyof Targets] extends [never] ? never : { readonly [K in Names]: true };
 };
-export function data(options: Options) {
-  return {
-    ...options,
-    id: "data" as const,
-    client(binding: RecordsApi, { cookie, createIfAbsent }: ClientOptions = {}) {
-      function collection(name: string) {
+
+/** Adds the references this site can expand. */
+export interface CollectionClient<F extends Fields, Targets> extends RecordsClient<F> {
+  get<const Include extends keyof Targets>(
+    id: string,
+    options: Included<Targets, Include>,
+  ): Promise<(RecordOf<F> & Expanded<F, Targets, Include>) | null>;
+  get(id: string): Promise<RecordOf<F> | null>;
+  list<const Include extends keyof Targets>(
+    query: Query<F> & Included<Targets, Include>,
+  ): Promise<Page<RecordOf<F> & Expanded<F, Targets, Include>>>;
+  list(query?: Query<F>): Promise<Page<RecordOf<F>>>;
+}
+
+/** The records of a collection, as in `Records<typeof bookings>`. */
+export type Records<Definition extends { readonly fields: Fields }> = RecordsClient<
+  Definition["fields"]
+>;
+
+interface BatchCollection<F extends Fields> {
+  /** Returns the new record's ID, which later operations in the batch can point at. */
+  create(values: NewValues<F>): string;
+  /** Skips the whole batch if a record with this key exists, so a retry is safe. */
+  createIfAbsent(key: string, values: NewValues<F>): string;
+  update(id: string, change: Guard<F> & { readonly changes: Changes<F> }): void;
+  increment(id: string, change: Guard<F> & { readonly by: Increments<F> }): void;
+  delete(id: string, guard?: Guard<F>): void;
+  /** Requires a record to exist, and to match, without changing it. */
+  check(id: string, guard?: Guard<F>): void;
+}
+
+type RefusedBatch = {
+  /** The record that stopped the batch. Nothing was saved. */
+  readonly collection: string;
+  readonly id: string;
+};
+export type BatchResult =
+  | { readonly status: "saved" }
+  /** An earlier commit created the record with this key. */
+  | ({ readonly status: "exists" } & RefusedBatch)
+  | (Invalid & RefusedBatch)
+  | (Duplicate & Omit<RefusedBatch, "id">)
+  | (Refused<"missing" | "conflict" | "unmet" | "referenced"> & RefusedBatch);
+
+export type Batch<C extends Collections> = {
+  readonly [Name in keyof C]: BatchCollection<C[Name]["fields"]>;
+} & {
+  /** Saves every operation, in order, or none of them. */
+  commit(): Promise<BatchResult>;
+};
+
+export type DataClient<C extends Collections> = {
+  readonly [Name in keyof C]: CollectionClient<C[Name]["fields"], TargetsOf<C, C[Name]["fields"]>>;
+} & {
+  /** Collects changes to several records that must be saved together. */
+  batch(): Batch<C>;
+};
+
+type Loose = Readonly<Record<string, Encodable>>;
+interface LooseGuard {
+  readonly ifVersion?: string;
+  readonly if?: Loose;
+}
+
+/** An undefined filter would vanish on the way to the Runtime and match every record. */
+function encodeFilters(collection: string, filters: Loose) {
+  for (const [name, value] of Object.entries(filters)) {
+    const bounds = value instanceof Object && !(value instanceof Date) ? Object.values(value) : [];
+    if (value === undefined || bounds.includes(undefined))
+      throw new Error(`The filter ${collection}.${name} is undefined. Leave it out to match all.`);
+  }
+  // SAFETY: Filter types only allow plain values and comparisons, and the Runtime checks them.
+  return encodeValues(filters) as Filters;
+}
+
+export function decodeRecord(
+  collections: Collections,
+  collection: string,
+  stored: StoredRecord,
+): DecodedValues {
+  const fields = collections[collection]?.fields ?? {};
+  const record = decodeValues(fields, stored);
+  record.createdAt = new Date(stored.createdAt);
+  record.updatedAt = new Date(stored.updatedAt);
+  for (const [name, field] of Object.entries(fields)) {
+    const value = stored[name];
+    if (field.type !== "reference" || value == null) continue;
+    const { collection: target } = field;
+    // SAFETY: The Runtime replaces a requested reference with the stored record.
+    const expand = (item: Json) => decodeRecord(collections, target, item as StoredRecord);
+    record[name] = Array.isArray(value) ? value.map(expand) : expand(value);
+  }
+  return record;
+}
+
+export function dataClient(connection: Connection, collections: Collections) {
+  function guard(collection: string, checks: LooseGuard = {}): Condition {
+    for (const [name, value] of Object.entries(checks))
+      if (value === undefined)
+        throw new Error(`${name} for ${collection} is undefined. Leave it out to skip the check.`);
+    const { ifVersion, if: condition } = checks;
+    return {
+      ...(ifVersion !== undefined && { ifVersion }),
+      ...(condition && { if: encodeFilters(collection, condition) }),
+    };
+  }
+  const operations = {
+    create: (collection: string, id: string, values: Loose, key?: string): Operation => ({
+      type: "create",
+      collection,
+      id,
+      values: encodeValues(values),
+      ...(key !== undefined && { key }),
+    }),
+    update: (
+      collection: string,
+      id: string,
+      { changes, ...rest }: LooseGuard & { readonly changes: Loose },
+    ): Operation => ({
+      type: "update",
+      collection,
+      id,
+      changes: encodeValues(changes),
+      ...guard(collection, rest),
+    }),
+    increment: (
+      collection: string,
+      id: string,
+      { by, ...rest }: LooseGuard & { readonly by: Readonly<Record<string, number>> },
+    ): Operation => ({ type: "update", collection, id, by, ...guard(collection, rest) }),
+    delete: (collection: string, id: string, rest?: LooseGuard): Operation => ({
+      type: "delete",
+      collection,
+      id,
+      ...guard(collection, rest),
+    }),
+    check: (collection: string, id: string, rest?: LooseGuard): Operation => ({
+      type: "check",
+      collection,
+      id,
+      ...guard(collection, rest),
+    }),
+  };
+
+  async function save(operation: Operation) {
+    const result = await connection.invoke<CommitResult>("commit", [operation]);
+    const { collection } = operation;
+    const decode = (record: StoredRecord) => decodeRecord(collections, collection, record);
+    switch (result.status) {
+      case "saved":
+        return result.record
+          ? { status: "saved", record: decode(result.record), created: true }
+          : { status: "deleted" };
+      case "exists":
+        return { status: "saved", record: decode(result.record), created: false };
+      case "invalid":
+        return { status: "invalid", errors: result.errors };
+      case "duplicate":
+        return { status: "duplicate", fields: result.fields };
+      default:
+        return { status: result.status };
+    }
+  }
+
+  function collection(name: string) {
+    const include = (selected?: Readonly<Record<string, true>>) =>
+      selected && { include: Object.keys(selected) };
+    return {
+      async get(id: string, options?: { include?: Readonly<Record<string, true>> }) {
+        const record = await connection.invoke<StoredRecord | null>("get", {
+          collection: name,
+          id,
+          ...include(options?.include),
+        });
+        return record && decodeRecord(collections, name, record);
+      },
+      async list({
+        where,
+        orderBy,
+        limit,
+        cursor,
+        include: selected,
+      }: {
+        where?: Loose;
+        orderBy?: Readonly<Record<string, "asc" | "desc">>;
+        limit?: number;
+        cursor?: string;
+        include?: Readonly<Record<string, true>>;
+      } = {}) {
+        const page = await connection.invoke<RecordPage>("list", {
+          collection: name,
+          ...(where && { where: encodeFilters(name, where) }),
+          ...(orderBy && { orderBy }),
+          ...(limit !== undefined && { limit }),
+          ...(cursor !== undefined && { cursor }),
+          ...include(selected),
+        });
         return {
-          create({ key, values, retryOnly }: CreateInput<Values>) {
-            return binding.recordCreate(name, key, values, cookie, retryOnly);
-          },
-          createIfAbsent(key: string, values: Values) {
-            if (createIfAbsent) return createIfAbsent(name, key, values);
-            return binding.recordCreateIfAbsent(name, key, values, cookie);
-          },
-          get(id: string) {
-            return binding.recordGet(name, id, cookie);
-          },
-          update(id: string, { ifVersion, changes }: UpdateInput<Changes>) {
-            return binding.recordUpdate(name, id, ifVersion, changes, cookie);
-          },
-          async list(query?: RecordQuery | string) {
-            if (query !== undefined && hasFilters(query)) checkFilters(query.where);
-            return binding.recordList(name, query, cookie);
-          },
+          items: page.items.map((record) => decodeRecord(collections, name, record)),
+          nextCursor: page.nextCursor,
         };
-      }
-      return Object.fromEntries(
-        Object.keys(options.collections).map((name) => [name, collection(name)] as const),
-      );
-    },
+      },
+      count: (where?: Loose) =>
+        connection.invoke<number>("count", {
+          collection: name,
+          ...(where && { where: encodeFilters(name, where) }),
+        }),
+      create: (values: Loose) => save(operations.create(name, crypto.randomUUID(), values)),
+      createIfAbsent: (key: string, values: Loose) =>
+        save(operations.create(name, crypto.randomUUID(), values, key)),
+      update: (id: string, change: Parameters<typeof operations.update>[2]) =>
+        save(operations.update(name, id, change)),
+      increment: (id: string, change: Parameters<typeof operations.increment>[2]) =>
+        save(operations.increment(name, id, change)),
+      delete: (id: string, rest?: LooseGuard) => save(operations.delete(name, id, rest)),
+    };
+  }
+
+  function batch() {
+    const pending: Operation[] = [];
+    function changes(name: string) {
+      const create = (values: Loose, key?: string) => {
+        const id = crypto.randomUUID();
+        pending.push(operations.create(name, id, values, key));
+        return id;
+      };
+      return {
+        create: (values: Loose) => create(values),
+        createIfAbsent: (key: string, values: Loose) => create(values, key),
+        update(id: string, change: Parameters<typeof operations.update>[2]) {
+          pending.push(operations.update(name, id, change));
+        },
+        increment(id: string, change: Parameters<typeof operations.increment>[2]) {
+          pending.push(operations.increment(name, id, change));
+        },
+        delete(id: string, rest?: LooseGuard) {
+          pending.push(operations.delete(name, id, rest));
+        },
+        check(id: string, rest?: LooseGuard) {
+          pending.push(operations.check(name, id, rest));
+        },
+      };
+    }
+    return {
+      ...Object.fromEntries(Object.keys(collections).map((name) => [name, changes(name)])),
+      async commit(): Promise<BatchResult> {
+        const result = await connection.invoke<CommitResult>("commit", pending);
+        if (result.status === "saved") return { status: "saved" };
+        if (result.status === "duplicate") return result;
+        const stopped = pending[result.operation];
+        const where = { collection: stopped?.collection ?? "", id: stopped?.id ?? "" };
+        if (result.status === "invalid")
+          return { status: "invalid", errors: result.errors, ...where };
+        if (result.status === "exists") return { status: "exists", ...where, id: result.record.id };
+        return { status: result.status, ...where };
+      },
+    };
+  }
+
+  return {
+    ...Object.fromEntries(Object.keys(collections).map((name) => [name, collection(name)])),
+    batch,
   };
 }

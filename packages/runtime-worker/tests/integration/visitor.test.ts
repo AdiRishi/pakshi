@@ -3,12 +3,14 @@ import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
 import Runtime, { SiteApi } from "../../src/index.ts";
+import { memoryQueue, siteClient } from "../client.ts";
 
 it("sends the site's own wording through the configured sender and keeps the code out of responses", async () => {
   const messages: (EmailMessageBuilder | EmailMessage)[] = [];
   const origin = "https://walks.example.com";
   const bindings: ConstructorParameters<typeof Runtime>[1] = {
     DB: env.DB,
+    JOBS: memoryQueue().queue,
     CONFIG: {
       auth: {
         id: "auth",
@@ -30,7 +32,7 @@ it("sends the site's own wording through the configured sender and keeps the cod
   };
   const context = createExecutionContext();
   const runtime = new Runtime(context, bindings);
-  const site = new SiteApi(context, bindings);
+  const site = siteClient(new SiteApi(context, bindings));
   const headers = { Authorization: "Bearer operator-token" };
   expect(
     (await runtime.fetch(new Request("https://staff/initialize", { method: "POST", headers })))

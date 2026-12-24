@@ -4,6 +4,7 @@ import { env } from "cloudflare:workers";
 import { assert, expect, it } from "vitest";
 
 import Runtime from "../../src/index.ts";
+import { memoryQueue } from "../client.ts";
 
 declare global {
   namespace Cloudflare {
@@ -33,6 +34,7 @@ function upload() {
 async function start() {
   const runtime = new Runtime(createExecutionContext(), {
     DB: env.DB,
+    JOBS: memoryQueue().queue,
     MEDIA: env.MEDIA,
     CONFIG: { media },
     RUN_ID: "walks",

@@ -1,50 +1,13 @@
-import type {
-  ContentConfig,
-  Entry,
-  Field,
-  Fields,
-  Page,
-  Query,
-  Values,
-} from "@repo/content-contract/site";
+import type { ContentConfig, Entry, Field, Fields, Page, Query } from "@repo/content-contract/site";
+import type { AtLeastOne, DataOf, Keys, References, ValueOf } from "@repo/fields/site";
 
 export type Options = Omit<ContentConfig, "id">;
 type Name<C extends Options> = keyof C["collections"] & string;
 type Ref = Extract<Field, { type: "reference" }>;
 type FieldsOf<C extends Options, N extends Name<C>> = C["collections"][N]["fields"];
 
-type Block<Variants extends Readonly<Record<string, Fields>>, Draft extends boolean> = {
-  [Kind in keyof Variants]: {
-    readonly type: Kind;
-    readonly data: Data<Variants[Kind], Draft>;
-  };
-}[keyof Variants];
-
-type Value<F extends Field, Draft extends boolean = false> = F extends { type: "number" }
-  ? number
-  : F extends { type: "boolean" }
-    ? boolean
-    : F extends { type: "datetime" }
-      ? Date
-      : F extends { type: "richText" }
-        ? Values
-        : F extends { type: "group" }
-          ? Data<F["fields"], Draft>
-          : F extends { type: "blocks" }
-            ? readonly Block<F["blocks"], Draft>[]
-            : string;
-
-type RequiredKeys<F extends Fields, Draft extends boolean> = Draft extends true
-  ? never
-  : {
-      [K in keyof F]: F[K] extends { required: true } ? K : never;
-    }[keyof F];
-
-type Data<F extends Fields, Draft extends boolean> = {
-  readonly [K in Exclude<RequiredKeys<F, Draft>, References<F>>]: Value<F[K], Draft>;
-} & {
-  readonly [K in Exclude<keyof F, RequiredKeys<F, Draft> | References<F>>]?: Value<F[K], Draft>;
-} & {
+/** A referenced entry can be unpublished, so its ID can be missing from public reads. */
+type Data<F extends Fields, Draft extends boolean> = DataOf<F, Draft> & {
   readonly [
     K in References<F> as F[K] extends { many: true } ? `${K}Ids` : `${K}Id`
   ]: F[K] extends { many: true } ? readonly string[] : string | null;
@@ -71,25 +34,12 @@ export type ContentEntry<
   readonly data: Data<FieldsOf<C, N>, Draft> & Expanded<C, FieldsOf<C, N>, Include>;
 };
 
-type Keys<F extends Fields, T extends Field["type"]> = {
-  [K in keyof F & string]: F[K]["type"] extends T ? K : never;
-}[keyof F & string];
-
-type Sortable = "text" | "datetime" | "number" | "boolean" | "media";
-type References<F extends Fields> = Keys<F, "reference">;
-export type ReferencesTo<C extends Options> = {
-  readonly [N in Name<C>]: {
-    readonly fields: {
-      readonly [K in References<FieldsOf<C, N>>]: { readonly collection: Name<C> };
-    };
-  };
-};
-
-type Range<T> = { readonly gte: T; readonly lte?: T } | { readonly gte?: T; readonly lte: T };
+type Ordered = "text" | "number" | "integer" | "money" | "date" | "datetime";
+type Sortable = Ordered | "boolean" | "select" | "media";
 
 type Filter<F extends Field> =
-  | Value<F>
-  | (F["type"] extends "text" | "number" | "datetime" ? Range<Value<F>> : never);
+  | (F extends Ref ? string : ValueOf<F>)
+  | (F["type"] extends Ordered ? AtLeastOne<Record<"gte" | "lte", ValueOf<F>>> : never);
 
 type Lookup<C extends Options, Include extends string> = Pick<Query, "fallback"> & {
   readonly locale?: C["locales"][number];

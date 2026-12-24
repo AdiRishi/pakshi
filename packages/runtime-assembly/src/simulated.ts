@@ -1,8 +1,11 @@
 import { randomBytes, randomUUID } from "node:crypto";
 
+import { deadLetterQueue } from "@repo/jobs";
 import { hasFormFiles, type RuntimeConfig } from "@repo/module-plan";
 import * as Schema from "effect/Schema";
 import { Miniflare, type MiniflareWorkerConfig } from "miniflare";
+
+const jobQueue = "pakshi-jobs";
 
 interface Settings {
   token: string;
@@ -24,6 +27,17 @@ export function simulatedWorker(
     settings;
   return {
     name: "pakshi-runtime",
+    triggers: [
+      {
+        type: "queue",
+        name: jobQueue,
+        maxBatchTimeout: 0,
+        maxRetries: 3,
+        retryDelay: 1,
+        deadLetterQueue: deadLetterQueue(jobQueue),
+      },
+      { type: "queue", name: deadLetterQueue(jobQueue), maxBatchTimeout: 0 },
+    ],
     compatibilityFlags: ["nodejs_compat"],
     compatibilityDate: "2026-12-01",
     manifest: {
@@ -33,6 +47,7 @@ export function simulatedWorker(
     },
     env: {
       DB: { type: "d1", id: "site" },
+      JOBS: { type: "queue", name: jobQueue },
       ...(config.content && { BACKFILL_LOADER: { type: "worker-loader" } }),
       ...(site && { SITE: { type: "worker", worker: site } }),
       ...(config.media && { MEDIA: { type: "r2", name: "media" } }),

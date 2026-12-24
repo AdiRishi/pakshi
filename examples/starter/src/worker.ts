@@ -14,7 +14,8 @@ declare module "@tanstack/react-start" {
 
 interface Bindings {
   PAKSHI_BUILD_ID?: string;
-  PAKSHI: RuntimeBinding<typeof config> & { fetch(url: string): Promise<Response> };
+  PAKSHI_RELEASE?: string;
+  PAKSHI: RuntimeBinding & { fetch(url: string): Promise<Response> };
 }
 
 export default class Site extends WorkerEntrypoint<Bindings> {

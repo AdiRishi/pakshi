@@ -1,23 +1,22 @@
+import { content } from "@pakshi/content";
 import {
   blocks,
   boolean,
   collection,
-  content,
   datetime,
+  defineSite,
+  defineSiteModule,
   group,
   media,
   number,
   reference,
   richText,
   text,
-  type ContentBinding,
-} from "@pakshi/content";
-import { defineSite, type Client } from "pakshi";
+  type Client,
+} from "pakshi";
 import { createClient, type RuntimeBinding } from "pakshi/server";
 
-const calendar = content({
-  locales: ["en", "fr"],
-  defaultLocale: "en",
+const config = defineSite({
   collections: {
     leaders: collection({ publishing: true, fields: { name: text({ required: true }) } }),
     walks: collection({
@@ -38,22 +37,20 @@ const calendar = content({
       },
       indexes: [["startsAt"], ["startLocation", "startsAt"]],
     }),
+    notes: collection({ fields: { walk: reference("walks"), body: text() } }),
   },
-});
-
-const config = defineSite({
   modules: {
-    calendar,
-    account: {
+    calendar: content({ locales: ["en", "fr"], defaultLocale: "en" }),
+    account: defineSiteModule({
       id: "account",
-      client(binding: { name(): Promise<string> }) {
-        return { name: () => binding.name() };
-      },
-    },
+      runtime: "@example/account/runtime",
+      options: {},
+      client: (connection) => ({ name: () => connection.invoke<string>("name", null) }),
+    }),
   },
 });
 
-export async function render(binding: RuntimeBinding<typeof config>) {
+export async function render(binding: RuntimeBinding) {
   const site: Client<typeof config> = createClient(config, binding);
   const page = await site.calendar.walks.list({
     locale: "fr",
@@ -113,9 +110,15 @@ export async function preview(site: Client<typeof config>, token: string) {
   return draft?.data.name;
 }
 
-export async function rejectInvalidCalls(binding: ContentBinding, site: Client<typeof config>) {
-  // @ts-expect-error A site using two modules needs both sets of RPC methods.
-  createClient(config, binding);
+export async function rejectInvalidCalls(site: Client<typeof config>) {
+  // @ts-expect-error Collections without publishing are the site's own records.
+  await site.calendar.notes.list();
+  // @ts-expect-error Published entries are read through Content.
+  await site.data.walks.list();
+  const note = await site.data.notes.get("one");
+  const walk: string | null | undefined = note?.walkId;
+  // @ts-expect-error A record cannot expand an entry that Content stores.
+  await site.data.notes.get(walk ?? "", { include: { walk: true } });
   // @ts-expect-error A misspelled collection must not resolve.
   await site.calendar.trails.list();
   // @ts-expect-error Staff operations are not on the site client.
@@ -136,11 +139,13 @@ export async function rejectInvalidCalls(binding: ContentBinding, site: Client<t
   await site.calendar.walks.list({ orderBy: { leader: "desc" } });
 }
 
-content({
-  locales: ["en"],
-  defaultLocale: "en",
+defineSite({
+  modules: { content: content({ locales: ["en"], defaultLocale: "en" }) },
   collections: {
     // @ts-expect-error A reference must name a collection defined on this site.
     walks: collection({ publishing: true, fields: { leader: reference("missing") } }),
   },
 });
+
+// @ts-expect-error The default language must be one of the site's languages.
+content({ locales: ["en"], defaultLocale: "fr" });

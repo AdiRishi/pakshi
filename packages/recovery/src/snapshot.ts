@@ -1,14 +1,13 @@
 import { constants as sqlite, DatabaseSync } from "node:sqlite";
 
 import { hasFormFiles } from "@repo/module-plan";
-import { recordTable } from "@repo/records";
 import type { ReleaseBuild } from "@repo/release-format";
 import { schemaTable } from "@repo/schema-plan";
 import { z } from "zod";
 
 const formTables = ["forms_revisions", "forms_drafts", "forms_submissions", "forms_inbox"];
 const retentionTables = ["forms_retention", "forms_tombstones"];
-const journals = ["module_migrations", "migration_backfills"];
+const journals = ["migration_backfills"];
 const content = [
   "content_environment",
   "content_entries",
@@ -54,8 +53,6 @@ const allowed = new Set([
   ...journals,
   ...content,
   schemaTable,
-  "collection_release",
-  "collection_revisions",
   ...media,
   "forms_uploads",
   ...deliveries,
@@ -72,15 +69,23 @@ export function hasFormRetention(tables: readonly string[]) {
   return retention;
 }
 
-export function isModuleData(name: string) {
-  return /^ext_(?:[a-f0-9]{2})+_[a-z][a-z0-9_]*$/u.test(name);
+/** The Runtime's own releases, pending work and guests. */
+const coreModules = ["runtime", "jobs", "guests", "workflow"];
+/** Sessions, codes and staff accounts stay out of an archive that developers can open. */
+const privateOwners = new Set(["staff", "site", "test"]);
+/** Features that are not modules yet also keep secrets, so only their listed tables qualify. */
+const unported = new Set(["forms", "email", "media", "content", "payments", "commerce", "orders"]);
+
+function owner(table: string) {
+  return /^([a-z][a-z0-9]*)_[a-z0-9_]+$/u.exec(table)?.[1];
 }
 
 export function isBackupTable(name: string) {
+  const module = owner(name);
   return (
     allowed.has(name) ||
-    isModuleData(name) ||
-    /^(?:content_live|records)_(?:[a-f0-9]{2})+$/u.test(name)
+    /^content_live_(?:[a-f0-9]{2})+$/u.test(name) ||
+    (module !== undefined && !privateOwners.has(module) && !unported.has(module))
   );
 }
 
@@ -90,15 +95,11 @@ export function backupTables(
   moduleTables: string[] = [],
 ) {
   const tables: string[] = [];
-  if (config.extensions) {
-    const prefixes = config.extensions.map(
-      ({ name }) => "ext_" + Buffer.from(name).toString("hex") + "_",
-    );
-    for (const name of moduleTables) {
-      if (isModuleData(name) && prefixes.some((prefix) => name.startsWith(prefix)))
-        tables.push(name);
-    }
-  }
+  const owners = new Set([
+    ...coreModules,
+    ...(config.modules ?? []).map(({ id }) => id.replaceAll("-", "")),
+  ]);
+  for (const name of moduleTables) if (owners.has(owner(name) ?? "")) tables.push(name);
   if (config.auth) {
     tables.push("site_user");
     if (format >= 2) tables.push("site_two_factor");
@@ -113,7 +114,7 @@ export function backupTables(
     if (format < 3) throw new Error("A Forms webhook requires a complete retention schema.");
     tables.push("forms_webhook_deliveries");
   }
-  if (format >= 4 && (config.content || config.data)) tables.push(schemaTable);
+  if (format >= 4 && config.content) tables.push(schemaTable);
   if (config.content) {
     tables.push(...content);
     for (const name of Object.keys(config.content.collections)) {
@@ -121,23 +122,13 @@ export function backupTables(
     }
   }
   if (config.media) tables.push(...media);
-  if (config.data) tables.push(...Object.keys(config.data.collections).map(recordTable));
   if (format >= 5) {
     for (const group of checkoutModules) {
       if (group.some((name) => moduleTables.includes(name))) tables.push(...group);
     }
   }
-  if (format >= 5 && (config.content || config.data)) {
-    tables.push("collection_revisions", "collection_release");
-    for (const table of moduleTables) {
-      if (!isBackupTable(table)) continue;
-      if (
-        (config.content && table.startsWith("content_live_")) ||
-        (config.data && table.startsWith("records_"))
-      )
-        tables.push(table);
-    }
-  }
+  if (format >= 5 && config.content)
+    tables.push(...moduleTables.filter((table) => table.startsWith("content_live_")));
   if (!tables.length) throw new Error("No application tables to export.");
   for (const journal of journals) {
     if (moduleTables.includes(journal)) tables.push(journal);
@@ -290,7 +281,7 @@ export function inspectSnapshot(path: string, expected: readonly string[]) {
   db.exec("PRAGMA trusted_schema=OFF");
   const tables = expected.map((name) => (evidence.includes(name) ? "evidence_" + name : name));
   checkTables(db, tables);
-  if (tables.includes("collection_revisions")) {
+  if (tables.includes(schemaTable) && tables.includes("runtime_releases")) {
     const sources = db.prepare(`SELECT DISTINCT source FROM ${schemaTable}`).all();
     for (const row of sources) {
       if (!tables.includes(z.string().parse(row.source)))

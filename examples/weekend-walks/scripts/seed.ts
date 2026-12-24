@@ -1,11 +1,11 @@
-import type { ContentEntry } from "@pakshi/content";
+import type { DataOf } from "pakshi";
 
-import type config from "../pakshi.config.ts";
+import type { leaders } from "../src/collections/leaders.ts";
+import type { walks } from "../src/collections/walks.ts";
 import { addDays, dayKey, weekdayOf } from "../src/dates.ts";
 
-type Content = typeof config.modules.content;
-type Leader = ContentEntry<Content, "leaders">["data"];
-type Walk = ContentEntry<Content, "walks">["data"];
+type Leader = DataOf<typeof leaders.fields>;
+type Walk = DataOf<typeof walks.fields>;
 type Route = Pick<Walk, "title" | "meetingPoint" | "summary" | "body">;
 
 interface Publish {

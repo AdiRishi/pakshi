@@ -1,4 +1,4 @@
-import { Link, useHydrated } from "@tanstack/react-router";
+import { useHydrated } from "@tanstack/react-router";
 import { type ReactNode, useRef } from "react";
 
 import { formatDay } from "../days";
@@ -23,9 +23,7 @@ export interface Draft {
   riderId: string;
   fields: Record<FieldName, string>;
   invalid: readonly FieldName[];
-  submission:
-    | { status: "editing" | "conflict" | "invalid" }
-    | { status: "sending" | "retry"; booking: Booking };
+  submission: { status: "editing" | "invalid" } | { status: "sending" | "retry"; booking: Booking };
 }
 
 export function newDraft(riderId: string, serviceId = ""): Draft {
@@ -38,7 +36,6 @@ export function newDraft(riderId: string, serviceId = ""): Draft {
 }
 
 const notices = {
-  conflict: "We could not confirm this booking. Check My repairs before you book again.",
   invalid: "That service or day is no longer available. Reload the page and choose again.",
   retry:
     "We lost the connection, so your booking may have arrived. Send it again and we will only book you in once.",
@@ -80,7 +77,7 @@ export function BookingForm({
           settle(status === "retry" ? { status: "retry", booking } : { status: "editing" });
           return onSessionEnded();
         }
-        settle({ status: reply === "missing" ? "invalid" : reply });
+        settle({ status: "invalid" });
       })
       .catch(() => settle({ status: "retry", booking }));
   }
@@ -211,33 +208,19 @@ export function BookingForm({
         </Labelled>
       </fieldset>
       <div aria-live="polite">
-        {notice && (
-          <p className="bg-mist mt-8 rounded-md p-4 font-medium">
-            {notice}
-            {status === "conflict" && (
-              <>
-                {" "}
-                <Link to="/repairs" className="link">
-                  My repairs
-                </Link>
-              </>
-            )}
-          </p>
-        )}
+        {notice && <p className="bg-mist mt-8 rounded-md p-4 font-medium">{notice}</p>}
       </div>
-      {status !== "conflict" && (
-        <button
-          type="submit"
-          className="button mt-8 w-full sm:w-auto"
-          disabled={!hydrated || status === "sending"}
-        >
-          {status === "sending"
-            ? "Booking your repair"
-            : status === "retry"
-              ? "Send again"
-              : "Book this repair"}
-        </button>
-      )}
+      <button
+        type="submit"
+        className="button mt-8 w-full sm:w-auto"
+        disabled={!hydrated || status === "sending"}
+      >
+        {status === "sending"
+          ? "Booking your repair"
+          : status === "retry"
+            ? "Send again"
+            : "Book this repair"}
+      </button>
     </form>
   );
 }

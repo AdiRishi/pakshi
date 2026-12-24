@@ -1,0 +1,248 @@
+import {
+  Caller,
+  Database,
+  defineJob,
+  defineModule,
+  Environment,
+  handleJob,
+  Invocation,
+  Jobs,
+  operation,
+  Site,
+  SiteError,
+  staffOperation,
+  Users,
+  type CoreServices,
+  type InvocationServices,
+  type StaffMember,
+} from "@pakshi/runtime";
+import { migrations as jobTables, type JobsRuntime } from "@repo/jobs";
+import type { Credentials, Json } from "@repo/protocol";
+import { SiteOptions } from "@repo/site-callbacks";
+import { eq } from "drizzle-orm";
+import { sqliteTable, text } from "drizzle-orm/sqlite-core";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+
+/** Each event the site listens to is a job of its own, so staff can see which one failed. */
+const siteEvent = (handler: string) => defineJob(handler, Schema.Json);
+
+const callSite = Effect.fnUntraced(function* (handler: string, input: Json) {
+  const { callSite: call } = yield* Invocation;
+  if (!call) return yield* new SiteError({ message: "The Site Worker is not connected." });
+  return yield* Effect.tryPromise({
+    try: () => call(handler, input),
+    catch: (error) =>
+      new SiteError({ message: error instanceof Error ? error.message : String(error) }),
+  });
+});
+
+/** Runs the site's own handlers for events and schedules, as background jobs. */
+export const siteModule = defineModule({
+  name: "site",
+  options: SiteOptions,
+  make: ({ handlers, schedules }) =>
+    Effect.succeed({
+      jobs: handlers
+        .filter((handler) => handler.startsWith("event:"))
+        .map((handler) =>
+          handleJob(siteEvent(handler), (job) => Effect.asVoid(callSite(handler, { ...job }))),
+        ),
+      schedules: schedules.map(({ name, cron, timezone }) => ({
+        name,
+        cron,
+        timezone,
+        run: ({ id, attempt, scheduledAt, manual }) =>
+          Effect.asVoid(
+            callSite("schedule:" + name, {
+              id,
+              attempt,
+              scheduledAt: scheduledAt.toISOString(),
+              manual,
+            }),
+          ),
+      })),
+    }),
+});
+
+const guests = sqliteTable("guests_credentials", { id: text("id").primaryKey() });
+const isCredential = Schema.is(Schema.String.check(Schema.isUUID(4)));
+
+/** Only a digest is stored, so a copy of the database holds no usable credential. */
+function guestId(credential: string) {
+  return Effect.promise(async () => {
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(credential));
+    return new Uint8Array(digest).toHex();
+  });
+}
+
+const identifyGuest = Effect.fnUntraced(function* (
+  { db, run }: Database["Service"],
+  credential: string | undefined,
+) {
+  if (!isCredential(credential)) return null;
+  const [found] = yield* run(
+    db
+      .select()
+      .from(guests)
+      .where(eq(guests.id, yield* guestId(credential))),
+  );
+  return found?.id ?? null;
+});
+
+/** Remembers a browser that has not signed in. */
+export const guestsModule = defineModule({
+  name: "guests",
+  options: Schema.Struct({}),
+  migrations: [["CREATE TABLE guests_credentials (id TEXT PRIMARY KEY) STRICT"]],
+  make: Effect.fnUntraced(function* () {
+    const database = yield* Database;
+    return {
+      site: {
+        issue: operation(
+          Schema.Struct({ credential: Schema.NullOr(Schema.String) }),
+          Schema.String,
+          Effect.fnUntraced(function* ({ credential }) {
+            if (credential && (yield* identifyGuest(database, credential))) return credential;
+            const issued = crypto.randomUUID();
+            yield* database.run(database.db.insert(guests).values({ id: yield* guestId(issued) }));
+            return issued;
+          }),
+        ),
+      },
+    };
+  }),
+});
+
+const JobReport = Schema.Struct({
+  failures: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      module: Schema.String,
+      name: Schema.String,
+      status: Schema.Literals(["retrying", "failed"]),
+      attempts: Schema.Int,
+      error: Schema.String,
+      failedAt: Schema.String,
+    }),
+  ),
+  schedules: Schema.Array(
+    Schema.Struct({
+      module: Schema.String,
+      name: Schema.String,
+      cron: Schema.String,
+      timezone: Schema.String,
+      nextAt: Schema.NullOr(Schema.String),
+      lastAt: Schema.NullOr(Schema.String),
+    }),
+  ),
+});
+
+export const jobsModule = (jobs: JobsRuntime) =>
+  defineModule({
+    name: "jobs",
+    options: Schema.Struct({}),
+    migrations: jobTables,
+    permissions: {
+      read: { label: "See background jobs" },
+      manage: { label: "Run and retry background jobs" },
+    },
+    make: () =>
+      Effect.succeed({
+        staff: {
+          list: staffOperation({
+            permission: "read",
+            input: Schema.Struct({ before: Schema.optionalKey(Schema.String) }),
+            output: JobReport,
+            run: ({ before }) => jobs.report(before),
+          }),
+          retry: staffOperation({
+            permission: "manage",
+            input: Schema.Struct({ id: Schema.String }),
+            output: Schema.Struct({ retried: Schema.Boolean }),
+            run: ({ id }) => Effect.map(jobs.retry(id), (retried) => ({ retried })),
+          }),
+          run: staffOperation({
+            permission: "manage",
+            input: Schema.Struct({
+              module: Schema.String,
+              name: Schema.String,
+              /** The job's ID. Send the same one again after a lost reply. */
+              id: Schema.String.check(Schema.isUUID(4)),
+            }),
+            output: Schema.Struct({ started: Schema.Boolean }),
+            run: ({ module, name, id }) =>
+              Effect.map(jobs.runNow(module, name, id), (started) => ({ started })),
+          }),
+        },
+      }),
+  });
+
+interface CoreOptions {
+  readonly database: Database["Service"];
+  readonly jobs: JobsRuntime;
+  readonly environment: Environment["Service"];
+  readonly site: SiteOptions;
+}
+
+/** The services every module can use, scoped to that module where it matters. */
+export function coreServices({ database, jobs, environment, site }: CoreOptions) {
+  const handlers = new Set(site.handlers);
+  const siteJobs = jobs.forModule("site");
+  const siteService: Site["Service"] = {
+    handles: (handler) => handlers.has(handler),
+    call: (handler, input) =>
+      handlers.has(handler)
+        ? callSite(handler, input)
+        : Effect.fail(new SiteError({ message: `The site has no ${handler} handler.` })),
+    event: (handler, payload) =>
+      handlers.has(handler)
+        ? Effect.map(siteJobs.save(siteEvent(handler), payload), (statement) => [statement])
+        : Effect.succeed([]),
+  };
+  return (module: string): Context.Context<CoreServices> =>
+    Context.make(Database, database).pipe(
+      Context.add(Environment, environment),
+      Context.add(Site, siteService),
+      Context.add(Jobs, jobs.forModule(module)),
+    );
+}
+
+/** One request, queue message or cron run. */
+export interface Arrival {
+  readonly waitUntil: (work: Promise<unknown>) => void;
+  readonly callSite: Invocation["Service"]["callSite"];
+  readonly credentials?: Credentials | undefined;
+  readonly staff?: StaffMember | null;
+}
+
+/** Supplies what belongs to this arrival alone, then finishes its follow-up work. */
+export const arrive = <A, E>(
+  effect: Effect.Effect<A, E, InvocationServices>,
+  database: Database["Service"],
+  services: Context.Context<never>,
+  { waitUntil, callSite: call, credentials = {}, staff = null }: Arrival,
+): Effect.Effect<A, E> =>
+  Effect.gen(function* () {
+    const { cookie, guest } = credentials;
+    const users = Context.getOption(services, Users);
+    const later = new Set<Effect.Effect<void>>();
+    const caller = {
+      staff,
+      guest: yield* Effect.cached(Effect.orDie(identifyGuest(database, guest))),
+      user: yield* Effect.cached(
+        cookie && Option.isSome(users) ? users.value.current(cookie) : Effect.succeed(null),
+      ),
+    };
+    return yield* effect.pipe(
+      Effect.provideService(Caller, caller),
+      Effect.provideService(Invocation, { callSite: call, after: (work) => later.add(work) }),
+      Effect.ensuring(
+        Effect.sync(() => {
+          for (const work of later) waitUntil(Effect.runPromise(work));
+        }),
+      ),
+    );
+  });

@@ -1,5 +1,5 @@
 {
   "extends": "@repo/typescript-config/base.json",
   "include": ["src"],
-  "compilerOptions": { "noEmit": true }
+  "compilerOptions": { "noEmit": true, "allowImportingTsExtensions": true }
 }

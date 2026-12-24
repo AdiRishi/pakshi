@@ -1,4 +1,4 @@
-import { createStaffClient, StaffError, type Permission, type Session } from "@pakshi/staff";
+import { createStaffClient, StaffError, type Session } from "@pakshi/staff";
 import { queryOptions } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 
@@ -53,11 +53,11 @@ export const contentQuery = queryOptions({
 
 export const recordCollectionsQuery = queryOptions({
   queryKey: ["record-collections"],
-  queryFn: () => api.recordCollections(),
+  queryFn: () => api.data("collections", null),
   staleTime: Infinity,
 });
 
-export function can(session: Session, ...permissions: Permission[]) {
+export function can(session: Session, ...permissions: string[]) {
   return permissions.some((permission) => session.permissions.includes(permission));
 }
 

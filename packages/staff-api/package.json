@@ -3,8 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./dist/index.js",
-    "./records": "./dist/records.js"
+    ".": "./dist/index.js"
   },
   "scripts": {
     "typecheck": "tsc --noEmit && tsc -p tests",
@@ -19,18 +18,16 @@
     "@pakshi/media-runtime": "workspace:*",
     "@pakshi/orders-runtime": "workspace:*",
     "@pakshi/payments-runtime": "workspace:*",
+    "@pakshi/runtime": "workspace:*",
     "@repo/checkout": "workspace:*",
     "@repo/commerce-contract": "workspace:*",
     "@repo/content-contract": "workspace:*",
     "@repo/diagnostics": "workspace:*",
     "@repo/forms-contract": "workspace:*",
-    "@repo/jobs": "workspace:*",
     "@repo/media-contract": "workspace:*",
     "@repo/module-plan": "workspace:*",
     "@repo/orders-contract": "workspace:*",
     "@repo/permissions": "workspace:*",
-    "@repo/records": "workspace:*",
-    "@repo/runtime-rpc": "workspace:*",
     "@repo/staff-directory": "workspace:*",
     "@repo/test-inbox": "workspace:*",
     "effect": "catalog:"

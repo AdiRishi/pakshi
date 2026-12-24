@@ -1,14 +1,14 @@
-import { defineSiteModule } from "@repo/sdk-client";
-import { defineWorkflow } from "@repo/workflow-protocol/definition";
+import { connect, defineSiteModule } from "@repo/sdk-client";
+import { createWorkflow } from "@repo/workflow-protocol/definition";
 import { z } from "zod";
 
 declare const PAYMENT_HOURS: number;
 
 const bookings = defineSiteModule({
-  name: "bookings",
-  version: "1.0.0",
+  id: "bookings",
+  runtime: "@walks/bookings",
   options: {},
-  client: (invoke) => ({
+  client: ({ invoke }) => ({
     async quote(bookingId: string) {
       return z.int().parse(await invoke("quote", { bookingId }));
     },
@@ -20,8 +20,8 @@ const bookings = defineSiteModule({
   }),
 });
 
-export default defineWorkflow({
-  site: { modules: { bookings } },
+export default createWorkflow({
+  connect: (binding) => ({ bookings: bookings.client(connect(binding, bookings.id)) }),
   input: z.strictObject({ bookingId: z.string() }),
   async run({ input, step, site }) {
     const cents = await step.do("Read agreed quote", () => site.bookings.quote(input.bookingId));

@@ -100,3 +100,9 @@ export function fieldLabel(name: string) {
       .replaceAll(/\bid\b/g, "ID")
   );
 }
+
+/** Names background work after what the site calls it, and the module it belongs to. */
+export function jobLabel({ module, name }: { module: string; name: string }) {
+  const label = fieldLabel(name.replace(/^(?:event|schedule):/u, ""));
+  return module === "site" ? label : `${fieldLabel(module)}, ${label}`;
+}

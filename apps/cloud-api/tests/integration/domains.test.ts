@@ -41,6 +41,7 @@ const namespace = {
 };
 function send(request: Request) {
   return control.fetch(request, {
+    INSTALLATION: "club",
     CONTROL: { operators, projects: [walks, tours, preview] },
     ACTIVATION_TOKEN: "host",
     RELEASES: env.RELEASES,
@@ -72,6 +73,8 @@ async function publish(target: Project, deployment = 1) {
     deployment,
     attempt: crypto.randomUUID(),
     buildId: "b".repeat(64),
+    installationBuild: "b".repeat(64),
+    schema: "c".repeat(64),
     activatedBy: target.owner,
     runtime: runtimeName(target),
   };

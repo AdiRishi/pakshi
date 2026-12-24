@@ -13,7 +13,8 @@ export function isWorkflowEntry(file: string) {
   return dirname(file) === resolve(directory) && file.endsWith(".ts") && !file.endsWith(".d.ts");
 }
 
-export async function buildWorkflows() {
+/** Builds every file in src/workflows, which must include each one the site declares. */
+export async function buildWorkflows(declared: readonly string[]) {
   const workflows: WorkflowBundle[] = [];
   const dependencies = new Set<string>();
   if (existsSync(directory)) {
@@ -48,5 +49,8 @@ export async function buildWorkflows() {
       }
     }
   }
+  for (const name of declared)
+    if (!workflows.some((workflow) => workflow.name === name))
+      throw new Error(`The site declares the workflow ${name}. Add ${directory}/${name}.ts.`);
   return { workflows, dependencies: [...dependencies] };
 }

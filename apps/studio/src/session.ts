@@ -20,7 +20,6 @@ const permissionModule = {
   "content.edit": "content",
   "content.publish": "content",
   "media.manage": "media",
-  "records.manage": "data",
   "commerce.manage": "commerce",
   "orders.read": "orders",
   "orders.manage": "orders",

@@ -1,11 +1,11 @@
-import { media, type MediaBinding, type MediaSize, type MediaView } from "@pakshi/media";
+import { media, type MediaSize, type MediaView } from "@pakshi/media";
 import { defineSite, type Client } from "pakshi";
-import { createClient } from "pakshi/server";
+import { createClient, type RuntimeBinding } from "pakshi/server";
 
 const config = defineSite({ modules: { gallery: media() } });
 
 export async function image(
-  binding: MediaBinding,
+  binding: RuntimeBinding,
   id: string,
   size: MediaSize,
 ): Promise<Response | null> {

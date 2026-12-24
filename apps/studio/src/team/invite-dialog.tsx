@@ -1,4 +1,4 @@
-import { StaffError, type Permission } from "@pakshi/staff";
+import { StaffError } from "@pakshi/staff";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy } from "lucide-react";
 import { useState, type SubmitEvent } from "react";
@@ -38,11 +38,11 @@ function InviteForm({ onClose, onIssued }: InviteFormProps) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const [email, setEmail] = useState("");
-  const [permissions, setPermissions] = useState<Permission[]>([]);
+  const [permissions, setPermissions] = useState<string[]>([]);
   const [submitted, setSubmitted] = useState(false);
   const validEmail = email.trim().length <= 254 && regexes.email.test(email.trim());
   const invite = useMutation({
-    mutationFn: (input: { email: string; permissions: Permission[] }) => api.invite(input),
+    mutationFn: (input: { email: string; permissions: string[] }) => api.invite(input),
     onSuccess: ({ token }, input) => {
       onIssued({
         email: input.email,

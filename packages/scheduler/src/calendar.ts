@@ -24,29 +24,15 @@ export const Schedule = Schema.Struct({
         "Use a named IANA time zone.",
     ),
   ),
-  handler: Schema.NonEmptyString.check(Schema.isTrimmed()),
-  version: Schema.Int.check(Schema.isGreaterThan(0)),
 });
 export type Schedule = typeof Schedule.Type;
 
-export const ScheduleEvent = Schema.Struct({
-  name: Schedule.fields.name,
-  timezone: Schedule.fields.timezone,
-  scheduledAt: Schema.String.check(
-    Schema.makeFilter(
-      (value) =>
-        (value.endsWith("Z") && Option.isSome(DateTime.make(value))) || "Use a UTC timestamp.",
-    ),
-  ),
-  manual: Schema.Boolean,
-});
-export type ScheduleEvent = typeof ScheduleEvent.Type;
-
-export function localTime(at: number, timezone: string) {
+function localTime(at: number, timezone: string) {
   return DateTime.toDate(DateTime.makeZonedUnsafe(at, { timeZone: timezone }));
 }
 
-export function nextRun({ cron, timezone }: Schedule, after: number) {
+/** The next matching local time. A missing minute never runs and a repeated one runs once. */
+export function nextRun({ cron, timezone }: Omit<Schedule, "name">, after: number) {
   // Enumerate wall times first. Resolving a missing time directly can move it
   // past a valid match on the same day, especially across a half-hour gap.
   const expression = Cron.parseUnsafe(cron, "UTC");

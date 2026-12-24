@@ -1,0 +1,126 @@
+import {
+  InvalidRelease,
+  type CoreServices,
+  type ModuleHandlers,
+  type RuntimeModule,
+} from "@pakshi/runtime";
+import { MigrationError, prepareMigrations } from "@repo/migrations";
+import type { JsonObject } from "@repo/protocol";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Scope from "effect/Scope";
+
+/** A module this release uses, with the site's settings for it. */
+export interface ModuleEntry {
+  readonly module: RuntimeModule;
+  readonly options: JsonObject;
+}
+
+export interface LoadedModule {
+  readonly module: RuntimeModule;
+  readonly handlers: ModuleHandlers;
+}
+export type LoadedModules = ReadonlyMap<string, LoadedModule>;
+
+const invalid = (message: string) => new InvalidRelease({ message });
+
+/** "email/Email" is the Email service of the email module. */
+function missing(module: string, service: string) {
+  const [owner = service, name = service] = service.split("/");
+  return invalid(
+    `${module} needs ${name}. Add the ${owner} module to modules in pakshi.config.ts.`,
+  );
+}
+
+/** Puts every module after the ones whose services it needs. */
+export const planModules = Effect.fnUntraced(function* (entries: readonly ModuleEntry[]) {
+  const byName = new Map<string, ModuleEntry>();
+  const providers = new Map<string, ModuleEntry>();
+  for (const entry of entries) {
+    const { name, provides } = entry.module;
+    if (byName.has(name)) return yield* invalid(`Add the ${name} module only once.`);
+    byName.set(name, entry);
+    for (const service of provides) providers.set(service, entry);
+  }
+  const ordered = new Set<ModuleEntry>();
+  const path: string[] = [];
+  const visit: (entry: ModuleEntry) => Effect.Effect<void, InvalidRelease> = Effect.fnUntraced(
+    function* (entry) {
+      if (ordered.has(entry)) return;
+      const { name, needs } = entry.module;
+      if (path.includes(name))
+        return yield* invalid(
+          `${[...path.slice(path.indexOf(name)), name].join(" needs ")}. Remove one of these modules.`,
+        );
+      path.push(name);
+      for (const service of needs) {
+        const provider = providers.get(service);
+        if (!provider) return yield* missing(name, service);
+        yield* visit(provider);
+      }
+      path.pop();
+      ordered.add(entry);
+    },
+  );
+  for (const entry of byName.values()) yield* visit(entry);
+  return [...ordered];
+});
+
+/**
+ * Builds the modules of one release. Releases never change, so a Worker isolate can
+ * build each one once and keep it. Nothing here may do I/O or hold a request's data.
+ */
+export const loadModules = Effect.fnUntraced(function* (
+  entries: readonly ModuleEntry[],
+  core: (module: string) => Context.Context<CoreServices>,
+) {
+  const scope = Scope.makeUnsafe();
+  let provided = Context.empty();
+  const configured = [];
+  for (const { module, options } of yield* planModules(entries)) {
+    const settings = yield* module.configure(options);
+    if (settings.layer) {
+      const services = Context.merge(provided, core(module.name));
+      provided = Context.merge(
+        provided,
+        yield* Effect.provideService(settings.layer(services), Scope.Scope, scope),
+      );
+    }
+    configured.push({ module, make: settings.make });
+  }
+  const loaded = new Map<string, LoadedModule>();
+  for (const { module, make } of configured) {
+    const handlers = yield* make(Context.merge(provided, core(module.name)));
+    loaded.set(module.name, { module, handlers });
+  }
+  return { modules: loaded, services: provided };
+});
+
+/** Installs migrations, checks every module against the stored data, then applies its changes. */
+export const prepareModules = Effect.fnUntraced(function* (
+  d1: D1Database,
+  modules: LoadedModules,
+  release: { readonly hides: boolean },
+) {
+  const migrate = (run: () => Promise<void>) =>
+    Effect.tryPromise({
+      try: run,
+      catch: (error) =>
+        error instanceof MigrationError ? invalid(error.message) : new Error(String(error)),
+    });
+  let apply = async () => {};
+  yield* migrate(async () => {
+    apply = await prepareMigrations(
+      d1,
+      [...modules.values()].map(({ module }) => ({
+        module: module.name,
+        migrations: module.migrations,
+      })),
+    );
+  });
+  yield* migrate(() => apply());
+  const changes: Effect.Effect<void, Error>[] = [];
+  for (const { handlers } of modules.values())
+    if (handlers.prepare) changes.push(yield* handlers.prepare(release));
+  for (const change of changes) yield* change;
+});

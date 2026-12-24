@@ -20,7 +20,7 @@ async function loseReply(page: Page, path: string) {
   );
 }
 
-test("an owner runs a job once and sees a decision through after lost replies", async ({
+test("an owner runs a job and sees a decision through after lost replies", async ({
   createSite,
   browser,
 }) => {
@@ -42,13 +42,12 @@ test("an owner runs a job once and sees a decision through after lost replies", 
   await expect(page.getByText("United Kingdom Time")).toBeVisible();
   await page.getByRole("button", { name: "Run now" }).click();
   const confirm = page.getByRole("alertdialog");
-  await loseReply(page, "/jobs/trigger");
+  await loseReply(page, "/api/jobs/run");
   await confirm.getByRole("button", { name: "Run now" }).click();
   await expect(confirm.getByRole("alert")).toBeVisible();
   await confirm.getByRole("button", { name: "Run now" }).click();
-  await expect(page.getByText("That run had already started")).toBeVisible();
-  await expect(page.getByText("started by hand")).toHaveCount(1);
-  await expect(page.locator("li").getByText("Finished", { exact: true })).toBeVisible();
+  await expect(page.getByText("Check calendar started")).toBeVisible();
+  await expect(page.getByText("No problems")).toBeVisible();
 
   await page.getByRole("link", { name: "Workflows" }).click();
   await page.getByRole("button", { name: "Start", exact: true }).click();
@@ -80,17 +79,4 @@ test("an owner runs a job once and sees a decision through after lost replies", 
   // The next run offers the fields that the first one used.
   await page.getByRole("button", { name: "Start", exact: true }).click();
   await expect(dialog.getByLabel("Booking ID", { exact: true })).toHaveValue("");
-});
-
-test("a site without jobs or workflows has no activity to open", async ({
-  createSite,
-  browser,
-}) => {
-  await using run = await launch(await createSite("no-activity"), "--fresh", owner);
-  await using page = await browser.newPage();
-  await acceptInvitation(page, run.inviteFile);
-  await expect(page.getByRole("link", { name: "Content", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Activity" })).toHaveCount(0);
-  await page.goto(new URL("studio/#/activity/jobs", run.staffURL).href);
-  await expect(page.getByText("You don't have access to this area")).toBeVisible();
 });

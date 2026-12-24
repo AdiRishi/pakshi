@@ -28,7 +28,11 @@
   },
   "devDependencies": {
     "@pakshi/access": "workspace:*",
+    "@pakshi/auth": "workspace:*",
+    "@pakshi/payments": "workspace:*",
+    "@repo/protocol": "workspace:*",
     "@repo/runtime-worker": "workspace:*",
+    "@repo/sdk-client": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "catalog:",
     "esbuild": "catalog:",

@@ -72,6 +72,52 @@ The public SDK exposes ordinary values and methods that return Promises. Install
 
 A module can offer operations to the site, to staff, and to other modules. Declare these separately, and expose each one only where it belongs. Site code can submit a form. Only the staff API exposes the inbox. Neither the site nor staff get a method for marking an email as sent, because only the Runtime knows that.
 
+### Define a module
+
+Built-in and third-party modules use the same `defineModule` from `@pakshi/runtime`. The [reservations example](https://github.com/AdiRishi/pakshi/tree/main/examples/reservations) holds a fixed number of seats and a waiting list. This is its outline.
+
+```ts title="The Runtime half of a reservations module"
+export default defineModule({
+	name: "reservations",
+	options: Schema.Struct({ capacity: Schema.Int }),
+	permissions: { manage: { label: "Manage reservations" } },
+	migrations: [["CREATE TABLE reservations_seats (...) STRICT"]],
+	make: Effect.fnUntraced(function* ({ capacity }) {
+		const { db, run, batch } = yield* Database
+		const jobs = yield* Jobs
+		return {
+			site: { reserve: operation(Reference, Status, takeSeat) },
+			staff: {
+				release: staffOperation({
+					permission: "manage",
+					input: Reference,
+					output: Released,
+					run: releaseSeat,
+				}),
+			},
+			jobs: [handleJob(FillSeat, offerToNextInLine)],
+		}
+	}),
+})
+```
+
+- `name` is permanent. The module's tables start with it, and its permissions, pending jobs and staff addresses use it.
+- `options` is the schema for what the site sets in `pakshi.config.ts`. An invalid setting stops the release.
+- `make` returns what the module can do. Besides `site`, `staff` and `jobs`, it can return `schedules`, `webhooks` at `/webhooks/<module>/<name>`, and `http` for whole requests that the site passes on, such as an upload.
+- `prepare` checks stored data against the new settings and returns the additive change to make. The Runtime first installs every module's migrations. It then runs every check, and applies the changes they return only when all of them pass. A refused release can leave its migrations installed. The live release ignores the tables and columns it does not know.
+
+Module webhooks only work on a standalone Runtime for now. Pakshi Cloud has no public `/webhooks` address, so a provider cannot reach a module on a managed site.
+
+Every module can use five services: `Database` for Drizzle queries and atomic batches, `Jobs` for [background work](/architecture/execution), `Site` for events and hooks, `Environment`, and `Caller` for the guest, signed-in user or staff member behind this call. The Runtime looks up the signed-in user only if the module asks.
+
+A module that needs another module's service lists it in `needs`. The other module lists it in `provides` and supplies a `layer`. TypeScript rejects a `make` that uses a service missing from `needs`, and the Runtime uses the same list to put modules in order. If the provider is absent, the release stops with the fix.
+
+```text title="A missing module"
+subscriptions needs Access. Add the access module to modules in pakshi.config.ts.
+```
+
+A staff operation is available at `POST /api/<module>/<operation>`, with JSON in and out. The Runtime checks the permission it declares, such as `reservations.manage`, and the staff owner can grant that permission on the team page. Neither the Runtime nor Studio keeps a list of modules.
+
 ## How the SDK gets its types
 
 The SDK infers its types directly from the site's configuration. The starter contains this file, and the author never has to edit it.
@@ -121,11 +167,17 @@ Some helpers, such as `requireUser()`, stop the current action if the visitor is
 
 The host performs these steps when it prepares a deployment.
 
-1. **Check the configuration.** Find duplicate names, circular dependencies, unsupported versions, and missing dependencies.
+1. **Check the configuration.** Find duplicate names, circular dependencies, invalid settings, and missing dependencies.
 2. **Match every requirement to something that can meet it.** Check the actual account and not only the type of provider. Subscriptions need recurring billing, and a merchant account that accepts one-off payments may not support that.
 3. **Assemble the Runtime** from the selected modules and adapters.
 
-For each request, the Runtime then creates a new context that holds the environment and the caller. Credentials for one request must never be stored where another request could read them.
+The Runtime's code decides which modules exist. Each release's saved configuration decides what they do. Preparing a release checks the whole configuration, applies additive changes, and saves it under the hash of its contents. A saved release never changes, so the Runtime builds its modules once and reuses them.
+
+Every Site Worker carries the ID of its release. During a switch or a rollback, a page from the old release keeps the old settings while a page from the new one gets the new settings. Any module setting can change with a site release. The release stops if the change would lose or misread stored data, or if the host cannot supply what it needs. The message names the setting or field and the fix.
+
+The Site Worker reaches the Runtime through one private connection with two methods. `invoke` calls a module's operation with JSON, and `request` passes on a whole request such as an upload. A new module needs no change to the connection, the managed gateway or the SDK.
+
+For each request, the Runtime then creates a new context that holds the caller and the connection to the site's code. Credentials for one request must never be stored where another request could read them.
 
 Modules call each other through declared operations. When a membership ends, Subscriptions asks Access to remove the access that the membership gave. It cannot edit Access's tables. Access supplies a writer restricted to membership grants. Expiring a pass leaves the customer's separate purchase of Harbour Loop intact.
 
@@ -153,25 +205,20 @@ The SDK uses Worker RPC to reach the Runtime. Keep that hidden. Site authors sho
 
 ## Ways to extend Pakshi
 
-The club can implement its own date approval rules with ordinary site code. Now two clubs want to sell a fixed number of places and maintain a waiting list. If that feature has to reserve the last place and create a booking [in one commit](/architecture/data#protect-the-last-seat), it needs a module with authority over both records.
+The club can implement its own date approval rules with ordinary site code. Now two clubs want to sell a fixed number of places and maintain a waiting list. Each could write it with [a batch](/architecture/data#protect-the-last-seat), but a module lets them share the tables, the rules and the job that offers a freed place to the next person.
 
 An independent author can distribute that module. Each club installs the site package and chooses its own SDK name, just as it did for Forms. The host supplies the trusted implementation.
 
 ```ts title="An independently published reservations module"
 import { reservations } from "@example/reservations"
 
-const modules = {
-	...existingModules,
-	places: reservations(),
-}
+export default defineSite({
+	modules: { places: reservations(12) },
+})
 ```
 
 ```ts title="Reserve a place from a server function"
-return site.places.reserve({
-	walkId,
-	quantity: 1,
-	idempotencyKey: requestId,
-})
+return site.places.reserve(bookingId)
 ```
 
 The module author defines `reserve` and its capacity rules. The second club could register the same package as `tickets` and call `site.tickets.reserve`. Neither club needs to change Pakshi itself.
@@ -190,32 +237,15 @@ Code that runs in the Runtime has access to everything the Runtime holds, so it 
 
 ## Install an independent module
 
-See the [reservations example](https://github.com/AdiRishi/pakshi/tree/main/examples/reservations). A module has a stable name and an exact version. The site's configuration key only chooses how its agent calls the module.
+1. The site package calls `defineSiteModule` from `pakshi`. It gives the module's permanent `id`, the package that implements it in the Runtime, the JSON options, and a typed client. Installing it does not install Effect.
+2. The Runtime package exports the result of `defineModule`. The two halves share the same `id` and `name`.
+3. In a standalone project, add both packages to `package.json`. The CLI bundles the Runtime half of each module the site selects, with one shared copy of Effect, Drizzle and `@pakshi/runtime`.
+4. An operator who hosts other people's sites sets `PAKSHI_CATALOGUE` to a JSON file that maps each approved module ID to its trusted file, such as `{ "reservations": "./src/runtime.ts" }`. Only those modules can then run. The managed operator reads `modules.json` in the host state directory.
 
-1. The site package calls `defineSiteModule` from `pakshi`. It provides a name, version, JSON options, and a typed client. Only the name, version, and options go into the deployment plan.
-2. The trusted package exports the result of `defineRuntimeModule` from `@pakshi/runtime`. It declares the same name and version, an Effect schema for the options, and any required module names. Its `setup` function receives the validated options and the environment's database.
-3. The host operator maps each approved `name@version` to its trusted entry file. For local or standalone use, set `PAKSHI_CATALOGUE` to the file containing this JSON map. The private managed operator reads `modules.json` in the host state directory. Keep the catalogue and its implementations outside the site.
-4. The host bundles the selected implementations and rehearses initialization against temporary storage before deploying the Runtime. Initialization rejects missing dependencies, version mismatches, and cycles. It runs each module's initializer after its dependencies. Make initialization safe to repeat.
-
-Declare `content`, `data`, or `forms` in `requires` if a migration or initializer reads those modules. The Runtime validates the field changes first, runs independent initializers, then installs the collections and initial questions before any dependent initializer runs. A failed dependent initializer stops activation. Its dependencies stay installed. An initializer can run more than once, so use a stable key for each write.
-
-A module exposes operations on `site`. Each `operation` has an input schema, a result schema, and a handler. The Runtime resolves the visitor and guest identities for the request. A handler that needs a signed-in visitor must check `caller.user`. A missing or invalid credential provides no identity. Keep internal operations out of `site`.
+Before it deploys a Runtime with independent modules, the CLI starts it once against temporary storage. A module that cannot load stops the deployment. Adding a module to a site that is already live needs a [Runtime upgrade](/operations/releases#upgrade-the-standalone-runtime), because the installed Runtime does not contain its code.
 
 ### Change a module's tables
 
-Declare [numbered migrations](/architecture/migrations#apply-migrations-safely) in the trusted implementation. The `migrations` function receives only the table naming helper. Use the same helper in `setup` to query the table.
+`migrations` is a list of steps, and each step is a list of SQL statements that run together. The first step is number 1. Append a new step for each change and leave the earlier ones as they are. The Runtime stops if an installed step has been edited. [Apply migrations safely](/architecture/migrations#apply-migrations-safely) explains the history it keeps.
 
-```ts
-migrations: ({ dataTable }) => [
-  {
-    id: 1,
-    statements: [
-      `CREATE TABLE IF NOT EXISTS ${dataTable("seats")} (reference TEXT PRIMARY KEY) STRICT`,
-    ],
-  },
-],
-```
-
-Start at 1. Append each new change and keep the earlier statements intact. The Runtime checks the enabled modules' history before it runs their migrations. Each module's changes run after its dependencies and before its own `initialize` effect. Use that effect for repeatable setup that depends on site options.
-
-The module name owns the migration history and determines the table prefix. Both stay stable across releases and SDK aliases. The backup command includes these tables for enabled modules. Keep provider secrets and transient credentials out of them. The operator must preserve the trusted implementations and catalogue separately.
+Every table name must start with the module's name and an underscore, without hyphens. The backup command includes every table the release's modules own, so keep provider secrets and short-lived credentials out of them.

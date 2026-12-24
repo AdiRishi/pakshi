@@ -14,13 +14,12 @@ import {
   type OrderUpdate,
   type PaymentPage,
   type Question,
-  type RecordAction,
+  type RecordPage,
   type RefundResult,
   type RetentionDays,
   type StaffClient,
   type StaffOrder,
   type StaffPayment,
-  type StaffPage,
   type WorkflowDetail,
 } from "@pakshi/staff";
 
@@ -73,22 +72,45 @@ export function deleteSubmission(staff: StaffClient, receipt: string): Promise<v
 }
 
 export async function confirmBooking(staff: StaffClient, cursor?: string) {
-  const collections = await staff.recordCollections();
-  const bookings = collections.find(({ id }) => id === "bookings");
+  const collections = await staff.data("collections", null);
+  const bookings = collections.find(({ name }) => name === "bookings");
   if (!bookings) return;
-  const page: StaffPage = await staff.records(bookings.id, "fr", cursor);
+  const page: RecordPage = await staff.data("list", {
+    collection: bookings.name,
+    where: { status: "new" },
+    ...(cursor && { cursor }),
+  });
   const booking = page.items[0];
-  const choice = booking?.choices[0];
-  if (!booking || !choice) return;
+  if (!booking) return;
   const { id, version } = booking;
-  const action: RecordAction = { id, version, value: choice.value };
-  await staff.applyRecord(bookings.id, action);
-  // @ts-expect-error Studio only receives fields that the site displays.
-  Object.keys(booking.values);
+  const target = { collection: bookings.name, id };
+  const confirmed = await staff.data("action", {
+    ...target,
+    version,
+    action: "confirm",
+    input: { day: "2027-03-04" },
+  });
+  if (confirmed.status === "refused") return confirmed.message;
   // @ts-expect-error Staff must act on the version they reviewed.
-  await staff.applyRecord(bookings.id, { id, value: choice.value });
-  // @ts-expect-error Staff cannot update fields directly.
-  await staff.applyRecord(bookings.id, { id, version, changes: { confirmedDate: choice.value } });
+  await staff.data("update", { ...target, changes: { status: "new" } });
+  // @ts-expect-error The Data module has no such operation.
+  await staff.data("erase", target);
+  return confirmed.status;
+}
+
+interface Kennel {
+  handlers?: {
+    staff: {
+      release: { input?: (input: { stay: string }) => void; output?: { released: boolean } };
+    };
+  };
+}
+
+export async function releaseDog(staff: StaffClient, stay: string): Promise<boolean> {
+  const kennel = staff.module<Kennel>("kennel");
+  // @ts-expect-error The module's own types check what a staff app sends.
+  await kennel("release", { dog: stay });
+  return (await kennel("release", { stay })).released;
 }
 
 export async function receiveStock({ commerce }: StaffClient, idempotencyKey: string) {

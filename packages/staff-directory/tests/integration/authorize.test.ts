@@ -1,4 +1,4 @@
-import type { Invitation, Permission, Session } from "@repo/permissions";
+import type { Invitation, Session } from "@repo/permissions";
 import { env } from "cloudflare:workers";
 import { afterEach, assert, beforeEach, expect, it, vi } from "vitest";
 
@@ -16,6 +16,8 @@ const origin = "https://studio.example.com";
 const project = "production:walks";
 const preview = "preview:walks";
 const modules = ["forms", "content", "media"];
+const modulePermissions = [{ id: "kennel.manage", label: "Manage the kennel" }];
+const site = async () => ({ modules, permissions: modulePermissions });
 const secret = crypto.randomUUID();
 const email = "ada@example.com";
 const password = "walking on the beach";
@@ -30,7 +32,7 @@ function browser(cookie = "", target = project) {
       for (const [key, value] of new Headers(overrides)) headers.set(key, value);
     }
     const request = new Request(origin + path, { method, headers, body: body ?? null });
-    return authorize(request, { db: env.DB, project: target, secret, modules, trusted: false });
+    return authorize(request, { db: env.DB, project: target, secret, site, trusted: false });
   };
 }
 
@@ -43,7 +45,7 @@ async function issue(path: "/bootstrap" | "/password-resets", target: string, ad
     db: env.DB,
     project: target,
     secret,
-    modules,
+    site,
     trusted: true,
   });
   assert(result instanceof Response);
@@ -96,7 +98,7 @@ async function owner() {
   return signedIn(await accept(await tokenOf(await bootstrap())));
 }
 
-function invite(send: ReturnType<typeof browser>, email: string, permissions: Permission[]) {
+function invite(send: ReturnType<typeof browser>, email: string, permissions: string[]) {
   return send("POST", "/invitations", JSON.stringify({ email, permissions }));
 }
 
@@ -141,7 +143,7 @@ it("checks the project, existing password and single use of a shared-account inv
   const { session } = await signedIn(success);
   expect(session).toMatchObject({ project: preview, name: "Ada", owner: true });
   expect(session.id).not.toBe(primary.session.id);
-  expect(await browser(primary.cookie, preview)("GET", "/inbox")).toEqual(session);
+  expect(await browser(primary.cookie, preview)("GET", "/inbox")).toMatchObject({ id: session.id });
 });
 
 it("lets a sole owner reset once, revokes all sessions and preserves both memberships", async () => {
@@ -163,7 +165,9 @@ it("lets a sole owner reset once, revokes all sessions and preserves both member
     await browser()("POST", "/session", JSON.stringify({ email, password: replacement })),
   );
   expect(login.session).toEqual(primary.session);
-  expect(await browser(login.cookie, preview)("GET", "/inbox")).toEqual(other.session);
+  expect(await browser(login.cookie, preview)("GET", "/inbox")).toMatchObject({
+    id: other.session.id,
+  });
   expect(await bootstrap()).toMatchObject({ status: 409 });
 });
 
@@ -211,6 +215,17 @@ it("keeps reset issuance out of Studio and checks the origin and password before
   expect(await reset(token)).toMatchObject({ status: 204 });
 });
 
+it("grants the permissions the site's modules declare and no others", async () => {
+  const { send, session } = await owner();
+  expect(session.permissions).toContain("kennel.manage");
+  expect(session.modulePermissions).toEqual(modulePermissions);
+  const address = "sam@example.com";
+  expect(await invite(send, address, ["kennel.burn"])).toMatchObject({ status: 403 });
+  const token = await tokenOf(await invite(send, address, ["kennel.manage"]));
+  const sam = await signedIn(await accept(token, "Sam"));
+  expect(sam.session.permissions).toEqual(["kennel.manage"]);
+});
+
 it("blocks missing or foreign origins, non-JSON cookie writes and mixed bearer credentials", async () => {
   const { send, cookie } = await owner();
   const missingOrigin = new Request(origin + "/session", {
@@ -218,7 +233,7 @@ it("blocks missing or foreign origins, non-JSON cookie writes and mixed bearer c
     headers: { cookie, "Content-Type": "application/json" },
   });
   expect(
-    await authorize(missingOrigin, { project, secret, modules, db: env.DB, trusted: false }),
+    await authorize(missingOrigin, { project, secret, site, db: env.DB, trusted: false }),
   ).toMatchObject({ status: 403 });
   expect(
     await send("DELETE", "/session", undefined, { origin: "https://site.example.com" }),
@@ -238,7 +253,7 @@ it("blocks missing or foreign origins, non-JSON cookie writes and mixed bearer c
 it("accepts multipart only on the same-origin media upload route", async () => {
   const { send, session } = await owner();
   const multipart = { "Content-Type": "multipart/form-data; boundary=----WebKitFormBoundary0001" };
-  expect(await send("POST", "/media", undefined, multipart)).toEqual(session);
+  expect(await send("POST", "/media", undefined, multipart)).toMatchObject({ id: session.id });
   expect(
     await send("POST", "/media", undefined, { ...multipart, origin: "https://site.example.com" }),
   ).toMatchObject({ status: 403 });
@@ -269,7 +284,7 @@ it("applies grant changes and removal to an active session before the next opera
   const { send } = await owner();
   const token = await tokenOf(await invite(send, "sam@example.com", ["inbox.read"]));
   const sam = await signedIn(await accept(token, "Sam"));
-  expect(await sam.send("GET", "/inbox")).toEqual(sam.session);
+  expect(await sam.send("GET", "/inbox")).toMatchObject({ id: sam.session.id });
   expect(await sam.send("PATCH", "/inbox/receipt")).toMatchObject({ status: 403 });
   expect(await sam.send("GET", "/team")).toMatchObject({ status: 403 });
   const path = "/team/" + sam.session.id;
@@ -290,10 +305,10 @@ it("separates editing and publishing and revokes the authority behind a schedule
   const lou = await signedIn(await accept(token, "Lou"));
   const actor = lou.session.id;
   const entry = "/content/walks/harbour";
-  expect(await lou.send("GET", entry + "?locale=fr")).toEqual(lou.session);
+  expect(await lou.send("GET", entry + "?locale=fr")).toMatchObject({ id: lou.session.id });
   expect(await lou.send("POST", "/content/walks")).toMatchObject({ status: 403 });
   expect(await lou.send("POST", entry + "/restore")).toMatchObject({ status: 403 });
-  expect(await lou.send("POST", entry + "/schedule")).toEqual(lou.session);
+  expect(await lou.send("POST", entry + "/schedule")).toMatchObject({ id: lou.session.id });
   expect(await canPublish(env.DB, project, actor)).toBe(true);
   expect(await canPublish(env.DB, preview, actor)).toBe(false);
 
@@ -379,5 +394,5 @@ it("revokes the signed-out browser's cookie without revoking other sessions", as
   );
   expect(await second.send("DELETE", "/session")).toMatchObject({ status: 204 });
   expect(await second.send("GET", "/inbox")).toMatchObject({ status: 401 });
-  expect(await first.send("GET", "/inbox")).toEqual(first.session);
+  expect(await first.send("GET", "/inbox")).toMatchObject({ id: first.session.id });
 });

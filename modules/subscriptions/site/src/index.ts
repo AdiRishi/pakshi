@@ -1,18 +1,24 @@
-import type { SubscriptionOperations, ShopBinding } from "@repo/payments-contract/api";
-import type { ClientOptions } from "pakshi/server";
+import type { SubscriptionOperations } from "@repo/payments-contract/api";
+import type { Connection } from "pakshi";
 
 export type { Pass } from "@repo/payments-contract/api";
 
 export function subscriptions() {
   return {
     id: "subscriptions" as const,
-    client(binding: ShopBinding<SubscriptionOperations>, visitor: ClientOptions = {}) {
+    client(connection: Connection) {
       return {
         list() {
-          return binding.shop("subscriptions", null, visitor);
+          return connection.invoke<SubscriptionOperations["subscriptions"]["result"]>(
+            "subscriptions",
+            null,
+          );
         },
         cancelAtPeriodEnd(agreementId: string) {
-          return binding.shop("stopRenewals", agreementId, visitor);
+          return connection.invoke<SubscriptionOperations["stopRenewals"]["result"]>(
+            "stopRenewals",
+            agreementId,
+          );
         },
       };
     },

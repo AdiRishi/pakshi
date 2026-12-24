@@ -1,4 +1,4 @@
-import type { Permission, Session } from "@pakshi/staff";
+import type { Session } from "@pakshi/staff";
 import {
   Banknote,
   CalendarClock,
@@ -33,7 +33,7 @@ export interface Area {
   /** The module that a site must enable to have this area. */
   module?: "forms" | "orders" | "payments" | "commerce" | "data" | "content" | "media";
   /** Holding any one of these permissions makes the area useful. */
-  any?: Permission[];
+  any?: string[];
   /** Decides access that a module and a permission can't describe. */
   when?: (session: Session) => boolean;
 }
@@ -60,7 +60,7 @@ const areas: readonly Area[] = [
     label: "records",
     icon: ClipboardCheck,
     module: "data",
-    any: ["records.manage"],
+    any: ["data.manage"],
   },
   {
     to: "/content",

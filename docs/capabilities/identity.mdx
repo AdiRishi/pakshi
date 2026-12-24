@@ -182,7 +182,7 @@ Custom staff clients can call `staff.resetPassword({ email, token, password })` 
 
 Permissions are given for each kind of operation in each environment, such as editing content, publishing it, or reading the inbox. Names such as editor and coordinator in this specification are examples of people who hold some of those permissions. An owner can invite someone to edit content without giving them access to the source code or to deployments.
 
-Pakshi does not know about a site's own roles. The Weekend Walks starter uses the `records.manage` grant for coordinators. A site can also restrict an action to specific staff IDs. An editor who can publish a walk may have no authority to confirm bookings. The [restriction on editing a booking status directly](/decisions#what-still-needs-designing) still needs a design.
+Pakshi does not know about a site's own roles. Each module declares its own permissions, and the team page lists them. The Weekend Walks starter uses `data.manage` for coordinators. An action receives the staff member's ID, email and whether they own the staff account, so a site can restrict it further. An editor who can publish a walk may have no authority to confirm bookings. A field marked [`readOnly`](/architecture/data#define-a-collection) can only change through the site's code.
 
 ### Custom staff screens and actions
 
@@ -193,10 +193,11 @@ A screen inside a frame never receives the staff session. It sends its request t
 When a coordinator [chooses Friday on the booking calendar](/group-walks#confirm-a-date-in-studio), the call goes through the Runtime.
 
 1. The Runtime checks the staff member's session and permissions.
-2. It calls the site's action over a private connection, and passes the action being performed and a staff ID that is only meaningful on this site. It must not pass the person's Pakshi Cloud account ID.
-3. The Site Worker receives the verified identity as `input.actor` in the private `staffAction` call. A browser cannot invoke that method. The Runtime validates the proposed changes and checks the reviewed version before saving.
+2. It checks the action's typed input, and that nobody has changed the record since the staff member read it.
+3. It calls the site's action over a private connection, and passes the record, the input, and a staff ID that is only meaningful on this site. It must not pass the person's Pakshi Cloud account ID. A browser cannot make this call.
+4. The site's code makes the change with its own client and returns a message for the staff member.
 
-The Site Worker never receives the staff session or any credentials belonging to the host. If the action then calls a protected operation in the Runtime, the Runtime checks permission again.
+The Site Worker never receives the staff session or any credentials belonging to the host. The action runs with the site's own access, so its code decides whether this person may do it.
 
 ## Organizations and projects in Pakshi Cloud
 

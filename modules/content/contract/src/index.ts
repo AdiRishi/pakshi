@@ -1,3 +1,4 @@
+import { FieldGroups, Fields, label } from "@repo/fields";
 import * as Schema from "effect/Schema";
 
 import type * as Content from "./types.ts";
@@ -5,7 +6,6 @@ import type * as Content from "./types.ts";
 export type * from "./types.ts";
 
 export type ContentConfig = Content.ContentConfig;
-export type Field = Content.Field;
 export type Values = Content.Values;
 export type Write = Content.Write;
 export type Decision = Content.Decision;
@@ -15,47 +15,11 @@ export type Query = Content.Query;
 export type DraftQuery = Content.DraftQuery;
 
 const flag = Schema.optionalKey(Schema.Boolean);
-const label = Schema.optionalKey(Schema.NonEmptyString.check(Schema.isTrimmed()));
-const options = {
-  key: Schema.optionalKey(Schema.NonEmptyString),
-  label,
-  required: flag,
-  localized: flag,
-  unique: flag,
-};
-const fields = Schema.Record(
-  Schema.String,
-  Schema.suspend((): Schema.Codec<Content.Field> => Field),
-).check(Schema.isBetweenProperties(1, 80));
-export const Field = Schema.Union([
-  Schema.Struct({ type: Schema.Literal("text"), ...options, multiline: flag }),
-  Schema.Struct({
-    type: Schema.Literals(["datetime", "number", "boolean", "richText", "media"]),
-    ...options,
-  }),
-  Schema.Struct({
-    type: Schema.Literal("reference"),
-    ...options,
-    collection: Schema.NonEmptyString,
-    many: flag,
-  }),
-  Schema.Struct({ type: Schema.Literal("group"), ...options, fields }),
-  Schema.Struct({
-    type: Schema.Literal("blocks"),
-    ...options,
-    blocks: Schema.Record(Schema.String, fields).check(Schema.isMinProperties(1)),
-  }),
-]);
-
 const collection = Schema.Struct({
   publishing: Schema.Literal(true),
   label,
-  fields,
-  indexes: Schema.optionalKey(
-    Schema.Array(
-      Schema.Array(Schema.NonEmptyString).check(Schema.isNonEmpty(), Schema.isUnique()),
-    ).check(Schema.isUnique()),
-  ),
+  fields: Fields,
+  indexes: Schema.optionalKey(FieldGroups),
 });
 
 export const ContentConfig = Schema.Struct({
@@ -119,5 +83,12 @@ export const Query = Schema.Struct({
   limit: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 }))),
   cursor,
 }) satisfies Schema.Codec<Query>;
-export { hasMediaFields, isScalar, validateConfig } from "./config.ts";
-export { isDate, mediaReferences, validateValues } from "./values.ts";
+export { validateConfig } from "./config.ts";
+export {
+  Field,
+  hasMediaFields,
+  isDate,
+  isScalar,
+  mediaReferences,
+  validateValues,
+} from "@repo/fields";

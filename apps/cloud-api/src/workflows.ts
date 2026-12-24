@@ -32,7 +32,11 @@ export async function selectWorkflows(
     new Request("https://staff/workflow-catalogue/" + operation, {
       method: "POST",
       headers,
-      body: JSON.stringify({ deployment: route.deployment, active: route.workflows }),
+      body: JSON.stringify({
+        deployment: route.deployment,
+        active: route.workflows,
+        release: route.schema,
+      }),
     }),
   );
   if (result.status === 404)

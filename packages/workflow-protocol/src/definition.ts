@@ -1,6 +1,5 @@
 import type { CloudflareWorkersModule as Workers } from "@cloudflare/workers-types";
 import type { Json, ModuleBinding } from "@repo/protocol";
-import { createClient, type Client, type SiteConfig } from "@repo/sdk-client";
 
 import { workflowInstanceId } from "./identity.ts";
 import type { WorkflowRun, WorkflowRuntime } from "./protocol.ts";
@@ -9,24 +8,28 @@ export interface WorkflowBindings {
   readonly RUNTIME: WorkflowRuntime;
 }
 
-interface Definition<Config extends SiteConfig<ModuleBinding>, Input> {
-  readonly site: Config;
+export interface WorkflowContext<Site, Input> {
+  readonly input: Input;
+  readonly step: Workers.WorkflowStep;
+  readonly site: Site;
+}
+
+interface Definition<Site, Input> {
+  /** Connects the run to the release that started it. */
+  readonly connect: (binding: ModuleBinding) => Site;
   readonly input: { parse(value: Json): Input };
-  run(context: {
-    readonly input: Input;
-    readonly step: Workers.WorkflowStep;
-    readonly site: Client<Config>;
-  }): Promise<Json | void>;
+  readonly run: (context: WorkflowContext<Site, Input>) => Promise<Json | void>;
 }
 
 type WorkflowClass = abstract new (...args: never[]) => Workers.WorkflowEntrypoint;
 export type WorkflowDefinition = (base: typeof Workers.WorkflowEntrypoint) => WorkflowClass;
 
-export function defineWorkflow<Config extends SiteConfig<ModuleBinding>, Input>(
-  definition: Definition<Config, Input>,
-): WorkflowDefinition;
-export function defineWorkflow<Input>(definition: Definition<SiteConfig<ModuleBinding>, Input>) {
-  return (base: typeof Workers.WorkflowEntrypoint) =>
+export function createWorkflow<Site, Input>({
+  connect,
+  input: schema,
+  run: execute,
+}: Definition<Site, Input>): WorkflowDefinition {
+  return (base) =>
     class SiteWorkflow extends base<WorkflowBindings, WorkflowRun> {
       override async run(event: Workers.WorkflowEvent<WorkflowRun>, step: Workers.WorkflowStep) {
         const run = event.payload;
@@ -36,11 +39,12 @@ export function defineWorkflow<Input>(definition: Definition<SiteConfig<ModuleBi
         const saved = await step.do("Load input", async () =>
           JSON.stringify(await this.env.RUNTIME.workflowInput(run)),
         );
-        const input = definition.input.parse(JSON.parse(saved));
-        const site = createClient(definition.site, {
-          invoke: (request) => this.env.RUNTIME.workflowInvoke(run, request),
+        const { RUNTIME } = this.env;
+        const site = connect({
+          invoke: (call) => RUNTIME.workflowInvoke(run, call),
+          request: (module, request) => RUNTIME.workflowRequest(run, module, request),
         });
-        return definition.run({ input, step, site });
+        return execute({ input: schema.parse(JSON.parse(saved)), step, site });
       }
     };
 }

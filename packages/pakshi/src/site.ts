@@ -1,0 +1,239 @@
+import type { ActionDefinition } from "@repo/data-contract/site";
+import type { Fields, References } from "@repo/fields/site";
+import type { Json } from "@repo/protocol";
+import type { Connection, SiteModule } from "@repo/sdk-client";
+
+import type { Callback } from "./callbacks.js";
+import { dataClient, type Collections, type DataClient } from "./data.js";
+
+type Groups<F extends Fields> = readonly (readonly (keyof F & string)[])[];
+
+interface PrivateCollection extends DefinedCollection {
+  readonly publishing?: never;
+  /** Each rule allows one record per combination of values. A missing value is exempt. */
+  readonly unique?: readonly (readonly string[])[];
+}
+
+/** Drafts and published revisions, from the Content module. */
+export interface PublishedCollection extends DefinedCollection {
+  readonly publishing: true;
+}
+
+interface DefinedCollection {
+  readonly label?: string;
+  readonly fields: Fields;
+  readonly indexes?: readonly (readonly string[])[];
+}
+
+type Collection = PrivateCollection | PublishedCollection;
+type AnyCollections = Readonly<Record<string, Collection>>;
+
+/** Defines records that this site owns. `publishing: true` adds drafts and translations. */
+export function collection<const Definition extends Collection>(
+  definition: Definition & {
+    readonly indexes?: Groups<Definition["fields"]>;
+    readonly unique?: Groups<Definition["fields"]>;
+  },
+): Definition {
+  return definition;
+}
+
+type PublishedNames<C extends AnyCollections> = {
+  [Name in keyof C]: C[Name] extends { publishing: true } ? Name : never;
+}[keyof C];
+type Published<C extends AnyCollections> = Pick<C, PublishedNames<C>>;
+type Private<C extends AnyCollections> = Omit<C, PublishedNames<C>>;
+
+/** Lets a module type its client from the site's published collections. */
+export interface PublishedClient {
+  readonly collections: unknown;
+  readonly client: unknown;
+}
+
+/** The module that stores collections with `publishing: true`. */
+export interface PublishingModule<Typed extends PublishedClient = PublishedClient> {
+  readonly id: string;
+  readonly publishes: true;
+  readonly typed?: Typed;
+  withCollections(
+    collections: Readonly<Record<string, PublishedCollection>>,
+  ): SiteModule & { readonly collections: Readonly<Record<string, PublishedCollection>> };
+}
+
+type Modules = Readonly<Record<string, SiteModule | PublishingModule>>;
+
+type ModuleClient<Module, C extends AnyCollections> = Module extends {
+  readonly publishes: true;
+  readonly typed?: infer Typed extends PublishedClient;
+}
+  ? (Typed & { readonly collections: Published<C> })["client"]
+  : Module extends { client(connection: Connection): infer Client }
+    ? Client
+    : never;
+
+declare const contract: unique symbol;
+
+/** Declares a workflow's input and the decisions it waits for. */
+export interface Workflow<
+  Input extends Json = Json,
+  Signals extends Readonly<Record<string, Json>> = Readonly<Record<string, Json>>,
+> {
+  readonly [contract]?: { readonly input: Input; readonly signals: Signals };
+}
+
+/** The code lives in `src/workflows/<name>.ts`, under the same name. */
+export function workflow<
+  Input extends Json = null,
+  Signals extends Readonly<Record<string, Json>> = {},
+>(): Workflow<Input, Signals> {
+  return {};
+}
+
+type Workflows = Readonly<Record<string, Workflow>>;
+
+export interface WorkflowRun {
+  readonly id: string;
+  readonly status: string;
+}
+
+type WorkflowClient<W> =
+  W extends Workflow<infer Input, infer Signals>
+    ? {
+        /** Starts one run for this key. A repeat returns the same run. */
+        start(key: string, input: Input): Promise<WorkflowRun>;
+        /** Sends a decision the run waits for. */
+        signal<const Type extends keyof Signals & string>(
+          id: string,
+          type: Type,
+          payload: Signals[Type],
+        ): Promise<WorkflowRun | null>;
+        status(id: string): Promise<WorkflowRun | null>;
+      }
+    : never;
+
+export interface SiteConfig {
+  /** Records the Data module stores. */
+  readonly collections: Collections;
+  readonly modules: Readonly<Record<string, SiteModule>>;
+  readonly workflows: readonly string[];
+  readonly callbacks: readonly Callback<never>[];
+}
+
+export interface Site<
+  C extends AnyCollections,
+  M extends Modules,
+  W extends Workflows,
+> extends SiteConfig {
+  readonly [contract]?: { readonly collections: C; readonly modules: M; readonly workflows: W };
+}
+
+/** Everything server code can do with this site. */
+export type Client<Config> =
+  Config extends Site<infer C, infer M, infer W>
+    ? {
+        readonly [Name in keyof M]: ModuleClient<M[Name], C>;
+      } & {
+        /** Records the site owns. Your code decides who may see each one. */
+        readonly data: DataClient<Private<C>>;
+        readonly workflows: { readonly [Name in keyof W]: WorkflowClient<W[Name]> };
+      }
+    : never;
+
+/** A published entry can only point at other published entries. */
+type Valid<C extends AnyCollections> = {
+  readonly [Name in keyof C]: {
+    readonly fields: {
+      readonly [K in References<C[Name]["fields"]>]: {
+        readonly collection: Name extends PublishedNames<C> ? PublishedNames<C> : keyof C;
+      };
+    };
+  };
+};
+
+function dataModule(
+  collections: Collections,
+  published: readonly string[],
+): SiteModule & {
+  readonly runtime: string;
+  readonly options: { readonly collections: Collections; readonly published: readonly string[] };
+} {
+  return {
+    id: "data",
+    runtime: "@pakshi/data-runtime",
+    options: { collections, published },
+    client: (connection) => dataClient(connection, collections),
+  };
+}
+
+type Declared = Record<string, Record<string, ActionDefinition>>;
+
+function declaredActions(callbacks: readonly Callback<never>[], records: Collections) {
+  const declared: Declared = {};
+  for (const { action } of callbacks) {
+    if (!action) continue;
+    const { collection, name, label, input } = action;
+    if (!Object.hasOwn(records, collection))
+      throw new Error(
+        `The action ${name} needs a collection. ${collection} is not in this site's records.`,
+      );
+    declared[collection] = {
+      ...declared[collection],
+      [name]: { label, ...(Object.keys(input).length && { input }) },
+    };
+  }
+  return declared;
+}
+
+export function defineSite<
+  const M extends Modules = {},
+  const C extends AnyCollections = {},
+  const W extends Workflows = {},
+>(
+  definition: {
+    readonly collections?: C & Valid<C>;
+    /** Your name for each module in the SDK, such as `site.forms`. */
+    readonly modules?: M;
+    readonly workflows?: W;
+  },
+  callbacks?: readonly Callback<Client<Site<NoInfer<C>, NoInfer<M>, NoInfer<W>>>>[],
+): Site<C, M, W>;
+export function defineSite(
+  {
+    collections = {},
+    modules = {},
+    workflows = {},
+  }: {
+    readonly collections?: AnyCollections;
+    readonly modules?: Modules;
+    readonly workflows?: Workflows;
+  },
+  callbacks: readonly Callback<never>[] = [],
+): SiteConfig {
+  const published: Record<string, PublishedCollection> = {};
+  const records: Record<string, Collections[string]> = {};
+  for (const [name, entry] of Object.entries(collections)) {
+    if (entry.publishing) published[name] = entry;
+    else records[name] = entry;
+  }
+  const actions = declaredActions(callbacks, records);
+  const installed: Record<string, SiteModule> = {};
+  for (const [name, module] of Object.entries(modules)) {
+    if (name === "data" || name === "workflows")
+      throw new Error(`Choose another name for modules.${name}. The SDK uses it.`);
+    installed[name] = "publishes" in module ? module.withCollections(published) : module;
+  }
+  const [first] = Object.keys(published);
+  if (first && !Object.values(modules).some((module) => "publishes" in module))
+    throw new Error(`${first} has publishing: true. Add content() to modules.`);
+  if (Object.keys(records).length)
+    installed.data = dataModule(
+      Object.fromEntries(
+        Object.entries(records).map(([name, entry]) => [
+          name,
+          { ...entry, ...(actions[name] && { actions: actions[name] }) },
+        ]),
+      ),
+      Object.keys(published),
+    );
+  return { collections: records, modules: installed, workflows: Object.keys(workflows), callbacks };
+}
