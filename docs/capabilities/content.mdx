@@ -3,7 +3,7 @@ title: "Editing and publication"
 description: "How Studio publishes translated entries, previews a draft and schedules a reviewed revision."
 ---
 
-The [first version of Weekend Walks](/product#the-first-page) gives organisers three fields. Adding a second walk takes no code. A staff member enters a title, start time, and meeting point in Studio. Both walks appear in the calendar once published.
+The [first version of Weekend Walks](/product) gives organisers three fields. Adding a second walk takes no code. A staff member enters a title, start time, and meeting point in Studio. Both walks appear in the calendar once published.
 
 ## What code decides and what staff decide
 
@@ -35,7 +35,7 @@ When several walks share a leader, the club can [reference one profile](/archite
 
 ## Languages and shared fields
 
-The starter enables English and French and uses English as the default. A walk has one ID. Each language has its own draft text and publication status. Set `localized: true` on a field to translate it. A group, rich text document or list of blocks translates as a unit.
+Weekend Walks has English and French, with English as the default. The starter has English only. A walk has one ID. Each language has its own draft text and publication status. Set `localized: true` on a field to translate it. A group, rich text document or list of blocks translates as a unit.
 
 A start time is shared. Publishing a correction updates every live language and preserves its published translation. The correction cannot publish another editor's unfinished translation. Restoring a historical revision changes the draft, including its shared values. Review them before publishing.
 
@@ -150,6 +150,10 @@ For dynamic pages, the site author separates public data from personal data. On 
 [Cachified with the Cloudflare KV adapter](https://github.com/AdiRishi/cachified-adapter-cloudflare-kv) is an option for public data that tolerates stale reads. The adapter caches data independently of any rendered page.
 
 ### Refresh pages after publishing
+
+<Callout type="note" title="Planned">
+  Pakshi does not do this yet.
+</Callout>
 
 <Callout type="info" title="Not built yet">
   Pakshi does not record what a cached page shows and does not purge pages. This section describes the planned design. Until then, a site that caches a page chooses how long a visitor may see an old version.

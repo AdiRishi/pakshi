@@ -1,0 +1,257 @@
+---
+title: "Forms"
+description: "A contact form with an inbox for staff"
+---
+
+Use this when visitors send messages or requests that staff read and answer. Staff get an **Inbox** in Studio and can change the questions themselves. In this example, a dental clinic adds a contact form that also emails the practice.
+
+If your code has to work with the answers, such as a booking, save [records](/guide/records) instead.
+
+```sh
+pnpm add @pakshi/forms @pakshi/email
+```
+
+## 1. Write the first questions
+
+```ts title="src/forms/contact.ts"
+import { defineForm } from "@pakshi/forms";
+
+export const contact = defineForm({
+  // The kinds of question that your page can show.
+  controls: ["text", "email", "phone", "textarea"],
+  // Your code needs these two, so staff can't remove them.
+  required: { email: "email", message: "textarea" },
+  initialQuestions: [
+    { id: "name", control: "text", label: "Your name" },
+    { id: "email", control: "email", label: "Your email", required: true },
+    { id: "message", control: "textarea", label: "How can we help?", required: true },
+  ],
+});
+```
+
+The questions are used once, on the first deployment. After that, staff change them in Studio, and a new deployment keeps their version.
+
+```ts title="pakshi.config.ts"
+import { content } from "@pakshi/content";
+import { email } from "@pakshi/email";
+import { forms } from "@pakshi/forms";
+import { defineSite } from "pakshi";
+
+import { services } from "./src/collections/services.ts";
+import { contact } from "./src/forms/contact.ts";
+
+export default defineSite({
+  timeZone: "Europe/London",
+  collections: { services },
+  modules: {
+    content: content({ locales: ["en"], defaultLocale: "en" }),
+    email: email(),
+    forms: forms({ definitions: { contact }, notify: "practice" }),
+  },
+});
+```
+
+## 2. Recognise the browser
+
+```diff title="src/worker.ts"
+-import { createClient, runSiteCall, type RuntimeBinding, type SiteCall } from "pakshi/server";
++import {
++  createClient,
++  issueGuest,
++  runSiteCall,
++  type RuntimeBinding,
++  type SiteCall,
++} from "pakshi/server";
+@@
+-    server: { requestContext: { site: Client<typeof config> } };
++    server: { requestContext: { site: Client<typeof config>; newGuest(): Promise<string> } };
+@@
+-    const site = createClient(config, this.env, {
++    const site = createClient(config, this.env, {
++      // Tells Pakshi that a repeated message comes from the same browser.
++      guest: /(?:^|; )guest=([^;]+)/u.exec(request.headers.get("Cookie") ?? "")?.[1],
+@@
+-    return start.fetch(request, { context: { site } });
++    return start.fetch(request, { context: { site, newGuest: () => issueGuest(PAKSHI) } });
+```
+
+## 3. Read and send on the server
+
+```ts title="src/contact.ts"
+import { createServerFn } from "@tanstack/react-start";
+import { getCookie, setCookie } from "@tanstack/react-start/server";
+import { z } from "zod";
+
+export const openContactForm = createServerFn().handler(async ({ context }) => {
+  if (!getCookie("guest")) {
+    const guest = await context.newGuest();
+    setCookie("guest", guest, { httpOnly: true, secure: true, sameSite: "strict", path: "/" });
+  }
+  return context.site.forms.get("contact");
+});
+
+const message = z.object({
+  key: z.uuidv4(),
+  revision: z.int(),
+  answers: z.record(z.string(), z.string()),
+});
+
+export const sendMessage = createServerFn({ method: "POST" })
+  .validator(message)
+  .handler(({ context: { site }, data: { key, revision, answers } }) => {
+    const { email = "", message = "" } = answers;
+    return site.forms.submit("contact", {
+      revision,
+      idempotencyKey: key,
+      answers: { ...answers, email, message },
+    });
+  });
+```
+
+## 4. Show the form
+
+```tsx title="src/routes/contact.tsx"
+import { projectForm } from "@pakshi/forms";
+import { createFileRoute } from "@tanstack/react-router";
+import { type FormEvent, useState } from "react";
+
+import { openContactForm, sendMessage } from "../contact";
+
+export const Route = createFileRoute("/contact")({
+  loader: () => openContactForm(),
+  component: Contact,
+});
+
+const inputTypes = { text: "text", email: "email", phone: "tel" } as const;
+
+function Contact() {
+  const published = Route.useLoaderData();
+  const [form, setForm] = useState(published);
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  // The same key for every attempt, so a second press can't send a second message.
+  const [key, setKey] = useState(() => crypto.randomUUID());
+  const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
+  const [receipt, setReceipt] = useState<string | null>(null);
+  const [notice, setNotice] = useState("");
+  const [sending, setSending] = useState(false);
+
+  if (!form) return <main className="page section">This form is closed. Please call us.</main>;
+  const { questions, revision } = form;
+  // Only answers to the questions that are there now. An empty one counts as no answer.
+  const given = Object.fromEntries(
+    questions.flatMap(({ id }) => {
+      const answer = answers[id]?.trim();
+      return answer ? [[id, answer] as const] : [];
+    }),
+  );
+  const visible = projectForm(questions, given);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setErrors(visible.errors);
+    if (Object.keys(visible.errors).length) return setNotice("Please check your answers.");
+    setSending(true);
+    const result = await sendMessage({ data: { key, revision, answers: given } })
+      .catch(() => null)
+      .finally(() => setSending(false));
+    if (result?.status === "accepted") return setReceipt(result.receipt);
+    if (result?.status === "invalid") {
+      setErrors(result.errors);
+      return setNotice("Please check your answers.");
+    }
+    if (result?.status === "conflict") {
+      setKey(crypto.randomUUID());
+      return setNotice(
+        "Your first message did arrive. Press Send again only if you want to send this one too.",
+      );
+    }
+    if (result?.status === "changed") {
+      setForm(result.form);
+      setKey(crypto.randomUUID());
+      return setNotice("We have just changed our questions. Please check your answers.");
+    }
+    if (result?.status === "limited")
+      return setNotice("That’s a lot of messages. Please try again in a minute.");
+    setNotice("We couldn’t send that. Please try again.");
+  }
+
+  if (receipt)
+    return (
+      <main className="page section">
+        <h1 className="heading">Thank you</h1>
+        <p role="status">We have your message. Your reference is {receipt}.</p>
+      </main>
+    );
+
+  return (
+    <main className="page section">
+      <h1 className="heading">Contact us</h1>
+      <form onSubmit={submit} noValidate className="mt-8 grid max-w-md gap-4">
+        {visible.steps
+          .flatMap((step) => step.questions)
+          .map(({ id, label, control, required }) => {
+            const field = {
+              id,
+              required,
+              value: answers[id] ?? "",
+              className: "block w-full border",
+              onChange: ({ target }: { target: { value: string } }) =>
+                setAnswers({ ...answers, [id]: target.value }),
+            };
+            return (
+              <div key={id}>
+                <label htmlFor={id}>
+                  {label} {!required && "(optional)"}
+                </label>
+                {control === "textarea" ? (
+                  <textarea {...field} rows={5} />
+                ) : control === "text" || control === "email" || control === "phone" ? (
+                  <input {...field} type={inputTypes[control]} />
+                ) : null}
+                {errors[id] && <p role="alert">Please check this answer.</p>}
+              </div>
+            );
+          })}
+        {notice && <p role="alert">{notice}</p>}
+        <button disabled={sending} className="border p-2">
+          Send
+        </button>
+      </form>
+    </main>
+  );
+}
+```
+
+## Check it
+
+Run `pnpm check`, then `pnpm dev`. Send a message at `/contact` and find its reference under **Inbox** in Studio. `pnpm dev` prints the command that shows the email to the practice. That email has the reference, not the message, because more people can read a shared mailbox than Studio.
+
+Then change a question under **Forms** in Studio, publish it, and reload `/contact`.
+
+## Before you deploy
+
+Set these where you run the deployment. It stops and names whichever is missing.
+
+- `PAKSHI_FORMS_PRACTICE_EMAIL` is the address that gets the emails. `PRACTICE` is the name you gave to `notify`.
+- `PAKSHI_EMAIL_FROM` is the sender. [Email](/guide/email) says how to set it up.
+
+## More kinds of question
+
+Add a kind to `controls` once your page can show it. Until then, staff can't publish a question of that kind.
+
+| Kind | What the page sends |
+| --- | --- |
+| `text`, `textarea` | Text, up to the question's `maxLength` if it has one |
+| `email`, `phone`, `url` | Text |
+| `date` | Text such as `"2027-07-01"` |
+| `integer`, `number` | A number, not text, from `min` to `max` if the question has them |
+| `checkbox` | `true` or `false` |
+| `choice` | One of the question's `options`. Show the text from `optionLabels` if there is one. |
+| `multiChoice` | A list of `options` |
+| `file` | The ID that `site.forms.upload` returns for the file |
+
+The page above only holds text, so change `answers` and the validator in `src/contact.ts` for a kind that sends something else. [Forms and the staff inbox](/capabilities/forms) explains files, steps, conditions and translations.
+
+## Next
+
+- Send your own emails: [Email](/guide/email)

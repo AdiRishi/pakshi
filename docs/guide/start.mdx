@@ -1,0 +1,65 @@
+---
+title: "Start here"
+description: "Run, check and hand back a Pakshi site"
+---
+
+Use this when you open a Pakshi site for the first time. To create one, follow [Build a site with Pakshi](/agents).
+
+A site is a TanStack Start application. Your code runs on the server and calls Pakshi through `site`. Staff work in Studio, which Pakshi supplies.
+
+| File | What it holds |
+| --- | --- |
+| `pakshi.config.ts` | The records, modules, jobs and staff actions of this site |
+| `src/collections/` | The fields of each kind of record |
+| `src/routes/` | Pages |
+| `src/worker.ts` | Where each request arrives and `site` is created |
+| `tests/` | Tests, which `pnpm check` runs |
+
+Keep your own files in `src/`, `lib/`, `tests/`, `scripts/`, `public/` or `migrations/`. A saved build leaves out everything else, and `pnpm build` lists what that is.
+
+The examples in these guides look plain on purpose. Use the site's own design.
+
+## Run it
+
+```sh
+pnpm install --frozen-lockfile
+pnpm dev --owner owner@example.com
+```
+
+The command prints the address of the site and of Studio, and the path of a file with a private invitation. Open the link in that file to create the first Studio account. Data stays in `.pakshi/data` between runs. For an empty throwaway site, run `pnpm exec pakshi dev --fresh`.
+
+Email and payments are simulated on your computer. Use invented people and addresses.
+
+## Remove the sample
+
+A new site is a fictional framing workshop. Once you have pages of your own:
+
+1. Delete `src/collections/services.ts`, `src/services.ts`, `src/components/service-list.tsx`, `scripts/demo.ts` and `scripts/seed.ts`. Take the `demo` script out of `package.json`.
+2. Take `services` out of `pakshi.config.ts`. Replace the text in `src/routes/index.tsx`, `src/routes/__root.tsx` and `src/shop.ts`, and the icon in `public/`.
+3. In `src/preview.tsx`, show your own published collection in place of `services`. If you have none, delete it with `src/preview.css`, remove its two lines from `src/worker.ts`, and take `content` out of `pakshi.config.ts`.
+
+`pnpm check` names whatever still points at the sample. The guides keep `services` in their examples, so leave it out when you copy them.
+
+## Read and add data as staff
+
+The command also prints a `headerFile` and a `staff` address. With them you can check what your code saved, or add sample records, without opening Studio. See [Staff API](/guide/staff-api).
+
+Never put the header, an invitation or a password in code, logs or chat.
+
+## Check it
+
+```sh
+pnpm check
+```
+
+This builds the site, checks the types, runs the tests and starts the site with an empty database. Then do the visitor's main task in a browser, and find the result in Studio.
+
+## Hand it back
+
+Tell the owner the addresses, what to try, what they can edit in Studio, and what was simulated. Give them the invitation privately. Deploy only when they ask for it.
+
+## Next
+
+- Show a list and save a form: [Pages and records](/guide/records)
+- Take appointments: [Bookings](/guide/bookings)
+- Test what you built: [Testing](/guide/testing)

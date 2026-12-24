@@ -1,0 +1,100 @@
+---
+title: "Settings and secrets"
+description: "Use a key of a provider that Pakshi doesn't support"
+---
+
+Use this when your code needs a value that must not be in the source, such as a provider's key. In this example, the practice gets a text message every morning with the number of new sign-ups.
+
+This continues [Pages and records](/guide/records).
+
+## 1. Name what your code needs
+
+```ts title="pakshi.config.ts"
+import { content } from "@pakshi/content";
+import { type Client, defineSite, schedule } from "pakshi";
+
+import { services } from "./src/collections/services.ts";
+import { signups, talks } from "./src/collections/talks.ts";
+import { textMessage } from "./src/sms.ts";
+
+const definition = {
+  timeZone: "Europe/London",
+  settings: { SMS_URL: "url", SMS_KEY: "text", SMS_ON: "boolean" },
+  collections: { services, talks, signups },
+  modules: {
+    content: content({ locales: ["en"], defaultLocale: "en" }),
+  },
+  // Without `as const`, TypeScript forgets the type of each setting.
+} as const;
+
+/** The type of `site`, for the code that this file imports. */
+export type Site = Client<typeof definition>;
+
+export default defineSite(definition, [
+  schedule({
+    name: "report",
+    cron: "0 8 * * *",
+    async run({ site, scheduledAt }) {
+      const since = new Date(scheduledAt.getTime() - 24 * 60 * 60 * 1000);
+      const count = await site.data.signups.count({ createdAt: { gte: since } });
+      await textMessage(site.settings, `${count} new sign-ups since yesterday.`);
+    },
+  }),
+]);
+```
+
+The types are `text`, `url`, `integer` and `boolean`. Every setting needs a value, so use a `boolean` for something that can be switched off.
+
+## 2. Pass them to the site
+
+```diff title="cloudflare.config.ts"
+     env: {
++      PAKSHI_SITE_SMS_URL: bindings.secret(),
++      PAKSHI_SITE_SMS_KEY: bindings.secret(),
++      PAKSHI_SITE_SMS_ON: bindings.secret(),
+```
+
+If you forget one, `pnpm build` prints the line to add.
+
+## 3. Use them on the server
+
+```ts title="src/sms.ts"
+import type { Site } from "../pakshi.config.ts";
+
+export async function textMessage(settings: Site["settings"], text: string) {
+  const { SMS_URL, SMS_KEY, SMS_ON } = settings;
+  if (!SMS_ON) return;
+  const reply = await fetch(SMS_URL, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${SMS_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ text }),
+  });
+  if (!reply.ok) throw new Error(`The provider refused the message (HTTP ${reply.status}).`);
+}
+```
+
+`site.settings` works in server functions, jobs, staff actions and events. Never return a setting to a page, log it, or put it in an error message.
+
+## 4. Give them test values
+
+```sh title=".dev.vars"
+PAKSHI_SITE_SMS_URL=https://sms.example/send
+PAKSHI_SITE_SMS_KEY=test-key
+PAKSHI_SITE_SMS_ON=false
+```
+
+Git ignores this file. Use the provider's test key, never the real one, because `pnpm dev` really calls the provider, and schedules run by the clock there too.
+
+## Check it
+
+Run `pnpm check`, then `pnpm dev`. In Studio, open **Activity** and choose **Run now** beside **Report**. With `SMS_ON=false`, nothing is sent.
+
+## Before you deploy
+
+Set the same names where you run the deployment, with the real values. For a test site, as described in [Deploy](/guide/deploy#try-it-on-a-test-site-first), set the test values, because `--simulate-email` doesn't stop calls to your own provider. A missing or malformed one stops the deployment before anything changes. To change a value later, deploy again.
+
+`pnpm build` stops if it finds a value of 12 characters or more in your files. It can't find a short, encoded or split one.
+
+## Next
+
+- Run code at a set time: [Jobs and staff actions](/guide/jobs)

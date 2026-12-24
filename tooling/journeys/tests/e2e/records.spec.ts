@@ -52,14 +52,6 @@ test("reception adds, edits, finds, cancels and deletes an appointment", async (
       .replace("collections: {", collections)
       .replace(/\);\s*$/u, actions),
   );
-  await edit("src/worker.ts", (source) =>
-    source
-      .replace("{ createClient,", "{ createClient, runSiteCall, type SiteCall,")
-      .replace(
-        "override async fetch",
-        "pakshi(call: SiteCall) { return runSiteCall(config, this.env, call) }\n  override async fetch",
-      ),
-  );
   await using site = await launch(cwd, "--fresh", "--owner=owner@example.com");
   await acceptInvitation(page, site.inviteFile);
   await page.getByRole("link", { name: "Dentists", exact: true }).click();

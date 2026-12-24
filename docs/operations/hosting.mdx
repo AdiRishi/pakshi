@@ -37,7 +37,7 @@ If someone deletes or breaks `walks-runtime`, run `pakshi deploy` again. The CLI
 
 ### Who can deploy
 
-Any checkout, teammate or CI job can deploy with an Alchemy profile or an API token for the account. The token needs permission to edit Workers, D1, R2 and Queues. It also needs Workflows access for a site with workflows, and permission to read zones and DNS records for a custom domain. No local file has to travel with the site. `deploy`, `rollback`, `reset-password` and [`inspect`](/operations/recovery#use-the-staff-api-from-a-new-checkout) write the staff header to `.pakshi/deployments` in the checkout that ran them.
+Any checkout, teammate or CI job can deploy with an Alchemy profile or an API token for the account. The token needs permission to edit Workers, D1, R2 and Queues. The permission for Workers also covers Workflows. A custom domain needs permission to read zones and DNS records too. No local file has to travel with the site. `deploy`, `rollback`, `reset-password` and [`inspect`](/operations/recovery#use-the-staff-api-from-a-new-checkout) write the staff header to `.pakshi/deployments` in the checkout that ran them.
 
 The deployment record has a lock, so a second deployment of the site waits for up to 90 seconds. If a deployment is killed, its lock expires after one minute. A deployment that slept for longer than that, on a closed laptop for example, checks the lock before it changes the live site or the record. If another one has taken over, it stops and says so.
 

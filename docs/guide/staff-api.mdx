@@ -1,0 +1,91 @@
+---
+title: "Staff API"
+description: "Read and add records, press staff buttons and upload photos from the terminal"
+---
+
+Use this when you want to see what the site saved, or fill a local site with sample data. It can do everything that Studio does. The examples continue [Bookings](/guide/bookings) and [Editable pages and photos](/guide/content).
+
+## 1. Get access
+
+The last line that `pnpm dev` prints has a `headerFile` and a `staff` address. Copy both.
+
+```sh
+headerFile=/tmp/pakshi-a1b2c3/staff-header
+staff=http://127.0.0.1:43210/
+call() { curl --silent --header "@$headerFile" --json "$2" "${staff}api/$1"; echo; }
+```
+
+If your shell starts afresh for every command, put these lines before each one. The header allows everything, so never print it, copy it into code or send it to anyone.
+
+For a live site, `pakshi inspect` prints both, in any checkout with access to the Cloudflare account. [Change a live site](/guide/live-site) has the command. It saves the header in `.pakshi/deployments/`, which Git ignores. Everything you do on a live site is real, also the emails.
+
+## 2. See what there is
+
+```sh
+call studio/entries null
+```
+
+This lists every page in Studio. For a collection, it has the `name`, the fields with their types, and the actions with their input.
+
+## 3. Read and write records
+
+```sh
+call data/dentists.create '{"key":"dr-marlow","values":{"name":"Dr Marlow"}}'
+call data/treatments.create '{"key":"filling","values":{"name":"Filling","minutes":"60"}}'
+call data/treatments.list '{"where":{"minutes":"60"},"orderBy":{"name":"asc"},"limit":100}'
+```
+
+The address is `data/`, the collection and what to do. `key` is any text of yours. A second `create` with the same key changes nothing and answers `exists`, so you can repeat the command.
+
+To change or delete a record, send the `id` and `version` that `list` shows.
+
+```sh
+call data/treatments.update '{"id":"RECORD_ID","version":"VERSION","changes":{"name":"White filling"}}'
+call data/treatments.delete '{"id":"RECORD_ID","version":"VERSION"}'
+```
+
+- **A reference** is the other record's ID.
+- **A `datetime`** is text in UTC, such as `"2030-03-04T09:00:00.000Z"`.
+- **A `readOnly` field** can't be set here either. Use an action.
+
+## 4. Press a button
+
+```sh
+call data/appointments.run.book '{"key":"first-call","input":{"treatment":"TREATMENT_ID","day":"2030-03-04","time":"09:00","patient":"Asha Rao","phone":"020 7946 0000"}}'
+```
+
+For a button on a record, add the record's `id` and `version`. A button without questions takes `"input":{}`.
+
+## 5. Upload a photo
+
+This one is a form, not JSON.
+
+```sh
+curl --silent --header "@$headerFile" --form "original=@photo.png" --form "alt=Dr Marlow at her desk" --form "folder=" "${staff}api/media/upload"
+```
+
+It answers `{"status":"saved","image":{"id":"…"}}`. Give that `id` to a `media` field.
+
+## 6. Publish an entry
+
+A collection with `publishing: true` has drafts, so it has calls of its own. `config` prints the `fieldsVersion` that the others need.
+
+```sh
+call content/config null
+call content/save '{"collection":"services","fieldsVersion":"FIELDS_VERSION","locale":"en","data":{"name":"Check-up","price":58}}'
+call content/publish '{"collection":"services","fieldsVersion":"FIELDS_VERSION","id":"ENTRY_ID","locale":"en","version":"DRAFT_VERSION"}'
+```
+
+`save` answers with a `draft` that has the entry's `id` and `version`.
+
+## Check it
+
+Every answer has a `status`. Only `saved`, `done` and `exists` mean that it worked. If you sent something wrong, the answer names each wrong property and what is accepted. Then open Studio and find what you added.
+
+## Other modules
+
+`call email/testInbox null` prints the simulated emails, `call forms/inbox '{}'` the messages from visitors, and `call jobs/list '{}'` the schedules and failed jobs. In a [test](/guide/testing), `local.staff` has the same calls with types, so your editor shows every operation and its input.
+
+## Next
+
+- Use these calls in a test: [Testing](/guide/testing)

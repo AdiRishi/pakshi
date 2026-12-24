@@ -16,7 +16,6 @@ declare global {
   const date: string;
   const displayedRevision: number;
   const leaderId: string;
-  const patient: { readonly email: string };
   const purchase: { readonly id: string };
   const request: Request;
   const reviewedVersion: string;

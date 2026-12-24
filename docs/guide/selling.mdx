@@ -1,0 +1,330 @@
+---
+title: "Selling"
+description: "Sell an item with a fixed price, paid online"
+---
+
+Use this when the site sells one or a few things at a price that rarely changes. In this example, the workshop sells a hanging kit online, and the buyer collects it. Buyers don't need an account.
+
+If staff should set prices, if you can run out, or if people buy several things at once, read this page first and then [Shop](/guide/shop).
+
+**Pakshi can't take real payments yet.** Everything on this page works with simulated payments, on your computer and on a test site. Tell the owner before you start.
+
+```sh
+pnpm add @pakshi/payments @pakshi/orders
+```
+
+## 1. Say what you sell
+
+```ts title="src/offers.ts"
+import { collectAt } from "@pakshi/payments";
+
+/** Amounts are in pence. */
+export const offers = {
+  "hanging-kit": {
+    title: "Picture hanging kit",
+    amount: 1200,
+    currency: "GBP",
+    taxClass: "standard",
+    fulfilment: collectAt("The workshop, 12 Example Lane"),
+  },
+} as const;
+
+export const offerIds = ["hanging-kit"] as const;
+
+/** 20% VAT, already in the prices. Ask the owner which rate applies. */
+export const tax = { mode: "inclusive", rates: { standard: 2000 } } as const;
+```
+
+```ts title="pakshi.config.ts"
+import { content } from "@pakshi/content";
+import { orders } from "@pakshi/orders";
+import { checkout } from "@pakshi/payments";
+import { defineSite } from "pakshi";
+
+import { services } from "./src/collections/services.ts";
+import { offers, tax } from "./src/offers.ts";
+
+export default defineSite({
+  timeZone: "Europe/London",
+  collections: { services },
+  modules: {
+    content: content({ locales: ["en"], defaultLocale: "en" }),
+    checkout: checkout({ offers, tax, returnPath: "/order" }),
+    orders: orders({ path: "/order" }),
+  },
+});
+```
+
+Both paths are the page in step 4. Buyers come back to it after they paid, and staff can send its link to someone who lost their order.
+
+## 2. Recognise the buyer
+
+A purchase belongs to the browser that made it. This gives a browser a private ID the first time it sends something.
+
+```diff title="src/worker.ts"
+-import { createClient, runSiteCall, type RuntimeBinding, type SiteCall } from "pakshi/server";
++import {
++  createClient,
++  issueGuest,
++  runSiteCall,
++  type RuntimeBinding,
++  type SiteCall,
++} from "pakshi/server";
+@@
++    const cookies = request.headers.get("Cookie") ?? "";
++    const known = /(?:^|;\s*)__Host-guest=([^;]+)/u.exec(cookies)?.[1];
++    const guest = request.method === "POST" ? await issueGuest(PAKSHI, known) : known;
+     const site = createClient(config, this.env, {
++      guest,
+@@
+-    return start.fetch(request, { context: { site } });
++    const response = await start.fetch(request, { context: { site } });
++    if (guest === known) return response;
++    const reply = new Response(response.body, response);
++    const year = 365 * 24 * 60 * 60;
++    const cookie = `__Host-guest=${guest}; Path=/; Max-Age=${year}; Secure; HttpOnly; SameSite=Lax`;
++    reply.headers.append("Set-Cookie", cookie);
++    return reply;
+```
+
+## 3. Start a payment
+
+```ts title="src/purchases.ts"
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+
+import { offerIds } from "./offers";
+
+const purchase = z.object({ offer: z.enum(offerIds), key: z.uuidv4() });
+
+/** Answers with the address of the payment page. */
+export const buy = createServerFn({ method: "POST" })
+  .validator(purchase)
+  .handler(async ({ context: { site }, data: { offer, key } }) => {
+    if (!(await site.limit("buy"))) return { status: "limited" } as const;
+    const result = await site.checkout.start({ offer, idempotencyKey: key });
+    if (result.status !== "ready") return { status: result.status } as const;
+    if (result.action.kind !== "hosted") throw new Error("This site has no payment form.");
+    return { status: "ready", url: result.action.url } as const;
+  });
+
+const lookup = z.union([
+  z.object({ key: z.uuidv4() }),
+  // From a private link that staff made.
+  z.object({ orderId: z.string(), token: z.string() }),
+]);
+
+/** Null when this browser made no such purchase. */
+export const openOrder = createServerFn({ method: "POST" })
+  .validator(lookup)
+  .handler(async ({ context: { site }, data }) => {
+    if ("orderId" in data) {
+      const order = await site.orders.get(data);
+      return order && { order };
+    }
+    const found = await site.checkout.recover({ idempotencyKey: data.key });
+    if (found?.status !== "paid") return found && { status: found.status };
+    const order = await site.orders.byCheckout({ checkoutId: found.checkoutId });
+    // The order follows a moment after the payment.
+    return order ? { order } : { status: "pending" as const };
+  });
+```
+
+```ts title="src/my-purchase.ts"
+import { z } from "zod";
+
+const saved = z.object({ key: z.uuidv4(), offer: z.string(), done: z.boolean() });
+type Purchase = z.infer<typeof saved>;
+
+/** The last purchase of this browser. A payment page can only send the buyer back, not say why. */
+export function readPurchase(): Purchase | undefined {
+  return saved.safeParse(JSON.parse(localStorage.getItem("purchase") ?? "null")).data;
+}
+
+export function savePurchase(purchase: Purchase) {
+  localStorage.setItem("purchase", JSON.stringify(purchase));
+}
+
+/** Pressing Buy again continues the same purchase, so nobody pays twice. */
+export function purchaseOf(offer: string) {
+  const last = readPurchase();
+  if (last?.offer === offer && !last.done) return last;
+  const purchase = { key: crypto.randomUUID(), offer, done: false };
+  savePurchase(purchase);
+  return purchase;
+}
+
+export function price(amount: number, currency = "GBP") {
+  return new Intl.NumberFormat("en-GB", { style: "currency", currency }).format(amount / 100);
+}
+```
+
+## 4. Add the pages
+
+```tsx title="src/routes/shop.tsx"
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
+
+import { price, purchaseOf, savePurchase } from "../my-purchase";
+import { offerIds, offers } from "../offers";
+import { buy } from "../purchases";
+
+export const Route = createFileRoute("/shop")({ component: Shop });
+
+function Shop() {
+  const navigate = useNavigate();
+  const [message, setMessage] = useState("");
+  const [sending, setSending] = useState(false);
+
+  async function pay(offer: (typeof offerIds)[number]) {
+    setSending(true);
+    let purchase = purchaseOf(offer);
+    let reply = await buy({ data: { offer, key: purchase.key } });
+    if (reply.status === "expired" || reply.status === "rejected") {
+      // The earlier payment can't be finished any more, so start a new one.
+      savePurchase({ ...purchase, done: true });
+      purchase = purchaseOf(offer);
+      reply = await buy({ data: { offer, key: purchase.key } });
+    }
+    if (reply.status === "ready") window.location.assign(reply.url);
+    else if (reply.status === "paid" || reply.status === "pending") await navigate({ to: "/order" });
+    else throw new Error(reply.status);
+  }
+
+  return (
+    <main className="page section">
+      <h1 className="heading">Shop</h1>
+      <ul className="mt-8 grid gap-4">
+        {offerIds.map((id) => (
+          <li key={id}>
+            <h2>
+              {offers[id].title}, {price(offers[id].amount)}
+            </h2>
+            <p>Collect it at {offers[id].fulfilment.collection}.</p>
+            <button
+              disabled={sending}
+              onClick={() =>
+                pay(id).catch(() => {
+                  setSending(false);
+                  setMessage("We couldn’t open the payment page. Try again. You haven’t paid.");
+                })
+              }
+              className="border p-2"
+            >
+              Buy
+            </button>
+          </li>
+        ))}
+      </ul>
+      {message && <p role="alert">{message}</p>}
+    </main>
+  );
+}
+```
+
+```tsx title="src/routes/order.tsx"
+import type { Order } from "@pakshi/orders";
+import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+
+import { price, readPurchase, savePurchase } from "../my-purchase";
+import { openOrder } from "../purchases";
+
+export const Route = createFileRoute("/order")({
+  head: () => ({ meta: [{ name: "robots", content: "noindex" }] }),
+  component: OrderPage,
+});
+
+const messages = {
+  checking: "We’re looking for your order.",
+  pending: "We’re waiting for your payment to arrive. This page updates by itself.",
+  ready: "You haven’t paid yet. Go back to the shop and press Buy to continue.",
+  expired: "This payment was not finished. You haven’t paid.",
+  rejected: "The payment was refused. You haven’t paid.",
+  missing: "We can’t find an order from this browser. Ask us for a link to it.",
+};
+
+/** What to look for: the order of a private link, or the last purchase of this browser. */
+function wanted() {
+  const link = new URLSearchParams(window.location.hash.slice(1));
+  const [orderId, token] = [link.get("order"), link.get("token")];
+  if (orderId && token) return { orderId, token };
+  const purchase = readPurchase();
+  return purchase && { key: purchase.key };
+}
+
+function OrderPage() {
+  const [order, setOrder] = useState<Order>();
+  const [status, setStatus] = useState<keyof typeof messages>("checking");
+
+  useEffect(() => {
+    const data = wanted();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let open = true;
+    async function look() {
+      const found = data ? await openOrder({ data }).catch(() => undefined) : null;
+      if (!open) return;
+      if (found && "order" in found) {
+        setOrder(found.order);
+        const purchase = readPurchase();
+        if (purchase && data && "key" in data) savePurchase({ ...purchase, done: true });
+        return;
+      }
+      if (found !== undefined) setStatus(found?.status ?? "missing");
+      if (found === undefined || found?.status === "pending") timer = setTimeout(look, 2000);
+    }
+    void look();
+    return () => {
+      open = false;
+      clearTimeout(timer);
+    };
+  }, []);
+
+  if (!order) {
+    return (
+      <main className="page section">
+        <h1 className="heading">Your order</h1>
+        <p role="status">{messages[status]}</p>
+      </main>
+    );
+  }
+  const { orderId, terms, amount, currency } = order;
+  return (
+    <main className="page section">
+      <h1 className="heading">Thank you for your order</h1>
+      <ul className="mt-8">
+        {terms.lines.map(({ variantId, title, quantity, total }) => (
+          <li key={variantId}>
+            {quantity} × {title}, {price(total, currency)}
+          </li>
+        ))}
+      </ul>
+      <p>Paid: {price(amount, currency)}</p>
+      <p>{order.status === "collected" ? "You’ve collected it." : `Collect it at ${terms.delivery.label}.`}</p>
+      <p>Your order number is {orderId}.</p>
+    </main>
+  );
+}
+```
+
+## Check it
+
+Run `pnpm check`, then `pnpm dev`. Buy the kit at `/shop`. The payment page is a simulation with two buttons. After **Simulate payment** you come back to your order. In Studio, the order is under **Orders** and the payment under **Payments**, where staff give refunds.
+
+Then press **Buy** again and close the payment page. The shop continues that same payment, and no order appears.
+
+## Before you deploy
+
+A site that sells can only go online as a test site, with `--simulate-email`. Payments are simulated there too. [Deploy](/guide/deploy#try-it-on-a-test-site-first) says how.
+
+## If your case differs
+
+- **Several items:** add them to `offers` and to `offerIds`.
+- **Do something after a payment,** such as emailing the buyer: `on("checkout.paid", ({ site, checkout, deliveryId }) => …)` in `defineSite`, beside your [jobs](/guide/jobs). `checkout` has the payment's `id` and the `items`. For a guest it doesn't say who bought them. It can run twice.
+- **A download or a page that only buyers can open:** this needs [Visitor accounts](/guide/accounts), and `access()` and `customers()` from `@pakshi/access` and `@pakshi/customers`. Use `fulfilment: personalAccess("bridge-course")`, and pass `recipient: await site.auth.requireUser()` to `start`. Before the server returns the file, check `await site.access.has("bridge-course")`.
+- **Access for a month:** also add `subscriptions()` from `@pakshi/subscriptions`, and use `libraryPass("all-courses", 1, ["bridge-course", "poker-course"])` with `subscriber` in place of `recipient`. It's paid once and ends by itself. [Audio walks](/audio-walks) explains both.
+- **The buyer changes their mind:** `await site.checkout.cancel({ idempotencyKey: key })` closes an unpaid payment.
+
+## Next
+
+- Let staff set prices and count stock: [Shop](/guide/shop)

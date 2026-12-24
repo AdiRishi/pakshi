@@ -1,0 +1,38 @@
+---
+title: "What Pakshi does"
+description: "An owner gives a coding agent a brief. The agent writes the site, and staff run it."
+---
+
+> We run a walk every Saturday. Could you build us a site that shows the next walk, when it starts, and where to meet? We need to change those details ourselves.
+
+The owner of Weekend Walks, a fictional walking club, gives a coding agent that brief and a link to [the agent guide](/agents). They get a site they own, and a way to run it without the agent.
+
+## The agent writes the site
+
+The site is an ordinary TanStack Start application. The agent decides the design and writes the rules of the club in TypeScript. Pakshi supplies the parts that every such site needs, through one typed SDK: records, editable entries, forms, email, sign-in, jobs and a shop. The site only includes what it uses.
+
+```ts title="Load the next walk" check
+const { items } = await site.content.walks.list({
+	where: { startsAt: { gte: new Date() } },
+	orderBy: { startsAt: "asc" },
+	limit: 1,
+})
+
+return items[0] ?? null
+```
+
+## Staff run it
+
+Pakshi also supplies Studio, where the organisers prepare several walks at once, preview each on the real page and publish it. On Friday the ferry steps close for repairs. An organiser changes the meeting point once, and every page shows the correction. Nobody touches the code.
+
+Studio is optional. Everything it does goes through a staff API that the club's own tools can use too.
+
+## The club keeps it
+
+The club owns the source and the data. The same site runs on a computer, in the club's own Cloudflare account and on a managed host. A different agent can change the design later. The walks, the bookings and the purchases stay.
+
+## Follow the example
+
+- [Taking group bookings](/group-walks): a shared inbox, email, sign-in and a booking calendar
+- [Selling an audio walk](/audio-walks): one recording, a monthly pass and a printed map
+- [System architecture](/system): what runs where, and what each part may do

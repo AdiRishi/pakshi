@@ -5,37 +5,25 @@ description: "Site code and modules send email through one module. Cloudflare Qu
 
 A dental clinic confirms each visit by email and sends the receptionist a summary every morning. Both are ordinary site code. The site decides who receives an email and what it says.
 
-## Send an email
+[Email](/guide/email) in the guide installs the module, sends a message and sets up the sender. This page says what happens to a message, and how a module sends one.
 
-Install `@pakshi/email` and add `email: email()` to `modules` in the site's configuration. Every part of the site's server code can then call `site.email.send`: server functions, jobs, events, staff actions and workflows.
+## What site code can send
 
-```ts title="Confirm a visit" check
-await site.email.send({
-	to: patient.email,
-	replyTo: "desk@clinic.example",
-	subject: "Your visit is confirmed",
-	text: "See you on Monday at 10:00.",
-	html: "<p>See you on <b>Monday at 10:00</b>.</p>",
-})
-```
+`to`, `subject` and `text` are required. `html` and `replyTo` are optional. An invalid address or an empty subject throws an error that names the field. A message can be up to 120 KB. The operator chooses the sender, and site code cannot change it.
 
-`to` takes one address or up to 50. Everyone sees the other addresses, so send separate emails to people who don't know each other. `text` is required, and `html` and `replyTo` are optional. The operator chooses the sender, and site code cannot change it. An invalid address or an empty subject throws an error that names the field.
-
-The site can send to any address. Check who is asking before you send to an address that a visitor typed. A page that emails any address on request will be used to send spam.
+The site can send to any address, so its code must check who is asking. A page that emails any address on request will be used to send spam.
 
 ## What happens after the call
 
-The call returns once the email is on the environment's [queue](/architecture/execution). If Cloudflare Email Service is busy, the queue [tries again](/architecture/execution#rules-for-running-deliveries) for almost six hours. If an address is blocked or the message is invalid, another attempt would fail too, so the Runtime stops at once. **Activity** in Studio shows the email with the reason from its first failure. Once the attempts have ended, staff with `jobs.manage` can send it again.
+The call returns once the email is on the environment's queue. If Cloudflare Email Service is busy, the [queue tries again](/architecture/execution#rules-for-running-deliveries). If an address is blocked or the message is invalid, another attempt would fail too, so the Runtime stops at once. **Activity** in Studio shows the email with the reason from its first failure. Once the attempts have ended, staff with `jobs.manage` can send it again.
 
-**Delivery is at least once.** If a reply from Cloudflare is lost, the recipient can get the same email twice. Cloudflare has no key that would prevent this. A site handler that fails after it has sent an email will also send it again on the next attempt, so send the email last.
-
-The queue holds the message until it is sent, and a failed one stays in the database until it succeeds, staff dismiss it, or 30 days have passed. Don't put a password or a sign-in code in it. A message can be up to 120 KB.
+**Delivery is at least once.** If a reply from Cloudflare is lost, the recipient can get the same email twice. Cloudflare has no key that would prevent this. A site handler that fails after it has sent an email will also send it again on the next attempt.
 
 ## Set up a sender
 
-Local sites, previews and sites deployed with `--simulate-email` send nothing. They keep each email in a test inbox. `pnpm dev` prints the command that reads it. The request needs the `email.test` permission or the operator's credential. The inbox can hold sign-in codes, so grant that permission with care. Backups leave the inbox out. `POST /api/email/clearTestInbox` empties the inbox.
+Production needs `PAKSHI_EMAIL_FROM` before the first deployment, and [a domain that Cloudflare can send from](/guide/email#before-you-deploy). A malformed address stops the deployment. Cloudflare only checks the domain when an email is sent, so a domain that isn't set up shows as a failed email.
 
-For production, [set up a sending domain](https://developers.cloudflare.com/email-service/) in Cloudflare Email Service. Set `PAKSHI_EMAIL_FROM` on the publisher to an address of that domain when you first deploy the module. A missing or malformed address stops the deployment and names the setting. Cloudflare only checks the domain when an email is sent, so send yourself one after the first deployment. The free Workers plan only sends to [addresses you have verified](https://developers.cloudflare.com/email-service/platform/limits/).
+Local sites, previews and sites deployed with `--simulate-email` send nothing. They keep each email in a test inbox. `pnpm dev` prints the command that reads it. The request needs the `email.test` permission or the operator's credential. The inbox can hold sign-in codes, so grant that permission with care. Backups leave the inbox out. `POST /api/email/clearTestInbox` empties the inbox.
 
 [Visitor sign-in](/capabilities/identity) uses the same sender for its codes.
 
