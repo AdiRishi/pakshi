@@ -23,9 +23,9 @@ export function RecordCards({ collection, records, onOpen }: RecordCardsProps) {
   );
 }
 
-function Card({ created, texts, ...props }: RowProps & ListedRecord) {
+function Card(props: RowProps) {
   const { t } = useTranslation();
-  const { title, collection } = props;
+  const { title, created, texts, collection } = props;
   const titleId = useId();
   const row = useRowActions(props);
   return (

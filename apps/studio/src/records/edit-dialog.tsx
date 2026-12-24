@@ -1,4 +1,4 @@
-import type { StaffCollection, StoredRecord } from "@pakshi/staff";
+import type { StaffCollection } from "@pakshi/staff";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -7,19 +7,22 @@ import { api, describeError } from "../api.ts";
 import { once } from "../attempts.ts";
 import { FormDialog } from "../components/form-dialog.tsx";
 import { toasts } from "../components/toasts.tsx";
+import { fieldLabel } from "../content/entries.ts";
 import { newInputs } from "../content/inputs.ts";
 import { changesBetween, newValues, recordInputs } from "./data.ts";
 import { recordsKey } from "./queries.ts";
 import { editableFields, RecordFields, useRecordForm } from "./record-form.tsx";
+import type { ListedRecord } from "./use-listed.ts";
 
 interface EditDialogProps {
   collection: StaffCollection;
   /** The record as staff opened it, or nothing to add one. */
-  record?: StoredRecord;
+  opened?: Pick<ListedRecord, "record" | "texts">;
   onClose: () => void;
 }
 
-export function EditDialog({ collection, record, onClose }: EditDialogProps) {
+export function EditDialog({ collection, opened, onClose }: EditDialogProps) {
+  const record = opened?.record;
   const { t } = useTranslation();
   const client = useQueryClient();
   const fields = editableFields(collection.fields);
@@ -84,6 +87,26 @@ export function EditDialog({ collection, record, onClose }: EditDialogProps) {
       }}
     >
       <RecordFields form={form} />
+      {opened && <ReadOnlyFields collection={collection} texts={opened.texts} />}
     </FormDialog>
+  );
+}
+
+/** The list can cut a long value short, so this shows what staff can read but not change. */
+function ReadOnlyFields({
+  collection: { fields },
+  texts,
+}: Pick<EditDialogProps, "collection"> & Pick<ListedRecord, "texts">) {
+  const shown = Array.from(texts).filter(([name]) => fields[name]?.readOnly);
+  if (!shown.length) return null;
+  return (
+    <dl className="grid gap-5">
+      {shown.map(([name, text]) => (
+        <div key={name} className="grid gap-1.5">
+          <dt className="font-medium">{fieldLabel(name, fields[name])}</dt>
+          <dd className="wrap-anywhere whitespace-pre-line">{text}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }

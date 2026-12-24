@@ -1,4 +1,5 @@
 import type { StaffCollection, StoredRecord } from "@pakshi/staff";
+import { useTranslation } from "react-i18next";
 
 import type { Input } from "../content/inputs.ts";
 import { usePlainText } from "../content/plain-text.ts";
@@ -28,9 +29,10 @@ export function useListed(
   collections: Collections,
   records: readonly StoredRecord[],
 ): readonly ListedRecord[] {
+  const { t } = useTranslation();
   const plainText = usePlainText();
   const locale = useLocale();
-  const { titles } = useTitles(
+  const { titles, pending } = useTitles(
     Object.entries(collection.fields).flatMap(([name, field]) =>
       field.type === "reference"
         ? [
@@ -45,7 +47,10 @@ export function useListed(
   );
 
   function read(input: Input) {
-    if (input.type === "reference") return input.value.map((id) => titles.get(id) ?? id).join(", ");
+    if (input.type === "reference")
+      return input.value
+        .map((id) => titles.get(id) ?? (pending ? "" : t("records.unavailable")))
+        .join(", ");
     if (input.type === "datetime" && input.value)
       return formatMoment(Date.parse(input.value), locale, "medium");
     return plainText(input);

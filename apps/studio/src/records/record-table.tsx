@@ -85,14 +85,14 @@ function isLong(field: Field | undefined) {
   return field?.type === "text" && field.multiline === true;
 }
 
-interface TableRowProps extends RowProps, ListedRecord {
+interface TableRowProps extends RowProps {
   columns: readonly string[];
   /** Whether the date the record was added has its own column. */
   dated: boolean;
 }
 
-function Row({ created, texts, columns, dated, ...props }: TableRowProps) {
-  const { title, collection } = props;
+function Row({ columns, dated, ...props }: TableRowProps) {
+  const { title, created, texts, collection } = props;
   const titleId = useId();
   const row = useRowActions(props);
   const cell = "py-1.5 pr-5 align-middle tabular-nums";

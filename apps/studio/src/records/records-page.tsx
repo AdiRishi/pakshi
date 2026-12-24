@@ -167,7 +167,7 @@ function Records({ label, collection, collections }: RecordsProps) {
       )}
       {adding && <EditDialog collection={collection} onClose={() => setAdding(false)} />}
       {opened?.kind === "edit" && (
-        <EditDialog collection={collection} record={opened.record} onClose={close} />
+        <EditDialog collection={collection} opened={opened} onClose={close} />
       )}
       {opened?.kind === "action" && (
         <ActionDialog

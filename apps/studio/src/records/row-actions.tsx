@@ -1,29 +1,26 @@
-import type { StaffCollection, StoredRecord } from "@pakshi/staff";
+import type { StaffCollection } from "@pakshi/staff";
 import { Ellipsis, Pencil } from "lucide-react";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button, IconButton } from "../components/button.tsx";
 import { Menu, MenuItem } from "../components/menu.tsx";
+import type { ListedRecord } from "./use-listed.ts";
 import { useRecordAction } from "./use-record-action.ts";
 
 export type Action = StaffCollection["actions"][number];
 
 /** The list refreshes behind a dialog, so the dialog keeps the version that staff opened. */
-export type Opened = { record: StoredRecord; title: string } & (
-  | { kind: "edit" }
-  | { kind: "action"; action: Action }
-);
+export type Opened = Omit<ListedRecord, "created"> &
+  ({ kind: "edit" } | { kind: "action"; action: Action });
 
-export interface RowProps {
-  record: StoredRecord;
-  title: string;
+export interface RowProps extends ListedRecord {
   collection: StaffCollection;
   onOpen: (opened: Opened) => void;
 }
 
 /** What staff can do with one record, however the list shows it. */
-export function useRowActions({ record, title, collection, onOpen }: RowProps) {
+export function useRowActions({ record, title, texts, collection, onOpen }: RowProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   const run = useRecordAction(collection, false);
   return {
@@ -34,10 +31,11 @@ export function useRowActions({ record, title, collection, onOpen }: RowProps) {
     running: run.isPending ? run.variables.action : undefined,
     /** Takes focus once an action has finished, since its button may have gone. */
     heading,
-    edit: () => onOpen({ kind: "edit", record, title }),
+    edit: () => onOpen({ kind: "edit", record, title, texts }),
     start: (action: Action) => {
       run.reset();
-      if (Object.keys(action.input).length) onOpen({ kind: "action", action, record, title });
+      if (Object.keys(action.input).length)
+        onOpen({ kind: "action", action, record, title, texts });
       else
         run.mutate(
           { record, action: action.name, input: {} },
