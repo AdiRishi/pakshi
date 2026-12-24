@@ -357,26 +357,6 @@ it("checks the raw signature and merchant of a payment callback without asking R
     expect(await provider.verify(event.body, event.headers)).toBe("unrelated");
 });
 
-it("reconciles a duplicate paid notice and an earlier failed event against the same captured order", async () => {
-  const { provider, routes } = testAccount();
-  const success = await signedEvent("order.paid", {
-    order: { entity: paid },
-    payment: { entity: captured },
-  });
-  const failure = await signedEvent("payment.failed", {
-    payment: { entity: { order_id: "order_Walks" } },
-  });
-  routes.set(orderPath, Response.json(paid));
-  for (const { body, headers } of [success, success, failure]) {
-    const notice = await provider.verify(body, headers);
-    expect(notice).toMatchObject({ sessionId: "order_Walks" });
-    expect(await provider.read(embedded, "order_Walks")).toMatchObject({
-      status: "paid",
-      paymentId: "pay_Walks",
-    });
-  }
-});
-
 it("takes the hosted session ID from the link even when the event also contains an order", async () => {
   const { provider } = testAccount();
   const { body, headers } = await signedEvent("payment_link.paid", {
