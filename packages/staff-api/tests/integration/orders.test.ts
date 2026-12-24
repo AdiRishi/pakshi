@@ -61,6 +61,7 @@ it("keeps payments and refunds away from a member who only manages orders", asyn
   await expect(api.payments("list", {})).rejects.toMatchObject({ status: 403 });
   await expect(api.payments("get", { checkoutId })).rejects.toMatchObject({ status: 403 });
   await expect(api.payments("refund", refund)).rejects.toMatchObject({ status: 403 });
+  await expect(api.payments("reconcile", { checkoutId })).rejects.toMatchObject({ status: 403 });
 });
 
 it("refunds through Payments and applies verified totals to the order without double counting", async () => {

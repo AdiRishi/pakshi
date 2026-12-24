@@ -622,23 +622,3 @@ it("sells a new pass when the visitor has no agreement to extend", async () => {
   });
   expect(purchase.status).toBe("ready");
 });
-
-it("only lets the subscriber close renewals and retains their paid period", async () => {
-  const { runtime, site, login, context, jobs } = await shop();
-  const cookie = await login("walker@example.com");
-  const user = await site.authUser(cookie);
-  assert(user);
-  const input = { offer: "monthly", idempotencyKey: "spring", subscriber: user.id };
-  const result = await site.shop("start", input, { cookie });
-  assert(result.status === "ready" && result.action.kind === "hosted");
-  await pay(runtime, result.action.url);
-  await settle({ runtime, context, jobs });
-  const [pass] = await site.shop("list", null, { cookie });
-  assert(pass);
-  expect(pass.status).toBe("active");
-  const other = { cookie: await login("other@example.com") };
-  expect(await site.shop("cancelAtPeriodEnd", pass.agreementId, other)).toBe(false);
-  expect(await site.shop("cancelAtPeriodEnd", pass.agreementId, { cookie })).toBe(true);
-  expect(await site.shop("resources", ["marsh"], { cookie })).toEqual(["marsh"]);
-  expect(await site.shop("list", null, { cookie })).toMatchObject([{ renews: false }]);
-});

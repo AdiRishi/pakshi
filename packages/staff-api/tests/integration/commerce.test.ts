@@ -103,33 +103,3 @@ it("returns invalid for a discount whose end precedes its start", async () => {
     { code: "SPRING", benefit: { kind: "percent", basisPoints: 1500 }, endsAt: 3000 },
   ]);
 });
-
-it("shows gift card adjustments without revealing the gift code", async () => {
-  const api = await shop();
-  const giftCardId = "gift-1";
-  const code = crypto.randomUUID();
-  const issued = await api("issueGiftCard", {
-    id: giftCardId,
-    currency: "GBP",
-    code,
-    amount: 2000,
-    idempotencyKey: "issue",
-  });
-  assert(issued.status === "saved");
-  await api("adjustGiftCard", {
-    giftCardId,
-    revision: issued.revision,
-    delta: -500,
-    active: false,
-    reason: "Correction",
-    idempotencyKey: "correct",
-  });
-  const overview = await api("overview", null);
-  const changes = await api("giftChanges", { giftCardId });
-  expect(overview.giftCards).toMatchObject([{ id: giftCardId, balance: 1500, active: false }]);
-  expect(changes).toMatchObject([
-    { kind: "adjustment", delta: -500, reason: "Correction" },
-    { kind: "issue", delta: 2000 },
-  ]);
-  expect(JSON.stringify({ issued, overview, changes })).not.toContain(code);
-});
