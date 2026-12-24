@@ -42,7 +42,7 @@ const identity = {
   runtimeVersion: "walks-2",
 } as const;
 
-type Database = CheckoutOptions["db"];
+type Database = Parameters<typeof openShop>[0]["db"];
 
 function localSource(db: Database): BackupSource {
   return {

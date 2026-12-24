@@ -90,9 +90,9 @@ it.effect(
           recipientId: claim.recipientId,
           resources: ["harbour-loop", "beach"],
           items: [
-            { id: "map", quantity: 2 },
-            { id: "audio", quantity: 1 },
-            { id: "beach", quantity: 1 },
+            { variantId: "map", quantity: 2 },
+            { variantId: "audio", quantity: 1 },
+            { variantId: "beach", quantity: 1 },
           ],
         },
       ]);

@@ -21,8 +21,11 @@ export interface PaymentsOptions extends Refunds.Options {
   readonly previousProviders?: readonly PaymentProvider[] | undefined;
   /** Apply the saved terms idempotently by checkoutId, including after a lost reply. */
   readonly fulfil: (purchase: Checkouts.Paid) => Effect.Effect<void, string>;
-  /** Statements that free what the checkout holds. They run straight after the write that closes it. */
-  readonly release: (row: Attempt, now: number) => readonly D1PreparedStatement[];
+  /**
+   * Statements that free what the checkout holds. They run straight after the write that closes it.
+   * Null keeps the checkout open, because nothing here can free its goods.
+   */
+  readonly release: (row: Attempt, now: number) => readonly D1PreparedStatement[] | null;
 }
 
 /** `missing` means this database has no such checkout. `unreachable` means the merchant did not answer. */
@@ -105,7 +108,9 @@ export function paymentRuntime({
     sessionId: string | null = null,
   ) {
     const now = yield* Clock.currentTimeMillis;
-    return yield* Effect.promise(() => checkouts.close(row, status, sessionId, release(row, now)));
+    const freed = release(row, now);
+    if (!freed) return false;
+    return yield* Effect.promise(() => checkouts.close(row, status, sessionId, freed));
   });
 
   const record = Effect.fnUntraced(function* (row: Checkouts.Checkout, session: PaymentSession) {

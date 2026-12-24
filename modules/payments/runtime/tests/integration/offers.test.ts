@@ -4,7 +4,7 @@ import { Effect } from "effect";
 import { TestClock } from "effect/testing";
 
 import { makeCheckout, type CheckoutPaid } from "../../src/index.ts";
-import { orderFor } from "../basket.ts";
+import { orderFor, shop } from "../basket.ts";
 import { Merchant, RefundingMerchant } from "../merchant.ts";
 import { buyer, map, membership, ready, recording, storefront } from "../storefront.ts";
 
@@ -65,20 +65,46 @@ it.effect("concurrent starts leave one payable session and a retry gets its orig
 
 it.effect("a scheduled sweep leaves a new purchase to the buyer who is opening it", () =>
   Effect.gen(function* () {
-    let sweep = Promise.resolve();
-    class Swept extends RefundingMerchant {
+    const { merchant, options, recipientId } = yield* storefront();
+    const run = yield* Effect.context().pipe(Effect.map(Effect.runPromiseWith));
+    const reached = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    let sweeps = 0;
+    class Slow extends RefundingMerchant {
       override async start(request: PaymentRequest) {
-        await sweep;
-        return super.start(request);
+        sweeps++;
+        reached.resolve();
+        await finish.promise;
+        return merchant.start(request);
       }
     }
-    const provider = new Swept();
-    const { options, recipientId } = yield* storefront({ provider });
-    const run = yield* Effect.context().pipe(Effect.map(Effect.runPromiseWith));
-    sweep = Promise.resolve().then(() => run(makeCheckout(options).drain()));
-    const result = yield* makeCheckout(options).start({ ...recording, recipientId });
+    const sweeper = makeCheckout({ ...options, provider: new Slow() });
+    let sweep = Promise.resolve();
+    // Saves the checkout, then holds the buyer until a sweep has finished or is asking the merchant.
+    const prepare = (sql: string) => {
+      const statement = options.db.prepare(sql);
+      if (!sql.startsWith("INSERT INTO payments_checkouts")) return statement;
+      const bind = statement.bind.bind(statement);
+      statement.bind = (...values) => {
+        const insert = bind(...values);
+        const save = insert.run.bind(insert);
+        insert.run = async <T>() => {
+          const saved = await save<T>();
+          sweep = run(sweeper.drain());
+          await Promise.race([reached.promise, sweep]);
+          return saved;
+        };
+        return insert;
+      };
+      return statement;
+    };
+    const db = { prepare, batch: options.db.batch.bind(options.db) };
+    const result = yield* makeCheckout({ ...options, db }).start({ ...recording, recipientId });
+    finish.resolve();
+    yield* Effect.promise(() => sweep);
     expect(result.status).toBe("ready");
-    expect(provider.sessions.size).toBe(1);
+    expect(sweeps).toBe(0);
+    expect(merchant.sessions.size).toBe(1);
   }),
 );
 
@@ -122,6 +148,43 @@ it.effect("an offer needs exactly the person it is for before a payment opens", 
     ])
       expect(yield* checkout.start(input)).toEqual({ status: "invalid" });
     expect(merchant.sessions.size).toBe(0);
+  }),
+);
+
+it.effect("an offer sold beside a shop never touches the shop's stock", () =>
+  Effect.gen(function* () {
+    const { checkout, merchant, commerce, orders } = yield* shop();
+    const { checkoutId } = yield* ready(checkout.start(map));
+    merchant.pay(checkoutId);
+    yield* checkout.drain();
+    yield* checkout.refund({ checkoutId, idempotencyKey: "refund", amount: 500 });
+    yield* checkout.drain();
+    expect(yield* orderFor(orders, checkoutId)).toMatchObject({
+      status: "cancelled",
+      stockPending: false,
+    });
+    expect((yield* commerce.staff.overview()).stock).toMatchObject([{ onHand: 5, held: 0 }]);
+  }),
+);
+
+it.effect("an offer the merchant can't charge for opens nothing", () =>
+  Effect.gen(function* () {
+    class Unsupported extends RefundingMerchant {
+      override readonly capabilities = [];
+    }
+    const { checkout } = yield* storefront({ provider: new Unsupported() });
+    expect(yield* checkout.start(map)).toEqual({ status: "unsupported" });
+    expect(yield* checkout.recover(map)).toBeNull();
+  }),
+);
+
+it.effect("staff can find what a signed-in customer bought, even if nobody receives access", () =>
+  Effect.gen(function* () {
+    const { checkout, customers } = yield* storefront();
+    const customerId = yield* customers.resolve("alex");
+    const { checkoutId } = yield* ready(checkout.start({ ...map, customerId }));
+    yield* ready(checkout.start({ ...map, buyer: "guest:other" }));
+    expect((yield* checkout.staff.list({ q: customerId })).items).toMatchObject([{ checkoutId }]);
   }),
 );
 
@@ -220,7 +283,7 @@ it.effect("a failed journal handoff leaves the listener access and retries the s
         buyer,
         recipientId,
         resources: ["harbour-loop"],
-        items: [{ id: "audio", quantity: 1 }],
+        items: [{ offer: "audio", quantity: 1 }],
         amount: 800,
         currency: "GBP",
       },
@@ -339,6 +402,42 @@ it.effect("two tabs cannot open separate charges for the same renewal period", (
     yield* TestClock.setTime(january);
     expect((yield* renew("after-refund")).status).toBe("ready");
   }),
+);
+
+it.effect(
+  "paying a cancelled renewal after its replacement can be refunded and adds no second period",
+  () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(january);
+      const { checkout, merchant, subscriptions, recipientId } = yield* storefront();
+      const pass = { ...membership, subscriberId: recipientId };
+      const { checkoutId: agreementId } = yield* ready(checkout.start(pass));
+      merchant.pay(agreementId);
+      yield* checkout.drain();
+      const renew = (idempotencyKey: string) =>
+        ready(checkout.start({ ...pass, agreementId, idempotencyKey }));
+      const first = yield* renew("first");
+      yield* checkout.cancel({ buyer, idempotencyKey: "first" });
+      const second = yield* renew("second");
+      for (const { checkoutId } of [second, first]) {
+        merchant.pay(checkoutId);
+        yield* checkout.webhook(merchant.notice(checkoutId));
+        yield* checkout.drain();
+      }
+      const { checkoutId } = first;
+      expect(yield* checkout.status({ buyer, checkoutId })).toMatchObject({
+        status: "paid",
+        fulfilment: "pending",
+      });
+      yield* checkout.refund({ checkoutId, amount: 1500, idempotencyKey: "extra" });
+      yield* checkout.drain();
+      yield* TestClock.setTime(february);
+      expect(yield* subscriptions.get(agreementId)).toMatchObject({
+        status: "active",
+        startsAt: february,
+        paidThrough: march,
+      });
+    }),
 );
 
 it.effect("delivering one buyer's purchase leaves other open checkouts alone", () =>

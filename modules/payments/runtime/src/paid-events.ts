@@ -3,14 +3,17 @@ import { Clock, Effect, Exit, Schema } from "effect";
 
 import { leaseMillis, type Database } from "./checkouts.js";
 
+const { variantId, quantity } = QuoteLine.fields;
 const Paid = Schema.Struct({
   checkoutId: Schema.NonEmptyString,
   buyer: Schema.NonEmptyString,
   recipientId: Schema.NullOr(Schema.NonEmptyString),
   resources: Schema.Array(Schema.NonEmptyString),
-  /** Each item's offer key or product variant ID. */
   items: Schema.Array(
-    Schema.Struct({ id: QuoteLine.fields.variantId, quantity: QuoteLine.fields.quantity }),
+    Schema.Union([
+      Schema.Struct({ offer: variantId, quantity }),
+      Schema.Struct({ variantId, quantity }),
+    ]),
   ),
   amount: Quote.fields.amount,
   currency: Quote.fields.currency,

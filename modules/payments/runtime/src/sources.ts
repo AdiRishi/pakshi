@@ -46,7 +46,10 @@ export interface QuoteSource {
     payment: QuotePayment,
     options: { readonly reclaim: boolean },
   ): Effect.Effect<Quote | null>;
-  /** Statements that end the hold. Each one runs only if the statement before it changed a row. */
+  /**
+   * Statements that end the hold. They follow the write that closes the checkout in one batch, so
+   * the first must require changes() = 1 and the rest must depend on what it did.
+   */
   release(key: QuoteKey, now: number): readonly D1PreparedStatement[];
   /** Returns gift credit once per idempotencyKey. */
   refundGift(input: {

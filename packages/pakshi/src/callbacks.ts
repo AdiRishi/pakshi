@@ -28,8 +28,11 @@ export interface Delivery {
 
 export interface PaidCheckout {
   readonly id: string;
-  /** What the buyer paid for, by offer key or product variant ID. */
-  readonly items: readonly { readonly id: string; readonly quantity: number }[];
+  /** What the buyer paid for: offers from the site's code, or products from its shop. */
+  readonly items: readonly (
+    | { readonly offer: string; readonly quantity: number }
+    | { readonly variantId: string; readonly quantity: number }
+  )[];
   /** The site user who owns the purchase, or `null` for a guest. */
   readonly recipientId: string | null;
   /** Everything the recipient can now open. */

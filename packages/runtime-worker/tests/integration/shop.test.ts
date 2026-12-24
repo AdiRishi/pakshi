@@ -175,7 +175,7 @@ it("keeps a purchase made during a release for the handler that release adds", a
       input: {
         payload: {
           id: purchase.checkoutId,
-          items: [{ id: "audio", quantity: 1 }],
+          items: [{ offer: "audio", quantity: 1 }],
           recipientId: listener.id,
         },
       },

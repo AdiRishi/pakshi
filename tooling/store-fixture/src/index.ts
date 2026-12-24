@@ -6,7 +6,12 @@ import { makeCheckout, type Checkout, type CheckoutOptions } from "@pakshi/payme
 import { makeSubscriptions } from "@pakshi/subscriptions-runtime";
 import { Effect } from "effect";
 
-type Settings = Omit<CheckoutOptions, "sources" | "access" | "subscriptions" | "orders">;
+interface Settings extends Omit<
+  CheckoutOptions,
+  "db" | "sources" | "access" | "subscriptions" | "orders"
+> {
+  readonly db: Parameters<typeof makeCustomers>[0];
+}
 
 export interface Shop extends Checkout {
   readonly customers: ReturnType<typeof makeCustomers>;

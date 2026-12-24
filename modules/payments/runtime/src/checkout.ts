@@ -1,4 +1,3 @@
-import type { D1Database } from "@cloudflare/workers-types";
 import type { PaymentPresentation } from "@pakshi/payment-service";
 import {
   Terms,
@@ -12,6 +11,7 @@ import {
 } from "@repo/checkout";
 import { Clock, Effect, Schema } from "effect";
 
+import type { Database } from "./checkouts.js";
 import { fulfilment, type FulfilmentModules } from "./fulfilment.js";
 import { offerQuotes, sameSelection, type Selection } from "./offers.js";
 import { paidEvents, type EnqueuePaid } from "./paid-events.js";
@@ -24,7 +24,7 @@ const validKey = Schema.is(Schema.NonEmptyString.check(Schema.isTrimmed()));
 
 export interface CheckoutOptions
   extends Pick<PaymentsOptions, "provider" | "previousProviders">, FulfilmentModules {
-  readonly db: D1Database;
+  readonly db: Database;
   readonly returnOrigin: string;
   readonly presentation?: PaymentPresentation;
   readonly offers?: Readonly<Record<string, Offer>>;
@@ -91,7 +91,7 @@ export function makeCheckout({
     previousProviders,
     ...fulfilment({ db, sources, events, ...modules }),
     release: ({ buyer, terms: { source, quote } }, now) =>
-      (source && sources[source]?.release({ buyer, quoteId: quote.id }, now)) || [],
+      source === null ? [] : (sources[source]?.release({ buyer, quoteId: quote.id }, now) ?? null),
   });
   const { checkouts } = payments;
   const saved = (key: PurchaseKey) => Effect.promise(() => checkouts.byKey(key));

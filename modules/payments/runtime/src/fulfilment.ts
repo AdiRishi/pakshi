@@ -148,12 +148,15 @@ export function fulfilment(
     if (!(yield* apply(purchase, null))) return;
     const { checkoutId, buyer, terms } = purchase;
     const { recipientId, amount, currency, lines } = terms.quote;
+    const offered = terms.source === null;
     yield* events.save({
       checkoutId,
       buyer,
       recipientId,
       resources: resourcesIn(terms.quote),
-      items: lines.map(({ variantId: id, quantity }) => ({ id, quantity })),
+      items: lines.map(({ variantId, quantity }) =>
+        offered ? { offer: variantId, quantity } : { variantId, quantity },
+      ),
       amount,
       currency,
     });

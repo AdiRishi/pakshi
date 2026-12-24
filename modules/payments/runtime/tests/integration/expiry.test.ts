@@ -318,3 +318,28 @@ it.effect("a late payment waits for new stock and then ships once", () =>
     expect(yield* balances(commerce)).toMatchObject({ map: { onHand: 2, held: 0 } });
   }),
 );
+
+it.effect(
+  "a basket keeps its holds while Commerce is switched off and frees them on its return",
+  () =>
+    Effect.gen(function* () {
+      const site = yield* shop();
+      const { checkout, options, commerce } = site;
+      const claim = yield* basket(site);
+      const { checkoutId } = yield* ready(checkout.confirm(claim));
+      const without = makeCheckout({ ...options, sources: {} });
+      yield* TestClock.adjust("36 minutes");
+      yield* without.drain();
+      expect(yield* without.status({ buyer, checkoutId })).toEqual({
+        checkoutId,
+        status: "pending",
+      });
+      expect(yield* balances(commerce)).toMatchObject({ map: { held: 2 }, card: { held: 300 } });
+
+      yield* TestClock.adjust("1 day");
+      yield* checkout.drain();
+      expect(yield* checkout.confirm(claim)).toEqual({ checkoutId, status: "expired" });
+      expect(yield* balances(commerce)).toMatchObject({ map: { held: 0 }, card: { held: 0 } });
+      expect((yield* commerce.site.cart(cart))?.acceptedQuoteId).toBeNull();
+    }),
+);

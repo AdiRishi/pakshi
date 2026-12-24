@@ -174,6 +174,8 @@ export function staffPayments(db: Database, sources: QuoteSources) {
       recipientId: quote.recipientId,
       giftCard: sale?.state === "released" ? 0 : quote.giftCard,
       giftReturned: sale?.giftReturned ?? 0,
+      tax: quote.tax,
+      taxMode: quote.taxMode,
       hasGoods: quote.delivery !== null,
       hasAccess: resourcesIn(quote).length > 0,
       balance: history(item),
