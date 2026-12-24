@@ -259,7 +259,11 @@ export function makeWorkflowRuns({ db, host, environment, sdks, connect }: Optio
     return pending.results.length > limit ? "signal_pending" : null;
   }
 
-  async function refresh(report: WorkflowReport, mode: "recover" | "inspect") {
+  /** `null` if staff deleted the run in the meantime. */
+  async function refresh(
+    report: WorkflowReport,
+    mode: "recover" | "inspect",
+  ): Promise<WorkflowReport | null> {
     if (terminalStatuses.has(report.status) || (mode === "inspect" && report.status === "pending"))
       return report;
     const { id, name, revision, sdk } = report;
@@ -289,7 +293,8 @@ export function makeWorkflowRuns({ db, host, environment, sdks, connect }: Optio
     if (output !== undefined)
       await db
         .prepare(`INSERT OR IGNORE INTO workflow_outputs (environment, run_id, output)
-      VALUES (?, ?, ?)`)
+      SELECT environment, id, ?3 FROM workflow_runs
+      WHERE environment = ?1 AND id = ?2 AND ${open}`)
         .bind(environment, id, output)
         .run();
     const updated = await db
@@ -298,9 +303,7 @@ export function makeWorkflowRuns({ db, host, environment, sdks, connect }: Optio
       WHERE environment = ?4 AND id = ?5 AND ${open} RETURNING ${columns}`)
       .bind(status, issue, mode === "recover" ? Date.now() : null, environment, id)
       .first<WorkflowReport>();
-    const saved = updated ?? (await read(id));
-    if (!saved) throw new WorkflowUnavailable();
-    return saved;
+    return updated ?? (await read(id));
   }
 
   /** The catalogue pins the code and the release together, so a run never mixes two releases. */
@@ -332,7 +335,9 @@ export function makeWorkflowRuns({ db, host, environment, sdks, connect }: Optio
         "Staff deleted the run with this reference. Choose another reference.",
       );
     if (saved !== value) throw new WorkflowConflict("The workflow key has a different input.");
-    return refresh({ ...report, status }, "recover");
+    const run = await refresh({ ...report, status }, "recover");
+    if (!run) throw new WorkflowUnavailable();
+    return run;
   }
 
   async function signal(id: string, event: WorkflowSignal) {
@@ -418,7 +423,9 @@ export function makeWorkflowRuns({ db, host, environment, sdks, connect }: Optio
   async function inspect(id: string): Promise<WorkflowDetail | null> {
     const report = await read(id);
     if (!report) return null;
-    const latest = { ...(await refresh(report, "inspect")), ...(await signalHistory(report)) };
+    const current = await refresh(report, "inspect");
+    if (!current) return null;
+    const latest = { ...current, ...(await signalHistory(report)) };
     if (latest.status !== "complete") return latest;
     const saved = await db
       .prepare("SELECT output FROM workflow_outputs WHERE environment = ? AND run_id = ?")
@@ -430,8 +437,9 @@ export function makeWorkflowRuns({ db, host, environment, sdks, connect }: Optio
   /** Deletes an ended run. `false` if there is none. */
   async function remove(id: string) {
     const report = await read(id);
-    if (!report) return false;
-    const { status, name, revision, sdk } = await refresh(report, "inspect");
+    const run = report && (await refresh(report, "inspect"));
+    if (!run) return false;
+    const { status, name, revision, sdk } = run;
     if (!terminalStatuses.has(status))
       throw new WorkflowConflict("This run has not ended. Only an ended run can be deleted.");
     try {

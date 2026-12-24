@@ -1,4 +1,4 @@
-import type { ModuleBinding } from "@repo/protocol";
+import type { Json, ModuleBinding } from "@repo/protocol";
 import { env } from "cloudflare:workers";
 import { assert, expect, it } from "vitest";
 
@@ -327,4 +327,32 @@ it("deletes what an ended run knows and keeps only its reference", async () => {
   expect(text).not.toContain("Bay");
   expect(text).not.toContain("dec-8");
   await expect(runs.start(booking)).rejects.toThrow("Staff deleted the run with this reference");
+});
+
+it("keeps nothing of a run that staff deleted while its status was on the way", async () => {
+  const host = new Engine();
+  const runs = await open(host);
+  await runs.activate([original]);
+  const [slow, other] = [
+    await runs.start(booking),
+    await runs.start({ ...booking, key: "reservation-10" }),
+  ];
+  host.statusAtHost = "complete";
+  const asked = Promise.withResolvers<void>();
+  const reply = Promise.withResolvers<{ status: "complete"; output: Json }>();
+  const answers = host.status.bind(host);
+  host.status = (run) => {
+    host.status = answers;
+    asked.resolve();
+    return run.id === slow.id ? reply.promise : answers(run);
+  };
+  const recovering = runs.recover();
+  await asked.promise;
+  expect(await runs.remove(slow.id)).toBe(true);
+  reply.resolve({ status: "complete", output: "Asha paid in cash" });
+  await recovering;
+
+  expect((await env.DB.prepare("SELECT * FROM workflow_outputs").all()).results).toEqual([]);
+  const listed = await runs.list({ state: "ended" });
+  expect(listed.runs).toMatchObject([{ id: other.id, status: "complete" }]);
 });
