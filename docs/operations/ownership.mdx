@@ -5,8 +5,8 @@ description: "Reviewing a preview, keeping an anonymous project, transferring ow
 
 A developer sends a preview to a client who forwards it to twenty colleagues. All twenty can try the site. None of them gains permission to edit it or take ownership. Pakshi Cloud issues separate links for each purpose.
 
-<Callout type="info" title="Not built yet">
-  Previews from the CLI, anonymous projects and transfers come after the first version of Pakshi Cloud. This page describes the planned design.
+<Callout type="note" title="Planned">
+  `pakshi preview`, `pakshi transfer` and `pakshi pull` do not exist yet. They come after the first version of Pakshi Cloud, and this page describes how they will work there. A private managed host has [its own commands](https://github.com/AdiRishi/pakshi/blob/main/tooling/managed/README.md).
 </Callout>
 
 | Link | What it allows | When it stops working |
@@ -23,7 +23,7 @@ Local development never needs a Pakshi Cloud account. When someone wants a link 
 - **If they are signed out and the project is new,** they get an anonymous preview. This lets someone try Pakshi without creating an account.
 - **If the project already belongs to an organization and they lack permission,** the command fails. It must not get around the problem by creating an anonymous copy.
 
-A preview lasts seven days by default. The [CLI](/capabilities/starter#preview-output) and Studio display the same expiry time and time zone. Pakshi Cloud preserves the URL, deadline, and Studio edits across updates. It rejects an update that would discard those edits and leaves the current preview running.
+A preview lasts seven days by default. The CLI and Studio display the same expiry time and time zone. Pakshi Cloud preserves the URL, deadline, and Studio edits across updates. It rejects an update that would discard those edits and leaves the current preview running.
 
 The developer can share the visitor URL with anyone. For an anonymous preview, they must send the Studio invitation privately to the owner, and the CLI must keep it out of build output. If the invitation is lost, the CLI session that created the preview can issue a new one. That cancels the old invitation and ends any Studio session that was started with it.
 

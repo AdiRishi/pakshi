@@ -144,7 +144,7 @@ pnpm --filter @repo/journeys exec playwright install chromium --only-shell
 pnpm exec turbo run test --filter=@repo/journeys
 ```
 
-The [Forms acceptance test](docs/capabilities/forms.mdx#acceptance-test) covers guest retries, staff access, notification failures, and changing the published questions. See the [live release check](tooling/journeys/README.md) for deployment and rollback, and the [roadmap](docs/roadmap.mdx) for Studio and the remaining work.
+The [Forms acceptance test](docs/capabilities/forms.mdx#acceptance-test) covers guest retries, staff access, notification failures, and changing the published questions. See the [live release check](tooling/journeys/README.md) for deployment and rollback, and the [roadmap](<docs/(how-pakshi-works)/roadmap.mdx>) for Studio and the remaining work.
 
 ### Check a live deployment
 

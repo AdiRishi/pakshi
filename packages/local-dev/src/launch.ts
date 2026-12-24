@@ -285,7 +285,7 @@ export async function launch({
     }
     if (!answer.includes("This release has no check handler"))
       throw new Error(
-        "The Runtime cannot run this site's jobs or staff actions. Add the pakshi method to the default WorkerEntrypoint in src/worker.ts. Run pnpm exec pakshi docs for an example.",
+        "The Runtime cannot run this site's jobs or staff actions. Add the pakshi method to the default WorkerEntrypoint in src/worker.ts. See pnpm exec pakshi docs jobs.",
       );
   }
 

@@ -5,7 +5,7 @@
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/**"]
     },
     "test": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/**"]
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/README.md", "$TURBO_ROOT$/docs/**"]
     },
     "typecheck": {
       "inputs": [

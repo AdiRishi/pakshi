@@ -1,0 +1,141 @@
+---
+title: "Change a live site"
+description: "Change a site that has visitors and data, and undo it if you must"
+---
+
+Use this when the site is online already. Its data and its deployment history are in the owner's Cloudflare account, so any computer will do.
+
+## 1. Start from the live version
+
+`AGENTS.md` has the account ID and the name of the site. If they're missing, ask the owner. Get access as in [Deploy](/guide/deploy#2-get-access), and the newest source. If the project has a Git remote, that's `git pull`.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm build
+pnpm exec pakshi inspect --account-id "$CLOUDFLARE_ACCOUNT_ID" --name marlow-dental
+```
+
+`inspect` changes nothing on the site. Its `buildId` is the version that visitors have now. The last line of `pnpm build` has the `buildId` of your copy. If they're the same, you have the live version, whatever the folder is called. If they aren't, find out why before you deploy, or you may undo someone's work.
+
+### If you don't have the source
+
+Every deployment saves its source in the owner's account. Run this in any Pakshi site, such as [a new one](/agents):
+
+```sh
+pnpm exec pakshi pull ../marlow-dental --account-id "$CLOUDFLARE_ACCOUNT_ID" --name marlow-dental
+cd ../marlow-dental
+pnpm install --frozen-lockfile
+pnpm build
+```
+
+The folder must be new or empty. `pull` prints the `buildId` of the live site, and `pnpm build` must print the same one. `pull` also works while a deployment is unfinished. `inspect` stops then and says to deploy again first.
+
+The copy leaves out:
+
+- **Git's history.** Run `git init` and commit before you change anything.
+- **`.dev.vars`.** A site with [settings of its own](/guide/settings) needs test values there for `pnpm dev`. The live site keeps its real ones.
+- **What staff and visitors saved.** Records, entries and photos stay on the live site.
+- **Files outside the folders that a build saves.** [Start here](/guide/start) lists the folders.
+
+## 2. Make the change
+
+Work with `pnpm dev`, which has its own data. A deployment never replaces what staff did in Studio, such as records, entries, photos and form questions. Look up your change here:
+
+| Change | What to do |
+| --- | --- |
+| Add a field, a collection or a module | Deploy it. |
+| Add a field that is `required` | Give it a `default`. Without one, deploy it as optional, fill it in, then make it required. |
+| Rename a field | Keep its old name as the key: `mobile: text({ key: "phone" })`. Without the key, it's a new and empty field. |
+| Rename a collection | Change its `label` instead. |
+| Change the type of a field | Add a new field with another name. |
+| Remove a field | Empty it first, [as below](#remove-a-field-that-has-values). |
+| Remove a collection or an option of a `select` | Possible once no record uses it. |
+| Remove a module | Deploy it. Its data stays, and comes back with the module. An open payment or other unfinished work stops the deployment. |
+| Add a `unique` rule | Change the records that break it first. The rule can apply before the new version is online. |
+
+The deployment compares your change with the stored records. If one is in the way, it stops, the site stays as it is, and the message says which field and how many records. `pnpm dev` doesn't stop you from removing a field, so a change can work on your computer and be refused here.
+
+### Remove a field that has values
+
+This takes two deployments. In this example, the clinic no longer wants the notes on its appointments.
+
+1. Take the field out of your forms and pages. Set `internal: true` and remove `required: true`, so that staff no longer see it and your code can clear it. Add this button to `pakshi.config.ts`, and deploy.
+
+   ```ts
+   action("appointments", "clearNotes", {
+     label: "Delete all notes",
+     record: false,
+     confirm: "This can’t be undone.",
+     async run({ site }) {
+       for (let round = 0; round < 10; round++) {
+         const { items } = await site.data.appointments.list({
+           // Every text matches this, so it finds each record that has a note.
+           where: { note: { gte: "" } },
+           limit: 50,
+         });
+         if (!items.length) return { status: "done", message: "No notes are left." };
+         const batch = site.data.batch();
+         for (const { id } of items) batch.appointments.update(id, { changes: { note: null } });
+         if ((await batch.commit()).status !== "saved") break;
+       }
+       return { status: "refused", message: "Some notes are left. Press again." };
+     },
+   }),
+   ```
+
+2. Staff press **Delete all notes** until none are left. One press clears up to 500.
+3. Remove the field and the button, and deploy again.
+
+For a date, look for `{ gte: "0001-01-01" }`, and for a `select` use `in` with all its options. Backups and Cloudflare's own copies of the database keep the old values for a while, as [Remove a person's data](/operations/personal-data) explains.
+
+In a collection with `publishing: true`, set `readOnly: true` instead of `internal`. Your code can only clear the drafts, with `site.content.services.drafts.update`, and staff publish each one. The history of an entry keeps the old text until staff delete the entry.
+
+## 3. Back up
+
+Do this before you change or remove a field.
+
+```sh
+pnpm exec pakshi backup ../marlow-dental-backup --account-id "$CLOUDFLARE_ACCOUNT_ID" --name marlow-dental
+```
+
+It needs a new folder outside the project. The backup has the data of real people, so never commit it, and delete it when nobody needs it.
+
+## 4. Deploy
+
+Show the owner the change on your computer first. Commit it, so that the next agent starts from what is live.
+
+```sh
+pnpm check
+pnpm exec pakshi deploy --prebuilt --account-id "$CLOUDFLARE_ACCOUNT_ID" --name marlow-dental
+```
+
+For a [test site](/guide/deploy#try-it-on-a-test-site-first), add `--simulate-email`. Without it, the site can start to send real emails.
+
+Visitors keep the old version until the new one is ready. Set a `PAKSHI_` value only if it's new or has changed. The others stay as they are.
+
+If the command stops, read the message and run it again. If it says that another command took over the site, run `inspect` first and see what is live. Until a deployment finishes, Studio can be paused.
+
+## 5. Undo it
+
+```sh
+pnpm exec pakshi rollback --account-id "$CLOUDFLARE_ACCOUNT_ID" --name marlow-dental
+```
+
+This puts the previous version online again, from any copy of the source. For an older one, add its build ID. It checks the stored records like a deployment, so it can be refused too. The data stays, also what visitors sent in the meantime. Running it once more returns to the newer version. Undo the change in the source too, or the next deployment brings it back.
+
+## Check it
+
+Open the live site and do what a visitor does, with your own name and address. Find the result in Studio, then delete it. Emails are real here. Then see that nothing needs you:
+
+```sh
+pnpm exec pakshi status --account-id "$CLOUDFLARE_ACCOUNT_ID" --name marlow-dental
+```
+
+## If your case differs
+
+- **The owner can't sign in to Studio:** `pakshi reset-password`, as in [Deploy](/guide/deploy#5-deploy).
+- **Someone asks you to delete their data:** staff delete their records and messages in Studio. [Remove a person's data](/operations/personal-data) lists every place, also the backups that Studio can't reach.
+
+## Next
+
+- Read or add live records: [Staff API](/guide/staff-api)

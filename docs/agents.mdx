@@ -1,23 +1,17 @@
 ---
 title: "Build a site with Pakshi"
-description: "Give this guide and your brief to a coding agent with terminal access."
+description: "Give this page and your brief to a coding agent with terminal access."
 sidebar:
   order: 0
 ---
 
-Start with the owner's brief. Identify the main visitor task and who needs to manage the result. Ask only about missing decisions that affect the site.
+Use this when an owner asks you for a website that runs on Pakshi. If you can't run commands and edit files, give this page and the brief to an agent that can.
 
-## Choose a project
+## Open or create the project
 
-- **Existing Pakshi site.** Work in its directory. Read its `AGENTS.md` and run `pnpm install --frozen-lockfile`. Keep the existing hosting target and package versions.
-- **New site.** Use the source distribution below while packages are unpublished.
-- **Site to convert.** Inspect the existing site and agree on what must carry over before replacing files.
+**An existing Pakshi site:** work in its directory. Run `pnpm install --frozen-lockfile` and keep its package versions and its hosting. If the site is online and nobody has its source, [get it from the owner's Cloudflare account](/guide/live-site#if-you-dont-have-the-source).
 
-If you cannot run commands and edit files, return the brief and this guide to someone with a coding agent that can.
-
-## Start a new site
-
-Use Node 26 and pnpm 12.30.1. Start in a directory where you can create the framework checkout and a separate project. Reuse an existing Pakshi checkout if you have one. Choose a new project directory for each site.
+**A new site:** Pakshi's packages aren't on npm yet, so create the site from a checkout. Use Node 26 and pnpm 12.30.1.
 
 ```sh
 git clone https://github.com/AdiRishi/pakshi.git pakshi
@@ -27,16 +21,23 @@ pnpm preview:local ../my-site
 cd ../my-site
 ```
 
-The project begins with an editable services page. To try a larger example, run one of these commands in the framework checkout.
+**Another site to convert:** agree with the owner on what must carry over before you replace anything.
 
-- `pnpm preview:local ../club --example weekend-walks` includes forms, multilingual content, media and private bookings.
-- `pnpm preview:local ../bikes --example repair-shop` includes a service catalogue, customer accounts, private repair histories and staff actions. The site defines each stage of the repair in `src/repairs.ts`.
+## Build it
 
-## Work in the site directory
+Every site contains the guides for its own version. Start here:
 
-1. Read `AGENTS.md`, `pakshi.config.ts`, and the output of `pnpm exec pakshi docs`.
-2. For bookings, appointments or anything else with limited places, follow **Take bookings** in `pakshi docs`. It covers double booking, cancellation and what reception needs in Studio.
-3. Adapt the design and write the business rules in the site's TypeScript code. Use the SDK on the server. Staff manage entries in Studio.
-4. Run `pnpm dev` and follow the project's first-owner instructions. Give the owner the private invitation file separately. Never share credentials in project files, logs, or chat.
-5. Run `pnpm check`. Exercise the visitor task and its staff outcome in a browser. For private records, check a second account.
-6. Tell the owner where to try the site, what they can edit, and which services were simulated. Local addresses work on the machine running the server. A public deployment needs the owner's authorization.
+```sh
+pnpm exec pakshi docs
+```
+
+It lists what the site has, what you can add and a guide for each job, such as [records](/guide/records), [bookings](/guide/bookings), [accounts](/guide/accounts), [selling](/guide/selling) and [forms](/guide/forms). Read the guide for a job before you write code for it. Each has a complete example that you can copy.
+
+Ask the owner only when a wrong guess would change who sees a record or what the site promises a visitor.
+
+## Larger examples
+
+Create one with `pnpm preview:local ../club --example weekend-walks`.
+
+- `weekend-walks` has forms, two languages, photos, private bookings and a shop.
+- `repair-shop` has customer accounts, private repair histories and staff actions.

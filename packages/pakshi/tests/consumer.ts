@@ -282,7 +282,7 @@ export const unknown = ({ settings }: Client<typeof widened>): boolean => settin
 // @ts-expect-error The same mistake where the site is defined.
 defineSite(widened);
 
-/** The recipe in the docs for appointments of different lengths. */
+/** Later records in a batch can point at one that it creates. */
 export async function reserve(site: Site, dentist: string, startsAt: Date, minutes: number) {
   const batch = site.data.batch();
   const booking = batch.bookings.create({ patient: "Asha" });

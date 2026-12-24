@@ -7,9 +7,11 @@ A visitor uses the [group enquiry form](/group-walks) to ask for a private walk 
 
 These are two independent outcomes. Forms can confirm it saved the request as soon as the submission commits. Only the club can confirm a date. A visitor never needs a site account to receive a receipt, and a receipt alone grants no access to answers.
 
+[Forms](/guide/forms) in the guide builds a contact form, with its page and its settings. This page says how Forms behaves, and covers what that example leaves out.
+
 ## Declare the form
 
-The site author lists the kinds of input the site knows how to display, the fields that its code depends on, and the first set of questions. The [site's configuration](/architecture/modules#a-site-enables-modules-in-its-configuration) registers this form as `group-enquiry`.
+`controls` and `features` list what the site's page can show. `required` lists the fields that its code depends on. The first locale supplies the default text. The [site's configuration](/architecture/modules#a-site-enables-modules-in-its-configuration) registers this form as `group-enquiry`.
 
 ```ts src/forms/group-enquiry.ts
 import { defineForm } from "@pakshi/forms"
@@ -27,11 +29,7 @@ export const groupEnquiry = defineForm({
 })
 ```
 
-On the first deployment to an environment, Forms publishes `initialQuestions` as revision 1. After that, the environment owns the questions, and staff can change them. Deploying the site again must not put the original questions back.
-
-The site declares the controls and features it can render. The first locale supplies the default text. The Runtime rejects a publication that would hide or change a question listed in `required`. You can change the Forms configuration with a later release. If staff have published a question that the new release could not show, or one that no longer satisfies `required`, the deployment stops and names it. A rollback stops in the same way. Change the question in Studio and publish the form first.
-
-Studio refuses a change that the live release does not support, such as a new control for a required question. Deploy a release that declares both controls and does not require the question. Publish the form, then deploy the release that requires the new control.
+The first deployment to an environment publishes `initialQuestions` as revision 1. From then on the environment owns the questions, and a later deployment must not put the original ones back.
 
 ## Let staff edit the questions
 
@@ -47,11 +45,15 @@ The club wants to know whether a group prefers the morning or afternoon. An orga
 }
 ```
 
-The published form is now at revision 2. A visitor who submitted revision 1 sees the same receipt as before. Staff can tell the difference between a question that went unanswered and one that was never asked.
+The published form is now at revision 2. Staff can tell the difference between a question that went unanswered and one that was never asked.
 
-The organiser can relabel `places` or move it higher on the page. Removing it would break the site's group-size calculation. Forms rejects that change because `required` declares the dependency. It also rejects a control that the live release does not declare. An earlier release may still lack that control, so a rollback to it stops and names the question.
+The staff API checks each publication, so Studio and custom editors follow the same rules. It publishes only the revision the organiser reviewed. It refuses a question that the live release can't show, and a change that would hide or alter a question in `required`. The draft then stays available for correction, and the previous form stays live.
 
-These checks run in the staff API. It publishes only the revision the organiser reviewed. A failed check leaves the draft available for correction and the previous form live. Studio and custom editors use the same staff API.
+A release or a rollback stops too, and names the question, if it can't show one that staff have published or would miss one that it requires. Change the question in Studio and publish the form first. To give a required question a new control, take three steps.
+
+1. Deploy a release that declares both controls and does not require the question.
+2. Publish the form with the new control.
+3. Deploy the release that requires it.
 
 ## Show questions conditionally
 
@@ -135,47 +137,9 @@ Staff can search the inbox by filename. Open the receipt to download the file. A
 
 ## Show the form and submit it
 
-The site reads the published questions and displays them. The result includes the question IDs, controls, labels, choices, limits, and the revision number. It never includes drafts or notification settings.
+`site.forms.get` returns the question IDs, controls, labels, choices, limits and the revision number. It never includes drafts or notification settings.
 
-```ts title="Read the published form"
-const form = await site.forms.get("group-enquiry")
-if (!form) return showUnavailable()
-const visible = projectForm(form.questions, answers, locale)
-return renderSteps(visible.steps, visible.errors, form.revision)
-```
-
-Import `projectForm` from `@pakshi/forms`. Recalculate the visible steps as the visitor edits. Only submit `visible.answers`. The Runtime also checks the answers and rejects hidden and unknown fields. Field errors use codes that the site can translate.
-
-When the visitor submits, the site sends back the revision they saw, an idempotency key, and the answers, keyed by question ID.
-
-```ts title="Submit the answers"
-const { email, places } = visible.answers
-if (typeof email !== "string" || typeof places !== "number") {
-  return showFieldErrors(visible.errors)
-}
-
-const result = await site.forms.submit("group-enquiry", {
-	revision: displayedRevision,
-	idempotencyKey: submissionKey,
-	locale,
-	answers: { ...visible.answers, email, places },
-})
-
-switch (result.status) {
-	case "accepted":
-		return showConfirmation(result.receipt)
-	case "changed":
-		return reviewQuestions(result.form, answers)
-	case "invalid":
-		return showFieldErrors(result.errors)
-	case "conflict":
-		return explainReusedKey()
-	case "forbidden":
-		return showAccessDenied()
-	case "limited":
-		return askToTryLater()
-}
-```
+`projectForm(questions, answers, locale)` from `@pakshi/forms` returns the steps and errors for what the visitor has entered so far. Call it again as they edit. If the form has conditions, submit its `answers` instead of everything the visitor typed, because the Runtime rejects hidden and unknown fields. Field errors are codes that the site can translate.
 
 The site must send the revision that the visitor actually saw. If it fetched the latest revision instead, the answers would be recorded against questions the visitor never read.
 
@@ -185,7 +149,7 @@ The site cannot choose the environment or the email recipient, because the Runti
 
 Two visitors have revision 1 open when the organiser publishes the new question. One submitted a moment earlier and lost the reply. The other is about to submit for the first time. Both send the old revision, but only the second visitor needs to answer the new question.
 
-Forms compares selections independently of the order in which the visitor ticked them. It preserves the first submission's order, revision and language. Staff can read the labels from that revision, even after the organiser edits or removes a question.
+Forms compares selections independently of the order in which the visitor ticked them. It preserves the first submission's order, revision and language.
 
 The site creates the idempotency key with `crypto.randomUUID()` before the first attempt, and sends the same key with every retry of the same answers. The Runtime also needs to know [who is submitting](/system#how-a-request-identifies-its-caller), so a guest must have their credential before the first attempt.
 
@@ -209,49 +173,31 @@ When the result is `changed`, the site should show the new questions and keep an
 
 Forms accepts about 20 new submissions a minute from one visitor, and as many uploads. It counts with [Cloudflare's rate limiter](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/), which keeps an approximate count at each Cloudflare location. A retry of a saved submission never counts.
 
-Pass the visitor's IP address to `createClient`, so that clearing cookies doesn't reset the count. Without it, Forms counts each guest credential.
-
-```ts title="src/worker.ts"
-const site = createClient(config, env, {
-	guest,
-	address: request.headers.get("CF-Connecting-IP") ?? undefined,
-})
-```
+Forms counts by the `address` that the site passes to `createClient`, so clearing cookies doesn't reset the count. Without an address, it counts each guest credential.
 
 ## Save everything together
 
-The Runtime writes the answers, the idempotency key, and the form revision in one commit. If the site has turned on notifications or a webhook, the [job that sends it](/architecture/execution#choose-how-to-start-the-work) is saved in the same commit. If the commit fails, none of them exist. The key must be unique for that form in that environment, so that concurrent requests can never create two submissions. Identical retries by the same caller return the same receipt.
+The Runtime writes the answers, the idempotency key, and the form revision in one commit. If the site has turned on notifications or a webhook, the [job that sends it](/architecture/execution#choose-how-to-start-the-work) is saved in the same commit. If the commit fails, none of them exist. The key must be unique for that form in that environment, so that concurrent requests can never create two submissions.
 
 The same commit must also check that the form revision is still current. If staff publish new questions between the first check and the save, the result has to be `changed`.
-
-Forms returns the receipt only after the commit. It identifies the submission, but it does not give anyone permission to read it.
 
 Because each submission records its form revision, staff always see the questions as the visitor saw them. This stays true after someone changes a label or rolls back the site.
 
 ## Let staff read submissions
 
-The staff API lists submissions and opens one by its receipt. An authorised client can inspect the answers and notification status together.
-
-```text title="Staff view of the first enquiry"
-Request      W-104
-Contact      organiser@example.com
-Places       5
-Date         Friday 14 May
-Form         Revision 1
-Notification Delivery failed
-```
+The staff API lists submissions and opens one by its receipt, with its answers and the state of its notification.
 
 Every operation has a typed call on the staff client, such as `await staff.forms("open", { receipt })`. Call `await staff.studio("badges", null)` to get the counts beside Studio's navigation. A member with `forms.inbox.read` finds the number of unread, unarchived requests across all forms under `/inbox`. Studio refreshes its counts every minute. The response contains no answers or attachment details. The count matches `unread` in `staff.forms("inbox", query)` even when a search or filter narrows the list.
 
-The site SDK has no inbox operation. The club builds [booking history](/group-walks#give-groups-a-booking-history) with a separate collection whose records belong to verified users.
+The site SDK has no inbox operation. To show visitors their own requests, keep them in a [collection](/group-walks#give-groups-a-booking-history).
 
 If the email provider is down, staff can still read the submission. The inbox shows whether each email and webhook is waiting, sent or failed, with the reason for the last failure. Staff with `forms.inbox.manage` can send a failed one again. Doing so must not create a second submission.
 
-Notifications need the [Email module](/capabilities/email). `notify: "duty"` names a setting on the host. Set `PAKSHI_FORMS_DUTY_EMAIL` on the publisher to the address that should receive them. A hyphen in the name becomes an underscore. The email contains the receipt and leaves out the answers.
+`notify` needs the [Email module](/capabilities/email) and [two settings on the publisher](/guide/forms#before-you-deploy). A hyphen in its name becomes an underscore in the setting.
 
 ## Send a signed webhook
 
-Set `webhook: "crm"` alongside `definitions` to send a `form.submitted` event for each accepted request. This is optional and independent of email. Only the host knows the address and signing secret.
+Set `webhook: "crm"` alongside `definitions` to send a `form.submitted` event for each accepted request. It works without email. Only the host knows the address and signing secret.
 
 The name `crm` is part of both settings. On the production publisher, set `PAKSHI_FORMS_CRM_URL` to the receiver's public HTTPS endpoint and `PAKSHI_FORMS_CRM_SECRET` to a private `whsec_` key encoding 32 random bytes in Base64. Keep those values out of the site source. A missing or malformed value stops the deployment. Simulation signs and verifies locally without contacting the endpoint.
 
@@ -259,7 +205,7 @@ The site keeps both settings for later deployments. On a standalone site you can
 
 Use a [Standard Webhooks](https://www.standardwebhooks.com/) verifier with the original request body and the `webhook-id`, `webhook-timestamp` and `webhook-signature` headers. Verify the signature and timestamp before accepting the event. The JSON body contains `type`, `timestamp` and `data`. The data includes the form, revision, receipt, submission time, language when present, answers and attachment metadata. Files remain private.
 
-Save the event durably before replying with a 2xx status. Deduplicate by `webhook-id`. An interrupted response can cause redelivery even after the receiver processed the event. The Runtime never follows redirects. After a failure the [queue tries again](/architecture/execution#rules-for-running-deliveries) for almost six hours. After that, staff with `forms.inbox.manage` can send the webhook again from the request. Every attempt keeps the original `webhook-id`.
+Save the event durably before replying with a 2xx status. Deduplicate by `webhook-id`. An interrupted response can cause redelivery even after the receiver processed the event. The Runtime never follows redirects. The [queue retries a failure](/architecture/execution#rules-for-running-deliveries), and every attempt keeps the original `webhook-id`.
 
 ## Download requests
 
@@ -275,7 +221,7 @@ Archiving a request hides it from the active inbox. To erase its answers, open i
 
 By default, the site keeps requests until someone deletes them. In the Inbox, choose **Keep requests** to set a period of 30, 90 or 365 days for one form. The period starts at submission, including for archived requests. Check the effect on older requests before confirming a shorter period. A schedule removes eligible requests every ten minutes. Changing the setting leaves form drafts untouched.
 
-Deletion removes the answers and stops attachment downloads. A job deletes the stored files straight away. If the bucket is unavailable, the job tries again, and the scheduled cleanup removes anything left. Notifications and webhooks that are still waiting are cancelled. A message already in flight can still arrive. Earlier backups, downloads and delivered messages keep their copies. [Remove a person's data](/operations/personal-data) says what to do about those.
+Deletion removes the answers and stops attachment downloads. A job deletes the stored files straight away. If the bucket is unavailable, the job tries again, and the scheduled cleanup removes anything left. Notifications and webhooks that are still waiting are cancelled. A message already in flight can still arrive. [Remove a person's data](/operations/personal-data) covers the copies in backups, downloads and delivered messages.
 
 The Runtime keeps the receipt, form ID, original timestamp, guest identifier and fingerprints of the retry key and answers. The visitor's own key signs the fingerprint of the answers, and the database only holds a hash of that key. Someone who copies the database cannot check a guess at the answers, as long as the site creates unpredictable keys. Retrying the same submission as the same guest returns its original receipt without restoring answers, files or queued notifications. A changed answer still returns `conflict`.
 
