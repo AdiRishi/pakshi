@@ -9,7 +9,6 @@ import * as Alchemy from "alchemy";
 import * as Effect from "effect/Effect";
 import * as Record from "effect/Record";
 import * as Redacted from "effect/Redacted";
-import * as Schema from "effect/Schema";
 
 import { attempt } from "./attempt.ts";
 import type { Host } from "./host.ts";
@@ -51,7 +50,6 @@ export const uploads = {
   compatibility: { date: "2026-12-01", flags: ["nodejs_compat"] },
   observability: { enabled: false },
 };
-const toJson = Schema.decodeUnknownSync(Schema.Json);
 
 export const secrets = (settings: OperatorSettings) =>
   Record.map(settings, (value) => Redacted.make(value));
@@ -97,7 +95,6 @@ const runtimeProps = Effect.fnUntraced(function* (
       FILES: files,
       IMAGES: Cloudflare.Images.Images("IMAGES"),
       LIMITER: Cloudflare.Workers.RateLimit("LIMITER", rateLimit),
-      CONFIG: toJson(release.build.config),
       MODE: mode,
       RUN_ID: environment,
       SITE_ORIGIN: site,

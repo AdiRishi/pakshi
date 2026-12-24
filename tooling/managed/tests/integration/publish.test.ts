@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import {
   mkdirSync,
   mkdtempDisposableSync,
@@ -20,6 +20,7 @@ import {
   siteName,
   type Route,
 } from "@repo/domains";
+import { releaseId, type RuntimeConfig } from "@repo/module-plan";
 import { encodeBuild, sealBuild, type ReleaseBuild } from "@repo/release-format";
 import { z } from "zod";
 
@@ -209,11 +210,8 @@ function operator(t: TestContext) {
     if (path === "/projects/walks/staff/schema/prepare") {
       if (request.headers.get("X-Pakshi-Activation") !== "a".repeat(64))
         return new Response("Forbidden", { status: 403 });
-      return new Response(
-        createHash("sha256")
-          .update(await request.text())
-          .digest("hex"),
-      );
+      const config: RuntimeConfig = JSON.parse(await request.text());
+      return new Response((await releaseId(config)).id);
     }
     if (path === "/projects/walks/activate") {
       const plan = z

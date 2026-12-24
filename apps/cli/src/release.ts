@@ -44,7 +44,9 @@ const publication = {
   owner,
   simulateEmail: Flag.Boolean("simulate-email").pipe(
     Flag.withDefault(false),
-    Flag.withDescription("Simulate email, webhooks and checkout on a dedicated test site"),
+    Flag.withDescription(
+      "Make a new site a test site, which simulates email, webhooks and checkout from then on",
+    ),
   ),
 };
 
@@ -71,23 +73,26 @@ async function publishSite(
     accountId,
     name,
     ...(await runtimeBundle()),
-    mode: simulateEmail ? "simulated" : "production",
+    simulated: simulateEmail,
     settings,
     build,
   });
   const access = await studioAccess(release.staff, release.headerFile, email);
-  console.log(JSON.stringify({ ...release, ...access }));
   // The site is live by now, so a failed check must not look like a failed deployment.
   await printStatus({ accountId, name }, console.error).catch((error: Error) =>
     console.error(error.message),
   );
+  console.log(JSON.stringify({ ...release, ...access }));
 }
 
 export const deploy = Command.make(
   "deploy",
   {
     ...publication,
-    prebuilt: Flag.Boolean("prebuilt").pipe(Flag.withDefault(false)),
+    prebuilt: Flag.Boolean("prebuilt").pipe(
+      Flag.withDefault(false),
+      Flag.withDescription("Deploy the last saved build of this folder instead of building again"),
+    ),
   },
   (options) =>
     Effect.tryPromise(async () =>

@@ -4,11 +4,10 @@ import { test } from "node:test";
 
 import * as Schema from "effect/Schema";
 
-import { account, forms, members, seal } from "./host.ts";
+import { account, forms, members, records, seal } from "./host.ts";
 
 await test("another checkout deploys with only the account's credentials, and visitors stay signed in", async (context) => {
   const { publish, page, site, call, operate, staffApi } = await account(context);
-  const settings = { PAKSHI_EMAIL_FROM: "walks@example.com" };
   const first = await publish(seal("members", members));
   const send = (path: string, body: Schema.Json) =>
     fetch(site + "/__pakshi/auth/" + path, {
@@ -31,14 +30,41 @@ await test("another checkout deploys with only the account's credentials, and vi
 
   mkdirSync("second-checkout");
   process.chdir("second-checkout");
-  await assert.rejects(publish(seal("directory", members), {}), /PAKSHI_EMAIL_FROM/u);
-  const second = await publish(seal("directory", members), settings);
+  // It doesn't have to know that this is a test site, which needs no mail settings.
+  const second = await publish(seal("directory", members), {});
   assert.equal(await page(), "directory");
   assert.equal(second.databaseId, first.databaseId);
   assert.equal(statSync(second.headerFile).mode & 0o777, 0o600);
   assert.equal(readFileSync(second.headerFile, "utf8"), readFileSync(first.headerFile, "utf8"));
   assert.equal((await staffApi("/modules")).status, 200);
   assert.partialDeepStrictEqual(await call("auth/currentUser", { cookie }), { email });
+});
+
+const readEntries = Schema.decodeUnknownSync(
+  Schema.Array(
+    Schema.Struct({
+      entries: Schema.optionalKey(
+        Schema.Array(Schema.Struct({ fields: Schema.optionalKey(Schema.JsonObject) })),
+      ),
+    }),
+  ),
+);
+
+await test("Studio follows the order of the code, also when only the order changed", async (context) => {
+  const { publish, operate } = await account(context);
+  const text = { type: "text" };
+  const visits = (fields: Record<string, typeof text>) =>
+    publish(seal("visits", { modules: [records({ visits: { fields } })] }));
+  const shown = async () => {
+    const [group] = readEntries(await (await operate("studio/entries")).json());
+    return Object.keys(group?.entries?.[0]?.fields ?? {});
+  };
+  await visits({ time: text, patient: text, email: text });
+  assert.deepEqual(await shown(), ["time", "patient", "email"]);
+  // The site has no workflows, so Studio has no page for them.
+  assert.doesNotMatch(await (await operate("studio/entries")).text(), /workflows/u);
+  await visits({ patient: text, time: text, email: text });
+  assert.deepEqual(await shown(), ["patient", "time", "email"]);
 });
 
 await test("simultaneous deployments take turns", async (context) => {

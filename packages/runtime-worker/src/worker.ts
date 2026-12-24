@@ -16,6 +16,7 @@ import {
   decodeConfig,
   liveRelease,
   migrateInstalled,
+  newestRelease,
   open,
   prepare,
   settleNow,
@@ -261,7 +262,7 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
     };
     const opening = liveRelease(env).then(async (live) => ({
       live,
-      current: live ?? (await open(env)),
+      current: live ?? (await newestRelease(env)),
     }));
     await consumeJobs(batch, async (job) => {
       // Awaited here, so that each message gets its own delay if the database is unavailable.
@@ -281,7 +282,8 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
     await initializeReleases(env.DB);
     await migrateInstalled(env);
     if (isLocal(env)) {
-      const prepared = await prepare(env, env.CONFIG);
+      const { config } = await open(env);
+      const prepared = await prepare(env, config);
       if (!env.CANDIDATE) {
         // Nothing waits for a switch here, because the Runtime starts again with each change.
         await settleNow(env, prepared);
@@ -337,7 +339,7 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
     managed: ManagedRelease | undefined,
   ) {
     const { ctx } = this;
-    const current = live ?? (await open(this.env));
+    const current = live ?? (await newestRelease(this.env));
     const { config, env, release } = current;
     const connection = managed ?? { site: siteWorker(env) };
     const during = visit(ctx, connection);
