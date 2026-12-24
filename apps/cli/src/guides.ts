@@ -27,7 +27,10 @@ ${install}
 export function authGuide(client: string) {
   return `Auth
   In src/worker.ts, create a client for each request. Keep any existing guest option.
-  const site = createClient(config, this.env, { cookie: request.headers.get("Cookie") ?? undefined })
+  const site = createClient(config, this.env, {
+    cookie: request.headers.get("Cookie") ?? undefined,
+    address: request.headers.get("CF-Connecting-IP") ?? undefined,
+  })
   if (new URL(request.url).pathname.startsWith("/__pakshi/auth/")) return ${client}.handle(request)
   Forward Auth requests before calling start.fetch.
 
@@ -80,6 +83,9 @@ export function recordsGuide(collections: DataOptions["collections"]) {
   return `Records
 ${listed.join("\n")}
   const page = await ${records}.list({ where, orderBy, include, limit, cursor })
+  for await (const record of ${records}.all({ where, orderBy, include })) { ... }
+  list returns one page, 25 records unless you set a limit of up to 100. all reads every page.
+  The loop may change or delete records, but don't sort by a field that it changes.
   where matches exactly. A field also takes { gt, gte, lt, lte }, { in: [...] }, { contains: "text" }
   for a text field, null, or { empty: true }, which also finds blank text and empty lists.
   include: { reference: true } adds the record it points at, or null. For a published collection
@@ -93,6 +99,10 @@ ${listed.join("\n")}
   await ${records}.delete(id)
   Check result.status. Only saved has a record. An invalid write names each field in errors.
   To save several records together, use site.data.batch(), queue the changes, then await commit().
+  Before a visitor can save, limit how often: if (!(await site.limit("book"))) return { status: "limited" }
+  It counts about 20 calls a minute for each name and visitor. Pass address: request.headers
+  .get("CF-Connecting-IP") ?? undefined to createClient in src/worker.ts, or it throws.
+  Call it in server functions only, because a job or a staff action has no visitor.
   Site code reads every record. Check who is asking before you return one, and keep private
   responses out of shared caches.`;
 }
@@ -286,7 +296,8 @@ export function contentGuide(
   });
   return `Content · ${locales.join(", ")} (default ${defaultLocale})
 ${guides.join("\n")}
-  list and get only return what is published. Staff edit and publish drafts in Studio.
+  for await (const entry of collection.all({ where, orderBy })) reads every page of list.
+  list, all and get only return what is published. Staff edit and publish drafts in Studio.
   Site code can also write drafts, for an import or to fill in a new field.
   const result = await collection.drafts.update(id, { version, changes })
   Handle saved, invalid, conflict and missing. Pass the version of the draft you read.

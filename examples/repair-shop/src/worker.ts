@@ -37,6 +37,7 @@ export default class Site extends WorkerEntrypoint<Bindings> {
 
     const site = createClient(config, this.env, {
       cookie: request.headers.get("Cookie") ?? undefined,
+      address: request.headers.get("CF-Connecting-IP") ?? undefined,
     });
     if (pathname === "/__pakshi/preview") return previewDraft(request, site.content);
     if (pathname.startsWith("/__pakshi/auth/")) return site.auth.handle(request);

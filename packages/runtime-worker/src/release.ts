@@ -1,7 +1,7 @@
 import type { RuntimeModule } from "@pakshi/runtime";
 import { releaseId, RuntimeConfig } from "@repo/module-plan";
 import type { Json } from "@repo/protocol";
-import { openRelease, type JobQueue, type Release } from "@repo/runtime-context";
+import { openRelease, type JobQueue, type Release, localQueue } from "@repo/runtime-context";
 import type { CallSite } from "@repo/site-callbacks/types";
 import { sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
@@ -69,6 +69,11 @@ export function isLocal(env: Bindings) {
   return env.STAFF_PROJECT === "local" && !env.STAFF_ORIGIN;
 }
 
+/** The queue of a local site. It remembers its jobs when the Runtime starts again. */
+export function localJobs({ DB, JOBS, RUN_ID }: Bindings) {
+  return localQueue(DB, JOBS, RUN_ID);
+}
+
 export const decodeConfig = Schema.decodeUnknownSync(Schema.fromJsonString(RuntimeConfig), {
   onExcessProperty: "error",
 });
@@ -91,7 +96,7 @@ function build(env: Bindings, config: RuntimeConfig, { label, deployment }: Sele
   return Effect.runPromise(
     openRelease({
       db: env.DB,
-      queue: env.JOBS,
+      queue: isLocal(env) ? localJobs(env) : env.JOBS,
       files: env.FILES,
       limiter: env.LIMITER,
       images: env.IMAGES,

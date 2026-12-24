@@ -46,6 +46,7 @@ Create the SDK client for each request. In the starter, `guest` is the existing 
 const site = createClient(config, env, {
   guest,
   cookie: request.headers.get("Cookie") ?? undefined,
+  address: request.headers.get("CF-Connecting-IP") ?? undefined,
 })
 if (new URL(request.url).pathname.startsWith("/__pakshi/auth/")) {
   return site.auth.handle(request)

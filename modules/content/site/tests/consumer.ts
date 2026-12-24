@@ -82,6 +82,20 @@ export async function render(binding: RuntimeBinding) {
   };
 }
 
+export async function titles(site: Client<typeof config>) {
+  const found: (string | undefined)[] = [];
+  const query = {
+    where: { guided: true },
+    orderBy: { startsAt: "asc" },
+    include: { leader: true },
+  } as const;
+  for await (const { data } of site.calendar.walks.all({ ...query, locale: "fr" }))
+    found.push(data.title.toUpperCase(), data.leader?.data.name.trim());
+  // @ts-expect-error It reads every page, so there is no limit to choose.
+  site.calendar.walks.all({ limit: 10 });
+  return found;
+}
+
 export async function published(site: Client<typeof config>) {
   const walk = await site.calendar.walks.get("one");
   if (!walk) return;

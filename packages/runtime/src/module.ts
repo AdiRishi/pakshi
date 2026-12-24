@@ -8,6 +8,7 @@ import type * as Scope from "effect/Scope";
 import type { Database } from "./database.js";
 import type { Files } from "./files.js";
 import type { Images } from "./images.js";
+import { decodeInput } from "./input.js";
 import type { JobHandler, Jobs, Schedule } from "./jobs.js";
 import type { Limiter } from "./limiter.js";
 import type { Operation, RequestHandler, StaffOperation, StaffRequest } from "./operation.js";
@@ -181,7 +182,7 @@ export function defineModule<
   if (provides.some((key) => !key.startsWith(name + "/")))
     throw new Error(`Start the key of each service ${name} provides with "${name}/".`);
   checkTables(name, migrations);
-  const decode = Schema.decodeUnknownEffect(options, { onExcessProperty: "error" });
+  const decode = decodeInput(options);
   type Services = Context.Context<CoreServices | Provided<Needs> | Provided<Offers>>;
   return {
     name,

@@ -108,6 +108,7 @@
         "@pakshi/media#compile",
         "@pakshi/commerce#compile",
         "@pakshi/access#compile",
+        "@pakshi/customers#compile",
         "@pakshi/subscriptions#compile",
         "pakshi#compile"
       ]

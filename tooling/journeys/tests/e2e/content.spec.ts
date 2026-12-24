@@ -135,6 +135,27 @@ test("the default site publishes a service without installing the club's other m
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
 
+test("a new site can limit its visitors, in development and as a build", async ({
+  createSite,
+  request,
+}) => {
+  const cwd = await createSite("limited");
+  const worker = join(cwd, "src/worker.ts");
+  const preview = 'if (pathname === "/__pakshi/preview")';
+  const source = await readFile(worker, "utf8");
+  expect(source).toContain(preview);
+  const route = 'if (pathname === "/book") return Response.json(await site.limit("book"));';
+  await writeFile(worker, source.replace(preview, route + preview));
+  await run("pnpm", ["check"], { cwd });
+  for (const flags of [[], ["--built"]] as const) {
+    await using site = await launch(cwd, "--fresh", ...flags);
+    const answers = [];
+    for (let call = 0; call < 21; call++)
+      answers.push(await (await request.get(new URL("/book", site.site).href)).json());
+    expect(answers).toEqual([...Array(20).fill(true), false]);
+  }
+});
+
 const fillSummaries = `import { defineWorkflow } from "pakshi/workflow";
 import config from "../../pakshi.config";
 
@@ -234,9 +255,9 @@ async function addPhotos(cwd: string) {
   await writeFile(join(cwd, "src/photos.ts"), example("src/photos.ts"));
   await writeFile(join(cwd, "src/services.ts"), example("src/services.ts"));
   await addImport("src/worker.ts", 'import { servePhoto } from "./photos";');
-  const client = "const site = createClient(config, this.env);";
+  const next = 'if (pathname === "/__pakshi/preview") return previewDraft(';
   const serve = example("In src/worker.ts, after createClient");
-  await change("src/worker.ts", client, client + "\n" + serve);
+  await change("src/worker.ts", next, serve + "\n" + next);
   const list = "src/components/service-list.tsx";
   const [imported = "", , listed = ""] = example("In " + list).split("\n");
   await addImport(list, imported);

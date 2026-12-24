@@ -47,6 +47,7 @@ export async function bookingRequest(request: Request, site: Client<typeof confi
   if (request.headers.get("Content-Type")?.split(";")[0] !== "application/json")
     return new Response(null, { status: 415, headers });
   if (!user) return new Response(null, { status: 401, headers });
+  if (!(await site.limit("book"))) return new Response(null, { status: 429, headers });
   const input = proposal.safeParse(await request.json().catch(() => null));
   if (!input.success) return new Response(null, { status: 400, headers });
   if (input.data.expectedVisitorId !== user.id) return new Response(null, { status: 401, headers });

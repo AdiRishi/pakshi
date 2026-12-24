@@ -20,6 +20,7 @@ import {
   settleNow,
   isInvalidRelease,
   isLocal,
+  localJobs,
   siteCaller,
   switchRelease,
   tick,
@@ -276,9 +277,11 @@ export default class Runtime extends SiteApi implements WorkflowRuntime {
     if (isLocal(env) && !env.CANDIDATE) {
       // Nothing waits for a switch here, because the Runtime starts again with each change.
       await settleNow(env, prepared);
-      // A local queue lives in memory, so it is empty whenever the Runtime starts.
+      // A local queue lives in memory, so it is empty whenever the Runtime starts. A job that has
+      // failed waits for the developer, and one that has not run yet goes back into the queue.
       const during = visit(ctx, { site: siteWorker(env) });
       await Effect.runPromise(prepared.release.abandonRetries(during));
+      await localJobs(env).resume();
     }
     return env.RUN_ID;
   }

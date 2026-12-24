@@ -111,9 +111,10 @@ test("a clinic's own provider key works in server code and never leaves it", asy
     source
       .replace(/^/u, 'import { text } from "./sms.ts";\n')
       .replace(
-        "async ({ context }) => {",
-        'async ({ context }) => {\n  await text(context.site, "page");',
-      ),
+        "({ context }) =>\n  Array.fromAsync(",
+        '({ context }) =>\n  text(context.site, "page").then(() => Array.fromAsync(',
+      )
+      .replace(/,\n\);\s*$/u, "),\n);"),
   );
   await edit("src/worker.ts", (source) =>
     source

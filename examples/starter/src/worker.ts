@@ -30,7 +30,9 @@ export default class Site extends WorkerEntrypoint<Bindings> {
       });
     }
 
-    const site = createClient(config, this.env);
+    const site = createClient(config, this.env, {
+      address: request.headers.get("CF-Connecting-IP") ?? undefined,
+    });
     if (pathname === "/__pakshi/preview") return previewDraft(request, site.content);
     return start.fetch(request, { context: { site } });
   }

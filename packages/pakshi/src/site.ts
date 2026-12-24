@@ -204,6 +204,11 @@ export type Client<Config> =
         readonly workflows: { readonly [Name in keyof W]: WorkflowClient<W[Name]> };
         /** The operator's values. Keep them on the server and out of anything a page receives. */
         readonly settings: { readonly [Name in keyof S]: SettingValue<S[Name]> };
+        /**
+         * Counts a call by this visitor under a name such as "book". `false` after about 20 in a
+         * minute. Needs the visitor's `address` in `createClient`, and throws without one.
+         */
+        limit(name: string): Promise<boolean>;
       }
     : never;
 
@@ -303,7 +308,7 @@ export function defineSite(
   const actions = declaredActions(callbacks, records);
   const installed: Record<string, SiteModule> = {};
   for (const [name, module] of Object.entries(modules)) {
-    if (name === "data" || name === "workflows" || name === "settings")
+    if (["data", "workflows", "settings", "limit"].includes(name))
       throw new Error(`Choose another name for modules.${name}. The SDK uses it.`);
     installed[name] = "publishes" in module ? module.withCollections(published) : module;
   }

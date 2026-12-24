@@ -122,3 +122,24 @@ await test("a draft change sends dates and cleared fields, and reads back typed 
     leaderId: "ada",
   });
 });
+
+await test("a loop over all entries passes its query on with every page", async () => {
+  const queries: unknown[] = [];
+  const pages: RuntimeBinding = {
+    ...runtime,
+    async invoke({ input }) {
+      queries.push(input);
+      const last = queries.length === 2;
+      return { items: [walk, walk], nextCursor: last ? null : "next" };
+    },
+  };
+  const site = createClient(config, { PAKSHI: pages });
+  const starts = [];
+  const query = { locale: "fr", fallback: true, orderBy: { startsAt: "asc" } } as const;
+  for await (const { data } of site.calendar.walks.all(query)) starts.push(data.startsAt.getTime());
+  assert.deepEqual(starts, Array(4).fill(Date.parse(start)));
+  assert.deepEqual(queries, [
+    { collection: "walks", query: { ...query, limit: 100 } },
+    { collection: "walks", query: { ...query, limit: 100, cursor: "next" } },
+  ]);
+});

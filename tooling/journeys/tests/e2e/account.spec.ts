@@ -63,6 +63,10 @@ test("bookings require the current visitor and reject a supplied owner or contac
     expect((await page.request.post(url.href, { headers, data })).status()).toBe(400);
   }
   await expect(await page.request.post(url.href, { headers, data: attempt })).toBeOK();
+  // Nobody can fill the calendar with requests.
+  const more = () => page.request.post(url.href, { headers, data: attempt });
+  const statuses = (await Promise.all(Array.from({ length: 21 }, more))).map((r) => r.status());
+  expect(new Set(statuses)).toEqual(new Set([200, 429]));
 });
 
 test("retrying a booking in a stale tab cannot book for the next visitor", async ({
