@@ -1,6 +1,7 @@
 export type { Json, JsonObject } from "@repo/protocol";
 export { Database, DatabaseError, type Statement, type Statements } from "./database.js";
 export { FileError, Files } from "./files.js";
+export { ImageError, Images } from "./images.js";
 export {
   Caller,
   Invocation,

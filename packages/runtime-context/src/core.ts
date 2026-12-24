@@ -6,6 +6,7 @@ import {
   Environment,
   Files,
   handleJob,
+  Images,
   Invocation,
   Jobs,
   Limiter,
@@ -32,7 +33,14 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { moduleFiles, moduleLimiter, moduleSecrets, visitorNetwork, type Bucket } from "./host.ts";
+import {
+  images,
+  moduleFiles,
+  moduleLimiter,
+  moduleSecrets,
+  visitorNetwork,
+  type Bucket,
+} from "./host.ts";
 
 /** Each event the site listens to is a job of its own, so staff can see which one failed. */
 const siteEvent = (handler: string) => defineJob(handler, Schema.Json);
@@ -213,6 +221,7 @@ interface CoreOptions {
   readonly environment: Environment["Service"];
   readonly files: Bucket;
   readonly limiter: RateLimit;
+  readonly images: ImagesBinding | undefined;
   readonly secrets: Readonly<Record<string, string>>;
   readonly site: SiteOptions;
 }
@@ -224,6 +233,7 @@ export function coreServices({
   environment,
   files,
   limiter,
+  images: imagesBinding,
   secrets,
   site,
 }: CoreOptions) {
@@ -247,6 +257,7 @@ export function coreServices({
       Context.add(Environment, environment),
       Context.add(Site, siteService),
       Context.add(Files, moduleFiles(files, module)),
+      Context.add(Images, images(imagesBinding)),
       Context.add(Limiter, moduleLimiter(limiter, environment.id, module)),
       Context.add(Secrets, moduleSecrets(secrets, module, environment.mode)),
       Context.add(Staff, moduleStaff(module)),

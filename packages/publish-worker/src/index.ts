@@ -36,6 +36,7 @@ export type WorkerBinding = { name: string } & (
   | { type: "worker_loader" }
   | { type: "dispatch_namespace"; namespace: string; outbound?: { worker: { service: string } } }
   | { type: "r2_bucket"; bucket_name: string }
+  | { type: "images" }
   | {
       type: "service";
       service: string;
@@ -249,6 +250,7 @@ function runtimeBindings(runtime: Runtime, providers = checkProviders(runtime)) 
   const bindings: WorkerBinding[] = [
     { name: "DB", type: "d1", id: databaseId },
     { name: "FILES", type: "r2_bucket", bucket_name: runtime.filesBucketName },
+    { name: "IMAGES", type: "images" },
     { name: "JOBS", type: "queue", queue_name: runtime.queueName },
     { name: "CONFIG", type: "json", json: Schema.decodeUnknownSync(Schema.Json)(config) },
     { name: "SITE_ORIGIN", type: "plain_text", text: runtime.siteOrigin },

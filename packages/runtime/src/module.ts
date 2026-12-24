@@ -7,6 +7,7 @@ import type * as Scope from "effect/Scope";
 
 import type { Database } from "./database.js";
 import type { Files } from "./files.js";
+import type { Images } from "./images.js";
 import type { JobHandler, Jobs, Schedule } from "./jobs.js";
 import type { Limiter } from "./limiter.js";
 import type { Operation, RequestHandler, StaffOperation, StaffRequest } from "./operation.js";
@@ -15,7 +16,16 @@ import type { Environment, Site } from "./site.js";
 import type { Staff } from "./staff.js";
 
 /** Available to every module. */
-export type CoreServices = Database | Files | Jobs | Limiter | Secrets | Site | Staff | Environment;
+export type CoreServices =
+  | Database
+  | Files
+  | Images
+  | Jobs
+  | Limiter
+  | Secrets
+  | Site
+  | Staff
+  | Environment;
 
 /** Stops a release before it goes live. Name the setting or field and how to fix it. */
 export class InvalidRelease extends Schema.TaggedError<

@@ -47,6 +47,7 @@ export function simulatedWorker(
       JOBS: { type: "queue", name: jobQueue },
       ...(site && { SITE: { type: "worker", worker: site } }),
       FILES: { type: "r2", name: "files" },
+      IMAGES: { type: "images" },
       LIMITER: { type: "rate-limit", namespace: "limits", simple: { limit: 20, period: 60 } },
       ...(config.payments && {
         PAYMENT_URL: { type: "text", value: settings.paymentUrl ?? "http://127.0.0.1/" },

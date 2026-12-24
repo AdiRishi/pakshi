@@ -38,6 +38,8 @@ export interface ReleaseOptions {
   readonly environment: Environment["Service"];
   readonly files: Bucket;
   readonly limiter: RateLimit;
+  /** Without it, a module that resizes images fails when it tries. */
+  readonly images?: ImagesBinding | undefined;
   /** The operator's settings, by their full names. */
   readonly secrets: Readonly<Record<string, string>>;
   readonly site: SiteOptions;
@@ -73,7 +75,7 @@ const ownedSchedules = Effect.fnUntraced(function* (modules: LoadedModules, prev
 
 /** Builds everything one release can do. The result holds no request data and can be reused. */
 export const openRelease = Effect.fnUntraced(function* (options: ReleaseOptions) {
-  const { db, queue, environment, files, limiter, secrets, site } = options;
+  const { db, queue, environment, files, limiter, images, secrets, site } = options;
   const database = openDatabase(db);
   const jobs = makeJobs({
     database,
@@ -87,6 +89,7 @@ export const openRelease = Effect.fnUntraced(function* (options: ReleaseOptions)
     environment,
     files,
     limiter,
+    images,
     secrets,
     site,
   });

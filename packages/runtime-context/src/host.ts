@@ -1,8 +1,10 @@
 import {
   FileError,
+  ImageError,
   InvalidRelease,
   type Environment,
   type Files,
+  type Images,
   type Limiter,
   type Secrets,
 } from "@pakshi/runtime";
@@ -26,6 +28,35 @@ export function moduleFiles(bucket: Bucket, module: string): Files["Service"] {
     put: (key, body) => Effect.asVoid(attempt(() => bucket.put(path(key), body))),
     get: (key) => attempt(() => bucket.get(path(key))),
     delete: (keys) => attempt(() => bucket.delete(keys.map(path))),
+  };
+}
+
+/** Cloudflare's code for an account that has used what its plan allows. */
+const overQuota = 9422;
+
+export function images(binding: ImagesBinding | undefined): Images["Service"] {
+  return {
+    resize: Effect.fnUntraced(function* (image, { width }) {
+      if (!binding)
+        return yield* new ImageError({
+          message: "This host has no Cloudflare Images binding.",
+          quota: false,
+        });
+      return yield* Effect.tryPromise({
+        try: async () => {
+          const copy = await binding
+            .input(new Blob([image]).stream())
+            .transform({ width, fit: "scale-down" })
+            .output({ format: "image/webp" });
+          return new Uint8Array(await copy.response().arrayBuffer());
+        },
+        catch: (error) =>
+          new ImageError({
+            message: error instanceof Error ? error.message : "Cloudflare Images failed.",
+            quota: error instanceof Error && "code" in error && error.code === overQuota,
+          }),
+      });
+    }),
   };
 }
 

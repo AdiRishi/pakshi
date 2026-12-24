@@ -17,6 +17,7 @@ export interface Bindings extends BuiltinBindings, WorkflowBindings {
   readonly FILES: R2Bucket;
   readonly JOBS: JobQueue;
   readonly LIMITER: RateLimit;
+  readonly IMAGES?: ImagesBinding | undefined;
   readonly RUN_ID: string;
   /** Set by the host for a preview environment. */
   readonly PREVIEW?: boolean;
@@ -82,6 +83,7 @@ function build(env: Bindings, config: RuntimeConfig, { label, deployment }: Sele
       queue: env.JOBS,
       files: env.FILES,
       limiter: env.LIMITER,
+      images: env.IMAGES,
       secrets: moduleSecrets(env),
       environment: {
         id: env.RUN_ID,
