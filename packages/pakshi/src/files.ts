@@ -1,42 +1,33 @@
+import { readRange } from "@repo/protocol";
+
 /** The Site Worker's `ASSETS`, which reads the files in `public` and those that Vite makes. */
 export interface AssetsBinding {
   fetch(request: Request): Promise<Response>;
-}
-
-/** Reads a request for one range. A server may ignore any other kind and send the whole file. */
-function readRange(header: string | null, size: number) {
-  const [, first, last] = /^bytes=(\d*)-(\d*)$/u.exec(header ?? "") ?? [];
-  if (!first && !last) return undefined;
-  if (first && last && Number(last) < Number(first)) return undefined;
-  const start = first ? Number(first) : Math.max(0, size - Number(last));
-  const end = first && last ? Math.min(Number(last), size - 1) : size - 1;
-  return { start, end };
 }
 
 /**
  * Cuts the part that the request asks for out of a whole file. An audio or video player needs this
  * to skip ahead, and Safari needs it to play at all.
  */
-export async function answerRange(request: Request, whole: Response): Promise<Response> {
+async function answerRange(request: Request, whole: Response): Promise<Response> {
   if (whole.status !== 200) return whole;
   const headers = new Headers(whole.headers);
   headers.set("Accept-Ranges", "bytes");
-  const wanted = request.method === "GET" && request.headers.get("Range");
-  const known = request.headers.get("If-Range");
-  if (!wanted || (known && known !== headers.get("ETag")))
+  if (request.method !== "GET" || !request.headers.has("Range"))
     return new Response(whole.body, { headers });
   // Cloudflare doesn't tell a Worker how long a public file is, so this has to read all of it.
   const file = await whole.bytes();
-  const range = readRange(wanted, file.byteLength);
+  const size = file.byteLength;
+  const range = readRange(request.headers, size, headers.get("ETag"));
   if (!range) return new Response(file, { headers });
   headers.delete("Content-Length");
-  const { start, end } = range;
-  if (start > end) {
-    headers.set("Content-Range", `bytes */${file.byteLength}`);
+  const { offset, length } = range;
+  if (!length) {
+    headers.set("Content-Range", `bytes */${size}`);
     return new Response(null, { status: 416, headers });
   }
-  headers.set("Content-Range", `bytes ${start}-${end}/${file.byteLength}`);
-  return new Response(file.subarray(start, end + 1), { status: 206, headers });
+  headers.set("Content-Range", `bytes ${offset}-${offset + length - 1}/${size}`);
+  return new Response(file.subarray(offset, offset + length), { status: 206, headers });
 }
 
 /**
