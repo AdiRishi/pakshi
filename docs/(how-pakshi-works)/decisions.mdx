@@ -21,7 +21,13 @@ This is why the Runtime cannot depend on Pakshi Cloud. Deploying a site into a t
 
 ## Run the site and the Runtime as two Workers
 
-[System architecture](/system) explains the separation. The cost is that every SDK call crosses from one Worker to another. That adds some latency, and each crossing counts towards Cloudflare's limit of [32 Worker invocations for one request](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/#limits).
+[System architecture](/system) explains the separation. The cost is that every SDK call crosses from one Worker to another. That adds some latency, and Cloudflare limits the number of calls.
+
+- **Documented:** [32 Worker invocations for one request](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/#limits).
+- **Measured on a paid plan on 25 December 2026:** 10,000 calls from one request worked, and the next one failed. That's the plan's [limit on subrequests](https://developers.cloudflare.com/workers/platform/limits/#subrequests). With a Worker in between, as on Pakshi Cloud, all of 1,000 calls worked.
+- **Not measured:** the free plan. Cloudflare lists 50 subrequests, and 1,000 to its own services. It doesn't say which of the two a call to another Worker counts as.
+
+A local site has no such limit, so a test there can't show it. If Cloudflare ever enforces the 32, the first call of a request can return an object, and all its other calls go through that. In the same measurement, 1,500 calls on such an object worked.
 
 We considered putting everything in one Worker for standalone sites. We rejected that because the site's code would then be able to reach the database and the payment credentials directly.
 
@@ -71,7 +77,7 @@ Pakshi uses Effect v4 internally to connect services and handle failures. The si
 
 ## Prefer bulk SDK operations
 
-A page that checks access for twenty audio walks one at a time can use up the 32-invocation limit. Modules provide operations that accept a list. Development diagnostics flag repeated calls and name the bulk operation.
+A page that checks access for twenty audio walks one at a time makes the visitor wait for twenty calls. Modules provide operations that accept a list.
 
 A returned RPC object could share one request context across calls. Revisit that optimisation only if deployed measurements justify it. The SDK must manage the object's lifetime internally.
 
@@ -131,7 +137,6 @@ Local prototypes used simulated payments and Cloudflare's local tools. The follo
 | --- | --- | --- |
 | Cloudflare passes trusted properties through a service binding on an uploaded Site Worker. | The SDK gateway uses them to find the right Runtime. The upload API omits the property. | Test the dispatcher's [per-request connection](/operations/hosting#verify-the-runtime-connection). |
 | A slow upload cannot replace a newer release after a rollback. | Otherwise a rollback could silently undo itself. | Publish every build under its own name and switch between them with R2 route records. |
-| Ordinary pages stay within the limit of 32 Worker invocations on managed hosting. | Managed requests pass through extra Workers, so they use more of the limit than local tests show. | Add more bulk operations, then consider sharing one connection across calls. |
 | Response times are acceptable from India, Mauritius, and the UK. | The database is in one region, and visitors are in several. | Optimise queries, test [placement after resolving identity](/operations/hosting#placement-and-identity), then reconsider storage. |
 | Managed hosting costs roughly what we expect. | The December 2026 [platform plan](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/reference/pricing/) includes 1,000 scripts and usage allowances for $25 per month. Storage, builds, and logs can add charges. | Adjust how many old releases and previews each project keeps. |
 | Razorpay, mIPS, and Stripe behave as documented. | Retry rules differ between providers and between kinds of payment. | Keep the operation disabled until the adapter passes its tests. |

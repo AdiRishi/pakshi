@@ -37,11 +37,11 @@ Next, correct a meeting point and withdraw a walk. Check the Runtime immediately
 Measure complete requests from India, Mauritius, and the UK. Test a page with many images and scripts, a library that checks access for a list of audio walks, and a checkout with a discount hook. For each, record the following.
 
 - The response time when the Workers have just started, and when they are already running
-- The number of Worker invocations, compared with Cloudflare's limit of 32
+- The number of calls to the Runtime, compared with [Cloudflare's limit](/decisions#run-the-site-and-the-runtime-as-two-workers)
 - The number of database calls and the time they take
 - The number of billed requests and the CPU time
 
-Include the shared dispatcher in the cost, because on managed hosting it runs even for an image that never reaches the Site Worker. Check that the invocation estimate shown during local development matches what you measure.
+Include the shared dispatcher in the cost, because on managed hosting it runs even for an image that never reaches the Site Worker.
 
 If pages are slow, use list operations and improve the queries before moving any Workers. When testing [Smart Placement](/operations/hosting#placement-and-identity), verify that the gateway selects the Runtime before the remote call and that isolation holds when the destination receives an empty `ctx.props`.
 
