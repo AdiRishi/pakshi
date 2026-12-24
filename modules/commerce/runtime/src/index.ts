@@ -1,18 +1,18 @@
 import { QuoteSource } from "@pakshi/payment-service";
 import type { Database as Core } from "@pakshi/runtime";
-import type { DiscountHook } from "@repo/carts";
 import { CatalogueQuery, type SaveResult } from "@repo/commerce-contract";
-import * as Inventory from "@repo/inventory";
-import * as Catalogue from "@repo/product-catalogue";
 import { Effect, Layer, Option, Schema } from "effect";
 
+import * as Inventory from "./balances.js";
 import * as Carts from "./carts.js";
+import * as Catalogue from "./catalogue.js";
+import type { DiscountHook } from "./pricing.js";
 import { purchaseOperations } from "./purchases.js";
 import { reversalOperations } from "./reversals.js";
 import { staffOperations } from "./staff.js";
 import { table, type Database } from "./writes.js";
 
-export type { DiscountHook } from "@repo/carts";
+export type { DiscountHook } from "./pricing.js";
 export type { Settlement } from "./purchases.js";
 export type * from "@repo/commerce-contract/site";
 

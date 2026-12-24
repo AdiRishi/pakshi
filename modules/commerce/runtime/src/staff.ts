@@ -12,10 +12,10 @@ import {
   StockQuery,
   type Overview,
 } from "@repo/commerce-contract";
-import * as Inventory from "@repo/inventory";
-import * as Catalogue from "@repo/product-catalogue";
 import { Effect, Schema } from "effect";
 
+import * as Inventory from "./balances.js";
+import * as Catalogue from "./catalogue.js";
 import { command, digest, guard, write, type Database } from "./writes.js";
 
 type Fields = Readonly<Record<string, string | number | null>>;

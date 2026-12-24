@@ -1,9 +1,9 @@
 import type { Database, Statement } from "@pakshi/runtime";
 import { Accept, DiscountInput, Quote, type AcceptResult } from "@repo/commerce-contract";
-import { movements } from "@repo/inventory";
 import { sql, type SQL } from "drizzle-orm";
 import { Clock, Effect, Option, Schema } from "effect";
 
+import { movements } from "./balances.js";
 import { buyer, cartClaimed, customers, quoteTerms } from "./carts.js";
 
 const Claim = Schema.Struct({ buyer, ...Accept.fields });

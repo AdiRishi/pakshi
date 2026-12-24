@@ -1,4 +1,3 @@
-import { calculate, distinct, type DiscountHook } from "@repo/carts";
 import {
   Cart,
   CartQuery,
@@ -9,10 +8,11 @@ import {
   SaveCart,
   type PrepareResult,
 } from "@repo/commerce-contract";
-import { findCard } from "@repo/inventory";
-import { terms } from "@repo/product-catalogue";
 import { Clock, Effect, Option, Schema } from "effect";
 
+import { findCard } from "./balances.js";
+import { terms } from "./catalogue.js";
+import { calculate, distinct, type DiscountHook } from "./pricing.js";
 import { command, digest, guard, write, type Database } from "./writes.js";
 
 export const tables = [

@@ -1,7 +1,7 @@
-import { distinct } from "@repo/carts";
 import { RefundGift, Restock } from "@repo/commerce-contract";
 import { Schema } from "effect";
 
+import { distinct } from "./pricing.js";
 import { command, guard, write, type Database } from "./writes.js";
 
 const encodeLines = Schema.encodeSync(Schema.fromJsonString(Restock.fields.lines));

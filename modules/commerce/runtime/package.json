@@ -26,12 +26,9 @@
   "devDependencies": {
     "@cloudflare/vitest-plugin": "catalog:",
     "@effect/vitest": "catalog:",
-    "@repo/carts": "workspace:*",
     "@repo/commerce-contract": "workspace:*",
-    "@repo/fulfilment": "workspace:*",
-    "@repo/inventory": "workspace:*",
     "@repo/package-checks": "workspace:*",
-    "@repo/product-catalogue": "workspace:*",
+    "@repo/quotes": "workspace:*",
     "@repo/runtime-context": "workspace:*",
     "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",

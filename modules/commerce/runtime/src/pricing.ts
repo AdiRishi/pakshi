@@ -9,10 +9,11 @@ import {
   type Quote,
   type Requirement,
 } from "@repo/commerce-contract";
-import { delivery } from "@repo/fulfilment";
-import type { Offer, terms } from "@repo/product-catalogue";
 import { portion, price } from "@repo/quotes";
 import { Array, Clock, Effect, Option, Schema } from "effect";
+
+import type { Offer, terms } from "./catalogue.js";
+import { delivery } from "./delivery.js";
 
 export type DiscountHook = (input: DiscountInput) => DiscountProposal | Promise<DiscountProposal>;
 const proposal = Schema.decodeUnknownSync(DiscountProposal, { onExcessProperty: "error" });
