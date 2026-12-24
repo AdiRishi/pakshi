@@ -15,7 +15,7 @@ pnpm build
 pnpm exec pakshi inspect --account-id "$CLOUDFLARE_ACCOUNT_ID" --name marlow-dental
 ```
 
-`inspect` changes nothing on the site. Its `buildId` is the version that visitors have now. The last line of `pnpm build` has the `buildId` of your copy. If they're the same, you have the live version, whatever the folder is called. If they aren't, find out why before you deploy, or you may undo someone's work.
+`inspect` changes nothing on the site. Its `buildId` is the version that visitors have now, and its `mode` is `simulated` if this is a [test site](/guide/deploy#try-it-on-a-test-site-first). The last line of `pnpm build` has the `buildId` of your copy. If they're the same, you have the live version, whatever the folder is called. If they aren't, find out why before you deploy, or you may undo someone's work.
 
 ### If you don't have the source
 
@@ -108,8 +108,6 @@ Show the owner the change on your computer first. Commit it, so that the next ag
 pnpm check
 pnpm exec pakshi deploy --prebuilt --account-id "$CLOUDFLARE_ACCOUNT_ID" --name marlow-dental
 ```
-
-For a [test site](/guide/deploy#try-it-on-a-test-site-first), add `--simulate-email`. Without it, the site can start to send real emails.
 
 Visitors keep the old version until the new one is ready. Set a `PAKSHI_` value only if it's new or has changed. The others stay as they are.
 
