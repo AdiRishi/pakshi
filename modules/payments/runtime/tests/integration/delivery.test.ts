@@ -40,6 +40,15 @@ it.effect("staff see a sale whose delivery failed for good, and can try it again
   Effect.gen(function* () {
     const { checkout, checkoutId } = yield* failed;
     expect(yield* checkout.get(checkoutId)).toMatchObject({ status: "paid", delivery: "failed" });
+    const problems = yield* checkout.problems();
+    expect(problems.find(({ module }) => module === "payments")).toMatchObject({
+      for: "staff",
+      open: "/payments?status=undelivered",
+    });
+    const search = { q: "KIM@walks", status: "undelivered" } as const;
+    expect((yield* checkout.staff("list", search)).items).toMatchObject([
+      { checkoutId, contact: { email: "kim@walks.example" } },
+    ]);
     expect((yield* checkout.staff("list", {})).items).toMatchObject([
       { checkoutId, delivery: "failed" },
     ]);
@@ -49,6 +58,8 @@ it.effect("staff see a sale whose delivery failed for good, and can try it again
     expect(yield* checkout.get(checkoutId)).toMatchObject({ delivery: "pending" });
     yield* checkout.work();
     expect(yield* checkout.get(checkoutId)).toMatchObject({ delivery: "done" });
+    expect((yield* checkout.staff("list", { status: "undelivered" })).items).toEqual([]);
+    expect(yield* checkout.problems()).toEqual([]);
     expect(yield* access.has("kim", "headland")).toBe(true);
     expect(yield* checkout.staff("deliver", { checkoutId })).toEqual({ started: false });
   }),

@@ -133,8 +133,8 @@ export default defineModule({
     refund: {
       label: { en: "Refund payments", fr: "Rembourser les paiements" },
       help: {
-        en: "View payments and issue full or partial refunds, including gift card reversals.",
-        fr: "Consulter les paiements et effectuer des remboursements complets ou partiels, y compris sur les cartes cadeaux.",
+        en: "View payments with the buyer's name, email address and phone number, and issue full or partial refunds, including gift card reversals.",
+        fr: "Consulter les paiements avec le nom, l'adresse e-mail et le téléphone de l'acheteur, et effectuer des remboursements complets ou partiels, y compris sur les cartes cadeaux.",
       },
     },
   },
@@ -158,7 +158,18 @@ export default defineModule({
       Option.getOrNull(Context.getOption(services, QuoteSource(module)));
     const customers = Option.getOrNull(yield* Effect.serviceOption(Customers));
     const passes = Option.getOrNull(yield* Effect.serviceOption(Passes));
-    const grantsAccess = Option.isSome(yield* Effect.serviceOption(Purchases));
+    const purchases = Option.getOrNull(yield* Effect.serviceOption(Purchases));
+    const grantsAccess = purchases !== null;
+    const sold = Object.values(offers);
+    purchases?.names(
+      Effect.succeed(
+        sold.flatMap(({ title, fulfilment }) => {
+          if (fulfilment.kind === "access") return [{ resource: fulfilment.resource, title }];
+          if (fulfilment.kind === "order") return [];
+          return fulfilment.resources.map((resource) => ({ resource, title: resource }));
+        }),
+      ),
+    );
     const completes = new Map([
       ["access", grantsAccess],
       ["subscriptions", passes !== null],

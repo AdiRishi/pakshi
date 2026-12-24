@@ -20,7 +20,8 @@ const customerCalled = (customerId: string) =>
       Layer.succeed(Customers, {
         resolve: () => Effect.succeed(customerId),
         lookup: () => Effect.succeed(customerId),
-        userId: () => Effect.succeed(null),
+        find: () => Effect.succeed([]),
+        behind: (accounts) => accounts,
       }),
     make: () => Effect.succeed({}),
   });

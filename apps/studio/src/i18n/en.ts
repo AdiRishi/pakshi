@@ -1,5 +1,6 @@
 export const en = {
   common: {
+    search: "Search",
     cancel: "Cancel",
     goBack: "Go back",
     close: "Close",
@@ -954,7 +955,7 @@ export const en = {
   payments: {
     title: "Payments",
     list: "Payments",
-    search: "Item, recipient or reference",
+    search: "Customer, item or reference",
     all: "All payments",
     choose: "Choose a payment to open it",
     back: "Back to payments",
@@ -973,6 +974,7 @@ export const en = {
     status: {
       pending: "Pending",
       paid: "Paid",
+      undelivered: "Paid, not delivered",
       expired: "Expired",
       rejected: "Refused",
       refunding: "Refunds in progress",
@@ -1356,6 +1358,9 @@ export const en = {
     },
   },
   records: {
+    choose: "Choose",
+    chooseAnother: "Choose another",
+    addChoice: "Add",
     more: "Load more",
     empty: "Nothing here yet",
     emptyHelp: "New records from your site appear here.",

@@ -48,6 +48,7 @@ import {
 import { ExportView } from "@repo/studio-contract";
 import { Effect, Layer, Option, Schema } from "effect";
 
+import { soldAccess } from "./access.js";
 import { cartOperations } from "./carts.js";
 import { catalogue } from "./catalogue.js";
 import { exported, exportShop } from "./export.js";
@@ -122,7 +123,9 @@ export default defineModule({
     const database = yield* Database;
     const site = yield* Site;
     const customers = Option.getOrNull(yield* Effect.serviceOption(Customers));
-    const sellsAccess = Option.isSome(yield* Effect.serviceOption(Purchases));
+    const purchases = Option.getOrNull(yield* Effect.serviceOption(Purchases));
+    const sellsAccess = purchases !== null;
+    purchases?.names(soldAccess(database));
 
     const discountFor: DiscountFor = (input) => {
       const hook = "hook:discount." + input.variantId;

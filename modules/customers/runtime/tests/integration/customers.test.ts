@@ -24,13 +24,15 @@ const loyalty = defineModule({
   options: Schema.Struct({}),
   needs: [Customers],
   make: Effect.fnUntraced(function* () {
-    const { resolve, lookup, userId } = yield* Customers;
+    const { resolve, lookup, find } = yield* Customers;
     const found = Schema.NullOr(Schema.String);
     return {
       site: {
         resolve: operation(Schema.String, Schema.String, resolve),
         lookup: operation(Schema.String, found, lookup),
-        userId: operation(Schema.String, found, userId),
+        userId: operation(Schema.String, found, (id) =>
+          Effect.map(find({ ids: [id] }), ([customer]) => customer?.userId ?? null),
+        ),
       },
     };
   }),

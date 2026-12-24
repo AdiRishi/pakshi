@@ -52,6 +52,8 @@ export type Field = FieldOptions &
     | ({
         readonly type: "select";
         readonly options: readonly [string, ...string[]];
+        /** What staff read for an option. Without one, they read its name as words. */
+        readonly optionLabels?: { readonly [option: string]: Label };
       } & Default<string>)
     /** A whole number of the currency's smallest unit, such as pence. */
     | ({ readonly type: "money"; readonly currency: string } & Range<number> & Default<number>)

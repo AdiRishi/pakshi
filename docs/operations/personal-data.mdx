@@ -20,6 +20,8 @@ Staff can't see the records of an [internal collection](/architecture/data#defin
 
 Baskets and payments that nobody finished also hold a name, an email address and maybe a delivery address. The Runtime deletes them by itself, 30 days after the last change to the basket or the end of the payment. It keeps a payment that [staff settled by hand](/capabilities/payments#settle-a-payment-by-hand), and one that the provider hasn't answered about until it does.
 
+A report about something that a visitor [couldn't open](/capabilities/checkout#help-someone-who-cant-open-what-they-bought) holds their account's ID. The Runtime deletes it after 30 days, or staff delete it sooner under **Access**.
+
 A site with several collections about one person can offer its own [staff action](/architecture/execution#give-pakshi-your-sites-code-to-run) that deletes all of them in one batch.
 
 ### Remove someone's photo
@@ -40,7 +42,7 @@ Someone may have uploaded the same photo twice. Search for its name and look thr
 | **Photos that were seen or saved.** A page that is already open keeps showing the photo, and a visitor or a search engine may have a copy. | Ask the search engine to remove it. |
 | **Emails that were sent, or still wait on the queue.** Nobody can recall a sent email. One that Cloudflare can't deliver yet keeps trying for almost six hours, and only then shows up as failed. | Check **Activity** again the next day. Cloudflare Email Service has [logs of its own](https://developers.cloudflare.com/email-service/observability/logs/). |
 | **The reference of a deleted workflow run.** It stays, so that the same reference can't start another run. | Use a record's ID as the reference, not a name or an address. |
-| **The visitor's account.** | The visitor can [delete it](/capabilities/identity#delete-an-account), or staff with `auth.delete` can in Studio, under **Visitors**. Orders stay, with the buyer's name, email address, phone number and any delivery address. Ask your accountant how long to keep them. |
+| **The visitor's account.** | The visitor can [delete it](/capabilities/identity#delete-an-account), or staff with `auth.delete` can in Studio, under **Visitors**. Orders stay, with the buyer's name, email address, phone number and any delivery address. The lists under **Access** stay too, without an address. A note that staff wrote there stays as it is, so keep names out of it. Ask your accountant how long to keep them. |
 | **Payments, orders and subscriptions.** The site keeps them as evidence of the sale. A payment, its order and the basket behind it hold the buyer's contact details. The payment provider has its own copy, with the email address that Pakshi sent it. Studio can't remove these details from a sale, because a shop usually has to keep its orders for the tax office for years. | Ask your accountant how long that is, and name the period in the site's privacy notice. Request the deletion from Stripe, Razorpay or MIPS separately. |
 | **Copies outside the site.** These are CSV exports, webhook receivers and logs written by the site's code. | Delete them where they are kept. |
 | **Test inboxes.** Previews and local sites keep the email they would have sent. | Delete the preview, or send `null` to `POST /api/email/clearTestInbox`. |

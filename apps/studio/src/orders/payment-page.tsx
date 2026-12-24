@@ -11,6 +11,7 @@ import { Empty, Loading, LoadFailed } from "../components/states.tsx";
 import { formatMoment } from "../format.ts";
 import { useSession } from "../session.ts";
 import { useOpens } from "../shell/entries.ts";
+import { Customer } from "./customer.tsx";
 import { paymentQuery, usePaymentSearch } from "./data.ts";
 import { DeliveryProblem } from "./delivery-problem.tsx";
 import { References, RefundProgress, Refunds, SaleHeader, Tax, Totals } from "./receipt.tsx";
@@ -128,7 +129,8 @@ function Details({ payment }: { payment: StaffPayment }) {
         </Totals>
       </section>
       <Refunds sale={payment} />
-      <div className="border-line mt-8 border-t pt-6">
+      <div className="border-line mt-8 grid gap-x-10 gap-y-8 border-t pt-6 sm:grid-cols-2">
+        <Customer contact={payment.contact} />
         <References sale={payment} />
       </div>
       {refunding && <RefundDialog sale={payment} onClose={() => setRefunding(false)} />}

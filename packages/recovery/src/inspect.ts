@@ -61,7 +61,7 @@ export async function inspectDeployment(options: Inspection) {
        count(*) FILTER (WHERE name='forms_tombstones') AS tombstones,
        count(*) FILTER (WHERE name='forms_deliveries') AS deliveries,
        count(*) FILTER (WHERE name='payments_checkouts') AS payments,
-       count(*) FILTER (WHERE name IN ('customers_records', 'access_purchases', 'access_memberships')) = 3 AS access,
+       count(*) FILTER (WHERE name IN ('customers_records', 'access_grants')) = 2 AS access,
        count(*) FILTER (WHERE name='access_reports') AS reports
      FROM sqlite_schema WHERE type='table'`,
   );

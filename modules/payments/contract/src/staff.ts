@@ -6,7 +6,16 @@ import { Attempt, CheckoutStatus } from "./checkout.ts";
 export const PaymentList = Schema.Struct({
   q: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(256))),
   status: Schema.optionalKey(
-    Schema.Literals(["pending", "paid", "expired", "rejected", "refunding", "refunded", "failed"]),
+    Schema.Literals([
+      "pending",
+      "paid",
+      "undelivered",
+      "expired",
+      "rejected",
+      "refunding",
+      "refunded",
+      "failed",
+    ]),
   ),
   cursor: Schema.optionalKey(Attempt.fields.checkoutId),
   limit: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 }))),
@@ -70,6 +79,7 @@ const summary = {
   checkoutId: Attempt.fields.checkoutId,
   createdAt: Schema.Natural,
   title: Schema.String,
+  contact: Quote.fields.contact,
   amount: Quote.fields.amount,
   currency: Quote.fields.currency,
   status: Schema.Literals(["pending", "paid", "expired", "rejected"]),

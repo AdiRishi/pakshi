@@ -17,6 +17,8 @@
     "test": "check-package"
   },
   "dependencies": {
+    "@pakshi/runtime": "workspace:*",
+    "drizzle-orm": "catalog:",
     "effect": "catalog:"
   },
   "devDependencies": {

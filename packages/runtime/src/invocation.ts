@@ -1,4 +1,5 @@
 import type { Json } from "@repo/protocol";
+import type { SQL } from "drizzle-orm";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 
@@ -60,5 +61,16 @@ export class Users extends Context.Service<
     readonly current: (cookie: string) => Effect.Effect<SiteUser | null>;
     /** False only once the account has been deleted. Its ID is never used again. */
     readonly exists: (userId: string) => Effect.Effect<boolean>;
+    /**
+     * Accounts with these IDs, or the first 50 whose address contains the text. Ordered by address.
+     */
+    readonly find: (
+      which: { readonly ids: readonly string[] } | { readonly search: string },
+    ) => Effect.Effect<readonly Pick<SiteUser, "id" | "email">[]>;
+    /**
+     * Selects the IDs of all accounts whose address contains the text. Another module puts it into
+     * its own query, so that thousands of IDs never leave the database.
+     */
+    readonly addressed: (text: string) => SQL;
   }
 >()("auth/Users") {}

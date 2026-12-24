@@ -60,7 +60,12 @@ export const Field = Schema.Union([
     default: plain,
   }),
   Schema.Struct({ type: Schema.Literals(["media", "richText"]), ...options }),
-  Schema.Struct({ ...options, ...select, default: plain }),
+  Schema.Struct({
+    ...options,
+    ...select,
+    optionLabels: Schema.optionalKey(Schema.Record(Schema.String, Label)),
+    default: plain,
+  }),
   Schema.Struct({
     type: Schema.Literal("money"),
     ...options,

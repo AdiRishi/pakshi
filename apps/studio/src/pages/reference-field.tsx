@@ -26,7 +26,7 @@ export function PageReference({ label, input, onChange }: ReferenceFieldProps) {
   });
   const set = (value: readonly string[]) =>
     onChange((current) => (current.type === "reference" ? { ...current, value } : current));
-  const change = ids.length ? "content.changeReference" : "content.chooseReference";
+  const change = ids.length ? "records.chooseAnother" : "records.choose";
 
   return (
     <div>
@@ -48,7 +48,7 @@ export function PageReference({ label, input, onChange }: ReferenceFieldProps) {
       </ul>
       <Picker
         label={label}
-        action={t(many ? "content.addReference" : change)}
+        action={t(many ? "records.addChoice" : change)}
         items={(found.data ?? []).filter(({ id }) => !ids.includes(id))}
         titleOf={({ title }) => title}
         error={found.error}

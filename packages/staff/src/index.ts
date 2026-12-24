@@ -96,6 +96,7 @@ export type {
   OrderLookup,
   OrderTerms,
   OrderLine,
+  OrderContact,
   OrderDelivery,
   OrderQuantity,
   OrderStatus,

@@ -49,7 +49,7 @@ const en = {
   getReference: "Get a support reference",
   reporting: "Checking access…",
   reportFailed: "We couldn't get a reference. Check your connection and try again.",
-  shareReference: "Give this reference to the club within 24 hours.",
+  shareReference: "Give this reference to the club. They can look it up for 30 days.",
   back: "Back",
   openingPayment: "Opening payment…",
   purchaseUnanswered:
@@ -134,7 +134,7 @@ const fr: AudioMessages = {
   getReference: "Obtenir une référence",
   reporting: "Vérification de l'accès…",
   reportFailed: "Impossible d'obtenir une référence. Vérifiez votre connexion et réessayez.",
-  shareReference: "Transmettez cette référence au club dans les 24 heures.",
+  shareReference: "Transmettez cette référence au club. Il peut la consulter pendant 30 jours.",
   back: "Retour",
   openingPayment: "Ouverture du paiement…",
   purchaseUnanswered:

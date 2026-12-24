@@ -115,6 +115,8 @@ export const migrations = [
     "CREATE INDEX payments_newest ON payments_checkouts (created_at DESC, checkout_id DESC)",
     `CREATE INDEX payments_outstanding ON payments_checkouts (checkout_id)
       WHERE outstanding = 1 AND failed_job IS NULL`,
+    `CREATE INDEX payments_failed ON payments_checkouts (checkout_id)
+      WHERE failed_job IS NOT NULL`,
     `CREATE INDEX payments_late ON payments_checkouts (late_until)
       WHERE late_until IS NOT NULL`,
     `CREATE INDEX payments_silent ON payments_checkouts (unanswered_since)
