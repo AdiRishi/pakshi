@@ -114,3 +114,28 @@ it("pages through every entry once across ties and missing values", async () => 
   }
   expect(ids).toEqual([...tied, third.id, unknown.id]);
 });
+
+it("exports the drafts that a search finds, with the names of what they point at", async () => {
+  const draft = (collection: string, data: Parameters<typeof publishNew>[2]) =>
+    saved(site.save(collection, { locale: "en", data }));
+  const lee = await draft("leaders", { name: "Lee" });
+  const live = await publish("walks", { title: "Harbour loop", places: 3 });
+  await saved(site.save("walks", { ...live, data: { title: "Harbour loop", places: 8 } }));
+  await draft("walks", { title: "Old harbour", leader: lee.id });
+  await draft("walks", { title: "Hill climb" });
+  const csv = await site.download({
+    collection: "walks",
+    locale: "en",
+    q: "harbour",
+    language: "en",
+    timeZone: "UTC",
+  });
+  const [heading, ...rows] = csv.trimEnd().split("\r\n");
+  expect(heading).toBe(
+    '"Title","Starts at (UTC)","Places","Leader","Guides","Published","Last changed (UTC)","ID"',
+  );
+  expect(rows.toSorted().map((row) => row.split(",").slice(0, 6))).toEqual([
+    ['"Harbour loop"', "", "8", "", "", "true"],
+    ['"Old harbour"', "", "", '"Lee"', "", "false"],
+  ]);
+});

@@ -1,5 +1,5 @@
 import type { StoredRecord } from "@repo/data-contract";
-import type { Json } from "@repo/protocol";
+import type { Json, JsonObject } from "@repo/protocol";
 import type { ActionResult, DeleteResult, RowPage, SaveResult } from "@repo/studio-contract/site";
 import { expect, it } from "vitest";
 
@@ -107,4 +107,48 @@ it("keeps internal collections and fields to the site's own code", async () => {
   expect(
     await invoke("get", { collection: "bookedTimes", id: "nine", include: ["visit"] }),
   ).toMatchObject({ visit: { patient: "Asha", token: "t-1" } });
+});
+
+it("exports the filtered list as a file that a spreadsheet can use, without internal fields", async () => {
+  const text = { type: "text" } as const;
+  const { download, save } = await open({
+    dentists: { fields: { name: text } },
+    visits: {
+      fields: {
+        patient: { ...text, label: { en: "Patient", fr: "Patiente" } },
+        startsAt: { type: "datetime" },
+        price: { type: "money", currency: "GBP" },
+        dentist: { type: "reference", collection: "dentists" },
+        address: { type: "group", fields: { town: text } },
+        note: { ...text, internal: true },
+      },
+    },
+  });
+  const add = (collection: string, id: string, values: JsonObject) =>
+    ({ type: "create", collection, id, values }) as const;
+  await save(add("dentists", "marlow", { name: "Dr Marlow" }));
+  const values = {
+    patient: '=HYPERLINK("https://evil.example")',
+    startsAt: "2027-07-01T23:30:00.000Z",
+    price: 4550,
+    dentist: "marlow",
+    address: { town: "Léon, north" },
+    note: "Do not show",
+  };
+  await save(add("visits", "one", values), add("visits", "two", { patient: "Ben", price: 100 }));
+
+  const file = await download("visits", {
+    where: { price: { gt: 100 } },
+    language: "fr",
+    timeZone: "Europe/London",
+  });
+  expect(file.headers.get("Content-Disposition")).toBe('attachment; filename="visits.csv"');
+  const [heading, row, ...rest] = (await file.text()).split("\r\n");
+  expect(heading).toBe(
+    '"Patiente","Starts at (Europe/London)","Price (GBP)","Dentist","Address: Town","Date d\'ajout (Europe/London)","Dernière modification (Europe/London)","ID"',
+  );
+  expect(row).toMatch(
+    /^"'=HYPERLINK\(""https:\/\/evil\.example""\)","2027-07-02 00:30:00",45\.5,"Dr Marlow","Léon, north",.*,"one"$/u,
+  );
+  expect(rest).toEqual([""]);
 });

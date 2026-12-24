@@ -16,6 +16,7 @@ export {
 } from "./builders.js";
 export type * from "./infer.js";
 export { brokenLimit, limitsOf } from "./limits.js";
+export { richTextToPlain } from "./plain-text.js";
 export { readableName, titleField } from "./title.js";
 export {
   decodeValues,

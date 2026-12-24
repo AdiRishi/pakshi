@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 
 import { useClock } from "../clock.ts";
 import { Button } from "../components/button.tsx";
+import { ExportList } from "../components/export-link.tsx";
 import { LoadMore } from "../components/load-more.tsx";
 import { Alert, Empty, Loading, LoadFailed } from "../components/states.tsx";
 import { TimeZoneNote } from "../components/time-zone-note.tsx";
@@ -25,7 +26,7 @@ import { RowTable } from "./row-table.tsx";
 import { Toolbar } from "./toolbar.tsx";
 import { useListed } from "./use-listed.ts";
 import { usePageAction } from "./use-page-action.ts";
-import { knownView, momentsIn } from "./view.ts";
+import { knownView, momentsIn, queryFor } from "./view.ts";
 
 /** Draws any page that a module describes. */
 export function ModulePage() {
@@ -105,6 +106,14 @@ function Rows({ page }: { page: PageEntry }) {
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
           <h1 className="truncate text-xl">{label}</h1>
           <div className="flex flex-wrap gap-2">
+            {items && items.length > 0 && (
+              <ExportList
+                module={page.module}
+                name={`${page.name}.export`}
+                // The same moment as the list, so "today" is the day that staff see.
+                query={queryFor(page, view, { now: query.dataUpdatedAt, timeZone })}
+              />
+            )}
             <PageActions actions={page.actions.filter(({ record }) => !record)} />
             {canAdd && (
               <Button icon={<Plus aria-hidden />} onClick={() => setAdding(true)}>

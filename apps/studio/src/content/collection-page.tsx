@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { api, can } from "../api.ts";
 import { useClock } from "../clock.ts";
 import { buttonClass } from "../components/button.tsx";
+import { ExportList } from "../components/export-link.tsx";
 import { controlClass } from "../components/field.tsx";
 import { LoadMore } from "../components/load-more.tsx";
 import { SearchBox } from "../components/search-box.tsx";
@@ -62,17 +63,26 @@ function Entries({ collection, definition, locale }: Place) {
         <header className="grid gap-4 px-5 lg:px-8">
           <div className="flex items-center justify-between gap-4">
             <h1 className="min-w-0 truncate text-xl">{label}</h1>
-            {canEdit && (
-              <Link
-                to="/content/$collection/$entry"
-                params={{ collection, entry: unsaved }}
-                search={{ locale }}
-                className={buttonClass({ variant: "primary" })}
-              >
-                <Plus aria-hidden />
-                {t("content.new")}
-              </Link>
-            )}
+            <div className="flex shrink-0 gap-2">
+              {items && items.length > 0 && (
+                <ExportList
+                  module="content"
+                  name="export"
+                  query={{ collection, locale, ...(q && { q }) }}
+                />
+              )}
+              {canEdit && (
+                <Link
+                  to="/content/$collection/$entry"
+                  params={{ collection, entry: unsaved }}
+                  search={{ locale }}
+                  className={buttonClass({ variant: "primary" })}
+                >
+                  <Plus aria-hidden />
+                  {t("content.new")}
+                </Link>
+              )}
+            </div>
           </div>
           {collections.length > 1 && (
             <select

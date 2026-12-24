@@ -10,6 +10,8 @@ export {
   storageKey,
 } from "./names.ts";
 export { Field, FieldGroups, Fields, Filters, Label, label, OrderBy, When } from "./schema.ts";
+export { richTextToPlain } from "./plain-text.ts";
+export { richTextIn } from "./rich-text.ts";
 export { readableName, titleField } from "./title.ts";
 export type { Limits, ListItem, Problem, Problems, Value, Values } from "./types.ts";
 export type { Block } from "./values.ts";

@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { buttonClass, Button, IconButton } from "../components/button.tsx";
 import { Dialog, DialogActions } from "../components/dialog.tsx";
+import { ExportLink } from "../components/export-link.tsx";
 import { Field } from "../components/field.tsx";
 import { Select } from "../components/select.tsx";
 import { displayName } from "../format.ts";
@@ -23,15 +24,7 @@ export function ExportRequests({ forms, filters }: ExportProps) {
 
   if (form !== undefined) {
     return (
-      <a
-        href={api.moduleUrl("forms", "export", { ...filters, form })}
-        download
-        aria-label={label}
-        title={label}
-        className={buttonClass({ variant: "quiet", iconOnly: true })}
-      >
-        <Download aria-hidden />
-      </a>
+      <ExportLink href={api.moduleUrl("forms", "export", { ...filters, form })} label={label} />
     );
   }
   const [first] = forms;

@@ -12,6 +12,7 @@ export const en = {
     clearSearch: "Clear search",
     yes: "Yes",
     no: "No",
+    export: "Download as CSV",
   },
   error: {
     network: "Studio couldn't reach the server. Check your connection and try again.",

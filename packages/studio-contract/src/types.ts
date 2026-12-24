@@ -111,6 +111,13 @@ export type PageQuery = {
   readonly limit?: number;
 };
 
+/** Who reads an exported file, which has the headings and the clock that they see in Studio. */
+export type ExportView = {
+  readonly language: string;
+  readonly timeZone: string;
+};
+export type ExportQuery = Pick<PageQuery, "where" | "orderBy"> & ExportView;
+
 export type RowPage<Listed extends Row = Row> = {
   readonly items: readonly Listed[];
   /** Pass this as `cursor` with the same query to read on. */

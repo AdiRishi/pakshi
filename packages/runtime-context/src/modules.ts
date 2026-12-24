@@ -16,7 +16,7 @@ import * as Scope from "effect/Scope";
 
 import { SavedSetting } from "./host.ts";
 import { MigrationError, prepareMigrations } from "./migrations.ts";
-import { pageOperations } from "./studio.ts";
+import { pageHandlers } from "./studio.ts";
 
 /** A module this release uses, with the site's settings for it. */
 export interface ModuleEntry {
@@ -117,12 +117,14 @@ export const loadModules = Effect.fnUntraced(function* (
     );
     // This is a check without the host's saved settings, and the new Runtime repeats it.
     if (!handlers) continue;
-    const { studio } = handlers;
+    const pages = pageHandlers(handlers.studio ?? []);
     loaded.set(module.name, {
       module,
-      handlers: studio
-        ? { ...handlers, staff: { ...handlers.staff, ...pageOperations(studio) } }
-        : handlers,
+      handlers: {
+        ...handlers,
+        staff: { ...handlers.staff, ...pages.staff },
+        staffHttp: { ...handlers.staffHttp, ...pages.staffHttp },
+      },
     });
   }
   return { modules: loaded, services: provided };

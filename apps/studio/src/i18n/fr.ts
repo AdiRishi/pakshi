@@ -14,6 +14,7 @@ export const fr: typeof en = {
     clearSearch: "Effacer la recherche",
     yes: "Oui",
     no: "Non",
+    export: "Télécharger en CSV",
   },
   error: {
     network: "Studio n'a pas pu joindre le serveur. Vérifiez votre connexion et réessayez.",

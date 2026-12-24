@@ -157,9 +157,25 @@ export async function open(
     return image.id;
   }
 
+  /** Downloads the list of a collection, as Studio shows it. */
+  async function download(query: Json) {
+    const found = release.findStaffOperation("/api/content/export");
+    if (!found?.raw) throw new Error("Unknown download.");
+    const url = new URL("https://staff.walks.example/");
+    url.searchParams.set("query", JSON.stringify(query));
+    const file = await Effect.runPromise(
+      release.runStaff(found.raw(new Request(url)), {
+        ...visit,
+        staff: { id: "editor", email: null, owner: false, permissions: [] },
+      }),
+    );
+    return file.text();
+  }
+
   return {
     options,
     staff,
+    download,
     upload,
     draft: (collection: string, id: string, locale = "en") =>
       staff("get", { collection, id, locale }),

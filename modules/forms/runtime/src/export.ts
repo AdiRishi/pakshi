@@ -1,29 +1,23 @@
-import type { Database } from "@pakshi/runtime";
+import { csvFile, type Database } from "@pakshi/runtime";
 import type { Answers, ExportQuery } from "@repo/forms-contract";
 import { and, eq, lte, sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
+import * as Stream from "effect/Stream";
 
-import { exportPage, pageSize } from "./inbox.js";
+import { exportPage, type Position } from "./inbox.js";
 import type { Questions } from "./questions.js";
 import { revisions } from "./tables.js";
 
-type Cell = Answers[string] | null | undefined;
+const pageSize = 250;
 
-const encoder = new TextEncoder();
-const formula = /^[\s\p{Cc}\p{Cf}]*[=+@\-\t\r\n＝＋＠－]/u;
+const cellOf = (answer: Answers[string] | undefined) =>
+  Predicate.isString(answer) || Predicate.isNumber(answer) || Predicate.isBoolean(answer)
+    ? answer
+    : answer && JSON.stringify(answer);
 
-function cell(value: Cell) {
-  if (value === undefined || value === null) return "";
-  if (Predicate.isNumber(value) || Predicate.isBoolean(value)) return String(value);
-  const text = Predicate.isString(value) ? value : JSON.stringify(value);
-  return `"${formula.test(text) ? "'" : ""}${text.replaceAll('"', '""')}"`;
-}
-
-function line(cells: Cell[]) {
-  return encoder.encode(cells.map(cell).join(",") + "\r\n");
-}
-
+/** One column for each question that the form ever asked, so no answer is left out. */
 export const openExport = (database: Database["Service"], questions: Questions) =>
   Effect.fnUntraced(function* (query: ExportQuery) {
     const { db, run } = database;
@@ -38,48 +32,24 @@ export const openExport = (database: Database["Service"], questions: Questions) 
         .orderBy(sql`${revisions.revision}`),
     );
     const ids = [...new Set(asked.flatMap((row) => row.questions.map(({ id }) => id)))].sort();
-    let before: { submittedAt: number; receipt: string } | undefined;
-    const body = new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(
-          line([
-            "receipt",
-            "form",
-            "revision",
-            "locale",
-            "submittedAt",
-            "read",
-            "archived",
-            ...ids.map((id) => `answer.${id}`),
-          ]),
-        );
-      },
-      async pull(controller) {
-        const rows = await Effect.runPromise(exportPage(database, query, { revision, before }));
-        for (const { answers, ...row } of rows) {
-          controller.enqueue(
-            line([
-              row.receipt,
-              row.form,
-              row.revision,
-              row.locale,
-              new Date(row.submittedAt).toISOString(),
-              row.read,
-              row.archived,
-              ...ids.map((id) => (Object.hasOwn(answers, id) ? answers[id] : undefined)),
-            ]),
-          );
-        }
-        before = rows.at(-1);
-        if (rows.length < pageSize) controller.close();
-      },
-    });
-    return new Response(body, {
-      headers: {
-        "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": 'attachment; filename="submissions.csv"',
-        "Cache-Control": "private, no-store",
-        "X-Content-Type-Options": "nosniff",
-      },
-    });
+    const pages = Stream.paginate(
+      undefined,
+      Effect.fnUntraced(function* (before: Position | undefined) {
+        const rows = yield* exportPage(database, query, { revision, before, limit: pageSize });
+        const cells = rows.map(({ answers, ...row }) => [
+          row.receipt,
+          row.form,
+          row.revision,
+          row.locale,
+          new Date(row.submittedAt).toISOString(),
+          row.read,
+          row.archived,
+          ...ids.map((id) => cellOf(Object.hasOwn(answers, id) ? answers[id] : undefined)),
+        ]);
+        const last = rows.length < pageSize ? undefined : rows.at(-1);
+        return [[cells], Option.fromUndefinedOr(last)] as const;
+      }),
+    );
+    const headings = ["receipt", "form", "revision", "locale", "submittedAt", "read", "archived"];
+    return yield* csvFile("submissions", [...headings, ...ids.map((id) => `answer.${id}`)], pages);
   });

@@ -4,6 +4,7 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import { brokenLimit } from "./limits.ts";
+import type { Scalar } from "./query.ts";
 import { richTextProblem } from "./rich-text.ts";
 import type { Field, Fields, ListItem, Value, Values } from "./types.ts";
 
@@ -40,7 +41,7 @@ export const isDay = Schema.is(
 );
 
 /** Whether a plain value suits its field. Always false for a field that holds several values. */
-export function isScalarValue(field: Field | ListItem, value: Value) {
+export function isScalarValue(field: Field | ListItem, value: Value): value is Scalar {
   switch (field.type) {
     case "text":
       return Predicate.isString(value);
@@ -83,7 +84,7 @@ export function withDefaults(fields: Fields, values: Values): Values {
 export function validateValues(fields: Fields, data: Values, complete: boolean) {
   const errors = new Map<string, string>();
 
-  function checkLimits(field: Field, value: Value, path: string) {
+  function checkLimits(field: Field, value: Scalar, path: string) {
     const broken = brokenLimit(field, value);
     if (broken) errors.set(path, broken);
   }

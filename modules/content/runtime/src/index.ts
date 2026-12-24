@@ -1,8 +1,10 @@
 import { Media } from "@pakshi/media-service";
 import {
   Database,
+  decodeQuery,
   defineModule,
   Environment,
+  exportRows,
   group,
   handleJob,
   InvalidRelease,
@@ -12,6 +14,8 @@ import {
   Staff,
   screen,
   staffOperation,
+  staffRequest,
+  type ExportedList,
   type InvocationServices,
 } from "@pakshi/runtime";
 import {
@@ -37,7 +41,8 @@ import {
   SiteWrite,
   Write,
 } from "@repo/content-contract";
-import { readableName } from "@repo/fields";
+import { readableName, type Field } from "@repo/fields";
+import { ExportView } from "@repo/studio-contract";
 import { and, eq, exists, sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -45,7 +50,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { openDeletion } from "./deletion.js";
-import { listDrafts, listRevisions } from "./drafts.js";
+import { listDrafts, listRevisions, titlesOf } from "./drafts.js";
 import { openEditor, PublishScheduled, siteActor } from "./editor.js";
 import { openPreviews } from "./previews.js";
 import { openQueries } from "./queries.js";
@@ -66,6 +71,19 @@ const Issued = Schema.Union([
   Schema.Struct({ status: Schema.Literal("conflict") }),
   Outdated,
 ]);
+const decodeExport = decodeQuery(
+  Schema.Struct({
+    ...In,
+    locale: DraftQuery.fields.locale,
+    q: DraftQuery.fields.q,
+    ...ExportView.fields,
+  }),
+);
+/** The underscore keeps this column apart from the fields of the site. */
+const isPublished = {
+  type: "boolean",
+  label: { en: "Published", fr: "Publié" },
+} as const satisfies Field;
 const isToken = Schema.is(Schema.String.check(Schema.isUUID(4)));
 
 const refusing = <A>(check: () => A) =>
@@ -150,6 +168,39 @@ export default defineModule({
       return yield* listDrafts(database, storage, collection, fields, query);
     });
 
+    const titles = Effect.fnUntraced(function* ({
+      collection,
+      ids,
+    }: {
+      readonly collection: string;
+      readonly ids: readonly string[];
+    }) {
+      const stored = yield* storage.find(collection);
+      const fields = yield* editor.find(collection);
+      return stored ? yield* titlesOf(database, stored, fields, ids, options.defaultLocale) : [];
+    });
+    /** The drafts as staff see them, and whether visitors see something of each. */
+    const exportDrafts = Effect.fnUntraced(function* (request: Request) {
+      const { collection, locale, q = "", language, timeZone } = yield* decodeExport(request);
+      const fields = yield* editor.find(collection, locale);
+      const list: ExportedList = {
+        name: collection,
+        fields: { ...fields, _published: isPublished },
+        list: (part) =>
+          Effect.map(drafts({ collection, locale, q, ...part }), ({ items, nextCursor }) => ({
+            items: items.map(({ id, data, live, updatedAt }) => ({
+              updatedAt: new Date(updatedAt).toISOString(),
+              ...data,
+              id,
+              _published: live !== null,
+            })),
+            nextCursor,
+          })),
+        titles,
+      };
+      return yield* exportRows(list, { language, timeZone });
+    });
+
     interface Shown {
       readonly collection: string;
       readonly fieldsVersion: string;
@@ -222,6 +273,10 @@ export default defineModule({
         ),
       ],
       jobs: [handleJob(PublishScheduled, ({ payload }) => editor.runScheduled(payload))],
+      staffHttp: {
+        /** The list that Studio shows, as a CSV file. */
+        export: staffRequest({ permission: ["edit", "publish"], run: exportDrafts }),
+      },
       staff: {
         config: staffOperation({
           permission: ["edit", "publish"],
