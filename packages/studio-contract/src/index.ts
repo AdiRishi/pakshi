@@ -137,7 +137,11 @@ export const TitlesQuery = Schema.Struct({
   search: Schema.optionalKey(Schema.String),
 }) satisfies Schema.Codec<Studio.TitlesQuery>;
 export const Titles = Schema.Array(
-  Schema.Struct({ id: Schema.String, title: Schema.String }),
+  Schema.Struct({
+    id: Schema.String,
+    title: Schema.String,
+    withdrawn: Schema.optionalKey(Schema.Boolean),
+  }),
 ) satisfies Schema.Codec<readonly Studio.Title[]>;
 
 const invalid = Schema.Struct({

@@ -112,7 +112,12 @@ export type TitlesQuery = {
   readonly ids?: readonly string[];
   readonly search?: string;
 };
-export type Title = { readonly id: string; readonly title: string };
+export type Title = {
+  readonly id: string;
+  readonly title: string;
+  /** Visitors no longer see it. Rows can still point at it, but staff cannot choose it. */
+  readonly withdrawn?: boolean;
+};
 
 type Stopped = { readonly status: "missing" | "conflict" };
 type Refused = { readonly status: "refused"; readonly message: string };

@@ -1353,6 +1353,7 @@ export const fr: typeof en = {
     ascending: "Ordre croissant. Inverser l'ordre",
     descending: "Ordre décroissant. Inverser l'ordre",
     unavailable: "N'est plus disponible",
+    withdrawn: "{{entry}} (fiche retirée)",
     add: "Ajouter un dossier",
     edit: "Modifier le dossier",
     editName: "Modifier {{record}}",

@@ -165,7 +165,7 @@ const today = site.data.appointments.all({
 const names = await Array.fromAsync(today, ({ patient, dentist }) => [patient, dentist?.data.name])
 ```
 
-A new reference must point at an entry that is published in some language, or the write returns `invalid`. A record keeps an entry that staff withdraw later, and its other fields can still change.
+A new reference must point at an entry that is published in some language, or the write returns `invalid`. A record keeps an entry that staff withdraw later, and its other fields can still change. Studio then shows the title the entry was last published with, and says that it is withdrawn.
 
 An included entry is `null` once staff withdraw it, even if the reference is `required`. With `many: true`, the list leaves it out. `dentistId` stays on the record. For another language, read the entry through `site.content`.
 
