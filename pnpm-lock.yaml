@@ -3073,9 +3073,6 @@ importers:
       '@repo/site-build':
         specifier: workspace:*
         version: link:../site-build
-      '@repo/site-callbacks':
-        specifier: workspace:*
-        version: link:../site-callbacks
       '@repo/site-config':
         specifier: workspace:*
         version: link:../site-config
@@ -3677,6 +3674,9 @@ importers:
       '@repo/release-format':
         specifier: workspace:*
         version: link:../release-format
+      '@repo/site-callbacks':
+        specifier: workspace:*
+        version: link:../site-callbacks
       '@repo/site-config':
         specifier: workspace:*
         version: link:../site-config
@@ -3692,6 +3692,9 @@ importers:
       get-tsconfig:
         specifier: 5.0.0-beta.7
         version: 5.0.0-beta.7
+      miniflare:
+        specifier: 'catalog:'
+        version: 5.20261217.1(@types/node@26.6.12)
     devDependencies:
       '@repo/typescript-config':
         specifier: workspace:*

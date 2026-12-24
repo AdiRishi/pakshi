@@ -17,7 +17,6 @@
     "@repo/runtime-assembly": "workspace:*",
     "@repo/runtime-context": "workspace:*",
     "@repo/site-build": "workspace:*",
-    "@repo/site-callbacks": "workspace:*",
     "@repo/site-config": "workspace:*",
     "@repo/staff-api": "workspace:*",
     "@repo/workflow-protocol": "workspace:*",
