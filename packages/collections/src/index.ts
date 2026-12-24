@@ -21,8 +21,10 @@ export {
   cannotHold,
   sameStorage,
   withoutHidden,
+  writtenAs,
   type Layout,
   type Rule,
+  type Situation,
 } from "./schema.js";
 export {
   buildTables,

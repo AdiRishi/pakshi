@@ -4,6 +4,7 @@ import {
   changesMeaning,
   collectionDisappeared,
   disappeared,
+  fieldOfKey,
   prepareSchema,
   presetFor,
   refuse,
@@ -11,8 +12,9 @@ import {
   sameStorage,
   valuesOf,
   withoutHidden,
+  writtenAs,
 } from "@repo/collections";
-import type { ContentOptions } from "@repo/content-contract";
+import { ContentOptions } from "@repo/content-contract";
 import { validateValues, type Value } from "@repo/fields";
 import {
   and,
@@ -27,13 +29,15 @@ import {
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import * as Effect from "effect/Effect";
-import * as Predicate from "effect/Predicate";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 import {
   entries,
   isLive,
   layoutFor,
   openStored,
+  openTables,
   schedules,
   storedFields,
   translations,
@@ -206,9 +210,9 @@ export const prepareContent = Effect.fnUntraced(function* (
 ) {
   const { collections, locales } = options;
   const { db, run, batch } = database;
-  const before = live?.["defaultLocale"];
-  if (!hides)
-    yield* checkLanguages(database, options, Predicate.isString(before) ? before : undefined);
+  const running = Option.getOrUndefined(Schema.decodeUnknownOption(ContentOptions)(live));
+  const liveTables = running && openTables(running.collections);
+  if (!hides) yield* checkLanguages(database, options, running?.defaultLocale);
   const known = Map.groupBy(yield* run(db.select().from(storedFields)), (row) => row.collection);
   for (const [collection, rows] of known) {
     const fields = Object.hasOwn(collections, collection)
@@ -230,13 +234,22 @@ export const prepareContent = Effect.fnUntraced(function* (
       ),
     );
     const stored = openStored(collection, rows);
-    for (const [key, before] of Object.entries(stored?.fields ?? {})) {
+    const written = new Map(
+      [...writtenAs(new Map(), liveTables?.get(collection))].map(([key, field]) => [
+        fieldOfKey(key, field),
+        field,
+      ]),
+    );
+    for (const [key, known] of Object.entries(stored?.fields ?? {})) {
+      const before = written.get(key) ?? known;
       const after = next.get(key);
       const localized = before.localized === true;
       if (after && !sameStorage(before, after.field))
         return yield* refuse(cannotHold(collection, after.name, before, after.field));
       const moved = after && (after.field.localized === true) !== localized;
-      if (after ? !moved && !changesMeaning(before, after.field) : hides) continue;
+      const changed =
+        after && [before, known].some((definition) => changesMeaning(definition, after.field));
+      if (after ? !moved && !changed : hides) continue;
       let total = 0;
       let refused = 0;
       const lost = new Map<string, number>();
@@ -265,9 +278,13 @@ export const prepareContent = Effect.fnUntraced(function* (
       if (refused) return yield* refuse(refusesStored(path, refused));
     }
   }
-  const change = yield* prepareSchema(database, tables, layoutFor(locales), hides);
+  const change = yield* prepareSchema(database, tables, layoutFor(locales), {
+    hides,
+    live: liveTables,
+  });
   const filled = Object.entries(collections).flatMap(([collection, { fields }]) => {
-    const before = new Map(known.get(collection)?.map((row) => [row.key, row.definition]));
+    const stored = new Map(known.get(collection)?.map((row) => [row.key, row.definition]));
+    const before = writtenAs(stored, liveTables?.get(collection));
     return Object.entries(fields).flatMap(([name, field]) => {
       const [key = name] = storedNames({ [name]: field });
       const preset = field.required ? presetFor(before.get(key), field) : undefined;

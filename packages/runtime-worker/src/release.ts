@@ -9,7 +9,7 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import { announcePaid, builtinModules, type BuiltinBindings } from "./builtin.ts";
-import { currentDeployment, initializeReleases } from "./deployments.ts";
+import { currentDeployment, hasRun, initializeReleases, markRan } from "./deployments.ts";
 import { workflowModules, type WorkflowBindings } from "./workflows.ts";
 
 export interface Bindings extends BuiltinBindings, WorkflowBindings {
@@ -162,8 +162,8 @@ export const isInvalidRelease = Schema.is(
 export async function prepare(env: Bindings, config: RuntimeConfig, current?: RuntimeConfig) {
   await initializeReleases(env.DB);
   const { id, definition } = await releaseId(config);
-  const known = await env.DB.prepare("SELECT 1 FROM runtime_releases WHERE id=?").bind(id).first();
-  const hides = known !== null || isLocal(env);
+  if (current) await markRan(env.DB, (await releaseId(current)).id);
+  const hides = isLocal(env) || (await hasRun(env.DB, id));
   const release = await build(env, config, {});
   const change = release.prepare({
     hides,

@@ -432,11 +432,32 @@ export function presetFor(before: Field | undefined, field: Field) {
   return earlier !== undefined && isScalarValue(field, earlier) ? earlier : defaultOf(field);
 }
 
+/** What this environment runs now, and whether a release may hide what it stored. */
+export interface Situation {
+  /** Lets stored fields disappear, for a release that has run here before. */
+  readonly hides: boolean;
+  /**
+   * The tables of the release that visitors see now. The stored definitions can belong to a later
+   * one that was prepared and abandoned, while the live one kept writing.
+   */
+  readonly live: Tables | undefined;
+}
+
+/** The definitions a collection is written with now, by storage key. */
+export function writtenAs(
+  stored: ReadonlyMap<string, Field>,
+  live: Pick<CollectionTable, "columns" | "links"> | undefined,
+): ReadonlyMap<string, Field> {
+  const running = live ? [...live.columns.values(), ...live.links.values()] : [];
+  return new Map([...stored, ...running.map(({ key, field }) => [key, field] as const)]);
+}
+
 /** Refuses values the release cannot hold. Returns the defaults that stored records need. */
 const checkFields = Effect.fnUntraced(function* (
   database: Database["Service"],
   target: CollectionTable,
   stored: ReadonlyMap<string, Field>,
+  written: ReadonlyMap<string, Field>,
   { only, keepsNested }: Layout,
   hides: boolean,
 ) {
@@ -446,11 +467,13 @@ const checkFields = Effect.fnUntraced(function* (
   for (const [name, entry] of [...target.columns, ...target.links]) {
     const { field, key } = entry;
     const path = `${collection}.${name}`;
-    const before = stored.get(key);
+    const before = written.get(key);
     if (before && !sameStorage(before, field))
       return yield* refuse(cannotHold(collection, name, before, field));
     const isColumn = "column" in entry;
-    const changed = before && changesMeaning(before, field);
+    const changed = [before, stored.get(key)].some(
+      (known) => known && changesMeaning(known, field),
+    );
     const tightened = before && field.required && !before.required;
     const { empty, refused, hidden } =
       isColumn && (changed || tightened)
@@ -526,15 +549,12 @@ const checkUnique = Effect.fnUntraced(function* (
     );
 });
 
-/**
- * Compares the release with what is stored and returns the additive change to make.
- * `hides` lets stored fields disappear, for a release that has run here before.
- */
+/** Compares the release with what is stored and returns the additive change to make. */
 export const prepareSchema = Effect.fnUntraced(function* (
   database: Database["Service"],
   tables: Tables,
   layout: Layout,
-  hides: boolean,
+  { hides, live }: Situation,
 ): Effect.fn.Return<Effect.Effect<void, DatabaseError>, DatabaseError | InvalidRelease> {
   const { db, run, batch } = database;
   const { prefix, storedFields, tableName } = layout;
@@ -575,6 +595,7 @@ export const prepareSchema = Effect.fnUntraced(function* (
     const stored = new Map(
       known.get(collection)?.map(({ key, definition: field }) => [key, field] as const),
     );
+    const running = live?.get(collection);
     const kept = [...stored].flatMap(([key, field]) =>
       field.type === "reference" && field.many ? [] : [key],
     );
@@ -586,7 +607,7 @@ export const prepareSchema = Effect.fnUntraced(function* (
     const isNew = !present.has(target.tableName);
     const filled = isNew
       ? new Map<string, Value>()
-      : yield* checkFields(database, target, stored, layout, hides);
+      : yield* checkFields(database, target, stored, writtenAs(stored, running), layout, hides);
     if (isNew) execute(createTable(target, layout));
     else {
       const current = new Set([...columns.values(), ...links.values()].map(({ key }) => key));
@@ -618,10 +639,13 @@ export const prepareSchema = Effect.fnUntraced(function* (
     for (const { name, parent } of installed)
       if (owned.has(parent) && name !== parent && !indexes.has(name))
         execute(sql`DROP INDEX ${quoted(name)}`);
+    const followed = running && (yield* collectRules(running, layout));
     for (const rule of isNew ? [] : rules.values())
       if (
         rule.unique &&
-        (!present.has(rule.name) || [...rule.keys, ...rule.when].some(({ key }) => filled.has(key)))
+        (!present.has(rule.name) ||
+          followed?.has(rule.name) === false ||
+          [...rule.keys, ...rule.when].some(({ key }) => filled.has(key)))
       )
         yield* checkUnique(database, target, rule, stored, filled, layout.record);
     for (const [name, statement] of indexes) if (!present.has(name)) execute(statement);

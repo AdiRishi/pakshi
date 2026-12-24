@@ -169,7 +169,13 @@ export default defineModule({
     });
 
     return {
-      prepare: ({ hides }) => prepareSchema(database, tables, layout(tables), hides),
+      prepare({ hides, live }) {
+        const running = Option.map(Schema.decodeUnknownOption(DataOptions)(live), openTables);
+        return prepareSchema(database, tables, layout(tables), {
+          hides,
+          live: Option.getOrUndefined(running),
+        });
+      },
       site: {
         get: operation(GetInput, Schema.NullOr(StoredRecord), get),
         list: operation(ListInput, RecordPage, list),
