@@ -1263,6 +1263,18 @@ export const en = {
     conflictEdit: "Someone else changed this record. Close this to see the latest version.",
     missing: "This record no longer exists.",
     saved: "Saved",
+    addedAndChanged:
+      "This record was already added and has changed since. Close this to see it, or save again to add another.",
+    duplicate: "Another record already uses these values.",
+    delete: {
+      action: "Delete record",
+      title: "Delete {{record}}?",
+      help: "This removes the record for good. You can't undo this. Older backups may still contain it.",
+      confirm: "Delete permanently",
+      done: "Record deleted",
+      referenced:
+        "A record in {{collection}} still refers to this one. Change or delete that record first.",
+    },
     problem: {
       required: "Fill this in.",
       number: "Enter a number.",

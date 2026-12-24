@@ -3,7 +3,7 @@ import clsx from "clsx";
 import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Button } from "../components/button.tsx";
+import { LoadMore } from "../components/load-more.tsx";
 import type { Images } from "./data.ts";
 import { Photo } from "./photo.tsx";
 
@@ -54,18 +54,7 @@ export function Wall({ images, children }: WallProps) {
           )),
         )}
       </ul>
-      {images.hasNextPage && (
-        <div className="pt-6">
-          <Button
-            pending={images.isFetchingNextPage}
-            onClick={() => {
-              images.fetchNextPage().catch(reportError);
-            }}
-          >
-            {t("images.more")}
-          </Button>
-        </div>
-      )}
+      <LoadMore query={images} label={t("images.more")} className="pt-6" />
     </>
   );
 }

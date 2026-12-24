@@ -1295,6 +1295,18 @@ export const fr: typeof en = {
       "Quelqu'un d'autre a modifié ce dossier. Fermez cette fenêtre pour voir la dernière version.",
     missing: "Ce dossier n'existe plus.",
     saved: "Enregistré",
+    addedAndChanged:
+      "Ce dossier a déjà été ajouté et a changé depuis. Fermez cette fenêtre pour le voir, ou enregistrez à nouveau pour en ajouter un autre.",
+    duplicate: "Un autre dossier utilise déjà ces valeurs.",
+    delete: {
+      action: "Supprimer le dossier",
+      title: "Supprimer {{record}} ?",
+      help: "Le dossier est supprimé définitivement. Cette action est irréversible. D'anciennes sauvegardes peuvent encore le contenir.",
+      confirm: "Supprimer définitivement",
+      done: "Dossier supprimé",
+      referenced:
+        "Un dossier de la collection {{collection}} renvoie encore à celui-ci. Modifiez-le ou supprimez-le d'abord.",
+    },
     problem: {
       required: "Remplissez ce champ.",
       number: "Saisissez un nombre.",

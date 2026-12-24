@@ -19,7 +19,9 @@ export function FormsPage() {
       <div className="mx-auto max-w-3xl py-6 lg:py-10">
         <h1 className="px-5 text-xl lg:px-8">{t("forms.title")}</h1>
         {forms.isPending && <Loading rows={3} />}
-        {forms.isError && <LoadFailed error={forms.error} retry={() => forms.refetch()} />}
+        {forms.isError && !forms.data && (
+          <LoadFailed error={forms.error} retry={() => forms.refetch()} />
+        )}
         {forms.data?.length === 0 && <Empty title={t("forms.none")} help={t("forms.noneHelp")} />}
         <ul className="mt-5 grid gap-0.5 px-2 lg:px-5">
           {forms.data?.map(({ id, revision, questions, notification }) => (

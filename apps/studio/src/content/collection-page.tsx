@@ -6,8 +6,9 @@ import { Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { api, can } from "../api.ts";
-import { Button, buttonClass } from "../components/button.tsx";
+import { buttonClass } from "../components/button.tsx";
 import { controlClass } from "../components/field.tsx";
+import { LoadMore } from "../components/load-more.tsx";
 import { SearchBox } from "../components/search-box.tsx";
 import { Empty, Loading, LoadFailed } from "../components/states.tsx";
 import { capitalize, formatMoment, formatRecent } from "../format.ts";
@@ -151,18 +152,7 @@ function Entries({ collection, definition, locale }: Place) {
             </li>
           ))}
         </ul>
-        {drafts.hasNextPage && (
-          <div className="px-5 pt-3 lg:px-8">
-            <Button
-              pending={drafts.isFetchingNextPage}
-              onClick={() => {
-                drafts.fetchNextPage().catch(reportError);
-              }}
-            >
-              {t("content.more")}
-            </Button>
-          </div>
-        )}
+        <LoadMore query={drafts} label={t("content.more")} className="px-5 pt-3 lg:px-8" />
       </div>
     </div>
   );

@@ -122,7 +122,7 @@ function Details({ asset, onClose }: DetailsProps) {
       return accept(saved);
     },
     onError: async (error) => {
-      if (error instanceof StaffError && error.status === 409) await compare();
+      if (error instanceof StaffError && error.status === 409) await compare().catch(fail);
       else fail(error);
     },
   });

@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import { api, can, describeError } from "../api.ts";
 import { Button } from "../components/button.tsx";
+import { LoadMore } from "../components/load-more.tsx";
 import { Mark } from "../components/mark.tsx";
 import { Empty, Loading, LoadFailed } from "../components/states.tsx";
 import { toasts } from "../components/toasts.tsx";
@@ -47,18 +48,11 @@ export function JobsPage() {
               ) : (
                 <Empty title={t("activity.jobs.none")} help={t("activity.jobs.noneHelp")} />
               )}
-              {jobs.hasNextPage && (
-                <div className="px-5 pt-4 lg:px-8">
-                  <Button
-                    pending={jobs.isFetchingNextPage}
-                    onClick={() => {
-                      jobs.fetchNextPage().catch(reportError);
-                    }}
-                  >
-                    {t("activity.jobs.more")}
-                  </Button>
-                </div>
-              )}
+              <LoadMore
+                query={jobs}
+                label={t("activity.jobs.more")}
+                className="px-5 pt-4 lg:px-8"
+              />
             </section>
           </>
         ) : jobs.isError ? (

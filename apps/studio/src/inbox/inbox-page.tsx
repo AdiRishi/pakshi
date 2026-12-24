@@ -6,7 +6,7 @@ import { MailWarning, WebhookOff } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { formsQuery } from "../api.ts";
-import { Button } from "../components/button.tsx";
+import { LoadMore } from "../components/load-more.tsx";
 import { moveRowFocus } from "../components/row-focus.ts";
 import { SearchInput, useSearchInput } from "../components/search-box.tsx";
 import { Segments } from "../components/segments.tsx";
@@ -147,18 +147,7 @@ function Requests({ selected }: { selected: string | undefined }) {
           </ul>
         </section>
       ))}
-      {inbox.hasNextPage && (
-        <div className="px-4 pt-3 lg:px-5">
-          <Button
-            pending={inbox.isFetchingNextPage}
-            onClick={() => {
-              inbox.fetchNextPage().catch(reportError);
-            }}
-          >
-            {t("inbox.more")}
-          </Button>
-        </div>
-      )}
+      <LoadMore query={inbox} label={t("inbox.more")} className="px-4 pt-3 lg:px-5" />
     </div>
   );
 }

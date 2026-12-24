@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "../components/button.tsx";
+import { LoadMore } from "../components/load-more.tsx";
 import { moveRowFocus } from "../components/row-focus.ts";
 import { Segments } from "../components/segments.tsx";
 import { Empty, Loading, LoadFailed } from "../components/states.tsx";
@@ -119,18 +120,7 @@ function Runs({ query, selected }: RunsProps) {
           </li>
         ))}
       </ul>
-      {query.hasNextPage && (
-        <div className="px-4 pt-3 lg:px-5">
-          <Button
-            pending={query.isFetchingNextPage}
-            onClick={() => {
-              query.fetchNextPage().catch(reportError);
-            }}
-          >
-            {t("activity.workflows.more")}
-          </Button>
-        </div>
-      )}
+      <LoadMore query={query} label={t("activity.workflows.more")} className="px-4 pt-3 lg:px-5" />
     </div>
   );
 }

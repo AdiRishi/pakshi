@@ -11,8 +11,10 @@ export function ContentPage() {
   const { collection } = useParams({ strict: false });
   const config = useQuery(contentQuery);
 
-  if (config.isError) return <LoadFailed error={config.error} retry={() => config.refetch()} />;
-  if (config.isPending) return <Loading rows={6} />;
+  if (config.data === undefined) {
+    if (!config.isError) return <Loading rows={6} />;
+    return <LoadFailed error={config.error} retry={() => config.refetch()} />;
+  }
   const [first] = Object.keys(config.data?.collections ?? {});
   if (!config.data || first === undefined) {
     return <Empty title={t("content.none")} help={t("content.noneHelp")} />;
