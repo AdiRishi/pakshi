@@ -1,7 +1,7 @@
 import type { RefundHistory } from "@pakshi/staff";
 import { expect, it } from "vitest";
 
-import { saleTotals, suggestedRefund } from "../../../src/orders/refunds.ts";
+import { refundFailure, saleTotals, suggestedRefund } from "../../../src/orders/refunds.ts";
 
 const balance: RefundHistory = {
   applying: false,
@@ -188,4 +188,20 @@ it("suggests the rest of the charge once everything in the order came back", () 
   expect(suggestedRefund({ ...order, amount: 520, terms, returned, returnedValue: 1100 })).toBe(
     520,
   );
+});
+
+it("sends staff to the provider's dashboard unless the provider confirmed that a refund failed", () => {
+  const failed = { kind: "refund", amount: 400, createdAt: 100, status: "failed" } as const;
+  const told = (refundId: string | null, applied: boolean) =>
+    refundFailure({ ...balance, failed: true, attempts: [{ ...failed, refundId, applied }] });
+  expect(told(null, false)).toBe("orders.refund.unconfirmed");
+  expect(told("re_1", false)).toBe("orders.refund.problem.failed");
+  expect(told("re_1", true)).toBe("orders.refund.sentBack");
+  const retried = { ...failed, refundId: "re_2", status: "succeeded", applied: true } as const;
+  expect(
+    refundFailure({
+      ...balance,
+      attempts: [{ ...failed, refundId: null, applied: false }, retried],
+    }),
+  ).toBeUndefined();
 });

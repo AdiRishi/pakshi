@@ -143,6 +143,9 @@ export interface StaffPayment extends PaymentSummary {
   readonly giftCard: number;
   /** Gift credit that went back to the card, in minor units. */
   readonly giftReturned: number;
+  /** The tax in the whole purchase, in minor units. */
+  readonly tax: number;
+  readonly taxMode: "inclusive" | "exclusive";
   readonly hasGoods: boolean;
   readonly hasAccess: boolean;
   readonly balance: RefundHistory;

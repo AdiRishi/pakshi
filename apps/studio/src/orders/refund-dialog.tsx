@@ -11,7 +11,7 @@ import { toasts } from "../components/toasts.tsx";
 import { UnitField } from "../components/unit-field.tsx";
 import { useLocale } from "../i18n/index.ts";
 import { formatMoney, moneyInput, parseMoney } from "../money.ts";
-import { saleTotals, suggestedRefund, type Sale } from "./refunds.ts";
+import { refundFailure, saleTotals, suggestedRefund, type Sale } from "./refunds.ts";
 import { beforeHandover } from "./workflow.ts";
 
 interface RefundDialogProps {
@@ -61,12 +61,19 @@ export function RefundDialog({ sale, onClose }: RefundDialogProps) {
   });
 
   const declined = refund.data?.status === "failed";
+  const failure = (balance && refundFailure(balance)) ?? "orders.refund.unconfirmed";
   if (declined || !reviewedKey || balance?.nextKey !== reviewedKey) {
     return (
       <Dialog
         open
-        title={t(declined ? "orders.refund.failed" : "orders.refund.changed")}
-        description={t(declined ? "orders.refund.problem.failed" : "orders.refund.review")}
+        title={t(
+          !declined
+            ? "orders.refund.changed"
+            : failure === "orders.refund.unconfirmed"
+              ? "orders.refund.check"
+              : "orders.refund.failed",
+        )}
+        description={t(declined ? failure : "orders.refund.review")}
         onClose={onClose}
       >
         <DialogActions>
@@ -123,6 +130,11 @@ export function RefundDialog({ sale, onClose }: RefundDialogProps) {
           error={checked ? problem : undefined}
         />
       )}
+      {balance && refundFailure(balance) === "orders.refund.unconfirmed" && (
+        <p className="bg-beak-wash rounded-lg px-3.5 py-2.5 text-pretty">
+          {t("orders.refund.unconfirmed")}
+        </p>
+      )}
       {returnedValue > 0 && (
         <p className="text-muted text-pretty">
           {t("orders.refund.returned", { amount: money(returnedValue) })}
@@ -142,7 +154,13 @@ export function RefundDialog({ sale, onClose }: RefundDialogProps) {
       )}
       {full && (order ? beforeHandover(sale.status) : sale.hasGoods) && (
         <p className="bg-beak-wash rounded-lg px-3.5 py-2.5 text-pretty">
-          {t(order ? "orders.refund.cancels" : "orders.refund.mayCancel")}
+          {t(
+            !order
+              ? "orders.refund.mayCancel"
+              : sale.terms.stockedBy === null
+                ? "orders.refund.cancels"
+                : "orders.refund.cancelsStocked",
+          )}
         </p>
       )}
       {full && hasAccess && <p className="text-pretty">{t("orders.refund.access")}</p>}

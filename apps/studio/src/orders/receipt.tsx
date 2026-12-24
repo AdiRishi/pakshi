@@ -1,4 +1,4 @@
-import type { RefundBalance } from "@pakshi/staff";
+import type { RefundBalance, StaffPayment } from "@pakshi/staff";
 import { useEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -7,7 +7,7 @@ import { formatMoment } from "../format.ts";
 import { useLocale } from "../i18n/index.ts";
 import { desktop } from "../inbox/inbox-data.ts";
 import { formatMoney } from "../money.ts";
-import { refundSentBack, saleTotals, type Sale } from "./refunds.ts";
+import { refundFailure, saleTotals, type Sale } from "./refunds.ts";
 
 interface HeaderProps {
   title: string;
@@ -41,6 +41,21 @@ export function Total({ label, children }: { label: string; children: ReactNode 
     <div className="flex justify-between gap-4">
       <dt className="text-muted">{label}</dt>
       <dd>{children}</dd>
+    </div>
+  );
+}
+
+type Taxed = Pick<StaffPayment, "tax" | "taxMode">;
+
+export function Tax({ tax, taxMode, currency }: Taxed & { currency: string }) {
+  const { t } = useTranslation();
+  const amount = formatMoney(tax, currency, useLocale());
+  if (taxMode === "exclusive") return <Total label={t("orders.tax")}>{amount}</Total>;
+  if (tax === 0) return null;
+  return (
+    <div className="text-muted text-right">
+      <dt className="sr-only">{t("orders.tax")}</dt>
+      <dd>{t("orders.taxIncluded", { amount })}</dd>
     </div>
   );
 }
@@ -95,12 +110,8 @@ export function RefundProgress({ sale }: { sale: Sale }) {
         {t("orders.refund.applying")}
       </output>
     );
-  if (balance.failed)
-    return (
-      <p className="bg-beak-wash rounded-xl p-4 text-pretty">
-        {t(refundSentBack(balance) ? "orders.refund.sentBack" : "orders.refund.problem.failed")}
-      </p>
-    );
+  const failure = refundFailure(balance);
+  if (failure) return <p className="bg-beak-wash rounded-xl p-4 text-pretty">{t(failure)}</p>;
   if (balance.overturned)
     return (
       <p className="bg-beak-wash rounded-xl p-4 text-pretty">{t("orders.refund.overturned")}</p>
@@ -142,7 +153,9 @@ export function Refunds({ sale }: { sale: Sale }) {
               <p className="font-medium">
                 {status === "succeeded" && !applied
                   ? t("orders.refund.updating")
-                  : t(`orders.refund.${kind === "dispute" ? "dispute" : "state"}.${status}`)}
+                  : kind === "refund" && status === "failed" && !refundId
+                    ? t("orders.refund.state.unconfirmed")
+                    : t(`orders.refund.${kind === "dispute" ? "dispute" : "state"}.${status}`)}
               </p>
               <time className="text-muted text-sm" dateTime={new Date(createdAt).toISOString()}>
                 {formatMoment(createdAt, locale, "medium")}

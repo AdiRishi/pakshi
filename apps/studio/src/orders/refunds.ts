@@ -8,10 +8,14 @@ export function refundOutstanding(balance: RefundBalance | null) {
   return !!balance && (balance.pending > 0 || balance.applying);
 }
 
-/** The provider confirmed the latest refund, then the buyer's bank sent the money back. */
-export function refundSentBack({ attempts }: RefundHistory) {
+/** What to tell staff about the latest refund, if it failed. */
+export function refundFailure({ attempts }: RefundHistory) {
   const latest = attempts.findLast(({ kind }) => kind === "refund");
-  return latest?.status === "failed" && latest.applied;
+  if (latest?.status !== "failed") return undefined;
+  // The provider confirmed it, then the buyer's bank sent the money back.
+  if (latest.applied) return "orders.refund.sentBack";
+  // Without an ID, the provider only said no or had no record of it. It can still turn up.
+  return latest.refundId ? "orders.refund.problem.failed" : "orders.refund.unconfirmed";
 }
 
 type Receipt =

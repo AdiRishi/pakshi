@@ -440,7 +440,7 @@ it("does not refund a different checkout or replay an old refund", async () => {
   expect(submitted).toEqual([]);
 });
 
-it("lets staff ask again for an old refund that Stripe never received", async () => {
+it("ends an old refund that Stripe has no record of", async () => {
   const { provider, responses, submitted } = testAccount();
   if (!provider.refunds) throw new Error("Missing Stripe refunds.");
   responses.set("/v1/refunds", list({ ...pendingRefund, metadata: { refund_reference: "other" } }));

@@ -382,7 +382,7 @@ export function stripeProvider({
             for await (const item of stripe.refunds.list(query)) {
               if (item.metadata?.refund_reference === reference) existing = item;
             }
-            // Stripe never received this request, so staff can ask again.
+            // Stripe can still add it while it recovers from a fault, so Studio asks staff to check.
             if (!existing) return { status: "rejected" };
             return readRefund(request, existing.id);
           }

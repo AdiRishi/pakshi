@@ -10,7 +10,7 @@ import { Button } from "../components/button.tsx";
 import { Empty, Loading, LoadFailed } from "../components/states.tsx";
 import { useSession } from "../session.ts";
 import { paymentQuery, usePaymentSearch } from "./data.ts";
-import { References, RefundProgress, Refunds, SaleHeader, Totals } from "./receipt.tsx";
+import { References, RefundProgress, Refunds, SaleHeader, Tax, Totals } from "./receipt.tsx";
 import { RefundDialog } from "./refund-dialog.tsx";
 import { shortId } from "./workflow.ts";
 
@@ -47,7 +47,8 @@ function Details({ payment }: { payment: StaffPayment }) {
   const { t } = useTranslation();
   const session = useSession();
   const [refunding, setRefunding] = useState(false);
-  const { checkoutId, title, status, createdAt, fulfilled, hasGoods, balance } = payment;
+  const { checkoutId, title, status, createdAt, fulfilled, hasGoods, balance, tax, taxMode } =
+    payment;
   const canFindOrder =
     hasGoods &&
     fulfilled &&
@@ -96,7 +97,9 @@ function Details({ payment }: { payment: StaffPayment }) {
               : t(`payments.status.${status}`)}
           </span>
         </div>
-        <Totals sale={payment} />
+        <Totals sale={payment}>
+          <Tax tax={tax} taxMode={taxMode} currency={payment.currency} />
+        </Totals>
       </section>
       <Refunds sale={payment} />
       <div className="border-line mt-8 border-t pt-6">
