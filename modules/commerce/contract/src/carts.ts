@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 
 import { Fulfilment, rateBps, TaxRule } from "./catalogue.ts";
-import { code, country, edit, market, name, positive, revision } from "./common.ts";
+import { code, country, edit, market, name, positive, revision, taxClass } from "./common.ts";
 
 export const Address = Schema.Struct({
   name,
@@ -60,7 +60,7 @@ export const QuoteLine = Schema.Struct({
   title: name,
   variantTitle: name,
   fulfilment: Fulfilment,
-  taxClass: name,
+  taxClass,
   rateBps,
   unitPrice: positive,
   discount: Schema.Natural,

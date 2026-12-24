@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 
-import { country, edit, market, name, positive, revision } from "./common.ts";
+import { country, edit, market, name, positive, revision, taxClass } from "./common.ts";
 
 const product = {
   id: name,
@@ -25,7 +25,7 @@ const variant = {
   title: name,
   fulfilment: Fulfilment,
   /** Picks a rate from each region's tax rule, such as "standard" or "zero". */
-  taxClass: name,
+  taxClass,
   active: Schema.Boolean,
 };
 export const Variant = Schema.Struct({ ...variant, revision });
@@ -45,7 +45,7 @@ const tax = {
   country,
   mode: Schema.Literals(["inclusive", "exclusive"]),
   /** The rate in basis points for each tax class. */
-  rates: Schema.Record(name, rateBps),
+  rates: Schema.Record(taxClass, rateBps),
   /** Taxes the delivery fee at the rates of the goods it delivers. */
   taxShipping: Schema.Boolean,
 };
@@ -115,7 +115,7 @@ export const CatalogueItem = Schema.Struct({
   variantTitle: name,
   description: product.description,
   fulfilment: Fulfilment,
-  taxClass: name,
+  taxClass,
   unitPrice: positive,
   available: Schema.NullOr(Schema.Natural),
 });

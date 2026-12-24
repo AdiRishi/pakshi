@@ -137,7 +137,7 @@ A site can also run code after payment. [Jobs and workflows](/architecture/execu
 
 ## Tax on each line
 
-A printed map is zero-rated in the UK and a recording is not, so one basket can need two rates. Each variant names a tax class, such as `standard` or `zero`. Each region's tax rule sets the rate for every class and says whether prices include tax. A class without a rate blocks the quote.
+A printed map is zero-rated in the UK and a recording is not, so one basket can need two rates. Each variant names a tax class, such as `standard` or `zero`. Each region's tax rule sets the rate for every class and says whether prices include tax. Class names are lowercase, so one spelling connects a rate to its variants. A class without a rate blocks the quote.
 
 Checkout calculates every line on its own and stores the result with the order.
 

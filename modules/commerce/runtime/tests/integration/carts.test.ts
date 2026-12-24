@@ -765,3 +765,19 @@ it.effect("a class without a rate in this region blocks the quote", () =>
     expect(yield* site.prepare(owner)).toEqual({ status: "blocked", reason: "tax" });
   }),
 );
+
+it.effect("a tax class has one spelling, so a rate can't miss the variants that need it", () =>
+  Effect.gen(function* () {
+    const { staff, taxRevision, variantRevision } = yield* setup();
+    const rate = { ...tax, revision: taxRevision, idempotencyKey: "reduced-rate" };
+    const item = { ...variant, revision: variantRevision, idempotencyKey: "reduced-item" };
+    expect(yield* staff.saveTax({ ...rate, rates: { standard: 0, Reduced: 500 } })).toEqual({
+      status: "invalid",
+    });
+    expect(yield* staff.saveVariant({ ...item, taxClass: "Reduced" })).toEqual({
+      status: "invalid",
+    });
+    yield* saved(staff.saveTax({ ...rate, rates: { standard: 0, reduced: 500 } }));
+    yield* saved(staff.saveVariant({ ...item, taxClass: "reduced" }));
+  }),
+);
