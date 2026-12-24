@@ -184,6 +184,20 @@ import type config from "./pakshi.config"
 export type Site = Client<typeof config>
 ```
 
+Code that `pakshi.config.ts` itself imports, such as the code behind a staff action, can't use `typeof config`. The handlers are part of `config`, so the type would depend on itself. It uses the type of the definition.
+
+```ts title="pakshi.config.ts"
+const definition = { collections: { bookings }, modules: { email: email() } }
+
+export type Site = Client<typeof definition>
+
+export default defineSite(definition, [
+	action("bookings", "confirm", { label: "Confirm", run: ({ site, record }) => confirm(site, record) }),
+])
+```
+
+A definition with `settings` needs `as const` after it. Without that, TypeScript forgets each setting's type, and the error says so.
+
 Renaming a field should update completions and flag stale typed reads and writes before the author saves the file, even without a running dev server. The build only needs to generate site types for definitions that TypeScript cannot discover through imports, such as event handlers registered by filename.
 
 When the author saves a file, Vite reloads the configuration, the Runtime's copy of the definitions, and the local guide. If the new configuration is invalid, show the error at the line that caused it and leave the local data alone. The next valid save must recover without a restart.

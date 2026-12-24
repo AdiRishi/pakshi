@@ -1,14 +1,13 @@
-import { execFile, spawn } from "node:child_process";
-import { once } from "node:events";
+import { execFile } from "node:child_process";
 import { mkdtempDisposable, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createInterface } from "node:readline";
 import { promisify } from "node:util";
 
 import { expect, request, test as base, type Page } from "@playwright/test";
+import { start } from "@repo/local-dev/start";
 import { installPreview } from "@repo/package-checks/preview";
-import { Option, Predicate, Schema } from "effect";
+import { Predicate } from "effect";
 
 const run = promisify(execFile);
 
@@ -56,19 +55,6 @@ export const test = base.extend<{}, Sites>({
   ],
 });
 
-const readReady = Schema.decodeUnknownOption(
-  Schema.fromJsonString(
-    Schema.Struct({
-      site: Schema.NonEmptyString,
-      staff: Schema.NonEmptyString,
-      headerFile: Schema.NonEmptyString,
-      inviteFile: Schema.optionalKey(Schema.NonEmptyString),
-      buildId: Schema.NonEmptyString,
-      runId: Schema.NonEmptyString,
-    }),
-  ),
-);
-
 export function launch(
   project: string | { directory: string; catalogue: string },
   ...flags: ("--built" | "--fresh" | `--owner=${string}`)[]
@@ -77,7 +63,7 @@ export function launch(
   const env = Predicate.isString(project)
     ? process.env
     : { ...process.env, PAKSHI_CATALOGUE: project.catalogue };
-  return startSite(cwd, join(cwd, "node_modules/.bin/pakshi"), ["dev", ...flags], env);
+  return startSite(join(cwd, "node_modules/.bin/pakshi"), ["dev", ...flags], { cwd, env });
 }
 
 export async function acceptInvitation(owner: Page, inviteFile: string | undefined) {
@@ -96,42 +82,19 @@ export async function acceptInvitation(owner: Page, inviteFile: string | undefin
 }
 
 export function launchDemo(cwd: string) {
-  return startSite(cwd, "pnpm", ["demo"]);
+  return startSite("pnpm", ["demo"], { cwd });
 }
 
-async function startSite(cwd: string, command: string, args: string[], env = process.env) {
+async function startSite(...command: Parameters<typeof start>) {
   await using resources = new AsyncDisposableStack();
-  const cli = spawn(command, args, { cwd, env, stdio: ["ignore", "pipe", "inherit"] });
-  const closed = once(cli, "close");
-  resources.defer(async () => {
-    cli.kill("SIGINT");
-    await closed;
-  });
-  const timeout = setTimeout(() => cli.kill("SIGKILL"), 60_000);
-  const logs: string[] = [];
-  for await (const line of createInterface({ input: cli.stdout })) {
-    const event = readReady(line);
-    if (Option.isNone(event)) {
-      logs.push(line);
-      continue;
-    }
-    clearTimeout(timeout);
-    const { site, staff: staffURL, headerFile } = event.value;
-    const header = await readFile(headerFile, "utf8");
-    const staff = resources.use(
-      await request.newContext({
-        baseURL: staffURL,
-        extraHTTPHeaders: { Authorization: header.replace(/^Authorization: /u, "").trim() },
-        failOnStatusCode: true,
-      }),
-    );
-    return Object.assign(resources.move(), {
-      site,
-      staffURL,
-      staff,
-      inviteFile: event.value.inviteFile,
-    });
-  }
-  clearTimeout(timeout);
-  throw new Error(`pakshi dev exited before it was ready\n${logs.join("\n")}`);
+  const { staff: staffURL, authorization, stop, ...addresses } = await start(...command);
+  resources.defer(stop);
+  const staff = resources.use(
+    await request.newContext({
+      baseURL: staffURL,
+      extraHTTPHeaders: { Authorization: authorization },
+      failOnStatusCode: true,
+    }),
+  );
+  return Object.assign(resources.move(), { ...addresses, staffURL, staff });
 }

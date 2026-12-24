@@ -63,6 +63,11 @@ function localSite(options: {
   );
 }
 
+/** Stops the site if the process that started it for a test ends first. */
+function stopWithParent() {
+  process.once("disconnect", () => process.kill(process.pid, "SIGINT"));
+}
+
 const dev = Command.make(
   "dev",
   {
@@ -87,6 +92,7 @@ const dev = Command.make(
   (options) =>
     Effect.scoped(
       Effect.gen(function* () {
+        yield* Effect.sync(stopWithParent);
         const { site, staff, headerFile, buildId, runId, modules } = yield* localSite({
           ...options,
           needsSettings: true,

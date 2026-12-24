@@ -457,6 +457,9 @@ importers:
       '@pakshi/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
+      '@pakshi/staff':
+        specifier: workspace:*
+        version: link:../../packages/staff
       '@pakshi/stripe-runtime':
         specifier: workspace:*
         version: link:../../modules/stripe/runtime
@@ -500,6 +503,9 @@ importers:
       '@repo/deploy':
         specifier: workspace:*
         version: link:../../packages/deploy
+      '@repo/email-contract':
+        specifier: workspace:*
+        version: link:../../modules/email/contract
       '@repo/forms-contract':
         specifier: workspace:*
         version: link:../../modules/forms/contract
@@ -4643,6 +4649,9 @@ importers:
       '@repo/forms-contract':
         specifier: workspace:*
         version: link:../../modules/forms/contract
+      '@repo/local-dev':
+        specifier: workspace:*
+        version: link:../../packages/local-dev
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../package-checks

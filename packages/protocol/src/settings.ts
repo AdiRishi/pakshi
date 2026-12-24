@@ -6,7 +6,7 @@ export function settingPrefix(module: string) {
 const types = {
   text: { expects: "a value that isn't empty", read: (value: string) => value },
   url: {
-    expects: "a complete web address, such as https://sms.example/send",
+    expects: "a complete web address that starts with https://",
     read: (value: string) =>
       /^https?:$/u.test(URL.parse(value)?.protocol ?? "") ? value : undefined,
   },

@@ -4,6 +4,7 @@ import {
   settingPattern,
   settingTypes,
   type Json,
+  type SettingType,
   type SettingValue,
   type SiteSettings,
 } from "@repo/protocol";
@@ -193,24 +194,48 @@ export interface Site<
   };
 }
 
-/** Everything server code can do with this site. */
+type ClientOf<
+  C extends AnyCollections,
+  M extends Modules,
+  W extends Workflows,
+  S extends Readonly<Record<string, string>>,
+> = {
+  readonly [Name in keyof M & string]: ModuleClient<M[Name], C>;
+} & {
+  /** Records the site owns. Your code decides who may see each one. */
+  readonly data: DataClient<Private<C>, EntriesOf<M, C>>;
+  readonly workflows: { readonly [Name in keyof W]: WorkflowClient<W[Name]> };
+  /** The operator's values. Keep them on the server and out of anything a page receives. */
+  readonly settings: {
+    readonly [Name in keyof S]: S[Name] extends SettingType
+      ? SettingValue<S[Name]>
+      : Problem<"Write `as const` after the definition, so that TypeScript keeps the setting's type.">;
+  };
+  /**
+   * Counts a call by this visitor under a name such as "book". `false` after about 20 in a
+   * minute. Needs the visitor's `address` in `createClient`, and throws without one.
+   */
+  limit(name: string): Promise<boolean>;
+};
+
+/** The part `Key` of a definition, or nothing if the site leaves it out. */
+type Part<Definition, Key extends string, Kind> =
+  Definition extends Readonly<Record<Key, infer Given extends Kind>> ? Given : {};
+
+/**
+ * Everything server code can do with this site, as in `Client<typeof config>`. Code that
+ * `pakshi.config.ts` itself imports can't use that type, because it would depend on itself. It
+ * uses `Client<typeof definition>`, with the object that `defineSite` takes first.
+ */
 export type Client<Config> =
   Config extends Site<infer C, infer M, infer W, infer S>
-    ? {
-        readonly [Name in keyof M & string]: ModuleClient<M[Name], C>;
-      } & {
-        /** Records the site owns. Your code decides who may see each one. */
-        readonly data: DataClient<Private<C>, EntriesOf<M, C>>;
-        readonly workflows: { readonly [Name in keyof W]: WorkflowClient<W[Name]> };
-        /** The operator's values. Keep them on the server and out of anything a page receives. */
-        readonly settings: { readonly [Name in keyof S]: SettingValue<S[Name]> };
-        /**
-         * Counts a call by this visitor under a name such as "book". `false` after about 20 in a
-         * minute. Needs the visitor's `address` in `createClient`, and throws without one.
-         */
-        limit(name: string): Promise<boolean>;
-      }
-    : never;
+    ? ClientOf<C, M, W, S>
+    : ClientOf<
+        Part<Config, "collections", AnyCollections>,
+        Part<Config, "modules", Modules>,
+        Part<Config, "workflows", Workflows>,
+        Part<Config, "settings", Readonly<Record<string, string>>>
+      >;
 
 /** A published entry can only point at other published entries. */
 type Valid<C extends AnyCollections> = {

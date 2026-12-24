@@ -6,6 +6,9 @@
     "pakshi": "./dist/index.js"
   },
   "type": "module",
+  "exports": {
+    "./testing": "./dist/testing.js"
+  },
   "publishConfig": {
     "access": "public",
     "directory": "dist",
@@ -30,6 +33,7 @@
     "@pakshi/payments-runtime": "workspace:*",
     "@pakshi/razorpay-runtime": "workspace:*",
     "@pakshi/runtime": "workspace:*",
+    "@pakshi/staff": "workspace:*",
     "@pakshi/stripe-runtime": "workspace:*",
     "@pakshi/subscriptions-runtime": "workspace:*",
     "alchemy": "catalog:",
@@ -46,6 +50,7 @@
     "@repo/content-contract": "workspace:*",
     "@repo/data-contract": "workspace:*",
     "@repo/deploy": "workspace:*",
+    "@repo/email-contract": "workspace:*",
     "@repo/forms-contract": "workspace:*",
     "@repo/local-dev": "workspace:*",
     "@repo/package-checks": "workspace:*",
