@@ -70,7 +70,7 @@ In the generated project, `pnpm exec pakshi docs` shows the installed form contr
 
 ## Try visitor sign-in
 
-Open **Account** on the walk calendar. Enter a fictional address such as `camille@example.com`. Use the launcher's simulated sign-in inbox command and enter the six-digit code on the site. Reload the page, switch to French and sign out. Try **Create password** or set up an authenticator app under **How you sign in**. Save your backup codes before signing out. This account has no access to Studio. See the [visitor sign-in guide](docs/capabilities/identity.mdx) for the server API.
+Open **Account** on the walk calendar. Enter a fictional address such as `camille@example.com`. Use the launcher's simulated sign-in inbox command and enter the six-digit code on the site. Reload the page, switch to French and sign out. Try **Create password** or set up an authenticator app under **How you sign in**. Save your backup codes before signing out. This account has no access to Studio. See the [visitor sign-in guide](docs/capabilities/identity.mdx) for the SDK calls.
 
 ## Publish a walk
 

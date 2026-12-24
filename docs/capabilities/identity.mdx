@@ -21,11 +21,13 @@ The test inbox requires an operator credential. Managed projects restrict it to 
 
 ## Protect an account
 
-The first sign-in uses an emailed code. Under **How you sign in**, choose **Create password** and request a new verification code. Use a password of 12 to 128 characters. If you forget it, sign in by email and choose **Change password**. Changing a password signs you out on other devices. If you use two-step sign-in, changing your password also requires your second factor.
+The first sign-in uses an emailed code. Under **How you sign in**, choose **Create password** and request a new verification code. Use a password of 12 to 128 characters. If you forget it, sign in by email and choose **Change password**. Changing a password ends every session. The page then signs you in again with the new password.
 
-Choose **Set up** beside **Two-step sign-in**. Confirm your email, then scan the QR code in an authenticator app or enter the setup key manually. Enter the six-digit code shown by your app. Save the ten backup codes somewhere private, separate from the device with your authenticator app. Each backup code works once. Making a new set invalidates the previous set.
+Choose **Set up** beside **Two-step sign-in**. Enter your password if you have one, then scan the QR code in an authenticator app or enter the setup key manually. Enter the six-digit code shown by your app. Save the ten backup codes somewhere private, separate from the device with your authenticator app. Each backup code works once. Making a new set invalidates the previous set.
 
-After setup, both password and email sign-in ask for an authenticator code or a backup code. Each authenticator code is accepted once. If you just used it, wait for the next one. A pending challenge expires after five minutes or three wrong guesses. **Start again** cancels it. Without the app or a spare code, you cannot finish sign-in by email alone.
+After setup, both password and email sign-in ask for an authenticator code or a backup code. A pending challenge expires after ten minutes or five wrong guesses. Without the app or a spare code, you cannot finish sign-in by email alone. Turning two-step sign-in on or off signs you out on other devices.
+
+Setting up two-step sign-in, turning it off and replacing backup codes all require a sign-in within the last ten minutes. An account with a password also needs that password.
 
 ## Enable visitor accounts
 
@@ -52,37 +54,70 @@ if (new URL(request.url).pathname.startsWith("/__pakshi/auth/")) {
 
 Use `await site.auth.currentUser()` on a page that also works for anonymous visitors. It returns a user with an ID, email address and name, or `null`. Use `await site.auth.requireUser()` where sign-in is required. It throws `SignInRequired` for an anonymous visitor. Use the verified ID when checking who owns a private record. Never cache a personalised response in a shared cache.
 
-### Browser requests
+### Sign in from the browser
 
-Send JSON to the site's own origin. Keep session cookies in the browser. The Runtime accepts the configured site origin and the current verified primary custom domain. Aliases cannot forward sign-in requests.
+The Runtime serves [Better Auth](https://better-auth.com/docs) under `/__pakshi/auth/`. The Worker line above routes those requests. In browser code, `createAuthClient` returns Better Auth's client for that path, with its [email code](https://better-auth.com/docs/plugins/email-otp) and [two-factor](https://better-auth.com/docs/plugins/2fa) plugins.
 
-| Path under `/__pakshi/auth/` | Method | Body | Success |
-| --- | --- | --- | --- |
-| `request-code` | POST | `email` and `locale`, either `en` or `fr` | The email provider accepted the code. |
-| `verify-code` | POST | `email` and a six-digit `code` string | Returns the visitor or requests a second factor. |
-| `sign-in-password` | POST | `email` and `password` | Returns the visitor or requests a second factor. |
-| `verify-mfa` | POST | `code` from the app or the backup list | Completes the pending sign-in. |
-| `session` | GET | None | Returns the visitor or `null` in the `user` field. |
-| `sign-out` | POST | Empty JSON object | Revokes the session and clears the cookie. |
+```ts
+import { createAuthClient } from "@pakshi/auth/client"
 
-A completed sign-in returns `{ user }` and sets an HTTP-only session cookie. If the response contains `{ mfaRequired: true }`, keep the pending cookie and ask for a second factor. The session endpoint returns `{ user: null }` until the visitor completes this step. Sign-out also cancels a pending challenge.
+const visitors = createAuthClient()
 
-### Account settings
+await visitors.emailOtp.sendVerificationOtp({ email, type: "sign-in" })
+const { data, error } = await visitors.signIn.emailOtp({ email, otp })
+if (data && "twoFactorRedirect" in data) {
+  await visitors.twoFactor.verifyTotp({ code })
+}
+```
 
-A signed-in visitor can read `passwordEnabled` and `mfaEnabled` with `GET /__pakshi/auth/security`. Submit changes with JSON POST requests under the same path prefix as sign-in.
+Each call returns `data` or an `error` with an HTTP `status` and a `code`. While a second factor is pending, the visitor has no session and `getSession()` returns `null`.
 
-| Action | Body | Success |
-| --- | --- | --- |
-| `request-security-code` | `purpose` of `password` or `enroll`, plus `locale` | Sends a code valid only for that change. |
-| `set-password` | Email `code`, new `password` and, when enrolled, `factor` | Updates the password. |
-| `enroll-mfa` | Email `code` | Returns the authenticator `uri` and manual `secret`. Keep both private. |
-| `confirm-mfa` | Authenticator `code` | Enables two-step sign-in and returns `recoveryCodes`. |
-| `rotate-recovery-codes` | Authenticator or backup `code` | Returns replacement `recoveryCodes`. |
-| `disable-mfa` | Authenticator or backup `code` | Removes the second factor and its backup codes. |
+| Task | Call |
+| --- | --- |
+| Read the session | `getSession()` |
+| Sign in with a password | `signIn.email({ email, password })` |
+| Finish with a backup code | `twoFactor.verifyBackupCode({ code })` |
+| Set or reset a password | `emailOtp.requestPasswordReset({ email })`, then `emailOtp.resetPassword({ email, otp, password })` |
+| Start two-step sign-in | `twoFactor.enable({ password })` returns `totpURI` and `backupCodes`. Confirm with `twoFactor.verifyTotp({ code })`. |
+| Replace backup codes | `twoFactor.generateBackupCodes({ password })` |
+| Turn two-step sign-in off | `twoFactor.disable({ password })` |
+| Sign out | `signOut()` |
 
-An incorrect or expired code usually returns HTTP 400. Three wrong guesses exhaust the code. For `confirm-mfa`, the third wrong guess or a setup key older than five minutes returns HTTP 410. Cancel setup and start again with a new key. During a rolling five-minute window each address can request three messages and attempt ten verifications. The whole environment allows 60 messages and 300 verification attempts in that window. A limit returns HTTP 429. A delivery failure returns HTTP 503. Ask the visitor to retry later.
+Omit `password` from the two-step calls for an account without one. The Runtime returns `SESSION_NOT_FRESH` with HTTP 403 if the visitor signed in more than ten minutes ago.
 
-The Runtime keeps its session secret in the private environment state. Protect it with the deployment ledger. The [recovery archive](/operations/recovery#rehearse-a-recovery) includes visitor profiles and encrypted authenticator state. It excludes sessions, password hashes, sign-in codes, pending enrollments and the simulated inbox.
+The Runtime accepts the configured site origin and the current verified primary custom domain. Aliases cannot forward sign-in requests.
+
+### Write the sign-in email in the site's languages
+
+English is built in. Add other languages to the site config by language tag. `{code}` is required in `text`. `{minutes}` is the code's lifetime. An `en` entry replaces the built-in wording.
+
+```ts
+auth({
+  codeEmails: {
+    fr: {
+      subject: "Votre code de vérification",
+      text: "Votre code est {code}. Il expire dans {minutes} minutes.",
+    },
+  },
+})
+```
+
+The browser client sends the page's `<html lang>`. A page in `fr-CA` uses the `fr` entry. A language without an entry gets English.
+
+### Limits
+
+A code lasts five minutes and allows three wrong guesses. The Runtime counts requests in the site's database, so each limit covers every location.
+
+| Limit | Applies to |
+| --- | --- |
+| 3 codes in five minutes | Each recipient |
+| 10 password attempts in five minutes | Each account |
+| 10 code requests and 10 code sign-ins a minute | Each client address |
+| 3 password sign-ins or 3 two-step requests in ten seconds | Each client address |
+
+Each of these returns HTTP 429 with `X-Retry-After` in seconds. Ten wrong second factors also lock that account's two-step sign-in for 15 minutes. A delivery failure returns HTTP 503.
+
+The Runtime keeps its session secret in the private environment state. Protect it with the deployment ledger. The [recovery archive](/operations/recovery#rehearse-a-recovery) includes visitor profiles and encrypted authenticator state. It excludes sessions, password hashes, sign-in codes and the simulated inbox.
 
 ## Where each permission is checked
 
