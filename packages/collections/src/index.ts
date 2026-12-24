@@ -21,6 +21,7 @@ export {
   refusesStored,
   cannotHold,
   sameStorage,
+  settleSchema,
   withoutHidden,
   writtenAs,
   type Layout,

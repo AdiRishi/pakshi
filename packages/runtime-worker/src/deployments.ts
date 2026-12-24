@@ -1,7 +1,8 @@
 export async function initializeReleases(db: D1Database) {
   await db.batch([
     db.prepare(`CREATE TABLE IF NOT EXISTS runtime_releases (
-      id TEXT PRIMARY KEY, config TEXT NOT NULL, ran INTEGER NOT NULL DEFAULT 0
+      id TEXT PRIMARY KEY, config TEXT NOT NULL, ran INTEGER NOT NULL DEFAULT 0,
+      settled INTEGER NOT NULL DEFAULT 0
     ) STRICT`),
     db.prepare(`CREATE TABLE IF NOT EXISTS runtime_deployments (
       version TEXT PRIMARY KEY, number INTEGER NOT NULL, release TEXT NOT NULL,
@@ -13,6 +14,11 @@ export async function initializeReleases(db: D1Database) {
 /** A managed host keeps its own deployments, so the Runtime notes each release that it finds live. */
 export function markRan(db: D1Database, release: string) {
   return db.prepare("UPDATE runtime_releases SET ran=1 WHERE id=?").bind(release).run();
+}
+
+/** Notes that the modules have removed whatever this release, now live, does not need. */
+export function markSettled(db: D1Database, release: string) {
+  return db.prepare("UPDATE runtime_releases SET settled=1 WHERE id=?").bind(release).run();
 }
 
 /** Whether visitors have ever seen this release. One that was only prepared does not count. */

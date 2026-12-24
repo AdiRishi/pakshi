@@ -4,7 +4,7 @@ import type { Change, Draft, StaffConfig } from "@repo/content-contract";
 import type { JsonObject } from "@repo/protocol";
 import { createExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { assert, beforeAll, expect, it } from "vitest";
+import { assert, beforeAll, expect, it, vi } from "vitest";
 
 import Runtime, { install, SiteApi } from "../../src/index.ts";
 import { memoryQueue, siteClient } from "../client.ts";
@@ -85,9 +85,11 @@ async function launch(collections: JsonObject = calendar.collections) {
     assert((await staff("/schema/confirm", next)).ok);
     return revision;
   }
+  /** Runs the check that happens every minute. */
+  const minute = () => runtime.drain();
   /** Asks the Runtime as a managed host does, which keeps the deployments to itself. */
+  const { STAFF_PROJECT: _project, STAFF_ORIGIN: _origin, ...own } = bindings;
   function managed(live: string | undefined, path: string, input: JsonObject | null) {
-    const { STAFF_PROJECT: _project, STAFF_ORIGIN: _origin, ...own } = bindings;
     const request = new Request("https://staff" + path, {
       method: "POST",
       headers: { authorization: "Bearer operator" },
@@ -96,7 +98,9 @@ async function launch(collections: JsonObject = calendar.collections) {
     const host = new Runtime(createExecutionContext(), own);
     return host.managedStaff({ id: live, deployment: 1 }, request);
   }
-  return { staff, schema, offered, form, client, deploy, managed };
+  const managedMinute = (live: string) =>
+    new Runtime(createExecutionContext(), own).drain({ id: live, deployment: 1 });
+  return { staff, schema, offered, form, client, deploy, minute, managed, managedMinute };
 }
 
 it("shows the active name in Studio while retained pages keep reading the same publication", async () => {
@@ -262,6 +266,145 @@ it("counts only what people wrote in a field that a release takes away again", a
     ],
   ] as const)
     expect(await (await staff("/schema/prepare", release)).text()).toContain(reason);
+});
+
+const bookings = (rules: JsonObject = {}) => ({
+  modules: [
+    {
+      id: "data",
+      runtime: "@pakshi/data-runtime",
+      options: {
+        collections: {
+          visits: {
+            fields: {
+              at: { type: "text", required: true },
+              status: { type: "select", options: ["booked", "cancelled"], required: true },
+            },
+            ...rules,
+          },
+        },
+        published: [],
+      },
+    },
+  ],
+});
+const oneEach = bookings({ unique: [["at"]] });
+const counted = { status: { booked: true, cancelled: false } };
+const oneBooked = bookings({ unique: [{ fields: ["at"], when: counted }] });
+
+/** Books a time, and says how that went. */
+async function book(
+  staff: (path: string, input: JsonObject) => Promise<Response>,
+  at: string,
+  status = "booked",
+) {
+  const input = { collection: "visits", key: crypto.randomUUID(), values: { at, status } };
+  const result = await (await staff("/api/data/create", input)).json<{ status: string }>();
+  return result.status;
+}
+
+it("keeps a rule of the live release until one without it is live", async () => {
+  const { staff, deploy, minute } = await launch();
+  await deploy(oneEach, 2);
+  expect(await book(staff, "nine")).toBe("saved");
+
+  // This deployment stops after the release was prepared.
+  expect((await staff("/schema/prepare", bookings())).status).toBe(200);
+  await minute();
+  expect(await book(staff, "nine")).toBe("duplicate");
+
+  await deploy(bookings(), 3);
+  await minute();
+  expect(await book(staff, "nine")).toBe("saved");
+});
+
+it("replaces a rule whose condition changed, once the new one is live", async () => {
+  const { staff, deploy, minute } = await launch();
+  await deploy(oneEach, 2);
+  expect(await book(staff, "nine")).toBe("saved");
+  expect((await staff("/schema/prepare", oneBooked)).status).toBe(200);
+  await minute();
+  expect(await book(staff, "nine", "cancelled")).toBe("duplicate");
+  await deploy(oneBooked, 3);
+  await minute();
+  expect(await book(staff, "nine", "cancelled")).toBe("saved");
+  expect(await book(staff, "nine")).toBe("duplicate");
+});
+
+it("brings a rule back with a rollback, and removes one that only an abandoned release had", async () => {
+  const { staff, deploy, minute } = await launch();
+  await deploy(oneEach, 2);
+  await deploy(bookings(), 3);
+  await minute();
+  await deploy(oneEach, 4);
+  await minute();
+  expect(await book(staff, "nine")).toBe("saved");
+  expect(await book(staff, "nine")).toBe("duplicate");
+
+  await deploy(bookings(), 5);
+  expect((await staff("/schema/prepare", oneBooked)).status).toBe(200);
+  expect((await staff("/schema/prepare", bookings())).status).toBe(200);
+  await minute();
+  expect(await book(staff, "nine")).toBe("saved");
+});
+
+it("keeps a rule on a managed host until its route names a release without it", async () => {
+  const { managed, managedMinute } = await launch();
+  const prepare = async (live: string | undefined, config: JsonObject) =>
+    (await managed(live, "/schema/prepare", config)).text();
+  const strict = await prepare(undefined, oneEach);
+  const booking = (live: string) =>
+    book((path, input) => managed(live, path, input ?? null), "nine");
+  await managedMinute(strict);
+  expect(await booking(strict)).toBe("saved");
+  const relaxed = await prepare(strict, bookings());
+  await managedMinute(strict);
+  expect(await booking(strict)).toBe("duplicate");
+  await managedMinute(relaxed);
+  expect(await booking(relaxed)).toBe("saved");
+});
+
+it("restores a missing rule, and runs the minute's other work when it cannot", async () => {
+  const { staff, deploy, minute } = await launch();
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  await deploy(oneEach, 2);
+  const [rule] = (
+    await env.DB.prepare(
+      "SELECT name FROM sqlite_schema WHERE name LIKE 'data_visits:one_per%'",
+    ).all<{ name: string }>()
+  ).results;
+  assert(rule);
+  await env.DB.prepare(`DROP INDEX "${rule.name}"`).run();
+  const [first, second] = ["nine", "nine"];
+  expect([await book(staff, first), await book(staff, second)]).toEqual(["saved", "saved"]);
+  await env.DB.prepare("INSERT INTO jobs_failures VALUES (?,?,?,?,?,?,?,?)")
+    .bind("old", "data", "mail", "null", "failed", 1, "Gone", "2020-01-01T00:00:00.000Z")
+    .run();
+
+  await minute();
+  expect(log.mock.calls.join()).toContain(
+    "visits allows one record per at. Combinations stored more than once: 1.",
+  );
+  expect((await env.DB.prepare("SELECT id FROM jobs_failures").all()).results).toEqual([]);
+
+  await env.DB.prepare("DELETE FROM data_visits WHERE rowid = 1").run();
+  await minute();
+  expect(await book(staff, "nine")).toBe("duplicate");
+  log.mockRestore();
+});
+
+it("asks the database one thing in a minute without work", async () => {
+  const { deploy, minute } = await launch();
+  await deploy(oneEach, 2);
+  await minute();
+  const prepared = vi.spyOn(env.DB, "prepare");
+  await minute();
+  const queries = prepared.mock.calls.map(([query]) => query);
+  prepared.mockRestore();
+  expect(queries.filter((query) => query.includes("settled"))).toHaveLength(1);
+  expect(
+    queries.filter((query) => query.includes("jobs_") || query.includes("settled")),
+  ).toHaveLength(1);
 });
 
 it("lets a managed host return to a release that ran, but not to one it only prepared", async () => {

@@ -77,6 +77,12 @@ export interface OwnedSchedule extends Schedule {
   readonly automatic: boolean;
 }
 
+/** Work for the minute check besides jobs. Whether it is due is part of the check's one query. */
+export interface Chore {
+  readonly due: SQL;
+  readonly run: Effect.Effect<void, Error>;
+}
+
 interface Options {
   readonly database: Database["Service"];
   readonly queue: JobQueue;
@@ -262,7 +268,7 @@ export function makeJobs({ database, queue, environment, schedules: owned }: Opt
    * Runs every minute and needs one query when nothing is due. It compares the stored times
    * with the live release, so a release needs no step of its own to change its schedules.
    */
-  const tick = Effect.fnUntraced(function* () {
+  const tick = Effect.fnUntraced(function* (chore?: Chore) {
     const now = yield* Clock.currentTimeMillis;
     const old = sql`failed_at <= ${iso(now - keepFailures)}
       AND (status = 'failed' OR failed_at <= ${iso(now - keepRetrying)})`;
@@ -272,7 +278,8 @@ export function makeJobs({ database, queue, environment, schedules: owned }: Opt
           UNION ALL SELECT NULL, 'saved', '', '', '' WHERE EXISTS (
             SELECT 1 FROM jobs_saved WHERE due_at <= ${iso(now)})
           UNION ALL SELECT NULL, 'failures', '', '', '' WHERE EXISTS (
-            SELECT 1 FROM jobs_failures WHERE ${old})`,
+            SELECT 1 FROM jobs_failures WHERE ${old})
+          UNION ALL SELECT NULL, 'chore', '', '', '' WHERE ${chore?.due ?? sql`0`}`,
       ),
     );
     const found = (table: string) =>
@@ -312,6 +319,11 @@ export function makeJobs({ database, queue, environment, schedules: owned }: Opt
     if (change) yield* batch([change, ...others]);
     if (started.length || found("saved"))
       yield* flush(or(isSaved(started), lte(saved.dueAt, iso(now))));
+    if (chore && found("chore"))
+      yield* chore.run.pipe(
+        // The next check tries again.
+        Effect.catch(({ message }) => Effect.sync(() => console.error(message))),
+      );
   });
 
   const recordFailure = Effect.fnUntraced(function* (

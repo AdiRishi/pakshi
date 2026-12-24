@@ -53,6 +53,7 @@ export async function open(
     }),
   );
   await Effect.runPromise(release.prepare({ hides }));
+  await Effect.runPromise(release.settle());
   const visit = { waitUntil: () => {}, callSite: answer ?? null };
   const invoke = async <Result>(operation: string, input: Json) => {
     const result = await Effect.runPromise(

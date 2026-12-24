@@ -170,3 +170,19 @@ export const prepareModules = Effect.fnUntraced(function* (
   for (const change of changes) yield* change;
   yield* Effect.promise(() => d1.batch(queries));
 });
+
+/** Lets each module remove what this release does not need. One failure does not stop the others. */
+export const settleModules = Effect.fnUntraced(function* (modules: LoadedModules) {
+  const problems: string[] = [];
+  for (const [name, { handlers }] of modules)
+    if (handlers.settle)
+      yield* handlers
+        .settle()
+        .pipe(
+          Effect.catch(({ message }) => Effect.sync(() => problems.push(`${name}: ${message}`))),
+        );
+  if (problems.length)
+    return yield* Effect.fail(
+      new Error(`The live release does not follow all its rules yet. ${problems.join(" ")}`),
+    );
+});

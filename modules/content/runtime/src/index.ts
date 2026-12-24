@@ -12,6 +12,7 @@ import {
   staffOperation,
   type InvocationServices,
 } from "@pakshi/runtime";
+import { settleSchema } from "@repo/collections";
 import {
   Change,
   checkContent,
@@ -47,7 +48,7 @@ import { openEditor, PublishScheduled, siteActor } from "./editor.js";
 import { openPreviews } from "./previews.js";
 import { openQueries } from "./queries.js";
 import { prepareContent } from "./release.js";
-import { images, migrations, openTables } from "./tables.js";
+import { images, layoutFor, migrations, openTables } from "./tables.js";
 import { fieldsVersion } from "./values.js";
 
 const In = { collection: Schema.String };
@@ -162,6 +163,7 @@ export default defineModule({
 
     return {
       prepare: (release) => prepareContent(database, options, tables, release),
+      settle: () => settleSchema(database, tables, layoutFor(options.locales)),
       site: {
         list: operation(Schema.Struct({ ...In, query: Query }), Page, ({ collection, query }) =>
           published.list(collection, query),

@@ -578,6 +578,58 @@ const checkUnique = Effect.fnUntraced(function* (
     );
 });
 
+const readInstalled = ({ db, run }: Pick<Database["Service"], "db" | "run">, prefix: string) =>
+  run(
+    db.all<Installed>(sql`SELECT name, tbl_name AS parent FROM sqlite_schema
+      WHERE tbl_name GLOB ${prefix + "*"} AND sql IS NOT NULL`),
+  );
+
+/**
+ * Gives the tables of the live release exactly the indexes it declares. `prepareSchema` only adds
+ * them, because a release that is still waiting must not weaken a rule of the live one.
+ */
+export const settleSchema = Effect.fnUntraced(function* (
+  database: Database["Service"],
+  tables: Tables,
+  layout: Layout,
+) {
+  const { db, run, batch } = database;
+  const installed = yield* readInstalled(database, layout.prefix);
+  const present = new Set(installed.map(({ name }) => name));
+  for (const target of tables.values()) {
+    const { tableName, columns, links } = target;
+    const rules = yield* collectRules(target, layout);
+    const indexes = createIndexes(target, rules, layout);
+    const owned = new Set([tableName, ...[...links.values()].map((link) => link.tableName)]);
+    const changes = installed.flatMap(({ name, parent }) =>
+      owned.has(parent) && name !== parent && !indexes.has(name)
+        ? [db.run(sql`DROP INDEX ${quoted(name)}`)]
+        : [],
+    );
+    const defaults = new Map(
+      [...columns.values()].flatMap(({ key, fallback }) =>
+        fallback === undefined ? [] : [[key, fallback] as const],
+      ),
+    );
+    const missing = [...indexes].filter(([name]) => !present.has(name));
+    const [first, ...rest] = changes;
+    if (first) yield* batch([first, ...rest]);
+    for (const [name, create] of missing) {
+      const rule = rules.get(name);
+      if (rule?.unique)
+        yield* checkUnique(
+          database,
+          target,
+          rule,
+          writtenAs(new Map(), target),
+          defaults,
+          layout.record,
+        );
+      yield* run(db.run(create));
+    }
+  }
+});
+
 /** Compares the release with what is stored and returns the additive change to make. */
 export const prepareSchema = Effect.fnUntraced(function* (
   database: Database["Service"],
@@ -587,10 +639,7 @@ export const prepareSchema = Effect.fnUntraced(function* (
 ): Effect.fn.Return<Effect.Effect<void, DatabaseError>, DatabaseError | InvalidRelease> {
   const { db, run, batch } = database;
   const { prefix, storedFields, tableName } = layout;
-  const installed = yield* run(
-    db.all<Installed>(sql`SELECT name, tbl_name AS parent FROM sqlite_schema
-      WHERE tbl_name GLOB ${prefix + "*"} AND sql IS NOT NULL`),
-  );
+  const installed = yield* readInstalled(database, prefix);
   const present = new Set(installed.map(({ name }) => name));
   const known = Map.groupBy(yield* run(db.select().from(storedFields)), (row) => row.collection);
   const statements: Statement[] = [];
@@ -670,10 +719,6 @@ export const prepareSchema = Effect.fnUntraced(function* (
 
     const rules = yield* collectRules(target, layout);
     const indexes = createIndexes(target, rules, layout);
-    const owned = new Set([target.tableName, ...[...links.values()].map((link) => link.tableName)]);
-    for (const { name, parent } of installed)
-      if (owned.has(parent) && name !== parent && !indexes.has(name))
-        execute(sql`DROP INDEX ${quoted(name)}`);
     const followed = running && (yield* collectRules(running, layout));
     for (const rule of isNew ? [] : rules.values())
       if (

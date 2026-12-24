@@ -109,6 +109,7 @@ export async function open(
   await Effect.runPromise(
     release.prepare({ hides, live: (module) => (module === "content" ? live : undefined) }),
   );
+  await Effect.runPromise(release.settle());
 
   const visit = { waitUntil: () => {}, callSite: null };
   const invoke = async <Result>(module: string, operation: string, input: Json) => {
