@@ -714,21 +714,9 @@ importers:
 
   apps/sdk-gateway:
     dependencies:
-      '@repo/content-contract':
-        specifier: workspace:*
-        version: link:../../modules/content/contract
       '@repo/domains':
         specifier: workspace:*
         version: link:../../cloud/domains
-      '@repo/forms-contract':
-        specifier: workspace:*
-        version: link:../../modules/forms/contract
-      '@repo/media-contract':
-        specifier: workspace:*
-        version: link:../../modules/media/contract
-      '@repo/payments-contract':
-        specifier: workspace:*
-        version: link:../../modules/payments/contract
       '@repo/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
@@ -2005,12 +1993,6 @@ importers:
 
   modules/forms/contract:
     dependencies:
-      '@repo/fields':
-        specifier: workspace:*
-        version: link:../../../packages/fields
-      '@repo/protocol':
-        specifier: workspace:*
-        version: link:../../../packages/protocol
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -2354,9 +2336,6 @@ importers:
       '@repo/package-checks':
         specifier: workspace:*
         version: link:../../../tooling/package-checks
-      '@repo/payments-contract':
-        specifier: workspace:*
-        version: link:../../payments/contract
       '@repo/testing':
         specifier: workspace:*
         version: link:../../../tooling/testing
@@ -2419,9 +2398,6 @@ importers:
 
   modules/payments/contract:
     dependencies:
-      '@repo/protocol':
-        specifier: workspace:*
-        version: link:../../../packages/protocol
       '@repo/quotes':
         specifier: workspace:*
         version: link:../quotes
@@ -3274,9 +3250,6 @@ importers:
       '@repo/access-contract':
         specifier: workspace:*
         version: link:../../modules/access/contract
-      '@repo/module-plan':
-        specifier: workspace:*
-        version: link:../module-plan
       '@repo/release-format':
         specifier: workspace:*
         version: link:../release-format
@@ -4145,28 +4118,6 @@ importers:
         specifier: 'catalog:'
         version: 7.1.2
 
-  studio/commerce:
-    dependencies:
-      '@pakshi/staff':
-        specifier: workspace:*
-        version: link:../../packages/staff
-      '@repo/ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
-      react:
-        specifier: 'catalog:'
-        version: 19.3.1
-    devDependencies:
-      '@repo/typescript-config':
-        specifier: workspace:*
-        version: link:../../tooling/typescript-config
-      '@types/react':
-        specifier: 'catalog:'
-        version: 19.3.4
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.2
-
   studio/content:
     dependencies:
       '@pakshi/staff':
@@ -4431,9 +4382,6 @@ importers:
       '@pakshi/access-runtime':
         specifier: workspace:*
         version: link:../../modules/access/runtime
-      '@pakshi/access-service':
-        specifier: workspace:*
-        version: link:../../modules/access/service
       '@pakshi/commerce-runtime':
         specifier: workspace:*
         version: link:../../modules/commerce/runtime
