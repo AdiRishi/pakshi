@@ -21,18 +21,25 @@ export function portion(amount: number, basisPoints: number, denominator = 10_00
   return Number((BigInt(amount) * BigInt(basisPoints) + divisor / 2n) / divisor);
 }
 
-/** Splits an amount in proportion to the weights. The parts add up to the amount. */
-export function allocate(amount: number, weights: readonly number[]) {
-  const total = weights.reduce((sum, weight) => sum + BigInt(weight), 0n);
-  if (total === 0n) return weights.map((_, index) => (index === 0 ? amount : 0));
-  const parts = weights.map((weight, index) => {
+/**
+ * Splits an amount in proportion to the weights. The parts add up to the amount.
+ * Keys settle a tie, so the order of the weights never changes a part.
+ */
+export function allocate<Key extends string | number>(
+  amount: number,
+  weights: ReadonlyMap<Key, number>,
+): Map<Key, number> {
+  const total = [...weights.values()].reduce((sum, weight) => sum + BigInt(weight), 0n);
+  const sorted = [...weights].toSorted(([left], [right]) => (left < right ? -1 : 1));
+  if (total === 0n) return new Map(sorted.map(([key], index) => [key, index === 0 ? amount : 0]));
+  const parts = sorted.map(([key, weight]) => {
     const share = BigInt(amount) * BigInt(weight);
-    return { index, part: Number(share / total), rest: share % total };
+    return { key, part: Number(share / total), rest: share % total };
   });
   const missing = amount - parts.reduce((sum, { part }) => sum + part, 0);
   const largest = parts.toSorted((a, b) => (a.rest === b.rest ? 0 : a.rest > b.rest ? -1 : 1));
   for (const entry of largest.slice(0, missing)) entry.part++;
-  return parts.map(({ part }) => part);
+  return new Map(parts.map(({ key, part }) => [key, part]));
 }
 
 /** The tax inside an inclusive price, or the tax to add to an exclusive one. */
@@ -53,11 +60,8 @@ export function deliveryTax(
     const value = free ? unitPrice * quantity : total;
     values.set(rateBps, (values.get(rateBps) ?? 0) + value);
   }
-  // Sorted, so an odd unit of the fee goes to the same rate in any basket order.
-  const rates = [...values].toSorted(([left], [right]) => left - right);
-  const shares = allocate(
-    fee,
-    rates.map(([, value]) => value),
+  return [...allocate(fee, values)].reduce(
+    (sum, [rate, share]) => sum + taxOn(share, mode, rate),
+    0,
   );
-  return rates.reduce((sum, [rate], index) => sum + taxOn(shares[index] ?? 0, mode, rate), 0);
 }

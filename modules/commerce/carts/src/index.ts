@@ -133,14 +133,17 @@ export const calculate = Effect.fnUntraced(function* ({
     savings += amount;
   }
 
-  const goods = priced.value.map((item) => item.unitPrice * item.quantity - item.discount);
+  const goods = new Map(
+    priced.value.map((item) => [item.variantId, item.unitPrice * item.quantity - item.discount]),
+  );
   const shares = allocate(promotion?.amount ?? 0, goods);
-  const lines = Array.map(priced.value, (item, index): QuoteLine => {
-    const net = (goods[index] ?? 0) - (shares[index] ?? 0);
+  const lines = Array.map(priced.value, (item): QuoteLine => {
+    const share = shares.get(item.variantId) ?? 0;
+    const net = item.unitPrice * item.quantity - item.discount - share;
     const lineTax = taxOn(net, tax.mode, item.rateBps);
     return {
       ...item,
-      promotion: shares[index] ?? 0,
+      promotion: share,
       tax: lineTax,
       total: tax.mode === "inclusive" ? net : net + lineTax,
     };

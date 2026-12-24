@@ -717,6 +717,74 @@ it.effect("postage on free goods costs the same in any basket order", () =>
   }),
 );
 
+it.effect("a penny that can't be split goes to the same goods in any basket order", () =>
+  Effect.gen(function* () {
+    const { site, staff, taxRevision } = yield* setup();
+    yield* saved(
+      staff.saveVariant({ ...variant, ...create("cards"), id: "cards", taxClass: "zero" }),
+    );
+    yield* saved(staff.savePrice({ ...price, ...create("cards-price"), variantId: "cards" }));
+    yield* saved(staff.adjustStock({ ...stock, ...create("cards-stock"), variantId: "cards" }));
+    yield* saved(staff.saveShipping({ ...shipping, amount: 209 }));
+    yield* saved(
+      staff.saveTax({
+        ...tax,
+        revision: taxRevision,
+        idempotencyKey: "vat",
+        mode: "inclusive",
+        rates: { standard: 2000, zero: 0 },
+        taxShipping: true,
+      }),
+    );
+    yield* saved(
+      staff.saveDiscount({
+        ...uk,
+        ...create("almost-free"),
+        code: "PENNY",
+        label: "All but a penny",
+        active: true,
+        minimumSubtotal: 0,
+        benefit: { kind: "fixed", amount: 999 },
+      }),
+    );
+    const lines = [map, { variantId: "cards", quantity: 1 }];
+    const prepare = Effect.fnUntraced(function* (
+      cartId: string,
+      order: typeof lines,
+      code?: string,
+    ) {
+      const basket = { buyer: owner.buyer, cartId };
+      yield* saved(
+        site.saveCart({
+          ...cart,
+          ...basket,
+          idempotencyKey: cartId,
+          lines: order,
+          ...(code && { discountCode: code }),
+          delivery: { methodId: shipping.id, address },
+        }),
+      );
+      return yield* ready(site.prepare(basket));
+    });
+    for (const [name, order] of [
+      ["map-first", lines],
+      ["cards-first", lines.toReversed()],
+    ] as const) {
+      // Each half of the £2.09 postage is £1.045. The map's is £1.04, with £0.17 of tax inside.
+      expect(yield* prepare(name, order)).toMatchObject({ shippingTax: 17, amount: 1209 });
+      // The remaining penny belongs to the map, so all the postage carries its tax.
+      expect(yield* prepare(name + "-penny", order, "PENNY")).toMatchObject({
+        lines: expect.arrayContaining([
+          expect.objectContaining({ variantId: variant.id, total: 1 }),
+          expect.objectContaining({ variantId: "cards", total: 0 }),
+        ]),
+        shippingTax: 35,
+        amount: 210,
+      });
+    }
+  }),
+);
+
 it.effect("a promotion that doesn't divide evenly still adds up across the lines", () =>
   Effect.gen(function* () {
     const { site, staff } = yield* setup();
