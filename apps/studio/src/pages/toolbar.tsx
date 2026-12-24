@@ -37,7 +37,9 @@ interface ToolbarProps {
 export function Toolbar({ page, view, onChange }: ToolbarProps) {
   const { t } = useTranslation();
   const { where = {} } = view;
-  const { fields, filters, sorts } = page;
+  const { fields, sorts } = page;
+  // A list can also filter by the details that every row has, which no control here edits.
+  const filters = page.filters.filter((name) => Object.hasOwn(fields, name));
   const { sort, order } = orderOf(page, view);
   const moment = mainMoment(page);
   const shown = moment === undefined ? undefined : where[moment];

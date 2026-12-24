@@ -35,11 +35,6 @@ type Guarded<Permission extends string, Input, Output> =
   | Run<Input, Output>
   | { readonly permission?: Allowed<Permission>; readonly run: Run<Input, Output> };
 
-interface Confirmed {
-  /** What staff read before they agree, such as "This signs them out everywhere." */
-  readonly confirm?: Label;
-}
-
 /** The value of a field as JSON, so a `datetime` is ISO 8601 text. */
 type JsonOf<F extends Field> = F extends { type: "datetime" }
   ? string
@@ -71,24 +66,27 @@ interface ActionCall<Input extends Fields> {
   readonly input: Filled<Input>;
 }
 
-type ActionDefinition<Input extends Fields> = Confirmed & {
+type ActionDefinition<Input extends Fields> = {
   readonly label: Label;
+  /** What staff read before they agree, such as "This signs them out everywhere." */
+  readonly confirm?: Label;
   /** What staff fill in before the action runs. */
   readonly input?: Input;
 } & (
-    | {
-        readonly record?: true;
-        readonly run: Run<
-          ActionCall<Input> & { readonly id: string; readonly version: string | undefined },
-          Studio.ActionResult
-        >;
-      }
-    /** Starts from the page instead of a row, as when it adds something. */
-    | { readonly record: false; readonly run: Run<ActionCall<Input>, Studio.ActionResult> }
-  );
+  | {
+      readonly record?: true;
+      readonly run: Run<
+        ActionCall<Input> & { readonly id: string; readonly version: string | undefined },
+        Studio.ActionResult
+      >;
+    }
+  /** Starts from the page instead of a row, as when it adds something. */
+  | { readonly record: false; readonly run: Run<ActionCall<Input>, Studio.ActionResult> }
+);
 
-export interface PageAction<Permission extends string = string> extends Confirmed {
+export interface PageAction<Permission extends string = string> {
   readonly label: Label;
+  readonly confirm?: Label;
   readonly record: boolean;
   readonly input: Fields;
   /** The page's own unless the action sets another. */
@@ -104,10 +102,10 @@ export interface PageDefinition<
 > extends Shown<Permission> {
   readonly fields: F;
   /** Fields that `list` can filter by. None unless you name them. */
-  readonly filters?: readonly (keyof F & string)[];
+  readonly filters?: readonly ((keyof F & string) | "id" | "createdAt" | "updatedAt")[];
   /** Fields that `list` can follow. None unless you name them. */
   readonly sorts?: readonly ((keyof F & string) | "createdAt" | "updatedAt")[];
-  /** Returns at most `limit` rows and where to read on. Only declared fields leave the Runtime. */
+  /** Returns at most `limit` rows and where to read on. Undeclared fields stay behind. */
   readonly list: Run<ListQuery, Studio.RowPage>;
   /** Names the rows that reference fields point at. A page without such fields needs none. */
   readonly titles?: Run<Studio.TitlesQuery, readonly Studio.Title[]>;
@@ -118,10 +116,8 @@ export interface PageDefinition<
   >;
   /** `changes` holds what staff changed. A cleared field is `null`. */
   readonly update?: Guarded<Permission, Studio.UpdateInput, Studio.SaveResult>;
-  /** Studio always asks first and names the row. `confirm` adds what else happens. */
-  readonly delete?: Guarded<Permission, Studio.DeleteInput, Studio.DeleteResult> & Confirmed;
-  /** What an empty list says, unless a filter emptied it. */
-  readonly empty?: Label;
+  /** Studio always asks first and names the row. */
+  readonly delete?: Guarded<Permission, Studio.DeleteInput, Studio.DeleteResult>;
   readonly actions?: Readonly<Record<string, PageAction<Permission>>>;
 }
 
@@ -136,8 +132,6 @@ export interface StudioPage<Permission extends string = string> extends Shown<Pe
   readonly fields: Fields;
   readonly filters: readonly string[];
   readonly sorts: readonly string[];
-  readonly confirmDelete?: Label;
-  readonly empty?: Label;
   readonly actions: readonly Studio.PageAction[];
   /** The Runtime serves each at `/api/<module>/<page>.<operation>`. */
   readonly operations: Readonly<Record<string, StaffOperation<Permission>>>;
@@ -335,9 +329,7 @@ export function page(name: string, definition: PageDefinition<Fields, string>): 
     ),
   };
 
-  const { label, icon, empty } = definition;
-  const confirmDelete =
-    definition.delete && "confirm" in definition.delete && definition.delete.confirm;
+  const { label, icon } = definition;
   return {
     type: "page",
     name,
@@ -348,8 +340,6 @@ export function page(name: string, definition: PageDefinition<Fields, string>): 
     fields,
     filters,
     sorts,
-    ...(empty && { empty }),
-    ...(confirmDelete && { confirmDelete }),
     actions: actions.map(([action, { label, record, input, confirm }]) => ({
       name: action,
       label,

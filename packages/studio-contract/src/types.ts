@@ -52,7 +52,7 @@ export type PageEntry = Shown & {
   readonly module: string;
   readonly name: string;
   readonly fields: Fields;
-  /** Names of the fields the list can filter by. */
+  /** What the list can filter by: fields, and the row's `id`, `createdAt` and `updatedAt`. */
   readonly filters: readonly string[];
   /** Names of the fields the list can follow. */
   readonly sorts: readonly string[];
@@ -61,10 +61,6 @@ export type PageEntry = Shown & {
     readonly update: boolean;
     readonly delete: boolean;
   };
-  /** What a deletion also does. Studio always asks first and names the row. */
-  readonly confirmDelete?: Label;
-  /** What an empty list says, unless a filter emptied it. */
-  readonly empty?: Label;
   readonly actions: readonly PageAction[];
 };
 

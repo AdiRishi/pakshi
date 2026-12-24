@@ -58,11 +58,7 @@ it("shows staff why a notification failed and sends it again when they ask", asy
   });
   expect(await sentEmail()).toEqual([]);
   expect(await site.problems()).toMatchObject([
-    {
-      module: "forms",
-      message: { en: "Notifications or webhooks that failed: 1" },
-      open: "/inbox",
-    },
+    { module: "jobs", message: { en: "Background jobs that failed: 1" } },
   ]);
 
   await site.setTestInbox(true);

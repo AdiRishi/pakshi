@@ -9,12 +9,15 @@ import {
   screen,
   type Json,
   type JsonObject,
+  type ModuleHandlers,
+  type PageDefinition,
   type RuntimeModule,
 } from "@pakshi/runtime";
 import type {
   ActionResult,
   Badges,
   HealthProblem,
+  PageEntry,
   RowPage,
   SaveResult,
   StudioEntry,
@@ -23,7 +26,7 @@ import { env } from "cloudflare:workers";
 import { sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import { openRelease } from "../../src/index.ts";
 
@@ -73,10 +76,8 @@ const kennel = defineModule({
             } as const),
           delete: {
             permission: "sell",
-            confirm: "Its new owner gets an email.",
             run: () => Effect.succeed({ status: "deleted" } as const),
           },
-          empty: "Every dog has a home",
           actions: {
             walk: action({
               label: "Walk",
@@ -220,8 +221,6 @@ it("says what a member may do on a page, and counts only what they may open", as
   )<readonly StudioEntry[]>("studio/entries");
   expect(sold).toMatchObject({
     can: { create: true, delete: true },
-    confirmDelete: "Its new owner gets an email.",
-    empty: "Every dog has a home",
     actions: [
       { name: "walk", record: true, confirm: "The dog comes back tired." },
       { name: "feed" },
@@ -321,11 +320,10 @@ it("counts what needs a person, and tells only the operator about the host's set
     message: "One booking was never confirmed",
     open: "/inbox",
   };
-  // The ferry reports its own failures, so its job is not counted twice.
   const jobs = {
     module: "jobs",
     for: "staff",
-    message: { en: "Background jobs that failed: 2", fr: "Tâches en échec : 2" },
+    message: { en: "Background jobs that failed: 3", fr: "Tâches en échec : 3" },
   };
   expect(await operator<readonly HealthProblem[]>("jobs/health")).toEqual([
     jobs,
@@ -341,4 +339,80 @@ it("counts what needs a person, and tells only the operator about the host's set
     { module: "broken", for: "operator" },
   ]);
   expect(await staff<Badges>("studio/badges")).toEqual({ "/activity/jobs": 4 });
+});
+
+/** A module that only reports on itself, with whatever `health` a careless author wrote. */
+const reporting = (name: string, handlers: ModuleHandlers<never>) => ({
+  module: defineModule({ name, options: Schema.Struct({}), make: () => Effect.succeed(handlers) }),
+  options: {},
+});
+
+it.each<[string, NonNullable<ModuleHandlers["health"]>, string]>([
+  ["fails without a reason", Effect.fail(new Error()), "careless could not check itself."],
+  [
+    "fails with a line break",
+    Effect.fail(new Error("Bad reply\n")),
+    "careless could not check itself. Bad reply",
+  ],
+  [
+    "breaks",
+    Effect.die(new TypeError("rows is undefined")),
+    "careless could not check itself. rows is undefined",
+  ],
+  [
+    "reports a problem without text",
+    Effect.succeed([{ for: "staff", message: "" }]),
+    expect.stringContaining("careless could not check itself."),
+  ],
+])("still lists every other problem when a module's check %s", async (_case, health, message) => {
+  const leak = { for: "staff", message: "One bed is flooded" } as const;
+  const { operator, member } = await open(3, [
+    reporting("careless", { health }),
+    reporting("pond", { health: Effect.succeed([leak]) }),
+  ]);
+  expect(await operator("jobs/health")).toEqual([
+    { module: "careless", for: "operator", message },
+    { module: "pond", ...leak },
+  ]);
+  expect(await member("jobs.read", "kennel.look")("studio/badges")).toEqual({
+    "/pages/kennel/dogs": 3,
+    "/activity/jobs": 2,
+  });
+});
+
+it.each<[string, Effect.Effect<number, Error>]>([
+  ["fails", Effect.fail(new Error("no such table"))],
+  ["breaks", Effect.die(new TypeError("row is undefined"))],
+  ["is not a number", Effect.succeed(Number.NaN)],
+])("still shows every other count when one %s", async (_case, badge) => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const gate = screen("/gate", { label: "Gate", permission: null, badge });
+  const { member } = await open(3, [reporting("careless", { studio: [gate] })]);
+  expect(await member("kennel.look")("studio/badges")).toEqual({ "/pages/kennel/dogs": 3 });
+  expect(log.mock.calls.join()).toContain("/gate");
+  log.mockRestore();
+});
+
+const beds = (changes: Partial<PageDefinition<PageEntry["fields"], never>> = {}, name = "beds") =>
+  page<PageEntry["fields"], never>(name, {
+    label: "Beds",
+    permission: null,
+    fields: { name: fields.text() },
+    list: () => Effect.succeed({ items: [], nextCursor: null }),
+    ...changes,
+  });
+const water = action({ label: "Water", run: () => Effect.succeed({ status: "done" } as const) });
+it.each([
+  ["has no fields", beds({ fields: {} })],
+  ["has a space at the end of its label", beds({ label: "Beds " })],
+  ["has a name that no address can hold", beds({}, "beds/north")],
+  ["has an action with such a name", beds({ actions: { "water/all": water } })],
+  ["is in a group without a label", group("yard", { label: "" }, [beds()])],
+])("refuses a release whose page %s, and names it", async (_case, entry) => {
+  await expect(open(1, [reporting("garden", { studio: [entry] })])).rejects.toMatchObject({
+    _tag: "InvalidRelease",
+    message: expect.stringContaining(
+      `Studio cannot show the ${entry.type} ${entry.name} of garden.`,
+    ),
+  });
 });

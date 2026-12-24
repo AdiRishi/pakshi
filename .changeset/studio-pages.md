@@ -23,4 +23,9 @@ A module can report what needs a person. Studio lists it under Activity and coun
 
 Staff can delete a workflow run that has ended. Its input, decisions and result go, and its reference can't start another run.
 
-The staff operations of the Data module are now part of each collection's page. `POST /api/data/list` with a collection became `POST /api/data/bookings.list`.
+Each collection's page replaces the staff operations of the Data module.
+
+- `POST /api/data/list` with a collection became `POST /api/data/bookings.list`.
+- `data/get` is gone. List with `where: { id }` instead, for example to read the version after a save.
+- The staff API no longer takes `include`. `bookings.titles` names what references point at.
+- A `key` can have up to 256 characters instead of 512.

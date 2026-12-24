@@ -191,7 +191,6 @@ export default defineModule({
 
     return {
       prepare: questions.prepare,
-      ...(deliveries.health && { health: deliveries.health }),
       studio: [
         screen("/inbox", {
           label: { en: "Inbox", fr: "Demandes" },

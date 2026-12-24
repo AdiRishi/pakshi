@@ -50,10 +50,13 @@ it("lets staff create and edit records but not a field only the site may change"
   expect(await update({ contact: "sam@clubs.example" })).toEqual({ status: "saved", id: saved.id });
   expect(await update({ contact: "late@example.com" })).toEqual({ status: "conflict" });
   const found = await site.staff<RowPage>("bookings.list", {
-    where: { contact: "sam@clubs.example" },
+    where: { id: saved.id, createdAt: { gte: "2026-01-01T00:00:00.000Z" } },
   });
   expect(found).toMatchObject({ items: [{ id: saved.id }], nextCursor: null });
   expect(found.items[0]?.version).not.toBe(saved.version);
+  expect(await site.staff("bookings.list", { where: { id: "another" } })).toMatchObject({
+    items: [],
+  });
 });
 
 it("adds a record once when staff repeat it after a lost reply", async () => {

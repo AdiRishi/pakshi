@@ -189,11 +189,10 @@ page("seats", {
 })
 ```
 
-- **`list` returns rows with an `id`.** It gets a `limit` and returns at most that many, with a `nextCursor` for the rest. `pageByOffset` does this for a short list. The Runtime refuses a longer answer, so a list that worked with ten rows can't become a problem with ten thousand. Only the fields you declare leave the Runtime.
-- **`filters` and `sorts`** name the fields that `list` can use. Without them, Studio shows neither control. Refuse in `list` whatever staff must not see, because a staff app can call it without Studio.
+- **`list` returns rows with an `id`.** It gets a `limit` and returns at most that many, with a `nextCursor` for the rest. `pageByOffset` does this for a short list. The Runtime refuses a longer answer, so a list that worked with ten rows can't become a problem with ten thousand. Of each row, staff get the `id`, `version`, `createdAt` and `updatedAt`, and the fields you declare. Anything else stays in the Runtime.
+- **`filters` and `sorts`** name the fields that `list` can use. Without them, Studio shows neither control. `filters` can also name `id`, `createdAt` and `updatedAt`, so that a staff app can read one row again, and `sorts` the two dates. Refuse in `list` whatever staff must not see, because a staff app can call it without Studio.
 - **`create`, `update` and `delete`** are optional. The form shows every field that isn't `readOnly`, and the Runtime checks the values first. Studio names the row and asks before every deletion.
 - **An action** starts from a row, or from the page with `record: false`. It answers `done`, `refused` with a message, `invalid`, `missing` or `conflict`. `confirm` adds a sentence that staff read before they agree.
-- **`empty`** replaces "Nothing here yet", for example with "Search for an address".
 - **`badge`** is a count beside the name, such as unread requests. It runs every minute for each member, so read it from an index.
 - **An operation can need its own permission.** Pass `{ permission: "sell", run }` instead of a function. Studio only shows what a member may do.
 
@@ -209,18 +208,20 @@ The Runtime checks an operation's input against its schema and refuses propertie
 
 ### Report what needs a person
 
-A webhook that nobody received should not wait until someone happens to look. A module can return `health`, an Effect with the problems it finds in its own tables.
+The Runtime reports the failed jobs of every module. Some problems aren't a failed job, such as people who have waited too long for a seat. A module can return `health`, an Effect with the problems it finds in its own tables.
 
-```ts title="Webhooks that nobody received"
-health: Effect.map(countFailedWebhooks, (count) =>
-	count ? [{ for: "staff", message: `Webhooks that failed: ${count}`, open: "/inbox" }] : [],
+```ts title="People who have waited for more than a week"
+health: Effect.map(countOldRequests, (count) =>
+	count
+		? [{ for: "staff", message: `Waiting for over a week: ${count}`, open: "/pages/reservations/seats" }]
+		: [],
 )
 ```
 
 - **`for: "staff"`** is something staff can fix. `open` leads them to the place.
 - **`for: "operator"`** is something only the person who runs the site can fix. The message may name a setting, but never its value. Staff only read that they should ask that person.
-- **Keep it to one small query.** It runs every minute for each member who sees **Activity**, so don't call a provider. Leave `health` out if nothing can go wrong.
-- **The Runtime reports failed jobs** of every module without `health`. A module that has it reports its own.
+- **Keep it to one small query.** It runs every minute for each member who sees **Activity**, so don't call a provider. Leave `health` out if nothing else can go wrong.
+- **If the check itself fails,** the operator reads which module it was and why. The problems of the other modules still show.
 
 Studio lists the problems under **Activity** and counts them in the navigation, also on a phone. The operator reads them with [`pakshi status`](/operations/recovery#see-what-needs-attention).
 

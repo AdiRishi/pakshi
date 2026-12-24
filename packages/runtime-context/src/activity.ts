@@ -94,12 +94,7 @@ export const jobsModule = (jobs: JobsRuntime, modules: () => LoadedModules): Run
             }),
           ]),
         ],
-        health: Effect.suspend(() => {
-          const reporting = Array.from(modules()).flatMap(([name, { handlers }]) =>
-            handlers.health && name !== "jobs" ? [name] : [],
-          );
-          return Effect.map(jobs.countFailed(reporting), failedJobs);
-        }),
+        health: Effect.map(jobs.countFailed, failedJobs),
         staff: {
           health: staffOperation({
             permission: "read",

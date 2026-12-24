@@ -9,11 +9,13 @@ import {
   type StaffMember,
   type StaffOperation,
   type StudioEntry as Declared,
+  type StudioGroup,
   type StudioPage,
   type StudioScreen,
 } from "@pakshi/runtime";
 import { Badges, StudioEntry } from "@repo/studio-contract";
 import type * as Studio from "@repo/studio-contract/site";
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -44,6 +46,23 @@ export function pageOperations(studio: readonly Declared[]) {
   return operations;
 }
 
+const decodeEntry = Schema.decodeUnknownEffect(StudioEntry);
+
+/** One entry that Studio cannot read would take the whole navigation away from staff. */
+const check = Effect.fnUntraced(function* (module: string, entry: Declared) {
+  const parts =
+    entry.type === "group"
+      ? [describeGroup(entry, []), ...entry.entries.map((item) => describe(all, { module, item }))]
+      : [describe(all, { module, item: entry })];
+  for (const part of parts)
+    yield* Effect.mapError(decodeEntry(part), ({ message }) => {
+      const name = part.type === "screen" ? part.address : part.name;
+      return new InvalidRelease({
+        message: `Studio cannot show the ${part.type} ${name} of ${module}. ${message}`,
+      });
+    });
+});
+
 /** Lays out the navigation. A group stands where the first module that names it put it. */
 export const layOut = Effect.fnUntraced(function* (
   modules: LoadedModules,
@@ -54,6 +73,7 @@ export const layOut = Effect.fnUntraced(function* (
   const addresses = new Set<string>();
   for (const module of order)
     for (const entry of modules.get(module)?.handlers.studio ?? []) {
+      yield* check(module, entry);
       if (entry.type !== "group") places.push({ group: null, items: [{ module, item: entry }] });
       else {
         const known = groups.get(entry.name);
@@ -76,6 +96,8 @@ export const layOut = Effect.fnUntraced(function* (
   return places;
 });
 
+const all = () => true;
+
 /** What one member may use. */
 function access(modules: LoadedModules, staff: StaffMember) {
   return (module: string, declared: Pick<StaffOperation, "permission">) =>
@@ -84,7 +106,7 @@ function access(modules: LoadedModules, staff: StaffMember) {
 }
 
 function describe(
-  allows: ReturnType<typeof access>,
+  allows: (module: string, declared: Pick<StaffOperation, "permission">) => boolean,
   owned: Owned,
 ): Studio.ScreenEntry | Studio.PageEntry {
   const { module, item } = owned;
@@ -96,7 +118,7 @@ function describe(
     badge: badge !== undefined,
   };
   if (item.type === "screen") return { type: "screen", ...shown };
-  const { name, fields, filters, sorts, actions, operations, confirmDelete, empty } = item;
+  const { name, fields, filters, sorts, actions, operations } = item;
   const can = (operation: string) => {
     const declared = operations[operation];
     return declared !== undefined && allows(module, declared);
@@ -110,15 +132,33 @@ function describe(
     filters,
     sorts,
     can: { create: can("create"), update: can("update"), delete: can("delete") },
-    ...(confirmDelete && { confirmDelete }),
-    ...(empty && { empty }),
     actions: actions.filter((action) => can(`run.${action.name}`)),
   };
 }
 
+const describeGroup = (
+  { name, label, icon }: Pick<StudioGroup, "name" | "label" | "icon">,
+  entries: Studio.GroupEntry["entries"],
+): Studio.GroupEntry => ({ type: "group", name, label, ...(icon && { icon }), entries });
+
 const caller = Effect.flatMap(Caller, ({ staff }) =>
   staff ? Effect.succeed(staff) : Effect.fail(new Error("Only staff can open Studio.")),
 );
+
+const decodeCount = Schema.decodeUnknownEffect(Schema.Int);
+
+/** Leaves out a count that fails, so that staff keep the others. */
+const readCount = (address: string, badge: Effect.Effect<number, Error, InvocationServices>) =>
+  badge.pipe(
+    Effect.flatMap(decodeCount),
+    Effect.map((count) => [[address, count] as const]),
+    Effect.catchCause((cause) =>
+      Effect.sync(() => {
+        console.error(`The count for ${address} failed: ${Cause.pretty(cause)}`);
+        return [];
+      }),
+    ),
+  );
 
 /** Tells Studio, or any staff app, what this member can open. */
 export const studioModule = (
@@ -142,10 +182,7 @@ export const studioModule = (
                   .filter(({ module, item }) => allows(module, item))
                   .map((owned) => describe(allows, owned));
                 if (!group) return entries;
-                const { name, label, icon } = group;
-                return entries.length
-                  ? [{ type: "group", name, label, ...(icon && { icon }), entries }]
-                  : [];
+                return entries.length ? [describeGroup(group, entries)] : [];
               });
             }),
           }),
@@ -155,11 +192,15 @@ export const studioModule = (
             output: Badges,
             run: Effect.fnUntraced(function* () {
               const allows = access(modules(), yield* caller);
-              const counts: Record<string, Effect.Effect<number, Error, InvocationServices>> = {};
-              for (const owned of places().flatMap(({ items }) => items))
-                if (owned.item.badge && allows(owned.module, owned.item))
-                  counts[addressOf(owned)] = owned.item.badge;
-              return yield* Effect.all(counts, { concurrency: "unbounded" });
+              const counts = yield* Effect.forEach(
+                places().flatMap(({ items }) => items),
+                (owned) =>
+                  owned.item.badge && allows(owned.module, owned.item)
+                    ? readCount(addressOf(owned), owned.item.badge)
+                    : Effect.succeed([]),
+                { concurrency: "unbounded" },
+              );
+              return Object.fromEntries(counts.flat());
             }),
           }),
         },

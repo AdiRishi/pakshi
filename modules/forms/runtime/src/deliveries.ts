@@ -5,11 +5,10 @@ import {
   type Database,
   type JobHandler,
   type Jobs,
-  type Problem,
   type Statement,
 } from "@pakshi/runtime";
 import type { Channel } from "@repo/forms-contract";
-import { and, count, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -123,36 +122,7 @@ export function openDeliveries(
     };
   });
 
-  /** Requests that never reached whoever waits for them. */
-  const health = Effect.map(
-    run(
-      db
-        .select({ failed: count() })
-        .from(deliveries)
-        .where(sql`${deliveries.status} = 'failed'`),
-    ),
-    ([row]): Problem[] =>
-      row?.failed
-        ? [
-            {
-              for: "staff",
-              message: {
-                en: `Notifications or webhooks that failed: ${row.failed}`,
-                fr: `Notifications ou webhooks en échec : ${row.failed}`,
-              },
-              open: "/inbox",
-            },
-          ]
-        : [],
-  );
-
-  return {
-    start,
-    handlers: channels.map(handler),
-    resend,
-    find,
-    ...((senders.notification || senders.webhook) && { health }),
-  };
+  return { start, handlers: channels.map(handler), resend, find };
 }
 
 export type Deliveries = Pick<ReturnType<typeof openDeliveries>, "start" | "find">;

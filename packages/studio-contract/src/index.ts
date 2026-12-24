@@ -31,6 +31,10 @@ const name = Schema.NonEmptyString;
 const names = Schema.Array(name);
 const icon = Schema.optionalKey(Icon);
 const note = Schema.optionalKey(Label);
+/** Part of an operation's address, such as `/api/reservations/seats.run.release`. */
+const segment = Schema.String.check(
+  Schema.isPattern(/^[a-z][a-z0-9_-]*$/iu, { expected: "letters, digits, - and _" }),
+);
 const shown = { label: Label, icon, address: Schema.String, badge: Schema.Boolean };
 /** An action can run without asking staff anything. */
 const Input = Schema.Union([Fields, Schema.Struct({})]);
@@ -40,7 +44,7 @@ const PageEntry = Schema.Struct({
   type: Schema.Literal("page"),
   ...shown,
   module: name,
-  name,
+  name: segment,
   fields: Fields,
   filters: names,
   sorts: names,
@@ -49,10 +53,14 @@ const PageEntry = Schema.Struct({
     update: Schema.Boolean,
     delete: Schema.Boolean,
   }),
-  confirmDelete: note,
-  empty: note,
   actions: Schema.Array(
-    Schema.Struct({ name, label: Label, record: Schema.Boolean, input: Input, confirm: note }),
+    Schema.Struct({
+      name: segment,
+      label: Label,
+      record: Schema.Boolean,
+      input: Input,
+      confirm: note,
+    }),
   ),
 });
 export const StudioEntry = Schema.Union([

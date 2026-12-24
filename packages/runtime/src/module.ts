@@ -53,10 +53,9 @@ export interface ModuleHandlers<Permission extends string = string> {
   readonly jobs?: readonly JobHandler[];
   readonly schedules?: readonly Schedule[];
   /**
-   * What went wrong and needs a person, such as a webhook that nobody received. It runs every
-   * minute for each member who sees Activity, so make it one small query of the module's own
-   * tables. Leave it out if nothing can go wrong. The Runtime reports the failed jobs of modules
-   * without it.
+   * What needs a person, such as a payment without an answer. It runs every minute for each
+   * member who sees Activity, so make it one small query of the module's own tables. Leave out
+   * failed jobs, because the Runtime reports those of every module.
    */
   readonly health?: Effect.Effect<readonly Problem[], Error, InvocationServices>;
   /** Pages and screens for staff, in the order of the navigation. */

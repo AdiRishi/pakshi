@@ -156,7 +156,7 @@ export function recordPages({ collections, published: entries }: DataOptions, re
       label: labelOf(collection),
       permission: "manage",
       fields,
-      filters: Object.keys(fields),
+      filters: ["id", "createdAt", "updatedAt", ...Object.keys(fields)],
       sorts: [
         "createdAt",
         "updatedAt",

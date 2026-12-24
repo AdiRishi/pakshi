@@ -462,20 +462,13 @@ export function makeJobs({ database, queue, environment, schedules: owned }: Opt
       ({ length }) => length > 0,
     );
 
-  /** Counts the failed jobs that wait for staff, except those of modules that report their own. */
-  const countFailed = (except: readonly string[]) =>
-    Effect.map(
-      run(
-        db
-          .select({ failed: count() })
-          .from(failures)
-          .where(
-            sql`${failures.status} = 'failed' AND ${failures.module} NOT IN (
-              SELECT value FROM json_each(${JSON.stringify(except)}))`,
-          ),
-      ),
-      ([row]) => row?.failed ?? 0,
-    );
+  /** The number of failed jobs that wait for staff. */
+  const countFailed = Effect.map(
+    Effect.suspend(() =>
+      run(db.select({ failed: count() }).from(failures).where(eq(failures.status, "failed"))),
+    ),
+    ([row]) => row?.failed ?? 0,
+  );
 
   /** The jobs waiting for a retry, as a queue hands them over when it has given up on them. */
   const retrying = Effect.map(
