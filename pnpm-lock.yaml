@@ -3971,6 +3971,9 @@ importers:
       '@repo/module-plan':
         specifier: workspace:*
         version: link:../module-plan
+      '@repo/protocol':
+        specifier: workspace:*
+        version: link:../protocol
       '@repo/provision':
         specifier: workspace:*
         version: link:../provision

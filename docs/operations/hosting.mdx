@@ -132,7 +132,7 @@ A site can use one account with each provider. A release that would disconnect a
 
 A clinic may send text messages through a provider that Pakshi doesn't support. Its own code then needs that provider's key. The site declares what it needs, and the operator supplies the values for one environment.
 
-Anyone who can publish the site can read these values, so never put the credentials for a Pakshi-managed provider there. Pakshi keeps them out of the build, the Runtime, backups and its own messages.
+Anyone who can publish the site can read these values, so never put the credentials for a Pakshi-managed provider there. Pakshi keeps them out of the build, the Runtime, backups and its own messages. On standalone hosting, the [deployment record](#what-the-cli-creates) holds them as readable text.
 
 1. Declare each name and its type in `pakshi.config.ts`. The types are `text`, `url`, `integer` and `boolean`.
 
@@ -171,7 +171,7 @@ Anyone who can publish the site can read these values, so never put the credenti
    PAKSHI_SITE_SMS_ON=false
    ```
 
-4. To deploy, set the same names in the publisher's environment, as for [a module's settings](/architecture/modules#what-a-module-contains). A missing or malformed value stops the deployment before anything goes live.
+4. To deploy, set the same names in the publisher's environment, as for [a module's settings](/architecture/modules#what-a-module-contains). A missing or malformed value stops the deployment before anything goes live. A standalone site [keeps the values](/operations/releases#change-provider-settings-and-secrets) for later deployments, so another checkout doesn't need them.
 
 Server code, jobs, staff actions, events and workflows all read `site.settings`. Every declared setting needs a value. To let an operator switch something off, declare a `boolean` as above.
 
@@ -181,13 +181,11 @@ Server code, jobs, staff actions, events and workflows all read `site.settings`.
 
 **Workflows on managed hosting can't read settings.** Their code cannot reach outside services either. Send the text from a job or an event there.
 
-`pnpm build` refuses a build that contains the value of a setting, in the source or in a browser file. A managed host repeats the check before it publishes a new build. A rollback skips it, because a saved build can't be edited.
+`pnpm build` refuses a build that contains the value of a setting, in the source or in a browser file. The deployment repeats the check for a build that was never live. A rollback skips it, because a saved build can't be edited.
 
 - **The check misses some leaks.** It looks for text of 12 characters or more and for addresses with a path. It doesn't find a shorter value, or one that is encoded or split into parts.
 - **A public value doesn't belong here.** If the site shows a phone number on its contact page, write it in the source and remove the setting.
 - **The check can't see what the code does while the site runs.** Never return a setting to a page or put it in an error message. A page can show the message of an error.
-
-**Standalone hosting can't supply these settings yet.** `pakshi deploy` stops with a message for a site that declares any.
 
 ## Call the site from the Runtime
 

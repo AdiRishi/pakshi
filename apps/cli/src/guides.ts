@@ -393,6 +393,7 @@ export function settingsGuide(settings: SiteSettings) {
   const { SMS_KEY, SMS_ON } = site.settings
   Put test values in .dev.vars, which Git ignores. pnpm dev picks up changes to it.
   PAKSHI_SITE_SMS_KEY=test-key
+  To deploy, set the same names in the environment of pakshi deploy. The site keeps them for later deployments.
   Every declared setting needs a value. Use a boolean for something that can be switched off.
   Never return a setting to the browser, log it, write it into source or put it in an error message. Previews need test values of their own.`;
 }

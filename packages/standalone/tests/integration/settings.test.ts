@@ -6,7 +6,7 @@ import { workflowBundle } from "@repo/release-format";
 import { rollback } from "@repo/standalone";
 import * as Schema from "effect/Schema";
 
-import { account, bundle, email, forms, refuse, seal, vault, writeVault } from "./host.ts";
+import { account, bundle, email, forms, media, refuse, seal, vault, writeVault } from "./host.ts";
 import { selling } from "./shop.ts";
 
 const sender = { PAKSHI_EMAIL_FROM: "walks@example.com" };
@@ -166,4 +166,82 @@ await test("a site with the test merchant cannot switch to production", async (c
     /The live release still has to run.*cannot take real payments yet/su,
   );
   assert.equal(await page(), "shop");
+});
+
+const texts = { settings: { SMS_KEY: "text", SMS_URL: "url" } } as const;
+const sms = {
+  PAKSHI_SITE_SMS_KEY: "key-one-3f9a81",
+  PAKSHI_SITE_SMS_URL: "https://sms.example/send",
+};
+const clinic = { modules: [media] };
+
+await test("a site's own settings reach its pages, and stay for a checkout that doesn't know them", async (context) => {
+  const { publish, open, page } = await account(context);
+  await publish(seal("calendar", clinic), {});
+  await assert.rejects(publish(seal("texts", clinic, texts), {}), (error: Error) => {
+    assert.match(error.message, /Set PAKSHI_SITE_SMS_KEY/u);
+    assert.match(error.message, /Set PAKSHI_SITE_SMS_URL/u);
+    return true;
+  });
+  const unsuitable = { ...sms, PAKSHI_SITE_SMS_URL: "sms.example" };
+  await assert.rejects(publish(seal("texts", clinic, texts), unsuitable), /SMS_URL/u);
+  assert.equal(await page(), "calendar");
+  await publish(seal("texts", clinic, texts), sms);
+  assert.equal(await page("/setting/SMS_KEY"), sms.PAKSHI_SITE_SMS_KEY);
+  await publish(seal("texts-again", clinic, texts), {});
+  assert.equal(await page("/setting/SMS_KEY"), sms.PAKSHI_SITE_SMS_KEY);
+  await publish(seal("no-texts", clinic), {});
+  assert.equal(await page("/setting/SMS_KEY"), "none");
+  await rollback({ ...bundle, settings: { PAKSHI_SITE_SMS_KEY: "key-two-77c204" } }, open);
+  assert.equal(await page(), "texts-again");
+  assert.equal(await page("/setting/SMS_KEY"), "key-two-77c204");
+});
+
+await test("a new build may not contain a setting's value, but a rollback cannot be blocked by it", async (context) => {
+  const { publish, open, page } = await account(context);
+  const contact = "+441632960123";
+  const own = { settings: { SMS_FROM: "text" } } as const;
+  const source = [{ path: "src/sms.ts", bytes: Buffer.from(`const from = "${contact}"`) }];
+  const exposed = seal("contact", clinic, { ...own, source });
+  await assert.rejects(
+    publish(exposed, { PAKSHI_SITE_SMS_FROM: contact }),
+    /src\/sms\.ts contains the value of PAKSHI_SITE_SMS_FROM/u,
+  );
+  await publish(exposed, { PAKSHI_SITE_SMS_FROM: "+441632960999" });
+  await publish(seal("texts", clinic, own), {});
+  await rollback({ ...bundle, settings: { PAKSHI_SITE_SMS_FROM: contact } }, open);
+  assert.equal(await page(), "contact");
+});
+
+await test("a workflow reads the site's settings, also after a release that no longer has them", async (context) => {
+  const { publish, staffApi, expectRun, page } = await account(context);
+  const texting = workflowBundle(
+    "texting",
+    Buffer.from(`import { WorkflowEntrypoint } from "cloudflare:workers";
+    export class SiteWorkflow extends WorkflowEntrypoint {
+      async run(_, step) {
+        await step.waitForEvent("Approve", { type: "approval", timeout: "7 days" });
+        return this.env.PAKSHI_SITE_SMS_KEY;
+      }
+    }`),
+  );
+  const { settings } = texts;
+  await publish(seal("texts", clinic, { settings, workflows: [texting] }), sms);
+  const body = JSON.stringify({ name: "texting", key: "one", input: null });
+  const started = await staffApi("/workflows", { method: "POST", body });
+  const { id } = Schema.decodeUnknownSync(Schema.Struct({ id: Schema.String }))(
+    await started.json(),
+  );
+  const next = seal("no-texts", clinic);
+  await assert.rejects(
+    publish(next, { PAKSHI_SITE_SMS_KEY: "" }),
+    /The live release still has to run.*PAKSHI_SITE_SMS_KEY/su,
+  );
+  assert.equal(await page(), "texts");
+  await publish(next, { PAKSHI_SITE_SMS_KEY: "key-two-77c204" });
+  await staffApi(`/workflows/${id}/signals`, {
+    method: "POST",
+    body: JSON.stringify({ type: "approval", payload: true }),
+  });
+  assert.equal(await expectRun(id), "key-two-77c204");
 });
