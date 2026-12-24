@@ -194,7 +194,7 @@ export function cloudflareSource(
       }
       throw failure("D1 export", signal);
     },
-    async listFiles(prefix) {
+    async listFiles(prefix = "") {
       const operation = "R2 file listing";
       const url = new URL(bucketUrl(accountId, filesBucketName));
       url.searchParams.set("prefix", prefix);

@@ -193,8 +193,8 @@ export function inspectSnapshot(path: string, expected: readonly string[]) {
   return counts;
 }
 
-/** The keys of the files that these modules' rows need, from the queries the Runtime saved. */
-export function requiredFiles(path: string, modules: readonly string[]) {
+/** The keys of the files that the modules' rows need, from the queries the Runtime saved. */
+export function requiredFiles(path: string) {
   using db = new DatabaseSync(path, { readOnly: true });
   db.exec("PRAGMA trusted_schema=OFF");
   if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='runtime_files'").get()) return [];
@@ -208,12 +208,10 @@ export function requiredFiles(path: string, modules: readonly string[]) {
     sqlite.SQLITE_RECURSIVE,
   ]);
   db.setAuthorizer((action) => (reads.has(action) ? sqlite.SQLITE_OK : sqlite.SQLITE_DENY));
-  return saved
-    .filter(({ module }) => modules.includes(module))
-    .flatMap(({ module, query }) =>
-      db
-        .prepare(query)
-        .all()
-        .map((row) => `${module}/${z.string().parse(Object.values(row)[0])}`),
-    );
+  return saved.flatMap(({ module, query }) =>
+    db
+      .prepare(query)
+      .all()
+      .map((row) => `${module}/${z.string().parse(Object.values(row)[0])}`),
+  );
 }

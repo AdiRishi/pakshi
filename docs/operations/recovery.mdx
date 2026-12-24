@@ -95,7 +95,7 @@ pnpm exec pakshi backup "$ARCHIVE" --account-id "$CLOUDFLARE_ACCOUNT_ID" --name 
 pnpm --filter @repo/managed operator "$STATE" backup walks "$ARCHIVE"
 ```
 
-The operator checks the live Runtime against the provisioned database and bucket. It records the build, D1 bookmark and table counts, then copies the private files of every module in the release, including archived images. An upload that no request has claimed yet is included with its row, and the live site deletes both after about an hour. An incomplete export leaves no finished archive.
+The operator checks the live Runtime against the provisioned database and bucket. It records the build, D1 bookmark and table counts, then copies the private files of every module that the site has used, including archived images. An upload that no request has claimed yet is included with its row, and the live site deletes both after about an hour. An incomplete export leaves no finished archive.
 
 The archive can also contain the file of a request that was just deleted. Forms deletes the file seconds after the request, or later if the bucket is unavailable. A backup in between still copies it. To be sure that a deleted file is not in a backup, compare the `forms` folder with the `id` column of `forms_uploads` where `receipt` is set.
 
@@ -125,7 +125,7 @@ The restore command creates an isolated local copy. It cannot rewind a productio
 
 ### Check checkout and store data
 
-A backup includes the tables of every module that the site has used, even after a rollback removes the module. That covers payments and the rest of the shop. It copies files only for the modules of the current release. Compare `counts` with the modules the site has used. Zero means the table was empty. A missing entry means the archive contains no evidence for that table. Older backups can lack checkout data even in format 5.
+A backup includes the tables of every module that the site has used, even after a rollback removes the module. That covers payments and the rest of the shop. The same holds for their files. Compare `counts` with the modules the site has used. Zero means the table was empty. A missing entry means the archive contains no evidence for that table. Older backups can lack checkout data even in format 5.
 
 | Check | Where to look |
 | --- | --- |
