@@ -111,36 +111,47 @@ for (const [mistake, settings, message] of refused)
     }),
   );
 
-it.effect("an account that took payments stays connected until none of them can be refunded", () =>
+it.effect("an account stays connected until its payments and refunds are settled", () =>
   Effect.gen(function* () {
     const old = new RefundingMerchant("acct_old", "stripe");
     const { checkout, deploy } = yield* storefront({ merchant: old });
     const next = new RefundingMerchant("acct_new", "stripe");
     const move = (merchants: RefundingMerchant[]) => deploy({ merchants, offers: {} });
+    const refused = Effect.fnUntraced(function* (merchant: RefundingMerchant, fix: string) {
+      expect(yield* Effect.flip(move([merchant]))).toMatchObject({
+        _tag: "InvalidRelease",
+        message: `1 payment through the "stripe" account "acct_old" is not settled yet. ${fix}`,
+      });
+    });
+    const keys = "Keep the PAKSHI_STRIPE_ settings of that account until it is.";
+    const provider =
+      'Keep "stripe" in checkout\'s providers, after the provider that takes new payments.';
     yield* move([next]);
     const { checkoutId } = yield* ready(checkout.start(recording));
-    const refusal = (fix: string) => ({
-      _tag: "InvalidRelease",
-      message: `1 payment through the "stripe" account "acct_old" is open or can still be refunded. ${fix}`,
-    });
-    const keys = "Set the PAKSHI_STRIPE_ settings of that account again.";
-    expect(yield* Effect.flip(move([next]))).toMatchObject(refusal(keys));
-    expect(yield* Effect.flip(move([new RefundingMerchant("other")]))).toMatchObject(
-      refusal(
-        'Keep "stripe" in checkout\'s providers, after the provider that takes new payments.',
-      ),
-    );
+    yield* refused(next, keys);
+    yield* refused(new RefundingMerchant("other"), provider);
     old.pay(checkoutId);
     yield* checkout.webhook(old.notice(checkoutId));
     yield* checkout.work();
+    yield* move([next]);
+
+    old.nextStatus = "pending";
     yield* checkout.refund({ checkoutId, idempotencyKey: "half", amount: 400 });
+    yield* refused(next, keys);
+    old.reported = { status: "succeeded" };
+    yield* checkout.reconcile(checkoutId);
     yield* checkout.work();
-    expect(yield* Effect.flip(move([next]))).toMatchObject(refusal(keys));
-    expect(yield* checkout.refund({ checkoutId, idempotencyKey: "rest", amount: 400 })).toEqual({
+    const moved = yield* move([next]);
+    expect(yield* moved.refund({ checkoutId, idempotencyKey: "rest", amount: 400 })).toEqual({
+      status: "unsupported",
+    });
+    const back = yield* move([old]);
+    old.reported = {};
+    old.nextStatus = "succeeded";
+    expect(yield* back.refund({ checkoutId, idempotencyKey: "rest", amount: 400 })).toEqual({
       status: "succeeded",
       refunded: 800,
     });
-    yield* move([next]);
   }),
 );
 

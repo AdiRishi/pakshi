@@ -18,9 +18,11 @@ modules: {
 }
 ```
 
-The first provider takes new payments. To move to another one, put it first and keep the old one after it. Each checkout saves its provider and merchant account, so old payments and refunds still reach the right one. A release stops if it cannot reach an account with payments that are open or can still be refunded. The message names the account and how to connect it again.
+The first provider takes new payments. To move to another one, put it first and keep the old one after it. Each checkout saves its provider and merchant account, so old payments and refunds still reach the right one.
 
-A site can use one account with each provider. It cannot move to a new account with the same provider while the old one has such payments.
+A site can use one account with each provider. A release stops if it would disconnect an account with an open payment, or with a refund or dispute that is not settled. The message names the account and what to keep. Once everything is settled, the site can move to a new account with the same provider, or drop the provider.
+
+Pakshi then no longer reaches the old account. Studio cannot refund its sales, and tells staff to use the provider's own dashboard. Pakshi doesn't hear about that refund or about a later dispute, so the sale still shows as paid, and the access and the order stay as they are. If the operator connects the account again, [reconciling the payment](/operations/recovery#reconcile-payments-with-the-provider) records what happened there.
 
 The operator sets the keys on the host, such as `PAKSHI_STRIPE_SECRET_KEY`. A missing or malformed key stops the release and names the setting. Point the provider's webhook at `webhooks/payments/<provider>` below the Runtime's [public address](/architecture/modules#define-a-module).
 
@@ -157,7 +159,7 @@ An early inquiry from the bank takes no money, so Pakshi ignores it until it bec
 
 A bank can send a confirmed refund back days later, for example when the account is closed. The refund then becomes `failed` and no longer counts as money returned. Studio shows it as declined, says that the bank sent the money back, and lets staff refund the payment again. If a full refund already reversed the purchase, it stays reversed. Pakshi doesn't grant the access again, reopen the order or take back the gift credit, because the customer is still owed the money.
 
-The buyer's order page always shows the current total, so the amount refunded goes down again in both cases. Payments numbers each change of the total, and Orders ignores a message with an older number.
+The buyer's order page always shows the current total, so the amount refunded goes down again in both cases. Payments numbers each change of the total, and Orders ignores a message with an older number. An order that is placed after a partial refund starts with that total.
 
 ## Test every adapter
 
