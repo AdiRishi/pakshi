@@ -1,8 +1,11 @@
+import { createHash } from "node:crypto";
+import { openAsBlob } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { z } from "zod";
 
 import type { BackupSource } from "./index.ts";
+import type { LiveStore } from "./live.ts";
 import { isBackupTable } from "./snapshot.ts";
 
 export interface DatabaseTarget {
@@ -56,10 +59,41 @@ function accountUrl(accountId: string) {
 
 class RefusedRequest extends Error {
   readonly status: number;
+  /** In seconds. */
+  readonly retryAfter: number | undefined;
 
-  constructor(operation: string, status: number) {
+  constructor(operation: string, { status, headers }: Response) {
     super(`${operation} returned HTTP ${status}.`);
     this.status = status;
+    this.retryAfter = Number(headers.get("Retry-After")) || undefined;
+  }
+}
+
+/**
+ * Cloudflare allows 1,200 requests in five minutes, and then refuses everything for as long. This
+ * leaves some of them to the deployment around a restore.
+ */
+export const requestLimit = { requests: 900, minutes: 5 };
+/** Cloudflare's API takes no larger file, in bytes. */
+export const largestFile = 300_000_000;
+const sent: number[] = [];
+
+/** Sends a request that is safe to repeat. It stays below the limit and gets past a passing failure. */
+async function patiently<A>(send: () => Promise<A>) {
+  for (let tries = 1; ; tries++) {
+    const first = sent.length < requestLimit.requests ? undefined : sent.shift();
+    const now = Date.now();
+    const at = Math.max(now, (first ?? 0) + requestLimit.minutes * 60_000);
+    sent.push(at);
+    if (at > now) await delay(at - now);
+    try {
+      return await send();
+    } catch (error) {
+      if (!(error instanceof RefusedRequest) || tries === 6) throw error;
+      if (error.status !== 429 && error.status < 500) throw error;
+      const usual = error.status === 429 ? 60 : 2 ** (tries - 1);
+      await delay((error.retryAfter ?? usual) * 1000);
+    }
   }
 }
 
@@ -76,16 +110,19 @@ async function request(
   } catch {
     throw failure(operation, signal);
   }
-  if (response.status !== 200 && !(operation === "D1 export" && response.status === 202)) {
+  if (
+    response.status !== 200 &&
+    !(/^D1 (?:export|import)$/u.test(operation) && response.status === 202)
+  ) {
     await response.body?.cancel().catch(() => undefined);
-    throw new RefusedRequest(operation, response.status);
+    throw new RefusedRequest(operation, response);
   }
   return response;
 }
 
 function databaseRequest(
   target: DatabaseTarget,
-  action: "query" | "export",
+  action: "query" | "export" | "import",
   body: string,
   signal: AbortSignal,
   send: typeof fetch,
@@ -176,16 +213,13 @@ export function cloudflareSource(
       const signal = AbortSignal.timeout(5 * 60_000);
       let bookmark: string | undefined;
       while (!signal.aborted) {
-        const response = await databaseRequest(
-          { accountId, token, databaseId },
-          "export",
-          JSON.stringify({
-            output_format: "polling",
-            dump_options: { tables: selected },
-            current_bookmark: bookmark,
-          }),
-          signal,
-          send,
+        const body = JSON.stringify({
+          output_format: "polling",
+          dump_options: { tables: selected },
+          current_bookmark: bookmark,
+        });
+        const response = await patiently(() =>
+          databaseRequest({ accountId, token, databaseId }, "export", body, signal, send),
         );
         const parsed = progress.safeParse(await response.json().catch(() => null));
         if (!parsed.success) throw failure("D1 export", signal);
@@ -209,8 +243,10 @@ export function cloudflareSource(
       url.searchParams.set("per_page", "1000");
       const files = [];
       for (;;) {
-        const signal = AbortSignal.timeout(30_000);
-        const response = await request(send, operation, url.href, signal, { headers });
+        const signal = AbortSignal.timeout(10 * 60_000);
+        const response = await patiently(() =>
+          request(send, operation, url.href, signal, { headers }),
+        );
         const page = fileListing.safeParse(await response.json().catch(() => null));
         if (!page.success || page.data.result.some(({ key }) => !key.startsWith(prefix)))
           throw failure(operation, signal);
@@ -225,11 +261,88 @@ export function cloudflareSource(
       // A module can use any key, so a slash or a dot must not become part of the address.
       const url = `${bucketUrl(accountId, filesBucketName)}/${encodeURIComponent(key)}`;
       try {
-        return await download("R2 file download", url, { headers });
+        return await patiently(() => download("R2 file download", url, { headers }));
       } catch (error) {
         if (error instanceof RefusedRequest && error.status === 404) return null;
         throw error;
       }
+    },
+  };
+}
+
+const importing = z.object({
+  success: z.literal(true),
+  result: z.object({
+    success: z.boolean().optional(),
+    status: z.enum(["active", "complete", "error"]).nullish(),
+    at_bookmark: z.string().nullish(),
+    filename: z.string().nullish(),
+    upload_url: z.url({ protocol: /^https$/u }).nullish(),
+    error: z.string().nullish(),
+  }),
+});
+const answers = z.object({
+  success: z.literal(true),
+  result: z.tuple([z.object({ results: z.array(z.unknown()) })]),
+});
+
+/** Writes a backup into a site's database and private bucket. */
+export function cloudflareStore(
+  target: Required<CloudflareTarget>,
+  send: typeof fetch = fetch,
+): LiveStore {
+  const { accountId, token, filesBucketName } = target;
+  return {
+    listFiles: () => cloudflareSource(target, send).listFiles(),
+    async query(sql) {
+      const response = await patiently(() =>
+        databaseRequest(
+          target,
+          "query",
+          JSON.stringify({ sql }),
+          AbortSignal.timeout(30_000),
+          send,
+        ),
+      );
+      return answers.parse(await response.json()).result[0].results;
+    },
+    async importSql(file) {
+      const signal = AbortSignal.timeout(60 * 60_000);
+      const sql = await openAsBlob(file);
+      const hash = createHash("md5");
+      for await (const chunk of sql.stream()) hash.update(chunk);
+      const etag = hash.digest("hex");
+      const ask = async (body: Record<string, string>) => {
+        const text = JSON.stringify(body);
+        const response = await patiently(() =>
+          databaseRequest(target, "import", text, signal, send),
+        );
+        return importing.parse(await response.json()).result;
+      };
+      let state = await ask({ action: "init", etag });
+      // Cloudflare already has the file if an earlier try uploaded it, and starts at once.
+      if (state.upload_url) {
+        await request(send, "D1 upload", state.upload_url, signal, { method: "PUT", body: sql });
+        state = await ask({ action: "ingest", etag, filename: state.filename ?? "" });
+      }
+      while (state.status !== "complete") {
+        // Cloudflare's own message can quote a customer's row.
+        if (state.status === "error" || !state.at_bookmark)
+          throw new Error("Cloudflare could not load the records. Run the command again.");
+        await delay(1000);
+        state = await ask({ action: "poll", current_bookmark: state.at_bookmark });
+      }
+    },
+    async writeFile(key, path) {
+      const url = `${bucketUrl(accountId, filesBucketName)}/${encodeURIComponent(key)}`;
+      const body = await openAsBlob(path);
+      await patiently(() =>
+        request(send, "R2 file upload", url, AbortSignal.timeout(15 * 60_000), {
+          method: "PUT",
+          headers: { authorization: `Bearer ${token}` },
+          body,
+        }),
+      );
     },
   };
 }

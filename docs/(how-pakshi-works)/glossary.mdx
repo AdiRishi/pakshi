@@ -87,4 +87,3 @@ sidebar:
 | **Receipt** | The Forms module's confirmation that a submission was saved. |
 | **Delivery** | One piece of follow-up work, such as an email or a call to an event handler, recorded in the database with its outcome and retry history. |
 | **Outbox** | The table of pending deliveries. The Runtime writes a delivery in the same commit as the change that caused it. |
-| **Recovery generation** | A value that changes when an environment's database is restored. It makes record versions, approvals, and queued writes from before the restore invalid. Idempotency keys and checkout IDs stay valid. |

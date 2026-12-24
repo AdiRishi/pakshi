@@ -115,6 +115,7 @@ await test("a restored site has its visitors but none of their sessions, passwor
   const directory = join(root.path, "inspection");
   await createBackup({
     directory: archive,
+    mode: "production",
     build: siteBuild({
       modules: ["auth", "email"].map((id) => ({
         id,

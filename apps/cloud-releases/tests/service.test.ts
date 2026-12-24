@@ -37,6 +37,7 @@ async function service(
       attach: unused,
       main: unused,
       detach: unused,
+      mode: async () => "simulated",
       source: async () => source ?? unused(),
     },
   });
@@ -108,6 +109,7 @@ await test("a backup needs no turn, and what a customer restores is what the pro
     directory: archive,
     identity: { host: "managed", project: "walks", deployment: 1 },
     build: seal("live", { modules: [forms()] }),
+    mode: await client.backup("walks").mode(),
     source: client.backup("walks"),
   });
   finish();

@@ -234,6 +234,9 @@ export function createAccounts(
         return body;
       };
       return {
+        async mode() {
+          return result(await request(base + "/mode"), z.enum(["production", "simulated"]));
+        },
         async moduleTables() {
           return result(await request(base + "/tables"), z.array(z.string()));
         },

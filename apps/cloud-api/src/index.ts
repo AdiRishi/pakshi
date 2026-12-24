@@ -209,7 +209,7 @@ const services = [
   [/^POST deployments$/u, "publish"],
   [/^GET (?:inspection|domains)$/u, "diagnose"],
   [/^POST domains$/u, "manage"],
-  [/^(?:GET backup\/(?:tables|files|file)|POST backup\/database)$/u, "manage"],
+  [/^(?:GET backup\/(?:mode|tables|files|file)|POST backup\/database)$/u, "manage"],
 ] as const;
 
 /** Passes a request on to the release service, which holds the access to Cloudflare. */
