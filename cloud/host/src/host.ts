@@ -11,7 +11,14 @@ import {
   type Host,
   type OperatorSettings,
 } from "@repo/deploy";
-import { pairSchema, projectSecret, siteHostname, siteId, workerName } from "@repo/domains";
+import {
+  pairSchema,
+  projectSecret,
+  releaseKey,
+  siteHostname,
+  siteId,
+  workerName,
+} from "@repo/domains";
 import { jobConsumers, jobQueues } from "@repo/provision";
 import type { CloudflareAuth } from "@repo/publish-worker";
 import { workflowCodeKey, workflowRevisions } from "@repo/workflow-protocol";
@@ -76,7 +83,7 @@ export function cloudHost(cloud: Installation, project: string): Host {
     const [kind, revision] = key.split("/");
     return kind === "workflows" && revision
       ? { bucket: workflowCode, key: workflowCodeKey({ environment, revision }) }
-      : { bucket: releases, key: `projects/${project}/${key}` };
+      : { bucket: releases, key: releaseKey(project, key) };
   }
 
   /**

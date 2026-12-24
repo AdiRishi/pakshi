@@ -1,35 +1,58 @@
+import { basename, resolve } from "node:path";
+
+import { linkProject } from "@repo/cli-session";
+import { decodeBuild } from "@repo/release-format";
+import { restoreSource } from "@repo/site-build";
 import { Argument, Command } from "effect/cli";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
-import { target } from "./target.js";
+import { findSite, site, target } from "./target.js";
 
 const directory = Argument.String("directory");
 
 export const resetPassword = Command.make(
   "reset-password",
-  { ...target, email: Argument.String("email") },
-  (input) =>
+  { ...site, email: Argument.String("email") },
+  ({ email, ...options }) =>
     Effect.tryPromise(async () => {
+      const found = await findSite(options);
+      if (found.host === "cloud")
+        throw new Error(
+          `On Pakshi Cloud, a Studio password opens the person's whole account. Ask the operator of ${found.origin} for a reset link.`,
+        );
       const { resetStaffPassword } = await import("@repo/standalone");
-      console.log(JSON.stringify(await resetStaffPassword(input)));
+      console.log(JSON.stringify(await resetStaffPassword({ ...found, email })));
     }),
 ).pipe(Command.withDescription("Save a private reset link for an existing Studio member"));
 
 export const pull = Command.make(
   "pull",
-  { ...target, folder: Argument.String("folder") },
-  (input) =>
+  { ...site, folder: Argument.String("folder") },
+  ({ folder, ...options }) =>
     Effect.tryPromise(async () => {
-      const { pull } = await import("@repo/standalone");
-      console.log(JSON.stringify(await pull(input)));
+      const found = await findSite(options, basename(resolve(folder)));
+      if (found.host === "standalone") {
+        const { pull } = await import("@repo/standalone");
+        console.log(JSON.stringify(await pull({ ...found, folder })));
+        return;
+      }
+      const { origin, project, client } = found;
+      const build = decodeBuild(await client.liveBuild(project));
+      await restoreSource(build, folder);
+      await linkProject(origin, project, folder);
+      console.log(JSON.stringify({ project, buildId: build.id }));
     }),
-).pipe(Command.withDescription("Save the source of the live site in a new or empty folder"));
+).pipe(
+  Command.withDescription(
+    "Save the source of the live site in a new or empty folder. A Cloud project has the folder's name, unless you add --project",
+  ),
+);
 
-export const backup = Command.make("backup", { ...target, directory }, ({ directory, ...site }) =>
+export const backup = Command.make("backup", { ...target, directory }, ({ directory, ...found }) =>
   Effect.tryPromise(async () => {
     const { printReport, readStandalone } = await import("@repo/standalone");
-    printReport(await readStandalone(site, { action: "backup", directory }));
+    printReport(await readStandalone(found, { action: "backup", directory }));
   }),
 ).pipe(
   Command.withDescription(
@@ -40,13 +63,13 @@ export const backup = Command.make("backup", { ...target, directory }, ({ direct
 export const inspect = Command.make(
   "inspect",
   { ...target, reference: Argument.String("reference").pipe(Argument.optional) },
-  ({ reference, ...site }) =>
+  ({ reference, ...found }) =>
     Effect.tryPromise(async () => {
       const { readStandalone } = await import("@repo/standalone");
       console.log(
         JSON.stringify(
           await readStandalone(
-            site,
+            found,
             Option.isSome(reference)
               ? { action: "inspect", reference: reference.value }
               : { action: "inspect" },

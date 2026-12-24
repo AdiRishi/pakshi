@@ -76,10 +76,9 @@ Add `--simulate-email` to test without sending email or contacting a webhook. Th
 ```sh
 pnpm operator publish walks "$BUILD_FILE" --settings "$SETTINGS_FILE"
 pnpm operator rollback walks
-pnpm operator pull walks "$BUILD_ID" "$NEW_DIRECTORY"
 ```
 
-The first command deploys the build with the [shared release procedure](../../docs/operations/releases.mdx#on-managed-hosting) and stores it in R2. The second deploys the build before the live one again. Add a build ID to choose an earlier one. The last retrieves source without installing dependencies or executing site code.
+The first command deploys the build with the [shared release procedure](../../docs/operations/releases.mdx#on-managed-hosting) and stores it in R2. The second deploys the build before the live one again. Add a build ID to choose an earlier one.
 
 A release can add and remove Pakshi's own modules. To allow another module, list it in `~/.pakshi/operator/<installation>/modules.json`, which maps each module ID to a trusted file. Review its code first, because it runs beside the project's data.
 
@@ -101,13 +100,13 @@ Each project has a deployment record in a D1 database, `<installation>-<project>
 
 ## Reset a Studio password
 
-Verify the member's identity and staff email privately. Select a project where they are a current member. A reset affects every project of that account, so only the operator can issue one.
+Verify the person's identity privately. The command works for every account, also for one that has no project. A reset affects every project of that account, so only the operator can issue one.
 
 ```sh
-pnpm operator reset-password walks lee@example.com
+pnpm operator reset-password lee@example.com
 ```
 
-Share the link in `resetFile` only with that person. The link expires after 30 minutes. Changing the password cancels every other link. [Resetting the password](../../docs/capabilities/identity.mdx#reset-a-studio-password) ends the member's Studio sessions and preserves their grants.
+Share the link in `resetFile` only with that person. The link expires after 30 minutes. Changing the password cancels every other link. [Resetting the password](../../docs/capabilities/identity.mdx#reset-a-studio-password) ends everything that the old password opened. The person keeps their roles.
 
 ## Connect a production domain
 

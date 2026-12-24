@@ -5,11 +5,13 @@ description: "Operators need enough evidence to diagnose a failure, choose a rep
 
 ## See what needs attention
 
+For a standalone site, name its account and the site. In a folder that is linked to a Pakshi Cloud project, `pnpm exec pakshi status` is enough.
+
 ```sh
 pnpm exec pakshi status --account-id "$CLOUDFLARE_ACCOUNT_ID" --name "$SITE"
 ```
 
-The command asks the live Runtime of a standalone site [what needs a person](/architecture/modules#report-what-needs-a-person). It lists what you have to fix and what staff can fix in Studio, and exits with 1 if there is anything. `pakshi deploy` and `pakshi publish` print the same list once the site is live. Staff see the problems under **Activity**, where yours only say that you are needed. Pakshi Cloud has no such command yet.
+The command asks the live Runtime [what needs a person](/architecture/modules#report-what-needs-a-person). It lists what you have to fix and what staff can fix in Studio, and exits with 1 if there is anything. `pakshi deploy` and `pakshi publish` print the same list once the site is live. Staff see the problems under **Activity**, where yours only say that you are needed. On Pakshi Cloud, you need the `diagnose` permission. Publishers and project admins have it, and a [read-only login](/capabilities/identity#what-a-cli-session-can-do) keeps it.
 
 ## Inspect a form receipt
 

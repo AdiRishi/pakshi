@@ -15,9 +15,9 @@
     "linkDirectory": false
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tests",
     "build": "build-package && node scripts/build-runtime.ts && node scripts/build-guides.ts",
-    "test": "check-package"
+    "test": "check-package && node --test tests/**/*.test.ts"
   },
   "dependencies": {
     "@alchemy.run/cloudflare": "catalog:",
@@ -52,9 +52,11 @@
     "@repo/cli-session": "workspace:*",
     "@repo/cloud-client": "workspace:*",
     "@repo/cloud-contract": "workspace:*",
+    "@repo/cloudflare-account": "workspace:*",
     "@repo/content-contract": "workspace:*",
     "@repo/data-contract": "workspace:*",
     "@repo/deploy": "workspace:*",
+    "@repo/domains": "workspace:*",
     "@repo/email-contract": "workspace:*",
     "@repo/forms-contract": "workspace:*",
     "@repo/local-dev": "workspace:*",
@@ -62,11 +64,13 @@
     "@repo/package-checks": "workspace:*",
     "@repo/payments-contract": "workspace:*",
     "@repo/protocol": "workspace:*",
+    "@repo/release-format": "workspace:*",
     "@repo/runtime-assembly": "workspace:*",
     "@repo/runtime-worker": "workspace:*",
     "@repo/site-build": "workspace:*",
     "@repo/site-config": "workspace:*",
     "@repo/standalone": "workspace:*",
+    "@repo/studio-contract": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "catalog:",
     "typescript": "catalog:"

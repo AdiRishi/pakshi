@@ -1,6 +1,7 @@
 import {
   cliTokenSchema,
   credentialScopeSchema,
+  readOnlyScopes,
   type LoginApproval,
   type ProjectRole,
   type SessionScope,
@@ -50,7 +51,7 @@ export async function organizations(db: D1Database, account: string) {
 
 function allowed(role: ProjectRole, owner: boolean, readOnly: boolean, staff: boolean) {
   const scopes: SessionScope[] = roleScopes[role].filter(
-    (scope) => scope === "source.read" || (!readOnly && (scope !== "staff" || staff)),
+    (scope) => readOnlyScopes.includes(scope) || (!readOnly && (scope !== "staff" || staff)),
   );
   if (!readOnly) {
     if (scopes.some((scope) => credentialScopeSchema.safeParse(scope).success))

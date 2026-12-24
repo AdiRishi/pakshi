@@ -6,7 +6,7 @@ description: "Reviewing a preview, keeping an anonymous project, transferring ow
 A developer sends a preview to a client who forwards it to twenty colleagues. All twenty can try the site. None of them gains permission to edit it or take ownership. Pakshi Cloud issues separate links for each purpose.
 
 <Callout type="note" title="Planned">
-  `pakshi preview`, `pakshi transfer` and `pakshi pull` do not exist yet. They come after the first version of Pakshi Cloud, and this page describes how they will work there. A private managed host has [its own commands](https://github.com/AdiRishi/pakshi/blob/main/tooling/managed/README.md).
+  `pakshi preview` and `pakshi transfer` do not exist yet. They come after the first version of Pakshi Cloud, and this page describes how they will work there. A private managed host has [its own commands](https://github.com/AdiRishi/pakshi/blob/main/tooling/managed/README.md).
 </Callout>
 
 | Link | What it allows | When it stops working |
@@ -57,7 +57,7 @@ The client can choose to keep the original developer on the project. That option
 The club asks [a different agent](/audio-walks#a-different-agent-takes-over) to change the calendar. The original developer has left and the latest draft contains an unfinished redesign. The agent needs the version visitors see. Pakshi Cloud therefore keeps a copy of the source behind every [build that could be deployed again](/operations/releases). Each project has a private Git repository in [Cloudflare Artifacts](https://developers.cloudflare.com/artifacts/). The team doesn't need a GitHub account or any knowledge of Git.
 
 <Callout type="info" title="Not built yet">
-  For Pakshi Cloud projects, the Git repositories and `pakshi pull` don't exist yet. Each stored build already contains the source it was made from, and the first `pakshi pull` will read it from there.
+  The Git repositories don't exist yet. Each stored build contains the source it was made from, and [`pakshi pull`](#get-the-source-of-a-pakshi-cloud-project) reads it from there. It doesn't list drafts yet.
 </Callout>
 
 The copy includes the source, the lockfile, the `AGENTS.md` instructions, and the site's [migrations](/architecture/migrations#during-development-change-the-local-database-freely). It leaves out secrets, local Git history, installed packages, uploaded media, and personal data. Only Pakshi can create or move the references that mark each release.
@@ -65,6 +65,20 @@ The copy includes the source, the lockfile, the `AGENTS.md` instructions, and th
 A new agent runs `pakshi pull weekend-walks`. If the person using it has permission to read the source, Pakshi issues a short-lived credential for that one project and downloads the version that is live now. The CLI checks the commit ID and lists any newer drafts separately, because the latest code is not always what visitors are using. The developer can choose to continue from a draft, and doing so leaves the live site alone.
 
 For an externally built deployment, the CLI identifies who supplied the source snapshot. Pakshi can [verify the saved commit without proving which files produced a prebuilt upload](/operations/releases#build-once-in-any-of-three-places).
+
+### Get the source of a Pakshi Cloud project
+
+You need a role that can read the source, which every role except `staff` can. The folder must be new or empty.
+
+```sh
+pnpm dlx @pakshi/cli login --project weekend-walks
+pnpm dlx @pakshi/cli pull weekend-walks
+cd weekend-walks
+pnpm install
+pnpm build
+```
+
+`pull` takes the project with the folder's name. To use another folder, name both, as in `pakshi pull ../redesign --project weekend-walks`. The command also links the folder to the project, so later commands there need neither. The build gets [the same ID as the live one](/operations/releases#build-once-in-any-of-three-places).
 
 ### Get the source of a standalone site
 

@@ -8,7 +8,7 @@ import { Argument, Command, Flag } from "effect/cli";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
-import { printStatus } from "./status.js";
+import { printProblems } from "./status.js";
 import { owner, studioAccess } from "./studio.js";
 import { target } from "./target.js";
 
@@ -82,7 +82,7 @@ async function publishSite(
   { owner: email, simulateEmail, accountId, name }: Publication,
   build: Awaited<ReturnType<typeof loadBuild>>,
 ) {
-  const { deploy } = await import("@repo/standalone");
+  const { deploy, readStatus } = await import("@repo/standalone");
   const release = await deploy({
     accountId,
     name,
@@ -93,8 +93,9 @@ async function publishSite(
   });
   const access = await studioAccess(release.staff, release.headerFile, email);
   // The site is live by now, so a failed check must not look like a failed deployment.
-  await printStatus({ accountId, name }, console.error).catch((error: Error) =>
-    console.error(error.message),
+  await readStatus({ accountId, name }).then(
+    (problems) => printProblems(problems, console.error),
+    (error: Error) => console.error(error.message),
   );
   console.log(JSON.stringify({ ...release, ...access }));
 }

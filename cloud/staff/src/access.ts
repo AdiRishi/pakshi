@@ -58,12 +58,16 @@ export function bearer(request: Request, env: CloudBindings) {
   return credential;
 }
 
-export function identity(env: CloudBindings): ReturnType<typeof makeSignIn> {
-  return makeSignIn({
+export function accountDirectory(env: CloudBindings) {
+  return {
     db: env.STAFF_DB,
     origin: env.STAFF_ORIGIN,
     secret: z.string().min(32).parse(env.STAFF_SECRET),
-  });
+  };
+}
+
+export function identity(env: CloudBindings): ReturnType<typeof makeSignIn> {
+  return makeSignIn(accountDirectory(env));
 }
 
 /** The Studio permissions that somebody approved for a CLI session. */

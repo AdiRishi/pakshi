@@ -74,6 +74,11 @@ export const routeSchema = pairSchema
   );
 export type Route = z.infer<typeof routeSchema>;
 
+/** Where the releases bucket keeps one of a project's files. */
+export function releaseKey(project: string, key: string) {
+  return `projects/${project}/${key}`;
+}
+
 /** The pair that visitors have. A project has none before its first deployment. */
 export async function readRoute(bucket: R2Bucket, project: string) {
   const saved = await bucket.get(routeKey(project));

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -27,7 +27,7 @@ async function operator(context: TestContext) {
   };
 }
 
-await test("the operator publishes a build, changes a key, rolls back and gets the source", async (context) => {
+await test("the operator publishes a build, changes a key and rolls back", async (context) => {
   const { run, live } = await operator(context);
   writeVault();
   const files = join(homedir(), ".pakshi/operator", installation);
@@ -53,8 +53,6 @@ await test("the operator publishes a build, changes a key, rolls back and gets t
   await run(["rollback", "walks", "--settings", "walks.env"]);
   const calendar = await live("walks");
   assert.deepEqual([calendar.build, calendar.key], [builds[0], "key-two"]);
-  await run(["pull", "walks", builds[1] ?? "", "copy"]);
-  assert.equal(readFileSync("copy/src/index.ts", "utf8"), "map");
 });
 
 await test("the operator can't create anything for a project that nobody has created", async (context) => {
