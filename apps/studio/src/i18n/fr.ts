@@ -831,6 +831,9 @@ export const fr: typeof en = {
       failed: "Remboursement refusé",
       history: "Historique des remboursements",
       state: { pending: "En attente de confirmation", succeeded: "Remboursé", failed: "Refusé" },
+      dispute: { pending: "Contesté", succeeded: "Litige perdu", failed: "Litige gagné" },
+      disputed:
+        "La banque du client conteste ce paiement. Répondez au litige dans le tableau de bord du prestataire de paiement. Le client garde son achat, sauf si vous perdez.",
       confirming:
         "Le prestataire de paiement doit encore confirmer un remboursement de {{amount}}. Si l'attente se prolonge, vérifiez le paiement auprès de lui.",
       uncertain: "Le remboursement a peut-être abouti. Vérifiez son état avant de réessayer.",

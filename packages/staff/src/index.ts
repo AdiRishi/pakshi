@@ -94,6 +94,8 @@ export interface RefundBalance {
   readonly pending: number;
   /** A verified refund is still being applied to the purchase. */
   readonly applying: boolean;
+  /** The buyer's bank is reviewing part of the charge. */
+  readonly disputed: boolean;
   /** Includes a confirmed reversal of a zero-due sale. */
   readonly full: boolean;
   readonly failed: boolean;
@@ -103,6 +105,7 @@ export interface RefundHistory extends RefundBalance {
   /** Reuse this key for retries. Read the new balance before requesting another refund. */
   readonly nextKey: string | null;
   readonly attempts: readonly {
+    readonly kind: "refund" | "dispute";
     readonly refundId: string | null;
     readonly amount: number;
     readonly createdAt: number;

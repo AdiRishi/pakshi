@@ -80,6 +80,8 @@ export function RefundProgress({ sale }: { sale: Sale }) {
   const locale = useLocale();
   const { balance, currency } = sale;
   if (!balance) return null;
+  if (balance.disputed)
+    return <p className="bg-beak-wash rounded-xl p-4 text-pretty">{t("orders.refund.disputed")}</p>;
   if (balance.pending > 0) {
     return (
       <output className="bg-mist block rounded-xl p-4 text-pretty">
@@ -105,6 +107,7 @@ export function RefundLabel({ balance, currency }: { balance: RefundBalance; cur
   const locale = useLocale();
   const money = (value: number) => formatMoney(value, currency, locale);
   function label() {
+    if (balance.disputed) return t("orders.refund.dispute.pending");
     if (balance.pending) return t("orders.refund.pending", { amount: money(balance.pending) });
     if (balance.applying) return t("orders.refund.updating");
     if (balance.failed) return t("orders.refund.failed");
@@ -126,13 +129,13 @@ export function Refunds({ sale }: { sale: Sale }) {
     <section className="border-line mt-8 border-t pt-6">
       <h2 className="text-base">{t("orders.refund.history")}</h2>
       <ol className="divide-line mt-1 divide-y">
-        {balance.attempts.map(({ amount, createdAt, refundId, status, applied }, index) => (
+        {balance.attempts.map(({ kind, amount, createdAt, refundId, status, applied }, index) => (
           <li key={refundId ?? index} className="flex items-start justify-between gap-4 py-3">
             <div className="min-w-0">
               <p className="font-medium">
                 {status === "succeeded" && !applied
                   ? t("orders.refund.updating")
-                  : t(`orders.refund.state.${status}`)}
+                  : t(`orders.refund.${kind === "dispute" ? "dispute" : "state"}.${status}`)}
               </p>
               <time className="text-muted text-sm" dateTime={new Date(createdAt).toISOString()}>
                 {formatMoment(createdAt, locale, "medium")}

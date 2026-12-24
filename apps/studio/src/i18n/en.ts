@@ -809,6 +809,9 @@ export const en = {
       failed: "Refund declined",
       history: "Refund history",
       state: { pending: "Awaiting confirmation", succeeded: "Refunded", failed: "Declined" },
+      dispute: { pending: "Disputed", succeeded: "Dispute lost", failed: "Dispute won" },
+      disputed:
+        "The customer's bank is disputing this payment. Answer the dispute in the payment provider's dashboard. The customer keeps the purchase unless you lose.",
       confirming:
         "Waiting for the payment provider to confirm a refund of {{amount}}. If this takes long, check the payment with the provider.",
       uncertain: "The refund may have gone through. Check its status before trying again.",

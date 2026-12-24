@@ -70,7 +70,8 @@ const merchant: PaymentProvider = {
   read: charge,
   expire: charge,
   verify: async () => null,
-  refunds: { start: refund, read: refund },
+  reversals: async () => [],
+  refunds: { start: refund },
 };
 
 export async function paidOrder() {
