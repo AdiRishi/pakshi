@@ -30,11 +30,16 @@ const PrepareDatabase = Alchemy.Action(
     version: string | undefined;
   }) {
     const headers = { Authorization: "Bearer " + Redacted.value(input.token) };
-    // A new address, or a new version of a Worker, takes a moment to reach every location.
-    yield* Effect.tryPromise(async () => {
+    const initialize = async () => {
       const response = await fetch(input.url + "/cloud/initialize", { method: "POST", headers });
       if (!response.ok || (await response.text()) !== input.version)
         throw new Error(`The control Worker answered with HTTP ${response.status}.`);
+    };
+    // A new address, or a new version of a Worker, takes a moment to reach every location. Until
+    // then, wrong answers come between right ones.
+    yield* Effect.tryPromise(async () => {
+      await initialize();
+      await Promise.all(Array.from({ length: 10 }, initialize));
     }).pipe(Effect.retry({ times: 60, schedule: Schedule.spaced("2 seconds") }));
   }),
 );
