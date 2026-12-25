@@ -1,6 +1,7 @@
 import type { Call, Refusal } from "@repo/runtime";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
+import type { SqlError } from "effect/sql/SqlError";
 import type { Statement } from "effect/sql/Statement";
 
 import type { Opens } from "./contract/index.ts";
@@ -45,6 +46,8 @@ export class Access extends Context.Service<
     readonly change: (reason: Reason, period: Period) => Statements<never>;
     /** Ends a reason now, for good. */
     readonly end: (reason: Reason, because: Ending) => Statements<never>;
+    /** What an account may open for good, so that nobody sells it to them again. */
+    readonly forGood: (accountId: string) => Effect.Effect<Opens, SqlError>;
     /** Forgets an account, for the batch that deletes it. The site hears nothing. */
     readonly forget: (accountId: string) => readonly Statement<object>[];
   }

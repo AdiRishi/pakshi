@@ -1,3 +1,4 @@
+import { Access } from "@repo/access";
 import { Records, refusalOf } from "@repo/data";
 import type { Refusal, RuleBroken } from "@repo/runtime";
 import * as Effect from "effect/Effect";
@@ -6,13 +7,13 @@ import * as Schema from "effect/Schema";
 import { actAt } from "../act.ts";
 import { again, Books } from "../books/books.ts";
 import type { Attempt, Payment } from "../books/rows.ts";
-import { Access } from "../neighbours/access.ts";
-import type {
-  Charge,
-  ChargeStanding,
-  Checkout,
-  PaymentProvider,
-  Standing,
+import {
+  type Charge,
+  type ChargeStanding,
+  type Checkout,
+  type PaymentProvider,
+  ProviderUnclear,
+  type Standing,
 } from "../provider/index.ts";
 import { Providers } from "../providers.ts";
 import { periodWhileCharging } from "../renewing/calendar.ts";
@@ -71,7 +72,12 @@ const look = Effect.fnUntraced(function* (provider: PaymentProvider, attempt: At
   if (attempt.kind !== "charge") return yield* provider.look(checkoutOf(attempt));
   const charge = Schema.decodeUnknownSync(AskedCharge)(attempt.asked);
   const known = yield* provider.lookCharge(charge);
-  return known ?? (yield* provider.charge(charge));
+  if (known) return known;
+  if (attempt.state === "asked") return yield* provider.charge(charge);
+  return yield* new ProviderUnclear({
+    message: `${provider.name} no longer finds this charge.`,
+    keyRefused: false,
+  });
 });
 
 /** What a page wants to know: whether the money is there, on its way, or didn't come. */

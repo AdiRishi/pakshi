@@ -1,7 +1,7 @@
+import type { Period } from "@repo/access";
 import * as Effect from "effect/Effect";
 
 import type { Subscription } from "../books/rows.ts";
-import type { Period } from "../neighbours/access.ts";
 import { chargesAlone, Providers, providerNameFor } from "../providers.ts";
 import { graceDays, nextStep, type RenewalStep } from "../rules/renewals.ts";
 

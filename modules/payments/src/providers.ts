@@ -1,8 +1,14 @@
 import { Call, Refusal } from "@repo/runtime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import type { SqlError } from "effect/sql/SqlError";
 
-import type { Amount, PaymentProvider, ProviderUnclear } from "./provider/index.ts";
+import type {
+  Amount,
+  PaymentProvider,
+  ProviderRefused,
+  ProviderUnclear,
+} from "./provider/index.ts";
 
 /** The companies that collect money, by the name that `payments.currencies` gives them. */
 export class Providers extends Context.Service<
@@ -10,6 +16,16 @@ export class Providers extends Context.Service<
   {
     /** Fails if the owner didn't give Pakshi the keys, or if there is no such provider. */
     readonly get: (name: string) => Effect.Effect<PaymentProvider, ProviderUnclear>;
+    /**
+     * Checks the keys, and tells the company to send its notices to this address if it lets us.
+     * A site does this each time a release goes live.
+     */
+    readonly connect: (
+      name: string,
+      notices: URL,
+    ) => Effect.Effect<void, ProviderRefused | ProviderUnclear | SqlError>;
+    /** The settings that a provider can't work without. */
+    readonly settings: (name: string) => readonly string[];
   }
 >()("@repo/payments/Providers") {}
 

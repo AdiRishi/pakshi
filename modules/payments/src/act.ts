@@ -4,7 +4,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-const What = Schema.Literals(["attempt", "subscription", "refund", "news", "notice"]);
+const What = Schema.Literals(["attempt", "subscription", "refund", "taken_back", "news", "notice"]);
 
 /** Does what is due for one thing. Doing it twice, or too early, changes nothing. */
 export const actJob = call("payments.act", {
@@ -28,3 +28,9 @@ export const actAt = Effect.fnUntraced(function* (
     { key: `${what}:${id}`, ...(isLater && { at: new Date(at) }) },
   );
 });
+
+/** Compares the books with those of the providers. */
+export const compareJob = call("payments.compare", { input: {}, output: Schema.Void });
+
+/** Finds everything that is due, also what a crash or a restored backup left behind. */
+export const sweepJob = call("payments.sweep", { input: {}, output: Schema.Void });

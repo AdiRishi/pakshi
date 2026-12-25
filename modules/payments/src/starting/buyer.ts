@@ -2,8 +2,9 @@ import { Records } from "@repo/data";
 import { Call, Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
-import { People } from "../neighbours/accounts.ts";
+import type { RecordName } from "../rules/plans.ts";
 import type { Purchaser, Sale } from "../rules/purchase.ts";
+import { currentPerson, personOf } from "./people.ts";
 
 /** Who buys, as far as anybody knows before they pay. */
 export interface KnownBuyer {
@@ -17,7 +18,7 @@ export interface KnownBuyer {
 
 /** Whether only somebody with an account can buy this. */
 export const needsAccount = Effect.fnUntraced(function* (
-  sale: Pick<Sale, "opens" | "creates" | "for" | "every">,
+  sale: Pick<Sale, "opens" | "for" | "every"> & { readonly creates: readonly RecordName[] },
 ) {
   if (sale.opens) return true;
   const { collections } = (yield* Call).release.definition;
@@ -53,12 +54,11 @@ export const readBuyer = Effect.fnUntraced(function* (
   given: { readonly name: string | null; readonly email: string | null },
 ) {
   const { visitor } = yield* Call;
-  const people = yield* People;
-  const person = visitor ? yield* people.current : null;
+  const person = visitor ? yield* currentPerson : null;
   if (visitor && !person && (yield* needsAccount(sale)))
     return yield* new Refusal({ code: "signed_out", message: "They must sign in to buy this." });
   const accountId = yield* checkRecord(sale, person?.id ?? null);
-  const owner = person ?? (accountId === null ? null : yield* people.get(accountId));
+  const owner = person ?? (accountId === null ? null : yield* personOf(accountId));
   return {
     accountId,
     guest: person ? null : (visitor?.guest ?? null),

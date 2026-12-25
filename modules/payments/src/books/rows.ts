@@ -21,6 +21,8 @@ export const Deal = Schema.Struct({
   calendar: Calendar,
   /** It starts when older plans end, and is charged then. */
   waits: Schema.Boolean,
+  /** The charge for this time. */
+  due: Schema.Int,
   /** The older plans that stop, by the ID of the subscription whose time it is. */
   stops: Schema.Array(
     Schema.Struct({
@@ -125,6 +127,8 @@ export const Subscription = Schema.Struct({
   changing: Text,
   endedBecause: Text,
   endedAt: Maybe,
+  /** The records that went with it. */
+  removed: Schema.NullOr(json(Schema.Array(RecordName))),
   nextAt: Maybe,
   createdAt: Time,
   version: Schema.Int,

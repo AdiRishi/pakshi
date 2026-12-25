@@ -682,6 +682,12 @@ importers:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20261217.1
+      '@repo/access':
+        specifier: workspace:*
+        version: link:../access
+      '@repo/accounts':
+        specifier: workspace:*
+        version: link:../accounts
       '@repo/data':
         specifier: workspace:*
         version: link:../data
@@ -691,6 +697,9 @@ importers:
       '@repo/email':
         specifier: workspace:*
         version: link:../email
+      '@repo/pages':
+        specifier: workspace:*
+        version: link:../../packages/pages
       '@repo/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
@@ -701,6 +710,9 @@ importers:
       '@cloudflare/vitest-plugin':
         specifier: 'catalog:'
         version: 1.13.0(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      '@repo/files':
+        specifier: workspace:*
+        version: link:../files
       '@repo/testing':
         specifier: workspace:*
         version: link:../../tooling/testing

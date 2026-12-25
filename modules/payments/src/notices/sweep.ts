@@ -1,0 +1,85 @@
+import { Records } from "@repo/data";
+import * as Effect from "effect/Effect";
+import type { Statement } from "effect/sql/Statement";
+
+import { actAt } from "../act.ts";
+import { again, Books } from "../books/books.ts";
+import { Providers } from "../providers.ts";
+
+const minute = 60_000;
+const day = 24 * 60 * minute;
+/** An open payment that nobody came back to. One for a record stays for as long as the record. */
+const forgetOpenAfter = 7 * day;
+const forgetNewsAfter = 60 * day;
+const atOnce = 200;
+
+interface Named {
+  readonly id: string;
+}
+
+/**
+ * Saves a job for everything that is due. Each batch saves its own jobs, so this only finds what a
+ * crash, a restored backup or a deleted record left behind.
+ */
+export const sweep = Effect.gen(function* () {
+  const { sql, batch, now } = yield* Books;
+  const due = {
+    attempt: sql<Named>`SELECT id FROM payments_attempts WHERE look_at <= ${now} LIMIT ${atOnce}`,
+    subscription: sql<Named>`SELECT id FROM payments_subscriptions WHERE next_at <= ${now}
+      LIMIT ${atOnce}`,
+    refund: sql<Named>`SELECT id FROM payments_refunds WHERE look_at <= ${now} LIMIT ${atOnce}`,
+    news: sql<Named>`SELECT id FROM payments_news WHERE told_at IS NULL LIMIT ${atOnce}`,
+    notice: sql<Named>`SELECT id FROM payments_notices WHERE arrived_at < ${now - day} LIMIT ${atOnce}`,
+  } as const;
+  for (const what of ["attempt", "subscription", "refund", "news", "notice"] as const) {
+    const rows = yield* due[what];
+    const jobs: Statement<object>[] = [];
+    for (const { id } of rows) jobs.push(yield* actAt(what, id));
+    if (jobs.length) yield* batch(jobs);
+  }
+  yield* closeForgotten;
+  yield* forgetCards;
+  yield* sql`DELETE FROM payments_news WHERE told_at < ${now - forgetNewsAfter}`;
+});
+
+const closeForgotten = Effect.gen(function* () {
+  const books = yield* Books;
+  const { sql, now } = books;
+  const old = yield* books.payments(sql`state = 'open' AND for_id IS NULL
+    AND subscription_id IS NULL AND created_at < ${now - forgetOpenAfter}
+    AND id NOT IN (SELECT payment_id FROM payments_attempts
+      WHERE look_at IS NOT NULL AND payment_id IS NOT NULL)`);
+  const records = yield* Records;
+  for (const payment of old.slice(0, atOnce))
+    yield* again(
+      Effect.gen(function* () {
+        yield* books.batch([
+          books.unchanged("payments", payment),
+          books.update("payments", payment.id, { state: "closed", closedBecause: "forgotten" }),
+          ...(yield* records
+            .release(payment.creates)
+            .pipe(Effect.catchTag("Refusal", () => Effect.succeed([])))),
+        ]);
+      }),
+    );
+});
+
+/** A provider keeps a card only while something renews with it. */
+const forgetCards = Effect.gen(function* () {
+  const books = yield* Books;
+  const { sql, update } = books;
+  const over = yield* books.subscriptions(sql`state IN ('ended', 'replaced')
+    AND method IS NOT NULL AND NOT EXISTS (SELECT 1 FROM payments_subscriptions other
+      WHERE other.method = payments_subscriptions.method AND other.state IN ('active', 'waiting'))`);
+  for (const { id, method, provider: name, account } of over.slice(0, atOnce)) {
+    if (!method || name === null) continue;
+    const provider = yield* (yield* Providers).get(name);
+    if (provider.account === account) yield* provider.forget(method);
+    yield* update("payments_subscriptions", id, { method: null });
+  }
+}).pipe(
+  // It tries again in an hour.
+  Effect.catchTag("ProviderUnclear", (error) =>
+    Effect.logWarning("A provider still keeps a card that nothing needs", error),
+  ),
+);

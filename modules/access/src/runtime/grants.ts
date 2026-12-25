@@ -85,6 +85,17 @@ export const accessServiceLayer = Layer.effect(
             closes_because = ${because}, ended = 1 WHERE ${of(reason)}`,
         );
       }, Effect.provideContext(services)),
+      forGood: (accountId) =>
+        Effect.map(
+          sql<Item>`SELECT DISTINCT collection, entry FROM access_grants
+            WHERE account_id = ${accountId} AND closes_at IS NULL AND ended = 0`,
+          (items) =>
+            Object.fromEntries(
+              [...Map.groupBy(items, ({ collection }) => collection)].map(
+                ([collection, entries]) => [collection, entries.map(({ entry }) => entry)],
+              ),
+            ),
+        ),
       forget: (accountId) => [
         sql`DELETE FROM access_grants WHERE account_id = ${accountId}`,
         sql`DELETE FROM access_told WHERE account_id = ${accountId}`,

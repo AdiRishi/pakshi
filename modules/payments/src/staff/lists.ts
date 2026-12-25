@@ -1,0 +1,188 @@
+import { wireMoney } from "@repo/definition";
+import { Refusal } from "@repo/runtime";
+import * as Effect from "effect/Effect";
+import type { Statement } from "effect/sql/Statement";
+
+import { Books } from "../books/books.ts";
+import { recordFor, type Payment, type Subscription } from "../books/rows.ts";
+import type { PaymentLine, StaffInput, SubscriptionLine } from "../contract/staff.ts";
+import { statusOf } from "../reading/present.ts";
+import { totalOf } from "../rules/money.ts";
+
+const pageSize = 50;
+
+const paymentLine = (payment: Payment): PaymentLine => ({
+  id: payment.id,
+  title: payment.title,
+  amount: wireMoney(payment.amount, payment.currency),
+  refunded: payment.refunded > 0 ? wireMoney(payment.refunded, payment.currency) : null,
+  status: statusOf(payment),
+  buyer: { name: payment.buyerName, email: payment.buyerEmail },
+  createdAt: payment.createdAt,
+  paidAt: payment.paidAt,
+  subscription: payment.subscriptionId,
+});
+
+const stateOf = ({
+  state,
+  renews,
+  failedAt,
+  replacedBy,
+}: Subscription): SubscriptionLine["state"] => {
+  if (state === "ended" || state === "replaced") return "over";
+  if (state === "waiting") return "waiting";
+  if (!renews || replacedBy !== null) return "cancelled";
+  return failedAt === null ? "active" : "failing";
+};
+const subscriptionLine = (one: Subscription): SubscriptionLine => ({
+  id: one.id,
+  title: one.title,
+  amount: wireMoney(one.price, one.currency),
+  every: one.every,
+  state: stateOf(one),
+  buyer: { name: one.buyerName, email: one.buyerEmail },
+  paidUntil: one.paidUntil,
+});
+
+/** The rows after the last one of the page before, which the cursor names. */
+const pageOf = <Row extends { readonly createdAt: number; readonly id: string }>(
+  rows: readonly Row[],
+) => {
+  const items = rows.slice(0, pageSize);
+  const last = items.at(-1);
+  const nextCursor = rows.length > pageSize && last ? `${last.createdAt} ${last.id}` : null;
+  return { items, nextCursor };
+};
+
+const matching = (
+  { sql }: Books,
+  { search, cursor }: { search: string; cursor: string | null },
+) => {
+  const words = search.trim();
+  const [time = "", id = ""] = cursor?.split(" ") ?? [];
+  // `instr` has no signs with a meaning of their own, as LIKE has.
+  const isIn = (column: string) =>
+    sql`instr(lower(coalesce(${sql.literal(column)}, '')), ${words.toLowerCase()}) > 0`;
+  return sql`(${words} = '' OR id = ${words} OR ${isIn("title")} OR ${isIn("buyer_name")}
+      OR ${isIn("buyer_email")})
+    AND (${cursor} IS NULL OR created_at < ${Number(time)}
+      OR (created_at = ${Number(time)} AND id < ${id}))`;
+};
+
+/** How `statusOf` reads in SQL. */
+const hasStatus = ({ sql }: Books, status: PaymentLine["status"]): Statement<object> => {
+  const isBack = sql`((amount > 0 AND refunded >= amount)
+    OR (amount = 0 AND closed_because = 'refunded'))`;
+  switch (status) {
+    case "paid":
+      return sql`state = 'paid' AND NOT coalesce(${isBack}, 0)`;
+    case "refunded":
+      return sql`state = 'paid' AND ${isBack}`;
+    case "processing":
+      return sql`state = 'processing'`;
+    case "failed":
+      return sql`(state = 'closed' OR (state IN ('open', 'agreed') AND failed_at IS NOT NULL))`;
+    case "unpaid":
+      return sql`state IN ('open', 'agreed') AND failed_at IS NULL`;
+  }
+};
+
+export const searchPayments = Effect.fnUntraced(function* (input: StaffInput<"money.payments">) {
+  const books = yield* Books;
+  const { sql, newestPayments } = books;
+  const { status, from, until } = input;
+  const rows = yield* newestPayments(
+    sql`${matching(books, input)}
+      AND ${status === null ? sql`1` : hasStatus(books, status)}
+      AND coalesce(paid_at, created_at) >= ${from ?? 0}
+      AND coalesce(paid_at, created_at) < ${until ?? Number.MAX_SAFE_INTEGER}`,
+    pageSize + 1,
+  );
+  const { items, nextCursor } = pageOf(rows);
+  return { items: items.map(paymentLine), nextCursor };
+});
+
+export const searchSubscriptions = Effect.fnUntraced(function* (
+  input: StaffInput<"money.subscriptions">,
+) {
+  const books = yield* Books;
+  const { sql, newestSubscriptions } = books;
+  const states = {
+    waiting: sql`state = 'waiting'`,
+    active: sql`state = 'active' AND renews = 1 AND replaced_by IS NULL AND failed_at IS NULL`,
+    failing: sql`state = 'active' AND renews = 1 AND replaced_by IS NULL
+      AND failed_at IS NOT NULL`,
+    cancelled: sql`state = 'active' AND (renews = 0 OR replaced_by IS NOT NULL)`,
+    over: sql`state IN ('ended', 'replaced')`,
+  } satisfies { readonly [State in SubscriptionLine["state"]]: Statement<object> };
+  const rows = yield* newestSubscriptions(
+    sql`${matching(books, input)} AND ${input.state === null ? sql`1` : states[input.state]}`,
+    pageSize + 1,
+  );
+  const { items, nextCursor } = pageOf(rows);
+  return { items: items.map(subscriptionLine), nextCursor };
+});
+
+const storyOf = ({ sql }: Books, about: Statement<object>) =>
+  sql<{ at: number; words: string }>`SELECT at, words FROM payments_story WHERE ${about}
+    ORDER BY number`;
+
+const missing = () => new Refusal({ code: "not_found", message: "There is nothing with this ID." });
+
+export const showPayment = Effect.fnUntraced(function* ({ id }: StaffInput<"money.payment">) {
+  const books = yield* Books;
+  const { sql } = books;
+  const payment = yield* books.payment(id);
+  if (!payment) return yield* missing();
+  const { currency, credit, creates, metadata, paidBy } = payment;
+  const left = (yield* books.holdings([id])).get(id) ?? [];
+  const attempt = paidBy === null ? null : yield* books.attempt(paidBy);
+  const refunds = yield* books.refunds(sql`source = ${id} OR payment_id = ${id}`);
+  return {
+    ...paymentLine(payment),
+    left: wireMoney(totalOf(left), currency),
+    credit: wireMoney(credit, currency),
+    creates,
+    for: recordFor(payment),
+    metadata,
+    provider: attempt?.provider ?? null,
+    reference: attempt?.reference ?? null,
+    refunds: refunds.map((one) => ({
+      id: one.id,
+      amount: wireMoney(one.amount, one.currency),
+      state: one.state,
+      why: one.why,
+      reason: one.reason,
+      at: one.createdAt,
+    })),
+    story: yield* storyOf(books, sql`payment_id = ${id}`),
+  };
+});
+
+export const showSubscription = Effect.fnUntraced(function* ({
+  id,
+}: StaffInput<"money.subscription">) {
+  const books = yield* Books;
+  const { sql } = books;
+  const one = yield* books.subscription(id);
+  if (!one) return yield* missing();
+  const payments = yield* books.payments(sql`subscription_id = ${id}`);
+  return {
+    ...subscriptionLine(one),
+    card: one.method?.label ?? null,
+    payments: payments.map(paymentLine),
+    story: yield* storyOf(books, sql`subscription_id = ${id}`),
+  };
+});
+
+export const listAttention = Effect.gen(function* () {
+  const { sql } = yield* Books;
+  return yield* sql<{
+    about: string;
+    payment: string | null;
+    subscription: string | null;
+    words: string;
+    at: number;
+  }>`SELECT about, payment_id AS payment, subscription_id AS subscription, words, at
+    FROM payments_attention WHERE solved_at IS NULL ORDER BY at`;
+});

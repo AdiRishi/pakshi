@@ -17,6 +17,16 @@ export interface Page {
   readonly wide?: boolean;
   /** Other sites that a form of this page leads to, such as "https://accounts.google.com". */
   readonly formsLeadTo?: readonly string[];
+  /** Loads the page again after so many seconds, without a script. */
+  readonly refreshAfter?: number;
+  /** Runs when the page is there. It may load what `embeds` names. */
+  readonly script?: string;
+  /** Another company's part of this page, such as the form of a payment provider. */
+  readonly embeds?: {
+    /** Such as "https://*.razorpay.com". */
+    readonly origins: readonly string[];
+    readonly script?: string;
+  };
 }
 
 /** Everything about these pages belongs to one person, so nobody may keep a copy. */
@@ -42,7 +52,7 @@ const answer = (
 /** A frame follows the site: it is only dark inside a page that is. It runs before anything shows. */
 const followSite = `try{let s=getComputedStyle(frameElement).colorScheme;document.documentElement.style.colorScheme=s==="normal"?"light":s}catch{}`;
 
-const write = Effect.fnUntraced(function* (visit: Visit, page: Page, script: string | null) {
+const write = Effect.fnUntraced(function* (visit: Visit, page: Page) {
   const { name } = (yield* Call).release.definition;
   const styles = stylesFor(yield* (yield* Colours).read);
   const nonce = crypto.randomUUID();
@@ -55,6 +65,7 @@ const write = Effect.fnUntraced(function* (visit: Visit, page: Page, script: str
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>${page.title} | ${name}</title>
+${page.refreshAfter !== undefined && html`<meta http-equiv="refresh" content="${page.refreshAfter}">`}
 ${framed && run(followSite)}
 <style nonce="${nonce}">${new Html(styles)}</style>
 </head>
@@ -65,14 +76,18 @@ ${!framed && html`<p class="site"><a href="/">${name}</a></p>`}
 ${page.body}
 </main>
 </div>
-${script !== null && run(script)}
+${page.embeds?.script !== undefined && html`<script nonce="${nonce}" src="${page.embeds.script}"></script>`}
+${page.script !== undefined && run(page.script)}
 </body>
 </html>`;
+  const { origins = [] } = page.embeds ?? {};
   const policy = [
     "default-src 'none'",
-    `script-src 'nonce-${nonce}'`,
+    ["script-src", `'nonce-${nonce}'`, ...origins].join(" "),
+    ...(page.script === undefined ? [] : [["connect-src 'self'", ...origins].join(" ")]),
+    ...(origins.length ? [["frame-src", ...origins].join(" ")] : []),
     `style-src 'nonce-${nonce}'`,
-    "img-src 'self'",
+    ["img-src 'self'", ...origins].join(" "),
     `form-action ${["'self'", ...(page.formsLeadTo ?? [])].join(" ")}`,
     "frame-ancestors 'self'",
     "base-uri 'none'",
@@ -85,7 +100,7 @@ ${script !== null && run(script)}
 });
 
 /** Shows a page of Pakshi, in the site's colours. */
-export const show = (visit: Visit, page: Page) => write(visit, page, null);
+export const show = (visit: Visit, page: Page) => write(visit, page);
 
 /** Goes on to another page of Pakshi, in the same frame if there is one. */
 export const goOn = (visit: Visit, path: string, cookies?: readonly NewCookie[]) =>
@@ -107,9 +122,10 @@ export const leave = Effect.fnUntraced(function* (
   const body = html`<p>
     <a class="button" id="go" href="${address.href}" target="_top">${go}</a>
   </p>`;
-  return yield* write(
-    visit,
-    { title, body, ...(cookies && { cookies }) },
-    `top.location.replace(document.getElementById("go").href)`,
-  );
+  return yield* write(visit, {
+    title,
+    body,
+    ...(cookies && { cookies }),
+    script: `top.location.replace(document.getElementById("go").href)`,
+  });
 });

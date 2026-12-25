@@ -1,3 +1,4 @@
+import { Access } from "@repo/access";
 import { Records } from "@repo/data";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
@@ -12,10 +13,9 @@ import {
   type Payment,
   type Subscription,
 } from "../books/rows.ts";
-import { Access } from "../neighbours/access.ts";
 import type { SavedMethod } from "../provider/index.ts";
 import { periodOf } from "../renewing/calendar.ts";
-import { covers } from "../rules/opens.ts";
+import { covers, opensOf } from "../rules/opens.ts";
 import { beginPlan, moveCredit, NotAsAgreed, reasonFor, saveSubscription } from "./plan.ts";
 
 /** Money that a provider has for us. */
@@ -49,6 +49,7 @@ export const deliver = Effect.fnUntraced(function* (
   const paidAt = arrived?.at ?? now;
   const about = { payment: payment.id, subscription: payment.subscriptionId };
   const news = yield* nameFor("news", payment.id, "paid");
+  const agreed = yield* nameFor("news", payment.id, "agreed");
   const statements: Statement<object>[] = [
     unchanged("payments", payment),
     ...(arrived
@@ -78,6 +79,8 @@ export const deliver = Effect.fnUntraced(function* (
     method: arrived.method,
   };
   let subscriptionId = payment.subscriptionId;
+  /** They agreed to a plan that starts later, and nothing was charged. */
+  const isAgreed = payment.every !== null && subscriptionId === null && deal?.waits === true;
   if (payment.every === null) {
     statements.push(...(yield* openOnce(payment)));
   } else if (payment.subscriptionId === null) {
@@ -100,6 +103,14 @@ export const deliver = Effect.fnUntraced(function* (
           VALUES (${payment.id}, ${collection}, ${id})`,
       ),
     );
+  if (isAgreed)
+    return [
+      ...statements,
+      update("payments", payment.id, { state: "agreed", amount: deal.due, deal, subscriptionId }),
+      tell({ ...about, subscription: subscriptionId }, "They agreed to a plan that starts later."),
+      books.news(agreed, "agreed", { ...about, subscription: subscriptionId }, {}),
+      yield* actAt("news", agreed),
+    ];
   statements.push(
     update("payments", payment.id, {
       state: "paid",
@@ -126,7 +137,7 @@ const openOnce = Effect.fnUntraced(function* (payment: Payment) {
   const access = yield* Access;
   const { id, accountId, opens, opensUntil } = payment;
   const onlyOpens = !payment.creates.length && !recordFor(payment);
-  if (onlyOpens && payment.price > 0 && covers(yield* access.owned(accountId), opens))
+  if (onlyOpens && payment.price > 0 && covers(opensOf(yield* access.forGood(accountId)), opens))
     return yield* new NotAsAgreed({ why: "they have this for good already" });
   const until = opensUntil === null ? null : new Date(opensUntil);
   return yield* access.give({ accountId, kind: "payment", id }, opens, { until });

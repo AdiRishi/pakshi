@@ -1,3 +1,4 @@
+import { Access } from "@repo/access";
 import { Records, refusalOf } from "@repo/data";
 import { Call, Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
@@ -8,9 +9,9 @@ import { newSecret } from "../books/names.ts";
 import { plansOf } from "../books/plans.ts";
 import { recordFor, type Payment } from "../books/rows.ts";
 import type { PaymentsInput } from "../contract/index.ts";
-import { Access } from "../neighbours/access.ts";
 import { chooseLanguage } from "../page/language.ts";
 import { providerNameFor, Providers } from "../providers.ts";
+import { opensOf } from "../rules/opens.ts";
 import { decide } from "../rules/plans.ts";
 import { nothingToPay, purchaseName, type Sale } from "../rules/purchase.ts";
 import { deliver } from "../settling/arrive.ts";
@@ -53,7 +54,7 @@ export const start = Effect.fn("payments.start")(function* (
 const hasNothingToPay = Effect.fnUntraced(function* (sale: Sale, buyer: KnownBuyer) {
   const access = yield* Access;
   const { accountId } = buyer;
-  const owns = accountId === null ? {} : yield* access.owned(accountId);
+  const owns = accountId === null ? {} : opensOf(yield* access.forGood(accountId));
   if (nothingToPay(sale, owns) === "owned") return { payment: crypto.randomUUID() };
   if (sale.every === null) return null;
   const books = yield* Books;

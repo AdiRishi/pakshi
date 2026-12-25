@@ -100,6 +100,8 @@ export const Books = Effect.gen(function* () {
         [id, version],
       ),
     );
+  /** Stops the batch if this finds something, so that everything is decided again. */
+  const changedIf = (found: Statement<object>) => guard(changed, found);
   const attemptUnchanged = ({ id, state, looks }: AttemptRow) =>
     guard(
       changed,
@@ -147,6 +149,19 @@ export const Books = Effect.gen(function* () {
       sql<object>`SELECT * FROM payments_refunds WHERE ${where} ORDER BY created_at, id`,
       readRefunds,
     );
+  /** For lists that staff page through. */
+  const newestPayments = (where: Statement<object>, limit: number) =>
+    Effect.flatMap(
+      sql<object>`SELECT * FROM payments WHERE ${where} ORDER BY created_at DESC, id DESC
+        LIMIT ${limit}`,
+      readPayments,
+    );
+  const newestSubscriptions = (where: Statement<object>, limit: number) =>
+    Effect.flatMap(
+      sql<object>`SELECT * FROM payments_subscriptions WHERE ${where}
+        ORDER BY created_at DESC, id DESC LIMIT ${limit}`,
+      readSubscriptions,
+    );
   const first = <Row, E, R>(rows: Effect.Effect<readonly Row[], E, R>) =>
     Effect.map(rows, ([row]) => row ?? null);
 
@@ -158,6 +173,7 @@ export const Books = Effect.gen(function* () {
     insert,
     update,
     unchanged,
+    changedIf,
     attemptUnchanged,
     refundUnchanged,
     tell,
@@ -167,6 +183,8 @@ export const Books = Effect.gen(function* () {
     subscriptions,
     attempts,
     refunds,
+    newestPayments,
+    newestSubscriptions,
     payment: (id: string) => first(payments(sql`id = ${id}`)),
     subscription: (id: string) => first(subscriptions(sql`id = ${id}`)),
     attempt: (id: string) => first(attempts(sql`id = ${id}`)),

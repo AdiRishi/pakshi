@@ -1,0 +1,377 @@
+import { accessLayer, accessModule } from "@repo/access/runtime";
+import { Accounts, CurrentAccount } from "@repo/accounts";
+import { Accounts as DataAccounts, dataLayer, dataModule } from "@repo/data";
+import type { CollectionDefinition, Json, SiteDefinition, WireMoney } from "@repo/definition";
+import { Email, type NewEmail } from "@repo/email";
+import { Files } from "@repo/files";
+import { Colours, pagesModule } from "@repo/pages";
+import { Call, Database, Events, Jobs, Refusal, type Visitor } from "@repo/runtime";
+import {
+  activateRelease,
+  addRelease,
+  deliver,
+  dispatcherOf,
+  findRelease,
+  jobMigrations,
+  migrate,
+  releaseMigrations,
+  type JobMessage,
+} from "@repo/runtime/host";
+import { env } from "cloudflare:workers";
+import * as Clock from "effect/Clock";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as HttpRouter from "effect/http/HttpRouter";
+import * as Layer from "effect/Layer";
+import type * as Rpc from "effect/rpc/Rpc";
+import type * as RpcGroup from "effect/rpc/RpcGroup";
+import * as Schema from "effect/Schema";
+
+import type { PaymentsInput } from "../src/contract/index.ts";
+import { PaymentsCalls } from "../src/contract/index.ts";
+import {
+  type Mood,
+  inDatabase,
+  pretendBank,
+  pretendMigrations,
+  pretendProvider,
+} from "../src/pretend/index.ts";
+import {
+  afterDeletingLayer,
+  noticeRoute,
+  paymentRoutes,
+  paymentsLayer,
+  paymentsModule,
+  Providers,
+  SiteAddress,
+} from "../src/runtime.ts";
+import { atTime } from "./clock.ts";
+import { fragile, Life } from "./fragile-database.ts";
+
+declare global {
+  namespace Cloudflare {
+    interface Env {
+      DB: D1Database;
+    }
+  }
+}
+
+export const minute = 60_000;
+export const day = 24 * 60 * minute;
+const address = "https://school.example";
+
+const text = { kind: "text" } as const;
+const records = (
+  fields: CollectionDefinition["fields"],
+  more: Partial<CollectionDefinition> = {},
+): CollectionDefinition => ({ made: "records", fields, ...more });
+
+export const definition: SiteDefinition = {
+  name: "A school",
+  timeZone: "Europe/London",
+  languages: ["en-GB", "fr"],
+  accounts: { join: "anyone", signInWith: ["email"], fields: {} },
+  email: { from: "hello@school.example" },
+  payments: { currencies: { GBP: "pretend", INR: "pretend", MUR: "by_link" } },
+  collections: {
+    courses: { made: "content", fields: { title: text } },
+    videos: { made: "content", fields: { title: text } },
+    workshops: { made: "content", fields: { title: text } },
+    bookings: records({ day: { kind: "date" } }, { capacity: [{ max: 2, per: ["day"] }] }),
+    stays: records({ name: text }),
+    meals: records({
+      stayId: { kind: "reference", to: "stays", whenDeleted: "delete" },
+    }),
+    lockers: records({ number: { kind: "number" } }, { unique: [["number"]] }),
+    horses: records({ name: text }, { owned: true }),
+  },
+  pages: {},
+  secrets: [],
+  handlers: {
+    events: [
+      "payment.paid",
+      "payment.refunded",
+      "subscription.payment_failed",
+      "subscription.cancelled",
+      "subscription.ended",
+      "access.started",
+      "access.ended",
+    ],
+    jobs: [],
+    actions: [],
+    reports: [],
+    workflows: [],
+  },
+};
+
+const Heard = Schema.Struct({
+  handler: Schema.String,
+  input: Schema.Record(Schema.String, Schema.Json),
+});
+const readHeard = Schema.decodeUnknownSync(Heard);
+
+type StartInput = PaymentsInput<"payments.start">;
+export type Sale = Partial<Omit<StartInput, "amount" | "buyer">> & {
+  readonly amount?: number;
+  readonly currency?: string;
+  readonly email?: string;
+};
+export const money = (minor: number, currency = "GBP"): WireMoney => ({
+  $money: [minor, currency],
+});
+
+/** Somebody's address and account, from their first name. */
+const emailOf = (name: string) => `${name}@home.example`;
+
+interface Options {
+  readonly definition?: SiteDefinition;
+}
+
+/** A site with real records, access and pages, a pretend bank, and a clock that the test moves. */
+export async function openSite({ definition: site = definition }: Options = {}) {
+  let now = Date.parse("2027-03-10T09:00:00Z");
+  const life = new Life();
+  const queue: JobMessage[] = [];
+  const later: Effect.Effect<void>[] = [];
+  const events: { readonly name: string; readonly event: (typeof Heard.Type)["input"] }[] = [];
+  const emails: NewEmail[] = [];
+  const sent = new Set<string>();
+
+  const people = Layer.effectContext(
+    Effect.map(Database, ({ sql }) => {
+      const id = Effect.map(Call, ({ visitor }) => visitor?.session ?? null);
+      const describe = (ids: readonly string[]) =>
+        Effect.succeed(
+          new Map(ids.map((name) => [name, { id: name, email: emailOf(name), name: null }])),
+        );
+      const signedOut = new Refusal({ code: "signed_out", message: "Sign in." });
+      return Context.make(CurrentAccount, {
+        id,
+        require: Effect.flatMap(id, (name) =>
+          name === null ? Effect.fail(signedOut) : Effect.succeed(name),
+        ),
+        query: Effect.map(id, (name) => sql<object>`SELECT ${name}`),
+      }).pipe(
+        Context.add(Accounts, { describe, exists: () => sql<object>`SELECT 1` }),
+        Context.add(DataAccounts, { current: id, describe }),
+      );
+    }),
+  );
+  const noFiles = Layer.succeed(Files, {
+    save: () => Effect.die(new Error("Nobody uploads here.")),
+    use: () => [],
+    describe: () => Effect.succeed(new Map()),
+  });
+  const inbox = Layer.succeed(Email, {
+    send: (email) =>
+      Effect.sync(() => {
+        life.check();
+        if (email.once !== undefined && sent.has(email.once)) return;
+        if (email.once !== undefined) sent.add(email.once);
+        emails.push(email);
+      }),
+  });
+  const providers = Layer.effect(
+    Providers,
+    Effect.gen(function* () {
+      const store = yield* inDatabase;
+      const bank = pretendBank(store);
+      const alive = Effect.sync(life.check);
+      const lasts = Effect.tap(Effect.sync(life.step));
+      const provider = (byLink: boolean) =>
+        pretendProvider({
+          byLink,
+          bank: {
+            ...bank,
+            mood: Effect.andThen(alive, bank.mood),
+            openCheckout: (checkout) => lasts(bank.openCheckout(checkout)),
+            closeCheckout: (id) => lasts(bank.closeCheckout(id)),
+            makeCharge: (charge) => lasts(bank.makeCharge(charge)),
+            giveBack: (refund) => lasts(bank.giveBack(refund)),
+          },
+        });
+      return Providers.of({
+        get: (name) => Effect.succeed(provider(name === "by_link")),
+        connect: () => Effect.void,
+        settings: () => [],
+      });
+    }),
+  );
+  const kernel = Events.layer.pipe(
+    Layer.provideMerge(
+      Jobs.layer({
+        sendBatch: async (messages) => {
+          life.check();
+          queue.push(...messages.map(({ body }) => body));
+        },
+      }),
+    ),
+    Layer.provideMerge(Layer.mergeAll(noFiles, inbox)),
+    Layer.provideMerge(Layer.mergeAll(people, Colours.layer)),
+    Layer.provideMerge(Database.layer(fragile(env.DB, life))),
+  );
+  const app = paymentsLayer.pipe(
+    Layer.provideMerge(accessLayer),
+    Layer.provideMerge(dataLayer),
+    Layer.provideMerge(afterDeletingLayer),
+    Layer.provideMerge(Layer.mergeAll(providers, Layer.succeed(SiteAddress, new URL(address)))),
+    Layer.provideMerge(kernel),
+  );
+  type Services = Layer.Success<typeof app>;
+  const context: Context.Context<Services> = await Effect.runPromise(
+    Effect.scoped(Layer.build(app)),
+  );
+  const runtime = <A, E>(work: Effect.Effect<A, E, Services>) =>
+    Effect.runPromise(atTime(() => now, Effect.provideContext(work, context)));
+
+  const module = paymentsModule(() => []);
+  await runtime(
+    migrate([
+      { module: "releases", migrations: releaseMigrations },
+      { module: "jobs", migrations: jobMigrations },
+      { module: "pretend", migrations: pretendMigrations },
+      ...[dataModule, pagesModule, accessModule, module].map(({ id, migrations }) => ({
+        module: id,
+        migrations,
+      })),
+    ]),
+  );
+  await runtime(
+    Effect.gen(function* () {
+      yield* dataModule.prepare?.(site) ?? Effect.void;
+      yield* activateRelease(yield* addRelease(site), []);
+    }),
+  );
+  const release = await runtime(findRelease("live"));
+
+  /** Runs something for one caller, and then what it left for later. */
+  const during = async <A, E>(
+    work: Effect.Effect<A, E, Services | Call>,
+    visitor: Visitor | null = null,
+  ) => {
+    const call = Call.of({
+      release,
+      visitor,
+      staff: { id: "mira", name: "Mira", email: "mira@school.example" },
+      extension: null,
+      files: [],
+      run: null,
+      after: (next) => void later.push(next),
+    });
+    const result = await runtime(Effect.provideService(work, Call, call));
+    for (const next of later.splice(0)) await runtime(next);
+    return result;
+  };
+
+  const jobs = dispatcherOf([dataModule, accessModule, module].flatMap((one) => one.jobs ?? []));
+  const siteCalls = dispatcherOf(
+    [dataModule, accessModule, module].flatMap((one) => one.calls ?? []),
+  );
+  const staffCalls = dispatcherOf(module.staff ? [module.staff] : []);
+
+  /** Runs everything that the queue has, and what that adds. */
+  const drain = async () => {
+    for (let message = queue.shift(); message; message = queue.shift()) {
+      if (message.name === "site.run") {
+        const { handler, input } = readHeard(message.payload);
+        events.push({ name: handler.replace("event:", ""), event: input });
+        continue;
+      }
+      const finished = await during(deliver({ message, attempts: 1, dead: false }, jobs.run));
+      if (!finished) failures.push(message.name);
+    }
+  };
+  /** Jobs that ended with something nobody expected. */
+  const failures: string[] = [];
+  const sendDue = async () => {
+    await during(Effect.flatMap(Jobs, ({ sweep }) => sweep));
+    await drain();
+  };
+  /** What the clock starts every hour. */
+  const hourly = async () => {
+    for (const { job } of module.schedules?.(site) ?? []) {
+      await during(jobs.run(job, {}));
+      await drain();
+    }
+    await sendDue();
+  };
+  const advanceTo = async (time: number) => {
+    await sendDue();
+    for (;;) {
+      const next = await env.DB.prepare("SELECT min(due_at) AS at FROM pakshi_jobs_saved").first<
+        number | null
+      >("at");
+      if (next === null || next > time) break;
+      now = Math.max(now, next);
+      await sendDue();
+    }
+    now = time;
+    await hourly();
+  };
+
+  const bank = await runtime(Effect.map(inDatabase, pretendBank));
+
+  const pages = HttpRouter.toWebHandler(
+    Layer.mergeAll(paymentRoutes, noticeRoute).pipe(
+      Layer.provideMerge(Layer.succeedContext(context)),
+    ),
+    { disableLogger: true },
+  );
+  const fetchPage = (request: Request, visitor: Visitor) =>
+    during(
+      Effect.gen(function* () {
+        const call = yield* Call;
+        const clock = yield* Clock.Clock;
+        return yield* Effect.promise(() =>
+          pages.handler(request, Context.make(Call, call).pipe(Context.add(Clock.Clock, clock))),
+        );
+      }),
+      visitor,
+    );
+
+  const call = <Name extends PaymentsCall["_tag"]>(
+    name: Name,
+    input: PaymentsInput<Name>,
+    visitor: Visitor | null = null,
+  ) =>
+    during(
+      // SAFETY: Every input and answer of these calls is JSON already, and `run` checks both.
+      Effect.map(siteCalls.run(name, input as Json), (answer) => answer as Answer<Name>),
+      visitor,
+    );
+
+  return {
+    now: () => now,
+    events,
+    emails,
+    failures,
+    life,
+    during,
+    call,
+    /** Reads and writes records as the site does. */
+    data: (name: string, input: Json) => during(siteCalls.run(name, input)),
+    has: (account: string, collection: string, id = "all") =>
+      during(siteCalls.run("access.has", { collection, id, accountId: account })),
+    staff: (name: string, input: Json) => during(staffCalls.run(name, input)),
+    /** What people do at the bank, and what the bank does. */
+    bank: {
+      pay: (id: string, how?: { days?: number; bounces?: boolean }) => runtime(bank.pay(id, how)),
+      feel: (mood: Partial<Mood>) => runtime(bank.feel(mood)),
+      takeBack: (payment: string, why: "refund" | "dispute", minor: number, currency = "GBP") =>
+        runtime(bank.takeBack(payment, why, minor, currency)),
+      payments: () => runtime(bank.paymentsMade),
+      refunds: () => runtime(bank.refundsMade),
+      checkouts: () => runtime(bank.checkoutsMade),
+      charges: () => runtime(bank.chargesMade),
+    },
+    advanceTo,
+    advance: (time: number) => advanceTo(now + time),
+    hourly,
+    settleDown: sendDue,
+    fetchPage,
+    rows: async (statement: string) => (await env.DB.prepare(statement).all()).results,
+  };
+}
+export type Site = Awaited<ReturnType<typeof openSite>>;
+type PaymentsCall = RpcGroup.Rpcs<typeof PaymentsCalls>;
+type Answer<Name extends PaymentsCall["_tag"]> = Rpc.Success<Rpc.ExtractTag<PaymentsCall, Name>>;

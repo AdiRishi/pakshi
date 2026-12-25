@@ -1,0 +1,197 @@
+import type { Access } from "@repo/access";
+import type { Accounts, CurrentAccount } from "@repo/accounts";
+import type { Records } from "@repo/data";
+import type { SiteDefinition } from "@repo/definition";
+import type { Email } from "@repo/email";
+import { type Call, Database, type Events, type Jobs, type Module, Refusal } from "@repo/runtime";
+import { calls } from "@repo/runtime/contract";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+
+import { actJob, compareJob, sweepJob } from "./act.ts";
+import { Books } from "./books/books.ts";
+import { migrations } from "./books/tables.ts";
+import { PaymentsCalls } from "./contract/index.ts";
+import { PaymentsStaffCalls } from "./contract/staff.ts";
+import { compareAll } from "./notices/compare.ts";
+import { readAgain } from "./notices/receive.ts";
+import { sweep } from "./notices/sweep.ts";
+import { Providers, SiteAddress } from "./providers.ts";
+import { cancel, getPayment, listBills, listPayments, listSubscriptions } from "./reading/calls.ts";
+import { tellNews } from "./receipts/tell.ts";
+import { refund } from "./refunding/refund.ts";
+import { sendRefund } from "./refunding/send.ts";
+import { compareTakenBack } from "./refunding/taken-back.ts";
+import { actOnSubscription } from "./renewing/act.ts";
+import { settle } from "./settling/settle.ts";
+import {
+  cancelByStaff,
+  markSolved,
+  refundAgain,
+  refundByStaff,
+  refundIsDone,
+} from "./staff/changes.ts";
+import { exportPayments } from "./staff/export.ts";
+import {
+  listAttention,
+  searchPayments,
+  searchSubscriptions,
+  showPayment,
+  showSubscription,
+} from "./staff/lists.ts";
+import { start } from "./starting/start.ts";
+
+const PaymentsJobs = calls(actJob, sweepJob, compareJob);
+
+/** Stops a release that would leave subscriptions without anybody who can charge them. */
+const prepare = Effect.fn("payments.prepare")(function* ({ payments }: SiteDefinition) {
+  const { sql } = yield* Database;
+  const kept = Object.keys(payments?.currencies ?? {});
+  const [renewing] = yield* sql<{ currency: string; count: number }>`
+    SELECT currency, count(*) AS count FROM payments_subscriptions
+    WHERE state IN ('active', 'waiting') AND renews = 1
+      AND currency NOT IN (SELECT value FROM json_each(${JSON.stringify(kept)}))
+    GROUP BY currency`.pipe(Effect.orDie);
+  if (renewing)
+    return yield* new Refusal({
+      code: "invalid",
+      message: `${renewing.count} subscriptions renew in ${renewing.currency}, and this release no longer takes it.`,
+      fix: `Keep ${renewing.currency} in payments.currencies until they have ended. Staff can stop them in Studio.`,
+    });
+});
+
+/** Where a provider sends its notices. */
+export const noticesPath = (provider: string) => `/pakshi/webhooks/${provider}`;
+
+const connectProviders = Effect.fn("payments.connect")(function* ({ payments }: SiteDefinition) {
+  const { connect } = yield* Providers;
+  const site = yield* SiteAddress;
+  for (const name of new Set(Object.values(payments?.currencies ?? {})))
+    yield* connect(name, new URL(noticesPath(name), site)).pipe(
+      Effect.catchTags({
+        ProviderRefused: ({ message }) => Effect.fail(new Refusal({ code: "invalid", message })),
+        // The job tries again.
+        ProviderUnclear: (error) => Effect.die(error),
+        SqlError: (error) => Effect.die(error),
+      }),
+    );
+});
+
+/** `settingsOf` says which settings a provider needs, because the providers are other modules. */
+export const paymentsModule = (
+  settingsOf: (provider: string) => readonly string[],
+): Module<Database | Providers | SiteAddress> => ({
+  id: "payments",
+  migrations,
+  calls: PaymentsCalls,
+  staff: PaymentsStaffCalls,
+  jobs: PaymentsJobs,
+  prepare,
+  whenLive: connectProviders,
+  settings: ({ payments }) => [
+    ...new Set(Object.values(payments?.currencies ?? {}).flatMap(settingsOf)),
+  ],
+  schedules: ({ payments }) =>
+    payments
+      ? [
+          { name: "payments.sweep", job: sweepJob._tag, minute: 17 },
+          { name: "payments.compare", job: compareJob._tag, minute: 37 },
+        ].map(({ name, job, minute }) => ({
+          name,
+          job,
+          payload: {},
+          cron: `${minute} * * * *`,
+          timeZone: "UTC",
+        }))
+      : [],
+});
+
+/** What this module uses of others. */
+export type PaymentsServices =
+  | Database
+  | Records
+  | Access
+  | Accounts
+  | CurrentAccount
+  | Email
+  | Events
+  | Jobs
+  | Providers
+  | SiteAddress;
+
+/** What nobody can expect goes to the log, and a job that ends like this runs again. */
+const inModule = Effect.map(
+  Effect.context<PaymentsServices>(),
+  (services) =>
+    <Input, Output, Failure>(
+      run: (input: Input) => Effect.Effect<Output, Failure, PaymentsServices | Call>,
+    ) =>
+    (input: Input) =>
+      run(input).pipe(
+        Effect.catch((error) =>
+          Schema.is(Refusal)(error) ? Effect.fail(error) : Effect.die(error),
+        ),
+        Effect.provideContext(services),
+      ),
+);
+
+const siteCalls = PaymentsCalls.toLayer(
+  Effect.map(inModule, (handle) => ({
+    "payments.start": handle(start),
+    "payments.get": handle(getPayment),
+    "payments.list": handle(listPayments),
+    "payments.bills": handle(listBills),
+    "payments.refund": handle(refund),
+    "payments.subscriptions": handle(listSubscriptions),
+    "payments.cancel": handle(cancel),
+  })),
+);
+
+const staffCalls = PaymentsStaffCalls.toLayer(
+  Effect.map(inModule, (handle) => ({
+    "money.payments": handle(searchPayments),
+    "money.payment": handle(showPayment),
+    "money.subscriptions": handle(searchSubscriptions),
+    "money.subscription": handle(showSubscription),
+    "money.refund": handle(refundByStaff),
+    "money.cancel": handle(cancelByStaff),
+    "money.attention": handle(() => listAttention),
+    "money.solved": handle(markSolved),
+    "money.refund_is_done": handle(refundIsDone),
+    "money.refund_again": handle(refundAgain),
+    "money.export": handle(exportPayments),
+  })),
+);
+
+const lookAtTakenBack = Effect.fnUntraced(function* (id: string) {
+  const { attempt } = yield* Books;
+  const found = yield* attempt(id);
+  if (found) yield* compareTakenBack(found);
+});
+
+const jobs = PaymentsJobs.toLayer(
+  Effect.map(inModule, (handle) => ({
+    "payments.act": handle(({ what, id }) => {
+      switch (what) {
+        case "attempt":
+          return Effect.asVoid(settle(id, { scheduled: true }));
+        case "subscription":
+          return Effect.asVoid(actOnSubscription(id));
+        case "refund":
+          return Effect.asVoid(sendRefund(id));
+        case "taken_back":
+          return lookAtTakenBack(id);
+        case "news":
+          return tellNews(id);
+        case "notice":
+          return readAgain(id);
+      }
+    }),
+    "payments.sweep": handle(() => sweep),
+    "payments.compare": handle(() => compareAll),
+  })),
+);
+
+/** Answers the calls and jobs. */
+export const paymentsLayer = Layer.mergeAll(siteCalls, staffCalls, jobs);

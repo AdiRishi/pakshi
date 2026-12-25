@@ -83,7 +83,7 @@ export const migrations: Migrations = [
       last_payment TEXT, next_payment TEXT, provider TEXT, account TEXT, method TEXT,
       failed_at INTEGER, failures INTEGER NOT NULL DEFAULT 0, reminders INTEGER NOT NULL DEFAULT 0,
       needs_buyer INTEGER NOT NULL DEFAULT 0,
-      replaced_by TEXT, changing TEXT, ended_because TEXT, ended_at INTEGER,
+      replaced_by TEXT, changing TEXT, ended_because TEXT, ended_at INTEGER, removed TEXT,
       next_at INTEGER, created_at INTEGER NOT NULL, version INTEGER NOT NULL DEFAULT 0) STRICT`,
     `CREATE INDEX payments_subscriptions_account ON payments_subscriptions (account_id)`,
     `CREATE INDEX payments_subscriptions_email ON payments_subscriptions (buyer_email)`,
@@ -93,6 +93,9 @@ export const migrations: Migrations = [
       WHERE replaced_by IS NOT NULL`,
     `CREATE INDEX payments_subscriptions_due ON payments_subscriptions (next_at)
       WHERE next_at IS NOT NULL`,
+
+    /* The records that the last deletion took, for the batch that deleted them. */
+    `CREATE TABLE payments_gone (collection TEXT NOT NULL, id TEXT NOT NULL) STRICT`,
 
     /* Money on its way back. `id` is our name for it, or the provider's own if we didn't ask. */
     `CREATE TABLE payments_refunds (
@@ -129,6 +132,11 @@ export const migrations: Migrations = [
     `CREATE TABLE payments_notices (
       id TEXT PRIMARY KEY, provider TEXT NOT NULL, headers TEXT NOT NULL, body TEXT NOT NULL,
       tries INTEGER NOT NULL DEFAULT 0, arrived_at INTEGER NOT NULL) STRICT`,
+
+    /* What a provider signs its notices with, if it told Pakshi when the site was deployed. */
+    `CREATE TABLE payments_webhooks (
+      provider TEXT NOT NULL, account TEXT NOT NULL, secret TEXT NOT NULL,
+      PRIMARY KEY (provider, account)) STRICT, WITHOUT ROWID`,
 
     /* Until when Pakshi's books were compared with those of each provider. */
     `CREATE TABLE payments_compared (

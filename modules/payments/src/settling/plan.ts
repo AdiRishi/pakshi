@@ -1,3 +1,4 @@
+import { Access } from "@repo/access";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
@@ -7,7 +8,6 @@ import type { Books } from "../books/books.ts";
 import { nameFor, newSecret } from "../books/names.ts";
 import { buyerOf, plansOf } from "../books/plans.ts";
 import { recordFor, recordOf, type Deal, type Payment, type Subscription } from "../books/rows.ts";
-import { Access } from "../neighbours/access.ts";
 import type { SavedMethod } from "../provider/index.ts";
 import { hoursToCharge, periodOf, stepOf } from "../renewing/calendar.ts";
 import { take, totalOf } from "../rules/money.ts";
@@ -168,6 +168,7 @@ export const beginPlan = Effect.fnUntraced(function* (
     changing: null,
     endedBecause: null,
     endedAt: null,
+    removed: null,
     nextAt: null,
     createdAt: now,
     version: 0,

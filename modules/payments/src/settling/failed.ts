@@ -1,3 +1,4 @@
+import { Access } from "@repo/access";
 import { Records } from "@repo/data";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
@@ -6,7 +7,6 @@ import { actAt } from "../act.ts";
 import type { Books } from "../books/books.ts";
 import { nameFor } from "../books/names.ts";
 import { recordFor, type Attempt, type Payment, type Subscription } from "../books/rows.ts";
-import { Access } from "../neighbours/access.ts";
 import { periodOf } from "../renewing/calendar.ts";
 import { endOf } from "../rules/periods.ts";
 import { reasonFor, saveSubscription } from "./plan.ts";
