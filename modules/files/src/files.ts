@@ -1,0 +1,49 @@
+import type { StoredFile, StoredImage } from "@repo/definition";
+import type { Refusal } from "@repo/runtime";
+import * as Context from "effect/Context";
+import type * as Effect from "effect/Effect";
+import type { SqlError } from "effect/sql/SqlError";
+import type { Statement } from "effect/sql/Statement";
+
+/** What a field accepts. */
+export interface Accepts {
+  /** An image must be one that a browser can show, and its size is read from it. */
+  readonly image: boolean;
+  /** MIME types, such as "application/pdf". Without them any type is fine. */
+  readonly types?: readonly string[];
+  readonly maxMb?: number;
+}
+
+/** What uses a file, such as one record of a collection. */
+export interface FileOwner {
+  readonly collection: string;
+  readonly id: string;
+}
+
+/** Photos and documents that staff and visitors upload. */
+export class Files extends Context.Service<
+  Files,
+  {
+    /**
+     * Checks an upload and stores it. Nothing uses it yet, so it goes away after a day unless a
+     * saved record names it in `use`.
+     */
+    readonly save: (file: File, accepts: Accepts) => Effect.Effect<string, Refusal>;
+    /**
+     * Says which files an owner uses from now on, for the batch that saves it. A file that nothing
+     * uses any more is deleted later. No IDs means that the owner is gone.
+     */
+    readonly use: (owner: FileOwner, ids: readonly string[]) => readonly Statement<object>[];
+    /**
+     * Looks files up to show them. A private one gets an address that works for an hour, only in the
+     * browser of the visitor or the member of staff who asked. An unknown ID is left out.
+     */
+    readonly describe: (
+      ids: readonly string[],
+      options: { readonly private: boolean },
+    ) => Effect.Effect<
+      ReadonlyMap<string, StoredFile & Pick<StoredImage, "width" | "height">>,
+      SqlError
+    >;
+  }
+>()("@repo/files/Files") {}
