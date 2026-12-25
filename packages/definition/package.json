@@ -8,16 +8,13 @@
   },
   "scripts": {
     "compile": "rm -rf dist && tsc",
-    "test": "vitest run",
-    "typecheck": "tsc --noEmit && tsc -p tests"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "effect": "catalog:"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
-    "@types/node": "catalog:",
-    "typescript": "catalog:",
-    "vitest": "catalog:"
+    "typescript": "catalog:"
   }
 }

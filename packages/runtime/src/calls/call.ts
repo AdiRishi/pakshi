@@ -28,6 +28,10 @@ export class Call extends Context.Service<
   Call,
   {
     readonly release: Release;
+    /** The extension that asks, by its id. `null` is the site itself. */
+    readonly extension: string | null;
+    /** What `{ $file: n }` in the input stands for. */
+    readonly files: readonly File[];
     /** `null` in a job or an event. */
     readonly visitor: Visitor | null;
     /** `null` unless somebody clicked it in Studio. */

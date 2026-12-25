@@ -105,6 +105,8 @@ export async function openKitchen() {
       effect.pipe(
         Effect.provideService(Call, {
           release: { number: 1, definition },
+          extension: null,
+          files: [],
           visitor: null,
           staff: null,
           after: (work) => void later.push(work),

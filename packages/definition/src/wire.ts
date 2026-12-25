@@ -28,3 +28,96 @@ export function decimalsOf(currency: string) {
       .maximumFractionDigits ?? 2
   );
 }
+
+export interface StoredImage {
+  readonly id: string;
+  readonly url: string;
+  readonly alt: string;
+  readonly width: number;
+  readonly height: number;
+}
+export interface StoredFile {
+  readonly id: string;
+  readonly url: string;
+  readonly name: string;
+  readonly type: string;
+  readonly bytes: number;
+}
+export interface PrivateLink {
+  readonly token: string;
+  readonly url: string;
+}
+/** Formatted text as TipTap's JSON. The blocks between its paragraphs hold wire values. */
+export interface RichText {
+  readonly document: Json;
+  readonly plain: string;
+}
+export interface Transcript {
+  readonly lines: readonly { readonly at: number; readonly text: string }[];
+  readonly plain: string;
+  readonly url: string;
+}
+
+/** Values that arrive as objects with methods or types of their own on the site. */
+export type WireValue =
+  | WireDate
+  | WireMoney
+  | WireFile
+  | { readonly $image: StoredImage }
+  | { readonly $stored: StoredFile }
+  | { readonly $link: PrivateLink }
+  | { readonly $text: RichText }
+  | { readonly $transcript: Transcript };
+
+/**
+ * What the site sends to the Runtime, as `POST https://runtime/call`. With files, it is the part
+ * `call` of a multipart form, and each `{ $file: n }` is the part named n.
+ */
+export interface CallMessage {
+  /** Such as "data.list". */
+  readonly call: string;
+  readonly input: Json;
+  /** `null` in a job, an event or anything else without a visitor. */
+  readonly visitor: {
+    readonly session: string | null;
+    readonly guest: string | null;
+    readonly address: string | null;
+  } | null;
+  /** The extension that asks, by its id, or `null` for the site itself. */
+  readonly extension: string | null;
+}
+
+export interface WireRefusal {
+  readonly _tag: "Refusal";
+  readonly code: string;
+  readonly message: string;
+  readonly fix?: string;
+  readonly collection?: string;
+  readonly fields?: readonly string[];
+}
+
+export type CallAnswer =
+  | { readonly ok: Json }
+  | { readonly refused: WireRefusal }
+  | { readonly failed: string };
+
+/** What the Runtime sends to the site, as `POST /pakshi/handle` with the secret they share. */
+export interface HandleMessage {
+  /** From `handlerName`. */
+  readonly handler: string;
+  readonly input: Json;
+}
+export type HandleAnswer = { readonly ok: Json } | { readonly failed: string };
+
+export type HandlerKind = "event" | "job" | "action" | "report" | "workflow" | "provider";
+
+/**
+ * The name of one handler, such as `event:payment.paid`, or `pakshi-seats|event:payment.paid` for an
+ * extension's own.
+ */
+export const handlerName = (kind: HandlerKind, name: string, extension: string | null = null) =>
+  `${extension === null ? "" : `${extension}|`}${kind}:${name}`;
+
+/** The name of a collection in `SiteDefinition.collections`. */
+export const collectionName = (name: string, extension: string | null = null) =>
+  extension === null ? name : `${extension}/${name}`;

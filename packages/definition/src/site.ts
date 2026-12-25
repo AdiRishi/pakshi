@@ -29,8 +29,12 @@ export interface CollectionDefinition {
   readonly notify?: "staff" | readonly string[];
 }
 
-/** What the site's code does when something happens. The site runs it, and only its name is here. */
+/**
+ * What the site's code does when something happens. The site runs it, and only its name is here. An
+ * extension's own handlers are in the same lists, with its id and `|` before the name.
+ */
 export interface Handlers {
+  /** Such as "payment.paid". */
   readonly events: readonly string[];
   readonly jobs: readonly { readonly name: string; readonly cron: string }[];
   readonly actions: readonly {
