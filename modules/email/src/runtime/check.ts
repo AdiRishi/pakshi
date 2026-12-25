@@ -1,11 +1,8 @@
 import { Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
+import { isAddress } from "../address.ts";
 import type { NewEmail } from "../email.ts";
-
-const isAddress = (text: string) =>
-  text.length <= 254 &&
-  /^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+\.[^\s@<>()[\]\\,;:"]+$/u.test(text);
 
 /** Cloudflare Queues takes 128 KB, and an email travels through it as a whole. */
 const mostBytes = 100_000;
