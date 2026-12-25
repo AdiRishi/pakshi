@@ -1,0 +1,51 @@
+import { expect, it } from "vitest";
+
+import { buyCourse } from "../src/courses";
+import { startMembership } from "../src/membership";
+import { site } from "../src/site";
+import { inChennai, openSchool } from "./school";
+
+const { local, student, visitor } = await openSchool();
+
+it("sends a letter once to each student, until they click on its link", async () => {
+  await student("anu");
+  await student("bala");
+  const sendLetter = async (subject: string) => {
+    const { id } = await visitor.run(() =>
+      site.data.letters.create({ subject, text: "The crows send their love." }),
+    );
+    await local.press("letters", "send", id);
+    await local.advance("1 hours");
+    return (await local.emails()).filter((email) => email.subject === subject);
+  };
+
+  const first = await sendLetter("The jasmine is out");
+  expect(first.map(({ to }) => to).toSorted()).toEqual(["anu@example.com", "bala@example.com"]);
+
+  const link = first.find(({ to }) => to === "anu@example.com")?.text.match(/\/letters\/\S+/)?.[0];
+  // What the button of a mail program sends, without cookies.
+  await visitor.fetch(`/${link?.slice(1) ?? ""}`, { method: "POST" });
+  const second = await sendLetter("The mangoes are coming");
+  expect(second.map(({ to }) => to)).toEqual(["bala@example.com"]);
+});
+
+it("tells Asha on the first who came and went, what came in, and who has gone quiet", async () => {
+  const [joins, stops, buys] = [
+    await student("chitra"),
+    await student("dev", "GB"),
+    await student("esha"),
+  ];
+  await local.pay((await joins.run(() => startMembership("year"))).url);
+  const month = await stops.run(() => startMembership("month"));
+  await local.pay(month.url);
+  await local.pay((await buys.run(() => buyCourse("first-steps"))).url);
+  await local.refund(month.id);
+
+  await local.advance(inChennai("2027-01-01", "11:00"));
+  const report = (await local.emails()).findLast(({ subject }) => subject.endsWith("2026-12"));
+  expect(report?.text).toContain("Members: 2 came, 1 went.");
+  expect(report?.text).toContain("In rupees: ₹19,999 came in, ₹0 went back.");
+  expect(report?.text).toContain("In pounds: £24.00 came in, £24.00 went back.");
+  expect(report?.text).toContain("chitra@example.com, never so far");
+  expect(report?.text).not.toContain("dev@example.com");
+}, 60_000);

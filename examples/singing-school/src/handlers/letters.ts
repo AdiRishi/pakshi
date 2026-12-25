@@ -1,0 +1,36 @@
+import { field } from "pakshi";
+
+import { sendSome } from "../letters";
+import { site } from "../site";
+
+site.action("letters", "try", {
+  label: "Send it to me first",
+  async run({ record: { subject, text }, staff }) {
+    await site.email.send({ to: staff.email, subject, text });
+    return `Sent to ${staff.email}.`;
+  },
+});
+
+const sendLetter = site.workflow("letter", {
+  input: { letterId: field.text() },
+  async run({ input: { letterId }, step }) {
+    let cursor: string | null = null;
+    let page = 1;
+    do {
+      const from: string | null = cursor;
+      cursor = await step.do(`page ${page}`, () => sendSome(letterId, from));
+      page += 1;
+    } while (cursor !== null);
+  },
+});
+
+site.action("letters", "send", {
+  label: "Send to my students",
+  when: { sentAt: null },
+  confirm: "It goes out now, to everybody who wants my letters.",
+  async run({ record: { id } }) {
+    await sendLetter.start({ letterId: id }, { id });
+    await site.data.letters.update(id, { sentAt: site.now() });
+    return "It is on its way.";
+  },
+});

@@ -1,0 +1,78 @@
+{
+  "fields": {
+    "title": "Songs for small voices",
+    "tamil": "பாப்பா பாட்டு",
+    "summary": "For children from about six, and for the grandparents who sit beside them. We learn one song by Bharathiyar, line by line, and there is running involved.",
+    "priceInr": 2999,
+    "priceGbp": 36,
+    "modules": [
+      {
+        "title": "Run and play",
+        "lessons": [
+          {
+            "title": "Run, little one",
+            "free": true,
+            "video": {
+              "file": "song.mp4"
+            },
+            "words": [
+              {
+                "tamil": "ஓடி விளையாடு பாப்பா",
+                "english": "Odi vilaiyaadu paappaa",
+                "meaning": "Run and play, little one"
+              },
+              {
+                "tamil": "நீ ஓய்ந்திருக்கலாகாது பாப்பா",
+                "english": "Nee oyndhirukkalaagaadhu paappaa",
+                "meaning": "You mustn’t sit idle, little one"
+              }
+            ],
+            "track": {
+              "file": "practise.mp3"
+            }
+          },
+          {
+            "title": "Play together",
+            "free": false,
+            "video": {
+              "file": "song.mp4"
+            },
+            "words": [
+              {
+                "tamil": "கூடி விளையாடு பாப்பா",
+                "english": "Koodi vilaiyaadu paappaa",
+                "meaning": "Play together, little one"
+              },
+              {
+                "tamil": "ஒரு குழந்தையை வையாதே பாப்பா",
+                "english": "Oru kuzhandhaiyai vaiyaadhe paappaa",
+                "meaning": "Don’t scold another child, little one"
+              }
+            ],
+            "track": {
+              "file": "practise.mp3"
+            }
+          },
+          {
+            "title": "All of it, while running",
+            "free": false,
+            "video": {
+              "file": "song.mp4"
+            },
+            "words": [
+              {
+                "tamil": "ஓடி விளையாடு பாப்பா",
+                "english": "Odi vilaiyaadu paappaa",
+                "meaning": "Run and play, little one"
+              }
+            ],
+            "track": {
+              "file": "practise.mp3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "publishedAt": "2026-11-02"
+}
