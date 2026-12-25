@@ -1,4 +1,4 @@
-import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { Account } from "pakshi/react";
 
@@ -11,8 +11,15 @@ export const Route = createFileRoute("/account")({
   component: AccountPage,
 });
 
+const steps = {
+  "delete projects":
+    "still has projects. Delete them first. Your account can go once their data is gone, a week later.",
+  "name an admin": "has other people in it. Make one of them an admin, and then leave it.",
+  leave: "has other people in it. Leave it first, and another admin goes on with it.",
+};
+
 function AccountPage() {
-  const { computers, loginDays } = Route.useLoaderData();
+  const { computers, loginDays, kept } = Route.useLoaderData();
   const router = useRouter();
   const disconnect = useServerFn(disconnectComputer);
   const { run, isBusy, problem } = useTask();
@@ -59,6 +66,25 @@ function AccountPage() {
           A computer that nobody has used for {loginDays} days is disconnected by itself.
         </p>
       </section>
+      {kept.length > 0 && (
+        <section className="mt-12 max-w-xl">
+          <h2>Before you delete your account</h2>
+          <ul className="mt-2 space-y-2">
+            {kept.map(({ id, name, first }) => (
+              <li key={id}>
+                <Link
+                  to={first === "delete projects" ? "/projects" : "/organizations/$id"}
+                  params={{ id }}
+                  className="link font-semibold break-words"
+                >
+                  {name}
+                </Link>{" "}
+                {steps[first]}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <div className="mt-12 max-w-xl">
         <Account />
       </div>

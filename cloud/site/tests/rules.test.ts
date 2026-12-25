@@ -1,7 +1,11 @@
 import { Refused } from "@repo/cloud-contract";
+import type { TestVisitor } from "pakshi/testing";
 import { expect, it } from "vitest";
 
+import { listKept } from "../src/members";
+import { addOrganization, listOrganizations } from "../src/people";
 import { addProject } from "../src/projects";
+import { site } from "../src/site";
 import { invite, local } from "./cloud";
 
 it("deploys only what was uploaded for the same project", async () => {
@@ -34,14 +38,28 @@ it("gives a name once, and an organization only as many projects as the operator
   await expect(make(paul, paul.organizationId, "paul-three")).rejects.toThrow("as many projects");
 });
 
-it("keeps the account of an organization's admin", async () => {
+it("deletes an organization with the account of the only one in it, unless it has a project", async () => {
+  const leave = (visitor: TestVisitor) =>
+    visitor.fetch("/pakshi/account/delete", {
+      method: "POST",
+      headers: { Origin: "https://site.test" },
+      body: new URLSearchParams(),
+    });
   const sara = await invite("sara");
-  const answer = await sara.visitor.fetch("/pakshi/account/delete", {
-    method: "POST",
-    headers: { Origin: "https://site.test" },
-    body: new URLSearchParams(),
-  });
-  expect(answer.status).toBe(409);
+  expect(await sara.visitor.run(() => listKept(sara.accountId))).toMatchObject([
+    { id: sara.organizationId, first: "delete projects" },
+  ]);
+  expect((await leave(sara.visitor)).status).toBe(409);
+  expect(await sara.status()).toMatchObject({ name: "sara-site" });
+
+  const vera = await local.visitor({ email: "vera@example.com" });
+  const id = vera.accountId ?? "";
+  await vera.run(async () => addOrganization(await site.accounts.require()));
+  expect(await vera.run(() => listOrganizations(id))).toHaveLength(1);
+  expect(await vera.run(() => listKept(id))).toEqual([]);
+  expect((await leave(vera)).status).toBe(303);
+  const left = () => site.data.organizations.get({ madeFor: id });
+  expect(await sara.visitor.run(left)).toBeNull();
 });
 
 it("tells a command that is too old to update", async () => {

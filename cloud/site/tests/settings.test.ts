@@ -19,8 +19,9 @@ it("asks for the secrets that a site needs, and goes online without payment keys
   const { missing } = await zoe.visitor.run(() => listSecrets(project));
   expect(missing[0]).toEqual({ name: "WEATHER_KEY", reader: "site", company: null });
 
+  // It was the last one, so nobody has to deploy again.
   await set("WEATHER_KEY", "site");
-  await zoe.deploy("shop");
+  expect(await zoe.page()).toBe("shop");
   const keys = [
     { company: "Stripe", name: "STRIPE_ACCOUNT" },
     { company: "Stripe", name: "STRIPE_SECRET_KEY" },

@@ -52,8 +52,14 @@ export const site = defineSite({
       fields: {
         name: field.text(),
         projectLimit: field.number({ min: 0, default: 3, label: "Projects that it can have" }),
-        // The database refuses to go below one, also when two admins leave at the same moment.
-        admins: field.number({ min: 1, default: 1, label: "Admins" }),
+        // One of its admins. Whoever leaves hands this over first, so there always is one. It goes
+        // with their account, unless a project or somebody else still needs it.
+        keeperId: field.reference({
+          to: "memberships",
+          optional: true,
+          whenDeleted: "delete",
+          label: "Admin who can't just leave",
+        }),
         // Not a reference, so that the organization stays when this person leaves.
         madeFor: field.text({ label: "Account of its first admin" }),
       },
@@ -63,7 +69,7 @@ export const site = defineSite({
       label: "Memberships",
       staff: "read",
       owned: true,
-      whenAccountDeleted: "refuse",
+      whenAccountDeleted: "refuseIfUsed",
       fields: {
         organizationId: field.reference({ to: "organizations" }),
         role,

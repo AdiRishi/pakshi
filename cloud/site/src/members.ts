@@ -69,10 +69,6 @@ async function saving<Saved>(work: Promise<Saved>) {
       });
     if (refused(error, "full"))
       throw new Refused({ reason: "There are 100 people in it, and there is no room for more." });
-    if (refused(error, "out_of_range"))
-      throw new Refused({
-        reason: "An organization needs an admin. Make somebody else an admin first.",
-      });
     if (refused(error, "condition", "not_found")) throw hasChanged();
     throw error;
   }
@@ -103,12 +99,7 @@ const tell = (
 export async function inviteToOrganization({ id, name }: Named, by: string, invited: Invited) {
   const { id: accountId } = await addAccount(id, invited.email);
   const { role } = invited;
-  await saving(
-    site.batch((data) => {
-      if (role === "admin") data.organizations.update(id, { admins: { add: 1 } });
-      data.memberships.create({ accountId, organizationId: id, role });
-    }),
-  );
+  await saving(site.data.memberships.create({ accountId, organizationId: id, role }));
   await tell(invited, { by, to: `the organization ${name}`, page: `/organizations/${id}` });
 }
 
@@ -130,34 +121,95 @@ export async function inviteToProject(
 }
 
 async function findMember(organizationId: string, id: string) {
-  const member = await site.data.memberships.get(id);
-  if (member?.organizationId !== organizationId) throw hasChanged();
-  return member;
+  const member = await site.data.memberships.get(id, { include: { organization: true } });
+  if (member?.organizationId !== organizationId || !member.organization) throw hasChanged();
+  return { ...member, organization: member.organization };
+}
+
+/** The admin who keeps the organization once this member doesn't. */
+async function findKeeper({ id, organization }: Awaited<ReturnType<typeof findMember>>) {
+  if (organization.keeperId !== null && organization.keeperId !== id) return organization.keeperId;
+  const { items } = await site.data.memberships.list({
+    where: { organizationId: organization.id, role: "admin" },
+    orderBy: { createdAt: "asc" },
+    limit: 2,
+  });
+  const next = items.find((admin) => admin.id !== id);
+  if (!next)
+    throw new Refused({
+      reason: "An organization needs an admin. Make somebody else an admin first.",
+    });
+  return next.id;
+}
+
+type Batch = Parameters<Parameters<typeof site.batch>[0]>[0];
+
+/** Changes a member who isn't an admin afterwards. It is refused if the keeper goes meanwhile. */
+async function withoutAdmin(
+  member: Awaited<ReturnType<typeof findMember>>,
+  change: (data: Batch) => void,
+) {
+  const { organization } = member;
+  const keeperId = await findKeeper(member);
+  await saving(
+    site.batch((data) => {
+      data.organizations.update(
+        organization.id,
+        { keeperId },
+        { if: { keeperId: organization.keeperId } },
+      );
+      data.memberships.update(keeperId, { role: "admin" }, { if: { role: "admin" } });
+      change(data);
+    }),
+  );
 }
 
 export async function changeRole(organizationId: string, id: string, role: PersonRole) {
-  const { role: before } = await findMember(organizationId, id);
-  if (role === before) return;
-  await saving(
-    site.batch((data) => {
-      data.organizations.update(organizationId, { admins: { add: role === "admin" ? 1 : -1 } });
-      data.memberships.update(id, { role }, { if: { role: before } });
-    }),
-  );
+  const member = await findMember(organizationId, id);
+  if (role === "admin") await saving(site.data.memberships.update(id, { role }));
+  else await withoutAdmin(member, (data) => data.memberships.update(id, { role }));
 }
 
 /** They lose every project of the organization, also those to which they were invited alone. */
 export async function removeMember(organizationId: string, id: string) {
-  const { accountId, role } = await findMember(organizationId, id);
+  const member = await findMember(organizationId, id);
   // The organization goes last, so that whoever was stopped halfway can be removed again.
-  const theirs = site.data.projectMemberships.all({ where: { accountId, organizationId } });
+  const theirs = site.data.projectMemberships.all({
+    where: { accountId: member.accountId, organizationId },
+  });
   for await (const alone of theirs) await saving(site.data.projectMemberships.delete(alone.id));
-  await saving(
-    site.batch((data) => {
-      if (role === "admin") data.organizations.update(organizationId, { admins: { add: -1 } });
-      data.memberships.delete(id, { if: { role } });
+  await withoutAdmin(member, (data) => data.memberships.delete(id));
+}
+
+/**
+ * The organizations that keep somebody from deleting their account, and what to do about each. One
+ * without a project and without anybody else isn't among them, because it goes with the account.
+ */
+export async function listKept(accountId: string) {
+  const { items } = await site.data.memberships.list({
+    where: { accountId },
+    include: { organization: true },
+    limit: 100,
+  });
+  const kept = await Promise.all(
+    items.map(async ({ id, organization }) => {
+      if (organization?.keeperId !== id) return [];
+      const organizationId = organization.id;
+      const [members, projects] = await Promise.all([
+        listMembers(organizationId),
+        site.data.projects.count({ where: { organizationId } }),
+      ]);
+      if (members.length === 1 && !projects) return [];
+      const others = members.filter((member) => member.id !== id);
+      const first = !others.length
+        ? ("delete projects" as const)
+        : others.some(({ role }) => role === "admin")
+          ? ("leave" as const)
+          : ("name an admin" as const);
+      return [{ id: organizationId, name: organization.name, first }];
     }),
   );
+  return kept.flat();
 }
 
 async function checkProjectMember(projectId: string, id: string) {

@@ -91,7 +91,8 @@ export async function addOrganization({
   try {
     await site.batch((data) => {
       const organizationId = data.organizations.create({ name: name ?? email, madeFor: accountId });
-      data.memberships.create({ accountId, organizationId, role: "admin" });
+      const keeperId = data.memberships.create({ accountId, organizationId, role: "admin" });
+      data.organizations.update(organizationId, { keeperId });
     });
   } catch (error) {
     // They have opened two pages at once.

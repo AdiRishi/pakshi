@@ -27,7 +27,7 @@ The record has two pairs of a build and a version of the Runtime. `wantedBuildId
 | Developer  | The same, and see everything about the project                                                                                   |
 | Admin      | The same, make and delete projects, change people, deploy keys, domains and secrets, and make links to become an owner in Studio |
 
-People are in an organization, or in one project of it. Whoever is in both has the higher role. An organization counts its admins in a field that can't go below one, so the database itself keeps the last one, also when two leave at the same moment. A deploy key works as long as whoever made it is an admin of the project, because that person may have kept a copy.
+People are in an organization, or in one project of it. Whoever is in both has the higher role. One admin keeps the organization: its record points at their membership. Whoever leaves hands that over to another admin first, in one step with leaving, so there always is one, also when two leave at the same moment. If the keeper deletes their account, the organization goes with it. While a project or somebody else needs it, the database refuses, and the account page says what to do first. A deploy key works as long as whoever made it is an admin of the project, because that person may have kept a copy.
 
 **Domains.** The records in `domains` say which hostnames somebody wants, and how far each was when somebody looked last. Nobody looks by themselves: the page and `pakshi domain add` do, and each look costs 4 to 7 requests. The project's record names the main one. When the main domain is removed, emails can lead to it for some seconds, until the run has told the Runtime.
 
@@ -146,12 +146,17 @@ A workflow that wakes up while its site is offline waits and goes on when the si
 
 Cloudflare's API takes 1,200 requests in five minutes, from all projects together. Above that it refuses everything for five minutes. So `openCloud` keeps the last 100 for others, and every call that needs one of them gets `later`. That protects the installation, but a customer who asks all the time can still use up what the others need. So the Cloud site limits what can be asked for one project or organization. The limits are where they are used, with `limitTo` in `cloud/site/src`.
 
-| What                          | Limit                      |
-| ----------------------------- | -------------------------- |
-| Deployments with rollbacks    | 3 a minute, and 30 an hour |
-| Offers of a build             | 120 an hour                |
-| Links for an owner            | 20 an hour                 |
-| New projects, by organization | 20 an hour                 |
+| What                          | Limit                        |
+| ----------------------------- | ---------------------------- |
+| Deployments with rollbacks    | 3 a minute, and 30 an hour   |
+| Offers of a build             | 120 an hour                  |
+| Links for an owner            | 20 an hour                   |
+| New projects, by organization | 20 an hour                   |
+| Changes of secrets            | 10 a minute, and 60 an hour  |
+| Looks at the secrets          | 20 a minute, and 120 an hour |
+| Changes and looks at domains  | 10 a minute, and 60 an hour  |
+| Deleting and bringing back    | 10 an hour                   |
+| Invitations, by organization  | 30 an hour                   |
 
 A run that the platform keeps failing at waits longer each time, up to four minutes.
 

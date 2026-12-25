@@ -5,6 +5,7 @@ import { z } from "zod";
 import { answerOf, openForVisitor, orNotFound, problemOf } from "./answers";
 import { connection } from "./connection";
 import { allowComputer, disconnect, listComputers, LOGIN_DAYS } from "./logins";
+import { listKept } from "./members";
 import { addOrganization, listOrganizations, openOrganizationFor } from "./people";
 import { sitesDomain } from "./platform";
 import { listProjects, addProject, readStatus } from "./projects";
@@ -106,9 +107,10 @@ export const connect = createServerFn({ method: "POST" })
   .handler(({ data }) => answerOf(async () => ({ code: await allowComputer(data) })));
 
 export const openAccount = createServerFn().handler(async () => {
-  await site.accounts.require();
-  const computers = await listComputers();
+  const { id } = await site.accounts.require();
+  const [computers, kept] = await Promise.all([listComputers(), listKept(id)]);
   return {
+    kept,
     computers: computers.map(({ id, computer, usedAt }) => ({ id, computer, used: say(usedAt) })),
     loginDays: LOGIN_DAYS,
   };
