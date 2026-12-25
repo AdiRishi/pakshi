@@ -2,7 +2,7 @@ import { Call, Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 
-import type { Opens } from "../contract/index.ts";
+import type { Opens } from "./contract/index.ts";
 
 /** Everything in a collection, now and later. */
 export const all = "all";

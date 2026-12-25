@@ -2,7 +2,6 @@ import { pageRoutes } from "@repo/pages";
 import type { Database, Module } from "@repo/runtime";
 import * as Layer from "effect/Layer";
 
-import { AccountsCalls, AccountsStaffCalls, LimitCalls } from "../contract/index.ts";
 import {
   AccountsJobs,
   accountsCallsLayer,
@@ -10,6 +9,7 @@ import {
   accountsStaffLayer,
   tidyJob,
 } from "./calls.ts";
+import { AccountsCalls, AccountsStaffCalls, LimitCalls } from "./contract/index.ts";
 import { directoryLayer } from "./directory.ts";
 import { prepareAccounts } from "./fields/prepare.ts";
 import { accountRoutes } from "./pages/account.ts";
@@ -23,9 +23,6 @@ import { signOutRoutes } from "./pages/sign-out.ts";
 import { rateLimitLayer } from "./rate-limit.ts";
 import { currentAccountLayer } from "./sessions/current-account.ts";
 import { migrations } from "./tables.ts";
-
-export { simulatedSession } from "./sessions/sessions.ts";
-export { linkForAccount } from "./sign-in/link.ts";
 
 export const accountsModule: Module<Database> = {
   id: "accounts",

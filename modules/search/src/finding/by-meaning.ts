@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 
-import { findPassages, type Passage } from "../index/passages.ts";
-import { openIndex } from "../index/search-index.ts";
+import { findPassages, type Passage } from "../indexing/passages.ts";
+import { openIndex } from "../indexing/search-index.ts";
 import { closestAtOnce, type MeaningFailed, type Vector } from "../meaning/meaning.ts";
 import type { Among } from "./among.ts";
 

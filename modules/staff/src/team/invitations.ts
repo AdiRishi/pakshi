@@ -8,9 +8,9 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
-import { Role } from "../../contract/roles.ts";
 import { Browser } from "../browser/browser.ts";
 import { rememberBrowser } from "../browser/known-browser.ts";
+import { Role } from "../contract/roles.ts";
 import { cleanName } from "../own/name.ts";
 import { invitationLasts, linkIsOver, linkTo } from "../sign-in/links.ts";
 import { checkNewPassword } from "../sign-in/password.ts";

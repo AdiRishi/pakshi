@@ -4,8 +4,8 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { dropUpload } from "../uploads/finish.ts";
 import { Storage } from "./storage.ts";
-import { dropUpload } from "./uploads/finish.ts";
 
 export const cleanUpJob = call("files.clean_up", { input: {}, output: Schema.Void });
 

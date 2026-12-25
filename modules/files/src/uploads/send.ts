@@ -4,9 +4,9 @@ import * as Effect from "effect/Effect";
 import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 
-import type { FileStaffCalls } from "../../contract/index.ts";
-import { checkFile, cleanName } from "../checks.ts";
-import { Storage } from "../storage.ts";
+import type { FileStaffCalls } from "../contract/index.ts";
+import { checkFile, cleanName } from "../storing/checks.ts";
+import { Storage } from "../storing/storage.ts";
 import { findUpload, noUpload, partsOf } from "./find.ts";
 import { mostFor, mostMb, partBytes, sizeOf } from "./parts.ts";
 

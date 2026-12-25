@@ -3,7 +3,7 @@ import { Database } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
-import { Accounts } from "../accounts.ts";
+import { Accounts } from "./accounts.ts";
 import { describeRows, findByIds } from "./people/rows.ts";
 
 export const directoryLayer = Layer.effect(

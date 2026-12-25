@@ -1,9 +1,11 @@
 import { accessModule } from "@repo/access/runtime";
 import { accountsModule } from "@repo/accounts/runtime";
-import { dataModule, type Collections, type Published } from "@repo/data";
+import type { Collections, Published } from "@repo/data";
+import { dataModule } from "@repo/data/runtime";
 import { emailModule } from "@repo/email/runtime";
 import { filesModule } from "@repo/files/runtime";
-import { paymentsModule, type Providers } from "@repo/payments/runtime";
+import type { Providers } from "@repo/payments";
+import { paymentsModule } from "@repo/payments/runtime";
 import type { Database, Jobs, Module, Site } from "@repo/runtime";
 import {
   allBackupRules,

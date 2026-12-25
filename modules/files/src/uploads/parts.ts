@@ -1,4 +1,4 @@
-import { mostImageMb } from "../checks.ts";
+import { mostImageMb } from "../storing/checks.ts";
 
 /** R2 wants the same size for all parts but the last, and at least 5 MiB. */
 export const partBytes = 8 * 1024 * 1024;

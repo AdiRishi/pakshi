@@ -2,8 +2,8 @@ import { Published } from "@repo/data";
 import { Call } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
-import type { Found } from "../../contract/index.ts";
-import type { Passage } from "../index/passages.ts";
+import type { Found } from "../contract/index.ts";
+import type { Passage } from "../indexing/passages.ts";
 
 /** An entry can have been withdrawn a moment ago, and then another one takes its place. */
 export const inReserve = 5;

@@ -5,7 +5,7 @@ import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import type { Fragment } from "effect/sql/Statement";
 
-import type { Account } from "../../contract/index.ts";
+import type { Account } from "../contract/index.ts";
 import { accountFields } from "../fields/kinds.ts";
 import { showValues, StoredFields } from "../fields/values.ts";
 import { extendSession, sessionCondition } from "../sessions/sessions.ts";

@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
-import { cleanPicture, readPicture } from "./image.ts";
+import { cleanPicture, readPicture } from "../pictures/image.ts";
 
 /** Cloudflare Images made no copy, for example because the plan's limit for the month is reached. */
 class CopyFailed extends Schema.TaggedError<CopyFailed, { readonly brand: unique symbol }>(

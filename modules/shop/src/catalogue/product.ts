@@ -1,4 +1,5 @@
-import { Published, type Row } from "@repo/data";
+import { Published } from "@repo/data";
+import type { Row } from "@repo/data/contract";
 import { categoriesCollection, productsCollection, wireMoney } from "@repo/definition";
 import { WireImage, WireMoney, WireText } from "@repo/definition/schema";
 import { Call } from "@repo/runtime";

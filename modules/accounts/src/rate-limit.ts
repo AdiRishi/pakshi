@@ -1,8 +1,8 @@
 import { Call, Limits, networkOf, Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
-import { LimitCalls } from "../contract/index.ts";
-import { CurrentAccount } from "../current-account.ts";
+import { LimitCalls } from "./contract/index.ts";
+import { CurrentAccount } from "./current-account.ts";
 
 const periods = {
   minute: { minutes: 1, wait: "a minute" },

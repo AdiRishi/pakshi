@@ -3,8 +3,8 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as RpcMiddleware from "effect/rpc/RpcMiddleware";
 
-import { SignInCalls, StaffCalls } from "../contract/index.ts";
 import type { Browser } from "./browser/browser.ts";
+import { SignInCalls, StaffCalls } from "./contract/index.ts";
 import { confirm, connect, disconnect, renewRecoveryCodes } from "./own/authenticator.ts";
 import { changePassword, chooseLanguage, me, saveSettings, signOut } from "./own/settings.ts";
 import {

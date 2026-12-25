@@ -3,9 +3,9 @@
   "private": true,
   "type": "module",
   "exports": {
+    ".": "./dist/index.js",
     "./contract": "./dist/contract/index.js",
-    "./runtime": "./dist/runtime/index.js",
-    "./words": "./dist/runtime/text/words.js"
+    "./runtime": "./dist/runtime.js"
   },
   "scripts": {
     "compile": "rm -rf dist && tsc",

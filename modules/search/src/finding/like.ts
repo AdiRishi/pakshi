@@ -1,7 +1,7 @@
 import { Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
-import { openIndex } from "../index/search-index.ts";
+import { openIndex } from "../indexing/search-index.ts";
 import { among, type Asked } from "./among.ts";
 import { matchMeaning, readMeaning } from "./by-meaning.ts";
 import { matchWords } from "./by-words.ts";

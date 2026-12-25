@@ -3,9 +3,9 @@ import { hashPassword } from "better-auth/crypto";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
-import { areasOf } from "../../contract/roles.ts";
 import { countAttempt } from "../browser/attempts.ts";
 import { Browser } from "../browser/browser.ts";
+import { areasOf } from "../contract/roles.ts";
 import { checkNewPassword, replacePassword } from "../sign-in/password.ts";
 import { Member } from "../team/member.ts";
 import { cleanName } from "./name.ts";

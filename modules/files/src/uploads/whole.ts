@@ -3,9 +3,9 @@ import * as Effect from "effect/Effect";
 import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 
-import type { FileStaffCalls } from "../../contract/index.ts";
-import { Files } from "../../files.ts";
-import { mostInOneGo } from "../../sizes.ts";
+import type { FileStaffCalls } from "../contract/index.ts";
+import { Files } from "../files.ts";
+import { mostInOneGo } from "../sizes.ts";
 import { noUpload } from "./find.ts";
 import { mostFor, mostMb } from "./parts.ts";
 

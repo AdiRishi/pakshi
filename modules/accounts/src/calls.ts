@@ -6,8 +6,8 @@ import { call, calls } from "@repo/runtime/contract";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { AccountsCalls, AccountsStaffCalls } from "../contract/index.ts";
-import type { AccountDeletion } from "../hooks.ts";
+import { AccountsCalls, AccountsStaffCalls } from "./contract/index.ts";
+import type { AccountDeletion } from "./hooks.ts";
 import { changePerson, createPerson, invitePerson } from "./people/by-staff.ts";
 import { updateAccount } from "./people/change.ts";
 import { addAccount } from "./people/create.ts";

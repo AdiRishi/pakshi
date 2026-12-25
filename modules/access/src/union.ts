@@ -8,7 +8,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
-import type { Ending } from "../access.ts";
+import type { Ending } from "./access.ts";
 import { all, type Item } from "./opens.ts";
 
 /** Compares what the site has heard about an account with what the account may open now. */

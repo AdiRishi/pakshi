@@ -7,10 +7,10 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 import type { Statement } from "effect/sql/Statement";
 
 import { Files } from "../files.ts";
-import { Addresses } from "./addresses.ts";
+import { cleanPicture, readPicture } from "../pictures/image.ts";
+import { Addresses } from "../serving/addresses.ts";
 import { checkFile, cleanName, megabyte, mostImageMb } from "./checks.ts";
 import { cleanUpJob } from "./clean-up.ts";
-import { cleanPicture, readPicture } from "./image.ts";
 import { Storage } from "./storage.ts";
 
 export const Stored = Schema.Struct({

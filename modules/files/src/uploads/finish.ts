@@ -2,9 +2,9 @@ import { Database, staffRefusal } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
-import { Files } from "../../files.ts";
-import { cleanPicture, readPicture } from "../image.ts";
-import { Storage } from "../storage.ts";
+import { Files } from "../files.ts";
+import { cleanPicture, readPicture } from "../pictures/image.ts";
+import { Storage } from "../storing/storage.ts";
 import { findUpload, forgetUpload, noUpload, partsOf, type Upload } from "./find.ts";
 import { countOf } from "./parts.ts";
 

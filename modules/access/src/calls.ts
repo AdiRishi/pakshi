@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
-import { AccessCalls, AccessStaffCalls, type Opens } from "../contract/index.ts";
+import { AccessCalls, AccessStaffCalls, type Opens } from "./contract/index.ts";
 import { insertGrants, withNews } from "./grants.ts";
 import { listHolders } from "./holders.ts";
 import { all, itemsOf } from "./opens.ts";

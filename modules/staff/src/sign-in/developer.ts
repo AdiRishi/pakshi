@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
-import { Browsers } from "./browser/browser.ts";
+import { Browsers } from "../browser/browser.ts";
 
 /**
  * Opens Studio as an owner without a password, for whoever develops the site. Only a Runtime that

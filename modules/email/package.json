@@ -5,7 +5,7 @@
   "exports": {
     ".": "./dist/index.js",
     "./contract": "./dist/contract/index.js",
-    "./runtime": "./dist/runtime/index.js"
+    "./runtime": "./dist/runtime.js"
   },
   "scripts": {
     "compile": "rm -rf dist && tsc",

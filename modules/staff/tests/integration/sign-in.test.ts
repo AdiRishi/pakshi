@@ -2,7 +2,7 @@ import { getMigrations } from "better-auth/db/migration";
 import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
-import { openAuth } from "../../src/runtime/sign-in/better-auth.ts";
+import { openAuth } from "../../src/sign-in/better-auth.ts";
 import { codeFrom } from "../authenticator.ts";
 import { openStudio, password, tokenOf } from "../studio.ts";
 

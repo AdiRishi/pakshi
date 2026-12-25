@@ -1,4 +1,4 @@
-import { closeUnpaid, forgetUnpaid } from "@repo/payments/runtime";
+import { closeUnpaid, forgetUnpaid } from "@repo/payments";
 import { Database } from "@repo/runtime";
 import { call } from "@repo/runtime/contract";
 import * as Clock from "effect/Clock";

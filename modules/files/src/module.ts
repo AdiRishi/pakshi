@@ -5,19 +5,16 @@ import * as Layer from "effect/Layer";
 import type * as Redacted from "effect/Redacted";
 import type { SqlError } from "effect/sql/SqlError";
 
-import { FileStaffCalls } from "../contract/index.ts";
-import { Files } from "../files.ts";
-import { Addresses } from "./addresses.ts";
-import { cleanUp, cleanUpJob } from "./clean-up.ts";
-import { libraryLayer } from "./library.ts";
-import { Storage } from "./storage.ts";
+import { FileStaffCalls } from "./contract/index.ts";
+import { Files } from "./files.ts";
+import { Addresses } from "./serving/addresses.ts";
+import { cleanUp, cleanUpJob } from "./storing/clean-up.ts";
+import { libraryLayer } from "./storing/library.ts";
+import { Storage } from "./storing/storage.ts";
 import { migrations } from "./tables.ts";
 import { cancelUpload, finishUpload } from "./uploads/finish.ts";
 import { startUpload } from "./uploads/send.ts";
 import { uploadWhole } from "./uploads/whole.ts";
-
-export { fileRoutes } from "./routes.ts";
-export { receivePart, uploadPath } from "./uploads/routes.ts";
 
 const FileJobs = calls(cleanUpJob);
 

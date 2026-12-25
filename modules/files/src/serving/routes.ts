@@ -8,10 +8,10 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
+import { Stored } from "../storing/library.ts";
+import { Storage } from "../storing/storage.ts";
 import { Addresses, Proof } from "./addresses.ts";
-import { Stored } from "./library.ts";
 import { readRange } from "./range.ts";
-import { Storage } from "./storage.ts";
 
 /**
  * Whatever somebody uploaded, it can't run as a page of this site. The three sources let a browser

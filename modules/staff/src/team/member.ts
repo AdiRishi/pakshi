@@ -3,8 +3,8 @@ import type { StaffNeeds } from "@repo/runtime/contract";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 
-import { areasOf, type Role } from "../../contract/roles.ts";
 import { Browser, Browsers } from "../browser/browser.ts";
+import { areasOf, type Role } from "../contract/roles.ts";
 
 /** The member of staff who asks, as the database knows them at this moment. */
 export class Member extends Context.Service<

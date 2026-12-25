@@ -5,18 +5,12 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
-import { StaffCalls } from "../contract/index.ts";
 import { Browsers } from "./browser/browser.ts";
 import { callHandlers } from "./calls.ts";
 import { cleanUp } from "./clean-up.ts";
+import { StaffCalls } from "./contract/index.ts";
 import { Signatures } from "./signatures.ts";
 import { migrations } from "./tables.ts";
-
-export { signInDeveloper } from "./developer.ts";
-export { answerSignedIn, answerSignIn, answerStaff } from "./requests.ts";
-export { staffAddresses } from "./staff-addresses.ts";
-export { linkForOwner } from "./team/link-for-owner.ts";
-export { readStaff } from "./team/member.ts";
 
 const StaffJobs = calls(call("staff.clean_up", { input: {}, output: Schema.Void }));
 

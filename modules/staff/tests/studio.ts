@@ -21,7 +21,7 @@ import {
   staffAddresses,
   staffLayer,
   staffModule,
-} from "../src/runtime/index.ts";
+} from "../src/runtime.ts";
 import { shopLayer, shopModule } from "./shop.ts";
 
 export const password = "correct horse battery";

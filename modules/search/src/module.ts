@@ -5,12 +5,12 @@ import { migrate } from "@repo/runtime/host";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
-import { SearchCalls } from "../contract/index.ts";
+import { SearchCalls } from "./contract/index.ts";
 import { find } from "./finding/find.ts";
 import { like } from "./finding/like.ts";
-import { openIndex, type SearchIndex } from "./index/search-index.ts";
-import { indexMigrations, siteMigrations } from "./index/tables.ts";
-import { work, workJob } from "./index/work.ts";
+import { openIndex, type SearchIndex } from "./indexing/search-index.ts";
+import { indexMigrations, siteMigrations } from "./indexing/tables.ts";
+import { work, workJob } from "./indexing/work.ts";
 
 const SearchJobs = calls(workJob);
 type Services = Database | SearchIndex | Published | Jobs;

@@ -2,7 +2,8 @@ import { Database } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import { afterEach, expect, it, vi } from "vitest";
 
-import { Records, type Row } from "../../src/index.ts";
+import type { Row } from "../../src/contract/index.ts";
+import { Records } from "../../src/index.ts";
 import { collection, creating, openSite, signedInAs, siteOf, text } from "../site.ts";
 
 afterEach(() => vi.useRealTimers());

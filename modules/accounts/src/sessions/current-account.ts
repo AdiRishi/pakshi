@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Predicate from "effect/Predicate";
 
-import { CurrentAccount } from "../../current-account.ts";
+import { CurrentAccount } from "../current-account.ts";
 import { findSession, sessionCondition } from "./sessions.ts";
 
 export const currentAccountLayer = Layer.effect(

@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { composeEmail } from "./compose.ts";
-import { Delivery } from "./delivery/delivery.ts";
+import { Delivery } from "./delivery.ts";
 
 export const deliverJob = call("email.deliver", {
   input: {

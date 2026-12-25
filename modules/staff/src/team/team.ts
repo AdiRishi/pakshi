@@ -5,7 +5,7 @@ import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import type { Statement } from "effect/sql/Statement";
 
-import { Role } from "../../contract/roles.ts";
+import { Role } from "../contract/roles.ts";
 
 const StoredMember = Schema.Struct({
   id: Schema.String,

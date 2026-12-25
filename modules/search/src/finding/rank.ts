@@ -1,4 +1,4 @@
-import type { Passage } from "../index/passages.ts";
+import type { Passage } from "../indexing/passages.ts";
 import type { MeaningMatch } from "./by-meaning.ts";
 import type { WordMatch } from "./by-words.ts";
 

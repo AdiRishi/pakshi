@@ -2,7 +2,8 @@ import type { CollectionDefinition, FieldDefinition, Fields, Json } from "@repo/
 import { Refusal } from "@repo/runtime";
 import { afterEach, expect, it, vi } from "vitest";
 
-import { dropUnused, type Row } from "../../src/index.ts";
+import type { Row } from "../../src/contract/index.ts";
+import { dropUnused } from "../../src/schema/drop-unused.ts";
 import { randomFrom } from "../random.ts";
 import { collection, openSite, siteOf, text } from "../site.ts";
 

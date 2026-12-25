@@ -14,8 +14,8 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Schema from "effect/Schema";
 
-import { SignInCalls } from "../contract/index.ts";
 import { Browser, Browsers } from "./browser/browser.ts";
+import { SignInCalls } from "./contract/index.ts";
 import { checkAccess, Member, readMember, staffOf } from "./team/member.ts";
 
 const readMessage = messageReader(Schema.Struct({ call: Schema.String, input: Schema.Json }));

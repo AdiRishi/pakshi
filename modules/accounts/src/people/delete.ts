@@ -2,7 +2,7 @@ import { Files } from "@repo/files";
 import { Database, Events } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
-import { AccountDeletion } from "../../hooks.ts";
+import { AccountDeletion } from "../hooks.ts";
 import { findById, noAccount } from "./rows.ts";
 
 /** Deletes an account and everything that belongs to it, in one batch, and tells the site. */

@@ -6,8 +6,8 @@ import * as Effect from "effect/Effect";
 import type { SqlError } from "effect/sql/SqlError";
 import type { Statement } from "effect/sql/Statement";
 
-import { GuestMoves } from "../../hooks.ts";
 import { accountFields, isAsked, type AccountFields } from "../fields/kinds.ts";
+import { GuestMoves } from "../hooks.ts";
 import { newAccount } from "../people/create.ts";
 import { accountSettings, findByEmail, type AccountRow } from "../people/rows.ts";
 import { startSession } from "../sessions/sessions.ts";

@@ -5,10 +5,10 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type { Statement } from "effect/sql/Statement";
 
+import { deliverJob, remember } from "../delivery/jobs.ts";
 import { Email, type NewEmail, type StaffEmail } from "../email.ts";
 import { StaffAddresses } from "../staff-addresses.ts";
 import { checkEmail, type CheckedEmail } from "./check.ts";
-import { deliverJob, remember } from "./jobs.ts";
 
 const make = Effect.gen(function* () {
   const { sql, batch } = yield* Database;

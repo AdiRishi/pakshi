@@ -8,7 +8,7 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 
 import { Files, type Accepts, type FileOwner } from "../src/index.ts";
-import { fileRoutes, filesLayer, filesModule } from "../src/runtime/index.ts";
+import { fileRoutes, filesLayer, filesModule } from "../src/runtime.ts";
 
 declare global {
   namespace Cloudflare {

@@ -1,7 +1,6 @@
 import type { Module } from "@repo/runtime";
 import * as Layer from "effect/Layer";
 
-import { AccessCalls, AccessStaffCalls } from "../contract/index.ts";
 import {
   accessCallsLayer,
   AccessJobs,
@@ -9,6 +8,7 @@ import {
   accessStaffLayer,
   expiredJob,
 } from "./calls.ts";
+import { AccessCalls, AccessStaffCalls } from "./contract/index.ts";
 import { accessServiceLayer } from "./grants.ts";
 import { migrations } from "./tables.ts";
 

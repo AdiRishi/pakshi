@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type { Statement } from "effect/sql/Statement";
 
-import { Access, type Period, type Reason } from "../access.ts";
+import { Access, type Period, type Reason } from "./access.ts";
 import { itemsOf, type Item } from "./opens.ts";
 import { compareJob } from "./union.ts";
 

@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 
-import { passageColumns, type Passage } from "../index/passages.ts";
-import { openIndex } from "../index/search-index.ts";
+import { passageColumns, type Passage } from "../indexing/passages.ts";
+import { openIndex } from "../indexing/search-index.ts";
 import { wordsOf } from "../text/words.ts";
 import type { Among } from "./among.ts";
 

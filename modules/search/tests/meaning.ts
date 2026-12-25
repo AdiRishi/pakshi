@@ -1,11 +1,7 @@
 import * as Effect from "effect/Effect";
 
-import type { Meaning } from "../src/runtime/index.ts";
-import {
-  closestAtOnce,
-  MeaningFailed,
-  type PassageToSave,
-} from "../src/runtime/meaning/meaning.ts";
+import { closestAtOnce, MeaningFailed, type PassageToSave } from "../src/meaning/meaning.ts";
+import type { Meaning } from "../src/runtime.ts";
 
 /** Words that mean the same here. A text is about each group that it has a word of. */
 const groups = [

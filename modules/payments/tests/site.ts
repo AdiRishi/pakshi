@@ -1,7 +1,8 @@
 import type { AccessCalls } from "@repo/access/contract";
 import { accessLayer, accessModule } from "@repo/access/runtime";
 import { Accounts, CurrentAccount } from "@repo/accounts";
-import { dataLayer, dataModule, type DataCalls } from "@repo/data";
+import type { DataCalls } from "@repo/data/contract";
+import { dataLayer, dataModule } from "@repo/data/runtime";
 import type { CollectionDefinition, SiteDefinition, WireMoney } from "@repo/definition";
 import { Email, type NewEmail } from "@repo/email";
 import { Files } from "@repo/files";
@@ -17,6 +18,7 @@ import type * as RpcGroup from "effect/rpc/RpcGroup";
 
 import type { PaymentsCalls, PaymentsInput } from "../src/contract/index.ts";
 import type { PaymentsStaffCalls } from "../src/contract/staff.ts";
+import { Books, Providers } from "../src/index.ts";
 import {
   type Mood,
   inDatabase,
@@ -27,12 +29,10 @@ import {
 import type { PaymentProvider } from "../src/provider/index.ts";
 import {
   afterDeletingLayer,
-  Books,
   noticeRoute,
   paymentRoutes,
   paymentsLayer,
   paymentsModule,
-  Providers,
 } from "../src/runtime.ts";
 import { fragile, Life } from "./fragile-database.ts";
 

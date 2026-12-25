@@ -4,7 +4,7 @@ import { setSessionCookie } from "better-auth/cookies";
 import { twoFactor } from "better-auth/plugins/two-factor";
 import * as z from "zod";
 
-import { roles } from "../../contract/roles.ts";
+import { roles } from "../contract/roles.ts";
 
 export interface AuthOptions {
   readonly db: D1Database;

@@ -5,7 +5,7 @@ import { Call, type Database, type Events, type Limits, type Settings } from "@r
 import * as Effect from "effect/Effect";
 import type { HttpClient } from "effect/http/HttpClient";
 
-import type { AccountDeletion, AccountSections, GuestMoves } from "../../hooks.ts";
+import type { AccountDeletion, AccountSections, GuestMoves } from "../hooks.ts";
 
 /** What the pages of this module need from others. */
 export type PageServices =
