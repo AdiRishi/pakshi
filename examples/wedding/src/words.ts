@@ -94,7 +94,6 @@ const en = {
       "We are getting married in a barn near Fort William, and we want you there.\n\nBehind the link below is the plan, and a few questions: who comes, what they eat, and which song gets them onto the dance floor. You need no password.",
     link: (url: string, day: string) =>
       `This link is only for your household:\n${url}\n\nPlease answer by ${day}.`,
-    love: "Leela and Tomasz",
     reminderSubject: "Are you coming? Leela and Tomasz, 19 June",
     reminder: (day: string) =>
       `We haven't heard from all of you yet, and the cook would like to know how many potatoes to buy. Please tell us by ${day}, also if you can't come.`,
@@ -188,7 +187,6 @@ const pl: typeof en = {
     invitation:
       "Bierzemy ślub w stodole niedaleko Fort William w Szkocji i chcemy, żebyście z nami byli.\n\nPod linkiem poniżej jest plan i kilka pytań: kto przyjedzie, co będzie jeść i przy jakiej piosence nie usiedzi. Nie potrzebujecie hasła.",
     link: (url, day) => `Ten link jest tylko dla Was:\n${url}\n\nProsimy o odpowiedź do ${day}.`,
-    love: "Leela i Tomasz",
     reminderSubject: "Przyjedziecie? Leela i Tomasz, 19 czerwca",
     reminder: (day) =>
       `Nie mamy jeszcze wszystkich Waszych odpowiedzi, a kucharz chce wiedzieć, ile kupić ziemniaków. Napiszcie nam do ${day}, także jeśli nie możecie przyjechać.`,

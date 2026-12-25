@@ -49,7 +49,6 @@ export async function sendLink(
       `${dear(household.name)},`,
       kind === "invitation" ? invitation : email.reminder(day),
       email.link(household.link.url, day),
-      email.love,
     ].join("\n\n"),
     once,
   });

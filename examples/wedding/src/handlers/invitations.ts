@@ -60,7 +60,7 @@ site.action("home", "send-invitations", {
       await sendLink("invitation", id, `invitation:${id}`);
       sent += 1;
     }
-    return `${sent} invitations are on their way.`;
+    return `Invitations sent: ${sent}.`;
   },
 });
 
