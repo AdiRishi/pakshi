@@ -1,5 +1,5 @@
 import { Records } from "@repo/data";
-import { Call, type Refusal } from "@repo/runtime";
+import { Call, type Refusal } from "@repo/kernel";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import type { SqlError } from "effect/sql/SqlError";

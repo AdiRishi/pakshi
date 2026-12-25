@@ -1,4 +1,4 @@
-import { Call, Database, staffRefusal, type Refusal } from "@repo/runtime";
+import { Call, Database, staffRefusal, type Refusal } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 
 import { Collections } from "../schema/collections.ts";

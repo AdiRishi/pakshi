@@ -1,4 +1,4 @@
-import { call } from "@repo/runtime/contract";
+import { call } from "@repo/kernel/contract";
 import * as Schema from "effect/Schema";
 
 const Entry = Schema.Struct({ collection: Schema.String, id: Schema.String });

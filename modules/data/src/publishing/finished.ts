@@ -5,7 +5,7 @@ import {
   type Problem,
   type Stored,
 } from "@repo/fields";
-import { Call, Refusal } from "@repo/runtime";
+import { Call, Refusal } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 
 import { withoutHidden } from "../conditions/hidden.ts";

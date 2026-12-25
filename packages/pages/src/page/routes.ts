@@ -1,4 +1,4 @@
-import { Call } from "@repo/runtime";
+import { Call } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import type * as HttpServerRequest from "effect/http/HttpServerRequest";

@@ -1,5 +1,5 @@
+import type { Database } from "@repo/kernel";
 import { goOn, html, pageRoutes, show, type Visit } from "@repo/pages";
-import type { Database } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
 import type { Collections } from "../schema/collections.ts";

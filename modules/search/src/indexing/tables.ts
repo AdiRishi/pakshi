@@ -1,4 +1,4 @@
-import type { Migrations } from "@repo/runtime";
+import type { Migrations } from "@repo/kernel";
 
 /** In the site's database, so that a change and what follows from it are saved together. */
 export const siteMigrations: Migrations = [

@@ -1,5 +1,5 @@
 import { Records, refusalOf } from "@repo/data";
-import { Call, hash, Refusal, staffRefusal, type RuleBroken } from "@repo/runtime";
+import { Call, hash, Refusal, staffRefusal, type RuleBroken } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 

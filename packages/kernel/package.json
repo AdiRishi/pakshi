@@ -1,5 +1,5 @@
 {
-  "name": "@repo/runtime",
+  "name": "@repo/kernel",
   "private": true,
   "description": "What every module of the Runtime stands on: the database, calls, jobs, events, limits, releases and settings.",
   "type": "module",

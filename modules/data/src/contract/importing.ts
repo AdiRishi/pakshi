@@ -1,5 +1,5 @@
 import { FieldsSchema } from "@repo/definition/schema";
-import { call, calls } from "@repo/runtime/contract";
+import { call, calls } from "@repo/kernel/contract";
 import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";

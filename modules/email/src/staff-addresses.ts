@@ -1,5 +1,5 @@
-import type { TextLanguage } from "@repo/runtime";
-import type { Area } from "@repo/runtime/contract";
+import type { TextLanguage } from "@repo/kernel";
+import type { Area } from "@repo/kernel/contract";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import type { SqlError } from "effect/sql/SqlError";

@@ -1,5 +1,5 @@
+import { Call } from "@repo/kernel";
 import { chooseLanguage, type Language } from "@repo/pages";
-import { Call } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
 import type { Payment } from "../books/rows.ts";

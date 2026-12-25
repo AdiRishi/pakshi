@@ -1,7 +1,7 @@
 import type { FieldDefinition, Fields, SiteDefinition } from "@repo/definition";
 import { SiteDefinitionSchema } from "@repo/definition/schema";
 import { adviceForMissing, keyOf, needsValue } from "@repo/fields";
-import { Database, Refusal, releasesThatWereLive } from "@repo/runtime";
+import { Database, Refusal, releasesThatWereLive } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 

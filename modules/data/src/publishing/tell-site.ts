@@ -1,6 +1,6 @@
 import { isTranslated, ownerOf } from "@repo/definition";
 import { textOf } from "@repo/fields";
-import { Database, Events } from "@repo/runtime";
+import { Database, Events } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 

@@ -1,6 +1,6 @@
 import { Email } from "@repo/email";
+import { Call, type TextLanguage } from "@repo/kernel";
 import type { Texts } from "@repo/pages";
-import { Call, type TextLanguage } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
 import { findByEmail } from "../people/rows.ts";

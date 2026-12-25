@@ -26,7 +26,7 @@ export interface JobQueue {
 }
 
 export class QueueFailed extends Schema.TaggedError<QueueFailed, { readonly brand: unique symbol }>(
-  "@repo/runtime/QueueFailed",
+  "@repo/kernel/QueueFailed",
 )("QueueFailed", { cause: Schema.Defect() }) {}
 
 type JobWith<Payload> = Rpc.Any & { readonly _tag: string } & {
@@ -76,7 +76,7 @@ export class Jobs extends Context.Service<
     /** Sends the saved jobs that are due. The clock calls it, for those that were left behind. */
     readonly sweep: Effect.Effect<void, QueueFailed | SqlError | Schema.SchemaError>;
   }
->()("@repo/runtime/Jobs") {
+>()("@repo/kernel/Jobs") {
   static readonly layer = (queue: JobQueue) => Layer.effect(Jobs, make(queue));
 }
 

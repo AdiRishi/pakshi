@@ -1,4 +1,4 @@
-import { Call, Jobs, Limits, networkOf } from "@repo/runtime";
+import { Call, Jobs, Limits, networkOf } from "@repo/kernel";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";

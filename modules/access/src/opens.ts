@@ -1,4 +1,4 @@
-import { Call, Refusal } from "@repo/runtime";
+import { Call, Refusal } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 

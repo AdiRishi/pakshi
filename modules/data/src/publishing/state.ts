@@ -1,4 +1,4 @@
-import { Call, Database, staffRefusal, Site } from "@repo/runtime";
+import { Call, Database, staffRefusal, Site } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 

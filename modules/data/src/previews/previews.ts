@@ -1,6 +1,6 @@
 import { newSecret } from "@repo/definition";
 import { plainWords } from "@repo/fields";
-import { Call, Database, hash, Site } from "@repo/runtime";
+import { Call, Database, hash, Site } from "@repo/kernel";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

@@ -1,6 +1,6 @@
 import type { ExecutionContext } from "@cloudflare/workers-types";
-import { Call, type Release, type Staff, type Visitor } from "@repo/runtime";
-import { findRelease } from "@repo/runtime/host";
+import { Call, type Release, type Staff, type Visitor } from "@repo/kernel";
+import { findRelease } from "@repo/kernel/host";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 

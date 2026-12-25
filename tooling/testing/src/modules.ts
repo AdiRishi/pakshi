@@ -9,7 +9,7 @@ import {
   Studio,
   type Module,
   type Release,
-} from "@repo/runtime";
+} from "@repo/kernel";
 import {
   activateRelease,
   addRelease,
@@ -23,7 +23,7 @@ import {
   siteModule,
   tick,
   type JobMessage,
-} from "@repo/runtime/host";
+} from "@repo/kernel/host";
 import { env } from "cloudflare:workers";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";

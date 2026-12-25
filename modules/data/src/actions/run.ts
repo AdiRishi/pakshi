@@ -1,6 +1,6 @@
 import { handlerName, ownerOf } from "@repo/definition";
 import { plainWords } from "@repo/fields";
-import { Call, Database, Refusal, Site, staffRefusal, type Words } from "@repo/runtime";
+import { Call, Database, Refusal, Site, staffRefusal, type Words } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 

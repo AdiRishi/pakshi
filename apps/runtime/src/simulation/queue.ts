@@ -1,6 +1,6 @@
 import type { D1Database } from "@cloudflare/workers-types";
-import type { Migrations } from "@repo/runtime";
-import type { JobQueue } from "@repo/runtime/host";
+import type { Migrations } from "@repo/kernel";
+import type { JobQueue } from "@repo/kernel/host";
 
 export const simulationMigrations: Migrations = [
   [

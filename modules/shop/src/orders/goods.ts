@@ -1,5 +1,5 @@
+import { Database, Events } from "@repo/kernel";
 import { Goods, type Sold } from "@repo/payments";
-import { Database, Events } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

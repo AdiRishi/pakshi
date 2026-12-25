@@ -1,5 +1,5 @@
 import { orRefuse, refuseIf } from "@repo/data";
-import { Database, RuleBroken, staffRefusal, type Words } from "@repo/runtime";
+import { Database, RuleBroken, staffRefusal, type Words } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 

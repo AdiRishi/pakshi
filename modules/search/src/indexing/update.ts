@@ -1,6 +1,6 @@
 import { Published } from "@repo/data";
 import { embedding } from "@repo/definition";
-import { Call, hash } from "@repo/runtime";
+import { Call, hash } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 
 import { cutIntoPassages, type Line } from "../text/passages.ts";

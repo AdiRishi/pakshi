@@ -1,5 +1,5 @@
 import type { Values } from "@repo/fields";
-import { Call, Database, hash, Refusal } from "@repo/runtime";
+import { Call, Database, hash, Refusal } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";

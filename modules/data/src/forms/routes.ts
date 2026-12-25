@@ -1,7 +1,7 @@
 import type { Accounts, CurrentAccount } from "@repo/accounts";
 import { labelOf } from "@repo/definition";
 import type { Files } from "@repo/files";
-import { Call, type Database, type Events, type Jobs, type Limits } from "@repo/runtime";
+import { Call, type Database, type Events, type Jobs, type Limits } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";

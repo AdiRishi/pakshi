@@ -1,6 +1,6 @@
 import { shopCurrency } from "@repo/definition";
+import { Call, Refusal } from "@repo/kernel";
 import { chooseLanguage } from "@repo/pages";
-import { Call, Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
 /** What the site says about its shop, in the release that asks. */

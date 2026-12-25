@@ -427,15 +427,15 @@ importers:
       '@repo/files':
         specifier: workspace:*
         version: link:../../modules/files
+      '@repo/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
       '@repo/local':
         specifier: workspace:*
         version: link:../../packages/local
       '@repo/packaging':
         specifier: workspace:*
         version: link:../../tooling/packaging
-      '@repo/runtime':
-        specifier: workspace:*
-        version: link:../../packages/runtime
       '@repo/runtime-worker':
         specifier: workspace:*
         version: link:../runtime
@@ -578,6 +578,9 @@ importers:
       '@repo/files':
         specifier: workspace:*
         version: link:../../modules/files
+      '@repo/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
       '@repo/mips':
         specifier: workspace:*
         version: link:../../modules/mips
@@ -590,9 +593,6 @@ importers:
       '@repo/razorpay':
         specifier: workspace:*
         version: link:../../modules/razorpay
-      '@repo/runtime':
-        specifier: workspace:*
-        version: link:../../packages/runtime
       '@repo/search':
         specifier: workspace:*
         version: link:../../modules/search
@@ -768,9 +768,9 @@ importers:
       '@cloudflare/vitest-plugin':
         specifier: 'catalog:'
         version: 1.13.2(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
-      '@repo/runtime':
+      '@repo/kernel':
         specifier: workspace:*
-        version: link:../../packages/runtime
+        version: link:../../packages/kernel
       '@repo/runtime-worker':
         specifier: workspace:*
         version: link:../../apps/runtime
@@ -1287,9 +1287,9 @@ importers:
       '@repo/definition':
         specifier: workspace:*
         version: link:../../packages/definition
-      '@repo/runtime':
+      '@repo/kernel':
         specifier: workspace:*
-        version: link:../../packages/runtime
+        version: link:../../packages/kernel
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -1333,12 +1333,12 @@ importers:
       '@repo/files':
         specifier: workspace:*
         version: link:../files
+      '@repo/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
       '@repo/pages':
         specifier: workspace:*
         version: link:../../packages/pages
-      '@repo/runtime':
-        specifier: workspace:*
-        version: link:../../packages/runtime
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -1379,12 +1379,12 @@ importers:
       '@repo/files':
         specifier: workspace:*
         version: link:../files
+      '@repo/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
       '@repo/pages':
         specifier: workspace:*
         version: link:../../packages/pages
-      '@repo/runtime':
-        specifier: workspace:*
-        version: link:../../packages/runtime
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -1413,12 +1413,12 @@ importers:
       '@repo/definition':
         specifier: workspace:*
         version: link:../../packages/definition
+      '@repo/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
       '@repo/pages':
         specifier: workspace:*
         version: link:../../packages/pages
-      '@repo/runtime':
-        specifier: workspace:*
-        version: link:../../packages/runtime
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -1450,12 +1450,12 @@ importers:
       '@repo/files':
         specifier: workspace:*
         version: link:../files
+      '@repo/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
       '@repo/pages':
         specifier: workspace:*
         version: link:../../packages/pages
-      '@repo/runtime':
-        specifier: workspace:*
-        version: link:../../packages/runtime
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -1475,9 +1475,9 @@ importers:
       '@repo/definition':
         specifier: workspace:*
         version: link:../../packages/definition
-      '@repo/runtime':
+      '@repo/kernel':
         specifier: workspace:*
-        version: link:../../packages/runtime
+        version: link:../../packages/kernel
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -1549,12 +1549,12 @@ importers:
       '@repo/email':
         specifier: workspace:*
         version: link:../email
+      '@repo/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
       '@repo/pages':
         specifier: workspace:*
         version: link:../../packages/pages
-      '@repo/runtime':
-        specifier: workspace:*
-        version: link:../../packages/runtime
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -1617,9 +1617,9 @@ importers:
       '@repo/definition':
         specifier: workspace:*
         version: link:../../packages/definition
-      '@repo/runtime':
+      '@repo/kernel':
         specifier: workspace:*
-        version: link:../../packages/runtime
+        version: link:../../packages/kernel
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -1675,15 +1675,15 @@ importers:
       '@repo/files':
         specifier: workspace:*
         version: link:../files
+      '@repo/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
       '@repo/pages':
         specifier: workspace:*
         version: link:../../packages/pages
       '@repo/payments':
         specifier: workspace:*
         version: link:../payments
-      '@repo/runtime':
-        specifier: workspace:*
-        version: link:../../packages/runtime
       '@repo/search':
         specifier: workspace:*
         version: link:../search
@@ -1718,9 +1718,9 @@ importers:
       '@repo/email':
         specifier: workspace:*
         version: link:../email
-      '@repo/runtime':
+      '@repo/kernel':
         specifier: workspace:*
-        version: link:../../packages/runtime
+        version: link:../../packages/kernel
       better-auth:
         specifier: 'catalog:'
         version: 1.7.31(@tanstack/react-start@1.170.1(@types/react@19.3.4)(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.5.1)(supports-color@10.2.2)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
@@ -1789,9 +1789,9 @@ importers:
       '@repo/files':
         specifier: workspace:*
         version: link:../files
-      '@repo/runtime':
+      '@repo/kernel':
         specifier: workspace:*
-        version: link:../../packages/runtime
+        version: link:../../packages/kernel
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -1865,6 +1865,34 @@ importers:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
+  packages/kernel:
+    dependencies:
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261217.1
+      '@effect/sql-d1':
+        specifier: 4.2.1
+        version: 4.2.1(effect@4.2.1)
+      '@repo/definition':
+        specifier: workspace:*
+        version: link:../definition
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
+    devDependencies:
+      '@cloudflare/vitest-plugin':
+        specifier: 'catalog:'
+        version: 1.13.2(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      '@repo/typescript-config':
+        specifier: workspace:*
+        version: link:../../tooling/typescript-config
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
   packages/local:
     dependencies:
       '@cloudflare/vite-plugin':
@@ -1931,15 +1959,15 @@ importers:
       '@repo/files':
         specifier: workspace:*
         version: link:../../modules/files
+      '@repo/kernel':
+        specifier: workspace:*
+        version: link:../kernel
       '@repo/packaging':
         specifier: workspace:*
         version: link:../../tooling/packaging
       '@repo/payments':
         specifier: workspace:*
         version: link:../../modules/payments
-      '@repo/runtime':
-        specifier: workspace:*
-        version: link:../runtime
       '@repo/testing':
         specifier: workspace:*
         version: link:../../tooling/testing
@@ -1990,9 +2018,9 @@ importers:
       '@repo/definition':
         specifier: workspace:*
         version: link:../definition
-      '@repo/runtime':
+      '@repo/kernel':
         specifier: workspace:*
-        version: link:../runtime
+        version: link:../kernel
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -2031,6 +2059,9 @@ importers:
       '@repo/email':
         specifier: workspace:*
         version: link:../../modules/email
+      '@repo/kernel':
+        specifier: workspace:*
+        version: link:../kernel
       '@repo/local':
         specifier: workspace:*
         version: link:../local
@@ -2040,9 +2071,6 @@ importers:
       '@repo/payments':
         specifier: workspace:*
         version: link:../../modules/payments
-      '@repo/runtime':
-        specifier: workspace:*
-        version: link:../runtime
       '@repo/search':
         specifier: workspace:*
         version: link:../../modules/search
@@ -2091,34 +2119,6 @@ importers:
     linkDirectory: false
     publishDirectory: dist
 
-  packages/runtime:
-    dependencies:
-      '@cloudflare/workers-types':
-        specifier: 'catalog:'
-        version: 5.20261217.1
-      '@effect/sql-d1':
-        specifier: 4.2.1
-        version: 4.2.1(effect@4.2.1)
-      '@repo/definition':
-        specifier: workspace:*
-        version: link:../definition
-      effect:
-        specifier: 4.2.1
-        version: 4.2.1
-    devDependencies:
-      '@cloudflare/vitest-plugin':
-        specifier: 'catalog:'
-        version: 1.13.2(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
-      '@repo/typescript-config':
-        specifier: workspace:*
-        version: link:../../tooling/typescript-config
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.2
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.2(@types/node@26.6.12)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
-
   packages/staff-client:
     dependencies:
       '@repo/access':
@@ -2136,12 +2136,12 @@ importers:
       '@repo/files':
         specifier: workspace:*
         version: link:../../modules/files
+      '@repo/kernel':
+        specifier: workspace:*
+        version: link:../kernel
       '@repo/payments':
         specifier: workspace:*
         version: link:../../modules/payments
-      '@repo/runtime':
-        specifier: workspace:*
-        version: link:../runtime
       '@repo/shop':
         specifier: workspace:*
         version: link:../../modules/shop
@@ -2258,9 +2258,9 @@ importers:
       '@repo/definition':
         specifier: workspace:*
         version: link:../../packages/definition
-      '@repo/runtime':
+      '@repo/kernel':
         specifier: workspace:*
-        version: link:../../packages/runtime
+        version: link:../../packages/kernel
       effect:
         specifier: 4.2.1
         version: 4.2.1

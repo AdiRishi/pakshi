@@ -8,7 +8,7 @@ import type {
   Vectorize,
   WorkerVersionMetadata,
 } from "@cloudflare/workers-types";
-import type { JobQueue } from "@repo/runtime/host";
+import type { JobQueue } from "@repo/kernel/host";
 import { env } from "cloudflare:workers";
 import * as Predicate from "effect/Predicate";
 

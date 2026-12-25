@@ -23,9 +23,9 @@
     "@repo/email": "workspace:*",
     "@repo/fields": "workspace:*",
     "@repo/files": "workspace:*",
+    "@repo/kernel": "workspace:*",
     "@repo/pages": "workspace:*",
     "@repo/payments": "workspace:*",
-    "@repo/runtime": "workspace:*",
     "@repo/search": "workspace:*",
     "effect": "catalog:"
   },

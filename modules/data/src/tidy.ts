@@ -1,6 +1,6 @@
 import { nameFromSql } from "@repo/fields";
 import { Files } from "@repo/files";
-import { Database, forgetOldReleases } from "@repo/runtime";
+import { Database, forgetOldReleases } from "@repo/kernel";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 

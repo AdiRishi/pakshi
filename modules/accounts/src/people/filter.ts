@@ -9,7 +9,7 @@ import {
   readTests,
   type Scalar,
 } from "@repo/fields";
-import { Call, Database } from "@repo/runtime";
+import { Call, Database } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 

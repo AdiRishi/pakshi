@@ -22,7 +22,7 @@ staff ─> Studio ─> Runtime
 | `packages/pakshi`           | What a site imports: `defineSite`, the client for its data, components for React, and helpers for its tests.                   |
 | `packages/module`           | What the authors of extensions, email providers and payment providers for Pakshi import.                                       |
 | `packages/definition`       | A site's definition as data, the checks for it, and everything else that the site, the Runtime and the commands must agree on. |
-| `packages/runtime`          | What every module of the Runtime stands on: the database, calls, jobs, events, limits, releases and settings.                  |
+| `packages/kernel`           | What every module of the Runtime stands on: the database, calls, jobs, events, limits, releases and settings.                  |
 | `packages/pages`            | What the pages that Pakshi serves itself have in common, such as sign-in and payment: HTML, forms, colours and languages.      |
 | `packages/staff-client`     | Asks the Runtime for what staff can do, with the types of every module's calls.                                                |
 | `packages/deploy`           | Puts a build into a Cloudflare account, and backs up, restores and deletes what is there.                                      |
@@ -66,7 +66,7 @@ staff ─> Studio ─> Runtime
 
 ### Which one may use which
 
-- In the Runtime, dependencies go one way: `packages/definition` <- `packages/runtime` <- `modules/*` <- `apps/runtime`. A module may use another one. If two need each other, one of them says what it needs and `apps/runtime` provides it, as with `hooks.ts` in `modules/accounts`.
+- In the Runtime, dependencies go one way: `packages/definition` <- `packages/kernel` <- `modules/*` <- `apps/runtime`. A module may use another one. If two need each other, one of them says what it needs and `apps/runtime` provides it, as with `hooks.ts` in `modules/accounts`.
 - `packages/pakshi` and `packages/staff-client` know the calls of the modules only by their types, so neither a site nor Studio loads the Runtime's code.
 - `packages/deploy` depends only on `packages/definition`, and `cloud/*` uses it too.
 - What a command, Pakshi Cloud or a test asks a Runtime at its own address is one contract, `@repo/definition/deployment-api`. `apps/runtime` answers it. `packages/local` knows it only by its types, because `pakshi/testing` uses that client.

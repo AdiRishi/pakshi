@@ -1,6 +1,6 @@
 import { newSecret, readVisitorCookie } from "@repo/definition";
+import { Database, hash } from "@repo/kernel";
 import type { NewCookie, Visit } from "@repo/pages";
-import { Database, hash } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";

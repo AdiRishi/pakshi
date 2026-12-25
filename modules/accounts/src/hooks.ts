@@ -1,5 +1,5 @@
+import type { Call, Refusal, RuleBroken } from "@repo/kernel";
 import type { Html, Visit } from "@repo/pages";
-import type { Call, Refusal, RuleBroken } from "@repo/runtime";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import type { SqlError } from "effect/sql/SqlError";

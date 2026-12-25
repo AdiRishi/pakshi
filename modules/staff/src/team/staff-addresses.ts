@@ -1,6 +1,6 @@
 import { StaffAddresses, type StaffReader } from "@repo/email";
-import { Database } from "@repo/runtime";
-import type { Area } from "@repo/runtime/contract";
+import { Database } from "@repo/kernel";
+import type { Area } from "@repo/kernel/contract";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 

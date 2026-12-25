@@ -1,4 +1,4 @@
-import { staffRefusal, type Words } from "@repo/runtime";
+import { staffRefusal, type Words } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 import { imageSize } from "image-size";
 

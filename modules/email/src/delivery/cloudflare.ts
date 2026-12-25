@@ -1,4 +1,4 @@
-import type { Words } from "@repo/runtime";
+import type { Words } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";

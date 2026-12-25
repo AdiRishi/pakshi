@@ -1,4 +1,4 @@
-import { Database, hash } from "@repo/runtime";
+import { Database, hash } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 
 /**

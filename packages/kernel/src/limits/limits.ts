@@ -44,7 +44,7 @@ export class Limits extends Context.Service<
     /** Takes one off each count again, where only what fails should count. */
     readonly giveBack: (limits: readonly Limit[]) => Effect.Effect<void, SqlError>;
   }
->()("@repo/runtime/Limits") {
+>()("@repo/kernel/Limits") {
   static readonly layer = (secret: Redacted.Redacted) =>
     Layer.effect(
       Limits,

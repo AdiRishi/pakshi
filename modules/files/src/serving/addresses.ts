@@ -1,4 +1,4 @@
-import type { Call } from "@repo/runtime";
+import type { Call } from "@repo/kernel";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

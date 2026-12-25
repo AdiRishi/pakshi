@@ -1,5 +1,5 @@
-import { Call, Database, Refusal } from "@repo/runtime";
-import { call, calls } from "@repo/runtime/contract";
+import { Call, Database, Refusal } from "@repo/kernel";
+import { call, calls } from "@repo/kernel/contract";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

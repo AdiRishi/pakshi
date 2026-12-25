@@ -1,5 +1,5 @@
+import { Call } from "@repo/kernel";
 import { html, show, type Page, type Visit } from "@repo/pages";
-import { Call } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
 import type { Entrance, ScriptOptions } from "../provider/index.ts";

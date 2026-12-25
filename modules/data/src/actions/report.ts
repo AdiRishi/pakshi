@@ -1,6 +1,6 @@
 import { handlerName } from "@repo/definition";
 import { encode, refuseProblems } from "@repo/fields";
-import { Call, staffRefusal, Site } from "@repo/runtime";
+import { Call, staffRefusal, Site } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 

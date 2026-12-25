@@ -1,5 +1,5 @@
 import type { Json } from "@repo/definition";
-import type { Visitor } from "@repo/runtime";
+import type { Visitor } from "@repo/kernel";
 
 import type { StaffInput } from "../src/contract/staff.ts";
 import { day, pounds, type Shop } from "./site.ts";

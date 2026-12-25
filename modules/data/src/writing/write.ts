@@ -1,6 +1,6 @@
 import { ownerOf } from "@repo/definition";
 import { Files } from "@repo/files";
-import { Database, Events, Refusal, type RuleBroken } from "@repo/runtime";
+import { Database, Events, Refusal, type RuleBroken } from "@repo/kernel";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

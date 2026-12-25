@@ -1,5 +1,5 @@
 import { staffCallPath, staffUploadPath } from "@repo/definition";
-import type { Input, Output, Refusal, Tag } from "@repo/runtime/contract";
+import type { Input, Output, Refusal, Tag } from "@repo/kernel/contract";
 
 import type { SignInCall, StaffCall } from "./contracts.ts";
 import { StaffCallFailed, StaffRefusal } from "./errors.ts";

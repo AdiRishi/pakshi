@@ -1,6 +1,6 @@
 import { Access } from "@repo/access";
 import { Records, type RecordName } from "@repo/data";
-import { Refusal } from "@repo/runtime";
+import { Refusal } from "@repo/kernel";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 

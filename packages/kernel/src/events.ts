@@ -40,7 +40,7 @@ export class Events extends Context.Service<
       eventId?: string,
     ) => Effect.Effect<readonly Statement<object>[], never, Call>;
   }
->()("@repo/runtime/Events") {
+>()("@repo/kernel/Events") {
   static readonly layer = Layer.effect(
     Events,
     Effect.gen(function* () {

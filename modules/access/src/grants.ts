@@ -1,5 +1,5 @@
 import { Accounts } from "@repo/accounts";
-import { Database, Jobs } from "@repo/runtime";
+import { Database, Jobs } from "@repo/kernel";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

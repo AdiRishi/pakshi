@@ -1,4 +1,4 @@
-import { Database } from "@repo/runtime";
+import { Database } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 import { afterEach, expect, it, vi } from "vitest";
 

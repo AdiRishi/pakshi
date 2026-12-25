@@ -1,4 +1,4 @@
-import { Database, type FindAttention } from "@repo/runtime";
+import { Database, type FindAttention } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";

@@ -1,5 +1,5 @@
 import type { Json } from "@repo/definition";
-import { Call, Refusal, staffRefusal } from "@repo/runtime";
+import { Call, Refusal, staffRefusal } from "@repo/kernel";
 import {
   answering,
   dispatcherOf,
@@ -8,7 +8,7 @@ import {
   staffNeedsOf,
   type AnyCalls,
   type Answer,
-} from "@repo/runtime/host";
+} from "@repo/kernel/host";
 import * as Effect from "effect/Effect";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";

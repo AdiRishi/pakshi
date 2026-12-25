@@ -1,7 +1,7 @@
 import { onlyLooks } from "@repo/data/runtime";
 import type { CallAnswer } from "@repo/definition";
-import { Refusal } from "@repo/runtime";
-import { dispatcherOf, isReading, messageReader } from "@repo/runtime/host";
+import { Refusal } from "@repo/kernel";
+import { dispatcherOf, isReading, messageReader } from "@repo/kernel/host";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";

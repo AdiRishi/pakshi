@@ -1,6 +1,6 @@
 import type { Json } from "@repo/definition";
 import { holdsMany } from "@repo/fields";
-import { Database, Refusal } from "@repo/runtime";
+import { Database, Refusal } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 
 import { valueOf } from "../conditions/sql.ts";

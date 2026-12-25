@@ -3,8 +3,8 @@ import type { AccountsCalls, LimitCalls } from "@repo/accounts/contract";
 import type { DataCalls } from "@repo/data/contract";
 import type { CallAnswer, CallMessage, WireRefusal } from "@repo/definition";
 import type { EmailCalls } from "@repo/email/contract";
+import type { CallsOf, Input, Output, SiteCalls, Tag } from "@repo/kernel/contract";
 import type { PaymentsCalls } from "@repo/payments/contract";
-import type { CallsOf, Input, Output, SiteCalls, Tag } from "@repo/runtime/contract";
 import type { SearchCalls } from "@repo/search/contract";
 import type { ShopCalls } from "@repo/shop/contract";
 

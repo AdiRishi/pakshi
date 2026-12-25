@@ -1,4 +1,4 @@
-import { call, calls } from "@repo/runtime/contract";
+import { call, calls } from "@repo/kernel/contract";
 import * as Schema from "effect/Schema";
 
 import { Role } from "./roles.ts";
