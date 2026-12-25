@@ -1,7 +1,9 @@
-import { isSameEverywhere } from "@repo/definition";
-import { useMutation } from "@tanstack/react-query";
+import { isSameEverywhere, productsCollection } from "@repo/definition";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import {
   CalendarClock,
+  Copy,
   Ellipsis,
   ExternalLink,
   EyeOff,
@@ -21,6 +23,7 @@ import { usePreviewRoom } from "../components/use-width.ts";
 import { useExplain } from "../errors.ts";
 import { BackLink } from "../layout/page.tsx";
 import { useSite, type Collection } from "../shell/site.ts";
+import { refreshLists } from "./data.ts";
 import { DeleteEntry } from "./delete-entry.tsx";
 import { languagesToOffer, type Standing } from "./online.ts";
 import { PublishPanel } from "./publish-panel.tsx";
@@ -65,6 +68,7 @@ export function EntryHeader({
   const { name, label, made, path } = collection;
 
   const preview = usePreview(draft, entry, language);
+  const copy = useCopy(draft, entry.id);
   const published = state?.published.map((one) => one.language) ?? [];
   const isOnline = published.length > 0;
   const isEdited = draft.isUnsaved || !isOnline || Boolean(state?.changed.length);
@@ -185,6 +189,12 @@ export function EntryHeader({
                     {t("versions.title")}
                   </MenuItem>
                 )}
+                {state && name === productsCollection && (
+                  <MenuItem onClick={() => copy.mutate()}>
+                    <Copy aria-hidden />
+                    {t("product.copy")}
+                  </MenuItem>
+                )}
                 {isOnline && (
                   <MenuItem onClick={() => setOpen("offline")}>
                     <EyeOff aria-hidden />
@@ -237,6 +247,28 @@ export function EntryHeader({
       )}
     </>
   );
+}
+
+/** Makes another product like this one, and opens it. */
+function useCopy(draft: EntryHeaderProps["editing"]["draft"], product: string) {
+  const { t } = useTranslation();
+  const client = useQueryClient();
+  const navigate = useNavigate();
+  const explain = useExplain();
+  return useMutation({
+    mutationFn: async () => {
+      if (!(await draft.save({ isForced: true }))) return;
+      const copy = crypto.randomUUID();
+      await api.call("shop.copy_product", { product, copy });
+      toasts.add({ title: t("product.copied"), description: t("product.copiedHelp") });
+      await navigate({
+        to: "/content/$collection/$id",
+        params: { collection: productsCollection, id: copy },
+      });
+      await refreshLists(client);
+    },
+    onError: (error) => toasts.add({ type: "error", title: explain(error) }),
+  });
 }
 
 /** Shows the draft in a tab of its own. */

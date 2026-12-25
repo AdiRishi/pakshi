@@ -272,6 +272,7 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
           <EditingProvider value={place}>
             <EntryFields
               collection={collection}
+              id={id}
               draft={draft}
               all={now}
               language={language}

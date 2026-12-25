@@ -1,0 +1,222 @@
+import type { FieldDefinition, Fields, Json } from "@repo/definition";
+import clsx from "clsx";
+import { Plus, X } from "lucide-react";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { Button, IconButton } from "../../components/button.tsx";
+import { Segments } from "../../components/choices.tsx";
+import { goDownTheColumn } from "../../components/down-the-column.ts";
+import { controlClass } from "../../components/field.tsx";
+import { toasts } from "../../components/toasts.tsx";
+import { applyChange, type Change } from "../../fields/change.ts";
+import { FieldList, useFrame, type EditProps } from "../../fields/edit.tsx";
+import { useEditing } from "../../fields/editing.ts";
+import { Group } from "../../fields/group.tsx";
+import { readImage, readItems, readText, type Item } from "../../fields/values.ts";
+import { ChoicesEditor } from "./choices-editor.tsx";
+import { PriceInput } from "./price-input.tsx";
+import { addMissing, choicesOf, missingIn, nameOfVariant, restore } from "./variants.ts";
+
+const columns = ["price", "was", "sku"] as const;
+type ColumnName = (typeof columns)[number];
+
+type How = (variants: readonly Item[]) => readonly Item[];
+
+interface VariantsFieldProps extends EditProps<"list"> {
+  variants: readonly Item[];
+  /** Gets how to make the variants from those that are there by then. */
+  change: (how: How) => void;
+  /** The pictures of the product, to choose from. */
+  pictures: Json | undefined;
+}
+
+/** What a product comes in and what each kind costs, in one table. */
+export function VariantsField({ pictures, variants, change, ...props }: VariantsFieldProps) {
+  const { t } = useTranslation();
+  const frame = useFrame(props);
+  const { field } = props;
+
+  /** For something that takes variants with their prices away. */
+  function changeWithUndo(title: string, how: How) {
+    change(how);
+    toasts.add({
+      title,
+      actionProps: {
+        children: t("common.undo"),
+        onClick: () => change((now) => restore(now, variants)),
+      },
+    });
+  }
+
+  const table = { ...props, variants, change, changeWithUndo };
+  const [only, ...others] = variants;
+  const { price, was, sku } = field.fields;
+  const inOneKind: Fields | undefined = price && was && sku && { price, was, sku };
+  return (
+    <Group {...frame} help={undefined}>
+      <div className="grid gap-5">
+        <ChoicesEditor
+          choices={choicesOf(variants)}
+          variants={variants}
+          pictures={readItems(pictures).flatMap(({ image }) => readImage(image) ?? [])}
+          onChange={change}
+          onChangeWithUndo={changeWithUndo}
+        />
+        {only && others.length === 0 && inOneKind ? (
+          <FieldList
+            fields={inOneKind}
+            values={only}
+            prefix={`${props.path}.1.`}
+            onChange={(name, next) =>
+              change((now) => now.map((one) => ({ ...one, [name]: applyChange(next, one[name]) })))
+            }
+          />
+        ) : (
+          <VariantTable {...table} />
+        )}
+      </div>
+    </Group>
+  );
+}
+
+interface VariantTableProps extends Omit<VariantsFieldProps, "pictures"> {
+  changeWithUndo: (title: string, how: How) => void;
+}
+
+const currencyOf = (field: FieldDefinition | undefined) =>
+  field?.kind === "money" ? field.currency : "";
+const rowClass =
+  "grid grid-cols-[minmax(0,1fr)_7.5rem_2.75rem] items-center gap-x-3 @2xl:grid-cols-[minmax(0,1fr)_7.5rem_7.5rem_9rem_2.75rem]";
+
+function VariantTable({ field, path, variants, change, changeWithUndo }: VariantTableProps) {
+  const { t } = useTranslation();
+  const { problems } = useEditing();
+  // A phone has room for one column beside the names.
+  const [shown, setShown] = useState<ColumnName>("price");
+  const currency = currencyOf(field.fields.price);
+  const missing = missingIn(variants);
+  const cellClass = (column: ColumnName) => clsx(column !== shown && "hidden @2xl:block");
+
+  const set = (name: ColumnName, next: Change, id?: string) =>
+    change((now) =>
+      now.map((one) =>
+        id === undefined || one.id === id ? { ...one, [name]: applyChange(next, one[name]) } : one,
+      ),
+    );
+  const same = (name: "price" | "was") => {
+    const [one, ...others] = variants.map((variant) => JSON.stringify(variant[name] ?? null));
+    return others.every((other) => other === one) ? variants[0]?.[name] : null;
+  };
+
+  return (
+    <div className="@container">
+      <div className="mb-2 @2xl:hidden">
+        <Segments
+          label={t("product.columns")}
+          value={shown}
+          onChange={setShown}
+          options={columns.map((value) => ({ value, label: t(`product.${value}`) }))}
+        />
+      </div>
+      <div className="border-line border-y">
+        <div aria-hidden className={`${rowClass} text-muted hidden py-1.5 text-sm @2xl:grid`}>
+          <span />
+          {columns.map((column) => (
+            <span key={column}>{t(`product.${column}`)}</span>
+          ))}
+        </div>
+        <div className={`${rowClass} bg-wash border-line border-b py-2 pl-3 @2xl:border-t`}>
+          <span className="font-medium">{t("product.all")}</span>
+          {(["price", "was"] as const).map((column) => (
+            <span key={column} className={cellClass(column)}>
+              <PriceInput
+                label={`${t("product.all")}, ${t(`product.${column}`)}`}
+                column={column}
+                currency={currency}
+                value={same(column) ?? undefined}
+                onChange={(next) => set(column, next)}
+              />
+            </span>
+          ))}
+        </div>
+        <ul className="divide-line divide-y">
+          {variants.map((variant, index) => {
+            const name = nameOfVariant(variant);
+            const problem = problems.get(`${path}.${index + 1}.price`)?.message;
+            const image = readImage(variant.image);
+            return (
+              <li key={variant.id} className="py-1.5 pl-3">
+                <div className={rowClass}>
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    {image && (
+                      <img
+                        src={image.url}
+                        alt=""
+                        className="size-8 shrink-0 rounded object-cover"
+                      />
+                    )}
+                    <span className="min-w-0 wrap-anywhere">{name || t("fields.newItem")}</span>
+                  </span>
+                  {(["price", "was"] as const).map((column) => (
+                    <span key={column} className={cellClass(column)}>
+                      <PriceInput
+                        label={`${name}, ${t(`product.${column}`)}`}
+                        column={column}
+                        currency={currency}
+                        value={variant[column]}
+                        invalid={column === "price" && problem !== undefined}
+                        onChange={(next) => set(column, next, variant.id)}
+                      />
+                    </span>
+                  ))}
+                  <span className={cellClass("sku")}>
+                    <input
+                      aria-label={`${name}, ${t("product.sku")}`}
+                      data-column="sku"
+                      autoComplete="off"
+                      spellCheck={false}
+                      value={readText(variant.sku) ?? ""}
+                      onKeyDown={goDownTheColumn}
+                      onChange={({ target }) => set("sku", target.value || null, variant.id)}
+                      className={controlClass}
+                    />
+                  </span>
+                  <IconButton
+                    label={t("product.dontOffer", { name })}
+                    onClick={() =>
+                      changeWithUndo(t("fields.removed", { item: name }), (now) =>
+                        now.filter(({ id }) => id !== variant.id),
+                      )
+                    }
+                  >
+                    <X aria-hidden />
+                  </IconButton>
+                </div>
+                {problem && <p className="text-danger mt-1 text-sm">{problem}</p>}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+      {missing.length > 0 && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <span className="text-muted">{t("product.notOffered")}</span>
+          {missing.map((options) => {
+            const name = options.map(({ value }) => value).join(", ");
+            return (
+              <Button
+                key={name}
+                icon={<Plus aria-hidden />}
+                aria-label={t("product.offer", { name })}
+                onClick={() => change((now) => addMissing(now, options))}
+              >
+                {name}
+              </Button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
