@@ -2,8 +2,8 @@ import { field } from "pakshi";
 
 import { answerFor } from "../operator/answer-for";
 import { addFromCloudflare, takeOver } from "../operator/take-over";
-import { endOldPreviews } from "../previews";
 import { lookAtMainDomains } from "../projects/domains";
+import { endOldPreviews } from "../projects/previews";
 import { bringBack, deleteForGood, followRecord, start, suspend } from "../projects/wanted";
 import { site } from "../site";
 

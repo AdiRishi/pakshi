@@ -2,7 +2,7 @@ import { createFileRoute, getRouteApi } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 
 import { Action, Code, Command, Field, Problem, Quiet, typedIn, useChange } from "../components";
-import { offer, takeBack } from "../transfer-pages";
+import { offer, takeBack } from "../projects/transfer-pages";
 
 export const Route = createFileRoute("/projects/$name/hand-over")({
   head: ({ params }) => ({ meta: [{ title: `Hand over ${params.name} | Pakshi Cloud` }] }),

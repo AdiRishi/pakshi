@@ -42,8 +42,8 @@ import {
   startRestore,
 } from "../data/data";
 import { openProjectFor } from "../people/people";
-import { endPreview, putPreview } from "../previews";
 import { connectDomain, listDomains, removeDomain } from "../projects/domains";
+import { endPreview, putPreview } from "../projects/previews";
 import {
   linkForAccount,
   linkForOwner,
@@ -53,9 +53,9 @@ import {
   readStatus,
 } from "../projects/projects";
 import { deleteSecret, listSecrets, saveSecrets } from "../projects/secrets";
+import { askGit, findSource, openSource } from "../projects/source";
+import { cancelOffer, offerProject } from "../projects/transfer";
 import { deleteProject, deploy, rewind, rollBack } from "../projects/wanted";
-import { askGit, findSource, openSource } from "../source";
-import { cancelOffer, offerProject } from "../transfer";
 import { accountIdOf, noteUse, openCaller } from "./keys";
 import { endLogin, finishLogin } from "./logins";
 

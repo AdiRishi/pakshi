@@ -1,9 +1,9 @@
 import { Refused } from "@repo/cloud-contract";
 import { refused } from "pakshi";
 
-import { foundIn, limitTo, openPlatform } from "./platform";
-import { findBuild, openToChange, type Project } from "./projects/projects";
-import { site } from "./site";
+import { foundIn, limitTo, openPlatform } from "../platform";
+import { site } from "../site";
+import { findBuild, openToChange, type Project } from "./projects";
 
 const week = 7 * 24 * 60 * 60 * 1000;
 

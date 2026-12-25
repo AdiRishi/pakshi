@@ -3,13 +3,13 @@ import { redirect } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
-import { answerOf, openForVisitor, orNotFound, problemOf } from "./command/answers";
-import { addOrganization, findRole } from "./people/people";
-import { linkForOwner, type Project, readStatus } from "./projects/projects";
-import { listSecrets } from "./projects/secrets";
-import { site } from "./site";
+import { answerOf, openForVisitor, orNotFound, problemOf } from "../command/answers";
+import { addOrganization, findRole } from "../people/people";
+import { site } from "../site";
+import { say } from "../words";
+import { linkForOwner, type Project, readStatus } from "./projects";
+import { listSecrets } from "./secrets";
 import { cancelOffer, findOfferFor, listNewHomes, offerProject, takeOver } from "./transfer";
-import { say } from "./words";
 
 const project = z.object({ name: z.string() });
 

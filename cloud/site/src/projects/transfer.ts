@@ -1,14 +1,14 @@
 import { Refused } from "@repo/cloud-contract";
 import { type RecordOf, refused } from "pakshi";
 
-import { endKeysLeftIn, listKeys } from "./command/keys";
-import { readEmail } from "./email-address";
-import { addAccount, listAdmins } from "./people/members";
-import { createOrganization, findRole, listOrganizations } from "./people/people";
-import { limitTo } from "./platform";
+import { endKeysLeftIn, listKeys } from "../command/keys";
+import { readEmail } from "../people/email-address";
+import { addAccount, listAdmins } from "../people/members";
+import { createOrganization, findRole, listOrganizations } from "../people/people";
+import { limitTo } from "../platform";
+import { site } from "../site";
 import { dropPreview, previewIsOver } from "./previews";
-import { isFull, openToChange, type Project } from "./projects/projects";
-import { site } from "./site";
+import { isFull, openToChange, type Project } from "./projects";
 
 // How a project gets to the organization of somebody else. Only its record changes, so its site,
 // data, secrets, domains and Studio stay as they are.

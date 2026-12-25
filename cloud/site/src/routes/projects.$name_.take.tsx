@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 
 import { Action, Problem, typedIn, useTask } from "../components";
-import { openOffer, take } from "../transfer-pages";
+import { openOffer, take } from "../projects/transfer-pages";
 
 export const Route = createFileRoute("/projects/$name_/take")({
   loader: ({ params }) => openOffer({ data: params }),

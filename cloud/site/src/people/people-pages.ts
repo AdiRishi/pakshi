@@ -2,8 +2,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
 import { openForVisitor, orNotFound, problemOf } from "../command/answers";
-import { readEmail } from "../email-address";
 import { longestName, site } from "../site";
+import { readEmail } from "./email-address";
 import {
   changeProjectRole,
   changeRole,

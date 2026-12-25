@@ -10,7 +10,7 @@ import {
 import { refused } from "pakshi";
 
 import { findRole } from "../people/people";
-import { dropPreview } from "../previews";
+import { dropPreview } from "../projects/previews";
 import type { Project } from "../projects/projects";
 import { site } from "../site";
 import { openLogin } from "./logins";

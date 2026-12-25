@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 
 import { addKey, endKey, listKeys } from "../src/command/keys";
 import { inviteToOrganization, listMembers, removeMember } from "../src/people/members";
-import { dropPreview } from "../src/previews";
+import { dropPreview } from "../src/projects/previews";
 import { site } from "../src/site";
 import { before, invite, local } from "./cloud";
 

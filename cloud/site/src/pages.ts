@@ -9,11 +9,11 @@ import { rewindCommand } from "./data/notices";
 import { listKept } from "./people/members";
 import { addOrganization, listOrganizations, openOrganizationFor } from "./people/people";
 import { sitesDomain } from "./platform";
-import { endPreview } from "./previews";
+import { endPreview } from "./projects/previews";
 import { listProjects, addProject, readStatus } from "./projects/projects";
+import { findOffer, takeAddress } from "./projects/transfer";
 import { deploy } from "./projects/wanted";
 import { site } from "./site";
-import { findOffer, takeAddress } from "./transfer";
 import { say } from "./words";
 
 /** For a list, where one word has to do. */

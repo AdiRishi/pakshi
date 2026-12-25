@@ -15,14 +15,14 @@ A project has the same two Workers as a site in its owner's account, with its ow
 
 ## How the Cloud site works
 
-| Folder in `cloud/site/src` | What it has                                                                                  |
-| -------------------------- | -------------------------------------------------------------------------------------------- |
-| `projects`                 | A project's record, and the run that brings the project to it. Domains, secrets and deletion |
-| `data`                     | Doors, backups, restores and rewinds                                                         |
-| `people`                   | Organizations, members and their roles                                                       |
-| `command`                  | What answers `pakshi`: its calls, logins and deploy keys                                     |
-| `operator`                 | Versions of the Runtime, and what the operator does after a restore                          |
-| `handlers`                 | Jobs, workflows, reports and Studio's buttons, which call the others                         |
+| Folder in `cloud/site/src` | What it has                                                                                                                      |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `projects`                 | A project's record, and the run that brings the project to it. Domains, secrets, previews, the source, handing over and deletion |
+| `data`                     | Doors, backups, restores and rewinds                                                                                             |
+| `people`                   | Organizations, members and their roles                                                                                           |
+| `command`                  | What answers `pakshi`: its calls, logins and deploy keys                                                                         |
+| `operator`                 | Versions of the Runtime, and what the operator does after a restore                                                              |
+| `handlers`                 | Jobs, workflows, reports and Studio's buttons, which call the others                                                             |
 
 **A project's record says what is wanted, and Cloudflare is the record of what is there.** `src/projects/wanted.ts` writes a new wish into the record, with the ID of a new run. The workflow `bring-about` calls `converge` until both agree. It holds nothing itself, and it stops once the record names another run. The job `start-dead-runs-again` looks every minute for a project whose run has been silent for five minutes. A run that has to wait comes back after one minute, then after two, three, and four each time.
 
@@ -40,11 +40,11 @@ The record has two pairs of a build and a version of the Runtime. `wantedBuildId
 
 People are in an organization, or in one project of it. Whoever is in both has the higher role. One admin keeps the organization: its record points at their membership. Whoever leaves hands that over to another admin first, in one step with leaving, so there always is one, also when two leave at the same moment. If the keeper deletes their account, the organization goes with it. While a project or somebody else needs it, the database refuses, and the account page says what to do first. A deploy key ends with the admin role of whoever made it, because that person may have kept a copy.
 
-**Handing over.** `src/transfer.ts` moves a project into the organization of somebody else. An offer is three fields in the project's record: for which account, from whom, and until when. It is for one account, so its link says nothing secret, and it ends with the admin role of whoever made it. Taking it is one batch: the project's organization changes, the offer and the deploy keys go, and whoever took it can keep the giver as a developer. If they are an admin nowhere, they get an organization with room for one project.
+**Handing over.** `src/projects/transfer.ts` moves a project into the organization of somebody else. An offer is three fields in the project's record: for which account, from whom, and until when. It is for one account, so its link says nothing secret, and it ends with the admin role of whoever made it. Taking it is one batch: the project's organization changes, the offer and the deploy keys go, and whoever took it can keep the giver as a developer. If they are an admin nowhere, they get an organization with room for one project.
 
 Only records change. Everything in Cloudflare has the project's ID or name, so a site that sells moves in the same way as an empty one. A membership in one project only counts while the project is in the organization that it names. So nobody of the earlier organization stays in, however long it takes until `clearAfter` has deleted what they leave. All admins of that organization get an email about the offer, and another one when the project has gone.
 
-**Previews.** The project's record has one preview: its address, its build and when it ends. `src/previews.ts` writes it while the platform holds the project, so the page always shows what is there. The job `end-old-previews` looks every five minutes for those whose time is over. A suspension and a deletion only set the time to now, because taking the site offline ends the preview as well. `dropPreview` and `dropPreviewsOf` end it for whoever loses a project: somebody who is removed or isn't an admin any more, whoever hands a project over, and a deploy key that ends. They can't be refused, and the job does later what doesn't work at once.
+**Previews.** The project's record has one preview: its address, its build and when it ends. `src/projects/previews.ts` writes it while the platform holds the project, so the page always shows what is there. The job `end-old-previews` looks every five minutes for those whose time is over. A suspension and a deletion only set the time to now, because taking the site offline ends the preview as well. `dropPreview` and `dropPreviewsOf` end it for whoever loses a project: somebody who is removed or isn't an admin any more, whoever hands a project over, and a deploy key that ends. They can't be refused, and the job does later what doesn't work at once.
 
 **Domains.** The records in `domains` say which hostnames somebody wants, and how far each was when somebody looked last. The page and `pakshi domain add` look when somebody asks, and each look costs 4 to 7 requests. The job `look-at-main-domains` looks at each main domain once a day, three a minute, and that is enough for 4,320 projects. When a main domain has stopped working, the next one that works takes its place, or the address of the project, and the admins get an email. The project's record names the main one. When the main domain is removed, emails can lead to it for some seconds, until the run has told the Runtime.
 

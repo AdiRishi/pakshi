@@ -12,9 +12,9 @@ import {
 } from "../src/people/members";
 import { listOrganizations } from "../src/people/people";
 import { addProject } from "../src/projects/projects";
+import { findOfferFor, takeOver } from "../src/projects/transfer";
 import { cancelDeletion } from "../src/projects/wanted";
 import { site } from "../src/site";
-import { findOfferFor, takeOver } from "../src/transfer";
 import { commandOf, invite, local, login } from "./cloud";
 
 type Giver = Awaited<ReturnType<typeof invite>>;

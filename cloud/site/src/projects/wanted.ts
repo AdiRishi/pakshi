@@ -6,11 +6,11 @@ import { bringAbout } from "../handlers/bring-about";
 import { runtimeFor } from "../operator/runtimes";
 import { takeOver } from "../operator/take-over";
 import { foundIn, limitTo, openPlatform } from "../platform";
-import { previewIsOver } from "../previews";
 import { site } from "../site";
-import { noOffer } from "../transfer";
+import { previewIsOver } from "./previews";
 import { findBuild, isFull, openToChange, type Project } from "./projects";
 import { atRest } from "./record";
+import { noOffer } from "./transfer";
 
 /**
  * Starts a run that brings about what the record wants from now on. The run before it stops by

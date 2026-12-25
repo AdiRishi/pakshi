@@ -1,8 +1,8 @@
 import { type GitUse, Refused } from "@repo/cloud-contract";
 
-import { foundIn, limitTo, openPlatform } from "./platform";
-import { openToChange, type Project } from "./projects/projects";
-import { site } from "./site";
+import { foundIn, limitTo, openPlatform } from "../platform";
+import { site } from "../site";
+import { openToChange, type Project } from "./projects";
 
 /** A deployment asks three times, and somebody who gets a source also does. */
 const limitGit = ({ id }: Project) => limitTo(300, "source", id);

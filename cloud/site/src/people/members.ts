@@ -3,7 +3,7 @@ import { type BatchOf, refused } from "pakshi";
 
 import { endKeysOf } from "../command/keys";
 import { limitTo } from "../platform";
-import { dropPreview, dropPreviewsOf } from "../previews";
+import { dropPreview, dropPreviewsOf } from "../projects/previews";
 import type { Project } from "../projects/projects";
 import { mostPeople, site } from "../site";
 
