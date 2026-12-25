@@ -1,5 +1,7 @@
+import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
 
+import type { SavedMethod } from "../../src/provider/index.ts";
 import { browserOf, checkBooks, createRecord, listOf, sorted } from "../people.ts";
 import { day, money, openSite, type TestSite } from "../site.ts";
 
@@ -364,8 +366,10 @@ it("stops a subscription with its record, and gives nothing back for a deletion"
   await booksAgree(site);
 });
 
-it("saves another card without a charge, and uses it", async () => {
-  const site = await openSite();
+it("saves another card without a charge, uses it, and has the old one forgotten", async () => {
+  const forgotten: string[] = [];
+  const forget = ({ reference }: SavedMethod) => Effect.sync(() => void forgotten.push(reference));
+  const site = await openSite({ bankIs: { forget } });
   const asha = browserOf(site, "asha");
   await asha.buy(club);
   const manage = (await asha.plans())[0]?.manageUrl ?? "";
@@ -376,6 +380,8 @@ it("saves another card without a charge, and uses it", async () => {
   await site.advanceTo(at("2027-04-11T09:00"));
   expect(await site.bank.charges()).toMatchObject([{ method: `card-of-${checkout}` }]);
   expect(await charged(site)).toEqual([1200, 1200]);
+  const [first] = await site.bank.checkouts();
+  expect(forgotten).toEqual([`card-of-${first?.id}`]);
 });
 
 it("closes the bill of a plan that failed when another one takes its place", async () => {

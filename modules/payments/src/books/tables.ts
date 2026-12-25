@@ -94,6 +94,11 @@ export const migrations: Migrations = [
     `CREATE INDEX payments_subscriptions_due ON payments_subscriptions (next_at)
       WHERE next_at IS NOT NULL`,
 
+    /* The cards that a provider keeps for this site, until it was told to forget them. */
+    `CREATE TABLE payments_cards (
+      method TEXT NOT NULL, provider TEXT NOT NULL, account TEXT NOT NULL,
+      PRIMARY KEY (method, provider, account)) STRICT, WITHOUT ROWID`,
+
     /* The records that the last deletion took, for the batch that deleted them. */
     `CREATE TABLE payments_gone (collection TEXT NOT NULL, id TEXT NOT NULL) STRICT`,
 

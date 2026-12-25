@@ -44,14 +44,27 @@ const withNextStep = Effect.fnUntraced(function* (one: Subscription) {
   return { row: { ...one, nextAt: at }, job: [yield* actAt("subscription", one.id, at)] };
 });
 
+/** Writes down that the provider has this card, so that Pakshi can tell it to forget it. */
+const keepCard = (sql: Books["sql"], { method, provider, account }: Subscription) =>
+  method
+    ? [
+        sql<object>`INSERT INTO payments_cards (method, provider, account)
+          VALUES (${JSON.stringify(method)}, ${provider}, ${account}) ON CONFLICT DO NOTHING`,
+      ]
+    : [];
+
 /** Saves the changed parts of a subscription, and when to look at it next. */
 export const saveSubscription = Effect.fnUntraced(function* (
-  { update }: Books,
+  { sql, update }: Books,
   one: Subscription,
   changes: Partial<Subscription>,
 ) {
   const { row, job } = yield* withNextStep({ ...one, ...changes });
-  return [update("payments_subscriptions", one.id, { ...changes, nextAt: row.nextAt }), ...job];
+  return [
+    update("payments_subscriptions", one.id, { ...changes, nextAt: row.nextAt }),
+    ...(changes.method ? keepCard(sql, row) : []),
+    ...job,
+  ];
 });
 
 /** Moves what unused time was worth from the payment that brought it to the one that uses it. */
@@ -181,7 +194,11 @@ export const beginPlan = Effect.fnUntraced(function* (
     version: 0,
   });
 
-  const statements: Statement<object>[] = [insert("payments_subscriptions", subscription), ...job];
+  const statements: Statement<object>[] = [
+    insert("payments_subscriptions", subscription),
+    ...keepCard(books.sql, subscription),
+    ...job,
+  ];
   if (!deal.waits) {
     if (payment.opens && payment.accountId !== null)
       statements.push(

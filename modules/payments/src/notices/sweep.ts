@@ -1,10 +1,12 @@
 import { Records } from "@repo/data";
 import { Call } from "@repo/runtime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 
 import { actAt } from "../act.ts";
 import { again, Books } from "../books/books.ts";
+import { Method } from "../books/rows.ts";
 import { Providers } from "../providers.ts";
 import { remindsBefore } from "../rules/renewals.ts";
 import { saveSubscription } from "../settling/plan.ts";
@@ -91,18 +93,28 @@ const lookAtMoved = Effect.gen(function* () {
   }
 });
 
+const readMethod = (text: string) =>
+  Effect.orDie(Schema.decodeEffect(Schema.fromJsonString(Method))(text));
+
 /** A provider keeps a card only while something renews with it. */
 const forgetCards = Effect.gen(function* () {
-  const books = yield* Books;
-  const { sql, update } = books;
-  const over = yield* books.subscriptions(sql`state IN ('ended', 'replaced')
-    AND method IS NOT NULL AND NOT EXISTS (SELECT 1 FROM payments_subscriptions other
-      WHERE other.method = payments_subscriptions.method AND other.state IN ('active', 'waiting'))`);
-  for (const { id, method, provider: name, account } of over.slice(0, atOnce)) {
-    if (!method || name === null) continue;
+  const { payments } = (yield* Call).release.definition;
+  const { sql, batch } = yield* Books;
+  for (const name of new Set(Object.values(payments?.currencies ?? {}))) {
     const provider = yield* (yield* Providers).get(name);
-    if (provider.account === account) yield* provider.forget(method);
-    yield* update("payments_subscriptions", id, { method: null });
+    const unused = yield* sql<{ method: string }>`SELECT method FROM payments_cards c
+      WHERE provider = ${name} AND account = ${provider.account}
+        AND NOT EXISTS (SELECT 1 FROM payments_subscriptions s
+          WHERE s.method = c.method AND s.state IN ('active', 'waiting'))
+      LIMIT ${atOnce}`;
+    for (const { method } of unused) {
+      yield* provider.forget(yield* readMethod(method));
+      yield* batch([
+        sql`UPDATE payments_subscriptions SET method = NULL WHERE method = ${method}`,
+        sql`DELETE FROM payments_cards WHERE method = ${method} AND provider = ${name}
+          AND account = ${provider.account}`,
+      ]);
+    }
   }
 }).pipe(
   // It tries again in an hour.

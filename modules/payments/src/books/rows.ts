@@ -82,7 +82,8 @@ export const Payment = Schema.Struct({
 });
 export type Payment = typeof Payment.Type;
 
-const Method = Schema.Struct({ reference: Schema.String, label: Schema.String });
+/** A card or an account that the provider keeps for later charges. */
+export const Method = Schema.Struct({ reference: Schema.String, label: Schema.String });
 
 export const Subscription = Schema.Struct({
   id: Schema.String,
