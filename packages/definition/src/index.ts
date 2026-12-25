@@ -27,6 +27,13 @@ export type {
   Where,
 } from "./site.ts";
 export { newSecret, sha256 } from "./secrets.ts";
+export {
+  categoriesCollection,
+  isOfShop,
+  productsCollection,
+  shopCollections,
+  shopCurrency,
+} from "./shop.ts";
 export { deadQueueEnding, embedding, jobRetries, workerCompatibility } from "./workers.ts";
 export {
   collectionName,

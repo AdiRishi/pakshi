@@ -26,6 +26,8 @@ export function checkExtensions(extensions: readonly ExtensionParts[]) {
   const twice = ids.find((id, place) => ids.indexOf(id) !== place);
   if (twice !== undefined)
     throw new Error(`The extension "${twice}" is there twice. A site can have it once.`);
+  // The products of a shop have this name in front.
+  if (ids.includes("shop")) throw new Error('"shop" can\'t be the id of an extension.');
   const wrong = ids.find((id) => !/^[a-z0-9][a-z0-9-]*$/u.test(id));
   if (wrong !== undefined)
     throw new Error(
