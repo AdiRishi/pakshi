@@ -1,0 +1,124 @@
+import {
+  DataTable,
+  openView,
+  useCursorPages,
+  type ListView,
+  type SavedView,
+  type Selected,
+} from "@repo/ui";
+import { screen } from "@testing-library/react";
+import { useState } from "react";
+import { expect, test } from "vitest";
+
+import { press, show, type } from "./show.tsx";
+
+const rows = ["a", "b", "c", "d"].map((id) => ({ id, name: `Order ${id.toUpperCase()}` }));
+const all: SavedView = { id: "all", name: "All", view: {} };
+const paid: SavedView = {
+  id: "paid",
+  name: "Paid",
+  view: { filters: { state: { choices: ["paid"] } } },
+};
+
+/** The orders of a shop that has 240, with a page of four on the screen. */
+function Orders({ onSelected }: { onSelected?: (selected: Selected) => void }) {
+  const [views, setViews] = useState([all, paid]);
+  const [view, setView] = useState<ListView>(() => openView(all));
+  const { cursor, pages } = useCursorPages(view);
+  return (
+    <>
+      <output aria-label="Asked for">{JSON.stringify({ view, cursor })}</output>
+      <DataTable
+        label="Orders"
+        rows={rows}
+        total={240}
+        title={{ name: "name", label: "Order", isSortable: true, textOf: ({ name }) => name }}
+        columns={[]}
+        filters={[
+          {
+            name: "state",
+            label: "State",
+            kind: "choice",
+            choices: [
+              { value: "paid", label: "Paid" },
+              { value: "sent", label: "Sent" },
+            ],
+          },
+        ]}
+        view={view}
+        onView={setView}
+        views={views}
+        onSaveView={(name, shown) => {
+          const saved = { id: "mine", name, view: shown };
+          setViews([...views, saved]);
+          return Promise.resolve(saved);
+        }}
+        bulkActions={(selected) => [{ label: "Send", onAction: () => onSelected?.(selected) }]}
+        pages={pages("after-d")}
+        empty={{ title: "No orders yet" }}
+      />
+    </>
+  );
+}
+
+const askedFor = (): { view: ListView; cursor: string | null } =>
+  JSON.parse(screen.getByLabelText("Asked for").textContent);
+
+const open = async (name: string) => {
+  screen.getByRole("radio", { name: new RegExp(`^${name}`, "u") }).click();
+  await press("Columns");
+};
+
+test("a range is chosen with Shift, and everything that matches except one row", async () => {
+  const given: Selected[] = [];
+  show(<Orders onSelected={(selected) => given.push(selected)} />);
+
+  await press("Select Order A");
+  await press("Select Order C", { shiftKey: true });
+  await press("Send");
+  expect(given.at(-1)).toMatchObject({
+    count: 3,
+    selection: { kind: "rows", ids: ["a", "b", "c"] },
+  });
+
+  await press("Select all on this page");
+  await press("Select all 240");
+  await press("Select Order B");
+  await press("Send");
+  expect(given.at(-1)).toMatchObject({
+    count: 239,
+    selection: { kind: "matching", except: ["b"] },
+  });
+});
+
+test("a row that a filter takes away isn't a part of what somebody does next", async () => {
+  show(<Orders />);
+  await press("Select Order A");
+  expect(screen.getByText("1 selected")).toBeTruthy();
+  await open("Paid");
+  expect(screen.queryByText("1 selected")).toBeNull();
+});
+
+test("a changed view can be kept under a name, with its filters and its order", async () => {
+  show(<Orders />);
+  await open("Paid");
+  await press("Order");
+  await press("Save as a view");
+  await type("Name", "Paid, by number");
+  await press("Save view");
+
+  expect(askedFor().view).toMatchObject({
+    id: "mine",
+    filters: { state: { choices: ["paid"] } },
+    sort: { by: "name", isDescending: false },
+  });
+  expect(screen.getByRole("radio", { name: "Paid, by number" }).ariaChecked).toBe("true");
+});
+
+test("another view starts at its first page", async () => {
+  show(<Orders />);
+  await press("Next");
+  expect(askedFor().cursor).toBe("after-d");
+  await open("Paid");
+  expect(askedFor().cursor).toBeNull();
+});

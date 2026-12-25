@@ -1,0 +1,125 @@
+import { useAsyncOptions } from "@ui-sdk/react/async-options";
+import { Input } from "@ui-sdk/react/input";
+import { usePart, usePrimitive } from "@ui-sdk/react/primitive";
+import { Check } from "lucide-react";
+import { useState, type ReactNode } from "react";
+
+import { Button } from "../actions/button.tsx";
+import { useUi } from "../app/context.ts";
+import { Dialog } from "../overlay/dialog.tsx";
+import { Empty, Loading } from "../page/states.tsx";
+import type { Medium, SearchMedia } from "./medium.ts";
+import { pictureGrid } from "./picture-grid.ts";
+import { Thumbnail } from "./thumbnail.tsx";
+
+interface MediaPickerProps {
+  isOpen: boolean;
+  onOpenChange: (isOpen: boolean) => void;
+  search: SearchMedia;
+  isMultiple: boolean;
+  onPick: (media: Medium[]) => void;
+}
+
+/** What is stored already, to choose from. */
+export function MediaPicker({ isOpen, onOpenChange, ...picker }: MediaPickerProps) {
+  const { texts } = useUi();
+  return (
+    <Dialog isOpen={isOpen} onOpenChange={onOpenChange} title={texts.media.library} isWide>
+      <Picker {...picker} onClose={() => onOpenChange(false)} />
+    </Dialog>
+  );
+}
+
+interface PickerProps extends Omit<MediaPickerProps, "isOpen" | "onOpenChange"> {
+  onClose: () => void;
+}
+
+function Picker({ search, isMultiple, onPick, onClose }: PickerProps) {
+  const { texts } = useUi();
+  const found = useAsyncOptions(search, { immediate: true });
+  // What was chosen stays chosen while somebody searches for more.
+  const [chosen, setChosen] = useState<readonly Medium[]>([]);
+  const ids = chosen.map(({ id }) => id);
+  const grid = usePrimitive(pictureGrid, {
+    items: found.items.map(({ id, name }) => ({ value: id, label: name })),
+    selected: ids,
+    isMultiple,
+    onSelectedChange: (selected) =>
+      setChosen(
+        selected.flatMap((id) => [...chosen, ...found.items].find((one) => one.id === id) ?? []),
+      ),
+  });
+  const list = usePart(
+    grid,
+    "root",
+    {},
+    {
+      "aria-label": texts.media.library,
+      className: "grid grid-cols-3 gap-3 p-1 sm:grid-cols-5",
+      children: found.items.map((medium) => (
+        <Picture key={medium.id} value={medium.id}>
+          <span className="relative block">
+            <Thumbnail medium={medium} />
+            {ids.includes(medium.id) && (
+              <span className="bg-foreground text-background absolute end-1 top-1 p-0.5">
+                <Check aria-hidden className="size-4" />
+              </span>
+            )}
+          </span>
+          <span className="block truncate pt-1 text-xs">{medium.name}</span>
+        </Picture>
+      )),
+    },
+    "div",
+  );
+
+  return (
+    <>
+      <Input
+        type="search"
+        aria-label={texts.media.search}
+        placeholder={texts.media.search}
+        onValueChange={(text) => found.setQuery(text)}
+      />
+      <div className="min-h-48 overflow-y-auto">
+        {found.items.length > 0 ? (
+          list
+        ) : found.status === "loading" ? (
+          <Loading />
+        ) : (
+          <Empty title={found.status === "error" ? texts.failed : texts.table.nothingFound} />
+        )}
+        {found.hasMore && (
+          <div className="pt-3">
+            <Button label={texts.media.more} onAction={found.loadMore} />
+          </div>
+        )}
+      </div>
+      <div className="flex justify-end gap-2">
+        <Button label={texts.cancel} onAction={onClose} />
+        <Button
+          variant="solid"
+          label={texts.media.pick(chosen.length)}
+          isDisabled={!chosen.length}
+          onAction={() => {
+            onPick([...chosen]);
+            onClose();
+          }}
+        />
+      </div>
+    </>
+  );
+}
+
+const Picture = ({ value, children }: { value: string; children: ReactNode }) =>
+  usePart(
+    pictureGrid,
+    "item",
+    { value },
+    {
+      className:
+        "focus-visible:outline-ring min-w-0 cursor-pointer data-selected:outline-foreground data-selected:outline-2 data-selected:outline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2",
+      children,
+    },
+    "div",
+  );

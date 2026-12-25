@@ -1,0 +1,28 @@
+.ui-printout {
+  display: none;
+}
+
+@media print {
+  /* Paper is white, whatever the screen is. */
+  :root:root {
+    color-scheme: light;
+  }
+
+  .ui-printout {
+    display: block;
+    font-size: 10pt;
+  }
+  body:has(> .ui-printout) > :not(.ui-printout) {
+    display: none;
+  }
+  .ui-sheet:not(:last-child) {
+    break-after: page;
+  }
+  :is(tr, figure, .ui-sheet header) {
+    break-inside: avoid;
+  }
+}
+
+@page {
+  margin: 16mm;
+}
