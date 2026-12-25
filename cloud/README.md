@@ -19,16 +19,23 @@ A project has the same two Workers as a site in its owner's account, with its ow
 
 The record has two pairs of a build and a version of the Runtime. `wantedBuildId` and `wantedRuntime` are what visitors should get. `liveBuildId` and `liveRuntime` are what Cloudflare had online when it was asked last, and a suspension leaves them as they are. A run ends only when Cloudflare has what is wanted. After a refusal it asks Cloudflare what is online, writes that down, wants it again and goes on, because the site can be offline or a switch can have stopped halfway. Only if that is refused too, or nothing was ever online, does the run end there. If the site is then offline, the record has nothing live any more, and the operator sees the reason as `trouble`.
 
-**Who may do what.** Each call in `cloud/contract` names the role that it needs, and a call that names none is for admins. `openProjectFor` in `src/people.ts` checks it for all calls and for the pages, and reads the membership each time.
+**Who may do what.** Each call in `cloud/contract` names the role that it needs, and a call that names none is for admins. `openProjectFor` in `src/people.ts` checks it for all calls and for the pages, and reads the memberships each time.
 
-| Role      | May do                                                               |
-| --------- | -------------------------------------------------------------------- |
-| Developer | See the projects of the organization, deploy them and roll them back |
-| Admin     | The same, make projects, and make links to become an owner in Studio |
+| Role       | May do                                                                                                                           |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Deploy key | Deploy one project, roll it back, and read its status                                                                            |
+| Developer  | The same, and see everything about the project                                                                                   |
+| Admin      | The same, make and delete projects, change people, deploy keys, domains and secrets, and make links to become an owner in Studio |
+
+People are in an organization, or in one project of it. Whoever is in both has the higher role. An organization counts its admins in a field that can't go below one, so the database itself keeps the last one, also when two leave at the same moment. A deploy key works as long as whoever made it is an admin of the project, because that person may have kept a copy.
+
+**Domains.** The records in `domains` say which hostnames somebody wants, and how far each was when somebody looked last. Nobody looks by themselves: the page and `pakshi domain add` do, and each look costs 4 to 7 requests. The project's record names the main one. When the main domain is removed, emails can lead to it for some seconds, until the run has told the Runtime.
+
+**Deleting.** `dataGoesAt` in the project's record takes it offline at once. The job `delete-projects-for-good` starts a run when that time is over, and the record goes after everything in Cloudflare. If webhooks stay at a payment provider, whoever deleted the project gets an email that names them. The platform keeps the name, and the record is in Studio for 30 more days. A deleted project doesn't count for the limit of its organization.
 
 **How `pakshi login` works.** The command keeps a secret and opens a page with its hash. The person lets the computer in there, and gets a code. The secret and the code together give a login. So a link that somebody sends to another person leads to a code that only that person sees. After five wrong codes, both are worthless. The site stores only hashes. A login ends after 30 days without use.
 
-**What the operator does in Studio.** Under "People", they invite somebody, who then gets an organization of their own. Buttons on a project suspend it and end that, and one on an organization sets how many projects it can have. A project that the platform itself failed at is on Studio's first page, with the reason. Nobody can edit records there.
+**What the operator does in Studio.** Under "People", they invite somebody, who gets an organization of their own when they open the site. Whoever was invited by a customer has "Guest" set there and gets none. If the operator takes that away, they get one the next time. Buttons on a project suspend it and end that, and one on an organization sets how many projects it can have. A project that the platform itself failed at is on Studio's first page, with the reason. Nobody can edit records there.
 
 ## What the Cloud site calls
 
