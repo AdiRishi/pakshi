@@ -1,3 +1,5 @@
+import { setTimeout as delay } from "node:timers/promises";
+
 import type { Json, SiteDefinition } from "@repo/definition";
 import { runtimeWorker, startLocalRuntime } from "@repo/local";
 import { createStaffClient } from "@repo/staff-client";
@@ -105,12 +107,25 @@ const run = async (...args: readonly string[]) => {
   const { stdout } = await folder.pakshi("import", ...args, "--local", "--json");
   return JSON.parse(stdout);
 };
+/** What `npm run dev` writes for the command. */
+const letIn = async (door?: { readonly url: string; readonly key: string }) =>
+  folder.write(
+    ".pakshi/runtime.json",
+    JSON.stringify(door ?? { url: runtime.url, key: await runtime.deployerKey() }),
+  );
 beforeEach(async () => {
   folder = await openFolder();
-  const key = await runtime.deployerKey();
-  await folder.write(".pakshi/runtime.json", JSON.stringify({ url: runtime.url, key }));
+  await letIn();
   await folder.write("news/pictures/harbour.png", pixel);
   await writeEntry("authors/maria", { fields: { name: "Maria" } });
+});
+
+it("waits for a site that has only just started", async () => {
+  await letIn({ url: "http://127.0.0.1:1", key: "of the one before" });
+  const importing = run("authors", "authors");
+  await delay(500);
+  await letIn();
+  expect(await importing).toMatchObject({ new: ["maria"] });
 });
 
 it("lists every mistake of every file, and imports nothing", async () => {
