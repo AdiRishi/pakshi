@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 
 import { conditionOf } from "../conditions/sql.ts";
 import type { Collection } from "../schema/layout.ts";
+import { literal } from "../schema/text.ts";
 
 type Action = Handlers["actions"][number];
 
@@ -16,15 +17,14 @@ export const actionsOn = ({ name }: Collection, { actions }: Handlers): readonly
 
 /** Selects which of the actions fit a row of the collection. `alias` is that row. */
 export function fittingColumn(collection: Collection, handlers: Handlers, alias: string) {
-  const fitting = actionsOn(collection, handlers).map(({ name, when }) => {
-    const text = `'${name.replaceAll("'", "''")}'`;
-    return when
-      ? `SELECT ${text} AS name WHERE ${conditionOf(collection, when, alias)}`
-      : `SELECT ${text} AS name`;
-  });
-  return fitting.length
-    ? `(SELECT json_group_array(name) FROM (${fitting.join(" UNION ALL ")}))`
-    : "'[]'";
+  const actions = actionsOn(collection, handlers);
+  const conditions = actions.flatMap(({ name, when }) =>
+    when ? [`WHEN ${literal(name)} THEN ${conditionOf(collection, when, alias)}`] : [],
+  );
+  const names = literal(JSON.stringify(actions.map(({ name }) => name)));
+  if (!conditions.length) return names;
+  return `(SELECT json_group_array(value) FROM json_each(${names})
+    WHERE CASE value ${conditions.join(" ")} ELSE 1 END)`;
 }
 
 const readNames = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(Schema.String)));

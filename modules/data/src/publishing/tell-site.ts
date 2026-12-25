@@ -9,7 +9,7 @@ import { ownerOf, type Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 import { textOf } from "../values/scalars.ts";
 import type { divide } from "../writing/saving.ts";
-import { isTranslated } from "./draft.ts";
+import { isTranslated } from "./values-in.ts";
 
 interface PublishedRow {
   readonly language: string;

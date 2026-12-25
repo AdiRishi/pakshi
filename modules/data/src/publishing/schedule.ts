@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { orRefuse } from "../refusals.ts";
-import { plainMessage } from "../studio/plain-words.ts";
+import { plainMessage } from "../values/plain-words.ts";
 import { findContent, findEntry, unchanged, type EntryName } from "./draft.ts";
 import { finished, publish, type ToPublish } from "./publish.ts";
 

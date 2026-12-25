@@ -61,7 +61,7 @@ export const contentCalls = [
       items: Schema.Array(
         Schema.Struct({
           id: Schema.String,
-          /** Empty if nobody has written one yet. */
+          /** In another language if this one has none. Empty if nobody has written one yet. */
           title: Schema.String,
           /** Only the fields in `columns` of the collection. */
           values: Values,

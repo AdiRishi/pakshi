@@ -16,6 +16,8 @@ export type Reason =
   | { readonly is: "too few"; readonly least: number; readonly has: number }
   | { readonly is: "too many"; readonly most: number; readonly has: number }
   | { readonly is: "another kind"; readonly field: FieldDefinition }
+  /** `why` is a whole sentence, such as "This image is damaged." */
+  | { readonly is: "refused file"; readonly why: string; readonly fix: string | undefined }
   /** Something that only staff or the site's code can cause. */
   | { readonly is: "other"; readonly what: string };
 
@@ -37,6 +39,8 @@ export function forDeveloper(reason: Reason): string {
       return `can't be "${reason.chosen}". Choose from ${reason.options.join(", ")}.`;
     case "another kind":
       return `needs ${describeValue(reason.field)}.`;
+    case "refused file":
+      return `was refused. ${reason.why}${reason.fix === undefined ? "" : ` ${reason.fix}`}`;
     default:
       return inEnglish(reason);
   }
@@ -64,6 +68,8 @@ function inEnglish(reason: Reason): string {
       return `has room for ${reason.most}, and has ${reason.has}.`;
     case "another kind":
       return `needs ${kindInEnglish(reason.field)}.`;
+    case "refused file":
+      return `needs another file. ${reason.why}`;
     case "other":
       return reason.what;
   }
@@ -110,6 +116,8 @@ function inFrench(reason: Reason): string {
       return `${reason.most} au maximum. Il y en a ${reason.has}.`;
     case "another kind":
       return `Indiquez ${kindInFrench(reason.field)}.`;
+    case "refused file":
+      return "Choisissez un autre fichier. Pour une photo, un JPEG de moins de 20 Mo convient.";
     case "other":
       return reason.what;
   }

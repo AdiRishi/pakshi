@@ -24,9 +24,7 @@ import {
   filesOfDraft,
   findContent,
   findEntry,
-  isTranslated,
   unchanged,
-  valuesIn,
   writeDraft,
   type Draft,
   type Entry,
@@ -34,6 +32,7 @@ import {
 } from "./draft.ts";
 import { inTheWay } from "./in-the-way.ts";
 import { tellSite } from "./tell-site.ts";
+import { isTranslated, valuesIn } from "./values-in.ts";
 import { whoHasIt } from "./who-has-it.ts";
 
 export interface ToPublish extends EntryName {

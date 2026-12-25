@@ -4,9 +4,10 @@ import * as Effect from "effect/Effect";
 
 import { fittingColumn, fittingIn } from "../../actions/actions.ts";
 import { withoutHidden } from "../../conditions/hidden.ts";
-import { emptyDraft, findEntry, valuesIn, type EntryName } from "../../publishing/draft.ts";
+import { emptyDraft, findEntry, type EntryName } from "../../publishing/draft.ts";
 import { listAddresses } from "../../publishing/free-address.ts";
 import { readState } from "../../publishing/state.ts";
+import { valuesIn } from "../../publishing/values-in.ts";
 import { seoFrom } from "../../reading/pages.ts";
 import { describeImage, findFiles } from "../../reading/present.ts";
 import { Collections } from "../../schema/collections.ts";

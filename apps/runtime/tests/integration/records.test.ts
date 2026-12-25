@@ -47,6 +47,14 @@ const desk: SiteDefinition = siteOf({
     jobs: [],
     workflows: [],
     actions: [
+      // D1 joins at most five SELECTs, and nothing says how many buttons a site can have.
+      ...["one", "two", "three", "four", "five"].map((name) => ({
+        collection: "bookings",
+        name,
+        label: name,
+        when: { name: "Many" },
+        input: {},
+      })),
       {
         collection: "bookings",
         name: "confirm",
@@ -104,12 +112,18 @@ it("takes a form from a browser without JavaScript, and tells the desk once", as
   const asked = await (await onSite("/pakshi/forms/enquiries")).json();
   expect(asked).toMatchObject({ questions: [{ id, field: { label: "Which room?" } }] });
 
-  const missing = await submit({ name: "", email: "asha", [`answers.${id}`]: "Cellar" });
+  const missing = await submit({
+    name: "",
+    email: "asha",
+    photo: new File(["not a photo"], "me.jpg", { type: "image/jpeg" }),
+    [`answers.${id}`]: "Cellar",
+  });
   expect(missing.status).toBe(422);
   const page = await missing.text();
   expect(page).toContain("Your name is required.");
   expect(page).toContain("Email needs an email address.");
   expect(page).toContain("Which room? needs one of the options.");
+  expect(page).toContain("Photo needs another file. This isn&#39;t an image, or it is damaged.");
   expect(page).toContain('href="/contact?from=home"');
 
   const sent = await submit({

@@ -131,6 +131,11 @@ it("shows where each article stands, and says what is missing in words for staff
   expect(french.changed).toEqual([]);
   const changed = await save("en", "Storm over", french.revision);
   expect(changed.changed).toEqual(["en"]);
+  await expect(
+    olga.call("content.list", { ...articles, language: "fr", search: "tempête" }),
+  ).resolves.toMatchObject({ items: [{ title: "Tempête" }] });
+  const inFrench = await olga.call("content.list", { ...articles, language: "fr" });
+  expect(inFrench.items.map(({ title }) => title)).toEqual(["Tempête", "Cricket"]);
   const shown = async (show: "draft" | "published" | "changed", search: string | null = null) => {
     const { items } = await olga.call("content.list", { ...articles, show, search });
     return items.map(({ title }) => title);

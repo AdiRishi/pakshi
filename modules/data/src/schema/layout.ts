@@ -113,6 +113,8 @@ export interface Collection {
   readonly table: string;
   /** What a read selects from, as SQL. It is the table, unless somebody looks at drafts. */
   readonly source: string;
+  /** `source` has all drafts instead of what is published. */
+  readonly isDrafts?: true;
   /** `source` has a draft in it that nobody else sees. */
   readonly isPreview?: true;
   readonly fields: ReadonlyMap<string, StoredField>;
