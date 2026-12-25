@@ -15,6 +15,7 @@ function describe({
   suspended,
   dataGoesAt,
   missingKeys,
+  preview,
   address,
   studio,
   earlier,
@@ -32,6 +33,7 @@ function describe({
     ...(live ? [`Studio is at ${studio}.`] : []),
     ...(working ? [`Something is happening now: ${working}.`] : []),
     ...(refused ? [`The last deployment was refused: ${refused.reason}`] : []),
+    ...(preview ? [`A preview is at ${preview.address} until ${day(preview.until)} UTC.`] : []),
     ...(live && !dataGoesAt ? describeMissingKeys(missingKeys) : []),
     ...(earlier.length && !suspended && !dataGoesAt
       ? [
@@ -66,6 +68,10 @@ export const status = withSiteOrProject(
       data: {
         ...found,
         dataGoesAt: found.dataGoesAt?.toISOString() ?? null,
+        preview: found.preview && {
+          ...found.preview,
+          until: found.preview.until.toISOString(),
+        },
         live: found.live && { ...found.live, since: found.live.since.toISOString() },
         earlier: found.earlier.map((one) => ({ ...one, since: one.since.toISOString() })),
       },

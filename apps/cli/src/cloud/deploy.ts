@@ -12,10 +12,13 @@ import { describeMissingKeys } from "./missing-keys.ts";
 import type { CloudProject } from "./site.ts";
 import { waitUntilLive } from "./wait.ts";
 
-const notArrived = new NotNow({ reason: "Some files didn't arrive. Deploy again." });
+const notArrived = new NotNow({ reason: "Some files didn't arrive. Run the command again." });
 
 /** Sends the files that the platform doesn't have yet, and gives the ID of the build. */
-const upload = Effect.fnUntraced(function* ({ cloud, params }: CloudProject, site: SiteBuild) {
+export const upload = Effect.fnUntraced(function* (
+  { cloud, params }: CloudProject,
+  site: SiteBuild,
+) {
   const { manifest: packed, files } = packBuild(site);
   // Something that is wrong here is wrong in the site, and not in an answer of Pakshi Cloud.
   const manifest = yield* Schema.decodeEffect(BuildManifest)(packed).pipe(
