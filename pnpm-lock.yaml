@@ -2049,6 +2049,9 @@ importers:
       '@repo/staff-client':
         specifier: workspace:*
         version: link:../staff-client
+      '@repo/testing':
+        specifier: workspace:*
+        version: link:../../tooling/testing
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config

@@ -20,6 +20,7 @@
     "**/*.gen.ts",
     "**/worker-configuration.d.ts",
     "pnpm-lock.yaml",
-    "docs/**/*.mdx"
+    "docs/**/*.mdx",
+    "**/tests/types/**/ERRORS.md"
   ]
 }

@@ -22,3 +22,6 @@ playwright-report/
 
 # Sites that a test makes
 tooling/e2e/.site-*/
+
+# The copy of a file of mistakes while its check runs
+*.shown.ts
