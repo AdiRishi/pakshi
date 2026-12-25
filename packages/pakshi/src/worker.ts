@@ -37,9 +37,12 @@ export function createSiteWorker({ site, handler }: SiteWorker) {
     // SAFETY: It had the secret, so it's the Runtime, which sends only this.
     const { handler: name, input, run } = (await request.json()) as HandleMessage;
     try {
-      // SAFETY: Every handler gets an object.
-      const values = decode(input) as ValueObject;
-      return { ok: await runIn({ ...context, run }, () => registry.run(name, values)) };
+      return {
+        // SAFETY: Every handler gets an object.
+        ok: await runIn({ ...context, run }, () =>
+          registry.run(name, decode(input) as ValueObject),
+        ),
+      };
     } catch (error) {
       console.error(`${name} failed.`, error);
       return { failed: error instanceof Error ? error.message : String(error) };

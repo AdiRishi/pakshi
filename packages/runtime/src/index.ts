@@ -6,5 +6,6 @@ export { Jobs, QueueFailed } from "./jobs/jobs.ts";
 export type { Schedule } from "./jobs/schedules.ts";
 export type { Module } from "./module.ts";
 export { Refusal } from "./refusal.ts";
+export { forgetOldReleases } from "./releases.ts";
 export { SettingMissing, Settings } from "./settings.ts";
 export { Site, SiteFailed } from "./site.ts";

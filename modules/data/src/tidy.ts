@@ -1,11 +1,12 @@
 import { Files } from "@repo/files";
-import { Database } from "@repo/runtime";
+import { Database, forgetOldReleases } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { draftOwner } from "./publishing/draft.ts";
 import { versionOwner } from "./publishing/publish.ts";
 import { Collections } from "./schema/collections.ts";
+import { dropUnused } from "./schema/drop-unused.ts";
 import { isContent } from "./schema/layout.ts";
 import { identifier } from "./schema/text.ts";
 import { canHoldFiles, fileOwner } from "./writing/files.ts";
@@ -13,7 +14,7 @@ import { canHoldFiles, fileOwner } from "./writing/files.ts";
 const keepDeleted = 30 * 86_400_000;
 const atOnce = 100;
 
-/** Forgets what was deleted 30 days ago, with its files. It runs each night. */
+/** Forgets what was deleted 30 days ago, with its files, and what no release needs any more. */
 export const tidy = Effect.fn("data.tidy")(function* () {
   const { sql, batch } = yield* Database;
   const files = yield* Files;
@@ -54,4 +55,7 @@ export const tidy = Effect.fn("data.tidy")(function* () {
       sql`DELETE FROM pakshi_entries WHERE collection = ${collection} AND id = ${id}`,
     ]);
   }
+
+  yield* forgetOldReleases;
+  yield* dropUnused().pipe(Effect.catchTag("SchemaError", Effect.die));
 });

@@ -28,6 +28,7 @@ export {
   type WireDate,
   type WireFile,
   type WireMoney,
+  type WirePath,
   type WireRefusal,
   type WireValue,
 } from "./wire.ts";

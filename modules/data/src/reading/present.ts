@@ -90,7 +90,7 @@ export const present = Effect.fnUntraced(function* (
     };
     return {
       ...entry,
-      url: pathOf(collection, address),
+      url: { $path: pathOf(collection, address) },
       seo: seoOf(collection, open, written, address, published),
     };
   });

@@ -149,7 +149,7 @@ it("never lets a visitor reach the records of somebody else", async () => {
   ).rejects.toMatchObject({ code: "duplicate", fields: ["email"] });
   expect((await site.list("letters", { mine: true }, tom)).items).toEqual([]);
   expect((await site.list("letters", { mine: true }, asha)).items).toHaveLength(1);
-  await expect(site.list("letters", { mine: true })).rejects.toMatchObject({ code: "not_found" });
+  await expect(site.list("letters", { mine: true })).rejects.toMatchObject({ code: "signed_out" });
 });
 
 it("follows whenDeleted, and stops at a record that something still needs", async () => {

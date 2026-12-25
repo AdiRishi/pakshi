@@ -1,3 +1,4 @@
+import { Accounts, dataLayer } from "@repo/data";
 import { emailLayer } from "@repo/email/runtime";
 import { filesLayer } from "@repo/files/runtime";
 import { Database, Events, Jobs, Settings, Site } from "@repo/runtime";
@@ -27,12 +28,18 @@ const kernel = Layer.mergeAll(
 
 const key = Redacted.make(PAKSHI_KEY);
 
+/** Until the accounts module is there, nobody is signed in. */
+const noAccounts = Layer.succeed(Accounts, {
+  current: Effect.succeed(null),
+  describe: () => Effect.succeed(new Map()),
+});
+
 /** The handlers of all modules, with the services that they use. */
-const services = Layer.mergeAll(SiteJobsLayer, staffLayer({ db: DB, secret: key })).pipe(
+const services = Layer.mergeAll(SiteJobsLayer, staffLayer({ db: DB, secret: key }), dataLayer).pipe(
   Layer.provideMerge(
     Layer.mergeAll(emailLayer, filesLayer({ bucket: FILES, images: IMAGES, secret: key })),
   ),
-  Layer.provideMerge(Layer.mergeAll(delivery, staffAddresses)),
+  Layer.provideMerge(Layer.mergeAll(delivery, staffAddresses, noAccounts)),
   Layer.provideMerge(kernel),
   // One isolate answers many requests, and work for one must never wait in the queue of another.
   Layer.provideMerge(Layer.succeed(Scheduler.Scheduler, new Scheduler.MixedScheduler("sync"))),

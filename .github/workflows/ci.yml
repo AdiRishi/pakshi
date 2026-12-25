@@ -42,7 +42,7 @@ jobs:
 
       # Turbo's default of ten starves the Worker tests on a small runner until they time out.
       - name: Test
-        run: pnpm test --concurrency=4
+        run: pnpm test --filter='!@repo/e2e' --concurrency=4
 
       - name: Build
         run: pnpm build
@@ -66,9 +66,7 @@ jobs:
           save-cache: false
 
       - name: Test end to end
-        run: pnpm --filter @repo/e2e test
-        env:
-          E2E_PART: ${{ matrix.part }}
+        run: pnpm exec turbo run test --filter=@repo/e2e -- --shard=${{ matrix.part }}/${{ strategy.job-total }}
 
   dependency-review:
     name: Dependency review

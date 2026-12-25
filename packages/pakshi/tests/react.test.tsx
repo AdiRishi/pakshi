@@ -138,7 +138,7 @@ it("shows an article from the server, with its data in a form that the browser c
   const { open } = openSite(site, { answer: () => article, pages });
   const html = await (await open("/")).text();
 
-  expect(html).toContain('src="/pakshi/files/f1/a.jpg"');
+  expect(html).toContain('src="https://saanjh.example/pakshi/files/f1/a.jpg"');
   expect(html).toContain("/pakshi/files/f1/a.jpg?width=640 640w");
   expect(html).not.toContain("width=1280");
   expect(html).toContain('<h2>The night</h2><p><a href="/tides">Read this</a></p>');

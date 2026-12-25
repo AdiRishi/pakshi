@@ -20,10 +20,7 @@ export const Seo = Schema.Struct({
 });
 export type Seo = typeof Seo.Type;
 
-/**
- * The path of an entry's page, such as "/fr/news/budget-2027". The site puts its own address in
- * front, because only the site knows it.
- */
+/** The path of an entry's page, such as "/fr/news/budget-2027". */
 export function pathOf(collection: Collection, [language, ...slugs]: PublishedIn) {
   const names = slugsInPath(collection);
   return (collection.definition.path ?? "").replaceAll(/\$(\w+)/gu, (all, name: string) =>
@@ -101,7 +98,10 @@ export function seoOf(
     title: title || description,
     description,
     image,
-    url: pathOf(collection, address),
-    languages: published.map((other) => ({ language: other[0], url: pathOf(collection, other) })),
+    url: { $path: pathOf(collection, address) },
+    languages: published.map((other) => ({
+      language: other[0],
+      url: { $path: pathOf(collection, other) },
+    })),
   };
 }

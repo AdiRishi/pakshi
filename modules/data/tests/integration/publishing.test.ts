@@ -104,14 +104,14 @@ it("publishes three languages at once, or none of them", async () => {
     slug: "il-va-pleuvoir",
     section: "Sport",
     languages: ["en", "fr", "hi"],
-    url: "/fr/news/il-va-pleuvoir",
+    url: { $path: "/fr/news/il-va-pleuvoir" },
     seo: {
       title: "Il va pleuvoir",
       description: "Prenez un manteau.",
       languages: [
-        { language: "en", url: "/en/news/rain-is-coming" },
-        { language: "fr", url: "/fr/news/il-va-pleuvoir" },
-        { language: "hi", url: "/hi/news/बारिश-आ-रही-है" },
+        { language: "en", url: { $path: "/en/news/rain-is-coming" } },
+        { language: "fr", url: { $path: "/fr/news/il-va-pleuvoir" } },
+        { language: "hi", url: { $path: "/hi/news/बारिश-आ-रही-है" } },
       ],
     },
   });
@@ -267,7 +267,7 @@ it("gives a single its defaults until staff publish it", async () => {
     }),
   );
   const home = studio.entry("home", "home");
-  expect(await home.read()).toMatchObject({ id: "home", headline: "Hello", url: "/" });
+  expect(await home.read()).toMatchObject({ id: "home", headline: "Hello", url: { $path: "/" } });
   await home.save({ headline: "Welcome" });
   await home.publish();
   expect(await home.read()).toMatchObject({ headline: "Welcome", seo: { title: "Welcome" } });

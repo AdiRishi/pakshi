@@ -29,7 +29,7 @@ export const signedIn = Effect.fnUntraced(function* ({ name, definition }: Colle
   const account = yield* (yield* Accounts).current;
   if (account !== null) return account;
   return yield* new Refusal({
-    code: "not_found",
+    code: "signed_out",
     message: `Nobody is signed in, so there is no mine in ${name}.`,
     fix: "Call site.accounts.require() first.",
     collection: name,

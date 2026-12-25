@@ -151,6 +151,7 @@ export async function openSite(first: SiteDefinition) {
     const asked = Effect.flatMap(findRelease(number ?? "live"), (release) =>
       Effect.provideService(effect, Call, {
         release,
+        run: null,
         extension: null,
         files: uploads,
         visitor,

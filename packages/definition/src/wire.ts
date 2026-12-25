@@ -58,11 +58,15 @@ export interface Transcript {
   readonly url: string;
 }
 
+/** An address on the site, such as "/courses/one". The site puts its own domain in front. */
+export type WirePath = { readonly $path: string };
+
 /** Values that arrive as objects with methods or types of their own on the site. */
 export type WireValue =
   | WireDate
   | WireMoney
   | WireFile
+  | WirePath
   | { readonly $image: StoredImage }
   | { readonly $stored: StoredFile }
   | { readonly $link: PrivateLink }
