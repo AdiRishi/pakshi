@@ -3,8 +3,7 @@ import * as Effect from "effect/Effect";
 
 import { again, Books } from "../books/books.ts";
 import { together } from "../books/change.ts";
-import { newRefund, type Attempt, type Payment } from "../books/rows.ts";
-import { moneyText } from "../money-text.ts";
+import { newRefund, type Attempt, type Cause, type Payment } from "../books/rows.ts";
 import type { TakenBack } from "../provider/index.ts";
 import { Providers } from "../providers.ts";
 import { planReturn, planTaken } from "../rules/returns.ts";
@@ -20,10 +19,14 @@ export const compareTakenBack = Effect.fnUntraced(function* (attempt: Attempt) {
   const provider = yield* (yield* Providers).get(attempt.provider);
   if (provider.account !== attempt.account) return;
   const all = yield* provider.takenBack(attempt.reference);
-  for (const taken of all) yield* again(writeDown(attempt, taken));
+  for (const taken of all) yield* again(writeDown(attempt, taken, provider.name));
 });
 
-const writeDown = Effect.fnUntraced(function* (attempt: Attempt, taken: TakenBack) {
+const writeDown = Effect.fnUntraced(function* (
+  attempt: Attempt,
+  taken: TakenBack,
+  provider: string,
+) {
   const { sql, save, payments, refunds, note, alertStaff } = yield* Books;
   const [known] = yield* refunds.find(
     sql`attempt_id = ${attempt.id} AND (id = ${taken.id} OR name = ${taken.id})`,
@@ -32,11 +35,10 @@ const writeDown = Effect.fnUntraced(function* (attempt: Attempt, taken: TakenBac
   if (known || !payment) return;
 
   const { minor, currency } = taken.amount;
-  const amount = moneyText(taken.amount, "en");
   const isDispute = taken.why === "dispute";
-  const why = isDispute
-    ? `The buyer asked their bank for ${amount}, and the bank took it.`
-    : `${amount} went back in ${attempt.provider}'s dashboard.`;
+  const cause: Cause = isDispute
+    ? { _tag: "dispute", amount: taken.amount }
+    : { _tag: "dashboard", amount: taken.amount, provider };
   const row = refunds.insert(
     newRefund({
       id: taken.id,
@@ -47,7 +49,7 @@ const writeDown = Effect.fnUntraced(function* (attempt: Attempt, taken: TakenBac
       amount: minor,
       currency,
       kind: isDispute ? "dispute" : "dashboard",
-      why,
+      cause,
       state: "done",
       lookAt: null,
       createdAt: yield* Clock.currentTimeMillis,
@@ -78,7 +80,7 @@ const writeDown = Effect.fnUntraced(function* (attempt: Attempt, taken: TakenBac
     together(
       yield* carryOut(facts, plan, {
         request: taken.id,
-        why,
+        cause,
         target: payment.id,
         once: null,
         asked: null,
@@ -91,12 +93,12 @@ const writeDown = Effect.fnUntraced(function* (attempt: Attempt, taken: TakenBac
         (one) => sql`UPDATE payments_holdings SET amount = amount - ${one.amount}
           WHERE payment_id = ${one.payment} AND source = ${payment.id}`,
       ),
-      yield* note({ payment: payment.id }, why),
+      yield* note({ payment: payment.id }, { _tag: "taken_back", cause }),
       isDispute &&
         (yield* alertStaff(
           `dispute:${taken.id}`,
           { payment: payment.id },
-          `${why} You can answer it at the payment provider.${isOver ? "" : " They keep what they bought."}`,
+          { _tag: "dispute", amount: taken.amount, keeps: !isOver },
         )),
     ),
   );

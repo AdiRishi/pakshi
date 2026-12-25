@@ -6,7 +6,7 @@ import {
   type ProviderSettings,
   type SettingValues,
 } from "@repo/payments/provider-tools";
-import { Providers } from "@repo/payments/runtime";
+import { Providers, type AboutProvider } from "@repo/payments/runtime";
 import * as razorpay from "@repo/razorpay";
 import { Database, Settings } from "@repo/runtime";
 import * as stripe from "@repo/stripe";
@@ -14,18 +14,17 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 
-const webhookSecret = "STRIPE_WEBHOOK_SECRET";
+/** Pakshi makes the webhook itself when a release goes live, and keeps its secret. */
+const { STRIPE_WEBHOOK_SECRET: _, ...stripeSettings } = stripe.settings;
 
-/** What the owner has to give to Pakshi for each provider. `null` for one that doesn't exist. */
-export function settingsOf(provider: string): readonly string[] | null {
-  switch (provider) {
+export function aboutProvider(name: string): AboutProvider | null {
+  switch (name) {
     case "stripe":
-      // Pakshi makes the webhook itself when a release goes live, and keeps its secret.
-      return Object.keys(stripe.settings).filter((name) => name !== webhookSecret);
+      return { title: "Stripe", settings: stripeSettings };
     case "razorpay":
-      return Object.keys(razorpay.settings);
+      return { title: "Razorpay", settings: razorpay.settings };
     case "mips":
-      return Object.keys(mips.settings);
+      return { title: "mIPS", settings: mips.settings };
     default:
       return null;
   }
@@ -51,15 +50,14 @@ const realProviders = Layer.effect(
 
     /** The one that the owner gave, or else the one that Stripe gave when the site was deployed. */
     const stripeSecret = Effect.fnUntraced(function* (account: string) {
-      const own = yield* Effect.option(setting(webhookSecret));
+      const own = yield* Effect.option(setting("STRIPE_WEBHOOK_SECRET"));
       if (own._tag === "Some") return { own: true, secret: own.value };
       const [kept] = yield* sql<{ secret: string }>`SELECT secret FROM payments_webhooks
         WHERE provider = 'stripe' AND account = ${account}`.pipe(Effect.orDie);
       return { own: false, secret: kept ? Redacted.make(kept.secret) : null };
     });
     const openStripe = Effect.gen(function* () {
-      const { STRIPE_WEBHOOK_SECRET: _, ...asked } = stripe.settings;
-      const values = yield* valuesOf(asked);
+      const values = yield* valuesOf(stripeSettings);
       const account = accountOf(values.STRIPE_ACCOUNT, values.STRIPE_SECRET_KEY);
       const { own, secret } = yield* stripeSecret(account);
       // Without it, no notice can be genuine, and Pakshi still asks Stripe by the clock.
@@ -81,6 +79,11 @@ const realProviders = Layer.effect(
       }
     };
     return Providers.of({
+      about: aboutProvider,
+      missing: (name) =>
+        Effect.filter(Object.keys(aboutProvider(name)?.settings ?? {}), (wanted) =>
+          Effect.isFailure(setting(wanted)),
+        ),
       get,
       connect: Effect.fnUntraced(function* (name, notices) {
         const provider = yield* get(name);
@@ -103,8 +106,11 @@ const pretendProviders = Layer.effect(
   Effect.map(inDatabase, (store) => {
     const bank = pretendBank(store);
     const automatic = pretendProvider({ bank });
-    const byLink = pretendProvider({ bank, byLink: true });
+    // Like mIPS, which can't send money back.
+    const byLink = { ...pretendProvider({ bank, byLink: true }), refunds: false };
     return Providers.of({
+      about: aboutProvider,
+      missing: () => Effect.succeed([]),
       get: (name) => Effect.succeed(name === "mips" ? byLink : automatic),
       connect: () => Effect.void,
     });

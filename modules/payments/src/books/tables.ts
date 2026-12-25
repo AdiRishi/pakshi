@@ -36,10 +36,16 @@ export const migrations: Migrations = [
     `CREATE INDEX payments_of_purchase ON payments (purchase) WHERE purchase IS NOT NULL`,
     `CREATE INDEX payments_of_account ON payments (account_id, created_at)`,
     `CREATE INDEX payments_of_guest ON payments (guest) WHERE guest IS NOT NULL`,
-    `CREATE INDEX payments_of_email ON payments (buyer_email)`,
+    `CREATE INDEX payments_of_email ON payments (lower(buyer_email))`,
     `CREATE INDEX payments_for ON payments (for_collection, for_id)`,
     `CREATE INDEX payments_of_subscription ON payments (subscription_id, created_at)`,
-    `CREATE INDEX payments_newest ON payments (created_at)`,
+    `CREATE INDEX payments_latest ON payments (coalesce(paid_at, created_at), id)`,
+    `CREATE INDEX payments_bills ON payments (coalesce(paid_at, created_at), id)
+      WHERE state = 'open' AND (for_id IS NOT NULL OR renewal = 1)`,
+    `CREATE INDEX payments_failed ON payments (coalesce(paid_at, created_at), id)
+      WHERE failed_at IS NOT NULL`,
+    `CREATE INDEX payments_refunded ON payments (coalesce(paid_at, created_at), id)
+      WHERE refunded > 0`,
 
     /* The records that a payment created, until they are gone. */
     `CREATE TABLE payments_created (
@@ -64,11 +70,12 @@ export const migrations: Migrations = [
       terms INTEGER NOT NULL,
       state TEXT NOT NULL
         CHECK (state IN ('asked', 'open', 'processing', 'paid', 'failed', 'late')),
-      theirs TEXT, reference TEXT, reason TEXT,
+      theirs TEXT, reference TEXT,
       expires_at INTEGER, look_at INTEGER, looks INTEGER NOT NULL DEFAULT 0,
       created_at INTEGER NOT NULL, paid_at INTEGER,
       CHECK ((state IN ('paid', 'failed')) = (look_at IS NULL))) STRICT`,
     `CREATE INDEX payments_attempts_of ON payments_attempts (payment_id)`,
+    `CREATE INDEX payments_attempts_paid ON payments_attempts (paid_at) WHERE state = 'paid'`,
     `CREATE INDEX payments_attempts_due ON payments_attempts (look_at) WHERE look_at IS NOT NULL`,
     `CREATE INDEX payments_attempts_reference ON payments_attempts (reference)
       WHERE reference IS NOT NULL`,
@@ -96,9 +103,14 @@ export const migrations: Migrations = [
       next_at INTEGER, created_at INTEGER NOT NULL, version INTEGER NOT NULL DEFAULT 0,
       CHECK ((state = 'ended') = (ended_because IS NOT NULL))) STRICT`,
     `CREATE INDEX payments_subscriptions_account ON payments_subscriptions (account_id)`,
-    `CREATE INDEX payments_subscriptions_email ON payments_subscriptions (buyer_email)`,
+    `CREATE INDEX payments_subscriptions_email ON payments_subscriptions (lower(buyer_email))`,
+    `CREATE INDEX payments_subscriptions_latest ON payments_subscriptions (created_at, id)`,
+    `CREATE INDEX payments_subscriptions_failing ON payments_subscriptions (created_at, id)
+      WHERE failed_at IS NOT NULL`,
     `CREATE INDEX payments_subscriptions_record
       ON payments_subscriptions (record_collection, record_id)`,
+    `CREATE INDEX payments_subscriptions_last_payment ON payments_subscriptions (last_payment)
+      WHERE last_payment IS NOT NULL`,
     `CREATE INDEX payments_subscriptions_replaced ON payments_subscriptions (replaced_by)
       WHERE replaced_by IS NOT NULL`,
     `CREATE INDEX payments_subscriptions_due ON payments_subscriptions (next_at)
@@ -117,10 +129,11 @@ export const migrations: Migrations = [
       id TEXT PRIMARY KEY, request TEXT NOT NULL, payment_id TEXT NOT NULL, source TEXT NOT NULL,
       attempt_id TEXT NOT NULL, amount INTEGER NOT NULL, currency TEXT NOT NULL,
       kind TEXT NOT NULL CHECK (kind IN ('asked', 'undelivered', 'dispute', 'dashboard')),
-      why TEXT NOT NULL, target TEXT, once TEXT, asked INTEGER,
+      cause TEXT NOT NULL, target TEXT, once TEXT, asked INTEGER,
       state TEXT NOT NULL CHECK (state IN ('asked', 'processing', 'done', 'failed', 'by_hand')),
-      name TEXT NOT NULL, tries INTEGER NOT NULL DEFAULT 0, reason TEXT,
+      name TEXT NOT NULL, tries INTEGER NOT NULL DEFAULT 0,
       look_at INTEGER, created_at INTEGER NOT NULL, done_at INTEGER) STRICT`,
+    `CREATE INDEX payments_refunds_created ON payments_refunds (created_at)`,
     `CREATE INDEX payments_refunds_source ON payments_refunds (source)`,
     `CREATE INDEX payments_refunds_attempt ON payments_refunds (attempt_id)`,
     `CREATE INDEX payments_refunds_once ON payments_refunds (target, once) WHERE once IS NOT NULL`,
@@ -132,17 +145,18 @@ export const migrations: Migrations = [
       details TEXT NOT NULL, created_at INTEGER NOT NULL, told_at INTEGER) STRICT`,
     `CREATE INDEX payments_news_untold ON payments_news (created_at) WHERE told_at IS NULL`,
 
-    /* What happened, in words for staff. */
+    /* What happened, as `story.ts` names it. Staff read it in words. */
     `CREATE TABLE payments_story (
       number INTEGER PRIMARY KEY, payment_id TEXT, subscription_id TEXT, at INTEGER NOT NULL,
-      words TEXT NOT NULL) STRICT`,
+      note TEXT NOT NULL) STRICT`,
     `CREATE INDEX payments_story_payment ON payments_story (payment_id)`,
     `CREATE INDEX payments_story_subscription ON payments_story (subscription_id)`,
 
     /* What only a person can decide. `about` names the problem, so that it is there once. */
     `CREATE TABLE payments_attention (
-      about TEXT PRIMARY KEY, payment_id TEXT, subscription_id TEXT, words TEXT NOT NULL,
+      about TEXT PRIMARY KEY, payment_id TEXT, subscription_id TEXT, alert TEXT NOT NULL,
       at INTEGER NOT NULL, solved_at INTEGER) STRICT`,
+    `CREATE INDEX payments_attention_open ON payments_attention (at) WHERE solved_at IS NULL`,
 
     /* Messages that a provider couldn't open yet. */
     `CREATE TABLE payments_notices (

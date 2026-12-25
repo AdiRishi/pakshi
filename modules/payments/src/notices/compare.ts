@@ -6,11 +6,10 @@ import { again, Books } from "../books/books.ts";
 import { together } from "../books/change.ts";
 import { isOurs, nameFor } from "../books/names.ts";
 import { newAttempt, type Payment } from "../books/rows.ts";
-import { moneyText } from "../money-text.ts";
 import { checkoutFor } from "../page/checkout.ts";
 import { offerFor } from "../page/offer.ts";
 import type { History, PaymentProvider } from "../provider/index.ts";
-import { connectProvider, Providers } from "../providers.ts";
+import { connectProvider, Providers, providersIn, providerTitle } from "../providers.ts";
 import { compareTakenBack } from "../refunding/taken-back.ts";
 import { nextPaymentOf } from "../renewing/next-payment.ts";
 import { saveSubscription } from "../renewing/saving.ts";
@@ -25,17 +24,13 @@ const mostTries = 12;
 
 type Paid = History["paid"][number];
 
-const providerNames = Effect.map(Call, ({ release }) => [
-  ...new Set(Object.values(release.definition.payments?.currencies ?? {})),
-]);
-
 /**
  * Compares Pakshi's books with those of each provider, from the last comparison on. After a restore
  * that time is as old as the backup, so everything that was paid since then is found again.
  */
 export const compareAll = Effect.gen(function* () {
   const { save, alertStaff, solved } = yield* Books;
-  for (const name of yield* providerNames) {
+  for (const name of providersIn((yield* Call).release.definition)) {
     const compared = yield* compare(name).pipe(
       Effect.as(null),
       Effect.catchTag("ProviderUnclear", (error) =>
@@ -48,7 +43,19 @@ export const compareAll = Effect.gen(function* () {
     );
     if (compared === null) yield* save(together(yield* solved(`keys:${name}`)));
     else if (compared.keyRefused)
-      yield* save(together(yield* alertStaff(`keys:${name}`, {}, compared.message)));
+      yield* save(
+        together(
+          yield* alertStaff(
+            `keys:${name}`,
+            {},
+            {
+              _tag: "keys_refused",
+              provider: yield* providerTitle(name),
+              said: compared.message,
+            },
+          ),
+        ),
+      );
   }
 });
 
@@ -105,7 +112,7 @@ const compare = Effect.fnUntraced(function* (name: string) {
         yield* alertStaff(
           `compare:${name}`,
           {},
-          `This database was put back, and ${provider.name} can't say what was paid since ${new Date(restore.from).toISOString()}. Compare its list with this one.`,
+          { _tag: "compare_by_hand", provider: provider.name, since: restore.from },
         ),
       ),
     );
@@ -233,7 +240,7 @@ const writeDownAgain = Effect.fnUntraced(function* (
       ),
       yield* note(
         { payment: payment.id, subscription: payment.subscriptionId },
-        `${provider.name} says that this was paid, and Pakshi's database didn't know. It may be from before a restore.`,
+        { _tag: "found", provider: provider.name },
       ),
     ),
   );
@@ -256,15 +263,12 @@ const reportUnknown = Effect.fnUntraced(function* (
     together(
       yield* Effect.forEach(plans, (one) => saveSubscription(one, { needsBuyer: true })),
       yield* Effect.forEach(plans, (one) =>
-        note(
-          { subscription: one.id },
-          "The buyer paid for something that this database doesn't know, so they approve the next payment themselves.",
-        ),
+        note({ subscription: one.id }, { _tag: "needs_buyer" }),
       ),
       yield* alertStaff(
         about,
         {},
-        `${email ?? "Somebody"} paid ${moneyText(amount, "en")} with ${provider.name}, and this database doesn't know what for. That happens after a restore. Look for ${id} there. Give the money back, or give them what they bought.`,
+        { _tag: "unknown_money", amount, provider: provider.name, email, reference: id },
       ),
     ),
   );

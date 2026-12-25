@@ -16,6 +16,7 @@
     "@repo/definition": "workspace:*",
     "@repo/files": "workspace:*",
     "@repo/pages": "workspace:*",
+    "@repo/payments": "workspace:*",
     "@repo/runtime": "workspace:*",
     "@repo/staff": "workspace:*"
   },

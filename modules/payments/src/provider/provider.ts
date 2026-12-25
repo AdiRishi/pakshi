@@ -1,6 +1,7 @@
 import type * as Effect from "effect/Effect";
 
 import type { NoticeForged, ProviderRefused, ProviderUnclear } from "./errors.ts";
+import type { Reason } from "./reason.ts";
 
 /** In the currency's smallest unit as people use it, such as pence. A provider may count otherwise. */
 export interface Amount {
@@ -81,8 +82,8 @@ export type Standing =
       /** `null` if there was no agreement, or the buyer paid in a way that can't be used again. */
       readonly method: SavedMethod | null;
     }
-  /** Nothing was taken, and nothing will be. The reason is for staff. */
-  | { readonly state: "failed"; readonly reason: string }
+  /** Nothing was taken, and nothing will be. */
+  | { readonly state: "failed"; readonly reason: Reason }
   /**
    * The provider has no way to close it. Pakshi stops offering it, and money can still arrive until
    * then.
@@ -104,7 +105,7 @@ export type ChargeStanding =
   /** The bank wants the buyer. Pakshi sends them a link to a new checkout. */
   | { readonly state: "needs_buyer" }
   /** The buyer or the bank ended the agreement, so no later charge can work either. */
-  | { readonly state: "revoked"; readonly reason: string };
+  | { readonly state: "revoked"; readonly reason: Reason };
 
 export interface Refund {
   readonly id: string;
@@ -115,7 +116,7 @@ export interface Refund {
 export type RefundStanding =
   | { readonly state: "processing" }
   | { readonly state: "done"; readonly at: Date }
-  | { readonly state: "failed"; readonly reason: string };
+  | { readonly state: "failed"; readonly reason: Reason };
 
 /** Money that went back to the buyer. */
 export interface TakenBack {

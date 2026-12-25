@@ -1,0 +1,47 @@
+import { Call } from "@repo/runtime";
+import * as Effect from "effect/Effect";
+
+import { isTestAccount, pretendAccount } from "../provider-tools/account.ts";
+import { noticesTo, Providers, providersIn } from "../providers.ts";
+import { theirLanguage } from "./lines.ts";
+
+/** What staff can't see otherwise: whether anybody can pay, and what is missing for it. */
+export const listProviders = Effect.gen(function* () {
+  const { definition } = (yield* Call).release;
+  return yield* Effect.forEach(providersIn(definition), describe, { concurrency: 3 });
+});
+
+const describe = Effect.fnUntraced(function* (name: string) {
+  const { about, missing } = yield* Providers;
+  const { payments } = (yield* Call).release.definition;
+  const language = yield* theirLanguage;
+  const { title, settings } = about(name) ?? { title: name, settings: {} };
+  const names = yield* missing(name);
+  return {
+    title,
+    currencies: Object.entries(payments?.currencies ?? {}).flatMap(([currency, by]) =>
+      by === name ? [currency] : [],
+    ),
+    missing: names.map((setting) => ({
+      name: setting,
+      help: settings[setting]?.[language] ?? "",
+    })),
+    noticesTo: (yield* noticesTo(name)).href,
+    ...(names.length ? { state: "missing" as const, said: null } : yield* check(name)),
+  };
+});
+
+const check = (name: string) =>
+  Effect.gen(function* () {
+    const provider = yield* (yield* Providers).get(name);
+    yield* provider.check;
+    if (provider.account === pretendAccount) return { state: "pretend", said: null } as const;
+    return { state: isTestAccount(provider.account) ? "test" : "ready", said: null } as const;
+  }).pipe(
+    Effect.catchTags({
+      ProviderRefused: ({ message }) =>
+        Effect.succeed({ state: "refused", said: message } as const),
+      ProviderUnclear: ({ message, keyRefused }) =>
+        Effect.succeed({ state: keyRefused ? "refused" : "unclear", said: message } as const),
+    }),
+  );

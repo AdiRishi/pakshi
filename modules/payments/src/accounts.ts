@@ -43,7 +43,7 @@ export const accountHooks = {
     const books = yield* Books;
     const { sql } = books;
     const { say, money, date } = yield* writingFor(visit);
-    const payments = yield* books.payments.newest(
+    const { items: payments } = yield* books.payments.page(
       sql`account_id = ${accountId} AND state IN ('paid', 'processing') AND amount > 0`,
       50,
     );
