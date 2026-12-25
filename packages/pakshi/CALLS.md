@@ -27,6 +27,7 @@ The inputs and outputs are in `modules/data/src/contract`. Three things that the
 | ------------------ | ---------------------------------------------------------------------------- | -------------------------------------------------------- |
 | `accounts.current` | `{}`                                                                         | `Account` with the site's fields, or `null`              |
 | `accounts.get`     | `{ by: { id } }` or `{ by: { email } }`                                      | `Account` or `null`                                      |
+| `accounts.page`    | `{ where, limit, cursor }`                                                   | `{ items: Account[], nextCursor }`, the newest first     |
 | `accounts.add`     | `{ person: { email, name?, ...fields } }`                                    | `Account`. An account that exists comes back unchanged   |
 | `accounts.update`  | `{ id, changes: { name?, ...fields } }`, where a number can be `{ add }`     | `Account`                                                |
 | `access.has`       | `{ collection, id, accountId }`. Without `accountId` it is about the visitor | `boolean`, and `false` for a visitor who isn't signed in |
