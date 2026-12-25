@@ -3,40 +3,31 @@ import * as Effect from "effect/Effect";
 
 import { Collections } from "../schema/collections.ts";
 import { titlesOf } from "../titles/title.ts";
+import type { Address } from "./addresses.ts";
 import type { EntryName } from "./draft.ts";
 
-interface Address {
-  readonly field: string;
-  readonly language: string;
-  readonly slug: string;
-}
-
-/** Another entry that has one of these addresses, or had it before. */
-export const findOwner = Effect.fnUntraced(function* (
-  { collection, id }: EntryName,
+/** Finds the addresses that another entry has, or had before, and says whose they are. */
+export const findOwners = Effect.fnUntraced(function* (
+  collection: string,
   addresses: readonly Address[],
 ) {
   const { sql } = yield* Database;
-  const wanted = JSON.stringify(
-    addresses.map(({ field, language, slug }) => [field, language, slug]),
-  );
-  const [owner] = yield* sql<{ entry: string; slug: string }>`SELECT entry, slug
-    FROM pakshi_addresses WHERE collection = ${collection} AND entry <> ${id}
-      AND EXISTS (SELECT 1 FROM json_each(${wanted}) WHERE value ->> 0 = field
-        AND value ->> 2 = slug AND (value ->> 1 = language OR '' IN (value ->> 1, language)))
-    LIMIT 1`;
-  return owner;
+  return yield* sql<{ wantedBy: string; entry: string; slug: string }>`
+    SELECT w.value ->> 'entry' AS "wantedBy", a.entry, a.slug
+    FROM json_each(${JSON.stringify(addresses)}) w CROSS JOIN pakshi_addresses a
+    ON a.collection = ${collection} AND a.field = w.value ->> 'field'
+      AND a.slug = w.value ->> 'slug' AND a.entry <> w.value ->> 'entry'
+      AND (a.language = w.value ->> 'language' OR '' IN (a.language, w.value ->> 'language'))`;
 });
 
 /** Names the entry that has the address, so that staff know where to free it. */
 export const whoHasIt = Effect.fnUntraced(function* (
-  entry: EntryName,
+  { collection }: Pick<EntryName, "collection">,
   addresses: readonly Address[],
   refusal: Refusal,
 ) {
-  const { collection } = entry;
   const { languages } = (yield* Call).release.definition;
-  const owner = yield* findOwner(entry, addresses);
+  const [owner] = yield* findOwners(collection, addresses);
   if (!owner) return refusal;
   const all = yield* (yield* Collections).all;
   const [found] = yield* titlesOf(all, [{ to: collection, id: owner.entry }], languages[0]);

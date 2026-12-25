@@ -13,7 +13,7 @@ import {
   filesOfDraft,
   findContent,
   findEntry,
-  storeDraft,
+  storeDrafts,
   writeDraft,
   type EntryName,
 } from "./draft.ts";
@@ -106,5 +106,10 @@ export const restoreVersion = Effect.fn("data.restoreVersion")(function* (
         at: yield* Clock.currentTimeMillis,
         publishedIn: null,
       });
-  return yield* storeDraft(collection, input.id, version.draft, input.revision, live, keep);
+  const { id, revision } = input;
+  return yield* storeDrafts(
+    collection,
+    [{ id, draft: version.draft, before: { revision, live } }],
+    keep,
+  );
 });

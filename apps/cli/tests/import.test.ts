@@ -230,6 +230,24 @@ it("publishes what it imports with its own date, and leads old addresses to it",
   expect(heard).toEqual([]);
 });
 
+it("gives each entry its own address, and the one that a file names to that entry", async () => {
+  await run("authors", "authors");
+  const names = Array.from({ length: 60 }, (_, index) => `gale-${index + 10}`);
+  for (const name of names)
+    await writeEntry(`gales/${name}`, {
+      fields: article("Gale", {
+        photo: { file: "harbour.png" },
+        ...(name === "gale-69" && { slug: "gale" }),
+      }),
+      oldAddresses: [`/${name}`],
+    });
+  await folder.write("gales/harbour.png", pixel);
+  expect(await run("news", "gales", "--publish")).toMatchObject({ published: { length: 60 } });
+  const addresses = await Promise.all(names.map((name) => findMoved(`/${name}`)));
+  expect(addresses.at(-1)).toBe("/en/news/gale");
+  expect(new Set(addresses).size).toBe(60);
+});
+
 it("can run again: it corrects its own entries, and leaves those that staff have touched", async () => {
   await run("authors", "authors");
   const names = ["rewritten", "withdrawn", "deleted", "corrected", "untouched"];

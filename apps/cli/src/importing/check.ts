@@ -7,6 +7,7 @@ import * as Schema from "effect/Schema";
 import { ask } from "./ask.ts";
 import type { Converted, Target } from "./convert.ts";
 import type { ImportFile } from "./files.ts";
+import { inGroups } from "./groups.ts";
 import type { Mistake } from "./read-folder.ts";
 
 export class MistakesFound extends Schema.TaggedError<
@@ -20,11 +21,12 @@ export class MistakesFound extends Schema.TaggedError<
   }
 }
 
+export const slugsOf = ({ fields }: Target) =>
+  Object.entries(fields).flatMap(([name, { kind }]) => (kind === "slug" ? [name] : []));
+
 /** Two files that want the same address. */
-function findDoubles({ fields }: Target, all: readonly Converted[]) {
-  const slugs = Object.entries(fields).flatMap(([name, { kind }]) =>
-    kind === "slug" ? [name] : [],
-  );
+function findDoubles(target: Target, all: readonly Converted[]) {
+  const slugs = slugsOf(target);
   const owners = new Map<string, string>();
   return all.flatMap(({ file, entry }) => {
     const wanted = entry.languages.flatMap(({ language, values, oldPaths }) => [
@@ -44,24 +46,21 @@ function findDoubles({ fields }: Target, all: readonly Converted[]) {
   });
 }
 
-/** What is in one question to the Runtime, so that none gets too large. */
-const atOnce = 20;
-
-/** Finds everything that is wrong before anything is changed, with the rules of the live site. */
+/** Finds what the rules of the live site say against some entries, before anything is changed. */
 export const checkAll = Effect.fnUntraced(function* (
   staff: StaffClient,
   target: Target,
   all: readonly Converted[],
+  /** Those that this import changes. The site has the others as they are. */
+  toCheck: ReadonlySet<Converted>,
   files: ReadonlyMap<string, ImportFile>,
   publish: boolean,
 ) {
   const { collection } = target;
   const arriving = new Set(all.map(({ entry }) => entry.id));
-  const starts = Array.from({ length: Math.ceil(all.length / atOnce) }, (_, n) => n * atOnce);
   const found = yield* Effect.forEach(
-    starts,
-    Effect.fnUntraced(function* (start) {
-      const some = all.slice(start, start + atOnce);
+    inGroups([...toCheck], ({ entry }) => entry),
+    Effect.fnUntraced(function* (some) {
       const named = new Set(some.flatMap(({ files: used }) => used.map(({ file }) => file)));
       const answers = yield* ask(() =>
         staff.call("import.check", {
@@ -87,7 +86,6 @@ export const checkAll = Effect.fnUntraced(function* (
             !(to === collection && arriving.has(id)),
         );
         return [
-          ...mistakes,
           ...problems
             .map((line) => line.replace(`${collection}.`, ""))
             .filter((line) => !isKnown(line))
@@ -101,7 +99,7 @@ export const checkAll = Effect.fnUntraced(function* (
     }),
     { concurrency: 4 },
   );
-  return [...found.flat(), ...findDoubles(target, all)];
+  return [...all.flatMap(({ mistakes }) => mistakes), ...found.flat(), ...findDoubles(target, all)];
 });
 
 export const refuseMistakes = Effect.fnUntraced(function* (mistakes: readonly Mistake[]) {

@@ -1,12 +1,15 @@
 import { createHash } from "node:crypto";
 
+import type { Outcomes } from "@repo/data/contract/importing";
 import { createStaffClient, type StaffClient } from "@repo/staff-client";
 import * as Effect from "effect/Effect";
+import * as Semaphore from "effect/Semaphore";
 
-import { ask, ImportStopped } from "./ask.ts";
-import { checkAll, refuseMistakes } from "./check.ts";
+import { ask, type ImportRefused, ImportStopped } from "./ask.ts";
+import { checkAll, refuseMistakes, slugsOf } from "./check.ts";
 import { convertEntry, type Converted, type Target } from "./convert.ts";
 import { type ImportFile, lookAtFile, openFile } from "./files.ts";
+import { inGroups } from "./groups.ts";
 import { type NamedEntry, readFolder } from "./read-folder.ts";
 import { readTable } from "./read-table.ts";
 import type { FileField } from "./values.ts";
@@ -136,70 +139,101 @@ export const importFolder = Effect.fn("importFolder")(function* (
   yield* report(`Checking ${count(entries.length)}`);
   const files = yield* lookAtFiles(folder, target, entries);
   const all = findOut(target, entries, files);
+  const toSave = all.filter(({ plan }) => plan === "new" || plan === "changed");
+  const toPublish = all.filter(
+    ({ plan, isPublished }) =>
+      publish && target.made !== "records" && plan !== "left" && !(plan === "same" && isPublished),
+  );
   yield* refuseMistakes([
     ...mistakes,
     ...(yield* checkAll(
       staff,
       target,
       all.map(({ converted }) => converted),
+      new Set([...toSave, ...toPublish].map(({ converted }) => converted)),
       files,
       publish,
     )),
   ]);
-  const toSave = all.filter(({ plan }) => plan === "new" || plan === "changed");
-  const toPublish = all.filter(
-    ({ plan, isPublished }) =>
-      publish && target.made !== "records" && plan !== "left" && !(plan === "same" && isPublished),
-  );
   const left = new Set(all.flatMap((one) => (one.plan === "left" ? [one.converted.name] : [])));
 
   if (!dryRun) {
     const upload = uploader(staff, files);
-    /** Somebody can open Studio while this runs, and what they save there stays. */
-    const unlessStaffs = ({ converted: { name, file } }: ToImport, call: () => Promise<null>) =>
-      left.has(name)
-        ? Effect.void
-        : ask(call).pipe(
-            Effect.catchTag("ImportRefused", ({ isStaffs, message }) =>
-              isStaffs
-                ? Effect.sync(() => void left.add(name))
-                : new ImportStopped({ reason: `${file} can't be imported. ${message}` }),
-            ),
-          );
-    const step = Effect.fnUntraced(function* (doing: string, done: number, of: number) {
-      if (done % 50 === 0)
-        yield* report(`${doing} ${done + 1} to ${Math.min(done + 50, of)} of ${of}`);
+    const slugs = slugsOf(target);
+    // The site's database does one thing at a time, and visitors wait for it as well. So it gets
+    // one group after the other, while the files of the next ones are on their way.
+    const oneAtATime = yield* Semaphore.make(1);
+    const write = (call: () => Promise<Outcomes>) => oneAtATime.withPermits(1)(ask(call));
+
+    /** Does it for all of them, a group at a time. Any group can be done again. */
+    const inTurn = Effect.fnUntraced(function* <R>(
+      doing: string,
+      some: readonly ToImport[],
+      work: (
+        group: readonly ToImport[],
+      ) => Effect.Effect<Outcomes, ImportStopped | ImportRefused, R>,
+    ) {
+      const groups = inGroups(some, ({ converted }) => converted.entry);
+      let done = 0;
+      let reported = 0;
+      yield* Effect.forEach(
+        groups,
+        Effect.fnUntraced(function* (group) {
+          const outcomes = yield* work(group);
+          for (const [index, { converted }] of group.entries()) {
+            const { message, isStaffs = false } = outcomes[index] ?? {};
+            // Somebody can open Studio while this runs, and what they save there stays.
+            if (isStaffs) left.add(converted.name);
+            else if (message !== undefined)
+              return yield* new ImportStopped({
+                reason: `${converted.file} can't be imported. ${message}`,
+              });
+          }
+          done += group.length;
+          if (done < some.length && done < reported + 500) return;
+          reported = done;
+          yield* report(`${doing} ${done} of ${some.length}`);
+        }),
+        { concurrency: 4 },
+      );
     });
 
-    yield* Effect.forEach(
+    yield* inTurn(
+      "Imported",
       toSave,
-      Effect.fnUntraced(function* (one, index) {
-        yield* step("Importing", index, toSave.length);
-        const { named, converted, source } = one;
+      Effect.fnUntraced(function* (group) {
         const uploaded = new Map(
-          yield* Effect.forEach(converted.files, ({ file, field }) => upload(file, field)),
+          yield* Effect.forEach(
+            group.flatMap(({ converted }) => converted.files),
+            ({ file, field }) => upload(file, field),
+            { concurrency: 6 },
+          ),
         );
-        const { entry } = convertEntry(
-          target,
-          named,
-          (file, { kind }) => uploaded.get(`${kind} ${file}`) ?? null,
-        );
-        yield* unlessStaffs(one, () => staff.call("import.save", { collection, entry, source }));
+        const entries = group.map(({ named, source }) => {
+          const idOf = (file: string, { kind }: FileField) =>
+            uploaded.get(`${kind} ${file}`) ?? null;
+          return { entry: convertEntry(target, named, idOf).entry, source };
+        });
+        return yield* write(() => staff.call("import.save", { collection, entries }));
       }),
-      { concurrency: 4 },
     );
-    // Once all are there, because one can point at another.
-    yield* Effect.forEach(
-      toPublish,
-      Effect.fnUntraced(function* (one, index) {
-        yield* step("Publishing", index, toPublish.length);
-        const { entry, publishedAt } = one.converted;
-        const languages = entry.languages.map(({ language }) => language);
-        yield* unlessStaffs(one, () =>
-          staff.call("import.publish", { collection, id: entry.id, languages, publishedAt }),
-        );
-      }),
-      { concurrency: 4 },
+    // Once all are there, because one can point at another. Those whose files name their addresses
+    // are first, before Pakshi makes the same ones for others.
+    const namesAddress = ({ converted }: ToImport) =>
+      converted.entry.languages.every(({ values }) => slugs.every((slug) => values[slug]));
+    yield* inTurn(
+      "Published",
+      toPublish
+        .filter(({ converted }) => !left.has(converted.name))
+        .toSorted((one, other) => Number(namesAddress(other)) - Number(namesAddress(one))),
+      (group) => {
+        const entries = group.map(({ converted: { entry, publishedAt } }) => ({
+          id: entry.id,
+          languages: entry.languages.map(({ language }) => language),
+          publishedAt,
+        }));
+        return write(() => staff.call("import.publish", { collection, entries }));
+      },
     );
   }
 

@@ -91,5 +91,7 @@ export const dataMigrations: Migrations = [
       WHERE deleted_at IS NULL AND changed <> '[]'`,
     `CREATE INDEX pakshi_entries_planned ON pakshi_entries (collection, updated_at, id)
       WHERE deleted_at IS NULL AND publish_at IS NOT NULL`,
+    /* Finds who has an address in any language. */
+    `CREATE INDEX pakshi_addresses_slug ON pakshi_addresses (collection, field, slug)`,
   ],
 ];

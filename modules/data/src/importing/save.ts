@@ -1,14 +1,21 @@
-import { Database } from "@repo/runtime";
+import type { Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
+import type { SqlError } from "effect/sql/SqlError";
 
-import type { ImportedEntry, ImportInput } from "../contract/importing.ts";
-import { emptyDraft, findEntry, storeDraft, writeInto, type Draft } from "../publishing/draft.ts";
-import { publish } from "../publishing/publish.ts";
+import type { ImportedEntry, ImportInput, Outcomes } from "../contract/importing.ts";
+import {
+  emptyDraft,
+  readEntries,
+  storeDrafts,
+  writeInto,
+  type Draft,
+} from "../publishing/draft.ts";
+import { publishTogether } from "../publishing/publish.ts";
 import { findCollection } from "../schema/collections.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
 import { keepOldPaths } from "./old-paths.ts";
-import { saveRecord } from "./records.ts";
-import { findImported } from "./standing.ts";
+import { saveRecords } from "./records.ts";
+import { findImported, rememberImported } from "./standing.ts";
 
 /** The whole entry as a draft. What an earlier import wrote and isn't there any more is gone. */
 export const draftOf = Effect.fnUntraced(function* (
@@ -30,37 +37,85 @@ export const draftOf = Effect.fnUntraced(function* (
   return draft;
 });
 
+/**
+ * Does it for all of them in one batch. If something stops that, each gets a batch of its own, so
+ * that one can't stop the others.
+ */
+const doTogether = <Item, R>(
+  items: readonly Item[],
+  work: (items: readonly Item[]) => Effect.Effect<void, Refusal | SqlError, R>,
+): Effect.Effect<Outcomes, SqlError, R> =>
+  work(items).pipe(
+    Effect.as<Outcomes>(items.map(() => null)),
+    Effect.catchTag("Refusal", ({ code, message }) =>
+      items.length > 1
+        ? Effect.map(
+            Effect.forEach(items, (item) => doTogether([item], work)),
+            (each) => each.flat(),
+          )
+        : Effect.succeed<Outcomes>([{ message, isStaffs: code === "condition" }]),
+    ),
+  );
+
+type ToSave = ImportInput<"import.save">["entries"];
+
+const queriesAtOnce = 6;
+
+const saveDrafts = Effect.fnUntraced(function* (collection: Collection, toSave: ToSave) {
+  const entries = toSave.map(({ entry }) => entry);
+  const known = yield* findImported(
+    collection,
+    entries.map(({ id }) => id),
+  );
+  const before = yield* readEntries(collection.name, [...known]);
+  const drafts = yield* Effect.forEach(
+    entries,
+    (entry) =>
+      Effect.map(draftOf(collection, entry), (draft) => ({
+        id: entry.id,
+        draft,
+        before: before.get(entry.id),
+      })),
+    { concurrency: queriesAtOnce },
+  );
+  yield* storeDrafts(collection, drafts, [
+    yield* rememberImported(
+      collection,
+      toSave.map(({ entry: { id }, source }) => ({ id, source })),
+    ),
+    ...(yield* keepOldPaths(collection.name, entries)),
+  ]);
+});
+
 export const saveImported = Effect.fn("data.saveImported")(function* ({
   collection: name,
-  entry,
-  source,
+  entries,
 }: ImportInput<"import.save">) {
-  const { sql } = yield* Database;
   const collection = yield* findCollection(name);
-  const named = { collection: name, id: entry.id };
-  const known = yield* findImported(named);
-  if (!isContent(collection.definition)) {
-    yield* saveRecord(collection, entry, source, known !== undefined);
-    return null;
-  }
-  const before = known ? yield* findEntry(named) : undefined;
-  const draft = yield* draftOf(collection, entry);
-  yield* storeDraft(collection, entry.id, draft, before?.revision ?? null, before?.live, [
-    sql`INSERT INTO pakshi_imported (collection, entry, source, saved_at)
-      SELECT collection, id, ${source}, updated_at FROM pakshi_entries
-      WHERE collection = ${name} AND id = ${entry.id}
-      ON CONFLICT DO UPDATE SET source = excluded.source, saved_at = excluded.saved_at`,
-    ...(yield* keepOldPaths(name, entry)),
-  ]);
-  return null;
+  const save = isContent(collection.definition) ? saveDrafts : saveRecords;
+  return yield* doTogether(entries, (some) => save(collection, some));
 });
 
 export const publishImported = Effect.fn("data.publishImported")(function* ({
-  publishedAt,
-  ...entry
+  collection: name,
+  entries,
 }: ImportInput<"import.publish">) {
-  yield* findImported(entry);
-  const { revision } = yield* findEntry(entry);
-  yield* publish({ ...entry, revision, imported: { publishedAt } });
-  return null;
+  const collection = yield* findCollection(name);
+  return yield* doTogether(
+    entries,
+    Effect.fnUntraced(function* (some) {
+      yield* findImported(
+        collection,
+        some.map(({ id }) => id),
+      );
+      yield* publishTogether(
+        collection,
+        some.map(({ publishedAt, ...one }) => ({
+          ...one,
+          collection: name,
+          imported: { publishedAt },
+        })),
+      );
+    }),
+  );
 });
