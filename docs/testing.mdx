@@ -136,6 +136,26 @@ const april = await startTestSite(site, { now: "2027-04-20" });
 
 The clock starts at midnight where the business is, and goes on from there. For another time, pass a `Date`.
 
+## Give a secret a value
+
+In a test, each name in `secrets` has the value `test-<name>`. If your code needs another form, such as an address or JSON, pass it:
+
+```ts
+import { defineSite } from "pakshi";
+import { startTestSite } from "pakshi/testing";
+
+const weather = defineSite({
+  name: "Harbour Weather",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  secrets: ["STATION_URL"],
+  data: {},
+});
+const harbour = await startTestSite(weather, {
+  secrets: { STATION_URL: "https://station.example/7" },
+});
+```
+
 ## Write formatted text
 
 A string becomes formatted text in a test. An empty line starts a new paragraph. If the field has `blocks`, write a list of strings and blocks:

@@ -171,20 +171,27 @@ function findHandler<Handler extends { readonly name: string }>(
   throw new Error(`There is no ${what}. The files in src/handlers make these: ${names}.`);
 }
 
-interface TestOptions {
+type SecretOf<S> = keyof (S extends { readonly secrets: infer Secrets } ? Secrets : never) & string;
+
+interface TestOptions<S> {
   /** The time at which the site starts, or the day, from midnight where the business is. The default is the real time. */
   now?: Date | `${number}-${number}-${number}`;
+  /** Values of `site.secrets`, for one that must have a form, such as an address. The others are `test-<NAME>`. */
+  secrets?: { readonly [Name in SecretOf<S>]?: string };
 }
 
 /** Starts the real site with an empty database, simulated payments and an email inbox. */
 export async function startTestSite<S extends AnySite>(
   site: S,
-  { now: start }: TestOptions = {},
+  { now: start, secrets: given }: TestOptions<S> = {},
 ): Promise<TestSite<S>> {
   const stage = findStage();
   const { PAKSHI, RUNTIME, DB, SITE_ADDRESS: address } = stage.bindings;
   const { definition } = partsOfSite(site);
-  const secrets = Object.fromEntries(definition.secrets.map((name) => [name, `test-${name}`]));
+  const secrets: { readonly [name: string]: string | undefined } = {
+    ...Object.fromEntries(definition.secrets.map((name) => [name, `test-${name}`])),
+    ...given,
+  };
   const runs = new WorkflowRuns(stage.bindings.WORKFLOWS);
   const hasWorkflows = definition.handlers.workflows.length > 0;
   const bindings = { ...stage.bindings, ...secrets, WORKFLOWS: runs.binding };

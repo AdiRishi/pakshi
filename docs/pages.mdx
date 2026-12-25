@@ -224,7 +224,7 @@ Name its key in `secrets`, and read it as `site.secrets.WEATHER_KEY`. Each place
 
 - **Development.** Write a line `WEATHER_KEY=...` into `.dev.vars`, beside `package.json`. Git leaves this file out. `npm run dev` names the secrets that have no value yet.
 - **The live site.** `npx pakshi secret set WEATHER_KEY` asks for the value.
-- **Tests.** The value is `test-WEATHER_KEY`.
+- **Tests.** The value is `test-WEATHER_KEY`. If your code needs one in a certain form, pass it to [`startTestSite`](./testing.mdx#give-a-secret-a-value).
 
 ```ts
 async function askWeather() {
