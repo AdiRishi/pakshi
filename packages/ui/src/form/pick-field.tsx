@@ -1,0 +1,168 @@
+import { useAsyncOptions } from "@ui-sdk/react/async-options";
+import {
+  Combobox,
+  ComboboxChip,
+  ComboboxChipRemove,
+  ComboboxChips,
+  ComboboxContent,
+  ComboboxCreate,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxItemIndicator,
+  ComboboxList,
+  ComboboxStatus,
+  ComboboxTrigger,
+} from "@ui-sdk/react/combobox";
+import { Plus, X } from "lucide-react";
+import { useState } from "react";
+
+import { useUi } from "../app/context.ts";
+import type { Choice } from "./choice-field.tsx";
+import { Field, frameOf, type FieldProps } from "./field.tsx";
+
+/** Something to pick, such as a customer. */
+export interface Found extends Choice {
+  /** What tells two with the same name apart, such as an email address. */
+  readonly hint?: string;
+}
+
+export interface FoundPage {
+  readonly items: Found[];
+  readonly hasMore: boolean;
+}
+
+interface SearchProps {
+  /**
+   * Asks the server. An empty text asks for what to show first, and the first page is 0. The signal
+   * ends it when somebody has typed on.
+   */
+  search: (
+    text: string,
+    options: { readonly signal: AbortSignal; readonly page: number },
+  ) => Promise<FoundPage>;
+  placeholder?: string;
+  /** Makes what somebody typed, if it isn't there yet. */
+  onCreate?: (text: string) => Promise<Found>;
+}
+
+/** What both fields share: the answers of the server, and the list that shows them. */
+function useFound({ search, onCreate }: SearchProps, chosen: readonly Found[]) {
+  const { texts } = useUi();
+  const [isWanted, setIsWanted] = useState(false);
+  const found = useAsyncOptions(search, { immediate: isWanted });
+  const known = [...chosen, ...found.items];
+  const list = (onPick: (made: Found) => void) => (
+    <ComboboxContent>
+      <ComboboxList>
+        {found.items.map(({ value, label, hint }) => (
+          <ComboboxItem key={value} value={value} label={label}>
+            <span className="min-w-0 flex-1 py-1">
+              {label}
+              {hint !== undefined && <span className="text-muted-foreground block">{hint}</span>}
+            </span>
+            <ComboboxItemIndicator />
+          </ComboboxItem>
+        ))}
+        {onCreate && (
+          <ComboboxCreate onCreate={async (text) => onPick(await onCreate(text))}>
+            {({ query }) => (
+              <>
+                <Plus aria-hidden />
+                {texts.pick.create(query)}
+              </>
+            )}
+          </ComboboxCreate>
+        )}
+      </ComboboxList>
+      <ComboboxStatus className="text-muted-foreground px-2 py-1.5 empty:hidden">
+        {({ status, loading, count }) => {
+          if (status === "error") return texts.pick.failed;
+          if (loading) return texts.pick.searching;
+          return count ? null : texts.pick.nothing;
+        }}
+      </ComboboxStatus>
+    </ComboboxContent>
+  );
+  return {
+    list,
+    find: (value: string | null) => known.find((one) => one.value === value) ?? null,
+    options: {
+      items: found.items,
+      filter: false as const,
+      status: found.status,
+      itemToLabel: (value: string) => known.find((one) => one.value === value)?.label ?? "",
+      onLoadMore: found.loadMore,
+      announcement: texts.results,
+      presentation: "auto" as const,
+      onQueryChange: found.setQuery,
+      onOpenChange: (isOpen: boolean) => {
+        if (isOpen) setIsWanted(true);
+      },
+    },
+  };
+}
+
+type PickFieldProps = FieldProps<Found | null> & SearchProps;
+
+/** One of many that only the server knows. */
+export function PickField({ search, placeholder, onCreate, ...field }: PickFieldProps) {
+  const { texts } = useUi();
+  const { list, find, options } = useFound({ search, onCreate }, field.value ? [field.value] : []);
+  return (
+    <Field {...frameOf(field)}>
+      <Combobox
+        {...options}
+        value={field.value?.value ?? null}
+        onValueChange={(value) => field.onChange(find(value))}
+      >
+        <div>
+          <ComboboxInput
+            placeholder={placeholder ?? texts.pick.search}
+            aria-required={field.isRequired}
+          />
+          <ComboboxTrigger aria-label={texts.pick.open(field.label)} />
+        </div>
+        {list(field.onChange)}
+      </Combobox>
+    </Field>
+  );
+}
+
+type PickSeveralFieldProps = FieldProps<readonly Found[]> & SearchProps;
+
+/** Any number of many that only the server knows. */
+export function PickSeveralField({
+  search,
+  placeholder,
+  onCreate,
+  ...field
+}: PickSeveralFieldProps) {
+  const { texts } = useUi();
+  const { list, find, options } = useFound({ search, onCreate }, field.value);
+  return (
+    <Field {...frameOf(field)}>
+      <Combobox
+        multiple
+        {...options}
+        value={field.value.map(({ value }) => value)}
+        onValueChange={(values) => field.onChange(values.map(find).filter((one) => one !== null))}
+      >
+        <ComboboxChips>
+          {field.value.map(({ value, label }) => (
+            <ComboboxChip key={value} value={value}>
+              {label}
+              <ComboboxChipRemove aria-label={texts.pick.remove(label)}>
+                <X aria-hidden />
+              </ComboboxChipRemove>
+            </ComboboxChip>
+          ))}
+          <ComboboxInput
+            placeholder={placeholder ?? texts.pick.search}
+            aria-required={field.isRequired}
+          />
+        </ComboboxChips>
+        {list((made) => field.onChange([...field.value, made]))}
+      </Combobox>
+    </Field>
+  );
+}

@@ -1,0 +1,144 @@
+import { useShortcut } from "@ui-sdk/react/shortcuts";
+import { toast } from "@ui-sdk/react/toast";
+import {
+  createContext,
+  use,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+
+import type { NeedsPerson } from "../actions/action.ts";
+import { Button, SubmitButton } from "../actions/button.tsx";
+import { useUi } from "../app/context.ts";
+import { inBackground } from "../app/in-background.ts";
+import type { FormHandle } from "./use-form.ts";
+
+interface SavingScope {
+  readonly report: (form: FormHandle) => void;
+  readonly forget: (id: string) => void;
+  readonly saveAll: () => void;
+}
+
+const SavingContext = createContext<SavingScope | null>(null);
+export const useSaving = () => use(SavingContext);
+
+interface SavingProps {
+  /** Says that everything is stored, such as "Product saved". */
+  done: string;
+  /** For something new, which can be saved before anybody changed anything. */
+  isNew?: boolean;
+  /** For a page whose changes everybody sees at once. */
+  needsPerson?: NeedsPerson;
+  /** Runs when all of it is stored, such as to go to the page of what is new. */
+  onSaved?: () => void;
+  /** So that the app's router can ask before somebody leaves. */
+  onHasChanges?: (hasChanges: boolean) => void;
+  children: ReactNode;
+}
+
+/**
+ * One button for a page, however many forms it has. It shows the mistakes of all of them before it
+ * sends anything. Then it sends them in their order, and stops at the first that is refused.
+ */
+export function Saving({
+  done,
+  isNew = false,
+  needsPerson,
+  onSaved,
+  onHasChanges,
+  children,
+}: SavingProps) {
+  const { texts } = useUi();
+  const [forms, setForms] = useState<ReadonlyMap<string, FormHandle>>(new Map());
+  const bar = useRef<HTMLFormElement>(null);
+  const all = useMemo(() => [...forms.values()], [forms]);
+  const hasChanges = all.some((form) => form.hasChanges);
+  const isBusy = all.some((form) => form.isSaving);
+  const problem = all.find((form) => form.problem !== undefined)?.problem;
+
+  const report = useCallback(
+    (form: FormHandle) => setForms((now) => new Map(now).set(form.id, form)),
+    [],
+  );
+  const forget = useCallback(
+    (id: string) => setForms((now) => new Map([...now].filter(([other]) => other !== id))),
+    [],
+  );
+  // The bar goes when nothing waits any more, and the focus must not go with it.
+  const goBackToForm = useCallback(() => {
+    if (bar.current?.contains(document.activeElement)) {
+      document.getElementById(all[0]?.id ?? "")?.focus();
+    }
+  }, [all]);
+  const saveAll = useCallback(() => {
+    const send = async () => {
+      const waiting = all.filter((form) => isNew || form.hasChanges);
+      if (!waiting.length || isBusy) return;
+      if (waiting.map((form) => form.check()).includes(false)) return;
+      for (const form of waiting) if (!(await form.send())) return;
+      toast.success(done);
+      goBackToForm();
+      onSaved?.();
+    };
+    inBackground(send());
+  }, [all, isNew, isBusy, done, onSaved, goBackToForm]);
+
+  function saveFromKeyboard() {
+    // A field for a date reads what somebody typed when they leave it.
+    const { activeElement } = document;
+    if (activeElement instanceof HTMLElement) {
+      activeElement.blur();
+      activeElement.focus();
+    }
+    setTimeout(() => bar.current?.requestSubmit());
+  }
+  useShortcut("mod+s", saveFromKeyboard, { allowInInput: true });
+  useEffect(() => onHasChanges?.(hasChanges), [onHasChanges, hasChanges]);
+  useEffect(() => {
+    if (!hasChanges) return undefined;
+    const stay = (event: BeforeUnloadEvent) => event.preventDefault();
+    addEventListener("beforeunload", stay);
+    return () => removeEventListener("beforeunload", stay);
+  }, [hasChanges]);
+
+  const scope = useMemo(() => ({ report, forget, saveAll }), [report, forget, saveAll]);
+  return (
+    <SavingContext value={scope}>
+      {children}
+      {(hasChanges || isNew) && (
+        <form
+          ref={bar}
+          aria-label={texts.form.saveBar}
+          data-save-bar
+          className="bg-background border-border sticky bottom-0 z-10 mt-8 flex flex-wrap items-center justify-end gap-2 border-t py-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            saveAll();
+          }}
+        >
+          <p
+            role={problem === undefined ? "status" : "alert"}
+            className={problem === undefined ? "me-auto" : "text-destructive me-auto"}
+          >
+            {problem ?? needsPerson?.consequence ?? (hasChanges && texts.form.hasChanges)}
+          </p>
+          {hasChanges && (
+            <Button
+              label={texts.form.discard}
+              isDisabled={isBusy}
+              onAction={() => {
+                for (const form of all) form.discard();
+                goBackToForm();
+              }}
+            />
+          )}
+          <SubmitButton label={texts.form.save} isBusy={isBusy} needsPerson={needsPerson} />
+        </form>
+      )}
+    </SavingContext>
+  );
+}
