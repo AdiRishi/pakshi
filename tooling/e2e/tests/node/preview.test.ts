@@ -1,7 +1,10 @@
 import { runtimeWorker, startLocalRuntime } from "@repo/local";
 import { createStaffClient } from "@repo/staff-client";
 import { content, defineSite, field, form } from "pakshi";
+import { RichText } from "pakshi/react";
 import { createSiteWorker } from "pakshi/worker";
+import { createElement, Fragment } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, expect, it } from "vitest";
 
 const site = defineSite({
@@ -11,11 +14,29 @@ const site = defineSite({
   data: {
     articles: content({
       path: "/news/$slug",
-      fields: { title: field.text(), slug: field.slug({ from: "title" }) },
+      fields: {
+        title: field.text(),
+        slug: field.slug({ from: "title" }),
+        body: field.richText({ optional: true, blocks: { facts: { lines: field.text() } } }),
+      },
     }),
     tips: form({ fields: { tip: field.text() } }),
   },
 });
+
+type Story = NonNullable<Awaited<ReturnType<typeof site.data.articles.get>>>;
+/** It trusts the types, so a block without its lines breaks it. */
+const Story = ({ title, body }: Story) =>
+  createElement(
+    Fragment,
+    null,
+    title,
+    body &&
+      createElement(RichText<{ facts: { id: string; lines: string } }>, {
+        value: body,
+        blocks: { facts: ({ lines }) => lines.split("\n").join(" / ") },
+      }),
+  );
 
 /** Pages as a site has them. They know nothing about drafts. */
 async function page(request: Request) {
@@ -37,7 +58,8 @@ async function page(request: Request) {
     });
   }
   const article = await site.data.articles.get({ slug: pathname.split("/").at(-1) ?? "" });
-  return article ? say(article.title) : say("Not found", 404);
+  if (!article) return say("Not found", 404);
+  return say(renderToStaticMarkup(createElement(Story, article)));
 }
 
 const address = "https://news.test";
@@ -122,6 +144,48 @@ it("shows a draft to one browser only, and lets nothing be saved from there", as
   expect((await editor("/news/storm")).text).toContain("Storm kills three");
   await editor("/pakshi/preview/end");
   expect((await editor("/news/storm")).text).toBe("<html><body>Storm</body></html>");
+});
+
+it("leaves out what isn't finished, and says so", async () => {
+  const entry = { collection: "articles", id: crypto.randomUUID(), language: "en" };
+  type Values = Parameters<typeof staff.call<"content.save_draft">>[1]["values"];
+  const bodyWith = (lines: string | null): Values[string] => ({
+    $text: {
+      document: {
+        type: "doc",
+        content: [
+          { type: "paragraph", content: [{ type: "text", text: "Stay inside." }] },
+          { type: "block", attrs: { id: "one", block: "facts", values: { lines } } },
+        ],
+      },
+      plain: "",
+    },
+  });
+  let revision: string | null = null;
+  const save = async (values: Values) => {
+    const state = await staff.call("content.save_draft", { ...entry, values, seo: null, revision });
+    ({ revision } = state);
+  };
+  await save({ title: "Cyclone", body: bodyWith(null) });
+  expect(await staff.call("content.unfinished", entry)).toEqual({
+    isShown: true,
+    missing: ["Body, Facts, Lines: Please fill this in."],
+  });
+  const { url } = await staff.call("content.preview", entry);
+  const editor = openBrowser();
+  await editor(url);
+  const look = async () => (await editor("/news/cyclone")).text;
+  expect(await look()).toMatch(/Cyclone<div><p>Stay inside.<\/p><\/div>.*What isn't finished/u);
+
+  await save({ body: bodyWith("Water\nCandles") });
+  const whole = await look();
+  expect(whole).toContain("Water / Candles");
+  expect(whole).not.toContain("What isn't finished");
+
+  // Without a title there is no page, so the last good one stays.
+  await save({ title: null });
+  expect(await staff.call("content.unfinished", entry)).toMatchObject({ isShown: false });
+  expect(await look()).toMatch(/Cyclone.*Water \/ Candles.*What isn't finished/u);
 });
 
 it("previews an entry that was never published, at the address that it will have", async () => {

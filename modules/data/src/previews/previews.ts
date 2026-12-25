@@ -1,4 +1,5 @@
 import { newSecret } from "@repo/definition";
+import { plainWords } from "@repo/fields";
 import { Call, Database, hash, Site } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -6,8 +7,8 @@ import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
 import type { StaffInput } from "../contract/staff.ts";
-import { findEntry } from "../publishing/draft.ts";
-import { finished } from "../publishing/finished.ts";
+import { findContent, findEntry } from "../publishing/draft.ts";
+import { finished, showable } from "../publishing/finished.ts";
 import { chooseLanguage } from "../reading/scope.ts";
 import { Collections } from "../schema/collections.ts";
 import { findForContent } from "../studio/find.ts";
@@ -27,10 +28,12 @@ export const startPreview = Effect.fn("content.preview")(function* (
   yield* needsPage(collection);
   const language = yield* chooseLanguage(input.language);
   const { draft, revision } = yield* findEntry(input);
-  yield* finished(collection, draft, [language]);
   const rows = yield* rowsOfDraft(collection, input.id, draft);
   const row = rows.find((one) => one.language === language);
-  if (!row) return yield* Effect.die(new Error("A finished draft has no row."));
+  if (!row) {
+    yield* finished(collection, draft, [language]);
+    return yield* Effect.die(new Error("A finished draft has no row."));
+  }
   const secret = newSecret();
   yield* sql`INSERT INTO pakshi_previews ${sql.insert({
     link: yield* hash(secret),
@@ -42,6 +45,24 @@ export const startPreview = Effect.fn("content.preview")(function* (
     rows: writeRows(rows),
   })}`;
   return { url: new URL(`/pakshi/preview/${secret}`, (yield* Site).address).href };
+});
+
+/** Says what a preview of the draft leaves out, in the words of whoever writes it. */
+export const findUnfinished = Effect.fn("content.unfinished")(function* (
+  input: StaffInput<"content.unfinished">,
+) {
+  const collection = yield* findForContent(input.collection);
+  const language = yield* chooseLanguage(input.language);
+  const { draft } = yield* findEntry(input);
+  const reader = (yield* Call).staff?.language ?? "en";
+  const missing = yield* finished(collection, draft, [language]).pipe(
+    Effect.as<readonly string[]>([]),
+    Effect.catchTag("Refusal", (refusal) =>
+      Effect.succeed(plainWords(refusal)[reader].split("\n")),
+    ),
+  );
+  const isShown = !missing.length || (yield* showable(collection, draft)).has(language);
+  return { isShown, missing };
 });
 
 /**
@@ -89,10 +110,20 @@ const findPreview = Effect.gen(function* () {
   return found;
 });
 
-/** When the visitor's preview ends, or `null` if they aren't in one. */
-export const currentPreview = Effect.map(findPreview, (found) =>
-  found ? { endsAt: found.ends_at } : null,
-);
+/** When the visitor's preview ends and whether it has the whole draft, or `null` without one. */
+export const currentPreview = Effect.gen(function* () {
+  const found = yield* findPreview;
+  if (!found) return null;
+  const { collection: name, entry: id, rows } = found;
+  const languages = rows.map(({ language }) => language);
+  const isWhole = yield* Effect.all([findContent(name), findEntry({ collection: name, id })]).pipe(
+    Effect.flatMap(([collection, { draft }]) => finished(collection, draft, languages)),
+    Effect.as(true),
+    // Without `problems`, the entry or its collection is gone.
+    Effect.catchTag("Refusal", ({ problems }) => Effect.succeed(!problems)),
+  );
+  return { endsAt: found.ends_at, isWhole };
+});
 
 export const endPreview = Effect.gen(function* () {
   const { sql } = yield* Database;

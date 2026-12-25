@@ -41,18 +41,21 @@ import { TextField } from "../components/field.tsx";
 import { Menu, MenuItem, popupClass } from "../components/menu.tsx";
 import { applyChange } from "./change.ts";
 import { FieldList, useFrame, type EditProps } from "./edit.tsx";
-import { EditingProvider, useEditing } from "./editing.ts";
+import { useEditing, useProblem } from "./editing.ts";
 import { changeImage, Picture } from "./files.tsx";
 import { Group } from "./group.tsx";
 import { completeAddress, isSafeAddress } from "./links.ts";
-import { readImage, readObject, readRichText, readText } from "./values.ts";
+import { readImage, readObject, readRichText, readText, startingValues } from "./values.ts";
 
 /** Parts that somebody has just inserted, by their ID. They go on writing in there. */
 const fresh = new Set<string>();
 
 type RichTextDefinition = EditProps<"richText">["field"];
-/** The field, whose `blocks` are the site's own parts that can stand between two paragraphs. */
-const Parts = createContext<RichTextDefinition>({ kind: "richText" });
+/** The field, whose `blocks` are the site's own parts, and its path in the entry. */
+const Text = createContext<{ field: RichTextDefinition; path: string }>({
+  field: { kind: "richText" },
+  path: "",
+});
 
 /** An outside element with controls of its own, which the text must leave alone. */
 const part = (name: string, attributes: readonly string[], view: typeof PictureView) =>
@@ -128,12 +131,14 @@ const contentOf = (document: Json): JSONContent =>
 
 export function RichTextField(props: EditProps<"richText">) {
   const frame = useFrame(props);
+  const { field, path } = props;
+  const text = useMemo(() => ({ field, path }), [field, path]);
   return (
     <Group {...frame}>
       {(labelId) => (
-        <Parts value={props.field}>
+        <Text value={text}>
           <RichTextEditor {...props} labelId={labelId} isWrong={frame.error !== undefined} />
-        </Parts>
+        </Text>
       )}
     </Group>
   );
@@ -324,7 +329,7 @@ function Tools({ editor, field }: { editor: Editor; field: RichTextDefinition })
                 fresh.add(id);
                 editor.commands.insertContent({
                   type: sitePart,
-                  attrs: { id, block: name, values: {} },
+                  attrs: { id, block: name, values: startingValues(field.blocks?.[name] ?? {}) },
                 });
               }}
             >
@@ -518,23 +523,37 @@ function changeAttribute(
   updateAttributes({ [name]: change(now.attrs[name]) });
 }
 
+/** Where the Runtime says that this part is, such as "body.2": it counts them from the start. */
+function usePartPath({ editor, getPos }: NodeViewProps) {
+  const { path } = use(Text);
+  let count = 1;
+  editor.state.doc.nodesBetween(0, getPos() ?? 0, ({ type }) => {
+    if (type.name === "image" || type.name === sitePart) count += 1;
+  });
+  return `${path}.${count}`;
+}
+
 function PictureView(view: NodeViewProps) {
   const { t } = useTranslation();
   const { readOnly } = useEditing();
+  const error = useProblem(usePartPath(view));
   return (
     <PartFrame title={t("fields.picture")} view={view}>
-      <Picture
-        image={readImage(view.node.attrs.image)}
-        readOnly={readOnly}
-        onChange={(change) => changeAttribute(view, "image", changeImage(change))}
-      />
+      <div {...(error !== undefined && { "data-invalid": true, tabIndex: -1 })}>
+        <Picture
+          image={readImage(view.node.attrs.image)}
+          readOnly={readOnly}
+          onChange={(change) => changeAttribute(view, "image", changeImage(change))}
+        />
+        {error !== undefined && <p className="text-danger mt-1.5 text-sm">{error}</p>}
+      </div>
     </PartFrame>
   );
 }
 
 function BlockView(view: NodeViewProps) {
-  const editing = useEditing();
-  const field = use(Parts);
+  const { field } = use(Text);
+  const path = usePartPath(view);
   const name = readText(view.node.attrs.block) ?? "";
   const id = readText(view.node.attrs.id) ?? "";
   const frame = useRef<HTMLDivElement>(null);
@@ -543,23 +562,20 @@ function BlockView(view: NodeViewProps) {
       frame.current?.querySelector<HTMLElement>("input, textarea, select, button")?.focus();
   }, [id]);
   const values = readObject(view.node.attrs.values) ?? {};
-  // Its problems name the whole text, so the frame of the field shows them.
-  const inside = useMemo(() => ({ ...editing, problems: new Map() }), [editing]);
   return (
     <PartFrame title={blockLabelOf(field, name)} view={view}>
       <div ref={frame}>
-        <EditingProvider value={inside}>
-          <FieldList
-            fields={field.blocks?.[name] ?? {}}
-            values={values}
-            onChange={(field, change) =>
-              changeAttribute(view, "values", (now) => {
-                const current = readObject(now) ?? {};
-                return { ...current, [field]: applyChange(change, current[field]) };
-              })
-            }
-          />
-        </EditingProvider>
+        <FieldList
+          fields={field.blocks?.[name] ?? {}}
+          values={values}
+          prefix={`${path}.`}
+          onChange={(field, change) =>
+            changeAttribute(view, "values", (now) => {
+              const current = readObject(now) ?? {};
+              return { ...current, [field]: applyChange(change, current[field]) };
+            })
+          }
+        />
       </div>
     </PartFrame>
   );

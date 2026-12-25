@@ -24,6 +24,7 @@ export {
 } from "./filters.ts";
 export { findFiles } from "./find-files.ts";
 export { plainText } from "./rich-text.ts";
+export { withoutUnfinished } from "./unfinished.ts";
 export type { Stored, Values } from "./values.ts";
 export { clockTimeOf, momentOf } from "./clock-time.ts";
 export { keyOf, nameFromSql, nameInSql } from "./keys.ts";

@@ -1,4 +1,10 @@
-import type { Fields, Json, StoredFile, StoredImage } from "@repo/definition";
+import {
+  startOf,
+  type Fields,
+  type Json,
+  type StoredFile,
+  type StoredImage,
+} from "@repo/definition";
 import * as z from "zod/mini";
 
 /** Values by the name of their field, as they cross between Studio and the Runtime. */
@@ -72,6 +78,10 @@ export interface Item extends Values {
 }
 const readItemList = reader(z.array(z.catchall(z.object({ id: z.string() }), Json)));
 export const readItems = (value: Json | undefined): readonly Item[] => readItemList(value) ?? [];
+
+/** What a new item or block starts with. */
+export const startingValues = (fields: Fields): Values =>
+  Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, startOf(field)]));
 
 /** Every day in some values, at any depth, in order. */
 export function daysIn(fields: Fields, values: Values): readonly string[] {

@@ -59,7 +59,7 @@ export function filesIn(fields: Fields, stored: Stored, isPrivate = false): read
 
 const documentIn = (value: Json) => readText(value)?.[0] ?? null;
 
-const insideOf = (
+export const insideOf = (
   field: Extract<FieldDefinition, { kind: "list" | "blocks" }>,
   item: Stored,
 ): Fields => (field.kind === "list" ? field.fields : (field.types[textOf(item.type)] ?? {}));

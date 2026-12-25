@@ -120,6 +120,8 @@ export const DataCalls = calls(
       Schema.Struct({
         /** Milliseconds since 1970. */
         endsAt: Schema.Int,
+        /** Whether it shows everything that the draft has. It leaves out what isn't finished. */
+        isWhole: Schema.Boolean,
       }),
     ),
     reads: true,

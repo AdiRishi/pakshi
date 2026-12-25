@@ -1,4 +1,10 @@
-import { problemsIn, refuseProblems, type Problem, type Stored } from "@repo/fields";
+import {
+  problemsIn,
+  refuseProblems,
+  withoutUnfinished,
+  type Problem,
+  type Stored,
+} from "@repo/fields";
 import { Call, Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
@@ -51,4 +57,20 @@ export const finished = Effect.fnUntraced(function* (
   );
   yield* refuseProblems(name, problems);
   return values;
+});
+
+/**
+ * What a preview shows: the draft without the items and blocks that aren't finished. A language
+ * isn't there if one of its own fields isn't finished, because the site's code can't show that.
+ */
+export const showable = Effect.fnUntraced(function* (collection: Collection, draft: Draft) {
+  const { languages } = (yield* Call).release.definition;
+  const values = yield* valuesOf(collection, draft, languages);
+  const cleaned = [...values].map(
+    ([language, stored]) =>
+      [language, withoutUnfinished(fieldsOf(collection.definition), stored)] as const,
+  );
+  return new Map(
+    cleaned.filter(([language, stored]) => !problemsOf(collection, stored, language).length),
+  );
 });
