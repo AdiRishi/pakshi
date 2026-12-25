@@ -48,10 +48,10 @@ Under **People**, an admin invites somebody by email, to one project or to the w
 
 | Role | Can do |
 | --- | --- |
-| Developer | Deploy, roll back, import, back up, and see everything about the project |
-| Admin | The same, and change people, deploy keys, secrets and domains, make links into Studio, restore and rewind the data, and delete the project |
+| Developer | Deploy, roll back, import, sign in on the site as any visitor, and see everything about the project |
+| Admin | The same, and change people, deploy keys, secrets and domains, make links into Studio, back up, restore and rewind the data, and delete the project |
 
-Whoever can deploy can also read all data of the site, because their code can. A backup also has the passwords of staff, as hashes. Somebody who is removed can do nothing from that moment on, also on a computer that is still logged in. If they have an account in the site's Studio, an owner of the site removes it there.
+Whoever can deploy can also read all data of the site, because their code can. With `npx pakshi sign-in`, they can act as any visitor. With `npx pakshi import --publish`, they can publish content without an account in Studio. A backup also has the passwords and the open sign-ins of staff, so only an admin can make one. Somebody who is removed can do nothing from that moment on, also on a computer that is still logged in. If they have an account in the site's Studio, an owner of the site removes it there.
 
 ### Deploy from a CI
 

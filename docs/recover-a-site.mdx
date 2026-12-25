@@ -93,4 +93,11 @@ A backup is the same for a site in a Cloudflare account and one on Pakshi Cloud.
 2. Run `npx pakshi backup ../shop-backup` in the site's folder.
 3. Change `pakshi.json` to `{ "cloud": "my-shop" }` for a new project on Pakshi Cloud, or to `{ "account": "<account ID>", "name": "my-shop" }` for a Cloudflare account.
 4. Run `npx pakshi restore ../shop-backup`, set the secrets that it lists, and try the new site.
-5. Move the domain, and delete the old site.
+5. Move the domain, and delete the old site. Payment companies tell both sites about payments until the old one is deleted, so don't wait long.
+
+These things are different on Pakshi Cloud:
+
+- Studio has another address. `npx pakshi status` shows it. Staff keep their passwords.
+- Emails come from an address of Pakshi Cloud, unless the site sends them with a provider of its own.
+- `request.cf` is missing in the site's code, so it doesn't know a visitor's city or time zone. The country is still in the header `CF-IPCountry`.
+- A CI needs a [deploy key](./deploy.mdx#deploy-from-a-ci) in place of a Cloudflare token.
