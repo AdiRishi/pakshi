@@ -88,8 +88,7 @@ const shownNames = 10;
 
 const nameSome = (names: readonly string[], count: number) =>
   names.length
-    ? names.slice(0, shownNames).join(", ") +
-      (count > shownNames ? ` and ${count - shownNames} more` : "")
+    ? names.join(", ") + (count > names.length ? ` and ${count - names.length} more` : "")
     : null;
 
 /**
