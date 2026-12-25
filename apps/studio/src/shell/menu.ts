@@ -27,7 +27,7 @@ export interface MenuContext {
   readonly site: Site;
   /** What this person's role includes. */
   readonly areas: Me["areas"];
-  readonly t: TFunction;
+  readonly t: TFunction<"start">;
 }
 
 declare module "@tanstack/react-router" {
@@ -41,7 +41,7 @@ export type ShownItem = Omit<MenuItem, "link"> & { readonly link: LinkProps };
 
 /** Every item that this person can open, in the order of the groups. */
 export function useMenu(): readonly ShownItem[] {
-  const { t } = useTranslation();
+  const { t } = useTranslation("start");
   const site = useSite();
   const { areas } = useMe();
   const { routesById } = useRouter();

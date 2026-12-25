@@ -1,4 +1,4 @@
-import { labelOf } from "@repo/definition";
+import { labelOf, type Fields, type Where } from "@repo/definition";
 import {
   Call,
   Database,
@@ -9,29 +9,45 @@ import {
 } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import { PublishProblem } from "../publishing/draft.ts";
 import { Collections } from "../schema/collections.ts";
 import { titlesOf } from "../titles/title.ts";
 import { isForContent } from "./find.ts";
-import { countNew } from "./records/count-new.ts";
+import { countWaiting } from "./records/count-waiting.ts";
 
 const most = 10;
 
-/** Forms that have something new in them. */
-const newInForms = Effect.gen(function* () {
-  const { collections } = (yield* Call).release.definition;
-  return (yield* countNew()).map(({ collection, count, newest }): Noticed => ({
-    area: "records",
-    section: "waiting",
-    title: labelOf(collection, collections[collection] ?? {}),
-    count,
-    at: newest,
-    by: null,
-    opens: { place: "collection", collection, show: "new" },
-  }));
-});
+/** What visitors sent, and the records that the site says staff have to look at. */
+const waiting = Effect.map(countWaiting(), (all) =>
+  all.map(({ collection: { name, definition }, count, newest }): Noticed => {
+    const where = definition.waiting;
+    const reason = where && optionIn(definition.fields, where);
+    return {
+      area: "records",
+      section: "waiting",
+      title: labelOf(name, definition),
+      ...(reason !== undefined && { detail: { en: reason, fr: reason } }),
+      count,
+      at: newest,
+      by: null,
+      opens: {
+        place: "collection",
+        collection: name,
+        ...(where ? { show: "all", where } : { show: "new" }),
+      },
+    };
+  }),
+);
+
+/** The option that everything there has, such as "Needs a yes", if the site looks at nothing else. */
+function optionIn(fields: Fields, where: Where) {
+  const [[name, value] = ["", null], ...others] = Object.entries(where);
+  const isOption = fields[name]?.kind === "select" && Predicate.isString(value);
+  return isOption && !others.length ? value : undefined;
+}
 
 interface Changed {
   readonly collection: string;
@@ -129,9 +145,8 @@ function whereTo(languages: readonly string[]): Words {
   return { en: `In ${named("en")}.`, fr: `En ${named("fr")}.` };
 }
 
-export const dataAttention = Effect.map(
-  Effect.all([newInForms, entries], { concurrency: 2 }),
-  (all) => all.flat(),
+export const dataAttention = Effect.map(Effect.all([waiting, entries], { concurrency: 2 }), (all) =>
+  all.flat(),
 );
 
 export const explainDataJob: ExplainJob = (name) =>

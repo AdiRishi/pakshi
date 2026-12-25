@@ -127,6 +127,26 @@ async function call(call: string, input: Json, session: string | null = null): P
 export const addPerson = (person: { email: string; name: string; phone?: string }) =>
   call("accounts.add", { person });
 
+/** Staff publish a club that families can choose. */
+export async function addClub() {
+  const id = crypto.randomUUID();
+  const { revision } = await staff.call("content.save_draft", {
+    collection: "clubs",
+    id,
+    language: "en-GB",
+    values: { name: "Pottery", day: "Tuesday", teacher: "Mira", places: 20 },
+    seo: null,
+    revision: null,
+  });
+  await staff.call("content.publish", {
+    collection: "clubs",
+    id,
+    languages: ["en-GB", "fr"],
+    revision,
+  });
+  return id;
+}
+
 interface Sale {
   readonly title: string;
   readonly amount: number;

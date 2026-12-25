@@ -16,7 +16,7 @@ const root = createRoute({
         ? [
             {
               group: "daily",
-              label: t("payments.title"),
+              label: t("menu.payments"),
               icon: Banknote,
               link: { to: "/payments" },
               useWaiting: () => useQuery(alertsQuery).data?.length ?? 0,

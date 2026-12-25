@@ -42,7 +42,7 @@ export function Sharing({ seo, fallback, onChange, readOnly }: SharingProps) {
         {image && <img src={image.url} alt="" className="aspect-[1.91] w-full object-cover" />}
         <figcaption className="bg-wash px-4 py-3">
           <p className="text-muted text-sm">{new URL(address).host}</p>
-          <p className="mt-0.5 line-clamp-2 font-semibold">{title || t("fields.untitled")}</p>
+          <p className="mt-0.5 line-clamp-2 font-semibold">{title || t("common.untitled")}</p>
           <p className="text-muted mt-0.5 line-clamp-2 text-sm">{description}</p>
         </figcaption>
       </figure>

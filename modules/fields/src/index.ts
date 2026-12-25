@@ -28,7 +28,7 @@ export { allText } from "./rich-text.ts";
 export type { Stored, Values } from "./values.ts";
 export { clockTimeOf, momentOf } from "./clock-time.ts";
 export { keyOf, nameFromSql, nameInSql } from "./keys.ts";
-export { plainWords } from "./plain-words.ts";
+export { inPlainWords, plainWords } from "./plain-words.ts";
 export { type Problem, inside, problemAt, refuseProblems } from "./problems.ts";
 export { wordsFor, type Reason } from "./reasons.ts";
 export {

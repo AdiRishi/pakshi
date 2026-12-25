@@ -2,12 +2,17 @@ import i18next from "i18next";
 import { initReactI18next, useTranslation } from "react-i18next";
 import * as z from "zod/mini";
 
-import type { en } from "./en.ts";
+import type { pages } from "./en/pages.ts";
+import type { start } from "./en/start.ts";
 
 declare module "i18next" {
   interface CustomTypeOptions {
     defaultNS: "studio";
-    resources: { studio: typeof en };
+    resources: {
+      /** For the parts that load at once, which have nothing else. */
+      start: typeof start;
+      studio: typeof start & typeof pages;
+    };
   }
 }
 
@@ -27,15 +32,24 @@ function preferred(): Language {
   return "en";
 }
 
-const texts = {
-  en: async () => (await import("./en.ts")).en,
-  fr: async () => (await import("./fr.ts")).fr,
+const startTexts = {
+  en: async () => (await import("./en/start.ts")).start,
+  fr: async () => (await import("./fr/start.ts")).start,
+};
+const pageTexts = {
+  en: async () => (await import("./en/pages.ts")).pages,
+  fr: async () => (await import("./fr/pages.ts")).pages,
 };
 
 async function load(language: Language) {
-  if (!i18next.hasResourceBundle(language, "studio"))
-    i18next.addResourceBundle(language, "studio", await texts[language]());
+  if (i18next.hasResourceBundle(language, "studio")) return;
+  const [start, pages] = await Promise.all([startTexts[language](), pageTexts[language]()]);
+  i18next.addResourceBundle(language, "start", start);
+  i18next.addResourceBundle(language, "studio", { ...start, ...pages });
 }
+
+/** Everything that isn't there from the start needs these before it shows. */
+export const loadPageTexts = () => load(Language.parse(i18next.language));
 
 /** Keeps the formats of a region, such as British dates, when the browser's region fits the language. */
 export function useLocale() {
@@ -58,6 +72,7 @@ export function useLanguageName(all: readonly string[]) {
   };
 }
 
+/** Shows Studio in this language, and the sign-in page of this browser from now on. */
 export async function setLanguage(language: Language) {
   localStorage.setItem(storageKey, language);
   await load(language);
@@ -73,8 +88,8 @@ export async function startTranslations() {
     lng: language,
     fallbackLng: false,
     defaultNS: "studio",
-    ns: ["studio"],
-    resources: { [language]: { studio: await texts[language]() } },
+    ns: ["start", "studio"],
+    resources: { [language]: { start: await startTexts[language]() } },
     interpolation: { escapeValue: false },
   });
 }

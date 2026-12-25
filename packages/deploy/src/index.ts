@@ -12,7 +12,7 @@ export { deploySite } from "./deploy.ts";
 export { destroySite, findOwned } from "./destroy.ts";
 export { addDomain, Hostname, readDomains, removeDomain } from "./domains.ts";
 export { openLiveRuntime } from "./live-runtime.ts";
-export { linkForOwner } from "./owner.ts";
+export { linkForAccount, linkForOwner } from "./links.ts";
 export { type Deployment, describePlan, planDeployment } from "./plan.ts";
 export { Progress } from "./progress.ts";
 export { rollBack } from "./rollback.ts";

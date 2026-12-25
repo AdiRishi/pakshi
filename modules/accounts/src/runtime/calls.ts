@@ -1,11 +1,14 @@
+import type { Email } from "@repo/email";
+import { inPlainWords } from "@repo/fields";
 import type { Files } from "@repo/files";
-import { inModule, type Database, type Events } from "@repo/runtime";
+import { inModule, type Database, type Events, type Site } from "@repo/runtime";
 import { call, calls } from "@repo/runtime/contract";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { AccountsCalls, AccountsStaffCalls } from "../contract/index.ts";
 import type { AccountDeletion } from "../hooks.ts";
+import { changePerson, createPerson, invitePerson } from "./people/by-staff.ts";
 import { updateAccount } from "./people/change.ts";
 import { addAccount } from "./people/create.ts";
 import { deleteAccount } from "./people/delete.ts";
@@ -22,7 +25,7 @@ import { tidy } from "./tidy.ts";
 export const tidyJob = call("accounts.tidy", { input: {}, output: Schema.Void });
 export const AccountsJobs = calls(tidyJob);
 
-type Services = Database | Files | Events | AccountDeletion;
+type Services = Database | Files | Events | AccountDeletion | Email | Site;
 
 /** Refuses everything on a site without accounts, and says how to have them. */
 const withAccounts =
@@ -48,11 +51,23 @@ export const accountsCallsLayer = AccountsCalls.toLayer(
 );
 
 export const accountsStaffLayer = AccountsStaffCalls.toLayer(
-  Effect.map(inModule<Services>(), (handle) => ({
-    "accounts.list": handle(withAccounts(listAccounts)),
-    "accounts.open": handle(withAccounts(openAccount)),
-    "accounts.delete": handle(withAccounts(({ id }) => deleteAccount(id))),
-  })),
+  Effect.gen(function* () {
+    const make = yield* inModule<Services>();
+    const handle = <Input, Output>(run: Parameters<typeof make<Input, Output>>[0]) =>
+      make((input: Input) =>
+        withAccounts(run)(input).pipe(
+          Effect.catchTag("Refusal", (refusal) => Effect.fail(inPlainWords(refusal))),
+        ),
+      );
+    return {
+      "accounts.list": handle(listAccounts),
+      "accounts.open": handle(openAccount),
+      "accounts.create": handle(createPerson),
+      "accounts.change": handle(changePerson),
+      "accounts.invite": handle(invitePerson),
+      "accounts.delete": handle(({ id }) => deleteAccount(id)),
+    };
+  }),
 );
 
 export const accountsJobsLayer = AccountsJobs.toLayer(

@@ -10,6 +10,8 @@ import {
 import { queryOptions } from "@tanstack/react-query";
 import i18next, { type TFunction } from "i18next";
 
+import { setLanguage } from "./i18n/index.ts";
+
 const listeners = new Set<(refusal: StaffRefusal) => void>();
 /** Hears about every call that the Runtime refused, whoever asked. */
 export function onRefusal(listener: (refusal: StaffRefusal) => void) {
@@ -38,7 +40,10 @@ export const meQuery = queryOptions({
   queryKey: ["staff.me"],
   queryFn: async () => {
     try {
-      return await api.call("staff.me", {});
+      const me = await api.call("staff.me", {});
+      // Before anything shows, because it belongs to the person and not to the browser.
+      if (me.language && me.language !== i18next.language) await setLanguage(me.language);
+      return me;
     } catch (error) {
       if (error instanceof StaffRefusal && error.code === "signed_out") return null;
       throw error;
@@ -49,7 +54,7 @@ export const meQuery = queryOptions({
 export type Me = Answer<"staff.me">;
 
 /** What went wrong, for the person who asked. The Runtime says why it refused something. */
-export function describeError(t: TFunction, error: Error) {
+export function describeError(t: TFunction<"start">, error: Error) {
   if (error instanceof StaffRefusal) return error.message;
   // It answered, so the connection is fine.
   if (error instanceof StaffCallFailed && error.cause === undefined) return t("error.server");

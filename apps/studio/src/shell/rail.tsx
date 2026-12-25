@@ -9,7 +9,7 @@ import { useSite } from "./site.ts";
 
 /** The menu beside the page, where there is room for it. */
 export function Rail() {
-  const { t } = useTranslation();
+  const { t } = useTranslation("start");
   const { name, address } = useSite();
   const me = useMe();
   const signOut = useSignOut();
@@ -36,11 +36,11 @@ export function Rail() {
       <div className="flex items-center gap-1 p-3">
         <Link
           to="/me"
-          title={t("me.title")}
+          title={t("menu.me")}
           className="hover:bg-rail-raised aria-[current=page]:bg-rail-raised flex min-h-11 min-w-0 flex-1 flex-col justify-center rounded-lg px-3 py-1.5"
         >
           <span className="truncate leading-tight">{me.name}</span>
-          <span className="text-rail-muted text-sm leading-tight">{t("me.title")}</span>
+          <span className="text-rail-muted text-sm leading-tight">{t("menu.me")}</span>
         </Link>
         <button
           type="button"

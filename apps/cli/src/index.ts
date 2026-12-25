@@ -59,6 +59,20 @@ const owner = Command.make(
   answerWith(() => import("./commands/owner.ts").then(({ owner }) => owner)),
 ).pipe(Command.withDescription("Make a link with which an owner of the site opens Studio"));
 
+const signIn = Command.make(
+  "sign-in",
+  {
+    email: Argument.String("email").pipe(
+      Argument.withDescription("Whose account it is. Where anyone can join, it can be a new one"),
+    ),
+  },
+  answerWith(() => import("./commands/sign-in.ts").then(({ signIn }) => signIn)),
+).pipe(
+  Command.withDescription(
+    "Make a link that signs a visitor in on the website, for trying it before emails work",
+  ),
+);
+
 const secretName = {
   name: Argument.String("name").pipe(Argument.withDescription("Such as STRIPE_SECRET_KEY")),
 };
@@ -207,6 +221,7 @@ Command.make("pakshi").pipe(
     rollback,
     status,
     owner,
+    signIn,
     secret,
     domain,
     importEntries,

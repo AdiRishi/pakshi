@@ -63,7 +63,7 @@ export function useDescribe() {
         return field.many ? list.format(readTexts(value)) : (readText(value) ?? "");
       case "reference": {
         const ids = field.many ? readTexts(value) : [readText(value) ?? ""];
-        return list.format(ids.map((id) => titleIn(titles, field.to, id) || t("fields.untitled")));
+        return list.format(ids.map((id) => titleIn(titles, field.to, id) || t("common.untitled")));
       }
       case "image":
         return readImage(value)?.alt || t("fields.picture");

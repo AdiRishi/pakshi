@@ -21,7 +21,7 @@ export function SettingsPage() {
   const { t } = useTranslation();
   const colours = useQuery(coloursQuery);
   return (
-    <Page title={t("settings.title")} width="text">
+    <Page title={t("menu.settings")} width="text">
       <Section title={t("settings.colours")} help={t("settings.coloursHelp")}>
         {colours.data && <ChooseColours saved={colours.data} />}
         {colours.isPending && <Loading rows={2} />}

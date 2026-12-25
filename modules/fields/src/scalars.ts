@@ -1,11 +1,11 @@
 import {
+  isDay,
   isTimeOfDay,
   wireDate,
   wireMoney,
   type FieldDefinition,
   type Json,
 } from "@repo/definition";
-import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
@@ -19,11 +19,6 @@ const readMoney = Schema.decodeUnknownOption(
   }),
 );
 const readDate = Schema.decodeUnknownOption(Schema.Struct({ $date: Schema.String }));
-
-export const isDay = (text: string) => {
-  const day = /^\d{4}-\d{2}-\d{2}$/u.test(text) ? DateTime.make(text) : Option.none();
-  return Option.isSome(day) && DateTime.formatIsoDateUtc(day.value) === text;
-};
 
 /** A stored text. Anything else is empty, because an old release may have saved it. */
 export const textOf = (value: Json | undefined) => (Predicate.isString(value) ? value : "");
@@ -111,6 +106,7 @@ export function fallbackOf(field: FieldDefinition): Json | undefined {
       return Number(field.default ?? false);
     case "text":
     case "number":
+    case "date":
     case "time":
       return field.default;
     case "money":
@@ -144,6 +140,6 @@ export const needsValue = (field: FieldDefinition) =>
 
 /** What a developer can do about a field that is required while something has no value for it. */
 export const adviceForMissing = ({ kind }: FieldDefinition) =>
-  ["text", "number", "time", "select"].includes(kind)
+  ["text", "number", "money", "date", "time", "select"].includes(kind)
     ? "Give it a default, or make it optional: true."
     : "Make it optional: true, at least until everything has one.";

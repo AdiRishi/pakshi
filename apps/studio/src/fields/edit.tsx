@@ -72,19 +72,30 @@ export interface EditProps<Kind extends FieldDefinition["kind"] = FieldDefinitio
   onChange: (change: Change) => void;
 }
 
+interface FixedProps {
+  label: string;
+  why: string;
+  children: ReactNode;
+}
+
+/** A value among the others that nobody can change here. */
+export const Fixed = ({ label, why, children }: FixedProps) => (
+  <div className="grid gap-1.5">
+    <p className="font-medium">{label}</p>
+    <div className="bg-wash rounded-lg px-3 py-2">{children}</div>
+    <p className="text-muted text-sm text-pretty">{why}</p>
+  </div>
+);
+
 function Edit(props: EditProps) {
   const { t } = useTranslation();
   const { titles } = useEditing();
   const { name, field, value } = props;
   if (field.kind === "privateLink" || ("readOnly" in field && field.readOnly))
     return (
-      <div className="grid gap-1.5">
-        <p className="font-medium">{nameOf(name, field)}</p>
-        <div className="bg-wash rounded-lg px-3 py-2">
-          <Show field={field} value={value} titles={titles} />
-        </div>
-        <p className="text-muted text-sm">{t("fields.fixed")}</p>
-      </div>
+      <Fixed label={nameOf(name, field)} why={t("fields.fixed")}>
+        <Show field={field} value={value} titles={titles} />
+      </Fixed>
     );
   switch (field.kind) {
     case "text":

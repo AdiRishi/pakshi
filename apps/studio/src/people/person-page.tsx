@@ -1,12 +1,12 @@
 import { StaffRefusal } from "@repo/staff-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
-import { Ellipsis, Trash2 } from "lucide-react";
+import { Ellipsis, Mail, Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { api, type Answer } from "../api.ts";
-import { IconButton } from "../components/button.tsx";
+import { api } from "../api.ts";
+import { Button, IconButton } from "../components/button.tsx";
 import { FormDialog } from "../components/dialog.tsx";
 import { Menu, MenuItem } from "../components/menu.tsx";
 import { Loading, LoadFailed } from "../components/states.tsx";
@@ -19,9 +19,10 @@ import { Page, Section } from "../layout/page.tsx";
 import { MoneyAbout } from "../money/about.tsx";
 import { RecordsWhere } from "../records/related.tsx";
 import { NotFound } from "../shell/not-found.tsx";
-import { useClock, useSite } from "../shell/site.ts";
+import { useClock, useSite, type Site } from "../shell/site.ts";
 import { Access } from "./access.tsx";
-import { nameOfPerson, personQuery, useTitles } from "./data.ts";
+import { nameOfPerson, personQuery, useTitles, type Person } from "./data.ts";
+import { PersonForm } from "./person-form.tsx";
 
 const route = getRouteApi("/studio/people/$id");
 
@@ -32,11 +33,10 @@ export function PersonPage() {
   const query = useQuery({ ...personQuery(id), enabled: accounts !== null });
   if (!accounts) return <NotFound />;
   if (query.error instanceof StaffRefusal && query.error.code === "not_found") return <NotFound />;
-  const back = { to: { to: "/people" }, label: t("people.title") } as const;
-  if (query.data)
-    return <Person key={id} person={query.data} fields={accounts.fields} back={back} />;
+  const back = { to: { to: "/people" }, label: t("menu.people") } as const;
+  if (query.data) return <OnePerson key={id} person={query.data} accounts={accounts} back={back} />;
   return (
-    <Page title={t("people.title")} back={back} width="text">
+    <Page title={t("menu.people")} back={back} width="text">
       {query.error ? (
         <LoadFailed error={query.error} retry={() => query.refetch()} />
       ) : (
@@ -47,16 +47,19 @@ export function PersonPage() {
 }
 
 interface PersonProps {
-  person: Answer<"accounts.open">;
-  fields: NonNullable<ReturnType<typeof useSite>["accounts"]>["fields"];
+  person: Person;
+  accounts: NonNullable<Site["accounts"]>;
   back: Parameters<typeof Page>[0]["back"];
 }
 
-function Person({ person, fields, back }: PersonProps) {
+function OnePerson({ person, accounts, back }: PersonProps) {
   const { t } = useTranslation();
   const clock = useClock();
   const { collections } = useSite();
-  const [isDeleting, setIsDeleting] = useState(false);
+  const { fields } = accounts;
+  const [isEditing, setIsEditing] = useState(false);
+  const [asks, setAsks] = useState<"invite" | "delete">();
+  const close = () => setAsks(undefined);
   const titles = useTitles(
     Object.entries(fields).flatMap(([name, field]) =>
       field.kind === "reference"
@@ -74,30 +77,50 @@ function Person({ person, fields, back }: PersonProps) {
       width="text"
       note={t("people.sinceWhen", { when: formatMoment(person.createdAt, clock) })}
       actions={
-        <Menu
-          align="end"
-          trigger={
-            <IconButton label={t("common.more")}>
-              <Ellipsis aria-hidden />
-            </IconButton>
-          }
-        >
-          <MenuItem onClick={() => setIsDeleting(true)}>
-            <Trash2 aria-hidden />
-            {t("people.delete")}
-          </MenuItem>
-        </Menu>
+        !isEditing && (
+          <>
+            <Button icon={<Pencil aria-hidden />} onClick={() => setIsEditing(true)}>
+              {t("common.change")}
+            </Button>
+            <Menu
+              align="end"
+              trigger={
+                <IconButton label={t("common.more")}>
+                  <Ellipsis aria-hidden />
+                </IconButton>
+              }
+            >
+              <MenuItem onClick={() => setAsks("invite")}>
+                <Mail aria-hidden />
+                {t("people.invite")}
+              </MenuItem>
+              <MenuItem onClick={() => setAsks("delete")}>
+                <Trash2 aria-hidden />
+                {t("people.delete")}
+              </MenuItem>
+            </Menu>
+          </>
+        )
       }
     >
       <Section title={t("people.details")}>
-        <ShowAll
-          fields={{
-            email: { kind: "text", format: "email", label: t("people.email") },
-            ...fields,
-          }}
-          values={{ email: person.email, ...person.values }}
-          titles={titles}
-        />
+        {isEditing ? (
+          <PersonForm
+            accounts={accounts}
+            person={person}
+            titles={titles}
+            onDone={() => setIsEditing(false)}
+          />
+        ) : (
+          <ShowAll
+            fields={{
+              email: { kind: "text", format: "email", label: t("people.email") },
+              ...fields,
+            }}
+            values={{ email: person.email, ...person.values }}
+            titles={titles}
+          />
+        )}
       </Section>
       <Access accountId={person.id} name={nameOfPerson(person)} />
       <MoneyAbout about={{ accountId: person.id }} email={person.email} />
@@ -108,18 +131,44 @@ function Person({ person, fields, back }: PersonProps) {
           where={{ accountId: person.id }}
         />
       ))}
-      {isDeleting && (
-        <DeletePerson
-          id={person.id}
-          name={nameOfPerson(person)}
-          onClose={() => setIsDeleting(false)}
-        />
-      )}
+      {asks === "invite" && <InvitePerson person={person} onClose={close} />}
+      {asks === "delete" && <DeletePerson person={person} onClose={close} />}
     </Page>
   );
 }
 
-function DeletePerson({ id, name, onClose }: { id: string; name: string; onClose: () => void }) {
+interface AskProps {
+  person: Person;
+  onClose: () => void;
+}
+
+function InvitePerson({ person, onClose }: AskProps) {
+  const { id, email } = person;
+  const { t } = useTranslation();
+  const explain = useExplain();
+  const invite = useMutation({
+    mutationFn: () => api.call("accounts.invite", { id }),
+    onSuccess: () => {
+      toasts.add({ title: t("team.sent", { email }) });
+      onClose();
+    },
+  });
+  return (
+    <FormDialog
+      title={t("people.inviteTitle", { name: nameOfPerson(person) })}
+      description={t("people.inviteHelp", { email })}
+      action={t("people.send")}
+      pending={invite.isPending}
+      problem={invite.error ? explain(invite.error) : undefined}
+      onClose={onClose}
+      onSubmit={() => invite.mutate()}
+    />
+  );
+}
+
+function DeletePerson({ person, onClose }: AskProps) {
+  const { id } = person;
+  const name = nameOfPerson(person);
   const { t } = useTranslation();
   const client = useQueryClient();
   const navigate = useNavigate();

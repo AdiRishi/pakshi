@@ -1,4 +1,4 @@
-import type { FieldDefinition, Fields as FieldDefinitions } from "@repo/definition";
+import { wireMoney, type FieldDefinition, type Fields as FieldDefinitions } from "@repo/definition";
 
 import type { Problem } from "../advice.ts";
 import type { Without } from "./client-types.ts";
@@ -91,7 +91,11 @@ interface Common<O extends boolean, P extends boolean, R extends boolean> {
   help?: string;
   /** Every field is required unless you say `optional: true`. An empty one reads as `null`. */
   optional?: O;
-  /** Staff see it in Studio, but only your code changes it. For records(). It needs a default or `optional: true` if staff can add records. */
+  /**
+   * Not for whoever fills in the rest. In records(), staff see it and only your code changes it. In
+   * accounts, the person is never asked for it, and staff and your code change it. It needs a default
+   * or `optional: true` where somebody can add a record or an account without it.
+   */
   readOnly?: R;
   /**
    * For what visitors may not see until your code says so, such as a paid video. Reads leave the
@@ -188,24 +192,30 @@ interface FieldFunctions {
     readonly whole: [Parts] extends [never] ? true : false;
   };
 
-  /** An amount that staff or your code set, in one of the currencies in `payments`. */
+  /** An amount that staff or your code set, in one of the currencies in `payments`. A default is `money(25, "GBP")`. */
   money<
     const C extends Currency,
     O extends boolean = false,
     P extends boolean = false,
     R extends boolean = false,
+    D extends Money<NoInfer<C>> = never,
   >(
-    options: Common<O, P, R> & { currency: C },
-  ): Field<"money", Money<C>, Money<C>, O, false, P, R>;
+    options: Common<O, P, R> & { currency: C; default?: D },
+  ): Field<"money", Money<C>, Money<C>, O, Has<D>, P, R>;
 
   boolean<P extends boolean = false, R extends boolean = false>(
     options?: Omit<Common<false, P, R>, "optional"> & { default?: boolean },
   ): Field<"boolean", boolean, boolean, false, true, P, R>;
 
   /** A day without a time, such as "2027-02-14". */
-  date<O extends boolean = false, P extends boolean = false, R extends boolean = false>(
-    options?: Common<O, P, R>,
-  ): Field<"date", string, string, O, false, P, R>;
+  date<
+    O extends boolean = false,
+    P extends boolean = false,
+    R extends boolean = false,
+    D extends `${number}-${number}-${number}` = never,
+  >(
+    options?: Common<O, P, R> & { default?: D },
+  ): Field<"date", string, string, O, Has<D>, P, R>;
 
   datetime<O extends boolean = false, P extends boolean = false, R extends boolean = false>(
     options?: Common<O, P, R>,
@@ -353,7 +363,11 @@ export const field: FieldFunctions = {
     return kind("richText")({ ...options, blocks: fields, ...labels });
   },
   number: kind("number"),
-  money: kind("money"),
+  money: ({ default: amount, ...options }) =>
+    kind("money")({
+      ...options,
+      ...(amount && { default: wireMoney(amount.minor, amount.currency) }),
+    }),
   boolean: kind("boolean"),
   date: kind("date"),
   datetime: kind("datetime"),

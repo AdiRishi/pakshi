@@ -19,6 +19,7 @@ export const site = defineSite({
         }),
       },
       indexes: [["accountId", "createdAt"], "status"],
+      waiting: { status: "waiting" },
     }),
     stock: records({
       fields: { name: field.text(), left: field.number({ min: 0 }) },
@@ -33,6 +34,7 @@ export const site = defineSite({
         packed: field.boolean({ readOnly: true }),
       },
       unique: ["referralId"],
+      waiting: { packed: false },
     }),
   },
   accounts: { join: "invited", fields: { school: field.text() } },

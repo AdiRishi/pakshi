@@ -99,9 +99,9 @@ const fit = Effect.fnUntraced(function* (next: SiteDefinition) {
 
 /** The types can't see everything that a filter in the definition may get wrong. */
 const checkFilters = Effect.fnUntraced(function* (collection: Collection) {
-  const { capacity = [], showIf = {} } = collection.definition;
-  for (const where of [...capacity.map(({ when = {} }) => when), ...Object.values(showIf)])
-    yield* Effect.fromResult(readWhere(collection, where));
+  const { capacity = [], showIf = {}, waiting = {} } = collection.definition;
+  const all = [...capacity.map(({ when = {} }) => when), ...Object.values(showIf), waiting];
+  for (const where of all) yield* Effect.fromResult(readWhere(collection, where));
 });
 
 /** A new value gets a column as long as its table has room. */

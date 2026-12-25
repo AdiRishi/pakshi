@@ -17,7 +17,7 @@ export const ToastProvider = ({ children }: { children: ReactNode }) => (
 );
 
 function ToastList() {
-  const { t } = useTranslation();
+  const { t } = useTranslation("start");
   const { toasts: items } = Toast.useToastManager();
   return items.map((toast) => (
     <Toast.Root

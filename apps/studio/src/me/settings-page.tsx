@@ -26,9 +26,19 @@ export function MySettingsPage() {
   const [open, setOpen] = useState<Open>();
   const [theme, setTheme] = useState(readTheme);
   const close = () => setOpen(undefined);
+  const client = useQueryClient();
+  const explain = useExplain();
+  const chooseLanguage = useMutation({
+    mutationFn: async (language: Language) => {
+      await setLanguage(language);
+      await api.call("staff.choose_language", { language });
+      client.setQueryData(meQuery.queryKey, { ...me, language });
+    },
+    onError: (error) => toasts.add({ type: "error", title: explain(error) }),
+  });
 
   return (
-    <Page title={t("me.title")} note={me.email} width="text">
+    <Page title={t("menu.me")} note={me.email} width="text">
       <Section title={t("me.you")}>
         <Profile />
       </Section>
@@ -38,9 +48,7 @@ export function MySettingsPage() {
             label={t("common.language")}
             value={Language.parse(i18n.language)}
             options={Language.options.map((value) => ({ value, label: languages[value] }))}
-            onChange={(language) => {
-              setLanguage(language).catch(reportError);
-            }}
+            onChange={(language) => chooseLanguage.mutate(language)}
           />
           <Segments
             label={t("me.theme")}
