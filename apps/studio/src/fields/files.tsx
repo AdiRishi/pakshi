@@ -24,10 +24,12 @@ interface DropProps {
   upload: Pick<ReturnType<typeof useUpload>, "share" | "error" | "send" | "stop">;
   /** What is there already. The button then replaces it. */
   children?: ReactNode;
+  /** Takes away what is there. */
+  remove?: ReactNode;
 }
 
 /** A place to drop a file on, or to choose one. */
-export function Drop({ accept, action, hint, icon, upload, children }: DropProps) {
+export function Drop({ accept, action, hint, icon, upload, children, remove }: DropProps) {
   const { t, i18n } = useTranslation();
   const explain = useExplain();
   const input = useRef<HTMLInputElement>(null);
@@ -52,7 +54,7 @@ export function Drop({ accept, action, hint, icon, upload, children }: DropProps
       className={clsx(
         "rounded-xl transition-colors duration-150",
         isOver && "bg-accent-wash",
-        !children && "ring-control/60 p-4 outline-1 -outline-offset-1 outline-dashed",
+        !children && "outline-control/70 p-4 outline-1 -outline-offset-1 outline-dashed",
       )}
     >
       {children}
@@ -62,7 +64,7 @@ export function Drop({ accept, action, hint, icon, upload, children }: DropProps
             <Button icon={icon} onClick={() => input.current?.click()}>
               {action}
             </Button>
-            {!children && <p className="text-muted text-sm">{hint}</p>}
+            {children ? remove : <p className="text-muted text-sm">{hint}</p>}
           </>
         ) : (
           <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -72,7 +74,7 @@ export function Drop({ accept, action, hint, icon, upload, children }: DropProps
               aria-label={t("files.sending")}
               className="[&::-webkit-progress-bar]:bg-wash [&::-webkit-progress-value]:bg-accent [&::-moz-progress-bar]:bg-accent h-1.5 min-w-0 flex-1 appearance-none overflow-hidden rounded-full"
             />
-            <span className="w-11 text-right tabular-nums">
+            <span className="w-11 text-right">
               {share.toLocaleString(i18n.language, { style: "percent" })}
             </span>
             <Button variant="quiet" onClick={stop}>
@@ -127,13 +129,18 @@ export function Picture({
           hint={t("files.dropPicture")}
           icon={<ImagePlus aria-hidden />}
           upload={upload}
+          remove={
+            <Button variant="quiet" icon={<Trash2 aria-hidden />} onClick={() => onChange(null)}>
+              {t("files.removePicture")}
+            </Button>
+          }
         >
           {image && (
             <div className="relative w-fit max-w-full">
               <img
                 src={image.url}
                 alt={image.alt || t("fields.picture")}
-                className="bg-wash max-h-72 max-w-full rounded-xl"
+                className="bg-wash max-h-60 max-w-full rounded-xl"
               />
             </div>
           )}
@@ -148,13 +155,6 @@ export function Picture({
           readOnly={readOnly}
           onChange={({ target }) => onChange({ ...image, alt: target.value })}
         />
-      )}
-      {image && !readOnly && (
-        <div>
-          <Button variant="quiet" icon={<Trash2 aria-hidden />} onClick={() => onChange(null)}>
-            {t("files.removePicture")}
-          </Button>
-        </div>
       )}
     </div>
   );

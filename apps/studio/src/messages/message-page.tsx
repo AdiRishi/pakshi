@@ -157,6 +157,7 @@ function Message({ collection, opened: { record, titles }, back }: MessageProps)
             collection={collection}
             area="records"
             id={record.id}
+            values={record.values}
             available={record.actions}
             titles={titles}
             onDone={() => refreshRecords(client)}

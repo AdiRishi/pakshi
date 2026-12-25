@@ -63,7 +63,15 @@ function Messages({ collection }: { collection: Collection }) {
   const show = shows.find((one) => one === view.show) ?? "new";
   const query = useInfiniteQuery(recordsQuery(form, show, view));
   const { items, titles } = query.data ?? { items: [], titles: [] };
-  const { title, columns } = useFieldColumns(collection, items, titles, 3);
+  // The message itself says more than anything else, although it's too long for other lists.
+  const long = Object.entries(collection.fields).find(
+    ([, field]) => field.kind === "text" && field.multiline,
+  )?.[0];
+  const shown =
+    long === undefined || collection.columns.includes(long)
+      ? collection.columns
+      : [...collection.columns.slice(0, 1), long, ...collection.columns.slice(1)];
+  const { title, columns } = useFieldColumns({ ...collection, columns: shown }, items, titles, 2);
   const countOf = (name: string) => counts.data?.find((one) => one.collection === name)?.count ?? 0;
 
   return (

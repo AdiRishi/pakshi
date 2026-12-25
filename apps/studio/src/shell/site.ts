@@ -2,7 +2,7 @@ import { createContext, use } from "react";
 
 import { ask, type Answer } from "../api.ts";
 import type { Clock } from "../format/clock.ts";
-import { useLocale } from "../i18n/index.ts";
+import { useLanguageName, useLocale } from "../i18n/index.ts";
 
 /** It only changes with a deployment, which this page then doesn't know about until it reloads. */
 export const siteQuery = { ...ask("studio.open", {}), staleTime: Infinity };
@@ -20,9 +20,17 @@ export function useSite() {
   return site;
 }
 
+/** A British school writes its dates the British way, also in a browser that came with American ones. */
 export function useClock(): Clock {
-  return { locale: useLocale(), timeZone: useSite().timeZone };
+  const { timeZone, languages } = useSite();
+  const own = useLocale();
+  const [language] = own.split("-");
+  const locale = languages.find((tag) => tag.startsWith(`${language}-`)) ?? own;
+  return { locale, timeZone };
 }
+
+/** Gives a function that names the languages of the site for this reader. */
+export const useSiteLanguageName = () => useLanguageName(useSite().languages);
 
 /** Undefined for a collection that isn't there, or that this person doesn't see. */
 export const useCollection = (name: string): Collection | undefined =>

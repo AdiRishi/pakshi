@@ -60,10 +60,15 @@ export function MainFilter({ collection, view, onView }: FilterProps) {
   );
 }
 
+interface MoreFiltersProps extends FilterProps {
+  /** Also the one that `MainFilter` has, for a list that doesn't show that. */
+  hasMain?: boolean;
+}
+
 /** Everything else that the list can be narrowed down by, and what it is narrowed down by now. */
-export function MoreFilters({ collection, view, onView }: FilterProps) {
+export function MoreFilters({ collection, view, onView, hasMain = false }: MoreFiltersProps) {
   const { t } = useTranslation();
-  const main = mainFilter(collection)?.[0];
+  const main = hasMain ? undefined : mainFilter(collection)?.[0];
   const fields = Object.entries(collection.fields).filter(
     ([name, field]) =>
       name !== main &&

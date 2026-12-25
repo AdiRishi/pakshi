@@ -4,7 +4,7 @@ import { useId, useState, type ComponentProps, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 export const controlClass =
-  "h-11 w-full min-w-0 rounded-lg bg-raised px-3 text-base text-ink ring-1 ring-control ring-inset transition-shadow placeholder:text-muted read-only:bg-wash focus:ring-2 focus:ring-accent focus:outline-none disabled:bg-wash disabled:text-muted aria-invalid:ring-2 aria-invalid:ring-danger lg:h-9";
+  "h-11 w-full min-w-0 rounded-lg bg-raised px-3 text-base text-ink ring-1 ring-control ring-inset transition-shadow placeholder:text-muted [&:is(input,textarea):read-only]:bg-wash focus:ring-2 focus:ring-accent focus:outline-none disabled:bg-wash disabled:text-muted aria-invalid:ring-2 aria-invalid:ring-danger lg:h-9";
 
 export interface FieldProps {
   label: string;

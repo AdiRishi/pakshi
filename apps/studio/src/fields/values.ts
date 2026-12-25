@@ -1,4 +1,4 @@
-import type { Json, StoredFile, StoredImage } from "@repo/definition";
+import type { Fields, Json, StoredFile, StoredImage } from "@repo/definition";
 import { z } from "zod/mini";
 
 /** Values by the name of their field, as they cross between Studio and the Runtime. */
@@ -73,6 +73,18 @@ export interface Item extends Values {
 }
 const readItemList = reader(z.array(z.catchall(z.object({ id: z.string() }), Json)));
 export const readItems = (value: Json | undefined): readonly Item[] => readItemList(value) ?? [];
+
+/** Every day in some values, at any depth, in order. */
+export function daysIn(fields: Fields, values: Values): readonly string[] {
+  const days = Object.entries(fields).flatMap(([name, field]): readonly string[] => {
+    const value = values[name];
+    if (field.kind === "date") return readText(value) ? [readText(value) ?? ""] : [];
+    return field.kind === "list"
+      ? readItems(value).flatMap((item) => daysIn(field.fields, item))
+      : [];
+  });
+  return [...new Set(days)].toSorted();
+}
 
 /** Nothing to see: no text, an empty list, or a formatted text without words or parts. */
 export function isBlank(value: Json | undefined) {

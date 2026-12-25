@@ -84,10 +84,7 @@ function Wide<Row extends { readonly id: string }>({
             {columns.map((column) => (
               <td
                 key={column.name}
-                className={clsx(
-                  "max-w-60 py-2.5 pr-5 last:pr-2",
-                  column.isNumber && "text-right tabular-nums",
-                )}
+                className={clsx("max-w-60 py-2.5 pr-5 last:pr-2", column.isNumber && "text-right")}
               >
                 <span className="line-clamp-2 wrap-anywhere">{column.cell(row)}</span>
               </td>

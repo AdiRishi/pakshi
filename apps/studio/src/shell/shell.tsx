@@ -56,7 +56,7 @@ function Studio() {
           event.preventDefault();
           main.current?.focus();
         }}
-        className="shadow-pop bg-raised fixed top-3 left-3 z-50 -translate-y-20 rounded-lg px-4 py-2 font-medium focus:translate-y-0"
+        className="bg-raised focus:shadow-pop fixed top-3 left-3 z-50 -translate-y-20 rounded-lg px-4 py-2 font-medium focus:translate-y-0"
       >
         {t("shell.skip")}
       </a>

@@ -30,11 +30,16 @@ import { FieldList } from "../fields/edit.tsx";
 import { EditingProvider, problemsOf, type Editing } from "../fields/editing.ts";
 import type { Values } from "../fields/values.ts";
 import { formatMoment } from "../format/dates.ts";
-import { useLanguageName } from "../i18n/index.ts";
 import { BackLink, Page } from "../layout/page.tsx";
 import { Clashes } from "../saving/clashes.tsx";
 import { NotFound } from "../shell/not-found.tsx";
-import { useClock, useCollection, useSite, type Collection } from "../shell/site.ts";
+import {
+  useSiteLanguageName,
+  useClock,
+  useCollection,
+  useSite,
+  type Collection,
+} from "../shell/site.ts";
 import { Addresses } from "./addresses.tsx";
 import { entryQuery, refreshLists } from "./data.ts";
 import { Draft, keyFor, partsOf, seoKey, shared, type Opened, type Seo } from "./draft.ts";
@@ -104,7 +109,7 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
   const navigate = useNavigate();
   const explain = useExplain();
   const describe = useDescribe();
-  const languageName = useLanguageName();
+  const languageName = useSiteLanguageName();
   const hasPreviewRoom = usePreviewRoom();
   const { name, fields, path, showIf, label, made } = collection;
   const entry = { collection: name, id };
@@ -176,8 +181,17 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
       Object.keys(fields).map((field) => [field, now[keyFor(fields, field, one)] ?? null]),
     );
   const values = valuesIn(language);
-  const shown = Object.entries(fields).filter(
+  const visible = Object.entries(fields).filter(
     ([field]) => !showIf[field] || fits(showIf[field], values),
+  );
+  const isAddress = ([, { kind }]: (typeof visible)[number]) => kind === "slug";
+  // Few people change a web address, so it comes after everything that they write.
+  const shown = [...visible.filter((one) => !isAddress(one)), ...visible.filter(isAddress)];
+  /** The address that the page has now, for one that Pakshi made from the title. */
+  const addresses = Object.fromEntries(
+    (opened?.addresses ?? [])
+      .filter((one) => one.isCurrent && (one.language ?? language) === language)
+      .map(({ field, slug }): [string, Json] => [field, values[field] ?? slug]),
   );
   const titles = opened?.titles ?? [];
   const titleField = Object.entries(fields).find(([, field]) => field.kind === "text");
@@ -264,17 +278,18 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
   return (
     <div className={clsx(beside && "grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)]")}>
       <title>{title}</title>
-      <div className="min-w-0 [--bar-height:4.25rem]">
-        <header className="bg-paper border-line z-20 border-b px-5 pt-3 pb-3 sm:px-8 lg:sticky lg:top-0 lg:px-12">
-          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 lg:min-h-11">
-            <div className="min-w-0">
+      <div className="min-w-0 [--bar-height:4rem] lg:[--bar-height:4.25rem]">
+        {/* On a phone, only the buttons stay in view. */}
+        <header className="lg:border-line lg:bg-paper max-lg:contents lg:sticky lg:top-0 lg:z-20 lg:border-b lg:px-12 lg:py-3">
+          <div className="max-lg:contents lg:flex lg:min-h-11 lg:max-w-[46rem] lg:items-center lg:justify-between lg:gap-6">
+            <div className="min-w-0 max-lg:px-5 max-lg:pt-3 max-lg:sm:px-8">
               {made === "content" && (
                 <BackLink
                   to={{ to: "/content/$collection", params: { collection: name } }}
                   label={label}
                 />
               )}
-              <p className="flex flex-wrap items-baseline gap-x-4 text-sm">
+              <p className="flex flex-wrap items-baseline gap-x-4 text-sm max-lg:min-h-7 max-lg:pt-1">
                 <EntryMark state={state} />
                 <output className="text-muted">
                   {isSaving
@@ -287,7 +302,7 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
                 </output>
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="max-lg:border-line max-lg:bg-paper flex shrink-0 items-center gap-2 max-lg:sticky max-lg:top-0 max-lg:z-20 max-lg:border-b max-lg:px-5 max-lg:py-2.5 max-lg:sm:px-8">
               {path !== null &&
                 (hasPreviewRoom ? (
                   !beside && (
@@ -301,7 +316,7 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
                     pending={preview.isPending}
                     onClick={() => preview.mutate(openTab())}
                   >
-                    {t("preview.open")}
+                    <span className="max-sm:sr-only">{t("preview.open")}</span>
                   </Button>
                 ))}
               <PublishPanel
@@ -433,6 +448,7 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
                 area="content"
                 id={id}
                 language={language}
+                values={values}
                 available={opened.actions}
                 titles={titles}
                 onDone={() => client.invalidateQueries({ queryKey: entryQuery(name, id).queryKey })}
@@ -458,7 +474,7 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
                 const input = (
                   <FieldList
                     fields={{ [field]: definition }}
-                    values={values}
+                    values={{ ...values, ...addresses }}
                     onChange={(_name, value) => draft.change(key, value)}
                   />
                 );
@@ -501,6 +517,7 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
           entry={entry}
           language={language}
           state={state}
+          path={path}
           onClose={() => setBeside(false)}
         />
       )}

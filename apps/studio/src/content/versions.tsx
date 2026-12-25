@@ -6,8 +6,7 @@ import { Button } from "../components/button.tsx";
 import { Dialog } from "../components/dialog.tsx";
 import { Loading, LoadFailed } from "../components/states.tsx";
 import { formatMoment } from "../format/dates.ts";
-import { useLanguageName } from "../i18n/index.ts";
-import { useClock, useSite } from "../shell/site.ts";
+import { useSiteLanguageName, useClock, useSite } from "../shell/site.ts";
 
 interface VersionsProps {
   entry: { collection: string; id: string };
@@ -21,7 +20,7 @@ export function Versions({ entry, pending, onRestore, onClose }: VersionsProps) 
   const { t } = useTranslation();
   const clock = useClock();
   const { languages } = useSite();
-  const nameOf = useLanguageName();
+  const nameOf = useSiteLanguageName();
   const versions = useQuery({ ...ask("content.versions", entry), staleTime: 0 });
   return (
     <Dialog open title={t("versions.title")} description={t("versions.help")} onClose={onClose}>

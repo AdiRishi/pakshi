@@ -73,13 +73,14 @@ export function TodayPage() {
       {query.isPending && <Loading rows={4} />}
       {query.isLoadingError && <LoadFailed error={query.error} retry={() => query.refetch()} />}
       {query.data && (
-        <div className="mt-8 grid gap-x-16 gap-y-12 lg:mt-12 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-          <div className="grid content-start gap-12">
-            {waiting.length > 0 && <Waiting items={waiting} />}
-            <Lately items={inSection("lately")} />
-            {items.length === 0 && <Beginning />}
+        // A phone shows what happens next before what is over.
+        <div className="mt-8 grid content-start gap-x-16 gap-y-12 lg:mt-12 lg:grid-flow-dense lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:grid-rows-[auto_1fr] [&>*]:lg:col-start-1">
+          {waiting.length > 0 && <Waiting items={waiting} />}
+          {items.length === 0 && <Beginning />}
+          <div className="lg:row-span-2 lg:row-start-1 lg:[&&]:col-start-2">
+            <Next items={inSection("next")} />
           </div>
-          <Next items={inSection("next")} />
+          <Lately items={inSection("lately").slice(0, 6)} />
         </div>
       )}
       <p className="mt-12 lg:hidden">
@@ -137,7 +138,7 @@ function Waiting({ items }: { items: readonly Item[] }) {
                   className={
                     section === "problem"
                       ? "bg-danger-wash text-danger grid size-12 shrink-0 place-items-center rounded-full text-2xl font-bold"
-                      : "bg-beak-wash text-beak-ink grid h-12 min-w-12 shrink-0 place-items-center rounded-full px-2 text-xl font-bold tabular-nums"
+                      : "bg-beak-wash text-beak-ink grid h-12 min-w-12 shrink-0 place-items-center rounded-full px-2 text-xl font-bold"
                   }
                 >
                   {section === "problem" ? "!" : (count ?? 1)}
@@ -185,11 +186,8 @@ function Next({ items }: { items: readonly Item[] }) {
             <ul>
               {onDay.map((item) => (
                 <li key={keyOf(item)}>
-                  <Row
-                    item={item}
-                    className="-mx-3 grid grid-cols-[4.5rem_minmax(0,1fr)] gap-3 rounded-lg px-3 py-2.5"
-                  >
-                    <span className="font-semibold tabular-nums">
+                  <Row item={item} className="-mx-3 flex gap-4 rounded-lg px-3 py-2.5">
+                    <span className="min-w-12 shrink-0 font-semibold">
                       {formatTime(item.at ?? 0, clock)}
                     </span>
                     <span className="wrap-anywhere">

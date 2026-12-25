@@ -5,8 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { Button } from "../components/button.tsx";
 import { Menu, MenuItem } from "../components/menu.tsx";
-import { useLanguageName } from "../i18n/index.ts";
-import { useSite } from "../shell/site.ts";
+import { useSiteLanguageName, useSite } from "../shell/site.ts";
 import type { EntryState } from "./draft.ts";
 
 interface LanguagesProps {
@@ -29,7 +28,7 @@ export function Languages({
 }: LanguagesProps) {
   const { t } = useTranslation();
   const { languages } = useSite();
-  const nameOf = useLanguageName();
+  const nameOf = useSiteLanguageName();
   const others = languages.filter((language) => language !== value);
   const [only] = others;
   const isComparing = compared !== undefined && compared !== value;

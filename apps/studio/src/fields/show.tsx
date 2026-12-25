@@ -110,7 +110,20 @@ export function Show({ field, value, titles }: ShowProps): ReactNode {
     case "richText":
       return <span className="whitespace-pre-line">{readRichText(value)?.plain}</span>;
     case "list":
-    case "blocks":
+    case "blocks": {
+      const inside = field.kind === "list" ? Object.entries(field.fields) : [];
+      const [only] = inside;
+      // Its name is that of the list already.
+      if (only && inside.length === 1)
+        return (
+          <ul className="grid gap-1">
+            {readItems(value).map((item) => (
+              <li key={item.id}>
+                <Show field={only[1]} value={item[only[0]]} titles={titles} />
+              </li>
+            ))}
+          </ul>
+        );
       return (
         <ol className="grid gap-3">
           {readItems(value).map((item) => (
@@ -128,6 +141,7 @@ export function Show({ field, value, titles }: ShowProps): ReactNode {
           ))}
         </ol>
       );
+    }
     default:
       return describe(field, value, titles);
   }

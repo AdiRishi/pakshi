@@ -10,8 +10,7 @@ import { useZoneNote } from "../fields/edit.tsx";
 import { addDays, dayOf, fromLocalInput, toLocalInput } from "../format/clock.ts";
 import { formatMoment } from "../format/dates.ts";
 import { useNow } from "../format/now.ts";
-import { useLanguageName } from "../i18n/index.ts";
-import { useClock, useSite } from "../shell/site.ts";
+import { useSiteLanguageName, useClock, useSite } from "../shell/site.ts";
 import type { EntryState } from "./draft.ts";
 import type { Step } from "./use-publish.ts";
 
@@ -59,7 +58,7 @@ function Questions({
   const { languages: all } = useSite();
   const clock = useClock();
   const now = useNow();
-  const nameOf = useLanguageName();
+  const nameOf = useSiteLanguageName();
   const [languages, setLanguages] = useState<readonly string[]>(() =>
     state?.scheduled && kind === "schedule"
       ? state.scheduled.languages

@@ -153,7 +153,7 @@ function RecoveryCodes({ codes, onClose }: DialogProps & { codes: readonly strin
       description={t("me.codesHelp")}
       onClose={onClose}
     >
-      <ul className="bg-wash mt-5 grid grid-cols-2 gap-x-6 gap-y-1.5 rounded-xl p-4 font-medium tabular-nums select-all">
+      <ul className="bg-wash mt-5 grid grid-cols-2 gap-x-6 gap-y-1.5 rounded-xl p-4 font-medium select-all">
         {codes.map((code) => (
           <li key={code}>{code}</li>
         ))}

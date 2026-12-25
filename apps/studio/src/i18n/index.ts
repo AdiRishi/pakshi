@@ -43,12 +43,17 @@ export function useLocale() {
   return navigator.languages.find((tag) => tag.split("-")[0] === i18n.language) ?? i18n.language;
 }
 
-/** Names a language of the site in the language that Studio is shown in. */
-export function useLanguageName() {
+/**
+ * Names a language in the one that Studio is shown in. "British English" is only worth saying on a
+ * site that has another English as well.
+ */
+export function useLanguageName(all: readonly string[]) {
   const { i18n } = useTranslation();
   const names = new Intl.DisplayNames([i18n.language], { type: "language" });
+  const baseOf = (tag: string) => tag.split("-")[0] ?? tag;
   return (tag: string) => {
-    const name = names.of(tag) ?? tag;
+    const isAlone = all.filter((other) => baseOf(other) === baseOf(tag)).length <= 1;
+    const name = names.of(isAlone ? baseOf(tag) : tag) ?? tag;
     return name.charAt(0).toLocaleUpperCase() + name.slice(1);
   };
 }

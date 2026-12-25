@@ -6,12 +6,14 @@ import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { IconButton, Spinner } from "../components/button.tsx";
 import { useExplain } from "../errors.ts";
+import { useSite } from "../shell/site.ts";
 import type { EntryState } from "./draft.ts";
 
 interface PageBesideProps {
   entry: { collection: string; id: string };
   language: string;
   state: EntryState | null;
+  path: string;
   onClose: () => void;
 }
 
@@ -19,9 +21,10 @@ interface PageBesideProps {
 const linkLasts = 50 * 60_000;
 
 /** The page of the site with this draft in it. It loads again after each save. */
-export function PageBeside({ entry, language, state, onClose }: PageBesideProps) {
+export function PageBeside({ entry, language, state, path, onClose }: PageBesideProps) {
   const { t } = useTranslation();
   const explain = useExplain();
+  const { address } = useSite();
   const frame = useRef<HTMLIFrameElement>(null);
   const preview = useQuery({
     queryKey: ["content.preview", entry, language],
@@ -38,6 +41,10 @@ export function PageBeside({ entry, language, state, onClose }: PageBesideProps)
     // It wasn't finished before, and may be now.
     else if (preview.error) preview.refetch().catch(reportError);
   });
+  // A page that there is only one of has an address before anybody has written something.
+  const fixed = path.replace("$language", language);
+  const live = state === null && !fixed.includes("$") ? new URL(fixed, address).href : undefined;
+  const page = preview.data?.url ?? live;
   const revision = state?.revision;
   useEffect(() => showAgain(), [revision]);
 
@@ -53,10 +60,10 @@ export function PageBeside({ entry, language, state, onClose }: PageBesideProps)
           <X aria-hidden />
         </IconButton>
       </div>
-      {preview.data ? (
+      {page !== undefined ? (
         <iframe
           ref={frame}
-          src={preview.data.url}
+          src={page}
           title={t("preview.title")}
           className="w-full flex-1 bg-white"
         />

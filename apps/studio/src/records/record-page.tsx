@@ -113,6 +113,7 @@ function Record({ collection, opened: { record, titles }, back }: RecordProps) {
               collection={collection}
               area="records"
               id={record.id}
+              values={record.values}
               available={record.actions}
               titles={titles}
               onDone={() => refreshRecords(client)}

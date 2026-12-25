@@ -37,6 +37,8 @@ const answer = (response: Response, caching: string) => {
 
 const missing = (text: string) => answer(new Response(text, { status: 404 }), "no-store");
 
+const toStudio = HttpServerResponse.redirect("/studio/", { status: 302 });
+
 /**
  * Vite puts a hash of the content into the names under `assets`, so a browser can keep those. Every
  * other address is a page that Studio shows itself, and all of them are the same file.
@@ -46,6 +48,8 @@ const serveStudio = Effect.gen(function* () {
   const files = bindings.STUDIO;
   if (!files) return missing("This Runtime was built without Studio.");
   const { origin, pathname } = new URL(request.url);
+  // The router ignores a slash at the end, and the files need it.
+  if (pathname === "/studio") return toStudio;
   const isFile = pathname.startsWith("/studio/assets/");
   const response = yield* Effect.promise(() =>
     files.fetch(new URL(isFile ? pathname : "/studio/", origin).href, {
@@ -56,11 +60,9 @@ const serveStudio = Effect.gen(function* () {
   return answer(response, isFile ? "public, max-age=31536000, immutable" : "no-cache");
 });
 
-const toStudio = Effect.succeed(HttpServerResponse.redirect("/studio/", { status: 302 }));
-
 export const studioRoutes = Layer.mergeAll(
+  HttpRouter.add("GET", "/studio", serveStudio),
   HttpRouter.add("GET", "/studio/*", serveStudio),
   // What people type when they remember only the address.
-  HttpRouter.add("GET", "/studio", toStudio),
-  HttpRouter.add("GET", "/", toStudio),
+  HttpRouter.add("GET", "/", Effect.succeed(toStudio)),
 );

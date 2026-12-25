@@ -13,13 +13,15 @@ import { useExplain } from "../errors.ts";
 import type { Titles } from "../fields/describe.ts";
 import { FieldList } from "../fields/edit.tsx";
 import { EditingProvider, problemsOf, type Editing } from "../fields/editing.ts";
-import { isBlank, type Values } from "../fields/values.ts";
+import { daysIn, isBlank, type Values } from "../fields/values.ts";
 import { useSite, type Action, type Collection } from "../shell/site.ts";
 
 interface ActionsProps {
   collection: Collection;
   area: Editing["area"];
   id: string;
+  /** What it holds, so that a question can offer a day that is in there. */
+  values: Values;
   /** The names of those that fit it now. */
   available: readonly string[];
   language?: string;
@@ -113,7 +115,7 @@ function ActionButton({
 }
 
 function ActionForm({ onClose, ...props }: OneAction & { onClose: () => void }) {
-  const { collection, area, action, language, titles } = props;
+  const { collection, area, values: about, action, language, titles } = props;
   const { t } = useTranslation();
   const { languages } = useSite();
   const explain = useExplain();
@@ -146,6 +148,7 @@ function ActionForm({ onClose, ...props }: OneAction & { onClose: () => void }) 
       : new Map(),
     tries,
     readOnly: false,
+    days: daysIn(collection.fields, about),
     attach: (file) => files.current.push(file) - 1,
   };
 

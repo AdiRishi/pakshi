@@ -87,7 +87,7 @@ function Rows({ report, data }: { report: Report; data: Answer<"reports.run"> })
                       key={name}
                       className={clsx(
                         "max-w-80 px-2 py-2.5 wrap-anywhere",
-                        isNumber(field.kind) && "text-right tabular-nums",
+                        isNumber(field.kind) && "text-right",
                       )}
                     >
                       {describe(field, row[name], titles)}

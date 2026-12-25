@@ -14,8 +14,9 @@ import { Checkbox } from "../components/checkbox.tsx";
 import { controlClass, Field } from "../components/field.tsx";
 import { Select } from "../components/select.tsx";
 import { fromLocalInput, isElsewhere, timeZoneName, toLocalInput } from "../format/clock.ts";
+import { formatDay } from "../format/dates.ts";
 import { useNow } from "../format/now.ts";
-import { useClock } from "../shell/site.ts";
+import { useClock, useCollection, useSite } from "../shell/site.ts";
 import { nameOf } from "./describe.ts";
 import { useEditing, useProblem } from "./editing.ts";
 import { FileField, ImageField, TranscriptField } from "./files.tsx";
@@ -186,7 +187,10 @@ function TextEdit(props: EditProps<"text">) {
 
 function SlugEdit(props: EditProps<"slug">) {
   const { t } = useTranslation();
-  const { readOnly } = useEditing();
+  const { readOnly, collection, language } = useEditing();
+  const { address } = useSite();
+  const path = useCollection(collection)?.path ?? "";
+  const [before] = path.replace("$language", language).split("$");
   const frame = useFrame(props);
   return (
     <Field
@@ -195,18 +199,23 @@ function SlugEdit(props: EditProps<"slug">) {
       help={t("fields.addressHelp")}
     >
       {(control) => (
-        <input
-          {...control}
-          value={readText(props.value) ?? ""}
-          readOnly={readOnly}
-          autoCapitalize="none"
-          spellCheck={false}
-          placeholder={t("fields.addressFollows")}
-          onChange={({ target }) =>
-            props.onChange(target.value === "" ? null : target.value.replaceAll(/\s+/gu, "-"))
-          }
-          className={controlClass}
-        />
+        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+          {path && (
+            <span className="text-muted wrap-anywhere">{new URL(address).host + before}</span>
+          )}
+          <input
+            {...control}
+            value={readText(props.value) ?? ""}
+            readOnly={readOnly}
+            autoCapitalize="none"
+            spellCheck={false}
+            placeholder={t("fields.addressFollows")}
+            onChange={({ target }) =>
+              props.onChange(target.value === "" ? null : target.value.replaceAll(/\s+/gu, "-"))
+            }
+            className={`${controlClass} min-w-48 flex-1`}
+          />
+        </div>
       )}
     </Field>
   );
@@ -249,7 +258,7 @@ function NumberEdit(props: EditProps<"number">) {
           value={text}
           readOnly={readOnly}
           onChange={({ target }) => type(target.value)}
-          className={clsx(controlClass, "max-w-44 tabular-nums")}
+          className={clsx(controlClass, "max-w-44")}
         />
       )}
     </Field>
@@ -277,7 +286,7 @@ function MoneyEdit(props: EditProps<"money">) {
             value={text}
             readOnly={readOnly}
             onChange={({ target }) => type(target.value)}
-            className={clsx(controlClass, "pr-14 tabular-nums")}
+            className={clsx(controlClass, "pr-14")}
           />
           <span
             aria-hidden
@@ -307,18 +316,38 @@ function BooleanEdit(props: EditProps<"boolean">) {
 }
 
 function DateEdit(props: EditProps<"date">) {
-  const { readOnly } = useEditing();
+  const { t } = useTranslation();
+  const { readOnly, days = [] } = useEditing();
+  const { locale } = useClock();
+  const chosen = readText(props.value);
   return (
     <Field {...useFrame(props)}>
       {(control) => (
-        <input
-          {...control}
-          type="date"
-          value={readText(props.value) ?? ""}
-          readOnly={readOnly}
-          onChange={({ target }) => props.onChange(target.value || null)}
-          className={clsx(controlClass, "max-w-56")}
-        />
+        <div className="grid gap-2">
+          {days.length > 0 && (
+            <fieldset aria-label={t("fields.fromRecord")} className="flex flex-wrap gap-2">
+              {days.map((day) => (
+                <button
+                  key={day}
+                  type="button"
+                  aria-pressed={day === chosen}
+                  onClick={() => props.onChange(day)}
+                  className="ring-control/50 hover:bg-wash aria-pressed:bg-accent-wash aria-pressed:text-accent aria-pressed:ring-accent min-h-11 rounded-lg px-3 ring-1 transition-colors duration-150 ring-inset aria-pressed:font-medium aria-pressed:ring-2 lg:min-h-9"
+                >
+                  {formatDay(day, locale)}
+                </button>
+              ))}
+            </fieldset>
+          )}
+          <input
+            {...control}
+            type="date"
+            value={chosen ?? ""}
+            readOnly={readOnly}
+            onChange={({ target }) => props.onChange(target.value || null)}
+            className={clsx(controlClass, "max-w-56")}
+          />
+        </div>
       )}
     </Field>
   );

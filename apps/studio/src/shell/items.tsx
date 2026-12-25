@@ -43,7 +43,7 @@ export function Waiting({ useWaiting }: Required<Pick<MenuItem, "useWaiting">>) 
   const count = useWaiting();
   if (!count) return null;
   return (
-    <span className="min-w-5 rounded-full bg-[#ff8a3d] px-1.5 text-center text-xs font-bold text-[#2b1000] tabular-nums">
+    <span className="inline-block min-w-5 rounded-full bg-[#ff8a3d] px-1.5 text-center text-xs font-bold whitespace-nowrap text-[#2b1000]">
       {count}
       <span className="sr-only"> {t("shell.waiting")}</span>
     </span>

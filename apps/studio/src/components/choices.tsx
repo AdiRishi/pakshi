@@ -74,7 +74,7 @@ export function Segments<Value extends string>({
           className="text-muted hover:text-ink hover:bg-wash data-checked:bg-accent-wash data-checked:text-accent flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3 font-medium whitespace-nowrap transition-colors duration-150 select-none lg:h-8"
         >
           {option.label}
-          {option.count !== undefined && <span className="tabular-nums">{option.count}</span>}
+          {option.count !== undefined && <span className="">{option.count}</span>}
         </Radio.Root>
       ))}
     </RadioGroup>

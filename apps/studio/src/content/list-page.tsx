@@ -11,7 +11,7 @@ import { toasts } from "../components/toasts.tsx";
 import { useExplain } from "../errors.ts";
 import { formatMoment, formatRecent } from "../format/dates.ts";
 import { Page } from "../layout/page.tsx";
-import { MainFilter, MoreFilters } from "../listing/filters.tsx";
+import { MoreFilters } from "../listing/filters.tsx";
 import { ListPage } from "../listing/list-page.tsx";
 import { Table, useFieldColumns } from "../listing/table.tsx";
 import type { ListView } from "../listing/view.ts";
@@ -66,17 +66,14 @@ function Entries({ collection, view }: { collection: Collection; view: ListView 
       title={label}
       actions={collection.can.create && newEntry}
       tabs={
-        <>
-          <Segments
-            label={t("listing.show")}
-            value={show}
-            options={shows.map((value) => ({ value, label: t(`content.show.${value}`) }))}
-            onChange={(next) => onView({ show: next === "all" ? undefined : next })}
-          />
-          <MainFilter collection={collection} view={view} onView={onView} />
-        </>
+        <Segments
+          label={t("listing.show")}
+          value={show}
+          options={shows.map((value) => ({ value, label: t(`content.show.${value}`) }))}
+          onChange={(next) => onView({ show: next === "all" ? undefined : next })}
+        />
       }
-      filters={<MoreFilters collection={collection} view={view} onView={onView} />}
+      filters={<MoreFilters hasMain collection={collection} view={view} onView={onView} />}
       view={view}
       onView={onView}
       query={query}

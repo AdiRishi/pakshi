@@ -34,7 +34,7 @@ export function SearchBox({ label, value, onChange }: SearchBoxProps) {
   }, [text, value]);
 
   return (
-    <div className="relative w-full sm:max-w-72">
+    <div className="relative min-w-40 flex-1 sm:max-w-72">
       <Search
         aria-hidden
         className="text-muted pointer-events-none absolute inset-y-0 left-3 my-auto size-4"

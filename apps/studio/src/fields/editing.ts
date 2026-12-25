@@ -21,6 +21,8 @@ export interface Editing {
   /** Grows with each try to finish, so that what is folded can open where a problem is. */
   readonly tries: number;
   readonly readOnly: boolean;
+  /** Days that somebody may want to choose, because they are in the record that this is about. */
+  readonly days?: readonly string[];
   /** Keeps a file that travels with the next save, and gives its number for `{ $file }`. */
   readonly attach: (file: File) => number;
 }

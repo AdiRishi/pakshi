@@ -7,7 +7,7 @@ import { Button } from "../components/button.tsx";
 import type { Titles } from "../fields/describe.ts";
 import { Show } from "../fields/show.tsx";
 import { isBlank } from "../fields/values.ts";
-import { useLanguageName } from "../i18n/index.ts";
+import { useSiteLanguageName } from "../shell/site.ts";
 
 interface OtherLanguageProps {
   language: string;
@@ -28,7 +28,7 @@ export function OtherLanguage({
   children,
 }: OtherLanguageProps) {
   const { t } = useTranslation();
-  const nameOf = useLanguageName();
+  const nameOf = useSiteLanguageName();
   return (
     <div className="bg-wash -mx-3 grid gap-4 rounded-xl p-3 sm:grid-cols-2">
       <div lang={language} dir="auto" className="max-h-96 min-w-0 overflow-y-auto">
