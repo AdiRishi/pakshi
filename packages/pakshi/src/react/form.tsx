@@ -1,4 +1,4 @@
-import { formInputs } from "@repo/definition";
+import { formAnchor, formInputs } from "@repo/definition";
 import {
   use,
   useState,
@@ -61,7 +61,8 @@ export function Form({
   const [sent, setSent] = useState(() => wasSent(to));
   const [pending, startSending] = useTransition();
   const [problems, setProblems] = useState<Problems | null>(null);
-  if (sent) return thanks;
+  const anchor = formAnchor(to);
+  if (sent) return <div id={anchor}>{thanks}</div>;
 
   const asked = questionsOf(to);
   const questions = asked instanceof Promise ? use(asked) : asked;
@@ -81,6 +82,7 @@ export function Form({
 
   return (
     <form
+      id={anchor}
       {...props}
       action={formPath(to)}
       method="post"

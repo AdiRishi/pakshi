@@ -10,3 +10,6 @@ export const formInputs = {
   /** Milliseconds that the page was open, which only a browser with JavaScript can say. */
   waited: "pakshi.waited",
 };
+
+/** The `id` of a form in its page, and of the thanks in its place, so that a browser can go there. */
+export const formAnchor = (form: string) => `form-${form}`;

@@ -24,7 +24,11 @@ const requested = Effect.gen(function* () {
   const { form = "" } = yield* HttpRouter.params;
   const collection = (yield* (yield* Collections).all).get(form);
   const request = yield* HttpServerRequest.toWeb(yield* HttpServerRequest.HttpServerRequest);
-  return { request, collection: collection?.definition.made === "form" ? collection : undefined };
+  return {
+    form,
+    request,
+    collection: collection?.definition.made === "form" ? collection : undefined,
+  };
 });
 
 const showQuestions = Effect.gen(function* () {
@@ -35,8 +39,8 @@ const showQuestions = Effect.gen(function* () {
 });
 
 const receive = Effect.gen(function* () {
-  const { request, collection } = yield* requested;
-  const sender = senderOf(request, (yield* Call).release.definition.languages);
+  const { form: name, request, collection } = yield* requested;
+  const sender = senderOf(request, name, (yield* Call).release.definition.languages);
   const speech = sender.visit.language.texts;
   const texts = formTexts[speech];
   const refuse = (status: number, text: FormText) =>

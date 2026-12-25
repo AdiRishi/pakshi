@@ -146,7 +146,7 @@ it("takes a form from a browser without JavaScript, and tells the desk once", as
   expect(page).toContain("<strong>Email</strong><br />Write an email address");
   expect(page).toContain("<strong>Which room?</strong><br />Choose one of the options.");
   expect(page).toContain("<strong>Photo</strong><br />This isn&#39;t an image, or it is damaged.");
-  expect(page).toContain('href="/contact?from=home"');
+  expect(page).toContain('href="/contact?from=home#form-enquiries"');
 
   const sent = await submit({
     name: "Asha <b>Rao</b>",
@@ -159,7 +159,7 @@ it("takes a form from a browser without JavaScript, and tells the desk once", as
   });
   expect([sent.status, sent.headers.get("Location")]).toEqual([
     303,
-    "https://site.example/contact?from=home&sent=enquiries",
+    "https://site.example/contact?from=home&sent=enquiries#form-enquiries",
   ]);
   expect(await olga.call("records.count_waiting", {})).toMatchObject([
     { collection: "enquiries", count: 1 },
