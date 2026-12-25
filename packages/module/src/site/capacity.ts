@@ -1,4 +1,4 @@
-import type { Problem, Say, Unavailable } from "./advice.ts";
+import type { Problem, Say, Wrong } from "./advice.ts";
 import type { NumberName, OwnedName, PerName } from "./collections.ts";
 import type { KeyFields } from "./entries.ts";
 import type { Simplify, Where } from "./field-values.ts";
@@ -109,7 +109,7 @@ type LeftOfOne<F extends Fields, Q, O> = <const N extends NamesOf<Q>>(
 export type Left<F extends Fields, Q, O> = Q extends { max: any } | readonly { max: any }[]
   ? [NamesOf<Q>] extends [never]
     ? IsUnion<CountsOf<Q>> extends true
-      ? Unavailable<Say<"mixedCounts">>
+      ? Wrong<Say<"mixedCounts">>
       : LeftOfAll<F, Q, O>
     : LeftOfAll<F, Q, O> & LeftOfOne<F, Q, O>
-  : Unavailable<Say<"noCapacity">>;
+  : Wrong<Say<"noCapacity">>;

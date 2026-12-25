@@ -1,4 +1,4 @@
-// Every mistake here must fail to compile. The six that need an extension are in `packages/module`.
+// Every mistake here must fail to compile. Those that need an extension are in `packages/pakshi-module`.
 import {
   content,
   defineSite,
@@ -188,7 +188,7 @@ await cookery.batch((data) => {
 });
 // 41. `left` without a capacity
 // @ts-expect-error
-await food.data.stock.left({ classId: "id" });
+food.data.stock.left({ classId: "id" });
 // 42. A payment that creates content
 await cookery.payments.start({
   title: "x",
@@ -412,8 +412,8 @@ defineSite({ ...basics, data: {}, accounts: { join: "anyone", fields: { email: f
 defineSite({
   ...basics,
   data: {
-    // @ts-expect-error
     menus: records({
+      // @ts-expect-error
       fields: { dishes: field.list({ fields: { sold: field.number({ readOnly: true }) } }) },
     }),
   },
@@ -469,8 +469,8 @@ await bunkhouse.data.stays.upsert({ link: "token" }, { name: "x" });
 defineSite({
   ...basics,
   data: {
-    // @ts-expect-error
     pages: content({
+      // @ts-expect-error
       fields: { tags: field.list({ readOnly: true, fields: { name: field.text() } }) },
     }),
   },
@@ -479,9 +479,9 @@ defineSite({
 defineSite({
   ...basics,
   data: {
-    // @ts-expect-error
     pages: content({
       fields: {
+        // @ts-expect-error
         body: field.blocks({ types: { hero: { views: field.number({ readOnly: true }) } } }),
       },
     }),
@@ -491,8 +491,8 @@ defineSite({
 defineSite({
   ...basics,
   data: {
-    // @ts-expect-error
     pages: content({
+      // @ts-expect-error
       fields: { body: field.blocks({ types: { banner: { type: field.number() } } }) },
     }),
   },
@@ -617,7 +617,7 @@ const pool = defineSite({
 });
 // 112. What is left, when the rules count different things
 // @ts-expect-error
-await pool.data.swims.left({ starts: new Date(), ends: new Date() });
+pool.data.swims.left({ starts: new Date(), ends: new Date() });
 // 113. Looking up one's own record by something that isn't a key
 // @ts-expect-error
 await permits.data.addresses.mine.get({ street: "x" });
@@ -745,8 +745,8 @@ content({ fields: evening, capacity: { max: 1, during: ["starts", "end"] } });
 defineSite({
   ...basics,
   data: {
-    // @ts-expect-error
     talks: content({
+      // @ts-expect-error
       fields: { video: field.file({ private: true }), words: field.transcript({ from: "video" }) },
     }),
   },
@@ -763,9 +763,9 @@ defineSite({
 // @ts-expect-error
 look((await archive.data.talks.list()).items.map((talk) => talk.transcript));
 // 141. A contact form that emails staff, on a site without a sender
-// @ts-expect-error
 defineSite({
   ...silent,
+  // @ts-expect-error
   data: { enquiries: form({ fields: { message: field.text() }, notify: "staff" }) },
 });
 // 142. A private part inside a text
@@ -787,8 +787,8 @@ Plain({ value: (await paper.data.articles.get("id", { language: "en" }))!.body }
 defineSite({
   ...basics,
   data: {
-    // @ts-expect-error
     posts: content({
+      // @ts-expect-error
       fields: { body: field.richText({ blocks: { part: { id: field.text() } } }) },
     }),
   },
@@ -928,3 +928,67 @@ records({
   // @ts-expect-error
   whenAccountDeleted: "refuse",
 });
+
+// 172. A key of the definition with a letter wrong
+const misspelt = defineSite({
+  name: "x",
+  // @ts-expect-error
+  timezone: "Europe/London",
+  languages: ["en"],
+  data: { notes: records({ fields: { text: field.text() } }) },
+});
+// The rest of the site keeps its types, so the one mistake is the only answer.
+look<string | undefined>((await misspelt.data.notes.get("id"))?.text);
+// 173. A definition without its languages
+// @ts-expect-error
+defineSite({ name: "x", timeZone: "Europe/London", data: {} });
+
+// 174 to 189: names from other tools
+// 174. field.email
+// @ts-expect-error
+records({ fields: { email: field.email() } });
+// 175. field.string
+// @ts-expect-error
+records({ fields: { name: field.string({ optional: true }) } });
+// 176. field.enum
+// @ts-expect-error
+records({ fields: { kind: field.enum(["a", "b"]) } });
+// 177. field.relation
+// @ts-expect-error
+records({ fields: { courseId: field.relation("courses") } });
+// 178. "collections" for data
+// @ts-expect-error
+defineSite({ ...basics, data: {}, collections: {} });
+// 179. "auth" for accounts
+// @ts-expect-error
+defineSite({ ...basics, data: {}, auth: { providers: ["google"] } });
+// 180. findMany
+// @ts-expect-error
+await school.data.courses.findMany({ where: { title: "x" } });
+// 181. find
+// @ts-expect-error
+await school.data.courses.find({ slug: "raag-yaman" });
+// 182. findFirst
+// @ts-expect-error
+await food.data.referrals.findFirst({ where: { family: "Okafor" } });
+// 183. insert
+// @ts-expect-error
+await food.data.referrals.insert({ family: "Okafor", people: 4 });
+// 184. remove
+// @ts-expect-error
+await food.data.referrals.remove("id");
+// 185. take
+// @ts-expect-error
+await school.data.courses.list({ take: 5 });
+// 186. skip
+// @ts-expect-error
+await school.data.courses.list({ limit: 10, skip: 10 });
+// 187. sort
+// @ts-expect-error
+await school.data.courses.list({ sort: { title: "asc" } });
+// 188. populate
+// @ts-expect-error
+await food.data.referrals.list({ populate: ["account"] });
+// 189. filter
+// @ts-expect-error
+await food.data.referrals.list({ filter: { family: "Okafor" } });
