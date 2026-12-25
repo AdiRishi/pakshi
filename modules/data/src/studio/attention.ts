@@ -47,7 +47,8 @@ const entries = Effect.gen(function* () {
   const columns = sql.literal(
     "collection, id, publish_at, publish_languages, publish_problem, updated_at, updated_by",
   );
-  const theirs = sql`deleted_at IS NULL AND collection IN (SELECT value FROM json_each(${known}))`;
+  // The plus keeps SQLite from reading a whole collection. It then follows the index of the order.
+  const theirs = sql`deleted_at IS NULL AND +collection IN (SELECT value FROM json_each(${known}))`;
   const [stopped, planned, changed] = yield* batch([
     sql<Changed>`SELECT ${columns} FROM pakshi_entries
       WHERE publish_problem IS NOT NULL AND ${theirs} ORDER BY updated_at DESC LIMIT ${most}`,
