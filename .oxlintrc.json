@@ -25,6 +25,10 @@
     {
       "name": "anti-slop-effect",
       "specifier": "./tooling/oxlint/anti-slop/effect/index.ts"
+    },
+    {
+      "name": "pakshi",
+      "specifier": "./tooling/oxlint/pakshi.ts"
     }
   ],
   // `correctness` is the only category oxlint enables by default. The others,
@@ -61,6 +65,14 @@
     "anti-slop/no-widen-then-assert": "error",
     "anti-slop/require-safety-comment-for-type-assertion": "error",
     "anti-slop-effect/no-service-constructor-imports": "error",
+    "pakshi/no-sql-in-insert": "error",
+    "eslint/no-restricted-properties": [
+      "error",
+      {
+        "property": "withTransaction",
+        "message": "D1 has no transactions, so this fails when it runs. Give all statements to `batch` of `Database`."
+      }
+    ],
     // Framework callbacks and bootstrap code use native JavaScript APIs.
     // Keep the separate rules that detect native APIs inside Effect programs.
     "effecttsgo/async-function": "off",
