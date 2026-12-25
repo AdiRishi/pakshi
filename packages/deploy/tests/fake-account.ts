@@ -38,7 +38,14 @@ type FakeBinding = (typeof NewVersion.Type)["bindings"][number];
 const Bodies = {
   worker: Schema.Struct({ name: Schema.String, tags: Schema.Array(Schema.String) }),
   named: Schema.Struct({ name: Schema.String }),
-  query: Schema.Struct({ sql: Schema.String }),
+  batch: Schema.Struct({
+    batch: Schema.Array(
+      Schema.Struct({
+        sql: Schema.String,
+        params: Schema.Array(Schema.NullOr(Schema.Union([Schema.String, Schema.Finite]))),
+      }),
+    ),
+  }),
   queue: Schema.Struct({ queue_name: Schema.String }),
   consumer: Schema.Struct({
     script_name: Schema.String,
@@ -91,6 +98,23 @@ const refuse = (status: number, code: number, message: string) =>
   Response.json({ success: false, errors: [{ code, message }], result: null }, { status });
 const answer = (result: Schema.Json) => Response.json({ success: true, errors: [], result });
 
+/** D1 runs a batch as one transaction. */
+function runBatch(sql: DatabaseSync, batch: (typeof Bodies.batch.Type)["batch"]) {
+  sql.exec("BEGIN");
+  try {
+    const results = batch.map((one) => {
+      const statement = sql.prepare(one.sql);
+      statement.setReturnArrays(true);
+      return { results: { rows: statement.all(...one.params) } };
+    });
+    sql.exec("COMMIT");
+    return Response.json({ success: true, errors: [], result: results });
+  } catch (error) {
+    sql.exec("ROLLBACK");
+    return refuse(400, 7500, String(error));
+  }
+}
+
 /**
  * A Cloudflare account in memory, with its API and its Workers behind one `fetch`. The rules are
  * those that a real account showed on 25 Dec 2026.
@@ -99,6 +123,8 @@ export function fakeAccount() {
   const workers = new Map<string, FakeWorker>();
   const databases = new Map<string, FakeDatabase>();
   const buckets = new Set<string>();
+  /** The files of all buckets, by the name of the bucket, a slash and the key. */
+  const files = new Map<string, Uint8Array>();
   const queues = new Map<string, { name: string; consumer?: string; deadQueue?: string }>();
   const domains = new Map<string, string>();
   const uploaded = new Set<string>();
@@ -262,12 +288,11 @@ export function fakeAccount() {
   }
 
   async function databasesApi(method: string, [id, part]: string[], url: URL, request: Request) {
-    if (part === "query") {
-      const { sql } = await Schema.decodeUnknownPromise(Bodies.query)(await request.json());
+    if (part === "raw") {
+      const { batch } = await Schema.decodeUnknownPromise(Bodies.batch)(await request.json());
       const database = databases.get(id ?? "");
       if (!database) return refuse(404, 7404, "The database could not be found.");
-      database.sql.exec(sql);
-      return answer([]);
+      return runBatch(database.sql, batch);
     }
     if (method === "DELETE") return databases.delete(id ?? "") ? answer(null) : notFound();
     const all = [...databases].map(([uuid, { name }]) => ({ uuid, name }));
@@ -421,38 +446,49 @@ export function fakeAccount() {
     const version = routedVersion(name, request);
     if (!version) return new Response("There is nothing here yet", { status: 404 });
     return isRuntime(version)
-      ? fakeRuntime(version, databases.get(bindingOf(version, "DB")?.id ?? ""), request)
+      ? fakeRuntime(version, databases.get(bindingOf(version, "DB")?.id ?? ""), request, files)
       : runSite(version, url);
   }
 
-  let requests = 0;
-  let stop: {
-    readonly at: number;
-    readonly applied: boolean;
-    readonly stopped: () => void;
-  } | null = null;
+  let everyTime: (() => void) | null = null;
   let interruption: { readonly path: string; readonly work: () => Promise<void> } | null = null;
   const fetch: typeof globalThis.fetch = async (input, init) => {
-    requests += 1;
+    everyTime?.();
     if (interruption && new Request(input, init).url.endsWith(interruption.path)) {
       const { work } = interruption;
       interruption = null;
       await work();
     }
-    if (stop?.at === requests) {
-      if (stop.applied) await handle(new Request(input, init));
-      stop.stopped();
-      return new Promise(() => {});
-    }
     return handle(new Request(input, init));
+  };
+
+  /**
+   * The connection of a process that dies at one request, before it is done or before its answer
+   * arrives. Whatever the process still asks for never happens.
+   */
+  const dyingFetch = (at: number, applied: boolean) => {
+    let requests = 0;
+    const { promise: died, resolve } = Promise.withResolvers<void>();
+    const connection: typeof globalThis.fetch = async (input, init) => {
+      requests += 1;
+      if (requests < at) return fetch(input, init);
+      if (requests === at) {
+        if (applied) await fetch(input, init);
+        resolve();
+      }
+      return new Promise(() => {});
+    };
+    return { fetch: connection, died };
   };
 
   return {
     fetch,
+    dyingFetch,
     token,
     workers,
     databases,
     buckets,
+    files,
     queues,
     domains,
     liveVersion,
@@ -462,19 +498,13 @@ export function fakeAccount() {
       for (const worker of workers.values()) worker.unsettled = 0;
       return handle(new Request(address));
     },
-    /** The process dies at one request, before it is done or before its answer arrives. */
-    stopAt(at: number, applied: boolean) {
-      requests = 0;
-      return new Promise<void>((stopped) => {
-        stop = { at, applied, stopped };
-      });
-    },
     /** Does something else right before the next request to a path. */
     before(path: string, work: () => Promise<void>) {
       interruption = { path, work };
     },
-    goOn() {
-      stop = null;
+    /** Does something at every request, or no longer. */
+    meanwhile(work: (() => void) | null) {
+      everyTime = work;
     },
   };
 }

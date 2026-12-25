@@ -1,0 +1,67 @@
+---
+title: "Recover a site"
+description: "Undo a mistake in the records, keep backups, and bring a whole site back"
+---
+
+Run these commands in the site's folder. They use the account and the name in `pakshi.json`.
+
+| What happened | What to do | How far back it goes |
+| --- | --- | --- |
+| A new version of the site is broken | `pakshi rollback`, which keeps all records | Up to 30 days |
+| Records are missing or wrong | [Rewind the records](#rewind-the-records) | 30 days, or 7 on Cloudflare's free plan |
+| The site or the Cloudflare account is gone | [Restore a backup](#restore-a-backup) | To your last backup |
+
+## Rewind the records
+
+```sh
+pakshi rewind 2027-03-04T09:00
+```
+
+This takes all records of the site back to that time, in a few seconds. The time is in your computer's time zone, unless you add one, as in `2027-03-04T09:00Z`. The command says what it will do and asks for the site's name first. An agent gives the name with `--confirm`.
+
+- **Everything saved after that time disappears**, also bookings, payments and messages. If only a few records are wrong, correct those in Studio instead.
+- The site keeps its newest version. Visitors can see errors while the command runs.
+- Visitors and staff have to sign in again.
+- Files that were deleted since then don't come back.
+- Something that was planned for a time in between, such as publishing a page, happens again.
+
+The command prints another one that returns to the records from before. Keep it until you are sure.
+
+## Make a backup
+
+```sh
+pakshi backup ../shop-backup
+```
+
+The site goes on while this runs. The folder gets the records as they were at one moment, and every file that they need. Run it again with the same folder to bring it up to date. It then only downloads files that are new. If the connection breaks, run it again too.
+
+**The folder is a secret.** It has the names, addresses and messages of real people, and it isn't encrypted. Keep it outside of the site's repository, and store it as you store passwords.
+
+These are not in it:
+
+- The code of the site. Keep that in Git.
+- The values of the secrets, such as the key of your payment provider. `pakshi backup` lists their names.
+- Sign-ins, and work that the site was doing at that moment.
+- Runs of a workflow that are still waiting. Cloudflare keeps them and gives out no copy.
+
+`database.sqlite` in the folder is an ordinary SQLite file, so you can open it to look something up.
+
+## Restore a backup
+
+A backup only goes into a site that has no data yet.
+
+1. Open the site's folder. To keep an old site beside the new one, choose another `name` in `pakshi.json`.
+2. If the site's code reads secrets, set them with `pakshi secret set <name>`. The command in the next step says which are missing.
+3. Put the site online with the data:
+
+   ```sh
+   pakshi restore ../shop-backup
+   ```
+
+4. Set the other secrets that the command lists at the end, and connect the domain with `pakshi domain add`.
+
+If it stops, run the same command again, and it goes on. A backup from an older version of Pakshi works too, because the command brings its records up to date.
+
+Visitors and staff sign in again. Staff keep their passwords, but **have to set up their authenticator apps again**. Their codes were locked with a key that only the old site had, and that key is in no backup.
+
+Don't let the old site and the new one both work for real customers. Each of them sends the emails and does the planned work that it knows about.

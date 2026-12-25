@@ -22,5 +22,6 @@ export async function openDeployer(origin = "https://runtime") {
   return {
     get: (path: string, headers = {}) => send(path, { headers }),
     post: (path: string, body: string) => send(path, { method: "POST", body }),
+    put: (path: string, body: string) => send(path, { method: "PUT", body }),
   };
 }
