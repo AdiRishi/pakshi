@@ -1,3 +1,4 @@
+import { describeThing } from "@repo/definition";
 import { sell } from "@repo/payments/runtime";
 import { Database } from "@repo/runtime";
 import * as Clock from "effect/Clock";
@@ -7,7 +8,6 @@ import { refuseUsedUp } from "../cart/code.ts";
 import { writeOptions } from "../catalogue/options.ts";
 import { keepStock, thingsOf } from "../catalogue/stock.ts";
 import type { Address } from "../contract/index.ts";
-import { describeThing } from "../orders/describe.ts";
 import { type OrderRow, writeAddress } from "../orders/rows.ts";
 import { writeOrderTerms } from "../orders/terms.ts";
 import { taxIn } from "../rules/totals.ts";

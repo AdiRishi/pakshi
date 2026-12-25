@@ -8,5 +8,7 @@ export { paymentRoutes } from "./page/routes.ts";
 export { type AboutProvider, checkKeys, Providers } from "./providers.ts";
 export { afterDeletingLayer } from "./refunding/after-deleting.ts";
 export { closeUnpaid, startRefund } from "./refunding/refund.ts";
+export { refundsOf } from "./staff/alerts.ts";
+export { sumRefunded } from "./staff/lines.ts";
 export { holdFor } from "./starting/hold.ts";
 export { sell, type GoodsSale } from "./starting/start.ts";

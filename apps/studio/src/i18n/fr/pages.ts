@@ -156,6 +156,7 @@ export const pages: typeof english = {
     tooLong_other: "{{count}} caractères en trop",
     notWhole: "Écrivez un nombre entier.",
     notDecimal: "Écrivez un nombre, comme 1250 ou 1250,50.",
+    aboveZero: "Écrivez un montant au-dessus de zéro.",
     nothing: "Non rempli",
     fromRecord: "Jours déjà indiqués ici",
     gone: "N'existe plus",

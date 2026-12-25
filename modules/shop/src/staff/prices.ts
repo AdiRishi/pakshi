@@ -3,11 +3,11 @@ import { Call, Database, staffRefusal } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
-import { type CodeRow, takesOf } from "../cart/code.ts";
+import { findCodes } from "../cart/code.ts";
 import { listDeliveries } from "../checkout/deliveries.ts";
-import type { StaffInput } from "../contract/staff.ts";
-import { after, pageOf, pageSize } from "../finding/pages.ts";
-import { nameOfCode } from "../rules/codes.ts";
+import type { StaffInput, StaffOutput } from "../contract/staff.ts";
+import { older, pageOf, pageSize } from "../finding/pages.ts";
+import { nameOfCode, whyNotNow } from "../rules/codes.ts";
 import { shopOfSite } from "../site.ts";
 
 /** An amount in the currency of the shop, which is the only one that anything costs here. */
@@ -15,8 +15,8 @@ const minorOf = Effect.fnUntraced(function* ({ $money: [minor, currency] }: Wire
   const shop = yield* shopOfSite;
   if (currency === shop.currency && minor >= 0) return minor;
   return yield* staffRefusal("invalid", {
-    en: `Write an amount in ${shop.currency}.`,
-    fr: `Indiquez un montant en ${shop.currency}.`,
+    en: `Write an amount in ${shop.currency}, and none below zero.`,
+    fr: `Indiquez un montant en ${shop.currency}, pas en dessous de zéro.`,
   });
 });
 const maybeMinor = (amount: WireMoney | null) =>
@@ -82,26 +82,27 @@ export const listCodes = Effect.fnUntraced(function* ({
   const { sql } = yield* Database;
   const { currency } = yield* shopOfSite;
   const start = nameOfCode(search);
-  const rows = yield* sql<CodeRow & { created_at: number }>`SELECT * FROM shop_codes
-    WHERE currency = ${currency}
-      AND ${start ? sql`code >= ${start} AND code <= ${`${start}\u{10FFFF}`}` : sql`1`} AND ${after(sql, cursor, { time: "created_at", id: "code" })}
-    ORDER BY created_at DESC, code DESC LIMIT ${pageSize + 1}`;
-  const { items, nextCursor } = pageOf(rows, (row) => [row.created_at, row.code]);
+  const rows = yield* findCodes(sql`currency = ${currency}
+      AND ${start ? sql`code >= ${start} AND code <= ${`${start}\u{10FFFF}`}` : sql`1`} AND ${older(sql, cursor, { time: "created_at", id: "code" })}
+    ORDER BY created_at DESC, code DESC LIMIT ${pageSize + 1}`);
+  const { items, nextCursor } = pageOf(rows, ({ createdAt, code }) => [createdAt, code]);
+  const now = yield* Clock.currentTimeMillis;
   return {
-    items: items.map((row) => {
-      const takes = takesOf(row);
+    items: items.map((one) => {
+      const { code, takes, least, from, until, most, used } = one;
       return {
-        code: row.code,
+        code,
         takes: "amount" in takes ? { amount: wireMoney(takes.amount, currency) } : takes,
-        least: row.least > 0 ? wireMoney(row.least, currency) : null,
-        from: row.starts,
-        until: row.ends,
-        most: row.most,
-        used: row.used,
+        least: least > 0 ? wireMoney(least, currency) : null,
+        from,
+        until,
+        most,
+        used,
+        standing: whyNotNow(one, now)?.is ?? "works",
       };
     }),
     nextCursor,
-  };
+  } satisfies StaffOutput<"shop.codes">;
 });
 
 export const saveCode = Effect.fnUntraced(function* (input: StaffInput<"shop.save_code">) {

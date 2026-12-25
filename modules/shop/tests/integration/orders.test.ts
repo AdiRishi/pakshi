@@ -22,6 +22,9 @@ async function sellOne(shop: Shop) {
 it("takes a part of an order back, with the money or without", async () => {
   const shop = await openShop();
   const { asha, jumper, id, small, medium } = await sellOne(shop);
+  const order = () => shop.staff("shop.order", { id });
+  // Without anything to send, an order would be cancelled.
+  expect(await order()).toMatchObject({ canComeBack: "some" });
   await shop.staff("shop.mark_sent", { id, trackingUrl: null });
   const things = [{ line: small, quantity: 2, restock: true }];
   const amount = await shop.staff("shop.price_things", { id, things });
@@ -59,10 +62,14 @@ it("takes a part of an order back, with the money or without", async () => {
   const stock = await stockOf(shop, jumper.id);
   expect(stock(jumper.ids["S"])).toMatchObject({ stock: 8 });
   expect(stock(jumper.ids["M"])).toMatchObject({ stock: 8 });
-  expect(await shop.staff("shop.order", { id })).toMatchObject({
+  expect(await order()).toMatchObject({
     status: "sent",
     refunded: pounds(2000),
-    lines: [{ returned: 3 }, { returned: 0 }],
+    canComeBack: "all",
+    lines: [
+      { returned: 3, left: 0 },
+      { returned: 0, left: 1 },
+    ],
     returns: [{ amount: pounds(2000), by: "Mira" }, { amount: null }],
   });
   expect(await asha.order(id)).toMatchObject({
@@ -70,6 +77,29 @@ it("takes a part of an order back, with the money or without", async () => {
     lines: [{ quantity: 3, returned: 3 }, { returned: 0 }],
   });
   expect(shop.events.map(({ name }) => name)).toEqual(["order.paid"]);
+});
+
+it("never takes other things for the ones of a first try whose answer got lost", async () => {
+  const shop = await openShop();
+  const { jumper, id, small, medium } = await sellOne(shop);
+  const first = {
+    id,
+    once: "one-dialog",
+    things: [{ line: small, quantity: 1, restock: true }],
+    amount: pounds(1000),
+  };
+  const others = [{ line: medium, quantity: 1, restock: true }];
+  await shop.staff("shop.take_back_and_refund", first);
+  await shop.staff("shop.take_back_and_refund", first);
+  await expect(
+    shop.staff("shop.take_back_and_refund", { ...first, things: others }),
+  ).rejects.toThrow("Your first try worked");
+  await expect(
+    shop.staff("shop.take_back", { id, once: first.once, things: others }),
+  ).rejects.toThrow("Your first try worked");
+  const stock = await stockOf(shop, jumper.id);
+  expect(stock(jumper.ids["S"])).toMatchObject({ stock: 7 });
+  expect(stock(jumper.ids["M"])).toMatchObject({ stock: 8 });
 });
 
 it("cancels an order, gives everything back and sells the things again", async () => {
@@ -128,6 +158,7 @@ it("takes the parcel of a cancelled order back into the stock", async () => {
 
   const other = await sellOne(shop);
   await shop.staff("shop.cancel_order", { id: other.id });
+  expect(await shop.staff("shop.order", { id: other.id })).toMatchObject({ canComeBack: "none" });
   await expect(
     shop.staff("shop.take_back", {
       ...parcel,
@@ -201,10 +232,11 @@ it("lets staff find an order and take all of them away in a file", async () => {
     (await shop.staff("shop.orders", { status: "paid", search, cursor: null })).items.map(
       ({ number }) => number,
     );
-  expect(await find("")).toEqual(["1002", "1001"]);
+  // Whoever has waited longest is next.
+  expect(await find("")).toEqual(["1001", "1002"]);
   expect(await find("1002")).toEqual(["1002"]);
   expect(await find("100")).toEqual([]);
-  expect(await find("verm ash")).toEqual(["1002", "1001"]);
+  expect(await find("verm ash")).toEqual(["1001", "1002"]);
   expect(await find("ASHA@home.example")).toHaveLength(2);
   expect(await find("ben")).toEqual([]);
 
@@ -216,6 +248,6 @@ it("lets staff find an order and take all of them away in a file", async () => {
   });
   expect(name).toBe("orders-2027-03-10-to-2027-03-10.csv");
   expect(csv.split("\r\n")[1]).toBe(
-    '1001,2027-03-10,Sent,Asha Verma,asha@home.example,,"1 Mill Street, LS1 1AA Leeds, United Kingdom",Royal Mail,"Moor jumper, S × 3; Moor jumper, M",,50.5,0,3.95,54.45,9.08,0,GBP',
+    '1001,2027-03-10,Sent,Asha Verma,asha@home.example,,"1 Mill Street, Leeds, LS1 1AA, United Kingdom",Royal Mail,"Moor jumper, S × 3; Moor jumper, M",,50.5,0,3.95,54.45,9.08,0,GBP',
   );
 });

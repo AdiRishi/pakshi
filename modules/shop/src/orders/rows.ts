@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 
 import { OptionsText } from "../catalogue/options.ts";
-import { Address } from "../contract/index.ts";
+import { Address, type Order } from "../contract/index.ts";
 
 const Text = Schema.NullOr(Schema.String);
 const Time = Schema.NullOr(Schema.Int);
@@ -49,8 +49,10 @@ export const OrderRow = Schema.Struct({
   payment_id: Text,
   pays_until: Time,
   tracking_url: Text,
+  told_at: Time,
   updated_at: Schema.Int,
   paid_at: Time,
+  ready_at: Time,
   sent_at: Time,
   cancelled_at: Time,
 });
@@ -76,10 +78,10 @@ export type LineRow = typeof LineRow.Type;
 const decodeOrders = Schema.decodeUnknownEffect(Schema.Array(OrderRow));
 const decodeLines = Schema.decodeUnknownEffect(Schema.Array(LineRow));
 
+export type PlacedOrder = OrderRow & { readonly state: Order["status"] };
+
 /** Orders with this state are there for the site and for staff. */
-export const isPlaced = (
-  order: OrderRow,
-): order is OrderRow & { readonly state: "paid" | "sent" | "collected" | "cancelled" } =>
+export const isPlaced = (order: OrderRow): order is PlacedOrder =>
   order.state === "paid" ||
   order.state === "sent" ||
   order.state === "collected" ||
@@ -105,3 +107,9 @@ export const linesOf = Effect.fnUntraced(function* (orders: readonly string[]) {
     JOIN shop_order_lines l ON l.order_id = wanted.value ORDER BY l.order_id, l.position`;
   return Map.groupBy(yield* Effect.orDie(decodeLines(rows)), (line) => line.order_id);
 });
+
+/** What a buyer still has of an order, or waits for. */
+export const stillTheirs = (lines: readonly LineRow[]): readonly LineRow[] =>
+  lines
+    .map((line) => ({ ...line, quantity: line.quantity - line.returned }))
+    .filter(({ quantity }) => quantity > 0);

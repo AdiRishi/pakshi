@@ -1,10 +1,13 @@
 import { Checkbox as BaseCheckbox } from "@base-ui/react/checkbox";
+import clsx from "clsx";
 import { Check } from "lucide-react";
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 
 interface CheckboxProps {
-  label: string;
+  label: ReactNode;
   help?: string | undefined;
+  /** The whole width can be pressed, for a list to tick off. */
+  isRow?: boolean;
   checked: boolean;
   disabled?: boolean;
   invalid?: boolean;
@@ -14,6 +17,7 @@ interface CheckboxProps {
 export function Checkbox({
   label,
   help,
+  isRow = false,
   checked,
   disabled = false,
   invalid = false,
@@ -21,7 +25,7 @@ export function Checkbox({
 }: CheckboxProps) {
   const id = useId();
   return (
-    <div className="flex gap-3">
+    <div className={clsx("relative flex gap-3", isRow && "hover:bg-wash rounded-lg py-3.5 pl-2")}>
       <BaseCheckbox.Root
         id={id}
         checked={checked}
@@ -29,14 +33,19 @@ export function Checkbox({
         onCheckedChange={(next) => onChange(next)}
         aria-invalid={invalid}
         aria-describedby={help ? `${id}-help` : undefined}
-        className="ring-control data-checked:bg-action data-checked:ring-action aria-invalid:ring-danger bg-raised text-action-ink mt-px grid size-5.5 shrink-0 cursor-pointer place-items-center rounded-md ring-1 transition-colors duration-150 ring-inset aria-invalid:ring-2 data-disabled:cursor-default data-disabled:opacity-50 lg:size-5"
+        className="ring-control data-checked:bg-action data-checked:ring-action aria-invalid:ring-danger bg-raised text-action-ink relative z-1 mt-px grid size-5.5 shrink-0 cursor-pointer place-items-center rounded-md ring-1 transition-colors duration-150 ring-inset aria-invalid:ring-2 data-disabled:cursor-default data-disabled:opacity-50 lg:size-5"
       >
         <BaseCheckbox.Indicator>
           <Check aria-hidden strokeWidth={3} className="size-3.5" />
         </BaseCheckbox.Indicator>
       </BaseCheckbox.Root>
       <div className={disabled ? "text-muted" : undefined}>
-        <label htmlFor={id}>{label}</label>
+        <label
+          htmlFor={id}
+          className={clsx(isRow && "cursor-pointer after:absolute after:inset-0")}
+        >
+          {label}
+        </label>
         {help && (
           <p id={`${id}-help`} className="text-muted text-sm text-pretty">
             {help}

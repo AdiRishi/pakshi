@@ -24,6 +24,11 @@ site.on("order.paid", ({ order }) => void paid.push(`${order.number} ${order.tot
 const local = await startTestSite(site);
 afterAll(() => local.stop());
 
+/** One green pixel, which is a picture like any other. */
+const pixel = Uint8Array.fromBase64(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkqLf/DwAD5gHyMHhfVQAAAABJRU5ErkJggg==",
+);
+
 const pounds = (amount: number) => money(amount, "GBP");
 await local.shop.addDelivery({ name: "Royal Mail", price: pounds(3.95), countries: ["GB"] });
 
@@ -78,6 +83,29 @@ it("sells two sizes with a code, and gives a part of the money back", async () =
     expect((await site.shop.cart.get()).count).toBe(0);
   });
   await (await local.visitor()).run(async () => expect(await site.shop.orders.get(id)).toBeNull());
+});
+
+it("shows the picture of a variant in the basket, and else the first one of the product", async () => {
+  const picture = (name: string) => new File([pixel], name, { type: "image/png" });
+  const { variantIds } = await local.shop.addProduct({
+    title: "Moor hat",
+    images: [picture("both.png")],
+    variants: [
+      { options: { Colour: "Moss" }, price: pounds(20) },
+      { options: { Colour: "Rust" }, price: pounds(20), image: picture("rust.png") },
+    ],
+  });
+  await (
+    await local.visitor()
+  ).run(async () => {
+    const hat = await site.shop.products.get({ slug: "moor-hat" });
+    const [both, rust] = [hat?.images[0]?.url, hat?.variants[1]?.image?.url];
+    expect(hat?.variants[0]?.image).toBeNull();
+    expect(rust).not.toBe(both);
+    for (const id of variantIds) await site.shop.cart.add(id);
+    const { lines } = await site.shop.cart.get();
+    expect(lines.map(({ image }) => image?.url)).toEqual([both, rust]);
+  });
 });
 
 it("sells the last one once, at the price that the buyer saw", async () => {

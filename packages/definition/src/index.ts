@@ -28,6 +28,7 @@ export { exportWaitSeconds } from "./export-wait.ts";
 export type { BlockLabels, FieldDefinition, FieldKind, Fields } from "./fields.ts";
 export { acceptedFormats, type FormatRange, refuseFormat, siteFormat } from "./format.ts";
 export { formAnchor, formInputs } from "./form-inputs.ts";
+export { isGallery } from "./gallery.ts";
 export { imageWidths, type ImageWidth } from "./image-widths.ts";
 export { blockLabelOf, labelOf } from "./labels.ts";
 export {
@@ -38,6 +39,7 @@ export {
   paymentCompanies,
   requiredSecrets,
 } from "./owner-keys.ts";
+export { addressLines, describeThing, nameOfThing } from "./parcel.ts";
 export { hiddenFields, startOf } from "./show-if.ts";
 export type {
   CapacityRule,

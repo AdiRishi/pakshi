@@ -1,4 +1,5 @@
-import { blockLabelOf, type Fields, type Json } from "@repo/definition";
+import { blockLabelOf, isGallery, type Fields, type Json } from "@repo/definition";
+import clsx from "clsx";
 import { CircleAlert, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -12,7 +13,14 @@ import { useDescribe } from "./describe.ts";
 import { FieldList, useFrame, type EditProps } from "./edit.tsx";
 import { problemsBelow, useEditing } from "./editing.ts";
 import { Group } from "./group.tsx";
-import { readItems, readText, startingValues, type Item, type Values } from "./values.ts";
+import {
+  readImage,
+  readItems,
+  readText,
+  startingValues,
+  type Item,
+  type Values,
+} from "./values.ts";
 
 /** Another item can have changed since this page was drawn, so each change starts from the list as it is. */
 const changeItems = (change: (items: readonly Item[]) => readonly Item[]) => (now?: Json) =>
@@ -105,7 +113,13 @@ export function ItemsField(props: EditProps<"list" | "blocks">) {
             name={nameOf(item)}
             disabled={readOnly}
             summary={
-              <span className="flex min-w-0 flex-1 items-baseline gap-3">
+              <span
+                className={clsx(
+                  "flex min-w-0 flex-1 gap-3",
+                  isGallery(field) ? "items-center" : "items-baseline",
+                )}
+              >
+                {isGallery(field) && <Thumbnail item={item} />}
                 {field.kind === "blocks" && (
                   <span className="shrink-0 font-medium">{blockLabelOf(field, typeOf(item))}</span>
                 )}
@@ -172,5 +186,15 @@ export function ItemsField(props: EditProps<"list" | "blocks">) {
         </div>
       )}
     </Group>
+  );
+}
+
+/** The picture of an item that is nothing else. */
+function Thumbnail({ item }: { item: Item }) {
+  const image = Object.values(item).map(readImage).find(Boolean);
+  return (
+    <span className="bg-wash size-10 shrink-0 overflow-hidden rounded-md">
+      {image && <img src={image.url} alt="" className="size-full object-cover" />}
+    </span>
   );
 }

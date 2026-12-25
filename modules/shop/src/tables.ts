@@ -61,7 +61,9 @@ export const migrations: Migrations = [
 
     /* "open" while the buyer decides, and "closed" if they never paid. The site and staff see the
        others, except for "processing", where the bank takes its time. Until "pays_until" the buyer
-       can pay the price that they saw, so they also have the code until then. */
+       can pay the price that they saw, so they also have the code until then. A paid order with
+       "ready_at" is packed, and waits for the buyer to come. "told_at" is when the buyer last got an
+       email that it was sent or is ready, also if staff took that back since. */
     `CREATE TABLE shop_orders (
       id TEXT PRIMARY KEY, secret TEXT NOT NULL UNIQUE, number INTEGER UNIQUE,
       state TEXT NOT NULL CHECK (state IN ('open', 'processing', 'paid', 'sent', 'collected',
@@ -73,8 +75,9 @@ export const migrations: Migrations = [
       currency TEXT NOT NULL, subtotal INTEGER NOT NULL DEFAULT 0, code TEXT,
       discount INTEGER NOT NULL DEFAULT 0, delivery INTEGER NOT NULL DEFAULT 0,
       total INTEGER NOT NULL DEFAULT 0, tax INTEGER,
-      payment_id TEXT, pays_until INTEGER, tracking_url TEXT,
-      updated_at INTEGER NOT NULL, paid_at INTEGER, sent_at INTEGER, cancelled_at INTEGER) STRICT`,
+      payment_id TEXT, pays_until INTEGER, tracking_url TEXT, told_at INTEGER,
+      updated_at INTEGER NOT NULL, paid_at INTEGER, ready_at INTEGER, sent_at INTEGER,
+      cancelled_at INTEGER) STRICT`,
     `CREATE INDEX shop_orders_newest ON shop_orders (paid_at, id) WHERE paid_at IS NOT NULL`,
     `CREATE INDEX shop_orders_state ON shop_orders (state, paid_at, id)`,
     `CREATE INDEX shop_orders_account ON shop_orders (account_id, paid_at)

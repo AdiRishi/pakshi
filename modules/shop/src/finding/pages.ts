@@ -4,16 +4,22 @@ import type { Statement } from "effect/sql/Statement";
 /** How many rows a page for staff has. */
 export const pageSize = 50;
 
+const beyond =
+  (sign: "<" | ">") =>
+  (
+    sql: SqlClient,
+    cursor: string | null,
+    { time, id }: { readonly time: string; readonly id: string },
+  ): Statement<object> => {
+    if (cursor === null) return sql`1`;
+    const [at = "", last = ""] = cursor.split(" ");
+    return sql`(${sql.literal(time)}, ${sql.literal(id)}) ${sql.literal(sign)} (${Number(at)}, ${last})`;
+  };
+
 /** What comes after the last row of the page before, in a list with the newest first. */
-export function after(
-  sql: SqlClient,
-  cursor: string | null,
-  { time, id }: { readonly time: string; readonly id: string },
-): Statement<object> {
-  if (cursor === null) return sql`1`;
-  const [at = "", last = ""] = cursor.split(" ");
-  return sql`(${sql.literal(time)}, ${sql.literal(id)}) < (${Number(at)}, ${last})`;
-}
+export const older = beyond("<");
+/** The same in a list with the oldest first. */
+export const newer = beyond(">");
 
 /** Cuts a page out of one row more than it has. */
 export const pageOf = <Row>(

@@ -7,7 +7,7 @@ import type { Me } from "../api.ts";
 import { useMe } from "./me.ts";
 import { useSite, type Site } from "./site.ts";
 
-export const groups = ["start", "website", "daily", "reports", "manage"] as const;
+export const groups = ["start", "website", "shop", "daily", "reports", "manage"] as const;
 
 export interface MenuItem {
   readonly group: (typeof groups)[number];

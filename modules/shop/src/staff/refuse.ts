@@ -3,17 +3,22 @@ import { Database, RuleBroken, staffRefusal, type Words } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
-export const missingOrder = staffRefusal("not_found", {
-  en: "There is no such order.",
-  fr: "Cette commande n'existe pas.",
+import { isPlaced, orderById } from "../orders/rows.ts";
+
+export const placedOrder = Effect.fnUntraced(function* (id: string) {
+  const order = yield* orderById(id);
+  if (order && isPlaced(order)) return order;
+  return yield* staffRefusal("not_found", {
+    en: "There is no such order.",
+    fr: "Cette commande n'existe pas.",
+  });
 });
 
 /** Stops a batch with a sentence for staff if `broken` finds something. */
 export const refuseWith = Effect.map(
   refuseIf,
-  (refuse) =>
-    (words: Words, broken: string, values: readonly (string | number | null)[] = []) =>
-      refuse(staffRefusal("condition", words), broken, values),
+  (refuse) => (words: Words, broken: Statement<object>) =>
+    refuse(staffRefusal("condition", words), broken),
 );
 
 /**

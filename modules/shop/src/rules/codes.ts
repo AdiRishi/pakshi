@@ -13,21 +13,27 @@ export interface Code {
   readonly used: number;
 }
 
-export type CodeProblem =
-  | { readonly is: "unknown" }
+type NotNow =
   | { readonly is: "not_yet"; readonly from: number }
   | { readonly is: "over" }
-  | { readonly is: "used_up" }
+  | { readonly is: "used_up" };
+export type CodeProblem =
+  | NotNow
+  | { readonly is: "unknown" }
   | { readonly is: "too_little"; readonly least: number };
+
+/** Why nobody can use a code now, whatever they buy, or `null` if it works. */
+export function whyNotNow({ from, until, most, used }: Code, now: number): NotNow | null {
+  if (from !== null && now < from) return { is: "not_yet", from };
+  if (until !== null && now >= until) return { is: "over" };
+  return most !== null && used >= most ? { is: "used_up" } : null;
+}
 
 /** Why a code takes nothing off an order, or `null` if it does. */
 export function problemOf(code: Code | null, subtotal: number, now: number): CodeProblem | null {
   if (!code) return { is: "unknown" };
-  if (code.from !== null && now < code.from) return { is: "not_yet", from: code.from };
-  if (code.until !== null && now >= code.until) return { is: "over" };
-  if (code.most !== null && code.used >= code.most) return { is: "used_up" };
-  if (subtotal < code.least) return { is: "too_little", least: code.least };
-  return null;
+  const least = subtotal < code.least ? { is: "too_little" as const, least: code.least } : null;
+  return whyNotNow(code, now) ?? least;
 }
 
 /** People type a code in any way. */

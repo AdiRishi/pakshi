@@ -84,6 +84,10 @@ export const siteCalls = [
       ),
       /** The site takes money, and this person's role handles it. */
       payments: Schema.Boolean,
+      /** `null` without a shop. The currency and the countries are the only ones that it has. */
+      shop: Schema.NullOr(
+        Schema.Struct({ currency: Schema.String, deliverTo: Schema.Array(Schema.String) }),
+      ),
       reports: Schema.Array(
         Schema.Struct({
           name: Schema.String,

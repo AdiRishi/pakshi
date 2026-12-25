@@ -39,6 +39,8 @@ export interface Variant {
   readonly price: Money;
   /** The price before a sale, or `null`. */
   readonly was: Money | null;
+  /** The picture of just this one, such as the red jumper, or `null`. */
+  readonly image: ImageValue | null;
   readonly inStock: boolean;
 }
 export interface Cart {

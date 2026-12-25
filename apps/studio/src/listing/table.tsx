@@ -1,4 +1,4 @@
-import type { Json, StoredFile } from "@repo/definition";
+import { isGallery, type Json, type StoredFile } from "@repo/definition";
 import { Link, type LinkProps } from "@tanstack/react-router";
 import clsx from "clsx";
 import { ArrowDown, ArrowUp, ChevronRight } from "lucide-react";
@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { useTableRoom } from "../components/use-width.ts";
 import { nameOf, useDescribe, type Titles } from "../fields/describe.ts";
 import { isRecording } from "../fields/player.tsx";
-import { readFile, readImage, type Values } from "../fields/values.ts";
+import { readFile, readImage, readItems, type Values } from "../fields/values.ts";
 import type { Collection } from "../shell/site.ts";
 import { mainFilter } from "./main-filter.ts";
 import { PlayButton, PlayingNow, usePlaying, type Playing, type Recording } from "./playing.tsx";
@@ -254,6 +254,14 @@ const Thumbnail = ({ url }: { url: string | undefined }) => (
   </span>
 );
 
+/** Of a field with a picture, or of a list of them. */
+const firstPicture = (value: Json | undefined) =>
+  readImage(value) ??
+  readItems(value)
+    .flatMap((item) => Object.values(item))
+    .map(readImage)
+    .find(Boolean);
+
 interface FieldRow {
   readonly id: string;
   readonly title: string;
@@ -275,7 +283,10 @@ export function useFieldColumns<Row extends FieldRow>(
   /** The database would sort a reference by its ID, which means nothing to anybody. */
   const isSortable = (name: string) => filters.includes(name) && fields[name]?.kind !== "reference";
   const known = columns.filter((name) => fields[name]);
-  const picture = known.find((name) => fields[name]?.kind === "image");
+  const picture = known.find((name) => {
+    const field = fields[name];
+    return field && (field.kind === "image" || isGallery(field));
+  });
   // Where something stands is what people look for first.
   const main = mainFilter(collection)?.[0];
   const shown = known
@@ -290,7 +301,7 @@ export function useFieldColumns<Row extends FieldRow>(
       isSortable: title !== null && isSortable(title),
     },
     pictureOf:
-      picture === undefined ? undefined : (row: Row) => readImage(row.values[picture])?.url,
+      picture === undefined ? undefined : (row: Row) => firstPicture(row.values[picture])?.url,
     columns: shown.flatMap((name): Column<Row>[] => {
       const field = fields[name];
       if (!field) return [];

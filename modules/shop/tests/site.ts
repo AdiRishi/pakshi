@@ -342,6 +342,8 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
     pay: (checkout: string, how?: { days?: number; bounces?: boolean }) =>
       runtime(bank.pay(checkout, how)),
     compareWithBank,
+    /** How the bank treats the refunds that come next. */
+    bankAnswersRefunds: (refunds: "done" | "refused") => runtime(bank.feel({ refunds })),
     refunds: () => runtime(bank.refundsMade),
     /** A buyer asks their bank for the money of the only payment, and Pakshi hears of it. */
     takeBack: async (minor: number) => {

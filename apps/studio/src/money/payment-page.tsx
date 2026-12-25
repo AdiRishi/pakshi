@@ -159,6 +159,13 @@ function PaymentDetails({ payment }: { payment: Payment }) {
           <Records records={[payment.for]} titles={titles} />
         </Detail>
       )}
+      {payment.order !== null && (
+        <Detail label={t("orders.order")}>
+          <Link to="/shop/orders/$id" params={{ id: payment.order }} className={linkClass}>
+            {t("orders.see")}
+          </Link>
+        </Detail>
+      )}
       {payment.creates.length > 0 && (
         <Detail label={t("payments.created")}>
           <Records records={payment.creates} titles={titles} />

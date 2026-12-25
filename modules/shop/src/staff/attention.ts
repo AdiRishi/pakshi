@@ -10,7 +10,7 @@ export const findAttention: FindAttention<Database> = Effect.gen(function* () {
   const { sql } = yield* Database;
   const [waiting] = yield* sql<{ count: number; oldest: number | null }>`
     SELECT count(*) AS count, min(paid_at) AS oldest FROM (SELECT paid_at FROM shop_orders
-      WHERE state = 'paid' ORDER BY paid_at LIMIT ${most})`;
+      WHERE state = 'paid' AND ready_at IS NULL ORDER BY paid_at LIMIT ${most})`;
   const [prices] = yield* sql<{ missing: number }>`SELECT NOT EXISTS
       (SELECT 1 FROM shop_deliveries) AND EXISTS (SELECT 1 FROM shop_variants) AS missing`;
   const [uncounted] = yield* sql<{ count: number }>`SELECT count(*) AS count FROM
@@ -39,7 +39,7 @@ export const findAttention: FindAttention<Database> = Effect.gen(function* () {
           {
             area: "records",
             section: "waiting",
-            title: { en: "Orders to send", fr: "Commandes à envoyer" },
+            title: { en: "Orders to pack", fr: "Commandes à préparer" },
             count: waiting.count,
             at: waiting.oldest,
             by: null,
