@@ -133,7 +133,7 @@ export const cancel = Effect.fnUntraced(function* ({ id }: PaymentsInput<"paymen
       code: "not_found",
       message: "There is no subscription with this ID.",
     });
-  yield* cancelRenewal(id, "The site stopped it.");
+  yield* cancelRenewal(id, { _tag: "stopped", by: "site" });
   const latest = yield* subscriptions.one(id);
   return yield* presentSubscription(latest ?? one);
 });

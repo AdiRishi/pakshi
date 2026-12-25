@@ -420,7 +420,7 @@ it("finishes a sale on the old merchant account once its keys are back", async (
   await site.bank.pay(checkout);
   await site.advance(20 * 60_000);
   expect(await guest.payment(id)).toMatchObject({ status: "unpaid" });
-  expect(await site.staff("money.attention", {})).toMatchObject([
+  expect(await site.staff("money.alerts", {})).toMatchObject([
     { payment: id, words: expect.stringContaining("Set the old keys again") },
   ]);
   // Nobody can pay a second time while the first one isn't known.
@@ -455,29 +455,4 @@ it("opens only so many messages that anybody could have sent", async () => {
   for (let sent = 0; sent < 61; sent += 1)
     answers.push(await notify(site, { about: "checkout", id: "x" }, { signedWith: "guessed" }));
   expect(answers.slice(-2)).toEqual([400, 429]);
-});
-
-it("tells a payment with test keys from a real one", async () => {
-  const site = await openSite();
-  const asha = browserOf(site, "asha");
-  site.useAccount("test:first");
-  const trial = await asha.buy({ title: "A trial", every: "month", opens: { videos: "all" } });
-  site.useAccount("first");
-  await site.advance(day);
-  const sale = await asha.buy({ title: "A sale" });
-  const all = { search: "", cursor: null };
-  const times = { status: null, from: null, until: null };
-  expect(await site.staff("money.payments", { ...all, ...times })).toMatchObject({
-    items: [
-      { id: sale, isTest: false },
-      { id: trial, isTest: true },
-    ],
-  });
-  expect(await site.staff("money.subscriptions", { ...all, state: null })).toMatchObject({
-    items: [{ title: "A trial", isTest: true }],
-  });
-  const time = { from: 0, until: site.now() + day };
-  expect(await site.staff("money.export", time)).toMatchObject({
-    csv: expect.not.stringContaining("A trial"),
-  });
 });

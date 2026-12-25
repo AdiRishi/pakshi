@@ -26,7 +26,7 @@ import { actJob, compareJob, sweepJob } from "./jobs.ts";
 import { compareAll } from "./notices/compare.ts";
 import { readAgain } from "./notices/receive.ts";
 import { sweep } from "./notices/sweep.ts";
-import { connectProvider, type Providers } from "./providers.ts";
+import { connectProvider, providersIn, type Providers } from "./providers.ts";
 import {
   cancel,
   getPayment,
@@ -41,22 +41,13 @@ import { sendRefund } from "./refunding/send.ts";
 import { compareTakenBack } from "./refunding/taken-back.ts";
 import { doWhatIsDue } from "./renewing/due.ts";
 import { settle } from "./settling/settle.ts";
-import {
-  cancelByStaff,
-  markSolved,
-  refundAgain,
-  refundByStaff,
-  refundIsDone,
-} from "./staff/changes.ts";
+import { moneyAbout } from "./staff/about.ts";
+import { alertsAbout, findAttention, markSolved } from "./staff/alerts.ts";
 import { exportPayments } from "./staff/export.ts";
-import {
-  findAttention,
-  listAttention,
-  searchPayments,
-  searchSubscriptions,
-  showPayment,
-  showSubscription,
-} from "./staff/lists.ts";
+import { searchMemberships, showMembership, stopMembership } from "./staff/memberships.ts";
+import { searchPayments, showPayment } from "./staff/payments.ts";
+import { listProviders } from "./staff/providers.ts";
+import { prepareRefund, refundAgain, refundByStaff, refundIsDone } from "./staff/refund.ts";
 import { start } from "./starting/start.ts";
 
 const PaymentsJobs = calls(actJob, sweepJob, compareJob);
@@ -79,7 +70,7 @@ const checkRenewals = Effect.fnUntraced(function* ({ payments }: SiteDefinition)
 });
 
 const connectProviders = Effect.fn("payments.connect")(function* (site: SiteDefinition) {
-  for (const name of namesIn(site))
+  for (const name of providersIn(site))
     yield* connectProvider(name).pipe(
       Effect.catchTags({
         ProviderRefused: ({ message }) => Effect.fail(new Refusal({ code: "invalid", message })),
@@ -90,16 +81,9 @@ const connectProviders = Effect.fn("payments.connect")(function* (site: SiteDefi
     );
 });
 
-const namesIn = ({ payments }: SiteDefinition) => [
-  ...new Set(Object.values(payments?.currencies ?? {})),
-];
-
-/**
- * `settingsOf` says which settings a provider needs, because the providers are other modules. `null`
- * is one that doesn't exist.
- */
+/** `about` describes the providers, because they are other modules. */
 export const paymentsModule = (
-  settingsOf: (provider: string) => readonly string[] | null,
+  about: Providers["Service"]["about"],
 ): Module<Database | Providers | Site> => ({
   id: "payments",
   migrations,
@@ -109,7 +93,7 @@ export const paymentsModule = (
   staff: PaymentsStaffCalls,
   jobs: PaymentsJobs,
   prepare: Effect.fn("payments.prepare")(function* (site) {
-    const unknown = namesIn(site).find((name) => settingsOf(name) === null);
+    const unknown = providersIn(site).find((name) => about(name) === null);
     if (unknown !== undefined)
       return yield* new Refusal({
         code: "invalid",
@@ -131,7 +115,7 @@ export const paymentsModule = (
       fr: "Rien n'est perdu. Si cela reste ici, vérifiez les clés du prestataire de paiement.",
     },
   }),
-  settings: (site) => namesIn(site).flatMap((name) => settingsOf(name) ?? []),
+  settings: (site) => providersIn(site).flatMap((name) => Object.keys(about(name)?.settings ?? {})),
   schedules: ({ payments }) =>
     payments
       ? [
@@ -193,14 +177,17 @@ const staffCalls = PaymentsStaffCalls.toLayer(
   Effect.map(inModule, (handle) => ({
     "money.payments": handle(searchPayments),
     "money.payment": handle(showPayment),
-    "money.subscriptions": handle(searchSubscriptions),
-    "money.subscription": handle(showSubscription),
+    "money.memberships": handle(searchMemberships),
+    "money.membership": handle(showMembership),
+    "money.about": handle(moneyAbout),
+    "money.prepare_refund": handle(prepareRefund),
     "money.refund": handle(refundByStaff),
-    "money.cancel": handle(cancelByStaff),
-    "money.attention": handle(() => listAttention),
-    "money.solved": handle(markSolved),
     "money.refund_is_done": handle(refundIsDone),
     "money.refund_again": handle(refundAgain),
+    "money.stop": handle(stopMembership),
+    "money.alerts": handle(() => alertsAbout()),
+    "money.solved": handle(markSolved),
+    "money.providers": handle(() => listProviders),
     "money.export": handle(exportPayments),
   })),
 );

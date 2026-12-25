@@ -120,6 +120,9 @@ async function live(steps: readonly (() => Step)[], stopsAfter: number) {
   };
 }
 
+/** A story is lived through dozens of times. That takes 15 seconds here, and almost a minute in CI. */
+export const longStory = 180_000;
+
 /**
  * Lives through a story once for every single write and every question to the bank, stops the Worker
  * right after it, and goes on. It returns the ends that differ from the one without a stop.

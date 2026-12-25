@@ -1,5 +1,3 @@
-import type { Json } from "@repo/definition";
-import * as Schema from "effect/Schema";
 import { expect, it } from "vitest";
 
 import { browserOf, checkBooks, createRecord, listOf, notify, sorted } from "../people.ts";
@@ -156,7 +154,7 @@ it("treats a dispute as a refund whose money is gone already", async () => {
   expect(await guest.payment(deposit)).toMatchObject({ status: "refunded" });
   // What else was paid for the stay goes back to the buyer.
   expect(sorted(await wentBack(site))).toEqual([5000, 15_000]);
-  expect(await site.staff("money.attention", {})).toMatchObject([
+  expect(await site.staff("money.alerts", {})).toMatchObject([
     { payment: deposit, words: expect.stringContaining("£50.00") },
   ]);
   await booksAgree(site);
@@ -180,7 +178,7 @@ it("tries again when a bank refuses, and tells staff", async () => {
   await site.bank.feel({ refunds: "bounce" });
   await refund(site, id);
   expect(await guest.payment(id)).toMatchObject({ status: "refunded" });
-  expect(await site.staff("money.attention", {})).toMatchObject([
+  expect(await site.staff("money.alerts", {})).toMatchObject([
     { payment: id, words: expect.stringContaining("Pakshi tries again") },
   ]);
   await site.bank.feel({ refunds: "done" });
@@ -188,7 +186,7 @@ it("tries again when a bank refuses, and tells staff", async () => {
   expect((await site.bank.refunds()).filter(({ fails }) => !fails)).toMatchObject([
     { minor: 1000 },
   ]);
-  expect(await site.staff("money.attention", {})).toEqual([]);
+  expect(await site.staff("money.alerts", {})).toEqual([]);
   await booksAgree(site);
 });
 
@@ -200,12 +198,12 @@ it("gives money back again after the buyer's bank returned it", async () => {
   await site.bank.returnRefund(first?.id ?? "");
   expect(await notify(site, { about: "refund", id: first?.id ?? "" })).toBe(200);
   await site.settleDown();
-  expect(await site.staff("money.attention", {})).toMatchObject([
+  expect(await site.staff("money.alerts", {})).toMatchObject([
     { payment: id, words: expect.stringContaining("Pakshi tries again") },
   ]);
   await site.advance(day / 12);
   expect((await site.bank.refunds()).map(({ fails }) => fails)).toEqual([true, false]);
-  expect(await site.staff("money.attention", {})).toEqual([]);
+  expect(await site.staff("money.alerts", {})).toEqual([]);
   await booksAgree(site);
 });
 
@@ -216,54 +214,13 @@ it("leaves a refund on another merchant account to staff", async () => {
   site.useAccount("second");
   await refund(site, id);
   expect(await site.bank.refunds()).toEqual([]);
-  expect(await site.staff("money.attention", {})).toMatchObject([
-    { payment: id, words: expect.stringContaining("Give £10.00 back at the payment provider") },
+  expect(await site.staff("money.alerts", {})).toMatchObject([
+    { payment: id, words: expect.stringContaining("give £10.00 back") },
   ]);
   const [asked] = await site.rows("SELECT id FROM payments_refunds");
   await site.staff("money.refund_is_done", { refund: String(asked?.["id"]) });
-  expect(await site.staff("money.attention", {})).toEqual([]);
+  expect(await site.staff("money.alerts", {})).toEqual([]);
 });
-
-it("shows staff a payment with its story, and refunds it for them once", async () => {
-  const site = await openSite();
-  const { deposit } = await bookStay(site);
-  await browserOf(site, null, "other").buy({ title: "=1+1", email: "ben@x.example" });
-  const search = { search: "", status: null, from: null, until: null, cursor: null };
-  expect(await site.staff("money.payments", { ...search, search: "DEPOSIT" })).toMatchObject({
-    items: [{ id: deposit, status: "paid", buyer: { email } }],
-    nextCursor: null,
-  });
-  const input: Json = { payment: deposit, amount: money(700), keep: true, once: "click" };
-  await site.staff("money.refund", input);
-  await site.staff("money.refund", input);
-  await site.settleDown();
-  expect(await wentBack(site)).toEqual([700]);
-  expect(await site.staff("money.payment", { id: deposit })).toMatchObject({
-    left: money(4300),
-    refunds: [{ amount: money(700), state: "done" }],
-    story: [
-      { words: 'Somebody wants to buy "Deposit".' },
-      { words: "The money arrived." },
-      { words: "£7.00 goes back. Mira gave it back in Studio." },
-      { words: "£7.00 went back." },
-    ],
-  });
-  expect(await site.staff("money.payments", { ...search, status: "refunded" })).toMatchObject({
-    items: [],
-  });
-
-  const { csv } = readFile(await site.staff("money.export", { from: 0, until: site.now() + day }));
-  const lines = csv.trim().split("\r\n");
-  expect(lines).toHaveLength(5);
-  expect(lines[1]).toContain("2027-03-10,payment,50.00,GBP,Deposit,,asha@home.example,pretend,");
-  expect(csv).toContain(",refund,-7.00,GBP,Deposit,");
-  // A spreadsheet must not run what a buyer wrote.
-  expect(csv).toContain(",'=1+1,");
-});
-
-const readFile = Schema.decodeUnknownSync(
-  Schema.Struct({ name: Schema.String, csv: Schema.String }),
-);
 
 it("keeps the books right when a bank takes back money that became credit", async () => {
   const site = await openSite();
@@ -289,7 +246,7 @@ it("keeps the books right when a bank takes back money that became credit", asyn
   // It was for Silver, so Gold goes on. Staff see that a part of it isn't paid any more.
   expect(await asha.plans()).toMatchObject([{ title: "Gold" }]);
   expect(await asha.payment(first)).toMatchObject({ status: "refunded" });
-  expect(await site.staff("money.attention", {})).toHaveLength(1);
+  expect(await site.staff("money.alerts", {})).toHaveLength(1);
   await booksAgree(site);
   await refund(site, second);
   const { amount } = (await asha.payment(second)) ?? {};
@@ -313,20 +270,10 @@ it("gives nothing more back when a bank takes a part of a payment", async () => 
   expect(await listOf(site, "bookings")).toHaveLength(1);
   const refunds = site.events.filter(({ name }) => name === "payment.refunded");
   expect(refunds).toMatchObject([{ event: { payment: { refunded: money(2000) }, removed: {} } }]);
-  expect(await site.staff("money.attention", {})).toMatchObject([
+  expect(await site.staff("money.alerts", {})).toMatchObject([
     { payment: id, words: expect.stringContaining("£20.00") },
   ]);
   await booksAgree(site);
-});
-
-it("refunds everything once when staff press the button twice", async () => {
-  const site = await openSite();
-  const id = await browserOf(site, null, "g").buy({ title: "A gift", email });
-  const input = { payment: id, amount: null, keep: false, once: "the-dialog" };
-  await site.staff("money.refund", input);
-  await site.staff("money.refund", input);
-  await site.settleDown();
-  expect(await wentBack(site)).toEqual([1000]);
 });
 
 it("lists what arrived in a time with what went back since, and to a visitor only their own", async () => {

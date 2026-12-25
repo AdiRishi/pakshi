@@ -34,7 +34,7 @@ export const moveCredit = Effect.fnUntraced(function* (
   const moves = yield* Effect.forEach(credits, ({ from, amount }) => {
     const there = all.get(from) ?? [];
     return totalOf(there) < amount
-      ? new NotAsAgreed({ why: "the credit went back in the meantime" })
+      ? new NotAsAgreed({ because: "older_plan_changed" })
       : Effect.succeed(take(there, amount).map((part) => ({ ...part, from })));
   });
   return moves.flat().flatMap(({ from, source, amount }) => [
@@ -59,17 +59,15 @@ const stoppedBy = Effect.fnUntraced(function* (
     owns: {},
     least: 0,
   });
-  if (decision.kind !== "begins")
-    return yield* new NotAsAgreed({ why: "they have this plan already" });
+  if (decision.kind !== "begins") return yield* new NotAsAgreed({ because: "same_plan" });
   if (decision.stops.some(({ id }) => !deal.stops.some((stop) => stop.id === id)))
-    return yield* new NotAsAgreed({ why: "another plan for the same thing began in the meantime" });
+    return yield* new NotAsAgreed({ because: "other_plan" });
 
   const found = yield* Effect.forEach(deal.stops, ({ id, renewsAs, at, credit }) => {
     const old = subscriptions.get(id);
     const still = old?.state === "active" && (old.replacedBy ?? old.id) === renewsAs;
     if (still) return Effect.succeed({ old, waiting: subscriptions.get(renewsAs), at, credit });
-    if (credit > 0)
-      return new NotAsAgreed({ why: "the plan that it replaces changed in the meantime" });
+    if (credit > 0) return new NotAsAgreed({ because: "older_plan_changed" });
     return Effect.succeed(null);
   });
   return found.filter((stop) => stop !== null);

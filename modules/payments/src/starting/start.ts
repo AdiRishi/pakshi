@@ -16,6 +16,7 @@ import { providerNameFor, Providers } from "../providers.ts";
 import { opensOf } from "../rules/opens.ts";
 import { answersAgain, nothingToPay, purchaseName, type Sale } from "../rules/purchase.ts";
 import { decide } from "../rules/taking-over.ts";
+import { unusableWords } from "../sentences.ts";
 import { deliver } from "../settling/arrive.ts";
 import { siteTimeZone } from "../site.ts";
 import { payUrl, returnUrl } from "./addresses.ts";
@@ -139,7 +140,7 @@ const open = Effect.fnUntraced(function* (
       ? payments.change(latest, terms)
       : [
           payments.insert(row),
-          yield* note({ payment: row.id }, `Somebody wants to buy "${row.title}".`),
+          yield* note({ payment: row.id }, { _tag: "started", title: row.title }),
         ],
     yield* hold(row, sale, latest),
   );
@@ -165,7 +166,9 @@ const saveForNothing = Effect.fnUntraced(function* (id: string) {
   const payment = yield* payments.one(id);
   if (!payment) return;
   const change = yield* deliver(payment, null, null).pipe(
-    Effect.catchTag("NotAsAgreed", ({ why }) => Effect.fail(invalid(`It wasn't saved: ${why}.`))),
+    Effect.catchTag("NotAsAgreed", ({ because }) =>
+      Effect.fail(invalid(`It wasn't saved: ${unusableWords[because].en}.`)),
+    ),
   );
   yield* save(change);
 });

@@ -11,5 +11,11 @@ export const accountOf = (id: Redacted.Redacted, key: Redacted.Redacted) => {
   return /^(?:sk|rk|rzp)_test_/u.test(Redacted.value(key).trim()) ? `${test}${own}` : own;
 };
 
+/** For `LIKE` in SQL. */
+export const testAccounts = `${test}%`;
+
+/** The one of the pretend bank, where nobody has any money. */
+export const pretendAccount = "pretend";
+
 /** Whether no real money moved there. */
 export const isTestAccount = (account: string) => account.startsWith(test);

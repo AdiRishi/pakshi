@@ -6,6 +6,7 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
+import { pretendAccount } from "../provider-tools/account.ts";
 import { ask, isSigned, understand } from "../provider-tools/index.ts";
 import {
   NoticeForged,
@@ -39,28 +40,30 @@ function standingOf(checkout: Bank.Checkout, now: number): Standing {
   const { id, paidAt, arrivesAt, bounces, saves, closed, expiresAt } = checkout;
   if (paidAt !== null && arrivesAt !== null) {
     if (arrivesAt > now) return { state: "processing" };
-    if (bounces) return { state: "failed", reason: "The bank did not pay." };
+    if (bounces) return { state: "failed", reason: { because: "declined", said: null } };
     const method = saves ? { reference: `card-of-${id}`, label: "Pretend 4242" } : null;
     return { state: "paid", at: new Date(paidAt), reference: `checkout/${id}`, method };
   }
   return closed || expiresAt <= now
-    ? { state: "failed", reason: "Nobody paid before the page closed." }
+    ? { state: "failed", reason: { because: "nobody_paid", said: null } }
     : { state: "open" };
 }
 
 function chargeStandingOf(charge: Bank.Charge, now: number): ChargeStanding {
   const { id, method, madeAt, arrivesAt, outcome } = charge;
   if (outcome === "wants_buyer") return { state: "needs_buyer" };
-  if (outcome === "revoked") return { state: "revoked", reason: "The buyer ended the agreement." };
+  if (outcome === "revoked")
+    return { state: "revoked", reason: { because: "agreement_over", said: null } };
   if (arrivesAt > now) return { state: "processing" };
-  if (outcome === "declined") return { state: "failed", reason: "The bank did not pay." };
+  if (outcome === "declined")
+    return { state: "failed", reason: { because: "declined", said: null } };
   const saved = { reference: method, label: "Pretend 4242" };
   return { state: "paid", at: new Date(madeAt), reference: `charge/${id}`, method: saved };
 }
 
 const refundStandingOf = ({ at, fails }: Bank.Refund): RefundStanding =>
   fails
-    ? { state: "failed", reason: "The bank sent it back." }
+    ? { state: "failed", reason: { because: "refund_returned", said: null } }
     : { state: "done", at: new Date(at) };
 
 interface PretendOptions {
@@ -110,7 +113,7 @@ export function pretendProvider({
 
   return {
     name: "Pretend",
-    account: "pretend",
+    account: pretendAccount,
     currencies: Intl.supportedValuesOf("currency"),
     least: () => 30,
     renewals: byLink
@@ -141,7 +144,8 @@ export function pretendProvider({
         Schema.Struct({ closes: Schema.Boolean }),
       ).pipe(Effect.catchTag("ProviderRefused", Effect.die));
       const standing = yield* look(checkout);
-      if (!standing) return { state: "failed", reason: "Nobody opened it." } as const;
+      if (!standing)
+        return { state: "failed", reason: { because: "nobody_paid", said: null } } as const;
       if (standing.state !== "open" || closes) return standing;
       const lateUntil = new Date(checkout.expiresAt.getTime() + lateMillis);
       return { state: "abandoned", lateUntil } as const;

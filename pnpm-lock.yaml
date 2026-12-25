@@ -1467,6 +1467,9 @@ importers:
       '@repo/pages':
         specifier: workspace:*
         version: link:../pages
+      '@repo/payments':
+        specifier: workspace:*
+        version: link:../../modules/payments
       '@repo/runtime':
         specifier: workspace:*
         version: link:../runtime

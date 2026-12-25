@@ -1,0 +1,68 @@
+import * as Schema from "effect/Schema";
+
+import { Reason } from "../provider/reason.ts";
+import { Amount, Cause, endedReasons, unusableReasons } from "./rows.ts";
+
+const Text = Schema.String;
+const because = Schema.Literals(unusableReasons);
+
+/** What happened to a payment or a subscription. `sentences.ts` says it in words. */
+export const Note = Schema.TaggedUnion({
+  /** Somebody opened a payment. */
+  started: { title: Text },
+  on_its_way: {},
+  arrived: {},
+  nothing_to_pay: {},
+  unusable: { because },
+  /** Nobody paid, or a bank said no. */
+  not_paid: { reason: Reason },
+  cancelled_unpaid: {},
+  /** The provider knew of the money, and this database didn't. */
+  found: { provider: Text },
+
+  going_back: { amount: Amount, cause: Cause },
+  went_back: { amount: Amount },
+  given_by_hand: { staff: Text },
+  /** A bank or the provider's dashboard took it, before Pakshi knew. */
+  taken_back: { cause: Cause },
+  /** It cost nothing, so only what it gave has ended. */
+  cancelled: { cause: Cause },
+
+  starts_later: {},
+  took_over: {},
+  charged: { card: Text },
+  link_sent: {},
+  card_changed: { card: Text },
+  card_forgotten: {},
+  needs_buyer: {},
+  stopped: { by: Schema.Literals(["buyer", "site"]) },
+  stopped_by_staff: { staff: Text, now: Schema.Boolean },
+  kept: {},
+  over: { because: Schema.Literals(endedReasons) },
+});
+export type Note = typeof Note.Type;
+
+/** What only a person can decide or do. */
+export const Alert = Schema.TaggedUnion({
+  dispute: { amount: Amount, keeps: Schema.Boolean },
+  /** The provider has money that this database knows nothing about. */
+  unknown_money: {
+    amount: Amount,
+    provider: Text,
+    email: Schema.NullOr(Text),
+    reference: Text,
+  },
+  refund_failed: { refund: Text, amount: Amount, reason: Reason, triesAgain: Schema.Boolean },
+  refund_unclear: { refund: Text, amount: Amount, said: Text },
+  /** Pakshi can't send it: the provider doesn't let it, or the payment is on another account. */
+  refund_by_hand: { refund: Text, amount: Amount, provider: Text, account: Schema.NullOr(Text) },
+  payment_unclear: { said: Text },
+  /** It was opened with the keys of another merchant account. */
+  other_account: { account: Text, current: Text },
+  /** Nobody can pay until somebody changes something at the provider. */
+  page_refused: { provider: Text, said: Text },
+  keys_refused: { provider: Text, said: Text },
+  /** The provider can't say what was paid since the backup was made. */
+  compare_by_hand: { provider: Text, since: Schema.Int },
+});
+export type Alert = typeof Alert.Type;

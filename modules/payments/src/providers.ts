@@ -1,8 +1,10 @@
+import type { SiteDefinition } from "@repo/definition";
 import { Call, Refusal } from "@repo/runtime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type { SqlError } from "effect/sql/SqlError";
 
+import type { ProviderSettings } from "./provider-tools/settings.ts";
 import type {
   Amount,
   PaymentProvider,
@@ -11,10 +13,24 @@ import type {
 } from "./provider/index.ts";
 import { siteAddress } from "./site.ts";
 
+/** What staff read about a company before anybody has its keys. */
+export interface AboutProvider {
+  /** Such as "Stripe". */
+  readonly title: string;
+  /** What the owner has to give to Pakshi. */
+  readonly settings: ProviderSettings;
+  /** Pakshi tells it itself where to send its notices. */
+  readonly learnsAddress: boolean;
+}
+
 /** The companies that collect money, by the name that `payments.currencies` gives them. */
 export class Providers extends Context.Service<
   Providers,
   {
+    /** `null` if Pakshi can't collect money with it. */
+    readonly about: (name: string) => AboutProvider | null;
+    /** The names of the settings that the owner hasn't given yet. */
+    readonly missing: (name: string) => Effect.Effect<readonly string[]>;
     /** Fails if the owner didn't give Pakshi the keys, or if there is no such provider. */
     readonly get: (name: string) => Effect.Effect<PaymentProvider, ProviderUnclear>;
     /**
@@ -42,10 +58,23 @@ export const eachProviderOnce = Effect.map(Providers, (all) => {
   });
 });
 
+/** The names in `payments.currencies`, each of them once. */
+export const providersIn = ({ payments }: SiteDefinition) => [
+  ...new Set(Object.values(payments?.currencies ?? {})),
+];
+
+/** What staff call it. */
+export const providerTitle = (name: string) =>
+  Effect.map(Providers, ({ about }) => about(name)?.title ?? name);
+
+/** Where a provider sends its notices to. */
+export const noticesTo = (name: string) =>
+  Effect.map(siteAddress, (site) => new URL(`/pakshi/webhooks/${name}`, site));
+
 /** Checks the keys of a provider, and tells it where this site wants its notices. */
 export const connectProvider = Effect.fnUntraced(function* (name: string) {
   const { connect } = yield* Providers;
-  yield* connect(name, new URL(`/pakshi/webhooks/${name}`, yield* siteAddress));
+  yield* connect(name, yield* noticesTo(name));
 });
 
 /** The name of the provider for a currency, in the release that asks. */

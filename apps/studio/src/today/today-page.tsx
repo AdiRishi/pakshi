@@ -19,7 +19,11 @@ type Item = Answer<"attention.list">[number];
 
 /** Where an item leads, or nothing if this person doesn't see that part. */
 function linkOf({ opens }: Item, { collections }: Site): LinkProps | undefined {
-  if (!opens || !("collection" in opens)) return undefined;
+  if (!opens) return undefined;
+  if (opens.place === "payments") return { to: "/payments" };
+  if (opens.place === "payment") return { to: "/payments/$id", params: { id: opens.id } };
+  if (opens.place === "subscription")
+    return { to: "/payments/memberships/$id", params: { id: opens.id } };
   const collection = collections.find(({ name }) => name === opens.collection);
   if (!collection) return undefined;
   const { name, made } = collection;
