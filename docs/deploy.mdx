@@ -182,7 +182,7 @@ A deployment stops while a name in `secrets` has no value, because your code nee
 | mIPS | `MIPS_MERCHANT_ID`, `MIPS_ENTITY_ID`, `MIPS_OPERATOR_ID`, `MIPS_OPERATOR_PASSWORD`, `MIPS_USERNAME`, `MIPS_PASSWORD`, `MIPS_SALT`, `MIPS_CIPHER_KEY`, `MIPS_CURRENCIES` |
 | [Another company](./extensions.mdx#collect-money-with-another-company) | The names in `secrets` of its provider |
 
-**Without them, the site goes online all the same,** and nobody can pay yet. That is how you show a website to Stripe or Razorpay, who want to see one before they open an account. `pakshi deploy` and `pakshi deploy --dry-run` name the keys that are missing, and Studio shows them under "Getting paid". On a page that sells, [say "not yet"](./payments.mdx#providers). Set the keys when the owner has them:
+**Without them, the site goes online all the same,** and nobody can pay yet. That is how you show a website to Stripe or Razorpay, who want to see one before they open an account. `pakshi deploy` and `pakshi deploy --dry-run` name the keys that are missing, and Studio shows them in Settings, under "Payments". On a page that sells, [say "not yet"](./payments.mdx#providers). Set the keys when the owner has them:
 
 ```sh
 npx pakshi secret set STRIPE_ACCOUNT
