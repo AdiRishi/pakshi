@@ -38,6 +38,15 @@ it("keeps a page readable, whatever colours the site has", () => {
   expect(worst.edge).toBeGreaterThanOrEqual(3);
 });
 
+it("has one look for everybody on a site with one background, and two with a dark one", () => {
+  const look = { background: "#f7ead3", accent: "#a3271b" };
+  const one = palettesFor(look);
+  expect(one.dark).toEqual(one.light);
+  const two = palettesFor({ ...look, dark: { background: "#0c2121", accent: "#58dcb9" } });
+  expect(two.light).toEqual(one.light);
+  expect(two.dark).toMatchObject({ background: "#0c2121", accent: "#58dcb9" });
+});
+
 it.each([
   ["fr-CA,fr;q=0.9,en;q=0.8", ["en-MU", "fr"], "fr"],
   ["en;q=0.5,fr", ["en-GB", "fr"], "fr"],

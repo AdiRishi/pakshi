@@ -108,6 +108,12 @@ export interface SiteDefinition {
       /** The path of a file on the site, or names as CSS has them. */
       readonly font?: string;
       readonly headingFont?: string;
+      /** For visitors who prefer dark pages. */
+      readonly dark?: {
+        readonly background: string;
+        readonly accent?: string;
+        readonly text?: string;
+      };
     };
   };
   readonly secrets: readonly string[];

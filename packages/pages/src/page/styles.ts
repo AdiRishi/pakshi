@@ -18,7 +18,8 @@ const names = [
 
 /**
  * An older browser that doesn't know `light-dark` gets the light colours. Inside a page of the site,
- * its background shows through as soon as we know which one it is.
+ * its background shows through as soon as we know which one it is. Browsers put white or black behind
+ * a frame with another `color-scheme` than the page around it, so it is dark only if the site can be.
  */
 function colours(look: Look) {
   const { light, dark } = palettesFor(look);
@@ -27,7 +28,7 @@ function colours(look: Look) {
   return `:root{color-scheme:light;${declare((name) => light[name])}}
 @supports (color:light-dark(red,red)){
 :root{color-scheme:light dark;${declare((name) => `light-dark(${light[name]},${dark[name]})`)}}
-:root.framed{color-scheme:light}}
+${look?.dark ? "" : ":root.framed{color-scheme:light}"}}
 ${look?.background === undefined ? "" : ".framed body{background:none}"}`;
 }
 

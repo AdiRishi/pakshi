@@ -11,12 +11,15 @@ const font = {
       : /^[\p{L}\d\s,"'_-]+$/u.test(text),
   rule: 'Write the path of a font file in public/, as in "/fonts/inter.woff2", or names as in CSS, such as "Georgia, serif".',
 };
-const kinds = { accent: colour, background: colour, text: colour, font, headingFont: font };
+const colours = ["accent", "background", "text"] as const;
+const fonts = ["font", "headingFont"] as const;
 
 /** These values go into the styles of Pakshi's pages as they are. */
 export const checkLook = ({ pages: { look = {} } }: Pick<SiteDefinition, "pages">) =>
-  Object.entries(kinds).flatMap(([name, { fits, rule }]) => {
-    // SAFETY: `kinds` has the names of `look`.
-    const value = look[name as keyof typeof kinds];
-    return value === undefined || fits(value) ? [] : [`pages.look.${name} is "${value}". ${rule}`];
-  });
+  [
+    ...colours.map((name) => ({ name, value: look[name], ...colour })),
+    ...fonts.map((name) => ({ name, value: look[name], ...font })),
+    ...colours.map((name) => ({ name: `dark.${name}`, value: look.dark?.[name], ...colour })),
+  ].flatMap(({ name, value, fits, rule }) =>
+    value === undefined || fits(value) ? [] : [`pages.look.${name} is "${value}". ${rule}`],
+  );

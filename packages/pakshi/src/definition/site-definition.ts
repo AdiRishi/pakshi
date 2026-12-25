@@ -23,13 +23,19 @@ export interface EmailProvider {
 export interface Look {
   /** Buttons and links, as in "#b3261e". */
   accent?: `#${string}`;
-  /** Behind everything. Without it, white, or almost black for visitors who prefer dark pages. */
+  /** Behind everything. Without it, white, or almost black for visitors who prefer dark pages. With it and without `dark`, the pages look the same for everybody. */
   background?: `#${string}`;
   text?: `#${string}`;
   /** A font file in `public/`, as in "/fonts/inter.woff2", or names as in CSS, such as "Georgia, serif". */
   font?: string;
   /** Another one for headings. */
   headingFont?: string;
+  /**
+   * For visitors who prefer dark pages, if your stylesheet has dark colours too. `accent` and `text`
+   * are those from above unless you give others. Your stylesheet also needs
+   * `:root { color-scheme: light dark }`, or browsers put a colour of their own behind `<Account />`.
+   */
+  dark?: { background: `#${string}`; accent?: `#${string}`; text?: `#${string}` };
 }
 
 export interface SiteDefinition {

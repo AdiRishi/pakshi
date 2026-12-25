@@ -178,6 +178,13 @@ export const SiteDefinitionSchema: Schema.Codec<SiteDefinition> = Schema.Struct(
         text: optional(Schema.String),
         font: optional(Schema.String),
         headingFont: optional(Schema.String),
+        dark: optional(
+          Schema.Struct({
+            background: Schema.String,
+            accent: optional(Schema.String),
+            text: optional(Schema.String),
+          }),
+        ),
       }),
     ),
   }),

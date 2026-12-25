@@ -65,7 +65,10 @@ export interface Palette {
   readonly danger: string;
 }
 
-function paletteOn(background: string, { accent, text: chosen }: Look): Palette {
+function paletteOn(
+  background: string,
+  { accent, text: chosen }: Pick<Look, "accent" | "text">,
+): Palette {
   const behind = parse(background);
   const pureBlack: Rgb = [0, 0, 0];
   const pureWhite: Rgb = [255, 255, 255];
@@ -95,10 +98,9 @@ function paletteOn(background: string, { accent, text: chosen }: Look): Palette 
  * is too close to the background moves towards the text until it isn't.
  */
 export function palettesFor(look: Look = {}) {
-  // Whoever chose a background has one site for everybody, whatever their device prefers.
-  if (look.background !== undefined) {
-    const own = paletteOn(look.background, look);
-    return { light: own, dark: own };
-  }
-  return { light: paletteOn(paper, look), dark: paletteOn(night, look) };
+  const { background, dark } = look;
+  const light = paletteOn(background ?? paper, look);
+  if (dark) return { light, dark: paletteOn(dark.background, { ...look, ...dark }) };
+  // Whoever chose one background has one site for everybody, whatever their device prefers.
+  return { light, dark: background === undefined ? paletteOn(night, look) : light };
 }
