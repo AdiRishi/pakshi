@@ -304,7 +304,7 @@ A new installation starts its clock up to 15 minutes later, because Cloudflare t
 It is a site like any other, in its operator's own account. Its secrets have what it needs to reach the projects, which can be in another account.
 
 1. Write `cloud/site/pakshi.json` with the account and the name, as [the guide for deploying](../docs/deploy.mdx) says. In the account of the projects, its name can't start with `CLOUD_NAME`, or `reconcile` takes its data for that of a project.
-2. Set these secrets with `npx pakshi secret set <name>`. The first is what the stack printed, as JSON on one line. In Cloudflare's dashboard, the token needs these permissions for the account of the projects, each to edit: Workers Scripts, D1, Workers R2 Storage, Workers KV Storage, Vectorize and Artifacts.
+2. Set these secrets with `npx pakshi secret set <name>`. The first is what the stack printed. It prints a JavaScript object, so write it as JSON on one line. In Cloudflare's dashboard, the token needs these permissions for the account of the projects, each to edit: Workers Scripts, D1, Workers R2 Storage, Workers KV Storage, Vectorize and Artifacts.
 
 | Secret                                   | Value                                                                                               |
 | ---------------------------------------- | --------------------------------------------------------------------------------------------------- |
@@ -344,7 +344,7 @@ After a mistake in its records, use `npx pakshi rewind`, and go on with step 3 b
 
 1. Set the secrets of [Put the Cloud site online](#put-the-cloud-site-online) for the new name, with the same `MASTER_SECRET`.
 2. Run `npx pakshi restore <folder>`, and move the domain.
-3. Within five minutes, the site finds out that its records are from before, and puts "Restores of Pakshi Cloud" on Studio's first page. Each project whose record says something else than Cloudflare is there too. Nothing happens to those projects until you decide. A customer who deploys one reads that we look at it. Offers to hand a project over end at once, because one can have been taken back or accepted since.
+3. The site finds out by itself that its records are from before. That takes five minutes, or up to 20 under a new name, because Cloudflare starts the clock of a new site late. It then puts "Restores of Pakshi Cloud" on Studio's first page. "Compare with Cloudflare" works before that. Each project whose record says something else than Cloudflare is there too. Nothing happens to those projects until you decide. A customer who deploys one reads that we look at it. Offers to hand a project over end at once, because one can have been taken back or accepted since.
 4. Open "Compare with Cloudflare" under "Reports". It changes nothing, and lists the differences:
 
 | It says                        | What happened, and what to do                                                                                                                                                                                                                                                                                                                                           |
