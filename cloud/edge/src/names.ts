@@ -31,5 +31,8 @@ export const directory = {
   domain: (hostname: string) => `domain:${hostname}`,
 };
 
+/** What `runWorkflow` answers in place of a site that isn't online. */
+export const offlineAnswer = "offline";
+
 /** On the Studio domain, a request with it goes to the Runtime that is being tested. */
 export const candidateHeaderName = "Pakshi-Candidate";

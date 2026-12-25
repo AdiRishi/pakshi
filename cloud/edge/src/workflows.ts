@@ -9,7 +9,7 @@ import {
 
 import type { Bindings, SiteWorker } from "./bindings.ts";
 import { openWorkflows, workflowsAMinute } from "./limits.ts";
-import { directory, type ProjectProps } from "./names.ts";
+import { directory, offlineAnswer, type ProjectProps } from "./names.ts";
 import { siteOf } from "./project-workers.ts";
 import { type Counting, usageOf } from "./usage.ts";
 
@@ -83,44 +83,43 @@ type Running = Pick<Bindings, "SITES" | "DIRECTORY" | "USAGE">;
 /** What the edge itself does with a run. */
 type Sleeper = Pick<WorkflowStep, "sleep">;
 
-/**
- * Waits while the site isn't online. The project can come back as it was, and then this run goes on.
- * Gives `false` once the project is deleted.
- */
-async function waitForSite(
-  { DIRECTORY }: Running,
-  project: string,
-  startedAt: Date,
-  step: Sleeper,
-) {
-  while ((await DIRECTORY.get(directory.project(project))) === null) {
-    if ((await DIRECTORY.get(directory.gone(project))) !== null) return false;
-    const now = Date.now();
-    // The clock of a new project starts a moment after its site. A run can have 10,000 steps, and a
-    // site can be offline for months.
-    const isNew = now - startedAt.getTime() < 60 * 60_000;
-    // Cloudflare runs this from the top after each sleep. A new name keeps it from counting an
-    // earlier sleep again.
-    await step.sleep(`pakshi: offline at ${now}`, isNew ? "1 minute" : "1 hour");
-  }
-  return true;
+async function stateOf({ DIRECTORY }: Running, project: string) {
+  if ((await DIRECTORY.get(directory.project(project))) !== null) return "online";
+  return (await DIRECTORY.get(directory.gone(project))) === null ? "offline" : "deleted";
 }
 
-/** Lets a site do its part of a run, `work`, once the site is online. */
+/**
+ * Lets a site do its part of a run, `work`. While the site isn't online the run waits, because the
+ * project can come back as it was. It ends once the project is deleted.
+ */
 export async function runForProject(
   env: Running,
   { payload: { project }, instanceId, timestamp }: Readonly<WorkflowEvent<ProjectRun>>,
   step: Sleeper,
-  work: (site: SiteWorker) => Promise<void>,
+  work: (site: SiteWorker) => ReturnType<SiteWorker["runWorkflow"]>,
 ) {
-  if (!(await waitForSite(env, project, timestamp, step))) return;
   const usage = usageOf(env, project);
-  await usage.keepRun(instanceId);
-  try {
-    // SAFETY: The build gives this method to every site's Worker.
-    await work(siteOf(env.SITES, project) as Fetcher & SiteWorker);
-  } finally {
-    await usage.endRun(instanceId);
+  for (;;) {
+    const state = await stateOf(env, project);
+    if (state === "deleted") return;
+    if (state === "online") {
+      await usage.keepRun(instanceId);
+      try {
+        // SAFETY: The build gives this method to every site's Worker, and so does the placeholder.
+        const answer = await work(siteOf(env.SITES, project) as Fetcher & SiteWorker);
+        // The directory can be a minute behind.
+        if (answer !== offlineAnswer) return;
+      } finally {
+        await usage.endRun(instanceId);
+      }
+    }
+    const now = Date.now();
+    // The clock of a new project starts a moment after its site. A run can have 10,000 steps, and a
+    // site can be offline for months.
+    const isNew = now - timestamp.getTime() < 60 * 60_000;
+    // Cloudflare runs this from the top after each sleep. A new name keeps it from counting an
+    // earlier sleep again.
+    await step.sleep(`pakshi: offline at ${now}`, isNew ? "1 minute" : "1 hour");
   }
 }
 

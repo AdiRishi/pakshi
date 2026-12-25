@@ -2,6 +2,7 @@ import type { Json } from "@repo/definition";
 import type { WorkflowStep } from "cloudflare:workers";
 
 import type { ProjectMessage } from "./jobs.ts";
+import type { offlineAnswer } from "./names.ts";
 import type { Usage } from "./usage.ts";
 import type { ProjectRun } from "./workflows.ts";
 
@@ -27,10 +28,13 @@ export interface Bindings {
   readonly EMAILS_A_DAY: number;
 }
 
-/** What a site's Worker has beside `fetch`: see `packages/local/src/vite.ts`. */
+/**
+ * What a site's Worker has beside `fetch`: see `packages/local/src/vite.ts`, and `placeholder.ts` in
+ * `cloud/projects` for a site that isn't online.
+ */
 export interface SiteWorker {
   readonly runWorkflow: (
     event: { readonly instanceId: string; readonly payload: Json },
     step: WorkflowStep,
-  ) => Promise<void>;
+  ) => Promise<typeof offlineAnswer | void>;
 }
