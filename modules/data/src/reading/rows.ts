@@ -25,9 +25,21 @@ export const slugsInPath = ({ definition, fields }: Collection) =>
     .flatMap(([, name]) => name ?? [])
     .filter((name) => fields.has(name));
 
+/** SQL for the addresses of an entry, as `parseAddresses` reads them. */
+export function addressesOf(collection: Collection, alias: string) {
+  const slugs = slugsInPath(collection).map((name) => `, ${valueOf(collection, name, "l")}`);
+  return `(SELECT json_group_array(json_array(l.language${slugs.join("")}))
+    FROM ${collection.source} l WHERE l.id = ${alias}.id)`;
+}
+export const parseAddresses = Schema.decodeUnknownSync(
+  Schema.fromJsonString(
+    Schema.Array(Schema.TupleWithRest(Schema.Tuple([Schema.String]), [Schema.String])),
+  ),
+);
+
 /** What a read selects. A page needs its address in every language, so those come along. */
 export function columnsOf(collection: Collection, alias: string, whole: boolean) {
-  const { source, definition, fields } = collection;
+  const { definition, fields } = collection;
   const long = [...fields.values()].filter(({ field }) => field.kind === "transcript");
   const more =
     whole || !long.length
@@ -42,11 +54,7 @@ export function columnsOf(collection: Collection, alias: string, whole: boolean)
     ),
     more,
   ];
-  if (isContent(definition)) {
-    const slugs = slugsInPath(collection).map((name) => `, ${valueOf(collection, name, "l")}`);
-    columns.push(`(SELECT json_group_array(json_array(l.language${slugs.join("")}))
-      FROM ${source} l WHERE l.id = ${alias}.id) AS languages`);
-  }
+  if (isContent(definition)) columns.push(`${addressesOf(collection, alias)} AS languages`);
   return columns.join(", ");
 }
 

@@ -8,7 +8,7 @@ import type { Row } from "../contract/index.ts";
 import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
 import { decode, filesIn, type FileUse, type FoundFile } from "../values/decode.ts";
 import { pathOf, Seo, seoOf, type PublishedIn } from "./pages.ts";
-import { storedIn, type SavedRow } from "./rows.ts";
+import { parseAddresses, storedIn, type SavedRow } from "./rows.ts";
 
 export interface Shown {
   readonly withPrivate: boolean;
@@ -16,11 +16,6 @@ export interface Shown {
 }
 
 const parseSeo = Schema.decodeUnknownSync(Schema.fromJsonString(Seo));
-const parseLanguages = Schema.decodeUnknownSync(
-  Schema.fromJsonString(
-    Schema.Array(Schema.TupleWithRest(Schema.Tuple([Schema.String]), [Schema.String])),
-  ),
-);
 
 /** Looks up the files that some values name. Those of records are always private. */
 export const findFiles = Effect.fnUntraced(function* (uses: readonly FileUse[]) {
@@ -70,7 +65,7 @@ export const present = Effect.fnUntraced(function* (
         ...values,
       };
 
-    const all = parseLanguages(row.languages ?? "[]");
+    const all = parseAddresses(row.languages ?? "[]");
     const published = languages
       .map((one) => all.find(([language]) => language === one))
       .filter((found) => found !== undefined);

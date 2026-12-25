@@ -84,11 +84,17 @@ export function createSiteWorker({ site, handler }: SiteWorker) {
       );
       const visit = { ...context, visitor, questions };
       const response = await runIn(visit, () => handler.fetch(request));
+      if (madeByPakshi.has(pathname) && !hasOwn(response)) return env.PAKSHI.fetch(request);
       const shown = isPreview ? asPreview(response) : response;
       return nameVersion(request, env, rememberGuest(visit, shown));
     },
   };
 }
+
+const madeByPakshi = new Set(["/sitemap.xml", "/robots.txt"]);
+/** A page means that a route for any address answered, or that there is none. */
+const hasOwn = ({ ok, headers }: Response) =>
+  ok && headers.get("Content-Type")?.includes("text/html") !== true;
 
 /** Cloudflare can answer from another version than a deployment asks for, so it asks who answered. */
 function nameVersion(request: Request, { VERSION }: SiteBindings, response: Response) {
