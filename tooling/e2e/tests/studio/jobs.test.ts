@@ -135,10 +135,11 @@ it("plans an article with a picture for tomorrow at six, on a phone", async () =
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(phone.width);
 
   expect(await visit("/")).not.toContain("frogs");
-  await advanceTo(new Date(Date.now() + 2 * 86_400_000));
+  // The clock stops for a job every five minutes on the way.
+  await advanceTo(new Date(Date.parse(`${tomorrowAt("06:01")}Z`)));
   await settle();
   expect(await visit("/news/the-pond-has-frogs-again")).toContain("eleven of them");
-});
+}, 60_000);
 
 it("confirms a booking on one of the days that the family offered", async () => {
   await staff.call("records.create", {
