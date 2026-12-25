@@ -1,3 +1,4 @@
+import { getRequestHeader } from "@tanstack/react-start/server";
 import { defineSite, content, field, records } from "pakshi";
 import { startTestSite } from "pakshi/testing";
 import { afterAll, expect, it } from "vitest";
@@ -7,7 +8,11 @@ const site = defineSite({
   timeZone: "Europe/London",
   languages: ["en-GB"],
   email: { from: "hello@choir.example" },
-  accounts: { join: "anyone", signInWith: ["email"], fields: { voice: field.text() } },
+  accounts: {
+    join: "anyone",
+    signInWith: ["email"],
+    fields: { voice: field.text(), letters: field.boolean() },
+  },
   data: {
     songs: content({ fields: { title: field.text() } }),
     absences: records({ owned: true, fields: { evening: field.date() } }),
@@ -44,5 +49,23 @@ it("keeps what belongs to a member apart, until they delete their account", asyn
     expect((await site.data.absences.list()).items).toEqual([]);
     expect(await site.accounts.get(accountId)).toBeNull();
     expect(await Array.fromAsync(site.access.holders("songs"))).toEqual([]);
+  });
+});
+
+it("finds the accounts that want letters, and knows from which country somebody comes", async () => {
+  const india = { headers: { "cf-ipcountry": "IN" } };
+  const mira = await local.visitor({ email: "mira@choir.example", voice: "alto" }, india);
+  const guest = await local.visitor();
+  const countryOf = (visitor: typeof mira) =>
+    visitor.run(async () => getRequestHeader("cf-ipcountry") ?? null);
+  expect(await countryOf(mira)).toBe("IN");
+  expect(await countryOf(guest)).toBeNull();
+
+  await guest.run(async () => {
+    await site.accounts.update(mira.accountId ?? "", { letters: true });
+    const found = await Array.fromAsync(site.accounts.all({ where: { letters: true } }));
+    expect(found).toMatchObject([{ email: "mira@choir.example", voice: "alto" }]);
+    const { items } = await site.accounts.list({ where: { voice: { in: ["tenor"] } } });
+    expect(items).toEqual([]);
   });
 });
