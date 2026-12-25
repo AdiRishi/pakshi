@@ -1,5 +1,6 @@
 import { hashOf, openCloudSite, type CloudSite } from "@repo/cloud-contract";
 import { passOn } from "@repo/cloud-projects/testing/pass-on";
+import { runtimeModule } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Redacted from "effect/Redacted";
@@ -184,19 +185,12 @@ export const publish = (
   accepts = { oldest: 1, newest: 1 },
 ) =>
   visitor.run(async () => {
-    const code = `export default class Runtime { fetch() {} queue() {} } // ${version}`;
+    const code = `export const shell = () => ({}); export class Runtime {} // ${version}`;
     await openPlatform().publishRuntime({
       version,
       fingerprint: version,
       accepts,
-      main: "worker.js",
-      modules: [
-        {
-          name: "worker.js",
-          content_type: "application/javascript+module",
-          content_base64: btoa(code),
-        },
-      ],
+      module: runtimeModule(version, new TextEncoder().encode(code)),
       studio: [],
     });
   });

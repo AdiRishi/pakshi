@@ -221,9 +221,9 @@ export const site = defineSite({
         // Not a reference, so that it stays when somebody leaves.
         askedBy: field.text({ label: "Account of who asked for it" }),
         askedAt: field.datetime(),
-        /** What D1 calls the state at that time. */
+        /** What Cloudflare calls the state at that time. */
         bookmark: field.text(),
-        /** What D1 calls the state from before, once the database is touched. */
+        /** What Cloudflare calls the state from before, once the database is touched. */
         wayBack: field.text({ optional: true }),
         startedAt: field.datetime({ optional: true }),
         doneAt: field.datetime({ optional: true }),

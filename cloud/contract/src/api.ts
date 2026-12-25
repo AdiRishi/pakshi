@@ -56,7 +56,7 @@ export const ProjectStatus = Schema.Struct({
   refused: Schema.NullOr(Schema.Struct({ build: Schema.String, reason: Schema.String })),
   /** The project waits for the data of a backup. */
   restoring: Schema.Boolean,
-  /** The last time that somebody took the records back, or tried to. `null` if D1 can't undo it any more. */
+  /** The last time that somebody took the records back, or tried to. `null` if Cloudflare can't undo it any more. */
   rewind: Schema.NullOr(
     Schema.Struct({
       id: Schema.String,
