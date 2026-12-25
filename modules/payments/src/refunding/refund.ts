@@ -98,7 +98,9 @@ const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
         message: "There is no payment with this ID.",
       });
     if (payment.state !== "paid") return yield* stopPayment(payment, amount !== null);
-    if (payment.refunded > 0 && payment.refunded === payment.amount && amount === null) return;
+    const isBack = payment.refunded > 0 && payment.refunded === payment.amount;
+    // Goods can still be the buyer's after all of the money went back in parts.
+    if (isBack && amount === null && payment.goods === null) return;
     subject = { payment };
   }
 

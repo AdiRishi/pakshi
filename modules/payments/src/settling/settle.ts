@@ -204,11 +204,11 @@ const receive = Effect.fnUntraced(function* (arrived: Arrived, payment: Payment 
     Effect.flatMap(refundAtOnce(payment, arrived, why), (all) => save(together(known, all)));
   yield* deliver(payment, arrived, dealOf(payment, attempt)).pipe(
     Effect.flatMap((all) => save(together(known, all))),
+    Effect.catchTag("NotAsAgreed", ({ why }) => refundAll(why)),
     Effect.catchIf(
       (error) => !broken(error) || refusalOf(error) !== undefined,
       (error) => {
         if (error._tag === "SqlError") return Effect.fail(error);
-        if (error._tag === "NotAsAgreed") return refundAll(error.why);
         const refusal: Refusal | undefined = broken(error) ? refusalOf(error) : error;
         return refusal?.code === "full" || refusal?.code === "duplicate"
           ? refundAll("the place was gone")

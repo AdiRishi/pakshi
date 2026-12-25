@@ -163,5 +163,6 @@ export const migrations: Migrations = [
     /* A sale of several things, and the ID of what another module sells with a payment. */
     `ALTER TABLE payments ADD COLUMN lines TEXT NOT NULL DEFAULT '[]'`,
     `ALTER TABLE payments ADD COLUMN goods TEXT`,
+    `CREATE INDEX payments_of_goods ON payments (goods) WHERE goods IS NOT NULL`,
   ],
 ];
