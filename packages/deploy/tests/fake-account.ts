@@ -424,6 +424,7 @@ export function fakeAccount() {
     const index = indexes.get(name);
     if (!index) return refuse(404, 3000, "vectorize.index.not_found");
     if (method === "DELETE") indexes.delete(name);
+    if (method === "GET" && part === undefined) return answer({ name, description: index.mark });
     if (part === "list")
       return answer({
         metadataIndexes: [...index.filters].map((propertyName) => ({ propertyName })),

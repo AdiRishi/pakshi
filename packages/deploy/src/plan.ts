@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 
 import type { SiteBuild } from "./build/read-build.ts";
 import type { RuntimeBuild } from "./build/runtime-build.ts";
-import { findVectors } from "./cloudflare/vectors.ts";
+import { hasVectors } from "./cloudflare/vectors.ts";
 import { readSchedule } from "./cloudflare/workers.ts";
 import { secretNames } from "./site/copy-version.ts";
 import { LiveReleaseRefused, SecretsMissing } from "./site/errors.ts";
@@ -23,8 +23,6 @@ export interface Deployment {
 /** What a deployment would change. Nothing has been changed when it exists. */
 export interface Plan extends Deployment {
   readonly found: FoundSite;
-  /** Only looked up for a site with a search, because the others need no permission for it. */
-  readonly searchIndexes: readonly string[];
   /** What the account doesn't have yet, in words. */
   readonly missing: readonly string[];
   readonly uploadRuntime: boolean;
@@ -46,7 +44,9 @@ export const planDeployment = Effect.fn("planDeployment")(function* (deployment:
   const { names, site, runtime, database, bucket, jobs, deadJobs, searchDatabase, workflows } =
     found;
   const { search } = build.definition;
-  const searchIndexes = search ? yield* findVectors(names.mark) : [];
+  // Only looked up for a site with a search, because the others need no permission for it.
+  const hasSearchIndex =
+    search !== undefined && (yield* hasVectors(names.searchIndex, names.mark));
 
   const stored = new Set(site?.live ? secretNames(site.live) : []);
   const unset = build.definition.secrets.filter((secret) => !stored.has(secret));
@@ -56,7 +56,7 @@ export const planDeployment = Effect.fn("planDeployment")(function* (deployment:
   const isSearchBound =
     searchDatabase !== null &&
     bound("SEARCH")?.id === searchDatabase &&
-    searchIndexes.includes(names.searchIndex) &&
+    hasSearchIndex &&
     bound("VECTORS")?.index_name === names.searchIndex;
   const uploadRuntime =
     !isPaired(found) ||
@@ -82,7 +82,6 @@ export const planDeployment = Effect.fn("planDeployment")(function* (deployment:
   const plan: Plan = {
     ...deployment,
     found,
-    searchIndexes,
     missing: [
       ...(site?.live ? [] : [`the Worker ${names.site}`]),
       ...(runtime?.live ? [] : [`the Worker ${names.runtime}`]),
@@ -91,9 +90,7 @@ export const planDeployment = Effect.fn("planDeployment")(function* (deployment:
       ...(jobs ? [] : [`the queue ${names.jobs}`]),
       ...(deadJobs ? [] : [`the queue ${names.deadJobs}`]),
       ...(search && searchDatabase === null ? [`the database ${names.searchDatabase}`] : []),
-      ...(search && !searchIndexes.includes(names.searchIndex)
-        ? [`the search index ${names.searchIndex}`]
-        : []),
+      ...(search && !hasSearchIndex ? [`the search index ${names.searchIndex}`] : []),
       ...(createWorkflow ? [`the workflow ${names.workflows}`] : []),
     ],
     uploadRuntime,

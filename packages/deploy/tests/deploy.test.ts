@@ -48,6 +48,17 @@ it("needs the permission for Vectorize only for a site with a search", async () 
   expect(await shop.page()).toEqual(online("one", 1));
 });
 
+it("keeps the search for the releases before, when a new one has none", async () => {
+  const shop = openShop();
+  const bound = () =>
+    shop.account.liveVersion("shop-runtime")?.bindings.map(({ name }) => name) ?? [];
+  await shop.deploy(withSearch("one"), "first");
+  // Visitors get the first release until this one has passed its test, which it never does.
+  await expect(shop.deploy(buildOf("broken page"), "second")).rejects.toThrow("can't show");
+  expect(await shop.page()).toEqual(online("one", 1));
+  expect(bound()).toEqual(expect.arrayContaining(["SEARCH", "AI", "VECTORS"]));
+});
+
 it("gives Studio to the Runtime, which answers every request for it", async () => {
   const shop = openShop();
   const studio = () => {

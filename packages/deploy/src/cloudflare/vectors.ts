@@ -24,6 +24,21 @@ export const findVectors = Effect.fn("findVectors")(function* (mark: string) {
   return found.flatMap(({ name, description }) => (description === mark ? [name] : []));
 });
 
+/** Whether there is an index with this name and this mark. */
+export const hasVectors = Effect.fn("hasVectors")(function* (name: string, mark: string) {
+  const { id } = yield* Account;
+  const found = yield* orNull(
+    call({
+      doing: `look for the search index ${name}`,
+      permission,
+      method: "GET",
+      path: `/accounts/${id}/vectorize/v2/indexes/${name}`,
+      answer: Index,
+    }),
+  );
+  return found?.description === mark;
+});
+
 /** What a search leaves out or looks in. */
 const filters = ["collection", "entry"];
 
@@ -34,13 +49,12 @@ const filters = ["collection", "entry"];
 export const createVectors = Effect.fn("createVectors")(function* (
   name: string,
   mark: string,
-  known: readonly string[],
 ) {
   const { id } = yield* Account;
   const indexes = `/accounts/${id}/vectorize/v2/indexes`;
   const doing = `create the search index ${name}`;
   const { dimensions } = embedding;
-  if (!known.includes(name))
+  if (!(yield* hasVectors(name, mark)))
     yield* ensure(
       call({
         doing,
@@ -50,7 +64,7 @@ export const createVectors = Effect.fn("createVectors")(function* (
         body: { name, description: mark, config: { dimensions, metric: "cosine" } },
         answer: Schema.Unknown,
       }),
-      Effect.map(findVectors(mark), (found) => (found.includes(name) ? name : null)),
+      Effect.map(hasVectors(name, mark), (isThere) => (isThere ? name : null)),
       3002,
     );
   const { metadataIndexes } = yield* call({

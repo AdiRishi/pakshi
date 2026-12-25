@@ -32,12 +32,15 @@ import {
 } from "./site/runtime-version.ts";
 import { switchTo } from "./site/switch.ts";
 
-/** Gives the database of the search. */
-const createSearch = Effect.fnUntraced(function* ({ build, found, searchIndexes }: Plan) {
+/**
+ * Gives the database of the search. A new Runtime also needs it for a release without a search,
+ * because an earlier one is still live, or can come back.
+ */
+const createSearch = Effect.fnUntraced(function* ({ build, found, uploadRuntime }: Plan) {
   const { names, searchDatabase } = found;
-  if (!build.definition.search) return null;
+  if (!build.definition.search && !(uploadRuntime && searchDatabase !== null)) return null;
   const database = searchDatabase ?? (yield* createDatabase(names.searchDatabase));
-  yield* createVectors(names.searchIndex, names.mark, searchIndexes);
+  yield* createVectors(names.searchIndex, names.mark);
   return database;
 });
 
