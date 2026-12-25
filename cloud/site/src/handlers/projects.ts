@@ -1,6 +1,7 @@
 import { field } from "pakshi";
 
 import { lookAtMainDomains } from "../domains";
+import { endOldPreviews } from "../previews";
 import { site } from "../site";
 import { bringBack, deleteForGood, start, suspend } from "../wanted";
 
@@ -19,6 +20,8 @@ site.job("start-dead-runs-again", {
 });
 
 site.job("delete-projects-for-good", { cron: "13 * * * *", run: deleteForGood });
+
+site.job("end-old-previews", { cron: "43 * * * *", run: endOldPreviews });
 
 site.job("look-at-main-domains", { cron: "* * * * *", run: lookAtMainDomains });
 

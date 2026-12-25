@@ -120,6 +120,10 @@ export const site = defineSite({
         // What Cloudflare had online when it was asked last. A suspension leaves it as it is.
         liveBuildId: field.reference({ to: "builds", optional: true }),
         liveRuntime: field.text({ optional: true, label: "Live version of the Runtime" }),
+        // Its only preview: a build at an address of its own, until a time.
+        previewAddress: field.text({ optional: true, label: "Address of its preview" }),
+        previewBuildId: field.reference({ to: "builds", optional: true, label: "Its preview" }),
+        previewUntil: field.datetime({ optional: true, label: "When its preview ends" }),
         run: field.text({
           optional: true,
           help: "The one run that brings the project to what is wanted. Empty once it is there.",
@@ -140,7 +144,13 @@ export const site = defineSite({
       },
       unique: ["name"],
       capacity: { max: { organizationId: "projectLimit" }, when: { dataGoesAt: null } },
-      indexes: [["organizationId", "name"], "progressAt", "dataGoesAt", "mainSeenAt"],
+      indexes: [
+        ["organizationId", "name"],
+        "progressAt",
+        "dataGoesAt",
+        "mainSeenAt",
+        "previewUntil",
+      ],
       waiting: { trouble: { not: null } },
     }),
     builds: records({

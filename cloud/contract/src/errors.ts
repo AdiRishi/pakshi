@@ -64,6 +64,6 @@ export class DeployKeyRefused extends Schema.TaggedError<
   override get message() {
     return this.reason === "ended"
       ? "This deploy key doesn't work any more. Somebody ended it, or whoever made it isn't an admin of the project any more. An admin makes a new one on the project's page."
-      : "A deploy key can only deploy, roll back and read the status. Run this on a computer with `npx pakshi login`.";
+      : "A deploy key can only deploy, make a preview, roll back and read the status. Run this on a computer with `npx pakshi login`.";
   }
 }

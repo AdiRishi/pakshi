@@ -53,7 +53,7 @@ it.each(["offline", "deleted"] as const)(
     walks.want({ state });
     expect(await walks.converge()).toMatchObject({ status: "done" });
     expect(previewsOf(walks)).toEqual([]);
-    await expect(preview(walks, "two")).rejects.toThrow();
+    await expect(preview(walks, "two")).rejects.toThrow("isn't online");
   },
 );
 

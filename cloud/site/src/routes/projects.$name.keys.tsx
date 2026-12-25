@@ -24,7 +24,7 @@ function Keys() {
       <h2>Deploy keys</h2>
       <p className="text-muted mt-1">
         For a service that deploys this project without a person, such as GitHub Actions. A key can
-        deploy, roll back and read the status, and nothing else.
+        deploy, make a preview, roll back and read the status, and nothing else.
       </p>
       {keys.length > 0 && (
         <ul className="border-line divide-line mt-6 divide-y border-y">

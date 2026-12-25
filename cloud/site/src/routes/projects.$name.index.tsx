@@ -2,7 +2,8 @@ import { createFileRoute, getRouteApi, Link, useRouter } from "@tanstack/react-r
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect } from "react";
 
-import { Command, Problem, Quiet, State, useChange } from "../components";
+import { Action, Command, Problem, Quiet, State, useChange } from "../components";
+import { publishPreview, stopPreview } from "../pages";
 import { undoDeletion } from "../settings-pages";
 
 export const Route = createFileRoute("/projects/$name/")({ component: Status });
@@ -43,6 +44,7 @@ function Status() {
     working,
     refused,
     missingKeys,
+    preview,
     earlier,
   } = project.useLoaderData();
   useFreshStatus(working !== null);
@@ -93,6 +95,15 @@ function Status() {
           </section>
         )}
       </div>
+
+      {preview && !isOffline && (
+        <Preview
+          {...preview}
+          name={name}
+          isLive={live?.build === preview.build}
+          isWorking={working !== null}
+        />
+      )}
 
       {missingKeys.length > 0 && !isOffline && (
         <section className="mt-8">
@@ -154,6 +165,54 @@ function BringBack({ name }: { readonly name: string }) {
       </Quiet>
       <Problem>{problem}</Problem>
     </div>
+  );
+}
+
+function Preview({
+  name,
+  address,
+  until,
+  build,
+  isLive,
+  isWorking,
+}: {
+  readonly name: string;
+  readonly address: string;
+  readonly until: string;
+  readonly build: string;
+  readonly isLive: boolean;
+  readonly isWorking: boolean;
+}) {
+  const stop = useServerFn(stopPreview);
+  const publish = useServerFn(publishPreview);
+  const { change, isBusy, problem } = useChange();
+  return (
+    <section className="border-line mt-8 rounded-lg border px-5 py-4">
+      <h2>Preview</h2>
+      <a href={address} className="link mt-1 inline-block font-semibold break-all">
+        {new URL(address).host}
+      </a>
+      <p className="mt-2 max-w-xl">
+        {isLive
+          ? "Visitors get this version already."
+          : "Visitors don’t get this version. Anybody with the link sees it, with the live content."}{" "}
+        Nothing is saved, sent or paid there. It ends on {until}.
+      </p>
+      <Problem>{problem}</Problem>
+      <div className="mt-4 flex flex-wrap items-center gap-6">
+        {!isLive && (
+          <Action
+            isBusy={isBusy || isWorking}
+            onClick={() => change(() => publish({ data: { name, build } }))}
+          >
+            Put it online
+          </Action>
+        )}
+        <Quiet isDanger disabled={isBusy} onClick={() => change(() => stop({ data: { name } }))}>
+          End it
+        </Quiet>
+      </div>
+    </section>
   );
 }
 

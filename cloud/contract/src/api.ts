@@ -27,6 +27,10 @@ export const ProjectStatus = Schema.Struct({
   working: Schema.NullOr(Schema.String),
   /** Why the last deployment didn't work. A newer one takes it away. */
   refused: Schema.NullOr(Schema.Struct({ build: Schema.String, reason: Schema.String })),
+  /** A build beside the live one. The page can put it online with `deploy`. */
+  preview: Schema.NullOr(
+    Schema.Struct({ address: Schema.String, build: Schema.String, until: Schema.Date }),
+  ),
   /** Nobody can pay with these companies before the keys are there. The site is online all the same. */
   missingKeys: Schema.Array(Schema.Struct({ company: Schema.String, name: Schema.String })),
   /** Builds that were live before, the last one first. */
@@ -91,6 +95,20 @@ const project = HttpApiGroup.make("project")
       /** `from` is the release that was live, also while a newer one was on its way. */
       success: Schema.Struct({ build: BuildId, release: Schema.Int, from: Schema.Int }),
       error: Refused,
+    }).annotate(NeedsRole, "deployer"),
+    /**
+     * Shows a build with the live data at an address of its own, in place of the preview before. It
+     * returns once the preview is there, which can take more than a minute.
+     */
+    HttpApiEndpoint.put("preview", "/preview", {
+      params,
+      payload: Schema.Struct({ build: BuildId }),
+      success: Schema.Struct({ address: Schema.String, until: Schema.Date }),
+      error: [Refused, NotNow],
+    }).annotate(NeedsRole, "deployer"),
+    HttpApiEndpoint.delete("endPreview", "/preview", {
+      params,
+      error: [Refused, NotNow],
     }).annotate(NeedsRole, "deployer"),
     /** A link with which somebody becomes an owner in Studio, or gets a new password. */
     HttpApiEndpoint.post("ownerLink", "/owner", {

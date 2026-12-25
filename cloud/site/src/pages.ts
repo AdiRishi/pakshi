@@ -8,8 +8,10 @@ import { allowComputer, disconnect, listComputers, LOGIN_DAYS } from "./logins";
 import { listKept } from "./members";
 import { addOrganization, listOrganizations, openOrganizationFor } from "./people";
 import { sitesDomain } from "./platform";
+import { endPreview } from "./previews";
 import { listProjects, addProject, readStatus } from "./projects";
 import { site } from "./site";
+import { deploy } from "./wanted";
 import { say } from "./words";
 
 /** For a list, where one word has to do. */
@@ -95,10 +97,29 @@ export const openProject = createServerFn()
         project.deletedBy === null
           ? null
           : ((await site.accounts.get(project.deletedBy))?.email ?? null),
+      preview: status.preview && { ...status.preview, until: say(status.preview.until) },
       live: status.live && { ...status.live, since: say(status.live.since) },
       earlier: status.earlier.map((one) => ({ ...one, since: say(one.since) })),
     };
   });
+
+const preview = z.object({ name: z.string() });
+
+export const stopPreview = createServerFn({ method: "POST" })
+  .validator(preview)
+  .handler(({ data }) =>
+    problemOf(async () => endPreview((await openForVisitor(data.name)).project)),
+  );
+
+/** Deploys the build that the page showed, whatever the preview has by now. */
+export const publishPreview = createServerFn({ method: "POST" })
+  .validator(preview.extend({ build: z.string() }))
+  .handler(({ data: { name, build } }) =>
+    problemOf(async () => {
+      const { account, project } = await openForVisitor(name);
+      await deploy(project, build, { accountId: account.id, deployKey: null });
+    }),
+  );
 
 export const openConnection = createServerFn().handler(async () => {
   const { email } = await site.accounts.require();
