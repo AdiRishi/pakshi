@@ -97,11 +97,12 @@ export function seoOf(
   written: { readonly title?: string; readonly description?: string; readonly image?: Json },
   address: PublishedIn,
   published: readonly PublishedIn[],
+  siteName: string,
 ): Json {
   const own = seoFrom(collection, values);
   const description = written.description || own.description;
   return {
-    title: written.title || own.title || description,
+    title: written.title || own.title || description || siteName,
     description,
     image: written.image ?? own.image,
     url: { $path: pathOf(collection, address) },

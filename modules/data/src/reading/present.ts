@@ -23,7 +23,7 @@ export const present = Effect.fnUntraced(function* (
   shown: Shown,
 ) {
   const { definition } = collection;
-  const { languages } = (yield* Call).release.definition;
+  const { languages, name: siteName } = (yield* Call).release.definition;
   const fields = fieldsOf(definition);
   const isPrivate = !isContent(definition);
   const entries = rows.map((row) => ({
@@ -72,7 +72,7 @@ export const present = Effect.fnUntraced(function* (
     return {
       ...entry,
       url: { $path: pathOf(collection, address) },
-      seo: seoOf(collection, open, written, address, published),
+      seo: seoOf(collection, open, written, address, published, siteName),
     };
   });
 });
