@@ -13,7 +13,7 @@ import * as Schema from "effect/Schema";
 
 import { calling } from "../calling.ts";
 import { atSimulatedTime, moveClockTo } from "../simulation/clock.ts";
-import { advanceTo, readNextDue, settle } from "../simulation/run.ts";
+import { advanceTo, readNextDue, settle, stepTo } from "../simulation/run.ts";
 import { onlyDeployer } from "./only-deployer.ts";
 
 const decodeTime = decodeInput(Schema.Struct({ to: Schema.Int }));
@@ -103,6 +103,17 @@ export const simulationRoutes = Layer.mergeAll(
         const { to } = yield* decodeTime(yield* request.json);
         yield* moveClockTo(to);
         return yield* done;
+      }),
+    ),
+  ),
+  HttpRouter.add(
+    "POST",
+    "/simulation/step",
+    onlyDeployer(
+      Effect.gen(function* () {
+        const request = yield* HttpServerRequest.HttpServerRequest;
+        const { to } = yield* decodeTime(yield* request.json);
+        return HttpServerResponse.jsonUnsafe(yield* stepTo(to));
       }),
     ),
   ),

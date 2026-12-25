@@ -27,6 +27,14 @@ export { exportWaitSeconds } from "./export-wait.ts";
 export type { BlockLabels, FieldDefinition, FieldKind, Fields } from "./fields.ts";
 export { formInputs } from "./form-inputs.ts";
 export { blockLabelOf, labelOf } from "./labels.ts";
+export {
+  companiesOf,
+  isPaymentCompany,
+  type KeyOf,
+  type PaymentCompany,
+  paymentCompanies,
+  requiredSecrets,
+} from "./owner-keys.ts";
 export { hiddenFields, startOf } from "./show-if.ts";
 export type {
   CapacityRule,

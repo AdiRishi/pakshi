@@ -8,7 +8,6 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
-export const googleSettings = ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"] as const;
 export const googlePath = "/pakshi/sign-in/google";
 export const googleOrigin = "https://accounts.google.com";
 

@@ -14,6 +14,7 @@ import { everyMinute, isPaired, type Plan } from "./plan.ts";
 import { Progress } from "./progress.ts";
 import { assetsToKeep, writeAssetsRecord } from "./site/assets-record.ts";
 import { type ClaimedWorker, claimWorkers } from "./site/claim.ts";
+import { SecretsMissing } from "./site/errors.ts";
 import { writeLabel } from "./site/label.ts";
 import {
   checkStillLive,
@@ -172,6 +173,8 @@ export const deploySite = Effect.fn("deploySite")(function* <E = never, R = neve
 ) {
   const { build, found, unchanged } = plan;
   const { names } = found;
+  const { required } = plan.secrets;
+  if (required.length) return yield* new SecretsMissing({ names: required });
   const report = yield* Progress;
   if (plan.missing.length) yield* report(`Creating ${plan.missing.join(", ")}`);
   const workers = yield* claimWorkers(found);
@@ -186,7 +189,7 @@ export const deploySite = Effect.fn("deploySite")(function* <E = never, R = neve
       yield* (yield* openRuntime(runtime, storage.database))(runtime.live).activate(
         unchanged.release,
       );
-    return { release: unchanged.release, address, changed: false };
+    return { release: unchanged.release, address, changed: false, isEverywhere: true };
   }
 
   const pair = pairOf(plan);
@@ -242,6 +245,6 @@ export const deploySite = Effect.fn("deploySite")(function* <E = never, R = neve
       pair: pair.id,
     }),
   });
-  yield* switchTo(site, { version, release }, client, connectWorkflows(plan));
-  return { release, address, changed: true };
+  const isEverywhere = yield* switchTo(site, { version, release }, client, connectWorkflows(plan));
+  return { release, address, changed: true, isEverywhere };
 });

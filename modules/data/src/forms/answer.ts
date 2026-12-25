@@ -68,8 +68,7 @@ export function notSent(
   return show(visit, {
     title,
     status,
-    body: html`<h1>${title}</h1>
-      <p class="lead">${message}</p>
+    body: html`<p class="lead">${message}</p>
       ${
         list.length > 0 &&
         html`<ul>

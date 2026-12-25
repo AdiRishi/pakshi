@@ -2,6 +2,7 @@ import { checkLanguages, checkTimeZone } from "./check/basics.ts";
 import { checkCapacity } from "./check/capacity.ts";
 import { checkDeleting } from "./check/deleting.ts";
 import { checkFields } from "./check/fields.ts";
+import { checkLook } from "./check/look.ts";
 import { checkNames } from "./check/names.ts";
 import { checkPath } from "./check/path.ts";
 import { checkSchedule } from "./check/schedule.ts";
@@ -36,6 +37,7 @@ export function checkDefinition(site: Checked): readonly string[] {
     ...checkDeleting(site),
     ...checkFields("accounts", site.accounts?.fields ?? {}, site, null),
     ...checkShop(site),
+    ...checkLook(site),
     ...(site.handlers?.jobs ?? []).flatMap(({ name, cron }) => checkSchedule(name, cron)),
   ];
 }

@@ -1,7 +1,7 @@
 import { Access } from "@repo/access";
 import { refusalOf } from "@repo/data";
 import { newSecret } from "@repo/definition";
-import { Call } from "@repo/runtime";
+import { Call, Refusal } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -12,7 +12,7 @@ import { runningPlansOf } from "../books/running-plans.ts";
 import type { PaymentsInput } from "../contract/index.ts";
 import { moneyText } from "../money-text.ts";
 import type { Amount } from "../provider/index.ts";
-import { providerNameFor, Providers } from "../providers.ts";
+import { providerNameFor, Providers, providerTitle } from "../providers.ts";
 import { opensOf } from "../rules/opens.ts";
 import { answersAgain, nothingToPay, purchaseName, type Sale } from "../rules/purchase.ts";
 import { decide } from "../rules/taking-over.ts";
@@ -33,6 +33,7 @@ export const start = Effect.fn("payments.start")(function* (
 ) {
   const provider = yield* providerNameFor(input.amount.$money[1]);
   const sale = yield* readSale(input);
+  if (sale.amount.minor > 0) yield* checkKeys(provider, sale.amount.currency);
   yield* checkLeast(provider, sale.amount);
   if (sale.first !== null) yield* checkLeast(provider, { ...sale.amount, minor: sale.first });
   const buyer = yield* readBuyer(sale, input.buyer);
@@ -53,15 +54,26 @@ export const start = Effect.fn("payments.start")(function* (
   );
 });
 
+/** A site goes online before its owner has the keys. Until then nothing starts and no place is held. */
+const checkKeys = Effect.fnUntraced(function* (name: string, currency: string) {
+  const missing = yield* (yield* Providers).missing(name);
+  if (!missing.length) return;
+  const title = yield* providerTitle(name);
+  return yield* new Refusal({
+    code: "cannot_pay",
+    message: `Nobody can pay in ${currency} yet, because Pakshi has no keys for ${title}.`,
+    fix: `Set ${missing.join(", ")} with \`pakshi secret set\`. Until then, say on the page that people can't pay yet: refused(error, "cannot_pay").`,
+  });
+});
+
 /** Nobody could pay less than a provider charges, so the site hears of it at once. */
 const checkLeast = Effect.fnUntraced(function* (name: string, amount: Amount) {
-  // Without its keys nobody can pay at all, and the payment page says so.
-  const provider = yield* Effect.option((yield* Providers).get(name));
-  if (provider._tag === "None" || amount.minor === 0) return;
-  const least = provider.value.least(amount.currency);
+  if (amount.minor === 0) return;
+  const provider = yield* (yield* Providers).get(name);
+  const least = provider.least(amount.currency);
   if (amount.minor < least)
     return yield* invalid(
-      `${provider.value.name} charges no less than ${moneyText({ ...amount, minor: least }, "en")}.`,
+      `${provider.name} charges no less than ${moneyText({ ...amount, minor: least }, "en")}.`,
     );
 });
 

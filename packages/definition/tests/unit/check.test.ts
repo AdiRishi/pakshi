@@ -147,6 +147,11 @@ it.each<[string, SiteDefinition, string]>([
     }),
     `a and b delete each other. Use whenDeleted: "refuse" or "clear" in one of them.`,
   ],
+  [
+    "a font that isn't a file or a name",
+    siteOf({}, { pages: { look: { accent: "#b3261e", font: "inter.woff2;}" } } }),
+    `pages.look.font is "inter.woff2;}". Write the path of a font file in public/, as in "/fonts/inter.woff2", or names as in CSS, such as "Georgia, serif".`,
+  ],
 ])("explains %s", (_, site, problem) => {
   expect(checkDefinition(site)).toEqual([problem]);
 });

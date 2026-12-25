@@ -241,7 +241,8 @@ export interface Payments<S extends SiteDefinition> {
    * If they own it but still pay for a bigger plan, `url` is a page that offers to stop that plan. A
    * sale that `creates` something for nothing needs an email, from the account or from `buyer`. Without a visitor, in
    * src/handlers, the buyer signs in at the `url` if they must. Refusals: "invalid", also for
-   * a zero amount with `every`, and from `creates` "duplicate" and "full".
+   * a zero amount with `every`, "cannot_pay" while the live site has no keys of the payment provider,
+   * and from `creates` "duplicate" and "full".
    */
   start(
     payment: Sale<S> & (SellsNew<S> | Renews<S> | ForRecord<S>),

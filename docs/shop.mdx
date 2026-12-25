@@ -61,8 +61,10 @@ export const setQuantity = createServerFn({ method: "POST" })
   .validator(z.object({ lineId: z.string(), quantity: z.number().int().min(0) }))
   .handler(({ data }) => site.shop.cart.set(data.lineId, data.quantity));
 
+const discount = z.object({ code: z.string() });
+
 export const applyCode = createServerFn({ method: "POST" })
-  .validator(z.object({ code: z.string() }))
+  .validator((form: FormData) => discount.parse(Object.fromEntries(form)))
   .handler(({ data }) => site.shop.cart.applyCode(data.code));
 
 export const checkout = createServerFn({ method: "POST" }).handler(async () => {
@@ -156,19 +158,19 @@ function CartPage() {
       {cart.lines.map(({ id, title, options, quantity, total, problem }) => (
         <p key={id}>
           {title} {Object.values(options).join(", ")}, {quantity}, {total.text}
-          <button onClick={async () => setCart(await setQuantity({ data: { lineId: id, quantity: 0 } }))}>
+          <button onClick={() => void setQuantity({ data: { lineId: id, quantity: 0 } }).then(setCart)}>
             Remove
           </button>
           {problem && <strong>{problem}</strong>}
         </p>
       ))}
-      <form action={async (form) => setCart(await applyCode({ data: { code: String(form.get("code")) } }))}>
+      <form action={async (data) => setCart(await applyCode({ data }))}>
         <input name="code" aria-label="Discount code" />
         <button>Use code</button> {cart.codeProblem}
       </form>
       {cart.discount && <p>Discount: {cart.discount.amount.text}</p>}
       <p>{cart.total.text}, and delivery</p>
-      <button onClick={() => pay()}>Check out</button>
+      <button onClick={() => void pay()}>Check out</button>
     </main>
   );
 }

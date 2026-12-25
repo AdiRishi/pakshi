@@ -1,5 +1,8 @@
-import type { ChosenColours, Palette } from "../colours/palette.ts";
-import { palettesFor } from "../colours/palette.ts";
+import type { SiteDefinition } from "@repo/definition";
+
+import { palettesFor, type Palette } from "../palette.ts";
+
+type Look = SiteDefinition["pages"]["look"];
 
 const names = [
   "background",
@@ -13,28 +16,46 @@ const names = [
   "danger",
 ] as const satisfies readonly (keyof Palette)[];
 
-/** An older browser that doesn't know `light-dark` gets the light colours. */
-function variables(colours: ChosenColours) {
-  const { light, dark } = palettesFor(colours);
+/**
+ * An older browser that doesn't know `light-dark` gets the light colours. Inside a page of the site,
+ * its background shows through as soon as we know which one it is.
+ */
+function colours(look: Look) {
+  const { light, dark } = palettesFor(look);
   const declare = (value: (name: keyof Palette) => string) =>
     names.map((name) => `--${name}:${value(name)};`).join("");
   return `:root{color-scheme:light;${declare((name) => light[name])}}
 @supports (color:light-dark(red,red)){
 :root{color-scheme:light dark;${declare((name) => `light-dark(${light[name]},${dark[name]})`)}}
-:root.framed{color-scheme:light}}`;
+:root.framed{color-scheme:light}}
+${look?.background === undefined ? "" : ".framed body{background:none}"}`;
+}
+
+const device = 'system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif';
+
+/** A file gets a name here, because the site's stylesheet can call it anything. */
+function fonts({ font = device, headingFont = font }: NonNullable<Look> = {}) {
+  const declare = (name: string, value: string) => {
+    if (!value.startsWith("/")) return `:root{--${name}:${value}}`;
+    // A file with one weight shows that one, and never a copy that the browser made bold.
+    return `@font-face{font-family:"${name}";src:url("${value}");font-weight:100 900;font-display:swap}
+:root{--${name}:"${name}",${device}}`;
+  };
+  return `${declare("font", font)}\n${declare("heading", headingFont)}`;
 }
 
 const rules = `
 *,*::before,*::after{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
-body{margin:0;background:var(--background);color:var(--text);font:1.0625rem/1.5 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;overflow-wrap:break-word}
+body{margin:0;background:var(--background);color:var(--text);font:1.0625rem/1.5 var(--font);overflow-wrap:break-word}
 .column{max-width:26rem;margin:0 auto;padding:1.25rem 1.25rem 4rem}
 .column.wide{max-width:36rem}
 .site{margin:0 0 3rem;font-weight:600}
 .site a{color:inherit;text-decoration:none}
 .site a:hover{text-decoration:underline;text-underline-offset:.2em}
-h1{margin:0 0 .5rem;font-size:1.875rem;line-height:1.15;font-weight:650;letter-spacing:-.018em;text-wrap:balance}
-h2{margin:0 0 .75rem;font-size:1.1875rem;line-height:1.3;font-weight:650}
+.title{margin:0 0 .5rem;font:650 1.875rem/1.15 var(--heading);letter-spacing:-.018em;text-wrap:balance}
+.framed .title{font-size:1.5rem}
+section h2{margin:0 0 .75rem;font:650 1.1875rem/1.3 var(--heading)}
 p{margin:0 0 1rem}
 .lead,.help{color:var(--muted)}
 .lead{margin-bottom:1.75rem}
@@ -81,7 +102,8 @@ input:not([type=checkbox],[type=radio],[type=file]):focus-visible,select:focus-v
 .notice{margin:0 0 1.5rem;padding:.75rem 1rem;border-radius:.5rem;background:var(--soft)}
 .notice.bad{background:none;border:1px solid var(--danger);color:var(--danger)}
 section{padding:2rem 0;border-top:1px solid var(--rule)}
-.framed .column{max-width:none;padding:1.5rem 1.25rem}
+.framed .column{margin:0;padding:.25rem}
+.framed section:last-child{padding-bottom:0}
 @media (min-width:40rem){
 .column{padding-top:2.5rem}
 .site{margin-bottom:4.5rem}
@@ -90,4 +112,4 @@ section{padding:2rem 0;border-top:1px solid var(--rule)}
 @media (prefers-contrast:more){:root{--muted:var(--text);--edge:var(--text)}}
 `;
 
-export const stylesFor = (colours: ChosenColours) => variables(colours) + rules;
+export const stylesFor = (look: Look) => fonts(look) + colours(look) + rules;

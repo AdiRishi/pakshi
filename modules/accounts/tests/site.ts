@@ -8,7 +8,7 @@ import {
   simulatedEmails,
 } from "@repo/email/runtime";
 import { filesLayer, filesModule } from "@repo/files/runtime";
-import { Colours, html, pagesModule } from "@repo/pages";
+import { html } from "@repo/pages";
 import { Call, Database, Events, Jobs, Limits, Settings, Site, type Visitor } from "@repo/runtime";
 import {
   addRelease,
@@ -107,7 +107,7 @@ export async function openSite({ accounts, timeZone = "Asia/Kolkata", google }: 
       ),
     ),
   );
-  const app = Layer.mergeAll(accountsLayer, Colours.layer).pipe(
+  const app = accountsLayer.pipe(
     Layer.provideMerge(carts),
     Layer.provideMerge(signedInLayer),
     Layer.provideMerge(
@@ -171,7 +171,7 @@ export async function openSite({ accounts, timeZone = "Asia/Kolkata", google }: 
     return result;
   };
 
-  const own = [limitsModule, emailModule, filesModule, pagesModule, accountsModule];
+  const own = [limitsModule, emailModule, filesModule, accountsModule];
   await during(
     migrate([
       { module: "releases", migrations: releaseMigrations },

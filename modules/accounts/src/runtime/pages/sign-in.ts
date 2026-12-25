@@ -1,6 +1,7 @@
 import { isAddress } from "@repo/email";
 import {
   button,
+  cameFrom,
   form as formTo,
   formParts,
   goOn,
@@ -61,41 +62,40 @@ export const showSignIn = Effect.fnUntraced(function* (
   const parts = formParts(visit.language.texts);
   const hasEmail = signInWith.includes("email");
   const hasGoogle = signInWith.includes("google");
-  const body = html`<h1>${say.signIn}</h1>
-    ${hasEmail && html`<p class="lead">${join === "anyone" ? say.signInLeadNew : say.signInLead}</p>`}
-    ${problem !== undefined && notice(problem, true)}
-    ${
-      hasEmail &&
-      formTo(
-        { to: signInPath },
-        hidden("returnTo", returnTo),
-        parts.input({
-          name: "email",
-          label: say.email,
-          value: email,
-          error: emailError,
-          attributes: {
-            type: "email",
-            autocomplete: "email",
-            autocapitalize: "none",
-            spellcheck: "false",
-            maxlength: 254,
-            // In a frame it would take the page of the site to this place.
-            autofocus: !visit.framed,
-          },
-        }),
-        button(say.emailCode),
-      )
-    }
-    ${hasEmail && hasGoogle && html`<p class="or">${say.or}</p>`}
-    ${
-      hasGoogle &&
-      formTo(
-        { to: googlePath, leaves: true },
-        hidden("returnTo", returnTo),
-        html`<button${hasEmail && html` class="second"`}>${googleSign}${say.google}</button>`,
-      )
-    }`;
+  const body = html`${hasEmail && html`<p class="lead">${join === "anyone" ? say.signInLeadNew : say.signInLead}</p>`}
+  ${problem !== undefined && notice(problem, true)}
+  ${
+    hasEmail &&
+    formTo(
+      { to: signInPath },
+      hidden("returnTo", returnTo),
+      parts.input({
+        name: "email",
+        label: say.email,
+        value: email,
+        error: emailError,
+        attributes: {
+          type: "email",
+          autocomplete: "email",
+          autocapitalize: "none",
+          spellcheck: "false",
+          maxlength: 254,
+          // In a frame it would take the page of the site to this place.
+          autofocus: !visit.framed,
+        },
+      }),
+      button(say.emailCode),
+    )
+  }
+  ${hasEmail && hasGoogle && html`<p class="or">${say.or}</p>`}
+  ${
+    hasGoogle &&
+    formTo(
+      { to: googlePath, leaves: true },
+      hidden("returnTo", returnTo),
+      html`<button${hasEmail && html` class="second"`}>${googleSign}${say.google}</button>`,
+    )
+  }`;
   return yield* show(visit, {
     title: say.signIn,
     status,
@@ -132,7 +132,10 @@ export const signInRoutes = [
     "GET",
     signInPath,
     Effect.fnUntraced(function* (visit) {
-      const { href } = returnAddress(visit, visit.url.searchParams.get("returnTo"));
+      const { href } = returnAddress(
+        visit,
+        visit.url.searchParams.get("returnTo") ?? cameFrom(visit),
+      );
       // They are in already, for example in another window.
       if (yield* Effect.orDie(findSession)) return yield* leave(visit, new URL(href));
       return yield* showSignIn(visit, href);

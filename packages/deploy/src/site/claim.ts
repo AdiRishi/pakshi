@@ -5,8 +5,10 @@ import { createWorker, deployVersion, uploadVersion, type Version } from "../clo
 import { type FoundSite, type FoundWorker, foundWorker } from "./look.ts";
 import type { Names } from "./names.ts";
 
+/** A browser that still gets it right after the first deployment asks again by itself. */
 const placeholder = `export default {
-  fetch: () => new Response("This site isn't online yet.", { status: 503 }),
+  fetch: () =>
+    new Response("This site isn't online yet.", { status: 503, headers: { Refresh: "2" } }),
 };`;
 
 export interface ClaimedWorker extends FoundWorker {

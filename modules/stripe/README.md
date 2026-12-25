@@ -6,7 +6,7 @@ This provider has run against Stripe's test mode. `pnpm --filter @repo/stripe te
 
 ## What it needs
 
-`settings` in [src/settings.ts](src/settings.ts) names each value and says where to find it.
+`settings` in [src/settings.ts](src/settings.ts) names each value that the owner gives, and says where to find it.
 
 `sendNoticesTo({ url, secretKey, secret })` makes the webhook endpoint, or updates it, and returns the signing secret to keep as `STRIPE_WEBHOOK_SECRET`. The Runtime calls it each time a release goes live, and keeps the secret in its database. If the owner sets `STRIPE_WEBHOOK_SECRET`, Pakshi leaves the endpoint alone. Stripe shows a secret only once, so if the old one is lost, the function makes a new endpoint and removes the old one. `noticeEvents` lists the events for somebody who makes the endpoint by hand. An endpoint made by hand must use the API version in [src/api.ts](src/api.ts).
 

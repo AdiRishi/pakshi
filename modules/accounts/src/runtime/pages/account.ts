@@ -86,8 +86,7 @@ const showAccount = Effect.fnUntraced(function* (
   const { fields, timeZone } = yield* askedFields;
   const others = yield* (yield* AccountSections).show(id, visit);
   const isWrong = faults.size > 0 || nameError !== undefined;
-  const body = html`<h1>${say.account}</h1>
-    <p class="lead">${say.signedInAs}<strong>${email}</strong></p>
+  const body = html`<p class="lead">${say.signedInAs}<strong>${email}</strong></p>
     ${visit.url.searchParams.has("saved") && !isWrong && notice(say.saved)}
     <section>
       <h2>${say.details}</h2>
@@ -168,8 +167,7 @@ export const accountRoutes = [
       const { payments } = (yield* Call).release.definition;
       const recent = yield* isRecent(account);
       const title = recent ? say.deleteTitle : say.deleteAgain;
-      const body = html`<h1>${title}</h1>
-        <p class="lead">
+      const body = html`<p class="lead">
           ${recent ? say.deleteWhy(account.email) : say.deleteAgainWhy}${
             recent && payments && ` ${say.deletePaid}`
           }

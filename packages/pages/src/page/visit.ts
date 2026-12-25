@@ -43,3 +43,9 @@ export function returnAddress({ url }: Pick<Visit, "url">, asked: string | null)
   const isOwn = address.origin === home.origin && address.protocol === home.protocol;
   return isOwn ? address : home;
 }
+
+/** The page of the site that led here, for a link that doesn't say where to return to. */
+export function cameFrom({ headers, framed }: Pick<Visit, "headers" | "framed">) {
+  const page = URL.parse(headers.get("Referer") ?? "");
+  return framed || page?.pathname.startsWith("/pakshi/") ? null : (page?.href ?? null);
+}

@@ -636,9 +636,6 @@ importers:
       '@repo/definition':
         specifier: workspace:*
         version: link:../../packages/definition
-      '@repo/pages':
-        specifier: workspace:*
-        version: link:../../packages/pages
       '@repo/staff-client':
         specifier: workspace:*
         version: link:../../packages/staff-client
@@ -1644,9 +1641,6 @@ importers:
       '@repo/files':
         specifier: workspace:*
         version: link:../../modules/files
-      '@repo/pages':
-        specifier: workspace:*
-        version: link:../pages
       '@repo/payments':
         specifier: workspace:*
         version: link:../../modules/payments

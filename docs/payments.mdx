@@ -100,6 +100,7 @@ export const bookClass = createServerFn({ method: "POST" })
       }));
     } catch (error) {
       if (refused(error, "full")) return "There aren't enough places left.";
+      if (refused(error, "cannot_pay")) return "You can't pay on this website yet. Please write to us.";
       throw error;
     }
     throw redirect({ href: url });
@@ -123,7 +124,7 @@ site.on("payment.paid", async ({ created }) => {
 
 `creates` checks the [limit](./records.mdx#limits) and holds the places while the visitor pays, for about half an hour. The booking exists when the money is there. If they don't pay, the places are free again. No read shows a booking that isn't paid, and `left` counts the held places.
 
-On the page, call `bookClass` through [`useServerFn`](./pages.mdx#rules-that-cost-people-time).
+On the page, call `bookClass` through [`useServerFn`](./pages.mdx#rules-that-cost-people-time). Give the payment page [your colours and fonts](./pages.mdx#the-look-of-the-pages-that-pakshi-serves), so that people know that they are still with you.
 
 ## What you can sell
 
@@ -243,7 +244,9 @@ const sorry = (id: string) =>
   site.payments.refund({ bookings: id }, { amount: pounds(10), keep: true, once: "sorry" });
 ```
 
-`refund(payment.id)` gives back one payment, and ends the access that it gave. To cancel and keep the money, `delete` the record. Staff can refund in Studio too, so a site needs no refund page of its own.
+`refund(payment.id)` gives back one payment, deletes the records that it created, and ends the access that it gave. That also works for a payment of zero, such as a free place: no money moves, and the place is free again. To cancel and keep the money, `delete` the record. Staff can refund in Studio too, so a site needs no refund page of its own.
+
+`payment.refunded` is sent each time. `removed` has the records, and `payment.refunded` the amount, which is `null` if there was nothing to give back. Pakshi itself emails the buyer when money goes back, so leave that out of your own email.
 
 ## What came in
 
@@ -328,11 +331,14 @@ const currencyOfVisitor = () => (getRequestHeader("cf-ipcountry") === "IN" ? "IN
 
 One site can use several, as in `{ GBP: "stripe", INR: "razorpay" }`. In development and in tests, payments are simulated and need no keys. [Deploy](./deploy.mdx#payments) lists the keys for the live site, and what to do before the first real sale.
 
+**A site can go online before the owner has the keys.** Stripe and Razorpay want to see a website before they open an account. Until the keys are there, visitors see every page, and `start` refuses with the code `cannot_pay`. Nothing is saved and no place is held. Catch it and say that people can't pay yet, as `bookClass` does. A sale with an amount of zero works without keys.
+
 ## Refusals
 
 | Code or message | What to do |
 | --- | --- |
 | `full` | Say that no place is left, and offer another day or a waiting list. |
+| `cannot_pay` | The live site has no keys of the payment provider yet. Say on the page that people can't pay yet. `npx pakshi deploy` names the keys. |
 | `duplicate` | A `unique` rule has it already, or somebody is paying for it. Say so. |
 | `invalid` | Read `error.message`. It names an empty list, a wrong currency, or a refund of more than is left. |
 | `Type 'number' is not assignable to type 'Money'` | Write `money(25, "GBP")`. |
