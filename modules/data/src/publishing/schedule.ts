@@ -7,7 +7,8 @@ import * as Schema from "effect/Schema";
 
 import { orRefuse } from "../refusals.ts";
 import { findContent, findEntry, unchanged, type EntryName } from "./draft.ts";
-import { finished, publish, type ToPublish } from "./publish.ts";
+import { finished } from "./finished.ts";
+import { publish, type ToPublish } from "./publish.ts";
 
 /** Publishes an entry whose time has come. */
 export const publishJob = call("data.publish", {

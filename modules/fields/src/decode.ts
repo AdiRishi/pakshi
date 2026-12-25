@@ -1,10 +1,9 @@
 import type { FieldDefinition, Fields, Json, StoredFile, StoredImage } from "@repo/definition";
 import * as Option from "effect/Option";
-import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import { keyOf } from "./keys.ts";
-import { filesInDocument } from "./named-files.ts";
+import { changeParts, partsIn } from "./rich-text.ts";
 import { fallbackOf, fromScalar, isOptional, textOf } from "./scalars.ts";
 import type { Stored, Values } from "./values.ts";
 
@@ -17,7 +16,6 @@ export const readText = orNothing(Schema.Tuple([Schema.Json, Schema.String]));
 const readLines = Schema.Array(Schema.Struct({ at: Schema.Finite, text: Schema.String }));
 export const readTranscript = orNothing(Schema.Tuple([Schema.String, readLines, Schema.String]));
 export const readItems = orNothing(Schema.Array(Schema.JsonObject));
-const readObject = orNothing(Schema.JsonObject);
 
 export type FoundFile = StoredFile & Pick<StoredImage, "width" | "height">;
 
@@ -36,6 +34,8 @@ export function filesIn(fields: Fields, stored: Stored, isPrivate = false): read
     const value = stored[keyOf(name, field)] ?? null;
     if (value === null) return [];
     const hidden = isPrivate || ("private" in field && field.private === true);
+    const inItems = () =>
+      itemsIn(field, value).flatMap((item) => filesIn(item.fields, item.values, hidden));
     switch (field.kind) {
       case "file":
         return [{ id: textOf(value), private: hidden }];
@@ -44,22 +44,50 @@ export function filesIn(fields: Fields, stored: Stored, isPrivate = false): read
       case "transcript":
         return [{ id: readTranscript(value)?.[0] ?? "", private: hidden }];
       case "richText":
-        return filesInDocument(value).map((id) => ({ id, private: hidden }));
-      case "list":
-      case "blocks":
-        return (readItems(value) ?? []).flatMap((item) =>
-          filesIn(insideOf(field, item), item, hidden),
-        );
+        return [
+          ...partsIn(documentIn(value)).flatMap((part) => {
+            const id = part.type === "image" && readImage(part.attrs.image)?.[0];
+            return id ? [{ id, private: hidden }] : [];
+          }),
+          ...inItems(),
+        ];
       default:
-        return [];
+        return inItems();
     }
   });
 }
 
-export const insideOf = (
+const documentIn = (value: Json) => readText(value)?.[0] ?? null;
+
+const insideOf = (
   field: Extract<FieldDefinition, { kind: "list" | "blocks" }>,
   item: Stored,
 ): Fields => (field.kind === "list" ? field.fields : (field.types[textOf(item.type)] ?? {}));
+
+interface Inside {
+  readonly fields: Fields;
+  readonly values: Stored;
+}
+
+/** The items of a list, or the blocks of a page or a text, each with the fields that it has. */
+export function itemsIn(field: FieldDefinition, value: Json): readonly Inside[] {
+  switch (field.kind) {
+    case "list":
+    case "blocks":
+      return (readItems(value) ?? []).map((item) => ({
+        fields: insideOf(field, item),
+        values: item,
+      }));
+    case "richText":
+      return partsIn(documentIn(value)).flatMap((part) =>
+        part.type === "block"
+          ? [{ fields: field.blocks?.[part.attrs.block] ?? {}, values: part.attrs.values }]
+          : [],
+      );
+    default:
+      return [];
+  }
+}
 
 /** A picture in wire form. */
 export const describeImage = ({ id, url, width, height }: FoundFile, alt: string): Json => ({
@@ -68,7 +96,10 @@ export const describeImage = ({ id, url, width, height }: FoundFile, alt: string
 
 interface Decoding {
   readonly withPrivate: boolean;
-  /** Without it, transcripts are left out, because an hour of speech is long. */
+  /**
+   * Without it, a transcript is left out, because an hour of speech is long. One inside a list or a
+   * text is always there, as the site's types say.
+   */
   readonly whole: boolean;
   readonly fileOf: (use: FileUse) => FoundFile | undefined;
 }
@@ -93,16 +124,18 @@ export function decode(
     const { url, name, type, bytes } = file;
     return { $stored: { id, url, name, type, bytes } };
   };
-  const decodeDocument = (value: Json, hidden: boolean): Json => {
-    if (Array.isArray(value)) return value.map((inside) => decodeDocument(inside, hidden));
-    const object = readObject(value);
-    if (!object) return value;
-    if (object.$image !== undefined) return decodeImage(object.$image, hidden);
-    if (Predicate.isString(object.$stored)) return decodeFile(object.$stored, hidden);
-    return Object.fromEntries(
-      Object.entries(object).map(([key, inside]) => [key, decodeDocument(inside, hidden)]),
+  const decodeInside = (fields: Fields, values: Stored, hidden: boolean) =>
+    decode(fields, values, { ...options, whole: true }, hidden);
+  const decodeDocument = (
+    blocks: { readonly [name: string]: Fields },
+    value: Json,
+    hidden: boolean,
+  ) =>
+    changeParts(value, ({ type, attrs }) =>
+      type === "image"
+        ? { image: decodeImage(attrs.image, hidden) }
+        : { ...attrs, values: decodeInside(blocks[attrs.block] ?? {}, attrs.values, hidden) },
     );
-  };
 
   const decodeValue = (field: FieldDefinition, value: Json, hidden: boolean): Json => {
     switch (field.kind) {
@@ -117,7 +150,7 @@ export function decode(
       }
       case "richText": {
         const [document = null, plain = ""] = readText(value) ?? [];
-        return { $text: { document: decodeDocument(document, hidden), plain } };
+        return { $text: { document: decodeDocument(field.blocks ?? {}, document, hidden), plain } };
       }
       case "privateLink": {
         const token = textOf(value);
@@ -126,7 +159,7 @@ export function decode(
       case "list":
       case "blocks":
         return (readItems(value) ?? []).map((item) => {
-          const inside = decode(insideOf(field, item), item, options, hidden);
+          const inside = decodeInside(insideOf(field, item), item, hidden);
           const { id = "", type = "" } = item;
           return field.kind === "list" ? { id, ...inside } : { id, type, ...inside };
         });

@@ -7,8 +7,7 @@ export {
   decode,
   describeImage,
   filesIn,
-  insideOf,
-  readItems,
+  itemsIn,
   readText,
   readTranscript,
   storedOr,
@@ -24,7 +23,7 @@ export {
   readTests,
 } from "./filters.ts";
 export { findFiles } from "./find-files.ts";
-export { allText } from "./rich-text.ts";
+export { plainText } from "./rich-text.ts";
 export type { Stored, Values } from "./values.ts";
 export { clockTimeOf, momentOf } from "./clock-time.ts";
 export { keyOf, nameFromSql, nameInSql } from "./keys.ts";

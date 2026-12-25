@@ -7,7 +7,8 @@ import * as Schema from "effect/Schema";
 
 import { chooseAddresses, withSlugs } from "../publishing/addresses.ts";
 import type { Draft } from "../publishing/draft.ts";
-import { finished, writeSeo } from "../publishing/publish.ts";
+import { finished } from "../publishing/finished.ts";
+import { writeSeo } from "../publishing/publish.ts";
 import { pathOf } from "../reading/pages.ts";
 import { slugsInPath } from "../reading/rows.ts";
 import { isContent, type Collection } from "../schema/layout.ts";

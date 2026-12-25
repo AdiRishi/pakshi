@@ -1,0 +1,54 @@
+import { problemsIn, refuseProblems, type Problem, type Stored } from "@repo/fields";
+import { Call, Refusal } from "@repo/runtime";
+import * as Effect from "effect/Effect";
+
+import { withoutHidden } from "../conditions/hidden.ts";
+import { fieldsOf, type Collection } from "../schema/layout.ts";
+import type { Draft } from "./draft.ts";
+import { withoutDeleted } from "./existing.ts";
+import { valuesIn } from "./values-in.ts";
+
+/** What a draft says in some languages of the site, finished or not. */
+const valuesOf = Effect.fnUntraced(function* (
+  collection: Collection,
+  draft: Draft,
+  languages: readonly string[],
+) {
+  const [first] = (yield* Call).release.definition.languages;
+  return yield* withoutDeleted(
+    collection,
+    new Map(languages.map((language) => [language, valuesIn(collection, draft, language, first)])),
+  );
+});
+
+/** What is missing or wrong in one language. A field that `showIf` hides needs nothing. */
+const problemsOf = (collection: Collection, stored: Stored, language: string): readonly Problem[] =>
+  problemsIn(fieldsOf(collection.definition), withoutHidden(collection, stored, language));
+
+/** The finished values of each language, or a refusal that lists what is missing. */
+export const finished = Effect.fnUntraced(function* (
+  collection: Collection,
+  draft: Draft,
+  languages: readonly string[],
+) {
+  const { languages: known } = (yield* Call).release.definition;
+  const { name } = collection;
+  const unknown = languages.find((language) => !known.includes(language));
+  if (unknown !== undefined || !languages.length)
+    return yield* new Refusal({
+      code: "invalid",
+      message: `Choose the languages to publish from ${known.join(", ")}.`,
+      words: { en: "Choose a language.", fr: "Choisissez une langue." },
+      collection: name,
+    });
+  // In the order of the site, so that a slug for all languages comes from the first.
+  const chosen = known.filter((language) => languages.includes(language));
+  const values = yield* valuesOf(collection, draft, chosen);
+  const problems = [...values].flatMap(([language, stored]) =>
+    problemsOf(collection, stored, language).map((problem) =>
+      known.length > 1 ? { ...problem, language } : problem,
+    ),
+  );
+  yield* refuseProblems(name, problems);
+  return values;
+});

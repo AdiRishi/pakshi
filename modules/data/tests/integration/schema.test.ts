@@ -336,13 +336,14 @@ it("says what to do before anything changes", async () => {
   expect(await site.rows("SELECT name, sql FROM sqlite_schema ORDER BY name")).toEqual(before);
 });
 
-it("counts nothing as missing in a list, a block or a list inside one that nobody filled in", async () => {
+it("counts what is missing in lists and blocks, and nothing in those that nobody filled in", async () => {
   const at: FieldDefinition = { kind: "datetime" };
   const steps: FieldDefinition = { kind: "list", optional, fields: { at } };
   const fields: Fields = {
     name: text,
     corrections: { kind: "list", optional, fields: { at, steps } },
     sections: { kind: "blocks", optional, types: { talk: { at, steps } } },
+    body: { kind: "richText", optional, blocks: { talk: { at, steps } } },
   };
   const site = await openSite(siteOf({ stories: collection("records", fields) }));
   const time = { $date: "2027-01-01T00:00:00.000Z" };
@@ -351,19 +352,40 @@ it("counts nothing as missing in a list, a block or a list inside one that nobod
     name: "With empty lists inside",
     corrections: [{ at: time, steps: null }],
     sections: [{ type: "talk", at: time }],
+    body: {
+      $text: {
+        document: {
+          type: "doc",
+          content: [
+            { type: "paragraph", content: [{ type: "text", text: "Block by block" }] },
+            {
+              type: "blockquote",
+              content: [
+                { type: "block", attrs: { id: "one", block: "talk", values: { at: time } } },
+              ],
+            },
+          ],
+        },
+        plain: "",
+      },
+    },
   });
-  const next = (inside: FieldDefinition) =>
+  const next = (by: FieldDefinition) =>
     site.prepareRelease(
       siteOf({
         stories: collection("records", {
           ...fields,
-          corrections: { kind: "list", optional, fields: { at, steps, by: inside } },
+          corrections: { kind: "list", optional, fields: { at, steps, by } },
+          body: { kind: "richText", optional, blocks: { talk: { at, steps, by } } },
         }),
       }),
     );
   await next({ kind: "text", optional });
   await expect(next(text)).rejects.toThrow(
-    "stories.corrections.by is required, but 1 entry of stories has no value for it.",
+    [
+      "stories.corrections.by is required, but 1 entry of stories has no value for it. Give it a default, or make it optional: true.",
+      "stories.body.talk.by is required, but 1 entry of stories has no value for it.",
+    ].join("\n"),
   );
 });
 

@@ -7,7 +7,7 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 
 import type { StaffInput } from "../contract/staff.ts";
 import { findEntry } from "../publishing/draft.ts";
-import { finished } from "../publishing/publish.ts";
+import { finished } from "../publishing/finished.ts";
 import { chooseLanguage } from "../reading/scope.ts";
 import { Collections } from "../schema/collections.ts";
 import { findForContent } from "../studio/find.ts";

@@ -1,5 +1,5 @@
 import { isTranslated } from "@repo/definition";
-import { problemsIn, refuseProblems, type Stored } from "@repo/fields";
+import type { Stored } from "@repo/fields";
 import type { Files } from "@repo/files";
 import { Call, Database, type Events, Refusal } from "@repo/runtime";
 import * as Clock from "effect/Clock";
@@ -10,12 +10,11 @@ import type { Statement } from "effect/sql/Statement";
 
 import { rememberPlace } from "../capacity/guards.ts";
 import { capacitiesOf } from "../capacity/rules.ts";
-import { withoutHidden } from "../conditions/hidden.ts";
 import { PublishedChanges } from "../published-changes.ts";
 import { Seo } from "../reading/pages.ts";
 import { orRefuse } from "../refusals.ts";
 import { Collections } from "../schema/collections.ts";
-import { fieldsOf, type Collection } from "../schema/layout.ts";
+import type { Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 import { savingRules } from "../writing/rules.ts";
 import { divide } from "../writing/saving.ts";
@@ -27,14 +26,12 @@ import {
   noEntry,
   readEntries,
   unchanged,
-  type Draft,
   type Entry,
   type EntryName,
 } from "./draft.ts";
-import { withoutDeleted } from "./existing.ts";
+import { finished } from "./finished.ts";
 import { inTheWay } from "./in-the-way.ts";
 import { tellSite } from "./tell-site.ts";
-import { valuesIn } from "./values-in.ts";
 import { keepVersion } from "./versions.ts";
 import { whoHasIt } from "./who-has-it.ts";
 
@@ -50,37 +47,6 @@ export interface ToPublish extends EntryName {
 }
 
 export const writeSeo = Schema.encodeSync(Schema.fromJsonString(Seo));
-
-/** The finished values of each language, or a refusal that lists what is missing. */
-export const finished = Effect.fnUntraced(function* (
-  collection: Collection,
-  draft: Draft,
-  languages: readonly string[],
-) {
-  const { languages: known } = (yield* Call).release.definition;
-  const { name, definition } = collection;
-  const unknown = languages.find((language) => !known.includes(language));
-  if (unknown !== undefined || !languages.length)
-    return yield* new Refusal({
-      code: "invalid",
-      message: `Choose the languages to publish from ${known.join(", ")}.`,
-      words: { en: "Choose a language.", fr: "Choisissez une langue." },
-      collection: name,
-    });
-  // In the order of the site, so that a slug for all languages comes from the first.
-  const chosen = known.filter((language) => languages.includes(language));
-  const values = yield* withoutDeleted(
-    collection,
-    new Map(chosen.map((language) => [language, valuesIn(collection, draft, language, known[0])])),
-  );
-  const problems = [...values].flatMap(([language, stored]) =>
-    problemsIn(fieldsOf(definition), withoutHidden(collection, stored, language)).map((problem) =>
-      known.length > 1 ? { ...problem, language } : problem,
-    ),
-  );
-  yield* refuseProblems(name, problems);
-  return values;
-});
 
 /** An entry that has everything that it needs to be published. */
 interface Ready extends ToPublish {

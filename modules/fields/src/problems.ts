@@ -1,8 +1,9 @@
-import { labelOf, type FieldDefinition } from "@repo/definition";
+import { blockLabelOf, labelOf, type FieldDefinition } from "@repo/definition";
 import { Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
 import { forDeveloper, wordsFor, type Reason } from "./reasons.ts";
+import type { Part } from "./rich-text.ts";
 
 /** One mistake in some values. */
 export interface Problem {
@@ -30,6 +31,17 @@ export const itemOf = (place: Place, index: number): Place => [
   ...place,
   { name: String(index + 1), label: String(index + 1) },
 ];
+/** A picture or a block in a formatted text. Nobody counts those, so a block goes by its label. */
+export const partOf = (
+  place: Place,
+  index: number,
+  field: Parameters<typeof blockLabelOf>[0],
+  part: Part,
+): Place => {
+  const name = String(index + 1);
+  const label = part.type === "block" ? blockLabelOf(field, part.attrs.block) : name;
+  return [...place, { name, label }];
+};
 
 export const problemAt = (place: Place, reason: Reason): Problem => ({
   code: reason.is === "too small" || reason.is === "too large" ? "out_of_range" : "invalid",

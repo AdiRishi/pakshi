@@ -1,8 +1,8 @@
 import type { Json } from "@repo/definition";
 import * as Option from "effect/Option";
-import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
+import { partsIn } from "./rich-text.ts";
 import { textOf } from "./scalars.ts";
 import type { Stored } from "./values.ts";
 
@@ -29,7 +29,9 @@ export function namedFiles(stored: Stored): readonly string[] {
       case "file":
         return [firstOf(value)];
       case "richText":
-        return filesInDocument(value);
+        return partsIn(Array.isArray(value) ? (value[0] ?? null) : null).flatMap((part) =>
+          part.type === "image" ? [firstOf(part.attrs.image)] : namedFiles(part.attrs.values),
+        );
       case "list":
       case "blocks":
         return (Array.isArray(value) ? value : []).flatMap((item: Json) =>
@@ -40,14 +42,4 @@ export function namedFiles(stored: Stored): readonly string[] {
     }
   });
   return [...new Set(all.filter(Boolean))];
-}
-
-/** Those in a formatted text, where a picture or a file can be at any depth. */
-export function filesInDocument(value: Json): readonly string[] {
-  if (Array.isArray(value)) return value.flatMap(filesInDocument);
-  const object = Option.getOrUndefined(readObject(value));
-  if (!object) return [];
-  if (object.$image !== undefined) return [firstOf(object.$image)];
-  if (Predicate.isString(object.$stored)) return [object.$stored];
-  return Object.values(object).flatMap(filesInDocument);
 }
