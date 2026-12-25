@@ -86,6 +86,12 @@ type PaidFor<S extends SiteDefinition> =
       readonly status: Arrived;
       readonly buyer: null;
     });
+export type ArrivedPayment<S extends SiteDefinition> = PaymentOf<S> & {
+  readonly status: "paid" | "refunded";
+  readonly paidAt: Date;
+  /** What went back, oldest first. Together they are `refunded`. */
+  readonly refunds: readonly { readonly amount: Money<CurrencyOf<S>>; readonly at: Date }[];
+};
 /** A bill that nobody has paid yet. */
 export interface OpenBill<C extends Currency> {
   readonly title: string;
@@ -159,9 +165,9 @@ type SellsNew<S extends SiteDefinition> = {
 interface FirstPrice<S extends SiteDefinition> {
   /**
    * What the first month or year costs instead of `amount`: less as an introduction, more with a fee
-   * for joining, or zero for a free trial. It isn't for somebody whose new plan takes over from an
-   * older one, also one that they stopped and that still runs. They pay `amount`. Whoever comes back later gets it again, so
-   * look first whether somebody had it, for example with `site.payments.all({ accountId })`.
+   * for joining, or zero for a free trial. It isn't for somebody whose new plan takes over from one
+   * that still runs, also if they stopped that one. They pay `amount`. Whoever comes back later gets
+   * it again, so look first whether somebody had it, as in `site.payments.all({ accountId })`.
    */
   first?: Money<CurrencyOf<S>>;
 }
@@ -248,6 +254,18 @@ export interface Payments<S extends SiteDefinition> {
    * doesn't check who asks, so look first whether this visitor may see the record.
    */
   list(record: OneRecord<S>): Promise<readonly PaidFor<S>[]>;
+  /**
+   * Every payment that arrived from `from` until before `until`, oldest first, for a report or a
+   * bookkeeper. Leave both out for all. `refunds` says what went back and when, so that a month can
+   * count the refunds of that month, also of older payments. In a page it finds only what the visitor
+   * paid, and `accountId` never changes that. In src/handlers it finds everybody's, or those of one
+   * account. Of a free sale the amount is zero.
+   */
+  all(options?: {
+    from?: Date;
+    until?: Date;
+    accountId?: string;
+  }): AsyncIterable<ArrivedPayment<S>>;
   /** The bills for this record that are still open, each with the `url` where it is paid. It doesn't check who asks. */
   bills(record: OneRecord<S>): Promise<readonly OpenBill<CurrencyOf<S>>[]>;
   /**
@@ -300,6 +318,17 @@ export interface WrittenSale {
 /** One record, such as `{ stays: stay.id }`. */
 export interface WrittenRecord {
   readonly [collection: string]: string | undefined;
+}
+export interface WrittenTime {
+  readonly from?: Date;
+  readonly until?: Date;
+  readonly accountId?: string;
+}
+interface ArrivedPage {
+  readonly items: readonly (Payment & {
+    readonly refunds: readonly { readonly amount: Money; readonly at: Date }[];
+  })[];
+  readonly nextCursor: string | null;
 }
 export interface WrittenRefund {
   readonly amount?: Money;
@@ -355,6 +384,19 @@ export function paymentsClient(scope: Scope) {
         "opens" in payment ? paymentForOwner(scope, payment) : payment,
       );
     },
+    async *all({ from, until, accountId }: WrittenTime = {}) {
+      let cursor: string | null = null;
+      do {
+        const page: ArrivedPage = await ask("payments.all", {
+          from: from ? wireDate(from) : null,
+          until: until ? wireDate(until) : null,
+          accountId: accountId ?? null,
+          cursor,
+        });
+        yield* page.items.map((payment) => paymentForOwner(scope, payment));
+        cursor = page.nextCursor;
+      } while (cursor !== null);
+    },
     bills: async (record: WrittenRecord) =>
       ask<readonly OpenBill<Currency>[]>("payments.bills", {
         record: withFullNames(scope, record),
@@ -395,7 +437,7 @@ export const subscriptionForOwner = (scope: Scope, subscription: Subscription) =
 });
 
 /** An extension sees its collections without its own name in front of them. */
-export const paymentForOwner = (scope: Scope, payment: Payment) => ({
+export const paymentForOwner = <P extends Payment>(scope: Scope, payment: P) => ({
   ...payment,
   opens: withOwnNames(scope, payment.opens),
   for: withOwnNames(scope, payment.for),

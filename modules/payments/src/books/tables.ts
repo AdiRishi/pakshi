@@ -41,6 +41,7 @@ export const migrations: Migrations = [
     `CREATE INDEX payments_for ON payments (for_collection, for_id)`,
     `CREATE INDEX payments_of_subscription ON payments (subscription_id, created_at)`,
     `CREATE INDEX payments_newest ON payments (created_at)`,
+    `CREATE INDEX payments_arrived ON payments (paid_at, id) WHERE state = 'paid'`,
 
     /* The records that a payment created, until they are gone. */
     `CREATE TABLE payments_created (

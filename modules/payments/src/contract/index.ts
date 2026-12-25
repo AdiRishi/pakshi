@@ -90,6 +90,26 @@ export const PaymentsCalls = calls(
     output: Schema.Array(Schema.Union([Payment, PaidByAnother])),
     reads: true,
   }),
+  /** Every payment that arrived in a time, the oldest first, with what went back of it. */
+  call("payments.all", {
+    input: {
+      from: Schema.NullOr(WireDate),
+      until: Schema.NullOr(WireDate),
+      /** Only what this account paid. A visitor never gets anyone else's. */
+      accountId: Text,
+      cursor: Text,
+    },
+    output: Schema.Struct({
+      items: Schema.Array(
+        Schema.Struct({
+          ...Payment.fields,
+          refunds: Schema.Array(Schema.Struct({ amount: WireMoney, at: WireDate })),
+        }),
+      ),
+      nextCursor: Text,
+    }),
+    reads: true,
+  }),
   call("payments.bills", {
     input: { record: OneRecord },
     output: Schema.Array(
