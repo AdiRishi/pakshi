@@ -682,6 +682,12 @@ defineSite({
   // @ts-expect-error
   data: { pages: content({ path: "/$slug", fields: { seo: field.text() } }) },
 });
+// 128. The time of the last change, by which Studio sorts what staff write
+defineSite({
+  ...basics,
+  // @ts-expect-error
+  data: { notes: content({ fields: { updatedAt: field.datetime() } }) },
+});
 // 129 to 135: search
 import { site as archive } from "../sites/archive/src/site";
 const library = {

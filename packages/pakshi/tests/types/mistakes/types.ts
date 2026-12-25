@@ -387,6 +387,7 @@ const koz = defineSite({
       },
     }),
     links: content({ fields: { url: field.text({ format: "url" }) } }),
+    suppliers: records({ fields: { url: field.text({ format: "url" }) } }),
     enquiries: form({ fields: { message: field.text() }, notify: "staff" }),
   },
   search: { talks: ["title", "words"], evenings: ["film"] },
@@ -401,6 +402,7 @@ for (const found of await koz.search.find("shoes")) {
 is<Same<NonNullable<Awaited<ReturnType<typeof koz.shop.products.get>>>["url"], string>>();
 look((await koz.data.talks.get("id", { withPrivate: true }))!.words.lines);
 look((await koz.data.links.get("id"))!.url);
+is<Same<RecordOf<typeof koz.data.suppliers>["url"], string>>();
 
 // Only what is translated needs a language.
 const wedding = defineSite({

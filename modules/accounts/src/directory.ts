@@ -6,7 +6,7 @@ import * as Layer from "effect/Layer";
 import { Accounts } from "./accounts.ts";
 import { describeRows, findByIds } from "./people/rows.ts";
 
-export const directoryLayer = Layer.effect(
+export const accountsServiceLayer = Layer.effect(
   Accounts,
   Effect.gen(function* () {
     const services = yield* Effect.context<Database | Files>();

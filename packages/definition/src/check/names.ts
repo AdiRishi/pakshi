@@ -1,27 +1,13 @@
+import { ownNamesOf } from "../site/own-names.ts";
 import type { CollectionDefinition } from "../site/site.ts";
 import { ownerOf } from "../wire/wire.ts";
 import { includedName } from "./included-name.ts";
 
 const isName = (name: string) => /^[a-z][a-z0-9_]*$/iu.test(name);
-/** What Pakshi itself adds to every entry or record. */
-const taken = new Set([
-  "id",
-  "version",
-  "createdAt",
-  "updatedAt",
-  "publishedAt",
-  "languages",
-  "accountId",
-  "paymentId",
-  "account",
-  "url",
-  "seo",
-]);
 
-export function checkNames(
-  collection: string,
-  { fields, made, staffQuestions }: CollectionDefinition,
-) {
+export function checkNames(collection: string, definition: CollectionDefinition) {
+  const { fields, made, staffQuestions } = definition;
+  const ownNames = ownNamesOf(definition);
   const problems = [];
   const { extension, name: ownName } = ownerOf(collection);
   if (!isName(ownName) || (extension !== null && !/^[\w.-]+$/u.test(extension)))
@@ -33,7 +19,7 @@ export function checkNames(
   for (const [name, field] of Object.entries(fields)) {
     if (!isName(name))
       problems.push(`"${name}" can't be a field of ${collection}. Use letters and numbers.`);
-    if (taken.has(name))
+    if (ownNames.includes(name))
       problems.push(
         `${collection}.${name} has a name that Pakshi uses itself. Choose another name.`,
       );

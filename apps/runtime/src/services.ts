@@ -32,7 +32,7 @@ import {
   orderGoods,
   shopLayer,
 } from "@repo/shop/runtime";
-import { staffAddresses, staffLayer } from "@repo/staff/runtime";
+import { staffAddressesServiceLayer, staffLayer } from "@repo/staff/runtime";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
@@ -135,7 +135,7 @@ const services = Layer.mergeAll(
   Layer.provideMerge(
     Layer.mergeAll(emailLayer, filesLayer({ bucket: FILES, images: IMAGES, secret: key })),
   ),
-  Layer.provideMerge(Layer.mergeAll(delivery, staffAddresses)),
+  Layer.provideMerge(Layer.mergeAll(delivery, staffAddressesServiceLayer)),
   Layer.provideMerge(kernel),
 );
 

@@ -18,7 +18,7 @@ import {
   answerSignIn,
   answerStaff,
   linkForOwner,
-  staffAddresses,
+  staffAddressesServiceLayer,
   staffLayer,
   staffModule,
 } from "../src/runtime.ts";
@@ -109,7 +109,7 @@ export async function openStudio({ sendsEmails = true } = {}) {
       staffLayer({ db: env.DB, secret: Redacted.make("a secret that the site and Pakshi share") }),
     ).pipe(
       Layer.provideMerge(emailLayer),
-      Layer.provideMerge(Layer.mergeAll(simulatedDelivery, staffAddresses)),
+      Layer.provideMerge(Layer.mergeAll(simulatedDelivery, staffAddressesServiceLayer)),
     ),
   });
   const web = HttpRouter.toWebHandler(

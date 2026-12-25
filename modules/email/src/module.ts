@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema";
 import { EmailCalls } from "./contract/index.ts";
 import { deliverJob, EmailJobs, emailJobs } from "./delivery/jobs.ts";
 import { Email } from "./email.ts";
-import { emailSending } from "./sending/send.ts";
+import { emailServiceLayer } from "./sending/send.ts";
 import { migrations } from "./tables.ts";
 
 const readEmail = Schema.decodeUnknownOption(deliverJob.payloadSchema);
@@ -58,5 +58,5 @@ const siteCalls = EmailCalls.toLayer(
 
 /** Needs one of the three deliveries. */
 export const emailLayer = Layer.mergeAll(siteCalls, emailJobs).pipe(
-  Layer.provideMerge(emailSending),
+  Layer.provideMerge(emailServiceLayer),
 );

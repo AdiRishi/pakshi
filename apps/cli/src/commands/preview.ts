@@ -41,4 +41,8 @@ export const preview = ({
 }: {
   readonly end: boolean;
   readonly prebuilt: boolean;
-}) => withProject((project) => (isOver ? end(project) : put(project, prebuilt)));
+}) =>
+  withProject(
+    "This works only on Pakshi Cloud, and the site in this folder is in its owner's Cloudflare account. Nothing was changed.",
+    (project) => (isOver ? end(project) : put(project, prebuilt)),
+  );

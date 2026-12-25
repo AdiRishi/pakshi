@@ -39,7 +39,10 @@ const bookings: CollectionDefinition = {
 };
 
 it("finds nothing wrong with a site that works", () => {
-  expect(checkDefinition(siteOf({ classes, bookings, "seats/rows": bookings }))).toEqual([]);
+  const suppliers: CollectionDefinition = { made: "records", fields: { url: text } };
+  expect(checkDefinition(siteOf({ classes, bookings, suppliers, "seats/rows": bookings }))).toEqual(
+    [],
+  );
 });
 
 const records = (fields: CollectionDefinition["fields"]): CollectionDefinition => ({
@@ -124,6 +127,11 @@ it.each<[string, SiteDefinition, string]>([
       },
     }),
     "front.body.box.slug is a slug, which doesn't work inside a text. Put it into a collection, beside its lists.",
+  ],
+  [
+    "a field with the name of the page's address",
+    siteOf({ classes: { ...classes, fields: { ...classes.fields, url: text } } }),
+    "classes.url has a name that Pakshi uses itself. Choose another name.",
   ],
   [
     "a path without its slug",

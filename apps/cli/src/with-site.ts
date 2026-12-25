@@ -46,13 +46,13 @@ export const withSiteOrProject = <A, E, R, A2, E2 extends KnownError, R2>(
 
 class OnlyOnCloud extends Schema.TaggedError<OnlyOnCloud, { readonly brand: unique symbol }>(
   "@pakshi/cli/OnlyOnCloud",
-)("OnlyOnCloud", {}) {
-  override get message() {
-    return "This works only on Pakshi Cloud, and the site in this folder is in its owner's Cloudflare account. Nothing was changed.";
-  }
-}
+)("OnlyOnCloud", { message: Schema.String }) {}
 
-/** For a command that only a project on Pakshi Cloud has. */
+/**
+ * For a command that only a project on Pakshi Cloud has. `otherwise` is what it says for a site in
+ * its owner's Cloudflare account.
+ */
 export const withProject = <A, E extends KnownError, R>(
+  otherwise: string,
   onCloud: (project: CloudProject) => Effect.Effect<A, E, R | HttpClient>,
-) => withSiteOrProject(() => new OnlyOnCloud(), onCloud);
+) => withSiteOrProject(() => new OnlyOnCloud({ message: otherwise }), onCloud);

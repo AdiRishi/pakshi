@@ -73,8 +73,12 @@
         "message": "D1 has no transactions, so this fails when it runs. Give all statements to `batch` of `Database`."
       }
     ],
-    // Framework callbacks and bootstrap code use native JavaScript APIs.
-    // Keep the separate rules that detect native APIs inside Effect programs.
+    "effecttsgo/global-console-in-effect": "error",
+    "effecttsgo/global-random-in-effect": "error",
+    "effecttsgo/global-timers-in-effect": "error",
+    "effecttsgo/process-env-in-effect": "error",
+    // Framework callbacks and bootstrap code use native JavaScript APIs. The rules
+    // above still find four of them inside Effect programs.
     "effecttsgo/async-function": "off",
     "effecttsgo/crypto-random-uuid": "off",
     "effecttsgo/extends-native-error": "off",
@@ -107,6 +111,25 @@
       { "additionalTestBlockFunctions": ["it.effect", "it.effect.each", "it.live", "test"] }
     ]
   },
+  "overrides": [
+    {
+      // The backend is written with Effect, so these are mistakes there outside of an Effect too.
+      "files": [
+        "packages/runtime/src/**",
+        "packages/deploy/src/**",
+        "modules/*/src/**",
+        "apps/runtime/src/**",
+        "cloud/projects/src/**"
+      ],
+      "rules": {
+        "effecttsgo/extends-native-error": "error",
+        "effecttsgo/global-console": "error",
+        "effecttsgo/global-random": "error",
+        "effecttsgo/global-timers": "error",
+        "effecttsgo/process-env": "error"
+      }
+    }
+  ],
   "settings": { "react": { "version": "19.3.1" } },
   "ignorePatterns": [
     ".agent/**",
