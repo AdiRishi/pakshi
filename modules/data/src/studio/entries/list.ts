@@ -4,31 +4,31 @@ import * as Effect from "effect/Effect";
 
 import type { StaffInput } from "../../contract/staff.ts";
 import { stateColumns, stateIn } from "../../publishing/state.ts";
-import { draftsOf } from "../../publishing/summary.ts";
+import { draftsOf, isOffline, isOnline } from "../../publishing/summary.ts";
 import { checkLimit, readPage } from "../../reading/page.ts";
 import { parseMore } from "../../reading/rows.ts";
 import { chooseLanguage } from "../../reading/scope.ts";
 import { Collections } from "../../schema/collections.ts";
-import { identifier } from "../../schema/text.ts";
 import { referencesIn } from "../../titles/references.ts";
 import { readersClock, titleColumn, titleFrom, titlesOf } from "../../titles/title.ts";
 import { columnsFor } from "../columns.ts";
 import { findForContent } from "../find.ts";
 import { narrow } from "../search.ts";
 
+/** `pakshi_entries` has an index for each, so that a list doesn't read the whole collection. */
+const scopes = {
+  all: "1",
+  draft: isOffline,
+  published: isOnline,
+  changed: "e.changed <> '[]'",
+  scheduled: "e.publish_at IS NOT NULL",
+};
+
 export const listEntries = Effect.fn("content.list")(function* (input: StaffInput<"content.list">) {
   const collection = yield* findForContent(input.collection);
   const language = yield* chooseLanguage(input.language);
   const clock = yield* readersClock;
   const drafts = draftsOf(collection, language);
-  const live = `SELECT 1 FROM ${identifier(collection.table)} l WHERE l.id = e.id`;
-  const scopes = {
-    all: "1",
-    draft: `NOT EXISTS (${live})`,
-    published: `EXISTS (${live})`,
-    changed: `EXISTS (${live} AND l.language IN (SELECT value FROM json_each(e.changed)))`,
-    scheduled: "e.publish_at IS NOT NULL",
-  };
   const { rows, nextCursor } = yield* readPage({
     withPrivate: true,
     collection: drafts,

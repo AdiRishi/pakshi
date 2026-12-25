@@ -3,10 +3,10 @@ import * as Effect from "effect/Effect";
 
 import { actionsOn } from "../actions/actions.ts";
 import type { StaffInput } from "../contract/staff.ts";
+import { isOnline } from "../publishing/summary.ts";
 import { chooseLanguage } from "../reading/scope.ts";
 import { Collections } from "../schema/collections.ts";
 import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
-import { identifier } from "../schema/text.ts";
 import { pointsInto } from "../titles/references.ts";
 import { readersClock, titleColumn, titleFrom, titleSource } from "../titles/title.ts";
 import { findForContent, findForRecords } from "./find.ts";
@@ -29,11 +29,10 @@ export const chooseFrom = Effect.fnUntraced(function* (
   const { sql } = yield* Database;
   const clock = yield* readersClock;
   const source = titleSource(target, yield* chooseLanguage(language));
-  const isPublished = `EXISTS (SELECT 1 FROM ${identifier(target.table)} l WHERE l.id = e.id)`;
   const there = isContent(target.definition)
     ? isDraftFine
       ? "1"
-      : isPublished
+      : isOnline
     : "e.deleted_at IS NULL AND e.held_until IS NULL";
   const found = searchFor(source, search);
   const newest = isContent(target.definition) ? "updated_at" : "created_at";
