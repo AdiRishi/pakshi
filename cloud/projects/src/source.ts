@@ -1,3 +1,4 @@
+import { type GitUse, textOfCommit } from "@repo/cloud-contract";
 import { Account, call, Cloudflare, ensure, orNull } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 import { Fetch } from "effect/http/FetchHttpClient";
@@ -6,6 +7,7 @@ import * as Schema from "effect/Schema";
 
 import { Later, Refused } from "./outcome.ts";
 import { Platform, type Project } from "./platform.ts";
+import { takePush } from "./push.ts";
 
 // The source of each project is a Git repository in Cloudflare Artifacts, with the project's ID as
 // its name. Those of one installation are in one namespace, which comes with the first of them.
@@ -24,19 +26,38 @@ const Refs = Schema.Struct({
   refs: Schema.Array(Schema.Struct({ name: Schema.String, hash: Schema.String })),
 });
 
+const Commit = Schema.Struct({
+  treeHash: Schema.String,
+  parents: Schema.Array(Schema.String),
+  committedAt: Schema.Int,
+  message: Schema.String,
+});
+
 const findNewest = Effect.fnUntraced(function* ({ id, name }: Project) {
+  const read = { doing: `look for the source of ${name}`, permission, method: "GET" } as const;
+  const repository = `${yield* namespacePath}/repos/${id}`;
   const { refs } = yield* call({
-    doing: `look for the source of ${name}`,
-    permission,
-    method: "GET",
-    path: `${yield* namespacePath}/repos/${id}/refs`,
+    ...read,
+    path: `${repository}/refs`,
     query: { prefix: branch },
     answer: Refs,
   });
-  return { commit: refs.find((ref) => ref.name === branch)?.hash ?? null };
+  const commit = refs.find((ref) => ref.name === branch)?.hash;
+  if (commit === undefined) return { newest: null };
+  const { treeHash, parents, committedAt, message } = yield* call({
+    ...read,
+    path: `${repository}/commit/${commit}`,
+    answer: Commit,
+  });
+  const [parent = null] = parents;
+  const text = textOfCommit({ tree: treeHash, parent, seconds: committedAt, message });
+  return { newest: { commit, text } };
 });
 
-/** The newest commit of a project, or `null` before the first. It makes the repository if there is none. */
+/**
+ * The newest commit of a project, or `null` before the first. It makes the repository if there is
+ * none. The text is only right for a commit of `pakshi deploy`, and its hash says whether it is.
+ */
 export const openSource = Effect.fn("openSource")(function* (project: Project) {
   const found = yield* orNull(findNewest(project));
   if (found) return found;
@@ -48,7 +69,7 @@ export const openSource = Effect.fn("openSource")(function* (project: Project) {
     body: { name: project.id, default_branch: "main" },
     answer: Schema.Unknown,
   });
-  return yield* ensure(Effect.as(create, { commit: null }), findNewest(project), 10201);
+  return yield* ensure(Effect.as(create, { newest: null }), findNewest(project), 10201);
 });
 
 export const deleteSource = Effect.fn("deleteSource")(function* ({ id, name }: Project) {
@@ -79,8 +100,6 @@ export const listSourceOwners = Effect.gen(function* () {
   return (found ?? []).map(({ name }) => name);
 });
 
-/** What `git` does with a repository: `save` is a push, and `read` a clone. */
-export type GitUse = "save" | "read";
 const uses = {
   save: { service: "git-receive-pack", scope: "write" },
   read: { service: "git-upload-pack", scope: "read" },
@@ -99,6 +118,11 @@ export const askGit = Effect.fn("askGit")(function* (
   request: Request,
 ) {
   const { service, scope } = uses[use];
+  const { body } = request;
+  const push =
+    use === "save" && body ? yield* Effect.promise(() => takePush(body, branch)) : undefined;
+  if (push === null)
+    return yield* new Refused({ reason: "A push can only save one commit, in the branch main." });
   const account = yield* Account;
   const { prefix } = yield* Platform;
   const token = yield* orNull(
@@ -111,7 +135,13 @@ export const askGit = Effect.fn("askGit")(function* (
       answer: Schema.Struct({ plaintext: Schema.RedactedFromValue(Schema.String) }),
     }),
   );
-  if (!token) return yield* new Refused({ reason: `The source of ${name} was never saved.` });
+  if (!token)
+    return yield* new Refused({
+      reason:
+        use === "read"
+          ? `The source of ${name} was never saved.`
+          : `The source of ${name} has no place yet. \`npx pakshi deploy\` makes one.`,
+    });
   const repository = `https://${account.id}.artifacts.cloudflare.net/git/${prefix}/${id}.git`;
   const headers = new Headers({ Authorization: `Bearer ${Redacted.value(token.plaintext)}` });
   for (const header of passedOn) {
@@ -123,7 +153,7 @@ export const askGit = Effect.fn("askGit")(function* (
     try: () =>
       request.method === "GET"
         ? fetch(`${repository}/info/refs?service=${service}`, { headers })
-        : fetch(`${repository}/${service}`, { method: "POST", headers, body: request.body }),
+        : fetch(`${repository}/${service}`, { method: "POST", headers, body: push ?? body }),
     catch: () => new Later({ reason: "Cloudflare Artifacts doesn't answer." }),
   });
   const type = answer.headers.get("content-type");

@@ -108,8 +108,8 @@ export async function deploy(
     });
   await site.data.builds.update(build.id, {
     problem: null,
-    // Without one, the source from which the same build came before is still right.
-    ...(commit !== undefined && { commit }),
+    // It keeps its first one. Otherwise a deploy key could rename the source of the live release.
+    ...(commit !== undefined && build.commit === null && { commit }),
     // Whoever deploys the live build again changes nothing about it.
     ...(build.id !== liveBuildId && { deployedBy: accountId, deployKey, deployedAt: site.now() }),
   });

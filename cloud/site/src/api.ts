@@ -8,6 +8,7 @@ import {
   CurrentProject,
   DeployKeyRefused,
   FromCommand,
+  type GitUse,
   LoginNeeded,
   NeedsRole,
   NoProject,
@@ -18,7 +19,6 @@ import {
   versionHeader,
   WithLogin,
 } from "@repo/cloud-contract";
-import type { GitUse } from "@repo/cloud-projects";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

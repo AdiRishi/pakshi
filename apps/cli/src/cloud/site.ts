@@ -48,6 +48,18 @@ function explain(error: HttpClientError | Schema.SchemaError) {
     : new AnswerNotUnderstood();
 }
 
+/** Says in a sentence what an answer means that no call describes. */
+export const explained = <A, E extends { readonly _tag: string; readonly message: string }, R>(
+  work: Effect.Effect<A, E, R>,
+) =>
+  work.pipe(
+    Effect.catchIf(
+      (error): error is Extract<E, HttpClientError | Schema.SchemaError> =>
+        error._tag === "HttpClientError" || error._tag === "SchemaError",
+      (error) => Effect.fail(explain(error)),
+    ),
+  );
+
 /**
  * For all work with the Cloud site. Each of its calls can be repeated, so it asks again if no answer
  * came or the server failed. Every other answer counts.
@@ -60,17 +72,13 @@ export const talkingToCloud = <A, E extends { readonly _tag: string; readonly me
       HttpClient.HttpClient,
       HttpClient.retryTransient({ schedule: Schedule.exponential("500 millis"), times: 5 }),
     ),
-    Effect.catchIf(
-      (error): error is Extract<E, HttpClientError | Schema.SchemaError> =>
-        error._tag === "HttpClientError" || error._tag === "SchemaError",
-      (error) => Effect.fail(explain(error)),
-    ),
+    explained,
   );
 
 /** The Cloud site, as whoever has logged in on this computer. */
 export const openWithLogin = Effect.gen(function* () {
   const { site, token } = yield* loginFile.read;
-  return { site, login: token, cloud: yield* openCloudSite(site, token) };
+  return { site, login: token, isKey: false, cloud: yield* openCloudSite(site, token) };
 });
 
 /** A CI has no login. It gets a key from the project's page. */
@@ -81,7 +89,7 @@ const openForProject = Effect.gen(function* () {
   const key = Option.getOrNull(yield* deployKey);
   if (key === null) return yield* openWithLogin;
   const site = yield* cloudAddress;
-  return { site, login: key, cloud: yield* openCloudSite(site, key) };
+  return { site, login: key, isKey: true, cloud: yield* openCloudSite(site, key) };
 });
 
 /** A project on Pakshi Cloud, and the calls for it. */
@@ -91,6 +99,8 @@ export interface CloudProject {
   /** The address of the Cloud site, and what opens it: a login or a deploy key. */
   readonly site: string;
   readonly login: Redacted.Redacted;
+  /** A CI with a deploy key, and not a person. */
+  readonly isKey: boolean;
   /** Names the project in each call. */
   readonly params: { readonly project: string };
 }

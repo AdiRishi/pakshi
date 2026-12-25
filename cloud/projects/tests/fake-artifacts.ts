@@ -23,6 +23,9 @@ export function fakeArtifacts() {
   const pathOf = (name: string) => join(folder ?? "", `${name}.git`);
   const isOnDisk = (name: string) => folder !== null && existsSync(pathOf(name));
 
+  const gitIn = (name: string, ...args: readonly string[]) =>
+    execFileSync("git", ["-C", pathOf(name), ...args], { encoding: "utf8" });
+
   async function api(request: Request, path: string) {
     const { method } = request;
     if (path === "tokens") {
@@ -40,19 +43,34 @@ export function fakeArtifacts() {
       names.add(name);
       return answer({ name });
     }
-    const [, name = "", part] = path.split("/");
+    const [, name = "", part, hash = ""] = path.split("/");
     if (!names.has(name)) return refuse(404, 10200, "Repo not found");
     if (method === "DELETE") {
       names.delete(name);
       if (isOnDisk(name)) rmSync(pathOf(name), { recursive: true });
       return answer(null);
     }
+    if (part === "commit") {
+      const format = "--format=%T%n%P%n%ct%n%B";
+      const [treeHash = "", parents = "", seconds, ...message] = gitIn(
+        name,
+        "show",
+        "-s",
+        format,
+        hash,
+      )
+        .trimEnd()
+        .split("\n");
+      return answer({
+        treeHash,
+        parents: parents.split(" ").filter(Boolean),
+        committedAt: Number(seconds),
+        message: message.join("\n"),
+      });
+    }
     if (part !== "refs") return refuse(404, 10200, "Not found");
     if (!isOnDisk(name)) return answer({ refs: [] });
-    const format = "--format=%(refname) %(objectname)";
-    const lines = execFileSync("git", ["-C", pathOf(name), "for-each-ref", format], {
-      encoding: "utf8",
-    });
+    const lines = gitIn(name, "for-each-ref", "--format=%(refname) %(objectname)");
     const refs = lines.split("\n").flatMap((line) => {
       const [name = "", hash = ""] = line.split(" ");
       return name ? [{ name, hash }] : [];

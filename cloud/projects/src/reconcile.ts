@@ -98,6 +98,13 @@ export const reconcile = Effect.fn("reconcile")(function* (
     live: readSiteLabel(script.tags),
   }));
   const ownerOf = (data: string) => (data.startsWith(start) ? data.slice(start.length) : null);
+  // One token can miss this permission alone, and everything else can still be compared.
+  const sources = yield* listSourceOwners.pipe(
+    Effect.map((ids) => ({ ids, problems: [] })),
+    Effect.catchTag("PermissionMissing", ({ message }) =>
+      Effect.succeed({ ids: [], problems: [message] }),
+    ),
+  );
   const byName = new Map(projects.map((project) => [project.name, project]));
   const claims = yield* listClaims;
   const claimed = (kind: Kind, hostnames: Iterable<string>) =>
@@ -147,9 +154,7 @@ export const reconcile = Effect.fn("reconcile")(function* (
       Effect.map(listFolderOwners, (ids) =>
         ids.map((id): Thing => ({ kind: "builds", name: id, owner: id })),
       ),
-      Effect.map(listSourceOwners, (ids) =>
-        ids.map((id): Thing => ({ kind: "source", name: id, owner: id })),
-      ),
+      Effect.succeed(sources.ids.map((id): Thing => ({ kind: "source", name: id, owner: id }))),
       Effect.map(listDomains, (hostnames) => claimed("domain", hostnames)),
       Effect.map(
         platform.domainsZone === null ? Effect.succeed([]) : listHostnames(platform.domainsZone),
@@ -169,6 +174,8 @@ export const reconcile = Effect.fn("reconcile")(function* (
   const liveByOwner = new Map(sites.flatMap(({ live }) => (live ? [[live.project, live]] : [])));
   const known = new Set(things.filter(isKnown).map(({ kind, owner }) => `${kind} ${owner}`));
   return {
+    /** What couldn't be compared, and what to do about it. */
+    problems: sources.problems,
     /** Things without a project. Look at each before you delete it. */
     unknown: things.filter((thing) => !isKnown(thing)),
     /** `converge` brings these back, except the data. */

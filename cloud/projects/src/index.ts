@@ -1,3 +1,4 @@
+import type { GitUse } from "@repo/cloud-contract";
 import {
   Account,
   type BuildManifest,
@@ -28,7 +29,7 @@ import { outcomeOf } from "./outcome.ts";
 import { type Installation, Platform, type Project } from "./platform.ts";
 import { reconcile } from "./reconcile.ts";
 import { deleteSecret, describeSecrets, type SecretReader, setSecret } from "./secrets.ts";
-import { askGit, type GitUse, openSource } from "./source.ts";
+import { askGit, openSource } from "./source.ts";
 
 export { describeLeftWebhooks };
 export type LeftWebhooks = Parameters<typeof describeLeftWebhooks>[0];
@@ -36,7 +37,6 @@ export type { Wanted } from "./deploy/step.ts";
 export type { Outcome } from "./outcome.ts";
 export { Installation, type Project } from "./platform.ts";
 export type { SecretReader } from "./secrets.ts";
-export type { GitUse } from "./source.ts";
 
 export interface CloudSettings {
   readonly installation: Installation;

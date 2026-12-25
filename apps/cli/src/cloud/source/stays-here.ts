@@ -1,6 +1,6 @@
 /** The names of files and folders that never leave this computer, whatever `.gitignore` says. */
 const starts = [".dev.vars", ".env"];
-const folders = ["node_modules", ".pakshi", ".cloudflare"];
+const folders = ["node_modules", ".pakshi", ".cloudflare", ".wrangler", ".tanstack"];
 /** It has only the names of what a site needs. */
 const example = ".env.example";
 

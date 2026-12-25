@@ -96,6 +96,7 @@ export function fakeCloud() {
   let apiRequests = 0;
   let deletesAtOnce = true;
   let areRuntimesSilent = false;
+  let mayUseArtifacts = true;
 
   async function putScript(key: string, request: Request) {
     const form = await request.formData();
@@ -286,7 +287,10 @@ export function fakeCloud() {
     if (path.startsWith(inDirectory))
       return directoryApi(request, path.slice(inDirectory.length), url);
     const inArtifacts = `artifacts/namespaces/${installation.prefix}/`;
-    if (path.startsWith(inArtifacts)) return artifacts.api(request, path.slice(inArtifacts.length));
+    if (path.startsWith(inArtifacts))
+      return mayUseArtifacts
+        ? artifacts.api(request, path.slice(inArtifacts.length))
+        : refuse(403, 10000, "Authentication error");
     const hostname = /custom_hostnames\/?(.*)$/u.exec(path);
     if (hostname) return hostnamesApi(request, hostname[1], url);
     if (path === "workers/assets/upload") {
@@ -436,6 +440,8 @@ export function fakeCloud() {
     },
     /** How often Cloudflare's API was asked. R2's S3 API doesn't count. */
     countRequests: () => apiRequests,
+    /** The token has no permission for Artifacts any more. */
+    forbidArtifacts: () => void (mayUseArtifacts = false),
     /** No Runtime answers any more. */
     silenceRuntimes: () => void (areRuntimesSilent = true),
     /** Cloudflare deletes the files of a large folder after its answer. */

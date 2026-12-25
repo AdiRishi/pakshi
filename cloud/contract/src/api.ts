@@ -4,7 +4,15 @@ import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as Schema from "effect/Schema";
 
-import { FromCommand, OnlyPeople, OnProject, params, projectPath, WithLogin } from "./access.ts";
+import {
+  apiPath,
+  FromCommand,
+  OnlyPeople,
+  OnProject,
+  params,
+  projectPath,
+  WithLogin,
+} from "./access.ts";
 import { NotNow, Refused } from "./errors.ts";
 import { NeedsRole } from "./roles.ts";
 import { deletion, domains, secrets, transfer } from "./settings.ts";
@@ -124,4 +132,4 @@ const project = HttpApiGroup.make("project")
 export const CloudApi = HttpApi.make("pakshi-cloud")
   .add(login, account, project, source, secrets, domains, transfer, deletion)
   .middleware(FromCommand)
-  .prefix("/api");
+  .prefix(apiPath);

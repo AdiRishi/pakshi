@@ -1,5 +1,4 @@
-import { Refused } from "@repo/cloud-contract";
-import type { GitUse } from "@repo/cloud-projects";
+import { type GitUse, Refused } from "@repo/cloud-contract";
 
 import { foundIn, limitTo, openPlatform } from "./platform";
 import { openToChange, type Project } from "./projects";
@@ -12,8 +11,8 @@ const limitGit = ({ id }: Project) => limitTo(300, "source", id);
 export async function openSource(project: Project) {
   await openToChange(project);
   await limitGit(project);
-  const { commit } = foundIn(await openPlatform().openSource(project));
-  return { commit };
+  const { newest } = foundIn(await openPlatform().openSource(project));
+  return { newest };
 }
 
 /** What a release was built from, or for `null` the live one. */

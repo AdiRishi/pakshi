@@ -6,13 +6,16 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
+/** Where Git says why something failed, the clearest first. Its last line often only says that it did. */
+const reasons = [/\[(?:remote )?rejected\]/u, /^remote: (?!Processing )/u, /^(?:fatal|error): /u];
+
 export class GitFailed extends Schema.TaggedError<GitFailed, { readonly brand: unique symbol }>(
   "@pakshi/cli/GitFailed",
 )("GitFailed", { said: Schema.String }) {
   override get message() {
     const lines = this.said.trim().split("\n");
-    const why = lines.findLast((line) => /^(?:fatal|error):/u.test(line)) ?? lines.at(-1);
-    return `Git didn't do its part. It says: ${why || "nothing"}`;
+    const why = reasons.map((form) => lines.findLast((line) => form.test(line))).find(Boolean);
+    return `Git didn't do its part. It says: ${(why ?? lines.at(-1))?.trim() || "nothing"}`;
   }
 }
 
@@ -56,8 +59,12 @@ export const git = Effect.fnUntraced(
 
 type Setting = readonly [name: string, value: string | Redacted.Redacted];
 
-/** Git as this person has set it up, with their own rules for what it ignores. */
-export const theirGit: Environment = process.env;
+/**
+ * Git as this person has set it up, for their own rules of what it ignores. Their settings can also
+ * name a program that watches the files, and a repository from somebody else can bring one along.
+ */
+export const theirGit = (args: readonly string[]) =>
+  git(["-c", "core.fsmonitor=false", ...args], { env: process.env });
 
 /**
  * Git with nothing but these settings. Those of this person could sign commits, run programs, or
@@ -86,6 +93,8 @@ export const gitWithLogin = (login: Redacted.Redacted) =>
     ["http.extraHeader", Redacted.make(`Authorization: Bearer ${Redacted.value(login)}`)],
     ["http.extraHeader", `${versionHeader}: ${contractVersion}`],
     ["http.followRedirects", "false"],
+    // Refuses what is malformed in what somebody else has saved.
+    ["fetch.fsckObjects", "true"],
     // In one piece, however large it is.
     ["http.postBuffer", String(100 * 1024 * 1024)],
   ]);

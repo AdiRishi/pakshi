@@ -23,5 +23,5 @@ export {
 export { connectAddress, hashOf } from "./login.ts";
 export { isAllowed, NeedsRole, type PersonRole, type Role } from "./roles.ts";
 export type { ProjectDomain } from "./settings.ts";
-export { sourceAddress } from "./source.ts";
+export { type GitUse, sourceAddress, textOfCommit } from "./source.ts";
 export { contractVersion, versionHeader } from "./version.ts";

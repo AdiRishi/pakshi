@@ -2,11 +2,42 @@ import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as Schema from "effect/Schema";
 
-import { OnProject, params, projectPath, WithLogin } from "./access.ts";
+import { apiPath, OnProject, params, projectPath, WithLogin } from "./access.ts";
 import { NotNow, Refused } from "./errors.ts";
 import { NeedsRole } from "./roles.ts";
 
 export const Commit = Schema.String.check(Schema.isPattern(/^[0-9a-f]{40}$/u));
+
+/**
+ * What Git keeps of a commit of `pakshi deploy`. It names no person. Its ID is the hash of exactly
+ * this text, so whoever has the four parts can write the commit again.
+ */
+export function textOfCommit({
+  tree,
+  parent,
+  seconds,
+  message,
+}: {
+  readonly tree: string;
+  readonly parent: string | null;
+  /** When it was made, since 1970. */
+  readonly seconds: number;
+  readonly message: string;
+}) {
+  const who = `Pakshi <deploy@pakshi.invalid> ${seconds} +0000`;
+  return [
+    `tree ${tree}`,
+    ...(parent === null ? [] : [`parent ${parent}`]),
+    `author ${who}`,
+    `committer ${who}`,
+    "",
+    `${message}\n`,
+  ].join("\n");
+}
+
+/** What `git` does with a source: `save` is a push, and `read` a clone. */
+export type GitUse = "save" | "read";
+const gitPath = (use: GitUse) => `/source/${use}` as const;
 
 const error = [Refused, NotNow];
 
@@ -16,10 +47,15 @@ const error = [Refused, NotNow];
  */
 export const source = HttpApiGroup.make("source")
   .add(
-    /** Before a new commit is saved: the one that it comes after, or `null` for the first. */
+    /**
+     * Before a new commit is saved: the one that it comes after, or `null` for the first. Git needs
+     * its text to push another one after it, and a deploy key can't fetch it.
+     */
     HttpApiEndpoint.post("open", "/source", {
       params,
-      success: Schema.Struct({ commit: Schema.NullOr(Commit) }),
+      success: Schema.Struct({
+        newest: Schema.NullOr(Schema.Struct({ commit: Commit, text: Schema.String })),
+      }),
       error,
     }).annotate(NeedsRole, "deployer"),
     /** What a release was built from, or for `null` the live one. */
@@ -29,19 +65,19 @@ export const source = HttpApiGroup.make("source")
       success: Schema.Struct({ release: Schema.Int, isLive: Schema.Boolean, commit: Commit }),
       error,
     }).annotate(NeedsRole, "developer"),
-    HttpApiEndpoint.get("startSaving", "/source/save/info/refs", { params, error }).annotate(
+    HttpApiEndpoint.get("startSaving", `${gitPath("save")}/info/refs`, { params, error }).annotate(
       NeedsRole,
       "deployer",
     ),
-    HttpApiEndpoint.post("save", "/source/save/git-receive-pack", { params, error }).annotate(
+    HttpApiEndpoint.post("save", `${gitPath("save")}/git-receive-pack`, { params, error }).annotate(
       NeedsRole,
       "deployer",
     ),
-    HttpApiEndpoint.get("startReading", "/source/read/info/refs", { params, error }).annotate(
+    HttpApiEndpoint.get("startReading", `${gitPath("read")}/info/refs`, { params, error }).annotate(
       NeedsRole,
       "developer",
     ),
-    HttpApiEndpoint.post("read", "/source/read/git-upload-pack", { params, error }).annotate(
+    HttpApiEndpoint.post("read", `${gitPath("read")}/git-upload-pack`, { params, error }).annotate(
       NeedsRole,
       "developer",
     ),
@@ -50,6 +86,9 @@ export const source = HttpApiGroup.make("source")
   .middleware(OnProject)
   .middleware(WithLogin);
 
-/** Where `git` finds the source of a project, with the headers that every call needs. */
-export const sourceAddress = (site: string, project: string, use: "save" | "read") =>
-  new URL(`/api/projects/${encodeURIComponent(project)}/source/${use}`, site).href;
+/** Where `git` finds the source of a project. It needs the headers of every call. */
+export const sourceAddress = (site: string, project: string, use: GitUse) =>
+  new URL(
+    apiPath + projectPath.replace(":project", encodeURIComponent(project)) + gitPath(use),
+    site,
+  ).href;

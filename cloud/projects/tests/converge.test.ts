@@ -359,5 +359,10 @@ it("never touches a project with the same name, and finds what has no record", a
   const builds = { kind: "builds", name: "other-id", owner: "other-id" };
   expect(await find()).toMatchObject({ unknown: [builds], missing: [], behind: [] });
   await walks.wantBuild(buildOf("two"));
-  expect(await find()).toMatchObject({ behind: ["walks"] });
+  expect(await find()).toMatchObject({ behind: ["walks"], problems: [] });
+  walks.account.forbidArtifacts();
+  expect(await find()).toMatchObject({
+    behind: ["walks"],
+    problems: [expect.stringContaining("Artifacts: Edit")],
+  });
 });
