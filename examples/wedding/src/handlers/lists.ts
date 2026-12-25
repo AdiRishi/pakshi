@@ -68,23 +68,3 @@ site.report("allergies", {
   },
   rows: async () => (await readDinners()).allergies,
 });
-
-site.job("list-for-caterer", {
-  cron: "0 8 10 5 *",
-  async run() {
-    const { dinners, allergies } = await readDinners();
-    await site.email.send({
-      to: "staff",
-      subject: "The list for the caterer",
-      text: [
-        "Today the caterer wants this list. Forward it, or copy it from Reports in Studio.",
-        ...dinners.map(({ dinner, count }) => `${dinner}: ${count}`),
-        "Allergies:",
-        ...allergies.map(({ name, table, dinner, allergies: what }) =>
-          [name, table, dinner, what].join(", "),
-        ),
-      ].join("\n\n"),
-      once: "list-for-caterer",
-    });
-  },
-});

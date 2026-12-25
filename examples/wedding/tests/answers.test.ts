@@ -8,11 +8,6 @@ import type { Part } from "../src/wedding";
 
 const local = await startTestSite(site, { now: "2027-03-01" });
 afterAll(() => local.stop());
-await local.publish("settings", {
-  meeraPhone: "+44 7700 900619",
-  replyUntil: "2027-05-01",
-  photosFrom: "2027-06-20",
-});
 const guest = await local.visitor();
 
 const yes = { wedding: "Yes", walk: "No", main: "Vegan", allergies: "", bus: false } as const;

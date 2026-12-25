@@ -9,11 +9,6 @@ const local = await startTestSite(site, { now: "2027-04-20" });
 afterAll(() => local.stop());
 const guest = await local.visitor();
 
-await local.publish("settings", {
-  meeraPhone: "+44 7700 900619",
-  replyUntil: "2027-05-01",
-  photosFrom: "2027-06-20",
-});
 const { id: homeId } = await local.publish("home", {}, { language: "en" });
 
 const addHousehold = (values: Parameters<typeof site.data.households.create>[0]) =>

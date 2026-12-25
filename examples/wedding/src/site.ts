@@ -56,12 +56,17 @@ export const site = defineSite({
     settings: single({
       label: "Dates and Meera's number",
       fields: {
-        meeraPhone: field.text({ label: "Meera's phone number", format: "phone" }),
+        meeraPhone: field.text({
+          label: "Meera's phone number",
+          format: "phone",
+          default: "+44 7700 900619",
+        }),
         replyUntil: field.date({
           label: "Last day to answer",
           help: "Guests can change their answers until the end of this day. The reminder goes out a week before.",
+          default: "2027-05-01",
         }),
-        photosFrom: field.date({ label: "Guests can add photos from" }),
+        photosFrom: field.date({ label: "Guests can add photos from", default: "2027-06-20" }),
       },
     }),
     days: content({
