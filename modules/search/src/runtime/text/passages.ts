@@ -8,10 +8,12 @@ export interface Line {
 const enough = 200;
 const most = 500;
 
-const endsSentence = /[.!?…।॥。！？؟]["'”’»)\]]*$/u;
-const parts = new RegExp(`\\S.{0,${most - 2}}\\S(?=\\s|$)|\\S.{0,${most - 1}}`, "gsu");
+const endsSentence = /[.!?…।॥。！？؟]["'”’»)\]]*\s*$/u;
+/** Each with the space after it, which Japanese and Chinese don't have. */
+const parts = new RegExp(`(?:\\S.{0,${most - 2}}\\S(?=\\s|$)|\\S.{0,${most - 1}})\\s*`, "gsu");
 
-function* piecesOf({ at, text }: Line, sentences: Intl.Segmenter) {
+function* piecesOf({ at, text: line }: Line, sentences: Intl.Segmenter) {
+  const text = `${line} `;
   // A line of subtitles is short, and has its own second.
   const whole = at === null ? [...sentences.segment(text)].map(({ segment }) => segment) : [text];
   for (const sentence of whole)
@@ -25,14 +27,14 @@ export function cutIntoPassages(lines: readonly Line[], language: string): reado
   let open: Line | null = null;
   for (const line of lines)
     for (const piece of piecesOf(line, sentences)) {
-      const longer: string = open ? `${open.text} ${piece.text}` : piece.text;
-      const isFull = open && open.text.length >= enough && endsSentence.test(open.text);
-      if (open && !isFull && longer.length <= most) open = { at: open.at, text: longer };
+      const longer: string = open ? open.text + piece.text : piece.text;
+      const isFull = open && open.text.trimEnd().length >= enough && endsSentence.test(open.text);
+      if (open && !isFull && longer.trimEnd().length <= most) open = { at: open.at, text: longer };
       else {
         if (open) passages.push(open);
         open = piece;
       }
     }
   if (open) passages.push(open);
-  return passages;
+  return passages.map(({ at, text }) => ({ at, text: text.trimEnd() }));
 }

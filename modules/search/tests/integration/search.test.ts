@@ -87,7 +87,10 @@ it("doesn't let one long talk hide the other entries", async () => {
 it("looks in the language of the visitor, also for words without spaces or accents", async () => {
   const body = { ...text, translated: true } as const;
   const site = await openSite(
-    siteOf({ pages: { body } }, { languages: ["fr", "hi", "ja"], search: { pages: ["body"] } }),
+    siteOf(
+      { pages: { body } },
+      { languages: ["fr", "hi", "ja", "th"], search: { pages: ["body"] } },
+    ),
     wordsOnly,
   );
   const id = await site.publish(
@@ -96,13 +99,18 @@ it("looks in the language of the visitor, also for words without spaces or accen
     { language: "fr" },
   );
   await site.publish("pages", { body: "कुएँ का पानी साफ़ है।" }, { id, language: "hi" });
-  await site.publish("pages", { body: "東京都の図書館に行きます。" }, { id, language: "ja" });
+  const library = "東京都の図書館に行きます。本を借ります。";
+  await site.publish("pages", { body: library }, { id, language: "ja" });
+  await site.publish("pages", { body: "Ma sœur aime la Straße." }, { language: "fr" });
+  await site.publish("pages", { body: "น้ำสะอาดและอาหารอร่อย" }, { id, language: "th" });
   await site.settle();
   const passage = async (words: string, language: string) =>
     (await site.find(words, { language }))[0]?.passage.text;
   expect(await passage("ete fraiche", "fr")).toBe("L’été, l’eau reste fraîche.");
   expect(await passage("साफ पानी", "hi")).toBe("कुएँ का पानी साफ़ है।");
-  expect(await passage("図書館", "ja")).toBe("東京都の図書館に行きます。");
+  expect(await passage("図書館", "ja")).toBe(library);
+  expect(await passage("soeur strasse", "fr")).toBe("Ma sœur aime la Straße.");
+  expect(await passage("สะอาด", "th")).toBe("น้ำสะอาดและอาหารอร่อย");
   expect(await passage("図書館", "fr")).toBeUndefined();
 });
 
