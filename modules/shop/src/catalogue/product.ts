@@ -37,7 +37,7 @@ const productOf = (row: Row) => Effect.orDie(readProduct(row));
 
 const noText = { $text: { document: { type: "doc", content: [] }, plain: "" } };
 
-export const optionsOf = ({ options }: Pick<VariantRow, "options">) =>
+const optionsOf = ({ options }: Pick<VariantRow, "options">) =>
   Object.fromEntries(options.map(({ name, value }) => [name, value]));
 
 /** Each option once, with its values, in the order of the variants. */

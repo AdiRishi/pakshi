@@ -106,7 +106,7 @@ export const placedOrder = Effect.fnUntraced(function* (id: string) {
   return order && isPlaced(order) ? order : yield* missingOrder;
 });
 
-export const Things = Schema.fromJsonString(
+const Things = Schema.fromJsonString(
   Schema.Array(
     Schema.Struct({ line: Schema.String, quantity: Schema.Int, restock: Schema.Boolean }),
   ),

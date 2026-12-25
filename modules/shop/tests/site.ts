@@ -251,6 +251,12 @@ export async function openShop() {
     await settle();
   };
 
+  /** Pakshi asks the bank every hour what it doesn't know of yet. */
+  const compareWithBank = async () => {
+    await during(jobs.run("payments.compare", {}));
+    await settle();
+  };
+
   const pages = HttpRouter.toWebHandler(
     Layer.mergeAll(checkoutRoutes, paymentRoutes).pipe(
       Layer.provideMerge(Layer.succeedContext(context)),
@@ -298,14 +304,14 @@ export async function openShop() {
       ),
     pay: (checkout: string, how?: { days?: number; bounces?: boolean }) =>
       runtime(bank.pay(checkout, how)),
-    /** Pakshi asks the bank every hour what it doesn't know of yet. */
-    compareWithBank: async () => {
-      await during(jobs.run("payments.compare", {}));
-      await settle();
-    },
+    compareWithBank,
     refunds: () => runtime(bank.refundsMade),
-    takeBack: (payment: string, minor: number) =>
-      runtime(bank.takeBack(payment, "dispute", minor, "GBP")),
+    /** A buyer asks their bank for the money of the only payment, and Pakshi hears of it. */
+    takeBack: async (minor: number) => {
+      const [payment] = await runtime(bank.paymentsMade);
+      await runtime(bank.takeBack(payment?.reference ?? "", "dispute", minor, "GBP"));
+      await compareWithBank();
+    },
     signIn: (guest: string, id: string) =>
       during(
         Effect.gen(function* () {

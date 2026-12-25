@@ -46,6 +46,7 @@ const open = Effect.fnUntraced(function* (
       message: "The cart is empty, so there is nothing to check out.",
       fix: "Show the button only if cart.count is above 0.",
     });
+  const { accountId, guest } = yield* currentBuyer;
   const now = yield* Clock.currentTimeMillis;
   const known = cart.order === null ? null : yield* orderById(cart.order);
   const order =
@@ -65,8 +66,8 @@ const open = Effect.fnUntraced(function* (
           ...order,
           ...visit,
           state: "open",
-          account_id: (yield* currentBuyer).accountId,
-          guest: (yield* currentBuyer).guest,
+          account_id: accountId,
+          guest,
           currency,
         })}`,
     sql`UPDATE shop_carts SET order_id = ${order.id}, updated_at = ${now} WHERE owner = ${owner}`,

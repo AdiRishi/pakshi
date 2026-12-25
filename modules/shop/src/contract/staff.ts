@@ -74,7 +74,7 @@ const Delivery = Schema.Struct({
 });
 
 /** `paid` waits to be sent or collected. */
-export const OrderStatus = Order.fields.status;
+const OrderStatus = Order.fields.status;
 const OrderLine = Schema.Struct({
   id: Schema.String,
   number: Schema.String,

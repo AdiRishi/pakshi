@@ -12,7 +12,7 @@ import { shopOfSite } from "../site.ts";
 import { findCode } from "./code.ts";
 
 export const OptionsText = Schema.fromJsonString(Schema.Record(Schema.String, Schema.String));
-export const readOptions = Schema.decodeSync(OptionsText);
+const readOptions = Schema.decodeSync(OptionsText);
 export const writeOptions = Schema.encodeSync(OptionsText);
 
 interface LineRow {

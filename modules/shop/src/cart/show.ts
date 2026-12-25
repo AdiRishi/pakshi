@@ -11,7 +11,7 @@ import { codeOf, type CartLine, type CartNow } from "./read.ts";
 import { cartWords } from "./words.ts";
 
 /** What to tell the buyer about a line that they can't have as it is, or `null`. */
-export function lineProblem({ offered, quantity, given }: CartLine, { texts }: Language) {
+function lineProblem({ offered, quantity, given }: CartLine, { texts }: Language) {
   const say = cartWords[texts];
   if (!offered) return say.gone;
   if (given === quantity) return null;

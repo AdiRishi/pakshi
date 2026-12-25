@@ -29,7 +29,7 @@ export const priceOfThings = (things: readonly Thing[]) =>
   things.reduce((sum, { price, quantity }) => sum + price * quantity, 0);
 
 /** Never more than there is to take it off. */
-export const discountOn = (goods: number, discount: Discount | null) => {
+const discountOn = (goods: number, discount: Discount | null) => {
   if (!discount) return 0;
   return "percent" in discount
     ? Math.round((goods * discount.percent) / 100)

@@ -105,6 +105,15 @@ it("cancels an order, gives everything back and sells the things again", async (
   });
 });
 
+it("cancels an order whose money the buyer's bank took back", async () => {
+  const shop = await openShop();
+  const { asha, jumper, id } = await sellOne(shop);
+  await shop.takeBack(5445);
+  expect(await asha.order(id)).toMatchObject({ status: "cancelled" });
+  expect((await stockOf(shop, jumper.id))(jumper.ids["S"])).toMatchObject({ stock: 9, toSend: 0 });
+  expect(await shop.refunds()).toHaveLength(1);
+});
+
 it("lets staff find an order and take all of them away in a file", async () => {
   const shop = await openShop();
   const { id } = await sellOne(shop);

@@ -23,7 +23,7 @@ const listOf = async (
   { category = null, search = null }: { category?: string | null; search?: string | null },
   limit = 25,
 ) => {
-  const titles: Product[string][] = [];
+  const titles: (Product[string] | undefined)[] = [];
   let cursor: string | null = null;
   do {
     const page: { readonly items: readonly Product[]; readonly nextCursor: string | null } =

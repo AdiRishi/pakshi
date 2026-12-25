@@ -24,12 +24,16 @@ export const cartOwner = Effect.gen(function* () {
   return owner;
 });
 
-/** Whether something belongs to whoever asks. A handler may see everything. */
+/**
+ * Whether something belongs to whoever asks. A handler may see everything. Several people can use a
+ * browser, so what belongs to an account needs that account, also in the browser where it began.
+ */
 export const isTheirs = Effect.gen(function* () {
   const { visitor } = yield* Call;
   const { accountId, guest } = yield* currentBuyer;
   return (row: { readonly account_id: string | null; readonly guest: string | null }) =>
     visitor === null ||
-    (row.account_id !== null && row.account_id === accountId) ||
-    (row.guest !== null && row.guest === guest);
+    (row.account_id === null
+      ? row.guest !== null && row.guest === guest
+      : row.account_id === accountId);
 });
