@@ -1,9 +1,10 @@
+import { checkDefinition } from "@repo/definition/check";
+
 import { clientOf } from "./client.ts";
 import { encodeFields } from "./data/encode.ts";
 import { writeMoneyIn } from "./data/money.ts";
 import type { ValueObject } from "./data/value.ts";
 import { baseDefinition } from "./definition/base-definition.ts";
-import { checkDefinition } from "./definition/check-definition.ts";
 import { fieldDefinitions } from "./definition/collection-definitions.ts";
 import { checkExtensions, partsOf, type ExtensionParts } from "./definition/extension-parts.ts";
 import type { Check } from "./definition/mistakes.ts";
@@ -25,7 +26,8 @@ export function defineSite(site: SiteDefinition) {
   const parts = extensions.map(([, extension]) => extension);
   checkExtensions(parts);
   const definition = baseDefinition(site, parts);
-  checkDefinition(definition);
+  const problems = checkDefinition(definition);
+  if (problems.length) throw new Error(problems.join("\n"));
   writeMoneyIn(site.languages[0]);
 
   const registry = new HandlerRegistry();

@@ -87,7 +87,12 @@ it.each([
       const lines = field.list({ fields: { roomId: field.reference({ to: "rooms" }) } });
       return defineSite({ ...basics, data: { menus: records({ fields: { lines } }) } });
     },
-    'menus.lines.roomId points at "rooms", but there is no collection "rooms".',
+    'menus.lines.roomId points at "rooms", but there is no collection "rooms". The site has menus.',
+  ],
+  [
+    "a schedule that never comes",
+    () => defineSite({ ...basics, data: {} }).job("tidy", { cron: "0 0 30 2 *", run: () => {} }),
+    'The job "tidy" has the schedule "0 0 30 2 *", which nobody can read or which never comes.',
   ],
   [
     "two handlers for one event",
