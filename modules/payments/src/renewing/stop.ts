@@ -25,19 +25,22 @@ export const closeNextPayment = Effect.fnUntraced(function* ({
   ];
 });
 
-/** Closes the payment for the next period unless its money is on its way and still pays for it. */
-export const closeUnpaid = Effect.fnUntraced(function* (one: Subscription) {
+/** Closes the payment for the next period, unless its money is on its way and `counts`. */
+export const closeUnpaid = Effect.fnUntraced(function* (one: Subscription, counts: boolean) {
   const payment = yield* (yield* Books).payments.one(one.nextPayment);
-  const isOnItsWay =
-    payment?.state === "processing" && hasBegun(one, yield* Clock.currentTimeMillis);
-  return { isOnItsWay, closed: isOnItsWay ? [] : yield* closeNextPayment(one) };
+  const isOnItsWay = counts && payment?.state === "processing";
+  // The first payment of a plan that waits belongs to it, and nobody has been asked for it.
+  const isKept = isOnItsWay || payment?.state === "waiting";
+  return { isOnItsWay, closed: isKept ? [] : yield* closeNextPayment(one) };
 });
 
 /** It lasts until what is paid for ends, and doesn't renew. */
 export const stopRenewing = Effect.fnUntraced(function* (one: Subscription) {
-  // The first payment of a plan that waits belongs to it, and nobody charges it.
-  if (one.state !== "active") return yield* saveSubscription(one, { renews: false });
-  const { closed, isOnItsWay } = yield* closeUnpaid(one);
+  const now = yield* Clock.currentTimeMillis;
+  const { closed, isOnItsWay } = yield* closeUnpaid(one, hasBegun(one, now));
+  // A plan that waits has what was agreed in its first payment, so it keeps that one.
+  if (one.state !== "active")
+    return together(yield* saveSubscription(one, { renews: false }), closed);
   return together(
     yield* saveSubscription(one, {
       renews: false,
@@ -46,9 +49,7 @@ export const stopRenewing = Effect.fnUntraced(function* (one: Subscription) {
     closed,
     yield* changeAccess(
       one,
-      isOnItsWay
-        ? periodWhileCharging(one, yield* Clock.currentTimeMillis)
-        : periodOf({ ...one, renews: false }),
+      isOnItsWay ? periodWhileCharging(one, now) : periodOf({ ...one, renews: false }),
     ),
   );
 });

@@ -13,6 +13,7 @@ import { dateText, moneyText } from "../money-text.ts";
 import { everyWord } from "../page/page-words.ts";
 import { buyerOfRow, presentPayment, presentSubscription } from "../reading/present.ts";
 import { hoursToCharge } from "../renewing/calendar.ts";
+import { endOfPlan } from "../renewing/next-payment.ts";
 import { graceDays } from "../rules/renewals.ts";
 import { manageUrl, payUrl } from "../starting/addresses.ts";
 import { newsKinds } from "./announce.ts";
@@ -196,7 +197,7 @@ const write = Effect.fnUntraced(function* ({ news, payment, one }: Subject) {
       return one
         ? ([
             say.stopped(title),
-            say.stoppedWhy(date(one.paidUntil)),
+            say.stoppedWhy(date(yield* endOfPlan(one))),
             say.stoppedKeep(yield* manageUrl(one)),
           ] satisfies Written)
         : null;

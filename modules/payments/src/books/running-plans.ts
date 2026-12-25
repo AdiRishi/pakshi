@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 
 import { totalOf } from "../rules/money.ts";
 import { next, endOf } from "../rules/periods.ts";
+import { hasBegun } from "../rules/renewals.ts";
 import {
   isSameBuyer,
   type Buyer,
@@ -17,10 +18,11 @@ export const buyerOf = ({
   buyerEmail,
 }: Pick<Payment, "accountId" | "buyerEmail">): Buyer => ({ accountId, email: buyerEmail });
 
-/** The plans of a buyer, and that of anybody for the same record, as the rules want them. */
+/** The plans of a buyer, and that of anybody for the same record, as they stand at a moment. */
 export const runningPlansOf = Effect.fnUntraced(function* (
   buyer: Buyer,
   record: RecordName | null,
+  at: number,
 ) {
   const { sql, subscriptions, payments, holdings } = yield* Books;
   const timeZone = yield* siteTimeZone;
@@ -45,7 +47,7 @@ export const runningPlansOf = Effect.fnUntraced(function* (
     // It runs out beside a plan that has started already, and nobody pays for it again.
     const terms = renewal?.state === "waiting" || renewal === one ? renewal : null;
     if (!terms) return [];
-    const coming = onItsWay.has(one.id);
+    const coming = onItsWay.has(one.id) && hasBegun(one, at);
     const calendar = { from: one.countedFrom, periods: one.periods };
     const paidUntil = coming ? endOf(next(calendar), one.every, timeZone) : one.paidUntil;
     return [

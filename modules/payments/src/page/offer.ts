@@ -81,6 +81,7 @@ export const offerFor = Effect.fnUntraced(function* (payment: Payment, at: numbe
   const { plans, subscriptions } = yield* runningPlansOf(
     { accountId, email: buyerEmail },
     sale.for,
+    at,
   );
   const decision = decide(
     {

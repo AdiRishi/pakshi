@@ -53,7 +53,9 @@ const stoppedBy = Effect.fnUntraced(function* (
   deal: Deal,
   every: NonNullable<Payment["every"]>,
 ) {
-  const { subscriptions, plans } = yield* runningPlansOf(buyerOf(payment), recordFor(payment));
+  const now = yield* Clock.currentTimeMillis;
+  const buyer = buyerOf(payment);
+  const { subscriptions, plans } = yield* runningPlansOf(buyer, recordFor(payment), now);
   const decision = decide(
     {
       opens: payment.opens,
@@ -61,11 +63,11 @@ const stoppedBy = Effect.fnUntraced(function* (
       amount: payment.price,
       currency: payment.currency,
       every,
-      buyer: buyerOf(payment),
+      buyer,
       creates: payment.creates.length > 0,
     },
     plans,
-    { now: yield* Clock.currentTimeMillis, timeZone: yield* siteTimeZone, owns: {}, least: 0 },
+    { now, timeZone: yield* siteTimeZone, owns: {}, least: 0 },
   );
   if (decision.kind !== "begins")
     return yield* new NotAsAgreed({ why: "they have this plan already" });
@@ -75,7 +77,10 @@ const stoppedBy = Effect.fnUntraced(function* (
   const found = yield* Effect.forEach(deal.stops, ({ id, renewsAs, at, credit }) => {
     const old = subscriptions.get(id);
     const still = old?.state === "active" && (old.replacedBy ?? old.id) === renewsAs;
-    if (still) return Effect.succeed({ old, waiting: subscriptions.get(renewsAs), at, credit });
+    // Its renewal arrived in the meantime, and nobody has counted that money as credit.
+    const wasRenewed = credit > 0 && still && old.paidFrom > at;
+    if (still && !wasRenewed)
+      return Effect.succeed({ old, waiting: subscriptions.get(renewsAs), at, credit });
     if (credit > 0)
       return new NotAsAgreed({ why: "the plan that it replaces changed in the meantime" });
     return Effect.succeed(null);
@@ -164,9 +169,8 @@ export const beginPlan = Effect.fnUntraced(function* (
 
   for (const { old, at } of stops) {
     const stopsNow = !waits && at <= now;
-    const { closed, isOnItsWay } = stopsNow
-      ? { closed: yield* closeNextPayment(old), isOnItsWay: false }
-      : yield* closeUnpaid(old);
+    // Money that is on its way counts only if the deal gives the time that it pays for to the old plan.
+    const { closed, isOnItsWay } = yield* closeUnpaid(old, !stopsNow && at > old.paidUntil);
     const period = isOnItsWay ? periodWhileCharging(old, now) : periodUntilReplaced(old);
     changes.push(
       together(

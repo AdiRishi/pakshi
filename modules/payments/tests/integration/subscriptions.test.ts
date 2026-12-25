@@ -728,6 +728,9 @@ it("keeps the month whose money was on its way when the buyer stopped the plan",
   await site.advanceTo(at("2027-04-11T09:00"));
   const [plan] = await asha.plans();
   await asha.send(plan?.manageUrl ?? "", [["do", "stop"]]);
+  await site.settleDown();
+  expect((await asha.get(plan?.manageUrl ?? "")).text).toContain("It ends on 10 May 2027.");
+  expect(site.emails.at(-1)?.text).toContain("It lasts until 10 May 2027");
   await site.advanceTo(at("2027-04-20T09:00"));
   expect(await site.bank.refunds()).toEqual([]);
   expect(await site.has("asha", "videos")).toBe(true);
@@ -796,6 +799,84 @@ async function askedEarly(plan: typeof silver | typeof gold, chargeDays = 2) {
   return { site, asha };
 }
 
+it("starts a bigger plan now although the renewal of the old one was asked for", async () => {
+  const { site, asha } = await askedEarly(silver);
+  const { url } = await asha.start(gold);
+  const page = await asha.get(url);
+  expect(page.text).toContain('This takes the place of "Silver", which stops now.');
+  expect(page.text).toContain("from 10 April 2027 on");
+  await asha.payAt(url);
+  for (const time of ["2027-04-09T03:00", "2027-04-10T09:00", "2027-04-20T09:00"]) {
+    await site.advanceTo(at(time));
+    expect(await site.has("asha", "workshops")).toBe(true);
+  }
+  expect(await asha.plans()).toMatchObject([
+    { title: "Gold", paidUntil: { $date: "2027-05-10T08:00:00.000Z" } },
+  ]);
+  // The month of Silver that never began.
+  expect(await site.bank.refunds()).toMatchObject([{ minor: 1200 }]);
+  await booksAgree(site, 1);
+});
+
+it("starts a smaller plan when the paid time ends although the renewal was asked for", async () => {
+  const { site, asha } = await askedEarly(gold);
+  const manage = (await asha.plans())[0]?.manageUrl ?? "";
+  const { url } = await asha.start(silver);
+  const page = await asha.get(url);
+  expect(page.text).toContain("To pay on 10 April 2027");
+  expect(page.text).toContain('This takes the place of "Gold", which stops on 10 April 2027.');
+  await asha.payAt(url);
+  expect((await asha.get(manage)).text).toContain("It ends on 10 April 2027.");
+  await site.settleDown();
+  // That bank keeps no card while there is nothing to pay, so the first payment has a link.
+  await asha.payAt(linkIn(site));
+  await site.advanceTo(at("2027-04-10T09:00"));
+  expect(await site.has("asha", "workshops")).toBe(false);
+  expect(await site.has("asha", "videos")).toBe(true);
+  await site.advanceTo(at("2027-04-20T09:00"));
+  expect(await asha.plans()).toMatchObject([
+    { title: "Silver", paidUntil: { $date: "2027-05-10T08:00:00.000Z" } },
+  ]);
+  expect(sorted(await charged(site))).toEqual([1200, 3000, 3000]);
+  expect(await site.bank.refunds()).toMatchObject([{ minor: 3000 }]);
+  await booksAgree(site, 1);
+});
+
+it("keeps to the dates on the page when the next month begins before the buyer agrees", async () => {
+  const { site, asha } = await askedEarly(gold);
+  await site.advanceTo(at("2027-04-10T07:50"));
+  const { url } = await asha.start(silver);
+  const page = await asha.get(url);
+  expect(page.text).toContain('"Gold", which stops on 10 April 2027.');
+  site.sleepUntil(at("2027-04-10T08:05"));
+  await asha.press(url, page);
+  await site.settleDown();
+  await asha.payAt(linkIn(site));
+  await site.advanceTo(at("2027-04-20T09:00"));
+  expect(sorted(await charged(site))).toEqual([1200, 3000, 3000]);
+  expect(await site.bank.refunds()).toMatchObject([{ minor: 3000 }]);
+  expect(await site.has("asha", "workshops")).toBe(false);
+  await booksAgree(site, 1);
+});
+
+it("gives back a change of plan if the old one was renewed while the buyer paid", async () => {
+  const { site, asha } = await askedEarly(silver, 1);
+  const { url } = await asha.start(gold);
+  const checkout = asha.checkoutIn(await asha.agree(url)) ?? "";
+  await site.advance(20 * minute);
+  // The money for Silver arrives before that for Gold.
+  site.sleepUntil(at("2027-04-09T19:05"));
+  const [renewal] = await site.bank.charges();
+  await notify(site, { about: "charge", id: renewal?.id ?? "" });
+  await site.settleDown();
+  await site.bank.pay(checkout);
+  await site.advanceTo(at("2027-04-20T09:00"));
+  expect(await asha.plans()).toMatchObject([
+    { title: "Silver", paidUntil: { $date: "2027-05-10T08:00:00.000Z" } },
+  ]);
+  await booksAgree(site, (await charged(site)).length - 2);
+});
+
 it("counts money that is still on its way when the buyer stops a plan and then keeps it", async () => {
   const { site, asha } = await askedEarly(silver);
   const manage = (await asha.plans())[0]?.manageUrl ?? "";
@@ -835,6 +916,22 @@ it("gives back a plan that was paid ahead when another one takes its place befor
   await asha.payAt((await asha.start(gold)).url);
   await site.advance(minute);
   expect(await asha.plans()).toMatchObject([{ title: "Gold" }]);
+  expect(await site.bank.refunds()).toMatchObject([{ minor: 1200 }]);
+  await booksAgree(site, 1);
+});
+
+it("gives back the first payment of a plan that the buyer stops before it starts", async () => {
+  const site = await openSite({ bankIs: warnsFirst });
+  const asha = browserOf(site, "asha");
+  await asha.buy(gold);
+  await asha.payAt((await asha.start(silver)).url);
+  await site.advanceTo(at("2027-04-07T10:00"));
+  await asha.payAt(linkIn(site), { days: 2 });
+  const manage = (await asha.plans())[0]?.manageUrl ?? "";
+  await asha.send(manage, [["do", "stop"]]);
+  await site.advanceTo(at("2027-04-12T09:00"));
+  expect(await asha.plans()).toEqual([]);
+  expect(await site.has("asha", "videos")).toBe(false);
   expect(await site.bank.refunds()).toMatchObject([{ minor: 1200 }]);
   await booksAgree(site, 1);
 });

@@ -70,7 +70,8 @@ const hasNothingToPay = Effect.fnUntraced(function* (sale: Sale, buyer: KnownBuy
   const owns = accountId === null ? {} : opensOf(yield* access.forGood(accountId));
   if (nothingToPay(sale, owns) === "owned") return { payment: crypto.randomUUID() };
   if (sale.every === null) return null;
-  const { plans, subscriptions } = yield* runningPlansOf(buyer, sale.for);
+  const now = yield* Clock.currentTimeMillis;
+  const { plans, subscriptions } = yield* runningPlansOf(buyer, sale.for, now);
   const decision = decide(
     {
       opens: sale.opens,
@@ -82,7 +83,7 @@ const hasNothingToPay = Effect.fnUntraced(function* (sale: Sale, buyer: KnownBuy
       creates: sale.creates.length > 0,
     },
     plans,
-    { now: yield* Clock.currentTimeMillis, timeZone: yield* siteTimeZone, owns, least: 0 },
+    { now, timeZone: yield* siteTimeZone, owns, least: 0 },
   );
   if (decision.kind === "owned" && !decision.stops.length) return { payment: crypto.randomUUID() };
   if (decision.kind !== "same") return null;
