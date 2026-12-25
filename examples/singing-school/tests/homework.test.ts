@@ -27,4 +27,5 @@ it("keeps homework between the student and Asha, and forgets it after a year", a
   expect(await stored()).toBe(1);
   await local.advance("2 days");
   expect(await stored()).toBe(0);
-}, 60_000);
+  // The clock stops on each day of the year, which takes a slow computer a minute.
+}, 180_000);
