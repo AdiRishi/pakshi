@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage } from "node:http";
 import { buffer, text } from "node:stream/consumers";
 
 import { accountId } from "@repo/testing/cloudflare";
+import { doBusiness, fillShop } from "@repo/testing/cloudflare/shop-data";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
@@ -15,6 +16,8 @@ const outside = [
   "cloudflare.com",
   "r2.cloudflarestorage.com",
   "cloudflare-dns.com",
+  // Where D1 puts what it exports.
+  "exports.example",
   installation.sitesDomain,
   installation.studioDomain,
 ];
@@ -34,6 +37,8 @@ const Outside = Schema.fromJsonString(
         Schema.Struct({ provider: Schema.String, account: Schema.String, url: Schema.String }),
       ),
     ),
+    /** A time from which D1 still knows the records of all projects. They have changed since then. */
+    history: Schema.optionalKey(Schema.DateFromString),
   }),
 );
 
@@ -45,9 +50,8 @@ export async function serveFakeCloud() {
   const account = fakeCloud();
   const keys = { account: accountId, token: account.token, masterSecret: "master" };
   const bucketKeys = { id: "key", secret: "secret" };
-  const runtime = runtimeOf("first");
   await openCloud({ installation, ...keys, bucketKeys, fetch: account.fetch }).publishRuntime(
-    runtime,
+    runtimeOf("first"),
   );
 
   const answer = async (request: IncomingMessage) => {
@@ -68,10 +72,19 @@ export async function serveFakeCloud() {
       records = [],
       hostnames,
       webhooks,
+      history,
     } = await Schema.decodePromise(Outside)(await text(request));
     for (const { name, value } of records) account.texts.set(name, value);
     if (hostnames) for (const found of account.hostnames.values()) found.status = hostnames;
     if (webhooks) for (const database of account.databases.values()) database.webhooks = webhooks;
+    if (history)
+      for (const { sql, past, releases } of account.databases.values()) {
+        const [definition] = releases;
+        if (!definition || past.length) continue;
+        fillShop(sql, account.files, 5, definition);
+        past.push({ at: history.getTime(), content: sql.serialize() });
+        doBusiness(sql, 1);
+      }
     return new Response(null, { status: 204 });
   };
   const server = createServer((request, response) => {
@@ -98,7 +111,6 @@ export async function serveFakeCloud() {
       MASTER_SECRET: keys.masterSecret,
       BUILDS_KEY_ID: bucketKeys.id,
       BUILDS_KEY_SECRET: bucketKeys.secret,
-      RUNTIME_VERSION: runtime.version,
     },
     stop: () => server.close(),
   };

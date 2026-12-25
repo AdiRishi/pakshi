@@ -75,9 +75,10 @@ it("tells the Runtime the project's own domain", async () => {
 
 it("lets somebody else give orders to the live Runtime", async () => {
   const walks = await openWalks();
-  expect(await walks.cloud.openLiveRuntime(walks.project)).toMatchObject({ status: "refused" });
+  const open = (purpose: "import" | "backup") => walks.cloud.openDoor(walks.project, purpose);
+  expect(await open("backup")).toMatchObject({ status: "refused" });
   await walks.deploy(buildOf("one"));
-  const { url, headers } = foundBy(await walks.cloud.openLiveRuntime(walks.project));
+  const { url, headers } = foundBy(await open("backup"));
   expect(url).toBe("https://walks.studio.example");
   expect((await walks.askRuntime("/deploy/backup", { headers })).status).toBe(200);
   expect((await walks.askRuntime("/deploy/backup")).status).toBe(404);

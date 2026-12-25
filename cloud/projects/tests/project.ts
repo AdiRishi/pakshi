@@ -132,11 +132,11 @@ export async function openWalks(account: FakeCloud = fakeCloud(), id = "walks-id
     async dieAt(
       at: number,
       applied: boolean,
-      work = (dying: Cloud): Promise<Outcome> =>
+      work = (dying: Cloud, _fetch: typeof globalThis.fetch): Promise<object> =>
         dying.converge(project, { wanted: async () => wanted }),
     ) {
       const { fetch, died } = dyingConnection(account.fetch, at, applied);
-      return Promise.race([died.then(() => true), work(cloudWith(fetch)).then(() => false)]);
+      return Promise.race([died.then(() => true), work(cloudWith(fetch), fetch).then(() => false)]);
     },
     /** By then, nobody waits any more for a run that died. */
     forgetTheDead: () => account.wait("61 seconds"),

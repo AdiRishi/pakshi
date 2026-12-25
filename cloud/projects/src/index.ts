@@ -6,6 +6,7 @@ import {
   describeLeftWebhooks,
   Progress,
   RequestsForOthers,
+  type DatabaseStatement,
   type RuntimeBuild,
 } from "@repo/deploy/shared";
 import * as Clock from "effect/Clock";
@@ -17,20 +18,24 @@ import * as Redacted from "effect/Redacted";
 import * as Scheduler from "effect/Scheduler";
 
 import { BucketKeys } from "./account/bucket.ts";
+import { exportDatabase, fillDatabase, listBackupFiles, planBackup } from "./backup.ts";
 import { offerBuild } from "./builds/offer.ts";
-import { publishRuntime } from "./builds/runtimes.ts";
+import { listRuntimes, publishRuntime } from "./builds/runtimes.ts";
 import { converge } from "./deploy/converge.ts";
 import { findLive, isNameTaken } from "./deploy/look.ts";
+import { planDeployment } from "./deploy/plan.ts";
 import type { Wanted } from "./deploy/step.ts";
 import { domainRecords, removeDomain, setDomain } from "./domains.ts";
-import { linkForAccount, linkForOwner, openLiveRuntime } from "./live-runtime.ts";
+import { linkForAccount, linkForOwner, openDoor } from "./live-runtime.ts";
 import { outcomeOf } from "./outcome.ts";
 import { type Installation, Platform, type Project } from "./platform.ts";
 import { reconcile } from "./reconcile.ts";
+import { findMoment, rewind } from "./rewind.ts";
 import { deleteSecret, describeSecrets, type SecretReader, setSecret } from "./secrets.ts";
 
 export { describeLeftWebhooks };
 export type LeftWebhooks = Parameters<typeof describeLeftWebhooks>[0];
+export type { DatabaseStatement } from "@repo/deploy/shared";
 export type { Wanted } from "./deploy/step.ts";
 export type { Outcome } from "./outcome.ts";
 export { Installation, type Project } from "./platform.ts";
@@ -112,6 +117,9 @@ export function openCloud(settings: CloudSettings) {
       ),
     /** What visitors get now, whatever was wanted. */
     findLive: (project: Project) => answer(Effect.map(findLive(project), (live) => ({ live }))),
+    /** What a deployment of this build with this Runtime would do. See `plan.ts`. */
+    planDeployment: (project: Project, manifest: BuildManifest, runtime: string) =>
+      answer(planDeployment(project, manifest, runtime)),
     /** See `offer.ts`. */
     offerBuild: (project: Project, manifest: BuildManifest) =>
       answer(offerBuild(project, manifest)),
@@ -130,13 +138,39 @@ export function openCloud(settings: CloudSettings) {
     setDomain: (project: Project, hostname: string) => answer(setDomain(project, hostname)),
     removeDomain: (project: Project, hostname: string) => answer(removeDomain(project, hostname)),
     /** See `live-runtime.ts`. */
-    openLiveRuntime: (project: Project) => answer(openLiveRuntime(project)),
+    openDoor: (project: Project, purpose: Parameters<typeof openDoor>[1]) =>
+      answer(openDoor(project, purpose)),
     linkForOwner: (project: Project, email: string) => answer(linkForOwner(project, email)),
     linkForAccount: (project: Project, email: string) => answer(linkForAccount(project, email)),
+    /** See `backup.ts`. */
+    planBackup: (project: Project) => answer(planBackup(project)),
+    listBackupFiles: (project: Project) => answer(listBackupFiles(project)),
+    exportDatabase: (project: Project) => answer(exportDatabase(project)),
+    fillDatabase: (project: Project, statements: readonly DatabaseStatement[]) =>
+      answer(fillDatabase(project, statements)),
+    /** See `rewind.ts`. */
+    findMoment: (project: Project, at: Date) => answer(findMoment(project, at)),
+    rewind: (
+      project: Project,
+      {
+        note,
+        report,
+        ...to
+      }: Omit<Parameters<typeof rewind>[1], "note"> & {
+        readonly note: (wayBack: string) => Promise<void>;
+        readonly report: (step: string) => Promise<void>;
+      },
+    ) =>
+      answer(
+        rewind(project, { ...to, note: (wayBack) => Effect.promise(() => note(wayBack)) }).pipe(
+          Effect.provideService(Progress, (step) => Effect.promise(() => report(step))),
+        ),
+      ),
     reconcile: (projects: readonly (Project & { readonly wanted: Wanted })[]) =>
       answer(reconcile(projects)),
-    /** Asks only R2, and rejects if that fails. */
+    /** These two ask only R2, and reject if that fails. */
     publishRuntime: (build: RuntimeBuild) => runtime.runPromise(publishRuntime(build)),
+    listRuntimes: () => runtime.runPromise(listRuntimes()),
   };
 }
 export type Cloud = ReturnType<typeof openCloud>;

@@ -5,6 +5,7 @@ import { Later } from "../outcome.ts";
 import type { Project } from "../platform.ts";
 import { bringOnline } from "./bring-online.ts";
 import { lookAt } from "./look.ts";
+import { openForRestore } from "./open-for-restore.ts";
 import { type Step, stepsFor, type Wanted } from "./step.ts";
 import { deleteProject, takeOffline } from "./take-away.ts";
 
@@ -13,6 +14,9 @@ const bring = Effect.fnUntraced(function* (project: Project, want: Wanted, step:
   switch (want.state) {
     case "online":
       return yield* bringOnline(project, want, step, found);
+    case "restoring":
+      yield* openForRestore(project, want, step, found);
+      return { state: "restoring", release: null } as const;
     case "offline":
       yield* takeOffline(project, step, found);
       return { state: "offline", release: null } as const;

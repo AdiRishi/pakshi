@@ -4,7 +4,13 @@ import { BuildId, BuildManifest, fingerprint } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { deleteObject, listFolders, readObject, writeObject } from "../account/bucket.ts";
+import {
+  deleteObject,
+  listFolders,
+  listObjects,
+  readObject,
+  writeObject,
+} from "../account/bucket.ts";
 import { Refused } from "../outcome.ts";
 import type { Project } from "../platform.ts";
 
@@ -13,7 +19,7 @@ const allFolders = "projects/";
 export const folderOf = ({ id }: Project) => `${allFolders}${id}/`;
 /** The IDs of all projects that have one. */
 export const listFolderOwners = listFolders(allFolders);
-export const filesFolder = (project: Project) => `${folderOf(project)}files/`;
+const filesFolder = (project: Project) => `${folderOf(project)}files/`;
 export const fileKey = (project: Project, hash: string) => filesFolder(project) + hash;
 export const buildsFolder = (project: Project) => `${folderOf(project)}builds/`;
 export const buildKey = (project: Project, build: string) =>
@@ -22,16 +28,29 @@ export const buildKey = (project: Project, build: string) =>
 const Stored = Schema.fromJsonString(BuildManifest);
 const isBuildId = Schema.is(BuildId);
 
+/** What is kept of a build, and the hash of that, which is its ID. */
+export const encodeBuild = (manifest: BuildManifest) =>
+  Effect.map(Schema.encodeEffect(Stored)(manifest).pipe(Effect.orDie), (text) => ({
+    text,
+    build: fingerprint([text]),
+  }));
+
 /** Keeps a build under the hash of what is in it, so the same one is only there once. */
 export const writeBuild = Effect.fn("writeBuild")(function* (
   project: Project,
   manifest: BuildManifest,
 ) {
-  const text = yield* Schema.encodeEffect(Stored)(manifest).pipe(Effect.orDie);
-  const build = fingerprint([text]);
+  const { text, build } = yield* encodeBuild(manifest);
   yield* writeObject(buildKey(project, build), new TextEncoder().encode(text));
   return build;
 });
+
+/** The size of each file that a project has, by its hash. */
+export const listFiles = (project: Project) =>
+  Effect.map(
+    listObjects(filesFolder(project)),
+    (files) => new Map(files.map(({ key, size }) => [key, size])),
+  );
 
 export const readBuild = Effect.fn("readBuild")(function* (project: Project, build: string) {
   // Anything else could lead out of the project's folder.

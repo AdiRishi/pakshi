@@ -15,6 +15,17 @@ export const Wanted = Schema.Union([
      */
     domain: Schema.NullOr(Schema.String),
   }),
+  /**
+   * Storage and a Runtime without visitors, staff or work of its own, for a project that gets the data
+   * of a backup. `online` with the same build comes after it.
+   */
+  Schema.Struct({
+    state: Schema.Literal("restoring"),
+    build: Schema.String,
+    runtime: Schema.String,
+    /** The ID of the backup. A database that has other data is refused. */
+    backup: Schema.String,
+  }),
   /** Visitors get nothing. The data, the secrets and Studio stay. */
   Schema.Struct({ state: Schema.Literal("offline") }),
   /** Nothing of the project stays. */
@@ -22,6 +33,7 @@ export const Wanted = Schema.Union([
 ]);
 export type Wanted = typeof Wanted.Type;
 export type WantedOnline = Extract<Wanted, { state: "online" }>;
+export type WantedRestoring = Extract<Wanted, { state: "restoring" }>;
 const isSame = Schema.toEquivalence(Wanted);
 
 /** While this run worked, somebody has asked for something else. */

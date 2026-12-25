@@ -1,36 +1,16 @@
-import {
-  type BuildManifest,
-  CloudflareError,
-  createBucket,
-  createVectors,
-  findBucket,
-} from "@repo/deploy/shared";
+import { CloudflareError, createBucket, createVectors, findBucket } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
 import { type NewScript, type Script, uploadScript } from "../account/scripts.ts";
-import type { StoredRuntime } from "../builds/runtimes.ts";
 import { readBuild } from "../builds/store.ts";
 import { Refused } from "../outcome.ts";
-import { namesOf, type Project } from "../platform.ts";
+import { namesOf } from "../platform.ts";
 import type { SiteLabel } from "./labels.ts";
 import { type Found, scriptsOf } from "./look.ts";
-import type { OpenRuntime } from "./runtime-client.ts";
-import { readyToUpload, type RuntimeSettings } from "./runtime-script.ts";
-import { type SiteSettings, siteScript, uploadFiles } from "./site-script.ts";
-import type { Step, WantedOnline } from "./step.ts";
+import type { Deployment } from "./open-deployment.ts";
+import { readyToUpload } from "./runtime-script.ts";
+import { siteScript, uploadFiles } from "./site-script.ts";
 import { testCandidate } from "./test-candidate.ts";
-
-interface Deployment {
-  readonly project: Project;
-  readonly want: WantedOnline;
-  readonly manifest: BuildManifest;
-  readonly runtime: StoredRuntime;
-  readonly runtimeSettings: RuntimeSettings;
-  readonly siteSettings: SiteSettings;
-  readonly hasSearch: boolean;
-  readonly open: OpenRuntime;
-  readonly step: Step;
-}
 
 /** Makes what a new Runtime is bound to, apart from its databases. */
 const claimStorage = Effect.fnUntraced(function* ({ project, hasSearch, step }: Deployment) {
@@ -41,6 +21,22 @@ const claimStorage = Effect.fnUntraced(function* ({ project, hasSearch, step }: 
 });
 
 /**
+ * Uploads the wanted Runtime beside the live one, where only a deployment reaches it. Returns what
+ * uploads the same one again.
+ */
+export const uploadCandidate = Effect.fn("uploadCandidate")(function* (
+  deployment: Deployment,
+  found: Found,
+) {
+  const { project, runtime, runtimeSettings, step } = deployment;
+  yield* claimStorage(deployment);
+  const { runtimeCandidate } = yield* scriptsOf(project);
+  const upload = yield* readyToUpload(runtime, runtimeSettings, found.runtime);
+  yield* step("Uploading Pakshi's Runtime", upload(runtimeCandidate));
+  return upload;
+});
+
+/**
  * Makes the database fit the build and returns the number of the new release. A new Runtime does
  * that before it takes over, so that its tables are there. The one before it goes on with them.
  */
@@ -48,17 +44,14 @@ const prepareRelease = Effect.fn("prepareRelease")(function* (
   deployment: Deployment,
   found: Found,
 ) {
-  const { project, manifest, runtime, runtimeSettings, open, step } = deployment;
+  const { project, manifest, runtimeSettings, open, step } = deployment;
   const live = open(runtimeSettings.label, { live: true });
   if (found.runtime?.settings === runtimeSettings.label.settings)
     return yield* step("Preparing the database", live.prepare(manifest.definition));
-  yield* claimStorage(deployment);
-  const scripts = yield* scriptsOf(project);
-  const upload = yield* readyToUpload(runtime, runtimeSettings, found.runtime);
-  yield* step("Uploading Pakshi's Runtime", upload(scripts.runtimeCandidate));
+  const upload = yield* uploadCandidate(deployment, found);
   const candidate = open(runtimeSettings.label, { live: false });
   const release = yield* step("Preparing the database", candidate.prepare(manifest.definition));
-  yield* step("Starting Pakshi's Runtime", upload(scripts.runtime));
+  yield* step("Starting Pakshi's Runtime", upload((yield* scriptsOf(project)).runtime));
   // The site is tested with it next, so it has to be there.
   yield* live.status;
   return release;

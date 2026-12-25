@@ -38,6 +38,16 @@ function refuse({ compatibility, modules, assets }: BuildManifest) {
   return null;
 }
 
+/** Refuses a build that the platform can't take. */
+export const checkLimits = Effect.fnUntraced(function* (manifest: BuildManifest) {
+  const reason = refuse(manifest);
+  if (reason !== null) return yield* new Refused({ reason });
+});
+
+/** The files of a build that the platform doesn't have in the right size. */
+export const filesMissing = (manifest: BuildManifest, known: ReadonlyMap<string, number>) =>
+  [...filesOf(manifest).values()].filter(({ hash, size }) => known.get(hash) !== size);
+
 /**
  * Takes the manifest of a build, and says which of its files the platform doesn't have yet. The CLI
  * uploads those with `PUT` and asks again. The build can be deployed once nothing is missing.
@@ -46,13 +56,12 @@ export const offerBuild = Effect.fn("offerBuild")(function* (
   project: Project,
   manifest: BuildManifest,
 ) {
-  const reason = refuse(manifest);
-  if (reason !== null) return yield* new Refused({ reason });
+  yield* checkLimits(manifest);
   // Before the look at what is there, so that another offer doesn't delete the files of this one.
   const build = yield* writeBuild(project, manifest);
   const known = yield* tidyBuilds(project, { build, manifest });
   const missing = yield* Effect.forEach(
-    [...filesOf(manifest).values()].filter(({ hash, size }) => known.get(hash) !== size),
+    filesMissing(manifest, known),
     ({ hash, size }) =>
       Effect.map(signUpload(fileKey(project, hash), { hash, size }), (upload) => ({
         hash,
