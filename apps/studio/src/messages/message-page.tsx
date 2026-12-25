@@ -21,6 +21,7 @@ import { formatMoment } from "../format/dates.ts";
 import { Page } from "../layout/page.tsx";
 import { recordQuery, refreshRecords } from "../records/data.ts";
 import { DeleteRecord } from "../records/record-page.tsx";
+import { useMe } from "../shell/me.ts";
 import { NotFound } from "../shell/not-found.tsx";
 import { useClock, useCollection, useSite, type Collection } from "../shell/site.ts";
 
@@ -66,6 +67,7 @@ interface MessageProps {
 function Message({ collection, opened: { record, titles }, back }: MessageProps) {
   const { t } = useTranslation();
   const { name: site } = useSite();
+  const me = useMe();
   const clock = useClock();
   const client = useQueryClient();
   const explain = useExplain();
@@ -81,9 +83,14 @@ function Message({ collection, opened: { record, titles }, back }: MessageProps)
         id: record.id,
         handled: isHandled,
       }),
-    onSuccess: async (_record, isHandled) => {
+    onSuccess: async ({ handled: now }, isHandled) => {
       await refreshRecords(client);
-      toasts.add({ title: t(isHandled ? "messages.isHandled" : "messages.isNew") });
+      const isFirst = !now || now.by === me.name;
+      toasts.add({
+        title: isFirst
+          ? t(isHandled ? "messages.isHandled" : "messages.isNew")
+          : t("messages.wasHandled", { name: now.by }),
+      });
     },
     onError: (error) => toasts.add({ type: "error", title: explain(error) }),
   });

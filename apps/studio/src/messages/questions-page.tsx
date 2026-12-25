@@ -90,7 +90,7 @@ export function QuestionsPage() {
     <Page
       title={t("questions.title")}
       note={collection.label}
-      back={{ to: { to: "/messages/$form", params: { form } }, label: t("messages.title") }}
+      back={{ to: { to: "/messages/$form", params: { form } }, label: collection.label }}
       width="text"
     >
       {query.data && <Questions collection={collection} saved={query.data} />}

@@ -36,7 +36,7 @@ it("opens an invitation again after a reload, and accepts it once", async () => 
   const page = openBrowser();
   for (let load = 0; load < 2; load++)
     expect(await page.signIn("sign_in.read_invitation", { token: tokenOf(url) })).toEqual({
-      ok: { site: "Rare birds", email: "mira@birds.example", role: "editor" },
+      ok: { email: "mira@birds.example", role: "editor" },
     });
   const answers = await Promise.all([openBrowser().accept(url), openBrowser().accept(url)]);
   expect(answers).toHaveLength(2);

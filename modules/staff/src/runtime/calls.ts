@@ -1,3 +1,5 @@
+import { Call } from "@repo/runtime";
+import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as RpcMiddleware from "effect/rpc/RpcMiddleware";
 
@@ -25,6 +27,7 @@ class FromMember extends RpcMiddleware.Service<FromMember, { provides: Member }>
 ) {}
 
 const signInCalls = SignInCalls.middleware(FromBrowser).toLayer({
+  "sign_in.read_site": () => Effect.map(Call, ({ release }) => ({ name: release.definition.name })),
   "sign_in.start": start,
   "sign_in.finish": finish,
   "sign_in.forgot_password": forgotPassword,

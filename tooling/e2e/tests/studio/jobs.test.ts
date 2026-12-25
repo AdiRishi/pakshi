@@ -125,7 +125,9 @@ it("plans an article with a picture for tomorrow at six, on a phone", async () =
   // French has the longer words, and nothing may be outside the screen.
   await page.evaluate(() => localStorage.setItem("pakshi.studio.language", "fr"));
   await page.reload();
-  await expect(page.getByRole("button", { name: "Publier", exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: "Publier", exact: true })).toBeInViewport({
+    ratio: 1,
+  });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(phone.width);
 
   expect(await visit("/")).not.toContain("frogs");
@@ -174,7 +176,7 @@ it("answers a message with the person's own email program", async () => {
   await page.getByRole("button", { name: "Mark as dealt with" }).click();
   await expect(page.getByText(/Developer dealt with this/u)).toBeVisible();
   await page.getByRole("link", { name: "Today" }).first().click();
-  await expect(page.getByRole("link", { name: /Enquiries/u })).toBeHidden();
+  await expect(page.getByRole("heading", { name: /Nothing is waiting/u })).toBeVisible();
 });
 
 it("invites a colleague who only looks after what comes in", async () => {
@@ -190,7 +192,8 @@ it("invites a colleague who only looks after what comes in", async () => {
   const invitation = (await emails()).find(({ to }) => to === "sam@millstreet.example");
   const page = await openBrowser(phone);
   await page.goto(/http\S+/u.exec(invitation?.text ?? "")?.[0] ?? "");
-  await expect(page.getByText("Welcome to Mill Street School")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Welcome" })).toBeVisible();
+  await expect(page.getByText("Mill Street School")).toBeVisible();
   // A reload keeps the invitation open.
   await page.reload();
   await page.getByLabel("Your name").fill("Sam Brennan");

@@ -152,7 +152,7 @@ function ChangePassword({ onClose }: { onClose: () => void }) {
     },
   });
   const isWrong = change.error instanceof StaffRefusal && change.error.fields.includes("current");
-  const currentProblem = isWrong ? t("me.passwordWrong") : undefined;
+  const currentProblem = isWrong ? change.error?.message : undefined;
   return (
     <FormDialog
       title={t("me.changePassword")}

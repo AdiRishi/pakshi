@@ -1,4 +1,3 @@
-import { StaffRefusal } from "@repo/staff-client";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -52,11 +51,7 @@ function PasswordForm({ email, onEmail, onSignedIn, onCode }: PasswordFormProps)
     <SignInForm
       action={t("signIn.action")}
       sending={signIn}
-      explain={(error) =>
-        error instanceof StaffRefusal && error.code === "invalid"
-          ? t("signIn.wrong")
-          : explain(error)
-      }
+      explain={explain}
       onSubmit={() => {
         setTried(true);
         if (email.trim() && password) signIn.mutate();
@@ -102,11 +97,7 @@ export function CodeForm({ onSignedIn, onStartAgain }: CodeFormProps) {
       <SignInForm
         action={t("signIn.action")}
         sending={finish}
-        explain={(error) =>
-          error instanceof StaffRefusal && error.code === "invalid"
-            ? t("signIn.codeWrong")
-            : explain(error)
-        }
+        explain={explain}
         onSubmit={() => {
           setTried(true);
           if (code.trim()) finish.mutate();

@@ -13,6 +13,7 @@ import { useNow } from "../format/now.ts";
 import { useMe } from "../shell/me.ts";
 import { useMenu } from "../shell/menu.ts";
 import { useClock, useSite, type Site } from "../shell/site.ts";
+import { FailedWork } from "./failed-work.tsx";
 
 type Item = Answer<"attention.list">[number];
 
@@ -112,21 +113,19 @@ function Row({
   );
 }
 
-const keyOf = ({ section, title, opens, at }: Item) =>
+const keyOf = ({ section, title, opens, at, failedJob }: Item) =>
+  failedJob ??
   [section, title, opens?.collection, opens?.place === "entry" && opens.id, at].join(" ");
 
 /** What somebody has to do. How many there are is what they look for, so it comes first. */
 function Waiting({ items }: { items: readonly Item[] }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const site = useSite();
   return (
     <section aria-label={t("today.waitingLabel")}>
       <ul className="border-line divide-line divide-y border-y">
         {items.map((item) => {
-          const { section, title, detail, count, opens } = item;
-          const isForm = site.collections.some(
-            ({ name, made }) => name === opens?.collection && made === "form",
-          );
+          const { section, title, detail, count, failedJob } = item;
           return (
             <li key={keyOf(item)}>
               <Row
@@ -141,24 +140,21 @@ function Waiting({ items }: { items: readonly Item[] }) {
                       : "bg-beak-wash text-beak-ink grid h-12 min-w-12 shrink-0 place-items-center rounded-full px-2 text-xl font-bold"
                   }
                 >
-                  {section === "problem" ? "!" : (count ?? 1)}
+                  {section === "problem" ? "!" : (count ?? 1) < 100 ? (count ?? 1) : "99+"}
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-lg leading-snug font-semibold wrap-anywhere">
                     {title}
                   </span>
                   <span className="text-muted block text-pretty">
-                    {isForm && count !== null
-                      ? t("today.newMessages", { count })
-                      : i18n.language === "en"
-                        ? detail
-                        : t(`today.${section === "problem" ? "problem" : "toDo"}`)}
+                    {detail || (section === "waiting" && t("today.toDo"))}
                   </span>
                 </span>
                 {linkOf(item, site) && (
                   <ChevronRight aria-hidden className="text-control size-5 shrink-0" />
                 )}
               </Row>
+              {failedJob !== undefined && <FailedWork id={failedJob} title={title} />}
             </li>
           );
         })}

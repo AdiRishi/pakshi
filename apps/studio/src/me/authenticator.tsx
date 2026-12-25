@@ -39,7 +39,7 @@ function AskPassword<Value>({
   const [tried, setTried] = useState(false);
   const send = useMutation({ mutationFn: () => run(password), onSuccess: onDone });
   const isWrong = send.error instanceof StaffRefusal && send.error.fields.includes("password");
-  const problem = isWrong ? t("me.passwordWrong") : undefined;
+  const problem = isWrong ? send.error?.message : undefined;
   return (
     <FormDialog
       title={title}
@@ -131,13 +131,7 @@ export function ConnectAuthenticator({ onClose }: DialogProps) {
         inputMode="numeric"
         value={code}
         onChange={({ target }) => setCode(target.value)}
-        error={
-          confirm.error
-            ? confirm.error instanceof StaffRefusal && confirm.error.code === "invalid"
-              ? t("signIn.codeWrong")
-              : explain(confirm.error)
-            : undefined
-        }
+        error={confirm.error ? explain(confirm.error) : undefined}
       />
     </FormDialog>
   );

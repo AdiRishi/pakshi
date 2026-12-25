@@ -63,9 +63,9 @@ export function AcceptInvitation() {
 
   if (invitation.error) return <LinkOver error={invitation.error} />;
   if (!invitation.data) return null;
-  const { site, email, role } = invitation.data;
+  const { email, role } = invitation.data;
   return (
-    <SignInFrame title={t("signIn.welcome", { site })} help={t(`roles.${role}.invited`)}>
+    <SignInFrame title={t("signIn.welcome")} help={t(`roles.${role}.invited`)}>
       <SignInForm
         action={t("signIn.join")}
         sending={accept}

@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { getRouteApi, Link, Navigate, useNavigate } from "@tanstack/react-router";
+import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 
 import { Button, buttonClass } from "../components/button.tsx";
@@ -13,27 +13,9 @@ import { listingOf, type ListView } from "../listing/view.ts";
 import { countsQuery, recordsQuery } from "../records/data.ts";
 import { ExportButton } from "../records/export-button.tsx";
 import { NotFound } from "../shell/not-found.tsx";
-import { useClock, useCollection, useSite, type Collection } from "../shell/site.ts";
+import { useClock, useCollection, type Collection } from "../shell/site.ts";
 
 const route = getRouteApi("/studio/messages/$form");
-
-const useForms = () => useSite().collections.filter(({ made }) => made === "form");
-
-/** Opens the form with something new, so that nobody has to look for it. */
-export function MessagesStart() {
-  const forms = useForms();
-  const { data, isPending } = useQuery(countsQuery);
-  if (isPending) return null;
-  const waiting = forms.find(({ name }) =>
-    data?.some(({ collection, count }) => collection === name && count > 0),
-  );
-  const form = (waiting ?? forms[0])?.name;
-  return form === undefined ? (
-    <NotFound />
-  ) : (
-    <Navigate to="/messages/$form" params={{ form }} replace />
-  );
-}
 
 export function MessagesPage() {
   const { form } = route.useParams();
@@ -48,7 +30,6 @@ function Messages({ collection }: { collection: Collection }) {
   const { t } = useTranslation();
   const clock = useClock();
   const navigate = useNavigate();
-  const forms = useForms();
   const counts = useQuery(countsQuery);
   const view = route.useSearch();
   const { name: form, label } = collection;
@@ -72,11 +53,11 @@ function Messages({ collection }: { collection: Collection }) {
       ? collection.columns
       : [...collection.columns.slice(0, 1), long, ...collection.columns.slice(1)];
   const { title, columns } = useFieldColumns({ ...collection, columns: shown }, items, titles, 2);
-  const countOf = (name: string) => counts.data?.find((one) => one.collection === name)?.count ?? 0;
+  const waiting = counts.data?.find((one) => one.collection === form)?.count ?? 0;
 
   return (
     <ListPage
-      title={t("messages.title")}
+      title={label}
       actions={
         <>
           {collection.can.changeQuestions && (
@@ -90,32 +71,16 @@ function Messages({ collection }: { collection: Collection }) {
         </>
       }
       tabs={
-        <div className="grid gap-1">
-          {forms.length > 1 && (
-            <Segments
-              label={t("messages.forms")}
-              value={form}
-              options={forms.map((one) => ({
-                value: one.name,
-                label: one.label,
-                count: countOf(one.name) || undefined,
-              }))}
-              onChange={(next) => {
-                navigate({ to: "/messages/$form", params: { form: next } }).catch(reportError);
-              }}
-            />
-          )}
-          <Segments
-            label={t("listing.show")}
-            value={show}
-            options={shows.map((value) => ({
-              value,
-              label: t(`messages.show.${value}`),
-              count: value === "new" ? countOf(form) || undefined : undefined,
-            }))}
-            onChange={(next) => onView({ show: next === "new" ? undefined : next })}
-          />
-        </div>
+        <Segments
+          label={t("listing.show")}
+          value={show}
+          options={shows.map((value) => ({
+            value,
+            label: t(`messages.show.${value}`),
+            count: value === "new" ? waiting || undefined : undefined,
+          }))}
+          onChange={(next) => onView({ show: next === "new" ? undefined : next })}
+        />
       }
       filters={<MoreFilters collection={collection} view={view} onView={onView} />}
       view={view}
@@ -124,7 +89,7 @@ function Messages({ collection }: { collection: Collection }) {
       isEmpty={items.length === 0}
       empty={
         <Empty title={t("messages.none")} help={t("messages.noneHelp")}>
-          <Button onClick={() => onView({ show: "all" })}>{t("messages.seeAll")}</Button>
+          <Button onClick={() => onView({ show: "all" })}>{t("listing.showAll")}</Button>
         </Empty>
       }
     >

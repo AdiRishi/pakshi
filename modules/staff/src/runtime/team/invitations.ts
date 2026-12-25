@@ -114,7 +114,7 @@ export const readInvitation = Effect.fnUntraced(function* ({ token }: { readonly
   const now = yield* Clock.currentTimeMillis;
   const found = yield* findInvitation({ tokenHash, now }).pipe(Effect.orDie);
   if (Option.isNone(found)) return yield* linkIsOver();
-  return { site: (yield* Call).release.definition.name, ...found.value };
+  return found.value;
 });
 
 /** Makes the account, uses the link up and signs in. */

@@ -69,9 +69,7 @@ export function InviteDialog({ again, onClose }: InviteDialogProps) {
     );
   const refusal = invite.error instanceof StaffRefusal ? invite.error : undefined;
   const isAboutEmail = refusal?.fields.includes("email") ?? false;
-  const emailProblem = isAboutEmail
-    ? t(refusal?.code === "duplicate" ? "team.already" : "team.emailWrong")
-    : undefined;
+  const emailProblem = isAboutEmail ? refusal?.message : undefined;
   return (
     <FormDialog
       title={t("team.inviteTitle")}

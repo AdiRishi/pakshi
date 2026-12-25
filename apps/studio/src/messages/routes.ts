@@ -7,32 +7,26 @@ import { countsQuery } from "../records/data.ts";
 import { lazyPage } from "../shell/part.ts";
 import { shellRoute } from "../shell/route.ts";
 
-const useNewMessages = () =>
-  useQuery(countsQuery).data?.reduce((sum, { count }) => sum + count, 0) ?? 0;
+const waitingIn = (form: string) =>
+  function useWaiting() {
+    return useQuery(countsQuery).data?.find(({ collection }) => collection === form)?.count ?? 0;
+  };
 
 const root = createRoute({
   getParentRoute: () => shellRoute,
   path: "/messages",
   staticData: {
-    menu: ({ site, t }) =>
-      site.collections.some(({ made }) => made === "form")
-        ? [
-            {
-              group: "daily",
-              label: t("messages.title"),
-              icon: Mail,
-              link: { to: "/messages" },
-              useWaiting: useNewMessages,
-            },
-          ]
-        : [],
+    menu: ({ site }) =>
+      site.collections
+        .filter(({ made }) => made === "form")
+        .map(({ name, label }) => ({
+          group: "daily",
+          label,
+          icon: Mail,
+          link: { to: "/messages/$form", params: { form: name } },
+          useWaiting: waitingIn(name),
+        })),
   },
-});
-
-const start = createRoute({
-  getParentRoute: () => root,
-  path: "/",
-  component: lazyPage(() => import("./list-page.tsx"), "MessagesStart"),
 });
 
 const list = createRoute({
@@ -54,4 +48,4 @@ const one = createRoute({
   component: lazyPage(() => import("./message-page.tsx"), "MessagePage"),
 });
 
-export const messagesRoute = root.addChildren([start, list, questions, one]);
+export const messagesRoute = root.addChildren([list, questions, one]);
