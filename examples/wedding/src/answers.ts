@@ -5,20 +5,18 @@ import { mains } from "./wedding";
 const answer = z.enum(["Yes", "No"]);
 
 const answers = z.object({
-  song: z.string().trim().max(200),
-  guests: z
-    .array(
-      z.object({
-        id: z.string(),
-        mehndi: answer.optional(),
-        wedding: answer.optional(),
-        walk: answer.optional(),
-        main: z.enum(mains).optional(),
-        allergies: z.string().trim().max(500),
-        bus: z.boolean(),
-      }),
-    )
-    .max(100),
+  song: z.string().trim(),
+  guests: z.array(
+    z.object({
+      id: z.string(),
+      mehndi: answer.optional(),
+      wedding: answer.optional(),
+      walk: answer.optional(),
+      main: z.enum(mains).optional(),
+      allergies: z.string().trim(),
+      bus: z.boolean(),
+    }),
+  ),
 });
 export type Answers = z.infer<typeof answers>;
 

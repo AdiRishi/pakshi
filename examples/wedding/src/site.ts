@@ -1,12 +1,21 @@
 import { content, defineSite, field, records, single } from "pakshi";
 
-import { ages, barnHolds, languages, mains, parts, seatsAtTable, seatsOnBus } from "./wedding";
+import {
+  ages,
+  barnHolds,
+  languages,
+  mains,
+  parts,
+  seatsAtTable,
+  seatsOnBus,
+  timeZone,
+} from "./wedding";
 
 const answer = (label: string) => field.select({ label, options: ["Yes", "No"], optional: true });
 
 export const site = defineSite({
   name: "Leela and Tomasz",
-  timeZone: "Europe/London",
+  timeZone,
   languages,
   email: { from: "Leela and Tomasz <hello@leela-and-tomasz.example>" },
   data: {
@@ -14,40 +23,45 @@ export const site = defineSite({
       label: "Front page and invitation",
       path: "/$language",
       fields: {
+        headline: field.text({
+          label: "Headline",
+          translated: true,
+          default: {
+            en: "Leela and Tomasz are getting married",
+            pl: "Leela i Tomasz biorą ślub",
+          },
+        }),
         welcome: field.text({
           label: "Welcome",
-          help: "The words under your names. Empty means the words that are there now.",
-          optional: true,
+          help: "The words under the headline.",
           multiline: true,
           translated: true,
+          default: {
+            en: "Saturday 19 June 2027, in a barn near Fort William. Three days, three families, one mountain that will be hidden in cloud. Bring a raincoat and shoes that can dance.",
+            pl: "Sobota, 19 czerwca 2027, stodoła niedaleko Fort William w Szkocji. Trzy dni, trzy rodziny i jedna góra, która schowa się w chmurach. Weźcie kurtki przeciwdeszczowe i buty do tańca.",
+          },
         }),
         invitation: field.text({
           label: "Words of the invitation email",
-          help: "They come after “Dear …”, and before the household's link. Empty means our words.",
-          optional: true,
+          help: "They come after “Dear …”, and before the household's link.",
           multiline: true,
           translated: true,
+          default: {
+            en: "We are getting married in a barn near Fort William, and we want you there.\n\nBehind the link below is the plan, and a few questions: who comes, what they eat, and which song gets them onto the dance floor. You need no password.",
+            pl: "Bierzemy ślub w stodole niedaleko Fort William w Szkocji i chcemy, żebyście z nami byli.\n\nPod linkiem poniżej jest plan i kilka pytań: kto przyjedzie, co będzie jeść i przy jakiej piosence nie usiedzi. Nie potrzebujecie hasła.",
+          },
         }),
       },
     }),
     settings: single({
       label: "Dates and Meera's number",
       fields: {
-        meeraPhone: field.text({
-          label: "Meera's phone number",
-          format: "phone",
-          default: "+44 7700 900619",
-        }),
+        meeraPhone: field.text({ label: "Meera's phone number", format: "phone" }),
         replyUntil: field.date({
           label: "Last day to answer",
-          help: "Guests can change their answers until the end of this day. The reminder goes out a week before. Empty means 1 May 2027.",
-          optional: true,
+          help: "Guests can change their answers until the end of this day. The reminder goes out a week before.",
         }),
-        photosFrom: field.date({
-          label: "Guests can add photos from",
-          help: "Empty means 20 June 2027, the day after the wedding.",
-          optional: true,
-        }),
+        photosFrom: field.date({ label: "Guests can add photos from" }),
       },
     }),
     days: content({
@@ -155,9 +169,9 @@ export const site = defineSite({
         }),
       },
       capacity: [
-        { max: barnHolds, when: { wedding: "Yes" } },
-        { max: seatsOnBus, when: { bus: true } },
-        { max: seatsAtTable, per: ["tableId"] },
+        { name: "barn", max: barnHolds, when: { wedding: "Yes" } },
+        { name: "bus", max: seatsOnBus, when: { bus: true } },
+        { name: "table", max: seatsAtTable, per: ["tableId"] },
       ],
       indexes: ["householdId", "wedding", "bus", "tableId"],
     }),

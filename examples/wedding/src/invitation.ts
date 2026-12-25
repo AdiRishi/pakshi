@@ -2,20 +2,17 @@ import { notFound } from "@tanstack/react-router";
 import { refused } from "pakshi";
 
 import type { Answers } from "./answers";
+import { longDay } from "./dates";
 import { languageOf, readGuests } from "./households";
 import { readPlan } from "./plan";
-import { longDay, readSettings } from "./settings";
 import { site } from "./site";
-import { type ages, parts, seatsOnBus, type Language, type Part } from "./wedding";
+import { type ages, parts, type Language, type Part } from "./wedding";
 
 export async function findHousehold(token: string) {
   const household = await site.data.households.get({ link: token });
   if (!household) throw notFound();
   return household;
 }
-
-const countBusSeatsLeft = async () =>
-  seatsOnBus - (await site.data.guests.count({ where: { bus: true } }));
 
 const dinnerFor = (age: (typeof ages)[number], main: Answers["guests"][number]["main"]) =>
   ({ Adult: main ?? null, Child: "Children's dinner", Baby: "No dinner (baby)" } as const)[age];
@@ -26,9 +23,9 @@ export async function readInvitation(token: string, chosen?: Language) {
   const language = chosen ?? languageOf[household.language];
   const [guests, settings, plan, busSeatsLeft] = await Promise.all([
     readGuests(household.id),
-    readSettings(),
+    site.data.settings.get(),
     readPlan(language, invitedTo),
-    countBusSeatsLeft(),
+    site.data.guests.left("bus"),
   ]);
   return {
     language,
@@ -60,7 +57,10 @@ export type Invitation = Awaited<ReturnType<typeof readInvitation>>;
 /** Saves the answers of the whole household, or none of them. */
 export async function saveAnswers(token: string, { song, guests: given }: Answers) {
   const household = await findHousehold(token);
-  const [{ replyUntil }, guests] = await Promise.all([readSettings(), readGuests(household.id)]);
+  const [{ replyUntil }, guests] = await Promise.all([
+    site.data.settings.get(),
+    readGuests(household.id),
+  ]);
   if (site.today() > replyUntil) return "closed";
 
   const { invitedTo } = household;
@@ -92,9 +92,6 @@ export async function saveAnswers(token: string, { song, guests: given }: Answer
     return "saved";
   } catch (error) {
     if (!refused(error, "full")) throw error;
-    // The refusal doesn't say whether the bus or the barn is full.
-    const wanted = replies.filter(({ changes }) => changes.bus).length;
-    const had = guests.filter(({ bus }) => bus).length;
-    return wanted - had > (await countBusSeatsLeft()) ? "busFull" : "barnFull";
+    return error.rule === "bus" ? "busFull" : "barnFull";
   }
 }

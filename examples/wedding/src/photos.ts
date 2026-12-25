@@ -1,8 +1,8 @@
 import { refused } from "pakshi";
 
+import { longDay } from "./dates";
 import { languageOf } from "./households";
 import { findHousehold } from "./invitation";
-import { longDay, readSettings } from "./settings";
 import { site } from "./site";
 import type { Language } from "./wedding";
 
@@ -11,7 +11,7 @@ export async function readPhotos(token: string, chosen?: Language, cursor?: stri
   const household = await findHousehold(token);
   const language = chosen ?? languageOf[household.language];
   const [{ photosFrom }, { items, nextCursor }] = await Promise.all([
-    readSettings(),
+    site.data.settings.get(),
     site.data.photos.list({
       orderBy: { createdAt: "desc" },
       limit: 30,
@@ -30,7 +30,7 @@ export async function readPhotos(token: string, chosen?: Language, cursor?: stri
 
 export async function savePhoto(token: string, photo: File) {
   const household = await findHousehold(token);
-  const { photosFrom } = await readSettings();
+  const { photosFrom } = await site.data.settings.get();
   if (site.today() < photosFrom) return "refused";
   try {
     await site.rateLimit("photo", { times: 200, per: "hour" });

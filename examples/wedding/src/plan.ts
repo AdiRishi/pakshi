@@ -1,4 +1,4 @@
-import { clock, weekday } from "./settings";
+import { clock, weekday } from "./dates";
 import { site } from "./site";
 import type { Language, Part } from "./wedding";
 

@@ -1,4 +1,4 @@
-import { longDay, readHome, readSettings } from "./settings";
+import { longDay } from "./dates";
 import { site } from "./site";
 import { words } from "./words";
 
@@ -7,7 +7,7 @@ export const languageOf = { English: "en", Polish: "pl" } as const;
 export async function readGuests(householdId: string) {
   const { items } = await site.data.guests.list({
     where: { householdId },
-    orderBy: { age: "asc", name: "asc" },
+    orderBy: { createdAt: "asc" },
     limit: 100,
   });
   return items;
@@ -39,7 +39,10 @@ export async function sendLink(
   const household = await site.data.households.get(householdId, { withPrivate: true });
   if (!household?.email) return;
   const language = languageOf[household.language];
-  const [{ invitation }, { replyUntil }] = await Promise.all([readHome(language), readSettings()]);
+  const [{ invitation }, { replyUntil }] = await Promise.all([
+    site.data.home.get({ language }),
+    site.data.settings.get(),
+  ]);
   const { dear, email } = words[language];
   const day = longDay(replyUntil, language);
   await site.email.send({

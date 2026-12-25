@@ -18,7 +18,7 @@ export const Route = createFileRoute("/$language")({
 });
 
 function Front() {
-  const { language, welcome, meeraPhone, ...plan } = Route.useLoaderData();
+  const { language, headline, welcome, meeraPhone, ...plan } = Route.useLoaderData();
   const say = words[language];
   return (
     <main>
@@ -33,7 +33,7 @@ function Front() {
           >
             {say.switchTo}
           </Link>
-          <h1 className="mt-3 max-w-[12ch] text-5xl sm:text-7xl">{say.headline}</h1>
+          <h1 className="mt-3 max-w-[12ch] text-5xl sm:text-7xl">{headline}</h1>
           <p className="mt-6 max-w-[34ch] text-xl whitespace-pre-line xl:max-w-[27ch]">{welcome}</p>
         </div>
       </header>

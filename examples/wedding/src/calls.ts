@@ -5,20 +5,18 @@ import { readAnswers } from "./answers";
 import { readInvitation, saveAnswers } from "./invitation";
 import { readPhotos, savePhoto } from "./photos";
 import { readPlan } from "./plan";
-import { readHome, readSettings } from "./settings";
+import { site } from "./site";
 import { languages } from "./wedding";
-
-// Only server functions belong here: whatever else a page imports goes to the browser, with `site`.
 
 export const openFront = createServerFn()
   .validator(z.object({ language: z.enum(languages) }))
   .handler(async ({ data: { language } }) => {
-    const [{ seo, welcome }, { meeraPhone }, plan] = await Promise.all([
-      readHome(language),
-      readSettings(),
+    const [{ seo, headline, welcome }, { meeraPhone }, plan] = await Promise.all([
+      site.data.home.get({ language }),
+      site.data.settings.get(),
       readPlan(language),
     ]);
-    return { language, seo, welcome, meeraPhone, ...plan };
+    return { language, seo, headline, welcome, meeraPhone, ...plan };
   });
 
 const token = z.string().min(1).max(200);
@@ -40,7 +38,7 @@ export const openPhotos = createServerFn()
   )
   .handler(({ data }) => readPhotos(data.token, data.language, data.cursor));
 
-const upload = z.object({ token, photo: z.file().max(20_000_000) });
+const upload = z.object({ token, photo: z.file() });
 
 export const addPhoto = createServerFn({ method: "POST" })
   .validator((form: FormData) => upload.parse(Object.fromEntries(form)))

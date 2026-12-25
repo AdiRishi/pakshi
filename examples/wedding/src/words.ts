@@ -5,9 +5,6 @@ const phone = (number: string) => number.replaceAll(" ", "\u00a0");
 const en = {
   switchTo: "Po polsku",
   names: "Leela and Tomasz",
-  headline: "Leela and Tomasz are getting married",
-  welcome:
-    "Saturday 19 June 2027, in a barn near Fort William. Three days, three families, one mountain that will be hidden in cloud. Bring a raincoat and shoes that can dance.",
   yourLink:
     "You answer on a page of your own. The link to it is in the email that we sent to your household.",
   lostLink: (number: string) =>
@@ -90,8 +87,6 @@ const en = {
 
   email: {
     subject: "You are invited: Leela and Tomasz, 19 June 2027",
-    invitation:
-      "We are getting married in a barn near Fort William, and we want you there.\n\nBehind the link below is the plan, and a few questions: who comes, what they eat, and which song gets them onto the dance floor. You need no password.",
     link: (url: string, day: string) =>
       `This link is only for your household:\n${url}\n\nPlease answer by ${day}.`,
     reminderSubject: "Are you coming? Leela and Tomasz, 19 June",
@@ -103,9 +98,6 @@ const en = {
 const pl: typeof en = {
   switchTo: "In English",
   names: "Leela i Tomasz",
-  headline: "Leela i Tomasz biorą ślub",
-  welcome:
-    "Sobota, 19 czerwca 2027, stodoła niedaleko Fort William w Szkocji. Trzy dni, trzy rodziny i jedna góra, która schowa się w chmurach. Weźcie kurtki przeciwdeszczowe i buty do tańca.",
   yourLink: "Odpowiedzi wpisujecie pod własnym linkiem. Jest w mailu, który od nas dostaliście.",
   lostLink: (number) =>
     `Nie możecie go znaleźć? Zadzwońcie do Meery, siostry Leeli: ${phone(number)}. Ona wie wszystko.`,
@@ -184,8 +176,6 @@ const pl: typeof en = {
 
   email: {
     subject: "Zaproszenie: Leela i Tomasz, 19 czerwca 2027",
-    invitation:
-      "Bierzemy ślub w stodole niedaleko Fort William w Szkocji i chcemy, żebyście z nami byli.\n\nPod linkiem poniżej jest plan i kilka pytań: kto przyjedzie, co będzie jeść i przy jakiej piosence nie usiedzi. Nie potrzebujecie hasła.",
     link: (url, day) => `Ten link jest tylko dla Was:\n${url}\n\nProsimy o odpowiedź do ${day}.`,
     reminderSubject: "Przyjedziecie? Leela i Tomasz, 19 czerwca",
     reminder: (day) =>

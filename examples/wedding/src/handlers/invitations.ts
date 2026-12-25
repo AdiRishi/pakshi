@@ -1,7 +1,6 @@
-import { field, refused } from "pakshi";
+import { field } from "pakshi";
 
 import { listSilent, readGuests, sendLink } from "../households";
-import { readSettings } from "../settings";
 import { site } from "../site";
 import { ages } from "../wedding";
 
@@ -42,14 +41,9 @@ site.action("households", "seat", {
   input: { tableId: field.reference({ to: "tables", label: "Which table?" }) },
   async run({ record, input }) {
     const coming = (await readGuests(record.id)).filter(({ wedding }) => wedding === "Yes");
-    try {
-      await site.batch((data) => {
-        for (const { id } of coming) data.guests.update(id, input);
-      });
-    } catch (error) {
-      if (refused(error, "full")) return "There isn't room for all of them at this table.";
-      throw error;
-    }
+    await site.batch((data) => {
+      for (const { id } of coming) data.guests.update(id, input);
+    });
     return `${coming.length} from ${record.name} sit there now.`;
   },
 });
@@ -72,7 +66,7 @@ site.action("home", "send-invitations", {
 site.job("remind-once", {
   cron: "0 10 * * *",
   async run() {
-    const { replyUntil } = await readSettings();
+    const { replyUntil } = await site.data.settings.get();
     if (site.today({ days: 7 }) !== replyUntil) return;
     for (const { household } of await listSilent())
       if (household.invitedAt) await sendLink("reminder", household.id, `reminder:${household.id}`);
