@@ -1,10 +1,11 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { seoHead } from "pakshi/react";
-import { useTransition } from "react";
+import { useActionState } from "react";
 import { z } from "zod";
 
 import { buy } from "../actions";
+import { Problem } from "../components/forms";
 import { LessonsDone } from "../components/LessonsDone";
 import { PaymentOnItsWay } from "../components/PaymentOnItsWay";
 import { openCourse } from "../pages";
@@ -22,7 +23,7 @@ function Course() {
   const { slug, title, tamil, summary, price, open, waitsFor } = course;
   const { started, done, total, goOn, modules } = course;
   const pay = useServerFn(buy);
-  const [paying, startPaying] = useTransition();
+  const [problem, startPaying, paying] = useActionState(() => pay({ data: { slug } }), undefined);
   return (
     <main>
       <div className="bg-wall">
@@ -47,20 +48,16 @@ function Course() {
             {started && <LessonsDone done={done} total={total} />}
             <PaymentOnItsWay title={waitsFor} />
             {!open && !waitsFor && (
-              <div>
-                <button
-                  type="button"
-                  className="button w-full"
-                  disabled={paying}
-                  onClick={() => startPaying(() => pay({ data: { slug } }))}
-                >
+              <form action={startPaying}>
+                <button className="button w-full" disabled={paying}>
                   Buy this course for {price}
                 </button>
+                <Problem>{problem}</Problem>
                 <p className="mt-3">
                   You pay once and it stays yours. <Link to="/membership">Members</Link> have it
                   already.
                 </p>
-              </div>
+              </form>
             )}
           </div>
         </div>

@@ -1,8 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useTransition } from "react";
+import { useActionState } from "react";
 
 import { join } from "../actions";
+import { Problem } from "../components/forms";
 import { MembershipState } from "../components/MembershipState";
 import { openMembership } from "../pages";
 
@@ -18,7 +19,10 @@ function Membership() {
   const { month, year, freeAMonth, daysToChange, recentCourses, membership } =
     Route.useLoaderData();
   const start = useServerFn(join);
-  const [joining, startJoining] = useTransition();
+  const [problem, joinBy, joining] = useActionState(
+    (_: string | undefined, every: "month" | "year") => start({ data: { every } }),
+    undefined,
+  );
   const plans = [
     { every: "month", ...month, about: "Stay as long as you like, and stop when you like." },
     { every: "year", ...year, about: "For those who already know that they can’t stop." },
@@ -50,18 +54,16 @@ function Membership() {
             {current?.every === every && !current.stopped ? (
               <p className="mt-3 font-semibold">This is what you have.</p>
             ) : (
-              <button
-                type="button"
-                className="button mt-3 justify-self-start"
-                disabled={joining}
-                onClick={() => startJoining(() => start({ data: { every } }))}
-              >
-                {current ? `Change to the ${every}` : `Join by the ${every}`}
-              </button>
+              <form action={() => joinBy(every)}>
+                <button className="button mt-3" disabled={joining}>
+                  {current ? `Change to the ${every}` : `Join by the ${every}`}
+                </button>
+              </form>
             )}
           </li>
         ))}
       </ul>
+      <Problem>{problem}</Problem>
       <section className="mt-12 grid gap-x-12 gap-y-6 lg:grid-cols-2">
         <div>
           <h3>Did you just buy a course?</h3>
