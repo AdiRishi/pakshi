@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./dist/index.js",
+    "./computer-name": "./dist/computer-name.js",
     "./project-name": "./dist/project-name.js"
   },
   "scripts": {

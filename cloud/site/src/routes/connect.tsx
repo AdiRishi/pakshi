@@ -51,7 +51,9 @@ function Connect() {
     <main className="page py-10 sm:py-14">
       <h1>Let {search.computer} deploy for you?</h1>
       <p className="mt-4">
-        You are signed in as <strong>{email}</strong>. The command on this computer can then:
+        You are signed in as <strong>{email}</strong>. The{" "}
+        <code className="font-mono text-[0.95em]">pakshi</code> command on {search.computer} can
+        then:
       </p>
       <ul className="mt-4 max-w-lg space-y-2">
         {abilities.map((ability) => (

@@ -18,11 +18,7 @@ const startLogin = Effect.gen(function* () {
   const site = yield* cloudAddress;
   const secret = randomBytes(32).toString("base64url");
   yield* requestFile.write({ site, secret });
-  const computer =
-    hostname()
-      .replaceAll(/[^\p{L}\p{N}._ -]/gu, "")
-      .slice(0, 80) || "a computer";
-  return connectAddress(site, { secret, computer });
+  return connectAddress(site, { secret, hostname: hostname() });
 });
 
 const finishLogin = Effect.fnUntraced(function* (code: string) {

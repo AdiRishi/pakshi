@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
 
+import { toComputerName } from "./computer-name.ts";
+
 /** How a secret is stored, and how one is named to somebody who may not have it. */
 export const hashOf = (secret: string) => createHash("sha256").update(secret).digest("hex");
 
@@ -10,10 +12,10 @@ export const hashOf = (secret: string) => createHash("sha256").update(secret).di
  */
 export function connectAddress(
   site: string,
-  { secret, computer }: { readonly secret: string; readonly computer: string },
+  { secret, hostname }: { readonly secret: string; readonly hostname: string },
 ) {
   const address = new URL("/connect", site);
   address.searchParams.set("request", hashOf(secret));
-  address.searchParams.set("computer", computer);
+  address.searchParams.set("computer", toComputerName(hostname));
   return address.href;
 }
