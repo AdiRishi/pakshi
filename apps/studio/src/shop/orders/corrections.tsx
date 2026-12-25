@@ -10,7 +10,6 @@ import { useExplain } from "../../errors.ts";
 import { useMe } from "../../shell/me.ts";
 import type { Order } from "../data.ts";
 import { CancelOrder } from "./cancel-order.tsx";
-import { leftIn } from "./parts.ts";
 import { TakeBack } from "./take-back.tsx";
 import { useStep } from "./use-step.ts";
 
@@ -20,14 +19,12 @@ export function Corrections({ order }: { order: Order }) {
   const { areas } = useMe();
   const [open, setOpen] = useState<"take back" | "cancel">();
   const close = () => setOpen(undefined);
-  const { status, payment, sentAt } = order;
+  const { status, payment, canComeBack } = order;
   const hasMoney = areas.includes("money");
-  // What was cancelled before it was sent never left.
-  const canComeBack = leftIn(order).length > 0 && (status !== "cancelled" || sentAt !== null);
   return (
     <div className="border-line grid justify-items-start gap-1 border-t pt-4">
       {status !== "paid" && status !== "cancelled" && <StepBack id={order.id} from={status} />}
-      {canComeBack && (
+      {canComeBack !== "none" && (
         <Button variant="quiet" icon={<Undo2 aria-hidden />} onClick={() => setOpen("take back")}>
           {t("takeBack.action")}
         </Button>

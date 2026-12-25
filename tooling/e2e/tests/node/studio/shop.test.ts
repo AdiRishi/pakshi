@@ -102,7 +102,9 @@ it("takes one of two things back with its money, and cancels the rest", async ()
     "Back into the stock: Rain coat, S. £18.00 goes back to Asha Verma, and £21.95 stays with you.",
   );
   await dialog.getByRole("button", { name: "Take back and give back £18.00" }).click();
-  await expect(page.getByText("took this back and gave £18.00 back: Rain coat, S.")).toBeVisible();
+  await expect(
+    page.getByText("took this back and asked for £18.00 to go back: Rain coat, S."),
+  ).toBeVisible();
   expect(await stockOf(product)).toEqual({ S: 3, M: 2 });
 
   await page.getByRole("button", { name: "Cancel the order" }).click();

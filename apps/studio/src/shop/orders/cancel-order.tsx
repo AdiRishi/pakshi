@@ -9,7 +9,6 @@ import { SecondStep } from "../../money/second-step.tsx";
 import { useMoney } from "../../money/words.ts";
 import type { Order } from "../data.ts";
 import { useThings } from "../things.ts";
-import { leftIn } from "./parts.ts";
 import { useStep } from "./use-step.ts";
 
 interface CancelOrderProps {
@@ -36,7 +35,7 @@ function AskCancel({ order, onClose }: CancelOrderProps) {
     onClose();
   });
   const { left, byHandAt } = prepared.data ?? {};
-  const things = describe(leftIn(order).map((line) => ({ ...line, quantity: line.left })));
+  const things = describe(order.things);
   const error = cancel.error ?? prepared.error;
   return (
     <FormDialog

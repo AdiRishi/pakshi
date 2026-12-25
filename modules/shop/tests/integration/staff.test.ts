@@ -187,6 +187,49 @@ it("tells a buyer when and where to collect their order, and takes it off the li
   expect(await numbers("paid")).toEqual(["1001", "1002"]);
 });
 
+it("tells staff at the order that the bank refused to give its money back", async () => {
+  const { shop, id } = await sellOne();
+  await shop.bankAnswersRefunds("refused");
+  await shop.staff("shop.cancel_order", { id });
+  await shop.settle();
+  const order = () => shop.staff("shop.order", { id });
+  expect(await order()).toMatchObject({
+    status: "cancelled",
+    refunded: pounds(2195),
+    isBack: false,
+    refundProblems: [expect.stringMatching(/^£21\.95 couldn't go back\..* Pakshi tries again\.$/u)],
+  });
+  await shop.bankAnswersRefunds("done");
+  await shop.advance(aWhile * 2);
+  expect(await order()).toMatchObject({
+    refunded: pounds(2195),
+    isBack: true,
+    refundProblems: [],
+  });
+});
+
+it("prints what is left of each order, with the address that it goes to", async () => {
+  const { shop, asha, jumper, id } = await sellOne();
+  await asha.add(jumper.ids["S"] ?? "", 2, "Wrap it, please");
+  const second = await asha.buy({ delivery: "collect" });
+  const [line] = (await shop.staff("shop.order", { id: second })).lines;
+  await shop.staff("shop.take_back", {
+    id: second,
+    once: "one-is-torn",
+    things: [{ line: line?.id ?? "", quantity: 1, restock: false }],
+  });
+  expect(await shop.staff("shop.slips", { orders: [second, id] })).toMatchObject([
+    {
+      number: "1002",
+      name: "Asha Verma",
+      address: null,
+      delivery: "Collect it in Hebden",
+      things: [{ title: "Moor jumper", quantity: 1, note: "Wrap it, please" }],
+    },
+    { number: "1001", address: { city: "Leeds" }, things: [{ quantity: 1, note: null }] },
+  ]);
+});
+
 it("adds up what was sold in a time, without what was cancelled or came back", async () => {
   const { shop, jumper, asha } = await sellOne();
   const { ids } = await addProduct(shop, { title: "Scarf", sizes: { "": [3000, 9] } });

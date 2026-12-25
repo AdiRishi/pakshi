@@ -1,5 +1,5 @@
 import { wireMoney } from "@repo/definition";
-import { Books } from "@repo/payments/runtime";
+import { Books, refundsOf } from "@repo/payments/runtime";
 import { Database } from "@repo/runtime";
 import { wordsOf } from "@repo/search/words";
 import * as Effect from "effect/Effect";
@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema";
 import type { SqlClient } from "effect/sql/SqlClient";
 import type { Statement } from "effect/sql/Statement";
 
-import type { OrderLine, StaffInput, StaffOutput } from "../contract/staff.ts";
+import type { ListedOrder, StaffInput, StaffOutput } from "../contract/staff.ts";
 import { newer, older, pageOf, pageSize } from "../finding/pages.ts";
 import { havingAll, type Term } from "../finding/terms.ts";
 import {
@@ -20,6 +20,7 @@ import {
   type PlacedOrder,
 } from "../orders/rows.ts";
 import { placedOrder } from "./refuse.ts";
+import { canComeBack } from "./returns.ts";
 
 /** What went back of the payments of these orders, by the ID of the order. */
 export const refundedOf = Effect.fnUntraced(function* (orders: readonly OrderRow[]) {
@@ -32,10 +33,10 @@ export const refundedOf = Effect.fnUntraced(function* (orders: readonly OrderRow
   return (order: OrderRow) => refunded.get(order.payment_id ?? "") ?? 0;
 });
 
-export const statusOf = ({ state, ready_at: readyAt }: PlacedOrder): OrderLine["status"] =>
+export const statusOf = ({ state, ready_at: readyAt }: PlacedOrder): ListedOrder["status"] =>
   state === "paid" && readyAt !== null ? "ready" : state;
 
-const showLine = (order: PlacedOrder, lines: readonly LineRow[], refunded: number): OrderLine => ({
+const listed = (order: PlacedOrder, lines: readonly LineRow[], refunded: number): ListedOrder => ({
   id: order.id,
   number: String(order.number),
   status: statusOf(order),
@@ -56,7 +57,7 @@ const termsIn = (typed: string): readonly Term[] => {
 };
 
 /** What is true of the orders that staff call this. */
-export const hasStatus = (sql: SqlClient, status: OrderLine["status"]) => {
+export const hasStatus = (sql: SqlClient, status: ListedOrder["status"]) => {
   if (status === "paid") return sql`state = 'paid' AND ready_at IS NULL`;
   if (status === "ready") return sql`state = 'paid' AND ready_at IS NOT NULL`;
   return sql`state = ${status}`;
@@ -86,9 +87,7 @@ export const listOrders = Effect.fn("shop.orders")(function* ({
   const lines = yield* linesOf(items.map(({ id }) => id));
   const refunded = yield* refundedOf(items);
   return {
-    items: items
-      .filter(isPlaced)
-      .map((one) => showLine(one, lines.get(one.id) ?? [], refunded(one))),
+    items: items.filter(isPlaced).map((one) => listed(one, lines.get(one.id) ?? [], refunded(one))),
     nextCursor,
   };
 });
@@ -149,11 +148,12 @@ export const showOrder = Effect.fn("shop.order")(function* ({ id }: StaffInput<"
   const order = yield* placedOrder(id);
   const lines = (yield* linesOf([id])).get(id) ?? [];
   const refunded = yield* refundedOf([order]);
+  const { isBack, problems } = yield* refundsOf(order.payment_id ?? "");
   const returns = yield* sql<ReturnRow>`SELECT things, amount, at, by FROM shop_returns
     WHERE order_id = ${id} ORDER BY at`;
   const money = (minor: number) => wireMoney(minor, order.currency);
   return {
-    ...showLine(order, lines, refunded(order)),
+    ...listed(order, lines, refunded(order)),
     language: order.language,
     phone: order.phone,
     address: order.address,
@@ -168,6 +168,7 @@ export const showOrder = Effect.fn("shop.order")(function* ({ id }: StaffInput<"
       note: note || null,
       quantity: line.quantity,
       returned: line.returned,
+      left: line.quantity - line.returned,
       price: money(price),
       total: money(total),
     })),
@@ -180,6 +181,9 @@ export const showOrder = Effect.fn("shop.order")(function* ({ id }: StaffInput<"
     sentAt: order.sent_at,
     cancelledAt: order.cancelled_at,
     payment: order.payment_id ?? "",
+    isBack,
+    refundProblems: problems,
+    canComeBack: canComeBack(order, lines),
     returns: returns.map(({ things, amount, at, by }) => ({
       at,
       by,
@@ -187,4 +191,34 @@ export const showOrder = Effect.fn("shop.order")(function* ({ id }: StaffInput<"
       amount: amount === null ? null : money(amount),
     })),
   };
+});
+
+export const showSlips = Effect.fn("shop.slips")(function* ({ orders }: StaffInput<"shop.slips">) {
+  const { sql } = yield* Database;
+  const wanted = sql`SELECT value FROM json_each(${JSON.stringify(orders)})`;
+  const found = (yield* findOrders(sql`id IN (${wanted})`)).filter(isPlaced);
+  const lines = yield* linesOf(found.map(({ id }) => id));
+  const slips = new Map(
+    found.map((order) => [
+      order.id,
+      {
+        number: String(order.number),
+        name: order.name ?? "",
+        address: order.address,
+        delivery: order.delivery_name ?? "",
+        language: order.language,
+        paidAt: order.paid_at ?? order.updated_at,
+        things: stillTheirs(lines.get(order.id) ?? []).map(
+          ({ title, options, quantity, sku, note }) => ({
+            title,
+            options,
+            quantity,
+            sku,
+            note: note || null,
+          }),
+        ),
+      },
+    ]),
+  );
+  return orders.flatMap((id) => slips.get(id) ?? []);
 });

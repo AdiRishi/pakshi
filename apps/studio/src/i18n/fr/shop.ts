@@ -97,7 +97,8 @@ export const shop: typeof english = {
       sent: "Elle a été envoyée.",
       collected: "Elle a été retirée.",
       back: "{{by}} a repris ceci, sans argent : {{things}}.",
-      backWithMoney: "{{by}} a repris ceci et a rendu {{amount}} : {{things}}.",
+      backWithMoney:
+        "{{by}} a repris ceci et a demandé le remboursement de {{amount}} : {{things}}.",
       cancelled: "Elle a été annulée.",
     },
   },

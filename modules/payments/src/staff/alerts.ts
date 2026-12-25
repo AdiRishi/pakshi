@@ -9,7 +9,7 @@ import { Alert } from "../books/story.ts";
 import type { Alerts, StaffInput } from "../contract/staff.ts";
 import { alertWords } from "../sentences.ts";
 import { siteTimeZone } from "../site.ts";
-import { theirLanguage } from "./lines.ts";
+import { stillGoingBack, theirLanguage } from "./lines.ts";
 
 const Row = Schema.Struct({
   about: Schema.String,
@@ -47,6 +47,16 @@ export const alertsAbout = Effect.fnUntraced(function* (about?: Statement<object
     words: alertWords(alert, timeZone)[language],
     refund: "refund" in alert ? alert.refund : null,
   })) satisfies Alerts;
+});
+
+/** How the refunds of a payment stand, for the order that it pays for. */
+export const refundsOf = Effect.fnUntraced(function* (payment: string) {
+  const { sql } = yield* Database;
+  const alerts = yield* alertsAbout(sql`a.payment_id = ${payment}`);
+  return {
+    isBack: !(yield* stillGoingBack([payment])).has(payment),
+    problems: alerts.flatMap(({ refund, words }) => (refund === null ? [] : [words])),
+  };
 });
 
 /** For Studio's first page. */

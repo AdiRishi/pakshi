@@ -3,8 +3,7 @@ import { useEffect, useEffectEvent } from "react";
 import { createPortal } from "react-dom";
 
 import { useSite } from "../../shell/site.ts";
-import type { Order } from "../data.ts";
-import { leftIn } from "./parts.ts";
+import type { Slip } from "../data.ts";
 
 /** The slip goes to the buyer, so it is in the language of their order. */
 const words = {
@@ -13,7 +12,7 @@ const words = {
 };
 
 /** Opens the browser's window for printing, with one sheet for each order. */
-export function Slips({ orders, onDone }: { orders: readonly Order[]; onDone: () => void }) {
+export function Slips({ slips, onDone }: { slips: readonly Slip[]; onDone: () => void }) {
   const done = useEffectEvent(onDone);
   useEffect(() => {
     const finish = () => done();
@@ -23,17 +22,17 @@ export function Slips({ orders, onDone }: { orders: readonly Order[]; onDone: ()
   }, []);
   return createPortal(
     <div className="only-printed">
-      {orders.map((order) => (
-        <Slip key={order.id} order={order} />
+      {slips.map((slip) => (
+        <Sheet key={slip.number} slip={slip} />
       ))}
     </div>,
     document.body,
   );
 }
 
-function Slip({ order }: { order: Order }) {
+function Sheet({ slip }: { slip: Slip }) {
   const { name: shop, timeZone, languages } = useSite();
-  const { number, buyer, address, delivery, language, paidAt } = order;
+  const { number, name, address, delivery, language, paidAt, things } = slip;
   const say = words[language.startsWith("fr") ? "fr" : "en"];
   return (
     <article lang={language} className="break-after-page last:break-after-auto">
@@ -47,19 +46,17 @@ function Slip({ order }: { order: Order }) {
         </p>
       </header>
       <address className="my-10 text-lg leading-relaxed not-italic">
-        {[buyer.name, ...(address ? addressLines(address, language) : [delivery])].map(
-          (line, index) => (
-            <span key={index} className="block">
-              {line}
-            </span>
-          ),
-        )}
+        {[name, ...(address ? addressLines(address, language) : [delivery])].map((line, index) => (
+          <span key={index} className="block">
+            {line}
+          </span>
+        ))}
       </address>
       <table className="w-full border-collapse">
         <tbody>
-          {leftIn(order).map(({ id, left, sku, note, ...thing }) => (
-            <tr key={id} className="border-t align-top last:border-b">
-              <td className="w-14 py-3 text-lg font-semibold">{left} ×</td>
+          {things.map(({ quantity, sku, note, ...thing }, index) => (
+            <tr key={index} className="border-t align-top last:border-b">
+              <td className="w-14 py-3 text-lg font-semibold">{quantity} ×</td>
               <td className="py-3 pr-4">
                 {nameOfThing(thing)}
                 {note && (

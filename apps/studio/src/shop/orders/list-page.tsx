@@ -15,7 +15,7 @@ import { useMoney } from "../../money/words.ts";
 import { useMe } from "../../shell/me.ts";
 import { NotFound } from "../../shell/not-found.tsx";
 import { useClock, useSite } from "../../shell/site.ts";
-import { ordersQuery, useOrderCounts, type OrderLine } from "../data.ts";
+import { ordersQuery, useOrderCounts, type ListedOrder } from "../data.ts";
 import { useThings } from "../things.ts";
 import { OrderMark } from "./order-mark.tsx";
 import { PrintSlips } from "./print-slips.tsx";
@@ -48,7 +48,7 @@ function Orders() {
       reportError,
     );
   };
-  const state: Column<OrderLine> = {
+  const state: Column<ListedOrder> = {
     name: "status",
     label: t("payments.state"),
     isSortable: false,

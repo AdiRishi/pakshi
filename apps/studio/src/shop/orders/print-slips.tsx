@@ -1,21 +1,20 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { Printer } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { ask } from "../../api.ts";
+import { api } from "../../api.ts";
 import { Button } from "../../components/button.tsx";
 import { toasts } from "../../components/toasts.tsx";
 import { useExplain } from "../../errors.ts";
-import type { OrderLine } from "../data.ts";
-import { Slips } from "./slip.tsx";
+import type { ListedOrder } from "../data.ts";
+import { Slips } from "./slips.tsx";
 
 /** Prints what goes into each of these parcels. */
-export function PrintSlips({ orders }: { orders: readonly Pick<OrderLine, "id">[] }) {
+export function PrintSlips({ orders }: { orders: readonly Pick<ListedOrder, "id">[] }) {
   const { t } = useTranslation();
-  const client = useQueryClient();
   const explain = useExplain();
   const print = useMutation({
-    mutationFn: () => Promise.all(orders.map(({ id }) => client.query(ask("shop.order", { id })))),
+    mutationFn: () => api.call("shop.slips", { orders: orders.map(({ id }) => id) }),
     onError: (error) => toasts.add({ type: "error", title: explain(error) }),
   });
   return (
@@ -27,7 +26,7 @@ export function PrintSlips({ orders }: { orders: readonly Pick<OrderLine, "id">[
       >
         {t("orders.printSlips", { count: orders.length })}
       </Button>
-      {print.data && <Slips orders={print.data} onDone={print.reset} />}
+      {print.data && <Slips slips={print.data} onDone={print.reset} />}
     </>
   );
 }

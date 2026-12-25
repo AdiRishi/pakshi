@@ -95,7 +95,7 @@ export const shop = {
       sent: "It was sent.",
       collected: "It was collected.",
       back: "{{by}} took this back, without money: {{things}}.",
-      backWithMoney: "{{by}} took this back and gave {{amount}} back: {{things}}.",
+      backWithMoney: "{{by}} took this back and asked for {{amount}} to go back: {{things}}.",
       cancelled: "It was cancelled.",
     },
   },

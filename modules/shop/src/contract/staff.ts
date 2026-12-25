@@ -86,7 +86,7 @@ const Delivery = Schema.Struct({
 const OrderStatus = Schema.Literals(["paid", "ready", "sent", "collected", "cancelled"]);
 /** Some things in a sentence, such as "Moor jumper, S × 2". */
 const Named = Schema.Struct({ title: Schema.String, options: Options, quantity: Schema.Int });
-const OrderLine = Schema.Struct({
+const ListedOrder = Schema.Struct({
   id: Schema.String,
   number: Schema.String,
   status: OrderStatus,
@@ -94,14 +94,14 @@ const OrderLine = Schema.Struct({
   /** What is in it, without what came back. */
   things: Schema.Array(Named),
   total: WireMoney,
-  /** What went back so far. */
+  /** What Pakshi or the bank gave back, or is about to. */
   refunded: Schema.NullOr(WireMoney),
   /** What the way of delivery was called. */
   delivery: Schema.String,
   collects: Schema.Boolean,
   paidAt: Time,
 });
-export type OrderLine = typeof OrderLine.Type;
+export type ListedOrder = typeof ListedOrder.Type;
 
 /** Some of the things of one line of an order. */
 const Things = Schema.Array(
@@ -231,7 +231,7 @@ export const ShopStaffCalls = calls(
       search: Schema.String,
       cursor: Cursor,
     },
-    output: Schema.Struct({ items: Schema.Array(OrderLine), nextCursor: Cursor }),
+    output: Schema.Struct({ items: Schema.Array(ListedOrder), nextCursor: Cursor }),
     staff: records,
   }),
   /** How many orders there are in each state. 100 means that many or more. */
@@ -273,7 +273,7 @@ export const ShopStaffCalls = calls(
   call("shop.order", {
     input: { id: Schema.String },
     output: Schema.Struct({
-      ...OrderLine.fields,
+      ...ListedOrder.fields,
       /** The one that the buyer reads, such as "en-GB". */
       language: Schema.String,
       phone: Text,
@@ -292,6 +292,8 @@ export const ShopStaffCalls = calls(
           quantity: Schema.Int,
           /** How many came back. */
           returned: Schema.Int,
+          /** How many the buyer still has, or waits for. */
+          left: Schema.Int,
           /** For one of them, before a discount. */
           price: WireMoney,
           /** What the buyer paid for all of them. */
@@ -312,6 +314,12 @@ export const ShopStaffCalls = calls(
       cancelledAt: Schema.NullOr(Time),
       /** The payment in `money.payment`, with its refunds. */
       payment: Schema.String,
+      /** Whether all of `refunded` has arrived. */
+      isBack: Schema.Boolean,
+      /** Why some of it hasn't, such as a bank that refused it, in sentences for staff. */
+      refundProblems: Schema.Array(Schema.String),
+      /** Which of the things that are left `shop.take_back` takes. `some` is all but the last. */
+      canComeBack: Schema.Literals(["none", "some", "all"]),
       /** What came back, the oldest first. */
       returns: Schema.Array(
         Schema.Struct({
@@ -323,6 +331,24 @@ export const ShopStaffCalls = calls(
         }),
       ),
     }),
+    staff: records,
+  }),
+  /** What goes into some parcels, and to whom, in the order that you ask for them. */
+  call("shop.slips", {
+    input: { orders: Schema.Array(Schema.String).check(Schema.isMaxLength(1000)) },
+    output: Schema.Array(
+      Schema.Struct({
+        number: Schema.String,
+        name: Schema.String,
+        address: Order.fields.address,
+        delivery: Schema.String,
+        /** The one that the buyer reads, such as "en-GB". */
+        language: Schema.String,
+        paidAt: Time,
+        /** Without what came back. */
+        things: Schema.Array(Schema.Struct({ ...Named.fields, sku: Text, note: Text })),
+      }),
+    ),
     staff: records,
   }),
   /**

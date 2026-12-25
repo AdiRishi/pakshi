@@ -8,10 +8,10 @@ import type { Order } from "../data.ts";
 const rowClass = "flex items-baseline justify-between gap-6";
 
 /** What was bought, and what it cost. */
-export function Paid({ order }: { order: Order }) {
+export function Bought({ order }: { order: Order }) {
   const { t } = useTranslation();
   const money = useMoney();
-  const { lines, discount, delivery, deliveryPrice, total, tax, refunded } = order;
+  const { lines, discount, delivery, deliveryPrice, total, tax, refunded, isBack } = order;
   return (
     <Section title={t("orders.bought")}>
       <ul className="divide-line border-line divide-y border-y">
@@ -39,7 +39,11 @@ export function Paid({ order }: { order: Order }) {
           <strong>{money(total)}</strong>
         </Amount>
         {tax && <Amount label={t("orders.tax")}>{money(tax)}</Amount>}
-        {refunded && <Amount label={t("payments.standing.refunded")}>−{money(refunded)}</Amount>}
+        {refunded && (
+          <Amount label={t(isBack ? "payments.standing.refunded" : "payments.goesBack")}>
+            −{money(refunded)}
+          </Amount>
+        )}
       </dl>
     </Section>
   );

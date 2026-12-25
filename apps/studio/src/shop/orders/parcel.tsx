@@ -5,14 +5,13 @@ import { useTranslation } from "react-i18next";
 import { Checkbox } from "../../components/checkbox.tsx";
 import { Section } from "../../layout/page.tsx";
 import type { Order } from "../data.ts";
-import { leftIn } from "./parts.ts";
 import { PrintSlips } from "./print-slips.tsx";
 
 /** What goes in, to tick off while packing. Nobody else sees the ticks. */
 export function Parcel({ order }: { order: Order }) {
   const { t } = useTranslation();
   const [packed, setPacked] = useState<ReadonlySet<string>>(new Set());
-  const lines = leftIn(order);
+  const lines = order.lines.filter(({ left }) => left > 0);
   return (
     <Section title={t("orders.goesIn")} actions={<PrintSlips orders={[order]} />}>
       <ul className="divide-line border-line divide-y border-y">

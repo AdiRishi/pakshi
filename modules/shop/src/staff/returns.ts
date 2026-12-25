@@ -4,8 +4,8 @@ import { Call, Database, staffRefusal } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
-import type { StaffInput } from "../contract/staff.ts";
-import { linesOf, type OrderRow } from "../orders/rows.ts";
+import type { StaffInput, StaffOutput } from "../contract/staff.ts";
+import { linesOf, stillTheirs, type LineRow, type PlacedOrder } from "../orders/rows.ts";
 import { countToSend } from "../orders/to-send.ts";
 import { paidFor } from "../rules/totals.ts";
 import { placedOrder, refuseWith, saveOnce } from "./refuse.ts";
@@ -25,6 +25,15 @@ export const priceThings = Effect.fnUntraced(function* ({
   }, 0);
   return wireMoney(minor, currency);
 });
+
+/** Which of the things that are left can come back. The batch of `takeIn` holds to the same. */
+export const canComeBack = (
+  { state, sent_at: sentAt }: PlacedOrder,
+  lines: readonly LineRow[],
+): StaffOutput<"shop.order">["canComeBack"] => {
+  if (!stillTheirs(lines).length || (state === "cancelled" && sentAt === null)) return "none";
+  return state === "paid" ? "some" : "all";
+};
 
 /**
  * Whether these things came back already, because the answer to the same click got lost. Whoever
@@ -48,7 +57,7 @@ const isTakenIn = Effect.fnUntraced(function* (
 
 /** Everything that changes in the shop when things come back, for one batch. */
 const takeIn = Effect.fnUntraced(function* (
-  { id }: OrderRow,
+  { id }: PlacedOrder,
   once: string,
   things: Things,
   amount: number | null,

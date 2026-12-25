@@ -19,7 +19,7 @@ import { getOrder, listMine } from "./orders/present.ts";
 import { tellBuyer, tellBuyerJob } from "./orders/tell-buyer.ts";
 import { findAttention } from "./staff/attention.ts";
 import { copyProduct } from "./staff/copy.ts";
-import { countOrders, listAwaited, listOrders, showOrder } from "./staff/orders.ts";
+import { countOrders, listAwaited, listOrders, showOrder, showSlips } from "./staff/orders.ts";
 import {
   deleteCode,
   deleteDelivery,
@@ -119,6 +119,7 @@ const StaffLayer = ShopStaffCalls.toLayer(
     "shop.count_orders": handle(countOrders),
     "shop.awaited_orders": handle(listAwaited),
     "shop.order": handle(showOrder),
+    "shop.slips": handle(showSlips),
     "shop.mark_sent": handle(markSent),
     "shop.correct_sent": handle(correctSent),
     "shop.step_back": handle(stepBack),

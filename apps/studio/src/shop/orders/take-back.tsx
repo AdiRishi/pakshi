@@ -19,7 +19,6 @@ import { useMoney } from "../../money/words.ts";
 import { useMe } from "../../shell/me.ts";
 import type { Order } from "../data.ts";
 import { useThings } from "../things.ts";
-import { leftIn } from "./parts.ts";
 import { useStep } from "./use-step.ts";
 
 /** Some things of an order come back, with their money or without. */
@@ -34,7 +33,7 @@ export function TakeBack({ order, onClose }: { order: Order; onClose: () => void
   const amounts = useAmounts(currency);
   // It names this click, so that nothing comes back twice if the first answer gets lost.
   const [once] = useState(() => crypto.randomUUID());
-  const lines = leftIn(order);
+  const lines = order.lines.filter(({ left }) => left > 0);
   const [only] = lines;
   const [counts, setCounts] = useState<ReadonlyMap<string, number>>(
     () => new Map(only && lines.length === 1 && only.left === 1 ? [[only.id, 1]] : []),
@@ -172,7 +171,7 @@ export function TakeBack({ order, onClose }: { order: Order; onClose: () => void
               pays &&
                 prepared.data?.byHandAt &&
                 t("refund.byHand", { provider: prepared.data.byHandAt }),
-              isAll && status === "paid" && t("takeBack.rather"),
+              isAll && order.canComeBack === "some" && t("takeBack.rather"),
             ]
               .filter(Boolean)
               .join(" ")}
