@@ -1,0 +1,135 @@
+---
+title: "Testing"
+description: "Test rules about places, money and access against the real site, with a clock that you can move."
+---
+
+A test starts the real site with an empty database, simulated payments and an inbox for emails. It runs your own functions as a visitor. A new site has Vitest set up, and `npm run check` runs the tests.
+
+Here is a school that sells a course and rents out one practice room:
+
+```ts title="src/site.ts"
+import { content, defineSite, field, records } from "pakshi";
+
+export const site = defineSite({
+  name: "Saanjh School of Singing",
+  timeZone: "Asia/Kolkata",
+  languages: ["en-IN"],
+  email: { from: "hello@saanjh.example" },
+  accounts: { join: "anyone" },
+  payments: { currencies: { INR: "razorpay" } },
+  data: {
+    courses: content({
+      path: "/courses/$slug",
+      fields: {
+        title: field.text(),
+        slug: field.slug({ from: "title" }),
+        price: field.money({ currency: "INR" }),
+      },
+    }),
+    lessons: records({
+      owned: true,
+      fields: { day: field.date() },
+      capacity: { max: 1, per: ["day"] },
+    }),
+  },
+});
+```
+
+```ts title="src/school.ts"
+import { notFound } from "@tanstack/react-router";
+import { refused } from "pakshi";
+
+import { site } from "./site";
+
+/** A plain function, which a server function and a test can both call. */
+export async function startCourse(slug: string) {
+  await site.accounts.require();
+  const course = await site.data.courses.get({ slug });
+  if (!course) throw notFound();
+  return site.payments.start({
+    title: course.title,
+    amount: course.price,
+    opens: { courses: course.id },
+    returnTo: `/courses/${course.slug}`,
+  });
+}
+
+export async function bookRoom(day: string) {
+  try {
+    await site.data.lessons.mine.create({ day });
+    return "booked";
+  } catch (error) {
+    if (refused(error, "full")) return "full";
+    throw error;
+  }
+}
+```
+
+```ts title="tests/school.test.ts"
+import { money } from "pakshi";
+import { startTestSite } from "pakshi/testing";
+import { afterAll, expect, it } from "vitest";
+
+import { bookRoom, startCourse } from "../src/school";
+import { site } from "../src/site";
+
+const local = await startTestSite(site);
+afterAll(() => local.stop());
+
+it("gives the room to one of two people who book at once", async () => {
+  const asha = await local.visitor({ email: "asha@example.com" });
+  const ravi = await local.visitor({ email: "ravi@example.com" });
+  const answers = await Promise.all([
+    asha.run(() => bookRoom("2027-03-01")),
+    ravi.run(() => bookRoom("2027-03-01")),
+  ]);
+  expect(answers.toSorted()).toEqual(["booked", "full"]);
+});
+
+it("opens a course when it is paid, and closes it after a refund", async () => {
+  const { id } = await local.publish("courses", { title: "Raag Yaman", price: money(4999, "INR") });
+  const asha = await local.visitor({ email: "asha@example.com" });
+  const mayOpen = () => asha.run(() => site.access.has("courses", id));
+  expect(await mayOpen()).toBe(false);
+
+  const payment = await asha.run(() => startCourse("raag-yaman"));
+  expect(await local.pay(payment.url)).toEqual({ returnedTo: "/courses/raag-yaman" });
+  expect(await mayOpen()).toBe(true);
+
+  await local.refund(payment.id);
+  expect(await mayOpen()).toBe(false);
+});
+```
+
+## What a test can do
+
+| Call | What it does |
+| --- | --- |
+| `local.visitor()` | Somebody on the website. With `{ email }` they are signed in. |
+| `visitor.run(() => ...)` | Runs your server code as this visitor |
+| `visitor.fetch("/courses/raag-yaman")` | Opens a page, and returns its `Response` |
+| `local.publish(collection, values)` | Publishes an entry as staff would |
+| `local.press(collection, action, recordId, input)` | Presses a button in Studio, and returns what it says |
+| `local.report(name)` | The rows of a report |
+| `local.pay(url, outcome)` | What the buyer does on the payment page: `"paid"`, `"declined"` or `"cancelled"`. The handlers have run when it returns. |
+| `local.refund(paymentId)` | Gives the money back, as staff would |
+| `local.declineRenewals()` | The bank refuses renewals from now on |
+| `local.advance("3 days")` | Moves the clock, and runs the jobs, renewals and publications on the way. It also takes a `Date`. |
+| `local.emails()` | Everything that the site sent, oldest first, with `to`, `subject` and `text` |
+
+## Rules that cost people time
+
+- **Test functions, not server functions with `redirect`.** Keep the rule in a plain function, as `startCourse` above. The server function calls it and redirects.
+- **The site of a test file is shared by its tests.** Use other days and other people in each test, or start another site in another file.
+- **`site` only works inside `visitor.run`,** because it needs to know who is asking.
+- **Code that uses `new Date()` doesn't notice `advance`.** Use `site.now()` and `site.today()`.
+- **Test what would cost the owner money or trust:** a limit when two people book at once, who may open something, what a refund does, and that a reminder is sent once. Don't test that a page has a heading.
+- **`fetch` in your code reaches the internet in a test too.** Keep the call to another service in one function, and pass a stand-in for it.
+
+## When it doesn't work
+
+| Message | What to do |
+| --- | --- |
+| `Run the tests with Vitest, and put pakshi() into plugins` | Use `npm run test`, and keep the `vite.config.ts` of a new site. |
+| `site only works while it answers a request or runs a handler` | Put the call into `visitor.run`. |
+| `Cannot find name 'Temporal'` or `Temporal is not defined` | Use Node 26. |

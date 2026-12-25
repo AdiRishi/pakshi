@@ -1,0 +1,114 @@
+---
+title: "What to use for each job"
+description: "Find the job from the brief, and the feature and the guide that do it."
+---
+
+Find each job of the brief here, and read its guide before you write code. If a job isn't here, build it from [records](./records.mdx) and [pages](./pages.mdx).
+
+## Who writes it?
+
+Decide this first for everything that the site stores.
+
+| Who writes it | Use | Example |
+| --- | --- | --- |
+| Staff, for visitors to read | [`content()`](./content.mdx) | Articles, courses, events, a team |
+| Staff, and there is only one | [`single()`](./content.mdx) | The homepage, opening hours, prices |
+| Your code, for a visitor or for staff | [`records()`](./records.mdx) | Bookings, votes, stock, progress |
+| Staff, but never for a page | [`records()`](./records.mdx) | Horses in a stable, households at a wedding |
+| Visitors, through a form | [`form()`](./forms.mdx) | Enquiries, feedback, sign-ups |
+
+## Pages and content
+
+| Job | Use |
+| --- | --- |
+| Staff change texts, pictures and prices themselves | [`single()` and `content()`](./content.mdx) |
+| News, a blog, recipes, a team page | [`content()` with a `path`](./content.mdx) |
+| Staff write now, and it goes online later | Built in. [What you get without code](./content.mdx#what-you-get-without-code) |
+| Staff build a page out of sections | [`field.blocks`](./content.mdx#pages-that-staff-build-out-of-sections) |
+| Lessons in modules, or opening hours: items that staff add and drag | [`field.list`](./content.mdx#pages-that-staff-build-out-of-sections) |
+| A site in several languages | [`languages` and `translated`](./content.mdx#several-languages) |
+| A title and a picture for Google and WhatsApp, a sitemap | [`seoHead`](./pages.mdx#titles-addresses-and-search-engines) |
+| Pictures, PDFs and videos | [Files and pictures](./files.mdx) |
+| A search that understands questions, or "More like this" | [Search](./search.mdx) |
+| A feed, or an address that another program calls | [A server route](./pages.mdx#call-another-service) |
+
+## Places, dates and limits
+
+| Job | Use |
+| --- | --- |
+| Book a place in a class, and pay for it | [`payments.start` with `creates`](./payments.mdx) |
+| Book something without paying | [`create` on records with a `capacity`](./records.mdx) |
+| No more people than places, no two bookings at the same time, beds for several nights | [`capacity`](./records.mdx#limits) |
+| One booking for each person | [`unique`](./records.mdx#limits) |
+| A waiting list | [Records, and `payment.refunded`](./payments.mdx#a-waiting-list) |
+| Staff must not plan two things in one room | [`capacity` on `content()`](./content.mdx#limit-what-staff-can-plan) |
+| Somebody without an account sees, changes or cancels their booking | [`field.privateLink`](./records.mdx) |
+| Move a booking, or cancel it for a visitor | [A button in Studio](./studio.mdx#add-a-button) |
+
+## People
+
+| Job | Use |
+| --- | --- |
+| Visitors sign in | [`accounts`](./accounts.mdx) |
+| Only people whom staff invited get in | [`join: "invited"`](./accounts.mdx#only-people-who-were-invited) |
+| A visitor sees only their own things | [`owned` and `mine`](./accounts.mdx#records-that-belong-to-an-account) |
+| A page, a video or a file that only members see | [`site.access` and private fields](./access.mdx) |
+| Give somebody access for free, or for a week | [`access.give`](./access.mdx#ask-and-give) |
+| Remember what a visitor has finished | [`mine.upsert` on records](./records.mdx#change) |
+| Visitors upload photos | [Files from visitors](./files.mdx) |
+
+## Money
+
+| Job | Use |
+| --- | --- |
+| Sell a course, a film or a download | [`payments.start` with `opens`](./payments.mdx#what-you-can-sell) |
+| A membership by the month or the year | [`every`](./subscriptions.mdx) |
+| Several levels, and changing between them | [Change a plan](./subscriptions.mdx#change-a-plan) |
+| A donation, once or every month | [`payments.start` with only an amount](./payments.mdx#what-you-can-sell) |
+| A deposit now and the rest later, or a bill | [`for` and `once`](./payments.mdx#a-deposit-now-the-rest-later) |
+| A monthly fee for something that staff added, such as a stable for a horse | [`for` and `every`](./subscriptions.mdx#pay-for-one-thing-every-month) |
+| Give money back, all or a part | [`refund`](./payments.mdx#give-money-back) |
+| Show what somebody has paid and still owes | [`payments.list` and `bills`](./payments.mdx#a-deposit-now-the-rest-later) |
+| Goods with sizes, stock and delivery | [Shop](./shop.mdx) |
+
+## What happens by itself
+
+| Job | Use |
+| --- | --- |
+| A confirmation after a booking or a payment | [`payment.paid`](./payments.mdx) and [email](./email.mdx) |
+| A reminder the day before | [A job](./email.mdx) |
+| Something every morning or every week | [`site.job`](./events-and-jobs.mdx#do-something-at-a-set-time) |
+| Something now, and again after two days | [`site.workflow`](./events-and-jobs.mdx#do-something-over-several-days) |
+| Tell members before their access ends | [`access.holders` in a job](./access.mdx#ask-and-give) |
+
+## Staff
+
+| Job | Use |
+| --- | --- |
+| Staff read and answer enquiries | [`form()` with `notify`](./forms.mdx) |
+| Staff add questions to a form themselves | [`staffQuestions`](./forms.mdx#rules-that-cost-people-time) |
+| Staff do something with one click: mark as packed, move, cancel, send | [`site.action`](./studio.mdx#add-a-button) |
+| A list or numbers that staff look at: who arrives, who has stopped coming | [`site.report`](./studio.mdx#add-a-report) |
+| Two changes that must happen together, such as packing a parcel and taking its stock | [`site.batch`](./records.mdx#change-several-things-together) |
+| Colleagues who may do different things | [Roles in Studio](./studio.mdx#what-staff-have-already) |
+
+## Around the site
+
+| Job | Use |
+| --- | --- |
+| Call an SMS, map or weather service | [`secrets`](./pages.mdx#call-another-service) |
+| Stop somebody who tries codes or sends too much | [`site.rateLimit`](./pages.mdx) |
+| Try a rule about money, places or time | [Testing](./testing.mdx) |
+| Put the site online, change it, go back, back up | [Deploy](./deploy.mdx) |
+| Use one feature in several sites, or another email service | [Extensions](./extensions.mdx) |
+
+## What Pakshi doesn't do
+
+Say this to the owner early, and suggest another way.
+
+- **Code can't write content.** To bring in the articles of an old site, staff copy them in Studio.
+- **Visitors can't sign in by phone number or with a password.** They use an email address or Google.
+- **A basket can't mix goods and access to a course.** Sell them separately.
+- **A membership can't pause.** The member cancels, and starts again later.
+- **An account belongs to one person.** For a family or a school, make a collection for it and point at the accounts.
+- **Studio's pages can't be changed,** apart from your buttons and reports.

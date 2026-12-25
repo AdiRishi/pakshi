@@ -6,13 +6,29 @@
     "audit": "blume audit",
     "build": "blume build",
     "dev": "blume dev",
-    "test": "blume doctor && blume validate --strict && node scripts/readme-links.ts",
+    "samples": "node scripts/check-samples.ts",
+    "test": "blume doctor && blume validate --strict && node scripts/readme-links.ts && node scripts/check-samples.ts",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
+    "@example/starter": "workspace:*",
+    "@pakshi/cli": "workspace:*",
+    "@pakshi/module": "workspace:*",
     "@repo/typescript-config": "workspace:*",
+    "@tanstack/react-router": "catalog:",
+    "@tanstack/react-start": "catalog:",
+    "@tanstack/router-generator": "catalog:",
     "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
     "blume": "catalog:",
-    "typescript": "catalog:"
+    "pakshi": "workspace:*",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:",
+    "zod": "catalog:"
   }
 }

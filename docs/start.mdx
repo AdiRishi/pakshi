@@ -1,0 +1,151 @@
+---
+title: "Start a site"
+description: "From nothing to a running site, and to one that is online."
+---
+
+You make a site, change its home page in Studio, add a page of news, and put it online. You need [Node 26](https://nodejs.org).
+
+## 1. Make it
+
+```sh
+npm create pakshi my-site
+cd my-site
+npm run dev
+```
+
+The last command prints two addresses. **Local** is the site. **Studio** is where staff work, and here it opens without a password.
+
+Open Studio, change the headline of the home page and publish it. Load the site again, and it shows your headline.
+
+## 2. See how it fits together
+
+`src/site.ts` says what the site has. It exports `site`, and all server code uses that object.
+
+```ts title="src/site.ts"
+import { content, defineSite, field, single } from "pakshi";
+
+export const site = defineSite({
+  name: "Hill Road Allotments",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  data: {
+    home: single({ path: "/", fields: { headline: field.text({ default: "Welcome" }) } }),
+    news: content({
+      path: "/news/$slug",
+      fields: {
+        title: field.text(),
+        slug: field.slug({ from: "title" }),
+        photo: field.image({ optional: true }),
+        body: field.richText(),
+      },
+    }),
+  },
+});
+```
+
+The new part is `news`. Save the file, and Studio has a list of news. Write an entry there and publish it.
+
+## 3. Show the news
+
+A server function reads the entry. It is the only place where code can use `site` for a page.
+
+```ts title="src/pages.ts"
+import { notFound } from "@tanstack/react-router";
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+
+import { site } from "./site";
+
+export const openHome = createServerFn().handler(async () => {
+  const [home, news] = await Promise.all([
+    site.data.home.get(),
+    site.data.news.list({ orderBy: { publishedAt: "desc" }, limit: 5 }),
+  ]);
+  return { home, news: news.items };
+});
+
+export const openArticle = createServerFn()
+  .validator(z.object({ slug: z.string() }))
+  .handler(async ({ data }) => {
+    const article = await site.data.news.get({ slug: data.slug });
+    if (!article) throw notFound();
+    return article;
+  });
+```
+
+A file in `src/routes` is a page. Its name is its address.
+
+```tsx title="src/routes/index.tsx"
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { seoHead } from "pakshi/react";
+
+import { openHome } from "../pages";
+
+export const Route = createFileRoute("/")({
+  loader: () => openHome(),
+  head: ({ loaderData }) => seoHead(loaderData?.home.seo),
+  component: Home,
+});
+
+function Home() {
+  const { home, news } = Route.useLoaderData();
+  return (
+    <main>
+      <h1>{home.headline}</h1>
+      {news.map(({ id, slug, title }) => (
+        <Link key={id} to="/news/$slug" params={{ slug }}>
+          {title}
+        </Link>
+      ))}
+    </main>
+  );
+}
+```
+
+```tsx title="src/routes/news.$slug.tsx"
+import { createFileRoute } from "@tanstack/react-router";
+import { Image, RichText, seoHead } from "pakshi/react";
+
+import { openArticle } from "../pages";
+
+export const Route = createFileRoute("/news/$slug")({
+  loader: ({ params }) => openArticle({ data: params }),
+  head: ({ loaderData }) => seoHead(loaderData?.seo),
+  component: Article,
+});
+
+function Article() {
+  const { title, photo, body } = Route.useLoaderData();
+  return (
+    <article>
+      <h1>{title}</h1>
+      {photo && <Image image={photo} priority />}
+      <RichText value={body} />
+    </article>
+  );
+}
+```
+
+Staff can now write, preview, schedule and withdraw articles. You don't write code for any of that.
+
+## 4. Check it
+
+```sh
+npm run check
+```
+
+It checks the types and runs the tests in `tests/`. A test starts the real site with an empty database.
+
+## 5. Put it online
+
+```sh
+npx cf auth login
+npx pakshi deploy
+npx pakshi owner you@example.com
+```
+
+The first command signs in to Cloudflare. The second asks for the account and a name, and prints the address of the site. The third prints a link with which you open the live Studio. [Deploy](./deploy.mdx) explains each step, and what the account needs first.
+
+## Next
+
+[What to use for each job](./what-to-use.mdx) lists the rest of what a site can do.
