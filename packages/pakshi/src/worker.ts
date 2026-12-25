@@ -48,7 +48,7 @@ const contextOf = (env: SiteBindings, origin: string): Context => ({
   askRuntime: (call) => env.PAKSHI.fetch(call),
   findSecret: (name) => findText(env, name),
   workflows: env.WORKFLOWS,
-  isPreview: env.PREVIEW !== undefined,
+  onlyLooks: env.PREVIEW !== undefined,
   origin,
   page: "/",
   cameFrom: null,
@@ -105,11 +105,11 @@ export function createSiteWorker({ site, handler }: SiteWorker) {
           ? null
           : await runIn({ ...context, visitor: known }, () => ask("data.preview", {}));
       const visitor = { ...known, preview: draft && known.preview };
-      const isPreview = context.isPreview || draft !== null;
+      const onlyLooks = context.onlyLooks || draft !== null;
       const questions = await runIn({ ...context, visitor }, () =>
         questionsFor(request, definition, ask),
       );
-      const visit = { ...context, visitor, questions, isPreview };
+      const visit = { ...context, visitor, questions, onlyLooks };
       const answer = await runIn(visit, () => handler.fetch(request));
       const response = await leadToOwnPages(request, answer);
       const isRead = request.method === "GET" || request.method === "HEAD";
@@ -122,7 +122,7 @@ export function createSiteWorker({ site, handler }: SiteWorker) {
       if (sameWithoutSlash) return movedTo(sameWithoutSlash);
       if (madeByPakshi.has(pathname) && !hasOwn(response)) return env.PAKSHI.fetch(request);
       const page = visit.hasNoScripts ? withoutScripts(response) : response;
-      const shown = isPreview ? asPreview(page, draft) : page;
+      const shown = onlyLooks ? asPreview(page, draft) : page;
       return nameVersion(request, env, rememberGuest(visit, shown));
     },
 

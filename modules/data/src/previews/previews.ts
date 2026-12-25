@@ -127,7 +127,7 @@ export const currentPreview = Effect.gen(function* () {
 
 /** Whether this visitor may only look: at the draft of an entry, or at a build that isn't live. */
 export const onlyLooks = Effect.gen(function* () {
-  return (yield* Call).isPreview || (yield* currentPreview) !== null;
+  return (yield* Call).onlyReads || (yield* currentPreview) !== null;
 });
 
 export const endPreview = Effect.gen(function* () {

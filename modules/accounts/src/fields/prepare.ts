@@ -1,7 +1,7 @@
 import type { SiteDefinition } from "@repo/definition";
 import { FieldsSchema } from "@repo/definition/schema";
 import { adviceForMissing, keyOf, needsValue } from "@repo/fields";
-import { Database, Refusal } from "@repo/runtime";
+import { Database, Refusal, releasesThatWereLive } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -20,8 +20,8 @@ export const prepareAccounts = Effect.fn("accounts.prepare")(
     if (!site.accounts || !needed.length) return;
     const { sql, batch } = yield* Database;
     const fields = yield* Effect.orDie(encodeFields(site.accounts.fields));
-    const [known] = yield* sql`SELECT 1 FROM pakshi_releases
-      WHERE live_at IS NOT NULL AND definition -> '$.accounts.fields' = json(${fields}) LIMIT 1`;
+    const [known] = yield* sql`SELECT 1 FROM ${sql.literal(releasesThatWereLive)}
+      WHERE definition -> '$.accounts.fields' = json(${fields}) LIMIT 1`;
     if (known) return;
     const counts = yield* batch(
       needed.map(

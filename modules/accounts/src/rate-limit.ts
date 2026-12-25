@@ -21,7 +21,7 @@ export const rateLimitLayer = LimitCalls.toLayer(
       "limits.take": Effect.fnUntraced(
         function* ({ name, times, per, for: other }) {
           // Whoever looks at a build must not use up what the visitors of the live site may do.
-          if ((yield* Call).isPreview) return;
+          if ((yield* Call).onlyReads) return;
           const { minutes, wait } = periods[per];
           const limit = (who: readonly string[], most: number) => ({
             name: ["site", name, per, ...who],

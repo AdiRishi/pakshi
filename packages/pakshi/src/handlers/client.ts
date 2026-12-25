@@ -125,7 +125,7 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
       return {
         async start(values: ValueObject, { id }: { readonly id: string }) {
           const context = currentContext();
-          if (context.isPreview) throw previewRedirect(context);
+          if (context.onlyLooks) throw previewRedirect(context);
           const params = {
             workflow,
             input: encodeInput(name, fields, values, { fillIn: true }),

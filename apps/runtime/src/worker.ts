@@ -140,8 +140,8 @@ type Door =
   | { readonly door?: undefined };
 
 export default class Runtime extends WorkerEntrypoint<Bindings, Door> {
-  #host(release: number | null = null, isPreview = false) {
-    return Context.make(Host, { context: this.ctx, release, isPreview });
+  #host(release: number | null = null, onlyReads = false) {
+    return Context.make(Host, { context: this.ctx, release, onlyReads });
   }
 
   #run<A, E>(work: Effect.Effect<A, E, Services | Host>, host = this.#host()) {
@@ -152,10 +152,10 @@ export default class Runtime extends WorkerEntrypoint<Bindings, Door> {
     const { props } = this.ctx;
     const { pathname } = new URL(request.url);
     if (props.door === "site" || props.door === "preview") {
-      const isPreview = props.door === "preview";
-      const host = this.#host(props.release, isPreview);
+      const onlyReads = props.door === "preview";
+      const host = this.#host(props.release, onlyReads);
       if (pathname === "/call") return calls.handler(request, host);
-      const page = showPage(request, host, isPreview ? previewed : pages);
+      const page = showPage(request, host, onlyReads ? previewed : pages);
       return this.#run(calling({ visitor: readVisitor(request) }, page), host);
     }
     if (props.door === "platform") return platform.handler(request, this.#host());

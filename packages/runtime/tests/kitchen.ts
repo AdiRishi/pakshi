@@ -112,7 +112,7 @@ export async function openKitchen() {
           visitor: null,
           staff: null,
           run: null,
-          isPreview: false,
+          onlyReads: false,
           rememberGuest: () => undefined,
           after: (work) => void later.push(work),
         }),

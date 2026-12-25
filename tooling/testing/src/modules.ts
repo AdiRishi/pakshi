@@ -161,7 +161,7 @@ export async function openModules<Services, E>({
       visitor: null,
       staff: null,
       run: null,
-      isPreview: false,
+      onlyReads: false,
       rememberGuest: () => undefined,
       ...caller,
       ...as,

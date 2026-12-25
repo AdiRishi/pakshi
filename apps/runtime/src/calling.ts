@@ -16,7 +16,7 @@ export class Host extends Context.Service<
     /** The release that the site's binding names, if a site asks. */
     readonly release: number | null;
     /** See `Call`. */
-    readonly isPreview: boolean;
+    readonly onlyReads: boolean;
   }
 >()("@repo/runtime-worker/Host") {}
 
@@ -59,18 +59,18 @@ export const calling = <A, E, R>(
   work: Effect.Effect<A, E, R>,
 ) =>
   Effect.gen(function* () {
-    const { context, release: asked, isPreview } = yield* Host;
+    const { context, release: asked, onlyReads } = yield* Host;
     const release = yield* readRelease(asked ?? "live");
     const later: Effect.Effect<void>[] = [];
     const call = {
       release,
       // Nobody is signed in to a preview, whatever cookies somebody sends there.
-      visitor: visitor && isPreview ? { ...visitor, session: null, preview: null } : visitor,
+      visitor: visitor && onlyReads ? { ...visitor, session: null, preview: null } : visitor,
       staff,
       extension,
       files,
       run,
-      isPreview,
+      onlyReads,
       rememberGuest,
     };
     const result = yield* work.pipe(

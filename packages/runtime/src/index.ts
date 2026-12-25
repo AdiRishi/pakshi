@@ -11,7 +11,7 @@ export type { Schedule } from "./jobs/schedules.ts";
 export { Limits, networkOf, type Limit } from "./limits/limits.ts";
 export type { Module } from "./module.ts";
 export { Refusal, staffRefusal, type Problem } from "./refusal.ts";
-export { forgetOldReleases } from "./releases.ts";
+export { forgetOldReleases, releasesThatWereLive } from "./releases.ts";
 export { SettingMissing, Settings } from "./settings.ts";
 export { Site, SiteFailed } from "./site.ts";
 export { Studio } from "./studio.ts";

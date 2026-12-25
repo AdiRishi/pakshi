@@ -231,7 +231,7 @@ export async function startTestSite<S extends AnySite>(
       askRuntime,
       findSecret: (name: string) => secrets.get(name),
       workflows: runs.binding,
-      isPreview: false,
+      onlyLooks: false,
       origin: address,
       page: "/",
       cameFrom: null,
