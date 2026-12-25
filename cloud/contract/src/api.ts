@@ -116,7 +116,8 @@ const project = HttpApiGroup.make("project")
     HttpApiEndpoint.post("rollBack", "/rollback", {
       params,
       payload: Schema.Struct({ release: Schema.NullOr(Schema.Int) }),
-      success: Schema.Struct({ build: Schema.String, release: Schema.Int }),
+      /** `from` is the release that was live, also while a newer one was on its way. */
+      success: Schema.Struct({ build: BuildId, release: Schema.Int, from: Schema.Int }),
       error: Refused,
     }).annotate(NeedsRole, "developer"),
     /** A link with which somebody becomes an owner in Studio, or gets a new password. */

@@ -70,29 +70,30 @@ export async function deploy(project: Project, hash: string, accountId: string) 
 /** Puts an earlier build online again: that of a release, or for `null` the one before the live one. */
 export async function rollBack(project: Project, release: number | null) {
   const { liveBuild: live, liveRuntime } = await openToChange(project);
-  await limitDeployments(project);
-  if (!live || liveRuntime === null)
+  if (!live?.release || liveRuntime === null)
     throw new Refused({
       reason: `${project.name} isn't online yet, so there is nothing to go back to.`,
     });
+  await limitDeployments(project);
   const { items } = await site.data.builds.list({
-    where: {
-      projectId: project.id,
-      ...(release === null
-        ? { release: { not: null }, deployedAt: { lt: live.deployedAt ?? site.now() } }
-        : { release }),
-    },
+    where: { projectId: project.id, release: { not: null } },
     orderBy: { deployedAt: "desc" },
-    limit: 1,
+    limit: 100,
   });
-  const [target] = items;
-  if (!target?.release)
+  const target =
+    release === null
+      ? items[items.findIndex(({ id }) => id === live.id) + 1]
+      : items.find((build) => build.release === release);
+  if (!target?.release) {
+    const others = items.flatMap((build) => (build.id === live.id ? [] : (build.release ?? [])));
     throw new Refused({
-      reason:
-        release === null
-          ? `${project.name} has no release before the live one.`
-          : `${project.name} has no release ${release}. \`npx pakshi status\` lists those that it has.`,
+      reason: `${project.name} has no release ${release ?? "before the live one"}. ${
+        others.length
+          ? `\`npx pakshi rollback <release>\` can bring back ${others.join(", ")}.`
+          : `Release ${live.release} is the only one.`
+      }`,
     });
+  }
   await want(project.id, { wantedBuildId: target.id, wantedRuntime: liveRuntime });
-  return { build: target.hash, release: target.release };
+  return { build: target.hash, release: target.release, from: live.release };
 }

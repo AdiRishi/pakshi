@@ -20,14 +20,14 @@ export const rollback = ({ release: wanted }: { readonly release: number | null 
     Effect.fnUntraced(function* (project) {
       const { cloud, params } = project;
       const payload = { release: wanted };
-      const { build, release: earlier } = yield* cloud.project.rollBack({ params, payload });
+      const { build, release: earlier, from } = yield* cloud.project.rollBack({ params, payload });
       const { release } = yield* waitUntilLive(project, build);
       return {
         text:
           release === earlier
             ? `Release ${release} is live.`
-            : `What was release ${earlier} is live again, now as release ${release}. The data is the same as before.`,
-        data: { release, earlier },
+            : `What was release ${earlier} is live again, now as release ${release} and instead of ${from}. The data is the same as before.`,
+        data: { release, earlier, from },
       };
     }),
   );

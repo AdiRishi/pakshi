@@ -17,10 +17,16 @@ it("puts a project online, goes back, and says why a build was refused", async (
   expect(refused.working).toBeNull();
   expect(await tara.page()).toBe("two");
 
-  await tara.ask((cloud) =>
-    cloud.project.rollBack({ params: tara.params, payload: { release: null } }),
-  );
+  const goBack = () =>
+    tara.ask((cloud) =>
+      cloud.project.rollBack({ params: tara.params, payload: { release: null } }),
+    );
+  // All projects share what Cloudflare takes in five minutes.
+  await expect(goBack()).rejects.toThrow("3 times a minute");
+  await local.advance("2 minutes");
+  expect(await goBack()).toMatchObject({ release: 1, from: 2 });
   await local.advance("0 minutes");
   expect(await tara.page()).toBe("one");
   expect((await tara.status()).refused).toBeNull();
+  await expect(goBack()).rejects.toThrow("can bring back 2");
 });
