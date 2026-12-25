@@ -1,0 +1,42 @@
+import { Facts, Page, TextLink, useUi } from "@repo/ui";
+
+import { Website } from "../components/website.tsx";
+import { timeZoneName } from "../format/clock.ts";
+import { useWords } from "../i18n/words.ts";
+import { useClock, useSite, useSiteLanguageName } from "../shell/site.ts";
+import { useCountryName } from "../shop/countries.ts";
+import { useBackToSettings } from "./back.tsx";
+import { words } from "./words.ts";
+
+/** What the code of the site says. */
+export function WebsiteSettings() {
+  const text = useWords(words);
+  const { language } = useUi();
+  const clock = useClock();
+  const { name, address, languages, shop } = useSite();
+  const languageName = useSiteLanguageName();
+  const countryName = useCountryName();
+  const list = (names: readonly string[]) => new Intl.ListFormat(language).format(names);
+  return (
+    <Page title={text.pages.website} back={useBackToSettings()}>
+      <div className="grid max-w-2xl gap-6">
+        <Facts
+          items={[
+            [text.name, name],
+            [
+              text.address,
+              <TextLink key="address" link={<Website to={address} />}>
+                {address}
+              </TextLink>,
+            ],
+            [text.languages, list(languages.map(languageName))],
+            [text.clock, timeZoneName(clock)],
+            [text.currency, shop?.currency],
+            [text.delivers, shop && list(shop.deliverTo.map(countryName))],
+          ]}
+        />
+        <p className="text-muted-foreground text-pretty">{text.websiteWhy}</p>
+      </div>
+    </Page>
+  );
+}

@@ -162,7 +162,7 @@ export function Section({ title, description, action, children }: SectionProps) 
           )}
         </div>
         {action && (
-          <span className="-my-1.5">
+          <span className="-mx-3 -my-1.5">
             <Button {...action} variant="quiet" />
           </span>
         )}

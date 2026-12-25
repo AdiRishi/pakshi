@@ -54,14 +54,6 @@ export const pages: typeof english = {
     removeHelp: "Cette personne est déconnectée aussitôt. Ce qu'elle a fait reste.",
     removed: "{{name}} ne fait plus partie de l'équipe",
   },
-  settings: {
-    emails: "Qui reçoit des e-mails",
-    emailsHelp:
-      "Quand quelqu'un remplit un formulaire ou que quelque chose demande votre attention. Chacun le décide dans ses propres réglages.",
-    yourOwn: "Vos réglages",
-    nobody:
-      "Personne ne reçoit d'e-mails pour le moment. Les nouveaux messages s'affichent seulement dans Studio.",
-  },
   sortable: {
     help: "Appuyez sur Espace pour saisir l'élément, déplacez-le avec les flèches, puis appuyez de nouveau sur Espace pour le poser. Échap le remet à sa place.",
     drag: "Déplacer {{item}}",
@@ -481,31 +473,6 @@ export const pages: typeof english = {
     ended: "L'abonnement est terminé",
   },
   gettingPaid: {
-    title: "Encaissement",
-    state: {
-      ready: "Relié",
-      test: "Clés d'essai",
-      missing: "Pas encore relié",
-      refused: "Les clés ne marchent pas",
-      unclear: "Pas de réponse",
-      pretend: "Seulement un essai",
-    },
-    ready:
-      "On peut payer en {{currencies}}. L'argent va sur votre propre compte chez {{provider}}.",
-    test: "On peut essayer de payer, et aucun argent réel ne circule. Pour de vrais paiements, demandez à la personne qui s'occupe de votre site de mettre les clés réelles de {{provider}}.",
-    missing:
-      "Personne ne peut encore payer en {{currencies}}. Il manque encore ceci de votre compte chez {{provider}} :",
-    missingNext:
-      "Donnez-le à la personne qui s'occupe de votre site, par téléphone ou avec un gestionnaire de mots de passe. Ne l'envoyez pas par e-mail.",
-    refused:
-      "Personne ne peut payer en {{currencies}} en ce moment. Vérifiez dans votre compte chez {{provider}} si la clé existe encore. Donnez-en ensuite une nouvelle à la personne qui s'occupe de votre site.",
-    unclear: "{{provider}} ne répond pas en ce moment. Réessayez dans quelques minutes.",
-    pretend:
-      "Ce site tourne sur un ordinateur pour des essais. Personne ne paie vraiment, et rien n'est envoyé à {{provider}}.",
-    said: "Réponse reçue : {{said}}",
-    notices:
-      "{{provider}} doit aussi savoir où prévenir Pakshi des paiements. Indiquez-lui cette adresse :",
-    copyAddress: "Copier l'adresse",
     onlyTest:
       "Ceci est un essai. Votre site a des clés d'essai : aucun argent réel ne circule encore.",
     cannotPay: "Personne ne peut payer avec {{provider}} en ce moment.",

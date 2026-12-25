@@ -2,10 +2,11 @@ import { Shell as Frame, TextLink } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link, Outlet, useLocation } from "@tanstack/react-router";
 import { ExternalLink } from "lucide-react";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { meQuery, type Me } from "../api.ts";
+import { Website } from "../components/website.tsx";
 import { useWords } from "../i18n/words.ts";
 import { inStaffWords } from "../shop/labels.ts";
 import { Account } from "./account.tsx";
@@ -83,12 +84,6 @@ function Opened() {
     </Frame>
   );
 }
-
-const Website = ({ to, children, ...props }: { to: string } & ComponentProps<"a">) => (
-  <a href={to} target="_blank" rel="noreferrer" {...props}>
-    {children}
-  </a>
-);
 
 /** A screen reader goes on where the new page starts, and not on the link that opened it. */
 function useFocusOnNewPage() {

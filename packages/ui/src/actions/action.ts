@@ -1,7 +1,10 @@
 import type { ReactElement, ReactNode } from "react";
 
-/** What can't be taken back, reaches somebody outside, or changes what somebody may do ("allow"). */
-export type Seriousness = "delete" | "refund" | "charge" | "send" | "publish" | "allow";
+/**
+ * What can't be taken back, reaches somebody outside, or changes what somebody may do ("allow").
+ * "stop" ends something for good and takes nothing away, such as trying to send an email.
+ */
+export type Seriousness = "delete" | "refund" | "charge" | "send" | "publish" | "allow" | "stop";
 
 /** The mark that a person has to do this themselves. They read the sentence, and an agent stops at it. */
 export interface NeedsPerson {
@@ -19,6 +22,8 @@ export interface Question extends NeedsPerson {
 
 interface Labelled {
   readonly label: string;
+  /** What it belongs to, if a page has several with this label. It is only heard. */
+  readonly about?: string;
   readonly icon?: ReactNode;
   readonly isDisabled?: boolean;
 }

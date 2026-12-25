@@ -15,21 +15,13 @@ import type { ListView } from "../../listing/view.ts";
 import { useSite } from "../../shell/site.ts";
 import { lowStockQuery, type Stock } from "../data.ts";
 import { CountRow } from "./count-row.tsx";
+import { keepLimit, limits, readLimit } from "./limit.ts";
 import { SaveBar } from "./save-bar.tsx";
 import { useCounting, type Counting } from "./use-counting.ts";
 import { useStock } from "./use-stock.ts";
 
 const route = getRouteApi("/studio/shop/stock");
 const listClass = "divide-line border-line max-w-[44rem] divide-y border-y";
-/** What some shops call nearly gone. */
-const limits = [0, 1, 2, 3, 5, 10, 20];
-const usualLimit = 3;
-const limitKey = "pakshi.studio.low-stock";
-const readLimit = () => {
-  const kept = Number(localStorage.getItem(limitKey) ?? usualLimit);
-  return limits.includes(kept) ? kept : usualLimit;
-};
-
 export function StockPage() {
   const view = route.useSearch();
   const navigate = useNavigate();
@@ -84,7 +76,7 @@ function Nearly({ view, onView, counting }: StockListProps) {
           aria-label={t("stock.limitLabel")}
           value={limit}
           onChange={({ target }) => {
-            localStorage.setItem(limitKey, target.value);
+            keepLimit(target.value);
             setLimit(readLimit());
           }}
         >

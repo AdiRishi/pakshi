@@ -50,10 +50,4 @@ const membership = createRoute({
   component: lazyPage(() => import("./membership-page.tsx"), "MembershipPage"),
 });
 
-const gettingPaid = createRoute({
-  getParentRoute: () => root,
-  path: "getting-paid",
-  component: lazyPage(() => import("./getting-paid-page.tsx"), "GettingPaidPage"),
-});
-
-export const moneyRoute = root.addChildren([list, memberships, gettingPaid, membership, one]);
+export const moneyRoute = root.addChildren([list, memberships, membership, one]);

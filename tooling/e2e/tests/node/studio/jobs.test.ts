@@ -302,18 +302,21 @@ it("answers a message with the person's own email program", async () => {
     message: "Is there a place in the pottery club?",
   });
   const page = await openStudio();
-  await page.getByRole("link", { name: /Enquiries/u }).click();
+  await openPage(page, "Enquiries");
   await page.getByRole("link", { name: "Hannah Weiss" }).click();
   const answer = page.getByRole("link", { name: "Answer by email" });
   await expect(answer).toHaveAttribute("href", /^mailto:hannah\.weiss%40example\.com\?/u);
   await page.getByRole("button", { name: "Mark as dealt with" }).click();
   await expect(page.getByText(/Developer dealt with this/u)).toBeVisible();
   await openPage(page, "Home");
-  await expect(page.getByRole("heading", { name: /Nothing is waiting/u })).toBeVisible();
+  const main = page.getByRole("main");
+  await expect(main.getByRole("heading", { name: "Until you can sell" })).toBeVisible();
+  await expect(main.getByRole("link", { name: "Enquiries" })).toHaveCount(0);
 });
 
 it("invites a colleague who only looks after what comes in", async () => {
   const owner = await openStudio();
+  await openPage(owner, "Settings");
   await owner.getByRole("link", { name: "Team" }).click();
   await owner.getByRole("button", { name: "Invite someone" }).click();
   await owner.getByLabel("Their email address").fill("sam@millstreet.example");
@@ -334,6 +337,6 @@ it("invites a colleague who only looks after what comes in", async () => {
   await page.getByRole("button", { name: "Get started" }).click();
   await page.getByRole("button", { name: "Menu" }).click();
   await expect(page.getByRole("link", { name: "School visits" }).last()).toBeVisible();
-  for (const hidden of ["Homepage", "News", "Team", "Settings"])
+  for (const hidden of ["Website", "Products", "Payments", "Settings"])
     await expect(page.getByRole("link", { name: hidden, exact: true })).toHaveCount(0);
 });

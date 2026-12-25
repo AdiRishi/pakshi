@@ -67,7 +67,7 @@ export function HomePage() {
             value="9"
             change={{ by: 0.29, than: "than the 14 days before", isLessBetter: true }}
           />
-          <Figure label="Gift cards" value="12" change={{ by: null, than: "" }} />
+          <Figure label="Gift cards" value="12" />
         </Figures>
         <div className="grid gap-10 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <LineChart

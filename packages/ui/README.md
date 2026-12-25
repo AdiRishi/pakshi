@@ -28,6 +28,7 @@ ui-sdk lets an agent in the browser read a page and press its buttons. An agent 
 - An `Action` that does one of these has `asks`: a question, what happens, and what the button says. `Button`, `ActionMenu`, the table, the board and the command palette all ask first. Only a person can press the button that agrees.
 - A form that does one of these has `needsPerson`. Its button carries the same mark.
 - Changing what somebody may do, such as a role, has the kind `allow`.
+- Ending something for good that takes nothing away, such as trying to send an email, has the kind `stop`. It isn't red.
 - `askToLeave` asks before somebody loses what they typed. There is no other question without a mark.
 - No button looks red without one of them, because the colour comes from `kind`.
 

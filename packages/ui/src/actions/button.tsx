@@ -16,7 +16,8 @@ type ButtonProps = Action & {
 /** A button, or a link that looks like one. */
 export function Button({ variant = "outline", isIconOnly = false, ...action }: ButtonProps) {
   const { texts, explain } = useUi();
-  const { label, icon, isDisabled = false } = action;
+  const { label, about, icon, isDisabled = false } = action;
+  const heard = about === undefined ? undefined : `${label}: ${about}`;
   const isLink = "link" in action;
   const look = isLink || !isDestructive(action.asks?.kind) ? variant : "destructive";
   const button = (
@@ -24,7 +25,7 @@ export function Button({ variant = "outline", isIconOnly = false, ...action }: B
       data-variant={look}
       disabled={isDisabled}
       pendingAnnouncement={texts.working}
-      aria-label={isIconOnly ? label : undefined}
+      aria-label={heard ?? (isIconOnly ? label : undefined)}
       {...(isLink
         ? { render: action.link }
         : { type: "button", onClick: () => runAction(action, explain) })}

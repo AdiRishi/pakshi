@@ -1,5 +1,12 @@
 import type { Place } from "@repo/ui";
-import { Link, useLocation, useMatches, useRouter, type LinkProps } from "@tanstack/react-router";
+import {
+  Link,
+  useLocation,
+  useMatches,
+  useRouter,
+  type AnyRoute,
+  type LinkProps,
+} from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import { ChartNoAxesColumn, FileText, Package, Table2, type LucideIcon } from "lucide-react";
 import { useMemo } from "react";
@@ -33,8 +40,6 @@ export interface MenuItem {
    */
   readonly link: { readonly to: string; readonly params?: Readonly<Record<string, string>> };
   readonly icon: LucideIcon;
-  /** Pages beside it that have no entry of their own, such as a tab. */
-  readonly covers?: readonly string[];
   /** A hook that tells how many wait there. */
   readonly useWaiting?: () => number;
 }
@@ -74,6 +79,20 @@ export function useMenuItems(): readonly MenuItem[] {
   }, [routesById, site, areas, t]);
 }
 
+/** Gives a function that says whether a page of Studio is there for this person. */
+export function useMayOpen() {
+  const site = useSite();
+  const { areas } = useMe();
+  const { routesByPath } = useRouter();
+  return (to: keyof typeof routesByPath) => {
+    let route: AnyRoute | undefined = routesByPath[to];
+    for (; route; route = route.parentRoute) {
+      if (route.options.staticData?.isHere?.({ site, areas }) === false) return false;
+    }
+    return true;
+  };
+}
+
 /** Whether the page that is open is there for this person. The server refuses its data anyway. */
 export function useIsHere() {
   const site = useSite();
@@ -100,10 +119,10 @@ export function useMenu(): readonly Place[] {
   const { pathname } = useLocation();
   const { allProducts, daily, website, reports } = useWords(words);
 
-  const isOpen = (item: MenuItem) =>
-    [router.buildLocation(linkTo(item)).pathname, ...(item.covers ?? [])].some(
-      (path) => pathname === path || pathname.startsWith(`${path}/`),
-    );
+  const isOpen = (item: MenuItem) => {
+    const to = router.buildLocation(linkTo(item)).pathname;
+    return pathname === to || pathname.startsWith(`${to}/`);
+  };
   const placeOf = (item: MenuItem): Place => ({
     label: item.label,
     link: <Link {...linkTo(item)} activeOptions={{ exact: item.link.to === "/" }} />,

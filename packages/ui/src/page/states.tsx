@@ -100,11 +100,11 @@ interface NoticeProps {
   tone?: Tone;
   title?: string;
   children: ReactNode;
-  action?: Action;
+  actions?: readonly Action[];
 }
 
 /** Something to know about this page, until it isn't true any more. A toast is for what just happened. */
-export const Notice = ({ tone = "neutral", title, children, action }: NoticeProps) => (
+export const Notice = ({ tone = "neutral", title, children, actions = [] }: NoticeProps) => (
   <div
     role={tone === "bad" ? "alert" : undefined}
     className="border-border rounded-ui flex flex-wrap items-start gap-x-3 gap-y-2 border p-3 [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0"
@@ -114,6 +114,12 @@ export const Notice = ({ tone = "neutral", title, children, action }: NoticeProp
       {title !== undefined && <p className="font-semibold">{title}</p>}
       {children}
     </div>
-    {action && <Button {...action} />}
+    {actions.length > 0 && (
+      <div className="flex flex-wrap gap-2">
+        {actions.map((action) => (
+          <Button key={action.label} {...action} />
+        ))}
+      </div>
+    )}
   </div>
 );

@@ -14,6 +14,19 @@ const stockOf = async (product: string) =>
     ]),
   );
 
+it("says what is left until the shop can sell, and sets a price for the delivery", async () => {
+  const page = await openStudio();
+  await page.getByRole("link", { name: "Say how orders reach your buyers" }).click();
+  await page.getByRole("link", { name: "New way of delivery" }).click();
+  await page.getByLabel("Name (English)").fill("Tracked 48");
+  await page.getByLabel("Price").fill("4.50");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("listitem").filter({ hasText: "Tracked 48" })).toContainText("£4.50");
+  await openPage(page, "Home");
+  const step = page.getByRole("listitem").filter({ hasText: "Say how orders reach your buyers" });
+  await expect(step).toContainText("Done");
+});
+
 it("packs and sends two orders in a row, the oldest first, on a phone", async () => {
   const { small, medium } = await addJumper("Winter jumper", 5);
   await order([small, medium]);

@@ -93,7 +93,7 @@ export function StatesPage() {
           <Notice
             tone="bad"
             title="The last backup failed"
-            action={{ label: "Try again", onAction: () => wait(900) }}
+            actions={[{ label: "Try again", onAction: () => wait(900) }]}
           >
             There was no room left.
           </Notice>
