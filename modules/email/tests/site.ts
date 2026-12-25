@@ -1,0 +1,131 @@
+import type { SiteDefinition } from "@repo/definition";
+import { Call, Database, Jobs, Site } from "@repo/runtime";
+import {
+  deliver,
+  dispatcherOf,
+  jobMigrations,
+  migrate,
+  releaseMigrations,
+  type JobMessage,
+} from "@repo/runtime/host";
+import { env } from "cloudflare:workers";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+
+import { StaffAddresses } from "../src/index.ts";
+import {
+  cloudflareDelivery,
+  emailLayer,
+  emailModule,
+  simulatedDelivery,
+  simulatedEmails,
+  siteDelivery,
+} from "../src/runtime/index.ts";
+
+declare global {
+  namespace Cloudflare {
+    interface Env {
+      DB: D1Database;
+    }
+  }
+}
+
+const definition: SiteDefinition = {
+  name: "Tom & Asha's school",
+  timeZone: "Asia/Kolkata",
+  languages: ["en"],
+  collections: {},
+  pages: {},
+  email: { from: "hello@school.example" },
+  secrets: [],
+  handlers: { events: [], jobs: [], actions: [], reports: [], workflows: [] },
+};
+
+interface Options {
+  /** Stands for Cloudflare. Without it, and without `answer`, nothing leaves the site. */
+  readonly binding?: SendEmail;
+  /** Stands for the site, with a provider that it brings. */
+  readonly answer?: (request: Request) => Promise<Response>;
+  readonly staff?: readonly string[];
+}
+
+interface Asks {
+  readonly to: string;
+  readonly subject?: string;
+  readonly text?: string;
+  readonly replyTo?: string;
+  readonly once?: string;
+}
+
+/** Starts the module with a real database, and a queue that the test empties. */
+export async function openSite({ binding, answer, staff = [] }: Options = {}) {
+  const queue: JobMessage[] = [];
+  const later: Effect.Effect<void>[] = [];
+  const outside = answer
+    ? siteDelivery.pipe(Layer.provide(Site.layer(answer, "secret")))
+    : binding
+      ? cloudflareDelivery(binding)
+      : simulatedDelivery;
+  const app = emailLayer.pipe(
+    Layer.provide([outside, Layer.succeed(StaffAddresses, { list: Effect.succeed(staff) })]),
+    Layer.provideMerge(
+      Jobs.layer({
+        sendBatch: async (messages) => {
+          queue.push(...messages.map(({ body }) => body));
+        },
+      }),
+    ),
+    Layer.provideMerge(Database.layer(env.DB)),
+  );
+  const context = await Effect.runPromise(Effect.scoped(Layer.build(app)));
+  const during = <A, E>(
+    effect: Effect.Effect<A, E, Call | Database>,
+    { run = null, extension = null }: { run?: string | null; extension?: string | null } = {},
+  ) =>
+    Effect.runPromise(
+      effect.pipe(
+        Effect.provideService(Call, {
+          release: { number: 1, definition },
+          extension,
+          files: [],
+          visitor: null,
+          staff: null,
+          run,
+          after: (work) => void later.push(work),
+        }),
+        Effect.provide(context),
+      ),
+    );
+  await during(
+    migrate([
+      { module: "releases", migrations: releaseMigrations },
+      { module: "jobs", migrations: jobMigrations },
+      { module: "email", migrations: emailModule.migrations },
+    ]),
+  );
+  const calls = dispatcherOf([emailModule.calls!]);
+  const jobs = dispatcherOf([emailModule.jobs!]);
+
+  return {
+    queue,
+    /** `site.email.send`, from a visitor's request or from the event or job that `run` names. */
+    send: async (
+      { to, subject = "Hello", text = "See you soon.", replyTo, once }: Asks,
+      from: { run?: string; extension?: string } = {},
+    ) => {
+      const input = { to, subject, text, replyTo: replyTo ?? null, once: once ?? null };
+      const answer = await during(calls.answer("email.send", input), from);
+      for (const work of later.splice(0)) await Effect.runPromise(work);
+      return answer;
+    },
+    /** Runs one job. `false` means that the queue will bring it again. */
+    deliver: (message: JobMessage, attempts = 1) =>
+      during(deliver({ message, attempts, dead: false }, jobs.run)),
+    /** Runs everything in the queue and returns what has been sent up to now. */
+    emails: async () => {
+      for (const message of queue.splice(0))
+        await during(deliver({ message, attempts: 1, dead: false }, jobs.run));
+      return during(simulatedEmails);
+    },
+  };
+}
