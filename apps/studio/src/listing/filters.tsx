@@ -1,6 +1,5 @@
 import { Popover } from "@base-ui/react/popover";
-import type { FieldDefinition, Json } from "@repo/definition";
-import { wireDate } from "@repo/definition";
+import { wireDate, type FieldDefinition, type Json } from "@repo/definition";
 import { ListFilter, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -9,7 +8,7 @@ import { Segments } from "../components/choices.tsx";
 import { controlClass, Field } from "../components/field.tsx";
 import { popupClass } from "../components/menu.tsx";
 import { Select } from "../components/select.tsx";
-import { nameOf } from "../fields/describe.ts";
+import { nameOf, useDescribe } from "../fields/describe.ts";
 import { readObject, readText } from "../fields/values.ts";
 import { readMoment } from "../fields/values.ts";
 import { fromLocalInput, toLocalInput } from "../format/clock.ts";
@@ -32,19 +31,34 @@ interface FilterProps {
   onView: ChangeView;
 }
 
-export function MainFilter({ collection, view, onView }: FilterProps) {
+/** No tab is chosen then. */
+const several = "\u0000several";
+/** Whether the tabs show it. They can only say one option, or all. */
+const isTab = (value: Json | undefined) => value === undefined || readText(value) !== undefined;
+
+interface MainFilterProps extends FilterProps {
+  /** How many wait for staff in the whole list. */
+  count?: number | undefined;
+}
+
+export function MainFilter({ collection, view, onView, count }: MainFilterProps) {
   const { t } = useTranslation();
   const main = mainFilter(collection);
   if (!main) return null;
   const [name, field] = main;
+  const chosen = view.where?.[name];
   return (
     <Segments
       label={nameOf(name, field)}
-      value={readText(view.where?.[name]) ?? ""}
+      value={chosen === undefined ? "" : (readText(chosen) ?? several)}
       onChange={(value) => onView({ where: put(view.where, name, value || undefined) })}
       options={[
         { value: "", label: t("listing.all") },
-        ...optionsOf(field).map((value) => ({ value, label: value })),
+        ...field.options.map((value) => ({
+          value,
+          label: value,
+          count: collection.waiting?.[name] === value ? count || undefined : undefined,
+        })),
       ]}
     />
   );
@@ -67,8 +81,11 @@ export function MoreFilters({ collection, view, onView, hasMain = false }: MoreF
   );
   const change = (name: string, value: Json | undefined) =>
     onView({ where: put(view.where, name, value) });
-  const active = fields.filter(([name]) => view.where?.[name] !== undefined);
-  if (!fields.length) return null;
+  const active = Object.entries(view.where ?? {}).flatMap(([name, value]) => {
+    const field = collection.fields[name];
+    return field && !(name === main && isTab(value)) ? [{ name, field, value }] : [];
+  });
+  if (!fields.length && !active.length) return null;
   return (
     <>
       <Popover.Root>
@@ -99,7 +116,7 @@ export function MoreFilters({ collection, view, onView, hasMain = false }: MoreF
           </Popover.Positioner>
         </Popover.Portal>
       </Popover.Root>
-      {active.map(([name, field]) => (
+      {active.map(({ name, field, value }) => (
         <button
           key={name}
           type="button"
@@ -107,7 +124,7 @@ export function MoreFilters({ collection, view, onView, hasMain = false }: MoreF
           className="bg-accent-wash text-accent inline-flex h-11 items-center gap-1.5 rounded-lg px-3 lg:h-9"
         >
           <span className="sr-only">{t("listing.without")} </span>
-          <Chosen name={name} field={field} value={view.where?.[name]} />
+          <Chosen name={name} field={field} value={value} />
           <X aria-hidden className="size-4" />
         </button>
       ))}
@@ -115,35 +132,34 @@ export function MoreFilters({ collection, view, onView, hasMain = false }: MoreF
   );
 }
 
-function Chosen({
-  name,
-  field,
-  value,
-}: {
-  name: string;
-  field: FieldDefinition;
-  value?: Json | undefined;
-}) {
+function Chosen({ name, field, value }: { name: string; field: FieldDefinition; value: Json }) {
   const { t } = useTranslation();
   const clock = useClock();
+  const describe = useDescribe();
   const label = nameOf(name, field);
   if (value === null) return t("listing.isEmpty", { field: label });
-  const range = readObject(value);
-  if (range) {
+  // Nobody can tell from an ID what the list is about.
+  if (field.kind === "reference") return label;
+  const say = (one: Json) => describe(field, one, []);
+  const is = (text: string) => t("listing.is", { field: label, value: text });
+  const range = readMoment(value) === undefined ? readObject(value) : undefined;
+  if (range && ("gte" in range || "lte" in range)) {
     const day = (one: Json | undefined) => {
       const time = readMoment(one);
       const text = time === undefined ? readText(one) : toLocalInput(time, clock).slice(0, 10);
       return text && formatDay(text, clock.locale);
     };
-    if ("not" in range) return t("listing.isFilled", { field: label });
     const [from, until] = [day(range.gte), day(range.lte)];
-    if (from && until) return `${label}: ${from} – ${until}`;
+    if (from && until) return is(`${from} – ${until}`);
     return from
       ? t("listing.from", { field: label, day: from })
       : t("listing.until", { field: label, day: until });
   }
-  if (field.kind === "boolean") return `${label}: ${t(value ? "common.yes" : "common.no")}`;
-  return `${label}: ${readText(value) ?? ""}`;
+  if (range?.not === null) return t("listing.isFilled", { field: label });
+  if (range?.not !== undefined) return t("listing.isNot", { field: label, value: say(range.not) });
+  if (Array.isArray(range?.in)) return is(range.in.map(say).join(", "));
+  if (range?.has !== undefined) return is(readText(range.has) ?? "");
+  return range ? label : is(say(value));
 }
 
 interface OneFilterProps {

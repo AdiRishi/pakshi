@@ -147,6 +147,13 @@ function runtimeClient<E, R>(
         HttpClientRequest.post("/deploy/owner").pipe(HttpClientRequest.bodyJsonUnsafe({ email })),
         Link,
       ),
+    /** Lets somebody sign in on the site without a code. */
+    linkForAccount: (email: string) =>
+      ask(
+        "make a link for signing in",
+        HttpClientRequest.post("/deploy/sign-in").pipe(HttpClientRequest.bodyJsonUnsafe({ email })),
+        Link,
+      ),
     /** What a backup and a restore have to know about this version. */
     about: ask("say what it keeps", HttpClientRequest.get("/deploy/backup"), AboutRuntime),
     /** The keys of these files that the bucket has. */

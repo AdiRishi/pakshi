@@ -15,6 +15,8 @@ export class Member extends Context.Service<
     readonly email: string;
     readonly role: Role;
     readonly getsEmails: boolean;
+    /** `null` until they have chosen one, and Studio then follows their browser. */
+    readonly language: TextLanguage | null;
     readonly hasAuthenticator: boolean;
     /** They signed in with a code, and not only with a password. */
     readonly passedSecondStep: boolean;
@@ -38,6 +40,7 @@ export const readMember = Effect.gen(function* () {
     email: user.email,
     role: user.role,
     getsEmails: user.getsEmails,
+    language: user.language ?? null,
     hasAuthenticator: user.twoFactorEnabled ?? false,
     passedSecondStep: session.secondStep,
     session: session.token,

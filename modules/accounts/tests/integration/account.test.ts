@@ -93,6 +93,39 @@ it("counts every change that comes at the same moment, and refuses what breaks a
   ).toMatchObject({ refused: { message: expect.stringContaining("accounts.rol isn't a field") } });
 });
 
+it("lets staff add and invite somebody, and change what the person can't", async () => {
+  const site = await openSite({ accounts: { join: "invited", fields } });
+  const create = (person: Json) => site.ask("accounts.create", { person, invite: true });
+  expect(await create({ email: "asha", school: null })).toMatchObject({
+    refused: { problems: [{ path: "email" }, { path: "school", message: "Please fill this in." }] },
+  });
+  const { id, version = null } = accountIn(
+    await create({ email: " Asha@Home.example ", school: "Hill Road", role: "teacher" }),
+  );
+  const invitations = (await site.emails()).filter(({ to }) => to === asha);
+  expect(invitations).toMatchObject([
+    { text: expect.stringContaining("https://school.example/pakshi/sign-in") },
+  ]);
+  expect(await create({ email: asha, school: "Mill Lane" })).toMatchObject({
+    refused: { code: "duplicate", problems: [{ path: "email" }] },
+  });
+  expect(await site.emails()).toHaveLength(1);
+
+  const browser = site.browser();
+  await signIn(site, browser, asha);
+  const current = () => site.ask("accounts.current", {}, visitorOf(browser));
+  expect(await current()).toMatchObject({ ok: { id, role: "teacher", school: "Hill Road" } });
+  const demote = { id, version, values: { role: "pupil", notes: "Moved up" } };
+  expect(await site.ask("accounts.change", demote)).toMatchObject({
+    ok: { values: { role: "pupil", notes: "Moved up", school: "Hill Road" } },
+  });
+  // They haven't seen what they changed a moment ago.
+  expect(await site.ask("accounts.change", demote)).toMatchObject({
+    refused: { code: "condition" },
+  });
+  expect(await current()).toMatchObject({ ok: { role: "pupil" } });
+});
+
 it("signs out everywhere", async () => {
   const site = await openSite();
   const [phone, laptop] = [site.browser(), site.browser()];

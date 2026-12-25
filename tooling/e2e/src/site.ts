@@ -9,7 +9,15 @@ export const site = defineSite({
   accounts: {
     join: "anyone",
     signInWith: ["email"],
-    fields: { phone: field.text({ format: "phone", optional: true }) },
+    fields: {
+      phone: field.text({ format: "phone", optional: true }),
+      clubId: field.reference({
+        to: "clubs",
+        label: "Runs the club",
+        optional: true,
+        readOnly: true,
+      }),
+    },
   },
   payments: { currencies: { GBP: "stripe", MUR: "mips" } },
   data: {
@@ -83,6 +91,7 @@ export const site = defineSite({
         note: field.text({ multiline: true, optional: true }),
       },
       indexes: ["status", "visitOn"],
+      waiting: { status: "Waiting" },
     }),
     clubPlaces: records({
       label: "Club places",

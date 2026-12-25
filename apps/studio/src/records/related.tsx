@@ -84,7 +84,7 @@ export function RecordsWhere({ collection, where }: RecordsWhereProps) {
                   })}
               className="hover:bg-wash flex flex-wrap items-baseline gap-x-4 gap-y-1 px-2 py-3"
             >
-              <span className="font-medium">{record.title || t("fields.untitled")}</span>
+              <span className="font-medium">{record.title || t("common.untitled")}</span>
               <span className="text-muted flex min-w-0 flex-1 flex-wrap gap-x-4">
                 {more.map((name) => {
                   const definition = collection.fields[name];

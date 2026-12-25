@@ -33,7 +33,7 @@ export function useNames(records: readonly RecordName[], opens: Opens | null) {
   const titles = useTitles([...records, ...entries]);
   const titleOf = ({ collection, id }: RecordName) =>
     titles.find((one) => one.collection === collection && one.id === id)?.title ||
-    t("fields.untitled");
+    t("common.untitled");
   const labelOf = (name: string) =>
     collections.find((collection) => collection.name === name)?.label ??
     accounts?.opens.find(({ collection }) => collection === name)?.label ??

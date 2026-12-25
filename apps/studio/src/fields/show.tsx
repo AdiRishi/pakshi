@@ -162,7 +162,7 @@ export function Reference({
   const { t } = useTranslation();
   const known = useCollection(collection);
   if (title === undefined) return <span className="text-muted">{t("fields.gone")}</span>;
-  const text = title || t("fields.untitled");
+  const text = title || t("common.untitled");
   if (!known) return <span>{text}</span>;
   return (
     <Link

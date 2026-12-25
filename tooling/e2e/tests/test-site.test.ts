@@ -10,6 +10,12 @@ const site = defineSite({
   accounts: { join: "anyone" },
   data: {
     settings: single({ fields: { opens: field.time({ default: "09:00" }) } }),
+    prices: single({
+      fields: {
+        month: field.money({ currency: "MUR", default: money(250, "MUR") }),
+        until: field.date({ default: "2031-12-31" }),
+      },
+    }),
     stories: content({
       fields: {
         title: field.text({ translated: true }),
@@ -79,6 +85,13 @@ it("needs no language for a single that is the same in all of them", async () =>
   expect(english.opens).toBe("10:30");
 });
 
+it("gives a single its amounts and days before anybody publishes it", async () => {
+  const visitor = await local.visitor();
+  const { month, until } = await visitor.run(() => site.data.prices.get());
+  expect(month).toMatchObject({ minor: 25_000, currency: "MUR" });
+  expect(until).toBe("2031-12-31");
+});
+
 it("sends a form as a visitor, tells staff, and says what is wrong with one", async () => {
   const seen = new Date("2031-04-19T08:30:00Z");
   await local.submit("tips", {
@@ -101,4 +114,11 @@ it("sends a form as a visitor, tells staff, and says what is wrong with one", as
     .catch((cause: Error) => cause);
   if (!refused(error, "invalid")) throw error;
   expect(error.fields).toEqual({ message: "Remplissez ce champ." });
+});
+
+it("keeps staff signed in when the clock moves past the end of their session", async () => {
+  await local.advance("40 days");
+  await local.publish("settings", { opens: "11:00" });
+  const visitor = await local.visitor();
+  expect(await visitor.run(() => site.data.settings.get())).toMatchObject({ opens: "11:00" });
 });

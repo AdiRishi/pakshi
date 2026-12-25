@@ -4,8 +4,9 @@ import clsx from "clsx";
 import { RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { ask, type Answer } from "../api.ts";
+import { api, ask, type Answer } from "../api.ts";
 import { Button } from "../components/button.tsx";
+import { DownloadButton } from "../components/download-button.tsx";
 import { Empty, Loading, LoadFailed, Notice } from "../components/states.tsx";
 import { useTableRoom } from "../components/use-width.ts";
 import { nameOf, useDescribe } from "../fields/describe.ts";
@@ -27,15 +28,20 @@ export function ReportPage() {
       title={report.label}
       note={report.help ?? undefined}
       actions={
-        <Button
-          icon={<RefreshCw aria-hidden />}
-          pending={query.isFetching}
-          onClick={() => {
-            query.refetch().catch(reportError);
-          }}
-        >
-          {t("reports.again")}
-        </Button>
+        <>
+          <Button
+            icon={<RefreshCw aria-hidden />}
+            pending={query.isFetching}
+            onClick={() => {
+              query.refetch().catch(reportError);
+            }}
+          >
+            {t("reports.again")}
+          </Button>
+          {query.data && query.data.rows.length > 0 && (
+            <DownloadButton make={() => api.call("reports.export", { name })} />
+          )}
+        </>
       }
     >
       {query.data && <Rows report={report} data={query.data} />}

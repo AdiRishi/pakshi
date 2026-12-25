@@ -1,14 +1,14 @@
 import type { Json } from "@repo/definition";
 import { readGiven, refuseProblems, storedOr, type Stored, type Values } from "@repo/fields";
-import { Call, Database } from "@repo/runtime";
+import { Call, Database, staffRefusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { accountFields, type AccountFields } from "../fields/kinds.ts";
 import { StoredFields } from "../fields/values.ts";
-import { readName, useFiles } from "./create.ts";
-import { describeRow, findById, noAccount, type AccountRow } from "./rows.ts";
+import { nameField, splitName, useFiles } from "./create.ts";
+import { describeRow, findById, noAccount, versionOf, type AccountRow } from "./rows.ts";
 
 const tries = 20;
 const changed = "accounts changed";
@@ -71,13 +71,16 @@ const addTo = (fields: AccountFields, before: Stored, added: ReadonlyMap<string,
     }),
   );
 
-/** What `site.accounts.update` does. It can also set what visitors can't, such as a role. */
+/**
+ * What the site's code and staff do. It can also set what the person can't, such as a role. With a
+ * `version`, it is refused if the account isn't as it was then.
+ */
 export const updateAccount = Effect.fnUntraced(function* (
   id: string,
-  { name, ...changes }: Values,
+  changes: Values,
+  version?: string,
 ) {
-  const fields = accountFields((yield* Call).release.definition);
-  const newName = yield* readName(name);
+  const fields = { name: nameField, ...accountFields((yield* Call).release.definition) };
   const { added, given } = splitChanges(fields, changes);
   // Once, because this saves the files.
   const { stored, problems } = yield* readGiven(fields, given);
@@ -85,11 +88,17 @@ export const updateAccount = Effect.fnUntraced(function* (
   const after = yield* saveAccount(
     id,
     Effect.fnUntraced(function* (before) {
+      if (version !== undefined && version !== (yield* versionOf(before)))
+        return yield* staffRefusal("condition", {
+          en: "This account has changed in the meantime. Open it again to see how.",
+          fr: "Ce compte a changé entre-temps. Ouvrez-le à nouveau pour voir.",
+        });
       const sums = yield* readGiven(fields, addTo(fields, before.fields, added));
       yield* refuseProblems("accounts", sums.problems);
+      const given = splitName(stored);
       return {
-        name: newName === undefined ? before.name : newName,
-        fields: { ...before.fields, ...stored, ...sums.stored },
+        name: "name" in changes ? given.name : before.name,
+        fields: { ...before.fields, ...given.fields, ...sums.stored },
       };
     }),
   );

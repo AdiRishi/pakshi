@@ -47,6 +47,11 @@ const records = (fields: CollectionDefinition["fields"]): CollectionDefinition =
 });
 it.each<[string, SiteDefinition, string]>([
   [
+    "records that all wait for staff",
+    siteOf({ parcels: { ...records({ name: text }), waiting: {} } }),
+    `The waiting of parcels is empty, so every record would wait for staff forever. Name what is still to be done, as in waiting: { status: "New" }.`,
+  ],
+  [
     "a reference to nothing",
     siteOf({
       bookings: records({
@@ -72,6 +77,11 @@ it.each<[string, SiteDefinition, string]>([
     "a default that no clock shows",
     siteOf({ hours: { made: "single", fields: { opens: { kind: "time", default: "9:00" } } } }),
     `The default of hours.opens is "9:00", which isn't a time of day. Write it as in "09:00" or "18:30".`,
+  ],
+  [
+    "a default that no calendar has",
+    siteOf({ term: { made: "single", fields: { ends: { kind: "date", default: "2027-02-30" } } } }),
+    `The default of term.ends is "2027-02-30", which isn't a day. Write it as in "2027-02-14".`,
   ],
   [
     "a translated text inside a list",

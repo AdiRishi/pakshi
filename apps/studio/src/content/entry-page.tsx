@@ -130,7 +130,7 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
   const title =
     made === "single"
       ? label
-      : ownTitle || (state ? t("fields.untitled") : t("content.newIn", { label }));
+      : ownTitle || (state ? t("common.untitled") : t("content.newIn", { label }));
   const place: Editing = {
     collection: name,
     area: "content",

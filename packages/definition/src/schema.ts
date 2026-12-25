@@ -52,7 +52,7 @@ const Field = Schema.Union([
   }),
   kind("money", { ...common, currency: Name, default: optional(WireMoney) }),
   kind("boolean", { ...common, default: optional(Schema.Boolean) }),
-  kind("date", common),
+  kind("date", { ...common, default: optional(Schema.String) }),
   kind("datetime", common),
   kind("time", { ...common, default: optional(Schema.String) }),
   kind("select", {
@@ -100,6 +100,7 @@ const Collection: Schema.Codec<CollectionDefinition> = Schema.Struct({
   indexes: optional(Schema.Array(Names)),
   owned: optional(Schema.Boolean),
   staff: optional(Schema.Literals(["edit", "read", "hidden"])),
+  waiting: optional(Where),
   staffQuestions: optional(Schema.Boolean),
   notify: optional(Schema.Union([Schema.Literal("staff"), Names])),
 });

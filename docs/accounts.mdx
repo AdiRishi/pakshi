@@ -113,6 +113,8 @@ function Mine() {
 
 They have the name of the site and the colours that staff chose in Studio. Link to them with `<a href>`, because the router doesn't know them. To show one inside a page of your own, name that page in the definition, as in `pages: { signIn: "/welcome", account: "/you" }`, and put `<SignIn />` or `<Account />` from `pakshi/react` on it.
 
+Both are a frame with Pakshi's own page in it. So your styles don't reach them: they keep their font, and take the colours from Studio, under **Settings**. Staff choose those, so tell them which ones fit your design. The frame grows with its content and keeps a minimum height, so there can be empty space below a short page.
+
 ## Records that belong to an account
 
 `owned: true` gives each record an `accountId`, and gives the collection `mine`.
@@ -161,7 +163,9 @@ Staff in Studio see [everything that their role opens](./studio.mdx#what-staff-h
 
 ## Only people who were invited
 
-With `join: "invited"`, only people who have an account can sign in. Staff add them in Studio, and your code can too:
+With `join: "invited"`, only people who have an account can sign in. Staff add them in Studio under **People**, where they fill in the account fields and can send an invitation by email. The invitation has a link to the sign-in page. It is in English or French, whichever the site has first in `languages`. `account.created` runs for these people too, so don't send a second welcome from there.
+
+Your code can add people too:
 
 ```ts
 async function invite(email: string) {
@@ -179,7 +183,8 @@ If the person has an account already, `add` returns it unchanged. It also works 
 ## Rules that cost people time
 
 - **The sign-in page asks for every required account field** that isn't `readOnly`. Ask for little, because each question loses people.
-- **Use `readOnly` for what a visitor must not decide,** such as a role. Change it with `site.accounts.update(id, { leader: true })` or in Studio. It needs a default or `optional: true` if anyone can join.
+- **Use `readOnly` for what a visitor must not decide,** such as a role. Staff change it in Studio, and your code with `site.accounts.update(id, { leader: true })`. Every member of staff who sees records can do that, [also a Helper](./studio.mdx#what-staff-have-already). It needs a default or `optional: true` if anyone can join.
+- **Nobody can change the email address of an account,** because whoever reads that inbox can sign in. If it has a mistake, staff delete the account and add the person again.
 - **There are no passwords.** A code by email works for ten minutes. Somebody who comes back within 90 days is still signed in.
 - **`npm run dev` prints the email with the code** in the terminal. In a [test](./testing.mdx), `local.visitor({ email })` is signed in already.
 - **Handlers have no visitor.** `current()` is `null` there, and `require()` and `mine` throw. Use the `accountId` that the event or the record brings.

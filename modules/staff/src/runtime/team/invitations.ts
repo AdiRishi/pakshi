@@ -125,7 +125,7 @@ export const acceptInvitation = Effect.fn("sign_in.accept_invitation")(function*
   readonly getsEmails: boolean;
 }) {
   const { sql, batch, guard } = yield* Database;
-  const { ask } = yield* Browser;
+  const { ask, language } = yield* Browser;
   const name = yield* cleanName(input.name);
   yield* checkNewPassword(input.password);
   // Before the slow hash, so that a link that is over costs nothing.
@@ -143,8 +143,10 @@ export const acceptInvitation = Effect.fn("sign_in.accept_invitation")(function*
     ),
     // The link came to this address, or an owner gave it to the person by hand.
     sql`INSERT INTO staff_users
-        (id, name, email, emailVerified, createdAt, updatedAt, role, getsEmails, twoFactorEnabled)
-      SELECT ${id}, ${name}, email, 1, ${now}, ${now}, role, ${input.getsEmails ? 1 : 0}, 0
+        (id, name, email, emailVerified, createdAt, updatedAt, role, getsEmails, language,
+          twoFactorEnabled)
+      SELECT ${id}, ${name}, email, 1, ${now}, ${now}, role, ${input.getsEmails ? 1 : 0},
+        ${language}, 0
       FROM staff_invitations WHERE token_hash = ${tokenHash}`,
     sql`INSERT INTO staff_accounts
         (id, accountId, providerId, userId, password, createdAt, updatedAt)
