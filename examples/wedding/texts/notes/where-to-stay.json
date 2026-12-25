@@ -1,0 +1,15 @@
+{
+  "fields": {
+    "title": "Where to stay",
+    "position": 20,
+    "words": "<p>June is busy, so book early. Fort William has hotels, guest houses and a hostel, and the bus leaves from there. Spean Bridge is smaller and closer to the barn.</p><p>If you like tents, you can camp in the field behind the barn for free. There is a tap, a toilet and a cockerel.</p><p>Is it too expensive, or is everything full? Call Meera. We have friends with sofas.</p>"
+  },
+  "translations": {
+    "pl": {
+      "fields": {
+        "title": "Gdzie spać",
+        "words": "<p>W czerwcu jest tłok, więc rezerwujcie wcześnie. W Fort William są hotele, pensjonaty i hostel, i stamtąd odjeżdża autobus. Spean Bridge jest mniejsze i bliżej stodoły.</p><p>Kto lubi namioty, może rozbić się za darmo na łące za stodołą. Jest kran, toaleta i kogut.</p><p>Za drogo albo wszystko zajęte? Zadzwońcie do Meery. Mamy znajomych z kanapami.</p>"
+      }
+    }
+  }
+}

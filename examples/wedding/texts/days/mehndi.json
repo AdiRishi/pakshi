@@ -1,0 +1,23 @@
+{
+  "fields": {
+    "title": "The mehndi",
+    "part": "mehndi",
+    "onFrontPage": false,
+    "starts": "2027-06-18T18:00",
+    "ends": "2027-06-18T22:00",
+    "place": "The Boathouse, Loch Linnhe\nten minutes on foot from Fort William station",
+    "map": "https://www.openstreetmap.org/#map=14/56.8170/-5.1120",
+    "wear": "Something yellow, orange or green, with sleeves that go up. Henna doesn't come out of white linen. Leela's cousin can tell you how she knows.",
+    "words": "<p>Two of Leela's aunts draw henna on everybody who holds still for twenty minutes. While it dries you can't use your hands, so Tomasz's uncles feed you.</p><ul><li><b>18:00</b> Henna, samosas and Tomasz's playlist</li><li><b>19:30</b> Dinner from big pots</li><li><b>20:30</b> The aunts dance. Then you do.</li></ul>"
+  },
+  "translations": {
+    "pl": {
+      "fields": {
+        "title": "Mehndi",
+        "wear": "Coś żółtego, pomarańczowego albo zielonego, z rękawami, które da się podwinąć. Henna nie schodzi z białego lnu. Kuzynka Leeli wie to na pewno.",
+        "words": "<p>Dwie ciotki Leeli malują henną dłonie każdemu, kto wytrzyma dwadzieścia minut bez ruchu. Kiedy henna schnie, nie wolno używać rąk, więc karmią Was wujkowie Tomasza.</p><ul><li><b>18:00</b> Henna, samosy i playlista Tomasza</li><li><b>19:30</b> Kolacja z wielkich garnków</li><li><b>20:30</b> Tańczą ciotki. Potem Wy.</li></ul>",
+        "place": "Hangar na łodzie nad Loch Linnhe\ndziesięć minut pieszo z dworca w Fort William"
+      }
+    }
+  }
+}

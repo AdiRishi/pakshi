@@ -1,0 +1,22 @@
+{
+  "fields": {
+    "title": "The ceremony and the dinner",
+    "part": "wedding",
+    "onFrontPage": true,
+    "starts": "2027-06-19T14:00",
+    "place": "The Barn at Glen Orran\nby Spean Bridge, near Fort William",
+    "map": "https://www.openstreetmap.org/#map=14/56.8900/-4.9200",
+    "wear": "Whatever makes you feel splendid: sari, kilt, suit, your good dress. Bring flat shoes, because heels sink into the field. It is June in the Highlands, so bring a jumper too.",
+    "words": "<p>We get married outside, in front of the mountain. If it rains, we get married inside, in front of the hay.</p><ul><li><b>13:00</b> The bus leaves Fort William station</li><li><b>14:00</b> The ceremony, with a thali, an oath and very few speeches</li><li><b>15:30</b> Tea, cake and photographs with a cow, if she agrees</li><li><b>17:30</b> Dinner</li><li><b>20:00</b> A ceilidh, then Bollywood, then disco polo</li><li><b>00:30</b> The bus goes back to Fort William</li></ul>"
+  },
+  "translations": {
+    "pl": {
+      "fields": {
+        "title": "Ślub i kolacja",
+        "wear": "To, w czym czujecie się wspaniale: sari, kilt, garnitur, najlepsza sukienka. Weźcie płaskie buty, bo obcasy zapadają się w łące. To czerwiec w górach Szkocji, więc przyda się też sweter.",
+        "words": "<p>Bierzemy ślub na dworze, na tle góry. Jeśli będzie padać, bierzemy ślub w środku, na tle siana.</p><ul><li><b>13:00</b> Autobus odjeżdża z dworca w Fort William</li><li><b>14:00</b> Ceremonia: thali, przysięga i bardzo mało przemówień</li><li><b>15:30</b> Herbata, ciasto i zdjęcia z krową, jeśli się zgodzi</li><li><b>17:30</b> Kolacja</li><li><b>20:00</b> Tańce szkockie, potem Bollywood, potem disco polo</li><li><b>00:30</b> Autobus wraca do Fort William</li></ul>",
+        "place": "Stodoła w Glen Orran\nkoło Spean Bridge, niedaleko Fort William"
+      }
+    }
+  }
+}
