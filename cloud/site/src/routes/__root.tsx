@@ -78,7 +78,7 @@ function Everything() {
               </Link>
             </>
           ) : (
-            <a href="/pakshi/sign-in" className={item}>
+            <a href="/sign-in?returnTo=/projects" className={item}>
               Sign in
             </a>
           )}

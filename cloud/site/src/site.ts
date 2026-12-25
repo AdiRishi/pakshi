@@ -1,8 +1,5 @@
 import { defineSite, field, records } from "pakshi";
 
-/** Nobody has to answer for a login that nobody has used for so long. */
-export const LOGIN_DAYS = 30;
-
 export const site = defineSite({
   name: "Pakshi Cloud",
   timeZone: "UTC",
@@ -10,6 +7,7 @@ export const site = defineSite({
   email: { from: "Pakshi Cloud <cloud@mail.arishi.dev>" },
   accounts: { join: "invited" },
   pages: {
+    signIn: "/sign-in",
     afterSignIn: "/projects",
     look: { accent: "#006b51", font: "/fonts/schibsted-grotesk.woff2" },
   },

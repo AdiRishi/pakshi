@@ -25,15 +25,21 @@ function Home() {
       </div>
       <div className="bg-night text-night-ink flex-1">
         <div className="page py-10 sm:py-14">
-          <pre className="overflow-x-auto font-mono text-[0.95rem] leading-8">
-            <span className="font-semibold text-white">npx pakshi deploy</span>
-            {"\n"}
-            <span className="text-night-muted">{steps.join("\n")}</span>
-            {"\n"}Release 1 is live after 41 seconds.
-          </pre>
+          <div className="space-y-2 font-mono text-[0.95rem] leading-6 *:pl-[2ch] *:-indent-[2ch]">
+            <p className="font-semibold text-white">npx pakshi deploy</p>
+            {steps.map((step) => (
+              <p key={step} className="text-night-muted">
+                {step}
+              </p>
+            ))}
+            <p>Release 1 is live after 41 seconds.</p>
+          </div>
           <p className="mt-10 max-w-lg">
             For now, only people who were invited can use it. If that is you,{" "}
-            <a href="/pakshi/sign-in" className="font-semibold underline underline-offset-4">
+            <a
+              href="/sign-in?returnTo=/projects"
+              className="font-semibold underline underline-offset-4"
+            >
               sign in with your email address
             </a>
             .

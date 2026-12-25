@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AccountRouteImport } from './routes/account'
 import { Route as ConnectRouteImport } from './routes/connect'
+import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as ApiSplatRouteImport } from './routes/api.$'
 import { Route as ProjectsIndexRouteImport } from './routes/projects.index'
 import { Route as ProjectsNameRouteImport } from './routes/projects.$name'
@@ -29,6 +30,11 @@ const AccountRoute = AccountRouteImport.update({
 const ConnectRoute = ConnectRouteImport.update({
   id: '/connect',
   path: '/connect',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignInRoute = SignInRouteImport.update({
+  id: '/sign-in',
+  path: '/sign-in',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiSplatRoute = ApiSplatRouteImport.update({
@@ -51,6 +57,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
   '/connect': typeof ConnectRoute
+  '/sign-in': typeof SignInRoute
   '/api/$': typeof ApiSplatRoute
   '/projects/$name': typeof ProjectsNameRoute
   '/projects/': typeof ProjectsIndexRoute
@@ -59,6 +66,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
   '/connect': typeof ConnectRoute
+  '/sign-in': typeof SignInRoute
   '/api/$': typeof ApiSplatRoute
   '/projects/$name': typeof ProjectsNameRoute
   '/projects': typeof ProjectsIndexRoute
@@ -68,6 +76,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
   '/connect': typeof ConnectRoute
+  '/sign-in': typeof SignInRoute
   '/api/$': typeof ApiSplatRoute
   '/projects/$name': typeof ProjectsNameRoute
   '/projects/': typeof ProjectsIndexRoute
@@ -75,14 +84,28 @@ export interface FileRoutesById {
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/account' | '/connect' | '/api/$' | '/projects/$name' | '/projects/'
+    | '/'
+    | '/account'
+    | '/connect'
+    | '/sign-in'
+    | '/api/$'
+    | '/projects/$name'
+    | '/projects/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/account' | '/connect' | '/api/$' | '/projects/$name' | '/projects'
+  to:
+    | '/'
+    | '/account'
+    | '/connect'
+    | '/sign-in'
+    | '/api/$'
+    | '/projects/$name'
+    | '/projects'
   id:
     | '__root__'
     | '/'
     | '/account'
     | '/connect'
+    | '/sign-in'
     | '/api/$'
     | '/projects/$name'
     | '/projects/'
@@ -92,6 +115,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AccountRoute: typeof AccountRoute
   ConnectRoute: typeof ConnectRoute
+  SignInRoute: typeof SignInRoute
   ApiSplatRoute: typeof ApiSplatRoute
   ProjectsNameRoute: typeof ProjectsNameRoute
   ProjectsIndexRoute: typeof ProjectsIndexRoute
@@ -118,6 +142,13 @@ declare module '@tanstack/react-router' {
       path: '/connect'
       fullPath: '/connect'
       preLoaderRoute: typeof ConnectRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sign-in': {
+      id: '/sign-in'
+      path: '/sign-in'
+      fullPath: '/sign-in'
+      preLoaderRoute: typeof SignInRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/$': {
@@ -148,6 +179,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AccountRoute: AccountRoute,
   ConnectRoute: ConnectRoute,
+  SignInRoute: SignInRoute,
   ApiSplatRoute: ApiSplatRoute,
   ProjectsNameRoute: ProjectsNameRoute,
   ProjectsIndexRoute: ProjectsIndexRoute,

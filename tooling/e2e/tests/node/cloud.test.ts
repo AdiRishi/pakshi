@@ -100,12 +100,13 @@ it("takes somebody from an invitation to a site online, and back to an earlier r
   const person = await browser.newContext();
   const page = await person.newPage();
   await page.goto(`${address}/projects`);
-  await page.getByLabel("Email address").fill("asha@example.com");
-  await page.getByRole("button", { name: "Email me a code" }).click();
+  const signIn = page.frameLocator("iframe");
+  await signIn.getByLabel("Email address").fill("asha@example.com");
+  await signIn.getByRole("button", { name: "Email me a code" }).click();
   await see(/\d{4} \d{4} is your code/u);
   const [, code = ""] = /(\d{4} \d{4}) is your code/u.exec(printed()) ?? [];
-  await page.getByLabel("Code").fill(code);
-  await page.getByRole("button").first().click();
+  await signIn.getByLabel("Code").fill(code);
+  await signIn.getByRole("button").first().click();
   await page.getByLabel("Name").fill("walks");
   await page.getByRole("button", { name: "Make the project" }).click();
   await expect(page.getByText("Not online yet")).toBeVisible();
@@ -124,6 +125,9 @@ it("takes somebody from an invitation to a site online, and back to an earlier r
   expect(first.answer).toContain("Release 1 is live at https://walks.sites.example");
   expect(first.answer).toMatch(/https:\/\/walks\.studio\.example\/studio\//u);
   expect(first.steps).toContain("Uploading");
+  // As a window does when somebody comes back to it.
+  const comeBack = () => page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await comeBack();
   await expect(page.getByText("Release 1 has been online")).toBeVisible();
 
   await writePage("Down the hill");
@@ -135,5 +139,6 @@ it("takes somebody from an invitation to a site online, and back to an earlier r
   expect((await pakshi("status")).answer).toMatch(
     /Release 3 of walks is live[\s\S]+ 2 {2}went live/u,
   );
+  await comeBack();
   await expect(page.getByText("Release 3 has been online")).toBeVisible();
 }, 60_000);
