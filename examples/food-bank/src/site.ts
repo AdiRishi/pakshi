@@ -142,7 +142,6 @@ export const site = defineSite({
     referrals: records({
       label: "Families and parcels",
       fields: {
-        // Studio names a record after its first text.
         name: field.text({ private: true }),
         status: field.select({ options: statuses, default: waiting, readOnly: true }),
         check: field.text({ label: "Why it needs a yes", optional: true, readOnly: true }),
@@ -180,6 +179,7 @@ export const site = defineSite({
         packedBy: field.text({ label: "Packed by", optional: true, readOnly: true }),
         answer: field.text({ label: "What we told the partner", optional: true, readOnly: true }),
       },
+      waiting: { status: waiting },
       unique: [["partnerId", "phone", "day"]],
       capacity: {
         max: parcelsPerVan,

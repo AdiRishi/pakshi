@@ -2,7 +2,7 @@ import { refused } from "pakshi";
 
 import { halfYearBefore, weekdayOf } from "../calendar";
 import type { Family } from "../family";
-import { collects, visitsPerHalfYear, waiting, vans, type Van } from "../rules";
+import { collects, keepFamilyDays, visitsPerHalfYear, waiting, vans, type Van } from "../rules";
 import { site } from "../site";
 
 /** The days that a partner can choose in the next two weeks. */
@@ -83,7 +83,7 @@ async function checkVisits(id: string, { phone, day }: Pick<Family, "phone" | "d
   await site.email.send({
     to: "staff",
     subject: "A family needs your yes",
-    text: `${check}\n\nOpen Families and parcels in Studio, and choose "Yes, plan it" or "Cancel this parcel".`,
+    text: `${check}\n\nIt waits for you on the first page of Studio. Choose "Yes, plan it" or "Cancel this parcel".`,
     once: `check:${id}`,
   });
 }
@@ -102,4 +102,11 @@ export async function listSent(partnerId: string) {
     status,
     answer,
   }));
+}
+
+export async function forgetFamilies() {
+  const old = site.data.referrals.all({
+    where: { day: { lt: site.today({ days: -keepFamilyDays }) } },
+  });
+  for await (const { id } of old) await site.data.referrals.delete(id, { forever: true });
 }

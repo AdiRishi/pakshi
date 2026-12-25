@@ -20,8 +20,9 @@ site.action("referrals", "move", {
   when: { status: { in: [waiting, "To pack", "Packed", "Nobody home", "Didn't come"] } },
   input: { day: field.date({ label: "To which day?" }) },
   async run({ record, input: { day } }) {
-    // A parcel that came back is still packed.
-    const status = record.items?.length ? "Packed" : record.status;
+    // A parcel that came back is still packed, unless staff put its food back.
+    const unpacked = record.status === waiting ? waiting : "To pack";
+    const status = record.items?.length ? "Packed" : unpacked;
     if (record.by === collects) await site.data.referrals.update(record.id, { day, status });
     else await withVan((by) => site.data.referrals.update(record.id, { day, by, status }));
     return "Moved.";

@@ -29,8 +29,8 @@ export const visitsPerHalfYear = 6;
 export const useSoonDays = 10;
 
 /**
- * A family's details go after eleven months and not after twelve. Pakshi and Cloudflare each keep
- * what was deleted for 30 more days, so nothing is left when the year is over.
+ * A family's details go after eleven months and not after twelve. Cloudflare keeps the history of
+ * the database for 30 more days, so nothing is left when the year is over.
  */
 export const keepFamilyDays = 335;
 

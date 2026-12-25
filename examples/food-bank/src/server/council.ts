@@ -1,5 +1,4 @@
 import { quarterOf } from "../calendar";
-import { keepFamilyDays } from "../rules";
 import { site } from "../site";
 
 /**
@@ -40,11 +39,4 @@ export async function countForCouncil() {
   const current = quarterOf(site.today());
   await countQuarter(current);
   await countQuarter(quarterOf(current.lastDayBefore));
-}
-
-export async function forgetFamilies() {
-  const old = site.data.referrals.all({
-    where: { day: { lt: site.today({ days: -keepFamilyDays }) } },
-  });
-  for await (const { id } of old) await site.data.referrals.delete(id);
 }
