@@ -35,6 +35,8 @@ export const AttentionItem = Schema.Struct({
       }),
       Schema.Struct({ place: Schema.Literal("payment"), id: Schema.String }),
       Schema.Struct({ place: Schema.Literal("subscription"), id: Schema.String }),
+      /** The orders of the shop that wait to be sent, and its prices for delivery. */
+      Schema.Struct({ place: Schema.Literals(["orders", "deliveries"]) }),
     ]),
   ),
   /** Only for work that Pakshi has given up. `jobs.run_again` and `jobs.dismiss` take this ID. */

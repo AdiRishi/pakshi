@@ -1,0 +1,151 @@
+import { CurrentAccount, Accounts } from "@repo/accounts";
+import { goOn, html, leave, show, type Visit } from "@repo/pages";
+import { Books } from "@repo/payments/runtime";
+import { Database, Site } from "@repo/runtime";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+
+import { isTheirs } from "../cart/owner.ts";
+import { explainCode } from "../cart/show.ts";
+import { findOrders, type OrderRow } from "../orders/rows.ts";
+import { shopOfSite } from "../site.ts";
+import { check, readTyped, type Mistakes, type Typed } from "./answers.ts";
+import { checkoutForm } from "./form.ts";
+import { goToPay } from "./pay.ts";
+import { quoteFor, textOf } from "./quote.ts";
+import { checkoutWords } from "./words.ts";
+
+const pathOf = ({ secret }: OrderRow) => `/pakshi/checkout/${secret}`;
+
+const message = Effect.fnUntraced(function* (
+  visit: Visit,
+  [title, why]: readonly [string, string],
+  back: string,
+  status = 200,
+) {
+  const say = checkoutWords[visit.language.texts];
+  return yield* show(visit, {
+    title,
+    status,
+    body: html`<h1>${title}</h1>
+      <p class="lead">${why}</p>
+      <p><a class="button second" href="${back}" target="_top">${say.back}</a></p>`,
+  });
+});
+
+/** The order of this address, with the cart that it is made of, if it is the visitor's. */
+const findOrder = Effect.fnUntraced(function* ({ url }: Visit) {
+  const { sql } = yield* Database;
+  const [order] = yield* findOrders(sql`secret = ${url.pathname.split("/")[3] ?? ""}`);
+  if (!order || !(yield* isTheirs)(order)) return null;
+  const [cart] = yield* sql<{ owner: string }>`SELECT owner FROM shop_carts
+    WHERE order_id = ${order.id}`;
+  return { order, owner: cart?.owner ?? null };
+});
+
+/** What the page says instead once nobody can change the order any more. */
+const instead = Effect.fnUntraced(function* (visit: Visit, order: OrderRow | null) {
+  const say = checkoutWords[visit.language.texts];
+  if (!order) return yield* message(visit, [say.lost, say.lostWhy], "/", 404);
+  const { address } = yield* Site;
+  if (order.state === "open" || order.state === "closed" || order.payment_id === null)
+    return yield* message(visit, [say.closed, say.closedWhy], order.came_from);
+  // Its payment knows whether the money is there, and where the buyer goes then.
+  const payment = yield* (yield* Books).payments.one(order.payment_id);
+  return yield* leave(visit, new URL(`/pakshi/pay/${payment?.secret ?? ""}`, address));
+});
+
+const readPerson = Schema.decodeUnknownOption(
+  Schema.Struct({ email: Schema.String, name: Schema.NullOr(Schema.String) }),
+);
+
+/** What the buyer typed the last time, or what their account says. */
+const knownAbout = Effect.fnUntraced(function* (order: OrderRow) {
+  const { email, name, phone, address, country, delivery_id: delivery } = order;
+  const typed = {
+    ...address,
+    ...(phone !== null && { phone }),
+    ...(country !== null && { country }),
+  };
+  if (email !== null && name !== null)
+    return {
+      ...typed,
+      email,
+      name,
+      ...(delivery !== null && { delivery }),
+    } satisfies Partial<Typed>;
+  const accountId = yield* (yield* CurrentAccount).id;
+  if (accountId === null) return typed;
+  const account = (yield* (yield* Accounts).describe([accountId])).get(accountId);
+  const person = Option.getOrUndefined(readPerson(account));
+  return { ...typed, email: person?.email ?? "", name: person?.name ?? "" };
+});
+
+const look = Effect.fnUntraced(function* (order: OrderRow, owner: string, form: FormData) {
+  const { deliverTo } = yield* shopOfSite;
+  const typed = readTyped(form, yield* knownAbout(order));
+  const country = deliverTo.includes(typed.country) ? typed.country : (deliverTo[0] ?? "");
+  return { countries: deliverTo, typed, quote: yield* quoteFor(owner, order, country) };
+});
+
+const showForm = Effect.fnUntraced(function* (
+  visit: Visit,
+  order: OrderRow,
+  { quote, countries, typed }: Effect.Success<ReturnType<typeof look>>,
+  { mistakes = {}, trouble = null }: { mistakes?: Mistakes; trouble?: string | null } = {},
+) {
+  const { language } = visit;
+  const say = checkoutWords[language.texts];
+  if (!quote.things.length)
+    return yield* message(visit, [say.nothing, say.nothingWhy], order.came_from);
+  const { problem } = quote.code;
+  const page = checkoutForm({
+    path: pathOf(order),
+    back: order.came_from,
+    quote,
+    countries,
+    language,
+    typed,
+    mistakes,
+    codeProblem: problem && (yield* explainCode(problem, quote.currency, language)),
+    trouble,
+  });
+  return yield* show(visit, page);
+});
+
+export const showCheckout = Effect.fnUntraced(function* (visit: Visit) {
+  const found = yield* findOrder(visit);
+  if (found?.order.state !== "open" || found.owner === null)
+    return yield* instead(visit, found?.order ?? null);
+  const { order, owner } = found;
+  return yield* showForm(visit, order, yield* look(order, owner, new FormData()));
+});
+
+export const answerCheckout = Effect.fnUntraced(function* (visit: Visit, form: FormData) {
+  const found = yield* findOrder(visit);
+  if (found?.order.state !== "open" || found.owner === null)
+    return yield* instead(visit, found?.order ?? null);
+  const { order, owner } = found;
+  const say = checkoutWords[visit.language.texts];
+  const seen = yield* look(order, owner, form);
+  if (form.get("looks") === "yes" || !seen.quote.things.length)
+    return yield* showForm(visit, order, seen);
+  const checked = check(seen.typed, seen.quote, say);
+  if ("mistakes" in checked) return yield* showForm(visit, order, seen, checked);
+  if (form.get("seen") !== textOf(seen.quote))
+    return yield* showForm(visit, order, seen, { trouble: say.changed });
+
+  const url = yield* goToPay(order, seen.quote, checked.answers).pipe(
+    Effect.map((address) => new URL(address)),
+    Effect.catchTag("Refusal", (refusal) => Effect.succeed(refusal)),
+  );
+  if (!(url instanceof URL)) {
+    // Somebody else was faster, or a provider doesn't take so little.
+    const trouble = url.code === "invalid" ? say.tooLittle : say.changed;
+    return yield* showForm(visit, order, yield* look(order, owner, form), { trouble });
+  }
+  return url.pathname.startsWith("/pakshi/")
+    ? yield* goOn(visit, url.pathname)
+    : yield* leave(visit, url);
+});

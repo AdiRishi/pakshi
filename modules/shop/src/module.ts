@@ -1,0 +1,123 @@
+import type { Accounts, CurrentAccount } from "@repo/accounts";
+import type { Published } from "@repo/data";
+import type { Email } from "@repo/email";
+import type { PaymentsServices } from "@repo/payments/runtime";
+import { inModule, type Database, type Events, type Jobs, type Module } from "@repo/runtime";
+import { calls } from "@repo/runtime/contract";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+
+import { addToCart, applyCode, getCart, setQuantity } from "./cart/change.ts";
+import { getProduct, listProducts } from "./catalogue/find.ts";
+import { termsJob, writeTerms } from "./catalogue/terms.ts";
+import { startCheckout } from "./checkout/start.ts";
+import { ShopCalls } from "./contract/index.ts";
+import { ShopStaffCalls } from "./contract/staff.ts";
+import { getOrder, listMine } from "./orders/present.ts";
+import { sentJob, tellSent } from "./orders/tell-buyer.ts";
+import { findAttention } from "./staff/attention.ts";
+import { exportOrders } from "./staff/export.ts";
+import { listOrders, showOrder } from "./staff/orders.ts";
+import {
+  deleteCode,
+  deleteDelivery,
+  listCodes,
+  saveCode,
+  saveDelivery,
+  showDeliveries,
+} from "./staff/prices.ts";
+import { priceThings, takeBack, takeBackAndRefund } from "./staff/returns.ts";
+import { cancelOrder, markCollected, markSent } from "./staff/send.ts";
+import { changeStock, listStockChanges, showStock } from "./staff/stock.ts";
+import { migrations } from "./tables.ts";
+import { tidy, tidyJob } from "./tidy.ts";
+
+const ShopJobs = calls(termsJob, sentJob, tidyJob);
+
+/** A shop with its cart, stock, delivery and orders. Its products are content of the data module. */
+export const shopModule: Module<Database> = {
+  id: "shop",
+  migrations,
+  calls: ShopCalls,
+  staff: ShopStaffCalls,
+  jobs: ShopJobs,
+  attention: findAttention,
+  explainJob: (name) =>
+    name === sentJob._tag
+      ? {
+          area: "records",
+          title: {
+            en: "A buyer didn't get the email that their order was sent",
+            fr: "Un acheteur n'a pas reçu l'e-mail d'envoi de sa commande",
+          },
+        }
+      : {
+          area: "content",
+          title: {
+            en: "A product may be missing from its categories and from the search",
+            fr: "Un article peut manquer dans ses catégories et dans la recherche",
+          },
+        },
+  // Also without a shop, because an earlier release may have left carts behind.
+  schedules: ({ timeZone }) => [
+    { name: tidyJob._tag, job: tidyJob._tag, payload: {}, cron: "40 3 * * *", timeZone },
+  ],
+};
+
+type Services =
+  | PaymentsServices
+  | Published
+  | Accounts
+  | CurrentAccount
+  | Database
+  | Email
+  | Events
+  | Jobs;
+
+const CallsLayer = ShopCalls.toLayer(
+  Effect.map(inModule<Services>(), (handle) => ({
+    "shop.products.get": handle(getProduct),
+    "shop.products.list": handle(listProducts),
+    "shop.cart.get": handle(getCart),
+    "shop.cart.add": handle(addToCart),
+    "shop.cart.set": handle(setQuantity),
+    "shop.cart.applyCode": handle(applyCode),
+    "shop.checkout": handle(startCheckout),
+    "shop.orders.get": handle(getOrder),
+    "shop.orders.mine": handle(listMine),
+  })),
+);
+
+const StaffLayer = ShopStaffCalls.toLayer(
+  Effect.map(inModule<Services>(), (handle) => ({
+    "shop.stock": handle(showStock),
+    "shop.change_stock": handle(changeStock),
+    "shop.stock_changes": handle(listStockChanges),
+    "shop.deliveries": handle(showDeliveries),
+    "shop.save_delivery": handle(saveDelivery),
+    "shop.delete_delivery": handle(deleteDelivery),
+    "shop.codes": handle(listCodes),
+    "shop.save_code": handle(saveCode),
+    "shop.delete_code": handle(deleteCode),
+    "shop.orders": handle(listOrders),
+    "shop.order": handle(showOrder),
+    "shop.mark_sent": handle(markSent),
+    "shop.mark_collected": handle(markCollected),
+    "shop.price_things": handle(priceThings),
+    "shop.take_back": handle(takeBack),
+    "shop.take_back_and_refund": handle(takeBackAndRefund),
+    "shop.cancel_order": handle(cancelOrder),
+    "shop.export_orders": handle(exportOrders),
+  })),
+);
+
+const JobsLayer = ShopJobs.toLayer(
+  Effect.map(inModule<Services>(), (handle) => ({
+    "shop.write_terms": handle(writeTerms),
+    "shop.tell_sent": handle(tellSent),
+    "shop.tidy": handle(tidy),
+  })),
+);
+
+/** Give `followProducts` to the data module and `orderGoods` to the payment engine as well. */
+export const shopLayer = Layer.mergeAll(CallsLayer, StaffLayer, JobsLayer);

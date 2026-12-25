@@ -1,0 +1,76 @@
+import { newSecret } from "@repo/definition";
+import { Call, Database, Refusal, Site } from "@repo/runtime";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+
+import { cartOwner, currentBuyer } from "../cart/owner.ts";
+import { readCart } from "../cart/read.ts";
+import { keepStock } from "../catalogue/stock.ts";
+import type { ShopInput } from "../contract/index.ts";
+import { orderById, type OrderRow } from "../orders/rows.ts";
+import { again, changed } from "../refusals.ts";
+import { languageOfPage, shopOfSite } from "../site.ts";
+
+/** As long as the payment engine keeps what somebody pays for. */
+const keepFor = 40 * 60_000;
+
+/** The page for the address and the delivery, as a path. It can be on a page of the site's own. */
+export const checkoutPath = Effect.fnUntraced(function* ({ secret }: Pick<OrderRow, "secret">) {
+  const { checkout: own } = (yield* Call).release.definition.pages;
+  if (own === undefined) return `/pakshi/checkout/${secret}`;
+  const url = new URL(own, (yield* Site).address);
+  url.searchParams.set("checkout", secret);
+  return `${url.pathname}${url.search}`;
+});
+
+export const startCheckout = Effect.fn("shop.checkout")(function* (
+  input: ShopInput<"shop.checkout">,
+) {
+  const owner = yield* cartOwner;
+  const order = yield* again(open(owner, input));
+  return { url: new URL(yield* checkoutPath(order), (yield* Site).address).href };
+});
+
+/** Keeps what there is of the cart, for the order that is open already or for a new one. */
+const open = Effect.fnUntraced(function* (
+  owner: string,
+  { returnTo, cameFrom }: ShopInput<"shop.checkout">,
+) {
+  const { sql, batch, guard } = yield* Database;
+  const { currency } = yield* shopOfSite;
+  const language = yield* languageOfPage(cameFrom);
+  const cart = yield* readCart(owner, language);
+  if (!cart.lines.length)
+    return yield* new Refusal({
+      code: "condition",
+      message: "The cart is empty, so there is nothing to check out.",
+      fix: "Show the button only if cart.count is above 0.",
+    });
+  const now = yield* Clock.currentTimeMillis;
+  const known = cart.order === null ? null : yield* orderById(cart.order);
+  const order =
+    known?.state === "open" ? known : { id: crypto.randomUUID(), secret: newSecret(20) };
+  const items = cart.lines.flatMap(({ variant, given }) =>
+    given > 0 ? [{ variant, quantity: given }] : [],
+  );
+  const visit = { language, return_to: returnTo, came_from: cameFrom, updated_at: now };
+  yield* batch([
+    guard(
+      changed,
+      sql`SELECT 1 FROM shop_carts WHERE owner = ${owner} AND order_id IS NOT ${cart.order}`,
+    ),
+    order === known
+      ? sql`UPDATE shop_orders SET ${sql.update(visit)} WHERE id = ${order.id} AND state = 'open'`
+      : sql`INSERT INTO shop_orders ${sql.insert({
+          ...order,
+          ...visit,
+          state: "open",
+          account_id: (yield* currentBuyer).accountId,
+          guest: (yield* currentBuyer).guest,
+          currency,
+        })}`,
+    sql`UPDATE shop_carts SET order_id = ${order.id}, updated_at = ${now} WHERE owner = ${owner}`,
+    ...(yield* keepStock(order.id, items, now + keepFor, "more")),
+  ]);
+  return order;
+});

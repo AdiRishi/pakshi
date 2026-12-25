@@ -1,0 +1,133 @@
+import { expect, it } from "vitest";
+
+import { addDeliveries, addProduct, browserOf, stockOf } from "../buyer.ts";
+import { openShop, pounds, type Shop } from "../site.ts";
+
+const post = { delivery: "post" };
+
+/** An order of three jumpers in S for £10.00 in all and one in M for £20.50, with £3.95 for the post. */
+async function sellOne(shop: Shop) {
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1000, 9], M: [2050, 9] } });
+  const asha = browserOf(shop, "asha");
+  await asha.add(jumper.ids["S"] ?? "", 3);
+  await shop.advance(1);
+  await asha.add(jumper.ids["M"] ?? "");
+  const id = await asha.buy(post);
+  const { lines, payment } = await shop.staff("shop.order", { id });
+  const [small = "", medium = ""] = lines.map((line) => line.id);
+  return { asha, jumper, id, payment, small, medium };
+}
+
+it("takes a part of an order back, with the money or without", async () => {
+  const shop = await openShop();
+  const { asha, jumper, id, small, medium } = await sellOne(shop);
+  await shop.staff("shop.mark_sent", { id, trackingUrl: null });
+  const things = [{ line: small, quantity: 2, restock: true }];
+  const amount = await shop.staff("shop.price_things", { id, things });
+  expect(amount).toEqual(pounds(2000));
+  const wanted = { id, once: "a-parcel", things, amount };
+  await Promise.all([
+    shop.staff("shop.take_back_and_refund", wanted),
+    shop.staff("shop.take_back_and_refund", wanted),
+  ]);
+  await shop.settle();
+  expect(await shop.refunds()).toMatchObject([{ minor: 2000 }]);
+
+  // The other one is broken, so it isn't sold again.
+  await shop.staff("shop.take_back", {
+    id,
+    once: "another",
+    things: [{ line: small, quantity: 1, restock: false }],
+  });
+  await expect(
+    shop.staff("shop.take_back", {
+      id,
+      once: "too-many",
+      things: [{ line: small, quantity: 1, restock: true }],
+    }),
+  ).rejects.toMatchObject({ code: "condition" });
+  await expect(
+    shop.staff("shop.take_back_and_refund", {
+      id,
+      once: "too-much",
+      things: [{ line: medium, quantity: 1, restock: true }],
+      amount: pounds(9999),
+    }),
+  ).rejects.toMatchObject({ code: "invalid" });
+
+  const stock = await stockOf(shop, jumper.id);
+  expect(stock(jumper.ids["S"])).toMatchObject({ stock: 8 });
+  expect(stock(jumper.ids["M"])).toMatchObject({ stock: 8 });
+  expect(await shop.staff("shop.order", { id })).toMatchObject({
+    status: "sent",
+    refunded: pounds(2000),
+    lines: [{ returned: 3 }, { returned: 0 }],
+    returns: [{ amount: pounds(2000), by: "Mira" }, { amount: null }],
+  });
+  expect(await asha.order(id)).toMatchObject({ status: "sent" });
+  expect(shop.events.map(({ name }) => name)).toEqual(["order.paid"]);
+});
+
+it("cancels an order, gives everything back and sells the things again", async () => {
+  const shop = await openShop();
+  const { asha, jumper, id, small, medium } = await sellOne(shop);
+  await expect(
+    shop.staff("shop.take_back", {
+      id,
+      once: "all",
+      things: [
+        { line: small, quantity: 3, restock: true },
+        { line: medium, quantity: 1, restock: true },
+      ],
+    }),
+  ).rejects.toThrow("Cancel it instead");
+  await shop.staff("shop.take_back_and_refund", {
+    id,
+    once: "one-is-missing",
+    things: [{ line: small, quantity: 1, restock: false }],
+    amount: pounds(1000),
+  });
+  await shop.staff("shop.cancel_order", { id });
+  await shop.staff("shop.cancel_order", { id });
+  await shop.settle();
+  expect(await shop.refunds()).toMatchObject([{ minor: 1000 }, { minor: 4445 }]);
+  expect(await asha.order(id)).toMatchObject({ status: "cancelled" });
+  expect(shop.events).toMatchObject([
+    { name: "order.paid" },
+    { name: "order.cancelled", event: { order: { id, status: "cancelled" } } },
+  ]);
+  const stock = await stockOf(shop, jumper.id);
+  expect(stock(jumper.ids["S"])).toEqual({ stock: 8, held: 0, toSend: 0 });
+  expect(stock(jumper.ids["M"])).toEqual({ stock: 9, held: 0, toSend: 0 });
+  await expect(shop.staff("shop.mark_sent", { id, trackingUrl: null })).rejects.toMatchObject({
+    code: "condition",
+  });
+});
+
+it("lets staff find an order and take all of them away in a file", async () => {
+  const shop = await openShop();
+  const { id } = await sellOne(shop);
+  await shop.advance(1000);
+  await sellOne(shop);
+  const find = async (search: string) =>
+    (await shop.staff("shop.orders", { status: "paid", search, cursor: null })).items.map(
+      ({ number }) => number,
+    );
+  expect(await find("")).toEqual(["1002", "1001"]);
+  expect(await find("1002")).toEqual(["1002"]);
+  expect(await find("verm ash")).toEqual(["1002", "1001"]);
+  expect(await find("ASHA@home.example")).toHaveLength(2);
+  expect(await find("ben")).toEqual([]);
+
+  await shop.staff("shop.mark_sent", { id, trackingUrl: null });
+  expect(await find("")).toEqual(["1002"]);
+  const { name, csv } = await shop.staff("shop.export_orders", {
+    from: Date.parse("2027-03-10T00:00:00Z"),
+    until: Date.parse("2027-03-11T00:00:00Z"),
+  });
+  expect(name).toBe("orders-2027-03-10-to-2027-03-10.csv");
+  expect(csv.split("\r\n")[1]).toBe(
+    '1001,2027-03-10,Sent,Asha Verma,asha@home.example,,"1 Mill Street, LS1 1AA Leeds, United Kingdom",Royal Mail,"Moor jumper, S × 3; Moor jumper, M",,50.5,0,3.95,54.45,9.08,0,GBP',
+  );
+});

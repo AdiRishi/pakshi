@@ -1,0 +1,142 @@
+import { Published, type Row } from "@repo/data";
+import { categoriesCollection, productsCollection, wireMoney } from "@repo/definition";
+import { WireMoney } from "@repo/definition/schema";
+import { Call } from "@repo/runtime";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+
+import type { Product } from "../contract/index.ts";
+import { shopOfSite } from "../site.ts";
+import { fits, freeStock } from "./stock.ts";
+
+const Text = Schema.NullOr(Schema.String);
+
+/** What every product has, as the data module reads it. */
+const ProductRow = Schema.Struct({
+  id: Schema.String,
+  slug: Schema.String,
+  title: Schema.String,
+  description: Schema.Json,
+  images: Schema.Array(Schema.Struct({ image: Schema.Json })),
+  categoryIds: Schema.NullOr(Schema.Array(Schema.String)),
+  variants: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      options: Schema.Array(Schema.Struct({ name: Schema.String, value: Schema.String })),
+      price: WireMoney,
+      was: Schema.NullOr(WireMoney),
+      sku: Text,
+    }),
+  ),
+});
+type ProductRow = typeof ProductRow.Type;
+type VariantRow = ProductRow["variants"][number];
+const readProduct = Schema.decodeUnknownEffect(ProductRow);
+/** Pakshi made the field, so an answer that doesn't fit is a mistake of ours. */
+const productOf = (row: Row) => Effect.orDie(readProduct(row));
+
+const noText = { $text: { document: { type: "doc", content: [] }, plain: "" } };
+
+export const optionsOf = ({ options }: Pick<VariantRow, "options">) =>
+  Object.fromEntries(options.map(({ name, value }) => [name, value]));
+
+/** Each option once, with its values, in the order of the variants. */
+const choicesOf = (variants: readonly VariantRow[]) =>
+  [
+    ...Map.groupBy(
+      variants.flatMap(({ options }) => options),
+      ({ name }) => name,
+    ),
+  ].map(([name, all]) => ({ name, values: [...new Set(all.map(({ value }) => value))] }));
+
+const readTitle = Schema.decodeUnknownEffect(Schema.Struct({ title: Schema.String }));
+
+/** Turns products into what the site gets, in the same order. */
+export const presentProducts = Effect.fnUntraced(function* (
+  rows: readonly Row[],
+  language: string | null,
+) {
+  const { currency, fields, path } = yield* shopOfSite;
+  const published = yield* Published;
+  const products = yield* Effect.forEach(rows, productOf);
+  const free = yield* freeStock(products.flatMap(({ variants }) => variants.map(({ id }) => id)));
+  const named = [...new Set(products.flatMap(({ categoryIds }) => categoryIds ?? []))];
+  const categories = yield* published.read(categoriesCollection, named, language);
+
+  return yield* Effect.forEach(products, (product, index) =>
+    Effect.gen(function* () {
+      const { id, slug, title, description, images, categoryIds, variants } = product;
+      const row = rows[index] ?? {};
+      const own = [...Object.keys(fields), ...(path === undefined ? [] : ["url", "seo"])];
+      // One that isn't published in this language has no name to show.
+      const theirs = (categoryIds ?? []).flatMap((one) => categories.get(one) ?? []);
+      return {
+        ...Object.fromEntries(own.map((name) => [name, row[name] ?? null])),
+        id,
+        slug,
+        title,
+        description: description ?? noText,
+        images: images.map(({ image }) => image),
+        categories: (yield* Effect.orDie(Effect.forEach(theirs, (one) => readTitle(one)))).map(
+          (one) => one.title,
+        ),
+        from: wireMoney(Math.min(...variants.map(({ price }) => price.$money[0])), currency),
+        options: choicesOf(variants),
+        variants: variants.map((variant) => ({
+          id: variant.id,
+          options: optionsOf(variant),
+          price: variant.price,
+          was: variant.was,
+          inStock: fits(free(variant.id)),
+        })),
+      } satisfies Product;
+    }),
+  );
+});
+
+/** What can be bought, as an order needs it. */
+export interface Offered {
+  readonly product: string;
+  readonly variant: string;
+  readonly title: string;
+  readonly options: { readonly [name: string]: string };
+  readonly image: Schema.Json;
+  readonly sku: string | null;
+  /** For one, in the smallest unit. */
+  readonly price: number;
+}
+
+/**
+ * The variants of these products that are on sale now, by their ID. A product that isn't published in
+ * this language is sold under its title in another one.
+ */
+export const offeredBy = Effect.fnUntraced(function* (
+  products: readonly string[],
+  language: string,
+) {
+  const published = yield* Published;
+  const { languages } = (yield* Call).release.definition;
+  const rows: Row[] = [];
+  let missing = [...new Set(products)];
+  for (const one of new Set([language, ...languages])) {
+    const found = yield* published.read(productsCollection, missing, one);
+    rows.push(...found.values());
+    missing = missing.filter((id) => !found.has(id));
+  }
+  return new Map(
+    (yield* Effect.forEach(rows, productOf)).flatMap(({ id, title, images, variants }) =>
+      variants.map((variant): readonly [string, Offered] => [
+        variant.id,
+        {
+          product: id,
+          variant: variant.id,
+          title,
+          options: optionsOf(variant),
+          image: images[0]?.image ?? null,
+          sku: variant.sku,
+          price: variant.price.$money[0],
+        },
+      ]),
+    ),
+  );
+});

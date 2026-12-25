@@ -1,0 +1,37 @@
+{
+  "name": "@repo/shop",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./contract": "./dist/contract/index.js",
+    "./contract/staff": "./dist/contract/staff.js",
+    "./runtime": "./dist/runtime.js"
+  },
+  "scripts": {
+    "compile": "rm -rf dist && tsc",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit && tsc -p tests"
+  },
+  "dependencies": {
+    "@cloudflare/workers-types": "catalog:",
+    "@repo/access": "workspace:*",
+    "@repo/accounts": "workspace:*",
+    "@repo/data": "workspace:*",
+    "@repo/definition": "workspace:*",
+    "@repo/email": "workspace:*",
+    "@repo/fields": "workspace:*",
+    "@repo/pages": "workspace:*",
+    "@repo/payments": "workspace:*",
+    "@repo/runtime": "workspace:*",
+    "@repo/search": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "catalog:",
+    "@repo/files": "workspace:*",
+    "@repo/testing": "workspace:*",
+    "@repo/typescript-config": "workspace:*",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

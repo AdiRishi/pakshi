@@ -1,0 +1,116 @@
+import { wireMoney } from "@repo/definition";
+import { startRefund } from "@repo/payments/runtime";
+import { Call, Database, staffRefusal } from "@repo/runtime";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+
+import type { StaffInput } from "../contract/staff.ts";
+import { linesOf, type OrderRow } from "../orders/rows.ts";
+import { paidFor } from "../rules/totals.ts";
+import { placedOrder } from "./orders.ts";
+import { refuseWith, saveOnce } from "./refuse.ts";
+
+type Things = StaffInput<"shop.take_back">["things"];
+
+/** What the buyer paid for some things of an order that are still theirs. */
+export const priceThings = Effect.fnUntraced(function* ({
+  id,
+  things,
+}: StaffInput<"shop.price_things">) {
+  const { currency } = yield* placedOrder(id);
+  const lines = (yield* linesOf([id])).get(id) ?? [];
+  const minor = things.reduce((sum, { line, quantity }) => {
+    const found = lines.find((one) => one.id === line);
+    return found ? sum + paidFor(found, found.returned, quantity) : sum;
+  }, 0);
+  return wireMoney(minor, currency);
+});
+
+/** Everything that changes in the shop when things come back, for one batch. */
+const takeIn = Effect.fnUntraced(function* (
+  { id }: OrderRow,
+  once: string,
+  things: Things,
+  amount: number | null,
+) {
+  const { sql } = yield* Database;
+  const refuse = yield* refuseWith;
+  const { staff } = yield* Call;
+  const list = JSON.stringify(things);
+  return [
+    sql<object>`INSERT INTO shop_returns ${sql.insert({
+      id: once,
+      order_id: id,
+      things: list,
+      amount,
+      at: yield* Clock.currentTimeMillis,
+      by: staff?.name ?? null,
+    })}`,
+    ...things.flatMap(({ line, quantity, restock }) => [
+      sql<object>`UPDATE shop_order_lines SET returned = returned + ${quantity}
+        WHERE id = ${line} AND order_id = ${id}`,
+      ...(restock
+        ? [
+            sql<object>`UPDATE shop_variants SET stock = stock + ${quantity}
+              WHERE id = (SELECT variant FROM shop_order_lines
+                WHERE id = ${line} AND order_id = ${id})`,
+          ]
+        : []),
+    ]),
+    refuse(
+      {
+        en: "The order doesn't have that many of these any more.",
+        fr: "La commande n'en a plus autant.",
+      },
+      `SELECT 1 FROM json_each(?) thing LEFT JOIN shop_order_lines l
+          ON l.id = thing.value ->> 'line' AND l.order_id = ?
+        WHERE l.id IS NULL OR l.returned > l.quantity`,
+      [list, id],
+    ),
+    refuse(
+      {
+        en: "Nothing would be left of this order. Cancel it instead, so that the buyer gets everything back.",
+        fr: "Il ne resterait rien de cette commande. Annulez-la, pour que l'acheteur récupère tout.",
+      },
+      `SELECT 1 FROM shop_orders o WHERE o.id = ? AND (o.state = 'cancelled' OR (o.state = 'paid'
+        AND NOT EXISTS (SELECT 1 FROM shop_order_lines l
+          WHERE l.order_id = o.id AND l.returned < l.quantity)))`,
+      [id],
+    ),
+  ];
+});
+
+export const takeBack = Effect.fn("shop.takeBack")(function* ({
+  id,
+  once,
+  things,
+}: StaffInput<"shop.take_back">) {
+  yield* saveOnce(yield* takeIn(yield* placedOrder(id), once, things, null), "shop_returns.");
+  return null;
+});
+
+export const takeBackAndRefund = Effect.fn("shop.takeBackAndRefund")(function* ({
+  id,
+  once,
+  things,
+  amount: {
+    $money: [minor, currency],
+  },
+}: StaffInput<"shop.take_back_and_refund">) {
+  const order = yield* placedOrder(id);
+  if (minor <= 0 || currency !== order.currency || order.payment_id === null)
+    return yield* staffRefusal("invalid", {
+      en: `Write an amount above zero in ${order.currency}.`,
+      fr: `Indiquez un montant positif en ${order.currency}.`,
+    });
+  const { staff } = yield* Call;
+  yield* startRefund({
+    target: { payment: order.payment_id },
+    amount: { minor, currency },
+    keep: true,
+    once: `shop:${once}`,
+    why: `${staff?.name ?? "A colleague"} took back a part of the order in Studio.`,
+    also: yield* takeIn(order, once, things, minor),
+  });
+  return null;
+});
