@@ -108,6 +108,7 @@ export const site = defineSite({
     }),
     absences: records({
       owned: true,
+      whenAccountDeleted: "delete",
       fields: {
         child: field.text(),
         day: field.date(),

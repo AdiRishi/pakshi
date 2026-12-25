@@ -37,15 +37,20 @@ export interface Seo {
   /** The same page in the other languages in which it is published. */
   readonly languages: readonly { readonly language: string; readonly url: string }[];
 }
-type OwnedBy<O> = O extends true ? { readonly accountId: string } : unknown;
+type OwnedBy<O, Kept> = O extends true
+  ? {
+      /** `null` once the account was deleted, in a collection that keeps its records then. */
+      readonly accountId: Kept extends true ? string | null : string;
+    }
+  : unknown;
 
 /** One entry or record as your code reads it. */
 export type ReadOne<C, P extends boolean, Language = string, Whole extends boolean = true> =
-  C extends Collection<infer M, infer F, any, infer O, any, any, infer G>
+  C extends Collection<infer M, infer F, any, infer O, any, any, infer G, infer Kept>
     ? Simplify<
         (M extends "content" | "single"
           ? Published<Language> & (true extends G ? OnPage : unknown)
-          : Saved & OwnedBy<O> & (M extends "records" ? Paid : unknown)) &
+          : Saved & OwnedBy<O, Kept> & (M extends "records" ? Paid : unknown)) &
           Read<F, P, Whole>
       >
     : never;
@@ -62,7 +67,7 @@ type SystemWhere<M, O> = M extends "content" | "single"
     } & (M extends "records"
       ? { readonly paymentId?: OneOf | null | { readonly not: null } }
       : unknown) &
-      (O extends true ? { readonly accountId?: OneOf } : unknown);
+      (O extends true ? { readonly accountId?: OneOf | null | { readonly not: null } } : unknown);
 export type WhereOf<C> =
   C extends Collection<infer M, infer F, any, infer O> ? Where<F> & SystemWhere<M, O> : never;
 /** Says what is wrong with a filter. A forgotten value would otherwise match every record. */

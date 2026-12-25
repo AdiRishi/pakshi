@@ -248,6 +248,7 @@ const lessons = defineSite({
     teachers: content({ fields: { name: field.text() } }),
     lessons: records({
       owned: true,
+      whenAccountDeleted: "delete",
       unique: ["accountId"],
       fields: {
         teacherId: field.reference({ to: "teachers" }),
@@ -311,6 +312,7 @@ const gym = defineSite({
     }),
     profiles: records({
       owned: true,
+      whenAccountDeleted: "delete",
       unique: ["accountId"],
       fields: { phone: field.text(), link: field.privateLink({ path: "/p/$token" }) },
     }),
@@ -448,6 +450,7 @@ const reception = defineSite({
     }),
     free: records({
       owned: true,
+      whenAccountDeleted: "delete",
       fields: { month: field.text() },
       capacity: { max: 2, per: ["accountId", "month"] },
     }),

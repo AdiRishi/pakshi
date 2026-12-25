@@ -234,8 +234,10 @@ defineSite({
 // 48. `owned` without accounts
 defineSite({
   ...basics,
-  // @ts-expect-error
-  data: { notes: records({ owned: true, fields: { text: field.text() } }) },
+  data: {
+    // @ts-expect-error
+    notes: records({ owned: true, whenAccountDeleted: "delete", fields: { text: field.text() } }),
+  },
 });
 // 49. Clearing a required reference
 // @ts-expect-error
@@ -562,6 +564,7 @@ const permits = defineSite({
     permits: records({ fields: {}, capacity: { max: 10 } }),
     addresses: records({
       owned: true,
+      whenAccountDeleted: "delete",
       unique: ["accountId"],
       fields: { street: field.text(), link: field.privateLink({ path: "/a/$token" }) },
     }),
@@ -1052,3 +1055,7 @@ records({
   // @ts-expect-error
   capacity: { max: 12, per: ["classId"], when: { paid: true } },
 });
+
+// 198. Records of an account, and nothing about a deleted account
+// @ts-expect-error
+records({ owned: true, fields: { title: field.text() } });

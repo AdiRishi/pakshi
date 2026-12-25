@@ -193,7 +193,7 @@ What is left, and for how long:
 | Payments, with the name and the email address of the buyer | They stay, because the owner needs them for the books |
 | Emails that the site sent | In the inbox of whoever got them |
 
-So details that must be gone after a year need `forever: true` after 335 days. The records of an account with [`owned: true`](./accounts.mdx#records-that-belong-to-an-account) are deleted with the account, and then stay in Studio for 30 days like after any `delete`.
+So details that must be gone after a year need `forever: true` after 335 days. The records of an account with [`owned: true`](./accounts.mdx#records-that-belong-to-an-account) and `whenAccountDeleted: "delete"` are deleted with the account, and then stay in Studio for 30 days like after any `delete`.
 
 ## Limits
 
@@ -310,11 +310,13 @@ const yoga = defineSite({
     }),
     bookings: records({
       owned: true,
+      whenAccountDeleted: "delete",
       fields: { classId: field.reference({ to: "classes" }) },
       capacity: { max: { classId: "places" } },
     }),
     freeClasses: records({
       owned: true,
+      whenAccountDeleted: "delete",
       fields: {
         month: field.text(),
         bookingId: field.reference({ to: "bookings", optional: true, whenDeleted: "clear" }),

@@ -8,6 +8,7 @@ export const site = defineSite({
   data: {
     referrals: records({
       owned: true,
+      whenAccountDeleted: "delete",
       fields: {
         family: field.text({ label: "Family name" }),
         people: field.number({ min: 1, max: 20 }),

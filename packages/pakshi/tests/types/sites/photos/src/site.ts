@@ -8,6 +8,7 @@ export const site = defineSite({
   data: {
     sightings: records({
       owned: true,
+      whenAccountDeleted: "delete",
       fields: { photo: field.image(), species: field.text() },
     }),
   },

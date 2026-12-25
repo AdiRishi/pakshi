@@ -26,6 +26,7 @@ export const seats = defineExtension({
     tickets: records({
       label: "Seats",
       owned: true,
+      whenAccountDeleted: "delete",
       staff: "read",
       fields: { event: field.text(), row: field.number({ min: 1 }), place: field.number({ min: 1 }) },
       unique: [["event", "row", "place"]],

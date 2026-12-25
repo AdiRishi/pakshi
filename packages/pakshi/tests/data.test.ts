@@ -30,6 +30,7 @@ const makeSite = () =>
       }),
       visits: records({
         owned: true,
+        whenAccountDeleted: "delete",
         fields: {
           photo: field.image(),
           paid: field.money({ currency: "INR" }),

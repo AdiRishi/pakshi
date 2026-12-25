@@ -11,6 +11,7 @@ const seats = defineExtension({
     halls: content({ fields: { name: field.text() } }),
     tickets: records({
       owned: true,
+      whenAccountDeleted: "delete",
       fields: { hallId: field.reference({ to: "halls" }), row: field.number({ min: 1 }) },
     }),
   },

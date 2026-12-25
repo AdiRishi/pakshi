@@ -2,8 +2,8 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 189 mistakes.
-- 102 answer with a sentence of Pakshi's in the first line.
+- 190 mistakes.
+- 103 answer with a sentence of Pakshi's in the first line.
 - 8 have the sentence in a later line.
 - 79 are TypeScript's own message.
 
@@ -195,7 +195,7 @@ data: { books: records({ fields: { authorId: field.reference({ to: "authors" }) 
 ```
 
 ```text
-Property '"authorId points at \"authors\", and data has no collection of that name."' is missing in type 'Collection<"records", { authorId: ReferenceField<"authors", false, false, false>; }, [], false, {}, "edit", boolean>' but required in type 'Problem<"authorId points at \"authors\", and data has no collection of that name.">'.
+Property '"authorId points at \"authors\", and data has no collection of that name."' is missing in type 'Collection<"records", { authorId: ReferenceField<"authors", false, false, false>; }, [], false, {}, "edit", boolean, true>' but required in type 'Problem<"authorId points at \"authors\", and data has no collection of that name.">'.
 ```
 
 ## 20. A reference that isn't called ...Id
@@ -471,11 +471,11 @@ Property '"Only staff write content, so nobody could fill in views. Keep it in a
 ## 48. `owned` without accounts
 
 ```ts
-data: { notes: records({ owned: true, fields: { text: field.text() } }) },
+notes: records({ owned: true, whenAccountDeleted: "delete", fields: { text: field.text() } }),
 ```
 
 ```text
-Property '"owned needs accounts. Add accounts to the site, or needs: [\"accounts\"] to the extension."' is missing in type 'Collection<"records", { text: Field<"text", string, string, false, false, false, false> & InLanguages<false, never>; }, [], true, {}, "edit", boolean>' but required in type 'Problem<"owned needs accounts. Add accounts to the site, or needs: [\"accounts\"] to the extension.">'.
+Property '"owned needs accounts. Add accounts to the site, or needs: [\"accounts\"] to the extension."' is missing in type 'Collection<"records", { text: Field<"text", string, string, false, false, false, false> & InLanguages<false, never>; }, [], true, {}, "edit", boolean, false>' but required in type 'Problem<"owned needs accounts. Add accounts to the site, or needs: [\"accounts\"] to the extension.">'.
 ```
 
 ## 49. Clearing a required reference
@@ -1380,7 +1380,7 @@ data: { enquiries: form({ fields: { message: field.text() }, notify: "staff" }) 
 ```
 
 ```text
-Property '"notify sends an email. Add email: { from: \"hello@your-domain.example\" } to defineSite."' is missing in type 'Collection<"form", { message: Field<"text", string, string, false, false, false, false> & InLanguages<false, never>; }, [], false, {}, string, boolean> & { read…' but required in type 'Problem<"notify sends an email. Add email: { from: \"hello@your-domain.example\" } to defineSite.">'.
+Property '"notify sends an email. Add email: { from: \"hello@your-domain.example\" } to defineSite."' is missing in type 'Collection<"form", { message: Field<"text", string, string, false, false, false, false> & InLanguages<false, never>; }, [], false, {}, string, boolean, boolean>…' but required in type 'Problem<"notify sends an email. Add email: { from: \"hello@your-domain.example\" } to defineSite.">'.
 ```
 
 ## 142. A private part inside a text
@@ -1666,7 +1666,7 @@ whenAccountDeleted: "refuse",
 ```
 
 ```text
-Type 'string' is not assignable to type 'Problem<"These records belong to no account. Add owned: true.">'.
+Type '"refuse"' is not assignable to type '"refuse" & Problem<"These records belong to no account. Add owned: true.">'.
 ```
 
 ## 172. A key of the definition with a letter wrong
@@ -1951,4 +1951,14 @@ capacity: { max: 12, per: ["classId"], when: { paid: true } },
 
 ```text
 Type '{ paid: true; }' is not assignable to type '{ readonly paid: true; } & Problem<"A filter is called where, here too: where: { status: \"booked\" }.">'.
+```
+
+## 198. Records of an account, and nothing about a deleted account
+
+```ts
+records({ owned: true, fields: { title: field.text() } });
+```
+
+```text
+Type 'true' is not assignable to type 'true & Problem<"Say what happens to these records when their account is deleted. Add whenAccountDeleted: \"delete\", \"keep\" or \"refuse\".">'.
 ```

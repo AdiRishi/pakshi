@@ -29,8 +29,12 @@ export interface CollectionDefinition {
   readonly unique?: readonly (readonly string[])[];
   readonly indexes?: readonly (readonly string[])[];
   readonly owned?: boolean;
-  /** For one with `owned`: an account stays while it has such a record, or one that is still used. */
-  readonly whenAccountDeleted?: "refuse" | "refuseIfUsed";
+  /**
+   * For one with `owned`, what happens when the account is deleted. "delete": the records go.
+   * "keep": they stay without an owner. "refuse": the account stays while it has one.
+   * "refuseIfUsed": the records go, and the account stays only while something still needs one.
+   */
+  readonly whenAccountDeleted?: "delete" | "keep" | "refuse" | "refuseIfUsed";
   readonly staff?: "edit" | "read" | "hidden";
   /** Which records staff still have to do something with. */
   readonly todo?: Where;

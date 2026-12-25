@@ -84,6 +84,7 @@ export const site = defineSite({
       label: "Memberships in one project",
       staff: "read",
       owned: true,
+      whenAccountDeleted: "delete",
       fields: {
         projectId: field.reference({ to: "projects", whenDeleted: "delete" }),
         // It only counts while the project is in this one. Whoever takes a project over gets nobody.
@@ -305,6 +306,7 @@ export const site = defineSite({
     }),
     logins: records({
       owned: true,
+      whenAccountDeleted: "delete",
       staff: "hidden",
       fields: {
         hash: field.text(),
@@ -317,6 +319,7 @@ export const site = defineSite({
     /** Between the page that shows a code and the command that gets it. */
     loginRequests: records({
       owned: true,
+      whenAccountDeleted: "delete",
       staff: "hidden",
       fields: {
         /** The hash of a secret that only one CLI has. */

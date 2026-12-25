@@ -180,6 +180,7 @@ export const site = defineSite({
     bookings: records({
       label: "Places in classes",
       owned: true,
+      whenAccountDeleted: "delete",
       staff: "read",
       fields: {
         classId: field.reference({ to: "classes" }),
@@ -194,6 +195,7 @@ export const site = defineSite({
     lessons: records({
       label: "Lessons alone",
       owned: true,
+      whenAccountDeleted: "delete",
       staff: "read",
       fields: {
         starts: field.datetime(),
@@ -216,6 +218,7 @@ export const site = defineSite({
     homework: records({
       label: "Homework",
       owned: true,
+      whenAccountDeleted: "delete",
       staff: "read",
       fields: {
         who: field.text({ maxLength: 60, label: "Who sings" }),
@@ -260,6 +263,7 @@ export const site = defineSite({
     }),
     letterLinks: records({
       owned: true,
+      whenAccountDeleted: "delete",
       staff: "hidden",
       fields: { link: field.privateLink({ path: "/letters/$token" }) },
       unique: ["accountId"],
@@ -267,6 +271,7 @@ export const site = defineSite({
     progress: records({
       label: "Practice",
       owned: true,
+      whenAccountDeleted: "delete",
       staff: "read",
       fields: {
         courseId: field.reference({ to: "courses", whenDeleted: "delete" }),
@@ -291,6 +296,7 @@ export const site = defineSite({
     freePlaces: records({
       label: "Free classes of members",
       owned: true,
+      whenAccountDeleted: "delete",
       staff: "hidden",
       fields: { month: field.text() },
       capacity: { max: FREE_CLASSES_A_MONTH, per: ["accountId", "month"] },

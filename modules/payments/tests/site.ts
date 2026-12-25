@@ -68,7 +68,7 @@ export const definition: SiteDefinition = {
       stayId: { kind: "reference", to: "stays", whenDeleted: "delete" },
     }),
     lockers: records({ number: { kind: "number" } }, { unique: [["number"]] }),
-    horses: records({ name: text }, { owned: true }),
+    horses: records({ name: text }, { owned: true, whenAccountDeleted: "delete" }),
   },
   pages: {},
   secrets: [],

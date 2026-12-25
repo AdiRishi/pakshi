@@ -1,5 +1,6 @@
 import type {
   CapacityRule as RuleDefinition,
+  CollectionDefinition,
   Fields as FieldDefinitions,
   OwnName,
 } from "@repo/definition";
@@ -21,6 +22,8 @@ export interface Collection<
   Capacity = {},
   Staff extends string = string,
   HasPage extends boolean = boolean,
+  /** True when the records stay after their account is deleted, so that `accountId` can be `null`. */
+  Kept extends boolean = boolean,
 > {
   readonly made: Made;
   readonly fields: F;
@@ -29,6 +32,7 @@ export interface Collection<
   readonly capacity: Capacity;
   readonly staff: Staff;
   readonly hasPage: HasPage;
+  readonly kept: Kept;
 }
 /** Leaves `unique`, `owned` and `capacity` out, for the same reason as in `Fields`. */
 export type Collections = {
@@ -51,13 +55,14 @@ export interface CollectionOptions {
   readonly unique?: readonly Rule[];
   readonly indexes?: readonly Rule[];
   readonly owned?: boolean;
-  readonly whenAccountDeleted?: "refuse" | "refuseIfUsed";
+  readonly whenAccountDeleted?: WhenAccountDeleted;
   readonly staff?: "edit" | "read" | "hidden";
   readonly todo?: ValueObject;
   readonly staffQuestions?: boolean;
   readonly notify?: "staff" | readonly string[];
 }
 
+type WhenAccountDeleted = NonNullable<CollectionDefinition["whenAccountDeleted"]>;
 export type Scalar<F extends Fields> = keyof Where<F> & string;
 export type OwnedName<O> = O extends true ? "accountId" : never;
 type ShowIf<F extends Fields> = {
@@ -212,24 +217,37 @@ export function records<
   const O extends boolean = false,
   const Q extends CapacityRule | readonly [CapacityRule, ...CapacityRule[]] = {},
   const V extends "edit" | "read" | "hidden" = "edit",
+  const A extends WhenAccountDeleted = never,
 >(options: {
   label?: string;
   fields: FieldsOf<"records", F, false, V>;
   /**
    * Each record belongs to an account. It gets `accountId`, and `site.data.<name>.mine` reads and
-   * writes only the records of the visitor. Pakshi deletes them with the account.
+   * writes only the records of the visitor. `whenAccountDeleted` says what happens to them when the
+   * account goes.
    */
-  owned?: O;
+  owned?: O &
+    ([O] extends [true]
+      ? [A] extends [never]
+        ? Problem<'Say what happens to these records when their account is deleted. Add whenAccountDeleted: "delete", "keep" or "refuse".'>
+        : unknown
+      : unknown);
   /**
-   * With "refuse", nobody can delete an account while it has such a record: a tool that is still on
-   * loan. Whoever tries reads that there is something left in this collection, by its `label`. With
-   * "refuseIfUsed", the account only stays while a reference with `whenDeleted: "refuse"` points at
-   * such a record, or at what `whenDeleted: "delete"` deletes with it. Without either, the account
-   * and its records always go, whatever points at them.
+   * What happens to these records when their account is deleted.
+   *
+   * - "delete" removes them, whatever points at them: a wish list.
+   * - "keep" leaves them without an owner, and `accountId` reads as `null`: orders and invoices,
+   *   which the business has to keep.
+   * - "refuse" keeps the account while it has such a record: a tool that is still on loan. Whoever
+   *   tries reads that there is something left in this collection, by its `label`.
+   * - "refuseIfUsed" removes them, and keeps the account only while a reference with
+   *   `whenDeleted: "refuse"` points at such a record, or at what `whenDeleted: "delete"` deletes
+   *   with it.
    */
-  whenAccountDeleted?: O extends true
-    ? "refuse" | "refuseIfUsed"
-    : Problem<"These records belong to no account. Add owned: true.">;
+  whenAccountDeleted?: A &
+    ([O] extends [true]
+      ? unknown
+      : Problem<"These records belong to no account. Add owned: true.">);
   /** What no two records may share, as in `["email", ["roomId", "day"]]`. `get` and `upsert` can find a record by it. */
   unique?: U;
   /**
@@ -275,7 +293,7 @@ export function records<
     (V extends "hidden"
       ? Problem<'staff: "hidden" keeps staff from seeing these records, so nobody would find what waits. Remove one of the two.'>
       : unknown);
-}): Collection<"records", F, U, O, Q, V>;
+}): Collection<"records", F, U, O, Q, V, boolean, [A] extends ["keep"] ? true : false>;
 export function records(options: Written) {
   return keep("records", options);
 }
