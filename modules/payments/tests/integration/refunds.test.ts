@@ -241,3 +241,35 @@ it("shows staff a payment with its story, and refunds it for them once", async (
 const readFile = Schema.decodeUnknownSync(
   Schema.Struct({ name: Schema.String, csv: Schema.String }),
 );
+
+it("keeps the books right when a bank takes back money that became credit", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  const silver = {
+    title: "Silver",
+    every: "month",
+    opens: { videos: "all" },
+    amount: 1200,
+  } as const;
+  const first = await asha.buy(silver);
+  await site.advance(day);
+  const gold = {
+    ...silver,
+    title: "Gold",
+    opens: { videos: "all", workshops: "all" },
+    amount: 3000,
+  };
+  const second = await asha.buy(gold);
+  const [paid] = await site.bank.payments();
+  await site.bank.takeBack(paid?.reference ?? "", "dispute", 1200);
+  await site.advance(day / 12);
+  // It was for Silver, so Gold goes on. Staff see that a part of it isn't paid any more.
+  expect(await asha.plans()).toMatchObject([{ title: "Gold" }]);
+  expect(await asha.payment(first)).toMatchObject({ status: "refunded" });
+  expect(await site.staff("money.attention", {})).toHaveLength(1);
+  await booksAgree(site);
+  await refund(site, second);
+  const { amount } = (await asha.payment(second)) ?? {};
+  expect(await wentBack(site)).toEqual([1200, amount?.$money[0]]);
+  await booksAgree(site);
+});
