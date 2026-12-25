@@ -4,9 +4,9 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
 import { connection } from "./connection";
-import { allowComputer, disconnect, listComputers } from "./logins";
+import { allowComputer, disconnect, listComputers, LOGIN_DAYS } from "./logins";
 import { listOrganizations, openProjectFor } from "./people";
-import { addressesOf } from "./platform";
+import { sitesDomain } from "./platform";
 import { listProjects, addProject, readStatus } from "./projects";
 import { site } from "./site";
 
@@ -39,14 +39,9 @@ export const openProjects = createServerFn().handler(async () => {
   const [organizations, projects] = await Promise.all([listOrganizations(id), listProjects(id)]);
   const own = organizations.find(({ role }) => role === "admin");
   return {
-    projects: projects.map((project) => ({
-      name: project.name,
-      host: new URL(addressesOf(project.name).address).host,
-      state: stateOf(project),
-    })),
-    /** What comes after the name in the address of a new project. */
-    ending: new URL(addressesOf("name").address).host.slice("name".length),
-    canMake: own !== undefined && own.projectLimit > projects.length,
+    projects: projects.map((project) => ({ name: project.name, state: stateOf(project) })),
+    sitesDomain: sitesDomain(),
+    canMake: own !== undefined && (await site.data.projects.left({ organizationId: own.id })) > 0,
   };
 });
 
@@ -103,11 +98,11 @@ export const connect = createServerFn({ method: "POST" })
 
 export const openAccount = createServerFn().handler(async () => {
   await site.accounts.require();
-  return (await listComputers()).map(({ id, computer, usedAt }) => ({
-    id,
-    computer,
-    used: say(usedAt),
-  }));
+  const computers = await listComputers();
+  return {
+    computers: computers.map(({ id, computer, usedAt }) => ({ id, computer, used: say(usedAt) })),
+    loginDays: LOGIN_DAYS,
+  };
 });
 
 export const disconnectComputer = createServerFn({ method: "POST" })

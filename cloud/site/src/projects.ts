@@ -37,12 +37,12 @@ export async function addProject(organizationId: string, name: string) {
 /** Those of all organizations that somebody is in. */
 export async function listProjects(accountId: string) {
   const organizations = await listOrganizations(accountId);
-  const { items } = await site.data.projects.list({
-    where: { organizationId: { in: organizations.map(({ id }) => id) } },
-    orderBy: { name: "asc" },
-    limit: 100,
-  });
-  return items;
+  return Array.fromAsync(
+    site.data.projects.all({
+      where: { organizationId: { in: organizations.map(({ id }) => id) } },
+      orderBy: { name: "asc" },
+    }),
+  );
 }
 
 /** As many as Pakshi Cloud keeps for a rollback. */

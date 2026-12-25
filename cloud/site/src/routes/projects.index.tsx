@@ -1,6 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useState } from "react";
 
 import { Action, State, useTask } from "../components";
 import { createProject, openProjects } from "../pages";
@@ -19,13 +18,13 @@ const words = {
 };
 
 function Projects() {
-  const { projects, canMake, ending } = Route.useLoaderData();
+  const { projects, canMake, sitesDomain } = Route.useLoaderData();
   return (
     <main className="page py-8 sm:py-12">
       <h1>{projects.length ? "Projects" : "Make your first project"}</h1>
       {projects.length > 0 && (
         <ul className="border-line divide-line mt-6 divide-y border-y">
-          {projects.map(({ name, host, state }) => (
+          {projects.map(({ name, state }) => (
             <li key={name}>
               <Link
                 to="/projects/$name"
@@ -34,7 +33,9 @@ function Projects() {
               >
                 <span className="min-w-0">
                   <span className="block text-xl font-bold">{name}</span>
-                  <span className="text-muted block truncate">{host}</span>
+                  <span className="text-muted block truncate">
+                    {name}.{sitesDomain}
+                  </span>
                 </span>
                 <State tone={state}>{words[state]}</State>
               </Link>
@@ -43,7 +44,7 @@ function Projects() {
         </ul>
       )}
       {canMake ? (
-        <NewProject ending={ending} isFirst={!projects.length} />
+        <NewProject sitesDomain={sitesDomain} isFirst={!projects.length} />
       ) : (
         <p className="text-muted mt-8">
           Your organization has as many projects as it can have. Write to us if you need more.
@@ -53,9 +54,14 @@ function Projects() {
   );
 }
 
-function NewProject({ ending, isFirst }: { readonly ending: string; readonly isFirst: boolean }) {
+function NewProject({
+  sitesDomain,
+  isFirst,
+}: {
+  readonly sitesDomain: string;
+  readonly isFirst: boolean;
+}) {
   const create = useServerFn(createProject);
-  const [name, setName] = useState("");
   const { run, isBusy, problem } = useTask();
   return (
     <form
@@ -73,26 +79,25 @@ function NewProject({ ending, isFirst }: { readonly ending: string; readonly isF
       <label htmlFor="name" className="mt-5 block font-semibold">
         Name
       </label>
-      <input
-        id="name"
-        name="name"
-        required
-        autoCapitalize="none"
-        autoComplete="off"
-        spellCheck={false}
-        onChange={({ target }) => setName(target.value)}
-        aria-describedby={problem ? "problem" : "about-name"}
-        aria-invalid={problem !== undefined}
-        className="input mt-1.5"
-      />
-      {problem ? (
+      <div className="input has-focus-visible:outline-beak mt-1.5 flex items-center has-focus-visible:outline-3 has-focus-visible:outline-offset-2">
+        <input
+          id="name"
+          name="name"
+          required
+          autoCapitalize="none"
+          autoComplete="off"
+          spellCheck={false}
+          aria-describedby={problem ? "ending problem" : "ending about-name"}
+          aria-invalid={problem !== undefined}
+          className="min-w-0 flex-1 self-stretch outline-none"
+        />
+        <span id="ending" className="text-muted">
+          .{sitesDomain}
+        </span>
+      </div>
+      {problem && (
         <p id="problem" role="alert" className="text-danger mt-2">
           {problem}
-        </p>
-      ) : (
-        <p className="text-muted mt-2 break-all">
-          {name.trim().toLowerCase() || "name"}
-          {ending}
         </p>
       )}
       <div className="mt-5">

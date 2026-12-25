@@ -3,7 +3,10 @@ import { randomBytes, randomInt } from "node:crypto";
 import { hashOf, LoginNeeded, Refused } from "@repo/cloud-contract";
 import { refused } from "pakshi";
 
-import { LOGIN_DAYS, site } from "./site";
+import { site } from "./site";
+
+/** Nobody has to answer for a login that nobody has used for so long. */
+export const LOGIN_DAYS = 30;
 
 const minute = 60_000;
 const hour = 60 * minute;

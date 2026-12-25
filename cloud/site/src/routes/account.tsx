@@ -11,7 +11,7 @@ export const Route = createFileRoute("/account")({
 });
 
 function AccountPage() {
-  const computers = Route.useLoaderData();
+  const { computers, loginDays } = Route.useLoaderData();
   const router = useRouter();
   const disconnect = useServerFn(disconnectComputer);
   const { run, isBusy, problem } = useTask();
@@ -55,7 +55,7 @@ function AccountPage() {
           </p>
         )}
         <p className="text-muted mt-3">
-          A computer that nobody has used for 30 days is disconnected by itself.
+          A computer that nobody has used for {loginDays} days is disconnected by itself.
         </p>
       </section>
       <section className="mt-12 max-w-xl">
