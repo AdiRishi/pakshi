@@ -12,8 +12,9 @@ import * as Effect from "effect/Effect";
 
 import { type NewScript, pathOf, type Script } from "../account/scripts.ts";
 import { readFile } from "../builds/store.ts";
-import { deriveSecret, Platform, type Project } from "../platform.ts";
+import { deriveSecret, type Project } from "../platform.ts";
 import { type SiteLabel, writeSiteLabel } from "./labels.ts";
+import { edgeOf } from "./to-edge.ts";
 
 /** Cloudflare applies them to the files for browsers. The build has them among its code. */
 const assetRules = new Set(["_headers", "_redirects"]);
@@ -22,30 +23,30 @@ const assetRules = new Set(["_headers", "_redirects"]);
 export const versionOf = ({ release, build }: Pick<SiteLabel, "release" | "build">) =>
   `${release}-${build}`;
 
-/** What a project's site is bound to, and a hash of it that a script with all of it has. */
+type Bindings = ReturnType<typeof siteBindings>;
+
+/** What a site is bound to, with a hash of it that a script with all of it has. */
+export const settingsOf = (bindingsOf: (release: number, version: string) => Bindings) => ({
+  bindingsOf,
+  settings: fingerprint([JSON.stringify(bindingsOf(0, ""))]),
+});
+export type SiteSettings = ReturnType<typeof settingsOf>;
+
 export const siteSettingsOf = Effect.fnUntraced(function* (
   project: Project,
   { definition }: BuildManifest,
 ) {
-  const { edge } = yield* Platform;
+  const toEdge = yield* edgeOf(project);
   const secret = yield* deriveSecret("PAKSHI_SECRET", project);
-  const toEdge = (entrypoint: string, props: { readonly release?: number } = {}) =>
-    ({
-      type: "service",
-      service: edge,
-      entrypoint,
-      props: { project: project.name, ...props },
-    }) as const;
-  const bindingsOf = (release: number, version: string) =>
+  return settingsOf((release, version) =>
     siteBindings(definition, {
       PAKSHI: toEdge(entrypoints.toRuntime, { release }),
       WORKFLOWS: toEdge(entrypoints.workflows),
       VERSION: { type: "json", json: { id: version } },
       PAKSHI_SECRET: { type: "secret_text", text: secret },
-    });
-  return { bindingsOf, settings: fingerprint([JSON.stringify(bindingsOf(0, ""))]) };
+    }),
+  );
 });
-export type SiteSettings = Effect.Success<ReturnType<typeof siteSettingsOf>>;
 
 /** Everything of the site's script except its files for browsers. The candidate has the same. */
 export const siteScript = Effect.fnUntraced(function* (

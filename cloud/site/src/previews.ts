@@ -4,19 +4,29 @@ import { refused } from "pakshi";
 import { foundIn, limitTo, openPlatform } from "./platform";
 import { findBuild, openToChange, type Project } from "./projects";
 import { site } from "./site";
-import { say } from "./words";
 
 const week = 7 * 24 * 60 * 60 * 1000;
 
+const none = { previewAddress: null, previewBuildId: null } as const;
 /**
- * The record of a project whose preview is over. One that is made at this moment can still arrive, so
- * the time stays there until the job has looked for it.
+ * The record of a project whose preview is over. The time stays there until the job has looked
+ * whether something is left in Cloudflare.
  */
-export const previewIsOver = () => ({
-  previewAddress: null,
-  previewBuildId: null,
-  previewUntil: site.now(),
-});
+export const previewIsOver = () => ({ ...none, previewUntil: site.now() });
+
+/** Writes into the record, or gives `false` if somebody has changed it so that this isn't right. */
+async function writeIf(...change: Parameters<typeof site.data.projects.update>) {
+  try {
+    await site.data.projects.update(...change);
+    return true;
+  } catch (error) {
+    if (!refused(error, "condition")) throw error;
+    return false;
+  }
+}
+
+const isEnded = () =>
+  new Refused({ reason: "While this preview was made, somebody ended it. Try again." });
 
 /** Shows a build that `offerBuild` has taken, in place of the preview that the project has. */
 export async function putPreview(project: Project, hash: string) {
@@ -24,50 +34,75 @@ export async function putPreview(project: Project, hash: string) {
   await limitTo(6, "preview", project.id);
   const { id: previewBuildId } = await findBuild(project, hash);
   const until = new Date(site.now().getTime() + week);
-  // Before the preview itself, so that the job ends it also if this stops halfway.
-  await site.data.projects.update(project.id, { previewUntil: until });
-  const { address, problem } = foundIn(await openPlatform().putPreview(project, hash));
-  try {
-    await site.data.projects.update(
-      project.id,
-      { previewAddress: address, previewBuildId },
-      { if: { previewUntil: { gte: until, lte: until } } },
-    );
-  } catch (error) {
-    if (!refused(error, "condition")) throw error;
-    throw new Refused({
-      reason: "While this preview was made, somebody ended it or made another one. Try again.",
-    });
-  }
-  if (problem !== null)
-    throw new Refused({
-      reason: `The preview is at ${address} until ${say(until)}, but it doesn't work. ${problem}`,
-    });
-  return { address, until };
+  const { address, problem } = foundIn(
+    await openPlatform().putPreview(project, hash, {
+      // The time comes first, so that the job ends the preview also if this stops halfway.
+      async claim() {
+        const isOnline = { suspended: false, dataGoesAt: null };
+        if (!(await writeIf(project.id, { previewUntil: until }, { if: isOnline })))
+          throw isEnded();
+      },
+      async note(previewAddress) {
+        const isWanted = { previewUntil: { gt: site.now() } };
+        const preview = { previewAddress, previewBuildId };
+        if (!(await writeIf(project.id, preview, { if: isWanted }))) throw isEnded();
+      },
+    }),
+  );
+  // It can take a minute until the preview answers.
+  if ((await site.data.projects.get(project.id))?.previewAddress !== address) throw isEnded();
+  return { address, until, problem };
 }
 
 /** Nobody finds the preview any more. Also for a project that has none. */
 export async function endPreview(project: Project) {
-  foundIn(await openPlatform().endPreview(project));
-  await site.data.projects.update(project.id, previewIsOver());
+  foundIn(
+    await openPlatform().endPreview(project, async () => {
+      await site.data.projects.update(project.id, previewIsOver());
+      return true;
+    }),
+  );
 }
 
-/** For previews whose week is over, and for what may be left of those that somebody ended. */
-export async function endOldPreviews() {
-  const old = site.data.projects.all({ where: { previewUntil: { lte: site.now() } } });
-  for await (const project of old) {
-    const { status } = await openPlatform().endPreview(project);
-    // Something else works on the project, so the next hour is soon enough.
-    if (status !== "done") continue;
-    try {
-      await site.data.projects.update(
-        project.id,
-        { ...previewIsOver(), previewUntil: null },
+/** Takes away what may be left of a preview that is over. What doesn't work now, the job does later. */
+async function clear({ id, name }: Pick<Project, "id" | "name">) {
+  try {
+    const { status } = await openPlatform().endPreview({ id, name }, async () => {
+      // Somebody can have made another one a moment ago.
+      const until = (await site.data.projects.get(id))?.previewUntil;
+      return !!until && until <= site.now();
+    });
+    if (status === "done")
+      await writeIf(
+        id,
+        { ...none, previewUntil: null },
         { if: { previewUntil: { lte: site.now() } } },
       );
-    } catch (error) {
-      // Somebody has just made another one.
-      if (!refused(error, "condition")) throw error;
-    }
+  } catch (error) {
+    console.error(`The preview of ${name} is over, and couldn't be ended.`, error);
   }
+}
+
+/** For the previews whose week is over, and for what may be left of others. */
+export async function endOldPreviews() {
+  const over = { previewUntil: { lte: site.now() } };
+  for await (const project of site.data.projects.all({ where: over })) await clear(project);
+}
+
+// For projects that somebody can't deploy any more. The code of a preview can be theirs, and it reads
+// the live data for whoever has the link.
+
+async function drop(project: Pick<Project, "id" | "name">) {
+  await site.data.projects.update(project.id, previewIsOver());
+  await clear(project);
+}
+
+export async function dropPreview(projectId: string) {
+  const project = await site.data.projects.get(projectId);
+  if (project?.previewUntil) await drop(project);
+}
+
+export async function dropPreviewsOf(organizationId: string) {
+  const shown = { organizationId, previewUntil: { not: null } };
+  for await (const project of site.data.projects.all({ where: shown })) await drop(project);
 }

@@ -8,12 +8,15 @@ export async function showPreview({ installation, editions, runtimes, open, say 
   const project = open("site");
   const { cloud, project: record, passOn, count } = project;
   const [one, two] = [await project.upload(editions.one), await project.upload(editions.two)];
-  say("Before the first deployment", await cloud.putPreview(record, two));
+  // The Cloud site has a record of each preview, and the proof needs none.
+  const nothing = { claim: async () => {}, note: async () => {} };
+  const put = (build: string) => cloud.putPreview(record, build, nothing);
+  say("Before the first deployment", await put(two));
   project.want(online(one, runtimes.first));
   say("The first deployment", await project.measure());
   await project.post("book", "on the live site");
 
-  const first = await count(() => cloud.putPreview(record, two));
+  const first = await count(() => put(two));
   say("A preview", first);
   const { address } = foundBy(first.outcome);
   const visit = async (path: string, init?: RequestInit) => {
@@ -48,7 +51,7 @@ export async function showPreview({ installation, editions, runtimes, open, say 
   say("What it can read", (await visit("/try")).text);
   say("A booking on the live site", (await project.post("book", "later")).status);
 
-  say("Another build a moment later", await count(() => cloud.putPreview(record, one)));
+  say("Another build a moment later", await count(() => put(one)));
   say("Its page", titleOf((await visit("/")).text));
   say("Its end", await count(() => cloud.endPreview(record)));
   const isGone = await until(
@@ -57,7 +60,7 @@ export async function showPreview({ installation, editions, runtimes, open, say 
   );
   say("Nobody finds it any more", isGone.isRight, isGone.seconds);
 
-  await cloud.putPreview(record, two);
+  await put(two);
   project.want({ state: "offline" });
   say("Offline", (await project.measure()).steps);
 }

@@ -194,9 +194,9 @@ function Preview({
       </a>
       <p className="mt-2 max-w-xl">
         {isLive
-          ? "Visitors get this version already."
-          : "Visitors don’t get this version. Anybody with the link sees it, with the live content."}{" "}
-        Nothing is saved, sent or paid there. It ends on {until}.
+          ? "Visitors of the website get this version already."
+          : "Visitors of the website don’t get this version. Anybody with the link sees it, with the live content."}{" "}
+        In the preview, nothing is saved, sent or paid. It ends on {until}.
       </p>
       <Problem>{problem}</Problem>
       <div className="mt-4 flex flex-wrap items-center gap-6">

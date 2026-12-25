@@ -1,3 +1,4 @@
+import { isPreviewName } from "@repo/cloud-edge/names";
 import { accountId, fakeAccount, type FakeVersion, fakeRuntime } from "@repo/testing/cloudflare";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -373,7 +374,7 @@ export function fakeCloud() {
   }
 
   const visit = (name: string, path = "/") => {
-    const namespace = name.includes("--") ? installation.previews : installation.sites;
+    const namespace = isPreviewName(name) ? installation.previews : installation.sites;
     return openSite(scripts.get(`${namespace}/${name}`), path);
   };
 

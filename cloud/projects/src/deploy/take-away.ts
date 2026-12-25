@@ -23,7 +23,8 @@ import type { Step } from "./step.ts";
 
 /** Without the site, its preview must not be there either. */
 const takePreviewAway = Effect.fnUntraced(function* (project: Project, step: Step) {
-  if (yield* findPreview(project)) yield* step("Ending the preview", removePreview(project));
+  const found = yield* findPreview(project);
+  if (found) yield* step("Ending the preview", removePreview(project, found));
 });
 
 /**

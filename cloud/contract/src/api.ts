@@ -103,7 +103,12 @@ const project = HttpApiGroup.make("project")
     HttpApiEndpoint.put("preview", "/preview", {
       params,
       payload: Schema.Struct({ build: BuildId }),
-      success: Schema.Struct({ address: Schema.String, until: Schema.Date }),
+      success: Schema.Struct({
+        address: Schema.String,
+        until: Schema.Date,
+        /** Why it doesn't show its pages, or `null`. It is there all the same. */
+        problem: Schema.NullOr(Schema.String),
+      }),
       error: [Refused, NotNow],
     }).annotate(NeedsRole, "deployer"),
     HttpApiEndpoint.delete("endPreview", "/preview", {

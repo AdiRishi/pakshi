@@ -14,6 +14,7 @@
     "typecheck": "tsc --noEmit && tsc -p tests"
   },
   "dependencies": {
+    "@repo/cloud-contract": "workspace:*",
     "@repo/cloud-edge": "workspace:*",
     "@repo/definition": "workspace:*",
     "@repo/deploy": "workspace:*",

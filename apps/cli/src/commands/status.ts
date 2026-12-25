@@ -3,9 +3,8 @@ import { readStatus } from "@repo/deploy";
 import * as Effect from "effect/Effect";
 
 import { describeMissingKeys } from "../cloud/missing-keys.ts";
+import { day } from "../day.ts";
 import { withSiteOrProject } from "../with-site.ts";
-
-const day = (date: Date) => date.toISOString().slice(0, 16).replace("T", " ");
 
 function describe({
   name,

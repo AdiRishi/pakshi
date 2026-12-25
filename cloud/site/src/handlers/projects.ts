@@ -21,7 +21,7 @@ site.job("start-dead-runs-again", {
 
 site.job("delete-projects-for-good", { cron: "13 * * * *", run: deleteForGood });
 
-site.job("end-old-previews", { cron: "43 * * * *", run: endOldPreviews });
+site.job("end-old-previews", { cron: "*/5 * * * *", run: endOldPreviews });
 
 site.job("look-at-main-domains", { cron: "* * * * *", run: lookAtMainDomains });
 

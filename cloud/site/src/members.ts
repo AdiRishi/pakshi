@@ -3,6 +3,7 @@ import { type BatchOf, refused } from "pakshi";
 
 import { endKeysOf } from "./keys";
 import { limitTo } from "./platform";
+import { dropPreview, dropPreviewsOf } from "./previews";
 import type { Project } from "./projects";
 import { mostPeople, site } from "./site";
 
@@ -163,6 +164,7 @@ async function withoutAdmin(
     }),
   );
   await endKeysOf(accountId);
+  await dropPreviewsOf(organization.id);
 }
 
 export async function changeRole(organizationId: string, id: string, role: PersonRole) {
@@ -232,11 +234,14 @@ async function findProjectMember(projectId: string, id: string) {
 export async function changeProjectRole(projectId: string, id: string, role: PersonRole) {
   const { accountId } = await findProjectMember(projectId, id);
   await saving(site.data.projectMemberships.update(id, { role }));
+  if (role === "admin") return;
   await endKeysOf(accountId);
+  await dropPreview(projectId);
 }
 
 export async function removeProjectMember(projectId: string, id: string) {
   const { accountId } = await findProjectMember(projectId, id);
   await saving(site.data.projectMemberships.delete(id));
   await endKeysOf(accountId);
+  await dropPreview(projectId);
 }

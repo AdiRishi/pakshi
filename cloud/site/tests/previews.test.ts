@@ -1,5 +1,8 @@
 import { expect, it } from "vitest";
 
+import { addKey, endKey, listKeys } from "../src/keys";
+import { inviteToOrganization, listMembers, removeMember } from "../src/members";
+import { dropPreview } from "../src/previews";
 import { site } from "../src/site";
 import { before, invite, local } from "./cloud";
 
@@ -20,7 +23,7 @@ const letItsTimePass = async ({ visitor, projectId }: Person) => {
   await visitor.run(() =>
     site.data.projects.update(projectId, { previewUntil: new Date(site.now().getTime() + 60_000) }),
   );
-  await local.advance("1 hours");
+  await local.advance("6 minutes");
 };
 
 it("shows a build to whoever has the link, and puts the same one online", async () => {
@@ -60,19 +63,70 @@ it("leaves no preview behind that was ended while it was made", async () => {
   const yan = await invite("yan");
   await yan.deploy("one");
   const { address } = await show(yan, "one");
-  before("/pakshi/release", async () => {
-    await yan.visitor.run(() =>
-      site.data.projects.update(yan.projectId, { previewUntil: site.now() }),
-    );
-  });
+  // Somebody loses the project while the build is uploaded, and the platform is busy with that.
+  before("namespaces/previews/scripts", () => yan.visitor.run(() => dropPreview(yan.projectId)));
   await expect(show(yan, "two")).rejects.toThrow("somebody ended it");
-  await local.advance("1 hours");
+  await local.advance("6 minutes");
   expect(await read(address)).toBeNull();
+
+  before("/pakshi/release", () => end(yan));
+  await expect(show(yan, "two")).rejects.toThrow("somebody ended it");
+  expect((await yan.status()).preview).toBeNull();
 });
 
 it("says what is wrong with a preview, which is there all the same", async () => {
   const zak = await invite("zak");
   await zak.deploy("one");
-  await expect(show(zak, "broken")).rejects.toThrow("no secrets");
-  expect((await zak.status()).preview).toMatchObject({ address: expect.any(String) });
+  const { address, problem } = await show(zak, "broken");
+  expect(problem).toContain("can't show its pages");
+  expect((await zak.status()).preview).toMatchObject({ address });
+});
+
+it("ends the preview when somebody loses the project, or when a key ends", async () => {
+  const eli = await invite("eli");
+  const { organizationId, projectId, visitor } = eli;
+  await eli.deploy("one");
+  const { address } = await show(eli, "two");
+  await visitor.run(async () => {
+    const organization = { id: organizationId, name: "Eli" };
+    const invited = { email: "ola@example.com", role: "developer" } as const;
+    await inviteToOrganization(organization, "eli@example.com", invited);
+    const ola = (await listMembers(organizationId)).find(({ email }) => email === invited.email);
+    await removeMember(organizationId, ola?.id ?? "");
+  });
+  expect([await read(address), (await eli.status()).preview]).toEqual([null, null]);
+
+  const next = await show(eli, "two");
+  await visitor.run(async () => {
+    const project = { id: projectId, name: "eli-site", organizationId };
+    await addKey(project, "CI", eli.accountId);
+    const [key] = await listKeys(projectId);
+    await endKey(projectId, key?.id ?? "");
+  });
+  expect(await read(next.address)).toBeNull();
+});
+
+it("keeps a preview that is made while the job ends the one before", async () => {
+  const ida = await invite("ida");
+  await ida.deploy("one");
+  await show(ida, "two");
+  await end(ida);
+  let address = "";
+  before(`${ida.projectId}/lease`, async () => {
+    ({ address } = await show(ida, "two"));
+  });
+  await local.advance("6 minutes");
+  expect(await read(address)).toBe("two");
+  expect((await ida.status()).preview).toMatchObject({ address });
+});
+
+it("makes one preview for two who ask at the same moment, and knows it", async () => {
+  const leo = await invite("leo");
+  await leo.deploy("one");
+  await leo.upload("two");
+  const both = await Promise.allSettled([show(leo, "two"), show(leo, "two")]);
+  const made = both.flatMap((one) => (one.status === "fulfilled" ? [one.value.address] : []));
+  expect(made).toHaveLength(1);
+  expect(await read(made[0] ?? "")).toBe("two");
+  expect((await leo.status()).preview).toMatchObject({ address: made[0] });
 });
