@@ -19,9 +19,11 @@ export function App() {
     () =>
       onRefusal(({ code }) => {
         if (code === "signed_out") client.setQueryData(meQuery.queryKey, null);
-        // An owner changed their role, so the menu has to change too.
-        if (code === "not_allowed")
-          client.invalidateQueries({ queryKey: meQuery.queryKey }).catch(reportError);
+        // An owner changed their role, and with it what the site has for them.
+        if (code === "not_allowed") {
+          for (const { queryKey } of [meQuery, siteQuery])
+            client.invalidateQueries({ queryKey }).catch(reportError);
+        }
       }),
     [client],
   );

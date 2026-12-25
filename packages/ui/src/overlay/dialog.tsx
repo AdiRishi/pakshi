@@ -28,6 +28,8 @@ interface Closing {
   hasChanges?: boolean;
   /** Whether something is being stored, so that it can't close at all. */
   isBusy?: boolean;
+  /** `false` if only something in it can close it, such as signing in. */
+  canClose?: boolean;
 }
 
 export interface OverlayProps extends Closing {
@@ -41,8 +43,8 @@ export interface OverlayProps extends Closing {
 }
 
 /** The one way in which somebody closes something, whichever button or key they use. */
-export function closeOverlay({ onOpenChange, hasChanges, isBusy }: Closing) {
-  if (isBusy) return;
+export function closeOverlay({ onOpenChange, hasChanges, isBusy, canClose = true }: Closing) {
+  if (isBusy || !canClose) return;
   if (!hasChanges) {
     onOpenChange(false);
     return;
@@ -63,7 +65,7 @@ const rootProps = ({ isOpen, onClosed, ...closing }: Omit<OverlayProps, "title" 
       closing.onOpenChange(true);
       return;
     }
-    if (closing.hasChanges || closing.isBusy) cancel();
+    if (closing.hasChanges || closing.isBusy || closing.canClose === false) cancel();
     closeOverlay(closing);
   },
   onOpenChangeComplete: (next: boolean) => {
@@ -91,14 +93,16 @@ export function Dialog({ title, description, isWide, children, ...overlay }: Ove
         </div>
         {children}
         {/* Last, so that the focus begins at what somebody came to do. */}
-        <DialogClose
-          data-variant="quiet"
-          aria-label={texts.close}
-          disabled={overlay.isBusy}
-          className={closeClass}
-        >
-          <X aria-hidden />
-        </DialogClose>
+        {overlay.canClose !== false && (
+          <DialogClose
+            data-variant="quiet"
+            aria-label={texts.close}
+            disabled={overlay.isBusy}
+            className={closeClass}
+          >
+            <X aria-hidden />
+          </DialogClose>
+        )}
       </DialogContent>
     </BaseDialog>
   );
@@ -119,14 +123,16 @@ export function SidePanel({ title, description, isWide, children, ...overlay }: 
           {description !== undefined && <DrawerDescription>{description}</DrawerDescription>}
         </div>
         {children}
-        <DrawerClose
-          data-variant="quiet"
-          aria-label={texts.close}
-          disabled={overlay.isBusy}
-          className={closeClass}
-        >
-          <X aria-hidden />
-        </DrawerClose>
+        {overlay.canClose !== false && (
+          <DrawerClose
+            data-variant="quiet"
+            aria-label={texts.close}
+            disabled={overlay.isBusy}
+            className={closeClass}
+          >
+            <X aria-hidden />
+          </DrawerClose>
+        )}
       </DrawerContent>
     </Drawer>
   );

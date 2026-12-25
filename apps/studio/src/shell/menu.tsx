@@ -33,6 +33,8 @@ export interface MenuItem {
    */
   readonly link: { readonly to: string; readonly params?: Readonly<Record<string, string>> };
   readonly icon: LucideIcon;
+  /** Pages beside it that have no entry of their own, such as a tab. */
+  readonly covers?: readonly string[];
   /** A hook that tells how many wait there. */
   readonly useWaiting?: () => number;
 }
@@ -98,10 +100,10 @@ export function useMenu(): readonly Place[] {
   const { pathname } = useLocation();
   const { allProducts, daily, website, reports } = useWords(words);
 
-  const isOpen = (item: MenuItem) => {
-    const to = router.buildLocation(linkTo(item)).pathname;
-    return pathname === to || pathname.startsWith(`${to}/`);
-  };
+  const isOpen = (item: MenuItem) =>
+    [router.buildLocation(linkTo(item)).pathname, ...(item.covers ?? [])].some(
+      (path) => pathname === path || pathname.startsWith(`${path}/`),
+    );
   const placeOf = (item: MenuItem): Place => ({
     label: item.label,
     link: <Link {...linkTo(item)} activeOptions={{ exact: item.link.to === "/" }} />,

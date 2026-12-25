@@ -51,6 +51,7 @@ function ForgotForm() {
 export function SignInAgain({ member }: { member: Me }) {
   const text = useWords(words);
   const client = useQueryClient();
+  const [hasForgotten, setHasForgotten] = useState(false);
 
   async function goOn() {
     const now = await client.query({ ...meQuery, staleTime: 0 });
@@ -60,9 +61,24 @@ export function SignInAgain({ member }: { member: Me }) {
   }
 
   return (
-    // Busy, because nobody can close it before they have signed in.
-    <Dialog isOpen isBusy onOpenChange={() => {}} title={text.again} description={text.againWhy}>
-      <Credentials email={member.email} onSignedIn={goOn} />
+    <Dialog
+      isOpen
+      canClose={false}
+      onOpenChange={() => {}}
+      title={hasForgotten ? text.forgotTitle : text.again}
+      description={hasForgotten ? text.forgotWhy : text.againWhy}
+    >
+      {hasForgotten ? (
+        <>
+          <ForgotForm />
+          <Button variant="quiet" label={text.back} onAction={() => setHasForgotten(false)} />
+        </>
+      ) : (
+        <>
+          <Credentials email={member.email} onSignedIn={goOn} />
+          <Button variant="quiet" label={text.forgot} onAction={() => setHasForgotten(true)} />
+        </>
+      )}
     </Dialog>
   );
 }

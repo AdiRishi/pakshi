@@ -137,7 +137,12 @@ function ScanSecret({ secret: { address, recoveryCodes }, onClose }: ScanSecretP
 function RecoveryCodes({ codes, onClose }: DialogProps & { codes: readonly string[] }) {
   const text = useWords(words);
   return (
-    <Dialog {...closing(onClose)} title={text.keepCodes} description={text.keepCodesWhy}>
+    <Dialog
+      {...closing(onClose)}
+      canClose={false}
+      title={text.keepCodes}
+      description={text.keepCodesWhy}
+    >
       <ul
         data-agent-secret
         className="bg-muted grid grid-cols-2 gap-x-6 gap-y-1.5 p-4 font-semibold"

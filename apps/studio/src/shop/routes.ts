@@ -52,6 +52,7 @@ const root = createRoute({
                 label: t("menu.deliveries"),
                 icon: Truck,
                 link: { to: "/shop/deliveries" },
+                covers: ["/shop/codes"],
               } as const,
             ]
           : []),

@@ -24,7 +24,11 @@ export const french: UiTexts = {
     return change.count === 1 ? "1 résultat" : `${write(change.count)} résultats`;
   },
   shell: { menu: "Menu", skip: "Aller au contenu" },
-  palette: { open: "Rechercher", search: "Trouver par un nom ou un numéro" },
+  palette: {
+    open: "Rechercher",
+    search: "Trouver par un nom ou un numéro",
+    failed: (parts) => `Pakshi n'a pas pu chercher dans : ${parts}. Réessayez dans un moment.`,
+  },
   form: {
     missing: "Ce champ est obligatoire.",
     choose: "Choisir",

@@ -30,7 +30,11 @@ export const english = {
     return change.count === 1 ? "1 result" : `${write(change.count)} results`;
   },
   shell: { menu: "Menu", skip: "Skip to the content" },
-  palette: { open: "Find", search: "Find anything by its name or number" },
+  palette: {
+    open: "Find",
+    search: "Find anything by its name or number",
+    failed: (parts: string) => `Pakshi couldn't look in ${parts}. Try again in a moment.`,
+  },
   form: {
     missing: "This is needed.",
     choose: "Choose",
