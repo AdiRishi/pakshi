@@ -29,6 +29,7 @@ const productFields = (currency: string): Fields => ({
       price: { kind: "money", currency },
       was: { kind: "money", currency, optional: true, label: "Price before the sale" },
       sku: { kind: "text", optional: true, label: "Your own code for it" },
+      image: { kind: "image", optional: true, label: "Picture" },
     },
   },
   categoryIds: {
