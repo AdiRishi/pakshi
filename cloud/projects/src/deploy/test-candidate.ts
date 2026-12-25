@@ -42,6 +42,7 @@ export const testCandidate = Effect.fn("testCandidate")(function* (
   });
   const refuse = (what: string) => () =>
     new Refused({
+      isTried: true,
       reason: `${what} Visitors still get what was live before.${wordsOf(last)}`,
     });
   yield* testRelease({ version: versionOf(label), release, open }).pipe(

@@ -13,7 +13,7 @@ it.each([{ applied: false }, { applied: true }])(
       const url = "https://walks.sites.example/pakshi/webhooks/stripe";
       const webhooks = [{ provider: "Stripe", account: "acct_1", url }];
       for (const database of walks.account.databases.values()) database.webhooks = webhooks;
-      walks.want({ state: "deleted" });
+      await walks.wantGone();
       const died = await walks.dieAt(at, applied);
       await walks.forgetTheDead();
       expect(await walks.converge()).toEqual({

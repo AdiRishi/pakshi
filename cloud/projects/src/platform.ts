@@ -88,6 +88,11 @@ export const findDatabases = Effect.fn("findDatabases")(function* (project: Proj
   return { database: idOf(names.database), searchDatabase: idOf(names.searchDatabase) };
 });
 
+/** The databases of projects that were found before, by the ID of the project. */
+export class DatabaseIds extends Context.Service<DatabaseIds, Map<string, string>>()(
+  "@repo/cloud-projects/DatabaseIds",
+) {}
+
 /** The start of `database` and `bucket` in a mark. */
 export const nameInMark = (mark: string) =>
   mark.startsWith(markStart) ? mark.slice(markStart.length) : null;

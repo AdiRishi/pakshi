@@ -1,4 +1,4 @@
-import type { Installation, Outcome, Wanted } from "@repo/cloud-projects";
+import type { Installation, Outcome, Wish } from "@repo/cloud-projects";
 
 import type { buildRuntime, buildSite } from "../builds.ts";
 import type { OpenProject } from "../project.ts";
@@ -26,7 +26,7 @@ export const online = (
   build: string,
   { version }: { readonly version: string },
   domain: string | null = null,
-): Wanted => ({ state: "online", build, runtime: version, domain });
+): Wish => ({ state: "online", build, runtime: version, domain });
 
 const patience = 240_000;
 /** Asks again until the answer is right, and gives up after four minutes. */

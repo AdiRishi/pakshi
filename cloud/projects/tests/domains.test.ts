@@ -41,10 +41,10 @@ it("never lets a project have another one's domain", async () => {
   expect(await songs.connect(hostname)).toMatchObject({ status: "refused" });
   expect(await songs.cloud.removeDomain(songs.project, hostname)).toMatchObject({ found: false });
 
-  songs.want({ state: "deleted" });
+  await songs.wantGone();
   await songs.converge();
   expect(account.directory.get(key)?.value).toBe("walks");
-  walks.want({ state: "deleted" });
+  await walks.wantGone();
   await walks.converge();
   expect([account.hostnames.size, account.directory.has(key)]).toEqual([0, false]);
 });

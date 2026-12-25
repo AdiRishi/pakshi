@@ -5,7 +5,7 @@ import { packBuild, runtimeBuildOf } from "@repo/deploy";
 import { accountId, dyingConnection, runtimeCode } from "@repo/testing/cloudflare";
 import * as Schema from "effect/Schema";
 
-import { type Cloud, openCloud, type Outcome, type Wanted } from "../src/index.ts";
+import { type Cloud, openCloud, type Outcome, type Wish } from "../src/index.ts";
 import { fakeCloud, type FakeCloud } from "./fake-cloud.ts";
 import { installation } from "./installation.ts";
 
@@ -75,8 +75,14 @@ export async function openWalks(account: FakeCloud = fakeCloud(), id = "walks-id
     });
   const cloud = cloudWith(account.fetch);
   for (const note of ["first", "second"]) await cloud.publishRuntime(runtimeOf(note));
-  let wanted: Wanted | null = null;
-  const converge = () => cloud.converge(project, { wanted: async () => wanted });
+  let wanted: Wish | null = null;
+  let known = 0;
+  /** What the Cloud site has written down for the project. */
+  const record = {
+    wanted: async () => wanted && { ...wanted, known },
+    noteRelease: async (release: number) => void (known = release),
+  };
+  const converge = () => cloud.converge(project, record);
 
   /** Uploads what is missing, and says what was. */
   async function upload({ manifest, files }: Build) {
@@ -100,15 +106,25 @@ export async function openWalks(account: FakeCloud = fakeCloud(), id = "walks-id
     account,
     project,
     cloud,
+    cloudWith,
     converge,
+    record,
+    /** The record as it was before some releases, as after a restore of the Cloud site. */
+    forgetReleases: (last: number) => void (known = last),
     upload,
     wantBuild,
     wanted: () => {
       if (!wanted) throw new Error("Nothing is wanted.");
-      return wanted;
+      return { ...wanted, known };
     },
-    want: (next: Wanted | null) => {
+    want: (next: Wish | null) => {
       wanted = next;
+    },
+    /** The project has been offline for a week, and its data goes now. */
+    async wantGone() {
+      wanted = { state: "offline", goesAt: 1 };
+      await converge();
+      wanted = { state: "deleted", goesAt: 1 };
     },
     /** An earlier build, as for a rollback. */
     wantAgain: (build: string) => {
@@ -133,7 +149,7 @@ export async function openWalks(account: FakeCloud = fakeCloud(), id = "walks-id
       at: number,
       applied: boolean,
       work = (dying: Cloud, _fetch: typeof globalThis.fetch): Promise<object> =>
-        dying.converge(project, { wanted: async () => wanted }),
+        dying.converge(project, record),
     ) {
       const { fetch, died } = dyingConnection(account.fetch, at, applied);
       return Promise.race([died.then(() => true), work(cloudWith(fetch), fetch).then(() => false)]);

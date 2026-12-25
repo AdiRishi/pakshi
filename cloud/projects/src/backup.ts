@@ -9,7 +9,7 @@ import * as Effect from "effect/Effect";
 
 import { openLive } from "./live-runtime.ts";
 import { Refused } from "./outcome.ts";
-import { findDatabases, type Project } from "./platform.ts";
+import { DatabaseIds, findDatabases, type Project } from "./platform.ts";
 import { listSecrets } from "./secrets.ts";
 
 // The parts of a backup and a restore for which somebody has to reach the project's database, which
@@ -46,8 +46,11 @@ export const fillDatabase = Effect.fn("fillDatabase")(function* (
   project: Project,
   statements: readonly DatabaseStatement[],
 ) {
-  const { database } = yield* findDatabases(project);
+  const ids = yield* DatabaseIds;
+  // It never changes, and a restore has a step each second.
+  const database = ids.get(project.id) ?? (yield* findDatabases(project)).database;
   if (database === null)
     return yield* new Refused({ reason: `${project.name} has no database yet.` });
+  ids.set(project.id, database);
   return { rows: yield* askDatabase(database, statements) };
 });

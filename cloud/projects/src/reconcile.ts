@@ -166,20 +166,22 @@ export const reconcile = Effect.fn("reconcile")(function* (
     /** Things without a project. Look at each before you delete it. */
     unknown: things.filter((thing) => !isKnown(thing)),
     /** `converge` brings these back, except the data. */
-    missing: projects.flatMap(({ id, name, wanted }) =>
-      wanted.state === "online"
-        ? needed.flatMap((kind) => (known.has(`${kind} ${id}`) ? [] : [{ kind, project: name }]))
-        : [],
-    ),
-    /** The names of the projects that run another build or Runtime than is wanted, or that should be offline. */
+    missing: projects.flatMap(({ id, name, wanted }) => {
+      const things = needed.filter((kind) => !known.has(`${kind} ${id}`));
+      return wanted.state === "online" && things.length ? [{ id, name, things }] : [];
+    }),
+    /** Projects of which visitors get something else than is wanted, with what they get. */
     behind: projects.flatMap(({ id, name, wanted }) => {
       const live = liveByOwner.get(id);
-      return live &&
-        (wanted.state !== "online" ||
-          live.build !== wanted.build ||
-          live.runtime !== wanted.runtime)
-        ? [name]
+      const isAsWanted =
+        wanted.state === "online" &&
+        live?.build === wanted.build &&
+        live.runtime === wanted.runtime &&
+        live.release <= wanted.known;
+      return live && !isAsWanted
+        ? [{ id, name, live: { build: live.build, runtime: live.runtime, release: live.release } }]
         : [];
     }),
   };
 });
+export type Reconciled = Effect.Success<ReturnType<typeof reconcile>>;

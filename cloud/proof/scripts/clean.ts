@@ -1,4 +1,4 @@
-import { openCloud } from "@repo/cloud-projects";
+import { openCloud, type Wish } from "@repo/cloud-projects";
 
 import { account, bucketKeys, findInstallation, token } from "./account.ts";
 import { openFront } from "./front.ts";
@@ -24,12 +24,15 @@ const names = new Map(
 );
 for (const { owner } of unknown) if (owner !== null && !names.has(owner)) names.set(owner, "none");
 await Promise.all(
-  [...names].map(async ([id, name]) =>
-    console.log(
-      name,
-      await cloud.converge({ id, name }, { wanted: async () => ({ state: "deleted" }) }),
-    ),
-  ),
+  [...names].map(async ([id, name]) => {
+    const want = (wanted: Wish) =>
+      cloud.converge(
+        { id, name },
+        { wanted: async () => ({ ...wanted, known: Number.MAX_SAFE_INTEGER }) },
+      );
+    await want({ state: "offline", goesAt: 1 });
+    console.log(name, await want({ state: "deleted", goesAt: 1 }));
+  }),
 );
 console.log("Left:", foundBy(await cloud.reconcile([])).unknown);
 await front.close();

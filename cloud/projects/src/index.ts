@@ -24,19 +24,21 @@ import { listRuntimes, publishRuntime } from "./builds/runtimes.ts";
 import { converge } from "./deploy/converge.ts";
 import { findLive, isNameTaken } from "./deploy/look.ts";
 import { planDeployment } from "./deploy/plan.ts";
-import type { Wanted } from "./deploy/step.ts";
+import { NoteRelease, type Wanted } from "./deploy/step.ts";
 import { domainRecords, removeDomain, setDomain } from "./domains.ts";
-import { linkForAccount, linkForOwner, openDoor } from "./live-runtime.ts";
+import { type DoorPurpose, linkForAccount, linkForOwner, openDoor } from "./live-runtime.ts";
 import { outcomeOf } from "./outcome.ts";
-import { type Installation, Platform, type Project } from "./platform.ts";
-import { reconcile } from "./reconcile.ts";
-import { findMoment, rewind } from "./rewind.ts";
+import { DatabaseIds, type Installation, Platform, type Project } from "./platform.ts";
+import { reconcile, type Reconciled } from "./reconcile.ts";
+import { findMoment, returnTo, rewind } from "./rewind.ts";
 import { deleteSecret, describeSecrets, type SecretReader, setSecret } from "./secrets.ts";
 
 export { describeLeftWebhooks };
 export type LeftWebhooks = Parameters<typeof describeLeftWebhooks>[0];
 export type { DatabaseStatement } from "@repo/deploy/shared";
-export type { Wanted } from "./deploy/step.ts";
+export type { Wanted, Wish } from "./deploy/step.ts";
+export type { DoorPurpose } from "./live-runtime.ts";
+export type { Reconciled };
 export type { Outcome } from "./outcome.ts";
 export { Installation, type Project } from "./platform.ts";
 export type { SecretReader } from "./secrets.ts";
@@ -73,6 +75,7 @@ export function openCloud(settings: CloudSettings) {
         Layer.succeed(RequestsForOthers, requestsForOthers),
         Layer.succeed(Platform, { ...installation, masterSecret: Redacted.make(masterSecret) }),
         Layer.succeed(Account, { id: account }),
+        Layer.succeed(DatabaseIds, new Map()),
         Layer.succeed(Credentials, { token: Effect.succeed(Redacted.make(token)) }),
         Layer.succeed(BucketKeys, {
           id: bucketKeys.id,
@@ -104,14 +107,20 @@ export function openCloud(settings: CloudSettings) {
       project: Project,
       {
         wanted,
+        noteRelease = async () => {},
         report = async () => {},
       }: {
         readonly wanted: () => Promise<Wanted | null>;
+        /** Has to write the release into the project's record, as the `known` of what is wanted. */
+        readonly noteRelease?: (release: number) => Promise<void>;
         readonly report?: (step: string) => Promise<void>;
       },
     ) =>
       answer(
         converge(project, Effect.promise(wanted)).pipe(
+          Effect.provideService(NoteRelease, (release) =>
+            Effect.promise(() => noteRelease(release)),
+          ),
           Effect.provideService(Progress, (step) => Effect.promise(() => report(step))),
         ),
       ),
@@ -138,8 +147,7 @@ export function openCloud(settings: CloudSettings) {
     setDomain: (project: Project, hostname: string) => answer(setDomain(project, hostname)),
     removeDomain: (project: Project, hostname: string) => answer(removeDomain(project, hostname)),
     /** See `live-runtime.ts`. */
-    openDoor: (project: Project, purpose: Parameters<typeof openDoor>[1]) =>
-      answer(openDoor(project, purpose)),
+    openDoor: (project: Project, purpose: DoorPurpose) => answer(openDoor(project, purpose)),
     linkForOwner: (project: Project, email: string) => answer(linkForOwner(project, email)),
     linkForAccount: (project: Project, email: string) => answer(linkForAccount(project, email)),
     /** See `backup.ts`. */
@@ -166,6 +174,7 @@ export function openCloud(settings: CloudSettings) {
           Effect.provideService(Progress, (step) => Effect.promise(() => report(step))),
         ),
       ),
+    returnTo: (project: Project, wayBack: string) => answer(returnTo(project, wayBack)),
     reconcile: (projects: readonly (Project & { readonly wanted: Wanted })[]) =>
       answer(reconcile(projects)),
     /** These two ask only R2, and reject if that fails. */

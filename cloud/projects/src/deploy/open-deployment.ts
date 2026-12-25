@@ -19,7 +19,7 @@ import type { Step, WantedOnline } from "./step.ts";
  */
 export const openDeployment = Effect.fn("openDeployment")(function* (
   project: Project,
-  want: Omit<WantedOnline, "state">,
+  want: Omit<WantedOnline, "state" | "known">,
   step: Step,
   found: Found,
 ) {
@@ -57,7 +57,7 @@ export const openDeployment = Effect.fn("openDeployment")(function* (
     domain: want.domain,
     secretsChange,
   });
-  const open = yield* openRuntime(project, database);
+  const open = yield* openRuntime(project);
   return {
     project,
     want,

@@ -10,6 +10,7 @@ import { type Found, scriptsOf } from "./look.ts";
 import type { Deployment } from "./open-deployment.ts";
 import { readyToUpload } from "./runtime-script.ts";
 import { siteScript, uploadFiles } from "./site-script.ts";
+import { NoteRelease } from "./step.ts";
 import { testCandidate } from "./test-candidate.ts";
 
 /** Makes what a new Runtime is bound to, apart from its databases. */
@@ -75,6 +76,7 @@ const uploadSite = (script: Script, content: NewScript) =>
     Effect.mapError((error) =>
       error instanceof CloudflareError && error.codes.includes(cantStart)
         ? new Refused({
+            isTried: true,
             reason: `Cloudflare can't start the new version of the site. Visitors still get what was live before. It said: ${error.detail}`,
           })
         : error,
@@ -125,6 +127,7 @@ export const deployRelease = Effect.fn("deployRelease")(function* (
       { concurrency: "unbounded" },
     ),
   );
+  yield* (yield* NoteRelease)(release);
   yield* step(
     `Switching visitors to release ${release}`,
     uploadSite(scripts.site, { ...script, assets: { proof: files, workerFirst: false, rules } }),

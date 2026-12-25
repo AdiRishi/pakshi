@@ -36,5 +36,15 @@ export type RuntimeLabel = typeof RuntimeLabel.Type;
 export const readRuntimeLabel = decode(RuntimeLabel);
 export const writeRuntimeLabel = (label: RuntimeLabel) => writePairs(label);
 
-/** For a script that only keeps the name and its secrets. */
-export const writeOwner = (project: string) => writePairs({ project });
+const SiteMark = Schema.Struct({
+  project: Schema.String,
+  /** The last release that visitors got. Every later one has a higher number. */
+  release: Schema.optionalKey(Schema.FiniteFromString),
+  /** When the data of the project goes, in milliseconds. Only a project that was deleted has it. */
+  goesAt: Schema.optionalKey(Schema.FiniteFromString),
+});
+export type SiteMark = typeof SiteMark.Type;
+/** What the site's script says about the project's past, also while the site is offline. */
+export const readSiteMark = decode(SiteMark);
+/** For a script that only keeps the name, its secrets and this. */
+export const writeSiteMark = (mark: SiteMark) => writePairs(Schema.encodeSync(SiteMark)(mark));

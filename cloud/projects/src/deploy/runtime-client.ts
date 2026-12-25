@@ -1,15 +1,11 @@
 import { candidateHeaderName } from "@repo/cloud-edge/names";
-import {
-  aboutRuntime,
-  deploymentCalls,
-  openKey,
-  orderHeaders,
-  runtimeAsker,
-} from "@repo/deploy/shared";
+import { deployerKeyMinutes, type DeployerPurpose, signDeployerKey } from "@repo/definition";
+import { aboutRuntime, deploymentCalls, orderHeaders, runtimeAsker } from "@repo/deploy/shared";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
-import type * as Redacted from "effect/Redacted";
+import * as Redacted from "effect/Redacted";
 
-import { type Project, studioAddress } from "../platform.ts";
+import { deriveSecret, type Project, studioAddress } from "../platform.ts";
 import type { RuntimeLabel } from "./labels.ts";
 import { runtimeVersionOf } from "./runtime-script.ts";
 
@@ -23,9 +19,19 @@ export const headersOf = (
   ...(!live && { [candidateHeaderName]: "1" }),
 });
 
+/** A key with which a project's Runtime takes orders for 15 minutes. */
+export const signKey = Effect.fnUntraced(function* (project: Project, purpose: DeployerPurpose) {
+  const secret = Redacted.value(yield* deriveSecret("PAKSHI_KEY", project));
+  const now = yield* Clock.currentTimeMillis;
+  return Redacted.make(yield* Effect.promise(() => signDeployerKey(secret, purpose, now)));
+});
+
 /** Opens the deployment API of a project's Runtime, the live one or the candidate. */
-export const openRuntime = Effect.fnUntraced(function* (project: Project, database: string) {
-  const key = yield* openKey(database);
+export const openRuntime = Effect.fnUntraced(function* (project: Project) {
+  const key = yield* Effect.cachedWithTTL(
+    signKey(project, "everything"),
+    `${deployerKeyMinutes} minutes`,
+  );
   const url = yield* studioAddress(project);
   return (label: RuntimeLabel, { live }: { readonly live: boolean }) => {
     const asker = runtimeAsker({

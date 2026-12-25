@@ -81,14 +81,14 @@ const copy = ({ cloud, project, account }: Walks, folder: string) =>
 
 /** Puts a backup into the project, whose build is there already, and deploys it. */
 async function restore(
-  { project, want, wanted }: Walks,
+  { project, want, wanted, record }: Walks,
   folder: string,
   { cloud, fetch }: { readonly cloud: Walks["cloud"]; readonly fetch: typeof globalThis.fetch },
 ) {
   const online = wanted();
   if (online.state !== "online") throw new Error("There is no build to restore into.");
   const { build, runtime } = online;
-  const bring = () => cloud.converge(project, { wanted: async () => wanted() });
+  const bring = () => cloud.converge(project, record);
   const outcome = await onComputer(
     Effect.gen(function* () {
       const backup = yield* openBackup(folder);
@@ -228,10 +228,48 @@ it("takes the records back once, also after a try that stopped anywhere", async 
       });
     const died = await walks.dieAt(request, true, rewind);
     await walks.forgetTheDead();
-    expect(await rewind(cloud)).toEqual({ status: "done" });
+    expect(await rewind(cloud)).toEqual({ status: "done", problem: null, isBack: false });
     expect(contentOf(sql), `stopped at ${request}`).toBe(before);
     expect(sql.prepare("SELECT number FROM pakshi_releases").all()).toHaveLength(2);
     return died;
   });
   expect(times).toBeGreaterThan(10);
+});
+
+it("says when a rewind left the earlier records, and brings today's back", async () => {
+  const walks = await openWalks();
+  await walks.deploy(buildOf("hosted"));
+  const { account, project } = walks;
+  const sql = databaseOf(account, "try-walks-id");
+  const [database] = account.databases.values();
+  fillShop(sql, account.files, 5, ownBuildOf("shop").definition);
+  const at = new Date("2026-12-25T09:00Z");
+  database?.past.push({ at: at.getTime(), content: sql.serialize() });
+  doBusiness(sql, 1);
+  const today = contentOf(sql);
+
+  let travels = 0;
+  const cloud = walks.cloudWith(async (input, init) => {
+    const { url } = new Request(input, init);
+    if (url.endsWith("/deploy/prepare")) return new Response("It is broken.", { status: 500 });
+    if (url.includes("/time_travel/restore") && (travels += 1) === 2)
+      return Response.json(
+        { success: false, errors: [{ code: 971, message: "Wait." }], result: null },
+        { status: 400 },
+      );
+    return account.fetch(input, init);
+  });
+  const { bookmark } = foundBy(await cloud.findMoment(project, at));
+  let wayBack = "";
+  const outcome = await cloud.rewind(project, {
+    at,
+    bookmark,
+    wayBack: null,
+    note: async (before) => void (wayBack = before),
+    report: async () => {},
+  });
+  expect(outcome).toMatchObject({ problem: expect.any(String), isBack: false });
+  expect(contentOf(sql)).not.toBe(today);
+  expect(await cloud.returnTo(project, wayBack)).toEqual({ status: "done" });
+  expect(contentOf(sql)).toBe(today);
 });

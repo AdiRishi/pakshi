@@ -54,7 +54,9 @@ async function prove(name: string, scenario: (typeof scenarios)[keyof typeof sce
   } catch (error) {
     say("FAILED", error);
   } finally {
-    for (const { want } of opened) want({ state: "deleted" });
+    for (const { want } of opened) want({ state: "offline", goesAt: 1 });
+    await Promise.all(opened.map(({ converge }) => converge()));
+    for (const { want } of opened) want({ state: "deleted", goesAt: 1 });
     say("Deleted", await Promise.all(opened.map(({ measure }) => measure())));
     const [first] = opened;
     if (first) say("Its name stays used", await first.cloud.isNameTaken(first.project.name));

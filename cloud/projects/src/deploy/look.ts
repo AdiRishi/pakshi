@@ -4,7 +4,7 @@ import { findTags } from "../account/scripts.ts";
 import { findDeleted } from "../claims.ts";
 import { Refused } from "../outcome.ts";
 import { Platform, type Project } from "../platform.ts";
-import { readOwner, readRuntimeLabel, readSiteLabel } from "./labels.ts";
+import { readOwner, readRuntimeLabel, readSiteLabel, readSiteMark } from "./labels.ts";
 
 /** The four scripts of a project. Each has the project's name, in a namespace of its own. */
 export const scriptsOf = ({ name }: Pick<Project, "name">) =>
@@ -47,6 +47,8 @@ export const lookAt = Effect.fn("lookAt")(function* (project: Project) {
   const tags = yield* findOwnTags(project);
   return {
     tags,
+    /** The last release and the end of the data, also of a site that isn't online. */
+    mark: tags.site && readSiteMark(tags.site),
     /** `null` for a site that isn't online. */
     site: tags.site && readSiteLabel(tags.site),
     runtime: tags.runtime && readRuntimeLabel(tags.runtime),

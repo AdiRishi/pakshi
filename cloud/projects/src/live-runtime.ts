@@ -1,10 +1,9 @@
 import type { DeployerPurpose } from "@repo/definition";
-import { openKey } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
 import { readRuntimeLabel } from "./deploy/labels.ts";
 import { lookAt } from "./deploy/look.ts";
-import { headersOf, openRuntime } from "./deploy/runtime-client.ts";
+import { headersOf, openRuntime, signKey } from "./deploy/runtime-client.ts";
 import { Refused } from "./outcome.ts";
 import { findDatabases, type Project, studioAddress } from "./platform.ts";
 
@@ -16,7 +15,7 @@ export const openLive = Effect.fn("openLive")(function* (project: Project) {
   const { site, runtime: label } = yield* lookAt(project);
   const { database } = yield* findDatabases(project);
   if (!label || database === null) return yield* notDeployed();
-  const open = yield* openRuntime(project, database);
+  const open = yield* openRuntime(project);
   return { site, database, runtime: open(label, { live: true }) };
 });
 
@@ -33,20 +32,18 @@ export const linkForAccount = Effect.fn("linkForAccount")(function* (
   return yield* (yield* openLive(project)).runtime.linkForAccount(email);
 });
 
+export type DoorPurpose = Exclude<DeployerPurpose, "everything">;
+
 /**
  * Where the project's Runtime is, and the headers with which it takes orders for one purpose, for 15
  * minutes. A command that takes longer asks again after 10. A restore goes to the candidate, because
  * the project has no other Runtime yet.
  */
-export const openDoor = Effect.fn("openDoor")(function* (
-  project: Project,
-  purpose: Exclude<DeployerPurpose, "everything">,
-) {
+export const openDoor = Effect.fn("openDoor")(function* (project: Project, purpose: DoorPurpose) {
   const { tags, runtime } = yield* lookAt(project);
-  const { database } = yield* findDatabases(project);
   const live = purpose !== "restore";
   const label = live ? runtime : tags.runtimeCandidate && readRuntimeLabel(tags.runtimeCandidate);
-  if (!label || database === null) return yield* notDeployed();
-  const key = yield* yield* openKey(database, purpose);
+  if (!label) return yield* notDeployed();
+  const key = yield* signKey(project, purpose);
   return { url: yield* studioAddress(project), headers: headersOf(key, label, { live }) };
 });
