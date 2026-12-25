@@ -109,7 +109,8 @@ function runtimeClient<E, R>(
           );
           return yield* new DefinitionRefused({ reason: refused });
         }
-        // Its own failures are 500. Cloudflare and the placeholder have other numbers.
+        // For a while, some of Cloudflare's servers don't know a new Worker and show a page of theirs.
+        if (text.startsWith("<")) return yield* new NotYet({ last: `Cloudflare's HTTP ${status}` });
         if (status === 500)
           return yield* new RuntimeFailed({ doing, detail: text.slice(0, 300) || "HTTP 500." });
         if (status !== 200) return yield* new NotYet({ last: `HTTP ${status}` });

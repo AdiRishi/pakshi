@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 
+import { SiteDefinitionSchema } from "@repo/definition/schema";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
@@ -19,6 +20,11 @@ import { type Backup, type BackupFolder, claimFolder, finishBackup, openFolder }
 const readFileRows = readAs(Schema.Tuple([Schema.String, Schema.Int]));
 const WantedFiles = Schema.Array(Schema.Struct({ key: Schema.String, bytes: Schema.Int }));
 type WantedFile = (typeof WantedFiles.Type)[number];
+
+const InCopy = Schema.Struct({
+  wanted: WantedFiles,
+  definition: Schema.fromJsonString(SiteDefinitionSchema),
+});
 
 /** How many files travel at once. */
 const atOnce = 8;
@@ -97,13 +103,16 @@ export const backUp = Effect.fn("backUp")(
     yield* fs.writeFileString(unfinished, "", { mode: 0o600 });
     const id = randomUUID();
     const takenAt = yield* Effect.scoped(copyDatabase(database, unfinished, rules));
-    const wanted = yield* Effect.sync(() => {
+    const { wanted, definition } = yield* Effect.sync(() => {
       const copy = new DatabaseSync(unfinished);
       copy.prepare("INSERT INTO pakshi_restores VALUES (?, ?, 0)").run(id, takenAt);
       const found = rules.files.flatMap((sql) => copy.prepare(sql).all());
+      const live = copy
+        .prepare("SELECT definition FROM pakshi_releases WHERE number = ?")
+        .get(release);
       copy.close();
-      return found;
-    }).pipe(Effect.flatMap(Schema.decodeUnknownEffect(WantedFiles)));
+      return { wanted: found, definition: live?.["definition"] };
+    }).pipe(Effect.flatMap(Schema.decodeUnknownEffect(InCopy)));
     yield* report("Downloading files that were new");
     const missing = yield* downloadFiles(at, client, wanted);
     yield* removeOthers(at, wanted);
@@ -122,6 +131,7 @@ export const backUp = Effect.fn("backUp")(
         runtime: secretNames(runtime.live).filter((secret) => !isOwnSecret(secret)),
       },
       files: wanted.length - missing.length,
+      workflows: definition.handlers.workflows.map((workflow) => workflow.name),
     };
     yield* finishBackup(at, backup);
     return { ...backup, missingFiles: missing };

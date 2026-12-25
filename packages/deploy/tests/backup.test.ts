@@ -23,11 +23,20 @@ const databaseOf = (account: ReturnType<typeof fakeAccount>, name: string) => {
   return found.sql;
 };
 
+const handlers = {
+  events: [],
+  jobs: [],
+  actions: [],
+  reports: [],
+  workflows: [{ name: "remind", input: {} }],
+};
+
 async function openBusyShop(people = 2500) {
   const shop = openShop();
-  await shop.deploy(buildOf("shop"), "new");
+  const build = buildOf("shop", { handlers });
+  await shop.deploy(build, "new");
   const sql = databaseOf(shop.account, "shop");
-  fillShop(sql, shop.account.files, people);
+  fillShop(sql, shop.account.files, people, build.definition);
   return { ...shop, sql };
 }
 
@@ -44,12 +53,13 @@ it("copies one moment of a site that people go on using", async () => {
     moments.push(contentOf(shop.sql));
   });
   const folder = await openFolder();
-  const { missingFiles } = await shop.backUp(folder);
+  const { missingFiles, workflows } = await shop.backUp(folder);
   shop.account.meanwhile(null);
 
   const copy = readCopy(folder);
   expect(moments).toContain(contentOf(copy));
   expect(missingFiles).toEqual(["files/lost"]);
+  expect(workflows).toEqual(["remind"]);
   expect(await readFile(join(folder, "files", "files%2Fa"), "utf8")).toBe("photo");
   // Nobody can sign in with it, and work that the site did itself isn't in it.
   expect(count(copy, "sessions")).toBe(0);

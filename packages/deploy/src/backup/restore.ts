@@ -202,6 +202,7 @@ export const restoreSite = Effect.fn("restoreSite")(
     return {
       ...deployed,
       takenAt: backup.takenAt,
+      workflows: backup.workflows,
       /** Secrets that the site had before, and that this one doesn't have yet. */
       missingSecrets: [...backup.secrets.site, ...backup.secrets.runtime].filter(
         (name) => !set.includes(name),

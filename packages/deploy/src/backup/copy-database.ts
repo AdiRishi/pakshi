@@ -39,6 +39,7 @@ const everything = Number.MAX_SAFE_INTEGER;
 /** Cloudflare refuses an answer of more than 50 MB, and a row can have 2 MB. */
 const goodPageBytes = 4_000_000;
 const mostRows = 20_000;
+const reportEvery = 20_000_000;
 
 /** Removes what a backup left in the live database, also one that was stopped. */
 const removeLogs = Effect.fnUntraced(function* (database: string) {
@@ -63,6 +64,7 @@ const copyTable = Effect.fnUntraced(function* (
   database: string,
   local: DatabaseSync,
   table: Table,
+  count: (bytes: number) => Effect.Effect<void>,
 ) {
   const insert = local.prepare(insertRows(table, "REPLACE"));
   const keyAt = table.key.map((column) => table.columns.indexOf(column));
@@ -91,6 +93,7 @@ const copyTable = Effect.fnUntraced(function* (
     const [rows = []] = answer;
     const text = JSON.stringify(rows);
     insert.run(text);
+    yield* count(text.length);
     const last = rows.at(-1);
     if (!last || rows.length < limit) return;
     after = keyAt.map((index) => last[index] ?? null);
@@ -160,11 +163,22 @@ export const copyDatabase = Effect.fn("copyDatabase")(function* (
     return time[0];
   });
 
+  let copied = 0;
+  const count = (bytes: number) => {
+    const before = Math.floor(copied / reportEvery);
+    copied += bytes;
+    const reached = Math.floor(copied / reportEvery);
+    return reached > before
+      ? report(`Copying the records, ${(reached * reportEvery) / 1_000_000} MB so far`)
+      : Effect.void;
+  };
+
   const copy = Effect.gen(function* () {
-    for (const [index, table] of tables.entries()) {
-      yield* report(`Copying table ${index + 1} of ${tables.length}`);
-      yield* copyTable(database, local, table);
-    }
+    yield* report("Copying the records");
+    yield* Effect.forEach(tables, (table) => copyTable(database, local, table, count), {
+      concurrency: 6,
+      discard: true,
+    });
     for (;;) {
       const [rows] = yield* askDatabase(database, [
         { sql: `SELECT seq FROM ${log} ORDER BY seq LIMIT 1 OFFSET ${manyChanges}` },

@@ -23,6 +23,8 @@ export const Backup = Schema.Struct({
     runtime: Schema.Array(Schema.String),
   }),
   files: Schema.Int,
+  /** Cloudflare keeps the runs of these, and gives nobody a copy. */
+  workflows: Schema.Array(Schema.String),
 });
 export type Backup = typeof Backup.Type;
 const BackupFile = Schema.fromJsonString(Backup);
