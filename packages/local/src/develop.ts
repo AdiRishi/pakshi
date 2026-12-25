@@ -60,6 +60,7 @@ export async function develop(server: ViteDevServer, options: Options) {
   let development = await startAt(options, `http://localhost:${wanted}`);
   const { logger } = server.config;
 
+  let toldAboutSearch = false;
   async function readDefinition() {
     const response = await fetch(new URL("/pakshi/definition", development.address), {
       headers: { Authorization: `Bearer ${options.secret}` },
@@ -70,6 +71,11 @@ export async function develop(server: ViteDevServer, options: Options) {
     const definition: SiteDefinition = JSON.parse(text);
     await development.runtime.use(definition);
     development.definition = text;
+    if (definition.search && !toldAboutSearch)
+      logger.info(
+        "  ➜  Search looks for words only on this computer. Once deployed, also for meaning.",
+      );
+    toldAboutSearch = definition.search !== undefined;
   }
 
   let work = Promise.resolve();

@@ -83,6 +83,7 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
     manifest: oneFile(worker),
     env: {
       DB: { type: "d1", id: "site" },
+      SEARCH: { type: "d1", id: "search" },
       FILES: { type: "r2", name: "files" },
       IMAGES: { type: "images" },
       SITE: {
