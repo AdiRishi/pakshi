@@ -14,6 +14,7 @@ import { Loading, LoadFailed, Notice } from "../components/states.tsx";
 import { toasts } from "../components/toasts.tsx";
 import { useExplain } from "../errors.ts";
 import { linkClass, ShowAll } from "../fields/show.tsx";
+import { isBlank } from "../fields/values.ts";
 import { formatMoment } from "../format/dates.ts";
 import { Detail, Details } from "../layout/details.tsx";
 import { Page } from "../layout/page.tsx";
@@ -63,6 +64,12 @@ function Record({ collection, opened: { record, titles }, back }: RecordProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const isDeleted = record.deletedAt !== null;
+  // Nobody can fill in an empty one there.
+  const shown = collection.can.change
+    ? collection.fields
+    : Object.fromEntries(
+        Object.entries(collection.fields).filter(([name]) => !isBlank(record.values[name])),
+      );
   const hasPanel = !isEditing && !isDeleted && record.actions.length > 0;
 
   return (
@@ -129,7 +136,7 @@ function Record({ collection, opened: { record, titles }, back }: RecordProps) {
             />
           ) : (
             <>
-              <ShowAll fields={collection.fields} values={record.values} titles={titles} />
+              <ShowAll fields={shown} values={record.values} titles={titles} />
               {record.account && (
                 <div className="mt-3">
                   <Details>
