@@ -2,6 +2,8 @@ import { content, defineSite, field, records, single } from "pakshi";
 
 import { CHENNAI, weekdays } from "./when";
 
+export const FREE_CLASSES_A_MONTH = 2;
+
 const recordings = [
   "audio/mpeg",
   "audio/mp4",
@@ -264,8 +266,7 @@ export const site = defineSite({
       indexes: [["accountId", "updatedAt"], "updatedAt"],
     }),
     memberMoves: records({
-      label: "Members who came and went",
-      staff: "read",
+      staff: "hidden",
       fields: {
         at: field.datetime(),
         move: field.select({ options: ["Came", "Went"] }),
@@ -280,7 +281,7 @@ export const site = defineSite({
       owned: true,
       staff: "hidden",
       fields: { month: field.text() },
-      capacity: { max: 2, per: ["accountId", "month"] },
+      capacity: { max: FREE_CLASSES_A_MONTH, per: ["accountId", "month"] },
     }),
   },
 });

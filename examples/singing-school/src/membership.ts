@@ -5,7 +5,6 @@ import { site } from "./site";
 import { hoursAfter } from "./when";
 
 export const DAYS_TO_CHANGE_YOUR_MIND = 14;
-export const FREE_CLASSES_A_MONTH = 2;
 
 /** Until when the visitor is a member. `null` for somebody who isn't, and no end while it renews. */
 export async function readMembership() {

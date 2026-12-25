@@ -14,13 +14,8 @@ import {
 } from "./courses";
 import { isStudent, listHomework } from "./homework";
 import { isLetterLink } from "./letters";
-import {
-  DAYS_TO_CHANGE_YOUR_MIND,
-  FREE_CLASSES_A_MONTH,
-  offerMembership,
-  readMembership,
-} from "./membership";
-import { site } from "./site";
+import { DAYS_TO_CHANGE_YOUR_MIND, offerMembership, readMembership } from "./membership";
+import { FREE_CLASSES_A_MONTH, site } from "./site";
 import { canStillCancel, countFreePlaces, listFreeTimes, listOpenMeetings } from "./timetable";
 import { CHENNAI, dateInChennai, momentIn } from "./when";
 

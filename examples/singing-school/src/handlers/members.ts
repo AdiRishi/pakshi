@@ -1,5 +1,4 @@
-import { FREE_CLASSES_A_MONTH } from "../membership";
-import { site } from "../site";
+import { FREE_CLASSES_A_MONTH, site } from "../site";
 
 const isMembership = ({ collection, entryId }: { collection: string; entryId: string }) =>
   collection === "courses" && entryId === "all";

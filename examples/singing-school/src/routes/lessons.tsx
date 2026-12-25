@@ -45,7 +45,7 @@ function Lessons() {
             </p>
             <div className="border-ink/20 divide-ink/20 mt-3 divide-y border-y">
               {[...days].map(([day, starts]) => (
-                <fieldset key={day} className="grid gap-3 py-5 sm:grid-cols-[14rem_1fr]">
+                <fieldset key={day} className="grid gap-3 py-5 sm:grid-cols-[17rem_1fr]">
                   <legend className="font-song float-left text-2xl font-semibold sm:contents">
                     <span className="font-song text-2xl font-semibold">{day}</span>
                   </legend>
