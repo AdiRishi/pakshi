@@ -220,10 +220,35 @@ it("deletes a secret everywhere, and refuses names that it can't keep", async ()
     });
   await cloud.setSecret(project, { name: "CRM_KEY", value: "a", reader: "site" });
   await walks.deploy(buildOf("one", { secrets: ["CRM_KEY"] }));
-  expect(await cloud.deleteSecret(project, "CRM_KEY")).toEqual({ status: "done", found: true });
+  expect(await cloud.deleteSecret(project, "CRM_KEY")).toEqual({
+    status: "done",
+    readers: ["site"],
+  });
   expect(await walks.page()).toEqual(online("one", 1));
   expect(await cloud.listSecrets(project)).toMatchObject({ site: [], runtime: [] });
-  expect(await cloud.deleteSecret(project, "CRM_KEY")).toEqual({ status: "done", found: false });
+  expect(await cloud.deleteSecret(project, "CRM_KEY")).toEqual({ status: "done", readers: [] });
+});
+
+it("says which secrets a build still needs, and what for", async () => {
+  const walks = await openWalks();
+  const { cloud, project } = walks;
+  const { build } = await walks.upload(
+    buildOf("one", {
+      secrets: ["CRM_KEY", "MAP_KEY"],
+      payments: { currencies: { GBP: "stripe" } },
+    }),
+  );
+  await cloud.setSecret(project, { name: "MAP_KEY", value: "a", reader: "site" });
+  await cloud.setSecret(project, { name: "STRIPE_ACCOUNT", value: "a", reader: "runtime" });
+  expect(await cloud.listSecrets(project, build)).toEqual({
+    status: "done",
+    site: ["MAP_KEY"],
+    runtime: ["STRIPE_ACCOUNT"],
+    missing: [
+      { name: "CRM_KEY", reader: "site", company: null },
+      { name: "STRIPE_SECRET_KEY", reader: "runtime", company: "Stripe" },
+    ],
+  });
 });
 
 it("leaves the last requests of Cloudflare's limit to others, whatever is asked", async () => {

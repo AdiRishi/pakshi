@@ -3,6 +3,7 @@ import {
   type BuildManifest,
   Cloudflare,
   Credentials,
+  describeLeftWebhooks,
   Progress,
   RequestsForOthers,
   type RuntimeBuild,
@@ -26,8 +27,10 @@ import { linkForAccount, linkForOwner, openLiveRuntime } from "./live-runtime.ts
 import { outcomeOf } from "./outcome.ts";
 import { type Installation, Platform, type Project } from "./platform.ts";
 import { reconcile } from "./reconcile.ts";
-import { deleteSecret, listSecrets, type SecretReader, setSecret } from "./secrets.ts";
+import { deleteSecret, describeSecrets, type SecretReader, setSecret } from "./secrets.ts";
 
+export { describeLeftWebhooks };
+export type LeftWebhooks = Parameters<typeof describeLeftWebhooks>[0];
 export type { Wanted } from "./deploy/step.ts";
 export type { Outcome } from "./outcome.ts";
 export { Installation, type Project } from "./platform.ts";
@@ -118,7 +121,8 @@ export function openCloud(settings: CloudSettings) {
       project: Project,
       secret: { readonly name: string; readonly value: string; readonly reader: SecretReader },
     ) => answer(setSecret(project, { ...secret, value: Redacted.make(secret.value) })),
-    listSecrets: (project: Project) => answer(listSecrets(project)),
+    listSecrets: (project: Project, build: string | null = null) =>
+      answer(describeSecrets(project, build)),
     deleteSecret: (project: Project, name: string) => answer(deleteSecret(project, name)),
     /** See `domains.ts`. This one changes nothing and asks nobody. */
     domainRecords: (project: Project, hostname: string) =>

@@ -1,8 +1,9 @@
 import { createServer, type IncomingMessage } from "node:http";
-import { buffer } from "node:stream/consumers";
+import { buffer, text } from "node:stream/consumers";
 
 import { accountId } from "@repo/testing/cloudflare";
 import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
 
 import { openCloud } from "../src/index.ts";
 import { fakeCloud } from "./fake-cloud.ts";
@@ -17,6 +18,24 @@ const outside = [
   installation.sitesDomain,
   installation.studioDomain,
 ];
+
+const outsidePath = "/outside";
+const Outside = Schema.fromJsonString(
+  Schema.Struct({
+    /** TXT records that somebody sets. */
+    records: Schema.optionalKey(
+      Schema.Array(Schema.Struct({ name: Schema.String, value: Schema.String })),
+    ),
+    /** What Cloudflare finds out about all customers' hostnames. */
+    hostnames: Schema.optionalKey(Schema.String),
+    /** What stays at payment companies when any project goes. */
+    webhooks: Schema.optionalKey(
+      Schema.Array(
+        Schema.Struct({ provider: Schema.String, account: Schema.String, url: Schema.String }),
+      ),
+    ),
+  }),
+);
 
 /**
  * An installation with a Runtime, for code in another process, such as a Worker or the `pakshi`
@@ -43,8 +62,20 @@ export async function serveFakeCloud() {
       ...(method !== "GET" && method !== "HEAD" && { body }),
     });
   };
+  /** What happens outside of Pakshi Cloud: at a DNS provider, and at a payment company. */
+  const happen = async (request: IncomingMessage) => {
+    const {
+      records = [],
+      hostnames,
+      webhooks,
+    } = await Schema.decodePromise(Outside)(await text(request));
+    for (const { name, value } of records) account.texts.set(name, value);
+    if (hostnames) for (const found of account.hostnames.values()) found.status = hostnames;
+    if (webhooks) for (const database of account.databases.values()) database.webhooks = webhooks;
+    return new Response(null, { status: 204 });
+  };
   const server = createServer((request, response) => {
-    answer(request).then(
+    (request.url === outsidePath ? happen(request) : answer(request)).then(
       async (found) => {
         response.writeHead(found.status, [...found.headers].flat());
         response.end(Buffer.from(await found.arrayBuffer()));
@@ -74,8 +105,8 @@ export async function serveFakeCloud() {
 }
 
 /** What the `pakshi` command has of a build whose home page says `page`, as text for another process. */
-export function packedBuild(page: string) {
-  const { manifest, files } = buildOf(page);
+export function packedBuild(page: string, change?: Parameters<typeof buildOf>[1]) {
+  const { manifest, files } = buildOf(page, change);
   return {
     manifest: JSON.stringify(manifest),
     files: Object.fromEntries(
