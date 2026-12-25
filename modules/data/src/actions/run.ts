@@ -10,9 +10,8 @@ import { chooseLanguage } from "../reading/scope.ts";
 import { isContent, ownerOf, type Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 import { findForContent, findForRecords } from "../studio/find.ts";
-import { refuseProblems } from "../values/problems.ts";
 import { actionsOn, fittingColumn, fittingIn, plainName } from "./actions.ts";
-import { readFields, showFields } from "./fill-in.ts";
+import { fillIn } from "./fill-in.ts";
 
 const readAnswer = Schema.decodeUnknownEffect(
   Schema.Union([
@@ -52,10 +51,8 @@ const run = Effect.fnUntraced(function* (
   if (!fittingIn(row.fitting).includes(name))
     return yield* refuse("condition", `"${action.label}" doesn't fit this one any more.`);
 
-  const { stored, problems } = yield* readFields(action.input, input);
-  yield* refuseProblems(collection.name, problems);
+  const filledIn = yield* fillIn(collection.name, action.input, input);
   const [record = null] = yield* present(collection, [row], { withPrivate: true, whole: true });
-  const [filledIn = {}] = yield* showFields(action.input, [stored]);
   const { extension, name: ownName } = ownerOf(collection);
   const answer = yield* (yield* Site)
     .run(handlerName("action", `${ownName}.${plainName(name)}`, extension), {

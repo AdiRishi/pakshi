@@ -9,29 +9,30 @@ import {
   settle,
   siteOf,
 } from "../support/studio.ts";
-import { startWorkflow, withWorkflow } from "../support/workflow.ts";
 
 it("lets staff try again what Pakshi has given up, or dismiss it", async () => {
-  await openSite(siteOf(withWorkflow("broken")));
+  const start = new Date(Date.now() + 3_600_000);
+  const cron = `${start.getUTCMinutes()} ${start.getUTCHours()} ${start.getUTCDate()} ${start.getUTCMonth() + 1} *`;
+  const handlers = { events: [], actions: [], reports: [], workflows: [] };
+  await openSite(
+    siteOf({ timeZone: "UTC", handlers: { ...handlers, jobs: [{ name: "broken", cron }] } }),
+  );
   const owner = await openAsOwner();
-  await startWorkflow("broken");
-  await settle();
+  await advanceTo(start.getTime());
   const problem = async () =>
     (await owner.call("attention.list", {})).find(({ section }) => section === "problem");
   expect((await problem())?.failedJob).toBeUndefined();
-  await advanceTo(Date.now() + 7 * 3_600_000);
-  const failed = await problem();
-  expect(failed?.title).toContain("broken");
-  const id = failed?.failedJob ?? "";
+  await advanceTo(start.getTime() + 7 * 3_600_000);
+  const id = (await problem())?.failedJob ?? "";
 
   const editor = await openAsColleague(owner, "Edda", "editor");
   await expect(editor.call("jobs.run_again", { id })).rejects.toMatchObject({ code: "not_found" });
   const before = await handlersSeen();
   await owner.call("jobs.run_again", { id });
   await settle();
-  expect(await handlersSeen()).toEqual([...before, "workflow:broken"]);
+  expect(await handlersSeen()).toEqual([...before, "job:broken"]);
 
-  await advanceTo(Date.now() + 14 * 3_600_000);
+  await advanceTo(start.getTime() + 14 * 3_600_000);
   await owner.call("jobs.dismiss", { id });
   expect(await problem()).toBeUndefined();
 });

@@ -1,5 +1,5 @@
 import { clientOf } from "./client.ts";
-import { encodeFields } from "./data/encode.ts";
+import { encodeInput } from "./data/encode.ts";
 import { writeMoneyIn } from "./data/money.ts";
 import type { ValueObject } from "./data/value.ts";
 import { baseDefinition } from "./definition/base-definition.ts";
@@ -22,9 +22,8 @@ export function defineSite(site: SiteDefinition) {
   const extensions = Object.entries(site.extensions ?? {}).map(
     ([key, extension]) => [key, partsOf(extension)] as const,
   );
-  const parts = extensions.map(([, extension]) => extension);
-  checkExtensions(parts);
-  const definition = baseDefinition(site, parts);
+  checkExtensions(extensions.map(([, extension]) => extension));
+  const definition = baseDefinition(site, extensions);
   checkDefinition(definition);
   writeMoneyIn(site.languages[0]);
 
@@ -63,9 +62,8 @@ const ownClient = (
   // SAFETY: `defineExtension` typed this client from the same `data`, `needs` and `events`.
   Object.assign(clientOf(scope, Object.keys(data), registry), {
     async emit(event: string, values: ValueObject) {
-      const files: File[] = [];
-      const encoded = encodeFields(fieldDefinitions(events[event]), values, { name: event, files });
-      await scope.ask("events.emit", { event: `${key}.${event}`, values: encoded }, files);
+      const encoded = encodeInput(event, fieldDefinitions(events[event]), values);
+      await scope.ask("events.emit", { event: `${key}.${event}`, values: encoded });
     },
   }) as never;
 

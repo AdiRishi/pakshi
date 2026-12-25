@@ -48,8 +48,8 @@ export const AttentionCalls = calls(
     staff: { area: "own" },
   }),
   /**
-   * Tries work again that Pakshi has given up, such as an email, a job of the site or a workflow,
-   * which goes on where it stopped. Whoever sees the problem in `attention.list` can do it.
+   * Tries work again that Pakshi has given up, such as an email or a job of the site. Whoever sees
+   * the problem in `attention.list` can do it.
    */
   call("jobs.run_again", {
     input: { id: Schema.String },

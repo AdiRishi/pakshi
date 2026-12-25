@@ -117,6 +117,15 @@ export const DataCalls = calls(
     ),
     reads: true,
   }),
+  /** Tells the site about something that one of its extensions did. */
+  call("events.emit", {
+    input: {
+      /** What the site listens to, such as "seats.sold". */
+      event: Schema.String,
+      values: Values,
+    },
+    output: Schema.Void,
+  }),
   /** What staff ask in these forms, for `<Form>`. */
   call("forms.questions", {
     input: { forms: Schema.Array(Schema.String) },

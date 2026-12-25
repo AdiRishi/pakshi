@@ -1,7 +1,7 @@
 import type { Json, SiteDefinition } from "@repo/definition";
 import { createStaffClient } from "@repo/staff-client";
 import type { Role } from "@repo/staff/contract";
-import { exports } from "cloudflare:workers";
+import { env, exports } from "cloudflare:workers";
 
 import { openDeployer } from "../integration/deployer.ts";
 
@@ -19,6 +19,9 @@ export const settle = async () => {
 export const advanceTo = async (time: number) => {
   await (await asDeployer()).post("/simulation/advance", JSON.stringify({ to: time }));
 };
+/** The handlers that the Runtime started in the site, the oldest first. */
+export const handlersSeen = async () =>
+  (await env.SITE.fetch("https://site/seen")).json<string[]>();
 export async function readEmails() {
   const response = await (await asDeployer()).get("/simulation/emails");
   return response.json<{ to: string; replyTo: string | null; subject: string; text: string }[]>();
