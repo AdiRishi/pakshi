@@ -37,6 +37,8 @@ export interface Checkout {
   readonly buyer: Buyer;
   /** Pakshi's own page, where the buyer comes back, paid or not. */
   readonly returnUrl: string;
+  /** Where the provider sends its notices, if it wants to hear that with each payment. */
+  readonly noticesUrl: string;
   readonly expiresAt: Date;
   /** Such as "en-GB". */
   readonly language: string;
@@ -61,6 +63,8 @@ export interface Charge {
   readonly description: string;
   readonly method: SavedMethod;
   readonly buyer: Buyer;
+  /** As in `Checkout`. */
+  readonly noticesUrl: string;
 }
 
 export interface Refund {
@@ -149,21 +153,19 @@ interface Paid {
   readonly method?: SavedMethod | null | undefined;
 }
 
+/** What a checkout and a charge can both be. */
+export type MoneyAnswer =
+  /** The buyer has paid or the bank was asked, and the money may still fail to come. */
+  { readonly state: "processing" } | Paid | Failed;
+
 /** How a checkout stands at this moment. */
 export type CheckoutAnswer =
   /** Nobody has paid, and somebody still can. */
-  | { readonly state: "open" }
-  /** The buyer has paid, and the money may still fail to come. */
-  | { readonly state: "processing" }
-  | Paid
-  | Failed;
+  { readonly state: "open" } | MoneyAnswer;
 
 /** How a charge stands at this moment. */
 export type ChargeAnswer =
-  /** The bank hasn't decided. */
-  | { readonly state: "processing" }
-  | Paid
-  | Failed
+  | MoneyAnswer
   /** The bank wants the buyer. Pakshi sends them a link to a new checkout. */
   | { readonly state: "needs_buyer" }
   /** The buyer or the bank ended the agreement, so no later charge can work either. */

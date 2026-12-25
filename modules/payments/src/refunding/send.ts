@@ -7,7 +7,7 @@ import { nameFor } from "../books/names.ts";
 import type { Refund } from "../books/rows.ts";
 import { actAt } from "../jobs.ts";
 import type { RefundStanding } from "../provider/index.ts";
-import { aboutProvider, Providers } from "../providers.ts";
+import { Providers } from "../providers.ts";
 
 const hour = 3_600_000;
 /** A bank that refused once can say yes later, for example when the shop's balance is higher. */
@@ -25,8 +25,9 @@ export const sendRefund = (id: string) =>
       if (!attempt)
         return yield* Effect.die(new Error(`Nobody paid what refund ${id} gives back.`));
       // The site has changed to another one, and the code of this one went with it.
-      if (!(yield* aboutProvider(attempt.provider))) return yield* byHand(row, attempt.provider);
-      const provider = yield* (yield* Providers).get(attempt.provider).pipe(Effect.result);
+      const { about, get } = yield* Providers;
+      if (!(yield* about(attempt.provider))) return yield* byHand(row, attempt.provider);
+      const provider = yield* get(attempt.provider).pipe(Effect.result);
       if (provider._tag === "Failure") return yield* later(row, provider.failure.message);
       if (provider.success.account !== attempt.account)
         return yield* byHand(row, provider.success.name, attempt.account);

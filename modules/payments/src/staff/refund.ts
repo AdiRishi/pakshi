@@ -8,7 +8,7 @@ import { together } from "../books/change.ts";
 import { nameFor } from "../books/names.ts";
 import type { StaffInput } from "../contract/staff.ts";
 import { actAt } from "../jobs.ts";
-import { aboutProvider, Providers } from "../providers.ts";
+import { Providers } from "../providers.ts";
 import { readFacts } from "../refunding/facts.ts";
 import { startRefund, stateOf } from "../refunding/refund.ts";
 import { totalOf } from "../rules/money.ts";
@@ -66,8 +66,9 @@ export const prepareRefund = Effect.fnUntraced(function* ({
 const byHandAt = Effect.fnUntraced(function* (paidBy: string | null) {
   const attempt = yield* (yield* Books).attempts.one(paidBy);
   if (!attempt) return null;
-  if (!(yield* aboutProvider(attempt.provider))) return attempt.provider;
-  const provider = yield* Effect.option((yield* Providers).get(attempt.provider));
+  const { about, get } = yield* Providers;
+  if (!(yield* about(attempt.provider))) return attempt.provider;
+  const provider = yield* Effect.option(get(attempt.provider));
   if (provider._tag === "None") return null;
   const { name, refunds, account } = provider.value;
   return refunds && account === attempt.account ? null : name;

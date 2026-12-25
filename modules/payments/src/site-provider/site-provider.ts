@@ -13,7 +13,6 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
 import { moneyText } from "../money-text.ts";
-import { accountNamed } from "../provider-tools/account.ts";
 import { patience } from "../provider-tools/ask.ts";
 import { forStaff } from "../provider-tools/for-staff.ts";
 import {
@@ -35,6 +34,10 @@ const lateMillis = 5 * 86_400_000;
 
 interface Options {
   readonly about: SitePaymentProvider;
+  /** What the books call the owner's account. */
+  readonly account: string;
+  /** Where the company sends its notices. */
+  readonly noticesUrl: string;
   /** The owner's keys, by the names in `about.secrets`. */
   readonly secrets: { readonly [name: string]: Redacted.Redacted };
   /** Has the function answer that the question names. It fails if the function throws. */
@@ -49,8 +52,14 @@ interface Options {
  * says. What our own providers have to think of is here: that a no is believed only if the company
  * doesn't have the payment, that a refund is as large as it should be, and whether it's the key.
  */
-export function siteProvider({ about, secrets, run }: Options): PaymentProvider {
-  const { title, renewals, refunds, notices, least, testKeys } = about;
+export function siteProvider({
+  about,
+  account,
+  noticesUrl,
+  secrets,
+  run,
+}: Options): PaymentProvider {
+  const { title, renewals, refunds, notices, least } = about;
   const keys = Object.fromEntries(
     Object.entries(secrets).map(([name, value]) => [name, Redacted.value(value).trim()]),
   );
@@ -119,6 +128,7 @@ export function siteProvider({ about, secrets, run }: Options): PaymentProvider 
 
   const written = (checkout: Checkout) => ({
     ...checkout,
+    noticesUrl,
     expiresAt: wireDate(checkout.expiresAt),
   });
 
@@ -144,7 +154,10 @@ export function siteProvider({ about, secrets, run }: Options): PaymentProvider 
   };
   const lookCharge: PaymentProvider["lookCharge"] = Effect.fn("SiteProvider.lookCharge")(
     function* (charge) {
-      const answer = yield* ask({ ask: "lookCharge", about: charge }, Answers.KnownCharge);
+      const answer = yield* ask(
+        { ask: "lookCharge", about: { ...charge, noticesUrl } },
+        Answers.KnownCharge,
+      );
       return answer && chargeStandingOf(charge, answer);
     },
   );
@@ -174,10 +187,7 @@ export function siteProvider({ about, secrets, run }: Options): PaymentProvider 
 
   return {
     name: title,
-    account: accountNamed(
-      keys[about.account] ?? "",
-      testKeys !== undefined && (keys[testKeys.secret] ?? "").startsWith(testKeys.begins),
-    ),
+    account,
     least: (currency) => least?.[currency] ?? 1,
     renewals: renewals
       ? {
@@ -217,7 +227,10 @@ export function siteProvider({ about, secrets, run }: Options): PaymentProvider 
     }),
 
     charge: Effect.fn("SiteProvider.charge")(function* (charge) {
-      const answer = yield* ask({ ask: "charge", about: charge }, Answers.AskedCharge);
+      const answer = yield* ask(
+        { ask: "charge", about: { ...charge, noticesUrl } },
+        Answers.AskedCharge,
+      );
       if (!("refused" in answer)) return chargeStandingOf(charge, answer);
       return (yield* lookCharge(charge)) ?? (yield* refused(answer.refused));
     }),

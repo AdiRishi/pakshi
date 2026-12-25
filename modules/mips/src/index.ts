@@ -1,2 +1,2 @@
-export { make } from "./mips.ts";
-export { type MipsSettings, settings } from "./settings.ts";
+export { about, make } from "./mips.ts";
+export type { MipsSettings } from "./settings.ts";

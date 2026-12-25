@@ -1,3 +1,4 @@
+import { sha256 } from "@repo/definition";
 import * as Redacted from "effect/Redacted";
 
 const test = "test:";
@@ -11,6 +12,17 @@ export const accountNamed = (id: string, isTest: boolean) => (isTest ? `${test}$
 /** The same for keys that say themselves whether they are for tests. */
 export const accountOf = (id: Redacted.Redacted, key: Redacted.Redacted) =>
   accountNamed(Redacted.value(id).trim(), /^(?:sk|rk|rzp)_test_/u.test(Redacted.value(key).trim()));
+
+const hashed = "hash:";
+/**
+ * The account behind a value that only its author knows. It can be the key itself, so the books get a
+ * hash, which is enough to tell two accounts apart.
+ */
+export const hashedAccount = async (value: string) =>
+  hashed + (await sha256(value.trim())).slice(0, 16);
+
+/** What the owner knows an account by. `null` for a hash, which says nothing to anybody. */
+export const readableAccount = (account: string) => (account.includes(hashed) ? null : account);
 
 /** For `LIKE` in SQL. */
 export const testAccounts = `${test}%`;

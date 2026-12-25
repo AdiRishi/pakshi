@@ -5,7 +5,6 @@ import { checkFields } from "./check/fields.ts";
 import { checkLook } from "./check/look.ts";
 import { checkNames } from "./check/names.ts";
 import { checkPath } from "./check/path.ts";
-import { checkPayments } from "./check/payments.ts";
 import { checkSchedule } from "./check/schedule.ts";
 import { checkShop } from "./check/shop.ts";
 import { checkShowIf } from "./check/show-if.ts";
@@ -30,7 +29,6 @@ export function checkDefinition(site: Checked): readonly string[] {
     ...checkTimeZone(site),
     ...checkLanguages(site),
     ...checkSecrets(site),
-    ...checkPayments(site),
     ...written.flatMap(([name, collection]) => [
       ...checkNames(name, collection),
       ...checkOwner(name, collection, site),

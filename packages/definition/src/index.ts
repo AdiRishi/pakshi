@@ -30,6 +30,7 @@ export {
 export { deployPath, staffCallPath, staffUploadPath, studioPath } from "./deployment-api/paths.ts";
 export type { EmailRefused, OutgoingEmail } from "./wire/email.ts";
 export { restoringTable } from "./hosting/restoring.ts";
+export { checkProvider, checkProviders } from "./check/payments.ts";
 export { exportWaitSeconds } from "./hosting/export-wait.ts";
 export type { BlockLabels, FieldDefinition, FieldKind, Fields } from "./fields/fields.ts";
 export { acceptedFormats, type FormatRange, refuseFormat, siteFormat } from "./site/format.ts";
@@ -41,6 +42,7 @@ export type {
   Checkout,
   CheckoutAnswer,
   HistoryAnswer,
+  MoneyAnswer,
   NoticeAnswer,
   OpenAnswer,
   ProviderAnswer,
@@ -87,6 +89,7 @@ export {
   shopCollections,
   shopCurrency,
 } from "./site/shop.ts";
+export { ownBindings } from "./hosting/own-bindings.ts";
 export { deadQueueEnding, embedding, jobRetries, workerCompatibility } from "./hosting/workers.ts";
 export {
   collectionName,

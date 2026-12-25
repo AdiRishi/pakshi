@@ -14,7 +14,7 @@ const definition: SiteDefinition = {
   },
   email: { from: "hello@site.example" },
   payments: {
-    currencies: { GBP: "stripe", MUR: "kitepay" },
+    currencies: { GBP: "stripe", MUR: "kitepay", EUR: "birdpay" },
     // By another author. Its code would run in the site.
     providers: {
       kitepay: {
@@ -23,6 +23,14 @@ const definition: SiteDefinition = {
         account: "KITEPAY_KEY",
         refunds: true,
         history: false,
+      },
+      birdpay: {
+        title: "Birdpay",
+        secrets: { BIRDPAY_KEY: "Under Keys." },
+        account: "BIRDPAY_KEY",
+        refunds: true,
+        history: false,
+        notices: { thanks: "success" },
       },
     },
   },
@@ -67,6 +75,22 @@ it("is online without its payment keys, starts no payment and holds no place", a
   expect(await start("GBP")).toEqual(refusedWith("Set STRIPE_SECRET_KEY with"));
   expect(await start("MUR")).toEqual(refusedWith("Set KITEPAY_KEY with"));
   expect(await ask("data.left", { collection: "bookings", place: {} })).toEqual({ ok: 1 });
+});
+
+it("asks the code in the site about a notice, with the key that the Runtime keeps", async () => {
+  const { post } = await openDeployer();
+  const prepared = await post("/deploy/prepare", JSON.stringify(definition));
+  const { release } = await prepared.json<{ release: number }>();
+  await post("/deploy/activate", JSON.stringify({ release }));
+  const site = exports.default({ props: { door: "site", release } });
+  const notify = async (body: string) => {
+    const url = "https://site.example/pakshi/webhooks/birdpay";
+    const answer = await site.fetch(new Request(url, { method: "POST", body }));
+    return [answer.status, await answer.text()];
+  };
+  // `tests/site.mjs` has a provider that knows its key.
+  expect(await notify("genuine")).toEqual([200, "success"]);
+  expect(await notify("forged")).toEqual([400, "Wrong signature"]);
 });
 
 it("says which webhook stays at Stripe when the owner has taken the key back", async () => {

@@ -2,18 +2,6 @@ import { decimalsOf } from "@repo/definition";
 import { countingIn } from "@repo/payments/provider-tools";
 
 /**
- * From https://docs.stripe.com/currencies, for all countries together. An account can take most of
- * them, and Stripe refuses the others by itself.
- */
-export const currencies: readonly string[] =
-  `AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BHD BIF BMD BND BOB BRL BSD BWP BYN BZD CAD
-  CDF CHF CLP CNY COP CRC CVE CZK DJF DKK DOP DZD EGP ETB EUR FJD FKP GBP GEL GIP GMD GNF GTQ GYD
-  HKD HNL HTG HUF IDR ILS INR ISK JMD JOD JPY KES KGS KHR KMF KRW KWD KYD KZT LAK LBP LKR LRD LSL
-  MAD MDL MGA MKD MMK MNT MOP MUR MVR MWK MXN MYR MZN NAD NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP
-  PKR PLN PYG QAR RON RSD RUB RWF SAR SBD SCR SEK SGD SHP SLE SOS SRD STD SZL THB TJS TND TOP TRY
-  TTD TWD TZS UAH UGX USD UYU UZS VND VUV WST XAF XCD XCG XOF XPF YER ZAR ZMW`.split(/\s+/u);
-
-/**
  * https://docs.stripe.com/currencies#zero-decimal. UGX is on that list too, but the special cases
  * below it say that 5 shillings are 500, as they do for ISK.
  */

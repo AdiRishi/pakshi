@@ -45,7 +45,7 @@ function companyNamed(
   return own ? { title: own.title, keys: Object.keys(own.secrets) } : null;
 }
 
-const googleKeys = ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"] as const;
+export const googleKeys = ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"] as const;
 
 /** The secrets without which a site can't go online, because its code or its sign-in reads them. */
 export const requiredSecrets = ({ secrets, accounts }: SiteDefinition): readonly string[] => [

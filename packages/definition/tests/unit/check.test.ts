@@ -1,7 +1,12 @@
 import { expect, it } from "vitest";
 
 import { checkDefinition } from "../../src/check.ts";
-import type { CollectionDefinition, FieldDefinition, SiteDefinition } from "../../src/index.ts";
+import {
+  checkProvider,
+  type CollectionDefinition,
+  type FieldDefinition,
+  type SiteDefinition,
+} from "../../src/index.ts";
 
 const text: FieldDefinition = { kind: "text" };
 const optional = { kind: "text", optional: true } as const;
@@ -54,27 +59,6 @@ it.each<[string, SiteDefinition, string]>([
     "a choice that is there twice",
     siteOf({ shirts: records({ size: { kind: "select", options: ["S", "M", "S"] } }) }),
     'shirts.size has the option "S" twice. Remove one of them.',
-  ],
-  [
-    "a payment provider that asks for the key of another company",
-    siteOf(
-      {},
-      {
-        payments: {
-          currencies: { MUR: "kitepay" },
-          providers: {
-            kitepay: {
-              title: "Kitepay",
-              secrets: { STRIPE_SECRET_KEY: "Your key." },
-              account: "STRIPE_SECRET_KEY",
-              refunds: false,
-              history: false,
-            },
-          },
-        },
-      },
-    ),
-    'STRIPE_SECRET_KEY can\'t be a secret of the payment provider "kitepay". Begin its name with KITEPAY_.',
   ],
   [
     "a secret that nobody could set",
@@ -226,4 +210,15 @@ it("lists all mistakes at once", () => {
     { timeZone: "x", languages: ["en", "en"] },
   );
   expect(checkDefinition(bad)).toHaveLength(3);
+});
+
+it("lets a payment provider ask only for keys with its own name in front", () => {
+  expect(checkProvider("kitepay", ["KITEPAY_KEY"])).toEqual([]);
+  expect(checkProvider("kitepay", ["STRIPE_SECRET_KEY"])).toEqual([
+    'STRIPE_SECRET_KEY can\'t be a secret of the payment provider "kitepay". Begin its name with KITEPAY_.',
+  ]);
+  for (const id of ["stripe", "pakshi", "google"])
+    expect(checkProvider(id, [`${id.toUpperCase()}_KEY`])).toEqual([
+      `"${id}" can't be the id of a payment provider, because Pakshi uses it itself.`,
+    ]);
 });

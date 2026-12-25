@@ -2,7 +2,7 @@ import { Call } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
 import { isTestAccount, pretendAccount } from "../provider-tools/account.ts";
-import { aboutProvider, noticesTo, Providers, providersIn } from "../providers.ts";
+import { noticesTo, Providers, providersIn } from "../providers.ts";
 import { theirLanguage } from "./lines.ts";
 
 /** What staff can't see otherwise: whether anybody can pay, and what is missing for it. */
@@ -12,10 +12,10 @@ export const listProviders = Effect.gen(function* () {
 });
 
 const describe = Effect.fnUntraced(function* (name: string) {
-  const { missing } = yield* Providers;
+  const { about, missing } = yield* Providers;
   const { payments } = (yield* Call).release.definition;
   const language = yield* theirLanguage;
-  const { title = name, settings = {}, wantsAddress = false } = (yield* aboutProvider(name)) ?? {};
+  const { title = name, settings = {}, wantsAddress = false } = (yield* about(name)) ?? {};
   const names = yield* missing(name);
   return {
     title,

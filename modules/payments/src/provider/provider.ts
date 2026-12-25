@@ -1,8 +1,8 @@
 import type {
   Agreement,
   Amount,
-  Charge,
-  Checkout,
+  Charge as OutsideCharge,
+  Checkout as OutsideCheckout,
   Refund,
   SavedMethod,
   TakenBack,
@@ -13,7 +13,11 @@ import type * as Redacted from "effect/Redacted";
 import type { NoticeForged, ProviderRefused, ProviderUnclear } from "./errors.ts";
 import type { Reason } from "./reason.ts";
 
-export type { Agreement, Amount, Charge, Checkout, Refund, SavedMethod, TakenBack };
+export type { Agreement, Amount, Refund, SavedMethod, TakenBack };
+
+/** Our own providers learn the address for their notices when a release goes live, or never. */
+export type Checkout = Omit<OutsideCheckout, "noticesUrl">;
+export type Charge = Omit<OutsideCharge, "noticesUrl">;
 
 export interface Opened {
   readonly entrance: Entrance;

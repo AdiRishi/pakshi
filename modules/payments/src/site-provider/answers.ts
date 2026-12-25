@@ -10,6 +10,8 @@ import type {
 } from "@repo/definition";
 import * as Schema from "effect/Schema";
 
+import { Amount, Method } from "../provider/values.ts";
+
 // The author's functions run in the site, so what they return arrives as JSON.
 
 type AnswerOf<A> = Schema.Codec<A, unknown>;
@@ -17,14 +19,6 @@ type AnswerOf<A> = Schema.Codec<A, unknown>;
 const mayLack = <S extends Schema.Constraint>(schema: S) => Schema.optional(Schema.NullOr(schema));
 /** JSON writes a date as text, and one that is wrong as `null`. */
 const Time = Schema.DateFromString;
-const Amount = Schema.Struct({
-  minor: Schema.Int,
-  currency: Schema.String.check(
-    Schema.isPattern(/^[A-Z]{3}$/u, { message: 'Write a currency as in "GBP"' }),
-  ),
-});
-const Method = Schema.Struct({ reference: Schema.String, label: Schema.String });
-
 const Processing = Schema.Struct({ state: Schema.Literal("processing") });
 const Paid = Schema.Struct({
   state: Schema.Literal("paid"),
@@ -44,7 +38,12 @@ export const RefusalOrNothing = Schema.NullOr(Refusal);
 
 export const Opened: AnswerOf<OpenAnswer | Refused> = Schema.Union([
   Schema.Struct({
-    url: Schema.String.check(Schema.isStartingWith("https://")),
+    url: Schema.String.check(
+      Schema.makeFilter(
+        (url) =>
+          URL.parse(url)?.protocol === "https:" || 'Write the whole address, with "https://"',
+      ),
+    ),
     inFrame: Schema.optionalKey(Schema.Boolean),
     reference: mayLack(Schema.String),
   }),

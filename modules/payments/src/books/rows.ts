@@ -1,5 +1,6 @@
 import * as Schema from "effect/Schema";
 
+import { Amount, Method } from "../provider/values.ts";
 import { attemptKinds, attemptStates } from "../rules/attempts.ts";
 
 const Bit = Schema.BooleanFromBit;
@@ -76,8 +77,6 @@ export const unusableReasons = [
   "undeliverable",
 ] as const;
 export type UnusableReason = (typeof unusableReasons)[number];
-
-export const Amount = Schema.Struct({ minor: Schema.Int, currency: Schema.String });
 
 /** How a dispute ended for the site's owner. */
 export const Decision = Schema.Literals(["won", "lost"]);
@@ -159,9 +158,6 @@ export const Payment = Schema.Struct({
   version: Schema.Int,
 });
 export type Payment = typeof Payment.Type;
-
-/** A card or an account that the provider keeps for later charges. */
-export const Method = Schema.Struct({ reference: Schema.String, label: Schema.String });
 
 export const Subscription = Schema.Struct({
   id: Schema.String,
