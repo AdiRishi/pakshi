@@ -15,11 +15,11 @@ import type { Step, WantedRestoring } from "./step.ts";
  */
 export const openForRestore = Effect.fn("openForRestore")(function* (
   project: Project,
-  { build, runtime, backup }: WantedRestoring,
+  { backup, ...want }: WantedRestoring,
   step: Step,
   found: Found,
 ) {
-  const deployment = yield* openDeployment(project, { build, runtime, domain: null }, step, found);
+  const deployment = yield* openDeployment(project, { ...want, domain: null }, step, found);
   const { runtimeSettings, open } = deployment;
   // A project that has a Runtime can have data, and a restore never overwrites any.
   if (found.runtime) yield* readProgress(open().askDatabase, backup);

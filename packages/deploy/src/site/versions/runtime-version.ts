@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 
-import { ownBindings } from "@repo/definition/hosting";
+import { ownBindings, type Place } from "@repo/definition/hosting";
 import * as Redacted from "effect/Redacted";
 
 import { fingerprint } from "../../build/fingerprint.ts";
@@ -39,6 +39,7 @@ export function runtimeVersion(
   {
     live,
     kept,
+    place,
     searchIndex,
     address,
     studioAddress,
@@ -49,6 +50,7 @@ export function runtimeVersion(
     readonly live: Version;
     /** The module of the version that visitors get now, which stays until the new one has taken over. */
     readonly kept: Module | null;
+    readonly place: Place | null;
     /** The index of the search, if the site has one. */
     readonly searchIndex: string | null;
     readonly address: string;
@@ -70,6 +72,7 @@ export function runtimeVersion(
     objects: [siteObjectClass],
     bindings: [
       ...runtimeBindings({
+        place,
         bucket: names.bucket,
         searchIndex,
         address,

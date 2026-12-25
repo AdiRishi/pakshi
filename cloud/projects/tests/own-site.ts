@@ -37,7 +37,12 @@ export function openOwnSite(name: string, account: FakeAccount = fakeAccount()) 
   );
   const run = <A, E>(work: Effect.Effect<A, E, Layer.Success<typeof layers>>) =>
     Effect.runPromise(Effect.provide(work, layers));
-  const deploymentOf = (build: SiteBuild) => ({ name, build, runtime: runtimeOf("first") });
+  const deploymentOf = (build: SiteBuild) => ({
+    name,
+    visitors: null,
+    build,
+    runtime: runtimeOf("first"),
+  });
   return {
     account,
     deploy: (build: SiteBuild) =>

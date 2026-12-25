@@ -44,6 +44,7 @@ export const openDeployment = Effect.fn("openDeployment")(function* (
     version: runtime.version,
     hasSearch,
     domain: want.domain,
+    place: want.visitors,
     secretsChange,
   });
   const open = yield* openRuntime(project);

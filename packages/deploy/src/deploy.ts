@@ -23,7 +23,7 @@ import {
   readAssetsRecord,
   writeAssetsRecord,
 } from "./site/versions/assets-record.ts";
-import { addressBinding, siteBindings, siteObjectClass } from "./site/versions/bindings.ts";
+import { addressBinding, hasSiteObject, siteBindings } from "./site/versions/bindings.ts";
 import { writeLabel } from "./site/versions/label.ts";
 import { checkStillLive, replaceLive, uploadOverLive } from "./site/versions/replace-live.ts";
 import { readText, runtimeFingerprint, runtimeVersion } from "./site/versions/runtime-version.ts";
@@ -89,23 +89,20 @@ const uploadFiles = Effect.fn("uploadFiles")(function* (
   );
 });
 
-const hasSiteObject = ({ live }: ClaimedWorker) =>
-  live.bindings?.some(({ class_name }) => class_name === siteObjectClass) ?? false;
-
 /**
  * Uploads a script for the Runtime Worker that has the new version beside the one that visitors
  * get. The site's object goes on with that one, because the row that names it stays. A Runtime that
  * can't say which one it is keeps none, and then the new version takes over with the upload.
  */
 const uploadRuntime = Effect.fn("uploadRuntime")(function* (
-  { runtime: code, found }: Plan,
+  { runtime: code, found, place }: Plan,
   workers: { readonly site: ClaimedWorker; readonly runtime: ClaimedWorker },
   { searchIndex }: Storage,
   pair: Pair,
   open: OpenRuntime,
 ) {
   const { site, runtime } = workers;
-  const isFirst = !hasSiteObject(runtime);
+  const isFirst = !hasSiteObject(runtime.live);
   const liveCode = isFirst
     ? null
     : yield* readVersion(runtime.name, runtime.live.id, { withCode: true });
@@ -134,6 +131,7 @@ const uploadRuntime = Effect.fn("uploadRuntime")(function* (
         runtimeVersion(found.names, code, {
           live: runtime.live,
           kept,
+          place,
           searchIndex,
           address: readText(runtime.live, addressBinding) ?? site.url,
           studioAddress: runtime.url,

@@ -1,3 +1,4 @@
+import { placeNames } from "@repo/definition/hosting";
 import { redirect } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
@@ -9,6 +10,7 @@ import { rewindCommand } from "./data/notices";
 import { listKept } from "./people/members";
 import { addOrganization, listOrganizations, openOrganizationFor } from "./people/people";
 import { sitesDomain } from "./platform";
+import { guessPlace } from "./projects/guess-place";
 import { endPreview } from "./projects/previews";
 import { listProjects, addProject, readStatus } from "./projects/projects";
 import { findOffer, takeAddress } from "./projects/transfer";
@@ -63,6 +65,8 @@ export const openProjects = createServerFn().handler(async () => {
     /** Those to which this person was invited alone. */
     alone: projects.filter(({ organizationId }) => !own.has(organizationId)).map(describe),
     sitesDomain: sitesDomain(),
+    /** `null` if nobody knows. Then they choose one themselves. */
+    place: guessPlace(),
   };
 });
 
@@ -73,14 +77,15 @@ export const createProject = createServerFn({ method: "POST" })
       .object({
         name: z.string().trim().toLowerCase().max(100),
         organization: z.string(),
+        visitors: z.enum(placeNames),
       })
       .parse(Object.fromEntries(form)),
   )
-  .handler(async ({ data: { name, organization } }) => {
+  .handler(async ({ data: { name, organization, visitors } }) => {
     const { id } = await site.accounts.require();
     const problem = await problemOf(async () => {
       const own = await openOrganizationFor(id, organization, "admin");
-      await addProject(own.id, name);
+      await addProject(own.id, name, visitors);
     });
     if (problem !== undefined) return problem;
     throw redirect({ to: "/projects/$name", params: { name } });

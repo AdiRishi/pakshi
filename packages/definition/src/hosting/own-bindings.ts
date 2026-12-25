@@ -1,6 +1,7 @@
 /** What Pakshi binds to the two Workers of a site itself, so no secret can have these names. */
 export const ownBindings = [
   "OBJECT",
+  "LOCATION_HINT",
   "JOBS",
   "FILES",
   "IMAGES",

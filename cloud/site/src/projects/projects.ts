@@ -1,5 +1,6 @@
 import { NoProject, type ProjectStatus, Refused } from "@repo/cloud-contract";
 import { refuseProjectName } from "@repo/cloud-contract/project-name";
+import type { Place } from "@repo/definition/hosting";
 import type { BuildManifest } from "@repo/deploy/shared";
 import { type RecordOf, refused } from "pakshi";
 
@@ -24,14 +25,14 @@ export const isFull = () =>
   });
 
 /** The caller has checked that this person is an admin of the organization. */
-export async function addProject(organizationId: string, name: string) {
+export async function addProject(organizationId: string, name: string, visitors: Place | null) {
   const reason = refuseProjectName(name);
   if (reason !== null) throw new Refused({ reason });
   await limitTo(20, "new-project", organizationId);
   // After a restore of this site, Cloudflare knows names that aren't in its records.
   if (foundIn(await openPlatform().isNameTaken(name)).isTaken) throw isTaken(name);
   try {
-    return await site.data.projects.create({ organizationId, name });
+    return await site.data.projects.create({ organizationId, name, visitors });
   } catch (error) {
     if (refused(error, "duplicate")) throw isTaken(name);
     if (refused(error, "full")) throw isFull();
@@ -88,6 +89,7 @@ export async function readStatus({ id, name }: Project): Promise<ProjectStatus> 
     name,
     address: mainAddressOf(name, project.mainDomain),
     studio: addressesOf(name).studio,
+    visitors: project.visitors,
     suspended: project.suspended,
     dataGoesAt: project.dataGoesAt,
     live:

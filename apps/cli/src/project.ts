@@ -1,4 +1,5 @@
 import { refuseProjectName } from "@repo/cloud-contract/project-name";
+import { type Place, placeNames, places } from "@repo/definition/hosting";
 import { AccountId, listAccounts, SiteName } from "@repo/deploy";
 import { Prompt } from "effect/cli";
 import * as Console from "effect/Console";
@@ -27,11 +28,16 @@ export class ProjectIncomplete extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >("@pakshi/cli/ProjectIncomplete")("ProjectIncomplete", { reason: Schema.String }) {
   override get message() {
-    return `${this.reason} Write ${file} as {"account": "<account ID>", "name": "my-shop"}, or for Pakshi Cloud as {"cloud": "my-shop"}.`;
+    return `${this.reason} Write ${file} as {"account": "<account ID>", "name": "my-shop", "visitors": "western-europe"}, or for Pakshi Cloud as {"cloud": "my-shop"}. "visitors" is where most of them are: ${placeNames.join(", ")}. The database is made near there once, and can't be moved later.`;
   }
 }
 
-const OwnSite = Schema.Struct({ account: AccountId, name: SiteName });
+const OwnSite = Schema.Struct({
+  account: AccountId,
+  name: SiteName,
+  /** Where most of them are. Without it, the database is made near whoever deploys first. */
+  visitors: Schema.optionalKey(Schema.Literals(placeNames)),
+});
 /** A site in its owner's Cloudflare account. */
 export type OwnSite = typeof OwnSite.Type;
 
@@ -78,7 +84,17 @@ const askForOwnSite = Effect.fnUntraced(function* (packageName: string) {
         Schema.decodeEffect(SiteName)(answer).pipe(Effect.mapError(({ message }) => message)),
     }),
   );
-  return { account, name };
+  const visitors = yield* Prompt.run(
+    Prompt.Select<Place | null>({
+      message:
+        "Where are most of the site's visitors? Its database is made near them, and can't be moved later.",
+      choices: [
+        { title: "Near this computer", value: null },
+        ...placeNames.map((value) => ({ title: places[value].title, value })),
+      ],
+    }),
+  );
+  return { account, name, ...(visitors !== null && { visitors }) };
 });
 
 const askForCloudProject = Effect.gen(function* () {

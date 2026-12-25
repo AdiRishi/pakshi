@@ -124,6 +124,21 @@ it("lets another command give orders to the live Runtime", async () => {
     .toContain('"live":1');
 });
 
+it("makes the database near most visitors once, and says so when they are somewhere else later", async () => {
+  const shop = openShop();
+  expect(await shop.warnings(buildOf("one"), null)).toEqual([
+    expect.stringContaining("doesn't say where most visitors"),
+  ]);
+  await shop.deploy(buildOf("one"), "first", "africa");
+  expect(shop.settingOfRuntime("LOCATION_HINT")).toBe("afr");
+  await shop.deploy(buildOf("two"), "second", "oceania");
+  expect(shop.settingOfRuntime("LOCATION_HINT")).toBe("afr");
+  expect(await shop.warnings(buildOf("two"), "oceania")).toEqual([
+    expect.stringMatching(/stays near visitors in Africa.*backup/u),
+  ]);
+  expect(await shop.warnings(buildOf("two"), null)).toEqual([]);
+});
+
 it("says what is missing until the site's emails can go out", async () => {
   const { account, warnings } = openShop();
   const from = (address: string) => buildOf("one", { email: { from: address } });

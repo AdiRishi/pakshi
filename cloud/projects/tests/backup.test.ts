@@ -84,12 +84,12 @@ async function restore(
 ) {
   const online = wanted();
   if (online.state !== "online") throw new Error("There is no build to restore into.");
-  const { build, runtime } = online;
+  const { build, runtime, visitors } = online;
   const bring = () => cloud.converge(project, record);
   const outcome = await onComputer(
     Effect.gen(function* () {
       const backup = yield* openBackup(folder);
-      want({ state: "restoring", build, runtime, backup: backup.about.id });
+      want({ state: "restoring", build, runtime, visitors, backup: backup.about.id });
       const ready = yield* Effect.promise(bring);
       if (ready.status !== "done") return ready;
       yield* fillSite(yield* openRuntime({ cloud, project }, "restore"), backup);

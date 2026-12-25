@@ -1,4 +1,5 @@
 import { LeftBehindSchema } from "@repo/definition/deployment-api";
+import { placeNames } from "@repo/definition/hosting";
 import { strictly } from "@repo/definition/schema";
 import { BuildId, BuildManifest } from "@repo/deploy/shared";
 import * as HttpApi from "effect/http-api/HttpApi";
@@ -36,6 +37,8 @@ export const ProjectStatus = Schema.Struct({
   address: Schema.String,
   /** Where staff open Studio. */
   studio: Schema.String,
+  /** Where most of its visitors are. The database is made near them once. */
+  visitors: Schema.NullOr(Schema.Literals(placeNames)),
   /** Pakshi Cloud took it offline. */
   suspended: Schema.Boolean,
   /** An admin deleted it. The site is offline, and at this time its data goes. */

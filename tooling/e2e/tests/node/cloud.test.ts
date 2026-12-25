@@ -134,6 +134,7 @@ async function invite(
   await signIn.getByLabel("Code").fill(code);
   await signIn.getByRole("button").first().click();
   await page.getByLabel("Name").fill(name);
+  await page.getByLabel("Where are most of its visitors?").selectOption("Africa");
   await page.getByRole("button", { name: "Make the project" }).click();
   await expect(page.getByText("Not online yet")).toBeVisible();
   return { person, page };
@@ -200,7 +201,7 @@ it("takes somebody from an invitation to a site online, lets them look after it,
   expect(await pageOf()).toBe("Up the hill");
   expect(back).toContain("`npx pakshi pull walks ../walks-4 --release 4`");
   expect((await pakshi("status")).answer).toMatch(
-    /Release 4 of walks is live[\s\S]+ 3 {2}went live/u,
+    /Release 4 of walks is live[\s\S]+near visitors in Africa[\s\S]+ 3 {2}went live/u,
   );
   await comeBack();
   await expect(page.getByText("Release 4 has been online")).toBeVisible();
@@ -256,6 +257,7 @@ it("takes somebody from an invitation to a site online, lets them look after it,
   expect((await pakshi("backup", copy)).answer).toContain("has the records of walks");
   await page.goto(`${address}/projects`);
   await page.getByLabel("Name").fill("hills");
+  await page.getByLabel("Where are most of its visitors?").selectOption("Western Europe");
   await page.getByRole("button", { name: "Make the project" }).click();
   await expect(page.getByText("Not online yet")).toBeVisible();
   await write("pakshi.json", JSON.stringify({ cloud: "hills" }));
@@ -366,6 +368,7 @@ it("saves the source of each release without secrets, and gets an earlier one ba
   // three deployments a minute.
   await page.goto(`${cloud.address}/projects`);
   await page.getByLabel("Name").fill("cliffs");
+  await page.getByLabel("Where are most of its visitors?").selectOption("Western Europe");
   await page.getByRole("button", { name: "Make the project" }).click();
   await expect(page.getByText("Not online yet")).toBeVisible();
   await write("pakshi.json", JSON.stringify({ cloud: "cliffs" }));

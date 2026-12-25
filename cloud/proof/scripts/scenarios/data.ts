@@ -55,7 +55,13 @@ export async function moveData({ editions, runtimes, open, say }: Tools) {
     say("A backup while people read and book", { files }, await visitors());
 
     const { version } = runtimes.first;
-    moved.want({ state: "restoring", build: movedBuild, runtime: version, backup: id });
+    moved.want({
+      state: "restoring",
+      build: movedBuild,
+      runtime: version,
+      backup: id,
+      visitors: "western-europe",
+    });
     say("Ready for the backup", (await moved.measure()).outcome, (await moved.open()).status);
     const runtime = await moved.openRuntime("restore");
     await onComputer(

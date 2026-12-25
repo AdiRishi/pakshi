@@ -109,6 +109,7 @@ export async function openWalks(account: FakeCloud = fakeCloud(), id = "walks-id
       build: uploaded.build,
       runtime: runtimeOf(runtime).version,
       domain: null,
+      visitors: "oceania",
     };
     return wanted;
   }

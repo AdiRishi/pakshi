@@ -21,6 +21,7 @@ it("deploys a project, changes it and goes back", async () => {
   expect(await walks.deploy(buildOf("one"))).toEqual(done(1));
   expect(await walks.page()).toEqual(online("one", 1));
   expect(await isTaken()).toBe(true);
+  expect(walks.boundTo("LOCATION_HINT")?.text).toBe("oc");
   expect([...walks.account.directory.keys()]).toEqual(["project:walks"]);
 
   expect(await walks.deploy(buildOf("two"), "second")).toEqual(done(2));

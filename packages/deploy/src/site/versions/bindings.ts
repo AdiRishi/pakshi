@@ -1,8 +1,8 @@
 import { type SiteDefinition } from "@repo/definition";
-import { ownBindings } from "@repo/definition/hosting";
+import { ownBindings, type Place, placeNames, places } from "@repo/definition/hosting";
 import * as Schema from "effect/Schema";
 
-import type { NewBinding } from "../../cloudflare/workers.ts";
+import type { NewBinding, Version } from "../../cloudflare/workers.ts";
 import { studioBinding } from "./assets-record.ts";
 
 // What the two Workers of a site are bound to. A site in its owner's account and a project on Pakshi
@@ -13,6 +13,9 @@ export const sharedSecret = "PAKSHI_SECRET";
 export const addressBinding = "SITE_ADDRESS";
 /** The Runtime's own address, for links to Studio in emails to staff. */
 const studioAddressBinding = "STUDIO_ADDRESS";
+
+/** Where Cloudflare makes the site's object, which has the database. */
+const placeBinding = "LOCATION_HINT";
 
 const ownNames: ReadonlySet<string> = new Set(ownBindings);
 /** A secret that Pakshi made, and that nobody has to know. */
@@ -40,12 +43,15 @@ const named = (bindings: {
 export const siteObjectClass = "SiteObject";
 
 export const runtimeBindings = ({
+  place,
   bucket,
   searchIndex,
   address,
   studioAddress,
   ...host
 }: {
+  /** `null` to let Cloudflare choose one near whoever asks first. */
+  readonly place: Place | null;
   readonly bucket: string;
   /** `null` for a site that never had a search. */
   readonly searchIndex: string | null;
@@ -70,6 +76,7 @@ export const runtimeBindings = ({
 }) =>
   named({
     OBJECT: { type: "durable_object_namespace", class_name: siteObjectClass },
+    ...(place !== null && { [placeBinding]: { type: "plain_text", text: places[place].hint } }),
     FILES: { type: "r2_bucket", bucket_name: bucket },
     IMAGES: { type: "images" },
     AI: { type: "ai" },
@@ -79,6 +86,16 @@ export const runtimeBindings = ({
     [studioAddressBinding]: { type: "plain_text", text: studioAddress },
     ...host,
   });
+
+/** Whether a version of the Runtime Worker has the class. */
+export const hasSiteObject = ({ bindings = [] }: Pick<Version, "bindings">) =>
+  bindings.some(({ class_name }) => class_name === siteObjectClass);
+
+/** The place for which a Runtime's object was made, or `null` if nobody chose one. */
+export const readPlace = ({ bindings = [] }: Pick<Version, "bindings">) => {
+  const hint = bindings.find(({ name }) => name === placeBinding)?.text;
+  return placeNames.find((name) => places[name].hint === hint) ?? null;
+};
 
 /** The secrets in the definition come on top, from where the owner has put them. */
 export const siteBindings = (

@@ -44,7 +44,7 @@ it("takes a deleted project offline at once, and its data after a week", async (
       text: expect.stringContaining("https://tom-site.example/hook"),
     }),
   ]);
-  await expect(visitor.run(() => addProject(organizationId, "tom-site"))).rejects.toThrow(
+  await expect(visitor.run(() => addProject(organizationId, "tom-site", "asia"))).rejects.toThrow(
     "is taken",
   );
 });

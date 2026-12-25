@@ -1,4 +1,5 @@
 import { entrypoints } from "@repo/cloud-edge/names";
+import type { Place } from "@repo/definition/hosting";
 import {
   filesToKeep,
   fingerprint,
@@ -26,11 +27,13 @@ export const runtimeSettingsOf = Effect.fnUntraced(function* (
     version,
     hasSearch,
     domain,
+    place,
     secretsChange,
   }: {
     readonly version: string;
     readonly hasSearch: boolean;
     readonly domain: string | null;
+    readonly place: Place | null;
     /** From `lastChange`. */
     readonly secretsChange: string;
   },
@@ -45,6 +48,7 @@ export const runtimeSettingsOf = Effect.fnUntraced(function* (
   ];
   const bindingsOf = (id: string) =>
     runtimeBindings({
+      place,
       bucket,
       searchIndex: hasSearch ? searchIndex : null,
       address,

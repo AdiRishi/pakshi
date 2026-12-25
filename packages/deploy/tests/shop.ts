@@ -1,5 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import type { SiteDefinition } from "@repo/definition";
+import type { Place } from "@repo/definition/hosting";
 import {
   accountId,
   fakeAccount,
@@ -148,17 +149,17 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop") {
       { name: "studio/v/local/index.html", bytes: Buffer.from(`Studio of ${runtime}`) },
       { name: `studio/assets/${runtime}.js`, bytes: Buffer.from(runtime) },
     ]);
-  const deployment = (build: SiteBuild, runtime = "first") =>
-    planDeployment({ name, build, runtime: runtimeOf(runtime) });
-  const deploy = (build: SiteBuild, runtime?: string) =>
-    deployment(build, runtime).pipe(Effect.flatMap(deploySite));
+  const deployment = (build: SiteBuild, runtime = "first", visitors: Place | null = "asia") =>
+    planDeployment({ name, visitors, build, runtime: runtimeOf(runtime) });
+  const deploy = (build: SiteBuild, runtime?: string, visitors?: Place) =>
+    deployment(build, runtime, visitors).pipe(Effect.flatMap(deploySite));
 
   const destroy = findOwned(name).pipe(Effect.flatMap(destroySite));
 
   const backUpTo = (folder: string) =>
     Effect.flatMap(openToBackUp(name), (site) => backUp(site, folder));
   const restoreFrom = (folder: string, build: SiteBuild) =>
-    restoreSite({ name, build, runtime: runtimeOf("new") }, folder);
+    restoreSite({ name, visitors: null, build, runtime: runtimeOf("new") }, folder);
   const workOf = (command: Command) => {
     if (command === "destroy") return destroy;
     if ("backUpTo" in command) return backUpTo(command.backUpTo).pipe(Effect.asVoid, Effect.orDie);
@@ -194,8 +195,10 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop") {
       return account.fetch(url + path, { headers });
     },
     /** What a deployment and its dry run tell the owner to do. */
-    warnings: (build: SiteBuild) => run(Effect.flatMap(deployment(build), findWarnings)),
-    deploy: (build: SiteBuild, runtime?: string) => run(deploy(build, runtime)),
+    warnings: (build: SiteBuild, visitors?: Place | null) =>
+      run(Effect.flatMap(deployment(build, "first", visitors), findWarnings)),
+    deploy: (build: SiteBuild, runtime?: string, visitors?: Place) =>
+      run(deploy(build, runtime, visitors)),
     /** Runs a command until the process dies at one request. `false` if it was done before. */
     async dieAt(at: number, applied: boolean, command: Command) {
       const { fetch, died } = account.dyingFetch(at, applied);

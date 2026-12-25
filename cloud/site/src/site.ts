@@ -1,3 +1,4 @@
+import { placeNames } from "@repo/definition/hosting";
 import { defineSite, field, records } from "pakshi";
 
 /** So that one page shows them all. */
@@ -100,6 +101,12 @@ export const site = defineSite({
       fields: {
         name: field.text(),
         organizationId: field.reference({ to: "organizations" }),
+        visitors: field.select({
+          options: placeNames,
+          optional: true,
+          label: "Where most visitors are",
+          help: "Its database was made near there, and stays there.",
+        }),
         suspended: field.boolean(),
         dataGoesAt: field.datetime({
           optional: true,

@@ -123,7 +123,7 @@ export async function invite(name: string) {
     await addOrganization({ id: accountId, email: `${name}@example.com`, name, guest: false });
     const [organization] = await listOrganizations(accountId);
     const organizationId = organization?.id ?? "";
-    const { id: projectId } = await addProject(organizationId, `${name}-site`);
+    const { id: projectId } = await addProject(organizationId, `${name}-site`, "asia");
     return { organizationId, projectId };
   });
   const { token, ask } = await login(visitor, `${name}'s laptop`);
