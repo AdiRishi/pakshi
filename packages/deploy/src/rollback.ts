@@ -6,7 +6,7 @@ import { copyVersion } from "./site/copy-version.ts";
 import { NoSuchRelease } from "./site/errors.ts";
 import { readLabel, writeLabel } from "./site/label.ts";
 import { lookAtLiveSite } from "./site/look.ts";
-import { runtimeClient } from "./site/runtime-client.ts";
+import { openRuntime } from "./site/runtime-client.ts";
 import { switchTo } from "./site/switch.ts";
 
 /**
@@ -14,9 +14,9 @@ import { switchTo } from "./site/switch.ts";
  * a release only ever adds to the database.
  */
 export const rollBack = Effect.fn("rollBack")(function* (name: string, wanted: number | null) {
-  const { site, runtime, release: live } = yield* lookAtLiveSite(name);
+  const { site, runtime, database, release: live } = yield* lookAtLiveSite(name);
   const report = yield* Progress;
-  const client = runtimeClient(runtime, runtime.live, true);
+  const client = (yield* openRuntime(runtime, database))(runtime.live);
   if (wanted === live) {
     yield* client.activate(live);
     return { release: live, from: live };

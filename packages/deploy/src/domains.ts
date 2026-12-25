@@ -7,15 +7,15 @@ import {
   findNameServers,
   listDomains,
 } from "./cloudflare/domains.ts";
-import { deployVersion } from "./cloudflare/workers.ts";
 import { Progress } from "./progress.ts";
 import { AskHostname } from "./site/ask-hostname.ts";
 import { copyVersion } from "./site/copy-version.ts";
 import { keepAsking, NotYet } from "./site/keep-asking.ts";
 import { writeLabel } from "./site/label.ts";
 import { type LiveSite, lookAtLiveSite } from "./site/look.ts";
-import { runtimeClient, tokenBinding } from "./site/runtime-client.ts";
-import { addressBinding, newToken, readText } from "./site/runtime-version.ts";
+import { replaceLive } from "./site/replace-live.ts";
+import { openRuntime } from "./site/runtime-client.ts";
+import { addressBinding, readText } from "./site/runtime-version.ts";
 import { readRelease, releasePath } from "./site/switch.ts";
 
 export const Hostname = Schema.String.check(
@@ -48,18 +48,20 @@ const askAt = Effect.fnUntraced(function* (hostname: string, servers: readonly s
 });
 
 /** Tells the Runtime which address goes into emails, and where a payment comes back to. */
-const setMainAddress = Effect.fnUntraced(function* ({ runtime }: LiveSite, address: string) {
+const setMainAddress = Effect.fnUntraced(function* (
+  { runtime, database }: LiveSite,
+  address: string,
+) {
   if (readText(runtime.live, addressBinding) === address) return;
   const version = yield* copyVersion(runtime.name, runtime.live, {
     secretsOf: runtime.live,
     change: new Map([
       [addressBinding, { type: "plain_text", name: addressBinding, text: address }],
-      [tokenBinding, newToken()],
     ]),
     tag: writeLabel(runtime.label),
   });
-  yield* deployVersion(runtime.name, version.id);
-  yield* runtimeClient(runtime, version, true).status;
+  yield* replaceLive(runtime, version);
+  yield* (yield* openRuntime(runtime, database))(version).status;
 });
 
 const mainOf = ({ site, runtime }: LiveSite) => readText(runtime.live, addressBinding) ?? site.url;

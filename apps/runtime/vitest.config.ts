@@ -12,7 +12,6 @@ export default workerTests({
       PAKSHI_SECRET: "shared",
       PAKSHI_KEY: "a key for tests that is long enough",
       SITE_ADDRESS: "https://site.example",
-      DEPLOY_TOKEN: "deployer",
       PAKSHI_VERSION: "test",
       SIMULATED: "true",
     },

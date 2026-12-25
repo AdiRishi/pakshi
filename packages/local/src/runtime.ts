@@ -1,6 +1,12 @@
 import { randomBytes } from "node:crypto";
 
-import { workerCompatibility, type OutgoingEmail, type SiteDefinition } from "@repo/definition";
+import {
+  deployerKeyMinutes,
+  newDeployerKey,
+  workerCompatibility,
+  type OutgoingEmail,
+  type SiteDefinition,
+} from "@repo/definition";
 import {
   Miniflare,
   Response as WorkerResponse,
@@ -69,7 +75,6 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
   const { worker, storage, site, address, sharedAs } = options;
   const name = sharedAs ?? "pakshi-runtime";
   const secret = options.secret ?? randomBytes(32).toString("hex");
-  const token = randomBytes(32).toString("hex");
   const runtime: MiniflareWorkerConfig = {
     name,
     ...workerCompatibility,
@@ -86,7 +91,6 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
       PAKSHI_SECRET: text(secret),
       // The same at every start, so that a developer stays signed in to Studio.
       PAKSHI_KEY: text("only for development on this computer"),
-      DEPLOY_TOKEN: text(token),
       PAKSHI_VERSION: text("local"),
       SIMULATED: text("true"),
     },
@@ -123,10 +127,21 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
   const { href: url } = await miniflare.ready;
   const sitesDoor = await miniflare.getWorker(door);
 
+  const database = await miniflare.getD1Database("DB", name);
+  let known = { key: "", until: 0 };
+  /** The Runtime takes orders from whoever can write into its database, as when it is deployed. */
+  const readKey = async () => {
+    if (known.until > Date.now()) return known.key;
+    const { key, statements } = await newDeployerKey();
+    await database.batch(statements.map((statement) => database.prepare(statement)));
+    known = { key, until: Date.now() + deployerKeyMinutes * 60_000 };
+    return key;
+  };
+
   const send = async (method: "GET" | "POST", path: string, body?: string) => {
     const response = await fetch(new URL(path, url), {
       method,
-      headers: { Authorization: `Bearer ${token}` },
+      headers: { Authorization: `Bearer ${await readKey()}` },
       ...(body !== undefined && { body }),
     });
     const answer = await response.text();
