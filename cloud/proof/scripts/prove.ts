@@ -12,7 +12,7 @@ import { comeBack } from "./scenarios/offline.ts";
 import { useEverything } from "./scenarios/parity.ts";
 import { foundBy } from "./scenarios/scenario.ts";
 import { stopEverywhere } from "./scenarios/stop.ts";
-import { uploadWrongly } from "./scenarios/uploads.ts";
+import { useTheBucket } from "./scenarios/uploads.ts";
 
 const scenarios = {
   change: changeWhilePeopleVisit,
@@ -21,7 +21,7 @@ const scenarios = {
   offline: comeBack,
   parity: useEverything,
   stop: stopEverywhere,
-  uploads: uploadWrongly,
+  uploads: useTheBucket,
   worker: runInAWorker,
 };
 

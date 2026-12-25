@@ -1,39 +1,47 @@
 import { openCloud } from "@repo/cloud-projects";
 
 import { account, bucketKeys, findZone, prefix, token, withText } from "../account.ts";
-import { online, type Tools, until } from "./scenario.ts";
+import type { OpenProject } from "../project.ts";
+import { foundBy, online, type Tools, until } from "./scenario.ts";
 
 /**
- * How far a customer's domain gets here. `arishi.dev` has no Cloudflare for SaaS, so Cloudflare
- * refuses the hostname itself, after Pakshi has seen the proof in the DNS.
+ * Lets a project connect a hostname. `arishi.dev` has no Cloudflare for SaaS, so Cloudflare refuses
+ * the hostname itself, after Pakshi has seen the proof in the DNS and has given the project its claim.
  */
-export async function proveDomain(tools: Tools) {
-  const { installation, masterSecret, editions, runtimes, open, say } = tools;
-  const project = open("site");
-  project.want(online(await project.upload(editions.one), runtimes.first));
-  await project.measure();
+export async function openDomain(
+  { installation, masterSecret }: Pick<Tools, "installation" | "masterSecret">,
+  { project, passOn }: OpenProject,
+  hostname: string,
+) {
   const cloud = openCloud({
     installation: { ...installation, domainsZone: await findZone() },
     account,
     token,
     masterSecret,
     bucketKeys: bucketKeys ?? { id: "none", secret: "none" },
-    fetch: project.passOn,
+    fetch: passOn,
   });
-  const asked = await cloud.domainRecords(project.project, `${prefix}-customer.arishi.dev`);
-  if (asked.status !== "done") throw new Error(asked.reason);
-  const { proof, address } = asked.records;
-  say("What the customer sets", asked.records.address);
+  const { records } = foundBy(await cloud.domainRecords(project, hostname));
   const set = async () => {
     try {
-      const answer = await cloud.setDomain(project.project, address.name);
-      if (answer.status !== "done") throw new Error(answer.reason);
-      return { isSeen: answer.state !== "unproven", words: answer.state };
+      const { state } = foundBy(await cloud.setDomain(project, hostname));
+      return { isSeen: state !== "unproven", words: state };
     } catch (error) {
-      // Only then does Pakshi ask for the hostname.
       return { isSeen: true, words: String(error) };
     }
   };
+  return { records, set };
+}
+
+/** How far a customer's domain gets here. */
+export async function proveDomain(tools: Tools) {
+  const { editions, runtimes, open, say } = tools;
+  const project = open("site");
+  project.want(online(await project.upload(editions.one), runtimes.first));
+  await project.measure();
+  const { records, set } = await openDomain(tools, project, `${prefix}-customer.arishi.dev`);
+  const { proof, address } = records;
+  say("What the customer sets", address);
 
   await withText(proof.name, "pakshi-project=of-somebody-else", async () => {
     say("With the proof of another project", (await set()).words);
