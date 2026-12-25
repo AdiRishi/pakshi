@@ -1,5 +1,5 @@
 import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
-import type { ReactElement, ReactNode } from "react";
+import { useId, type ReactElement, type ReactNode } from "react";
 
 import type { Action, LinkAction } from "../actions/action.ts";
 import { Button } from "../actions/button.tsx";
@@ -7,6 +7,7 @@ import { ActionMenu } from "../actions/menu.tsx";
 import { PlainLink } from "../actions/text-link.tsx";
 import { useUi } from "../app/context.ts";
 import { Saving, type SavingOptions } from "../form/saving.tsx";
+import { Readable } from "./readable.tsx";
 
 interface PageProps {
   title: string;
@@ -55,8 +56,12 @@ export function Page({
   children,
 }: PageProps) {
   const { texts } = useUi();
+  const id = useId();
   return (
-    <div className="mx-auto w-full max-w-7xl px-4 pt-5 pb-16 has-data-save-bar:pb-0 md:px-8 md:pt-7">
+    <Readable
+      labelledBy={id}
+      className="mx-auto w-full max-w-7xl px-4 pt-5 pb-16 has-data-save-bar:pb-0 md:px-8 md:pt-7"
+    >
       <Saving {...saving}>
         <title>{title}</title>
         <header className="mb-5 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
@@ -71,7 +76,9 @@ export function Page({
               </PlainLink>
             )}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <h1 className="text-xl wrap-anywhere">{title}</h1>
+              <h1 id={id} className="text-xl wrap-anywhere">
+                {title}
+              </h1>
               {state}
             </div>
             {facts !== undefined && <div className="text-muted-foreground mt-1">{facts}</div>}
@@ -104,13 +111,15 @@ export function Page({
         {aside === undefined ? (
           children
         ) : (
-          <div className="grid items-start gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_19rem]">
-            <div className="grid min-w-0 gap-8">{children}</div>
-            <aside className="lg:border-border grid gap-8 lg:border-s lg:ps-8">{aside}</aside>
+          <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_19rem]">
+            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8">{children}</div>
+            <aside className="lg:border-border grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8 lg:border-s lg:ps-8">
+              {aside}
+            </aside>
           </div>
         )}
       </Saving>
-    </div>
+    </Readable>
   );
 }
 
@@ -139,20 +148,29 @@ interface SectionProps {
   children: ReactNode;
 }
 
-export const Section = ({ title, description, action, children }: SectionProps) => (
-  <section className="grid gap-3">
-    <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
-      <div>
-        <h2 className="text-base">{title}</h2>
-        {description !== undefined && (
-          <p className="text-muted-foreground max-w-prose text-pretty">{description}</p>
+export function Section({ title, description, action, children }: SectionProps) {
+  const id = useId();
+  return (
+    <Readable labelledBy={id} className="grid grid-cols-[minmax(0,1fr)] gap-3">
+      <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+        <div>
+          <h2 id={id} className="text-base">
+            {title}
+          </h2>
+          {description !== undefined && (
+            <p className="text-muted-foreground max-w-prose text-pretty">{description}</p>
+          )}
+        </div>
+        {action && (
+          <span className="-my-1.5">
+            <Button {...action} variant="quiet" />
+          </span>
         )}
-      </div>
-      {action && <Button {...action} variant="quiet" />}
-    </header>
-    {children}
-  </section>
-);
+      </header>
+      {children}
+    </Readable>
+  );
+}
 
 /** Names with their values, such as what a payment consists of. Empty values are left out. */
 export const Facts = ({ items }: { items: readonly (readonly [string, ReactNode])[] }) => (

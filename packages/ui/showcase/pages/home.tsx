@@ -1,8 +1,19 @@
-import { dayText, moneyText } from "@repo/definition";
-import { Bars, Figure, Figures, LineChart, NextStep, Notice, Page, Section, useUi } from "@repo/ui";
+import {
+  Bars,
+  Figure,
+  Figures,
+  LineChart,
+  LinkList,
+  Mark,
+  Notice,
+  Page,
+  Section,
+  useFormat,
+  useUi,
+} from "@repo/ui";
 
 import { countStates } from "../data/server.ts";
-import { go } from "../route.ts";
+import { PageLink } from "../link.tsx";
 
 const sales = [
   18400, 22150, 9800, 31200, 27650, 40300, 38900, 21700, 25400, 19900, 33150, 29800, 47200, 24300,
@@ -13,21 +24,37 @@ const before = [
 
 export function HomePage() {
   const { language } = useUi();
-  const money = (amount: number) => moneyText(amount, "INR", language);
+  const { money, day } = useFormat();
   const waiting = countStates()["toSend"] ?? 0;
   return (
     <Page title="Home">
       <div className="grid gap-8">
-        <NextStep
-          title={`${waiting} orders to send`}
-          action={{ label: "Open them", onAction: () => go("/orders") }}
-        >
-          The oldest one was paid seven days ago.
-        </NextStep>
+        <Section title="Waiting for you">
+          <LinkList
+            label="Waiting for you"
+            rows={[
+              {
+                id: "orders",
+                lead: waiting,
+                label: "Orders to send",
+                detail: "The oldest one was paid seven days ago.",
+                link: <PageLink to="/orders" />,
+              },
+              {
+                id: "enquiries",
+                lead: 3,
+                label: "New enquiries",
+                detail: "The Okafor family asks for two places.",
+                end: <Mark tone="waiting">Since Tuesday</Mark>,
+                link: <PageLink to="/board" />,
+              },
+            ]}
+          />
+        </Section>
         <Figures>
           <Figure
             label="Sales, last 14 days"
-            value={money(389850_00)}
+            value={money(389850_00, "INR")}
             change={{ by: 0.18, than: "than the 14 days before" }}
           />
           <Figure
@@ -47,11 +74,11 @@ export function HomePage() {
             title="Sales per day"
             names={{ value: "Last 14 days", before: "The 14 days before" }}
             points={sales.map((value, at) => ({
-              label: dayText(`2026-12-${13 + at}`, language),
+              label: day(`2026-12-${13 + at}`),
               value: value * 100,
               before: (before[at] ?? 0) * 100,
             }))}
-            format={money}
+            format={(value) => money(value, "INR")}
             formatShort={(value) =>
               (value / 100).toLocaleString(language, {
                 style: "currency",

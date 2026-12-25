@@ -80,12 +80,20 @@ export function FieldsPage() {
     },
   });
   return (
-    <Page title="Fields" saving={{ isNew: true }}>
+    <Page
+      title="Fields"
+      saving={{
+        isNew: true,
+        submit: "Add customer",
+        note: "They get no email about it.",
+        done: "Customer added",
+      }}
+    >
       <div className="max-w-2xl">
         <Form form={form}>
           <Fields
             title="Text"
-            description="Press Save to see what is missing. The name “Tom” is taken."
+            description="Press “Add customer” to see what is missing. The name “Tom” is taken."
           >
             <TextField label="Name" {...form.field("name")} />
             <TextField type="email" label="Email" {...form.field("email")} />

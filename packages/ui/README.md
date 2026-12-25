@@ -27,10 +27,17 @@ ui-sdk lets an agent in the browser read a page and press its buttons. An agent 
 
 - An `Action` that does one of these has `asks`: a question, what happens, and what the button says. `Button`, `ActionMenu`, the table, the board and the command palette all ask first. Only a person can press the button that agrees.
 - A form that does one of these has `needsPerson`. Its button carries the same mark.
+- Changing what somebody may do, such as a role, has the kind `allow`.
 - `askToLeave` asks before somebody loses what they typed. There is no other question without a mark.
 - No button looks red without one of them, because the colour comes from `kind`.
 
 The sentence that the agent stops at is the one that the person reads. The components can't know that a plain `onAction` deletes something, so whoever writes one still has to give it `asks`. The server checks who may do what in any case, because the mark is only on the page.
+
+## What an agent reads
+
+`Page` and `Section` give an agent their texts, one for each line that a person reads: the state of an order, its items with their amounts, an address. A row of a table, an entry of a list and a pair of `Facts` are a line each. Whatever else belongs together, such as a number with its name, gets the attribute `data-line`. A `DataTable`, a `Board`, a `Calendar` and the fields say themselves what is in them, and so does a `Section` in another one.
+
+So text that isn't in a `Page` or a dialog is text that an agent doesn't know of.
 
 ## Forms
 
@@ -51,6 +58,7 @@ const form = useForm({
 ```
 
 - `Page` saves every `Form` in it with one button, also those in its narrow column. It shows the mistakes of all of them before it sends the first one. A `Form` outside of a `Page` is an error.
+- The button says "Save". If more happens than that, `saving` has another word for it in `submit`, and says what in `note` or `needsPerson`.
 - `FormDialog` is a form over the page or beside it. However somebody closes it, they are asked before they lose what they typed.
 - Nothing that somebody typed is cut or changed in silence. A text that is too long, or a number that is too large, says so and stops the form.
 - `save` gives back `{ mistakes: { title: "…" } }` if the server refuses, and each mistake stands at its field.
@@ -59,6 +67,7 @@ const form = useForm({
 
 - Whatever a person can press, an agent finds by its name. So a link is a `TextLink` and never a plain `<a>`, and a button is a `Button`.
 - Every word that a component says itself is in `src/texts`, in English and in French. ui-sdk has English words of its own, such as "Previous month". Give each one another text here.
+- Amounts and times come from `useFormat`, so that a moment reads the same in a list, on a page and in its history: "Today, 5:58 am".
 - Colours come from the tokens in `src/tokens.css`. There is no second palette.
 - Tailwind is for layout. `src/parts.css` has the looks that ui-sdk's theme lacks.
 - Use logical sides such as `ms-2` and `start-0`, so that a page also works from right to left.

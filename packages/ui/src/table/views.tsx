@@ -53,7 +53,7 @@ export function Views({
         className="ui-views"
       >
         {views.map(({ id, name, count }) => (
-          <SegmentedControlItem key={id} value={id}>
+          <SegmentedControlItem key={id} value={id} data-line>
             {name}
             {/* An agent finds a view by its name alone, so the number isn't in the text. */}
             {count !== undefined && <span data-count={count.toLocaleString(language)} />}

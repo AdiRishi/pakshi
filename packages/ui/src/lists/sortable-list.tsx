@@ -106,7 +106,9 @@ export function SortableList<Item>({
                     <GripVertical aria-hidden />
                   </ActionMenu>
                 </Handle>
-                <div className="min-w-0 flex-1 wrap-anywhere">{children(item)}</div>
+                <div className="min-h-8 min-w-0 flex-1 content-center wrap-anywhere">
+                  {children(item)}
+                </div>
               </Item>
             )
           );
@@ -130,7 +132,7 @@ const Item = ({ value, isGrid, children }: ItemProps) =>
     {
       className: clsx(
         "bg-background relative data-dragging:z-10 data-moving:bg-muted data-dragging:[translate:var(--drag-x,0)_var(--drag-y,0)]",
-        !isGrid && "border-border flex items-center gap-2 border-b py-1.5",
+        !isGrid && "border-border flex items-start gap-2 border-b py-1.5",
         isGrid && "border-border border",
       ),
       children,

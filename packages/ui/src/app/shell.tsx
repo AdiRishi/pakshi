@@ -5,8 +5,10 @@ import {
   DrawerTitle,
   DrawerTrigger,
 } from "@ui-sdk/react/drawer";
+import clsx from "clsx";
 import { Menu } from "lucide-react";
 import {
+  Fragment,
   useState,
   useSyncExternalStore,
   type ComponentProps,
@@ -24,6 +26,8 @@ export interface Place {
   readonly icon?: ReactNode;
   /** How much waits there, such as orders to send. */
   readonly count?: number;
+  /** The pages below it. An app gives them only while somebody is in one of them. */
+  readonly places?: readonly Place[] | undefined;
 }
 
 interface ShellProps {
@@ -113,25 +117,46 @@ function Places({ menu }: Pick<ShellProps, "menu">) {
           {title !== undefined && (
             <h2 className="text-muted-foreground px-2 pb-1 text-xs font-normal">{title}</h2>
           )}
-          {places.map(({ label, link, icon, count }) => (
-            <PlainLink
-              key={label}
-              link={link}
-              className="hover:bg-muted aria-[current=page]:bg-muted flex min-h-8 items-center gap-2 px-2 aria-[current=page]:font-semibold pointer-coarse:min-h-11 [&>svg]:size-4 [&>svg]:shrink-0"
-            >
-              {icon}
-              <span className="min-w-0 flex-1 truncate">{label}</span>
-              {/* An agent finds a place by its name alone, so the number isn't in the text. */}
-              {count !== undefined && count > 0 && (
-                <span
-                  data-count={count.toLocaleString(language)}
-                  className="text-muted-foreground font-normal tabular-nums"
-                />
-              )}
-            </PlainLink>
+          {places.map((place) => (
+            <Fragment key={place.label}>
+              <PlaceLink place={place} language={language} />
+              {place.places?.map((below) => (
+                <PlaceLink key={below.label} place={below} language={language} isBelow />
+              ))}
+            </Fragment>
           ))}
         </div>
       ))}
     </nav>
   );
 }
+
+interface PlaceLinkProps {
+  place: Place;
+  language: string;
+  isBelow?: boolean;
+}
+
+const PlaceLink = ({
+  place: { label, link, icon, count },
+  language,
+  isBelow = false,
+}: PlaceLinkProps) => (
+  <PlainLink
+    link={link}
+    className={clsx(
+      "hover:bg-muted aria-[current=page]:bg-muted flex min-h-8 items-center gap-2 pe-2 aria-[current=page]:font-semibold pointer-coarse:min-h-11 [&>svg]:size-4 [&>svg]:shrink-0",
+      isBelow ? "ps-8" : "ps-2",
+    )}
+  >
+    {!isBelow && icon}
+    <span className="min-w-0 flex-1 truncate">{label}</span>
+    {/* An agent finds a place by its name alone, so the number isn't in the text. */}
+    {count !== undefined && count > 0 && (
+      <span
+        data-count={count.toLocaleString(language)}
+        className="text-muted-foreground font-normal tabular-nums"
+      />
+    )}
+  </PlainLink>
+);

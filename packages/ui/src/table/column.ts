@@ -13,7 +13,8 @@ export interface Column<Row> extends ColumnBase {
   readonly isNumber?: boolean;
   /** A long text, which takes the room that is left and is cut off there. */
   readonly isText?: boolean;
-  /** Where it stands on a phone: beside the title, below it, or not at all. */
+  /** Where it stands on a phone: beside the title, below it, or not at all. Those that a phone
+   * doesn't show are also the first to go where a table gets too narrow. */
   readonly onPhone?: "beside" | "below" | "hidden";
   /** Shows only when somebody asks for it. */
   readonly isExtra?: boolean;

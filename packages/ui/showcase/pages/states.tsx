@@ -1,6 +1,7 @@
 import {
   Button,
   CopyText,
+  Disclosure,
   Empty,
   Loaded,
   Loading,
@@ -29,6 +30,7 @@ const notAnswered = new Error("The server didn't answer.");
 
 export function StatesPage() {
   const [isOpen, setIsOpen] = useState(false);
+  const [isUnfolded, setIsUnfolded] = useState(false);
   const [questions, setQuestions] = useState([
     "When do you open?",
     "Do you ship to Mauritius?",
@@ -106,6 +108,18 @@ export function StatesPage() {
           >
             {(question) => question}
           </SortableList>
+        </Section>
+        <Section title="A part that opens">
+          <Disclosure
+            title="Quote"
+            summary="My father knew the vat by its smell."
+            isOpen={isUnfolded}
+            onOpenChange={setIsUnfolded}
+          >
+            <p className="ps-6">
+              My father knew the vat by its smell. I need a thermometer, but don't tell him.
+            </p>
+          </Disclosure>
         </Section>
         <Section title="A command">
           <CopyText text="npx pakshi deploy --to production" label="Copy the command" />

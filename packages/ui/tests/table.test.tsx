@@ -10,7 +10,7 @@ import { screen } from "@testing-library/react";
 import { useState } from "react";
 import { expect, test } from "vitest";
 
-import { press, show, type } from "./show.tsx";
+import { press, settle, show, type } from "./show.tsx";
 
 const rows = ["a", "b", "c", "d"].map((id) => ({ id, name: `Order ${id.toUpperCase()}` }));
 const all: SavedView = { id: "all", name: "All", view: {} };
@@ -20,9 +20,16 @@ const paid: SavedView = {
   view: { filters: { state: { choices: ["paid"] } } },
 };
 
+const refused: SavedView = {
+  id: "refused",
+  name: "Refused",
+  view: { filters: { state: { choices: ["refused"] } } },
+  empty: { title: "Nobody refused a parcel" },
+};
+
 /** The orders of a shop that has 240, with a page of four on the screen. */
 function Orders({ onSelected }: { onSelected?: (selected: Selected) => void }) {
-  const [views, setViews] = useState<SavedView[]>([{ ...all, canChange: true }, paid]);
+  const [views, setViews] = useState<SavedView[]>([{ ...all, canChange: true }, paid, refused]);
   const [view, setView] = useState<ListView>(() => openView(all));
   const { cursor, pages } = useCursorPages(view);
   return (
@@ -30,10 +37,11 @@ function Orders({ onSelected }: { onSelected?: (selected: Selected) => void }) {
       <output aria-label="Asked for">{JSON.stringify({ view, cursor })}</output>
       <DataTable
         label="Orders"
-        rows={rows}
-        total={240}
+        rows={view.id === "refused" ? [] : rows}
+        total={view.id === "refused" ? 0 : 240}
         title={{ name: "name", label: "Order", isSortable: true, textOf: ({ name }) => name }}
         columns={[]}
+        search="Search"
         filters={[
           {
             name: "state",
@@ -117,6 +125,21 @@ test("a changed view can be kept under a name, with its filters and its order", 
     sort: { by: "name", isDescending: false },
   });
   expect(screen.getByRole("radio", { name: "Paid, by number" }).ariaChecked).toBe("true");
+});
+
+test("a view shows only what was filtered beyond it, and says when it is done", async () => {
+  show(<Orders />);
+  await open("Paid");
+  expect(screen.queryByRole("button", { name: /^Remove the filter/u })).toBeNull();
+  await press("Filter");
+  await press("Sent");
+  expect(screen.getByRole("button", { name: /^Remove the filter State/u })).toBeTruthy();
+
+  await open("Refused");
+  expect(screen.getByText("Nobody refused a parcel")).toBeTruthy();
+  await type("Search", "Rohan");
+  await settle(400);
+  expect(screen.getByText("Nothing found")).toBeTruthy();
 });
 
 test("another view starts at its first page", async () => {

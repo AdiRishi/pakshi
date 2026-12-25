@@ -34,7 +34,7 @@
     /* Takes the room that the others leave, and ends where that does. */
     &[data-text] {
       width: 100%;
-      min-width: 12rem;
+      min-width: 9rem;
       max-width: 0;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -133,6 +133,13 @@
     border-radius: var(--ui-radius);
     background: var(--ui-muted);
     object-fit: cover;
+  }
+}
+
+/* On a small computer or a tablet, the columns that a phone doesn't show go first. */
+@container (width < 62rem) {
+  [data-slot="data-table"] :is(th, td)[data-phone="hidden"] {
+    display: none;
   }
 }
 
