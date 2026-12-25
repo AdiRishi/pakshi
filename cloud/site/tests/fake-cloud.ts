@@ -19,6 +19,10 @@ export default async function start(project: TestProject) {
     one: packedBuild("one"),
     two: packedBuild("two"),
     broken: packedBuild("broken page"),
+    shop: packedBuild("shop", {
+      secrets: ["WEATHER_KEY"],
+      payments: { currencies: { GBP: "stripe" } },
+    }),
   });
   return stop;
 }

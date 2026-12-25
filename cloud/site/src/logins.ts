@@ -88,7 +88,7 @@ export async function finishLogin({
   await site.email.send({
     to: account.email,
     subject: `${computer} can now deploy your projects`,
-    text: `Somebody signed in to Pakshi Cloud with the \`pakshi\` command on ${computer}. It can deploy your projects and read their status.\n\nIf that wasn't you, disconnect it here: ${site.url("/account")}`,
+    text: `Somebody signed in to Pakshi Cloud with the \`pakshi\` command on ${computer}. It can do there what you can: deploy your projects, and where you are an admin also change their secrets and domains and delete them.\n\nIf that wasn't you, disconnect it here: ${site.url("/account")}`,
   });
   return { token, email: account.email };
 }
@@ -101,7 +101,7 @@ export async function openLogin(token: string) {
   // A deployment asks every second, and nobody needs to know it so exactly.
   if (login.usedAt.getTime() < site.now().getTime() - hour)
     await site.data.logins.update(login.id, { usedAt: site.now() });
-  return { id: login.id, account: login.account };
+  return { login: login.id, account: login.account };
 }
 
 export const endLogin = (id: string) => site.data.logins.delete(id, { forever: true });

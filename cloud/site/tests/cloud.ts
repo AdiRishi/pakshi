@@ -8,12 +8,12 @@ import { afterAll, inject } from "vitest";
 import { z } from "zod";
 
 import { allowComputer } from "../src/logins";
-import { listOrganizations } from "../src/people";
+import { addOrganization, listOrganizations } from "../src/people";
 import { addProject } from "../src/projects";
 import { site } from "../src/site";
 
 const Answer = z.object({ page: z.string() });
-type Page = "one" | "two" | "broken";
+type Page = "one" | "two" | "broken" | "shop";
 
 const { address, domains, secrets } = inject("cloud");
 passOn({ to: address, domains });
@@ -50,24 +50,35 @@ export function commandOf(visitor: TestVisitor, token: string | null = null) {
     Effect.runPromise(Effect.flatMap(open, call));
 }
 
+/** What happens outside of Pakshi Cloud, as `serve.ts` in `cloud/projects/tests` knows it. */
+export const outside = (happens: {
+  readonly records?: readonly { readonly name: string; readonly value: string }[];
+  readonly hostnames?: "active";
+  readonly webhooks?: readonly { provider: string; account: string; url: string }[];
+}) => fetch(new URL("/outside", address), { method: "POST", body: JSON.stringify(happens) });
+
+/** Lets the visitor's computer in, as `pakshi login` does, and gives its command. */
+export async function login(visitor: TestVisitor, computer: string) {
+  const secret = crypto.randomUUID();
+  const code = await visitor.run(() => allowComputer({ request: hashOf(secret), computer }));
+  const { token } = await commandOf(visitor)((cloud) =>
+    cloud.login.finish({ payload: { secret, code } }),
+  );
+  return { token, ask: commandOf(visitor, token) };
+}
+
 /** Somebody who was invited, with a project and the login of their command. */
 export async function invite(name: string) {
   const visitor = await local.visitor({ email: `${name}@example.com`, name });
   const accountId = visitor.accountId ?? "";
   const { organizationId, projectId } = await visitor.run(async () => {
+    await addOrganization({ id: accountId, email: `${name}@example.com`, name, guest: false });
     const [organization] = await listOrganizations(accountId);
     const organizationId = organization?.id ?? "";
     const { id: projectId } = await addProject(organizationId, `${name}-site`);
     return { organizationId, projectId };
   });
-  const secret = crypto.randomUUID();
-  const code = await visitor.run(() =>
-    allowComputer({ request: hashOf(secret), computer: `${name}'s laptop` }),
-  );
-  const { token } = await commandOf(visitor)((cloud) =>
-    cloud.login.finish({ payload: { secret, code } }),
-  );
-  const ask = commandOf(visitor, token);
+  const { token, ask } = await login(visitor, `${name}'s laptop`);
   const params = { project: `${name}-site` };
   const want = (build: string) =>
     ask((cloud) => cloud.project.deploy({ params, payload: { build } }));
@@ -97,7 +108,7 @@ export async function invite(name: string) {
   };
 }
 
-async function upload(
+export async function upload(
   ask: ReturnType<typeof commandOf>,
   params: { readonly project: string },
   page: string,

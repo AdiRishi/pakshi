@@ -5,7 +5,8 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import type * as Redacted from "effect/Redacted";
 
-import { CloudApi, WithLogin } from "./api.ts";
+import { WithLogin } from "./access.ts";
+import { CloudApi } from "./api.ts";
 import { contractVersion, versionHeader } from "./version.ts";
 
 /** Every call of the Cloud site at this address, as whoever has the login. */

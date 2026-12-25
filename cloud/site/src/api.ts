@@ -3,13 +3,16 @@ import {
   CloudApi,
   CommandTooOld,
   contractVersion,
-  CurrentLogin,
+  CurrentCaller,
+  CurrentPerson,
   CurrentProject,
+  DeployKeyRefused,
   FromCommand,
   LoginNeeded,
   NeedsRole,
   NoProject,
   NotNow,
+  OnlyPeople,
   OnProject,
   Refused,
   versionHeader,
@@ -27,9 +30,13 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Scheduler from "effect/Scheduler";
 
-import { endLogin, finishLogin, openLogin } from "./logins";
+import { deleteProject } from "./deletion";
+import { connectDomain, listDomains, removeDomain } from "./domains";
+import { accountIdOf, openCaller } from "./keys";
+import { endLogin, finishLogin } from "./logins";
 import { openProjectFor } from "./people";
 import { linkForOwner, listProjects, offerBuild, readStatus } from "./projects";
+import { deleteSecret, listSecrets, saveSecrets } from "./secrets";
 import { deploy, rollBack } from "./wanted";
 
 // What the `pakshi` command asks. All that it does is plain code, which the pages use as well.
@@ -67,10 +74,25 @@ const withLogin = Layer.succeed(
   WithLogin,
   WithLogin.of({
     login: Effect.fnUntraced(function* (call, { credential }) {
-      const login = yield* answer(() => openLogin(Redacted.value(credential)), LoginNeeded);
-      return yield* Effect.provideService(call, CurrentLogin, login);
+      const caller = yield* answer(
+        () => openCaller(Redacted.value(credential)),
+        LoginNeeded,
+        DeployKeyRefused,
+      );
+      return yield* Effect.provideService(call, CurrentCaller, caller);
     }),
   }),
+);
+
+const onlyPeople = Layer.succeed(
+  OnlyPeople,
+  OnlyPeople.of(
+    Effect.fnUntraced(function* (call) {
+      const caller = yield* CurrentCaller;
+      if ("key" in caller) return yield* new DeployKeyRefused({ reason: "only deploys" });
+      return yield* Effect.provideService(call, CurrentPerson, caller);
+    }),
+  ),
 );
 
 /** The one place that decides who may do something with a project, for every call. */
@@ -78,13 +100,14 @@ const onProject = Layer.succeed(
   OnProject,
   OnProject.of(
     Effect.fnUntraced(function* (call, { endpoint }) {
-      const { account } = yield* CurrentLogin;
+      const caller = yield* CurrentCaller;
       const { project = "" } = yield* HttpRouter.params;
       const needed = Context.get(endpoint.annotations, NeedsRole);
       const found = yield* answer(
-        () => openProjectFor(account.id, project, needed),
+        () => openProjectFor("key" in caller ? caller : caller.account, project, needed),
         NoProject,
         AdminNeeded,
+        DeployKeyRefused,
       );
       return yield* Effect.provideService(call, CurrentProject, found);
     }),
@@ -97,10 +120,12 @@ const login = HttpApiBuilder.group(CloudApi, "login", (calls) =>
 
 const account = HttpApiBuilder.group(CloudApi, "account", (calls) =>
   calls
-    .handle("logout", () => Effect.flatMap(CurrentLogin, ({ id }) => answer(() => endLogin(id))))
-    .handle("me", () => Effect.map(CurrentLogin, ({ account: { email } }) => ({ email })))
+    .handle("logout", () =>
+      Effect.flatMap(CurrentPerson, ({ login }) => answer(() => endLogin(login))),
+    )
+    .handle("me", () => Effect.map(CurrentPerson, ({ account: { email } }) => ({ email })))
     .handle("projects", () =>
-      Effect.flatMap(CurrentLogin, ({ account }) => answer(() => listProjects(account.id))),
+      Effect.flatMap(CurrentPerson, ({ account }) => answer(() => listProjects(account.id))),
     ),
 );
 
@@ -118,8 +143,12 @@ const project = HttpApiBuilder.group(CloudApi, "project", (calls) =>
       "deploy",
       Effect.fnUntraced(function* ({ payload }) {
         const project = yield* CurrentProject;
-        const { account } = yield* CurrentLogin;
-        yield* answer(() => deploy(project, payload.build, account.id), Refused);
+        const caller = yield* CurrentCaller;
+        const by = {
+          accountId: accountIdOf(caller),
+          deployKey: "key" in caller ? caller.name : null,
+        };
+        yield* answer(() => deploy(project, payload.build, by), Refused);
       }),
     )
     .handle("rollBack", ({ payload }) =>
@@ -134,6 +163,54 @@ const project = HttpApiBuilder.group(CloudApi, "project", (calls) =>
     ),
 );
 
+const secrets = HttpApiBuilder.group(CloudApi, "secrets", (calls) =>
+  calls
+    .handle("list", () =>
+      Effect.flatMap(CurrentProject, (project) =>
+        answer(() => listSecrets(project), Refused, NotNow),
+      ),
+    )
+    .handle("set", ({ params: { name }, payload }) =>
+      Effect.flatMap(CurrentProject, (project) =>
+        answer(() => saveSecrets(project, [{ name, ...payload }]), Refused, NotNow),
+      ),
+    )
+    .handle("delete", ({ params: { name } }) =>
+      Effect.flatMap(CurrentProject, (project) =>
+        answer(() => deleteSecret(project, name), Refused, NotNow),
+      ),
+    ),
+);
+
+const domains = HttpApiBuilder.group(CloudApi, "domains", (calls) =>
+  calls
+    .handle("list", () =>
+      Effect.flatMap(CurrentProject, (project) => answer(() => listDomains(project), Refused)),
+    )
+    .handle("connect", ({ params: { hostname }, payload }) =>
+      Effect.flatMap(CurrentProject, (project) =>
+        answer(() => connectDomain(project, hostname, payload.main), Refused, NotNow),
+      ),
+    )
+    .handle("remove", ({ params: { hostname } }) =>
+      Effect.flatMap(CurrentProject, (project) =>
+        answer(async () => ({ main: await removeDomain(project, hostname) }), Refused, NotNow),
+      ),
+    ),
+);
+
+const deletion = HttpApiBuilder.group(CloudApi, "deletion", (calls) =>
+  calls.handle(
+    "start",
+    Effect.fnUntraced(function* () {
+      const project = yield* CurrentProject;
+      const caller = yield* CurrentCaller;
+      const dataGoesAt = yield* answer(() => deleteProject(project, accountIdOf(caller)), Refused);
+      return { dataGoesAt };
+    }),
+  ),
+);
+
 /** Cloudflare logs every request itself, but not why one failed. */
 const logFailures = HttpRouter.middleware(
   Effect.tapCauseIf(Cause.hasDies, (cause) => Effect.logError("A call failed", cause)),
@@ -142,8 +219,8 @@ const logFailures = HttpRouter.middleware(
 
 export const { handler: answerCall } = HttpRouter.toWebHandler(
   HttpApiBuilder.layer(CloudApi).pipe(
-    Layer.provide([login, account, project]),
-    Layer.provide([fromCommand, withLogin, onProject]),
+    Layer.provide([login, account, project, secrets, domains, deletion]),
+    Layer.provide([fromCommand, withLogin, onlyPeople, onProject]),
     Layer.provideMerge(logFailures),
     Layer.provide(HttpServer.layerServices),
     // One isolate answers many requests, and work for one must never wait in the queue of another.

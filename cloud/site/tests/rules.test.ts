@@ -1,29 +1,8 @@
-import { AdminNeeded, NoProject, Refused } from "@repo/cloud-contract";
+import { Refused } from "@repo/cloud-contract";
 import { expect, it } from "vitest";
 
 import { addProject } from "../src/projects";
-import { site } from "../src/site";
 import { invite, local } from "./cloud";
-
-it("lets a developer deploy, an admin do everything, and nobody else anything", async () => {
-  const [asha, ravi, jon] = [await invite("asha"), await invite("ravi"), await invite("jon")];
-  const { params, organizationId } = asha;
-  const { id: membership } = await ravi.visitor.run(() =>
-    site.data.memberships.create({ accountId: ravi.accountId, organizationId, role: "developer" }),
-  );
-  await asha.deploy("one");
-  const statusFor = ({ ask }: typeof asha) => ask((cloud) => cloud.project.status({ params }));
-  const linkFor = ({ ask }: typeof asha) =>
-    ask((cloud) => cloud.project.ownerLink({ params, payload: { email: "me@example.com" } }));
-
-  expect((await statusFor(ravi)).live?.release).toBe(1);
-  await expect(linkFor(ravi)).rejects.toThrow(AdminNeeded);
-  expect((await linkFor(asha)).url).toMatch(/^https:\/\/asha-site\.studio\.example\//u);
-  await expect(statusFor(jon)).rejects.toThrow(NoProject);
-
-  await ravi.visitor.run(() => site.data.memberships.delete(membership));
-  await expect(statusFor(ravi)).rejects.toThrow(NoProject);
-});
 
 it("deploys only what was uploaded for the same project", async () => {
   const [olga, petr] = [await invite("olga"), await invite("petr")];

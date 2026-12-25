@@ -1,0 +1,65 @@
+import { expect, it } from "vitest";
+
+import { listSecrets } from "../src/secrets";
+import { invite, local, outside } from "./cloud";
+
+it("asks for the secrets that a site needs, and goes online without payment keys", async () => {
+  const zoe = await invite("zoe");
+  const { params, ask } = zoe;
+  const set = async (name: string, reader: "site" | "runtime") => {
+    await ask((cloud) =>
+      cloud.secrets.set({ params: { ...params, name }, payload: { value: "a value", reader } }),
+    );
+    await local.advance("0 minutes");
+  };
+
+  await zoe.deploy("shop");
+  expect((await zoe.status()).refused?.reason).toContain("WEATHER_KEY");
+  const project = { id: zoe.projectId, name: "zoe-site", organizationId: zoe.organizationId };
+  const { missing } = await zoe.visitor.run(() => listSecrets(project));
+  expect(missing[0]).toEqual({ name: "WEATHER_KEY", reader: "site", company: null });
+
+  await set("WEATHER_KEY", "site");
+  await zoe.deploy("shop");
+  const keys = [
+    { company: "Stripe", name: "STRIPE_ACCOUNT" },
+    { company: "Stripe", name: "STRIPE_SECRET_KEY" },
+  ];
+  expect(await zoe.status()).toMatchObject({ refused: null, missingKeys: keys });
+  for (const { name } of keys) await set(name, "runtime");
+  expect((await zoe.status()).missingKeys).toEqual([]);
+  const listed = await ask((cloud) => cloud.secrets.list({ params }));
+  expect(listed).toEqual({
+    site: ["WEATHER_KEY"],
+    runtime: ["STRIPE_ACCOUNT", "STRIPE_SECRET_KEY"],
+  });
+});
+
+it("makes a domain the main address once it works, and gives that up when it goes", async () => {
+  const max = await invite("max");
+  const { params, ask } = max;
+  await max.deploy("one");
+  const add = async (hostname: string) => {
+    const found = await ask((cloud) =>
+      cloud.domains.connect({ params: { ...params, hostname }, payload: { main: false } }),
+    );
+    await local.advance("0 minutes");
+    return found;
+  };
+  const hostname = "www.max.example";
+
+  const first = await add(hostname);
+  expect(first).toMatchObject({ state: "unproven", main: false });
+  await outside({ records: first.records.filter(({ type }) => type === "TXT") });
+  expect(await add(hostname)).toMatchObject({ state: "waiting", main: false });
+  expect((await max.status()).address).toBe("https://max-site.sites.example");
+  await outside({ hostnames: "active" });
+  expect(await add(hostname)).toMatchObject({ state: "ready", main: true });
+  expect(await max.status()).toMatchObject({ address: `https://${hostname}`, working: null });
+
+  const { main } = await ask((cloud) => cloud.domains.remove({ params: { ...params, hostname } }));
+  await local.advance("0 minutes");
+  expect(main).toBe("https://max-site.sites.example");
+  expect(await max.status()).toMatchObject({ address: main, working: null, refused: null });
+  expect((await ask((cloud) => cloud.domains.list({ params }))).domains).toEqual([]);
+});

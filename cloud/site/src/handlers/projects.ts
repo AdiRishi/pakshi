@@ -1,7 +1,8 @@
 import { field } from "pakshi";
 
+import { deleteForGood } from "../deletion";
 import { site } from "../site";
-import { bringBack, runAgain, suspend } from "../wanted";
+import { bringBack, start, suspend } from "../wanted";
 
 /** A run that lives says something before each wait, and waits at most four minutes. */
 const silence = 5 * 60 * 1000;
@@ -13,9 +14,11 @@ site.job("start-dead-runs-again", {
     const dead = site.data.projects.all({
       where: { run: { not: null }, progressAt: { lt: lastSign } },
     });
-    for await (const { id } of dead) await runAgain(id);
+    for await (const { id } of dead) await start(id);
   },
 });
+
+site.job("delete-projects-for-good", { cron: "13 * * * *", run: deleteForGood });
 
 site.action("projects", "suspend", {
   label: "Suspend",

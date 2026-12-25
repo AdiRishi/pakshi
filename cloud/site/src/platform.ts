@@ -54,6 +54,7 @@ export const sitesDomain = () => installation().sitesDomain;
 /** What a method of the platform found, for whoever waits for it now. */
 export function foundIn<Found>(outcome: Outcome<Found>) {
   if (outcome.status === "refused") throw new Refused({ reason: outcome.reason });
-  if (outcome.status === "later") throw new NotNow({ reason: outcome.reason });
+  if (outcome.status === "later")
+    throw new NotNow({ reason: `${outcome.reason} Try again in a minute.` });
   return outcome;
 }
