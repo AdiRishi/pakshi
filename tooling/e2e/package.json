@@ -3,12 +3,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "vitest run --passWithNoTests",
+    "test": "vitest run && vitest run -c vitest.node.config.ts",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
     "@pakshi/cli": "workspace:*",
     "@pakshi/module": "workspace:*",
+    "@repo/local": "workspace:*",
     "@repo/staff-client": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@tanstack/react-router": "catalog:",

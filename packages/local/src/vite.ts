@@ -8,7 +8,6 @@ import type { EnvironmentModuleNode, Plugin, PluginOption } from "vite";
 import { runtimeWorker } from "./bundled-runtime.ts";
 import { describeBuild } from "./describe.ts";
 import { develop } from "./develop.ts";
-import { testPlugin } from "./vite-test.ts";
 
 const entry = "virtual:pakshi/worker";
 const entryCode = `
@@ -33,7 +32,7 @@ const text = (value: string) => ({ type: "text" as const, value });
  * ```
  */
 export function pakshi(): PluginOption {
-  if (process.env.VITEST) return testPlugin();
+  if (process.env.VITEST) return import("./vite-test.ts").then(({ testPlugins }) => testPlugins());
 
   // A site in development and its Runtime share it. A deployment gives both another one.
   const secret = randomBytes(32).toString("hex");
