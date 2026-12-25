@@ -61,7 +61,10 @@ export async function openSite() {
   const deletion = Layer.effect(
     AccountDeletion,
     Effect.map(Access, ({ forget }) =>
-      AccountDeletion.of({ prepare: (id) => Effect.succeed(forget(id)) }),
+      AccountDeletion.of({
+        prepare: (id) => Effect.succeed(forget(id)),
+        orRefuse: Effect.die,
+      }),
     ),
   );
   const site = await openModules({

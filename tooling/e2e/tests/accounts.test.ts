@@ -16,10 +16,23 @@ const site = defineSite({
   data: {
     songs: content({ fields: { title: field.text() } }),
     absences: records({ owned: true, fields: { evening: field.date() } }),
+    scores: records({
+      label: "Borrowed scores",
+      owned: true,
+      whenAccountDeleted: "refuse",
+      fields: { title: field.text() },
+    }),
   },
 });
 const local = await startTestSite(site);
 afterAll(() => local.stop());
+
+const deleteAccount = (visitor: Awaited<ReturnType<typeof local.visitor>>) =>
+  visitor.fetch("/pakshi/account/delete", {
+    method: "POST",
+    headers: { Origin: "https://site.test" },
+    body: new URLSearchParams(),
+  });
 
 it("keeps what belongs to a member apart, until they delete their account", async () => {
   const asha = await local.visitor({ email: "asha@choir.example", voice: "alto" });
@@ -39,17 +52,29 @@ it("keeps what belongs to a member apart, until they delete their account", asyn
     expect(items).toMatchObject([{ accountId, account: { email: "asha@choir.example" } }]);
   });
 
-  const deleted = await asha.fetch("/pakshi/account/delete", {
-    method: "POST",
-    headers: { Origin: "https://site.test" },
-    body: new URLSearchParams(),
-  });
-  expect(deleted.status).toBe(303);
+  expect((await deleteAccount(asha)).status).toBe(303);
   await ravi.run(async () => {
     expect((await site.data.absences.list()).items).toEqual([]);
     expect(await site.accounts.get(accountId)).toBeNull();
     expect(await Array.fromAsync(site.access.holders("songs"))).toEqual([]);
   });
+});
+
+it("keeps an account while it has something that must be settled first", async () => {
+  const lena = await local.visitor({ email: "lena@choir.example", voice: "alto" });
+  const { id } = await lena.run(async () => {
+    await site.data.absences.mine.create({ evening: "2027-04-01" });
+    return site.data.scores.mine.create({ title: "Requiem" });
+  });
+
+  const refused = await deleteAccount(lena);
+  expect(refused.status).toBe(409);
+  expect(await refused.text()).toContain("Borrowed scores");
+  await lena.run(async () => {
+    expect((await site.data.absences.mine.list()).items).toHaveLength(1);
+    await site.data.scores.mine.delete(id);
+  });
+  expect((await deleteAccount(lena)).status).toBe(303);
 });
 
 it("finds the accounts that want letters, and knows from which country somebody comes", async () => {

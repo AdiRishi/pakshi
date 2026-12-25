@@ -1,5 +1,5 @@
 import type { Html, Visit } from "@repo/pages";
-import type { Call } from "@repo/runtime";
+import type { Call, Refusal, RuleBroken } from "@repo/runtime";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import type { SqlError } from "effect/sql/SqlError";
@@ -30,6 +30,8 @@ export class AccountDeletion extends Context.Service<
   {
     /** For the batch that deletes it. Its row is still there while these run. */
     readonly prepare: (accountId: string) => Statements;
+    /** Why one of its statements stopped the batch. */
+    readonly orRefuse: (broken: RuleBroken) => Effect.Effect<never, Refusal>;
   }
 >()("@repo/accounts/AccountDeletion") {}
 
