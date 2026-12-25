@@ -9,7 +9,7 @@ import { offerFor, textOf } from "../page/offer.ts";
 import { giveBack } from "../refunding/refund.ts";
 import { settle } from "../settling/settle.ts";
 import { needsAccount } from "../starting/buyer.ts";
-import { saleOf } from "../starting/start.ts";
+import { saleOf } from "../starting/sale.ts";
 import { pretendBank } from "./bank.ts";
 import { inDatabase } from "./store.ts";
 

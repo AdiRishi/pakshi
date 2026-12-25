@@ -75,7 +75,7 @@ export const plansOf = Effect.fnUntraced(function* (
   };
 });
 
-export const termsOf = (one: Subscription) => ({
+const termsOf = (one: Subscription) => ({
   opens: one.opens,
   record: recordOf(one),
   amount: one.price,

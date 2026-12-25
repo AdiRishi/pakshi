@@ -18,6 +18,8 @@ import { nextPaymentOf } from "./next-payment.ts";
 import { endNow, finish } from "./over.ts";
 
 const hour = 3_600_000;
+/** An attempt has a clock of its own, and its answer sets the next step. This is for one that got lost. */
+const untilAnswered = 24 * hour;
 /** How old the last comparison with the provider may be when a card is charged. */
 const beforeCharging = 5 * 60_000;
 
@@ -76,7 +78,7 @@ const charge = Effect.fnUntraced(function* (books: Books, one: Subscription) {
     else yield* settle(running.id);
     const later = yield* books.subscription(one.id);
     if (later?.nextAt != null && later.version === one.version)
-      yield* postpone(books, later, now + hour);
+      yield* postpone(books, later, now + (running.state === "open" ? hour : untilAnswered));
     return;
   }
   const { method, provider, account } = one;
@@ -99,8 +101,11 @@ const charge = Effect.fnUntraced(function* (books: Books, one: Subscription) {
     ...(isNew
       ? [insert("payments", { ...payment, state: "processing" })]
       : [unchanged("payments", payment), update("payments", payment.id, { state: "processing" })]),
-    update("payments_subscriptions", one.id, { nextPayment: payment.id, nextAt: now + hour }),
-    yield* actAt("subscription", one.id, now + hour),
+    update("payments_subscriptions", one.id, {
+      nextPayment: payment.id,
+      nextAt: now + untilAnswered,
+    }),
+    yield* actAt("subscription", one.id, now + untilAnswered),
     insert("payments_attempts", {
       id,
       paymentId: payment.id,
@@ -136,14 +141,16 @@ const payNothing = Effect.fnUntraced(function* (books: Books, payment: Payment) 
 });
 
 const remind = Effect.fnUntraced(function* (books: Books, one: Subscription) {
-  const { batch, now, insert, unchanged, news, tell } = books;
+  const { batch, now, insert, update, unchanged, news, tell } = books;
   const { payment, isNew } = yield* nextPaymentOf(books, one);
   const reminders = afterReminder(one, now);
   const id = yield* nameFor("news", payment.id, "to_pay", reminders);
   const about = { payment: payment.id, subscription: one.id };
   yield* batch([
     unchanged("payments_subscriptions", one),
-    ...(isNew ? [insert("payments", payment)] : []),
+    ...(isNew
+      ? [insert("payments", payment)]
+      : [unchanged("payments", payment), update("payments", payment.id, { state: "open" })]),
     ...(yield* saveSubscription(books, one, { nextPayment: payment.id, reminders })),
     news(id, "to_pay", about, { first: reminders === 1 }),
     yield* actAt("news", id),
@@ -189,15 +196,15 @@ export const replace = Effect.fnUntraced(function* (books: Books, one: Subscript
 
 const end = Effect.fnUntraced(function* (books: Books, one: Subscription) {
   const { batch, now } = books;
+  const payment = one.nextPayment === null ? null : yield* books.payment(one.nextPayment);
+  // The bank may still say yes, so nothing ends before it has answered.
+  if (payment?.state === "processing") return yield* postpone(books, one, now + untilAnswered);
   if (one.replacedBy !== null) {
     const next = yield* books.subscription(one.replacedBy);
     // One batch ends this one and starts the next, so that nobody is without access in between.
     if (next?.state === "waiting" && next.startsAt <= now) return yield* start(books, next);
     return yield* batch(yield* replace(books, one));
   }
-  const payment = one.nextPayment === null ? null : yield* books.payment(one.nextPayment);
-  // The bank may still say yes, so nothing ends before it has answered.
-  if (payment?.state === "processing") return yield* postpone(books, one, now + hour);
   const because = one.renews ? "payment_failed" : "not_renewed";
   yield* batch(yield* endNow(books, one, because));
   const over = yield* books.subscription(one.id);

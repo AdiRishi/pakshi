@@ -9,6 +9,7 @@ import { currentPerson, personOf } from "./people.ts";
 /** Who buys, as far as anybody knows before they pay. */
 export interface KnownBuyer {
   readonly accountId: string | null;
+  /** Their browser. Before they signed in, it may have started this purchase. */
   readonly guest: string | null;
   readonly email: string | null;
   readonly name: string | null;
@@ -29,7 +30,7 @@ export const needsAccount = Effect.fnUntraced(function* (
 });
 
 /** Only the owner of a record can subscribe for it. Nobody else learns that it exists. */
-export const checkRecord = Effect.fnUntraced(function* (
+const checkRecord = Effect.fnUntraced(function* (
   sale: Pick<Sale, "for" | "every">,
   accountId: string | null,
 ) {
@@ -63,7 +64,7 @@ export const readBuyer = Effect.fnUntraced(function* (
   const owner = person ?? (accountId === null ? null : yield* personOf(accountId));
   return {
     accountId,
-    guest: person ? null : (visitor?.guest ?? null),
+    guest: visitor?.guest ?? null,
     email: given.email?.trim() || owner?.email || null,
     name: given.name?.trim() || owner?.name || null,
     emailIsGiven: Boolean(given.email?.trim()),

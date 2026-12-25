@@ -12,7 +12,8 @@ import { compareWhatIsLate } from "../notices/compare.ts";
 import type { Checkout, Entrance, PaymentProvider } from "../provider/index.ts";
 import { chargesAlone, providerNameFor, Providers, siteAddress } from "../providers.ts";
 import { deliver } from "../settling/arrive.ts";
-import { checkoutOf, close, holdLonger, settle } from "../settling/settle.ts";
+import { checkoutOf } from "../settling/asked.ts";
+import { close, holdLonger, settle } from "../settling/settle.ts";
 import { offerFor, textOf, type Offer } from "./offer.ts";
 import { everyWord } from "./words.ts";
 

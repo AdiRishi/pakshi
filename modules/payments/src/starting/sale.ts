@@ -1,6 +1,7 @@
 import { Call, Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
+import { recordFor, type Payment } from "../books/rows.ts";
 import type { OneRecord, PaymentsInput } from "../contract/index.ts";
 import { opensOf } from "../rules/opens.ts";
 import type { RecordName } from "../rules/plans.ts";
@@ -63,4 +64,16 @@ export const readSale = Effect.fnUntraced(function* (input: PaymentsInput<"payme
     for: input.for && nameOf(input.for),
     once,
   } satisfies Sale;
+});
+
+/** For the page, which shows the same thing that the site started. */
+export const saleOf = (payment: Payment): Omit<Sale, "creates"> & Pick<Payment, "creates"> => ({
+  title: payment.title,
+  amount: { minor: payment.price, currency: payment.currency },
+  creates: payment.creates,
+  opens: payment.opens,
+  until: payment.opensUntil,
+  every: payment.every,
+  for: recordFor(payment),
+  once: payment.once,
 });

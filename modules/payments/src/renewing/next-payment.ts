@@ -10,17 +10,18 @@ const day = 86_400_000;
 
 /** The payment for the period that comes next. Its name says which one, also after a restore. */
 export const nextPaymentOf = Effect.fnUntraced(function* (books: Books, one: Subscription) {
-  if (one.nextPayment !== null) {
-    const known = yield* books.payment(one.nextPayment);
-    if (known) return { payment: known, isNew: false };
-  }
+  const id =
+    one.nextPayment ?? (yield* nameFor("payment", one.id, one.countedFrom, one.periods + 1));
+  // It is closed if the buyer stopped the plan and then changed their mind.
+  const known = yield* books.payment(id);
+  if (known) return { payment: known, isNew: false };
   const calendar = { from: one.countedFrom, periods: one.periods };
   // Pakshi didn't run for so long that they had nothing from it, so they don't pay for that time.
   const wasAway = one.failures === 0 && books.now > one.paidUntil + graceDays * day;
   const coming = wasAway ? { from: books.now, periods: 1 } : next(calendar);
   const record = recordOf(one);
   const payment: Payment = {
-    id: yield* nameFor("payment", one.id, one.countedFrom, one.periods + 1),
+    id,
     purchase: null,
     extension: one.extension,
     secret: newSecret(),

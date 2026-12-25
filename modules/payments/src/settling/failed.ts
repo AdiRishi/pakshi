@@ -93,13 +93,18 @@ const periodUnpaid = Effect.fnUntraced(function* (
         : { failures, failedAt: one.failedAt ?? now }),
       ...(revoked && { method: null, reminders: now >= one.paidUntil ? 2 : 1 }),
     })),
-    books.news(
-      news,
-      needsBuyer ? "to_pay" : "payment_failed",
-      { payment: payment.id, subscription: one.id },
-      { first: failures === 1 },
-    ),
-    yield* actAt("news", news),
+    // Nobody has to pay for a plan that stops anyway.
+    ...(one.renews && one.replacedBy === null
+      ? [
+          books.news(
+            news,
+            needsBuyer ? "to_pay" : "payment_failed",
+            { payment: payment.id, subscription: one.id },
+            { first: failures === 1 },
+          ),
+          yield* actAt("news", news),
+        ]
+      : []),
   ];
   if (one.accountId !== null && one.opens && one.state === "active")
     statements.push(...(yield* access.change(reasonFor(one.accountId, one.id), periodOf(one))));

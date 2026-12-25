@@ -384,6 +384,10 @@ export async function openSite({ definition: site = definition }: Options = {}) 
       charges: () => runtime(bank.chargesMade),
     },
     advanceTo,
+    /** Time passes, and Pakshi doesn't run. */
+    sleepUntil: (time: number) => {
+      now = time;
+    },
     advance: (time: number) => advanceTo(now + time),
     hourly,
     settleDown: sendDue,

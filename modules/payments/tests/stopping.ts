@@ -67,6 +67,16 @@ export const stopPlan = (): Step => async (_, asha) => {
   if (plan) await asha.send(plan.manageUrl, [["do", "stop"]]);
 };
 
+export const bankFeels = (mood: Parameters<TestSite["bank"]["feel"]>[0]) => (): Step => (site) =>
+  site.bank.feel(mood);
+
+/** Pays through the link in the last email that has one. */
+export const payLink = (): Step => async (site, asha) => {
+  const texts = site.emails.map(({ text }) => /https:\S+\/pakshi\/pay\/\w+/u.exec(text)?.[0]);
+  const link = texts.findLast((found) => found !== undefined);
+  if (link !== undefined && (await asha.get(link)).location === null) await asha.payAt(link);
+};
+
 /** What the buyer, the bank and the site see at the end. */
 async function live(steps: readonly (() => Step)[], stopsAfter: number) {
   await reset();
@@ -100,7 +110,8 @@ async function live(steps: readonly (() => Step)[], stopsAfter: number) {
       plans: (await asha.plans()).map(({ title, renewal, paidUntil }) => [
         title,
         renewal,
-        paidUntil.$date,
+        // A stop costs some minutes.
+        paidUntil.$date.slice(0, 13),
       ]),
       access: [await site.has("asha", "videos"), await site.has("asha", "workshops")],
       events: site.events.map(({ name }) => name).toSorted(),

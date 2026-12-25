@@ -9,7 +9,13 @@ import { nameFor, newSecret } from "../books/names.ts";
 import { buyerOf, plansOf } from "../books/plans.ts";
 import { recordFor, recordOf, type Deal, type Payment, type Subscription } from "../books/rows.ts";
 import type { SavedMethod } from "../provider/index.ts";
-import { hoursToCharge, periodOf, periodUntilReplaced, stepOf } from "../renewing/calendar.ts";
+import {
+  hoursToCharge,
+  periodOf,
+  periodUntilReplaced,
+  periodWhileCharging,
+  stepOf,
+} from "../renewing/calendar.ts";
 import { take, totalOf } from "../rules/money.ts";
 import { decide } from "../rules/plans.ts";
 
@@ -26,7 +32,7 @@ export interface Collector {
 }
 
 /** Works out when the clock has to look at a subscription again, and saves it with the job. */
-export const withNextStep = Effect.fnUntraced(function* (one: Subscription) {
+const withNextStep = Effect.fnUntraced(function* (one: Subscription) {
   if (one.state === "ended" || one.state === "replaced")
     return { row: { ...one, nextAt: null }, job: [] };
   const hours = yield* hoursToCharge(one).pipe(
@@ -203,20 +209,26 @@ export const beginPlan = Effect.fnUntraced(function* (
   for (const { old, at } of stops) {
     statements.push(unchanged("payments_subscriptions", old));
     const stopsNow = !deal.waits && at <= now;
+    const unpaid = stopsNow
+      ? { statements: yield* closeNextPayment(books, old), isOnItsWay: false }
+      : yield* closeUnpaid(books, old);
     statements.push(
       ...(yield* saveSubscription(books, old, {
         replacedBy: subscription.id,
         changing: null,
         ...(stopsNow && { state: "replaced", endedAt: now }),
       })),
-      ...(yield* closeNextPayment(books, old)),
+      ...unpaid.statements,
     );
     if (old.accountId === null || !old.opens) continue;
     const reason = reasonFor(old.accountId, old.id);
     statements.push(
       ...(stopsNow
         ? yield* access.end(reason, "not_renewed")
-        : yield* access.change(reason, periodUntilReplaced(old))),
+        : yield* access.change(
+            reason,
+            unpaid.isOnItsWay ? periodWhileCharging(old, now) : periodUntilReplaced(old),
+          )),
     );
   }
   // A plan that waited for the same ones never starts.
@@ -258,21 +270,39 @@ export const closeNextPayment = Effect.fnUntraced(function* (
   ];
 });
 
+/**
+ * Closes the payment for the next period unless its money is on its way, because then it is paid for
+ * as soon as the bank answers.
+ */
+const closeUnpaid = Effect.fnUntraced(function* (books: Books, one: Subscription) {
+  const payment = one.nextPayment === null ? null : yield* books.payment(one.nextPayment);
+  const isOnItsWay = payment?.state === "processing";
+  return {
+    isOnItsWay,
+    statements: isOnItsWay ? [] : yield* closeNextPayment(books, one),
+    nextPayment: isOnItsWay ? one.nextPayment : null,
+  };
+});
+
 /** It lasts until what is paid for ends, and doesn't renew. */
 export const stopRenewing = Effect.fnUntraced(function* (books: Books, one: Subscription) {
   const access = yield* Access;
-  const statements = [
-    books.unchanged("payments_subscriptions", one),
-    ...(yield* saveSubscription(books, one, {
-      renews: false,
-      ...(one.state === "active" && { nextPayment: null }),
-    })),
-    ...(one.state === "active" ? yield* closeNextPayment(books, one) : []),
+  const { unchanged, now } = books;
+  const stopped = { ...one, renews: false };
+  // The first payment of a plan that waits is a part of the agreement, and nobody charges it.
+  if (one.state !== "active")
+    return [
+      unchanged("payments_subscriptions", one),
+      ...(yield* saveSubscription(books, one, { renews: false })),
+    ];
+  const { statements, nextPayment, isOnItsWay } = yield* closeUnpaid(books, one);
+  const period = isOnItsWay ? periodWhileCharging(one, now) : periodOf(stopped);
+  return [
+    unchanged("payments_subscriptions", one),
+    ...(yield* saveSubscription(books, one, { renews: false, nextPayment })),
+    ...statements,
+    ...(one.accountId !== null && one.opens
+      ? yield* access.change(reasonFor(one.accountId, one.id), period)
+      : []),
   ];
-  if (one.accountId === null || !one.opens || one.state !== "active") return statements;
-  const change = access.change(
-    reasonFor(one.accountId, one.id),
-    periodOf({ ...one, renews: false }),
-  );
-  return [...statements, ...(yield* change)];
 });

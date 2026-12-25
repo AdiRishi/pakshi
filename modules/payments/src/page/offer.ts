@@ -8,7 +8,7 @@ import { chargesAlone, providerNameFor, Providers } from "../providers.ts";
 import { opensOf } from "../rules/opens.ts";
 import { decide, type RecordName } from "../rules/plans.ts";
 import { nothingToPay } from "../rules/purchase.ts";
-import { saleOf } from "../starting/start.ts";
+import { saleOf } from "../starting/sale.ts";
 
 /** A plan that the page names, without who pays for it. */
 interface Named {

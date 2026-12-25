@@ -39,7 +39,7 @@ const refusals = {
   ],
 } satisfies { readonly [Name in ReturnRefusal]: readonly [message: string, fix: string] };
 
-export const refusalOfReturn = (why: ReturnRefusal) => {
+const refusalOfReturn = (why: ReturnRefusal) => {
   const [message, fix] = refusals[why];
   return new Refusal({ code: "invalid", message, fix });
 };

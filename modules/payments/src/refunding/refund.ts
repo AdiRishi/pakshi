@@ -8,7 +8,7 @@ import type { Payment } from "../books/rows.ts";
 import type { PaymentsInput } from "../contract/index.ts";
 import { endNow } from "../renewing/over.ts";
 import type { RecordName } from "../rules/plans.ts";
-import { stopRenewing } from "../settling/plan.ts";
+import { closeNextPayment, stopRenewing } from "../settling/plan.ts";
 import { invalid, nameOf } from "../starting/sale.ts";
 import { readFacts } from "./facts.ts";
 import { carryOut, planOrRefuse } from "./give-back.ts";
@@ -129,7 +129,9 @@ const stopPayment = Effect.fnUntraced(function* (books: Books, payment: Payment,
   if (one?.state === "waiting")
     return yield* Effect.asVoid(books.batch(yield* endNow(books, one, "refunded")));
   if (one?.state === "active")
-    return yield* Effect.asVoid(books.batch(yield* stopRenewing(books, one)));
+    return yield* Effect.asVoid(
+      books.batch([...(yield* stopRenewing(books, one)), ...(yield* closeNextPayment(books, one))]),
+    );
   const attempts = yield* books.attempts(
     books.sql`payment_id = ${payment.id} AND look_at IS NOT NULL`,
   );

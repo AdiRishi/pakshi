@@ -3,9 +3,12 @@ import { expect, it } from "vitest";
 import { browserOf, checkBooks, createRecord, listOf, sorted } from "../people.ts";
 import { day, money, openSite, type TestSite } from "../site.ts";
 
-const booksAgree = async (site: TestSite) => {
+/** Both books say the same, only so many refunds were made, and staff have nothing to look at. */
+const booksAgree = async (site: TestSite, refunds = 0) => {
   const { bank, ours } = await checkBooks(site);
   expect(ours).toEqual(bank);
+  expect(await site.bank.refunds()).toHaveLength(refunds);
+  expect(await site.staff("money.attention", {})).toEqual([]);
   expect(site.failures).toEqual([]);
 };
 const club = { title: "The club", every: "month", opens: { videos: "all" }, amount: 1200 } as const;
@@ -209,7 +212,7 @@ it("moves from Silver to Gold for the difference, and gives it all back to both 
   expect(sorted((await site.bank.refunds()).map(({ minor }) => minor))).toEqual(
     sorted([old, paid]),
   );
-  await booksAgree(site);
+  await booksAgree(site, 2);
   await site.advance(60 * day);
   expect(await charged(site)).toHaveLength(2);
 });
@@ -259,7 +262,7 @@ it("ends both plans when the money for the time that runs now goes back", async 
   await site.advance(60 * day);
   expect(await charged(site)).toEqual([3000]);
   expect(await site.bank.refunds()).toMatchObject([{ minor: 3000 }]);
-  await booksAgree(site);
+  await booksAgree(site, 1);
 });
 
 it("keeps the old plan if the buyer leaves or the payment for the new one fails", async () => {
@@ -440,7 +443,7 @@ it("gives back the second of two changes that were paid in two tabs", async () =
   expect((await site.bank.refunds()).map(({ minor }) => minor)).toHaveLength(1);
   expect([monthly, yearly]).toContain((await site.bank.refunds())[0]?.minor);
   expect(site.emails.at(-1)?.subject).toContain("Your money goes back");
-  await booksAgree(site);
+  await booksAgree(site, 1);
 });
 
 it("starts one plan when somebody pays for a month and for a year in two tabs", async () => {
@@ -453,7 +456,7 @@ it("starts one plan when somebody pays for a month and for a year in two tabs", 
   await site.advance(day);
   expect(await asha.plans()).toHaveLength(1);
   expect(await site.bank.refunds()).toHaveLength(1);
-  await booksAgree(site);
+  await booksAgree(site, 1);
 });
 
 it("charges nothing to a card that another merchant account keeps", async () => {
@@ -487,7 +490,7 @@ it("gives back a change whose credit is gone by the time the money comes", async
   expect(await asha.plans()).toMatchObject([{ title: "Silver", renewal: "automatic" }]);
   expect(await site.bank.refunds()).toHaveLength(2);
   expect(await site.has("asha", "workshops")).toBe(false);
-  await booksAgree(site);
+  await booksAgree(site, 2);
 });
 
 it("waits for the bank's answer before it ends a plan", async () => {
@@ -539,6 +542,115 @@ it("credits nothing while the bank still has the last payment", async () => {
   await asha.payAt(url);
   await site.advanceTo(at("2027-05-11T09:00"));
   expect(await charged(site)).toEqual([1200, 1200, 3000]);
+  expect(await site.bank.refunds()).toEqual([]);
   expect(await asha.plans()).toMatchObject([{ title: "Gold" }]);
+  await booksAgree(site);
+});
+
+it("starts the next plan at once when the renewal that it waited for fails", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  await asha.buy(silver);
+  await site.bank.feel({ charges: "declined", chargeDays: 3 });
+  await site.advanceTo(at("2027-04-11T09:00"));
+  await site.bank.feel({ charges: "paid", chargeDays: 0 });
+  await asha.payAt((await asha.start(gold)).url);
+  expect(await charged(site)).toEqual([1200]);
+  await site.advanceTo(at("2027-04-14T09:00"));
+  expect(await charged(site)).toEqual([1200, 3000]);
+  expect(await asha.plans()).toMatchObject([{ title: "Gold", lastPaymentFailed: false }]);
+  expect(await site.has("asha", "workshops")).toBe(true);
+  await site.advance(10 * day);
+  expect(await charged(site)).toEqual([1200, 3000]);
+  await booksAgree(site);
+});
+
+it("charges for one month after Pakshi was away for three", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  await asha.buy(club);
+  site.sleepUntil(at("2027-07-01T09:00"));
+  await site.advance(day);
+  expect(await charged(site)).toEqual([1200, 1200]);
+  const [plan] = await asha.plans();
+  expect(plan?.paidUntil.$date).toContain("2027-08-01T");
+  await booksAgree(site);
+});
+
+/** Workshops paid in rupees until 10 April, courses paid in pounds until 25 April, and then both. */
+async function agreeToBoth(site: TestSite) {
+  const asha = browserOf(site, "asha");
+  const monthly = { every: "month" } as const;
+  await asha.buy({ ...monthly, title: "Workshops", opens: { workshops: "all" }, currency: "INR" });
+  await site.advanceTo(at("2027-03-25T09:00"));
+  await asha.buy({ ...monthly, title: "Courses", opens: { courses: "all" }, amount: 600 });
+  const opens = { workshops: "all", courses: "all" };
+  const { url } = await asha.start({ ...monthly, title: "Both", opens, amount: 3000 });
+  expect((await asha.get(url)).text).toContain("To pay on 10 April 2027");
+  await asha.payAt(url);
+  return asha;
+}
+
+it("takes the time that is left of a plan off the first charge of one that starts later", async () => {
+  const site = await openSite();
+  const asha = await agreeToBoth(site);
+  await site.advanceTo(at("2027-04-11T09:00"));
+  const [, , both = 0] = await charged(site);
+  // The date of the courses stays, so these are 15 of 31 days of £30, less the same of £6.
+  expect(both).toBeGreaterThan(1155);
+  expect(both).toBeLessThan(1170);
+  expect(await asha.plans()).toMatchObject([
+    { title: "Both", paidUntil: { $date: "2027-04-25T08:00:00.000Z" } },
+  ]);
+  await booksAgree(site);
+});
+
+it("leaves the time that is left of a plan alone if the later one is never paid", async () => {
+  const site = await openSite();
+  const asha = await agreeToBoth(site);
+  await site.bank.feel({ charges: "declined" });
+  await site.advanceTo(at("2027-04-18T09:00"));
+  expect(await site.has("asha", "workshops")).toBe(false);
+  expect(await site.has("asha", "courses")).toBe(true);
+  expect(await asha.plans()).toMatchObject([{ title: "Courses", renewal: "off" }]);
+  await site.advanceTo(at("2027-04-26T09:00"));
+  expect(await site.has("asha", "courses")).toBe(false);
+  expect(await charged(site)).toEqual([1000, 600]);
+  await booksAgree(site);
+});
+
+it("keeps the month whose money was on its way when the buyer stopped the plan", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  await asha.buy(club);
+  await site.bank.feel({ chargeDays: 3 });
+  await site.advanceTo(at("2027-04-11T09:00"));
+  const [plan] = await asha.plans();
+  await asha.send(plan?.manageUrl ?? "", [["do", "stop"]]);
+  await site.advanceTo(at("2027-04-20T09:00"));
+  expect(await site.bank.refunds()).toEqual([]);
+  expect(await site.has("asha", "videos")).toBe(true);
+  expect(await asha.plans()).toMatchObject([
+    { renewal: "off", paidUntil: { $date: "2027-05-10T08:00:00.000Z" } },
+  ]);
+  await site.advanceTo(at("2027-05-11T09:00"));
+  expect(await asha.plans()).toEqual([]);
+  expect(await charged(site)).toEqual([1200, 1200]);
+  await booksAgree(site);
+});
+
+it("asks for the next payment again after somebody stopped a plan and kept it", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  await asha.buy({ ...club, currency: "MUR", amount: 50_000 });
+  await site.advanceTo(at("2027-04-08T09:00"));
+  const link = /https:\S+\/pakshi\/pay\/\w+/u.exec(site.emails.at(-1)?.text ?? "")?.[0] ?? "";
+  const manage = (await asha.plans())[0]?.manageUrl ?? "";
+  await asha.send(manage, [["do", "stop"]]);
+  expect((await asha.get(link)).text).toContain("This payment was cancelled");
+  await asha.send(manage, [["do", "keep"]]);
+  await site.advanceTo(at("2027-04-11T09:00"));
+  await asha.payAt(link);
+  expect(await asha.plans()).toMatchObject([{ paidUntil: { $date: "2027-05-10T08:00:00.000Z" } }]);
   await booksAgree(site);
 });

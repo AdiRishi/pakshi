@@ -1,5 +1,5 @@
 import { Access } from "@repo/access";
-import { Records, refusalOf } from "@repo/data";
+import { refusalOf } from "@repo/data";
 import { Call } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
@@ -7,7 +7,7 @@ import type { Statement } from "effect/sql/Statement";
 import { again, Books } from "../books/books.ts";
 import { newSecret } from "../books/names.ts";
 import { plansOf } from "../books/plans.ts";
-import { recordFor, type Payment } from "../books/rows.ts";
+import type { Payment } from "../books/rows.ts";
 import type { PaymentsInput } from "../contract/index.ts";
 import { moneyText } from "../money-text.ts";
 import type { Amount } from "../provider/index.ts";
@@ -16,13 +16,10 @@ import { opensOf } from "../rules/opens.ts";
 import { decide } from "../rules/plans.ts";
 import { nothingToPay, purchaseName, type Sale } from "../rules/purchase.ts";
 import { deliver } from "../settling/arrive.ts";
-import { close, holderOf } from "../settling/settle.ts";
 import { payUrl, returnUrl } from "./addresses.ts";
 import { purchasersOf, readBuyer, type KnownBuyer } from "./buyer.ts";
+import { closePages, hold, releaseOthers } from "./hold.ts";
 import { invalid, readSale } from "./sale.ts";
-
-/** Longer than a page at a provider stays open, so that a place never goes while somebody pays. */
-export const holdFor = 40 * 60_000;
 
 /**
  * Finds or makes the payment for a purchase, and says where the visitor goes. It asks no provider
@@ -203,26 +200,6 @@ const hasSameTerms = (payment: Payment, { title, amount, opens, until, every }: 
   payment.opensUntil === until &&
   JSON.stringify(payment.opens) === JSON.stringify(opens);
 
-/**
- * Closes the pages of providers that are open for a payment, before its terms change. `true` if the
- * buyer was faster, so that the payment counts as it was.
- */
-const closePages = Effect.fnUntraced(function* ({ id }: Payment) {
-  const books = yield* Books;
-  const attempts = yield* books.attempts(
-    books.sql`payment_id = ${id} AND look_at IS NOT NULL AND state <> 'late'`,
-  );
-  let isPaid = false;
-  for (const attempt of attempts) {
-    const outcome = yield* (yield* Providers).get(attempt.provider).pipe(
-      Effect.flatMap((provider) => close(books, provider, attempt)),
-      Effect.catchTag("ProviderUnclear", () => Effect.succeed("unknown" as const)),
-    );
-    isPaid ||= outcome === "paid" || outcome === "processing";
-  }
-  return isPaid;
-});
-
 const nextTerms = (
   known: Payment,
   { returnTo, cameFrom, metadata }: PaymentsInput<"payments.start">,
@@ -274,7 +251,7 @@ const newPayment = (
   buyerName: buyer.name,
   buyerEmail: buyer.email,
   accountId: buyer.accountId,
-  guest: buyer.guest,
+  guest: buyer.accountId === null ? buyer.guest : null,
   metadata,
   returnTo,
   cameFrom,
@@ -287,72 +264,4 @@ const newPayment = (
   paidBy: null,
   paidAt: null,
   version: 0,
-});
-
-/** Keeps the places of what it creates while they pay. */
-const hold = Effect.fnUntraced(function* (
-  payment: Payment,
-  sale: Sale,
-  known: Payment | null,
-  now: number,
-) {
-  if (!sale.creates.length) return [];
-  const { sql } = yield* Books;
-  const records = yield* Records;
-  const until = new Date(now + holdFor);
-  const by = holderOf(payment);
-  const held = sql<object>`UPDATE payments SET held_until = ${until.getTime()}
-    WHERE id = ${payment.id}`;
-  if (known && (yield* Call).files.length === 0)
-    return [held, ...(yield* records.keep(known.creates, { until, by }))];
-  const collections = (yield* Call).release.definition.collections;
-  const made = sale.creates.map((record, index) => ({
-    ...record,
-    id: payment.creates[index]?.id ?? record.id,
-    accountId: collections[record.collection]?.owned ? payment.accountId : null,
-    paymentId: payment.id,
-  }));
-  return [held, ...(yield* records.hold(made, { until, by }))];
-});
-
-/** Closes other payments of this buyer that hold places in the same collections. */
-const releaseOthers = Effect.fnUntraced(function* (payment: Payment, buyer: KnownBuyer) {
-  const books = yield* Books;
-  const { sql, batch, unchanged, update } = books;
-  const records = yield* Records;
-  const { accountId, guest } = buyer;
-  const others = (yield* books.payments(sql`state = 'open' AND id <> ${payment.id}
-    AND (account_id = ${accountId} OR guest = ${guest}) AND held_until > ${books.now}`)).filter(
-    ({ creates }) =>
-      creates.some(({ collection }) =>
-        payment.creates.some((record) => record.collection === collection),
-      ),
-  );
-  for (const other of others) {
-    if (yield* closePages(other)) continue;
-    const latest = yield* books.payment(other.id);
-    if (latest?.state !== "open") continue;
-    yield* batch([
-      unchanged("payments", latest),
-      update("payments", other.id, {
-        state: "closed",
-        closedBecause: "started_another",
-        heldUntil: null,
-      }),
-      ...(yield* records.release(other.creates)),
-    ]);
-  }
-  return others.length > 0;
-});
-
-/** For the page, which shows the same thing that the site started. */
-export const saleOf = (payment: Payment): Omit<Sale, "creates"> & Pick<Payment, "creates"> => ({
-  title: payment.title,
-  amount: { minor: payment.price, currency: payment.currency },
-  creates: payment.creates,
-  opens: payment.opens,
-  until: payment.opensUntil,
-  every: payment.every,
-  for: recordFor(payment),
-  once: payment.once,
 });
