@@ -10,7 +10,7 @@ export {
 } from "./calls/dispatch.ts";
 export { messageReader } from "./calls/message.ts";
 export { migrate, MigrationFailed } from "./database/migrations.ts";
-export { SiteJobsLayer, siteModule } from "./events.ts";
+export { SiteLayer, siteModule } from "./events.ts";
 export { deliver, retryDelay, type Delivery } from "./jobs/deliver.ts";
 export type { JobMessage, JobQueue } from "./jobs/jobs.ts";
 export { limitsModule } from "./limits/limits.ts";

@@ -57,6 +57,12 @@ export class Jobs extends Context.Service<
       payload: Payload,
       timing?: Timing,
     ) => Effect.Effect<Statement<object>, never, Call>;
+    /** Lets staff see work that failed somewhere else. The job runs once they start it again. */
+    readonly giveUp: <Payload>(
+      job: JobWith<Payload>,
+      payload: Payload,
+      reason: { readonly key: string; readonly error: string },
+    ) => Effect.Effect<void, SqlError>;
     /** Starts a job again that was given up. One that waits under the same key is newer, and stays. */
     readonly runAgain: (id: string) => Effect.Effect<void, RuleBroken | SqlError, Call>;
     /** Sends the saved jobs that are due. The clock calls it, for those that were left behind. */
@@ -150,6 +156,14 @@ const make = Effect.fnUntraced(function* (queue: JobQueue) {
         VALUES (${id}, ${job._tag}, ${value}, ${dueAt}, ${revision})
         ON CONFLICT (id) DO UPDATE SET payload = excluded.payload, due_at = excluded.due_at,
           revision = excluded.revision`;
+    }),
+    giveUp: Effect.fnUntraced(function* (job, payload, { key, error }) {
+      const value = JSON.stringify(yield* encode(job, payload));
+      yield* sql`INSERT INTO pakshi_jobs_failed
+        (id, name, payload, status, attempts, error, failed_at) VALUES (${`${job._tag}:${key}`},
+          ${job._tag}, ${value}, 'failed', 1, ${error}, ${yield* Clock.currentTimeMillis})
+        ON CONFLICT (id) DO UPDATE SET payload = excluded.payload, status = excluded.status,
+          error = excluded.error, failed_at = excluded.failed_at`;
     }),
     runAgain: Effect.fnUntraced(function* (id) {
       const revision = crypto.randomUUID();
