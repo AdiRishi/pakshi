@@ -1,7 +1,7 @@
-import { describeThing, moneyText } from "@repo/definition";
+import { describeThing, moneyText, needsPostcode } from "@repo/definition";
 import { button, form, formParts, hidden, html, notice, type Language } from "@repo/pages";
 
-import { needsPostcode, type Mistakes, type Typed } from "./answers.ts";
+import type { Mistakes, Typed } from "./answers.ts";
 import { textOf, type Difference, type Quote } from "./quote.ts";
 import { checkoutWords } from "./words.ts";
 

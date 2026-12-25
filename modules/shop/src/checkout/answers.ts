@@ -1,3 +1,4 @@
+import { needsPostcode } from "@repo/definition";
 import { isAddress } from "@repo/email";
 
 import type { Answers } from "./pay.ts";
@@ -43,14 +44,6 @@ export const readTyped = (form: FormData, known: Partial<Typed> = {}): Typed => 
     postcode: read("postcode"),
   };
 };
-
-/** Where the post doesn't arrive without one. */
-const withPostcodes = new Set(
-  "AT AU BE BR CA CH CN CZ DE DK EE ES FI FR GB GR HR HU IN IT JP KR LT LU LV MX MY NL NO NZ PH PL PT RO SE SG SI SK TH TR TW US ZA".split(
-    " ",
-  ),
-);
-export const needsPostcode = (country: string) => withPostcodes.has(country);
 
 /** What an order can't go without. `country` is `null` if the buyer collects it. */
 export function missingIn(
