@@ -49,22 +49,22 @@ function Entries({ collection, view }: { collection: Collection; view: ListView 
   const query = useInfiniteQuery(entriesQuery(name, languages[0], show, view));
   const { items, titles } = query.data ?? { items: [], titles: [] };
   const { title, columns, pictureOf } = useFieldColumns(collection, items, titles, 2);
-  const newEntry = (
-    <Link
-      to="/content/$collection/$id"
-      params={() => ({ collection: name, id: crypto.randomUUID() })}
-      search={{ isNew: true }}
-      className={buttonClass({ variant: "primary" })}
-    >
-      <Plus aria-hidden />
-      {t("common.new")}
-    </Link>
-  );
-
   return (
     <ListPage
       title={label}
-      actions={collection.can.create && newEntry}
+      actions={
+        collection.can.create && (
+          <Link
+            to="/content/$collection/$id"
+            params={() => ({ collection: name, id: crypto.randomUUID() })}
+            search={{ isNew: true }}
+            className={buttonClass({ variant: "primary" })}
+          >
+            <Plus aria-hidden />
+            {t("common.new")}
+          </Link>
+        )
+      }
       tabs={
         <Segments
           label={t("listing.show")}
@@ -78,11 +78,7 @@ function Entries({ collection, view }: { collection: Collection; view: ListView 
       onView={onView}
       query={query}
       isEmpty={items.length === 0}
-      empty={
-        <Empty title={t("content.none")} help={t("content.noneHelp")}>
-          {collection.can.create && newEntry}
-        </Empty>
-      }
+      empty={<Empty title={t("content.none")} help={t("content.noneHelp")} />}
     >
       <Table
         label={label}
