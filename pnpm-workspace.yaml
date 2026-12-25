@@ -50,7 +50,7 @@ catalog:
   "@types/react": 19.3.4
   "@types/react-dom": 19.3.0
   "@vitejs/plugin-react": 6.1.1
-  blume: 2.1.1
+  blume: 2.3.2
   effect: 4.2.1
   miniflare: 5.20261217.1
   mime: 4.1.2
@@ -90,3 +90,12 @@ overrides:
   "@effect/sql-d1": "catalog:"
   "@effect/vitest": "catalog:"
   effect: "catalog:"
+  # Only the docs builder brings these, and it still asks for versions with known vulnerabilities.
+  "@mapbox/node-pre-gyp>tar": ^8.0.2
+  "@tailwindcss/typography>postcss-selector-parser": ^6.1.6
+  "@vercel/routing-utils>path-to-regexp": ^6.3.0
+  css-select>css-what: ^8.1.0
+  css-select>domutils: ^4.1.0
+  epub-gen-memory>domutils: ^4.1.0
+  htmlparser2>domutils: ^4.1.0
+  svgo>css-what: ^8.1.0
