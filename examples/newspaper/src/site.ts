@@ -159,12 +159,20 @@ export const site = defineSite({
     }),
     tips: form({
       label: "Informations de lecteurs",
+      // The email only says that a tip waits. What a source writes stays in Studio.
+      notify: "staff",
       fields: {
-        message: field.text({ multiline: true, maxLength: 5000, label: "Message" }),
-        contact: field.text({ optional: true, maxLength: 200, label: "Contact" }),
-        photo: field.image({ optional: true }),
+        message: field.text({
+          multiline: true,
+          maxLength: 5000,
+          private: true,
+          label: "Message",
+        }),
+        contact: field.text({ optional: true, maxLength: 200, private: true, label: "Contact" }),
+        photo: field.image({ optional: true, private: true }),
         document: field.file({
           optional: true,
+          private: true,
           maxMb: 20,
           types: [
             "application/pdf",
