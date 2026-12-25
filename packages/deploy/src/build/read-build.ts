@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema";
 
 import type { AssetWithBytes } from "../cloudflare/assets.ts";
 import type { Module } from "../cloudflare/workers.ts";
-import { BuildUnreadable, moduleOf, readFiles, textModule } from "./files.ts";
+import { assetOf, BuildUnreadable, moduleOf, readFiles, textModule } from "./files.ts";
 import { fingerprint } from "./fingerprint.ts";
 
 export interface SiteBuild {
@@ -52,13 +52,7 @@ export const readBuild = Effect.fn("readBuild")(
     const rules = files.filter(({ name }) => assetRules.includes(name));
     const assets = files
       .filter(({ name }) => !notServed.includes(name))
-      .map(({ name, bytes }) => ({
-        path: `/${name}`,
-        // Cloudflare keeps the content type with the hash, and it follows from the extension.
-        hash: fingerprint([bytes, path.extname(name)]),
-        size: bytes.byteLength,
-        bytes,
-      }));
+      .map(assetOf);
     const compatibility = {
       date: config.compatibilityDate,
       flags: config.compatibilityFlags ?? [],

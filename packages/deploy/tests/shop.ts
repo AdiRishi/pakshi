@@ -116,7 +116,10 @@ export function openShop(account: FakeAccount = fakeAccount()) {
     planDeployment({
       name: "shop",
       build,
-      runtime: runtimeBuildOf("1.0.0", runtimeCode(runtime)),
+      runtime: runtimeBuildOf("1.0.0", runtimeCode(runtime), [
+        { name: "studio/index.html", bytes: Buffer.from(`Studio of ${runtime}`) },
+        { name: `studio/assets/${runtime}.js`, bytes: Buffer.from(runtime) },
+      ]),
     });
   const deploy = (build: SiteBuild, runtime?: string) =>
     deployment(build, runtime).pipe(Effect.flatMap(deploySite));

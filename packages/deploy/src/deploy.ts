@@ -4,7 +4,7 @@ import { jobRetries } from "@repo/definition";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 
-import { uploadAssets } from "./cloudflare/assets.ts";
+import { type AssetWithBytes, uploadAssets } from "./cloudflare/assets.ts";
 import { consumeQueue, createQueue } from "./cloudflare/queues.ts";
 import { createBucket, createDatabase } from "./cloudflare/storage.ts";
 import { type NewBinding, readVersion, setSchedule } from "./cloudflare/workers.ts";
@@ -55,6 +55,17 @@ const pairOf = ({ found }: Plan): Pair =>
     ? { id: found.site.label.pair, secret: null }
     : { id: randomHex(4), secret: Redacted.make(randomHex(32)) };
 
+/** Uploads the files for browsers, and keeps the scripts that a page from before can still ask for. */
+const uploadFiles = Effect.fn("uploadFiles")(function* (
+  { name, live, label }: ClaimedWorker,
+  files: readonly AssetWithBytes[],
+) {
+  const earlier = label
+    ? assetsToKeep(yield* readVersion(name, live.id, { withCode: true }), files)
+    : [];
+  return yield* uploadAssets(name, files, earlier);
+});
+
 /**
  * Prepares the release. A new Runtime does that before it gets any work, so that a definition that
  * it refuses changes nothing, and so that its tables are there when it takes over.
@@ -76,6 +87,7 @@ const prepareRelease = Effect.fn("prepareRelease")(function* (
     return { client, release: yield* client.prepare(build.definition) };
   }
   yield* report("Uploading Pakshi's Runtime");
+  const studio = yield* uploadFiles(runtime, code.studio);
   const version = yield* uploadOverLive(
     runtime,
     runtimeVersion(found.names, code, {
@@ -88,6 +100,7 @@ const prepareRelease = Effect.fn("prepareRelease")(function* (
         secrets: runtime.label?.secrets ?? 0,
         pair: pair.id,
       },
+      studio,
     }),
   );
   yield* report("Preparing the database");
@@ -115,17 +128,6 @@ const connectRuntime = Effect.fn("connectRuntime")(function* (
       yield* consumeQueue(deadJobs, names.runtime, { retries: jobRetries });
   }
   if (needsSchedule) yield* setSchedule(names.runtime, everyMinute);
-});
-
-const uploadSiteAssets = Effect.fn("uploadSiteAssets")(function* (
-  { build }: Plan,
-  { name, live, label }: ClaimedWorker,
-) {
-  const earlier =
-    label?.release === undefined
-      ? []
-      : assetsToKeep(yield* readVersion(name, live.id, { withCode: true }), build.assets);
-  return yield* uploadAssets(name, build.assets, earlier);
 });
 
 /**
@@ -157,7 +159,7 @@ export const deploySite = Effect.fn("deploySite")(function* (plan: Plan) {
       prepareRelease(plan, workers, storage, pair).pipe(
         Effect.tap(() => connectRuntime(plan, storage)),
       ),
-      uploadSiteAssets(plan, site),
+      uploadFiles(site, build.assets),
     ],
     { concurrency: "unbounded" },
   );
@@ -186,7 +188,7 @@ export const deploySite = Effect.fn("deploySite")(function* (plan: Plan) {
         version_id: site.live.id,
       })),
     ],
-    assets: proof,
+    assets: { proof, workerFirst: false },
     tag: writeLabel({
       build: build.fingerprint,
       release,

@@ -34,6 +34,24 @@ it("keeps the scripts of the release before, and nothing else of it", async () =
   expect(await status("/assets/one.js")).toBe(404);
 });
 
+it("gives Studio to the Runtime, which answers every request for it", async () => {
+  const shop = openShop();
+  const studio = () => {
+    const version = shop.account.liveVersion("shop-runtime");
+    return { files: [...(version?.files.keys() ?? [])].toSorted(), first: version?.workerFirst };
+  };
+  for (const [index, runtime] of ["first", "second", "third"].entries())
+    await shop.deploy(buildOf(`page-${index}`), runtime);
+  const expected = {
+    // A page of Studio that is open during a deployment still loads its other scripts.
+    files: ["/studio/assets/second.js", "/studio/assets/third.js", "/studio/index.html"],
+    first: true,
+  };
+  expect(studio()).toEqual(expected);
+  await shop.setSecret("STRIPE_SECRET_KEY", "sk_1");
+  expect(studio()).toEqual(expected);
+});
+
 it("deploys without the old scripts if Cloudflare no longer has them", async () => {
   const shop = openShop();
   await shop.deploy(buildOf("one"));

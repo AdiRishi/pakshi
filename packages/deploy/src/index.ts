@@ -1,4 +1,4 @@
-export { BuildUnreadable } from "./build/files.ts";
+export { BuildUnreadable, readFiles } from "./build/files.ts";
 export { readBuild, type SiteBuild } from "./build/read-build.ts";
 export { runtimeBuildOf, type RuntimeBuild } from "./build/runtime-build.ts";
 export { Account, AccountId, listAccounts } from "./cloudflare/account.ts";
