@@ -10,6 +10,8 @@ import {
   type TransferMessage,
 } from "@ui-sdk/core";
 
+import { readLines } from "../page/readable.tsx";
+
 export interface Move {
   /** Which card. */
   readonly id: string;
@@ -72,7 +74,11 @@ export const board = definePrimitive({
     const items = () => {
       const { lists } = context.options();
       return Object.entries(lists).flatMap(([column, ids]) =>
-        ids.map((id) => ({ value: id, label: `${labelOf(id)}, ${columnLabelOf(column)}` })),
+        ids.map((id) => {
+          const card = elements(context, "card").find(({ key }) => key === id);
+          const texts = card ? readLines(card.el) : [labelOf(id)];
+          return { value: id, label: [columnLabelOf(column), ...texts].join(", ") };
+        }),
       );
     };
     return {

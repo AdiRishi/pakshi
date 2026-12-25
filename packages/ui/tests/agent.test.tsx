@@ -4,14 +4,21 @@ import {
   Button,
   Calendar,
   DataTable,
+  Facts,
+  Disclosure,
   FormDialog,
+  LinkList,
+  Mark,
   MoneyField,
+  NextStep,
   openView,
   Page,
   pageAgent,
   PageTabs,
+  Section,
   Shell,
   TextLink,
+  Timeline,
   useForm,
   type Question,
 } from "@repo/ui";
@@ -155,6 +162,51 @@ test("two questions at the same time wait for each other", async () => {
   expect(done).toEqual(["one"]);
 });
 
+test("an agent reads what a person reads on an order", async () => {
+  const at = Date.now();
+  show(
+    <Page
+      title="Order #1240"
+      state={<Mark tone="waiting">To send</Mark>}
+      aside={
+        <Section title="Payment">
+          <Facts items={[["Paid with", "UPI"]]} />
+        </Section>
+      }
+    >
+      <NextStep title="Pack it and send it" />
+      <Section title="Items">
+        <table>
+          <tbody>
+            <tr>
+              <td>Bagru kurta</td>
+              <td>2</td>
+              <td>₹3,798</td>
+            </tr>
+          </tbody>
+        </table>
+        <Button label="Copy the items" onAction={() => {}} />
+      </Section>
+      <Section title="What happened">
+        <Timeline label="What happened" items={[{ id: "paid", at, title: "Farid paid" }]} />
+      </Section>
+    </Page>,
+  );
+  await settle();
+  const read = Object.fromEntries(
+    pageAgent()
+      .snapshot()
+      .filter(({ component, offPage }) => component === "text" && !offPage)
+      .map(({ label, items }) => [label, items?.map((item) => item.label)]),
+  );
+  expect(read).toEqual({
+    "Order #1240": ["To send", "Pack it and send it"],
+    Payment: ["Paid with, UPI"],
+    Items: ["Bagru kurta, 2, ₹3,798"],
+    "What happened": [expect.stringMatching(/^Farid paid, Today, \d\d:\d\d$/u)],
+  });
+});
+
 /** What a router has. The component that gets it fills it. */
 const Link = ({ children, ...props }: ComponentProps<"a">) => (
   <a href="#there" {...props}>
@@ -178,7 +230,14 @@ test("whatever a person can press, an agent finds by its name", async () => {
     onAdd: () => {},
   };
   show(
-    <Shell brand="School" menu={[{ places: [{ label: "Lessons", link, count: 3 }] }]}>
+    <Shell
+      brand="School"
+      menu={[
+        {
+          places: [{ label: "School", link, places: [{ label: "Lessons", link, count: 3 }] }],
+        },
+      ]}
+    >
       <Page
         title="Orders"
         back={{ label: "Home", link }}
@@ -186,6 +245,10 @@ test("whatever a person can press, an agent finds by its name", async () => {
         actions={[{ label: "Export", onAction: () => {} }]}
       >
         <TextLink link={link}>tom@example.com</TextLink>
+        <LinkList label="Waiting" rows={[{ id: "new", label: "New enquiries", link }]} />
+        <Disclosure title="Quote" isOpen={false} onOpenChange={() => {}}>
+          My father knew the vat by its smell.
+        </Disclosure>
         <Calendar {...calendar} view={{ day: "2026-12-29", span: "week" }} />
         <Calendar {...calendar} view={{ day: "2026-12-29", span: "month" }} />
         <DataTable

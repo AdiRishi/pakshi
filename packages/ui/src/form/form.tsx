@@ -1,5 +1,5 @@
 import { FieldGroup, FieldLegend, FieldSet } from "@ui-sdk/react/field";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { useSaving } from "./saving.tsx";
 import { findUnreadable } from "./unreadable.tsx";
@@ -47,7 +47,8 @@ export function FormElement({ form, onForm, onSubmit, children }: FormElementPro
     }),
     [form],
   );
-  useEffect(() => onForm?.(complete), [onForm, complete]);
+  // Before the browser draws, so that an agent finds the button that saves right after its change.
+  useLayoutEffect(() => onForm?.(complete), [onForm, complete]);
   useEffect(() => {
     if (refusals) element.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus();
   }, [refusals]);
@@ -59,7 +60,7 @@ export function FormElement({ form, onForm, onSubmit, children }: FormElementPro
       tabIndex={-1}
       noValidate
       data-tried={hasTried || undefined}
-      className="grid gap-5 outline-none"
+      className="grid grid-cols-[minmax(0,1fr)] gap-5 outline-none"
       onSubmit={(event) => {
         event.preventDefault();
         // A form in a dialog lies in the form that opened it, as React sees it.

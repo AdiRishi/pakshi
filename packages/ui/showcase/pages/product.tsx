@@ -161,7 +161,7 @@ export function ProductPage() {
         title="A colleague saves meanwhile"
         description="Change the name above, and then press this."
         action={{
-          label: "Let them save",
+          label: "Let them change it",
           onAction: () =>
             setDetails({ ...details, title: "Bagru kurta, long", text: "Printed by hand." }),
         }}

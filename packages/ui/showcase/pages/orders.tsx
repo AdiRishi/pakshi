@@ -1,4 +1,3 @@
-import { momentText, moneyText } from "@repo/definition";
 import {
   DataTable,
   Mark,
@@ -8,7 +7,7 @@ import {
   Sheet,
   toast,
   useCursorPages,
-  useUi,
+  useFormat,
   type Column,
   type ListView,
   type SavedView,
@@ -24,6 +23,7 @@ const builtIn = (): SavedView[] => [
   {
     id: "toSend",
     name: "To send",
+    empty: { title: "Everything is sent", text: "New orders come here as soon as they are paid." },
     count: countStates()["toSend"],
     view: { filters: { state: { choices: ["toSend"] } } },
   },
@@ -39,7 +39,7 @@ const builtIn = (): SavedView[] => [
 type Answer = Awaited<ReturnType<typeof listOrders>>;
 
 export function OrdersPage() {
-  const { language, timeZone } = useUi();
+  const { money, moment } = useFormat();
   const [own, setOwn] = useState<SavedView[]>([]);
   const views = [...builtIn(), ...own];
   const [view, setView] = useState<ListView>(() => openView({ id: "all", name: "All", view: {} }));
@@ -59,7 +59,6 @@ export function OrdersPage() {
     read().catch(reportError);
   }, [read]);
 
-  const money = (amount: number) => moneyText(amount, "INR", language);
   const columns: Column<Order>[] = [
     {
       name: "state",
@@ -81,7 +80,7 @@ export function OrdersPage() {
       name: "paidAt",
       label: "Paid",
       isSortable: true,
-      cell: ({ paidAt }) => momentText(paidAt, { locale: language, timeZone }),
+      cell: ({ paidAt }) => moment(paidAt),
     },
     {
       name: "total",
@@ -89,7 +88,7 @@ export function OrdersPage() {
       isNumber: true,
       isSortable: true,
       onPhone: "beside",
-      cell: ({ total }) => money(total),
+      cell: ({ total }) => money(total, "INR"),
     },
   ];
 
