@@ -1,4 +1,4 @@
-import type { EmailRefused } from "@pakshi/module";
+import type { EmailRefused } from "@repo/definition";
 import { handlerName } from "@repo/definition";
 import { Site } from "@repo/runtime";
 import * as Effect from "effect/Effect";

@@ -14,7 +14,6 @@
   },
   "dependencies": {
     "@cloudflare/workers-types": "catalog:",
-    "@pakshi/module": "workspace:*",
     "@repo/definition": "workspace:*",
     "@repo/runtime": "workspace:*",
     "effect": "catalog:"

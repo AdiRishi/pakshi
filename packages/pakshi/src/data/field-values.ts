@@ -1,0 +1,108 @@
+import type { BlocksField, Field, Fields, ListField } from "./fields.ts";
+
+export type Simplify<T> = { [K in keyof T]: T[K] } & {};
+
+type ValueOf<X, P extends boolean> =
+  X extends ListField<infer F, any, any>
+    ? readonly Simplify<{ readonly id: string } & Read<F, P>>[]
+    : X extends BlocksField<infer B, any, any>
+      ? readonly {
+          [K in keyof B]: Simplify<{ readonly id: string; readonly type: K } & Read<B[K], P>>;
+        }[keyof B][]
+      : X extends Field<any, infer V, any, any, any, any>
+        ? V
+        : never;
+
+/** What a page gets for each part inside a text. Plain values, so that it can go to the browser. */
+export type BlockValues<B extends Record<string, Fields>> = {
+  readonly [K in keyof B]: Simplify<{ readonly id: string } & Read<B[K], false>>;
+};
+
+/** A transcript is long, so only `get` brings it. */
+type Long<X, Whole, K> = Whole extends true ? K : X extends { kind: "transcript" } ? never : K;
+
+/** What your code reads. `P` is true after `withPrivate: true`. */
+export type Read<F extends Fields, P extends boolean, Whole extends boolean = true> = Simplify<{
+  readonly [
+    K in keyof F as F[K] extends { private: true }
+      ? P extends true
+        ? Long<F[K], Whole, K>
+        : never
+      : Long<F[K], Whole, K>
+  ]: ValueOf<F[K], P> | (F[K] extends { optional: true } ? null : never);
+}>;
+
+type InputOf<X> =
+  X extends ListField<infer F, any, any>
+    ? readonly Simplify<{ readonly id?: string } & New<F>>[]
+    : X extends BlocksField<infer B, any, any>
+      ? readonly {
+          [K in keyof B]: Simplify<{ readonly id?: string; readonly type: K } & New<B[K]>>;
+        }[keyof B][]
+      : X extends Field<any, any, infer V, any, any, any>
+        ? V
+        : never;
+
+type Needed<F extends Fields> = {
+  [K in keyof F]: F[K] extends { optional: true }
+    ? never
+    : F[K] extends { hasDefault: true }
+      ? never
+      : K;
+}[keyof F];
+
+/** What your code writes. */
+export type New<F extends Fields> = Simplify<
+  { readonly [K in Needed<F>]: InputOf<F[K]> } & {
+    readonly [K in Exclude<keyof F, Needed<F>>]?:
+      | InputOf<F[K]>
+      | (F[K] extends { optional: true } ? null : never);
+  }
+>;
+
+/** `{ add: -2 }` changes the stored number in one step, so people who save at once all count. */
+export type Changes<F extends Fields> = {
+  readonly [K in keyof F]?:
+    | InputOf<F[K]>
+    | (F[K]["kind"] extends "number" ? { readonly add: number } : never)
+    | (F[K] extends { optional: true } ? null : never);
+};
+
+type Ordered<V> = { readonly gt?: V; readonly gte?: V; readonly lt?: V; readonly lte?: V };
+type Test<V> = V | { readonly not: V } | { readonly in: readonly V[] };
+export type Filter<X> =
+  X extends Field<infer K, infer V, any, infer O, any, any>
+    ? | (K extends "text" | "slug" | "date"
+          ? Test<string> | Ordered<string> | { readonly contains: string }
+          : never)
+      | (K extends "number" ? Test<number> | Ordered<number> : never)
+      | (K extends "datetime" ? Ordered<Date> : never)
+      | (K extends "money" ? Ordered<V> : never)
+      | (K extends "boolean" ? boolean : never)
+      | (K extends "select"
+          ? [V] extends [readonly (infer T)[]]
+            ? { readonly has: T }
+            : Test<V>
+          : never)
+      | (K extends "reference"
+          ? [V] extends [readonly string[]]
+            ? { readonly has: string }
+            : Test<string>
+          : never)
+      | (O extends true ? null | { readonly not: null } : never)
+    : never;
+
+type Filterable =
+  | "text"
+  | "slug"
+  | "date"
+  | "number"
+  | "datetime"
+  | "boolean"
+  | "select"
+  | "reference"
+  | "money";
+/** Every line must match. Leave a line out to match all. `undefined` is an error. */
+export type Where<F extends Fields> = {
+  readonly [K in keyof F as F[K]["kind"] extends Filterable ? K : never]?: Filter<F[K]>;
+};

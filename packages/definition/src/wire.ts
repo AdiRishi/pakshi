@@ -85,7 +85,7 @@ export interface CallMessage {
   } | null;
   /** The extension that asks, by its id, or `null` for the site itself. */
   readonly extension: string | null;
-  /** From the `HandleMessage` that is being answered. `null` for a visitor. */
+  /** The `run` of the handler that asks, or `null` for a visitor. */
   readonly run: string | null;
 }
 
@@ -108,7 +108,7 @@ export interface HandleMessage {
   /** From `handlerName`. */
   readonly handler: string;
   readonly input: Json;
-  /** Names the event or the job. It stays the same when that runs again after a failure. */
+  /** Names one event or job, and stays the same when it runs again. `null` for anything else. */
   readonly run: string | null;
 }
 export type HandleAnswer = { readonly ok: Json } | { readonly failed: string };

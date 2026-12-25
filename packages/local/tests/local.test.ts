@@ -10,6 +10,7 @@ const worker = await readFile(fileURLToPath(import.meta.resolve("@repo/runtime-w
 const ran: string[] = [];
 const runtime = await startLocalRuntime({
   worker,
+  address: "http://localhost:3000",
   site: async (request) => {
     ran.push(await request.text());
     return Response.json({ ok: null });

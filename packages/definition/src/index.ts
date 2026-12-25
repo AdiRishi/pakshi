@@ -1,3 +1,4 @@
+export type { EmailRefused, OutgoingEmail } from "./email.ts";
 export type { FieldDefinition, FieldKind, Fields } from "./fields.ts";
 export type {
   CapacityRule,

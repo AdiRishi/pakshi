@@ -1,0 +1,9 @@
+{
+  "extends": "@repo/typescript-config/tests.json",
+  "compilerOptions": {
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx"
+  },
+  "include": ["**/*.ts", "**/*.tsx", "../vitest.config.ts"],
+  "exclude": ["types/sites", "types/mistakes"]
+}

@@ -1,4 +1,4 @@
-import type { OutgoingEmail } from "@pakshi/module";
+import type { OutgoingEmail } from "@repo/definition";
 import type { Call } from "@repo/runtime";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";

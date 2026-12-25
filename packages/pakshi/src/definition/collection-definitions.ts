@@ -1,0 +1,61 @@
+import {
+  collectionName,
+  type CollectionDefinition,
+  type FieldDefinition,
+  type Fields as FieldDefinitions,
+} from "@repo/definition";
+
+import type { CollectionOptions, Collections } from "../data/collections.ts";
+import { encodeFilter } from "../data/encode.ts";
+import type { Fields } from "../data/fields.ts";
+
+/** Brings the collections of the site, or of one extension, into the form that the Runtime reads. */
+export const collectionDefinitions = (data: Collections, extension: string | null) =>
+  Object.fromEntries(
+    Object.entries(data).map(([name, collection]) => [
+      collectionName(name, extension),
+      // SAFETY: Only content(), single(), records() and form() make one, and they keep every option.
+      collectionDefinition(name, collection as CollectionOptions, extension),
+    ]),
+  );
+
+function collectionDefinition(
+  name: string,
+  { fields, showIf, capacity, unique, indexes, ...options }: CollectionOptions,
+  extension: string | null,
+): CollectionDefinition {
+  return {
+    ...options,
+    fields: withFullNames(fields, extension),
+    ...(showIf && { showIf: mapValues(showIf, (when) => encodeFilter(name, when)) }),
+    ...(capacity && {
+      capacity: [capacity]
+        .flat()
+        .map(({ when, ...rule }) => ({ ...rule, ...(when && { when: encodeFilter(name, when) }) })),
+    }),
+    ...(unique && { unique: unique.map((rule) => [rule].flat()) }),
+    ...(indexes && { indexes: indexes.map((index) => [index].flat()) }),
+  };
+}
+
+/** The fields of an account, a product, a button or anything else that isn't a collection. */
+export const fieldDefinitions = (fields: Fields = {}, extension: string | null = null) =>
+  // SAFETY: Only `field` makes one, and it is its definition.
+  withFullNames(fields as FieldDefinitions, extension);
+
+/** The references of an extension point at its own collections, which have longer names here. */
+function withFullNames(fields: FieldDefinitions, extension: string | null): FieldDefinitions {
+  if (extension === null) return fields;
+  return mapValues(fields, (field): FieldDefinition => {
+    if (field.kind === "reference") return { ...field, to: collectionName(field.to, extension) };
+    if (field.kind === "list") return { ...field, fields: withFullNames(field.fields, extension) };
+    if (field.kind === "blocks")
+      return { ...field, types: mapValues(field.types, (type) => withFullNames(type, extension)) };
+    return field;
+  });
+}
+
+const mapValues = <From, To>(
+  values: { readonly [name: string]: From },
+  change: (value: From) => To,
+) => Object.fromEntries(Object.entries(values).map(([name, value]) => [name, change(value)]));

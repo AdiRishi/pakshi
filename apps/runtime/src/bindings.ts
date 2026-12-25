@@ -19,6 +19,8 @@ export interface Bindings {
   /** Cloudflare Email Service. */
   readonly EMAIL?: SendEmail;
   readonly SITE: Fetcher;
+  /** The main address of the site, such as "https://millstreet.example". */
+  readonly SITE_URL: string;
   /** The site and the Runtime both have it, and nobody else. */
   readonly PAKSHI_SECRET: string;
   /** For whoever deploys. */

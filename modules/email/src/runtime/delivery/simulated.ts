@@ -1,4 +1,4 @@
-import type { OutgoingEmail } from "@pakshi/module";
+import type { OutgoingEmail } from "@repo/definition";
 import { Database } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

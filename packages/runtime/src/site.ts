@@ -16,13 +16,20 @@ const Answer = Schema.Union([
   Schema.Struct({ failed: Schema.String }),
 ]);
 
+interface SiteOptions {
+  readonly send: (request: Request) => Promise<Response>;
+  /** Proves to the site that Pakshi is asking, because anybody can reach the site. */
+  readonly secret: string;
+  /** Where visitors open the site. Its code makes links from it. */
+  readonly address: string;
+}
+
 /** Runs a handler from the site's `src/handlers`, or a function of a provider that it brings. */
 export class Site extends Context.Service<
   Site,
   { readonly run: (handler: string, input: Json) => Effect.Effect<Json, SiteFailed, Call> }
 >()("@repo/runtime/Site") {
-  /** `secret` proves to the site that Pakshi is asking, because its address is public. */
-  static readonly layer = (send: (request: Request) => Promise<Response>, secret: string) =>
+  static readonly layer = ({ send, secret, address }: SiteOptions) =>
     Layer.succeed(Site, {
       run: Effect.fn("Site.run")(function* (handler, input) {
         const { run } = yield* Call;
@@ -30,7 +37,7 @@ export class Site extends Context.Service<
         const text = yield* Effect.tryPromise({
           try: async () => {
             const response = await send(
-              new Request("https://site/pakshi/handle", {
+              new Request(new URL("/pakshi/handle", address), {
                 method: "POST",
                 headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
                 body: JSON.stringify({ handler, input, run } satisfies HandleMessage),

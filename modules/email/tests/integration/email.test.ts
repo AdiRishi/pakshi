@@ -1,4 +1,4 @@
-import { defineEmailProvider, type OutgoingEmail } from "@pakshi/module";
+import type { OutgoingEmail } from "@repo/definition";
 import { expect, it } from "vitest";
 
 import { openSite } from "../site.ts";
@@ -111,18 +111,14 @@ it("tells the caller that an address can't be right", async () => {
 
 it("sends through a provider that the site brings", async () => {
   const sent: OutgoingEmail[] = [];
-  const provider = defineEmailProvider({
-    secrets: ["POST_KEY"],
-    async send(email, { POST_KEY }) {
-      if (email.to === "gone@home.example") return { refused: `No mailbox (${POST_KEY})` };
-      sent.push(email);
-    },
-  });
   const site = await openSite({
     answer: async (request) => {
       const { handler, input } = await request.json<{ handler: string; input: OutgoingEmail }>();
       expect(handler).toBe("provider:email.send");
-      return Response.json({ ok: (await provider.send(input, { POST_KEY: "key" })) ?? null });
+      if (input.to === "gone@home.example")
+        return Response.json({ ok: { refused: "There is no such mailbox." } });
+      sent.push(input);
+      return Response.json({ ok: null });
     },
   });
   await site.send({ to: "asha@home.example" });

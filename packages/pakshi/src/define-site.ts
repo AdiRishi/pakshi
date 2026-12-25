@@ -1,0 +1,87 @@
+import { clientOf } from "./client.ts";
+import { encodeFields } from "./data/encode.ts";
+import { writeMoneyIn } from "./data/money.ts";
+import type { ValueObject } from "./data/value.ts";
+import { baseDefinition } from "./definition/base-definition.ts";
+import { checkDefinition } from "./definition/check-definition.ts";
+import { fieldDefinitions } from "./definition/collection-definitions.ts";
+import { checkExtensions, partsOf, type ExtensionParts } from "./definition/extension-parts.ts";
+import type { Check } from "./definition/mistakes.ts";
+import type { SiteDefinition } from "./definition/site-definition.ts";
+import { signInPath } from "./features/accounts.ts";
+import { addProvider } from "./handlers/providers.ts";
+import { HandlerRegistry } from "./handlers/registry.ts";
+import { callerOf } from "./runtime/calls.ts";
+import { secretsOf } from "./runtime/secrets.ts";
+import type { Scope } from "./scope.ts";
+import type { Site } from "./site.ts";
+
+/** Describes the whole site, and returns the client that all your server code uses. Export it from `src/site.ts`. */
+export function defineSite<const S extends SiteDefinition>(definition: S & Check<S>): Site<S>;
+export function defineSite(site: SiteDefinition) {
+  const extensions = Object.entries(site.extensions ?? {}).map(
+    ([key, extension]) => [key, partsOf(extension)] as const,
+  );
+  const parts = extensions.map(([, extension]) => extension);
+  checkExtensions(parts);
+  const definition = baseDefinition(site, parts);
+  checkDefinition(definition);
+  writeMoneyIn(site.languages[0]);
+
+  const registry = new HandlerRegistry();
+  if (site.email?.provider)
+    addProvider(registry, {
+      name: "email.send",
+      secrets: site.email.provider.secrets,
+      run: site.email.provider.send,
+    });
+  const scopeOf = (extension: string | null): Scope => ({
+    extension,
+    definition,
+    ask: callerOf(extension, signInPath(definition)),
+  });
+  const client = Object.assign(clientOf(scopeOf(null), Object.keys(site.data), registry), {
+    secrets: secretsOf(site.secrets ?? []),
+    extensions: Object.fromEntries(
+      extensions.map(([key, extension]) => [
+        key,
+        extension.setup(ownClient(key, extension, scopeOf(extension.id), registry)),
+      ]),
+    ),
+  });
+  defined.set(client, { definition, registry });
+  // SAFETY: `Site` describes this client, narrowed to what this definition has.
+  return client as never;
+}
+
+const ownClient = (
+  key: string,
+  { data, events }: ExtensionParts,
+  scope: Scope,
+  registry: HandlerRegistry,
+) =>
+  // SAFETY: `defineExtension` typed this client from the same `data`, `needs` and `events`.
+  Object.assign(clientOf(scope, Object.keys(data), registry), {
+    async emit(event: string, values: ValueObject) {
+      const files: File[] = [];
+      const encoded = encodeFields(fieldDefinitions(events[event]), values, { name: event, files });
+      await scope.ask("events.emit", { event: `${key}.${event}`, values: encoded }, files);
+    },
+  }) as never;
+
+const defined = new WeakMap<object, Defined>();
+interface Defined {
+  readonly definition: Scope["definition"];
+  readonly registry: HandlerRegistry;
+}
+
+/** Anything that `defineSite` returned, whatever is in its definition. */
+export type AnySite = Pick<Site<SiteDefinition>, "now">;
+
+/** The definition of a site with the names of its handlers, and the handlers themselves. */
+export function partsOfSite(site: AnySite) {
+  const parts = defined.get(site);
+  if (!parts) throw new Error("src/site.ts must export the site that defineSite returns.");
+  const { definition, registry } = parts;
+  return { definition: { ...definition, handlers: registry.listed }, registry };
+}

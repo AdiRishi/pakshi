@@ -63,7 +63,7 @@ export interface SiteDefinition {
   readonly collections: { readonly [name: string]: CollectionDefinition };
   readonly email?: {
     readonly from: string;
-    /** A provider that the site brings. Without it, Cloudflare sends the emails. */
+    /** "site" when the site brings a provider, which runs there as `provider:email.send`. */
     readonly provider?: "site";
   };
   readonly accounts?: {

@@ -1,0 +1,832 @@
+// Every mistake here must fail to compile. The six that need an extension are in `packages/module`.
+import {
+  content,
+  defineSite,
+  field,
+  form,
+  money,
+  records,
+  refused,
+  single,
+  type RichTextValue,
+} from "pakshi";
+
+import { site as food } from "../sites/foodbank/src/site";
+import { site as paper } from "../sites/newspaper/src/site";
+import { site as school } from "../sites/school/src/site";
+import { site as wedding } from "../sites/wedding/src/site";
+
+/** Uses a value, so that a line can be only about its type. */
+const look = <Value>(_value: Value) => {};
+const maybe = ["id"].at(0);
+const basics = {
+  name: "x",
+  timeZone: "Europe/London",
+  languages: ["en"],
+  email: { from: "x@example.com" },
+} as const;
+
+// 1. Code writes content
+// @ts-expect-error
+school.data.courses.create({ title: "Raag Yaman" });
+// 2. Code changes content
+// @ts-expect-error
+school.data.courses.update("id", { title: "Raag Yaman" });
+// 3. A private field without asking for it
+// @ts-expect-error
+look((await school.data.courses.get("id"))!.modules[0]!.lessons[0]!.video);
+// 4. No check for null
+// @ts-expect-error
+look((await school.data.courses.get("id")).title);
+// 5. A bare number as a price
+// @ts-expect-error
+await school.payments.start({ title: "Course", amount: 4999, returnTo: "/" });
+// 6. Access to a collection that doesn't exist
+// @ts-expect-error
+await school.access.has("course", "id");
+// 7. A feature that is off
+// @ts-expect-error
+await school.shop.checkout({ returnTo: "/" });
+// 8. An event of a feature that is off
+// @ts-expect-error
+school.on("order.paid", () => {});
+// 9. `mine` on a collection that isn't owned
+// @ts-expect-error
+await food.data.stock.mine.list();
+// 10. No owner for an owned record
+// @ts-expect-error
+await food.data.referrals.create({ family: "Okafor", people: 4 });
+// 11. No language on a site with several
+// @ts-expect-error
+await paper.data.articles.list({ limit: 10 });
+// 12. A reference by its short name
+// @ts-expect-error
+await paper.data.articles.list({ language: "en", where: { section: "id" } });
+// 13. A read inside a batch
+await food.batch((data) => {
+  // @ts-expect-error
+  data.stock.get("id");
+});
+// 14. An async batch
+// @ts-expect-error
+await food.batch(async (data) => {
+  data.stock.delete("id");
+});
+// 15. An option of a select that doesn't exist
+// @ts-expect-error
+await food.data.referrals.list({ where: { status: "done" } });
+// 16. A typo in an option
+// @ts-expect-error
+field.text({ optonal: true });
+// 17. A typo in a feature
+// @ts-expect-error
+defineSite({ ...basics, data: {}, acounts: { join: "anyone" } });
+// 18. A shop without payments
+// @ts-expect-error
+defineSite({ ...basics, data: {}, shop: { deliverTo: ["GB"] } });
+// 19. A reference to a missing collection
+defineSite({
+  ...basics,
+  // @ts-expect-error
+  data: { books: records({ fields: { authorId: field.reference({ to: "authors" }) } }) },
+});
+// 20. A reference that isn't called ...Id
+defineSite({
+  ...basics,
+  data: {
+    authors: content({ fields: { name: field.text() } }),
+    // @ts-expect-error
+    books: records({ fields: { author: field.reference({ to: "authors" }) } }),
+  },
+});
+// 21. A typo in a unique rule
+// @ts-expect-error
+records({ fields: { email: field.text() }, unique: ["emial"] });
+// 22. An unknown code
+// @ts-expect-error
+refused(new Error(), "conflict");
+// 24. A field that a report doesn't have
+// @ts-expect-error
+school.report("x", { label: "X", columns: { name: field.text() }, rows: () => [{ nam: "Asha" }] });
+// 25. Several fields forgotten
+// @ts-expect-error
+await wedding.data.households.create({ name: "The Mehtas" });
+// 26. Increment, as in Prisma
+// @ts-expect-error
+await food.data.stock.update("id", { left: { increment: 1 } });
+// 27. An unknown thing to include
+// @ts-expect-error
+await paper.data.articles.get("id", { language: "en", include: { writer: true } });
+// 28. A single has no list
+// @ts-expect-error
+await wedding.data.wedding.list();
+// 31. A filter with a value that may be missing
+// @ts-expect-error
+await food.data.referrals.list({ where: { accountId: maybe } });
+// 32. A typo in a filter, beside a good one
+// @ts-expect-error
+await food.data.referrals.list({ where: { status: "waiting", famly: "x" } });
+// 33. A condition with a value that may be missing
+await food.data.referrals.update(
+  "id",
+  { family: "x" },
+  // @ts-expect-error
+  { if: { version: maybe } },
+);
+// 34. A price in a currency that the site doesn't collect
+// @ts-expect-error
+await school.payments.start({ title: "Course", amount: money(20, "GBP"), returnTo: "/" });
+// 35. An event that doesn't exist
+// @ts-expect-error
+school.on("payment.payed", () => {});
+// 36. `refused` without a code
+// @ts-expect-error
+refused(new Error());
+// 29. A typo in the options of a feature
+// @ts-expect-error
+defineSite({ ...basics, data: {}, accounts: { join: "anyone", signinPage: "/in" } });
+// 30. A payment that nobody collects
+// @ts-expect-error
+defineSite({ ...basics, data: {}, payments: { currencies: { GBP: "paypal" } } });
+look(single);
+
+// 37 to 45: new in draft 2
+import { site as cookery } from "../sites/cookery/src/site";
+const classFields = { title: field.text(), places: field.number() };
+// 37. A capacity that names a missing field
+defineSite({
+  ...basics,
+  data: {
+    classes: content({ fields: classFields }),
+    // @ts-expect-error
+    bookings: records({
+      fields: { classId: field.reference({ to: "classes" }) },
+      capacity: { max: { classId: "seats" } },
+    }),
+  },
+});
+// 38. A capacity that isn't a number
+defineSite({
+  ...basics,
+  data: {
+    classes: content({ fields: classFields }),
+    // @ts-expect-error
+    bookings: records({
+      fields: { classId: field.reference({ to: "classes" }) },
+      capacity: { max: { classId: "title" } },
+    }),
+  },
+});
+// 39. A capacity on something that isn't a reference
+// @ts-expect-error
+records({ fields: { name: field.text() }, capacity: { max: { name: "places" } } });
+// 40. Changing content in a batch
+await cookery.batch((data) => {
+  // @ts-expect-error
+  data.classes.update("id", { places: { add: -1 } });
+});
+// 41. `left` without a capacity
+// @ts-expect-error
+await food.data.stock.left({ classId: "id" });
+// 42. A payment that creates content
+await cookery.payments.start({
+  title: "x",
+  amount: money(1, "GBP"),
+  returnTo: "/",
+  // @ts-expect-error
+  creates: { classes: { title: "x" } },
+});
+// 43. A payment that creates a record with a field missing
+await cookery.payments.start({
+  title: "x",
+  amount: money(1, "GBP"),
+  returnTo: "/",
+  // @ts-expect-error
+  creates: { bookings: {} },
+});
+// 44. A payment that creates nothing
+// @ts-expect-error
+await cookery.payments.start({ title: "x", amount: money(1, "GBP"), returnTo: "/", creates: {} });
+// 45. An event for an unpaid payment
+// @ts-expect-error
+cookery.on("payment.failed", () => {});
+
+// 46 to 59: new in draft 3
+const plain = { ...basics, payments: { currencies: { GBP: "stripe" } } } as const;
+// 46. A read-only field that nobody can fill in
+defineSite({
+  ...basics,
+  // @ts-expect-error
+  data: { classes: records({ fields: { left: field.number({ readOnly: true }) } }) },
+});
+// 47. A read-only field on content
+defineSite({
+  ...basics,
+  // @ts-expect-error
+  data: { articles: content({ fields: { views: field.number({ readOnly: true, default: 0 }) } }) },
+});
+// 48. `owned` without accounts
+defineSite({
+  ...basics,
+  // @ts-expect-error
+  data: { notes: records({ owned: true, fields: { text: field.text() } }) },
+});
+// 49. Clearing a required reference
+// @ts-expect-error
+field.reference({ to: "classes", whenDeleted: "clear" });
+// 50. A capacity that names two references
+records({
+  fields: { aId: field.reference({ to: "a" }), bId: field.reference({ to: "b" }) },
+  // @ts-expect-error
+  capacity: { max: { aId: "n", bId: "n" } },
+});
+// 51. Counting something that isn't a number
+records({
+  fields: { day: field.date(), name: field.text() },
+  // @ts-expect-error
+  capacity: { max: 3, per: ["day"], counts: "name" },
+});
+// 52. A capacity for each of a missing field
+// @ts-expect-error
+records({ fields: { day: field.date() }, capacity: { max: 3, per: ["dat"] } });
+// 53. A capacity from a number that may be empty
+defineSite({
+  ...basics,
+  data: {
+    classes: content({ fields: { places: field.number({ optional: true }) } }),
+    // @ts-expect-error
+    bookings: records({
+      fields: { classId: field.reference({ to: "classes" }) },
+      capacity: { max: { classId: "places" } },
+    }),
+  },
+});
+// 54. Asking what is left without the day
+const hostel = defineSite({
+  ...plain,
+  data: {
+    dorms: content({ fields: { beds: field.number() } }),
+    stays: records({
+      fields: {
+        dormId: field.reference({ to: "dorms" }),
+        night: field.date(),
+        people: field.number({ min: 1 }),
+      },
+      unique: ["night", ["dormId", "night"]],
+      capacity: { max: { dormId: "beds" }, per: ["night"], counts: "people" },
+    }),
+  },
+});
+// @ts-expect-error
+await hostel.data.stays.left({ dormId: "x" });
+// 55. A part of the money back in another currency
+// @ts-expect-error
+await cookery.payments.refund("id", { amount: money(1, "INR"), once: "x" });
+// 56. A part of the money back without `once`
+// @ts-expect-error
+await cookery.payments.refund("id", { amount: money(1, "GBP") });
+// 57. Upsert by one rule, without the fields of the other
+// @ts-expect-error
+await hostel.data.stays.upsert({ night: "2027-01-01" }, { people: 2 });
+// 58. Upsert of an owned record without its owner
+// @ts-expect-error
+await cookery.data.bookings.upsert({ classId: "x" }, {});
+// 60 to 65: new in draft 4
+// 60. A period from a date to a time
+records({
+  fields: { from: field.date(), until: field.datetime() },
+  // @ts-expect-error
+  capacity: { max: 1, during: ["from", "until"] },
+});
+// 61. A period that may be empty
+records({
+  fields: { from: field.date(), until: field.date({ optional: true }) },
+  // @ts-expect-error
+  capacity: { max: 1, during: ["from", "until"] },
+});
+// 62. A name that Pakshi uses
+defineSite({
+  ...basics,
+  // @ts-expect-error
+  data: { stays: records({ fields: { paymentId: field.text({ optional: true }) } }) },
+});
+// 63. A refund of nothing
+// @ts-expect-error
+await cookery.payments.refund({});
+// 64. A payment for content
+await cookery.payments.start({
+  title: "x",
+  amount: money(1, "GBP"),
+  returnTo: "/",
+  // @ts-expect-error
+  for: { classes: "x" },
+});
+// 65. A whole refund that says `once`
+// @ts-expect-error
+await cookery.payments.refund("id", { once: "x" });
+
+// 66 to 84: new in draft 5
+// 66. A misspelled option of capacity
+records({
+  fields: { day: field.date(), dogs: field.number() },
+  // @ts-expect-error
+  capacity: { max: 3, per: ["day"], count: "dogs" },
+});
+// 67. Counting a number that may be empty
+records({
+  fields: { day: field.date(), dogs: field.number({ optional: true }) },
+  // @ts-expect-error
+  capacity: { max: 3, per: ["day"], counts: "dogs" },
+});
+// 68. A capacity without a number
+// @ts-expect-error
+records({ fields: { day: field.date() }, capacity: { max: {} } });
+// 69. A capacity for each of a day that may be empty
+// @ts-expect-error
+records({ fields: { day: field.date({ optional: true }) }, capacity: { max: 3, per: ["day"] } });
+// 70. Giving back a part and saying `keep`
+// @ts-expect-error
+await cookery.payments.refund("id", { keep: true, amount: money(5, "GBP") });
+// 71. Giving back a part of a booking without saying whether they still come
+// @ts-expect-error
+await cookery.payments.refund({ bookings: "id" }, { amount: money(20, "GBP") });
+// 72. A bill that creates something else
+await cookery.payments.start({
+  title: "x",
+  amount: money(1, "GBP"),
+  returnTo: "/",
+  for: { bookings: "x" },
+  // @ts-expect-error
+  creates: { bookings: { classId: "x" } },
+});
+// 73. A renewing payment that ends
+// @ts-expect-error
+await cookery.payments.start({
+  title: "x",
+  amount: money(1, "GBP"),
+  returnTo: "/",
+  every: "year",
+  opens: { recipes: "all" },
+  until: new Date(),
+});
+// 74. A renewing payment for a list
+// @ts-expect-error
+await cookery.payments.start({
+  title: "x",
+  amount: money(1, "GBP"),
+  returnTo: "/",
+  every: "year",
+  creates: { bookings: [{ classId: "x" }] },
+});
+// 75. `once` without a record
+// @ts-expect-error
+await cookery.payments.start({
+  title: "x",
+  amount: money(1, "GBP"),
+  returnTo: "/",
+  opens: { recipes: "all" },
+  once: "x",
+});
+// 76. A typo in the record that was paid for
+cookery.on("payment.paid", ({ payment }) => {
+  // @ts-expect-error
+  look(payment.for?.booking);
+});
+// 77. Looking up by an empty value
+// @ts-expect-error
+await cookery.data.bookings.get({ accountId: undefined, classId: "x" });
+// 78. Someone else's records through `mine`
+// @ts-expect-error
+await cookery.data.bookings.mine.list({ where: { accountId: "x" } });
+// 79. A private link without asking for it
+// @ts-expect-error
+look((await wedding.data.households.get("id"))!.invitation);
+// 80. Access to a page that always exists
+// @ts-expect-error
+await cookery.access.has("home", "id");
+// 81. A name that accounts already have
+// @ts-expect-error
+defineSite({ ...basics, data: {}, accounts: { join: "anyone", fields: { email: field.text() } } });
+// 82. A read-only field in a list, which staff can't fill in
+defineSite({
+  ...basics,
+  data: {
+    // @ts-expect-error
+    menus: records({
+      fields: { dishes: field.list({ fields: { sold: field.number({ readOnly: true }) } }) },
+    }),
+  },
+});
+import { site as bunkhouse } from "../sites/bunkhouse/src/site";
+const tidy = { title: "x", amount: money(1, "GBP"), returnTo: "/" } as const;
+// 85 to 100: new in draft 6
+// 85. A bill without a name
+// @ts-expect-error
+await bunkhouse.payments.start({ ...tidy, for: { stays: "id" } });
+// 86. A subscription with a name
+// @ts-expect-error
+await bunkhouse.payments.start({ ...tidy, for: { lockers: "id" }, every: "month", once: "locker" });
+// 87. A subscription for a record that also creates one
+await bunkhouse.payments.start({
+  ...tidy,
+  for: { lockers: "id" },
+  every: "month",
+  // @ts-expect-error
+  creates: { lockers: { name: "x" } },
+});
+// 88. An end without access
+// @ts-expect-error
+await bunkhouse.payments.start({ ...tidy, until: new Date() });
+// 89. A refund of a payment or a record, whichever there is
+await bunkhouse.payments.refund(Math.random() ? "id" : { stays: "id" }, {
+  // @ts-expect-error
+  amount: money(5, "GBP"),
+  once: "x",
+});
+// 90. Counting by halves
+records({
+  fields: { day: field.date(), hours: field.number({ decimals: 1 }) },
+  // @ts-expect-error
+  capacity: { max: 8, per: ["day"], counts: "hours" },
+});
+// 91. A capacity for each of a list
+records({
+  fields: { fitterIds: field.reference({ to: "fitters", many: true }) },
+  // @ts-expect-error
+  capacity: { max: 1, per: ["fitterIds"] },
+});
+// 92. No two lists alike
+// @ts-expect-error
+records({ fields: { tags: field.select({ options: ["a", "b"], many: true }) }, unique: ["tags"] });
+// 93. A period between one field and itself
+// @ts-expect-error
+records({ fields: { day: field.date() }, capacity: { max: 1, during: ["day", "day"] } });
+// 94. Making a record by its private link
+// @ts-expect-error
+await bunkhouse.data.stays.upsert({ link: "token" }, { name: "x" });
+// 95. A read-only list on content
+defineSite({
+  ...basics,
+  data: {
+    // @ts-expect-error
+    pages: content({
+      fields: { tags: field.list({ readOnly: true, fields: { name: field.text() } }) },
+    }),
+  },
+});
+// 96. A read-only field in a block
+defineSite({
+  ...basics,
+  data: {
+    // @ts-expect-error
+    pages: content({
+      fields: {
+        body: field.blocks({ types: { hero: { views: field.number({ readOnly: true }) } } }),
+      },
+    }),
+  },
+});
+// 97. A block with a field called `type`
+defineSite({
+  ...basics,
+  data: {
+    // @ts-expect-error
+    pages: content({
+      fields: { body: field.blocks({ types: { banner: { type: field.number() } } }) },
+    }),
+  },
+});
+// 99. A buyer who may be somebody else
+// @ts-expect-error
+look((await bunkhouse.payments.list({ stays: "id" })).map(({ buyer }) => buyer.email));
+// 100. A renewing payment for content
+// @ts-expect-error
+await bunkhouse.payments.start({ ...tidy, every: "month", for: { dorms: "id" } });
+
+// 101 to 110: new in draft 7
+const slots = {
+  teacherId: field.reference({ to: "teachers" }),
+  starts: field.datetime(),
+  ends: field.datetime(),
+};
+// 101. A mistake in the second of two capacities
+records({
+  fields: slots,
+  capacity: [
+    { max: 1, per: ["teacherId"], during: ["starts", "ends"] },
+    // @ts-expect-error
+    { max: 2, during: ["start", "ends"] },
+  ],
+});
+// 102. A second capacity from a missing field
+defineSite({
+  ...basics,
+  data: {
+    teachers: content({ fields: { name: field.text() } }),
+    // @ts-expect-error
+    lessons: records({
+      fields: slots,
+      capacity: [{ max: 2, during: ["starts", "ends"] }, { max: { teacherId: "places" } }],
+    }),
+  },
+});
+// 103. Access for a box that may be ticked
+// @ts-expect-error
+await cookery.payments.start({
+  ...tidy,
+  opens: { recipes: "all" },
+  ...(Math.random() > 0.5 && { every: "year" as const }),
+});
+// 104. A place for a box that may be ticked
+// @ts-expect-error
+await bunkhouse.payments.start({
+  ...tidy,
+  creates: { lockers: { name: "x" } },
+  ...(Math.random() > 0.5 && { every: "month" as const }),
+});
+// 105. The notes of somebody else's payment
+(await bunkhouse.payments.list({ stays: "id" }))
+  .filter(({ buyer }) => !buyer)
+  // @ts-expect-error
+  .map((payment) => payment.metadata);
+const permits = defineSite({
+  ...plain,
+  accounts: { join: "anyone" },
+  data: {
+    permits: records({ fields: {}, capacity: { max: 10 } }),
+    addresses: records({
+      owned: true,
+      unique: ["accountId"],
+      fields: { street: field.text(), link: field.privateLink({ path: "/a/$token" }) },
+    }),
+  },
+});
+// 106. Two records without fields for one subscription
+// @ts-expect-error
+await permits.payments.start({ ...tidy, every: "year", creates: { permits: [{}, {}] } });
+// 107. A private link as the key of one's own record
+// @ts-expect-error
+await permits.data.addresses.mine.upsert({ link: "token" }, { street: "x" });
+// 108. A rule without fields
+// @ts-expect-error
+records({ fields: { name: field.text() }, unique: [[]] });
+// 109. `answers` on a form where staff add questions
+defineSite({
+  ...basics,
+  // @ts-expect-error
+  data: { enquiries: form({ staffQuestions: true, fields: { answers: field.text() } }) },
+});
+// 110. Asking what is left without the teacher
+const school2 = defineSite({
+  ...plain,
+  data: {
+    teachers: content({ fields: { name: field.text() } }),
+    lessons: records({
+      fields: slots,
+      capacity: [
+        { max: 1, per: ["teacherId"], during: ["starts", "ends"] },
+        { max: 2, during: ["starts", "ends"] },
+      ],
+    }),
+  },
+});
+// @ts-expect-error
+await school2.data.lessons.left({ starts: new Date(), ends: new Date() });
+
+// 111 to 116: new in draft 8
+// 111. An empty list of capacities
+// @ts-expect-error
+records({ fields: { day: field.date() }, capacity: [] });
+const pool = defineSite({
+  ...basics,
+  data: {
+    swims: records({
+      fields: {
+        starts: field.datetime(),
+        ends: field.datetime(),
+        boats: field.number(),
+        rowers: field.number(),
+      },
+      capacity: [
+        { max: 3, during: ["starts", "ends"], counts: "boats" },
+        { max: 20, during: ["starts", "ends"], counts: "rowers" },
+      ],
+    }),
+  },
+});
+// 112. What is left, when the rules count different things
+// @ts-expect-error
+await pool.data.swims.left({ starts: new Date(), ends: new Date() });
+// 113. Looking up one's own record by something that isn't a key
+// @ts-expect-error
+await permits.data.addresses.mine.get({ street: "x" });
+// 114. The same with a date
+// @ts-expect-error
+await permits.data.addresses.mine.get(new Date());
+// 115. Whether somebody else's payment belongs to a subscription
+look(
+  // @ts-expect-error
+  (await bunkhouse.payments.list({ stays: "id" })).some((payment) => payment.subscription !== null),
+);
+// 116. A typo beside a good key
+// @ts-expect-error
+await cookery.data.bookings.get({ accountId: "a", classId: "x", clas: "y" });
+// 117. The name of an open bill, which may be somebody's email
+// @ts-expect-error
+look((await bunkhouse.payments.bills({ stays: "id" })).map((bill) => bill.once));
+
+// 118 to 128: new in draft 10
+const silent = { name: "x", timeZone: "Europe/London", languages: ["en"] } as const;
+// 118. Accounts without an address for the codes
+// @ts-expect-error
+defineSite({ ...silent, data: {}, accounts: { join: "anyone" } });
+// 119. Payments without an address for the receipts
+// @ts-expect-error
+defineSite({ ...silent, data: {}, payments: { currencies: { GBP: "stripe" } } });
+const quiet = defineSite({
+  ...silent,
+  data: { notes: records({ fields: { text: field.text() } }) },
+});
+// 120. An email from a site that sends none
+// @ts-expect-error
+await quiet.email.send({ to: "staff", subject: "x", text: "x" });
+const event = {
+  kind: field.select({ options: ["Online", "In person"] }),
+  venue: field.text({ optional: true }),
+  title: field.text(),
+};
+// 121. Hiding a field that must be filled in
+// @ts-expect-error
+content({ fields: event, showIf: { title: { kind: "Online" } } });
+// 122. Showing a field for an option that doesn't exist
+// @ts-expect-error
+content({ fields: event, showIf: { venue: { kind: "Offline" } } });
+// 123. The address of an entry without a page
+// @ts-expect-error
+look((await paper.data.authors.get("id", { language: "en" }))!.url);
+// 124. Search data of an entry without a page
+// @ts-expect-error
+look((await paper.data.authors.get("id", { language: "en" }))!.seo);
+import { RichText } from "pakshi/react";
+const story = (await paper.data.articles.get("id", { language: "en" }))!;
+// 125. Text with parts, without saying how they look
+// @ts-expect-error
+look(RichText({ value: story.body }));
+// 126. One of the parts forgotten
+// @ts-expect-error
+look(RichText({ value: story.body, blocks: { photo: () => null } }));
+// 127. A field with the name of the search data
+defineSite({
+  ...basics,
+  // @ts-expect-error
+  data: { pages: content({ path: "/$slug", fields: { seo: field.text() } }) },
+});
+// 129 to 135: search
+import { site as archive } from "../sites/archive/src/site";
+const library = {
+  books: content({
+    path: "/$slug",
+    fields: {
+      title: field.text(),
+      slug: field.slug({ from: "title" }),
+      pages: field.number(),
+      notes: field.richText({ private: true }),
+    },
+  }),
+  loans: records({ fields: { name: field.text() } }),
+};
+// 129. Searching without the feature
+// @ts-expect-error
+await cookery.search.find("bread");
+// 130. A field that doesn't exist
+// @ts-expect-error
+defineSite({ ...basics, data: library, search: { books: ["titel"] } });
+// 131. Showing words that may be private, without checking
+const readers = defineSite({ ...basics, data: library, search: { books: ["title", "notes"] } });
+// @ts-expect-error
+look((await readers.search.find("x")).map(({ passage }) => passage.text.length));
+// 132. A field without words
+// @ts-expect-error
+defineSite({ ...basics, data: library, search: { books: ["pages"] } });
+// 133. Records, which nobody published
+// @ts-expect-error
+defineSite({ ...basics, data: library, search: { loans: ["name"] } });
+// 134. A collection that isn't searched
+// @ts-expect-error
+await archive.search.find("silence", { in: ["films"] });
+// 135. A title on a quote, which has none
+// @ts-expect-error
+look((await archive.search.find("silence")).map(({ entry }) => entry.title));
+
+// 136 to 144: new in draft 11
+const evening = {
+  film: field.text(),
+  format: field.select({ options: ["In the hall", "Online"] }),
+  starts: field.datetime(),
+  ends: field.datetime(),
+};
+// 136. A capacity for an option that doesn't exist
+content({
+  fields: evening,
+  // @ts-expect-error
+  capacity: { max: 1, during: ["starts", "ends"], when: { format: "Hall" } },
+});
+// 137. A capacity on content with a missing field
+// @ts-expect-error
+content({ fields: evening, capacity: { max: 1, during: ["starts", "end"] } });
+// 138. A public transcript of a private video
+defineSite({
+  ...basics,
+  data: {
+    // @ts-expect-error
+    talks: content({
+      fields: { video: field.file({ private: true }), words: field.transcript({ from: "video" }) },
+    }),
+  },
+});
+// 139. A transcript of something that isn't there
+defineSite({
+  ...basics,
+  data: {
+    // @ts-expect-error
+    talks: content({ fields: { video: field.file(), words: field.transcript({ from: "film" }) } }),
+  },
+});
+// 140. The whole transcript of every talk in a list
+// @ts-expect-error
+look((await archive.data.talks.list()).items.map((talk) => talk.transcript));
+// 141. A contact form that emails staff, on a site without a sender
+// @ts-expect-error
+defineSite({
+  ...silent,
+  data: { enquiries: form({ fields: { message: field.text() }, notify: "staff" }) },
+});
+// 142. A private part inside a text
+// @ts-expect-error
+field.richText({ blocks: { clip: { url: field.text({ private: true }) } } });
+// 143. More like nothing
+// @ts-expect-error
+await archive.search.like({});
+const bakery = { ...plain, data: {} } as const;
+// 144. The address of a product without a page
+// @ts-expect-error
+look((await defineSite({ ...bakery, shop: { deliverTo: ["GB"] } }).shop.products.get("id"))!.url);
+// 145 to 149: from Gemini's review of draft 10
+// 145. A component that would lose the pictures and quotes
+const Plain = ({ value }: { value: RichTextValue }) => value.plain;
+// @ts-expect-error
+Plain({ value: (await paper.data.articles.get("id", { language: "en" }))!.body });
+// 146. A name that Pakshi keeps, inside a text
+defineSite({
+  ...basics,
+  data: {
+    // @ts-expect-error
+    posts: content({
+      fields: { body: field.richText({ blocks: { part: { id: field.text() } } }) },
+    }),
+  },
+});
+// 147. Search in nothing
+defineSite({
+  ...basics,
+  data: { posts: content({ fields: { title: field.text() } }) },
+  // @ts-expect-error
+  search: { posts: [] },
+});
+// 148. A question for staff about a collection that isn't there
+school.action("finishedLessons", "move", {
+  label: "Move",
+  // @ts-expect-error
+  input: { roomId: field.reference({ to: "rooms" }) },
+  run: () => {},
+});
+// 149. A field that shows only when it has a value itself
+// @ts-expect-error
+content({ fields: event, showIf: { venue: { venue: "Hall" } } });
+// 150 to 153: from Fable's review of draft 10
+// 150. Hiding a field that every entry must have
+content({
+  fields: { kind: field.select({ options: ["In person", "Online"] }), venue: field.text() },
+  // @ts-expect-error
+  showIf: { venue: { kind: "In person" } },
+});
+// 151. A reference inside a text
+// @ts-expect-error
+field.richText({ blocks: { related: { articleId: field.reference({ to: "articles" }) } } });
+// 152. A role that nobody can set
+defineSite({
+  ...basics,
+  accounts: {
+    join: "anyone",
+    // @ts-expect-error
+    fields: { role: field.select({ options: ["member", "coach"], readOnly: true }) },
+  },
+  data: {},
+});
+// 153. Search in a single without a page
+defineSite({
+  ...basics,
+  data: { prices: single({ fields: { note: field.text() } }) },
+  // @ts-expect-error
+  search: { prices: ["note"] },
+});

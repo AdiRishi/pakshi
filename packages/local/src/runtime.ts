@@ -18,6 +18,8 @@ interface Options {
   readonly storage?: string;
   /** Runs the site's handlers. */
   readonly site: (request: Request) => Promise<Response>;
+  /** Where visitors open the site. */
+  readonly address: string;
   /** What the site and the Runtime share. */
   readonly secret?: string;
   /** Lets a site in another process find it, as the one that Vite runs. */
@@ -65,7 +67,7 @@ const oneFile = (contents: string) => ({
 
 /** Runs Pakshi's Runtime on this computer. It simulates payments and emails, and nothing leaves. */
 export async function startLocalRuntime(options: Options): Promise<LocalRuntime> {
-  const { worker, storage, site, shared = false } = options;
+  const { worker, storage, site, address, shared = false } = options;
   const secret = options.secret ?? randomBytes(32).toString("hex");
   const token = randomBytes(32).toString("hex");
   const runtime: MiniflareWorkerConfig = {
@@ -81,6 +83,7 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
         type: "fetcher",
         handler: async (request) => toWorker(await site(await fromWorker(request))),
       },
+      SITE_URL: text(address),
       PAKSHI_SECRET: text(secret),
       DEPLOY_TOKEN: text(token),
       PAKSHI_VERSION: text("local"),

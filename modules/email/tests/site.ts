@@ -62,7 +62,11 @@ export async function openSite({ binding, answer, staff = [] }: Options = {}) {
   const queue: JobMessage[] = [];
   const later: Effect.Effect<void>[] = [];
   const outside = answer
-    ? siteDelivery.pipe(Layer.provide(Site.layer(answer, "secret")))
+    ? siteDelivery.pipe(
+        Layer.provide(
+          Site.layer({ send: answer, secret: "secret", address: "https://site.example" }),
+        ),
+      )
     : binding
       ? cloudflareDelivery(binding)
       : simulatedDelivery;

@@ -1,0 +1,68 @@
+import { field } from "pakshi";
+
+import { site } from "../site";
+
+site.on("payment.paid", async ({ payment, created }) => {
+  for (const { classId } of created.bookings) {
+    const cookery = await site.data.classes.get(classId);
+    if (cookery)
+      await site.email.send({
+        to: payment.buyer.email,
+        subject: `See you at ${cookery.title}`,
+        text: cookery.url,
+      });
+  }
+});
+
+site.action("bookings", "cancel", {
+  label: "Cancel and give the money back",
+  confirm: "Their place goes to someone else.",
+  async run({ record }) {
+    await site.payments.refund({ bookings: record.id });
+    return "Cancelled.";
+  },
+});
+
+site.action("bookings", "move", {
+  label: "Move to another class",
+  input: { classId: field.reference({ to: "classes" }) },
+  async run({ record, input }) {
+    await site.data.bookings.update(record.id, input);
+    return "Moved.";
+  },
+});
+
+site.action("classes", "send-recipe", {
+  label: "Email the recipe to everyone who came",
+  async run({ record }) {
+    const recipe = await site.data.recipes.get(record.recipeId, { withPrivate: true });
+    if (!recipe) return "Publish the recipe first.";
+    const steps = recipe.steps.map(({ text }) => text.plain).join("\n\n");
+    for await (const { id, account } of site.data.bookings.all({
+      where: { classId: record.id },
+      include: { account: true },
+    }))
+      if (account)
+        await site.email.send({
+          to: account.email,
+          subject: recipe.title,
+          text: steps,
+          once: `recipe:${id}`,
+        });
+    return "The recipe is on its way.";
+  },
+});
+
+site.report("club-years-ending", {
+  label: "Club years that end in the next 30 days",
+  columns: { name: field.text({ optional: true }), email: field.text(), ends: field.datetime() },
+  async rows() {
+    const soon = new Date(site.now().getTime() + 30 * 24 * 60 * 60 * 1000);
+    const rows = [];
+    for await (const { account, grants } of site.access.holders("recipes"))
+      for (const { until } of grants)
+        if (until && until <= soon)
+          rows.push({ name: account.name, email: account.email, ends: until });
+    return rows;
+  },
+});
