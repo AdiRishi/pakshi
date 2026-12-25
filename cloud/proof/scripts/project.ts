@@ -34,10 +34,19 @@ export function openProject({ installation, masterSecret, passOn }: Place, name:
   const converge = (report?: (step: string) => Promise<void>) =>
     cloud.converge(project, { wanted: async () => wanted, ...(report && { report }) });
 
+  /** Does something, and says how long it took and how often it asked Cloudflare. */
+  const count = async <Outcome>(work: () => Promise<Outcome>) => {
+    const [start, before] = [performance.now(), calls];
+    const outcome = await work();
+    const seconds = ((performance.now() - start) / 1000).toFixed(1);
+    return { outcome, seconds, calls: calls - before };
+  };
+
   return {
     project,
     cloud,
     converge,
+    count,
     want: (next: Wanted) => {
       wanted = next;
     },
@@ -56,14 +65,13 @@ export function openProject({ installation, masterSecret, passOn }: Place, name:
         );
       }
     },
-    /** Runs `converge` once, and says how long it took and how often it asked Cloudflare. */
+    /** The same for `converge`, with its steps. */
     measure: async () => {
-      const [start, before] = [performance.now(), calls];
+      const start = performance.now();
       const since = () => ((performance.now() - start) / 1000).toFixed(1);
       const steps: string[] = [];
-      const outcome = await converge(async (step) => void steps.push(`${since()} ${step}`));
-      const seconds = since();
-      return { outcome, seconds, calls: calls - before, steps };
+      const report = async (step: string) => void steps.push(`${since()} ${step}`);
+      return { ...(await count(() => converge(report))), steps };
     },
     passOn,
     open: (path = "/", init?: RequestInit) => passOn(at(path), init),
