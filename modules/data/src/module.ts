@@ -40,6 +40,7 @@ const DataJobs = calls(publishJob, notifyJob, tidyJob);
 export const dataModule: Module<Database | Collections> = {
   id: "data",
   migrations: dataMigrations,
+  backup: { without: ["pakshi_previews"] },
   calls: DataCalls,
   staff: DataStaffCalls,
   jobs: DataJobs,
