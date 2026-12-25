@@ -1,17 +1,16 @@
 import { StaffRefusal } from "@repo/staff-client";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CheckField, PasswordField, StepForm, TextField, TextLink, useForm, useUi } from "@repo/ui";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
-import { useTranslation } from "react-i18next";
+import { useState, type ComponentProps } from "react";
 
 import { api, meQuery } from "../api.ts";
-import { Checkbox } from "../components/checkbox.tsx";
-import { PasswordField, shortestPassword, TextField } from "../components/field.tsx";
-import { useExplain } from "../errors.ts";
+import { useWords } from "../i18n/words.ts";
 import { CodeForm } from "./credentials.tsx";
-import { SignInForm } from "./form.tsx";
 import { SignInFrame } from "./frame.tsx";
 import { tokenInAddress } from "./link.ts";
+import { isLongEnough } from "./password.ts";
+import { words } from "./words.ts";
 
 /** Goes to the first page without the link, so that Back doesn't open it again. */
 function useEnter() {
@@ -24,151 +23,125 @@ function useEnter() {
   };
 }
 
+const Start = ({ children, ...props }: ComponentProps<"a">) => (
+  <a href="/studio/" {...props}>
+    {children}
+  </a>
+);
+
 function LinkOver({ error }: { error: Error }) {
-  const { t } = useTranslation();
-  const explain = useExplain();
+  const text = useWords(words);
+  const { explain } = useUi();
   const isOver = error instanceof StaffRefusal && error.code === "not_found";
   return (
     <SignInFrame
-      title={t(isOver ? "signIn.linkOver" : "error.load")}
-      help={isOver ? t("signIn.linkOverHelp") : explain(error)}
+      title={isOver ? text.linkOver : text.notLoaded}
+      why={isOver ? text.linkOverWhy : explain(error)}
     >
-      <a href="/studio/" className="mt-6 inline-block underline underline-offset-4">
-        {t("signIn.toSignIn")}
-      </a>
+      <p>
+        <TextLink link={<Start />}>{text.toSignIn}</TextLink>
+      </p>
     </SignInFrame>
   );
 }
 
 export function AcceptInvitation() {
-  const { t } = useTranslation();
-  const explain = useExplain();
+  const text = useWords(words);
   const enter = useEnter();
   const [token] = useState(tokenInAddress);
-  const [name, setName] = useState("");
-  const [password, setPassword] = useState("");
-  const [getsEmails, setGetsEmails] = useState(true);
-  const [tried, setTried] = useState(false);
   const invitation = useQuery({
     queryKey: ["invitation", token],
     queryFn: () => api.signIn("sign_in.read_invitation", { token }),
     staleTime: Infinity,
   });
-  const accept = useMutation({
-    mutationFn: async () => {
-      await api.signIn("sign_in.accept_invitation", { token, name, password, getsEmails });
+  const form = useForm({
+    saved: { name: "", password: "", getsEmails: true },
+    required: ["name", "password"],
+    check: ({ password }) => (isLongEnough(password) ? {} : { password: text.passwordHint }),
+    save: async (values) => {
+      await api.signIn("sign_in.accept_invitation", { token, ...values });
       await enter();
     },
   });
-
   if (invitation.error) return <LinkOver error={invitation.error} />;
   if (!invitation.data) return null;
   const { email, role } = invitation.data;
   return (
-    <SignInFrame title={t("signIn.welcome")} help={t(`roles.${role}.invited`)}>
-      <SignInForm
-        action={t("signIn.join")}
-        sending={accept}
-        explain={explain}
-        onSubmit={() => {
-          setTried(true);
-          if (name.trim() && password.length >= shortestPassword) accept.mutate();
-        }}
-      >
-        <TextField
-          label={t("signIn.email")}
-          type="email"
-          autoComplete="username"
-          value={email}
-          readOnly
-        />
-        <TextField
-          label={t("signIn.name")}
-          autoComplete="name"
-          value={name}
-          onChange={({ target }) => setName(target.value)}
-          error={tried && !name.trim() ? t("signIn.nameMissing") : undefined}
-        />
+    <SignInFrame title={text.welcome} why={text.mayDo[role]}>
+      <StepForm form={form} submit={text.join}>
+        <Username email={email} />
+        <TextField label={text.name} autoComplete="name" {...form.field("name")} />
         <PasswordField
-          label={t("signIn.choosePassword")}
+          label={text.choosePassword}
+          hint={text.passwordHint}
           autoComplete="new-password"
-          help={t("signIn.passwordRule")}
-          value={password}
-          onChange={({ target }) => setPassword(target.value)}
-          error={tried && password.length < shortestPassword ? t("signIn.passwordRule") : undefined}
+          {...form.field("password")}
         />
-        <Checkbox
-          label={t("me.getsEmails")}
-          help={t("me.getsEmailsHelp")}
-          checked={getsEmails}
-          onChange={setGetsEmails}
+        <CheckField
+          label={text.getsEmails}
+          hint={text.getsEmailsHint}
+          {...form.field("getsEmails")}
         />
-      </SignInForm>
+      </StepForm>
     </SignInFrame>
   );
 }
 
 export function NewPassword() {
-  const { t } = useTranslation();
-  const explain = useExplain();
+  const text = useWords(words);
   const enter = useEnter();
   const [token] = useState(tokenInAddress);
-  const [password, setPassword] = useState("");
-  const [tried, setTried] = useState(false);
   const [needsCode, setNeedsCode] = useState(false);
   const link = useQuery({
     queryKey: ["password-link", token],
     queryFn: () => api.signIn("sign_in.read_password_link", { token }),
     staleTime: Infinity,
   });
-  const save = useMutation({
-    mutationFn: async () => {
+  const form = useForm({
+    saved: { password: "" },
+    required: ["password"],
+    check: ({ password }) => (isLongEnough(password) ? {} : { password: text.passwordHint }),
+    save: async ({ password }) => {
       const answer = await api.signIn("sign_in.set_password", { token, password });
       if (answer.needsCode) setNeedsCode(true);
       else await enter();
     },
   });
-
-  if (needsCode)
+  if (needsCode) {
     return (
-      <SignInFrame title={t("signIn.codeTitle")} help={t("signIn.passwordSaved")}>
-        <CodeForm
-          onSignedIn={enter}
-          onStartAgain={() => {
-            location.href = "/studio/";
-          }}
-        />
+      <SignInFrame title={text.yourCode} why={text.passwordSaved}>
+        <CodeForm onSignedIn={enter} onStartAgain={() => location.assign("/studio/")} />
       </SignInFrame>
     );
+  }
   if (link.error) return <LinkOver error={link.error} />;
   if (!link.data) return null;
   return (
-    <SignInFrame title={t("signIn.newPasswordTitle")} help={t("signIn.newPasswordHelp")}>
-      <SignInForm
-        action={t("signIn.savePassword")}
-        sending={save}
-        explain={explain}
-        onSubmit={() => {
-          setTried(true);
-          if (password.length >= shortestPassword) save.mutate();
-        }}
-      >
-        <TextField
-          label={t("signIn.email")}
-          type="email"
-          autoComplete="username"
-          value={link.data.email}
-          readOnly
-        />
+    <SignInFrame title={text.newPassword} why={text.newPasswordWhy}>
+      <StepForm form={form} submit={text.savePassword}>
+        <Username email={link.data.email} />
         <PasswordField
-          label={t("signIn.choosePassword")}
+          label={text.choosePassword}
+          hint={text.passwordHint}
           autoComplete="new-password"
-          help={t("signIn.passwordRule")}
-          value={password}
-          onChange={({ target }) => setPassword(target.value)}
-          error={tried && password.length < shortestPassword ? t("signIn.passwordRule") : undefined}
+          {...form.field("password")}
         />
-      </SignInForm>
+      </StepForm>
     </SignInFrame>
+  );
+}
+
+/** A password manager keeps the new password under it. */
+function Username({ email }: { email: string }) {
+  const text = useWords(words);
+  return (
+    <TextField
+      type="email"
+      label={text.email}
+      autoComplete="username"
+      isReadOnly
+      value={email}
+      onChange={() => {}}
+    />
   );
 }

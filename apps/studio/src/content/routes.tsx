@@ -21,7 +21,7 @@ const root = createRoute({
         ...site.collections.filter(({ made }) => made === "single"),
         ...site.collections.filter(({ made, name }) => made === "content" && !isOfShop(name)),
       ].map(({ name, label, made }) => ({
-        group: "website",
+        part: "website",
         label,
         icon: made === "single" ? PanelTop : FileText,
         link: { to: "/content/$collection", params: { collection: name } },

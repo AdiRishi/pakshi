@@ -1,23 +1,21 @@
+import { Empty, Failed } from "@repo/ui";
 import { useRouter, type ErrorComponentProps } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { useTranslation } from "react-i18next";
 
-import { Button } from "../components/button.tsx";
-import { Empty, LoadFailed } from "../components/states.tsx";
+import { useWords } from "../i18n/words.ts";
 import { PartMissing } from "./part.ts";
+import { words } from "./words.ts";
 
 export function Crash({ error }: ErrorComponentProps) {
-  const { t } = useTranslation("start");
+  const { crashed, crashedWhy, reload, forDeveloper } = useWords(words);
   if (error instanceof PartMissing) return <Missing error={error} />;
   return (
-    <div role="alert" className="px-6 py-10">
-      <Empty title={t("error.crash")} help={t("error.crashHelp")}>
-        <Button variant="primary" onClick={() => location.reload()}>
-          {t("error.reload")}
-        </Button>
+    <div role="alert" className="px-4 md:px-8">
+      <Empty title={crashed} action={{ label: reload, onAction: () => location.reload() }}>
+        {crashedWhy}
       </Empty>
-      <details className="text-muted text-sm">
-        <summary>{t("error.forDeveloper")}</summary>
+      <details className="text-muted-foreground">
+        <summary>{forDeveloper}</summary>
         <pre className="mt-2 wrap-anywhere whitespace-pre-wrap">{String(error)}</pre>
       </details>
     </div>
@@ -39,10 +37,10 @@ function Missing({ error }: { error: PartMissing }) {
   }, [reloads]);
   if (reloads) return null;
   return (
-    <div className="px-6 py-10">
-      <LoadFailed
+    <div className="px-4 md:px-8">
+      <Failed
         error={error}
-        retry={async () => {
+        onRetry={async () => {
           if (navigator.onLine) location.reload();
           else await router.invalidate();
         }}

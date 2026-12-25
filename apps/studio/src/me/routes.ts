@@ -6,5 +6,5 @@ import { shellRoute } from "../shell/route.ts";
 export const meRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: "/me",
-  component: lazyPage(() => import("./settings-page.tsx"), "MySettingsPage"),
+  component: lazyPage(() => import("./account-page.tsx"), "AccountPage"),
 });

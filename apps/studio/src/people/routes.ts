@@ -1,5 +1,6 @@
 import { createRoute } from "@tanstack/react-router";
 import { Users } from "lucide-react";
+import * as z from "zod/mini";
 
 import { readView } from "../listing/view.ts";
 import { lazyPage } from "../shell/part.ts";
@@ -11,7 +12,7 @@ const root = createRoute({
   staticData: {
     menu: ({ site, t }) =>
       site.accounts
-        ? [{ group: "daily", label: t("menu.people"), icon: Users, link: { to: "/people" } }]
+        ? [{ part: "people", label: t("menu.people"), icon: Users, link: { to: "/people" } }]
         : [],
   },
 });
@@ -26,6 +27,7 @@ const list = createRoute({
 const create = createRoute({
   getParentRoute: () => root,
   path: "new",
+  validateSearch: z.object({ name: z.catch(z.optional(z.string()), undefined) }),
   component: lazyPage(() => import("./person-form.tsx"), "NewPersonPage"),
 });
 

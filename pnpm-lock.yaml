@@ -210,9 +210,6 @@ catalogs:
     '@effect/tsgo':
       specifier: 0.79.0
       version: 0.79.0
-    '@fontsource-variable/schibsted-grotesk':
-      specifier: 5.3.1
-      version: 5.3.1
     '@oxlint/plugins':
       specifier: 1.98.0
       version: 1.98.0
@@ -663,15 +660,15 @@ importers:
       '@dnd-kit/utilities':
         specifier: 'catalog:'
         version: 3.2.2(react@19.3.1)
-      '@fontsource-variable/schibsted-grotesk':
-        specifier: 'catalog:'
-        version: 5.3.1
       '@repo/definition':
         specifier: workspace:*
         version: link:../../packages/definition
       '@repo/staff-client':
         specifier: workspace:*
         version: link:../../packages/staff-client
+      '@repo/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       '@tanstack/react-query':
         specifier: 'catalog:'
         version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
@@ -3444,9 +3441,6 @@ packages:
 
   '@fontsource-variable/fraunces@5.3.1':
     resolution: {integrity: sha512-/OitBdfr1lVvUPNyR/AYqc0qhzcA0woIXa+aaVj07oXBr9eTvKa7L9S9tpLTgW/9s6Ye6sZ9f+wSlmLGhGZO3g==}
-
-  '@fontsource-variable/schibsted-grotesk@5.3.1':
-    resolution: {integrity: sha512-DGwLap+tg8ssTRMU7ih/qbg9HKKWTe9AXGTbrJS9ikk/6YWUpSSiWPhTK0DpaQoTAuMlPoJEmn9RKP7fioBgSQ==}
 
   '@fontsource-variable/sofia-sans-extra-condensed@5.3.1':
     resolution: {integrity: sha512-+JhyCYCVBTiDXlJFJtPqPlYyGkPWoSfdhKoJn0gHbVdDLvnBlIbbZ8ub2VscyFbbIjjpPmw6iS2oSsBQQTfKxQ==}
@@ -10122,8 +10116,6 @@ snapshots:
   '@fontsource-variable/atkinson-hyperlegible-next@5.3.1': {}
 
   '@fontsource-variable/fraunces@5.3.1': {}
-
-  '@fontsource-variable/schibsted-grotesk@5.3.1': {}
 
   '@fontsource-variable/sofia-sans-extra-condensed@5.3.1': {}
 

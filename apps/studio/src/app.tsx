@@ -1,11 +1,16 @@
+import { localeFor } from "@repo/definition/values";
 import { StaffRefusal } from "@repo/staff-client";
-import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { english, french, UiProvider } from "@repo/ui";
+import { onlineManager, QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 
 import { meQuery, onRefusal } from "./api.ts";
-import { ToastProvider } from "./components/toasts.tsx";
+import { useExplain } from "./errors.ts";
+import { useLocale } from "./i18n/index.ts";
 import { createStudioRouter } from "./router.tsx";
+import { siteQuery } from "./shell/site.ts";
 
 export function App() {
   const [client] = useState(createClient);
@@ -22,10 +27,27 @@ export function App() {
   );
   return (
     <QueryClientProvider client={client}>
-      <ToastProvider>
+      <Components>
         <RouterProvider router={router} />
-      </ToastProvider>
+      </Components>
     </QueryClientProvider>
+  );
+}
+
+/** Everything speaks the reader's language, on the clock of the site as soon as it is known. */
+function Components({ children }: { children: ReactNode }) {
+  const { i18n } = useTranslation("start");
+  const { data: site } = useQuery({ ...siteQuery, enabled: false });
+  const locale = useLocale();
+  return (
+    <UiProvider
+      language={site ? localeFor(locale, site.languages) : locale}
+      timeZone={site?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone}
+      texts={i18n.language === "fr" ? french : english}
+      explain={useExplain()}
+    >
+      {children}
+    </UiProvider>
   );
 }
 

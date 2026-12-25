@@ -1,16 +1,22 @@
+import { Shell as Frame, TextLink } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
-import { Outlet, useLocation } from "@tanstack/react-router";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Link, Outlet, useLocation } from "@tanstack/react-router";
+import { ExternalLink } from "lucide-react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
 
 import { meQuery, type Me } from "../api.ts";
-import { LoadFailed } from "../components/states.tsx";
+import { useWords } from "../i18n/words.ts";
 import { inStaffWords } from "../shop/labels.ts";
+import { Account } from "./account.tsx";
 import { MeProvider } from "./me.ts";
+import { useIsHere, useMenu } from "./menu.tsx";
+import { NotFound } from "./not-found.tsx";
 import { loadPart } from "./part.ts";
-import { Rail } from "./rail.tsx";
-import { SiteProvider, siteQuery } from "./site.ts";
-import { TabBar } from "./tab-bar.tsx";
+import { Search } from "./search.tsx";
+import { SiteProvider, siteQuery, useSite } from "./site.ts";
+import { Unreachable } from "./unreachable.tsx";
+import { words } from "./words.ts";
 
 // Most days, somebody who opens Studio has signed in already.
 const signIn = () => loadPart(() => import("../sign-in/sign-in.tsx"));
@@ -23,7 +29,7 @@ export function Shell() {
   const [known, setKnown] = useState<Me>();
   if (me.data && me.data !== known) setKnown(me.data);
 
-  if (known)
+  if (known) {
     return (
       <>
         <MeProvider value={known}>
@@ -32,62 +38,66 @@ export function Shell() {
         <Suspense>{me.data === null && <SignInAgain member={known} />}</Suspense>
       </>
     );
-  if (me.isError) return <Unreachable error={me.error} retry={() => me.refetch()} />;
+  }
+  if (me.isError) return <Unreachable error={me.error} onRetry={() => me.refetch()} />;
   return <Suspense>{me.data === null && <SignIn />}</Suspense>;
 }
-
-const Unreachable = (props: Parameters<typeof LoadFailed>[0]) => (
-  <main className="px-6 py-10">
-    <LoadFailed {...props} />
-  </main>
-);
 
 function Studio() {
   const { t } = useTranslation("start");
   const site = useQuery(siteQuery);
-  const main = useFocusOnNewPage();
   const named = useMemo(() => site.data && inStaffWords(site.data, t), [site.data, t]);
-  if (site.isLoadingError) return <Unreachable error={site.error} retry={() => site.refetch()} />;
-  if (!named) return null;
+  if (site.isLoadingError) {
+    return <Unreachable error={site.error} onRetry={() => site.refetch()} />;
+  }
   return (
-    <SiteProvider value={named}>
-      <a
-        href="#content"
-        onClick={(event) => {
-          event.preventDefault();
-          main.current?.focus();
-        }}
-        className="bg-raised focus:shadow-pop fixed top-3 left-3 z-50 -translate-y-20 rounded-lg px-4 py-2 font-medium focus:translate-y-0"
-      >
-        {t("shell.skip")}
-      </a>
-      <div className="min-h-dvh lg:grid lg:grid-cols-[15.5rem_minmax(0,1fr)]">
-        <Rail />
-        {/* Positioned, or a hidden text inside makes the page taller than it is. */}
-        <main
-          ref={main}
-          id="content"
-          tabIndex={-1}
-          className="relative min-w-0 pb-[calc(4.25rem+env(safe-area-inset-bottom))] outline-none lg:pb-0"
-        >
-          <Outlet />
-        </main>
-      </div>
-      <TabBar />
-    </SiteProvider>
+    named && (
+      <SiteProvider value={named}>
+        <Opened />
+      </SiteProvider>
+    )
   );
 }
 
+function Opened() {
+  const { name, address } = useSite();
+  const { openWebsite } = useWords(words);
+  const places = useMenu();
+  const isHere = useIsHere();
+  useFocusOnNewPage();
+  return (
+    <Frame
+      brand={name}
+      home={<Link to="/" />}
+      site={
+        <span className="text-muted-foreground flex items-center gap-1 pointer-coarse:[&_a]:py-3">
+          <TextLink link={<Website to={address} />}>{openWebsite}</TextLink>
+          <ExternalLink aria-hidden className="size-3.5" />
+        </span>
+      }
+      search={<Search />}
+      menu={[{ places }]}
+      account={<Account />}
+    >
+      {isHere ? <Outlet /> : <NotFound />}
+    </Frame>
+  );
+}
+
+const Website = ({ to, children, ...props }: { to: string } & ComponentProps<"a">) => (
+  <a href={to} target="_blank" rel="noreferrer" {...props}>
+    {children}
+  </a>
+);
+
 /** A screen reader goes on where the new page starts, and not on the link that opened it. */
 function useFocusOnNewPage() {
-  const main = useRef<HTMLElement>(null);
   const { pathname } = useLocation();
   const [first] = useState(pathname);
   const last = useRef(first);
   useEffect(() => {
     if (last.current === pathname) return;
     last.current = pathname;
-    main.current?.focus({ preventScroll: true });
+    document.querySelector("main")?.focus({ preventScroll: true });
   }, [pathname]);
-  return main;
 }

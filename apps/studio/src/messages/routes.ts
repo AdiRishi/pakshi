@@ -14,7 +14,7 @@ const root = createRoute({
       site.collections
         .filter(({ made }) => made === "form")
         .map(({ name, label }) => ({
-          group: "daily",
+          part: "records",
           label,
           icon: Mail,
           link: { to: "/messages/$form", params: { form: name } },

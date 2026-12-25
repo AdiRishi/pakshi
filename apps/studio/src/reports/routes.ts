@@ -11,7 +11,7 @@ export const reportsRoute = createRoute({
   staticData: {
     menu: ({ site }) =>
       site.reports.map(({ name, label }) => ({
-        group: "reports",
+        part: "reports",
         label,
         icon: ChartNoAxesColumn,
         link: { to: "/reports/$report", params: { report: name } },
