@@ -60,6 +60,7 @@ import {
   shopModule,
 } from "../src/runtime.ts";
 import { atTime } from "./clock.ts";
+import { watched } from "./watched-database.ts";
 
 declare global {
   namespace Cloudflare {
@@ -113,6 +114,12 @@ type StaffCall = RpcGroup.Rpcs<typeof ShopStaffCalls>;
 /** A shop with a real catalogue, pages and payment engine, a pretend bank, and a clock to move. */
 export async function openShop() {
   let now = Date.parse("2027-03-10T09:00:00Z");
+  let rowsRead = 0;
+  /** On Workers the clock moves with every answer from outside. */
+  const db = watched(env.DB, (rows) => {
+    now += 1;
+    rowsRead += rows;
+  });
   const queue: JobMessage[] = [];
   const later: Effect.Effect<void>[] = [];
   const events: { readonly name: string; readonly event: Json }[] = [];
@@ -161,7 +168,7 @@ export async function openShop() {
     ),
     Layer.provideMerge(outside),
     Layer.provideMerge(Layer.mergeAll(people, Colours.layer)),
-    Layer.provideMerge(Database.layer(env.DB)),
+    Layer.provideMerge(Database.layer(db)),
   );
   const providers = Layer.effect(
     Providers,
@@ -286,6 +293,12 @@ export async function openShop() {
 
   return {
     now: () => now,
+    /** How many rows D1 read for something. */
+    rowsReadBy: async <A>(work: () => Promise<A>) => {
+      const before = rowsRead;
+      await work();
+      return rowsRead - before;
+    },
     events,
     emails,
     during,

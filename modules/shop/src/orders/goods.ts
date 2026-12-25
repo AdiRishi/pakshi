@@ -4,7 +4,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
-import { itemsOf, keepStock, releaseStock, sellStock } from "../catalogue/stock.ts";
+import { keepStock, releaseStock, sellStock, thingsOf } from "../catalogue/stock.ts";
 import { presentOrder } from "./present.ts";
 import { linesOf, orderById } from "./rows.ts";
 
@@ -43,7 +43,7 @@ export const orderGoods = Layer.effect(
 
     return {
       keep: Effect.fnUntraced(function* ({ goods }, until) {
-        return yield* keepStock(goods, yield* itemsOf(goods), until);
+        return yield* keepStock(goods, yield* thingsOf(goods), until);
       }, Effect.provideContext(services)),
 
       expect: (sold) =>
@@ -55,10 +55,9 @@ export const orderGoods = Layer.effect(
       deliver: Effect.fnUntraced(function* (sold, paidAt) {
         const { goods } = sold;
         const { order, lines } = yield* describe(sold);
-        const until = (yield* Clock.currentTimeMillis) + 1;
         return [
           // The time that they were kept for can be over, and then somebody else may have them.
-          ...(yield* keepStock(goods, yield* itemsOf(goods), until)),
+          ...(yield* keepStock(goods, yield* thingsOf(goods), paidAt)),
           ...(yield* sellStock(goods)),
           sql`UPDATE shop_codes SET used = used + 1 WHERE code = ${order.code}`,
           ...emptyCart(sold),

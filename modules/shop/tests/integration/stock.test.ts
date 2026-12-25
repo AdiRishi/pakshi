@@ -35,6 +35,27 @@ it("sells the last one once, and says so to the other buyer before they pay", as
   });
 });
 
+it("leaves the last one to a buyer who is paying when late money comes for it", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1800, 1] } });
+  const [asha, ben] = [browserOf(shop, "asha"), browserOf(shop, "ben")];
+  for (const buyer of [asha, ben]) await buyer.add(jumper.ids["S"] ?? "");
+  const late = await asha.agree(await asha.goToPay(post));
+  await shop.advance(aWhile);
+  const paying = await ben.goToPay({ ...post, name: "Ben Hale" });
+  const { bank } = await ben.agree(paying);
+  await shop.pay(late.bank ?? "");
+  await shop.compareWithBank();
+  expect(await shop.refunds()).toHaveLength(1);
+  await shop.pay(bank ?? "");
+  await ben.comeBack(paying);
+  expect(await shop.refunds()).toHaveLength(1);
+  expect(shop.events).toMatchObject([
+    { name: "order.paid", event: { order: { buyer: { name: "Ben Hale" } } } },
+  ]);
+});
+
 it("gives the money back if it comes when somebody else has bought the last one", async () => {
   const shop = await openShop();
   await addDeliveries(shop);
@@ -121,7 +142,7 @@ it("lets staff correct the stock while somebody pays, and serves whoever came fi
   expect(await shop.staff("shop.stock_changes", { variant: size })).toContainEqual({
     from: 1,
     to: 6,
-    at: shop.now(),
+    at: expect.any(Number),
     by: "Mira",
   });
 });

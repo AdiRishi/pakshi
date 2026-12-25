@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 
 import { cartOwner, currentBuyer } from "../cart/owner.ts";
 import { readCart } from "../cart/read.ts";
-import { keepStock } from "../catalogue/stock.ts";
+import { keepStock, listed } from "../catalogue/stock.ts";
 import type { ShopInput } from "../contract/index.ts";
 import { orderById, type OrderRow } from "../orders/rows.ts";
 import { again, changed } from "../refusals.ts";
@@ -71,7 +71,7 @@ const open = Effect.fnUntraced(function* (
           currency,
         })}`,
     sql`UPDATE shop_carts SET order_id = ${order.id}, updated_at = ${now} WHERE owner = ${owner}`,
-    ...(yield* keepStock(order.id, items, now + keepFor, "more")),
+    ...(yield* keepStock(order.id, yield* listed(items), now + keepFor, "more")),
   ]);
   return order;
 });

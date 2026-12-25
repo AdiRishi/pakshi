@@ -7,7 +7,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { writeOptions } from "../cart/read.ts";
-import { keepStock } from "../catalogue/stock.ts";
+import { keepStock, thingsOf } from "../catalogue/stock.ts";
 import { AddressText, type Address, type OrderRow } from "../orders/rows.ts";
 import { taxIn } from "../rules/totals.ts";
 import { shopOfSite, writingIn } from "../site.ts";
@@ -113,7 +113,7 @@ export const goToPay = Effect.fn("shop.goToPay")(function* (
         sql<object>`DELETE FROM shop_order_terms WHERE order_id = ${order.id}`,
         sql<object>`INSERT INTO shop_order_terms (term, order_id)
         SELECT value, ${order.id} FROM json_each(${JSON.stringify([...terms])})`,
-        ...(yield* keepStock(order.id, things, held.until)),
+        ...(yield* keepStock(order.id, yield* thingsOf(order.id), held.until)),
         refuse(
           new Refusal({ code: "condition", message: "The code has been used up." }),
           `SELECT 1 FROM shop_codes c WHERE c.code = ? AND c.most <= c.used + (

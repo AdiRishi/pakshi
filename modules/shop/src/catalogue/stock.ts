@@ -2,6 +2,7 @@ import { refuseIf } from "@repo/data";
 import { Database } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import type { Statement } from "effect/sql/Statement";
 
 import { soldOut } from "../refusals.ts";
 
@@ -32,11 +33,20 @@ export const freeStock = Effect.fnUntraced(function* (
 /** Whether that many can be had, as `freeStock` says it. */
 export const fits = (free: number | null, quantity = 1) => free === null || free >= quantity;
 
-/** The same variant can be in an order twice, with different wishes. */
-const summed = (items: readonly Item[]) =>
-  [...Map.groupBy(items, ({ variant }) => variant)].map(
-    ([variant, all]) => [variant, all.reduce((sum, { quantity }) => sum + quantity, 0)] as const,
-  );
+/** Some things, for `keepStock`. The same variant can be there twice, with different wishes. */
+export const listed = Effect.fnUntraced(function* (items: readonly Item[]) {
+  const { sql } = yield* Database;
+  const list = JSON.stringify(items.map(({ variant, quantity }) => [variant, quantity]));
+  return sql<Item>`SELECT value ->> 0 AS variant, sum(value ->> 1) AS quantity
+    FROM json_each(${list}) GROUP BY 1`;
+});
+
+/** The things that an order has lines for, also if the same batch writes them. */
+export const thingsOf = Effect.fnUntraced(function* (order: string) {
+  const { sql } = yield* Database;
+  return sql<Item>`SELECT variant, sum(quantity) AS quantity FROM shop_order_lines
+    WHERE order_id = ${order} GROUP BY variant`;
+});
 
 /**
  * Keeps things for an order until a time. The batch fails with `soldOut` if they aren't there. An
@@ -48,26 +58,25 @@ const summed = (items: readonly Item[]) =>
  */
 export const keepStock = Effect.fnUntraced(function* (
   order: string,
-  items: readonly Item[],
+  wanted: Statement<Item>,
   until: number,
   instead: "all" | "more" = "all",
 ) {
   const { sql } = yield* Database;
   const refuse = yield* refuseIf;
   const now = yield* Clock.currentTimeMillis;
-  const wanted = JSON.stringify(summed(items));
   return [
     ...(instead === "all"
       ? [
           sql<object>`DELETE FROM shop_held WHERE order_id = ${order}
-            AND variant NOT IN (SELECT value ->> 0 FROM json_each(${wanted}))`,
+            AND variant NOT IN (SELECT variant FROM (${wanted}))`,
         ]
       : []),
     // Two can come in the same millisecond, and the second one is still the second.
     sql<object>`INSERT INTO shop_held (variant, order_id, quantity, since, until)
-      SELECT value ->> 0, ${order}, value ->> 1,
+      SELECT w.variant, ${order}, w.quantity,
         max(${now}, 1 + coalesce((SELECT max(since) FROM shop_held
-          WHERE variant = value ->> 0), 0)), ${until} FROM json_each(${wanted})
+          WHERE variant = w.variant), 0)), ${until} FROM (${wanted}) w
       WHERE true
       ON CONFLICT (variant, order_id) DO UPDATE SET
         since = CASE WHEN until > ${now} AND quantity >= excluded.quantity
@@ -79,22 +88,16 @@ export const keepStock = Effect.fnUntraced(function* (
               ELSE excluded.quantity END`
         },
         until = max(until, excluded.until)`,
+    // Its own things count at any time, because late money can come when they are kept no longer.
     refuse(
       soldOut,
       `SELECT 1 FROM shop_held h LEFT JOIN shop_variants v ON v.id = h.variant
         WHERE h.order_id = ? AND (v.id IS NULL OR v.stock < (SELECT sum(o.quantity)
-          FROM shop_held o WHERE o.variant = h.variant AND o.until > ?
-            AND o.since <= h.since))`,
+          FROM shop_held o WHERE o.variant = h.variant
+            AND (o.order_id = h.order_id OR o.until > ?) AND o.since <= h.since))`,
       [order, now],
     ),
   ];
-});
-
-/** The things that an order was made for, in the words of `keepStock`. */
-export const itemsOf = Effect.fnUntraced(function* (order: string) {
-  const { sql } = yield* Database;
-  return yield* sql<Item>`SELECT variant, quantity FROM shop_order_lines
-    WHERE order_id = ${order}`;
 });
 
 export const releaseStock = Effect.fnUntraced(function* (order: string) {
