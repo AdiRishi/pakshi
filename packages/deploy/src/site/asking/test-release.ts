@@ -1,3 +1,4 @@
+import { versionHeaderName, whichVersionHeaderName } from "@repo/definition";
 import * as Effect from "effect/Effect";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Schema from "effect/Schema";
@@ -30,6 +31,20 @@ export interface PageAnswer {
   readonly version: string | null;
   readonly text: string;
 }
+
+/** Opens the pages at an address, and lets the site say which version of it answers. */
+export const openPage =
+  (url: string, headers: { readonly [name: string]: string } = {}) =>
+  (path: string) =>
+    askWorker(
+      HttpClientRequest.get(url + path, { headers: { ...headers, [whichVersionHeaderName]: "1" } }),
+    ).pipe(
+      Effect.map(({ status, headers, text }): PageAnswer => ({
+        status,
+        version: headers[versionHeaderName.toLowerCase()] ?? null,
+        text,
+      })),
+    );
 
 interface Tested<E, R> {
   /** What the site calls the version that is tested. */
