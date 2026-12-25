@@ -13,20 +13,29 @@ export interface AboutProvider {
   readonly title: string;
   /** What the owner has to give to Pakshi. */
   readonly settings: ProviderSettings;
-  /** Pakshi tells it itself where to send its notices. */
-  readonly learnsAddress: boolean;
+  /** The owner has to tell it where to send its notices. */
+  readonly wantsAddress: boolean;
+  /** Whether it can charge a card again without the buyer. */
+  readonly renews: boolean;
+  /** Whether Pakshi can give money back with it. If not, staff do it by hand. */
+  readonly refunds: boolean;
 }
 
-/** The companies that collect money, by the name that `payments.currencies` gives them. */
+/**
+ * The companies that collect money, by the name that `payments.currencies` gives them. The code of one
+ * by another author is in the site of the release that asks.
+ *
+ * @effect-expect-leaking Call
+ */
 export class Providers extends Context.Service<
   Providers,
   {
     /** `null` if Pakshi can't collect money with it. */
-    readonly about: (name: string) => AboutProvider | null;
+    readonly about: (site: SiteDefinition, name: string) => AboutProvider | null;
     /** The names of the settings that the owner hasn't given yet. */
-    readonly missing: (name: string) => Effect.Effect<readonly string[]>;
+    readonly missing: (name: string) => Effect.Effect<readonly string[], never, Call>;
     /** Fails if the owner didn't give Pakshi the keys, or if there is no such provider. */
-    readonly get: (name: string) => Effect.Effect<PaymentProvider, ProviderUnclear>;
+    readonly get: (name: string) => Effect.Effect<PaymentProvider, ProviderUnclear, Call>;
   }
 >()("@repo/payments/Providers") {}
 
@@ -49,9 +58,15 @@ export const providersIn = ({ payments }: SiteDefinition) => [
   ...new Set(Object.values(payments?.currencies ?? {})),
 ];
 
+/** What staff read about a provider in the release that asks. */
+export const aboutProvider = Effect.fnUntraced(function* (name: string) {
+  const { about } = yield* Providers;
+  return about((yield* Call).release.definition, name);
+});
+
 /** What staff call it. */
 export const providerTitle = (name: string) =>
-  Effect.map(Providers, ({ about }) => about(name)?.title ?? name);
+  Effect.map(aboutProvider(name), (about) => about?.title ?? name);
 
 /** Where a provider sends its notices to. */
 export const noticesTo = (name: string) =>

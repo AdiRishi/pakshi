@@ -98,12 +98,12 @@ export const paymentsModule = (
   staff: PaymentsStaffCalls,
   jobs: PaymentsJobs,
   prepare: Effect.fn("payments.prepare")(function* (site) {
-    const unknown = providersIn(site).find((name) => about(name) === null);
+    const unknown = providersIn(site).find((name) => about(site, name) === null);
     if (unknown !== undefined)
       return yield* new Refusal({
         code: "invalid",
         message: `payments.currencies names "${unknown}", and Pakshi can't collect money with that.`,
-        fix: "Use stripe, razorpay or mips.",
+        fix: "Use stripe, razorpay, mips or a provider made with definePaymentProvider.",
       });
     yield* checkRenewals(site);
   }),

@@ -48,6 +48,7 @@ Collects money for the site: one-off sales, paid bookings, bills, memberships th
 | `staff`                                        | What Studio shows and changes, and the bookkeeper's file          |
 | `pretend`                                      | A bank for development and tests                                  |
 | `provider`, `provider-tools`, `provider-cases` | What a provider is, and the tests that each one must pass         |
+| `site-provider`                                | Providers by other authors, whose code runs in the site           |
 
 ## Tests
 
@@ -74,4 +75,5 @@ Collects money for the site: one-off sales, paid bookings, bills, memberships th
 - mIPS can't say what was paid since a backup, and it can't refund. Staff are told what to do there.
 - Staff see what a refund would do before they agree. `money.refund` takes back the `seen` of `money.prepare_refund`, and refuses if anything it was worked out from has changed.
 - The lists for staff have an index for each filter. A page of 50 reads about 250 rows with 100,000 payments. Only a search reads more, at most each payment once.
-- `payments.currencies` takes `stripe`, `razorpay` and `mips`.
+- `payments.currencies` takes `stripe`, `razorpay`, `mips` and a provider by another author. The author's functions run in the site, as `provider:payments.<id>`. `site-provider` asks them and keeps the rules that an author can't be trusted to know: it compares each amount, looks again before it believes a no, and finds out whether the key is wrong.
+- The Runtime keeps the keys of such a provider and sends them with each question. Their names begin with its `id`, so that it can't ask for the key of another company.

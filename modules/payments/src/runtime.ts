@@ -4,4 +4,5 @@ export { noticeRoute } from "./notices/receive.ts";
 export { disconnectProviders } from "./notices/webhooks.ts";
 export { paymentRoutes } from "./page/routes.ts";
 export type { AboutProvider } from "./providers.ts";
+export { aboutSiteProvider, openSiteProvider } from "./site-provider/open.ts";
 export { afterDeletingLayer } from "./refunding/after-deleting.ts";

@@ -106,6 +106,14 @@ export const mira: Staff = {
 /** Somebody's address and account, from their first name. */
 const emailOf = (name: string) => `${name}@home.example`;
 
+const about = (_site: SiteDefinition, title: string) => ({
+  title,
+  settings: {},
+  wantsAddress: false,
+  renews: title !== "by_link",
+  refunds: true,
+});
+
 interface Options {
   readonly definition?: SiteDefinition;
   /** Where the bank differs from the pretend one, such as a charge that takes days. */
@@ -184,13 +192,13 @@ export async function openSite({ definition: site = definition, bankIs }: Option
           },
         });
       return Providers.of({
-        about: (name) => ({ title: name, settings: {}, learnsAddress: true }),
+        about,
         missing: () => Effect.succeed([]),
         get: (name) => Effect.sync(() => ({ ...provider(name === "by_link"), ...bankIs, account })),
       });
     }),
   );
-  const module = paymentsModule((title) => ({ title, settings: {}, learnsAddress: true }));
+  const module = paymentsModule(about);
   /** Jobs that ended with something nobody expected. */
   const failures: string[] = [];
   /** The queue brings these again. */

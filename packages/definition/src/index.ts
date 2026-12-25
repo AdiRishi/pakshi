@@ -33,6 +33,26 @@ export { restoringTable } from "./hosting/restoring.ts";
 export { exportWaitSeconds } from "./hosting/export-wait.ts";
 export type { BlockLabels, FieldDefinition, FieldKind, Fields } from "./fields/fields.ts";
 export { acceptedFormats, type FormatRange, refuseFormat, siteFormat } from "./site/format.ts";
+export type {
+  Agreement,
+  Amount,
+  Charge,
+  ChargeAnswer,
+  Checkout,
+  CheckoutAnswer,
+  HistoryAnswer,
+  NoticeAnswer,
+  OpenAnswer,
+  ProviderAnswer,
+  ProviderQuestion,
+  ProviderQuestions,
+  Refund,
+  RefundAnswer,
+  Refused,
+  SavedMethod,
+  SitePaymentProvider,
+  TakenBack,
+} from "./wire/payment-provider.ts";
 export { formAnchor, formInputs } from "./wire/form-inputs.ts";
 export { onlyPreviewPath } from "./wire/pages.ts";
 export { isGallery } from "./fields/gallery.ts";
@@ -40,6 +60,7 @@ export { imageWidths, type ImageWidth } from "./wire/image-widths.ts";
 export { blockLabelOf, labelOf } from "./fields/labels.ts";
 export {
   companiesOf,
+  sitePaymentProvider,
   isPaymentCompany,
   type KeyOf,
   type PaymentCompany,
@@ -58,7 +79,7 @@ export type {
 } from "./site/site.ts";
 export { isDay, isTimeOfDay } from "./values/time-of-day.ts";
 export { fieldIn, fieldsIn, isSameEverywhere, isTranslated } from "./fields/translated.ts";
-export { newSecret, sha256 } from "./values/secrets.ts";
+export { isSigned, newSecret, sha256 } from "./values/secrets.ts";
 export {
   categoriesCollection,
   isOfShop,

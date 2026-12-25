@@ -13,7 +13,19 @@ const definition: SiteDefinition = {
     bookings: { made: "records", fields: { name: { kind: "text" } }, capacity: [{ max: 1 }] },
   },
   email: { from: "hello@site.example" },
-  payments: { currencies: { GBP: "stripe" } },
+  payments: {
+    currencies: { GBP: "stripe", MUR: "kitepay" },
+    // By another author. Its code would run in the site.
+    providers: {
+      kitepay: {
+        title: "Kitepay",
+        secrets: { KITEPAY_KEY: "Under Keys." },
+        account: "KITEPAY_KEY",
+        refunds: true,
+        history: false,
+      },
+    },
+  },
   pages: {},
   secrets: [],
   handlers: { events: [], jobs: [], actions: [], reports: [], workflows: [] },
@@ -32,34 +44,35 @@ it("is online without its payment keys, starts no payment and holds no place", a
     const answer = await site.fetch(new Request("https://runtime/call", { method: "POST", body }));
     return answer.json<CallAnswer>();
   };
-  const answer = await ask("payments.start", {
-    title: "A place",
-    amount: { $money: [2500, "GBP"] },
-    returnTo: "/booked",
-    cameFrom: "/",
-    metadata: {},
-    buyer: { name: null, email: "asha@example.com" },
-    creates: { bookings: [{ name: "Asha" }] },
-    opens: null,
-    until: null,
-    every: null,
-    first: null,
-    for: null,
-    once: null,
-  });
+  const start = (currency: string) =>
+    ask("payments.start", {
+      title: "A place",
+      amount: { $money: [2500, currency] },
+      returnTo: "/booked",
+      cameFrom: "/",
+      metadata: {},
+      buyer: { name: null, email: "asha@example.com" },
+      creates: { bookings: [{ name: "Asha" }] },
+      opens: null,
+      until: null,
+      every: null,
+      first: null,
+      for: null,
+      once: null,
+    });
   // This Runtime has STRIPE_ACCOUNT, and no other key.
-  expect(answer).toEqual({
-    refused: expect.objectContaining({
-      code: "cannot_pay",
-      fix: expect.stringContaining("Set STRIPE_SECRET_KEY with"),
-    }),
+  const refusedWith = (fix: string) => ({
+    refused: expect.objectContaining({ code: "cannot_pay", fix: expect.stringContaining(fix) }),
   });
+  expect(await start("GBP")).toEqual(refusedWith("Set STRIPE_SECRET_KEY with"));
+  expect(await start("MUR")).toEqual(refusedWith("Set KITEPAY_KEY with"));
   expect(await ask("data.left", { collection: "bookings", place: {} })).toEqual({ ok: 1 });
 });
 
 it("says which webhook stays at Stripe when the owner has taken the key back", async () => {
   const { post } = await openDeployer();
-  await post("/deploy/prepare", JSON.stringify(definition));
+  const prepared = await post("/deploy/prepare", JSON.stringify(definition));
+  await post("/deploy/activate", JSON.stringify(await prepared.json()));
   const url = "https://site.example/pakshi/webhooks/stripe";
   await env.DB.prepare(
     "INSERT INTO payments_webhooks (provider, account, id, url, secret) VALUES (?, ?, ?, ?, ?)",

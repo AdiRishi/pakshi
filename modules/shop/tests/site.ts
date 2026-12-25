@@ -50,7 +50,13 @@ import { watched } from "./watched-database.ts";
 export const minute = 60_000;
 export const day = 24 * 60 * minute;
 const address = "https://loom.example";
-const about = (title: string) => ({ title, settings: {}, learnsAddress: true });
+const about = (_site: SiteDefinition, title: string) => ({
+  title,
+  settings: {},
+  wantsAddress: false,
+  renews: true,
+  refunds: true,
+});
 
 const shop: NonNullable<SiteDefinition["shop"]> = {
   path: "/$language/products/$slug",

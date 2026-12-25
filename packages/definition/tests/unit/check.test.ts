@@ -56,6 +56,27 @@ it.each<[string, SiteDefinition, string]>([
     'shirts.size has the option "S" twice. Remove one of them.',
   ],
   [
+    "a payment provider that asks for the key of another company",
+    siteOf(
+      {},
+      {
+        payments: {
+          currencies: { MUR: "kitepay" },
+          providers: {
+            kitepay: {
+              title: "Kitepay",
+              secrets: { STRIPE_SECRET_KEY: "Your key." },
+              account: "STRIPE_SECRET_KEY",
+              refunds: false,
+              history: false,
+            },
+          },
+        },
+      },
+    ),
+    'STRIPE_SECRET_KEY can\'t be a secret of the payment provider "kitepay". Begin its name with KITEPAY_.',
+  ],
+  [
     "a secret that nobody could set",
     siteOf({}, { secrets: ["smsKey"] }),
     `"smsKey" can't be a secret. Use capital letters, numbers and underscores, such as SMS_KEY.`,

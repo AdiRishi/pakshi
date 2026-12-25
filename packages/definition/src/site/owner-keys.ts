@@ -1,3 +1,4 @@
+import type { SitePaymentProvider } from "../wire/payment-provider.ts";
 import type { SiteDefinition } from "./site.ts";
 
 /** The companies that can collect money, and the keys that only the owner can get from each. */
@@ -29,6 +30,21 @@ export type KeyOf<Company extends PaymentCompany> =
 export const isPaymentCompany = (name: string): name is PaymentCompany =>
   Object.hasOwn(paymentCompanies, name);
 
+/** A provider that the site brings itself. */
+export const sitePaymentProvider = (
+  { payments }: Pick<SiteDefinition, "payments">,
+  name: string,
+): SitePaymentProvider | undefined => payments?.providers?.[name];
+
+function companyNamed(
+  site: SiteDefinition,
+  name: string,
+): { readonly title: string; readonly keys: readonly string[] } | null {
+  if (isPaymentCompany(name)) return paymentCompanies[name];
+  const own = sitePaymentProvider(site, name);
+  return own ? { title: own.title, keys: Object.keys(own.secrets) } : null;
+}
+
 const googleKeys = ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"] as const;
 
 /** The secrets without which a site can't go online, because its code or its sign-in reads them. */
@@ -38,10 +54,11 @@ export const requiredSecrets = ({ secrets, accounts }: SiteDefinition): readonly
 ];
 
 /** Who collects money for a site, each of them once. A site goes online without their keys. */
-export const companiesOf = ({ payments }: SiteDefinition) =>
-  [...new Set(Object.values(payments?.currencies ?? {}))].filter(isPaymentCompany).map((name) => ({
-    ...paymentCompanies[name],
-    currencies: Object.entries(payments?.currencies ?? {}).flatMap(([currency, by]) =>
-      by === name ? [currency] : [],
-    ),
-  }));
+export const companiesOf = (site: SiteDefinition) => {
+  const collects = Object.entries(site.payments?.currencies ?? {});
+  return [...new Set(collects.map(([, name]) => name))].flatMap((name) => {
+    const company = companyNamed(site, name);
+    const currencies = collects.flatMap(([currency, by]) => (by === name ? [currency] : []));
+    return company ? [{ ...company, currencies }] : [];
+  });
+};

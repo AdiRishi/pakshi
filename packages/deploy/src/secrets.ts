@@ -49,7 +49,7 @@ const openWorkers = Effect.fnUntraced(function* (name: string) {
 
 /**
  * Keeps a secret, also before the first deployment. Only the names that the site's definition has
- * go to the site. Its code never gets the others, such as the key of a payment provider.
+ * go to the site. Pakshi keeps the others, such as the key of a payment provider.
  */
 export const setSecret = Effect.fn("setSecret")(function* (
   site: string,

@@ -1,42 +1,40 @@
-import { isPaymentCompany, paymentCompanies } from "@repo/definition";
+import { isPaymentCompany, paymentCompanies, type SiteDefinition } from "@repo/definition";
 import * as mips from "@repo/mips";
 import { Providers } from "@repo/payments";
 import { inDatabase, pretendBank, pretendProvider } from "@repo/payments/pretend";
 import { type PaymentProvider, ProviderUnclear } from "@repo/payments/provider";
 import type { ProviderSettings, SettingValues } from "@repo/payments/provider-tools";
-import type { AboutProvider } from "@repo/payments/runtime";
+import { type AboutProvider, aboutSiteProvider, openSiteProvider } from "@repo/payments/runtime";
 import * as razorpay from "@repo/razorpay";
-import { Settings } from "@repo/runtime";
+import { Call, Settings, type Site } from "@repo/runtime";
 import * as stripe from "@repo/stripe";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 
-const settings = {
-  stripe: stripe.settings,
-  razorpay: razorpay.settings,
-  mips: mips.settings,
+const own = {
+  stripe: { settings: stripe.settings, wantsAddress: false, renews: true, refunds: true },
+  razorpay: { settings: razorpay.settings, wantsAddress: true, renews: true, refunds: true },
+  mips: { settings: mips.settings, wantsAddress: true, renews: false, refunds: false },
 };
 
-export const aboutProvider = (name: string): AboutProvider | null =>
+export const aboutProvider = (site: SiteDefinition, name: string): AboutProvider | null =>
   isPaymentCompany(name)
-    ? {
-        title: paymentCompanies[name].title,
-        settings: settings[name],
-        learnsAddress: name === "stripe",
-      }
-    : null;
-
-const unusable = (message: string) => new ProviderUnclear({ message, keyRefused: true });
+    ? { title: paymentCompanies[name].title, ...own[name] }
+    : aboutSiteProvider(site, name);
 
 /** The real companies, with the keys that the owner gave to Pakshi. */
 const realProviders = Layer.effect(
   Providers,
   Effect.gen(function* () {
     const { get: setting } = yield* Settings;
+    const services = yield* Effect.context<Settings | Site>();
     const required = (name: string) =>
-      Effect.mapError(setting(name), ({ message }) => unusable(message));
+      Effect.mapError(
+        setting(name),
+        ({ message }) => new ProviderUnclear({ message, keyRefused: true }),
+      );
 
     const valuesOf = Effect.fnUntraced(function* <All extends ProviderSettings>(all: All) {
       const values: Partial<Record<keyof All, Redacted.Redacted>> = {};
@@ -46,29 +44,31 @@ const realProviders = Layer.effect(
     });
 
     const openStripe = Effect.gen(function* () {
-      const values = yield* valuesOf(settings.stripe);
-      const own = yield* Effect.option(setting("STRIPE_WEBHOOK_SECRET"));
-      return stripe.make({ ...values, STRIPE_WEBHOOK_SECRET: Option.getOrNull(own) });
+      const values = yield* valuesOf(own.stripe.settings);
+      const secret = yield* Effect.option(setting("STRIPE_WEBHOOK_SECRET"));
+      return stripe.make({ ...values, STRIPE_WEBHOOK_SECRET: Option.getOrNull(secret) });
     });
 
-    const get = (name: string): Effect.Effect<PaymentProvider, ProviderUnclear> => {
+    const get = (name: string): Effect.Effect<PaymentProvider, ProviderUnclear, Call> => {
       switch (name) {
         case "stripe":
           return openStripe;
         case "razorpay":
-          return Effect.map(valuesOf(settings.razorpay), razorpay.make);
+          return Effect.map(valuesOf(own.razorpay.settings), razorpay.make);
         case "mips":
-          return Effect.map(valuesOf(settings.mips), mips.make);
+          return Effect.map(valuesOf(own.mips.settings), mips.make);
         default:
-          return Effect.fail(unusable(`There is no payment provider "${name}".`));
+          return Effect.provideContext(openSiteProvider(name), services);
       }
     };
     return Providers.of({
       about: aboutProvider,
-      missing: (name) =>
-        Effect.filter(Object.keys(aboutProvider(name)?.settings ?? {}), (wanted) =>
+      missing: Effect.fnUntraced(function* (name) {
+        const about = aboutProvider((yield* Call).release.definition, name);
+        return yield* Effect.filter(Object.keys(about?.settings ?? {}), (wanted) =>
           Effect.isFailure(setting(wanted)),
-        ),
+        );
+      }),
       get,
     });
   }),
@@ -79,17 +79,14 @@ const pretendProviders = Layer.effect(
   Providers,
   Effect.map(inDatabase, (store) => {
     const bank = pretendBank(store);
-    const automatic = pretendProvider({ bank });
-    // Like mIPS, which can't send money back.
-    const byLink = { ...pretendProvider({ bank, byLink: true }), refunds: false };
     return Providers.of({
       about: aboutProvider,
       missing: () => Effect.succeed([]),
-      get: (name) =>
-        Effect.succeed({
-          ...(name === "mips" ? byLink : automatic),
-          name: aboutProvider(name)?.title ?? name,
-        }),
+      get: Effect.fnUntraced(function* (name) {
+        const about = aboutProvider((yield* Call).release.definition, name);
+        const { title = name, renews = false, refunds = false } = about ?? {};
+        return { ...pretendProvider({ bank, byLink: !renews }), name: title, refunds };
+      }),
     });
   }),
 );
