@@ -32,11 +32,32 @@ it("keeps what a guest bought from whoever signs in next on that computer", asyn
   await site.during(
     save(accountHooks.move("the-library", { id: "ben", email: "ben@home.example" })),
   );
-  const ben = browserOf(site, "ben");
+  const [plan] = await anna.plans();
+  const ben = browserOf(site, "ben", "the-library");
   expect(await ben.payment(id)).toBeNull();
   expect(await ben.plans()).toEqual([]);
+  await expect(
+    site.call("payments.cancel", { id: plan?.id ?? "" }, ben.visitor),
+  ).rejects.toMatchObject({ code: "not_found" });
   // The browser itself still finds it, as before anybody signed in.
   expect(await anna.payment(id)).toMatchObject({ status: "paid" });
+});
+
+it("starts a purchase of their own for whoever signs in next on that computer", async () => {
+  const site = await openSite();
+  const course = { title: "A class", creates: { bookings: [{ day: "2027-05-01" }] } } as const;
+  const anna = browserOf(site, null, "the-library");
+  const hers = await anna.start({ ...course, email: "anna@elsewhere.example" });
+  const ben = browserOf(site, "ben", "the-library");
+  const his = await ben.start(course);
+  expect(his.id).not.toBe(hers.id);
+  // Starting it again doesn't tie it to the computer either.
+  expect(await ben.start(course)).toEqual(his);
+  expect(await anna.payment(his.id)).toBeNull();
+  await anna.payAt(hers.url);
+  await ben.payAt(his.url);
+  expect(await anna.payment(hers.id)).toMatchObject({ status: "paid" });
+  expect(await ben.payment(his.id)).toMatchObject({ status: "paid" });
 });
 
 it("stops the subscriptions of an account that is deleted, and keeps the books", async () => {

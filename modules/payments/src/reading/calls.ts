@@ -6,25 +6,24 @@ import { Books } from "../books/books.ts";
 import type { Payment } from "../books/rows.ts";
 import type { PaymentsInput } from "../contract/index.ts";
 import { cancelRenewal } from "../renewing/cancel.ts";
+import { isTheirs } from "../rules/purchase.ts";
 import { payUrl } from "../starting/addresses.ts";
 import { currentPerson } from "../starting/people.ts";
 import { nameOf } from "../starting/sale.ts";
 import { presentPayment, presentSubscription } from "./present.ts";
 
 /** Whether a payment or a subscription belongs to whoever asks. A handler may see all of them. */
-const isTheirs = Effect.gen(function* () {
+const mayAsk = Effect.gen(function* () {
   const { visitor, extension } = yield* Call;
   const accountId = (yield* currentPerson)?.id ?? null;
   return (row: Pick<Payment, "accountId" | "guest" | "extension">) =>
     row.extension === extension &&
-    (visitor === null ||
-      (row.accountId !== null && row.accountId === accountId) ||
-      (row.guest !== null && row.guest === visitor.guest));
+    (visitor === null || isTheirs(row, { accountId, guest: visitor.guest }));
 });
 
 export const getPayment = Effect.fnUntraced(function* ({ id }: PaymentsInput<"payments.get">) {
   const payment = yield* (yield* Books).payments.one(id);
-  if (!payment || !(yield* isTheirs)(payment)) return null;
+  if (!payment || !(yield* mayAsk)(payment)) return null;
   return yield* presentPayment(payment);
 });
 
@@ -34,7 +33,7 @@ export const listPayments = Effect.fnUntraced(function* ({
 }: PaymentsInput<"payments.list">) {
   const { sql, payments: all } = yield* Books;
   const { collection, id } = nameOf(record);
-  const mine = yield* isTheirs;
+  const mine = yield* mayAsk;
   const { visitor } = yield* Call;
   const payments = yield* all.find(sql`state IN ('processing', 'paid')
     AND ((for_collection = ${collection} AND for_id = ${id})
@@ -69,11 +68,13 @@ export const listSubscriptions = Effect.fnUntraced(function* ({
 }: PaymentsInput<"payments.subscriptions">) {
   const { sql, subscriptions } = yield* Books;
   const { visitor, extension } = yield* Call;
-  const person = accountId === null ? yield* currentPerson : null;
-  const account = visitor === null ? accountId : (person?.id ?? null);
+  const who = {
+    accountId: visitor === null ? accountId : ((yield* currentPerson)?.id ?? null),
+    guest: visitor?.guest ?? null,
+  };
   const all = yield* subscriptions.find(sql`state IN ('active', 'waiting') AND replaced_by IS NULL
-    AND (account_id = ${account} OR guest = ${visitor?.guest ?? null})`);
-  const own = all.filter((one) => one.extension === extension);
+    AND (account_id = ${who.accountId} OR guest = ${who.guest})`);
+  const own = all.filter((one) => one.extension === extension && isTheirs(one, who));
   return yield* Effect.forEach(own, presentSubscription);
 });
 
@@ -81,7 +82,7 @@ export const cancel = Effect.fnUntraced(function* ({ id }: PaymentsInput<"paymen
   const { subscriptions } = yield* Books;
   const one = yield* subscriptions.one(id);
   const isOver = one?.state === "ended" || one?.state === "replaced" || one?.replacedBy != null;
-  if (!one || isOver || !(yield* isTheirs)(one))
+  if (!one || isOver || !(yield* mayAsk)(one))
     return yield* new Refusal({
       code: "not_found",
       message: "There is no subscription with this ID.",
