@@ -1,3 +1,4 @@
+import { encode, namedFiles, refuseProblems } from "@repo/fields";
 import { Files } from "@repo/files";
 import { Call, Database, Refusal } from "@repo/runtime";
 import * as Clock from "effect/Clock";
@@ -10,13 +11,10 @@ import { Seo } from "../reading/pages.ts";
 import { chooseLanguage } from "../reading/scope.ts";
 import { orRefuse, refuseIf } from "../refusals.ts";
 import { findCollection } from "../schema/collections.ts";
-import { fieldsOf, isContent, keyOf, type Collection } from "../schema/layout.ts";
-import { filesIn } from "../values/decode.ts";
-import { encode, type Stored } from "../values/encode.ts";
-import { refuseProblems } from "../values/problems.ts";
+import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
 import { compareWithLive, Live } from "./changed.ts";
 import { summaryOf } from "./summary.ts";
-import { isTranslated } from "./values-in.ts";
+import { withChanges } from "./values-in.ts";
 
 const Values = Schema.Record(Schema.String, Schema.Json);
 
@@ -99,12 +97,11 @@ export const unchanged = Effect.map(
       ),
 );
 
-/** The files that a draft or a version names, in any language. */
-export const filesOfDraft = ({ definition }: Collection, { shared, languages, seo }: Draft) => {
-  const fields = fieldsOf(definition);
-  const values = [shared, ...Object.values(languages)].flatMap((stored) => filesIn(fields, stored));
+/** The files that a draft or a version names, in any language and for any release. */
+export const filesOfDraft = ({ shared, languages, seo }: Draft) => {
   const pictures = Object.values(seo).flatMap(({ image }) => (image ? [image[0]] : []));
-  return [...new Set([...values.map(({ id }) => id), ...pictures])];
+  const values = [shared, ...Object.values(languages)].flatMap(namedFiles);
+  return [...new Set([...values, ...pictures])];
 };
 
 export const emptyDraft: Draft = { shared: {}, languages: {}, seo: {} };
@@ -135,21 +132,10 @@ export const saveDraft = Effect.fn("data.saveDraft")(function* (input: ToSave) {
 
   const entry = input.revision === null ? null : yield* findEntry(input);
   const before = entry?.draft ?? emptyDraft;
-  const translated = new Set(
-    Object.entries(fields).flatMap(([field, options]) =>
-      isTranslated(options) ? [keyOf(field, options)] : [],
-    ),
-  );
-  const part = (isOfLanguage: boolean): Stored =>
-    Object.fromEntries(
-      Object.entries(stored).filter(([key]) => translated.has(key) === isOfLanguage),
-    );
+  const [first] = (yield* Call).release.definition.languages;
+  const changed = withChanges(collection, before, stored, { language, first });
   const draft: Draft = {
-    shared: { ...before.shared, ...part(false) },
-    languages: {
-      ...before.languages,
-      [language]: { ...before.languages[language], ...part(true) },
-    },
+    ...changed,
     seo: input.seo ? { ...before.seo, [language]: input.seo } : before.seo,
   };
   return yield* storeDraft(collection, input.id, draft, input.revision, entry?.live);
@@ -187,7 +173,7 @@ export const storeDraft = Effect.fnUntraced(function* (
             changed = ${changed}, revision = ${next}, updated_at = ${now}, updated_by = ${by}
             WHERE collection = ${name} AND id = ${id}`,
         ];
-  yield* batch([...save, ...files.use(draftOwner(name, id), filesOfDraft(collection, draft))]).pipe(
+  yield* batch([...save, ...files.use(draftOwner(name, id), filesOfDraft(draft))]).pipe(
     Effect.catchTag("RuleBroken", (broken) =>
       broken.kind === "unique"
         ? Effect.fail(

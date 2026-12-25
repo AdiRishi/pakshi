@@ -47,6 +47,12 @@ export class Call extends Context.Service<
      * after a failure, so that nothing happens twice. `null` for a visitor and in Studio.
      */
     readonly run: string | null;
+    /**
+     * Leaves the visitor's guest ID in their browser. Call it wherever something is stored or signed
+     * under `visitor.guest`. Without it their next request comes from another guest, and nobody gets
+     * a cookie for only looking at a page.
+     */
+    readonly rememberGuest: () => void;
     /** Runs after the answer has gone out, so it can't change the answer any more. */
     readonly after: (work: Effect.Effect<void>) => void;
   }

@@ -22,7 +22,7 @@ export type Reason =
   | { readonly is: "other"; readonly what: string };
 
 /** The one for whoever reads the problems of this call. Staff read English. */
-export const SpokenLanguage = Context.Reference<TextLanguage>("@repo/data/SpokenLanguage", {
+export const SpokenLanguage = Context.Reference<TextLanguage>("@repo/fields/SpokenLanguage", {
   defaultValue: () => "en",
 });
 

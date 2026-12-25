@@ -1,4 +1,4 @@
-import { defineSite, field, form, records } from "pakshi";
+import { content, defineSite, field, form, records } from "pakshi";
 import { expect, it, vi } from "vitest";
 
 import { openSite } from "./support/site-worker.ts";
@@ -132,4 +132,39 @@ it("passes Pakshi's own pages and files on to the Runtime", async () => {
   const { open, forwarded } = openSite(makeSite());
   expect(await (await open("/pakshi/files/f1/a.jpg")).text()).toBe("from the Runtime");
   expect(forwarded).toEqual(["/pakshi/files/f1/a.jpg"]);
+});
+
+it("sends a visitor from an old address to the new one, and only from the page itself", async () => {
+  const site = defineSite({
+    name: "News",
+    timeZone: "Asia/Kolkata",
+    languages: ["en", "hi"],
+    data: {
+      news: content({
+        path: "/$language/news/$slug",
+        fields: { title: field.text(), slug: field.slug({ from: "title" }) },
+      }),
+    },
+  });
+  const { visit } = openSite(site, {
+    answer: () => ({ id: "n1", slug: "नया", url: { $path: "/hi/news/नया" } }),
+  });
+  const read = () => site.data.news.get({ slug: "पुराना" }, { language: "hi" });
+  const old = `/hi/news/${encodeURIComponent("पुराना")}?from=mail`;
+  const thrown = await visit(read, "", old).catch((error: Response) => error);
+  expect(thrown instanceof Response && thrown.headers.get("Location")).toBe(
+    `https://saanjh.example/hi/news/${encodeURIComponent("नया")}?from=mail`,
+  );
+  const { result } = await visit(read, "", "/hi/other");
+  expect(result).toMatchObject({ id: "n1" });
+});
+
+it("leaves the sitemap to Pakshi unless the site has its own", async () => {
+  const site = makeSite();
+  const page = async () =>
+    new Response("<h1>A page</h1>", { headers: { "Content-Type": "text/html" } });
+  const without = openSite(site, { pages: page });
+  expect(await (await without.open("/sitemap.xml")).text()).toBe("from the Runtime");
+  const own = openSite(site, { pages: async () => new Response("User-agent: *") });
+  expect(await (await own.open("/robots.txt")).text()).toBe("User-agent: *");
 });

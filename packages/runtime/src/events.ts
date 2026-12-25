@@ -1,4 +1,5 @@
 import { handlerName, type SiteDefinition } from "@repo/definition";
+import { checkDefinition } from "@repo/definition/check";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -8,7 +9,7 @@ import type { Statement } from "effect/sql/Statement";
 import { Call } from "./calls/call.ts";
 import { call, calls } from "./calls/contract.ts";
 import { Jobs } from "./jobs/jobs.ts";
-import { nextRun, type Schedule } from "./jobs/schedules.ts";
+import type { Schedule } from "./jobs/schedules.ts";
 import type { Module } from "./module.ts";
 import { Refusal } from "./refusal.ts";
 import { Site } from "./site.ts";
@@ -29,11 +30,13 @@ export class Events extends Context.Service<
     /**
      * Gives you the statements for the batch that makes it happen. There are none if nobody
      * listens. `extension` is the owner of what it is about, and hears it instead of the site.
+     * `eventId` is for an event that can be saved again, so that it stays the same one.
      */
     readonly save: (
       event: string,
       payload: EventPayload,
       extension?: string | null,
+      eventId?: string,
     ) => Effect.Effect<readonly Statement<object>[], never, Call>;
   }
 >()("@repo/runtime/Events") {
@@ -42,11 +45,15 @@ export class Events extends Context.Service<
     Effect.gen(function* () {
       const jobs = yield* Jobs;
       return Events.of({
-        save: Effect.fnUntraced(function* (event, payload, extension = null) {
+        save: Effect.fnUntraced(function* (
+          event,
+          payload,
+          extension = null,
+          eventId = crypto.randomUUID(),
+        ) {
           const { release } = yield* Call;
           const listed = extension === null ? event : `${extension}|${event}`;
           if (!release.definition.handlers.events.includes(listed)) return [];
-          const eventId = crypto.randomUUID();
           return [
             yield* jobs.save(
               runHandler,
@@ -91,22 +98,13 @@ export const siteModule: Module = {
     title: "Something that the site does by itself failed",
     advice: "If it stays here, tell whoever built the site.",
   }),
-  prepare: (site) =>
-    Effect.forEach(
-      schedulesOf(site),
-      (schedule) =>
-        nextRun(schedule, 0).pipe(
-          Effect.mapError(
-            ({ code, message, fix = "" }) =>
-              new Refusal({
-                code,
-                message: `The job "${schedule.name.slice(5)}": ${message}`,
-                fix,
-              }),
-          ),
-        ),
-      { discard: true },
-    ),
+  /** The first of all modules, so the others can trust what a definition says. */
+  prepare: (site) => {
+    const problems = checkDefinition(site);
+    return problems.length
+      ? Effect.fail(new Refusal({ code: "invalid", message: problems.join("\n") }))
+      : Effect.void;
+  },
   schedules: schedulesOf,
 };
 

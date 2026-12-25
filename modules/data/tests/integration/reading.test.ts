@@ -12,6 +12,7 @@ it("leaves private fields out of every answer until somebody asks", async () => 
       talks: collection("records", {
         title: text,
         video: { kind: "file", private: true },
+        fee: { kind: "number", private: true, default: 3 },
         parts: { kind: "list", fields: { name: text, note: secret } },
         sections: { kind: "blocks", types: { quote: { words: text, source: secret } } },
         link: { kind: "privateLink", path: "/talks/$token" },
@@ -49,6 +50,14 @@ it("leaves private fields out of every answer until somebody asks", async () => 
   for (const hidden of ["hidden", "video", "file-1", "$link", 'note"', "source"])
     expect(all).not.toContain(hidden);
   expect(all).toContain("Slowly");
+
+  // A page can go to the browser with its cursor, which says where the next one starts.
+  const byVideo = { orderBy: [["fee", "desc"]] } as const;
+  await expect(site.list("talks", byVideo)).rejects.toMatchObject({
+    code: "invalid",
+    fields: ["fee"],
+  });
+  expect((await site.list("talks", { ...byVideo, withPrivate: true })).items).toHaveLength(1);
 });
 
 it("turns every page once while others add records, in any order", async () => {
@@ -125,6 +134,16 @@ it("turns every page once while others add records, in any order", async () => {
       const sorted = keys.toSorted((a, b) => (a < b ? -1 : Number(a > b)));
       expect(keys).toEqual(direction === "asc" ? sorted : sorted.toReversed());
     }
+
+  // The time of a filter such as "still to come" is another one on each page.
+  const since = (minutes: number) => ({
+    limit: 30,
+    where: { createdAt: { gt: { $date: new Date(Date.now() - minutes * 60_000).toISOString() } } },
+  });
+  const start = await site.list("items", since(60));
+  const next = await site.list("items", { ...since(59), cursor: start.nextCursor });
+  const both = [...start.items, ...next.items].map(({ id }) => id);
+  expect(new Set(both).size).toBe(60);
 
   const { nextCursor } = await site.list("items", { limit: 1 });
   await expect(

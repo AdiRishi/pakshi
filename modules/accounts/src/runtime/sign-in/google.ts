@@ -1,4 +1,5 @@
-import { Settings } from "@repo/runtime";
+import { sha256 } from "@repo/definition";
+import { hash, Settings } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
@@ -6,8 +7,6 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-
-import { hash } from "../sessions/secrets.ts";
 
 export const googleSettings = ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"] as const;
 export const googlePath = "/pakshi/sign-in/google";
@@ -28,10 +27,10 @@ const proofs = (secret: string) =>
   });
 
 const challengeFor = (verifier: string) =>
-  Effect.promise(async () => {
-    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
-    return new Uint8Array(digest).toBase64({ alphabet: "base64url", omitPadding: true });
-  });
+  Effect.map(
+    Effect.promise(() => sha256(verifier)),
+    (digest) => Uint8Array.fromHex(digest).toBase64({ alphabet: "base64url", omitPadding: true }),
+  );
 
 const redirectUri = (page: URL) => new URL(googlePath, page).href;
 

@@ -1,4 +1,5 @@
 import { Accounts } from "@repo/accounts";
+import { ownerOf } from "@repo/definition";
 import { Database, Events, Jobs, type RuleBroken } from "@repo/runtime";
 import { call } from "@repo/runtime/contract";
 import * as Clock from "effect/Clock";
@@ -49,10 +50,6 @@ const wasFaster = (broken: RuleBroken) =>
   broken.rule === changedMeanwhile || broken.rule.startsWith("access_told.")
     ? Effect.void
     : Effect.die(broken);
-
-/** An extension's own collection is `<its ID>/<name>`, and its handlers hear about it. */
-const ownerOf = (collection: string) =>
-  collection.includes("/") ? (collection.split("/")[0] ?? null) : null;
 
 /**
  * Sends `access.started` and `access.ended` for one account. Each event is saved in the batch that
@@ -108,7 +105,9 @@ export const compare = Effect.fnUntraced(function* (accountId: string) {
       guard(changedMeanwhile, sql`SELECT 1 WHERE NOT EXISTS (${openGrant(row)})`),
       sql`INSERT INTO access_told (account_id, collection, entry, holds_until)
         VALUES (${accountId}, ${row.collection}, ${row.entry}, ${row.closes_at})`,
-      ...(known ? [] : yield* events.save("access.started", payload(row), ownerOf(row.collection))),
+      ...(known
+        ? []
+        : yield* events.save("access.started", payload(row), ownerOf(row.collection).extension)),
     ]);
   });
 
@@ -133,7 +132,11 @@ export const compare = Effect.fnUntraced(function* (accountId: string) {
       sql`DELETE FROM access_told WHERE ${itemOf(row)}`,
       ...(known
         ? []
-        : yield* events.save("access.ended", { ...payload(row), reason }, ownerOf(row.collection))),
+        : yield* events.save(
+            "access.ended",
+            { ...payload(row), reason },
+            ownerOf(row.collection).extension,
+          )),
     ]);
   });
 

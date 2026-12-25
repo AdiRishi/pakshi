@@ -1,14 +1,13 @@
-import { wireDate, type Json } from "@repo/definition";
-import { Files } from "@repo/files";
+import { wireDate } from "@repo/definition";
+import { decode, describeImage, filesIn, findFiles } from "@repo/fields";
 import { Call } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import type { Row } from "../contract/index.ts";
 import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
-import { decode, filesIn, type FileUse, type FoundFile } from "../values/decode.ts";
 import { pathOf, Seo, seoOf, type PublishedIn } from "./pages.ts";
-import { storedIn, type SavedRow } from "./rows.ts";
+import { parseAddresses, storedIn, type SavedRow } from "./rows.ts";
 
 export interface Shown {
   readonly withPrivate: boolean;
@@ -16,24 +15,6 @@ export interface Shown {
 }
 
 const parseSeo = Schema.decodeUnknownSync(Schema.fromJsonString(Seo));
-const parseLanguages = Schema.decodeUnknownSync(
-  Schema.fromJsonString(
-    Schema.Array(Schema.TupleWithRest(Schema.Tuple([Schema.String]), [Schema.String])),
-  ),
-);
-
-/** Looks up the files that some values name. Those of records are always private. */
-export const findFiles = Effect.fnUntraced(function* (uses: readonly FileUse[]) {
-  const files = yield* Files;
-  const find = (isPrivate: boolean) => {
-    const ids = uses.filter((use) => use.private === isPrivate).map(({ id }) => id);
-    return ids.length
-      ? files.describe([...new Set(ids)], { private: isPrivate })
-      : Effect.succeed<ReadonlyMap<string, FoundFile>>(new Map());
-  };
-  const [open, hidden] = yield* Effect.all([find(false), find(true)], { concurrency: 2 });
-  return ({ id, private: isPrivate }: FileUse) => (isPrivate ? hidden : open).get(id);
-});
 
 /** Turns rows into what the site gets, in the same order. */
 export const present = Effect.fnUntraced(function* (
@@ -70,7 +51,7 @@ export const present = Effect.fnUntraced(function* (
         ...values,
       };
 
-    const all = parseLanguages(row.languages ?? "[]");
+    const all = parseAddresses(row.languages ?? "[]");
     const published = languages
       .map((one) => all.find(([language]) => language === one))
       .filter((found) => found !== undefined);
@@ -94,8 +75,4 @@ export const present = Effect.fnUntraced(function* (
       seo: seoOf(collection, open, written, address, published),
     };
   });
-});
-
-export const describeImage = ({ id, url, width, height }: FoundFile, alt: string): Json => ({
-  $image: { id, url, alt, width, height },
 });

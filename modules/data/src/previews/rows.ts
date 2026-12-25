@@ -1,4 +1,5 @@
 import type { Json } from "@repo/definition";
+import { textOf } from "@repo/fields";
 import { Call, Database, Refusal } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -11,7 +12,6 @@ import { pathOf } from "../reading/pages.ts";
 import { slugsInPath } from "../reading/rows.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
 import { identifier, literal } from "../schema/text.ts";
-import { textOf } from "../values/scalars.ts";
 import { divide } from "../writing/saving.ts";
 
 /** One language of a draft, as the collection's table would have it after publishing. */

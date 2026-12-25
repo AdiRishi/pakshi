@@ -1,4 +1,5 @@
 import type { Json } from "@repo/definition";
+import { asText } from "@repo/fields";
 import { Call, Database } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
@@ -7,7 +8,6 @@ import { draftsOf } from "../publishing/summary.ts";
 import type { SiteCollections } from "../schema/collections.ts";
 import { columnTypeOf, holdsMany, isContent, type Collection } from "../schema/layout.ts";
 import { literal } from "../schema/text.ts";
-import { asText } from "../values/as-text.ts";
 import type { Reference } from "./references.ts";
 
 /** The field that names an entry best: its first short text, or else whatever comes first. */

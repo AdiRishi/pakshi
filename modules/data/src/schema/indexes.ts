@@ -44,10 +44,10 @@ export function indexesOf(collection: Collection): readonly Index[] {
   const found = [...collection.fields.values()].filter(
     ({ field }) => field.kind === "privateLink" || field.kind === "slug",
   );
-  const places = capacity.map((rule) => [
-    ...placeFields(rule),
-    ...(rule.during ? [rule.during[0]] : []),
-  ]);
+  // By the start for the moments in a period, and by the end for who is there at one of them.
+  const places = capacity.flatMap((rule) =>
+    rule.during ? rule.during.map((moment) => [...placeFields(rule), moment]) : [placeFields(rule)],
+  );
   const wanted = [
     make(content ? ["language", ...newest] : newest),
     ...indexes.map((names) =>

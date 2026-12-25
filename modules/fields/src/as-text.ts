@@ -3,10 +3,11 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
-import { keyOf } from "../schema/layout.ts";
+import { clockTimeOf } from "./clock-time.ts";
 import { storedOr } from "./decode.ts";
-import type { Stored } from "./encode.ts";
+import { keyOf } from "./keys.ts";
 import { textOf } from "./scalars.ts";
+import type { Stored } from "./values.ts";
 
 const readRows = Schema.decodeUnknownOption(Schema.Array(Schema.JsonObject));
 const readList = Schema.decodeUnknownOption(Schema.Array(Schema.Json));
@@ -28,7 +29,8 @@ export function asText(field: FieldDefinition, value: Json, names: Names): strin
     case "money":
       return `${(Number(value) / 10 ** decimalsOf(field.currency)).toFixed(decimalsOf(field.currency))} ${field.currency}`;
     case "datetime":
-      return clockTime(Number(value), timeZone);
+      // Every spreadsheet reads this as a time.
+      return clockTimeOf(Number(value), timeZone).replace("T", " ");
     case "select":
       return list.map(textOf).join(", ");
     case "reference":
@@ -56,12 +58,6 @@ export function asText(field: FieldDefinition, value: Json, names: Names): strin
       return Predicate.isNumber(value) ? String(value) : textOf(value);
   }
 }
-
-/** Such as "2027-02-14 09:00", which every spreadsheet reads as a time. */
-const clockTime = (time: number, timeZone: string) =>
-  new Intl.DateTimeFormat("sv-SE", { timeZone, dateStyle: "short", timeStyle: "short" }).format(
-    time,
-  );
 
 /** The value of one field in stored values, as text. */
 export const textIn = (name: string, field: FieldDefinition, stored: Stored, names: Names) =>

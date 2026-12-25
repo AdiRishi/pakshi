@@ -1,14 +1,12 @@
-import { readVisitorCookie } from "@repo/definition";
+import { newSecret, readVisitorCookie } from "@repo/definition";
 import type { NewCookie, Visit } from "@repo/pages";
-import { Database } from "@repo/runtime";
+import { Database, hash } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import type { Statement } from "effect/sql/Statement";
-
-import { hash, newSecret } from "../sessions/secrets.ts";
 
 /** How long a code works, and how long somebody can take at Google. */
 export const codeMinutes = 10;

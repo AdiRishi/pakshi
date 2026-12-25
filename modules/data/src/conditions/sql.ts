@@ -1,9 +1,9 @@
 import type { Where } from "@repo/definition";
+import { fallbackOf, isOptional, type Scalar } from "@repo/fields";
 import * as Predicate from "effect/Predicate";
 
 import { storedValue, type Collection, type StoredField } from "../schema/layout.ts";
 import { allOf, literal } from "../schema/text.ts";
-import { fallbackOf, isOptional, type Scalar } from "../values/scalars.ts";
 import { showIfOf, testsOf, type Test } from "./tests.ts";
 
 /**

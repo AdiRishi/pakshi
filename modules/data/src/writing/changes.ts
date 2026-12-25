@@ -1,6 +1,7 @@
+import type { Stored } from "@repo/fields";
+
 import type { Condition } from "../reading/scope.ts";
 import type { Collection } from "../schema/layout.ts";
-import type { Stored } from "../values/encode.ts";
 
 /** A record that doesn't exist yet, with every value that it will have. */
 export interface NewRecord {
@@ -32,7 +33,12 @@ export interface Target {
 
 /** One change, checked and ready to become statements. */
 export type Change = { readonly collection: Collection } & (
-  | { readonly change: "create"; readonly record: NewRecord }
+  | {
+      readonly change: "create";
+      readonly record: NewRecord;
+      /** The account of a visitor who writes only what is their own. */
+      readonly mine: string | null;
+    }
   | {
       readonly change: "update";
       readonly target: Target;
@@ -56,3 +62,5 @@ export type Change = { readonly collection: Collection } & (
   | { readonly change: "bringBack"; readonly target: Target; readonly version: string }
   | { readonly change: "release"; readonly target: Target }
 );
+
+export type ChangeOf<Kind extends Change["change"]> = Extract<Change, { readonly change: Kind }>;

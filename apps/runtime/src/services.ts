@@ -1,14 +1,8 @@
 import { Access } from "@repo/access";
 import { accessLayer } from "@repo/access/runtime";
-import {
-  AccountDeletion,
-  Accounts,
-  AccountSections,
-  CurrentAccount,
-  GuestMoves,
-} from "@repo/accounts";
+import { AccountDeletion, AccountSections, GuestMoves } from "@repo/accounts";
 import { accountsLayer, signedInLayer } from "@repo/accounts/runtime";
-import { dataLayer, Accounts as DataAccounts, Records } from "@repo/data";
+import { dataLayer, Records } from "@repo/data";
 import { emailLayer } from "@repo/email/runtime";
 import { filesLayer } from "@repo/files/runtime";
 import { colourCallsLayer, Colours } from "@repo/pages";
@@ -44,16 +38,6 @@ const kernel = Layer.mergeAll(
   Layer.succeed(Scheduler.Scheduler, new Scheduler.MixedScheduler("sync")),
 ).pipe(Layer.provideMerge(Database.layer(DB)));
 
-/** What the data module asks about the people who sign in. */
-const accountsForData = Layer.effect(
-  DataAccounts,
-  Effect.gen(function* () {
-    const { id } = yield* CurrentAccount;
-    const { describe } = yield* Accounts;
-    return DataAccounts.of({ current: id, describe });
-  }),
-);
-
 /** What the modules do when somebody signs in, looks at their account or deletes it. */
 const accountHooks = Layer.mergeAll(
   Layer.succeed(GuestMoves, { move: () => Effect.succeed([]) }),
@@ -85,7 +69,6 @@ const services = Layer.mergeAll(
 ).pipe(
   Layer.provideMerge(accountHooks),
   Layer.provideMerge(Layer.mergeAll(accessLayer, dataLayer)),
-  Layer.provideMerge(accountsForData),
   Layer.provideMerge(signedInLayer),
   Layer.provideMerge(
     Layer.mergeAll(

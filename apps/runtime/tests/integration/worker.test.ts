@@ -89,7 +89,7 @@ it("refuses a release with a schedule that nobody can read", async () => {
     JSON.stringify(definition([{ name: "digest", cron: "every day" }])),
   );
   expect(await wrong.json()).toMatchObject({
-    refused: expect.stringContaining('The job "digest": "every day"'),
+    refused: expect.stringContaining('The job "digest" has the schedule "every day"'),
   });
 });
 

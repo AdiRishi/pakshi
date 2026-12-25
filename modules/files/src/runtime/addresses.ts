@@ -86,6 +86,7 @@ const make = (secret: Redacted.Redacted) => {
     makePrivate: Effect.fnUntraced(function* ({ id, name }, call) {
       const [holder] = holdersOf(call);
       if (holder === undefined) return pathOf(id, name);
+      if (holder.startsWith("guest:")) call.rememberGuest();
       const until = (yield* Clock.currentTimeMillis) + worksFor;
       const key = yield* readKey;
       const proof = yield* Effect.promise(() =>

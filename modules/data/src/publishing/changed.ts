@@ -1,4 +1,5 @@
 import type { Json } from "@repo/definition";
+import { hash } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -27,11 +28,8 @@ function canonical(value: Json): string {
     .join()}}`;
 }
 
-const hash = (value: Json) =>
-  Effect.promise(async () => {
-    const bytes = new TextEncoder().encode(canonical(value));
-    return new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)).toHex().slice(0, 16);
-  });
+const fingerprint = (value: Json) =>
+  Effect.map(hash(canonical(value)), (whole) => whole.slice(0, 16));
 
 /** What to keep beside a draft, once it is saved, or published in some languages. */
 export const compareWithLive = Effect.fnUntraced(function* (
@@ -39,12 +37,12 @@ export const compareWithLive = Effect.fnUntraced(function* (
   live: Live,
   publishedNow: readonly string[] = [],
 ) {
-  const sharedNow = yield* hash(shared);
+  const sharedNow = yield* fingerprint(shared);
   const known = [...new Set([...Object.keys(live), ...publishedNow])];
   const compared = yield* Effect.forEach(
     known,
     Effect.fnUntraced(function* (language) {
-      const own = yield* hash([languages[language] ?? {}, seo[language] ?? {}]);
+      const own = yield* fingerprint([languages[language] ?? {}, seo[language] ?? {}]);
       const [liveShared, liveOwn] = live[language] ?? [];
       // Publishing one language shows what all share in the others as well.
       const next = [

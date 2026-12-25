@@ -1,15 +1,13 @@
 import {
   decimalsOf,
   formInputs,
+  wireDate,
   type FieldDefinition,
   type Fields,
   type Json,
 } from "@repo/definition";
-import * as DateTime from "effect/DateTime";
-import * as Option from "effect/Option";
+import { inside, momentOf, problemAt } from "@repo/fields";
 import * as Predicate from "effect/Predicate";
-
-import { inside, problemAt } from "../values/problems.ts";
 
 export const answerPrefix = "answers.";
 
@@ -31,13 +29,8 @@ function readAmount(text: string, currency: string): Json {
 
 /** What a time input sends is a clock's time where the business is, such as "2027-03-01T09:00". */
 function readTime(text: string, timeZone: string): Json {
-  const time = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/u.test(text)
-    ? DateTime.makeZoned(`${text}Z`, { timeZone, adjustForTimeZone: true })
-    : Option.none();
-  return Option.match(time, {
-    onNone: () => text,
-    onSome: (known) => ({ $date: new Date(DateTime.toEpochMillis(known)).toISOString() }),
-  });
+  const moment = momentOf(text, timeZone);
+  return moment === undefined ? text : wireDate(new Date(moment));
 }
 
 /**

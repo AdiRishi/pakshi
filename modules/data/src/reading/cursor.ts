@@ -1,8 +1,7 @@
-import { Refusal } from "@repo/runtime";
+import type { Scalar } from "@repo/fields";
+import { hash, Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-
-import type { Scalar } from "../values/scalars.ts";
 
 export interface Order {
   /** The value to sort by, as SQL. */
@@ -20,10 +19,7 @@ const Cursor = Schema.StringFromBase64Url.pipe(
 
 /** Ties a cursor to its query, so that it can't continue another one. */
 export const fingerprint = (query: readonly Schema.Json[]) =>
-  Effect.promise(async () => {
-    const bytes = new TextEncoder().encode(JSON.stringify(query));
-    return new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)).toHex().slice(0, 16);
-  });
+  Effect.map(hash(JSON.stringify(query)), (whole) => whole.slice(0, 16));
 
 export const writeCursor = (query: string, keys: readonly Key[]) =>
   Effect.orDie(Schema.encodeEffect(Cursor)({ query, keys }));
@@ -36,7 +32,7 @@ export const readCursor = (cursor: string, query: string, order: readonly Order[
       onFailure: () =>
         new Refusal({
           code: "invalid",
-          message: "The cursor belongs to another list. Use it with the same where and orderBy.",
+          message: "The cursor belongs to another list. Use it with the same filters and orderBy.",
         }),
     }),
   );

@@ -1,13 +1,13 @@
 import type { FieldDefinition, Fields, SiteDefinition } from "@repo/definition";
 import { SiteDefinitionSchema } from "@repo/definition/schema";
+import { adviceForMissing, keyOf, needsValue } from "@repo/fields";
 import { Database, Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { valueOf } from "../conditions/sql.ts";
-import { needsValue } from "../values/scalars.ts";
 import type { SiteCollections } from "./collections.ts";
-import { isContent, keyOf, type Collection } from "./layout.ts";
+import { isContent, type Collection } from "./layout.ts";
 import { allOf, identifier, literal } from "./text.ts";
 
 /** Counts the entries that stand in the way of a definition. */
@@ -57,14 +57,14 @@ const savedIn = ({ table, definition }: Collection) =>
 
 function missingLanguage(collection: Collection, { languages }: SiteDefinition): Obstacle[] {
   if (!isContent(collection.definition)) return [];
-  const { from } = savedIn(collection);
+  const table = identifier(collection.table);
   const wanted = languages.map(literal).join(", ");
   return [
     {
-      count: `(SELECT count(DISTINCT id) FROM ${from} WHERE NOT EXISTS
-        (SELECT 1 FROM ${from} WHERE e.language IN (${wanted})))`,
+      count: `(SELECT count(DISTINCT e.id) FROM ${table} e WHERE NOT EXISTS
+        (SELECT 1 FROM ${table} other WHERE other.id = e.id AND other.language IN (${wanted})))`,
       explain: (entries) =>
-        `${entries} of ${collection.name} would disappear, because none is published in ${languages.join(" or ")}. Keep the language in which they are published in languages.`,
+        `${entries} of ${collection.name} would disappear, because there is nothing of ${entries === "1 entry" ? "it" : "them"} in ${languages.join(" or ")}. Keep the language in which they are published in languages.`,
     },
   ];
 }
@@ -75,7 +75,7 @@ function missingValues(collection: Collection): Obstacle[] {
   const missing = (path: string, field: FieldDefinition, source: string, tests: string[]) => ({
     count: `(SELECT count(DISTINCT e.id) FROM ${source} WHERE ${allOf([where, ...tests])})`,
     explain: (entries: string) =>
-      `${name}.${path} is required, but ${entries} of ${name} ${entries === "1 entry" ? "has" : "have"} no value for it. ${fixFor(field)}`,
+      `${name}.${path} is required, but ${entries} of ${name} ${entries === "1 entry" ? "has" : "have"} no value for it. ${adviceForMissing(field)}`,
   });
 
   /** Looks into the items of a list, which are JSON. */
@@ -116,11 +116,6 @@ function missingValues(collection: Collection): Obstacle[] {
     ...itemsOf(options, field, `${from}, json_each(e.more, ${literal(`$."${key}"`)})`, []),
   ]);
 }
-
-const fixFor = ({ kind }: FieldDefinition) =>
-  kind === "text" || kind === "number" || kind === "select"
-    ? "Give it a default, or make it optional: true."
-    : "Make it optional: true, at least until every entry has one.";
 
 /** `get` and `upsert` find one record by a `unique` rule, so there can't be two already. */
 function sharedValues(collection: Collection): Obstacle[] {

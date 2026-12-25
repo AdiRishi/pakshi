@@ -157,3 +157,15 @@ it("removes the place from a phone's photo and sends it upright in a smaller wid
   });
   expect((await visitor.open(`${file.url}?width=321`)).status).toBe(400);
 });
+
+it("lets go of everything that a record used in any of its fields, and of nothing else", async () => {
+  const id = await site.browser({}).save(png(), image);
+  const users = ["one", "one/photo:image", "one0", "two/photo:image"].map(owner);
+  for (const user of users) await site.use(user, [id]);
+  await site.use({ collection: "visits", id: "one" }, [id]);
+  await site.forget("sightings", ["one", "none"]);
+  const left = (await site.usersOf(id)).map((user) => `${user.owner.collection} ${user.owner.id}`);
+  expect(new Set(left)).toEqual(
+    new Set(["sightings one0", "sightings two/photo:image", "visits one"]),
+  );
+});

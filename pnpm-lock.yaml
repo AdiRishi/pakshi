@@ -678,6 +678,9 @@ importers:
       '@repo/email':
         specifier: workspace:*
         version: link:../email
+      '@repo/fields':
+        specifier: workspace:*
+        version: link:../fields
       '@repo/files':
         specifier: workspace:*
         version: link:../files
@@ -712,12 +715,18 @@ importers:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20261217.1
+      '@repo/accounts':
+        specifier: workspace:*
+        version: link:../accounts
       '@repo/definition':
         specifier: workspace:*
         version: link:../../packages/definition
       '@repo/email':
         specifier: workspace:*
         version: link:../email
+      '@repo/fields':
+        specifier: workspace:*
+        version: link:../fields
       '@repo/files':
         specifier: workspace:*
         version: link:../files
@@ -777,6 +786,34 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
+  modules/fields:
+    dependencies:
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261217.1
+      '@repo/definition':
+        specifier: workspace:*
+        version: link:../../packages/definition
+      '@repo/files':
+        specifier: workspace:*
+        version: link:../files
+      '@repo/pages':
+        specifier: workspace:*
+        version: link:../../packages/pages
+      '@repo/runtime':
+        specifier: workspace:*
+        version: link:../../packages/runtime
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
+    devDependencies:
+      '@repo/typescript-config':
+        specifier: workspace:*
+        version: link:../../tooling/typescript-config
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.2
 
   modules/files:
     dependencies:
@@ -1117,6 +1154,9 @@ importers:
       '@pakshi/cli':
         specifier: workspace:*
         version: link:../../apps/cli
+      '@pakshi/module':
+        specifier: workspace:*
+        version: link:../../packages/module
       '@playwright/test':
         specifier: 'catalog:'
         version: 1.66.1

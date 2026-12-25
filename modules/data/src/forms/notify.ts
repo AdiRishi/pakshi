@@ -1,5 +1,6 @@
 import { labelOf } from "@repo/definition";
 import { Email, isAddress } from "@repo/email";
+import { filesIn, keyOf, textIn, textOf } from "@repo/fields";
 import { Files } from "@repo/files";
 import { Call, Database, Jobs } from "@repo/runtime";
 import { call } from "@repo/runtime/contract";
@@ -9,13 +10,10 @@ import * as Schema from "effect/Schema";
 
 import { columnsOf, storedIn, type SavedRow } from "../reading/rows.ts";
 import { Collections } from "../schema/collections.ts";
-import { keyOf, type Collection } from "../schema/layout.ts";
+import type { Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 import { referencesIn } from "../titles/references.ts";
 import { titleColumn, titleFrom, titlesOf } from "../titles/title.ts";
-import { textIn } from "../values/as-text.ts";
-import { filesIn } from "../values/decode.ts";
-import { textOf } from "../values/scalars.ts";
 import { answersIn } from "./answers.ts";
 
 /** Tells the people in `notify` about one entry of a form. */

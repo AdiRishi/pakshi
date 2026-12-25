@@ -47,6 +47,7 @@ const callOf = ({ session, guest, staff }: Person) =>
       : { session: session ?? null, guest: guest ?? null, preview: null, address: null },
     staff: staff ?? null,
     run: null,
+    rememberGuest: () => undefined,
     after: () => undefined,
   });
 
@@ -96,6 +97,9 @@ export async function openSite() {
           Context.make(Call, callOf(person)),
         ),
     }),
+    forget: (collection: string, ids: readonly string[]) =>
+      run(Effect.flatMap(Files, (files) => files.forget(collection, ids))),
+    usersOf: (id: string) => run(Effect.flatMap(Files, (files) => files.usersOf([id]))),
     use: (owner: FileOwner, ids: readonly string[]) =>
       run(
         Effect.gen(function* () {

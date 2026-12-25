@@ -1,4 +1,5 @@
-import { Call, Database, Site } from "@repo/runtime";
+import { newSecret } from "@repo/definition";
+import { Call, Database, hash, Site } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -16,13 +17,6 @@ const minute = 60_000;
 /** A link travels no further than from Studio to a new tab. */
 const linkWorksFor = 10 * minute;
 export const previewLasts = 60 * minute;
-
-const newSecret = () => crypto.getRandomValues(new Uint8Array(32)).toHex();
-const hash = (secret: string) =>
-  Effect.promise(async () => {
-    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
-    return new Uint8Array(digest).toHex();
-  });
 
 /** Makes a link that shows the draft to the first browser that opens it. */
 export const startPreview = Effect.fn("content.preview")(function* (

@@ -1,8 +1,8 @@
+import { keyOf, type Stored } from "@repo/fields";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { answersField, keyOf } from "../schema/layout.ts";
-import type { Stored } from "../values/encode.ts";
+import { answersField } from "../schema/layout.ts";
 
 const key = {
   answers: keyOf("answers", answersField),

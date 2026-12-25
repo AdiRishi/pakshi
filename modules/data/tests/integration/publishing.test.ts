@@ -203,6 +203,25 @@ it("hides a value with showIf, and brings it back", async () => {
   expect(await event.read()).toMatchObject({ callUrl: "x" });
 });
 
+it("shows the same fields in a page as in a filter, also for letters with an accent", async () => {
+  const schools = collection(
+    "content",
+    { name: text, head: { kind: "text", optional: true } },
+    { showIf: { head: { name: { contains: "école" } } } },
+  );
+  const studio = await openStudio(siteOf({ schools }));
+  const names = ["ÉCOLE du Nord", "École du Sud", "éCOLE de l'Est"];
+  for (const [index, name] of names.entries()) {
+    const school = studio.entry("schools", `school-${index}`);
+    await school.save({ name, head: "Asha" });
+    await school.publish();
+  }
+  const shown = (await studio.list("schools")).items.filter(({ head }) => head !== null);
+  const found = (await studio.list("schools", { where: { head: "Asha" } })).items;
+  expect(found).toMatchObject([{ name: "éCOLE de l'Est" }]);
+  expect(shown).toEqual(found);
+});
+
 it("publishes at its time, and leaves a draft with the reason if the hall is taken", async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T00:00:00Z") });
   const studio = await openStudio(events);
@@ -304,4 +323,112 @@ it("keeps what one release published while an older one goes on", async () => {
   await expect(
     studio.release({ ...pages({ title: text, ...lead }), languages: ["en-GB"] }),
   ).rejects.toMatchObject({ message: expect.stringContaining("would disappear") });
+});
+
+it("refuses to take away a language if some entries are in no other", async () => {
+  const pages = siteOf(
+    { pages: collection("content", { title: text }) },
+    { languages: ["en", "fr"] },
+  );
+  const studio = await openStudio(pages);
+  for (const [id, language] of [
+    ["one", "en"],
+    ["two", "fr"],
+    ["three", "fr"],
+  ] as const) {
+    const page = studio.entry("pages", id);
+    await page.save({ title: id });
+    await page.publish([language]);
+  }
+  await expect(studio.release({ ...pages, languages: ["en"] })).rejects.toMatchObject({
+    message: expect.stringMatching(/^2 entries of pages would disappear/u),
+  });
+});
+
+it("keeps a text empty that staff cleared, when its field gets languages or loses them", async () => {
+  const pages = (note: { translated?: boolean }) =>
+    siteOf(
+      {
+        pages: collection("content", {
+          title: text,
+          note: { kind: "text", optional: true, ...note },
+        }),
+      },
+      { languages: ["en", "fr"] },
+    );
+  const studio = await openStudio(pages({}));
+  const page = studio.entry("pages", "one");
+  await page.save({ title: "One", note: "secret plan" });
+  await page.publish();
+  await studio.release(pages({ translated }));
+  expect(await page.read("en")).toMatchObject({ note: "secret plan" });
+  await page.save({ note: null }, "en");
+  await page.publish();
+  expect(await page.read("en")).toMatchObject({ note: null });
+  await page.save({ note: "Autre plan" }, "en");
+  await studio.release(pages({}));
+  await page.save({ note: null });
+  await page.publish();
+  expect(await page.read("fr")).toMatchObject({ note: null });
+});
+
+it("keeps every address when a slug gets languages of its own, or loses them", async () => {
+  const pages = (slug: { translated?: boolean }) =>
+    siteOf(
+      {
+        pages: collection(
+          "content",
+          { title: text, slug: { kind: "slug", from: "title", ...slug } },
+          { path: "/$language/$slug" },
+        ),
+      },
+      { languages: ["en", "fr"] },
+    );
+  const studio = await openStudio(pages({}));
+  const about = studio.entry("pages", "about");
+  await about.save({ title: "About" });
+  await about.publish();
+
+  await studio.release(pages({ translated }));
+  await about.save({ title: "About us" });
+  await about.publish();
+  expect(await about.read("fr")).toMatchObject({ slug: "about" });
+  const other = studio.entry("pages", "other");
+  await other.save({ title: "About" });
+  await other.publish(["en"]);
+  expect(await other.read("en")).toMatchObject({ slug: "about-2" });
+  await other.save({ slug: "about" }, "en");
+  await expect(other.publish(["en"])).rejects.toMatchObject({ code: "duplicate" });
+
+  const french = studio.entry("pages", "french");
+  await french.save({ title: "Team", slug: "equipe" }, "fr");
+  await french.publish(["fr"]);
+  await studio.release(pages({}));
+  const late = studio.entry("pages", "late");
+  await late.save({ title: "Equipe" });
+  await late.publish(["en"]);
+  expect(await late.read("en")).toMatchObject({ slug: "equipe-2" });
+});
+
+it("publishes a draft that names something deleted, if the reference is cleared", async () => {
+  const to = (many: boolean) =>
+    ({ kind: "reference", to: "people", many, optional: true, whenDeleted: "clear" }) as const;
+  const studio = await openStudio(
+    siteOf({
+      people: collection("content", { name: text }),
+      posts: collection("content", { title: text, authorId: to(false), readerIds: to(true) }),
+    }),
+  );
+  for (const id of ["asha", "tom"]) {
+    const person = studio.entry("people", id);
+    await person.save({ name: id });
+    await person.publish();
+  }
+  const post = studio.entry("posts", "one");
+  await post.save({ title: "One", authorId: "asha", readerIds: ["asha", "tom"] });
+  await post.publish();
+  await studio.entry("people", "asha").delete();
+  await post.save({ title: "Two" });
+  await post.publish();
+  expect(await post.read()).toMatchObject({ title: "Two", authorId: null, readerIds: ["tom"] });
 });

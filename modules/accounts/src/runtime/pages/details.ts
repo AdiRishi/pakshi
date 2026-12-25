@@ -1,3 +1,4 @@
+import type { Reason, Stored } from "@repo/fields";
 import {
   button,
   form as formTo,
@@ -14,7 +15,7 @@ import * as Effect from "effect/Effect";
 
 import { askFor, hasFiles, readAnswers, withLimits } from "../fields/asking.ts";
 import { accountFields } from "../fields/kinds.ts";
-import { readValues, type Fault, type Faults, type Stored } from "../fields/values.ts";
+import { readAnswered, type Faults } from "../fields/values.ts";
 import { saveAccount } from "../people/change.ts";
 import { findByEmail } from "../people/rows.ts";
 import { findAttempt } from "../sign-in/attempt.ts";
@@ -82,11 +83,14 @@ export const detailsRoutes = [
       const unfinished = yield* findUnfinished(visit);
       if (!unfinished) return yield* startAgain(visit, form);
       const { attempt, email, account, fields, timeZone } = unfinished;
-      const { values, uploads } = readAnswers(fields, form, timeZone);
-      const { stored, faults } = yield* readValues(fields, values, uploads);
-      const left = Object.keys(missingFields(fields, stored)).map((name): [string, Fault] => [
+      const { values, uploads } = readAnswers(fields, form, {
+        timeZone,
+        stored: {},
+      });
+      const { stored, faults } = yield* readAnswered(fields, values, uploads);
+      const left = Object.keys(missingFields(fields, stored)).map((name): [string, Reason] => [
         name,
-        { is: "missing" },
+        { is: "required" },
       ]);
       const wrong = new Map([...left, ...faults]);
       if (wrong.size) return yield* showDetails(visit, unfinished, { form, faults: wrong });

@@ -1,6 +1,8 @@
+import { Database } from "@repo/runtime";
+import * as Effect from "effect/Effect";
 import { afterEach, expect, it, vi } from "vitest";
 
-import type { Row } from "../../src/index.ts";
+import { Records, type Row } from "../../src/index.ts";
 import { collection, creating, openSite, signedInAs, siteOf, text } from "../site.ts";
 
 afterEach(() => vi.useRealTimers());
@@ -248,10 +250,13 @@ it("tells the site about a form with everything that was sent", async () => {
   expect(site.queue).toHaveLength(1);
 });
 
-it("keeps a deleted record and its files for 30 days", async () => {
+it("keeps what was deleted for 30 days, and then nothing of it", async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T00:00:00Z") });
   const site = await openSite(
-    siteOf({ photos: collection("records", { name: text, photo: { kind: "image" } }) }),
+    siteOf({
+      photos: collection("records", { name: text, photo: { kind: "image" } }),
+      notes: collection("records", { name: text }),
+    }),
   );
   const { id } = await site.create(
     "photos",
@@ -259,17 +264,36 @@ it("keeps a deleted record and its files for 30 days", async () => {
     { files: [new File(["x"], "a.png", { type: "image/png" })] },
   );
   const cleanUp = () => site.runJob("data.tidy", {});
+  for (let left = 250; left > 0; left -= 50) {
+    const some = Array.from({ length: 50 }, () => creating("notes", { name: "x" }));
+    await site.write(some);
+    await site.write(
+      some.map(({ id }) => ({ change: "delete", collection: "notes", mine: false, id, if: null })),
+    );
+  }
+  // Nobody finishes this payment, and nobody ever writes to the collection again.
+  await site.during(
+    Effect.gen(function* () {
+      const held = { collection: "notes", id: "held", accountId: null, paymentId: "p" };
+      const until = { until: new Date("2027-01-01T01:00:00Z"), by: "a" };
+      const { hold } = yield* Records;
+      yield* (yield* Database).batch(yield* hold([{ ...held, values: { name: "Asha" } }], until));
+    }),
+  );
   await site.update("photos", id, { name: "Lagoon" });
   await site.delete("photos", id);
   expect(await site.get("photos", id)).toBeNull();
+  // The next release has no notes any more, and those that were deleted go all the same.
+  await site.release(siteOf({ photos: collection("records", { name: text }) }));
   vi.setSystemTime(new Date("2027-01-30T00:00:00Z"));
   await cleanUp();
-  expect(site.fileUses.get(`${id}/photo`)).toEqual(["file-1"]);
+  expect(site.fileUses.get(`${id}/photo:image`)).toEqual(["file-1"]);
   expect(await site.rows("SELECT id FROM records_photos")).toHaveLength(1);
   vi.setSystemTime(new Date("2027-02-01T00:00:00Z"));
   await cleanUp();
-  expect(site.fileUses.get(`${id}/photo`)).toEqual([]);
+  expect(site.fileUses.get(`${id}/photo:image`)).toBeUndefined();
   expect(await site.rows("SELECT id FROM records_photos")).toEqual([]);
+  expect(await site.rows("SELECT id FROM records_notes")).toEqual([]);
 });
 
 it("keeps the file that an upsert saved, for a new record and for one that is there", async () => {
@@ -290,7 +314,69 @@ it("keeps the file that an upsert saved, for a new record and for one that is th
   };
   const first = await upsert();
   expect(first).toMatchObject({ photo: { $image: { id: "file-1" } } });
-  expect(site.fileUses.get(`${first?.id}/photo`)).toEqual(["file-1"]);
+  expect(site.fileUses.get(`${first?.id}/photo:image`)).toEqual(["file-1"]);
   expect(await upsert()).toMatchObject({ id: first?.id, photo: { $image: { id: "file-2" } } });
-  expect(site.fileUses.get(`${first?.id}/photo`)).toEqual(["file-2"]);
+  expect(site.fileUses.get(`${first?.id}/photo:image`)).toEqual(["file-2"]);
+});
+
+it("lets a visitor name only what is their own", async () => {
+  const pets = collection("records", { name: text }, { owned: true });
+  const vets = collection("records", { name: text });
+  const visits = collection(
+    "records",
+    {
+      petId: { kind: "reference", to: "pets" },
+      friendIds: { kind: "reference", to: "pets", many: true, optional: true },
+      vetId: { kind: "reference", to: "vets", optional: true },
+      scan: { kind: "file", optional: true },
+      report: { kind: "richText", optional: true },
+    },
+    { owned: true },
+  );
+  const site = await openSite(siteOf({ pets, vets, visits }));
+  const [asha, tom] = [signedInAs("asha"), signedInAs("tom")];
+  const rex = await site.create("pets", { name: "Rex, 12 High St" }, asha);
+  const milo = await site.create("pets", { name: "Milo" }, tom);
+  const vet = await site.create("vets", { name: "Dr Rao" });
+  const upload = { files: [new File(["x"], "passport.pdf")] };
+  const own = await site.create(
+    "visits",
+    { petId: rex.id, scan: { $file: 0 } },
+    { ...asha, ...upload },
+  );
+  const scan = { $stored: { id: "file-1" } };
+
+  // It sounds the same as for a pet that doesn't exist, so nobody learns that this one does.
+  const gone = await site.create("visits", { petId: "gone" }, tom).catch((error: Error) => error);
+  expect(gone).toMatchObject({ code: "invalid", fields: ["petId"] });
+  await expect(site.create("visits", { petId: rex.id }, tom)).rejects.toEqual(gone);
+  await expect(
+    site.create("visits", { petId: milo.id, friendIds: [rex.id] }, tom),
+  ).rejects.toMatchObject({ code: "invalid", fields: ["friendIds"] });
+  await expect(site.create("visits", { petId: milo.id, scan }, tom)).rejects.toMatchObject({
+    code: "invalid",
+    fields: ["scan"],
+  });
+  const report = { $text: { document: { type: "doc", content: [scan] }, plain: "" } };
+  await expect(site.create("visits", { petId: milo.id, report }, tom)).rejects.toMatchObject({
+    code: "invalid",
+    fields: ["report"],
+  });
+
+  await site.create("visits", { petId: milo.id, vetId: vet.id }, tom);
+  await site.create("visits", { petId: rex.id, friendIds: [rex.id], scan }, asha);
+  // The site's own code may join what belongs to two people.
+  await site.update("visits", own.id, { friendIds: [milo.id] });
+});
+
+it("saves nothing for an account that is gone", async () => {
+  const notes = collection("records", { body: text }, { owned: true });
+  const site = await openSite(siteOf({ notes }));
+  await expect(site.create("notes", { accountId: "nobody", body: "Hello" })).rejects.toMatchObject({
+    code: "not_found",
+  });
+  await expect(site.create("notes", { body: "Hello" }, signedInAs("nobody"))).rejects.toMatchObject(
+    { code: "not_found" },
+  );
+  expect((await site.list("notes")).items).toEqual([]);
 });

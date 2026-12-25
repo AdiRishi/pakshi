@@ -1,38 +1,49 @@
-import type { Fields, Json } from "@repo/definition";
+import { newSecret, type Json } from "@repo/definition";
+import {
+  keyOf,
+  problemsIn,
+  readAll,
+  readGiven,
+  refuseProblems,
+  type Stored,
+  textOf,
+  toSlug,
+} from "@repo/fields";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import type { Row } from "../contract/index.ts";
-import { fieldsOf, keyOf, type Collection } from "../schema/layout.ts";
-import { problemsIn } from "../values/check.ts";
-import { storedOr } from "../values/decode.ts";
-import { encode, type Stored } from "../values/encode.ts";
-import { refuseProblems, type Problem } from "../values/problems.ts";
-import { textOf } from "../values/scalars.ts";
-import { toSlug } from "../values/slugs.ts";
+import { fieldsOf, type Collection } from "../schema/layout.ts";
 import type { Edit, NewRecord } from "./changes.ts";
-
-const newToken = () => crypto.getRandomValues(new Uint8Array(20)).toHex();
+import { refuseForeignFiles } from "./own-files.ts";
 
 const readAddition = Schema.decodeUnknownOption(Schema.Struct({ add: Schema.Finite }));
 
-/** Everything that a new record needs, from the values that somebody gives. */
+interface Asked {
+  readonly id: string;
+  readonly values: Row;
+  readonly accountId: string | null;
+}
+
+/**
+ * Everything that a new record needs, from the values that somebody gives. `mine` is the account of
+ * a visitor who writes only what is their own.
+ */
 export const readNew = Effect.fnUntraced(function* (
   collection: Collection,
-  asked: { readonly id: string; readonly values: Row; readonly accountId: string | null },
+  asked: Asked,
+  mine: string | null = null,
 ) {
   const { name, definition } = collection;
   const fields = fieldsOf(definition);
-  const { stored, problems } = yield* encode(fields, asked.values);
-  const all: [string, Json][] = Object.entries(fields).map(([field, options]) => {
-    const key = keyOf(field, options);
-    if (options.kind === "privateLink") return [key, newToken()];
-    // `null` is an answer, so the default doesn't replace it.
-    return [key, key in stored ? (stored[key] ?? null) : storedOr(field, options, stored)];
-  });
-  const values: Stored = Object.fromEntries(all);
-  yield* refuseProblems(name, [...problems, ...unseen(problems, problemsIn(fields, values))]);
+  const { stored, uploads, problems } = yield* readAll(fields, asked.values);
+  yield* refuseProblems(name, problems);
+  if (mine !== null) yield* refuseForeignFiles(collection, mine, stored, uploads);
+  const links = Object.entries(fields).flatMap(([field, options]) =>
+    options.kind === "privateLink" ? [[keyOf(field, options), newSecret(20)] as const] : [],
+  );
+  const values: Stored = { ...stored, ...Object.fromEntries(links) };
   const generatedSlugs = Object.entries(fields).flatMap(([field, options]) => {
     if (options.kind !== "slug" || values[keyOf(field, options)] !== null) return [];
     const source = fields[options.from];
@@ -50,12 +61,12 @@ export const readNew = Effect.fnUntraced(function* (
   } satisfies NewRecord;
 });
 
-/** A value of the wrong kind isn't stored, and would be reported as missing as well. */
-const unseen = (known: readonly Problem[], found: readonly Problem[]) =>
-  found.filter(({ field }) => !known.some((problem) => problem.field === field));
-
 /** What an update changes, with numbers to add apart from values to set. */
-export const readEdit = Effect.fnUntraced(function* (collection: Collection, asked: Row) {
+export const readEdit = Effect.fnUntraced(function* (
+  collection: Collection,
+  asked: Row,
+  mine: string | null,
+) {
   const { name, definition } = collection;
   const fields = fieldsOf(definition);
   const add = new Map<string, number>();
@@ -75,11 +86,9 @@ export const readEdit = Effect.fnUntraced(function* (collection: Collection, ask
       add.set(field, addition.add);
     }
   }
-  const { stored, problems } = yield* encode(fields, Object.fromEntries(set));
-  const given: Fields = Object.fromEntries(
-    Object.entries(fields).filter(([field, options]) => keyOf(field, options) in stored),
-  );
-  yield* refuseProblems(name, [...problems, ...problemsIn(given, stored)]);
+  const { stored, uploads, problems } = yield* readGiven(fields, Object.fromEntries(set));
+  yield* refuseProblems(name, problems);
+  if (mine !== null) yield* refuseForeignFiles(collection, mine, stored, uploads);
   return {
     version: crypto.randomUUID(),
     values: stored,

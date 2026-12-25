@@ -8,6 +8,7 @@
   },
   "devDependencies": {
     "@pakshi/cli": "workspace:*",
+    "@pakshi/module": "workspace:*",
     "@playwright/test": "catalog:",
     "@repo/staff-client": "workspace:*",
     "@repo/typescript-config": "workspace:*",
