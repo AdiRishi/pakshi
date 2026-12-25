@@ -27,6 +27,26 @@ export const priceThings = Effect.fnUntraced(function* ({
   return wireMoney(minor, currency);
 });
 
+/**
+ * Whether these things came back already, because the answer to the same click got lost. Whoever
+ * chose something else since then hears that the first try worked.
+ */
+const isTakenIn = Effect.fnUntraced(function* (
+  once: string,
+  things: Things,
+  amount: number | null,
+) {
+  const { sql } = yield* Database;
+  const [before] = yield* sql<{ things: string; amount: number | null }>`SELECT things, amount
+    FROM shop_returns WHERE id = ${once}`;
+  if (!before) return false;
+  if (before.things === JSON.stringify(things) && before.amount === amount) return true;
+  return yield* staffRefusal("condition", {
+    en: "Your first try worked. Close this to see what came back.",
+    fr: "Votre premier essai a réussi. Fermez cette fenêtre pour voir ce qui est revenu.",
+  });
+});
+
 /** Everything that changes in the shop when things come back, for one batch. */
 const takeIn = Effect.fnUntraced(function* (
   { id }: OrderRow,
@@ -94,6 +114,7 @@ export const takeBack = Effect.fn("shop.takeBack")(function* ({
   once,
   things,
 }: StaffInput<"shop.take_back">) {
+  if (yield* isTakenIn(once, things, null)) return null;
   yield* saveOnce(yield* takeIn(yield* placedOrder(id), once, things, null), "shop_returns.");
   return null;
 });
@@ -112,6 +133,7 @@ export const takeBackAndRefund = Effect.fn("shop.takeBackAndRefund")(function* (
       en: `Write an amount above zero in ${order.currency}.`,
       fr: `Indiquez un montant positif en ${order.currency}.`,
     });
+  if (yield* isTakenIn(once, things, minor)) return null;
   const { staff } = yield* Call;
   yield* startRefund({
     target: { payment: order.payment_id },

@@ -72,6 +72,29 @@ it("takes a part of an order back, with the money or without", async () => {
   expect(shop.events.map(({ name }) => name)).toEqual(["order.paid"]);
 });
 
+it("never takes other things for the ones of a first try whose answer got lost", async () => {
+  const shop = await openShop();
+  const { jumper, id, small, medium } = await sellOne(shop);
+  const first = {
+    id,
+    once: "one-dialog",
+    things: [{ line: small, quantity: 1, restock: true }],
+    amount: pounds(1000),
+  };
+  const others = [{ line: medium, quantity: 1, restock: true }];
+  await shop.staff("shop.take_back_and_refund", first);
+  await shop.staff("shop.take_back_and_refund", first);
+  await expect(
+    shop.staff("shop.take_back_and_refund", { ...first, things: others }),
+  ).rejects.toThrow("Your first try worked");
+  await expect(
+    shop.staff("shop.take_back", { id, once: first.once, things: others }),
+  ).rejects.toThrow("Your first try worked");
+  const stock = await stockOf(shop, jumper.id);
+  expect(stock(jumper.ids["S"])).toMatchObject({ stock: 7 });
+  expect(stock(jumper.ids["M"])).toMatchObject({ stock: 8 });
+});
+
 it("cancels an order, gives everything back and sells the things again", async () => {
   const shop = await openShop();
   const { asha, jumper, id, small, medium } = await sellOne(shop);
