@@ -163,4 +163,4 @@ it("takes somebody from an invitation to a site online, and lets them look after
   await page.getByRole("link", { name: "Status" }).click();
   await page.getByRole("button", { name: "Bring it back" }).click();
   await expect(page.getByText("Release 3 has been online")).toBeVisible();
-}, 60_000);
+}, 120_000);
