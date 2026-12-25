@@ -2,6 +2,7 @@ export type { ExplainJob, FindAttention, Noticed } from "./attention/attention.t
 export { Call, type Release, type Staff, type Visitor } from "./calls/call.ts";
 export { Database, RuleBroken } from "./database/database.ts";
 export type { Migrations } from "./database/migrations.ts";
+export { digest } from "./digest.ts";
 export { Events, type EventPayload } from "./events.ts";
 export { Jobs, QueueFailed } from "./jobs/jobs.ts";
 export type { Schedule } from "./jobs/schedules.ts";

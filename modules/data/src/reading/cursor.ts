@@ -1,4 +1,4 @@
-import { Refusal } from "@repo/runtime";
+import { digest, Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -20,10 +20,7 @@ const Cursor = Schema.StringFromBase64Url.pipe(
 
 /** Ties a cursor to its query, so that it can't continue another one. */
 export const fingerprint = (query: readonly Schema.Json[]) =>
-  Effect.promise(async () => {
-    const bytes = new TextEncoder().encode(JSON.stringify(query));
-    return new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)).toHex().slice(0, 16);
-  });
+  Effect.map(digest(query), (whole) => whole.slice(0, 16));
 
 export const writeCursor = (query: string, keys: readonly Key[]) =>
   Effect.orDie(Schema.encodeEffect(Cursor)({ query, keys }));

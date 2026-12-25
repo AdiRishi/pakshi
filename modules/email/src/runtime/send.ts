@@ -1,4 +1,4 @@
-import { Call, Database, Jobs, Refusal } from "@repo/runtime";
+import { Call, Database, digest, Jobs, Refusal } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -8,12 +8,6 @@ import { Email } from "../email.ts";
 import { StaffAddresses } from "../staff-addresses.ts";
 import { checkEmail } from "./check.ts";
 import { deliverJob, remember } from "./jobs.ts";
-
-const digest = (text: string) =>
-  Effect.promise(async () => {
-    const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-    return new Uint8Array(hash).toHex();
-  });
 
 const make = Effect.gen(function* () {
   const { sql, batch } = yield* Database;
@@ -45,7 +39,7 @@ const make = Effect.gen(function* () {
       if (email.once !== undefined) statements.push(claim(`once:${email.once}`, null));
       else if (run !== null) {
         // The whole email, because one run can send several to the same person.
-        const same = yield* digest(JSON.stringify([to, content]));
+        const same = yield* digest([to, content]);
         statements.push(
           sql`DELETE FROM email_once WHERE forget_at < ${now}`,
           claim(`run:${run}:${same}`, now + remember),

@@ -1,6 +1,6 @@
 import { readVisitorCookie } from "@repo/definition";
 import type { NewCookie, Visit } from "@repo/pages";
-import { Database } from "@repo/runtime";
+import { Database, digest } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -8,7 +8,7 @@ import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import type { Statement } from "effect/sql/Statement";
 
-import { hash, newSecret } from "../sessions/secrets.ts";
+import { newSecret } from "../sessions/secrets.ts";
 
 /** How long a code works, and how long somebody can take at Google. */
 export const codeMinutes = 10;
@@ -48,7 +48,7 @@ export const startAttempt = Effect.fnUntraced(function* (email: string | null, r
   const code = newCode();
   const expires = (yield* Clock.currentTimeMillis) + codeMinutes * 60_000;
   const save = sql`INSERT INTO accounts_sign_ins (id, email, code, return_to, expires_at)
-    VALUES (${yield* hash(secret)}, ${email}, ${email === null ? null : yield* hash(secret, code)},
+    VALUES (${yield* digest(secret)}, ${email}, ${email === null ? null : yield* digest([secret, code])},
       ${returnTo}, ${expires})`;
   const cookie: NewCookie = { kept: "sign-in", value: secret, seconds: detailsMinutes * 60 };
   return { secret, code, save, cookie };
@@ -70,7 +70,7 @@ export const findAttempt = Effect.fnUntraced(function* (visit: Visit) {
     execute: (id) => sql`SELECT ${sql.literal(columns)} FROM accounts_sign_ins
       WHERE id = ${id} AND expires_at > ${now}`,
   });
-  const found = yield* Effect.orDie(find(yield* hash(secret)));
+  const found = yield* Effect.orDie(find(yield* digest(secret)));
   return Option.isSome(found) ? { ...found.value, secret } : null;
 });
 
@@ -92,9 +92,9 @@ export const tryCode = Effect.fnUntraced(function* (visit: Visit, code: string) 
       WHERE id = ${id} AND expires_at > ${now} AND tries < ${mostTries} AND code IS NOT NULL
       RETURNING ${sql.literal(columns)}`,
   });
-  const found = Option.getOrNull(yield* Effect.orDie(count(yield* hash(secret))));
+  const found = Option.getOrNull(yield* Effect.orDie(count(yield* digest(secret))));
   if (!found) return null;
-  return { attempt: found, isRight: found.code === (yield* hash(secret, code)) };
+  return { attempt: found, isRight: found.code === (yield* digest([secret, code])) };
 });
 
 /** Remembers that this browser has shown whose address it is, until it has given its details. */
