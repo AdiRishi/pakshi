@@ -11,6 +11,7 @@ export type {
   Refund,
   RefundStanding,
   SavedMethod,
+  ScriptOptions,
   Standing,
   TakenBack,
 } from "./provider.ts";

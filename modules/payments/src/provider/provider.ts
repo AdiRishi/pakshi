@@ -44,11 +44,13 @@ export type Entrance =
   /** A page of the provider's inside Pakshi's page. */
   | { readonly kind: "frame"; readonly url: string }
   /** The provider's own script, with what it wants to be called with. */
-  | {
-      readonly kind: "script";
-      readonly script: "razorpay";
-      readonly options: { readonly [name: string]: string | number | boolean | null };
-    };
+  | { readonly kind: "script"; readonly script: "razorpay"; readonly options: ScriptOptions };
+
+type ScriptOption = string | number | boolean | null;
+/** Razorpay takes the buyer's name and email as an object inside the options. */
+export interface ScriptOptions {
+  readonly [name: string]: ScriptOption | { readonly [name: string]: ScriptOption };
+}
 
 /** The card or account that later charges use. Only the provider can read `reference`. */
 export interface SavedMethod {
