@@ -11,7 +11,7 @@ import { keyOf } from "../schema/layout.ts";
 import { plainText } from "./rich-text.ts";
 import { describeValue, toScalar } from "./scalars.ts";
 import { toSlug } from "./slugs.ts";
-import { readSubtitles, toWebVtt } from "./subtitles.ts";
+import { decodeSubtitles, readSubtitles, toWebVtt } from "./subtitles.ts";
 
 /**
  * Values as they are stored, by their key. Lists hold objects of the same kind. A picture is
@@ -172,7 +172,7 @@ export const encode = Effect.fnUntraced(function* (
       case "transcript": {
         if (!upload) return undefined;
         const given = yield* uploaded(upload.$file);
-        const text = yield* Effect.promise(() => given.text());
+        const text = decodeSubtitles(yield* Effect.promise(() => given.arrayBuffer()));
         const lines = readSubtitles(text);
         if (!lines.length) return undefined;
         const file = new File([toWebVtt(text)], "subtitles.vtt", { type: "text/vtt" });
