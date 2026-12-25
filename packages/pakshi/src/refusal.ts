@@ -15,7 +15,9 @@ export type RefusalCode =
   /** Something else still points at it. */
   | "in_use"
   /** From `site.rateLimit`. */
-  | "too_many";
+  | "too_many"
+  /** The site is online, and nobody can pay yet. `pakshi deploy` says which keys are missing. */
+  | "cannot_pay";
 
 /** An error that a visitor or a colleague caused. Nothing was saved. */
 export interface Refusal<C extends RefusalCode = RefusalCode> extends Error {

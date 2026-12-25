@@ -1,3 +1,4 @@
+import { isPaymentCompany, paymentCompanies } from "@repo/definition";
 import * as mips from "@repo/mips";
 import { inDatabase, pretendBank, pretendProvider } from "@repo/payments/pretend";
 import { type PaymentProvider, ProviderUnclear } from "@repo/payments/provider";
@@ -14,21 +15,20 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 
-/** Pakshi makes the webhook itself when a release goes live, and keeps its secret. */
-const { STRIPE_WEBHOOK_SECRET: _, ...stripeSettings } = stripe.settings;
+const settings = {
+  stripe: stripe.settings,
+  razorpay: razorpay.settings,
+  mips: mips.settings,
+};
 
-export function aboutProvider(name: string): AboutProvider | null {
-  switch (name) {
-    case "stripe":
-      return { title: "Stripe", settings: stripeSettings, learnsAddress: true };
-    case "razorpay":
-      return { title: "Razorpay", settings: razorpay.settings, learnsAddress: false };
-    case "mips":
-      return { title: "mIPS", settings: mips.settings, learnsAddress: false };
-    default:
-      return null;
-  }
-}
+export const aboutProvider = (name: string): AboutProvider | null =>
+  isPaymentCompany(name)
+    ? {
+        title: paymentCompanies[name].title,
+        settings: settings[name],
+        learnsAddress: name === "stripe",
+      }
+    : null;
 
 const unusable = (message: string) => new ProviderUnclear({ message, keyRefused: true });
 
@@ -57,7 +57,7 @@ const realProviders = Layer.effect(
       return { own: false, secret: kept ? Redacted.make(kept.secret) : null };
     });
     const openStripe = Effect.gen(function* () {
-      const values = yield* valuesOf(stripeSettings);
+      const values = yield* valuesOf(settings.stripe);
       const account = accountOf(values.STRIPE_ACCOUNT, values.STRIPE_SECRET_KEY);
       const { own, secret } = yield* stripeSecret(account);
       // Without it, no notice can be genuine, and Pakshi still asks Stripe by the clock.
@@ -71,9 +71,9 @@ const realProviders = Layer.effect(
         case "stripe":
           return Effect.map(openStripe, ({ provider }) => provider);
         case "razorpay":
-          return Effect.map(valuesOf(razorpay.settings), razorpay.make);
+          return Effect.map(valuesOf(settings.razorpay), razorpay.make);
         case "mips":
-          return Effect.map(valuesOf(mips.settings), mips.make);
+          return Effect.map(valuesOf(settings.mips), mips.make);
         default:
           return Effect.fail(unusable(`There is no payment provider "${name}".`));
       }

@@ -100,6 +100,7 @@ export const bookClass = createServerFn({ method: "POST" })
       }));
     } catch (error) {
       if (refused(error, "full")) return "There aren't enough places left.";
+      if (refused(error, "cannot_pay")) return "You can't pay on this website yet. Please write to us.";
       throw error;
     }
     throw redirect({ href: url });
@@ -328,11 +329,14 @@ const currencyOfVisitor = () => (getRequestHeader("cf-ipcountry") === "IN" ? "IN
 
 One site can use several, as in `{ GBP: "stripe", INR: "razorpay" }`. In development and in tests, payments are simulated and need no keys. [Deploy](./deploy.mdx#payments) lists the keys for the live site, and what to do before the first real sale.
 
+**A site can go online before the owner has the keys.** Stripe and Razorpay want to see a website before they open an account. Until the keys are there, visitors see every page, and `start` refuses with the code `cannot_pay`. Nothing is saved and no place is held. Catch it and say that people can't pay yet, as `bookClass` does. A sale with an amount of zero works without keys.
+
 ## Refusals
 
 | Code or message | What to do |
 | --- | --- |
 | `full` | Say that no place is left, and offer another day or a waiting list. |
+| `cannot_pay` | The live site has no keys of the payment provider yet. Say on the page that people can't pay yet. `npx pakshi deploy` names the keys. |
 | `duplicate` | A `unique` rule has it already, or somebody is paying for it. Say so. |
 | `invalid` | Read `error.message`. It names an empty list, a wrong currency, or a refund of more than is left. |
 | `Type 'number' is not assignable to type 'Money'` | Write `money(25, "GBP")`. |

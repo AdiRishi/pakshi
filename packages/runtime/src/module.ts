@@ -48,6 +48,4 @@ export interface Module<Services = never> {
   readonly explainMany?: { readonly [job: string]: (count: number) => Words };
   /** What a backup has to know about its tables. Everything else in the database is copied. */
   readonly backup?: BackupRules;
-  /** The settings that this site can't run without. */
-  readonly settings?: (site: SiteDefinition) => readonly string[];
 }
