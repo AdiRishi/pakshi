@@ -40,6 +40,7 @@ export {
   paymentCompanies,
   requiredSecrets,
 } from "./site/owner-keys.ts";
+export type { OwnName } from "./site/own-names.ts";
 export { addressLines, describeThing, nameOfThing } from "./values/parcel.ts";
 export { hiddenFields, startOf } from "./fields/show-if.ts";
 export type {
