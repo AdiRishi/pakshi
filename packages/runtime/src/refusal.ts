@@ -16,6 +16,10 @@ export class Refusal extends Schema.TaggedError<Refusal, { readonly brand: uniqu
     "not_found",
     "in_use",
     "too_many",
+    // Only staff get these three, before a call runs.
+    "signed_out",
+    "not_allowed",
+    "second_step",
   ]),
   message: Schema.String,
   /** What the developer can change so that it doesn't happen. */
