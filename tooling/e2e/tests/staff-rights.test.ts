@@ -92,6 +92,16 @@ it("gives money back through a button only for staff who may do it in Studio", a
   await press(helper, "cancel-later");
   await local.advance("1 minutes");
   expect(await status()).toBe("paid");
+  // Trying it again would be refused again, so staff read what to do instead.
+  const problems = await owner.call("attention.list", {});
+  expect(problems).toContainEqual(
+    expect.objectContaining({
+      detail: expect.stringMatching(
+        /Your role doesn't include this\..* Somebody who may give money back can do it under Payments\./u,
+      ),
+      failedJobs: { ids: [expect.any(String)], canRunAgain: false },
+    }),
+  );
 
   expect(await local.press("bookings", "cancel", bookingId)).toBe("Cancelled.");
   expect(await status()).toBe("refunded");

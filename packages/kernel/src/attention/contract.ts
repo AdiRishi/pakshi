@@ -51,7 +51,10 @@ export const AttentionItem = Schema.Struct({
     Schema.Struct({
       /** For `jobs.run_again` and `jobs.dismiss`. */
       ids: Schema.NonEmptyArray(Schema.String),
-      /** Not for an email with a code or a link for one person, because Pakshi doesn't keep it. */
+      /**
+       * Not for a secret email, because Pakshi doesn't keep it, and not for a workflow that was
+       * refused what the person who started it may not do.
+       */
       canRunAgain: Schema.Boolean,
     }),
   ),

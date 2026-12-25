@@ -42,7 +42,7 @@ export const deliver = Effect.fn("deliver")(
     const { sql } = yield* Database;
     const { id, name, payload, shown } = message;
     const kept = JSON.stringify(shown ?? payload);
-    const isSecret = shown === undefined ? 0 : 1;
+    const canRunAgain = shown === undefined ? 1 : 0;
     const record = Effect.fnUntraced(function* (
       status: "retrying" | "failed",
       error: string,
@@ -51,15 +51,15 @@ export const deliver = Effect.fn("deliver")(
       const words = reason && JSON.stringify(reason);
       const now = yield* Clock.currentTimeMillis;
       // A job with a key can be saved again with newer data, so only a first attempt replaces it.
-      yield* sql`INSERT INTO pakshi_jobs_failed (id, name, payload, secret, status, attempts, error, words, failed_at)
-        VALUES (${id}, ${name}, ${kept}, ${isSecret}, ${status}, ${attempts}, ${error}, ${words}, ${now})
+      yield* sql`INSERT INTO pakshi_jobs_failed (id, name, payload, can_run_again, status, attempts, error, words, failed_at)
+        VALUES (${id}, ${name}, ${kept}, ${canRunAgain}, ${status}, ${attempts}, ${error}, ${words}, ${now})
         ON CONFLICT (id) DO UPDATE SET status = excluded.status, attempts = excluded.attempts,
           error = excluded.error, words = excluded.words, failed_at = excluded.failed_at,
           payload = CASE WHEN ${attempts} = 1 THEN excluded.payload ELSE payload END`;
     });
     if (dead) {
-      yield* sql`INSERT INTO pakshi_jobs_failed (id, name, payload, secret, status, attempts, error, words, failed_at)
-        VALUES (${id}, ${name}, ${kept}, ${isSecret}, 'failed', ${attempts},
+      yield* sql`INSERT INTO pakshi_jobs_failed (id, name, payload, can_run_again, status, attempts, error, words, failed_at)
+        VALUES (${id}, ${name}, ${kept}, ${canRunAgain}, 'failed', ${attempts},
           ${"It didn't end in time."}, ${JSON.stringify(cutOff)}, ${yield* Clock.currentTimeMillis})
         ON CONFLICT (id) DO UPDATE SET status = excluded.status`;
       return true;

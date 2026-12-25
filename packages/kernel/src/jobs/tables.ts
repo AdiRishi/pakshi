@@ -10,10 +10,10 @@ export const jobMigrations: Migrations = [
       due_at INTEGER NOT NULL, revision TEXT NOT NULL) STRICT`,
     `CREATE INDEX pakshi_jobs_saved_due ON pakshi_jobs_saved (due_at)`,
     /* A job that failed at least once and hasn't succeeded since. `words` tells staff why, if the
-       job knows. With `secret`, the payload is only what staff may see, and the job can't run again. */
+       job knows. Without `can_run_again`, staff can only dismiss it. */
     `CREATE TABLE pakshi_jobs_failed (
       id TEXT PRIMARY KEY, name TEXT NOT NULL, payload TEXT NOT NULL,
-      secret INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL CHECK (status IN ('retrying', 'failed')),
+      can_run_again INTEGER NOT NULL, status TEXT NOT NULL CHECK (status IN ('retrying', 'failed')),
       attempts INTEGER NOT NULL, error TEXT NOT NULL, words TEXT,
       failed_at INTEGER NOT NULL) STRICT`,
     `CREATE INDEX pakshi_jobs_failed_at ON pakshi_jobs_failed (failed_at)`,

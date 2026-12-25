@@ -136,7 +136,7 @@ Everybody who sees the record can press its buttons, unless you say more in `nee
 
 Studio hides the button from everybody else, and Pakshi checks it again when somebody presses it.
 
-**Write `needs: "refunds"` on every button that gives money back.** Pakshi also checks each `site.payments.refund` that the code of a button asks for, whatever the button says, and refuses it if whoever pressed may not give money back in Studio. A workflow that a button starts is still theirs, so its refunds are checked in the same way, by what they could do when they pressed. Without `needs`, a helper sees the button, and is stopped only after your code has done everything before the refund.
+**Write `needs: "refunds"` on every button that gives money back.** Pakshi also checks each `site.payments.refund` that the code of a button asks for, whatever the button says, and refuses it if whoever pressed may not give money back in Studio. A workflow that a button starts is still theirs, so its refunds are checked in the same way, by what they could do when they pressed. Without `needs`, a helper sees the button, and is stopped only after your code has done everything before the refund. A workflow is then lost for good: it keeps the rights of whoever started it, so trying it again is refused too, and pressing the button again starts nothing with the same `id`. Studio tells staff why, and somebody who may give money back does it under **Payments**.
 
 An event, a job and a page for visitors have nobody of the staff behind them. A refund there is up to your code alone.
 

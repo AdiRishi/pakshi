@@ -100,6 +100,8 @@ export interface WireRefusal {
   readonly _tag: "Refusal";
   readonly code: string;
   readonly message: string;
+  /** For staff. Without them, `message` is for everybody. */
+  readonly words?: { readonly en: string; readonly fr: string };
   readonly fix?: string;
   readonly collection?: string;
   /** The `name` of the rule in `capacity` that is full. */

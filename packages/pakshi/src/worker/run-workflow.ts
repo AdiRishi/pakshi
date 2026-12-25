@@ -7,7 +7,7 @@ import { decode } from "../data/decode.ts";
 import type { ValueObject } from "../data/value.ts";
 import type { HandlerRegistry } from "../handlers/registry.ts";
 import type { Step } from "../handlers/workflows.ts";
-import { RefusalError } from "../refusal.ts";
+import { RefusalError, type RefusalCode } from "../refusal.ts";
 import { now } from "../time.ts";
 
 /** As a job has them: what a step needs gets almost six hours to recover. */
@@ -22,10 +22,16 @@ async function answerOf<T>(run: () => Promise<T>) {
     return { ok: structuredClone(await run()) };
   } catch (error) {
     if (!(error instanceof RefusalError)) throw error;
-    const { code, message, fix, collection, fields } = error;
-    return { refused: { code, message, fix, collection, fields } };
+    const { code, message, fix, collection, fields, cause } = error;
+    return { refused: { code, message, fix, collection, fields, ...(cause && { cause }) } };
   }
 }
+
+/** What staff read about a refusal that ended a run. */
+const wordsOf = ({ code, message, cause }: RefusalError<RefusalCode>) => ({
+  code,
+  words: cause?.words ?? { en: message, fr: message },
+});
 
 interface StartedStep extends StepPlace {
   isDone: boolean;
@@ -89,6 +95,7 @@ export async function runWorkflow(
           id: instanceId,
           from: from ? { name: from.name, count: from.count } : null,
           error: error instanceof Error ? error.message : String(error),
+          refusal: error instanceof RefusalError ? wordsOf(error) : null,
         }),
       ),
     );

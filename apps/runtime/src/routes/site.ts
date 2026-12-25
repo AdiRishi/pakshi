@@ -1,7 +1,7 @@
 import { onlyLooks } from "@repo/data/runtime";
 import type { CallAnswer } from "@repo/definition";
 import { StaffRightsSchema } from "@repo/definition/schema";
-import { Call, checkRights, Refusal } from "@repo/kernel";
+import { Call, checkRights, Refusal, staffRefusal } from "@repo/kernel";
 import { dispatcherOf, isReading, messageReader, staffNeedsOf } from "@repo/kernel/host";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -11,7 +11,11 @@ import * as Schema from "effect/Schema";
 import { calling } from "../calling.ts";
 import { modules } from "../modules.ts";
 
-/** After a rollback an older site asks a newer Runtime, so a key that comes later must be optional. */
+/**
+ * After a rollback an older site asks a newer Runtime, so a key that comes later must be optional.
+ * One that guards something, as `pressedBy` does, is required all the same: a site that doesn't send
+ * it is refused, and never taken for one where nobody pressed a button.
+ */
 const Message = Schema.Struct({
   call: Schema.String,
   input: Schema.Json,
@@ -48,7 +52,18 @@ const refuseForStaff = Effect.fnUntraced(function* (name: string) {
   const { pressedBy } = yield* Call;
   const call = known.get(name);
   const needs = call && staffNeedsOf(call);
-  if (pressedBy && needs) yield* checkRights(pressedBy, needs);
+  if (!pressedBy || !needs) return;
+  yield* checkRights(pressedBy, needs).pipe(
+    Effect.mapError((refusal) => {
+      const { code, words } = refusal;
+      // Only money that goes back asks for a second step.
+      if (!needs.secondStep || !words) return refusal;
+      return staffRefusal(code, {
+        en: `${words.en} Somebody who may give money back can do it under Payments.`,
+        fr: `${words.fr} Quelqu'un qui peut rembourser peut le faire sous « Paiements ».`,
+      });
+    }),
+  );
 });
 
 /** Everything that the site's server code asks for. Only the site's own binding reaches it. */

@@ -12,17 +12,17 @@ import type { StaffNeeds } from "./contract.ts";
 export const rightsBehind = Effect.map(Call, ({ staff, pressedBy }) => staff ?? pressedBy);
 
 /** Refuses what a member of staff may not do. */
-export const checkRights = (
+export const checkRights = Effect.fnUntraced(function* (
   { areas, hasAuthenticator, passedSecondStep }: StaffRights,
   { area, secondStep }: StaffNeeds,
-) => {
+) {
   if (area !== "own" && !areas.includes(area))
-    return staffRefusal("not_allowed", {
+    return yield* staffRefusal("not_allowed", {
       en: "Your role doesn't include this. An owner of the site can change it.",
       fr: "Votre rôle ne le permet pas. Un propriétaire du site peut le changer.",
     });
   if (secondStep && !passedSecondStep)
-    return staffRefusal(
+    return yield* staffRefusal(
       "second_step",
       hasAuthenticator
         ? {
@@ -34,5 +34,4 @@ export const checkRights = (
             fr: "Reliez d'abord une application d'authentification dans vos réglages.",
           },
     );
-  return Effect.void;
-};
+});
