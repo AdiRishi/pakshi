@@ -264,7 +264,7 @@ export const writeReference = () =>
     .map(({ title, guide, from }) => {
       const parts = Object.entries(from).flatMap(([file, names]) =>
         Object.entries(names).map(([name, heading]) => {
-          const { comment, inside } = readDeclaration(file, name);
+          const { comment, inside } = readDeclaration(file, name, new Set(Object.keys(names)));
           return [`### ${heading}`, comment, list(inside)].filter(Boolean).join("\n\n");
         }),
       );

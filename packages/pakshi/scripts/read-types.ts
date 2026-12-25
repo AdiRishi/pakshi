@@ -13,16 +13,33 @@ export interface Entry {
 
 type Type = ESTree.TSType;
 type Member = ESTree.TSSignature;
+type Declared = ESTree.TSInterfaceDeclaration | ESTree.TSTypeAliasDeclaration;
 
 /** Longer types than this help nobody. The comment says what goes in. */
 const longestType = 70;
 /** Type parameters such as `P`, and types that are worked out from the definition. */
 const machinery = /\n|\b[A-Z]\b|<|\b(?:extends|infer|keyof)\b/u;
+/** What an interface may extend from another file, because it has nothing for a reader. */
+const withoutOptions = new Set(["Error", "OtherNames"]);
 
-function readFile(path: string) {
+/**
+ * `headed` are the names of the file that have a heading of their own. What a type takes over from
+ * one of them isn't repeated. What it takes over from any other type of the file is listed with it.
+ */
+function readFile(path: string, headed: ReadonlySet<string>) {
   const source = readFileSync(join(import.meta.dirname, "..", path), "utf8");
   const { program, comments } = parseSync(path, source);
   const textOf = ({ start, end }: ESTree.Span) => source.slice(start, end);
+  const declared = new Map(
+    program.body.flatMap((statement): [string, Declared][] => {
+      const declaration =
+        statement.type === "ExportNamedDeclaration" ? statement.declaration : statement;
+      return declaration?.type === "TSInterfaceDeclaration" ||
+        declaration?.type === "TSTypeAliasDeclaration"
+        ? [[declaration.id.name, declaration]]
+        : [];
+    }),
+  );
 
   /** The documentation comment right before something. */
   function commentBefore({ start }: ESTree.Span) {
@@ -38,30 +55,60 @@ function readFile(path: string) {
       .trim();
   }
 
-  /** The object types that a type is made of, also where it depends on something. */
-  function objectsIn(type: Type | null | undefined): readonly ESTree.TSTypeLiteral[] {
+  /** The members of a type of this file that has no heading, and nothing for any other name. */
+  function takenOver(name: string, seen: ReadonlySet<string>): readonly Member[] {
+    const declaration = declared.get(name);
+    if (!declaration || headed.has(name) || seen.has(name)) return [];
+    const inside = new Set([...seen, name]);
+    return declaration.type === "TSInterfaceDeclaration"
+      ? membersOf(declaration, inside)
+      : membersIn(declaration.typeAnnotation, inside);
+  }
+
+  /** What an interface has itself, after what it extends. A later member of the same name wins. */
+  function membersOf(
+    declaration: ESTree.TSInterfaceDeclaration,
+    seen: ReadonlySet<string> = new Set([declaration.id.name]),
+  ): readonly Member[] {
+    const inherited = declaration.extends.flatMap(({ expression }) => {
+      const name = textOf(expression);
+      if (!declared.has(name) && !withoutOptions.has(name))
+        throw new Error(
+          `${path}: ${declaration.id.name} extends ${name}, which is in another file, so the reference would lose its options. Declare ${name} in this file, or add it to withoutOptions in scripts/read-types.ts if it has none.`,
+        );
+      return takenOver(name, seen);
+    });
+    return [...inherited, ...declaration.body.body];
+  }
+
+  /** The members of the object types that a type is made of, also where it depends on something. */
+  function membersIn(type: Type | null | undefined, seen: ReadonlySet<string>): readonly Member[] {
+    const inner = (one: Type | null | undefined) => membersIn(one, seen);
     switch (type?.type) {
       case "TSTypeLiteral":
-        return [type];
+        return type.members;
       case "TSIntersectionType":
       case "TSUnionType":
-        return type.types.flatMap(objectsIn);
+        return type.types.flatMap(inner);
       case "TSConditionalType":
-        return [type.trueType, type.falseType].flatMap(objectsIn);
+        return [type.trueType, type.falseType].flatMap(inner);
       case "TSParenthesizedType":
       case "TSTypeOperator":
-        return objectsIn(type.typeAnnotation);
+        return inner(type.typeAnnotation);
       case "TSArrayType":
-        return objectsIn(type.elementType);
+        return inner(type.elementType);
       case "TSTypeReference":
-        return type.typeArguments?.params.flatMap(objectsIn) ?? [];
+        return [
+          ...takenOver(textOf(type.typeName), seen),
+          ...(type.typeArguments?.params.flatMap(inner) ?? []),
+        ];
       default:
         return [];
     }
   }
 
   const entriesIn = (type: Type | null | undefined) =>
-    unique(objectsIn(type).flatMap(({ members }) => members.flatMap(readMember)));
+    unique(membersIn(type, new Set()).flatMap(readMember));
 
   const parameterName = (parameter: ESTree.ParamPattern) => {
     const pattern = parameter.type === "RestElement" ? parameter.argument : parameter;
@@ -81,7 +128,7 @@ function readFile(path: string) {
     if (member.type !== "TSPropertySignature" || member.computed) return [];
     const type = member.typeAnnotation?.typeAnnotation;
     // The compiler shows these, and nobody writes them.
-    if (type && /^(?:never|undefined|Problem<[\s\S]*>|Unavailable<[\s\S]*>)$/u.test(textOf(type)))
+    if (type && /^(?:never|undefined|(?:Problem|Unavailable|Wrong)<[\s\S]*>)$/u.test(textOf(type)))
       return [];
     const inside = entriesIn(type);
     const name = textOf(member.key).replaceAll('"', "") + (member.optional ? "?" : "");
@@ -90,7 +137,7 @@ function readFile(path: string) {
     return [{ code: written && isReadable ? `${name}: ${written}` : name, comment, inside }];
   }
 
-  return { program, commentBefore, entriesIn, readMember, typeOfParameter, textOf };
+  return { program, commentBefore, entriesIn, membersOf, readMember, typeOfParameter, textOf };
 }
 
 /** Several branches of a type can have the same option. The one with a comment says more. */
@@ -104,8 +151,13 @@ function unique(entries: readonly Entry[]) {
 }
 
 /** Reads one function, constant, interface or type with everything that is in it. */
-export function readDeclaration(path: string, name: string): Omit<Entry, "code"> {
-  const { program, commentBefore, entriesIn, readMember, typeOfParameter, textOf } = readFile(path);
+export function readDeclaration(
+  path: string,
+  name: string,
+  headed: ReadonlySet<string>,
+): Omit<Entry, "code"> {
+  const { program, commentBefore, entriesIn, membersOf, readMember, typeOfParameter, textOf } =
+    readFile(path, headed);
   for (const statement of program.body) {
     const declaration =
       statement.type === "ExportNamedDeclaration" ? statement.declaration : statement;
@@ -113,7 +165,7 @@ export function readDeclaration(path: string, name: string): Omit<Entry, "code">
     switch (declaration?.type) {
       case "TSInterfaceDeclaration":
         if (declaration.id.name !== name) break;
-        return { comment, inside: unique(declaration.body.body.flatMap(readMember)) };
+        return { comment, inside: unique(membersOf(declaration).flatMap(readMember)) };
       case "TSTypeAliasDeclaration": {
         if (declaration.id.name !== name) break;
         const { typeAnnotation: type } = declaration;
