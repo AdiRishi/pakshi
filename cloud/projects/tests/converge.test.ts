@@ -314,6 +314,7 @@ it("never touches a project with the same name, and finds what has no record", a
   const walks = await openWalks();
   await walks.deploy(buildOf("one", { search }));
   await walks.connect("www.walks.example");
+  await walks.cloud.openSource(walks.project);
   const other = await openWalks(walks.account, "other-id");
   expect(await other.deploy(buildOf("theirs"))).toEqual({
     status: "refused",
@@ -342,6 +343,7 @@ it("never touches a project with the same name, and finds what has no record", a
       "bucket",
       "search index",
       "builds",
+      "source",
       "domain",
       "hostname",
       "domain claim",

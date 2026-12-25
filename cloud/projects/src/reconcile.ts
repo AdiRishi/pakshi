@@ -11,6 +11,7 @@ import { listClaims } from "./claims.ts";
 import { readOwner, readSiteLabel } from "./deploy/labels.ts";
 import type { Wanted } from "./deploy/step.ts";
 import { nameInMark, Platform, type Project, searchEnding } from "./platform.ts";
+import { listSourceOwners } from "./source.ts";
 
 const Named = Schema.Struct({ name: Schema.String });
 const Buckets = Schema.Struct({ buckets: Schema.Array(Named) }).pipe(
@@ -50,6 +51,8 @@ type Kind =
   | "search index"
   /** Its folder in the bucket with all builds. */
   | "builds"
+  /** Its repository in Cloudflare Artifacts. */
+  | "source"
   | "clock"
   /** Leads visitors to a project. */
   | "domain"
@@ -143,6 +146,9 @@ export const reconcile = Effect.fn("reconcile")(function* (
       ),
       Effect.map(listFolderOwners, (ids) =>
         ids.map((id): Thing => ({ kind: "builds", name: id, owner: id })),
+      ),
+      Effect.map(listSourceOwners, (ids) =>
+        ids.map((id): Thing => ({ kind: "source", name: id, owner: id })),
       ),
       Effect.map(listDomains, (hostnames) => claimed("domain", hostnames)),
       Effect.map(

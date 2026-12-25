@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { quickClock } from "./clock.ts";
+import { fakeArtifacts } from "./fake-artifacts.ts";
 import { installation } from "./installation.ts";
 
 const Metadata = Schema.fromJsonString(
@@ -71,6 +72,7 @@ const refuse = (status: number, code: number, message: string) =>
 export function fakeCloud() {
   const account = fakeAccount();
   const clock = quickClock();
+  const artifacts = fakeArtifacts();
   account.buckets.add(installation.builds);
   /** By namespace, a slash and name. */
   const scripts = new Map<string, FakeScript>();
@@ -283,6 +285,8 @@ export function fakeCloud() {
     const inDirectory = `storage/kv/namespaces/${installation.directory}/`;
     if (path.startsWith(inDirectory))
       return directoryApi(request, path.slice(inDirectory.length), url);
+    const inArtifacts = `artifacts/namespaces/${installation.prefix}/`;
+    if (path.startsWith(inArtifacts)) return artifacts.api(request, path.slice(inArtifacts.length));
     const hostname = /custom_hostnames\/?(.*)$/u.exec(path);
     if (hostname) return hostnamesApi(request, hostname[1], url);
     if (path === "workers/assets/upload") {
@@ -388,6 +392,8 @@ export function fakeCloud() {
     if (domain.join(".") === installation.studioDomain) return askRuntime(name, request, url);
     if (domain.join(".") === installation.sitesDomain) return visit(name, url.pathname);
     if (url.hostname === `${accountId}.r2.cloudflarestorage.com`) return bucketApi(request, url);
+    if (url.hostname === `${accountId}.artifacts.cloudflare.net`)
+      return artifacts.git(request, url);
     if (url.hostname === "cloudflare-dns.com") {
       const text = texts.get(url.searchParams.get("name") ?? "");
       return Response.json({
@@ -414,6 +420,9 @@ export function fakeCloud() {
     databases: account.databases,
     buckets: account.buckets,
     indexes: account.indexes,
+    /** The IDs of the projects whose source is there. */
+    sources: artifacts.names,
+    stop: artifacts.stop,
     /** What a visitor gets. */
     visit,
     /** Lets time pass for whoever waits. */

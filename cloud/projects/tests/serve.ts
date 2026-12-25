@@ -14,6 +14,7 @@ import { buildOf, runtimeOf } from "./project.ts";
 const outside = [
   "cloudflare.com",
   "r2.cloudflarestorage.com",
+  "artifacts.cloudflare.net",
   "cloudflare-dns.com",
   installation.sitesDomain,
   installation.studioDomain,
@@ -100,7 +101,10 @@ export async function serveFakeCloud() {
       BUILDS_KEY_SECRET: bucketKeys.secret,
       RUNTIME_VERSION: runtime.version,
     },
-    stop: () => server.close(),
+    stop: () => {
+      server.close();
+      account.stop();
+    },
   };
 }
 

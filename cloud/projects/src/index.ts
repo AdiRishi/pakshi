@@ -28,6 +28,7 @@ import { outcomeOf } from "./outcome.ts";
 import { type Installation, Platform, type Project } from "./platform.ts";
 import { reconcile } from "./reconcile.ts";
 import { deleteSecret, describeSecrets, type SecretReader, setSecret } from "./secrets.ts";
+import { askGit, type GitUse, openSource } from "./source.ts";
 
 export { describeLeftWebhooks };
 export type LeftWebhooks = Parameters<typeof describeLeftWebhooks>[0];
@@ -35,12 +36,13 @@ export type { Wanted } from "./deploy/step.ts";
 export type { Outcome } from "./outcome.ts";
 export { Installation, type Project } from "./platform.ts";
 export type { SecretReader } from "./secrets.ts";
+export type { GitUse } from "./source.ts";
 
 export interface CloudSettings {
   readonly installation: Installation;
   /** The Cloudflare account of the projects. */
   readonly account: string;
-  /** Lets this program change Workers, D1, R2 and KV there. */
+  /** Lets this program change Workers, D1, R2, KV and Artifacts there. */
   readonly token: string;
   /** Every project's own secrets follow from it. Never change it. */
   readonly masterSecret: string;
@@ -133,6 +135,10 @@ export function openCloud(settings: CloudSettings) {
     openLiveRuntime: (project: Project) => answer(openLiveRuntime(project)),
     linkForOwner: (project: Project, email: string) => answer(linkForOwner(project, email)),
     linkForAccount: (project: Project, email: string) => answer(linkForAccount(project, email)),
+    /** See `source.ts`. */
+    openSource: (project: Project) => answer(openSource(project)),
+    askGit: (project: Project, use: GitUse, request: Request) =>
+      answer(askGit(project, use, request)),
     reconcile: (projects: readonly (Project & { readonly wanted: Wanted })[]) =>
       answer(reconcile(projects)),
     /** Asks only R2, and rejects if that fails. */
