@@ -33,10 +33,11 @@ export function breakStart({ manifest, files }: ReturnType<typeof packBuild>) {
 
 /** Pakshi's Runtime with Studio. The `note` makes another version of both. */
 export async function buildRuntime(note: string) {
-  const worker = fileURLToPath(import.meta.resolve("@repo/runtime-worker"));
-  const code = Buffer.concat([await readFile(worker), Buffer.from(`\n// ${note}\n`)]);
+  const bundle = `${home}/node_modules/@repo/runtime-bundle/dist`;
+  const worker = await readFile(`${bundle}/worker.js`);
+  const code = Buffer.concat([worker, Buffer.from(`\n// ${note}\n`)]);
   const studio = await Effect.runPromise(
-    readFiles(`${home}/node_modules/@repo/studio/dist`).pipe(Effect.provide(NodeServices.layer)),
+    readFiles(`${bundle}/studio-files`).pipe(Effect.provide(NodeServices.layer)),
   );
   return runtimeBuildOf("0.0.0", code, [
     ...studio,

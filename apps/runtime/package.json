@@ -1,5 +1,5 @@
 {
-  "name": "@repo/runtime-worker",
+  "name": "@repo/runtime",
   "private": true,
   "description": "The Runtime Worker: joins the modules and answers requests, queues and the clock.",
   "type": "module",

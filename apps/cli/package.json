@@ -16,7 +16,7 @@
     "linkDirectory": false
   },
   "scripts": {
-    "compile": "build-package && cp node_modules/@repo/runtime-worker/dist/worker.js dist/runtime-worker.js && cp node_modules/@repo/local/dist/test-worker.js dist/ && cp -r node_modules/@repo/studio/dist dist/studio-files",
+    "compile": "build-package && cp node_modules/@repo/runtime-bundle/dist/worker.js dist/runtime-worker.js && cp node_modules/@repo/local/dist/test-worker.js dist/ && cp -r node_modules/@repo/runtime-bundle/dist/studio-files dist/",
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc -p tests"
   },
@@ -37,9 +37,8 @@
     "@repo/local": "workspace:*",
     "@repo/module": "workspace:*",
     "@repo/packaging": "workspace:*",
-    "@repo/runtime-worker": "workspace:*",
+    "@repo/runtime-bundle": "workspace:*",
     "@repo/staff-client": "workspace:*",
-    "@repo/studio": "workspace:*",
     "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "catalog:",

@@ -21,7 +21,11 @@ export default workerTests({
         ...workerCompatibility,
         modules: [
           { type: "ESModule", path: "index.js", contents: read("./tests/runtimes.js") },
-          { type: "ESModule", path: "runtime.js", contents: read("@repo/runtime-worker") },
+          {
+            type: "ESModule",
+            path: "runtime.js",
+            contents: read("@repo/runtime-bundle/worker.js"),
+          },
         ],
         d1Databases: { DB: "walks", SEARCH: "search-of-walks" },
         r2Buckets: ["FILES"],

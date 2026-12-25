@@ -451,15 +451,12 @@ importers:
       '@repo/packaging':
         specifier: workspace:*
         version: link:../../tooling/packaging
-      '@repo/runtime-worker':
+      '@repo/runtime-bundle':
         specifier: workspace:*
-        version: link:../runtime
+        version: link:../../packages/runtime-bundle
       '@repo/staff-client':
         specifier: workspace:*
         version: link:../../packages/staff-client
-      '@repo/studio':
-        specifier: workspace:*
-        version: link:../studio
       '@repo/testing':
         specifier: workspace:*
         version: link:../../tooling/testing
@@ -792,9 +789,9 @@ importers:
       '@repo/module':
         specifier: workspace:*
         version: link:../../packages/module
-      '@repo/runtime-worker':
+      '@repo/runtime-bundle':
         specifier: workspace:*
-        version: link:../../apps/runtime
+        version: link:../../packages/runtime-bundle
       '@repo/testing':
         specifier: workspace:*
         version: link:../../tooling/testing
@@ -921,15 +918,12 @@ importers:
       '@repo/deploy':
         specifier: workspace:*
         version: link:../../packages/deploy
-      '@repo/runtime-worker':
+      '@repo/runtime-bundle':
         specifier: workspace:*
-        version: link:../../apps/runtime
+        version: link:../../packages/runtime-bundle
       '@repo/staff-client':
         specifier: workspace:*
         version: link:../../packages/staff-client
-      '@repo/studio':
-        specifier: workspace:*
-        version: link:../../apps/studio
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
@@ -1938,12 +1932,9 @@ importers:
         specifier: 'catalog:'
         version: 5.20261217.1(@types/node@26.6.12)
     devDependencies:
-      '@repo/runtime-worker':
+      '@repo/runtime-bundle':
         specifier: workspace:*
-        version: link:../../apps/runtime
-      '@repo/studio':
-        specifier: workspace:*
-        version: link:../../apps/studio
+        version: link:../runtime-bundle
       '@repo/testing':
         specifier: workspace:*
         version: link:../../tooling/testing
@@ -2173,6 +2164,15 @@ importers:
         version: 4.6.6
     linkDirectory: false
     publishDirectory: dist
+
+  packages/runtime-bundle:
+    devDependencies:
+      '@repo/runtime':
+        specifier: workspace:*
+        version: link:../../apps/runtime
+      '@repo/studio':
+        specifier: workspace:*
+        version: link:../../apps/studio
 
   packages/staff-client:
     dependencies:

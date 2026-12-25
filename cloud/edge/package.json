@@ -20,7 +20,7 @@
     "@cloudflare/vitest-plugin": "catalog:",
     "@repo/kernel": "workspace:*",
     "@repo/module": "workspace:*",
-    "@repo/runtime-worker": "workspace:*",
+    "@repo/runtime-bundle": "workspace:*",
     "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@tanstack/react-router": "catalog:",

@@ -19,7 +19,7 @@ export class Host extends Context.Service<
     /** See `Call`. */
     readonly onlyReads: boolean;
   }
->()("@repo/runtime-worker/Host") {}
+>()("@repo/runtime/Host") {}
 
 interface Caller {
   readonly visitor?: Visitor | null;
