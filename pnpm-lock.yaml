@@ -1680,6 +1680,9 @@ importers:
       '@repo/files':
         specifier: workspace:*
         version: link:../files
+      '@repo/invoices':
+        specifier: workspace:*
+        version: link:../invoices
       '@repo/module':
         specifier: workspace:*
         version: link:../../packages/module

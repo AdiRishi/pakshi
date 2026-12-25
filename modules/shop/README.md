@@ -71,13 +71,13 @@ Measured with 20,000 products of three sizes and 100,000 orders of two lines, of
 
 ## Folders
 
-| Folder      | What it does                                                          |
-| ----------- | --------------------------------------------------------------------- |
-| `contract`  | The calls of the site and of staff                                    |
-| `rules`     | Totals, codes and shares, without I/O                                 |
-| `catalogue` | Products as the site sees them, how they are found, and the stock     |
-| `cart`      | The cart and its code, and what signing in does to it                 |
-| `finding`   | The search by words, and the pages of a list                          |
-| `checkout`  | The page for the address and the delivery, and the way to the payment |
-| `orders`    | Orders, what their payment does to them, and the emails about them    |
-| `staff`     | Everything that staff do                                              |
+| Folder      | What it does                                                                                                                                                                                            |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `contract`  | The calls of the site and of staff                                                                                                                                                                      |
+| `rules`     | Totals, codes and shares, without I/O. Also the rules of the order model that replaces them: prices, tax, promotions, delivery, the books of a line and the states of an order. Nothing calls those yet |
+| `catalogue` | Products as the site sees them, how they are found, and the stock                                                                                                                                       |
+| `cart`      | The cart and its code, and what signing in does to it                                                                                                                                                   |
+| `finding`   | The search by words, and the pages of a list                                                                                                                                                            |
+| `checkout`  | The page for the address and the delivery, and the way to the payment                                                                                                                                   |
+| `orders`    | Orders, what their payment does to them, and the emails about them                                                                                                                                      |
+| `staff`     | Everything that staff do                                                                                                                                                                                |
