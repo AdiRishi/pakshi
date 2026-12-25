@@ -3,7 +3,7 @@ import { createFileRoute, notFound, Outlet, useLocation } from "@tanstack/react-
 import { Flag } from "../components/flag";
 import { Footer, PhotoSwitch } from "../components/footer";
 import { Masthead } from "../components/masthead";
-import { languages, words } from "../languages";
+import { languages, otherThan, words } from "../languages";
 import { openEdition } from "../pages";
 
 export const Route = createFileRoute("/$language")({
@@ -21,10 +21,13 @@ export const Route = createFileRoute("/$language")({
 function Edition() {
   const { language } = Route.useParams();
   const { alert, photos, today } = Route.useLoaderData();
-  const { pathname } = useLocation();
-  const other = language === "fr" ? "en" : "fr";
+  const { href } = useLocation();
+  const other = otherThan(language);
   return (
     <div className={photos === "off" ? "without-photos" : undefined}>
+      <a className="skip" href="#content">
+        {words[language].skip}
+      </a>
       {alert && (
         <div className="alert" lang={alert.language}>
           <Flag name="uniform" />
@@ -37,7 +40,7 @@ function Edition() {
       )}
       <Masthead language={language} today={today} />
       <div className="under-masthead">
-        <a href={pathname.replace(/^\/\w+/, `/${other}`)} lang={other} hrefLang={other}>
+        <a href={href.replace(/^\/\w+/, `/${other}`)} lang={other} hrefLang={other}>
           {words[language].otherEdition}
         </a>
         {photos === "off" && (
@@ -46,7 +49,7 @@ function Edition() {
           </div>
         )}
       </div>
-      <main>
+      <main id="content">
         <Outlet />
       </main>
       <Footer language={language} photos={photos} />

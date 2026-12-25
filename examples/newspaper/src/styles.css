@@ -77,6 +77,21 @@ a:hover {
   outline-offset: 3px;
 }
 
+:is(.alert, .masthead, .footer) :focus-visible {
+  outline-color: #fff;
+}
+
+.skip {
+  position: absolute;
+  z-index: 1;
+  padding: 0.6rem 1.1rem;
+  background: var(--paper);
+}
+
+.skip:not(:focus) {
+  clip-path: inset(50%);
+}
+
 button {
   padding: 0.6rem 1.1rem;
   border: 0;
@@ -334,8 +349,7 @@ textarea {
   line-height: 1.45;
 }
 
-.lead img,
-.lead .photo-link {
+.lead img {
   width: calc(100% + 2 * var(--gutter));
   max-width: none;
   margin-inline: calc(-1 * var(--gutter));
@@ -518,6 +532,15 @@ textarea {
 
 .form-page [role="alert"] {
   color: var(--flame);
+}
+
+/* A phone shows the answer to a form without scrolling. */
+.form-page > .answer {
+  order: -1;
+}
+
+.form-page > h1 {
+  order: -2;
 }
 
 .answer {
@@ -744,7 +767,6 @@ figcaption cite {
   }
 
   .lead img,
-  .lead .photo-link,
   .main-photo img {
     width: 100%;
     margin-inline: 0;

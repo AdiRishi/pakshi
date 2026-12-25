@@ -2,6 +2,8 @@ export const languages = ["fr", "en"] as const;
 
 export type Language = (typeof languages)[number];
 
+export const otherThan = (language: Language) => (language === "fr" ? "en" : "fr");
+
 /** What a text is written in. Columns in Creole belong to the French edition. */
 export type TextLanguage = Language | "mfe";
 
@@ -9,6 +11,7 @@ export const words = {
   fr: {
     motto: "Journal indépendant de Port-Louis",
     otherEdition: "Read in English",
+    skip: "Aller au contenu",
     sections: "Rubriques",
     search: "Chercher",
     searchLabel: "Votre question ou un mot",
@@ -42,8 +45,9 @@ export const words = {
     feeds: "Flux RSS :",
     letter: "La lettre du matin",
     letterIntro:
-      "Les cinq articles du jour dans votre boîte, chaque matin à 6 h 30. Vous l’arrêtez d’un clic.",
+      "Les cinq articles du jour dans votre boîte, chaque matin à 6 h 30. Un lien dans chaque lettre l’arrête.",
     letterButton: "Recevoir la lettre",
+    letterStop: "Ne plus recevoir cette lettre :",
     email: "Votre adresse e-mail",
     letterIn: "En quelle langue ?",
     letterStates: {
@@ -72,6 +76,7 @@ export const words = {
   en: {
     motto: "Independent newspaper of Port Louis",
     otherEdition: "Lire en français",
+    skip: "Skip to the content",
     sections: "Sections",
     search: "Search",
     searchLabel: "Your question or a word",
@@ -109,8 +114,9 @@ export const words = {
     feeds: "RSS feeds:",
     letter: "The morning letter",
     letterIntro:
-      "The five stories of the day in your inbox, every morning at 6:30. One click ends it.",
+      "The five stories of the day in your inbox, every morning at 6:30. A link in each letter stops it.",
     letterButton: "Get the letter",
+    letterStop: "Stop this letter:",
     email: "Your email address",
     letterIn: "In which language?",
     letterStates: {
