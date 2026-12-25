@@ -225,6 +225,7 @@ const refundTones: Record<Payment["refunds"][number]["state"], Tone> = {
   done: "good",
   failed: "bad",
   by_hand: "attention",
+  won: "good",
 };
 
 function Refunds({ refunds }: Pick<Payment, "refunds">) {

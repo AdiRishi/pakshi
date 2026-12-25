@@ -97,8 +97,8 @@ const decisionWords = (amount: Amount, decided: typeof Decision.Type): Words => 
   const { en, fr } = sum(amount);
   return {
     won: {
-      en: `The bank decided for you, and you have ${en} again. The bookkeeper's file has it on the day of that decision. The payment stays refunded here, and what ended because of it stays ended.`,
-      fr: `La banque vous a donné raison, et vous avez de nouveau ${fr}. Le fichier du comptable l'indique au jour de cette décision. Ici, le paiement reste remboursé, et ce qui a pris fin à cause de lui reste terminé.`,
+      en: `The bank decided for you, and you have ${en} again. The bookkeeper's file has it on the day of that decision.`,
+      fr: `La banque vous a donné raison, et vous avez de nouveau ${fr}. Le fichier du comptable l'indique au jour de cette décision.`,
     },
     lost: {
       en: `The bank decided for the buyer, who keeps ${en}.`,
@@ -275,6 +275,13 @@ export const alertWords = (alert: Alert | null, timeZone: string): Words => {
             }
           : null,
       ),
+    won_back: ({ amount }) => {
+      const { en, fr } = sum(amount);
+      return {
+        en: `The bank decided for you, and you have ${en} again. What they bought was cancelled in the meantime. Decide whether to give this money back or keep it.`,
+        fr: `La banque vous a donné raison, et vous avez de nouveau ${fr}. L'achat a été annulé entre-temps. Décidez de rembourser cette somme ou de la garder.`,
+      };
+    },
     unknown_money: ({ amount, provider, email, reference }) => {
       const { en, fr } = sum(amount);
       return {

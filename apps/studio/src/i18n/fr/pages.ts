@@ -372,6 +372,7 @@ export const pages: typeof english = {
       done: "Fait",
       failed: "Échoué",
       by_hand: "À faire par vous",
+      won: "De nouveau à vous",
     },
     story: "Ce qui s'est passé",
     bill: "Ceci reste à payer. Le lien mène à la page de paiement.",

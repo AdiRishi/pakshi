@@ -51,7 +51,7 @@ export const alertsAbout = Effect.fnUntraced(function* (about?: Statement<object
     ...row,
     words: alertWords(alert, timeZone)[language],
     refund: alert && "refund" in alert ? alert.refund : null,
-    wantsDecision: alert?._tag === "taken_back",
+    wantsDecision: alert?._tag === "taken_back" || alert?._tag === "won_back",
   })) satisfies Alerts;
 });
 

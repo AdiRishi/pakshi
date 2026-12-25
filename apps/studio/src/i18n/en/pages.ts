@@ -365,6 +365,7 @@ export const pages = {
       done: "Done",
       failed: "Didn't work",
       by_hand: "Waits for you",
+      won: "You have it again",
     },
     story: "What happened",
     bill: "This is still open. The link leads to the page where they pay it.",

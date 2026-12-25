@@ -268,6 +268,8 @@ export const Refund = Schema.Struct({
   lookAt: Maybe,
   createdAt: Time,
   doneAt: Maybe,
+  /** Which payments had money that was taken back, because a dispute can bring it back to them. */
+  took: json(Schema.Array(Schema.Struct({ payment: Schema.String, amount: Schema.Int }))),
 });
 export type Refund = typeof Refund.Type;
 
@@ -293,7 +295,10 @@ export const newAttempt = (
 
 /** Money that Pakshi gives back, and that it hasn't asked the provider for. */
 export const newRefund = (
-  refund: Given<Omit<Refund, "name">, "target" | "once" | "asked" | "state" | "tries" | "doneAt">,
+  refund: Given<
+    Omit<Refund, "name">,
+    "target" | "once" | "asked" | "state" | "tries" | "doneAt" | "took"
+  >,
 ): Refund => ({
   name: refund.id,
   target: null,
@@ -302,6 +307,7 @@ export const newRefund = (
   state: "asked",
   tries: 0,
   doneAt: null,
+  took: [],
   ...refund,
 });
 

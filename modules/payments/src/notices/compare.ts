@@ -28,6 +28,8 @@ const mostTries = 12;
  * a Worker only so many. The next run goes on with the rest.
  */
 const mostAtOnce = 10;
+/** A bank can change its mind about a dispute that the owner has won. */
+const appealsWithin = 120 * 24 * hour;
 
 type Paid = History["paid"][number];
 
@@ -122,7 +124,8 @@ const compare = Effect.fnUntraced(function* (name: string) {
     const changed = yield* attempts.find(sql`provider = ${name} AND (
       reference IN (SELECT value FROM json_each(${JSON.stringify(takenBack)}))
       OR id IN (SELECT attempt_id FROM payments_refunds
-        WHERE kind = 'dispute' AND cause ->> 'decided' IS NULL))`);
+        WHERE kind = 'dispute' AND (cause ->> 'decided' IS NULL
+          OR cause ->> 'decided' = 'won' AND created_at > ${now - appealsWithin})))`);
     for (const attempt of changed.slice(0, mostAtOnce)) yield* compareTakenBack(attempt);
     yield* save(
       together(

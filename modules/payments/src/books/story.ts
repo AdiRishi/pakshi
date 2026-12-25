@@ -62,6 +62,8 @@ export const Alert = Schema.TaggedUnion({
    * `beyond`: it was more than was left of the payment.
    */
   taken_back: { cause: Cause, pauses: Schema.Boolean, beyond: Schema.Boolean },
+  /** A dispute brought money back to a sale that somebody had cancelled. */
+  won_back: { amount: Amount },
   /** The provider has money that this database knows nothing about. */
   unknown_money: {
     amount: Amount,

@@ -123,7 +123,8 @@ export const PaymentsStaffCalls = calls(
         Schema.Struct({
           id: Schema.String,
           amount: WireMoney,
-          state: Schema.Literals(["asked", "processing", "done", "failed", "by_hand"]),
+          /** `won`: the bank decided the dispute for the owner, who has the money again. */
+          state: Schema.Literals(["asked", "processing", "done", "failed", "by_hand", "won"]),
           why: Schema.String,
           at: Time,
         }),

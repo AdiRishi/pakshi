@@ -189,6 +189,8 @@ export const migrations: Migrations = [
     `ALTER TABLE payments_attempts ADD COLUMN page TEXT`,
   ],
   [
+    /* Which payments had what a bank took, for when a dispute brings it back. */
+    `ALTER TABLE payments_refunds ADD COLUMN took TEXT NOT NULL DEFAULT '[]'`,
     /* A plan that waits until staff have decided about its money. */
     `ALTER TABLE payments_subscriptions ADD COLUMN paused INTEGER NOT NULL DEFAULT 0`,
   ],

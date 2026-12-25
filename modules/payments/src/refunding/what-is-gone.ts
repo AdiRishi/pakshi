@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
 import { together } from "../books/change.ts";
-import type { Payment } from "../books/rows.ts";
+import type { Payment, Refund } from "../books/rows.ts";
 import { planTaken } from "../rules/returns.ts";
 
 const sumOf = (parts: readonly { readonly amount: number }[]) =>
@@ -30,5 +30,22 @@ export const takeOut = Effect.fnUntraced(function* (payment: Payment, amount: nu
     })),
     payments.update(payment.id, { refunded: payment.refunded + total }),
   );
-  return { total, change };
+  return { took, total, change };
+});
+
+/** The owner has this money again, so each payment has what was its own. `kept` is all of it. */
+export const putBack = Effect.fnUntraced(function* (payment: Payment, { took }: Refund) {
+  const { sql, payments } = yield* Books;
+  const kept = sumOf(took);
+  return {
+    kept,
+    change: together(
+      payments.change(payment, { refunded: payment.refunded - kept }),
+      took.map(
+        (one) => sql`INSERT INTO payments_holdings (payment_id, source, amount)
+          VALUES (${one.payment}, ${payment.id}, ${one.amount})
+          ON CONFLICT (payment_id, source) DO UPDATE SET amount = amount + excluded.amount`,
+      ),
+    ),
+  };
 });
