@@ -110,11 +110,12 @@ const prepare = Effect.fnUntraced(function* (
 
   const before = yield* books.attempts(books.sql`payment_id = ${payment.id}`);
   for (const attempt of before.filter(({ lookAt, state }) => lookAt !== null && state !== "late")) {
-    if (isTheSame(attempt, payment, deal, amount, books.now))
+    const isHere = attempt.provider === name && attempt.account === provider.account;
+    if (isHere && isTheSame(attempt, payment, deal, amount, books.now))
       return yield* enter(provider, attempt);
     // Nobody can start a second payment while the first one could still be paid.
     const outcome =
-      attempt.kind === "charge" || attempt.provider !== name || attempt.state === "processing"
+      attempt.kind === "charge" || !isHere || attempt.state === "processing"
         ? yield* settle(attempt.id)
         : yield* close(books, provider, attempt);
     if (outcome === "failed") return { next: "look_again" } as const;

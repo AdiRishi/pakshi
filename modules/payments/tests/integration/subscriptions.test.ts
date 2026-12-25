@@ -443,6 +443,31 @@ it("gives back the second of two changes that were paid in two tabs", async () =
   await booksAgree(site);
 });
 
+it("starts one plan when somebody pays for a month and for a year in two tabs", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  const tabs = [await asha.start(club), await asha.start({ ...club, every: "year", amount: 9000 })];
+  const checkouts = [];
+  for (const { url } of tabs) checkouts.push(asha.checkoutIn(await asha.agree(url)) ?? "");
+  for (const checkout of checkouts) await site.bank.pay(checkout);
+  await site.advance(day);
+  expect(await asha.plans()).toHaveLength(1);
+  expect(await site.bank.refunds()).toHaveLength(1);
+  await booksAgree(site);
+});
+
+it("charges nothing to a card that another merchant account keeps", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  await asha.buy(club);
+  site.useAccount("second");
+  await site.advance(day);
+  expect(await asha.plans()).toMatchObject([{ renewal: "by_link" }]);
+  await site.advanceTo(at("2027-04-08T09:00"));
+  expect(site.emails.at(-1)?.subject).toBe("Time to pay: The club");
+  expect(await site.bank.charges()).toEqual([]);
+});
+
 it("gives back a change whose credit is gone by the time the money comes", async () => {
   const site = await openSite();
   const asha = browserOf(site, "asha");

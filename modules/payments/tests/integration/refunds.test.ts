@@ -186,6 +186,21 @@ it("tries again when a bank refuses, and tells staff", async () => {
   await booksAgree(site);
 });
 
+it("leaves a refund on another merchant account to staff", async () => {
+  const site = await openSite();
+  const guest = browserOf(site, null, "guest-1");
+  const id = await guest.buy({ title: "A gift", email });
+  site.useAccount("second");
+  await refund(site, id);
+  expect(await site.bank.refunds()).toEqual([]);
+  expect(await site.staff("money.attention", {})).toMatchObject([
+    { payment: id, words: expect.stringContaining("Give £10.00 back at the payment provider") },
+  ]);
+  const [asked] = await site.rows("SELECT id FROM payments_refunds");
+  await site.staff("money.refund_is_done", { refund: String(asked?.["id"]) });
+  expect(await site.staff("money.attention", {})).toEqual([]);
+});
+
 it("shows staff a payment with its story, and refunds it for them once", async () => {
   const site = await openSite();
   const { deposit } = await bookStay(site);

@@ -428,3 +428,25 @@ it("keeps the buyer that the site named when somebody else pays", async () => {
     buyer: { email },
   });
 });
+
+it("finishes a sale on the old merchant account once its keys are back", async () => {
+  const site = await openSite();
+  const guest = browserOf(site, null, "guest-1");
+  const { id, url } = await guest.start({ ...place, email });
+  const checkout = guest.checkoutIn(await guest.agree(url)) ?? "";
+  site.useAccount("second");
+  await site.bank.pay(checkout);
+  await site.advance(20 * 60_000);
+  expect(await guest.payment(id)).toMatchObject({ status: "unpaid" });
+  expect(await site.staff("money.attention", {})).toMatchObject([
+    { payment: id, words: expect.stringContaining("Set the old keys again") },
+  ]);
+  // Nobody can pay a second time while the first one isn't known.
+  expect(guest.checkoutIn(await guest.agree(url))).toBeNull();
+  site.useAccount("first");
+  await site.advance(day);
+  expect(await guest.payment(id)).toMatchObject({ status: "paid" });
+  expect(await site.bank.payments()).toHaveLength(1);
+  expect(await listOf(site, "bookings")).toHaveLength(1);
+  await booksAgree(site);
+});

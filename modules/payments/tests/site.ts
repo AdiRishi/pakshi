@@ -131,6 +131,7 @@ interface Options {
 export async function openSite({ definition: site = definition }: Options = {}) {
   let now = Date.parse("2027-03-10T09:00:00Z");
   const life = new Life();
+  let account = "first";
   const queue: JobMessage[] = [];
   const later: Effect.Effect<void>[] = [];
   const events: { readonly name: string; readonly event: (typeof Heard.Type)["input"] }[] = [];
@@ -193,7 +194,7 @@ export async function openSite({ definition: site = definition }: Options = {}) 
           },
         });
       return Providers.of({
-        get: (name) => Effect.succeed(provider(name === "by_link")),
+        get: (name) => Effect.sync(() => ({ ...provider(name === "by_link"), account })),
         connect: () => Effect.void,
       });
     }),
@@ -362,6 +363,10 @@ export async function openSite({ definition: site = definition }: Options = {}) 
     has: (account: string, collection: string, id = "all") =>
       during(siteCalls.run("access.has", { collection, id, accountId: account })),
     staff: (name: string, input: Json) => during(staffCalls.run(name, input)),
+    /** The owner sets the keys of another merchant account. */
+    useAccount: (name: string) => {
+      account = name;
+    },
     /** Runs one job, as the queue does. It can bring the same one twice. */
     job: (name: string, payload: Json) => during(jobs.run(name, payload)),
     /** What people do at the bank, and what the bank does. */

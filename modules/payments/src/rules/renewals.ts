@@ -4,7 +4,8 @@ const day = 24 * hour;
 /** How long a plan goes on after an unpaid end. */
 export const graceDays = 7;
 const triesAfterDays = [1, 3, 5];
-const remindsBefore = 3 * day;
+/** How long before the end the first link goes out. */
+export const remindsBefore = 3 * day;
 
 export interface RenewalState {
   readonly paidUntil: number;

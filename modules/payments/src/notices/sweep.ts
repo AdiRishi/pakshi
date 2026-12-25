@@ -1,10 +1,13 @@
 import { Records } from "@repo/data";
+import { Call } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
 import { actAt } from "../act.ts";
 import { again, Books } from "../books/books.ts";
 import { Providers } from "../providers.ts";
+import { remindsBefore } from "../rules/renewals.ts";
+import { saveSubscription } from "../settling/plan.ts";
 
 const minute = 60_000;
 const day = 24 * 60 * minute;
@@ -38,6 +41,7 @@ export const sweep = Effect.gen(function* () {
     if (jobs.length) yield* batch(jobs);
   }
   yield* closeForgotten;
+  yield* lookAtMoved;
   yield* forgetCards;
   yield* sql`DELETE FROM payments_news WHERE told_at < ${now - forgetNewsAfter}`;
 });
@@ -62,6 +66,29 @@ const closeForgotten = Effect.gen(function* () {
         ]);
       }),
     );
+});
+
+/**
+ * Buyers whose card is with another merchant account than the site's own now pay by link. They get it
+ * some days ahead, so these subscriptions are due earlier than they were.
+ */
+const lookAtMoved = Effect.gen(function* () {
+  const { payments } = (yield* Call).release.definition;
+  for (const [currency, name] of Object.entries(payments?.currencies ?? {})) {
+    const provider = yield* Effect.option((yield* Providers).get(name));
+    if (provider._tag === "None") continue;
+    const books = yield* Books;
+    const { sql, batch, unchanged } = books;
+    const moved = yield* books.subscriptions(sql`state = 'active' AND renews = 1
+      AND method IS NOT NULL AND replaced_by IS NULL AND currency = ${currency} AND reminders = 0
+      AND (provider <> ${name} OR account <> ${provider.value.account})
+      AND next_at > paid_until - ${remindsBefore}`);
+    for (const one of moved.slice(0, atOnce))
+      yield* batch([
+        unchanged("payments_subscriptions", one),
+        ...(yield* saveSubscription(books, one, {})),
+      ]);
+  }
 });
 
 /** A provider keeps a card only while something renews with it. */
