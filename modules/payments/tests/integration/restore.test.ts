@@ -49,11 +49,6 @@ it("goes on from yesterday's database without charging anybody twice", async () 
 
   await restore();
   expect(await asha.plans()).toMatchObject([{ paidUntil: { $date: "2027-04-10T08:00:00.000Z" } }]);
-  // Cara opens the page that she paid yesterday, before the clock has run.
-  const again = await cara.get(booking.url);
-  expect(again.status).toBe(200);
-  const answer = await cara.agree(booking.url);
-  expect(cara.checkoutIn(answer)).toBeNull();
   await site.advance(3 * day);
 
   expect((await site.bank.payments()).map(({ reference }) => reference).toSorted()).toEqual(paid);
@@ -84,6 +79,21 @@ it("goes on from yesterday's database without charging anybody twice", async () 
 
   await site.advanceTo(at("2027-05-11T09:00"));
   expect((await site.bank.payments()).length).toBe(paid.length + 3);
+});
+
+it("doesn't let a buyer pay again on a page from before the restore", async () => {
+  const site = await openSite();
+  const cara = browserOf(site, "cara");
+  const { id, url } = await cara.start({ title: "A gift", amount: 700 });
+  await site.advance(day);
+  const restore = await site.backUp();
+  await cara.payAt(url);
+  await site.advance(day);
+  await restore();
+  const answer = await cara.agree(url);
+  expect(cara.checkoutIn(answer)).toBeNull();
+  expect(await site.bank.payments()).toHaveLength(1);
+  expect(await cara.payment(id)).toMatchObject({ status: "paid" });
 });
 
 it("doesn't charge while it is cut off from the bank, and catches up afterwards", async () => {

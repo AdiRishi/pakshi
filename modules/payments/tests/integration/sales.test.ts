@@ -374,3 +374,57 @@ it("belongs to whoever pays, and only from then on", async () => {
     code: "invalid",
   });
 });
+
+it("gives back money for the old price, and for paying the same page twice", async () => {
+  const site = await openSite();
+  const guest = browserOf(site, null, "guest-1");
+  await site.bank.feel({ closes: false });
+  const { id, url } = await guest.start({ ...place, email });
+  const old = guest.checkoutIn(await guest.agree(url)) ?? "";
+  await guest.start({ ...place, email, amount: 1500 });
+  await site.bank.pay(old);
+  await site.advance(20 * 60_000);
+  expect(await guest.payment(id)).toMatchObject({ status: "unpaid", amount: money(1500) });
+  expect(await site.bank.refunds()).toMatchObject([{ minor: 1000 }]);
+
+  // The page of the bank ran out, and it still takes money for a day.
+  const first = guest.checkoutIn(await guest.agree(url)) ?? "";
+  await site.advance(40 * 60_000);
+  await guest.payAt(url);
+  await site.bank.pay(first);
+  await site.advance(day);
+  expect(await guest.payment(id)).toMatchObject({ status: "paid", refunded: null });
+  expect((await site.bank.refunds()).map(({ minor }) => minor)).toEqual([1000, 1500]);
+  await booksAgree(site);
+});
+
+it("tells the site once when the queue brings a job twice", async () => {
+  const site = await openSite();
+  const guest = browserOf(site, null, "guest-1");
+  const { url } = await guest.start({ title: "A gift", email });
+  await site.bank.pay(guest.checkoutIn(await guest.agree(url)) ?? "");
+  await guest.get(`${new URL(url).pathname}/back`);
+  const [news] = await site.rows("SELECT id FROM payments_news");
+  const job = { what: "news", id: String(news?.["id"]) };
+  await Promise.all([site.job("payments.act", job), site.job("payments.act", job)]);
+  await site.settleDown();
+  expect(site.events).toHaveLength(1);
+  expect(site.emails).toHaveLength(1);
+});
+
+it("keeps the buyer that the site named when somebody else pays", async () => {
+  const site = await openSite();
+  const stay = await createRecord(site, "stays", { name: "Asha" });
+  const { id, url } = await browserOf(site, null, "g").start({
+    for: { stays: stay },
+    once: "rest",
+    email,
+  });
+  const ben = browserOf(site, "ben");
+  await ben.payAt(url);
+  expect(await ben.payment(id)).toBeNull();
+  expect(await site.call("payments.get", { id })).toMatchObject({
+    accountId: null,
+    buyer: { email },
+  });
+});

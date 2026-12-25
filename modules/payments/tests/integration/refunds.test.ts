@@ -89,6 +89,7 @@ it("gives back a part once, from the newest payment first", async () => {
   expect(await listOf(site, "stays")).toHaveLength(1);
 
   await refund(site, { stays: stay }, { amount: 14_000, keep: false });
+  await refund(site, { stays: stay }, { amount: 14_000, keep: false });
   expect(await wentBack(site)).toEqual([2000, 13_000, 1000]);
   expect(await listOf(site, "stays")).toEqual([]);
   expect(await guest.payment(deposit)).toMatchObject({ status: "paid", refunded: money(1000) });

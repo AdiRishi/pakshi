@@ -362,6 +362,8 @@ export async function openSite({ definition: site = definition }: Options = {}) 
     has: (account: string, collection: string, id = "all") =>
       during(siteCalls.run("access.has", { collection, id, accountId: account })),
     staff: (name: string, input: Json) => during(staffCalls.run(name, input)),
+    /** Runs one job, as the queue does. It can bring the same one twice. */
+    job: (name: string, payload: Json) => during(jobs.run(name, payload)),
     /** What people do at the bank, and what the bank does. */
     bank: {
       pay: (id: string, how?: { days?: number; bounces?: boolean }) => runtime(bank.pay(id, how)),

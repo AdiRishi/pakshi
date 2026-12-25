@@ -156,7 +156,9 @@ export function decide(plan: NewPlan, olds: readonly RunningPlan[], moment: Mome
 
   const hasTime = ({ paid }: RunningPlan) => paid.until > now;
   const canCredit = (old: RunningPlan) =>
-    isSameBuyer(plan.buyer, old.buyer) && old.currency === plan.currency && !old.paid.onItsWay;
+    isSameBuyer(plan.buyer, old.paid.buyer) &&
+    old.paid.currency === plan.currency &&
+    !old.paid.onItsWay;
   const covering = taken.filter((old) => hasTime(old) && oldCovers(old, plan));
   const becomesYearly = covering.some(
     ({ paid }) => covers(plan.opens, paid.opens) && plan.every === "year" && paid.every === "month",

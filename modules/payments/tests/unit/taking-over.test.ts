@@ -237,3 +237,14 @@ it("goes back to Gold without a second payment while Silver still waits", () => 
     stops: [{ id: "silver", at: paid.until, credit: 0 }],
   });
 });
+
+it("never credits time that somebody else paid for, also when their plan was handed over", () => {
+  const { paid } = running("ann", { record: "plot4" });
+  const ben = { ...running("ben", { record: "plot4", payer: "ben" }), paid };
+  const bigger = newPlan({ record: "plot4", opens: all, amount: 5000, payer: "ben" });
+  expect(decide(bigger, [ben], moment)).toMatchObject({
+    starts: paid.until,
+    due: 5000,
+    credit: 0,
+  });
+});
