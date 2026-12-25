@@ -1,0 +1,199 @@
+import { Checkbox, CheckboxIndicator } from "@ui-sdk/react/checkbox";
+import { renderElement, usePart, usePrimitive } from "@ui-sdk/react/primitive";
+import { ArrowDown, ArrowUp } from "lucide-react";
+import type { ReactNode } from "react";
+
+import type { Action } from "../actions/action.ts";
+import { ActionMenu } from "../actions/menu.tsx";
+import { useUi } from "../app/context.ts";
+import type { Column, ColumnBase, TitleColumn } from "./column.ts";
+import { dataTable } from "./rows.ts";
+import {
+  isSelected,
+  nothingSelected,
+  selectOnPage,
+  type ListView,
+  type Selection,
+  type Sort,
+} from "./view.ts";
+
+interface GridProps<Row> {
+  label: string;
+  rows: readonly Row[];
+  title: TitleColumn<Row>;
+  columns: readonly Column<Row>[];
+  view: ListView;
+  onView: (view: ListView) => void;
+  selection: Selection;
+  /** Missing if there is nothing to do with several rows. */
+  onSelect: ((selection: Selection) => void) | undefined;
+  actionsOf?: (row: Row) => readonly (readonly Action[])[];
+  isLoading?: boolean;
+}
+
+/** The rows themselves, as a table, or below each other where a table doesn't fit. */
+export function Grid<Row extends { readonly id: string }>({
+  label,
+  rows,
+  title,
+  columns,
+  view,
+  onView,
+  selection,
+  onSelect,
+  actionsOf,
+  isLoading = false,
+}: GridProps<Row>) {
+  const { texts } = useUi();
+  const ids = rows.map(({ id }) => id);
+  const selected = ids.filter((id) => isSelected(selection, id));
+  const table = usePrimitive(dataTable, {
+    rows: ids,
+    selected,
+    onSelectedChange: (chosen) => onSelect?.(selectOnPage(selection, ids, chosen)),
+    onSelectMatching: () => onSelect?.({ kind: "matching", except: [] }),
+    onClear: () => onSelect?.(nothingSelected),
+  });
+  const { api } = table;
+  const heading = (column: ColumnBase & { readonly isNumber?: boolean }) => (
+    <Heading
+      key={column.name}
+      column={column}
+      sort={view.sort}
+      onSort={(sort) => onView({ ...view, sort })}
+    />
+  );
+  return usePart(
+    table,
+    "root",
+    {},
+    {
+      "aria-label": label,
+      "aria-busy": isLoading,
+      children: (
+        <>
+          <thead>
+            <tr>
+              {onSelect && (
+                <th data-agent-hidden>
+                  <Checkbox
+                    aria-label={texts.table.selectPage}
+                    checked={
+                      selected.length === ids.length || (selected.length > 0 && "indeterminate")
+                    }
+                    onCheckedChange={(_, { event }) =>
+                      api.selection.toggleAll({ reason: "item-press", event })
+                    }
+                  >
+                    <CheckboxIndicator />
+                  </Checkbox>
+                </th>
+              )}
+              {[title, ...columns].map(heading)}
+              {actionsOf && (
+                <th>
+                  <span className="sr-only">{texts.moreActions}</span>
+                </th>
+              )}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => {
+              const name = title.textOf(row);
+              return (
+                <TableRow key={row.id} value={row.id}>
+                  {onSelect && (
+                    <td data-agent-hidden>
+                      <Checkbox
+                        aria-label={texts.table.select(name)}
+                        checked={selected.includes(row.id)}
+                        onCheckedChange={(_, { event }) => {
+                          const why = { reason: "item-press", event } as const;
+                          if (event && "shiftKey" in event && event.shiftKey) {
+                            api.selection.extend(row.id, why);
+                          } else api.selection.toggle(row.id, why);
+                        }}
+                      >
+                        <CheckboxIndicator />
+                      </Checkbox>
+                    </td>
+                  )}
+                  <th scope="row" data-column={title.name}>
+                    <Title title={title} row={row} />
+                  </th>
+                  {columns.map(({ name: column, cell, isNumber, isText, onPhone }) => (
+                    <td
+                      key={column}
+                      data-column={column}
+                      data-number={isNumber || undefined}
+                      data-text={isText || undefined}
+                      data-phone={onPhone ?? "below"}
+                    >
+                      {cell(row)}
+                    </td>
+                  ))}
+                  {actionsOf && (
+                    <td data-menu>
+                      <ActionMenu
+                        variant="quiet"
+                        label={texts.table.actionsFor(name)}
+                        groups={actionsOf(row)}
+                      />
+                    </td>
+                  )}
+                </TableRow>
+              );
+            })}
+          </tbody>
+        </>
+      ),
+    },
+    "table",
+  );
+}
+
+function Title<Row>({ title, row }: { title: TitleColumn<Row>; row: Row }) {
+  const picture = title.pictureOf?.(row);
+  const content = (
+    <>
+      {title.pictureOf &&
+        (picture === undefined ? (
+          <span aria-hidden data-picture />
+        ) : (
+          <img data-picture src={picture} alt="" loading="lazy" />
+        ))}
+      {title.textOf(row)}
+    </>
+  );
+  return title.linkTo ? renderElement("a", { children: content }, title.linkTo(row)) : content;
+}
+
+const TableRow = ({ value, children }: { value: string; children: ReactNode }) =>
+  usePart(dataTable, "row", { value }, { children }, "tr");
+
+interface HeadingProps {
+  column: ColumnBase & { readonly isNumber?: boolean };
+  sort: Sort | null;
+  onSort: (sort: Sort) => void;
+}
+
+function Heading({ column: { name, label, isNumber, isSortable }, sort, onSort }: HeadingProps) {
+  const isSorted = sort?.by === name;
+  const direction = isSorted ? (sort.isDescending ? "descending" : "ascending") : undefined;
+  const Arrow = direction === "ascending" ? ArrowUp : ArrowDown;
+  return (
+    <th scope="col" aria-sort={direction} data-number={isNumber || undefined}>
+      {isSortable ? (
+        <button
+          type="button"
+          onClick={() => onSort({ by: name, isDescending: isSorted && !sort.isDescending })}
+        >
+          {label}
+          <Arrow aria-hidden />
+        </button>
+      ) : (
+        label
+      )}
+    </th>
+  );
+}

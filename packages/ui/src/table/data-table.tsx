@@ -1,0 +1,183 @@
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useId, useState } from "react";
+
+import type { Action } from "../actions/action.ts";
+import { Button } from "../actions/button.tsx";
+import { useUi } from "../app/context.ts";
+import { Empty, Failed, Loading } from "../page/states.tsx";
+import { BulkBar } from "./bulk-bar.tsx";
+import type { Column, TitleColumn } from "./column.ts";
+import { Columns } from "./columns.tsx";
+import { Filters } from "./filters.tsx";
+import { Grid } from "./grid.tsx";
+import { Search } from "./search.tsx";
+import type { Pages } from "./use-cursor-pages.ts";
+import {
+  countSelected,
+  isSelected,
+  nothingSelected,
+  showsSameRows,
+  type Filter,
+  type Selection,
+} from "./view.ts";
+import { Views, type ViewsProps } from "./views.tsx";
+
+export interface Selected {
+  readonly selection: Selection;
+  readonly count: number;
+  /** Lets go of everything, when it is done. */
+  readonly clear: () => void;
+}
+
+interface DataTableProps<Row> extends ViewsProps {
+  /** What the rows are, such as "Orders". */
+  label: string;
+  /** The rows of this page. None yet if it is undefined. */
+  rows: readonly Row[] | undefined;
+  /** How many the view has on all of its pages. */
+  total: number | undefined;
+  title: TitleColumn<Row>;
+  columns: readonly Column<Row>[];
+  filters?: readonly Filter[];
+  /** What somebody can search for, such as "Search by number, name or email". */
+  search?: string;
+  /** What to do with several rows at once. */
+  bulkActions?: (selected: Selected) => readonly Action[];
+  actionsOf?: (row: Row) => readonly (readonly Action[])[];
+  pages?: Pages;
+  /** Whether other rows are on their way, while these still show. */
+  isLoading?: boolean;
+  error?: Error | null;
+  onRetry?: () => void | Promise<void>;
+  /** What it says while there is nothing at all, in the first view without a search. */
+  empty: { readonly title: string; readonly text?: string; readonly action?: Action };
+}
+
+/** A list of records to look through, narrow down and work on. */
+export function DataTable<Row extends { readonly id: string }>(props: DataTableProps<Row>) {
+  const { texts } = useUi();
+  const { label, rows, total, columns, filters = [], view, onView, bulkActions, pages } = props;
+  const [chosen, setChosen] = useState({ selection: nothingSelected, of: view });
+  // Rows that somebody can't see any more must not be a part of what they do next.
+  const selection = showsSameRows(chosen.of, view) ? chosen.selection : nothingSelected;
+  const select = (next: Selection) => setChosen({ selection: next, of: view });
+
+  const standard = columns.filter(({ isExtra }) => !isExtra).map(({ name }) => name);
+  const names = view.columns ?? standard;
+  const shown = names.flatMap((name) => columns.find((column) => column.name === name) ?? []);
+  const sorts = [props.title, ...columns]
+    .filter(({ isSortable }) => isSortable)
+    .map((column) => ({ value: column.name, label: column.label }));
+  const isNarrowed = view.search !== "" || Object.keys(view.filters).length > 0;
+  const matching = total ?? rows?.length ?? 0;
+  const count = countSelected(selection, matching);
+
+  const id = useId();
+  const clear = () => {
+    select(nothingSelected);
+    document.getElementById(id)?.querySelector<HTMLElement>("thead [role=checkbox]")?.focus();
+  };
+
+  return (
+    <div id={id} className="@container">
+      {(props.views.length > 1 || props.onSaveView) && <Views {...props} />}
+      <div className="flex flex-wrap items-center gap-2 py-3 print:hidden">
+        {props.search !== undefined && (
+          <Search
+            hint={props.search}
+            value={view.search}
+            onChange={(search) => onView({ ...view, search })}
+          />
+        )}
+        {(filters.length > 0 || sorts.length > 0) && (
+          <Filters filters={filters} sorts={sorts} view={view} onView={onView} />
+        )}
+        <div className="ms-auto @max-2xl:hidden">
+          <Columns
+            all={columns}
+            shown={names}
+            onChange={(next) => onView({ ...view, columns: next })}
+          />
+        </div>
+      </div>
+      <Rows
+        {...props}
+        columns={shown}
+        selection={selection}
+        onSelect={bulkActions && select}
+        isNarrowed={isNarrowed}
+      />
+      {bulkActions && count > 0 && (
+        <BulkBar
+          count={count}
+          actions={bulkActions({ selection, count, clear })}
+          onClear={clear}
+          canSelectMatching={
+            selection.kind === "rows" &&
+            matching > count &&
+            rows !== undefined &&
+            rows.every(({ id }) => isSelected(selection, id))
+          }
+          matching={matching}
+          onSelectMatching={() => select({ kind: "matching", except: [] })}
+        />
+      )}
+      {rows !== undefined && rows.length > 0 && (
+        <div className="flex items-center justify-between gap-4 py-3 print:hidden">
+          <p className="text-muted-foreground tabular-nums">
+            {texts.table.count(rows.length, matching)}
+          </p>
+          {(pages?.onPrevious || pages?.onNext) && (
+            <nav aria-label={texts.table.pages(label)} className="flex gap-2">
+              <Button
+                label={texts.table.previousPage}
+                icon={<ChevronLeft aria-hidden className="rtl:-scale-x-100" />}
+                isDisabled={!pages.onPrevious}
+                onAction={() => pages.onPrevious?.()}
+              />
+              <Button
+                label={texts.table.nextPage}
+                icon={<ChevronRight aria-hidden className="rtl:-scale-x-100" />}
+                isDisabled={!pages.onNext}
+                onAction={() => pages.onNext?.()}
+              />
+            </nav>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+interface RowsProps<Row> extends DataTableProps<Row> {
+  selection: Selection;
+  onSelect: ((selection: Selection) => void) | undefined;
+  isNarrowed: boolean;
+}
+
+function Rows<Row extends { readonly id: string }>(props: RowsProps<Row>) {
+  const { texts } = useUi();
+  const { rows, error, onRetry, empty, isNarrowed, view, onView, isLoading = false } = props;
+  if (error && !rows) return <Failed error={error} onRetry={onRetry} />;
+  if (!rows) return <Loading lines={8} />;
+  if (rows.length) return <Grid {...props} rows={rows} />;
+  if (isLoading) return <Loading lines={8} />;
+  if (!isNarrowed) {
+    return (
+      <Empty title={empty.title} action={empty.action}>
+        {empty.text}
+      </Empty>
+    );
+  }
+  return (
+    <Empty
+      title={texts.table.nothingFound}
+      action={{
+        label: texts.table.showAll,
+        onAction: () => onView({ ...view, search: "", filters: {} }),
+      }}
+    >
+      {texts.table.nothingFoundHint}
+    </Empty>
+  );
+}
