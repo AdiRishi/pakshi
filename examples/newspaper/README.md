@@ -31,7 +31,7 @@ pnpm pakshi import stories edition/stories --local --publish
 pnpm pakshi import front edition/front --local --publish
 ```
 
-An import can't bring fact boxes, quotes with a name or photos with a credit. Add those to a text in Studio, under "Insérer". `pnpm check` checks the types and runs the tests.
+An import can't bring fact boxes, quotes with a name or photos with a credit. Add those to a text in Studio, under "Insérer". `pnpm check` builds the site, runs the tests and checks the types.
 
 ## For the editors
 

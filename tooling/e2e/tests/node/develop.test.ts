@@ -132,9 +132,21 @@ export const Route = createFileRoute("/seats")({ loader: () => countSeats() });
   });
 });
 
+const letterRoute = (actions: string) => `
+import { createFileRoute } from "@tanstack/react-router";
+
+import { site } from "../site";
+
+const actions = ${actions};
+export const Route = createFileRoute("/letter")({
+  server: { handlers: { POST: () => new Response(site.today()) } },
+  component: () => <p>{actions.stop.label}</p>,
+});
+`;
+
 it("uses the site's own server entry, and sends no JavaScript with <NoScripts />", async () => {
   const root = await readFile(join(workspace, "examples/starter/src/routes/__root.tsx"), "utf8");
-  const { site } = await makeSite({
+  const { site, save } = await makeSite({
     "server.ts": `
 import handler, { createServerEntry } from "@tanstack/react-start/server-entry";
 
@@ -150,10 +162,24 @@ export default createServerEntry({
       .replace(", Scripts }", " }")
       .replace("<Scripts />", "<NoScripts />")}`,
   });
-  const { address } = await startDev(site);
+  const { address, see } = await startDev(site);
   const page = await fetch(address);
   expect(page.headers.get("X-Server")).toBe("own");
   const html = await page.text();
   expect(html).toContain("<h1>Welcome</h1>");
   expect(html).not.toMatch(/<script|modulepreload/u);
+
+  // The browser never asks for the code of such a page, and the build would be the first to look.
+  const open = async () => {
+    const answer = await fetch(`${address}/letter`, { headers: { Accept: "text/html" } });
+    return `${answer.status} ${await answer.text()}`;
+  };
+  await save(
+    "routes/letter.tsx",
+    letterRoute("{ stop: { run: () => site.today(), label: 'Stop' } }"),
+  );
+  await expect.poll(open).toMatch(/^500 .*src\/routes\/letter\.tsx uses \\"\.\.\/site\\"/su);
+  await see("src/routes/letter.tsx uses");
+  await save("routes/letter.tsx", letterRoute("{ stop: { label: 'Stop' } }"));
+  await expect.poll(open).toMatch(/^200 .*<p>Stop<\/p>/su);
 });

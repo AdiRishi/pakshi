@@ -196,7 +196,7 @@ export const Route = createRootRoute({
 });
 ```
 
-Links, loaders and `<Form>` work as before. `onClick`, `useState` and a `<form>` with a function in `action` don't, because they run in the browser. During `npm run dev`, load such a page again yourself after a change.
+Links, loaders and `<Form>` work as before. `onClick`, `useState` and a `<form>` with a function in `action` don't, because they run in the browser. During `npm run dev`, load such a page again yourself after a change. The code of the page must still be able to go to a browser, or the site can't be built. `npm run dev` and `npm run check` tell you when it can't.
 
 To keep JavaScript on one page, write `{useLocation().pathname === "/cart" ? <Scripts /> : <NoScripts />}` in the root component.
 

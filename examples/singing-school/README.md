@@ -16,7 +16,7 @@ pnpm pakshi import concerts example-content/concerts --local --publish
 
 Leave `pnpm dev` running while you import. Then open Studio, add a few **Hours for lessons alone**, and repeat them every week. No keys are needed, because payments are simulated.
 
-`pnpm check` runs the tests and checks the types.
+`pnpm check` builds the site, runs the tests and checks the types.
 
 ## What Asha decided, and where it is
 

@@ -16,7 +16,7 @@ pnpm pakshi import days texts/days --local --publish
 pnpm pakshi import notes texts/notes --local --publish
 ```
 
-After [`pakshi deploy`](../../docs/deploy.mdx), run the same two commands without `--local` for the live site. `pnpm check` runs the tests and checks the types.
+After [`pakshi deploy`](../../docs/deploy.mdx), run the same two commands without `--local` for the live site. `pnpm check` builds the site, runs the tests and checks the types.
 
 ## How the couple uses it
 

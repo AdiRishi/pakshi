@@ -22,7 +22,7 @@ Volunteers and partners sign in with a code by email. Only people whom staff add
 ```sh
 pnpm install && pnpm compile   # once, at the root of the repository
 pnpm dev                       # the site and Studio
-pnpm check                     # tests and types
+pnpm check                     # build, tests and types
 ```
 
 A new site is empty. `spreadsheets/` has a small stock and three partners. Bring them in while `pnpm dev` runs, the foods before the stock:
