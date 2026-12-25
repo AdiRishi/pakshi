@@ -127,17 +127,6 @@ export const pages = {
     disconnected: "The app is disconnected",
   },
   settings: {
-    colours: "Colours",
-    coloursHelp:
-      "For the pages that come with your website, such as signing in and paying. Text stays readable whatever you choose.",
-    accent: "Buttons and links",
-    background: "Background",
-    automatic: "Chosen for you",
-    pick: "Choose: {{what}}",
-    colourWrong: "Write a colour as in #1d4ed8, or choose one on the left.",
-    example: "An example",
-    exampleTitle: "Sign in",
-    exampleButton: "Go on",
     emails: "Who gets emails",
     emailsHelp:
       "When somebody fills in a form or something needs attention. Each person decides this in their own settings.",
@@ -185,6 +174,12 @@ export const pages = {
     addressFollows: "Made from the title",
   },
   files: {
+    cantPlay: "This browser can't play it. Open the file instead.",
+    play: "Play: {{what}}",
+    stop: "Stop: {{what}}",
+    playing: "Playing now",
+    previous: "The one before",
+    next: "The next one",
     sending: "Sending the file",
     choosePicture: "Choose a picture",
     otherPicture: "Choose another",

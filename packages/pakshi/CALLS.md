@@ -9,6 +9,7 @@ These rules hold for every table:
 - A collection has the name it has in the definition. For an extension that is `pakshi-seats/tickets`, in inputs and in answers. The SDK removes the first part before the extension's code sees it.
 - `Opens` is `{ [collection]: id | id[] | "all" }`. `OneRecord` is `{ [collection]: id }` with one collection.
 - A call that needs an account refuses with the code `signed_out` when nobody is signed in. The SDK then sends the visitor to the sign-in page and back. `site.data.x.mine` and `payments.start` rely on it.
+- `payments.start` refuses with `cannot_pay` when the owner hasn't given the keys of the payment provider yet. It saves nothing then.
 - `visitor` is `null` in a handler. The SDK stops calls that need a visitor there, with advice.
 
 ## Calls from the site

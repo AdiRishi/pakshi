@@ -49,7 +49,7 @@ export type FieldDefinition =
       readonly default?: WireMoney;
     })
   | (Common & { readonly kind: "boolean"; readonly default?: boolean })
-  | (Common & { readonly kind: "date" })
+  | (Common & { readonly kind: "date"; readonly default?: string })
   | (Common & { readonly kind: "datetime" })
   /** A time of day, such as "18:30". */
   | (Common & { readonly kind: "time"; readonly default?: string })

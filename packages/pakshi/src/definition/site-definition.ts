@@ -20,6 +20,22 @@ export interface EmailProvider {
   readonly send: (email: never, secrets: never) => Promise<{ readonly refused: string } | void>;
 }
 
+/**
+ * The colours and the fonts of your stylesheet, for the pages that Pakshi serves. If a colour can't be
+ * read on the background, Pakshi makes it darker or lighter.
+ */
+export interface Look {
+  /** Buttons and links, as in "#b3261e". */
+  accent?: `#${string}`;
+  /** Behind everything. Without it, white, or almost black for visitors who prefer dark pages. */
+  background?: `#${string}`;
+  text?: `#${string}`;
+  /** A font file in `public/`, as in "/fonts/inter.woff2", or names as in CSS, such as "Georgia, serif". */
+  font?: string;
+  /** Another one for headings. */
+  headingFont?: string;
+}
+
 export interface SiteDefinition {
   name: string;
   /** Such as "Asia/Kolkata". Jobs, dates and `site.today()` follow it. */
@@ -63,9 +79,12 @@ export interface SiteDefinition {
    * Pakshi serves pages for signing in (/pakshi/sign-in), the visitor's payments and details
    * (/pakshi/account), paying, and the address and delivery of an order. To use a page of your own,
    * give its path here and show the component on it: `<SignIn />`, `<Account />`, `<Payment />` or
-   * `<Checkout />`.
+   * `<Checkout />`. With or without pages of your own, `look` gives them the colours and the font of
+   * your site.
    */
   pages?: {
+    /** Without it, these pages are white with black buttons, in the font of the visitor's device. */
+    look?: Look;
     signIn?: `/${string}`;
     account?: `/${string}`;
     payment?: `/${string}`;

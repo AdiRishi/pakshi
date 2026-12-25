@@ -1,4 +1,4 @@
-import type { Json } from "@repo/definition";
+import type { Json, StoredFile } from "@repo/definition";
 import { Link, type LinkProps } from "@tanstack/react-router";
 import clsx from "clsx";
 import { ArrowDown, ArrowUp, ChevronRight } from "lucide-react";
@@ -7,9 +7,11 @@ import { useTranslation } from "react-i18next";
 
 import { useTableRoom } from "../components/use-width.ts";
 import { nameOf, useDescribe, type Titles } from "../fields/describe.ts";
-import { readImage, type Values } from "../fields/values.ts";
+import { isRecording } from "../fields/player.tsx";
+import { readFile, readImage, type Values } from "../fields/values.ts";
 import type { Collection } from "../shell/site.ts";
 import { mainFilter } from "./main-filter.ts";
+import { PlayButton, PlayingNow, usePlaying, type Playing, type Recording } from "./playing.tsx";
 import type { ChangeView, ListView } from "./view.ts";
 
 export interface Column<Row> {
@@ -19,6 +21,8 @@ export interface Column<Row> {
   isSortable: boolean;
   isNumber?: boolean;
   cell: (row: Row) => ReactNode;
+  /** What plays from the list, in place of the cell. */
+  recordingOf?: ((row: Row) => StoredFile | undefined) | undefined;
 }
 
 interface TableProps<Row> {
@@ -38,7 +42,30 @@ interface TableProps<Row> {
 
 /** A list as a table, or as cards where a table doesn't fit. */
 export function Table<Row extends { readonly id: string }>(props: TableProps<Row>) {
-  return useTableRoom() ? <Wide {...props} /> : <Narrow {...props} />;
+  const { t } = useTranslation();
+  const hasRoom = useTableRoom();
+  const { rows, columns, titleOf, linkTo } = props;
+  const recordings = rows.flatMap((row) =>
+    columns.flatMap(({ name, label, recordingOf }): Recording[] => {
+      const file = recordingOf?.(row);
+      if (!file) return [];
+      const title = titleOf(row) || t("common.untitled");
+      return [{ row: row.id, column: name, file, title, label, opens: linkTo(row) }];
+    }),
+  );
+  const playing = usePlaying(recordings);
+  const inRoom = { ...props, recordings, playing };
+  return (
+    <>
+      {hasRoom ? <Wide {...inRoom} /> : <Narrow {...inRoom} />}
+      <PlayingNow recordings={recordings} playing={playing} />
+    </>
+  );
+}
+
+interface InRoom<Row> extends TableProps<Row> {
+  recordings: readonly Recording[];
+  playing: Playing;
 }
 
 function Wide<Row extends { readonly id: string }>({
@@ -52,7 +79,9 @@ function Wide<Row extends { readonly id: string }>({
   onView,
   isNew,
   pictureOf,
-}: TableProps<Row>) {
+  recordings,
+  playing,
+}: InRoom<Row>) {
   const { t } = useTranslation();
   return (
     <table aria-label={label} className="w-full border-collapse">
@@ -65,33 +94,46 @@ function Wide<Row extends { readonly id: string }>({
         </tr>
       </thead>
       <tbody>
-        {rows.map((row) => (
-          // The link in the first cell covers the row, so that a press anywhere opens it.
-          <tr key={row.id} className="border-line hover:bg-wash relative border-b">
-            <td className="max-w-[26rem] min-w-40 py-2.5 pr-5 pl-2">
-              <span className="flex items-center gap-3">
-                {pictureOf && <Thumbnail url={pictureOf(row)} />}
-                <Link
-                  {...linkTo(row)}
-                  className={clsx(
-                    "line-clamp-2 min-w-0 wrap-anywhere after:absolute after:inset-0",
-                    isNew?.(row) === false ? "font-normal" : "font-semibold",
-                  )}
-                >
-                  {titleOf(row) || t("common.untitled")}
-                </Link>
-              </span>
-            </td>
-            {columns.map((column) => (
-              <td
-                key={column.name}
-                className={clsx("max-w-60 py-2.5 pr-5 last:pr-2", column.isNumber && "text-right")}
-              >
-                <span className="line-clamp-2 wrap-anywhere">{column.cell(row)}</span>
+        {rows.map((row) => {
+          const own = recordings.filter((one) => one.row === row.id);
+          return (
+            // The link in the first cell covers the row, so that a press anywhere opens it.
+            <tr key={row.id} className="border-line hover:bg-wash relative border-b">
+              <td className="max-w-[26rem] min-w-40 py-2.5 pr-5 pl-2">
+                <span className="flex items-center gap-3">
+                  {pictureOf && <Thumbnail url={pictureOf(row)} />}
+                  <Link
+                    {...linkTo(row)}
+                    className={clsx(
+                      "line-clamp-2 min-w-0 wrap-anywhere after:absolute after:inset-0",
+                      isNew?.(row) === false ? "font-normal" : "font-semibold",
+                    )}
+                  >
+                    {titleOf(row) || t("common.untitled")}
+                  </Link>
+                </span>
               </td>
-            ))}
-          </tr>
-        ))}
+              {columns.map((column) => {
+                const recording = own.find((one) => one.column === column.name);
+                return (
+                  <td
+                    key={column.name}
+                    className={clsx(
+                      "max-w-60 py-2.5 pr-5 last:pr-2",
+                      column.isNumber && "text-right",
+                    )}
+                  >
+                    {recording ? (
+                      <PlayButton recording={recording} playing={playing} />
+                    ) : (
+                      <span className="line-clamp-2 wrap-anywhere">{column.cell(row)}</span>
+                    )}
+                  </td>
+                );
+              })}
+            </tr>
+          );
+        })}
       </tbody>
     </table>
   );
@@ -152,46 +194,56 @@ function Narrow<Row extends { readonly id: string }>({
   columns,
   isNew,
   pictureOf,
-}: TableProps<Row>) {
+  recordings,
+  playing,
+}: InRoom<Row>) {
   const { t } = useTranslation();
   return (
     <ul aria-label={label} className="divide-line border-line -mx-5 divide-y border-y sm:mx-0">
-      {rows.map((row) => (
-        <li key={row.id}>
-          <Link
-            {...linkTo(row)}
-            className="active:bg-wash flex items-center gap-3 px-5 py-3.5 -outline-offset-2"
-          >
-            {pictureOf && <Thumbnail url={pictureOf(row)} />}
-            <span className="min-w-0 flex-1">
-              <span
-                className={clsx(
-                  "line-clamp-2 wrap-anywhere",
-                  isNew?.(row) === false ? "font-normal" : "font-semibold",
-                )}
-              >
-                {titleOf(row) || t("common.untitled")}
+      {rows.map((row) => {
+        const own = recordings.filter((one) => one.row === row.id);
+        const [first] = own;
+        return (
+          <li key={row.id} className="active:bg-wash relative flex items-center gap-3 px-5 py-3.5">
+            {first && <PlayButton recording={first} playing={playing} />}
+            <Link
+              {...linkTo(row)}
+              className="flex min-w-0 flex-1 items-center gap-3 -outline-offset-2 after:absolute after:inset-0"
+            >
+              {pictureOf && <Thumbnail url={pictureOf(row)} />}
+              <span className="min-w-0 flex-1">
+                <span
+                  className={clsx(
+                    "line-clamp-2 wrap-anywhere",
+                    isNew?.(row) === false ? "font-normal" : "font-semibold",
+                  )}
+                >
+                  {titleOf(row) || t("common.untitled")}
+                </span>
+                <span className="text-muted mt-0.5 flex flex-wrap gap-x-4 gap-y-0.5 text-sm">
+                  {columns
+                    .filter(({ name }) => own.every(({ column }) => column !== name))
+                    .slice(0, 3)
+                    .map((column) => {
+                      const cell = column.cell(row);
+                      return (
+                        cell && (
+                          <span key={column.name} className="line-clamp-1 max-w-full wrap-anywhere">
+                            <span className={column.isNumber ? undefined : "sr-only"}>
+                              {column.label}:{" "}
+                            </span>
+                            {cell}
+                          </span>
+                        )
+                      );
+                    })}
+                </span>
               </span>
-              <span className="text-muted mt-0.5 flex flex-wrap gap-x-4 gap-y-0.5 text-sm">
-                {columns.slice(0, 3).map((column) => {
-                  const cell = column.cell(row);
-                  return (
-                    cell && (
-                      <span key={column.name} className="line-clamp-1 max-w-full wrap-anywhere">
-                        <span className={column.isNumber ? undefined : "sr-only"}>
-                          {column.label}:{" "}
-                        </span>
-                        {cell}
-                      </span>
-                    )
-                  );
-                })}
-              </span>
-            </span>
-            <ChevronRight aria-hidden className="text-control size-4.5 shrink-0" />
-          </Link>
-        </li>
-      ))}
+              <ChevronRight aria-hidden className="text-control size-4.5 shrink-0" />
+            </Link>
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -210,34 +262,30 @@ interface FieldRow {
 
 /** The columns that fit a collection's fields. The one that says the same as the title is left out. */
 export function useFieldColumns<Row extends FieldRow>(
-  { columns, ...collection }: Pick<Collection, "columns" | "fields" | "filters" | "waiting">,
-  rows: readonly Row[],
+  collection: Pick<Collection, "title" | "columns" | "fields" | "filters" | "waiting">,
   titles: Titles,
   most: number,
 ) {
   const describe = useDescribe();
-  const { fields, filters } = collection;
+  const { title, columns, fields, filters } = collection;
   const text = (name: string, value: Json | undefined) => {
     const field = fields[name];
     return field ? describe(field, value, titles) : "";
   };
   const known = columns.filter((name) => fields[name]);
   const picture = known.find((name) => fields[name]?.kind === "image");
-  const isTitle = (name: string) =>
-    rows.length > 0 && rows.every((row) => text(name, row.values[name]) === row.title);
-  const titleName = known.find(isTitle);
   // Where something stands is what people look for first.
   const main = mainFilter(collection)?.[0];
   const shown = known
-    .filter((name) => name !== titleName && name !== picture)
+    .filter((name) => name !== title && name !== picture)
     .toSorted((one, other) => Number(other === main) - Number(one === main))
     .slice(0, most);
 
   return {
     title: {
-      name: titleName ?? "",
-      label: titleName && fields[titleName] ? nameOf(titleName, fields[titleName]) : "",
-      isSortable: titleName !== undefined && filters.includes(titleName),
+      name: title ?? "",
+      label: title !== null && fields[title] ? nameOf(title, fields[title]) : "",
+      isSortable: title !== null && filters.includes(title),
     },
     pictureOf:
       picture === undefined ? undefined : (row: Row) => readImage(row.values[picture])?.url,
@@ -251,6 +299,13 @@ export function useFieldColumns<Row extends FieldRow>(
           isSortable: filters.includes(name),
           isNumber: field.kind === "number" || field.kind === "money",
           cell: (row) => text(name, row.values[name]),
+          recordingOf:
+            field.kind === "file"
+              ? (row) => {
+                  const file = readFile(row.values[name]);
+                  return file && isRecording(file) ? file : undefined;
+                }
+              : undefined,
         },
       ];
     }),

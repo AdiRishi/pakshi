@@ -1,5 +1,7 @@
 import {
+  dayText,
   decimalsOf,
+  moneyText,
   readDecimal,
   wireDate,
   wireMoney,
@@ -15,12 +17,11 @@ import { Checkbox } from "../components/checkbox.tsx";
 import { controlClass, Field } from "../components/field.tsx";
 import { Select } from "../components/select.tsx";
 import { fromLocalInput, isElsewhere, timeZoneName, toLocalInput } from "../format/clock.ts";
-import { formatDay } from "../format/dates.ts";
 import { useNow } from "../format/now.ts";
 import { loadPart } from "../shell/part.ts";
 import { useClock, useCollection, useSite } from "../shell/site.ts";
 import type { Change } from "./change.ts";
-import { moneyText, nameOf } from "./describe.ts";
+import { nameOf } from "./describe.ts";
 import { useEditing, useProblem } from "./editing.ts";
 import { FileField, ImageField, TranscriptField } from "./files.tsx";
 import { ItemsField } from "./items.tsx";
@@ -313,7 +314,7 @@ function MoneyEdit(props: EditProps<"money">) {
       frame={useFrame(props)}
       value={money && money[0] / 10 ** decimals}
       decimals={decimals}
-      format={() => (money ? moneyText(money, locale) : "")}
+      format={() => (money ? moneyText(...money, locale) : "")}
       onChange={(read) => props.onChange(read ? wireMoney(read.units, currency) : null)}
     >
       <span
@@ -360,7 +361,7 @@ function DateEdit(props: EditProps<"date">) {
                   onClick={() => props.onChange(day)}
                   className="ring-control/50 hover:bg-wash aria-pressed:bg-accent-wash aria-pressed:text-accent aria-pressed:ring-accent min-h-11 rounded-lg px-3 ring-1 transition-colors duration-150 ring-inset aria-pressed:font-medium aria-pressed:ring-2 lg:min-h-9"
                 >
-                  {formatDay(day, locale)}
+                  {dayText(day, locale)}
                 </button>
               ))}
             </fieldset>

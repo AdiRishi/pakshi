@@ -1,6 +1,6 @@
 import { chooseLanguage } from "@repo/data";
 import { newSecret } from "@repo/definition";
-import { holdFor } from "@repo/payments/runtime";
+import { checkKeys, holdFor } from "@repo/payments/runtime";
 import { Call, Database, Refusal, Site } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -45,6 +45,7 @@ const open = Effect.fnUntraced(function* (
       message: "The cart is empty, so there is nothing to check out.",
       fix: "Show the button only if cart.count is above 0.",
     });
+  yield* checkKeys(currency);
   const { accountId, guest } = yield* currentBuyer;
   const now = yield* Clock.currentTimeMillis;
   const known = cart.order === null ? null : yield* orderById(cart.order);

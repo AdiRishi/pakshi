@@ -34,8 +34,7 @@ export const showOffer = Effect.fnUntraced(function* (
     const until = Math.max(...shown.stops.map((plan) => plan.until));
     return yield* show(visit, {
       title: say.owned,
-      body: html`<h1>${say.owned}</h1>
-        <p class="lead">${say.ownedWhy(plans)}</p>
+      body: html`<p class="lead">${say.ownedWhy(plans)}</p>
         ${form(
           { to: path },
           ...shown.stops.map(({ id }) => hidden("stop", id)),
@@ -52,8 +51,7 @@ export const showOffer = Effect.fnUntraced(function* (
   const { money } = yield* writingFor(visit);
   return yield* show(visit, {
     title: payment.title,
-    body: html`<h1>${payment.title}</h1>
-      ${tried.trouble !== undefined && trouble(tried.trouble)}
+    body: html`${tried.trouble !== undefined && trouble(tried.trouble)}
       ${yield* describeOffer(visit, payment, offer)}
       ${form(
         { to: path },
@@ -131,7 +129,7 @@ const describeOffer = Effect.fnUntraced(function* (visit: Visit, payment: Paymen
       </div>
     </dl>
     ${deal?.waits && html`<p><strong>${say.nothingNow}</strong></p>`}
-    ${deal && !deal.waits && due === 0 && html`<p>${say.nothingNow} ${say.coveredUntil(date(deal.until))}</p>`}
+    ${deal && !deal.waits && due === 0 && html`<p>${say.nothingNow} ${(credit > 0 ? say.coveredUntil : say.freeUntil)(date(deal.until))}</p>`}
     ${
       after &&
       every &&

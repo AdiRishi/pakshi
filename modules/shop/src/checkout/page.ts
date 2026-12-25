@@ -28,8 +28,7 @@ const message = Effect.fnUntraced(function* (
   return yield* show(visit, {
     title,
     status,
-    body: html`<h1>${title}</h1>
-      <p class="lead">${why}</p>
+    body: html`<p class="lead">${why}</p>
       <p><a class="button second" href="${back}" target="_top">${say.back}</a></p>`,
   });
 });

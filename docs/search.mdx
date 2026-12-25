@@ -44,9 +44,11 @@ import { z } from "zod";
 
 import { site } from "./site";
 
+const asked = z.object({ question: z.string().trim().min(1).max(200) });
+
 /** A POST, because a question can be personal and must not end up in an address. */
 export const ask = createServerFn({ method: "POST" })
-  .validator(z.object({ question: z.string().trim().min(1).max(200) }))
+  .validator((form: FormData) => asked.parse(Object.fromEntries(form)))
   .handler(async ({ data }) => {
     try {
       await site.rateLimit("ask", { times: 30, per: "minute" });
@@ -83,7 +85,7 @@ function Ask() {
   const [answers, setAnswers] = useState<Awaited<ReturnType<typeof ask>>>([]);
   return (
     <main>
-      <form action={async (form) => setAnswers(await ask({ data: { question: String(form.get("question")) } }))}>
+      <form action={async (data) => setAnswers(await ask({ data }))}>
         <input name="question" type="search" aria-label="Your question" required maxLength={200} />
         <button>Ask</button>
       </form>

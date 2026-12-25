@@ -1,0 +1,171 @@
+import { notFound } from "@tanstack/react-router";
+import { refused, type RecordOf } from "pakshi";
+
+import { outcomes, type Status, type Van } from "../rules";
+import { site } from "../site";
+import { readStock, takeOldest, type Food } from "./stock";
+
+type Referral = RecordOf<typeof site.data.referrals, { withPrivate: true }>;
+
+const list = new Intl.ListFormat("en-GB");
+const planned = ["To pack", "Packed", ...outcomes] as const;
+
+/** Volunteers reach only what is planned for today, whatever ID they ask for. */
+async function findToday(id: string) {
+  const referral = await site.data.referrals.get(id, { withPrivate: true });
+  if (referral?.day !== site.today() || !planned.some((status) => status === referral.status))
+    throw notFound();
+  return referral;
+}
+
+export async function listToday() {
+  const items = await Array.fromAsync(
+    site.data.referrals.all({
+      where: { day: site.today(), status: { in: [...planned] } },
+      withPrivate: true,
+    }),
+  );
+  return items
+    .map(({ id, name, by, status, adults, children }) => ({
+      id,
+      name,
+      by,
+      status,
+      people: adults + (children?.length ?? 0),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export async function listVan(van: Van) {
+  const { items } = await site.data.referrals.list({
+    where: { day: site.today(), by: van, status: { in: [...planned] } },
+    orderBy: { postcode: "asc" },
+    withPrivate: true,
+  });
+  return items.map(({ id, name, phone, address, postcode, note, status }) => ({
+    id,
+    name,
+    phone,
+    address,
+    postcode,
+    note,
+    status,
+  }));
+}
+
+/** Why a food isn't for this household, or `null` if it is. */
+function findReasonAgainst(food: Food, { cannotEat, noCooker, noFridge }: Referral) {
+  const allergen = food.contains?.find((one) => cannotEat?.includes(one));
+  if (allergen) return `Contains ${allergen.toLowerCase()}`;
+  if (noCooker && food.needs?.includes("Cooker")) return "They have no cooker";
+  if (noFridge && food.needs?.includes("Fridge")) return "They have no fridge";
+  return null;
+}
+
+export async function openParcel(id: string) {
+  const referral = await findToday(id);
+  const foods = await readStock();
+  const { name, by, status, adults, children, cannotEat, noCooker, noFridge, note, items } =
+    referral;
+  const people = adults + (children?.length ?? 0);
+  return {
+    id,
+    name,
+    by,
+    status,
+    adults,
+    ages: children?.map(({ age }) => age) ?? [],
+    cannotEat: cannotEat ?? [],
+    noCooker,
+    noFridge,
+    note,
+    packed: items?.map(({ id, food, quantity }) => ({ id, food, quantity })) ?? [],
+    foods: foods
+      .filter(({ here }) => here > 0)
+      // Volunteers walk along the shelves in this order.
+      .sort((a, b) => a.shelf.localeCompare(b.shelf, "en", { numeric: true }))
+      .map((food) => {
+        const against = findReasonAgainst(food, referral);
+        const usual = food.perParcel + food.perPerson * people;
+        return {
+          id: food.id,
+          name: food.name,
+          shelf: food.shelf,
+          here: food.here,
+          oldest: food.lots[0]?.useBy ?? null,
+          against,
+          suggested: against ? 0 : Math.min(usual, food.here),
+        };
+      }),
+  };
+}
+
+/** How many of each food, by the ID of the food. */
+type Contents = Readonly<Record<string, number>>;
+
+/**
+ * Takes the food out of the stock and marks the parcel as packed, or does neither. It returns what
+ * is wrong, or nothing.
+ */
+export async function packParcel(
+  id: string,
+  contents: Contents,
+  packedBy: string,
+): Promise<string | undefined> {
+  const { status } = await findToday(id);
+  if (status !== "To pack") return "A colleague has packed this parcel already.";
+
+  const items: { lotId: string; food: string; quantity: number }[] = [];
+  const short: string[] = [];
+  for (const { id: foodId, name, here, lots } of await readStock()) {
+    const quantity = contents[foodId] ?? 0;
+    if (here < quantity) short.push(here ? `only ${here} of ${name}` : `no ${name}`);
+    for (const taken of takeOldest(lots, quantity)) items.push({ ...taken, food: name });
+  }
+  if (short.length)
+    return `Somebody else has just taken some. There is ${list.format(short)} left. Check your box, and press again.`;
+
+  try {
+    await site.batch((data) => {
+      data.referrals.update(
+        id,
+        { status: "Packed", items, packedBy },
+        { if: { status: "To pack" } },
+      );
+      for (const { lotId, quantity } of items)
+        data.lots.update(lotId, { left: { add: -quantity } });
+    });
+  } catch (error) {
+    if (refused(error, "condition")) return "A colleague has packed this parcel already.";
+    // Somebody took from the same lot since we read it. Another lot may still have enough.
+    if (refused(error, "out_of_range")) return packParcel(id, contents, packedBy);
+    throw error;
+  }
+}
+
+/** Puts the food of a parcel back on the shelves. */
+export async function unpack(
+  { id, items, version }: Pick<Referral, "id" | "items" | "version">,
+  status: Status,
+) {
+  await site.batch((data) => {
+    data.referrals.update(id, { status, items: [], packedBy: null }, { if: { version } });
+    for (const { lotId, quantity } of items ?? [])
+      data.lots.update(lotId, { left: { add: quantity } });
+  });
+}
+
+export async function unpackToday(id: string) {
+  const referral = await findToday(id);
+  if (referral.status === "Packed") await unpack(referral, "To pack");
+}
+
+/** What happened to a packed parcel. "Packed" takes a wrong tap back. */
+export async function setOutcome(id: string, status: (typeof outcomes)[number] | "Packed") {
+  await findToday(id);
+  await site.data.referrals.update(
+    id,
+    { status },
+    { if: { status: { in: ["Packed", ...outcomes] } } },
+  );
+}

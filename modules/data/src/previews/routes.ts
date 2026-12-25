@@ -27,8 +27,7 @@ const open = Effect.fnUntraced(function* (visit: Visit) {
   const opened = yield* openPreview(link);
   if (opened) return yield* goOn(visit, opened.path, keep(opened.browser));
   const { title, why } = words[visit.language.texts];
-  const body = html`<h1>${title}</h1>
-    <p class="lead">${why}</p>`;
+  const body = html`<p class="lead">${why}</p>`;
   return yield* show(visit, { title, status: 410, body });
 });
 

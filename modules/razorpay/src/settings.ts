@@ -1,6 +1,6 @@
-import type { ProviderSettings, SettingValues } from "@repo/payments/provider-tools";
+import type { SettingsOf, SettingValues } from "@repo/payments/provider-tools";
 
-/** What a deployment asks for, and where somebody finds it. */
+/** What the owner has to give to Pakshi, and where they find it. */
 export const settings = {
   RAZORPAY_ACCOUNT: {
     en: "Your merchant ID, in letters and digits. It is at the top right of Razorpay's Dashboard.",
@@ -18,6 +18,6 @@ export const settings = {
     en: "A long password that you make up. In Razorpay, open Account & Settings, then Webhooks, add this site's address for notices, and type the same password there.",
     fr: "Un long mot de passe que vous inventez. Dans Razorpay, ouvrez Account & Settings, puis Webhooks, ajoutez l'adresse de ce site pour les avis, et tapez-y le même mot de passe.",
   },
-} as const satisfies ProviderSettings;
+} satisfies SettingsOf<"razorpay">;
 
 export type RazorpaySettings = SettingValues<typeof settings>;

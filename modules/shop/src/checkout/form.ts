@@ -136,8 +136,7 @@ export function checkoutForm(shown: Shown) {
     title: say.title,
     wide: true,
     ...(countries.length > 1 && { script: followCountry }),
-    body: html`<h1>${say.title}</h1>
-      <p class="lead">${say.lead}</p>
+    body: html`<p class="lead">${say.lead}</p>
       ${trouble !== null && notice(trouble, true)}
       ${quote.differences.map((difference) => notice(tell(difference, say, money)))}
       ${codeProblem !== null && notice(codeProblem)}

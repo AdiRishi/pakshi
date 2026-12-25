@@ -1,12 +1,14 @@
+import { companiesOf, requiredSecrets, type SiteDefinition } from "@repo/definition";
 import * as Effect from "effect/Effect";
 
 import type { SiteBuild } from "./build/read-build.ts";
 import type { RuntimeBuild } from "./build/runtime-build.ts";
 import { findVectors } from "./cloudflare/vectors.ts";
 import { readSchedule } from "./cloudflare/workers.ts";
+import { checkSender } from "./sender.ts";
 import { secretNames } from "./site/copy-version.ts";
-import { SecretsMissing } from "./site/errors.ts";
-import { checkOwner, type FoundSite, lookAtSite } from "./site/look.ts";
+import { SecretsMissing, setCommands } from "./site/errors.ts";
+import { checkOwner, type FoundSite, type FoundWorker, lookAtSite } from "./site/look.ts";
 import { openRuntime } from "./site/runtime-client.ts";
 import { runtimeFingerprint } from "./site/runtime-version.ts";
 
@@ -32,6 +34,37 @@ export interface Plan extends Deployment {
   readonly createWorkflow: boolean;
   /** `null` to upload the site, or its live release if nothing changed. */
   readonly unchanged: { readonly release: number; readonly activate: boolean } | null;
+  readonly secrets: MissingSecrets;
+}
+
+export interface MissingSecrets {
+  /** The site can't work without these, so nothing is deployed before they have a value. */
+  readonly required: readonly string[];
+  /** Nobody can pay with these companies yet. The site goes online all the same. */
+  readonly payments: readonly {
+    readonly title: string;
+    readonly currencies: readonly string[];
+    readonly keys: readonly string[];
+  }[];
+}
+
+/** The site keeps what its own code reads, and the Runtime everything else. */
+function findMissingSecrets(
+  definition: SiteDefinition,
+  { site, runtime }: FoundSite,
+): MissingSecrets {
+  const namesIn = (worker: FoundWorker | null) => (worker?.live ? secretNames(worker.live) : []);
+  const ofSite = namesIn(site);
+  const ofRuntime = namesIn(runtime);
+  return {
+    required: requiredSecrets(definition).filter(
+      (name) => !(definition.secrets.includes(name) ? ofSite : ofRuntime).includes(name),
+    ),
+    payments: companiesOf(definition).flatMap(({ keys, ...company }) => {
+      const missing = keys.filter((key) => !ofRuntime.includes(key));
+      return missing.length ? [{ ...company, keys: missing }] : [];
+    }),
+  };
 }
 
 /** The two Workers trust each other with a secret, and both must have the same one. */
@@ -46,10 +79,6 @@ export const planDeployment = Effect.fn("planDeployment")(function* (deployment:
     found;
   const { search } = build.definition;
   const searchIndexes = search ? yield* findVectors(names.mark) : [];
-
-  const stored = new Set(site?.live ? secretNames(site.live) : []);
-  const unset = build.definition.secrets.filter((secret) => !stored.has(secret));
-  if (unset.length) return yield* new SecretsMissing({ names: unset });
 
   const bound = (name: string) => runtime?.live?.bindings?.find((binding) => binding.name === name);
   const isSearchBound =
@@ -96,6 +125,7 @@ export const planDeployment = Effect.fn("planDeployment")(function* (deployment:
     createWorkflow,
     unchanged:
       status && release !== undefined ? { release, activate: status.live !== release } : null,
+    secrets: findMissingSecrets(build.definition, found),
   };
   return plan;
 });
@@ -127,3 +157,19 @@ export function describePlan({
     steps.push(`Tell the Runtime that release ${unchanged.release} is live`);
   return steps;
 }
+
+/**
+ * What the owner still has to do, one text for each thing. A site goes online without all of it,
+ * except for the secrets that its own code or its sign-in reads.
+ */
+export const findWarnings = Effect.fn("findWarnings")(function* ({ secrets, build }: Plan) {
+  const sender = yield* checkSender(build.definition);
+  return [
+    ...(secrets.required.length ? [new SecretsMissing({ names: secrets.required }).message] : []),
+    ...secrets.payments.map(
+      ({ title, currencies, keys }) =>
+        `Nobody can pay in ${currencies.join(" or ")} yet, because Pakshi has no keys for ${title}. The site works without them. Once you have set them, people can pay, and you don't have to deploy again:\n${setCommands(keys)}`,
+    ),
+    ...(sender === null ? [] : [sender]),
+  ];
+});

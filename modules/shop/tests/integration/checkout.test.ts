@@ -163,3 +163,14 @@ it("sends an order for nothing without a payment", async () => {
   expect(await ben.useCode("gift")).toMatchObject({ codeProblem: null });
   expect(await asha.order(id)).toMatchObject({ status: "cancelled" });
 });
+
+it("takes no orders and keeps no stock before the owner has payment keys", async () => {
+  const shop = await openShop({ missingKeys: ["STRIPE_SECRET_KEY"] });
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1800, 5] } });
+  const asha = browserOf(shop, "guest-1");
+  await asha.add(jumper.ids["S"] ?? "");
+  await expect(asha.goToPay(post)).rejects.toMatchObject({ code: "cannot_pay" });
+  const stock = await stockOf(shop, jumper.id);
+  expect(stock(jumper.ids["S"])).toMatchObject({ stock: 5, held: 0 });
+});

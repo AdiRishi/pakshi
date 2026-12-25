@@ -1,7 +1,6 @@
 import type { Accounts, CurrentAccount } from "@repo/accounts";
 import { labelOf } from "@repo/definition";
 import type { Files } from "@repo/files";
-import type { Colours } from "@repo/pages";
 import { Call, type Database, type Events, type Jobs, type Limits } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -16,16 +15,7 @@ import { findSpam, mayStillSend } from "./spam.ts";
 import { submit } from "./submit.ts";
 import { formTexts, type FormText } from "./texts.ts";
 
-type Services =
-  | Colours
-  | Database
-  | Files
-  | Accounts
-  | CurrentAccount
-  | Collections
-  | Events
-  | Jobs
-  | Limits;
+type Services = Database | Files | Accounts | CurrentAccount | Collections | Events | Jobs | Limits;
 
 /** All files of one form are in memory while they are saved. */
 const mostBytes = 60 * 1024 * 1024;

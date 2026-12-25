@@ -26,8 +26,7 @@ export const message = (
   show(visit, {
     title,
     status,
-    body: html`<h1>${title}</h1>
-      <p class="lead">${why}</p>
+    body: html`<p class="lead">${why}</p>
       ${more}`,
   });
 

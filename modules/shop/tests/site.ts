@@ -10,7 +10,6 @@ import {
 } from "@repo/definition";
 import { Email, type NewEmail } from "@repo/email";
 import { Files } from "@repo/files";
-import { Colours, pagesModule } from "@repo/pages";
 import type { PaymentsCalls } from "@repo/payments/contract";
 import type { PaymentsStaffCalls } from "@repo/payments/contract/staff";
 import {
@@ -27,7 +26,7 @@ import {
   paymentsModule,
   Providers,
 } from "@repo/payments/runtime";
-import { Call, Database, Events, Jobs, Limits, Site, type Visitor } from "@repo/runtime";
+import { Call, Database, Events, Jobs, Limits, Site, Studio, type Visitor } from "@repo/runtime";
 import {
   activateRelease,
   addRelease,
@@ -117,7 +116,7 @@ type InputOf<Calls extends Rpc.Any, Name extends Calls["_tag"]> = Rpc.Payload<
 >;
 
 /** A shop with a real catalogue, pages and payment engine, a pretend bank, and a clock to move. */
-export async function openShop() {
+export async function openShop({ missingKeys = [] }: { missingKeys?: readonly string[] } = {}) {
   let now = Date.parse("2027-03-10T09:00:00Z");
   let rowsRead = 0;
   /** On Workers the clock moves with every answer from outside. */
@@ -164,7 +163,11 @@ export async function openShop() {
       address,
       run: () => Effect.die(new Error("A test reads what the site would hear.")),
     }),
-    Layer.succeed(Email, { send: (email) => Effect.sync(() => void emails.push(email)) }),
+    Layer.succeed(Email, {
+      send: (email) => Effect.sync(() => void emails.push(email)),
+      sendToStaff: () => Effect.die(new Error("The shop writes to buyers only.")),
+    }),
+    Studio.layer("https://studio.example"),
     Limits.layer(Redacted.make("key")),
   );
   const kernel = Events.layer.pipe(
@@ -172,7 +175,7 @@ export async function openShop() {
       Jobs.layer({ sendBatch: async (all) => void queue.push(...all.map(({ body }) => body)) }),
     ),
     Layer.provideMerge(outside),
-    Layer.provideMerge(Layer.mergeAll(people, Colours.layer)),
+    Layer.provideMerge(people),
     Layer.provideMerge(Database.layer(db)),
   );
   const providers = Layer.effect(
@@ -180,7 +183,7 @@ export async function openShop() {
     Effect.map(inDatabase, (store) =>
       Providers.of({
         about,
-        missing: () => Effect.succeed([]),
+        missing: () => Effect.succeed(missingKeys),
         get: () => Effect.succeed(pretendProvider({ bank: pretendBank(store) })),
         connect: () => Effect.void,
       }),
@@ -200,7 +203,7 @@ export async function openShop() {
   const runtime = <A, E>(work: Effect.Effect<A, E, Services>) =>
     Effect.runPromise(atTime(() => now, Effect.provideContext(work, context)));
 
-  const modules = [dataModule, pagesModule, accessModule, paymentsModule(about), shopModule];
+  const modules = [dataModule, accessModule, paymentsModule(about), shopModule];
   await runtime(
     migrate([
       { module: "releases", migrations: releaseMigrations },

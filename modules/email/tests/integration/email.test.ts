@@ -118,7 +118,12 @@ it("tells staff once why many emails failed, and sends all of them again togethe
 });
 
 it("sends each member of staff an email of their own", async () => {
-  const site = await openSite({ staff: ["mira@school.example", "jon@school.example"] });
+  const site = await openSite({
+    staff: [
+      { email: "mira@school.example", language: null },
+      { email: "jon@school.example", language: "fr" },
+    ],
+  });
   await site.send({ to: "staff", once: "locker:4" });
   await site.send({ to: "staff", once: "locker:4" });
   expect((await site.emails()).map(({ to }) => to).toSorted()).toEqual([

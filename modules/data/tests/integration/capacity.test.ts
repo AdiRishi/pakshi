@@ -279,12 +279,12 @@ it("says which of several rules is full, and what is left by one of them", async
   await expect(site.create("guests", { byBus: true })).rejects.toMatchObject({
     code: "full",
     rule: "bus",
-    message: `There's no place left in Guests for "Bus".`,
+    message: `There isn't enough room in Guests for "Bus".`,
   });
   await expect(site.create("guests", { tableId })).rejects.toMatchObject({
     code: "full",
     rule: "tables",
-    message: `There's no place left in Guests for this "Table".`,
+    message: `There isn't enough room in Guests for this "Table".`,
   });
 });
 

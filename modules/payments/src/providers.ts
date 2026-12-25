@@ -102,3 +102,16 @@ export function chargesAlone({ renewals }: PaymentProvider, { minor, currency }:
   if (most !== null && minor > most) return null;
   return { takesHours: renewals.takesHours(currency), savesForNothing: renewals.savesForNothing };
 }
+
+/** A site goes online before its owner has the keys. Until then nothing starts and no place is held. */
+export const checkKeys = Effect.fnUntraced(function* (currency: string) {
+  const name = yield* providerNameFor(currency);
+  const missing = yield* (yield* Providers).missing(name);
+  if (!missing.length) return;
+  const title = yield* providerTitle(name);
+  return yield* new Refusal({
+    code: "cannot_pay",
+    message: `Nobody can pay in ${currency} yet, because Pakshi has no keys for ${title}.`,
+    fix: `Set ${missing.join(", ")} with \`pakshi secret set\`. Until then, say on the page that people can't pay yet: refused(error, "cannot_pay").`,
+  });
+});

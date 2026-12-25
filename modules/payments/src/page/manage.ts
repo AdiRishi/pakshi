@@ -33,11 +33,11 @@ export const showSubscription = Effect.fnUntraced(function* (visit: Visit) {
   const isOver = one.state === "ended" || one.state === "replaced";
   return yield* show(visit, {
     title: say.plan,
+    heading: one.title,
     wide: true,
-    body: html`<h1>${one.title}</h1>
-      ${said && (said === "tryLater" ? trouble(say.tryLater) : notice(say[said]))}
-      ${isOver ? html`<p class="lead">${say.over}</p>` : yield* describe(visit, one)}
-      ${yield* listPayments(visit, one)}`,
+    body: html`${said && (said === "tryLater" ? trouble(say.tryLater) : notice(say[said]))}
+    ${isOver ? html`<p class="lead">${say.over}</p>` : yield* describe(visit, one)}
+    ${yield* listPayments(visit, one)}`,
   });
 });
 

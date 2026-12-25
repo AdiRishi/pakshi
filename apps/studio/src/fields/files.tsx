@@ -12,6 +12,7 @@ import { useClock } from "../shell/site.ts";
 import { useFrame, type EditProps } from "./edit.tsx";
 import { useEditing } from "./editing.ts";
 import { Group } from "./group.tsx";
+import { isRecording, Player } from "./player.tsx";
 import { useUpload } from "./use-upload.ts";
 import { readFile, readImage, readTranscript } from "./values.ts";
 
@@ -232,6 +233,11 @@ export function FileField(props: EditProps<"file">) {
                 {t("fields.remove")}
               </Button>
             )}
+          </div>
+        )}
+        {file && isRecording(file) && (
+          <div className="mt-3">
+            <Player key={file.id} file={file} label={file.name} />
           </div>
         )}
       </Drop>

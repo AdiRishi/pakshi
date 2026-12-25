@@ -52,7 +52,11 @@ function Messages({ collection }: { collection: Collection }) {
     long === undefined || collection.columns.includes(long)
       ? collection.columns
       : [...collection.columns.slice(0, 1), long, ...collection.columns.slice(1)];
-  const { title, columns } = useFieldColumns({ ...collection, columns: shown }, items, titles, 2);
+  const { title, columns } = useFieldColumns<(typeof items)[number]>(
+    { ...collection, columns: shown },
+    titles,
+    2,
+  );
   const waiting = useWaitingIn(form);
 
   return (

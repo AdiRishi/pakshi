@@ -177,8 +177,10 @@ await press.publish("stories", { title: "Orage", body: "Il a plu." }, { id, lang
 - **`site` only works inside `visitor.run`,** because it needs to know who is asking.
 - **Code that uses `new Date()` doesn't notice `advance`.** Use `site.now()` and `site.today()`.
 - **Test what would cost the owner money or trust:** a limit when two people book at once, who may open something, what a refund does, and that a reminder is sent once. Don't test that a page has a heading.
-- **`advance` takes about ten seconds for a year,** and longer if the site has jobs that run more than once a day, because each of them runs each time. Give a test about a yearly membership more time, as in `it("...", run, 60_000)`, or start the site on a later day.
+- **`advance` takes about ten seconds for a year.** Give a test about a yearly membership more time, as in `it("...", run, 60_000)`, or start the site on a later day.
+- **In one `advance`, the clock stops about 1,000 times at most.** A job every quarter of an hour runs each time while you advance a week, and not each time in a year.
 - **An email to `"staff"` goes to one person,** `developer@example.com`. In a test the site has this one member of staff, who may do everything and gets these emails.
+- **Vitest hides `console.log` when an agent runs it.** Use `npx vitest run --disable-console-intercept` to see it.
 - **`fetch` in your code reaches the internet in a test too.** Keep the call to another service in one function, and pass a stand-in for it.
 
 ## When it doesn't work

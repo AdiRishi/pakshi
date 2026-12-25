@@ -31,6 +31,7 @@ Decide this first for everything that the site stores.
 | Lessons in modules, or opening hours: items that staff add and drag | [`field.list`](./content.mdx#pages-that-staff-build-out-of-sections), with `field.time` for the hours |
 | A site in several languages | [`languages` and `translated`](./content.mdx#several-languages) |
 | A title and a picture for Google and WhatsApp, a sitemap | [`seoHead`](./pages.mdx#titles-addresses-and-search-engines) |
+| Signing in and paying look like the rest of the site | [`pages.look`](./pages.mdx#the-look-of-the-pages-that-pakshi-serves) |
 | Pictures, PDFs and videos | [Files and pictures](./files.mdx) |
 | A search that understands questions, or "More like this" | [Search](./search.mdx) |
 | A feed, or an address that another program calls | [A server route](./pages.mdx#call-another-service) |
@@ -91,6 +92,7 @@ Decide this first for everything that the site stores.
 | A confirmation after a booking or a payment | [`payment.paid`](./payments.mdx) and [email](./email.mdx) |
 | A reminder the day before | [A job](./email.mdx) |
 | A newsletter, or a letter to all members | [Letters to everybody](./letters.mdx) |
+| A reminder an hour before | [A job every few minutes](./events-and-jobs.mdx#an-hour-before) |
 | Something every morning or every week | [`site.job`](./events-and-jobs.mdx#do-something-at-a-set-time) |
 | Something now, and again after two days | [`site.workflow`](./events-and-jobs.mdx#do-something-over-several-days) |
 | Tell members before their access ends | [`access.holders` in a job](./access.mdx#ask-and-give) |
@@ -102,6 +104,7 @@ Decide this first for everything that the site stores.
 | Staff read and answer enquiries | [`form()` with `notify`](./forms.mdx) |
 | Staff add questions to a form themselves | [`staffQuestions`](./forms.mdx#rules-that-cost-people-time) |
 | Staff see at once what needs them, such as requests that need a yes | [`waiting` on records](./records.mdx#say-what-waits-for-staff) |
+| Staff listen to recordings or watch videos that people send | Built in, with [`types` on the field](./files.mdx#show-them) |
 | Staff do something with one click: mark as packed, move, cancel, send | [`site.action`](./studio.mdx#add-a-button) |
 | A list or numbers that staff look at: who arrives, who has stopped coming | [`site.report`](./studio.mdx#add-a-report) |
 | Personal details must be gone after some time | [`delete` with `forever: true`, in a job](./records.mdx#forget-personal-data) |

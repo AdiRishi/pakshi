@@ -4,7 +4,6 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import type * as HttpServerRequest from "effect/http/HttpServerRequest";
 import type * as HttpServerResponse from "effect/http/HttpServerResponse";
 
-import { Colours } from "../colours/colours.ts";
 import { html } from "../html.ts";
 import { show } from "./answers.ts";
 import { isFromThisSite, readVisit, type Visit } from "./visit.ts";
@@ -12,7 +11,7 @@ import { isFromThisSite, readVisit, type Visit } from "./visit.ts";
 type Answer<Services> = Effect.Effect<
   HttpServerResponse.HttpServerResponse,
   never,
-  Services | Colours | Call | HttpServerRequest.HttpServerRequest
+  Services | Call | HttpServerRequest.HttpServerRequest
 >;
 
 /** One address of Pakshi's own pages. */
@@ -43,8 +42,7 @@ const explain = (visit: Visit, status: number, title: string, why: string) =>
   show(visit, {
     title,
     status,
-    body: html`<h1>${title}</h1>
-      <p class="lead">${why}</p>`,
+    body: html`<p class="lead">${why}</p>`,
   });
 
 const serve = <Services>({ method, path, answer }: PageRoute<Services>) =>
@@ -76,7 +74,7 @@ const serve = <Services>({ method, path, answer }: PageRoute<Services>) =>
 export const pageRoutes = <Services>(routes: readonly PageRoute<Services>[]) =>
   HttpRouter.use(
     Effect.fnUntraced(function* (router) {
-      const services = yield* Effect.context<Services | Colours>();
+      const services = yield* Effect.context<Services>();
       for (const route of routes)
         yield* router.add(
           route.method,

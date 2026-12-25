@@ -64,8 +64,10 @@ export const setQuantity = createServerFn({ method: "POST" })
   .validator(z.object({ lineId: z.string(), quantity: z.number().int().min(0) }))
   .handler(({ data }) => site.shop.cart.set(data.lineId, data.quantity));
 
+const discount = z.object({ code: z.string() });
+
 export const applyCode = createServerFn({ method: "POST" })
-  .validator(z.object({ code: z.string() }))
+  .validator((form: FormData) => discount.parse(Object.fromEntries(form)))
   .handler(({ data }) => site.shop.cart.applyCode(data.code));
 
 export const checkout = createServerFn({ method: "POST" }).handler(async () => {
@@ -168,19 +170,19 @@ function CartPage() {
       {cart.lines.map(({ id, title, options, quantity, total, problem }) => (
         <p key={id}>
           {title} {Object.values(options).join(", ")}, {quantity}, {total.text}
-          <button onClick={async () => setCart(await setQuantity({ data: { lineId: id, quantity: 0 } }))}>
+          <button onClick={() => void setQuantity({ data: { lineId: id, quantity: 0 } }).then(setCart)}>
             Remove
           </button>
           {problem && <strong>{problem}</strong>}
         </p>
       ))}
-      <form action={async (form) => setCart(await applyCode({ data: { code: String(form.get("code")) } }))}>
+      <form action={async (data) => setCart(await applyCode({ data }))}>
         <input name="code" aria-label="Discount code" />
         <button>Use code</button> {cart.codeProblem}
       </form>
       {cart.discount && <p>Discount: {cart.discount.amount.text}</p>}
       <p>{cart.total.text}, and delivery</p>
-      <button onClick={() => pay()}>Check out</button>
+      <button onClick={() => void pay()}>Check out</button>
     </main>
   );
 }
@@ -288,6 +290,7 @@ site.on("order.paid", async ({ order }) => {
 | Message | What to do |
 | --- | --- |
 | `The cart is empty` (`condition`) | Show the button for the checkout only if `cart.count` is above 0. |
+| `Nobody can pay in GBP yet` (`cannot_pay`) | The live site has no keys of the payment provider. Say that people can't order yet. |
 | `No product has a variant with this ID` (`not_found`) | Pass the ID of one of `product.variants`, and not that of the product. |
 | `A cart belongs to a visitor` | Use `site.shop.cart` and `site.shop.checkout` in a server function, and not in `src/handlers`. |
 | `The site has no language "de"` (`invalid`) | Pass one of `languages` in `defineSite`. |

@@ -5,7 +5,6 @@ import { accountsLayer, signedInLayer } from "@repo/accounts/runtime";
 import { dataLayer, Records } from "@repo/data";
 import { emailLayer } from "@repo/email/runtime";
 import { filesLayer } from "@repo/files/runtime";
-import { colourCallsLayer, Colours } from "@repo/pages";
 import {
   accountHooks as paymentHooks,
   afterDeletingLayer,
@@ -13,7 +12,7 @@ import {
   paymentsLayer,
   type PaymentsServices,
 } from "@repo/payments/runtime";
-import { Database, Events, Jobs, Limits, Settings, Site } from "@repo/runtime";
+import { Database, Events, Jobs, Limits, Settings, Site, Studio } from "@repo/runtime";
 import { attentionLayer, SiteLayer, waitForExport } from "@repo/runtime/host";
 import {
   cloudflareMeaning,
@@ -43,7 +42,7 @@ import { providers } from "./providers.ts";
 import { simulatedQueue } from "./simulation/queue.ts";
 
 const { AI, FILES, IMAGES, JOBS, SEARCH, SIMULATED, SITE, SITE_ADDRESS, VECTORS } = bindings;
-const { PAKSHI_KEY, PAKSHI_SECRET } = bindings;
+const { PAKSHI_KEY, PAKSHI_SECRET, STUDIO_ADDRESS } = bindings;
 const DB = waitForExport(bindings.DB);
 const key = Redacted.make(PAKSHI_KEY);
 
@@ -55,6 +54,7 @@ const kernel = Layer.mergeAll(
     secret: PAKSHI_SECRET,
     address: SITE_ADDRESS,
   }),
+  Studio.layer(STUDIO_ADDRESS),
   Events.layer.pipe(Layer.provideMerge(Jobs.layer(JOBS ?? simulatedQueue(DB)))),
   FetchHttpClient.layer,
   // One isolate answers many requests, and work for one must never wait in the queue of another.
@@ -116,7 +116,6 @@ const services = Layer.mergeAll(
   paymentsLayer,
   shopLayer,
   searchLayer,
-  colourCallsLayer,
   attentionLayer(modules),
 ).pipe(
   Layer.provideMerge(accountHooks),
@@ -128,11 +127,7 @@ const services = Layer.mergeAll(
   Layer.provideMerge(followChanges.pipe(Layer.provideMerge(searchIndex))),
   Layer.provideMerge(signedInLayer),
   Layer.provideMerge(
-    Layer.mergeAll(
-      emailLayer,
-      filesLayer({ bucket: FILES, images: IMAGES, secret: key }),
-      Colours.layer,
-    ),
+    Layer.mergeAll(emailLayer, filesLayer({ bucket: FILES, images: IMAGES, secret: key })),
   ),
   Layer.provideMerge(Layer.mergeAll(delivery, staffAddresses)),
   Layer.provideMerge(kernel),

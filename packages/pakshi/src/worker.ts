@@ -5,6 +5,7 @@ import { decode } from "./data/decode.ts";
 import type { ValueObject } from "./data/value.ts";
 import { partsOfSite, type AnySite } from "./define-site.ts";
 import { signInPath } from "./features/accounts.ts";
+import { wayBack } from "./react/way-back.ts";
 import { callerOf } from "./runtime/calls.ts";
 import type { CloudflareStep, RunEvent, WorkflowsBinding } from "./runtime/cloudflare-workflows.ts";
 import { runIn, type Context } from "./runtime/context.ts";
@@ -42,6 +43,7 @@ const contextOf = (env: SiteBindings, origin: string): Context => ({
   workflows: env.WORKFLOWS,
   origin,
   page: "/",
+  cameFrom: "/",
   visitor: null,
   questions: {},
   guestIsUsed: false,
@@ -73,7 +75,11 @@ export function createSiteWorker({ site, handler }: SiteWorker) {
   return {
     async fetch(request: Request, env: SiteBindings): Promise<Response> {
       const { pathname, origin } = new URL(request.url);
-      const context = { ...contextOf(env, origin), page: pageOf(request) };
+      const context = {
+        ...contextOf(env, origin),
+        page: pageOf(request),
+        cameFrom: wayBack(request.headers.get("Referer"), request.url),
+      };
 
       if (pathname === "/pakshi/handle" || pathname === "/pakshi/definition") {
         if (!knowsSecret(request, env.PAKSHI_SECRET))

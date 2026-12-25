@@ -16,6 +16,7 @@ const besideASite = (own: { readonly [name: string]: string }) =>
         PAKSHI_SECRET: "shared",
         PAKSHI_KEY: "a key for tests that is long enough",
         SITE_ADDRESS: "https://site.example",
+        STUDIO_ADDRESS: "https://studio.example",
         PAKSHI_VERSION: "test",
       },
       serviceBindings: { SITE: "site" },

@@ -50,8 +50,10 @@ export const listMine = createServerFn().handler(async () => {
   return { voice: account.voice, absences: items };
 });
 
+const absence = z.object({ evening: z.iso.date() });
+
 export const addAbsence = createServerFn({ method: "POST" })
-  .validator(z.object({ evening: z.iso.date() }))
+  .validator((form: FormData) => absence.parse(Object.fromEntries(form)))
   .handler(async ({ data }) => {
     try {
       await site.data.absences.mine.create(data);
@@ -88,7 +90,7 @@ function Mine() {
       {absences.map(({ id, evening }) => (
         <p key={id}>{evening}</p>
       ))}
-      <form action={(form) => void add({ data: { evening: String(form.get("evening")) } })}>
+      <form action={(data) => void add({ data })}>
         <input name="evening" type="date" required aria-label="Evening" />
         <button>I can’t come</button>
       </form>
@@ -111,9 +113,11 @@ function Mine() {
 | `/pakshi/sign-out` | Signs out |
 | `/pakshi/account` | Shows details, payments and subscriptions, and lets people cancel or delete their account |
 
-They have the name of the site and the colours that staff chose in Studio. Link to them with `<a href>`, because the router doesn't know them. To show one inside a page of your own, name that page in the definition, as in `pages: { signIn: "/welcome", account: "/you" }`, and put `<SignIn />` or `<Account />` from `pakshi/react` on it.
+Link to them with `<a href>`, because the router doesn't know them. `pages.look` in the definition gives them [your colours and fonts](./pages.mdx#the-look-of-the-pages-that-pakshi-serves).
 
-Both are a frame with Pakshi's own page in it. So your styles don't reach them: they keep their font, and take the colours from Studio, under **Settings**. Staff choose those, so tell them which ones fit your design. The frame grows with its content and keeps a minimum height, so there can be empty space below a short page.
+To show one inside a page of your own, name that page in the definition, as in `pages: { signIn: "/welcome", account: "/you" }`, and put `<SignIn />` or `<Account />` from `pakshi/react` on it. Both are a frame with Pakshi's own page in it, as high as its content. Your stylesheet doesn't reach into it, but `pages.look` does.
+
+After signing in, people go back to the page where they followed the link. To send them somewhere else, add `?returnTo=` with a path of your site, as in `/pakshi/sign-in?returnTo=/book` or `/welcome?returnTo=/book`.
 
 ## Records that belong to an account
 
@@ -187,6 +191,7 @@ If the person has an account already, `add` returns it unchanged. It also works 
 - **Nobody can change the email address of an account,** because whoever reads that inbox can sign in. If it has a mistake, staff delete the account and add the person again.
 - **There are no passwords.** A code by email works for ten minutes. Somebody who comes back within 90 days is still signed in.
 - **`npm run dev` prints the email with the code** in the terminal. In a [test](./testing.mdx), `local.visitor({ email })` is signed in already.
+- **Ask people to sign in before they fill in a form.** `require()` in the function that saves it sends them to the sign-in page, and when they come back, the form is empty. If `current()` is `null` in the loader, show a link to sign in in place of the form.
 - **Handlers have no visitor.** `current()` is `null` there, and `require()` and `mine` throw. Use the `accountId` that the event or the record brings.
 - **For who may open what, use [access](./access.mdx),** not a flag on the account. Access knows when it ends.
 

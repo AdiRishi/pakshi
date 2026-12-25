@@ -111,6 +111,42 @@ Mark what isn't for everybody with `private: true`. Reads leave it out, so a pag
 
 Always check access before you return a private field. Nothing checks it for you after `withPrivate`. A private field works inside a list too, such as the `video` of each lesson.
 
+**Everything that you make from such an entry has the private fields too.** In a course with a list of lessons, each lesson has its `video`, also the one that you return only for the link to the next lesson. TypeScript doesn't warn you. Read the entry without `withPrivate` for everything else on the page, and take only the one private value from the second read:
+
+```ts
+import { content, defineSite, field } from "pakshi";
+
+const school = defineSite({
+  name: "Saanjh School of Singing",
+  timeZone: "Asia/Kolkata",
+  languages: ["en-IN"],
+  email: { from: "hello@saanjh.example" },
+  accounts: { join: "anyone" },
+  data: {
+    courses: content({
+      path: "/courses/$slug",
+      fields: {
+        title: field.text(),
+        slug: field.slug({ from: "title" }),
+        lessons: field.list({ fields: { title: field.text(), video: field.file({ private: true }) } }),
+      },
+    }),
+  },
+});
+
+async function openLesson(slug: string, number: number) {
+  const course = await school.data.courses.get({ slug });
+  if (!course) return null;
+  const mayOpen = await school.access.has("courses", course.id);
+  const whole = mayOpen && (await school.data.courses.get(course.id, { withPrivate: true }));
+  return {
+    title: course.lessons[number]?.title,
+    next: course.lessons[number + 1]?.title ?? null,
+    video: whole ? whole.lessons[number]?.video.url : null,
+  };
+}
+```
+
 For a page where everything is for members, check first and send others away:
 
 ```ts

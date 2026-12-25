@@ -36,8 +36,7 @@ export const accountRoute = <Services>(
   answer: Effect.fnUntraced(function* (visit: Visit, form: FormData) {
     if ((yield* Call).release.definition.accounts) return yield* answer(visit, form);
     const { title, why } = missing[visit.language.texts];
-    const body = html`<h1>${title}</h1>
-      <p class="lead">${why}</p>`;
+    const body = html`<p class="lead">${why}</p>`;
     return yield* show(visit, { title, status: 404, body });
   }),
 });

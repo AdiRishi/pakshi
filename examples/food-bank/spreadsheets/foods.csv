@@ -1,0 +1,21 @@
+name,shelf,wanted,perPerson,perParcel,contains,needs,container
+"Tinned tomatoes, 400 g",A1,120,1,1,,,Tin
+"Baked beans, 400 g",A2,100,1,0,,,Tin
+"Tinned tuna, 145 g",A3,80,1,0,Fish,,Tin
+"Tinned meatballs, 400 g",A4,40,0,1,"Meat,Gluten",Cooker,Tin
+"Vegetable soup, 400 g",A5,60,1,0,,,Tin
+"Tinned peaches, 410 g",A6,50,0,1,,,Tin
+"Pasta, 500 g",B1,90,0,2,Gluten,Cooker,Packet
+"Rice, 1 kg",B2,60,0,1,,Cooker,Packet
+"Red lentils, 500 g",B3,40,0,1,,Cooker,Packet
+"Porridge oats, 1 kg",B4,50,0,1,Gluten,,Packet
+"Cornflakes, 500 g",B5,50,0,1,Gluten,,Box
+"Peanut butter, 340 g",C1,30,0,1,Nuts,,Jar
+"Strawberry jam, 454 g",C2,30,0,1,,,Jar
+"Pasta sauce, 500 g",C3,50,0,1,,Cooker,Jar
+"UHT milk, 1 l",D1,100,1,0,Milk,,Box
+"Orange squash, 1 l",D2,40,0,1,,,Bottle
+"Tea bags, 80",D3,40,0,1,,,Box
+"Cheddar, 350 g",E1,24,0,0,Milk,Fridge,Packet
+"Nappies, size 4",F1,30,0,0,,,Packet
+"Toothpaste, 75 ml",F2,40,0,1,,,Box

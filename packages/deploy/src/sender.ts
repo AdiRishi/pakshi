@@ -30,7 +30,7 @@ export const checkSender = Effect.fn("checkSender")(function* ({
   const domain = /@([^@>\s]+)>?\s*$/u.exec(email.from)?.[1]?.toLowerCase() ?? "";
   const { id } = yield* Account;
   const without = accounts?.signInWith.includes("email")
-    ? "Until then no email goes out, so visitors can't sign in."
+    ? "Until then no email goes out, so visitors can't sign in. To try an account yourself, run `pakshi sign-in <email>`."
     : "Until then no email goes out.";
   return yield* canSend(domain).pipe(
     Effect.map((ready) => {

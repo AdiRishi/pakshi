@@ -24,8 +24,7 @@ export const linkRoutes = [
       const linked = yield* findLinked(token);
       if (!linked) return yield* startAgain(visit, form);
       const say = texts[visit.language.texts];
-      const body = html`<h1>${say.signIn}</h1>
-        <p class="lead">
+      const body = html`<p class="lead">
           ${say.linkLead.before}<strong>${linked.email}</strong>${say.linkLead.after}
         </p>
         ${formTo({ to: linkPath }, hidden("token", token), button(say.signIn))}`;

@@ -2,7 +2,6 @@ import { Call } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
-import { Colours } from "../colours/colours.ts";
 import { writeCookie, type NewCookie } from "../cookies.ts";
 import { attributes, Html, html } from "../html.ts";
 import { stylesFor } from "./styles.ts";
@@ -10,6 +9,8 @@ import type { Visit } from "./visit.ts";
 
 export interface Page {
   readonly title: string;
+  /** What stands above the body, if it isn't the title. `null` for nothing. */
+  readonly heading?: string | null;
   readonly body: Html;
   readonly status?: number;
   readonly cookies?: readonly NewCookie[];
@@ -53,10 +54,13 @@ const answer = (
 const followSite = `try{let s=getComputedStyle(frameElement).colorScheme;document.documentElement.style.colorScheme=s==="normal"?"light":s}catch{}`;
 
 const write = Effect.fnUntraced(function* (visit: Visit, page: Page) {
-  const { name } = (yield* Call).release.definition;
-  const styles = stylesFor(yield* (yield* Colours).read);
+  const { name, pages } = (yield* Call).release.definition;
+  const styles = stylesFor(pages.look);
   const nonce = crypto.randomUUID();
   const { language, framed } = visit;
+  const { title, heading = title } = page;
+  // In a frame, the page around it has the first heading.
+  const level = framed ? "h2" : "h1";
   const run = (code: string) => new Html(`<script nonce="${nonce}">${code}</script>`);
   const document = html`<!doctype html>
 <html${attributes({ lang: language.tag, class: framed && "framed" })}>
@@ -64,7 +68,7 @@ const write = Effect.fnUntraced(function* (visit: Visit, page: Page) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>${page.title} | ${name}</title>
+<title>${title} | ${name}</title>
 ${page.refreshAfter !== undefined && html`<meta http-equiv="refresh" content="${page.refreshAfter}" />`}
 ${framed && run(followSite)}
 <style nonce="${nonce}">${new Html(styles)}</style>
@@ -73,6 +77,7 @@ ${framed && run(followSite)}
 <div${attributes({ class: page.wide ? "column wide" : "column" })}>
 ${!framed && html`<p class="site"><a href="/">${name}</a></p>`}
 <main>
+${heading !== null && new Html(`<${level} class="title">${html`${heading}`.text}</${level}>`)}
 ${page.body}
 </main>
 </div>
@@ -88,6 +93,7 @@ ${page.script !== undefined && run(page.script)}
     ...(origins.length ? [["frame-src", ...origins].join(" ")] : []),
     `style-src 'nonce-${nonce}'`,
     ["img-src 'self'", ...origins].join(" "),
+    "font-src 'self'",
     `form-action ${["'self'", ...(page.formsLeadTo ?? [])].join(" ")}`,
     "frame-ancestors 'self'",
     "base-uri 'none'",
@@ -99,7 +105,7 @@ ${page.script !== undefined && run(page.script)}
   return answer(visit, document.text, page.status ?? 200, headers, page.cookies);
 });
 
-/** Shows a page of Pakshi, in the site's colours. */
+/** Shows a page of Pakshi, with its title as the heading and in the site's look. */
 export const show = (visit: Visit, page: Page) => write(visit, page);
 
 /** Goes on to another page of Pakshi, in the same frame if there is one. */
@@ -124,6 +130,7 @@ export const leave = Effect.fnUntraced(function* (
   </p>`;
   return yield* write(visit, {
     title,
+    heading: null,
     body,
     ...(cookies && { cookies }),
     script: `top.location.replace(document.getElementById("go").href)`,

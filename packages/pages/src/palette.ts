@@ -1,3 +1,6 @@
+import type { SiteDefinition } from "@repo/definition";
+
+type Look = NonNullable<SiteDefinition["pages"]["look"]>;
 type Rgb = readonly [red: number, green: number, blue: number];
 
 const black: Rgb = [0x17, 0x18, 0x1a];
@@ -62,14 +65,18 @@ export interface Palette {
   readonly danger: string;
 }
 
-function paletteOn(background: string, accent: string | null): Palette {
+function paletteOn(background: string, { accent, text: chosen }: Look): Palette {
   const behind = parse(background);
   const pureBlack: Rgb = [0, 0, 0];
   const pureWhite: Rgb = [255, 255, 255];
+  const furthest = strongest(behind, pureBlack, pureWhite);
   // On a middle grey only pure black or white is readable.
   const soft = strongest(behind, black, white);
-  const text = contrast(soft, behind) >= 7 ? soft : strongest(behind, pureBlack, pureWhite);
-  const main = readable(accent === null ? text : parse(accent), text, behind, 4.5);
+  const text =
+    chosen === undefined
+      ? readable(soft, furthest, behind, 7)
+      : readable(parse(chosen), furthest, behind, 4.5);
+  const main = readable(accent === undefined ? text : parse(accent), text, behind, 4.5);
   return {
     background,
     text: write(text),
@@ -83,20 +90,15 @@ function paletteOn(background: string, accent: string | null): Palette {
   };
 }
 
-export interface ChosenColours {
-  /** Buttons and links, as in "#1d4ed8". `null` uses the colour of the text. */
-  readonly accent: string | null;
-  /** `null` is white, and almost black for visitors who prefer dark pages. */
-  readonly background: string | null;
-}
-
 /**
- * Makes the two palettes of a page. Whatever staff choose, people can read it: a colour that is too
- * close to the background moves towards the text until it isn't.
+ * Makes the two palettes of a page. Whatever the site's code says, people can read it: a colour that
+ * is too close to the background moves towards the text until it isn't.
  */
-export function palettesFor({ accent, background }: ChosenColours) {
-  const light = paletteOn(background ?? paper, accent);
-  // A site that is dark stays the same for everybody.
-  const isDark = luminance(parse(light.background)) < luminance(parse(light.text));
-  return { light, dark: isDark ? light : paletteOn(night, accent) };
+export function palettesFor(look: Look = {}) {
+  // Whoever chose a background has one site for everybody, whatever their device prefers.
+  if (look.background !== undefined) {
+    const own = paletteOn(look.background, look);
+    return { light: own, dark: own };
+  }
+  return { light: paletteOn(paper, look), dark: paletteOn(night, look) };
 }

@@ -12,7 +12,7 @@ import { runningPlansOf } from "../books/running-plans.ts";
 import type { PaymentsInput } from "../contract/index.ts";
 import { moneyText } from "../money-text.ts";
 import type { Amount } from "../provider/index.ts";
-import { providerNameFor, Providers } from "../providers.ts";
+import { checkKeys, providerNameFor, Providers } from "../providers.ts";
 import { opensOf } from "../rules/opens.ts";
 import { answersAgain, nothingToPay, purchaseName, type Sale } from "../rules/purchase.ts";
 import { decide } from "../rules/taking-over.ts";
@@ -82,6 +82,7 @@ const startSale = Effect.fnUntraced(function* (
   saveGoods: SaveGoods | null,
 ) {
   const provider = yield* providerNameFor(sale.amount.currency);
+  if (sale.amount.minor > 0) yield* checkKeys(sale.amount.currency);
   yield* checkLeast(provider, sale.amount);
   if (sale.first !== null) yield* checkLeast(provider, { ...sale.amount, minor: sale.first });
   const buyer = yield* readBuyer(sale, input.buyer);
@@ -107,13 +108,12 @@ const startSale = Effect.fnUntraced(function* (
 
 /** Nobody could pay less than a provider charges, so the site hears of it at once. */
 const checkLeast = Effect.fnUntraced(function* (name: string, amount: Amount) {
-  // Without its keys nobody can pay at all, and the payment page says so.
-  const provider = yield* Effect.option((yield* Providers).get(name));
-  if (provider._tag === "None" || amount.minor === 0) return;
-  const least = provider.value.least(amount.currency);
+  if (amount.minor === 0) return;
+  const provider = yield* (yield* Providers).get(name);
+  const least = provider.least(amount.currency);
   if (amount.minor < least)
     return yield* invalid(
-      `${provider.value.name} charges no less than ${moneyText({ ...amount, minor: least }, "en")}.`,
+      `${provider.name} charges no less than ${moneyText({ ...amount, minor: least }, "en")}.`,
     );
 });
 

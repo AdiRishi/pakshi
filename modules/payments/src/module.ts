@@ -26,7 +26,7 @@ import { actJob, compareJob, sweepJob } from "./jobs.ts";
 import { compareAll } from "./notices/compare.ts";
 import { readAgain } from "./notices/receive.ts";
 import { sweep } from "./notices/sweep.ts";
-import { connectProvider, providersIn, type Providers } from "./providers.ts";
+import { connectProvider, Providers, providersIn } from "./providers.ts";
 import {
   cancel,
   getPayment,
@@ -70,7 +70,10 @@ const checkRenewals = Effect.fnUntraced(function* ({ payments }: SiteDefinition)
 });
 
 const connectProviders = Effect.fn("payments.connect")(function* (site: SiteDefinition) {
-  for (const name of providersIn(site))
+  const { missing } = yield* Providers;
+  for (const name of providersIn(site)) {
+    // The site is online before its owner has these keys, and saving the last one runs this again.
+    if ((yield* missing(name)).length) continue;
     yield* connectProvider(name).pipe(
       Effect.catchTags({
         ProviderRefused: ({ message }) => Effect.fail(new Refusal({ code: "invalid", message })),
@@ -79,6 +82,7 @@ const connectProviders = Effect.fn("payments.connect")(function* (site: SiteDefi
         SqlError: (error) => Effect.die(error),
       }),
     );
+  }
 });
 
 /** `about` describes the providers, because they are other modules. */
@@ -115,7 +119,6 @@ export const paymentsModule = (
       fr: "Rien n'est perdu. Si cela reste ici, vérifiez les clés du prestataire de paiement.",
     },
   }),
-  settings: (site) => providersIn(site).flatMap((name) => Object.keys(about(name)?.settings ?? {})),
   schedules: ({ payments }) =>
     payments
       ? [

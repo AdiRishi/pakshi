@@ -37,6 +37,13 @@ it("signs somebody in with a code, and brings them and their cart back", async (
   expect(visitorOf(browser).session).toBeNull();
 });
 
+it("brings somebody back who followed a link without returnTo", async () => {
+  const site = await openSite();
+  const from = "https://school.example/courses?page=2";
+  const page = await site.browser().open(signInPage, { headers: { Referer: from } });
+  expect(page.forms[0]?.values).toContainEqual(["returnTo", from]);
+});
+
 it("stops accepting codes after five wrong ones, also when they come together", async () => {
   const site = await openSite();
   const browser = site.browser();

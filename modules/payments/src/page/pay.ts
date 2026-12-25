@@ -207,10 +207,9 @@ export const comeBack = Effect.fnUntraced(function* (visit: Visit) {
   return yield* show(visit, {
     title: say.waiting,
     refreshAfter: waitsFor > patience ? 15 : 3,
-    body: html`<h1>${say.waiting}</h1>
-      <p class="lead" role="status">
-        ${waitsFor > 5 * patience ? say.waitingLong : say.waitingWhy}
-      </p>`,
+    body: html`<p class="lead" role="status">
+      ${waitsFor > 5 * patience ? say.waitingLong : say.waitingWhy}
+    </p>`,
   });
 });
 

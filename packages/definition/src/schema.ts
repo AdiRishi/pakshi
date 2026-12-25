@@ -52,7 +52,7 @@ const Field = Schema.Union([
   }),
   kind("money", { ...common, currency: Name, default: optional(WireMoney) }),
   kind("boolean", { ...common, default: optional(Schema.Boolean) }),
-  kind("date", common),
+  kind("date", { ...common, default: optional(Schema.String) }),
   kind("datetime", common),
   kind("time", { ...common, default: optional(Schema.String) }),
   kind("select", {
@@ -161,6 +161,15 @@ export const SiteDefinitionSchema: Schema.Codec<SiteDefinition> = Schema.Struct(
     account: optional(Path),
     payment: optional(Path),
     checkout: optional(Path),
+    look: optional(
+      Schema.Struct({
+        accent: optional(Schema.String),
+        background: optional(Schema.String),
+        text: optional(Schema.String),
+        font: optional(Schema.String),
+        headingFont: optional(Schema.String),
+      }),
+    ),
   }),
   secrets: Names,
   extensionEvents: optional(
