@@ -2,6 +2,7 @@ import { hashOf, LoginNeeded } from "@repo/cloud-contract";
 import { expect, it } from "vitest";
 
 import { allowComputer, listComputers } from "../src/logins";
+import { site } from "../src/site";
 import { commandOf, invite, local } from "./cloud";
 
 it("gives nothing away to somebody who sends their own login link to another person", async () => {
@@ -29,13 +30,22 @@ it("ends a login with its code, when its owner disconnects it, and after a month
     "lena's laptop",
   );
 
-  const mira = await invite("mira");
-  await local.advance("20 days");
+  const readLogin = async () => (await lena.visitor.run(listComputers))[0];
+  const id = (await readLogin())?.id ?? "";
+  // Moving the clock by a month would run each job of every minute.
+  const wasUsed = (daysAgo: number) =>
+    lena.visitor.run(() => {
+      const usedAt = new Date(site.now().getTime() - daysAgo * 24 * 60 * 60_000);
+      return site.data.logins.update(id, { usedAt });
+    });
+  await wasUsed(29);
   await listProjects();
-  await local.advance("20 days");
-  expect(await listProjects()).toHaveLength(1);
-  await expect(mira.status()).rejects.toThrow(LoginNeeded);
+  expect((await readLogin())?.usedAt.getTime()).toBeGreaterThan(Date.now() - 60_000);
+  await wasUsed(31);
+  await expect(listProjects()).rejects.toThrow(LoginNeeded);
+  expect(await readLogin()).toBeUndefined();
+  await wasUsed(0);
 
   await lena.ask((cloud) => cloud.account.logout());
   await expect(listProjects()).rejects.toThrow(LoginNeeded);
-}, 90_000);
+});
