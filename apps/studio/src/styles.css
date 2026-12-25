@@ -132,6 +132,22 @@
 }
 
 @layer components {
+  /* A sheet of paper has only what was made for it, in the colours of ink. */
+  .only-printed {
+    display: none;
+  }
+  @media print {
+    :root:has(.only-printed) {
+      color-scheme: light;
+      body > :not(.only-printed) {
+        display: none;
+      }
+    }
+    .only-printed {
+      display: block;
+    }
+  }
+
   .rich-text {
     overflow-wrap: break-word;
     white-space: break-spaces;

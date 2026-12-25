@@ -22,6 +22,8 @@ interface ListPageProps<Data> {
   onView: ChangeView;
   query: UseInfiniteQueryResult<Data>;
   isEmpty: boolean;
+  /** It starts with a part, such as what waits, so an empty list still has its choices. */
+  isPart?: boolean;
   /** When there is nothing at all, and not only nothing that fits the filters. */
   empty: ReactNode;
   children: ReactNode;
@@ -39,13 +41,14 @@ export function ListPage<Data>({
   onView,
   query,
   isEmpty,
+  isPart = false,
   empty,
   children,
 }: ListPageProps<Data>) {
   const { t } = useTranslation();
   const explain = useExplain();
-  const isNarrowed = Boolean(view.q ?? view.where ?? view.show);
-  const hasTools = isNarrowed || !isEmpty || query.isPending;
+  const isNarrowed = Boolean(view.q ?? view.where ?? (isPart ? undefined : view.show));
+  const hasTools = isPart || isNarrowed || !isEmpty || query.isPending;
   return (
     <Page title={title} note={note} actions={actions}>
       {intro}

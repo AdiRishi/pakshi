@@ -10,7 +10,7 @@ export function MenuItems({ onOpen }: { onOpen?: () => void }) {
   return groups.map((group) => {
     const inside = items.filter((item) => item.group === group);
     if (!inside.length) return null;
-    const heading = group === "website" || group === "daily" || group === "reports";
+    const heading = group !== "start" && group !== "manage";
     return (
       <div key={group}>
         {heading && (

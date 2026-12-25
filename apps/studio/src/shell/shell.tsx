@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { Outlet, useLocation } from "@tanstack/react-router";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { meQuery, type Me } from "../api.ts";
 import { LoadFailed } from "../components/states.tsx";
+import { inStaffWords } from "../shop/labels.ts";
 import { MeProvider } from "./me.ts";
 import { loadPart } from "./part.ts";
 import { Rail } from "./rail.tsx";
@@ -45,10 +46,11 @@ function Studio() {
   const { t } = useTranslation("start");
   const site = useQuery(siteQuery);
   const main = useFocusOnNewPage();
+  const named = useMemo(() => site.data && inStaffWords(site.data, t), [site.data, t]);
   if (site.isLoadingError) return <Unreachable error={site.error} retry={() => site.refetch()} />;
-  if (!site.data) return null;
+  if (!named) return null;
   return (
-    <SiteProvider value={site.data}>
+    <SiteProvider value={named}>
       <a
         href="#content"
         onClick={(event) => {

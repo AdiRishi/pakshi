@@ -1,4 +1,4 @@
-import { decimalsOf, readDecimal, wireMoney } from "@repo/definition";
+import { wireMoney } from "@repo/definition";
 import { StaffRefusal } from "@repo/staff-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -11,6 +11,7 @@ import { TextField } from "../components/field.tsx";
 import { Loading, LoadFailed } from "../components/states.tsx";
 import { toasts } from "../components/toasts.tsx";
 import { useExplain } from "../errors.ts";
+import { useAmounts } from "./amounts.ts";
 import type { Payment } from "./data.ts";
 import { SecondStep } from "./second-step.tsx";
 import { useBuyerName, useMoney, useNames } from "./words.ts";
@@ -111,19 +112,12 @@ function RefundForm({ prepared, name, help, isTest, onRefund, ...dialog }: Refun
   const keeps = cancels === null || (chosen ?? (typed === undefined ? "end" : "keep")) === "keep";
   const [most, currency] = (keeps ? left : cancels.most).$money;
   const [usual] = (keeps ? left : cancels.usual).$money;
-  const decimals = decimalsOf(currency);
-  const minor =
-    typed === undefined
-      ? usual
-      : (readDecimal(typed.replaceAll(/\p{Sc}/gu, ""), decimals)?.units ?? 0);
+  const amounts = useAmounts(currency);
+  const minor = typed === undefined ? usual : (amounts.read(typed)?.$money[0] ?? 0);
   const amount = wireMoney(minor, currency);
   const isTooMuch = minor > most;
   const isFine = minor > 0 && !isTooMuch;
 
-  const plain = new Intl.NumberFormat(i18n.language, {
-    minimumFractionDigits: decimals,
-    useGrouping: false,
-  });
   const list = new Intl.ListFormat(i18n.language);
   const ends = cancels && [
     ...cancels.records.map((record) =>
@@ -153,7 +147,7 @@ function RefundForm({ prepared, name, help, isTest, onRefund, ...dialog }: Refun
         tag={t("refund.of", { amount: money(wireMoney(most, currency)) })}
         inputMode="decimal"
         autoComplete="off"
-        value={typed ?? plain.format(usual / 10 ** decimals)}
+        value={typed ?? amounts.write(wireMoney(usual, currency))}
         onFocus={({ target }) => target.select()}
         onChange={({ target }) => setTyped(target.value)}
         error={

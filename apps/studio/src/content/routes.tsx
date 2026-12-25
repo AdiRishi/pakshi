@@ -1,3 +1,4 @@
+import { isOfShop } from "@repo/definition";
 import { createRoute, getRouteApi } from "@tanstack/react-router";
 import { FileText, PanelTop } from "lucide-react";
 import * as z from "zod/mini";
@@ -18,7 +19,7 @@ const root = createRoute({
     menu: ({ site }) =>
       [
         ...site.collections.filter(({ made }) => made === "single"),
-        ...site.collections.filter(({ made }) => made === "content"),
+        ...site.collections.filter(({ made, name }) => made === "content" && !isOfShop(name)),
       ].map(({ name, label, made }) => ({
         group: "website",
         label,

@@ -24,9 +24,9 @@ type Item = Answer<"attention.list">[number];
 /** Where an item leads, or nothing if this person doesn't see that part. */
 function linkOf({ opens }: Item, { collections }: Site): LinkProps | undefined {
   if (!opens) return undefined;
-  // Studio has no pages for the shop yet.
-  if (opens.place === "orders" || opens.place === "stock" || opens.place === "deliveries")
-    return undefined;
+  if (opens.place === "orders") return { to: "/shop/orders" };
+  if (opens.place === "stock") return { to: "/shop/stock" };
+  if (opens.place === "deliveries") return { to: "/shop/deliveries" };
   if (opens.place === "payments") return { to: "/payments" };
   if (opens.place === "payment") return { to: "/payments/$id", params: { id: opens.id } };
   if (opens.place === "subscription")
@@ -261,7 +261,9 @@ function Lately({ items }: { items: readonly Item[] }) {
 /** The first day. Nothing has happened, so it says where to begin. */
 function Beginning() {
   const { t } = useTranslation("start");
-  const places = useMenu().filter(({ group }) => group === "website" || group === "daily");
+  const places = useMenu().filter(
+    ({ group }) => group !== "start" && group !== "reports" && group !== "manage",
+  );
   if (!places.length) return <p className="max-w-[50ch] text-pretty">{t("today.noAccess")}</p>;
   return (
     <section>

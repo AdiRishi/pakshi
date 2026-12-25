@@ -1,11 +1,12 @@
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import clsx from "clsx";
-import { useRef, type ReactNode, type SubmitEvent } from "react";
+import { useEffect, useRef, type ReactNode, type SubmitEvent } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "./button.tsx";
 import { Alert } from "./states.tsx";
+import { toasts } from "./toasts.tsx";
 
 const sizes = { medium: "sm:max-w-lg", large: "sm:max-w-2xl", wide: "sm:max-w-5xl" };
 
@@ -32,6 +33,10 @@ export function Dialog({
   finalFocus,
   children,
 }: DialogProps) {
+  useEffect(() => {
+    // On a phone, it would cover the buttons of the dialog.
+    if (open) toasts.close();
+  }, [open]);
   return (
     <BaseDialog.Root
       open={open}
@@ -77,6 +82,8 @@ interface FormDialogProps {
   title: string;
   description?: ReactNode;
   action: string;
+  /** What closes it, where "Cancel" could mean the action too. */
+  dismiss?: string;
   danger?: boolean;
   pending: boolean;
   /** Why the last attempt changed nothing. */
@@ -93,6 +100,7 @@ export function FormDialog({
   title,
   description,
   action,
+  dismiss,
   danger = false,
   pending,
   problem,
@@ -124,7 +132,7 @@ export function FormDialog({
         {problem && <Alert>{problem}</Alert>}
         {children}
         <DialogActions>
-          <Button onClick={onClose}>{t("common.cancel")}</Button>
+          <Button onClick={onClose}>{dismiss ?? t("common.cancel")}</Button>
           <Button type="submit" variant={danger ? "danger" : "primary"} pending={pending}>
             {action}
           </Button>
