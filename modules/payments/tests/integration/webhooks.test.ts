@@ -36,7 +36,7 @@ it("keeps one webhook at each provider, reads its notices, and takes it away aga
   const notify = async (url: string, secret: string) => {
     const request = new Request(url, { method: "POST", headers: { "signed-with": secret } });
     const visitor = { session: null, guest: null, address: "203.0.113.7", preview: null };
-    return (await site.fetchPage(request, visitor)).status;
+    return (await site.fetchPage(request, { visitor })).status;
   };
   await site.goLive();
   await site.goLive();
