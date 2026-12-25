@@ -6,12 +6,24 @@ import type { Statement } from "effect/sql/Statement";
 import { Books } from "../books/books.ts";
 import { recordFor, type Payment, type Subscription } from "../books/rows.ts";
 import type { PaymentLine, StaffInput, SubscriptionLine } from "../contract/staff.ts";
+import { isTestAccount } from "../provider-tools/index.ts";
 import { statusOf } from "../reading/present.ts";
 import { totalOf } from "../rules/money.ts";
 
 const pageSize = 50;
 
-const paymentLine = (payment: Payment): PaymentLine => ({
+/** Writes payments as lines, with what the accounts that got the money say about them. */
+const paymentLines = Effect.fnUntraced(function* (books: Books, payments: readonly Payment[]) {
+  const { sql } = books;
+  const paidBy = payments.flatMap((payment) => payment.paidBy ?? []);
+  const attempts = yield* books.attempts(sql`${sql.in("id", [...paidBy, ""])}`);
+  const tests = new Set(
+    attempts.filter(({ account }) => isTestAccount(account)).map(({ id }) => id),
+  );
+  return payments.map((payment) => paymentLine(payment, tests.has(payment.paidBy ?? "")));
+});
+
+const paymentLine = (payment: Payment, isTest: boolean): PaymentLine => ({
   id: payment.id,
   title: payment.title,
   amount: wireMoney(payment.amount, payment.currency),
@@ -21,6 +33,7 @@ const paymentLine = (payment: Payment): PaymentLine => ({
   createdAt: payment.createdAt,
   paidAt: payment.paidAt,
   subscription: payment.subscriptionId,
+  isTest,
 });
 
 const stateOf = ({
@@ -42,6 +55,7 @@ const subscriptionLine = (one: Subscription): SubscriptionLine => ({
   state: stateOf(one),
   buyer: { name: one.buyerName, email: one.buyerEmail },
   paidUntil: one.paidUntil,
+  isTest: one.account !== null && isTestAccount(one.account),
 });
 
 /** The rows after the last one of the page before, which the cursor names. */
@@ -99,7 +113,7 @@ export const searchPayments = Effect.fnUntraced(function* (input: StaffInput<"mo
     pageSize + 1,
   );
   const { items, nextCursor } = pageOf(rows);
-  return { items: items.map(paymentLine), nextCursor };
+  return { items: yield* paymentLines(books, items), nextCursor };
 });
 
 export const searchSubscriptions = Effect.fnUntraced(function* (
@@ -139,7 +153,7 @@ export const showPayment = Effect.fnUntraced(function* ({ id }: StaffInput<"mone
   const attempt = paidBy === null ? null : yield* books.attempt(paidBy);
   const refunds = yield* books.refunds(sql`source = ${id} OR payment_id = ${id}`);
   return {
-    ...paymentLine(payment),
+    ...paymentLine(payment, attempt !== null && isTestAccount(attempt.account)),
     left: wireMoney(totalOf(left), currency),
     credit: wireMoney(credit, currency),
     creates,
@@ -170,7 +184,7 @@ export const showSubscription = Effect.fnUntraced(function* ({
   return {
     ...subscriptionLine(one),
     card: one.method?.label ?? null,
-    payments: payments.map(paymentLine),
+    payments: yield* paymentLines(books, payments),
     story: yield* storyOf(books, sql`subscription_id = ${id}`),
   };
 });

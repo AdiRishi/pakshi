@@ -1,6 +1,6 @@
 import type { PaymentProvider } from "@repo/payments/provider";
+import { accountOf } from "@repo/payments/provider-tools";
 import * as Effect from "effect/Effect";
-import * as Redacted from "effect/Redacted";
 
 import { razorpayApi } from "./api.ts";
 import { charges } from "./charge.ts";
@@ -20,7 +20,7 @@ export function make(settings: RazorpaySettings): PaymentProvider {
   const mandate = mandates(api);
   return {
     name: "Razorpay",
-    account: Redacted.value(settings.RAZORPAY_ACCOUNT).trim().replace(/^acc_/u, ""),
+    account: accountOf(settings.RAZORPAY_ACCOUNT, settings.RAZORPAY_KEY_ID).replace("acc_", ""),
     currencies,
     least,
     renewals: {

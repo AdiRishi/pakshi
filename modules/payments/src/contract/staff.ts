@@ -21,6 +21,8 @@ const PaymentLine = Schema.Struct({
   createdAt: Time,
   paidAt: Schema.NullOr(Time),
   subscription: Text,
+  /** It was paid with test keys, so no real money moved. */
+  isTest: Schema.Boolean,
 });
 export type PaymentLine = typeof PaymentLine.Type;
 
@@ -32,6 +34,8 @@ const SubscriptionLine = Schema.Struct({
   state: Schema.Literals(["waiting", "active", "failing", "cancelled", "over"]),
   buyer: Schema.Struct({ name: Text, email: Text }),
   paidUntil: Time,
+  /** It was paid with test keys, so no real money moved. */
+  isTest: Schema.Boolean,
 });
 export type SubscriptionLine = typeof SubscriptionLine.Type;
 
@@ -143,7 +147,7 @@ export const PaymentsStaffCalls = calls(
     output: Schema.Null,
     staff: givesMoneyBack,
   }),
-  /** For the bookkeeper: each payment and each refund of a time, as a CSV file. */
+  /** For the bookkeeper: each payment and each refund of a time, as a CSV file. Tests stay out. */
   call("money.export", {
     input: { from: Time, until: Time },
     output: Schema.Struct({ name: Schema.String, csv: Schema.String }),

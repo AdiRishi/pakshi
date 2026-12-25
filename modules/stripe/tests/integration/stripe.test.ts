@@ -41,6 +41,11 @@ providerCases(
   },
 );
 
+it("counts test keys as an account of their own", () => {
+  expect(withKey("rk_live_x").account).toBe(account);
+  expect(withKey("rk_test_x").account).toBe(`test:${account}`);
+});
+
 it("counts each currency as Pakshi does, or in smaller units", () => {
   const others = currencies
     .map((currency) => [currency, theirs({ minor: 1, currency })] as const)

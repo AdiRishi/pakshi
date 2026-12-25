@@ -1,7 +1,11 @@
 import * as mips from "@repo/mips";
 import { inDatabase, pretendBank, pretendProvider } from "@repo/payments/pretend";
 import { type PaymentProvider, ProviderUnclear } from "@repo/payments/provider";
-import type { ProviderSettings, SettingValues } from "@repo/payments/provider-tools";
+import {
+  accountOf,
+  type ProviderSettings,
+  type SettingValues,
+} from "@repo/payments/provider-tools";
 import { Providers } from "@repo/payments/runtime";
 import * as razorpay from "@repo/razorpay";
 import { Database, Settings } from "@repo/runtime";
@@ -56,7 +60,7 @@ const realProviders = Layer.effect(
     const openStripe = Effect.gen(function* () {
       const { STRIPE_WEBHOOK_SECRET: _, ...asked } = stripe.settings;
       const values = yield* valuesOf(asked);
-      const account = Redacted.value(values.STRIPE_ACCOUNT).trim();
+      const account = accountOf(values.STRIPE_ACCOUNT, values.STRIPE_SECRET_KEY);
       const { own, secret } = yield* stripeSecret(account);
       // Without it, no notice can be genuine, and Pakshi still asks Stripe by the clock.
       const known = secret ?? Redacted.make(crypto.randomUUID());
