@@ -78,6 +78,8 @@ A product is `ProductBase`, the shop's own fields, and `url` and `seo` if the sh
 
 The site asks for `data.preview` when a browser has the cookie `pakshi-preview`. If the answer isn't `null`, reads return the draft, every other call is refused, and the site's Worker adds a bar and stops caches.
 
+The site asks for `data.find_moved` with `{ path }` when no page of its own answers. It gets the path of the page that an address of an old website leads to, or `null`.
+
 The site asks for `forms.questions` before it renders a page, if a form in the definition has `staffQuestions`.
 
 ## Addresses that browsers use
