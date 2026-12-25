@@ -33,7 +33,10 @@ export const site = defineSite({
       }),
     },
   },
-  pages: { signIn: "/sign-in" },
+  pages: {
+    signIn: "/sign-in",
+    look: { accent: "#10313a", background: "#ffffff", text: "#10313a" },
+  },
   data: {
     info: single({
       label: "Opening times and address",
