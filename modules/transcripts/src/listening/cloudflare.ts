@@ -1,4 +1,5 @@
 import type { Ai } from "@cloudflare/workers-types";
+import { WorkersAi } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { ListeningFailed, NotSound, type Phrase, type Sound, UsedUp } from "./listening.ts";
@@ -29,7 +30,7 @@ const streamOf = (parts: Sound["sound"]) =>
   });
 
 /** Whisper finds out by itself which language somebody speaks. */
-export const cloudflareListening =
+const listenWith =
   (ai: Ai) =>
   ({ sound, type }: Sound) =>
     Effect.tryPromise({
@@ -48,3 +49,9 @@ export const cloudflareListening =
         ),
       ),
     );
+
+/** The model that writes down speech. A computer without Workers AI has `null`. */
+export const listening = Effect.map(
+  WorkersAi,
+  (found) => found && { listen: listenWith(found.ai), hoursADay: found.hoursHeardADay },
+);

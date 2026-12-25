@@ -7,6 +7,7 @@ import type { Call } from "./calls/call.ts";
 import type { AnyCalls } from "./calls/dispatch.ts";
 import type { Migrations } from "./database/migrations.ts";
 import type { Schedule } from "./jobs/schedule.ts";
+import type { Runnable, RunnableOperation } from "./operations/run.ts";
 import type { Refusal } from "./refusal.ts";
 import type { Words } from "./words.ts";
 
@@ -18,11 +19,15 @@ export interface Module<Services = never> {
   /** Permanent. Its migrations belong to this name. */
   readonly id: string;
   readonly migrations: Migrations;
-  /** What the site can ask for. */
+  /** What `defineModule` makes of its contract and the handlers. */
+  readonly operations?: readonly RunnableOperation<Services>[];
+  /** What the queue brings, made with `doing`. */
+  readonly work?: readonly Runnable<Services>[];
+  /** What the site can ask for, in a module that has no contract with operations yet. */
   readonly calls?: AnyCalls;
-  /** What staff can ask for in Studio. */
+  /** The same for staff in Studio. */
   readonly staff?: AnyCalls;
-  /** What the queue brings. */
+  /** The same for the queue. */
   readonly jobs?: AnyCalls;
   /**
    * Makes the database fit a new definition, while the live release goes on. It may only add. It

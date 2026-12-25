@@ -29,24 +29,53 @@ interface Said {
 
 /** A sentence of Pakshi's own, as the types carry it. */
 const advice = /(?:Problem|Unavailable|TurnedOff)<["'`]|Property '"/u;
+const sentence = /(?:Problem|Unavailable|TurnedOff)<(?:"(?:[^"\\]|\\.)*"|`(?:[^`\\]|\\.)*`)>/u;
 const heading = /^\/\/ (\d+\. .+)$/u;
-const longest = 420;
-const cut = (text: string) => (text.length > longest ? `${text.slice(0, longest)} […]` : text);
-/** A later line is kept from its sentence on, which often stands at its end. */
-const fromAdvice = (line: string) => {
-  const at = advice.exec(line)?.index ?? 0;
-  return at > longest / 2 ? `[…] ${cut(line.slice(at))}` : cut(line);
-};
+/** A type as TypeScript quotes it in a message. A text inside it may have an apostrophe. */
+const quoted = /'((?:"(?:[^"\\]|\\.)*"|`(?:[^`\\]|\\.)*`|[^'"`])*)'/gu;
+/** About where TypeScript stops writing a type when an agent compiles. */
+const longestType = 160;
+
+/**
+ * A type as an agent reads it in an ordinary folder: cut where TypeScript would stop. The check
+ * compiles without TypeScript's own shortening, which ends a type at another place wherever the path
+ * to the repository has another length, and cuts every type here instead. A sentence of Pakshi's that
+ * begins before that place stays whole, as a text does with TypeScript. One that begins behind it is
+ * cut away, and so doesn't count as said.
+ */
+function essenceOfType(type: string) {
+  if (type.length <= longestType || /^"(?:[^"\\]|\\.)*"$/u.test(type)) return type;
+  const said = sentence.exec(type);
+  const end =
+    said && said.index < longestType
+      ? Math.max(longestType, said.index + said[0].length)
+      : longestType;
+  return end < type.length ? `${type.slice(0, end)}…` : type;
+}
+
+/** A line with TypeScript's own words, and of each type what `essenceOfType` keeps. */
+const essenceOf = (line: string) =>
+  line.replaceAll(quoted, (_, type: string) => `'${essenceOfType(type)}'`);
+
+/** The compiler of whoever owns the project, so that the check runs without a package script. */
+export function compilerOf(project: string): string {
+  const here = join(project, "node_modules/.bin/tsc");
+  if (existsSync(here)) return here;
+  const above = dirname(project);
+  if (above === project) throw new Error("Install the workspace first: no tsc was found.");
+  return compilerOf(above);
+}
 
 /** What the compiler says about everything in the project, with the mistakes laid open in a copy. */
 function compile({ project, file }: Asked, shown: string) {
   const copy = file.replace(/(\.tsx?)$/u, ".shown$1");
   writeFileSync(copy, shown);
   try {
-    const { stdout } = spawnSync("tsc", ["-p", project, "--pretty", "false"], {
-      encoding: "utf8",
-      shell: false,
-    });
+    const { stdout } = spawnSync(
+      compilerOf(project),
+      ["-p", project, "--pretty", "false", "--noErrorTruncation"],
+      { encoding: "utf8", shell: false, maxBuffer: 256 * 1024 * 1024 },
+    );
     return { copy: relative(process.cwd(), copy), output: stdout.split("\n") };
   } finally {
     rmSync(copy);
@@ -63,18 +92,18 @@ export function checkMistakes(asked: Asked) {
   const elsewhere: string[] = [];
   const byMistake = new Map<number, Said[]>();
   let last: { said: Said[]; index: number } | null = null;
-  for (const written of output) {
-    // A type from another file is named with the folder of whoever compiles.
-    const line = written.replaceAll(/import\("[^"]+"\)\./gu, "");
+  for (const line of output) {
     const at = /^(.+)\((\d+),\d+\): error TS\d+: (.*)$/u.exec(line);
     if (!at) {
       const one = last?.said[last.index];
-      if (last && one && !one.later && !advice.test(one.first) && advice.test(line))
-        last.said[last.index] = { ...one, later: line.trim() };
+      const essence = essenceOf(line.trim());
+      if (last && one && !one.later && !advice.test(one.first) && advice.test(essence))
+        last.said[last.index] = { ...one, later: essence };
       else if (!last && line.trim()) elsewhere.push(line);
       continue;
     }
-    const [, path = "", row = "", first = ""] = at;
+    const [, path = "", row = "", message = ""] = at;
+    const first = essenceOf(message);
     if (path !== copy) {
       elsewhere.push(line);
       last = null;
@@ -117,8 +146,8 @@ export function checkMistakes(asked: Asked) {
         "```",
         "",
         "```text",
-        cut(first),
-        ...(later ? [fromAdvice(later)] : []),
+        first,
+        ...(later ? [later] : []),
         "```",
         "",
       ]),
@@ -127,7 +156,7 @@ export function checkMistakes(asked: Asked) {
   const text = [
     "# What the compiler says about each mistake",
     "",
-    `The check of the types writes this file from \`${basename(asked.file)}\`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer, as an agent reads it. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A line longer than ${longest} characters is cut.`,
+    `The check of the types writes this file from \`${basename(asked.file)}\`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after ${longestType} characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.`,
     "",
     `- ${titles.length} mistakes.`,
     `- ${count.first} answer with a sentence of Pakshi's in the first line.`,

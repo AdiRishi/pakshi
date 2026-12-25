@@ -1,4 +1,4 @@
-import { handlerName } from "@repo/definition/wire";
+import { handlerName, ownerOf } from "@repo/definition/wire";
 import { encode, refuseProblems } from "@repo/fields";
 import { Call, checkRights, staffRefusal, Site } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -10,7 +10,7 @@ import { columnsOf, sheetName, wordsIn } from "../studio/sheets/columns.ts";
 import { toCsv } from "../studio/sheets/csv.ts";
 import { referencesIn } from "../titles/references.ts";
 import { titlesOf } from "../titles/title.ts";
-import { areaOfReport, plainName } from "./actions.ts";
+import { areaOfReport } from "./actions.ts";
 import { showFields } from "./fill-in.ts";
 
 const mostShown = 1000;
@@ -27,9 +27,9 @@ const askForRows = Effect.fnUntraced(function* (name: string, most = Infinity) {
       fr: "Ce rapport n'existe plus.",
     });
   yield* checkRights(staff, { area: areaOfReport(report) });
-  const extension = name.includes("|") ? (name.split("|")[0] ?? null) : null;
+  const { extension, name: ownName } = ownerOf(name);
   const all = yield* (yield* Site)
-    .run(handlerName("report", plainName(name), extension), {})
+    .run(handlerName("report", ownName, extension), {})
     .pipe(Effect.flatMap(readRows), Effect.orDie);
 
   // The site's files open for nobody, because it has no visitor here. Staff get addresses of their own.

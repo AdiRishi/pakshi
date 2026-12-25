@@ -13,6 +13,7 @@ import {
 } from "@repo/kernel";
 import { dispatcherOf, migrate, type JobMessage } from "@repo/module/host";
 import {
+  asStaff,
   Call,
   Database,
   Events,
@@ -29,7 +30,6 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
-import type * as Rpc from "effect/rpc/Rpc";
 import * as Schema from "effect/Schema";
 
 import { atTime } from "./clock.ts";
@@ -47,6 +47,13 @@ type Caller = Partial<Omit<Call["Service"], "after" | "release">> & {
   /** The number of a release that isn't live. */
   readonly release?: number;
 };
+
+/** A call or an operation, by its name and its schemas. */
+interface AnyCall {
+  readonly _tag: string;
+  readonly payloadSchema: { readonly Type: unknown };
+  readonly successSchema: { readonly Type: unknown };
+}
 
 interface Options<Services, E> {
   readonly modules: readonly Module<NoInfer<Services> | Kernel>[];
@@ -161,6 +168,7 @@ export async function openModules<Services, E>({
     { release: number, ...as }: Caller = {},
   ) => {
     const later: Effect.Effect<void>[] = [];
+    const given = { ...caller, ...as };
     const call = Call.of({
       release: number === undefined ? live : await run(findRelease(number)),
       extension: null,
@@ -171,8 +179,9 @@ export async function openModules<Services, E>({
       run: null,
       onlyReads: false,
       rememberGuest: () => undefined,
-      ...caller,
-      ...as,
+      actor: "business",
+      ...given,
+      ...(given.staff && asStaff(given.staff)),
       after: (next) => void later.push(next),
     });
     const result = await run(Effect.provideService(work, Call, call));
@@ -180,8 +189,14 @@ export async function openModules<Services, E>({
     return result;
   };
 
-  const calls = dispatcherOf(modules.flatMap((one) => [one.calls ?? [], one.staff ?? []].flat()));
-  const jobs = dispatcherOf(modules.flatMap((one) => one.jobs ?? []));
+  const calls = dispatcherOf(
+    modules.flatMap((one) => [one.calls ?? [], one.staff ?? []].flat()),
+    modules.flatMap((one) => one.operations ?? []),
+  );
+  const jobs = dispatcherOf(
+    modules.flatMap((one) => one.jobs ?? []),
+    modules.flatMap((one) => one.work ?? []),
+  );
 
   /** The queue brings one job. `false` means that it will bring it again. */
   const deliverOne = (message: JobMessage, attempts = 1) =>
@@ -237,10 +252,10 @@ export async function openModules<Services, E>({
     ask: (name: string, input: Json, as?: Caller) => during(calls.answer(name, input), as),
     /** Asks for these calls by name, and throws a refusal. */
     asking:
-      <Calls extends Rpc.Any>() =>
+      <Calls extends AnyCall>() =>
       <Name extends Calls["_tag"]>(
         name: Name,
-        input: Rpc.Payload<Rpc.ExtractTag<Calls, Name>>,
+        input: Extract<Calls, { readonly _tag: Name }>["payloadSchema"]["Type"],
         as?: Caller,
       ) =>
         during(
@@ -248,7 +263,7 @@ export async function openModules<Services, E>({
             // SAFETY: Every input of a call is JSON already, and `run` checks it.
             calls.run(name, input as Json),
             // SAFETY: Every answer is JSON already, and `run` has checked it.
-            (answer) => answer as Rpc.Success<Rpc.ExtractTag<Calls, Name>>,
+            (answer) => answer as Extract<Calls, { readonly _tag: Name }>["successSchema"]["Type"],
           ),
           as,
         ),

@@ -14,11 +14,15 @@ export type Opens<S extends SiteDefinition> = {
   ]?: string | readonly string[];
 };
 export interface Access<S extends SiteDefinition> {
-  /** Whether the visitor may open this. `false` if they aren't signed in. `has("recipes", "all")` asks whether they may open everything in it. Pass `accountId` to ask about anyone else, or in src/handlers. */
+  /** Whether the visitor may open this. `false` if they aren't signed in. `has("recipes", "all")` asks whether they may open everything in it. */
+  has(collection: keyof Opens<S> & string, id: string): Promise<boolean>;
+}
+export interface AccessSystem<S extends SiteDefinition> {
+  /** Whether this account may open an entry, or everything with "all". */
   has(
     collection: keyof Opens<S> & string,
     id: string,
-    options?: { accountId: string },
+    whose: { accountId: string },
   ): Promise<boolean>;
   /** Everyone who may open something in this collection now, one row for each person. */
   holders(collection: keyof Opens<S> & string): AsyncIterable<Holder<AccountOf<S>>>;
@@ -47,21 +51,25 @@ export interface WrittenOpens {
   readonly [collection: string]: string | readonly string[] | undefined;
 }
 
-export function accessClient(scope: Scope) {
-  const { ask } = scope;
+export const accessClient = (scope: Scope) => ({
+  async has(collection: string, id: string) {
+    requireVisitor("A job has no visitor. Use site.system.access.has with { accountId }.");
+    return scope.ask("access.has", {
+      collection: collectionOf(scope, collection).fullName,
+      id,
+    });
+  },
+});
+
+export function accessSystem(scope: Scope) {
+  const { askAsBusiness: ask } = scope;
   return {
-    async has(
-      collection: string,
-      id: string,
-      options?: { readonly accountId: string },
-    ): Promise<boolean> {
-      if (!options) requireVisitor("A job has no visitor. Pass { accountId }.");
-      return ask("access.has", {
+    has: async (collection: string, id: string, { accountId }: { readonly accountId: string }) =>
+      ask("access.has", {
         collection: collectionOf(scope, collection).fullName,
         id,
-        accountId: options?.accountId ?? null,
-      });
-    },
+        accountId,
+      }),
     async *holders(collection: string): AsyncGenerator<Holder<Account>, void> {
       let cursor: string | null = null;
       do {

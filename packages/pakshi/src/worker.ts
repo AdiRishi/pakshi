@@ -59,7 +59,11 @@ const contextOf = (env: SiteBindings, origin: string): Context => ({
 /** Joins a site with its pages and with the Runtime. */
 export function createSiteWorker({ site, handler }: SiteWorker) {
   const { definition, registry } = partsOfSite(site);
-  const ask = callerOf(null, signInPath(definition));
+  const ask = callerOf({
+    extension: null,
+    actor: "visitor",
+    signInPath: signInPath(definition),
+  });
 
   async function handle(request: Request, context: Context): Promise<HandleAnswer> {
     // SAFETY: It had the secret, so it's the Runtime, which sends only this.

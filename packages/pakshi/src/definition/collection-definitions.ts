@@ -3,7 +3,7 @@ import {
   type FieldDefinition,
   type Fields as FieldDefinitions,
 } from "@repo/definition";
-import { collectionName } from "@repo/definition/wire";
+import { nameWithOwner } from "@repo/definition/wire";
 import type { CollectionOptions, Collections, Fields } from "@repo/module/site";
 
 import { encodeFilter } from "../data/encode.ts";
@@ -12,7 +12,7 @@ import { encodeFilter } from "../data/encode.ts";
 export const collectionDefinitions = (data: Collections, extension: string | null) =>
   Object.fromEntries(
     Object.entries(data).map(([name, collection]) => [
-      collectionName(name, extension),
+      nameWithOwner(name, extension),
       // SAFETY: Only content(), single(), records() and form() make one, and they keep every option.
       collectionDefinition(name, collection as CollectionOptions, extension),
     ]),
@@ -47,7 +47,7 @@ export const fieldDefinitions = (fields: Fields = {}, extension: string | null =
 function withFullNames(fields: FieldDefinitions, extension: string | null): FieldDefinitions {
   if (extension === null) return fields;
   return mapValues(fields, (field): FieldDefinition => {
-    if (field.kind === "reference") return { ...field, to: collectionName(field.to, extension) };
+    if (field.kind === "reference") return { ...field, to: nameWithOwner(field.to, extension) };
     if (field.kind === "list") return { ...field, fields: withFullNames(field.fields, extension) };
     if (field.kind === "blocks")
       return { ...field, types: mapValues(field.types, (type) => withFullNames(type, extension)) };

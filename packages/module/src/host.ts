@@ -7,5 +7,6 @@ export { messageReader } from "./calls/message.ts";
 export { migrate, MigrationFailed } from "./database/migrations.ts";
 export { runHandler } from "./events.ts";
 export { JobMessage, type JobQueue, sweepAfter } from "./jobs/jobs.ts";
+export type { Runnable, RunnableOperation } from "./operations/run.ts";
 export { inLanguage } from "./refusal.ts";
 export { keepReleases, StoredDefinition } from "./releases.ts";

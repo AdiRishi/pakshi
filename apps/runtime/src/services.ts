@@ -1,5 +1,5 @@
 import { Access } from "@repo/access";
-import { accessLayer } from "@repo/access/runtime";
+import { accessServiceLayer } from "@repo/access/runtime";
 import {
   AccountDeletion,
   AccountSections,
@@ -12,7 +12,16 @@ import { dataLayer } from "@repo/data/runtime";
 import { emailLayer } from "@repo/email/runtime";
 import { filesLayer } from "@repo/files/runtime";
 import { attentionLayer, SiteLayer, waitForExport } from "@repo/kernel";
-import { Database, Events, Jobs, Limits, Settings, Site, Studio } from "@repo/module/runtime";
+import {
+  Database,
+  Events,
+  Jobs,
+  Limits,
+  Settings,
+  Site,
+  Studio,
+  WorkersAi,
+} from "@repo/module/runtime";
 import { Books, type PaymentsServices } from "@repo/payments";
 import {
   accountHooks as paymentHooks,
@@ -33,7 +42,6 @@ import {
   shopLayer,
 } from "@repo/shop/runtime";
 import { staffAddressesServiceLayer, staffLayer } from "@repo/staff/runtime";
-import { cloudflareListening, Listening, transcriptsLayer } from "@repo/transcripts/runtime";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
@@ -74,6 +82,15 @@ const kernel = Layer.mergeAll(
   Studio.layer(STUDIO_ADDRESS),
   Events.layer.pipe(Layer.provideMerge(Jobs.layer(JOBS ?? simulatedQueue(DB)))),
   FetchHttpClient.layer,
+  Layer.succeed(
+    WorkersAi,
+    AI
+      ? {
+          ai: AI,
+          hoursHeardADay: HOURS_HEARD_A_DAY === undefined ? null : Number(HOURS_HEARD_A_DAY),
+        }
+      : null,
+  ),
   // One isolate answers many requests, and work for one must never wait in the queue of another.
   Layer.succeed(Scheduler.Scheduler, new Scheduler.MixedScheduler("sync")),
 ).pipe(Layer.provideMerge(Database.layer(DB)));
@@ -126,13 +143,6 @@ const searchIndex = SEARCH
   ? SearchIndex.layer(SEARCH, AI && VECTORS ? cloudflareMeaning(AI, VECTORS) : wordsOnly)
   : SearchIndex.none;
 
-const listening = AI
-  ? Listening.layer({
-      listen: cloudflareListening(AI),
-      hoursADay: HOURS_HEARD_A_DAY === undefined ? null : Number(HOURS_HEARD_A_DAY),
-    })
-  : Listening.none;
-
 /** The handlers of all modules, with the services that they use. What is lower knows nothing above. */
 const services = Layer.mergeAll(
   SiteLayer,
@@ -141,11 +151,10 @@ const services = Layer.mergeAll(
   paymentsLayer,
   shopLayer,
   searchLayer,
-  transcriptsLayer.pipe(Layer.provide(listening)),
   attentionLayer(modules),
 ).pipe(
   Layer.provideMerge(accountHooks),
-  Layer.provideMerge(Layer.mergeAll(accessLayer, dataLayer)),
+  Layer.provideMerge(Layer.mergeAll(accessServiceLayer, dataLayer)),
   Layer.provideMerge(
     Layer.mergeAll(afterDeletingLayer, orderGoods, Books.layer, providers(Boolean(SIMULATED))),
   ),

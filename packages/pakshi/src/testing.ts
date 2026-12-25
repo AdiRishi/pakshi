@@ -266,7 +266,13 @@ export async function startTestSite<S extends AnySite>(
     await settle();
     return result;
   };
-  const scope = { extension: null, definition, ask: callerOf(null, signInPath(definition)) };
+  const caller = { extension: null, signInPath: signInPath(definition) };
+  const scope = {
+    extension: null,
+    definition,
+    ask: callerOf({ ...caller, actor: "visitor" }),
+    askAsBusiness: callerOf({ ...caller, actor: "business" }),
+  };
   const accounts = accountsClient(scope);
 
   const staff = createStaffClient({ send: runtime.askAsStaff });

@@ -21,7 +21,7 @@ import { chooseLanguage } from "../reading/scope.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 import { findForContent, findForRecords } from "../studio/find.ts";
-import { actionsOn, fittingColumn, fittingIn, plainName } from "./actions.ts";
+import { actionsOn, fittingColumn, fittingIn } from "./actions.ts";
 import { fillIn } from "./fill-in.ts";
 
 const readAnswer = Schema.decodeUnknownEffect(
@@ -78,7 +78,7 @@ const run = Effect.fnUntraced(function* (
   const [record = null] = yield* present(collection, [row], { withPrivate: true, whole: true });
   const { extension, name: ownName } = ownerOf(collection.name);
   const answer = yield* (yield* Site)
-    .run(handlerName("action", `${ownName}.${plainName(name)}`, extension), {
+    .run(handlerName("action", `${ownName}.${ownerOf(name).name}`, extension), {
       record,
       input: filledIn,
       staff: { id: staff.id, name: staff.name, email: staff.email },

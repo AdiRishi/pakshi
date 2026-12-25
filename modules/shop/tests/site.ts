@@ -1,4 +1,4 @@
-import { accessLayer, accessModule } from "@repo/access/runtime";
+import { accessServiceLayer, accessModule } from "@repo/access/runtime";
 import { Accounts, CurrentAccount } from "@repo/accounts";
 import { publish, saveDraft, unpublish } from "@repo/data";
 import { dataLayer, dataModule } from "@repo/data/runtime";
@@ -162,7 +162,7 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
       shopModule,
     ],
     layer: Layer.mergeAll(shopLayer, paymentsLayer).pipe(
-      Layer.provideMerge(accessLayer),
+      Layer.provideMerge(accessServiceLayer),
       Layer.provideMerge(dataLayer),
       Layer.provideMerge(Layer.mergeAll(afterDeletingLayer, orderGoods, providers, Books.layer)),
       Layer.provideMerge(followProducts),

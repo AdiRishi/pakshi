@@ -1,4 +1,4 @@
-import { staffCallPath, staffUploadPath } from "@repo/definition/hosting";
+import { staffCallPath, staffSignInPath, staffUploadPath } from "@repo/definition/hosting";
 import type { Input, Output, Refusal, Tag } from "@repo/module/contract";
 
 import type { SignInCall, StaffCall } from "./contracts.ts";
@@ -52,7 +52,6 @@ interface Options {
   /** Hears about each refusal of a call by somebody who has signed in, such as `signed_out`. */
   readonly onRefusal?: (refusal: StaffRefusal) => void;
 }
-const signInPath = "/staff/sign-in";
 
 export function createStaffClient({
   send = (path, init) => fetch(path, init),
@@ -73,7 +72,7 @@ export function createStaffClient({
     if ("ok" in answer) return answer.ok;
     if ("refused" in answer) {
       const refusal = new StaffRefusal(answer.refused);
-      if (path !== signInPath) onRefusal?.(refusal);
+      if (path !== staffSignInPath) onRefusal?.(refusal);
       throw refusal;
     }
     throw new StaffCallFailed(answer.failed);
@@ -109,6 +108,6 @@ export function createStaffClient({
           }),
         finish: (id) => call("files.finish_upload", { id }),
       }),
-    signIn: (call, input) => post(signInPath, JSON.stringify({ call, input })),
+    signIn: (call, input) => post(staffSignInPath, JSON.stringify({ call, input })),
   };
 }

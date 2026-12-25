@@ -1,4 +1,4 @@
-import { handlerName } from "@repo/definition/wire";
+import { nameWithOwner, handlerName } from "@repo/definition/wire";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -44,8 +44,8 @@ export class Events extends Context.Service<
           eventId = crypto.randomUUID(),
         ) {
           const { release } = yield* Call;
-          const listed = extension === null ? event : `${extension}|${event}`;
-          if (!release.definition.handlers.events.includes(listed)) return [];
+          if (!release.definition.handlers.events.includes(nameWithOwner(event, extension)))
+            return [];
           return [
             yield* jobs.save(
               runHandler,

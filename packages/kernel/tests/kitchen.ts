@@ -110,6 +110,7 @@ export async function openKitchen() {
           visitor: null,
           staff: null,
           pressedBy: null,
+          actor: "business",
           run: null,
           onlyReads: false,
           rememberGuest: () => undefined,

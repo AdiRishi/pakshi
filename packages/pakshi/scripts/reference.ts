@@ -92,11 +92,12 @@ const sections: readonly Section[] = [
     from: { "src/features/accounts.ts": { Accounts: "Methods", Account: "An account" } },
   },
   {
-    title: "`site.access`",
+    title: "`site.access` and `site.system.access`",
     guide: "access",
     from: {
       "src/features/access.ts": {
-        Access: "Methods",
+        Access: "`site.access`, for the visitor",
+        AccessSystem: "`site.system.access`, for the business",
         Holder: "What `holders` brings",
         Grant: "One reason in `grants`",
       },

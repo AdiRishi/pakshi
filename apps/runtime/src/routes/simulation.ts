@@ -20,11 +20,13 @@ export const simulationCalls = HttpApiBuilder.group(SimulationApi, "simulation",
       checkOutAsBuyer(url).pipe(
         Effect.flatMap((paying) => payAsBuyer(paying ?? url, outcome)),
         Effect.map((returnedTo) => ({ returnedTo })),
-        (paying) => calling({}, paying),
+        (paying) => calling({ actor: "business" }, paying),
         orRefuse,
       ),
     )
-    .handle("refund", ({ payload }) => orRefuse(calling({}, refundAsStaff(payload.payment))))
+    .handle("refund", ({ payload }) =>
+      orRefuse(calling({ actor: "business" }, refundAsStaff(payload.payment))),
+    )
     .handle("declineRenewals", () => orRefuse(declineRenewals))
     .handle("next", () => orRefuse(readNextDue))
     .handle("settle", () => orRefuse(settle))

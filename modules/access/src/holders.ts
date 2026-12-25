@@ -1,11 +1,13 @@
 import { Accounts } from "@repo/accounts";
 import { wireDate } from "@repo/definition/wire";
+import type { InputOf } from "@repo/module/contract";
 import { Database } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
+import type { access } from "./contract/index.ts";
 import { checkCollection } from "./opens.ts";
 import { openAt } from "./union.ts";
 
@@ -19,7 +21,10 @@ const Row = Schema.Struct({
 });
 
 /** One page of the people who may open something in a collection now, in the order of their IDs. */
-export const listHolders = Effect.fnUntraced(function* (collection: string, cursor: string | null) {
+export const listHolders = Effect.fnUntraced(function* ({
+  collection,
+  cursor,
+}: InputOf<typeof access, "holders">) {
   yield* checkCollection(collection);
   const { sql } = yield* Database;
   const isOpen = openAt(sql, yield* Clock.currentTimeMillis);

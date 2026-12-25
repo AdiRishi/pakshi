@@ -1,6 +1,5 @@
 import { expect, it } from "vitest";
 
-import { Listening } from "../../src/runtime.ts";
 import {
   camera,
   film,
@@ -12,7 +11,7 @@ import {
   talk,
   tape,
 } from "../recordings.ts";
-import { openSite, pretendModel } from "../site.ts";
+import { noModel, openSite, pretendModel } from "../site.ts";
 
 /** In every recording here, somebody says a word every 2.5 seconds, for 205 seconds. */
 const everyWord = Array.from({ length: 82 }, () => "row").join(" ");
@@ -133,7 +132,7 @@ it("shows what is said only to staff who can see the entry", async () => {
 });
 
 it("says on a computer without Workers AI that it can't listen there", async () => {
-  const site = await openSite(Listening.none);
+  const site = await openSite(noModel);
   const recording = await site.upload(await film());
   expect((await site.look(recording)).why).toContain("can't listen on this computer");
   await expect(site.write(recording)).rejects.toMatchObject({ code: "condition" });

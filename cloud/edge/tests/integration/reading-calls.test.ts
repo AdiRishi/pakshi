@@ -1,26 +1,37 @@
 import { SiteCalls } from "@repo/kernel/contract";
+import type { AnyOperations, Contract } from "@repo/module/contract";
 import { isReading } from "@repo/module/host";
 import { expect, it } from "vitest";
 
 import { live, openWalks } from "../walks.ts";
 
-interface Contract {
-  readonly [name: string]: typeof SiteCalls | string;
+interface Contracts {
+  readonly [name: string]: typeof SiteCalls | Contract<string, AnyOperations> | string;
 }
 /** Whatever a module says that somebody can ask of it, also a module that comes later. */
-const contracts = import.meta.glob<Contract>("../../../../modules/*/src/contract/**/*.ts", {
+const contracts = import.meta.glob<Contracts>("../../../../modules/*/src/contract/**/*.ts", {
   eager: true,
 });
-const readingCalls = [SiteCalls, ...Object.values(contracts).flatMap(Object.values)]
-  .flatMap((one) => ("requests" in Object(one) ? [...one.requests] : []))
-  .flatMap(([name, call]) => (isReading(call) ? [name] : []));
+const all = [SiteCalls, ...Object.values(contracts).flatMap((one) => Object.values(one))];
+const readingCalls = all.flatMap((one) => {
+  if (one instanceof Object && "operations" in one)
+    return Object.entries(one.operations).flatMap(([name, { reads }]) =>
+      reads ? [`${one.id}.${name}`] : [],
+    );
+  if (one instanceof Object && "requests" in one)
+    return [...one.requests].flatMap(([name, call]) => (isReading(call) ? [name] : []));
+  return [];
+});
 
+const png =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 const bookings = { collection: "bookings", mine: false, language: null };
 const withFields = { include: [], withPrivate: true };
 /** What each of them is asked for. A new one needs a line here. */
-const inputs = (booking: string, account: string) => ({
+const inputs = (booking: string, account: string, file: string) => ({
   "access.has": { collection: "routes", id: "1", accountId: account },
   "access.holders": { collection: "routes", cursor: null },
+  "access.list": { accountId: account },
   "accounts.current": {},
   "accounts.get": { by: { id: account } },
   "accounts.page": { where: {}, limit: 10, cursor: null },
@@ -45,15 +56,18 @@ const inputs = (booking: string, account: string) => ({
   "shop.orders.mine": {},
   "shop.products.get": { by: { id: "1" }, language: null },
   "shop.products.list": { category: null, search: null, limit: 5, cursor: null, language: null },
+  "transcripts.look": { recording: file },
 });
 
 it("changes nothing with any call that is marked as reading", async () => {
   const walks = await openWalks();
-  await walks.open(live, "/book", { method: "POST", body: new FormData() });
+  const body = new FormData();
+  body.set("photo", new File([Uint8Array.fromBase64(png)], "hill.png", { type: "image/png" }));
+  await walks.open(live, "/book", { method: "POST", body });
   await walks.signIn("asha@walks.example");
   const before = await walks.readAll();
   const id = (table: string) => JSON.stringify(before.data[table]?.[0]?.["id"]).slice(1, -1);
-  const asked = inputs(id("records_bookings"), id("accounts"));
+  const asked = inputs(id("records_bookings"), id("accounts"), id("files"));
   expect(new Set(Object.keys(asked))).toEqual(new Set(readingCalls));
   // A refusal would mean that a handler stopped before it did what it does.
   for (const [call, input] of Object.entries(asked))

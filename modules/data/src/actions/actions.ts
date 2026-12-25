@@ -8,9 +8,6 @@ import { literal } from "../schema/text.ts";
 
 type Action = Handlers["actions"][number];
 
-/** An extension's own handlers have its ID in front, as in "pakshi-seats|move". */
-export const plainName = (listed: string) => listed.split("|").at(-1) ?? listed;
-
 /** The site's own buttons for one collection. */
 export const actionsOn = ({ name }: Collection, { actions }: Handlers): readonly Action[] =>
   actions.filter(({ collection }) => collection === name);

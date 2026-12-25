@@ -64,6 +64,7 @@ it("lets nobody through a door who only knows the address", async () => {
         extension: null,
         run: null,
         pressedBy: null,
+        actor: "business",
       }),
     });
   expect((await asSite(call())).status).toBe(200);

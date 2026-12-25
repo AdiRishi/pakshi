@@ -1,41 +1,50 @@
-import type { Module } from "@repo/module/runtime";
-import * as Layer from "effect/Layer";
+import { Call, defineModule, doing, Refusal } from "@repo/module/runtime";
+import * as Effect from "effect/Effect";
 
-import {
-  accessCallsLayer,
-  AccessJobs,
-  accessJobsLayer,
-  accessStaffLayer,
-  expiredJob,
-} from "./calls.ts";
-import { AccessCalls, AccessStaffCalls } from "./contract/index.ts";
-import { accessServiceLayer } from "./grants.ts";
+import { end, give, has, list } from "./calls.ts";
+import { access } from "./contract/index.ts";
+import { listHolders } from "./holders.ts";
 import { migrations } from "./tables.ts";
+import { compare, compareExpired, compareExpiredJob, compareJob } from "./union.ts";
 
-export const accessModule: Module = {
-  id: "access",
+const needsAccounts = Effect.gen(function* () {
+  if ((yield* Call).release.definition.accounts) return;
+  return yield* new Refusal({
+    code: "invalid",
+    message: "Nobody can have access on a site without accounts.",
+    fix: 'Add accounts: { join: "anyone" } to defineSite in src/site.ts.',
+  });
+});
+
+const withAccounts =
+  <Input, Output, E, R>(run: (input: Input) => Effect.Effect<Output, E, R>) =>
+  (input: Input) =>
+    Effect.andThen(needsAccounts, run(input));
+
+/** What each account may open, and why. */
+export const accessModule = defineModule(access, {
   migrations,
-  calls: AccessCalls,
-  staff: AccessStaffCalls,
-  jobs: AccessJobs,
+  handlers: {
+    has: withAccounts(has),
+    holders: withAccounts(listHolders),
+    list: withAccounts(list),
+    give: withAccounts(give),
+    end: withAccounts(end),
+  },
+  jobs: [
+    doing(compareJob, ({ accountId }) => compare(accountId)),
+    doing(compareExpiredJob, () => compareExpired),
+  ],
   schedules: ({ accounts }) =>
     accounts
       ? [
           {
-            name: "access.compare_expired",
-            job: expiredJob._tag,
+            name: compareExpiredJob._tag,
+            job: compareExpiredJob._tag,
             payload: {},
             cron: "*/5 * * * *",
             timeZone: "UTC",
           },
         ]
       : [],
-};
-
-/** Needs `CurrentAccount` and `Accounts`. */
-export const accessLayer = Layer.mergeAll(
-  accessCallsLayer,
-  accessStaffLayer,
-  accessJobsLayer,
-  accessServiceLayer,
-);
+});

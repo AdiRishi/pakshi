@@ -10,7 +10,15 @@ async function ask(call: string, input: Json, file?: File) {
   const body = new FormData();
   body.set(
     "call",
-    JSON.stringify({ call, input, visitor, extension: null, run: null, pressedBy: null }),
+    JSON.stringify({
+      call,
+      input,
+      visitor,
+      extension: null,
+      run: null,
+      pressedBy: null,
+      actor: "business",
+    }),
   );
   if (file) body.set("0", file);
   const answer = await exports
