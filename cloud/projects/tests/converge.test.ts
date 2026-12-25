@@ -27,11 +27,19 @@ it("deploys a project, changes it and goes back", async () => {
 
 /** Runs something for a process that dies at the first request, at the second, and so on. */
 async function dieEverywhere(dieAt: (at: number) => Promise<boolean>) {
-  const died = await Promise.all(Array.from({ length: 200 }, (_, index) => dieAt(index + 1)));
-  expect(died.filter(Boolean).length).toBeGreaterThan(10);
-  // Otherwise there are requests at which nobody has died yet.
-  expect(died.at(-1)).toBe(false);
+  let at = 1;
+  while (await dieAt(at)) at += 1;
+  expect(at).toBeGreaterThan(10);
 }
+
+it("waits a minute for a run that died, and then goes on without it", async () => {
+  const walks = await openWalks();
+  await walks.wantBuild(buildOf("one"));
+  expect(await walks.dieAt(20, false)).toBe(true);
+  expect(await walks.converge()).toMatchObject({ status: "later" });
+  await walks.forgetTheDead();
+  expect(await walks.converge()).toMatchObject({ status: "done" });
+});
 
 it.each([
   { first: true, applied: false },
@@ -47,7 +55,7 @@ it.each([
     // Before a first deployment there is nothing to show.
     const nothing = when.first ? "new" : "nothing";
     expect((await walks.page())?.page ?? nothing).toMatch(/^(?:old|new)$/u);
-    walks.forgetTheDead();
+    await walks.forgetTheDead();
 
     expect(await walks.converge(), `stopped at request ${at}`).toMatchObject({ status: "done" });
     expect(await walks.page()).toMatchObject({ page: "new", trusted: true });
@@ -245,7 +253,7 @@ it.each([{ applied: false }, { applied: true }])(
       await walks.deploy(buildOf("one", { search }));
       walks.want({ state: "deleted" });
       const died = await walks.dieAt(at, applied);
-      walks.forgetTheDead();
+      await walks.forgetTheDead();
       expect(await walks.converge()).toEqual(done(null));
       const { scripts, databases, buckets, indexes, directory, objects } = walks.account;
       expect([scripts.size, databases.size, indexes.size]).toEqual([0, 0, 0]);

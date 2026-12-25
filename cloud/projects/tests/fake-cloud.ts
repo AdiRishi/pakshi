@@ -1,6 +1,9 @@
 import { accountId, fakeAccount, type FakeVersion, fakeRuntime } from "@repo/deploy/testing";
+import type * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { quickClock } from "./clock.ts";
 import { installation } from "./installation.ts";
 
 const Metadata = Schema.fromJsonString(
@@ -68,6 +71,7 @@ const refuse = (status: number, code: number, message: string) =>
  */
 export function fakeCloud() {
   const account = fakeAccount();
+  const clock = quickClock();
   account.buckets.add(installation.builds);
   /** By namespace, a slash and name. */
   const scripts = new Map<string, FakeScript>();
@@ -386,6 +390,7 @@ export function fakeCloud() {
   return {
     token: account.token,
     fetch,
+    clock,
     scripts,
     directory,
     objects,
@@ -397,6 +402,8 @@ export function fakeCloud() {
     indexes: account.indexes,
     /** What a visitor gets. */
     visit,
+    /** Lets time pass for whoever waits. */
+    wait: (duration: Duration.Input) => Effect.runPromise(clock.adjust(duration)),
     /** Does something else right before the next request to a path. */
     before(path: string, work: () => Promise<void>) {
       interruption = { path, work };

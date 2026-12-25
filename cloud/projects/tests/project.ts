@@ -71,6 +71,7 @@ export async function openWalks(account: FakeCloud = fakeCloud(), id = "walks-id
       masterSecret: "master",
       bucketKeys: { id: "key", secret: "secret" },
       fetch,
+      clock: account.clock,
     });
   const cloud = cloudWith(account.fetch);
   for (const note of ["first", "second"]) await cloud.publishRuntime(runtimeOf(note));
@@ -132,8 +133,8 @@ export async function openWalks(account: FakeCloud = fakeCloud(), id = "walks-id
           .then(() => false),
       ]);
     },
-    /** As if a minute had passed. By then, nobody waits for a run that died. */
-    forgetTheDead: () => account.objects.delete(`projects/${id}/lease`),
+    /** By then, nobody waits any more for a run that died. */
+    forgetTheDead: () => account.wait("61 seconds"),
     /** The home page, or `null` if there is none. */
     async page() {
       const response = account.visit(name);

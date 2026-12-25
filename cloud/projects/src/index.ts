@@ -1,4 +1,5 @@
 import { Account, Cloudflare, Credentials, Progress, type RuntimeBuild } from "@repo/deploy/shared";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
@@ -35,6 +36,8 @@ export interface CloudSettings {
   readonly bucketKeys: { readonly id: string; readonly secret: string };
   /** Instead of the global one. */
   readonly fetch?: typeof globalThis.fetch;
+  /** Instead of the computer's own, for tests. */
+  readonly clock?: Clock.Clock;
 }
 
 /**
@@ -53,6 +56,7 @@ export function openCloud(settings: CloudSettings) {
           id: bucketKeys.id,
           secret: Redacted.make(bucketKeys.secret),
         }),
+        settings.clock ? Layer.succeed(Clock.Clock, settings.clock) : Layer.empty,
         FetchHttpClient.layer.pipe(
           Layer.provideMerge(
             Layer.succeed(FetchHttpClient.Fetch, settings.fetch ?? globalThis.fetch),
