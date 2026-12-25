@@ -67,8 +67,14 @@ it("sends a follow-up three days later, and not before", async () => {
   await visitor.run(() => followUp.start({ email, visitedAt }, { id: "visit 1" }));
   await local.advance("2 days");
   expect(await sentTo(email)).toEqual([]);
-  await local.advance("1 days");
+  await local.advance("1 day");
   expect(await sentTo(email)).toEqual(["Since 2027"]);
+});
+
+it("refuses to move the clock by a time that it can't read", async () => {
+  // @ts-expect-error A test in plain JavaScript, or one that nobody checked, still gets here.
+  await expect(local.advance("1 month")).rejects.toThrow('"1 month" isn\'t a length of time.');
+  await expect(local.advance(new Date("soon"))).rejects.toThrow("a date that isn't one");
 });
 
 it("tries a step again until it works, and keeps its answer", async () => {

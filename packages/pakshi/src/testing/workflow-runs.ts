@@ -4,15 +4,9 @@ import type {
   WorkflowsBinding,
 } from "../calling/cloudflare-workflows.ts";
 import { now } from "../time.ts";
+import { millisecondsOf } from "./duration.ts";
 
 const wait = () => new Promise((resolve) => setTimeout(resolve, 5));
-
-const minutes = { minute: 1, hour: 60, day: 24 * 60, week: 7 * 24 * 60 };
-function millisecondsOf(duration: string) {
-  const [amount, unit = ""] = duration.split(" ");
-  // SAFETY: `Step` only takes these units.
-  return Number(amount) * minutes[unit.replace(/s$/u, "") as keyof typeof minutes] * 60_000;
-}
 
 /**
  * Follows the runs on Cloudflare's local Workflows. They sleep by the clock that a test moves, and a

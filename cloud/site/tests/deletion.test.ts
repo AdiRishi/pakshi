@@ -35,7 +35,7 @@ it("takes a deleted project offline at once, and its data after a week", async (
     start(projectId, { dataGoesAt: new Date(site.now().getTime() + 60_000) }),
   );
   await local.advance("0 minutes");
-  await local.advance("1 hours");
+  await local.advance("1 hour");
   await expect(tom.status()).rejects.toThrow(NoProject);
   const told = (await local.emails()).filter(({ subject }) => subject.includes("is deleted"));
   expect(told).toEqual([

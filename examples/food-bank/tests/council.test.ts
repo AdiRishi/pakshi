@@ -12,7 +12,7 @@ it("counts a family for the council in the night after its parcel", async () => 
   const { id } = await refer({ postcode: "PL19 8AA", adults: "1", ages: "4" });
   await run(() => packParcel(id, {}, "Ravi"));
   await run(() => setOutcome(id, "Handed over"));
-  await local.advance("1 days");
+  await local.advance("1 day");
   expect(
     await run(() => site.data.council.get({ quarter: "2027 Q1", area: "PL19" })),
   ).toMatchObject({ households: 1, adults: 1, children: 1 });
@@ -32,7 +32,7 @@ it("forgets a family after eleven months, and keeps what the council got", async
       children: 2,
     });
   });
-  await local.advance("1 days");
+  await local.advance("1 day");
   expect(await findFamily(old.id)).toBeNull();
   expect(await findFamily(newer.id)).not.toBeNull();
   expect(

@@ -33,7 +33,7 @@ const local = await startTestSite(site);
 afterAll(() => local.stop());
 
 it("tells the site what an extension did, and the same event again when its handler is repeated", async () => {
-  await local.advance("1 days");
+  await local.advance("1 day");
   expect(sold).toMatchObject([
     { row: 3, vip: false },
     { row: 3, vip: false },

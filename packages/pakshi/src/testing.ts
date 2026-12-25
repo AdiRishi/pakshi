@@ -16,10 +16,12 @@ import type { Fields } from "./data/fields.ts";
 import type { ValueObject } from "./data/value.ts";
 import { partsOfSite, type AnySite } from "./define-site.ts";
 import { accountsClient, signInPath, type Account } from "./features/accounts.ts";
+import type { Duration } from "./handlers/workflows.ts";
 import type { FormAnswer } from "./react/form.tsx";
 import { problemWith, RefusalError } from "./refusal.ts";
 import { collectionOf } from "./scope.ts";
 import type { Site } from "./site.ts";
+import { millisecondsOf } from "./testing/duration.ts";
 import { fillInForm } from "./testing/form-inputs.ts";
 import { formatTexts } from "./testing/formatted-text.ts";
 import { shopAsStaff, type TestShop } from "./testing/shop.ts";
@@ -109,7 +111,7 @@ export interface TestSite<S extends AnySite> {
   /** The simulated bank refuses renewals from now on. */
   declineRenewals(): void;
   /** Moves the clock, and runs the jobs, renewals and publications that fall due on the way. */
-  advance(time: `${number} ${"minutes" | "hours" | "days"}` | Date): Promise<void>;
+  advance(time: Duration | Date): Promise<void>;
   stop(): Promise<void>;
 }
 export interface TestVisitor {
@@ -122,7 +124,6 @@ export interface TestVisitor {
 
 /** A year with a job every minute would take an hour. A daily job still runs on each day of it. */
 const mostStops = 1000;
-const milliseconds = { minutes: 60_000, hours: 3_600_000, days: 86_400_000 };
 
 interface Fetcher {
   readonly fetch: (request: Request) => Promise<Response>;
@@ -387,10 +388,11 @@ export async function startTestSite<S extends AnySite>(
       await bank;
       await settle();
       let reached = now().getTime();
-      const [amount = "0", unit = "days"] = time instanceof Date ? [] : time.split(" ");
-      // SAFETY: The type of `time` only lets these units in.
-      const distance = Number(amount) * milliseconds[unit as keyof typeof milliseconds];
-      const end = time instanceof Date ? time.getTime() : reached + distance;
+      const end = time instanceof Date ? time.getTime() : reached + millisecondsOf(time);
+      if (!(end >= reached))
+        throw new Error(
+          `The clock only goes forwards. It shows ${new Date(reached).toISOString()}, and can't go to ${Number.isNaN(end) ? "a date that isn't one" : new Date(end).toISOString()}.`,
+        );
       const shortest = (end - reached) / mostStops;
       let due = await runtime.nextTime();
       // One stop at a time, because the site's own clock has to move along.
