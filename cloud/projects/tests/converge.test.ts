@@ -12,7 +12,7 @@ it("deploys a project, changes it and goes back", async () => {
   expect(await walks.deploy(buildOf("one"))).toEqual(done(1));
   expect(await walks.page()).toEqual(online("one", 1));
   expect(await walks.cloud.isNameTaken("walks")).toBe(true);
-  expect([...walks.account.directory]).toEqual(["project:walks"]);
+  expect([...walks.account.directory.keys()]).toEqual(["project:walks"]);
 
   expect(await walks.deploy(buildOf("two"), "second")).toEqual(done(2));
   expect(await walks.page()).toEqual(online("two", 2));
@@ -27,7 +27,7 @@ it("deploys a project, changes it and goes back", async () => {
 
 /** Runs something for a process that dies at the first request, at the second, and so on. */
 async function dieEverywhere(dieAt: (at: number) => Promise<boolean>) {
-  const died = await Promise.all(Array.from({ length: 80 }, (_, index) => dieAt(index + 1)));
+  const died = await Promise.all(Array.from({ length: 100 }, (_, index) => dieAt(index + 1)));
   expect(died.filter(Boolean).length).toBeGreaterThan(10);
   // Otherwise there are requests at which nobody has died yet.
   expect(died.at(-1)).toBe(false);
@@ -47,6 +47,7 @@ it.each([
     // Before a first deployment there is nothing to show.
     const nothing = when.first ? "new" : "nothing";
     expect((await walks.page())?.page ?? nothing).toMatch(/^(?:old|new)$/u);
+    walks.forgetTheDead();
 
     expect(await walks.converge(), `stopped at request ${at}`).toMatchObject({ status: "done" });
     expect(await walks.page()).toMatchObject({ page: "new", trusted: true });
@@ -93,24 +94,55 @@ it("tells the Runtime the project's own domain", async () => {
 
 it("lets somebody else give orders to the live Runtime", async () => {
   const walks = await openWalks();
-  expect(await walks.cloud.openLiveRuntime(walks.project)).toHaveProperty("refused");
+  expect(await walks.cloud.openLiveRuntime(walks.project)).toMatchObject({ status: "refused" });
   await walks.deploy(buildOf("one"));
   const door = await walks.cloud.openLiveRuntime(walks.project);
-  if ("refused" in door) throw new Error(door.refused);
+  if (door.status !== "done") throw new Error("There is no Runtime.");
   const { url, headers } = door;
   expect(url).toBe("https://walks.studio.example");
   expect((await walks.askRuntime("/deploy/backup", { headers })).status).toBe(200);
   expect((await walks.askRuntime("/deploy/backup")).status).toBe(404);
 });
 
-it("lets two runs work on one project at once", async () => {
+it("does one thing after the other for a project", async () => {
+  const walks = await openWalks();
+  const { cloud, project } = walks;
+  const secret = (value: string) =>
+    cloud.setSecret(project, { name: "CRM_KEY", value, reader: "site" });
+  await secret("a");
+  await walks.wantBuild(buildOf("one", { secrets: ["CRM_KEY"] }));
+  const meanwhile: { readonly status: string }[] = [];
+  walks.account.before("/deploy/prepare", async () => {
+    meanwhile.push(
+      await secret("b"),
+      await cloud.deleteSecret(project, "CRM_KEY"),
+      await walks.converge(),
+    );
+  });
+  expect(await walks.converge()).toEqual(done(1));
+  expect(meanwhile.map(({ status }) => status)).toEqual(["later", "later", "later"]);
+  expect(await walks.page()).toMatchObject({ page: "one", secrets: { CRM_KEY: "a" } });
+  expect(await secret("b")).toMatchObject({ status: "done" });
+  expect(await walks.page()).toMatchObject({ page: "one", secrets: { CRM_KEY: "b" } });
+});
+
+it("doesn't ask Cloudflare's API for each file of a build", async () => {
+  const walks = await openWalks();
+  await walks.wantBuild(buildOf("one", {}, { scripts: 300 }));
+  const before = walks.account.countRequests();
+  expect(await walks.converge()).toEqual(done(1));
+  // All projects together have 1,200 in five minutes.
+  expect(walks.account.countRequests() - before).toBeLessThan(60);
+});
+
+it("gives a deployed site the bindings of a newer Pakshi Cloud", async () => {
   const walks = await openWalks();
   await walks.deploy(buildOf("one"));
-  await walks.wantBuild(buildOf("two"));
-  const outcomes = await Promise.all([walks.converge(), walks.converge()]);
-  expect(outcomes.map(({ status }) => status)).toContain("done");
-  expect(await walks.converge()).toMatchObject({ status: "done" });
-  expect(await walks.page()).toMatchObject({ page: "two", release: walks.activated() });
+  const { scripts } = walks.account;
+  const live = scripts.get("sites/walks")!;
+  const tags = live.tags.map((tag) => tag.replace(/^settings.*/u, "settings=earlier"));
+  scripts.set("sites/walks", { ...live, tags });
+  expect(await walks.converge()).toEqual(done(2));
 });
 
 it("goes on with what is wanted now, and stops for a run that took over", async () => {
@@ -132,6 +164,8 @@ it("goes on with what is wanted now, and stops for a run that took over", async 
 it.each([
   ["throw", "It can't start."],
   ["broken page", "can't show its pages"],
+  // Cloudflare itself starts it once.
+  ["foo()", "Uncaught ReferenceError: foo is not defined"],
 ])("keeps the live release if the new one fails (%s)", async (code, words) => {
   const walks = await openWalks();
   await walks.deploy(buildOf("one"));
@@ -186,15 +220,15 @@ it("deletes a secret everywhere, and refuses names that it can't keep", async ()
   const walks = await openWalks();
   const { cloud, project } = walks;
   for (const name of ["crm-key", "SEARCH"])
-    expect(await cloud.setSecret(project, { name, value: "a", reader: "site" })).toHaveProperty(
-      "refused",
-    );
+    expect(await cloud.setSecret(project, { name, value: "a", reader: "site" })).toMatchObject({
+      status: "refused",
+    });
   await cloud.setSecret(project, { name: "CRM_KEY", value: "a", reader: "site" });
   await walks.deploy(buildOf("one", { secrets: ["CRM_KEY"] }));
-  expect(await cloud.deleteSecret(project, "CRM_KEY")).toBe(true);
+  expect(await cloud.deleteSecret(project, "CRM_KEY")).toEqual({ status: "done", found: true });
   expect(await walks.page()).toEqual(online("one", 1));
   expect(await cloud.listSecrets(project)).toEqual({ site: [], runtime: [] });
-  expect(await cloud.deleteSecret(project, "CRM_KEY")).toBe(false);
+  expect(await cloud.deleteSecret(project, "CRM_KEY")).toEqual({ status: "done", found: false });
 });
 
 it("goes on later when Cloudflare takes few more requests", async () => {
@@ -217,16 +251,44 @@ it.each([{ applied: false }, { applied: true }])(
       await walks.deploy(buildOf("one", { search }));
       walks.want({ state: "deleted" });
       const died = await walks.dieAt(at, applied);
+      walks.forgetTheDead();
       expect(await walks.converge()).toEqual(done(null));
       const { scripts, databases, buckets, indexes, directory, objects } = walks.account;
-      expect([scripts.size, databases.size, indexes.size, directory.size]).toEqual([0, 0, 0, 0]);
+      expect([scripts.size, databases.size, indexes.size]).toEqual([0, 0, 0]);
+      expect([...directory.keys()]).toEqual(["gone:walks"]);
       expect([...buckets]).toEqual(["try-builds"]);
       // Pakshi's Runtimes are everybody's.
-      expect([...objects.keys()].filter((key) => !key.startsWith("runtimes/"))).toEqual([]);
+      expect([...objects.keys()].filter((key) => !key.startsWith("runtimes/"))).toEqual([
+        "used-names/walks",
+      ]);
       return died;
     });
   },
 );
+
+it("deletes a large project in several runs", async () => {
+  const walks = await openWalks();
+  await walks.deploy(buildOf("one"));
+  walks.want({ state: "deleted" });
+  walks.account.deleteSlowly(true);
+  expect(await walks.converge()).toMatchObject({ status: "later" });
+  walks.account.deleteSlowly(false);
+  expect(await walks.converge()).toEqual(done(null));
+});
+
+it("never gives away the name of a deleted project", async () => {
+  const walks = await openWalks();
+  await walks.deploy(buildOf("one"));
+  walks.want({ state: "deleted" });
+  await walks.converge();
+  expect(await walks.cloud.isNameTaken("walks")).toBe(true);
+  const later = await openWalks(walks.account, "later-id");
+  const refused = { status: "refused", reason: expect.stringContaining("was deleted") };
+  expect(await later.deploy(buildOf("theirs"))).toEqual(refused);
+  const secret = { name: "CRM_KEY", value: "theirs", reader: "site" } as const;
+  expect(await later.cloud.setSecret(later.project, secret)).toEqual(refused);
+  expect(walks.account.scripts.size).toBe(0);
+});
 
 it("never touches a project with the same name, and finds what has no record", async () => {
   const walks = await openWalks();
@@ -237,21 +299,21 @@ it("never touches a project with the same name, and finds what has no record", a
     reason: expect.stringContaining("belongs to another project"),
   });
   const secret = { name: "CRM_KEY", value: "theirs", reader: "site" } as const;
-  expect(await other.cloud.setSecret(other.project, secret)).toHaveProperty("refused");
+  expect(await other.cloud.setSecret(other.project, secret)).toMatchObject({ status: "refused" });
   other.want({ state: "deleted" });
   expect(await other.converge()).toMatchObject({ status: "refused" });
   expect(await walks.page()).toEqual(online("one", 1));
 
   const { unknown, missing } = await walks.cloud.reconcile([
-    { ...other.project, online: true },
-    { id: "songs-id", name: "songs", online: false },
+    { ...other.project, wanted: walks.wanted() },
+    { id: "songs-id", name: "songs", wanted: { state: "offline" } },
   ]);
   expect(unknown.map(({ kind, owner }) => [kind, owner])).toEqual(
     [
       "site",
       "runtime",
-      "candidate",
-      "candidate",
+      "site candidate",
+      "runtime candidate",
       "database",
       "search database",
       "bucket",
@@ -259,6 +321,8 @@ it("never touches a project with the same name, and finds what has no record", a
     ].map((kind) => [kind, "walks-id"]),
   );
   expect(missing.map(({ kind }) => kind)).toEqual(["site", "runtime", "database", "bucket"]);
-  const record = { ...walks.project, online: true };
-  expect(await walks.cloud.reconcile([record])).toEqual({ unknown: [], missing: [] });
+  const find = () => walks.cloud.reconcile([{ ...walks.project, wanted: walks.wanted() }]);
+  expect(await find()).toEqual({ unknown: [], missing: [], behind: [] });
+  await walks.wantBuild(buildOf("two"));
+  expect((await find()).behind).toEqual(["walks"]);
 });

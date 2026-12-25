@@ -2,6 +2,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import type { Version } from "../cloudflare/workers.ts";
+import { readPairs, writePairs } from "./pairs.ts";
 
 /** What Pakshi has to know about a version later. Cloudflare keeps it as the version's tag. */
 const Label = Schema.Struct({
@@ -21,13 +22,8 @@ export type Label = typeof Label.Type;
 const decode = Schema.decodeUnknownOption(Label);
 const encode = Schema.encodeSync(Label);
 
-export const writeLabel = (label: Label) =>
-  Object.entries(encode(label))
-    .map(([key, value]) => `${key}=${value}`)
-    .join(" ");
+export const writeLabel = (label: Label) => writePairs(encode(label)).join(" ");
 
 /** `null` for a placeholder, and for a version that somebody made without Pakshi. */
-export const readLabel = ({ annotations }: Version) => {
-  const words = annotations?.["workers/tag"]?.split(" ") ?? [];
-  return Option.getOrNull(decode(Object.fromEntries(words.map((word) => word.split("=")))));
-};
+export const readLabel = ({ annotations }: Version) =>
+  Option.getOrNull(decode(readPairs(annotations?.["workers/tag"]?.split(" ") ?? [])));

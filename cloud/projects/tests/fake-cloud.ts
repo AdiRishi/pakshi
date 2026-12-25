@@ -19,6 +19,7 @@ const Metadata = Schema.fromJsonString(
         json: Schema.optionalKey(Schema.Struct({ id: Schema.String })),
         bucket_name: Schema.optionalKey(Schema.String),
         index_name: Schema.optionalKey(Schema.String),
+        service: Schema.optionalKey(Schema.String),
         entrypoint: Schema.optionalKey(Schema.String),
         props: Schema.optionalKey(
           Schema.Struct({ project: Schema.String, release: Schema.optionalKey(Schema.Int) }),
@@ -39,6 +40,14 @@ const Manifest = Schema.Struct({
   manifest: Schema.Record(Schema.String, Schema.Struct({ hash: Schema.String })),
 });
 const Job = Schema.Struct({ prefix: Schema.String });
+const Written = Schema.Array(
+  Schema.Struct({
+    key: Schema.String,
+    value: Schema.String,
+    metadata: Schema.optionalKey(Schema.Json),
+  }),
+);
+const NewHostname = Schema.Struct({ hostname: Schema.String });
 
 interface FakeScript extends Metadata {
   readonly code: string;
@@ -67,12 +76,20 @@ export function fakeCloud() {
    * a secret comes later or the same version is uploaded again.
    */
   const behind = new Map<string, FakeScript>();
-  const directory = new Set<string>();
+  const directory = new Map<string, { value: string; metadata?: Schema.Json }>();
   const objects = new Map<string, Uint8Array<ArrayBuffer>>();
+  /** What R2 knows of each object beside its bytes. */
+  const written = new Map<string, { etag: string; at: number }>();
+  let writes = 0;
+  const hostnames = new Map<string, { id: string; hostname: string; status: string }>();
+  /** The TXT records of the whole internet. */
+  const texts = new Map<string, string>();
   /** Cloudflare keeps the files of each script apart. */
   const uploaded = new Set<string>();
   const sessions = new Map<string, { script: string; files: ReadonlyMap<string, string> }>();
   let requestsLeft = 1200;
+  let apiRequests = 0;
+  let deletesAtOnce = true;
 
   async function putScript(key: string, request: Request) {
     const form = await request.formData();
@@ -87,6 +104,9 @@ export function fakeCloud() {
       (type === "d1" && !account.databases.has(id)) ||
       (type === "vectorize" && !account.indexes.has(index_name));
     if (metadata.bindings.some(isGone)) return refuse(400, 10021, "It is bound to nothing.");
+    const code = await new Response(form.get(metadata.main_module)).text();
+    if (code === "foo()")
+      return refuse(400, 10021, "Uncaught ReferenceError: foo is not defined\n  at index.js:1:1\n");
     const given = new Set(metadata.bindings.map(({ name }) => name));
     const kept = scripts
       .get(key)
@@ -96,7 +116,7 @@ export function fakeCloud() {
     const script: FakeScript = {
       ...metadata,
       bindings: [...metadata.bindings, ...(kept ?? [])],
-      code: await new Response(form.get(metadata.main_module)).text(),
+      code,
       files,
     };
     scripts.set(key, script);
@@ -124,7 +144,7 @@ export function fakeCloud() {
       const jwt = `session-${sessions.size}`;
       sessions.set(jwt, { script: key, files });
       const wanted = [...new Set(files.values())].filter((hash) => !uploaded.has(`${key} ${hash}`));
-      return answer({ jwt, buckets: wanted.map((hash) => [hash]) });
+      return answer({ jwt, buckets: wanted.length ? [wanted] : [] });
     }
     if (request.method === "PUT" && part === undefined) return putScript(key, request);
     if (request.method === "GET" && part === undefined)
@@ -147,21 +167,92 @@ export function fakeCloud() {
     return answer(null);
   }
 
-  async function objectsApi(request: Request, key: string, url: URL) {
-    if (key === "") {
-      const prefix = url.searchParams.get("prefix") ?? "";
+  /** R2's S3 API. */
+  async function bucketApi(request: Request, { pathname, searchParams }: URL) {
+    const { method, headers } = request;
+    const key = pathname.slice(`/${installation.builds}/`.length);
+    if (!headers.get("Authorization")?.startsWith("AWS4-HMAC-SHA256 Credential=key/"))
+      return new Response("<Error><Code>AccessDenied</Code></Error>", { status: 403 });
+    if (method === "GET" && key === "") {
+      const prefix = searchParams.get("prefix") ?? "";
+      const all = [...objects]
+        .filter(([key]) => key.startsWith(prefix))
+        .toSorted(([a], [b]) => (a < b ? -1 : 1));
+      const from = Number(searchParams.get("continuation-token") ?? 0);
+      const page = all.slice(from, from + 1000).map(([key, { byteLength }]) => {
+        const at = new Date(written.get(key)?.at ?? 0).toISOString();
+        return `<Contents><Key>${key}</Key><LastModified>${at}</LastModified><Size>${byteLength}</Size></Contents>`;
+      });
+      const next = from + 1000 < all.length;
+      return new Response(
+        `<?xml version="1.0" encoding="UTF-8"?><ListBucketResult><IsTruncated>${next}</IsTruncated>${page.join("")}${next ? `<NextContinuationToken>${from + 1000}</NextContinuationToken>` : ""}</ListBucketResult>`,
+      );
+    }
+    const found = objects.get(key);
+    const { etag = null } = written.get(key) ?? {};
+    if (method === "GET")
+      return found
+        ? new Response(found, { headers: { ...(etag && { ETag: etag }) } })
+        : new Response("<Error><Code>NoSuchKey</Code></Error>", { status: 404 });
+    if (method === "DELETE") {
+      objects.delete(key);
+      written.delete(key);
+      return new Response(null, { status: 204 });
+    }
+    const bytes = new Uint8Array(await request.arrayBuffer());
+    const wanted = headers.get("If-Match");
+    if ((found && headers.has("If-None-Match")) || (wanted !== null && wanted !== etag))
+      return new Response("<Error><Code>PreconditionFailed</Code></Error>", { status: 412 });
+    putObject(key, bytes);
+    return new Response(null, { headers: { ETag: written.get(key)?.etag ?? "" } });
+  }
+  function putObject(key: string, bytes: Uint8Array<ArrayBuffer>) {
+    writes += 1;
+    objects.set(key, bytes);
+    written.set(key, { etag: `"${writes}"`, at: Date.now() + writes });
+  }
+
+  async function directoryApi(request: Request, path: string, { searchParams }: URL) {
+    if (path === "keys") {
+      const prefix = searchParams.get("prefix") ?? "";
       return answer(
-        [...objects].flatMap(([key, { byteLength: size }]) =>
-          key.startsWith(prefix) ? [{ key, size }] : [],
+        [...directory].flatMap(([name, { metadata }]) =>
+          name.startsWith(prefix) ? [{ name, ...(metadata !== undefined && { metadata }) }] : [],
         ),
       );
     }
-    if (request.method === "PUT") {
-      objects.set(key, new Uint8Array(await request.arrayBuffer()));
+    if (path === "bulk") {
+      const all = await Schema.decodeUnknownPromise(Written)(await request.json());
+      for (const { key, ...entry } of all) directory.set(key, entry);
       return answer({});
     }
-    const found = objects.get(key);
-    return found ? new Response(found) : refuse(404, 10007, "The specified key does not exist.");
+    const key = decodeURIComponent(path.slice("values/".length));
+    const found = directory.get(key);
+    if (request.method === "GET")
+      return found ? new Response(found.value) : refuse(404, 10009, "get: 'key not found'");
+    if (request.method === "PUT") directory.set(key, { value: await request.text() });
+    else directory.delete(key);
+    return answer({});
+  }
+
+  /** The customers' hostnames of the zone. A new one waits until its owner's DNS leads here. */
+  async function hostnamesApi(request: Request, id: string | undefined, { searchParams }: URL) {
+    const statusOf = (status: string) => ({ status, ssl: { status }, verification_errors: [] });
+    if (request.method === "POST") {
+      const { hostname } = await Schema.decodeUnknownPromise(NewHostname)(await request.json());
+      const made = { id: `hostname-${hostname}`, hostname, status: "pending" };
+      hostnames.set(made.id, made);
+      return answer({ ...made, ...statusOf(made.status) });
+    }
+    if (request.method === "DELETE") {
+      hostnames.delete(id ?? "");
+      return answer({ id: id ?? "" });
+    }
+    return answer(
+      [...hostnames.values()]
+        .filter(({ hostname }) => hostname === searchParams.get("hostname.exact"))
+        .map((found) => ({ ...found, ...statusOf(found.status) })),
+    );
   }
 
   async function api(request: Request, url: URL) {
@@ -172,15 +263,11 @@ export function fakeCloud() {
       const [, namespace = "", rest = ""] = namespaced;
       return scriptsApi(request, [namespace, ...rest.split("/").filter(Boolean)]);
     }
-    const values = `storage/kv/namespaces/${installation.directory}/values/`;
-    if (path.startsWith(values)) {
-      const key = decodeURIComponent(path.slice(values.length));
-      if (request.method === "PUT") directory.add(key);
-      else directory.delete(key);
-      return answer({});
-    }
-    if (path === `storage/kv/namespaces/${installation.directory}/keys`)
-      return answer([...directory].map((name) => ({ name })));
+    const inDirectory = `storage/kv/namespaces/${installation.directory}/`;
+    if (path.startsWith(inDirectory))
+      return directoryApi(request, path.slice(inDirectory.length), url);
+    const hostname = /custom_hostnames\/?(.*)$/u.exec(path);
+    if (hostname) return hostnamesApi(request, hostname[1], url);
     if (path === "workers/assets/upload") {
       const session = sessions.get(request.headers.get("authorization")?.slice(7) ?? "");
       if (!session) return refuse(401, 10000, "Authentication error");
@@ -188,10 +275,9 @@ export function fakeCloud() {
         uploaded.add(`${session.script} ${hash}`);
       return answer({});
     }
-    const builds = `r2/buckets/${installation.builds}/`;
-    if (path.startsWith(`${builds}objects`))
-      return objectsApi(request, path.slice(`${builds}objects/`.length), url);
-    if (path === `${builds}jobs`) {
+    if (path.startsWith(`r2/buckets/${installation.builds}/jobs`)) {
+      if (request.method === "GET") return answer({ id: "job", status: "RUNNING" });
+      if (!deletesAtOnce) return answer({ id: "job", status: "RUNNING" });
       const { prefix } = await Schema.decodeUnknownPromise(Job)(await request.json());
       for (const key of objects.keys()) if (key.startsWith(prefix)) objects.delete(key);
       return answer({ id: "job", status: "COMPLETED" });
@@ -283,6 +369,15 @@ export function fakeCloud() {
     const [name = "", ...domain] = url.hostname.split(".");
     if (domain.join(".") === installation.studioDomain) return askRuntime(name, request, url);
     if (domain.join(".") === installation.sitesDomain) return visit(name, url.pathname);
+    if (url.hostname === `${accountId}.r2.cloudflarestorage.com`) return bucketApi(request, url);
+    if (url.hostname === "cloudflare-dns.com") {
+      const text = texts.get(url.searchParams.get("name") ?? "");
+      return Response.json({
+        Status: 0,
+        ...(text && { Answer: [{ type: 16, data: `"${text}"` }] }),
+      });
+    }
+    apiRequests += 1;
     const response = await api(request, url);
     response.headers.set("Ratelimit", `"default";r=${requestsLeft};t=1`);
     return response;
@@ -294,6 +389,9 @@ export function fakeCloud() {
     scripts,
     directory,
     objects,
+    putObject,
+    hostnames,
+    texts,
     databases: account.databases,
     buckets: account.buckets,
     indexes: account.indexes,
@@ -305,6 +403,12 @@ export function fakeCloud() {
     },
     allowRequests(left: number) {
       requestsLeft = left;
+    },
+    /** How often Cloudflare's API was asked. R2's S3 API doesn't count. */
+    countRequests: () => apiRequests,
+    /** Cloudflare deletes the files of a large folder after its answer. */
+    deleteSlowly(slowly: boolean) {
+      deletesAtOnce = !slowly;
     },
   };
 }

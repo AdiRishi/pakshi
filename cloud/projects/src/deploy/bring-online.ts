@@ -4,30 +4,36 @@ import * as Effect from "effect/Effect";
 import { startClock } from "../account/directory.ts";
 import { readRuntime } from "../builds/runtimes.ts";
 import { readBuild } from "../builds/store.ts";
+import { Later } from "../outcome.ts";
 import { namesOf, type Project, siteAddress } from "../platform.ts";
 import { listSecrets } from "../secrets.ts";
 import { checkBuild } from "./check-build.ts";
 import { deployRelease } from "./deploy-release.ts";
-import { lookAt } from "./look.ts";
+import { claimName, type Found, lookAt } from "./look.ts";
 import { openRuntime } from "./runtime-client.ts";
 import { runtimeSettings } from "./runtime-script.ts";
-import { Later, type Step, type WantedOnline } from "./step.ts";
+import { siteSettings } from "./site-script.ts";
+import type { Step, WantedOnline } from "./step.ts";
 
-/** One is enough, and each run that works at the same time can need one more. */
+/**
+ * A first deployment needs three: one uploads the release, one makes it live and one finds that all
+ * is there. A request of a run that died can still arrive, and then it needs another one.
+ */
 const mostRounds = 5;
 
 /**
  * Brings a project online with a build and a version of the Runtime, or finds that it is. It keeps
- * nothing that Cloudflare doesn't know: a run that stops anywhere can be started again, and two can
- * work at the same time.
+ * nothing that Cloudflare doesn't know, so a run that stops anywhere can be started again.
  */
 export const bringOnline = Effect.fn("bringOnline")(function* (
   project: Project,
   want: WantedOnline,
   step: Step,
+  atFirst: Found,
 ) {
-  const [manifest, runtime, atFirst] = yield* Effect.all(
-    [readBuild(project, want.build), readRuntime(want.runtime), lookAt(project)],
+  yield* claimName(project, atFirst);
+  const [manifest, runtime] = yield* Effect.all(
+    [readBuild(project, want.build), readRuntime(want.runtime)],
     { concurrency: "unbounded" },
   );
   yield* checkBuild(project, manifest, runtime, atFirst.site);
@@ -50,6 +56,7 @@ export const bringOnline = Effect.fn("bringOnline")(function* (
     domain: want.domain,
     secrets: secrets.runtime,
   });
+  const siteWants = yield* siteSettings(project, manifest);
   const open = yield* openRuntime(project, database);
   const live = open(settings.label, { live: true });
 
@@ -59,6 +66,7 @@ export const bringOnline = Effect.fn("bringOnline")(function* (
     const isDeployed =
       site?.build === want.build &&
       site.runtime === want.runtime &&
+      site.settings === siteWants.settings &&
       found.runtime?.settings === settings.label.settings;
     if (!site || !isDeployed)
       yield* deployRelease(
@@ -68,6 +76,7 @@ export const bringOnline = Effect.fn("bringOnline")(function* (
           manifest,
           runtime,
           settings,
+          siteSettings: siteWants,
           hasSearch: searchDatabase !== null,
           open,
           step,
@@ -85,8 +94,7 @@ export const bringOnline = Effect.fn("bringOnline")(function* (
         );
       return { release: site.release };
     }
-    // Another run may have been faster, so this one looks again after everything that it does.
     found = yield* lookAt(project);
   }
-  return yield* new Later({ reason: "Something else changes this project at the same time." });
+  return yield* new Later({ reason: "Something else keeps changing this project." });
 });

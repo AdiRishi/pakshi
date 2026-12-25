@@ -36,14 +36,21 @@ export class Platform extends Context.Service<
 >()("@repo/cloud-projects/Platform") {}
 
 export interface Project {
-  /** Never changes, and nobody else ever gets it. The data has this name. */
+  /**
+   * Never changes, and nobody else ever gets it. The data has this name. It must be random, such as
+   * from `crypto.randomUUID()`: a counter would repeat itself after the Cloud site was restored from
+   * a backup, and a new project would then find the data of an earlier one.
+   */
   readonly id: string;
   /** Checked with `refuseProjectName`. The Workers and the addresses have this name. */
   readonly name: string;
 }
 
 /** The project's own secret for one purpose. It is the same each time, so nobody has to store it. */
-export const deriveSecret = (purpose: "PAKSHI_SECRET" | "PAKSHI_KEY", { id }: Project) =>
+export const deriveSecret = (
+  purpose: "PAKSHI_SECRET" | "PAKSHI_KEY",
+  { id }: Project,
+) =>
   Effect.map(Platform, ({ masterSecret }) =>
     Redacted.make(
       createHmac("sha256", Redacted.value(masterSecret)).update(`${purpose} ${id}`).digest("hex"),

@@ -9,7 +9,7 @@ it("works in a Worker, where the Cloud site has it", async () => {
     account: "0123456789abcdef0123456789abcdef",
     token: "token",
     masterSecret: "master",
-    uploadKeys: { id: "key", secret: "secret" },
+    bucketKeys: { id: "key", secret: "secret" },
     fetch: async () => Response.json({ success: true, errors: [], result: { script: null } }),
   });
   expect(await cloud.isNameTaken("walks")).toBe(false);

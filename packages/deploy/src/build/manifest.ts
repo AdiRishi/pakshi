@@ -7,7 +7,10 @@ import type { SiteBuild } from "./read-build.ts";
 
 /** The SHA-256 of a file's bytes, in hexadecimal digits. */
 const Hash = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u));
-const StoredFile = Schema.Struct({ hash: Hash, size: Schema.Int });
+const StoredFile = Schema.Struct({
+  hash: Hash,
+  size: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+});
 export type StoredFile = typeof StoredFile.Type;
 
 /** In an upload it is the name of a part. The part with the bindings is called "metadata". */

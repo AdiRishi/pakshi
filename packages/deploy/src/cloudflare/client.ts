@@ -74,7 +74,7 @@ function failureOf(
     });
   if (status === 403 && codes.every((code) => notAllowed.includes(code)))
     return new PermissionMissing({ doing, permission });
-  const said = problems.map(({ message }) => message).join(" ") || `HTTP ${status}`;
+  const said = problems.map(({ message }) => message.trim()).join(" ") || `HTTP ${status}`;
   const detail = said.endsWith(".") ? said : `${said}.`;
   return new CloudflareError({ doing, status, codes, detail });
 }
@@ -89,6 +89,19 @@ const unreadable = (doing: string, status: number) =>
 
 /** Such as `"default";r=1199;t=1`: the name of a limit, and how many requests are left. */
 const rateLimit = /^"([^"]+)";r=(\d+)/u;
+
+/** Tries again what can work a moment later. */
+export const patient = (client: HttpClient.HttpClient) =>
+  client.pipe(
+    HttpClient.timeout("60 seconds"),
+    HttpClient.retryTransient({
+      times: 5,
+      schedule: Schedule.exponential("500 millis").pipe(
+        Schedule.jittered,
+        Schedule.while(HttpClient.retryAfterAtMost("1 minute")),
+      ),
+    }),
+  );
 
 /** The only place that talks to Cloudflare's API. Its tries again are safe: see `ensure`. */
 export class Cloudflare extends Context.Service<
@@ -110,16 +123,7 @@ export class Cloudflare extends Context.Service<
     Cloudflare,
     Effect.gen(function* () {
       const credentials = yield* Credentials;
-      const client = (yield* HttpClient.HttpClient).pipe(
-        HttpClient.timeout("60 seconds"),
-        HttpClient.retryTransient({
-          times: 5,
-          schedule: Schedule.exponential("500 millis").pipe(
-            Schedule.jittered,
-            Schedule.while(HttpClient.retryAfterAtMost("1 minute")),
-          ),
-        }),
-      );
+      const client = patient(yield* HttpClient.HttpClient);
 
       const left = new Map<string, number>();
 

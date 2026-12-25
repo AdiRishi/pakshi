@@ -1,15 +1,20 @@
+import { createHash } from "node:crypto";
+
 import { BuildManifest, fingerprint } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { readObject, writeObject } from "../account/objects.ts";
+import { deleteObject, readObject, writeObject } from "../account/bucket.ts";
+import { Refused } from "../outcome.ts";
 import type { Project } from "../platform.ts";
-import { Refused } from "../refused.ts";
 
 /** The folder of a project in the bucket with all builds. */
-export const folderOf = ({ id }: Project) => `${id}/`;
+export const folderOf = ({ id }: Project) => `projects/${id}/`;
 export const filesFolder = (project: Project) => `${folderOf(project)}files/`;
-const buildKey = (project: Project, build: string) => `${folderOf(project)}builds/${build}.json`;
+export const fileKey = (project: Project, hash: string) => filesFolder(project) + hash;
+export const buildsFolder = (project: Project) => `${folderOf(project)}builds/`;
+export const buildKey = (project: Project, build: string) =>
+  `${buildsFolder(project)}${build}.json`;
 
 const Stored = Schema.fromJsonString(BuildManifest);
 
@@ -25,21 +30,24 @@ export const writeBuild = Effect.fn("writeBuild")(function* (
 });
 
 export const readBuild = Effect.fn("readBuild")(function* (project: Project, build: string) {
-  const bytes = yield* readObject(buildKey(project, build));
-  if (!bytes)
+  const found = yield* readObject(buildKey(project, build));
+  if (!found)
     return yield* new Refused({
       reason: `Pakshi Cloud no longer has the build ${build}. Deploy the site from its source instead.`,
     });
-  return yield* Schema.decodeEffect(Stored)(new TextDecoder().decode(bytes)).pipe(
+  return yield* Schema.decodeEffect(Stored)(new TextDecoder().decode(found.bytes)).pipe(
     Effect.mapError(({ message }) => new Refused({ reason: message })),
   );
 });
 
+/** Whoever uploaded a file only said what is in it, so its hash is checked here. */
 export const readFile = Effect.fnUntraced(function* (project: Project, hash: string) {
-  const bytes = yield* readObject(filesFolder(project) + hash);
-  if (!bytes)
-    return yield* new Refused({
-      reason: "Some files of this build are missing on Pakshi Cloud. Deploy the site again.",
-    });
-  return bytes;
+  const key = fileKey(project, hash);
+  const found = yield* readObject(key);
+  if (found && createHash("sha256").update(found.bytes).digest("hex") === hash) return found.bytes;
+  // Otherwise the next offer would find it there, and not ask for the right one.
+  if (found) yield* deleteObject(key);
+  return yield* new Refused({
+    reason: "Some files of this build are missing on Pakshi Cloud. Deploy the site again.",
+  });
 });

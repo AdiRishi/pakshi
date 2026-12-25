@@ -1,7 +1,8 @@
 import { Cloudflare, Progress } from "@repo/deploy/shared";
-import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+
+import { Later } from "../outcome.ts";
 
 export const Wanted = Schema.Union([
   Schema.Struct({
@@ -25,10 +26,10 @@ export type Wanted = typeof Wanted.Type;
 export type WantedOnline = Extract<Wanted, { state: "online" }>;
 const isSame = Schema.toEquivalence(Wanted);
 
-/** This run stops, and nothing is wrong. A later one goes on from what is there then. */
-export class Later extends Data.TaggedError("Later")<{ readonly reason: string }> {}
 /** While this run worked, somebody has asked for something else. */
-export class WantsOther extends Data.TaggedError("WantsOther") {}
+export class WantsOther extends Schema.TaggedError<WantsOther, { readonly brand: unique symbol }>(
+  "@repo/cloud-projects/WantsOther",
+)("WantsOther", {}) {}
 
 /** Below this a run stops, because other projects need the same requests. */
 const enoughRequests = 100;

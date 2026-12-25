@@ -1,11 +1,12 @@
-import { Account, call, Cloudflare, listVectors } from "@repo/deploy/shared";
+import { Account, Cloudflare, listDatabases, listVectors } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 
 import { listClockProjects } from "./account/directory.ts";
 import { listScripts } from "./account/scripts.ts";
-import { readOwner } from "./deploy/labels.ts";
+import { readOwner, readSiteLabel } from "./deploy/labels.ts";
+import type { Wanted } from "./deploy/step.ts";
 import { nameInMark, Platform, type Project, searchEnding } from "./platform.ts";
 
 const Named = Schema.Struct({ name: Schema.String });
@@ -19,26 +20,6 @@ const Buckets = Schema.Struct({ buckets: Schema.Array(Named) }).pipe(
   ),
 );
 
-const pageSize = 1000;
-
-/** Cloudflare gives this list by numbered pages. */
-const listDatabases = Effect.fnUntraced(function* (prefix: string) {
-  const { id } = yield* Account;
-  const all: string[] = [];
-  for (let page = 1; ; page += 1) {
-    const found = yield* call({
-      doing: "list the databases",
-      permission: "D1: Edit",
-      method: "GET",
-      path: `/accounts/${id}/d1/database`,
-      query: { name: prefix, page: String(page), per_page: String(pageSize) },
-      answer: Schema.Array(Named),
-    });
-    all.push(...found.map(({ name }) => name));
-    if (found.length < pageSize) return all;
-  }
-});
-
 const listBuckets = Effect.fnUntraced(function* (prefix: string) {
   const { id } = yield* Account;
   const { list } = yield* Cloudflare;
@@ -47,7 +28,7 @@ const listBuckets = Effect.fnUntraced(function* (prefix: string) {
     permission: "Workers R2 Storage: Edit",
     method: "GET",
     path: `/accounts/${id}/r2/buckets`,
-    query: { name_contains: prefix, per_page: String(pageSize) },
+    query: { name_contains: prefix, per_page: "1000" },
     answer: Buckets,
   });
   return found.map(({ name }) => name);
@@ -55,15 +36,27 @@ const listBuckets = Effect.fnUntraced(function* (prefix: string) {
 
 type Kind =
   | "site"
+  /** Only keeps the name and the secrets of a site that isn't online. */
+  | "placeholder"
   | "runtime"
-  | "candidate"
+  | "site candidate"
+  | "runtime candidate"
   | "database"
   | "bucket"
   | "search database"
   | "search index"
   | "clock";
-/** These have the project's ID in their name, and the others its name. */
+/** These have the project's ID in their name. */
 const data: ReadonlySet<Kind> = new Set(["database", "bucket", "search database", "search index"]);
+/** And these have the project's name. */
+const named: ReadonlySet<Kind> = new Set([
+  "site",
+  "placeholder",
+  "runtime",
+  "site candidate",
+  "runtime candidate",
+  "clock",
+]);
 
 /** Something in Cloudflare. `owner` is a project's ID, as far as Cloudflare knows it. */
 export interface Thing {
@@ -80,28 +73,37 @@ const needed = ["site", "runtime", "database", "bucket", "clock"] as const;
  * changes nothing.
  */
 export const reconcile = Effect.fn("reconcile")(function* (
-  projects: readonly (Project & { readonly online: boolean })[],
+  projects: readonly (Project & { readonly wanted: Wanted })[],
 ) {
   const platform = yield* Platform;
   const start = `${platform.prefix}-`;
-  const scripts = (kind: Kind, namespace: string) =>
-    Effect.map(listScripts(namespace), (found) =>
-      found.map(({ name, tags }): Thing => ({
-        kind,
-        name,
-        owner: readOwner(tags)?.project ?? null,
-      })),
-    );
+  const scripts = (kind: Kind, found: Effect.Success<ReturnType<typeof listScripts>>) =>
+    found.map(({ name, tags }): Thing => ({ kind, name, owner: readOwner(tags)?.project ?? null }));
+  const sites = (yield* listScripts(platform.sites)).map((script) => ({
+    ...script,
+    live: readSiteLabel(script.tags),
+  }));
   const ownerOf = (data: string) => (data.startsWith(start) ? data.slice(start.length) : null);
   const byName = new Map(projects.map((project) => [project.name, project]));
   const found = yield* Effect.all(
     [
-      scripts("site", platform.sites),
-      scripts("runtime", platform.runtimes),
-      scripts("candidate", platform.siteCandidates),
-      scripts("candidate", platform.runtimeCandidates),
-      Effect.map(listDatabases(start), (names) =>
-        names.map((name): Thing => {
+      Effect.succeed([
+        ...scripts(
+          "site",
+          sites.filter(({ live }) => live),
+        ),
+        ...scripts(
+          "placeholder",
+          sites.filter(({ live }) => !live),
+        ),
+      ]),
+      Effect.map(listScripts(platform.runtimes), (found) => scripts("runtime", found)),
+      Effect.map(listScripts(platform.siteCandidates), (found) => scripts("site candidate", found)),
+      Effect.map(listScripts(platform.runtimeCandidates), (found) =>
+        scripts("runtime candidate", found),
+      ),
+      Effect.map(listDatabases(start), (databases) =>
+        databases.map(({ name }): Thing => {
           const isSearch = name.endsWith(searchEnding);
           return {
             kind: isSearch ? "search database" : "database",
@@ -133,17 +135,27 @@ export const reconcile = Effect.fn("reconcile")(function* (
   const byId = new Map(projects.map((project) => [project.id, project]));
   const isKnown = ({ kind, name, owner }: Thing) => {
     const project = owner === null ? undefined : byId.get(owner);
-    return !!project && (data.has(kind) || project.name === name);
+    return !!project && (!named.has(kind) || project.name === name);
   };
+  const liveByOwner = new Map(sites.flatMap(({ live }) => (live ? [[live.project, live]] : [])));
   const known = new Set(things.filter(isKnown).map(({ kind, owner }) => `${kind} ${owner}`));
   return {
     /** Things without a project. Look at each before you delete it. */
     unknown: things.filter((thing) => !isKnown(thing)),
     /** `converge` brings these back, except the data. */
-    missing: projects.flatMap(({ id, name, online }) =>
-      online
+    missing: projects.flatMap(({ id, name, wanted }) =>
+      wanted.state === "online"
         ? needed.flatMap((kind) => (known.has(`${kind} ${id}`) ? [] : [{ kind, project: name }]))
         : [],
     ),
+    /** The names of the projects that run another build or Runtime than is wanted. */
+    behind: projects.flatMap(({ id, name, wanted }) => {
+      const live = liveByOwner.get(id);
+      return live &&
+        wanted.state === "online" &&
+        (live.build !== wanted.build || live.runtime !== wanted.runtime)
+        ? [name]
+        : [];
+    }),
   };
 });

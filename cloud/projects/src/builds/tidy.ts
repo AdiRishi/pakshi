@@ -1,0 +1,67 @@
+import { type BuildManifest, filesOf } from "@repo/deploy/shared";
+import * as Effect from "effect/Effect";
+
+import { deleteObject, listObjects } from "../account/bucket.ts";
+import { lookAt } from "../deploy/look.ts";
+import type { Project } from "../platform.ts";
+import { buildKey, buildsFolder, fileKey, filesFolder, readBuild } from "./store.ts";
+
+/** Beside the live one, which a rollback can have made much older. */
+const keptForRollback = 10;
+/** Of one project. The offered build and the live one always fit, with 500 MB each. */
+const mostBytes = 2_000_000_000;
+
+const sumOf = (sizes: Iterable<number>) => [...sizes].reduce((sum, size) => sum + size, 0);
+
+/**
+ * Deletes the builds that no rollback can want, and the files that only they have. A project keeps
+ * the live build and those that were offered last, as long as they fit. Returns the size of each file
+ * that is left, by its hash.
+ */
+export const tidyBuilds = Effect.fn("tidyBuilds")(function* (
+  project: Project,
+  offered: { readonly build: string; readonly manifest: BuildManifest },
+) {
+  const [builds, files] = yield* Effect.all(
+    [listObjects(buildsFolder(project)), listObjects(filesFolder(project))],
+    { concurrency: "unbounded" },
+  );
+  const stored = new Map(files.map(({ key, size }) => [key, size]));
+  const coming = [...filesOf(offered.manifest)].filter(([hash]) => !stored.has(hash));
+  const bytes = sumOf(stored.values()) + sumOf(coming.map(([, { size }]) => size));
+  if (builds.length <= keptForRollback + 1 && bytes <= mostBytes) return stored;
+
+  const { site } = yield* lookAt(project);
+  const newestFirst = builds
+    .toSorted((a, b) => b.writtenAt - a.writtenAt)
+    .map(({ key }) => key.replace(/\.json$/u, ""));
+  const keptBuilds = new Set<string>();
+  const kept = new Map<string, number>();
+  for (const build of new Set([offered.build, ...(site ? [site.build] : []), ...newestFirst])) {
+    const manifest =
+      build === offered.build
+        ? offered.manifest
+        : yield* readBuild(project, build).pipe(
+            // Another offer has just deleted it, or it is from an earlier version of Pakshi Cloud.
+            Effect.catchTag("Refused", () => Effect.succeed(null)),
+          );
+    if (!manifest) continue;
+    const more = [...filesOf(manifest)].filter(([hash]) => !kept.has(hash));
+    const needed = sumOf(kept.values()) + sumOf(more.map(([, { size }]) => size));
+    if (keptBuilds.size > keptForRollback || needed > mostBytes) break;
+    keptBuilds.add(build);
+    for (const [hash, { size }] of more) kept.set(hash, size);
+  }
+  // The builds go first. If this stops halfway, the next one finds files that nobody needs.
+  const deleteAll = (keys: readonly string[]) =>
+    Effect.forEach(keys, deleteObject, { concurrency: 16, discard: true });
+  yield* deleteAll(
+    newestFirst.filter((build) => !keptBuilds.has(build)).map((build) => buildKey(project, build)),
+  );
+  const [stays, goes] = [new Map<string, number>(), Array<string>()];
+  for (const [hash, size] of stored)
+    if (kept.has(hash)) stays.set(hash, size);
+    else goes.push(fileKey(project, hash));
+  yield* deleteAll(goes);
+  return stays;
+});

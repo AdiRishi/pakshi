@@ -1,15 +1,22 @@
-import { type BuildManifest, createBucket, createVectors, findBucket } from "@repo/deploy/shared";
+import {
+  type BuildManifest,
+  CloudflareError,
+  createBucket,
+  createVectors,
+  findBucket,
+} from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
-import { uploadScript } from "../account/scripts.ts";
+import { type NewScript, type Script, uploadScript } from "../account/scripts.ts";
 import type { StoredRuntime } from "../builds/runtimes.ts";
 import { readBuild } from "../builds/store.ts";
+import { Refused } from "../outcome.ts";
 import { namesOf, type Project } from "../platform.ts";
 import type { SiteLabel } from "./labels.ts";
 import { type Found, scriptsOf } from "./look.ts";
 import type { OpenRuntime } from "./runtime-client.ts";
 import { readyToUpload, type RuntimeSettings } from "./runtime-script.ts";
-import { siteScript, uploadFiles } from "./site-script.ts";
+import { type SiteSettings, siteScript, uploadFiles } from "./site-script.ts";
 import type { Step, WantedOnline } from "./step.ts";
 import { testCandidate } from "./test-candidate.ts";
 
@@ -19,6 +26,7 @@ export interface Deployment {
   readonly manifest: BuildManifest;
   readonly runtime: StoredRuntime;
   readonly settings: RuntimeSettings;
+  readonly siteSettings: SiteSettings;
   readonly hasSearch: boolean;
   readonly open: OpenRuntime;
   readonly step: Step;
@@ -65,18 +73,36 @@ const findBuildBefore = ({ project, want }: Deployment, { site }: Found) =>
       )
     : Effect.succeed(null);
 
+/** Cloudflare starts a script once before it takes it. */
+const cantStart = 10021;
+
+/** Uploads the site's own code. If that can't start, its author has to know why. */
+const uploadSite = (script: Script, content: NewScript) =>
+  uploadScript(script, content).pipe(
+    Effect.mapError((error) =>
+      error instanceof CloudflareError && error.codes.includes(cantStart)
+        ? new Refused({
+            reason: `Cloudflare can't start the new version of the site. Visitors still get what was live before. It said: ${error.detail}`,
+          })
+        : error,
+    ),
+  );
+
 /** Uploads a release beside the live one, tests it there, and then gives it to visitors. */
 export const deployRelease = Effect.fn("deployRelease")(function* (
   deployment: Deployment,
   found: Found,
 ) {
-  const { project, want, manifest, settings, open, step } = deployment;
+  const { project, want, manifest, settings, siteSettings, open, step } = deployment;
   const scripts = yield* scriptsOf(project);
   const before = yield* findBuildBefore(deployment, found);
   const [release, candidateFiles] = yield* Effect.all(
     [
       prepareRelease(deployment, found),
-      uploadFiles(project, scripts.siteCandidate, manifest, before),
+      step(
+        "Uploading the files for browsers",
+        uploadFiles(project, scripts.siteCandidate, manifest, before),
+      ),
     ],
     { concurrency: "unbounded" },
   );
@@ -86,11 +112,12 @@ export const deployRelease = Effect.fn("deployRelease")(function* (
     runtime: want.runtime,
     release,
     format: manifest.definition.format,
+    settings: siteSettings.settings,
   };
-  const { script, rules } = yield* siteScript(project, manifest, label);
+  const { script, rules } = yield* siteScript(project, manifest, siteSettings, label);
   yield* step(
     "Uploading the site",
-    uploadScript(scripts.siteCandidate, {
+    uploadSite(scripts.siteCandidate, {
       ...script,
       assets: { proof: candidateFiles, workerFirst: false, rules },
     }),
@@ -107,6 +134,6 @@ export const deployRelease = Effect.fn("deployRelease")(function* (
   );
   yield* step(
     `Switching visitors to release ${release}`,
-    uploadScript(scripts.site, { ...script, assets: { proof: files, workerFirst: false, rules } }),
+    uploadSite(scripts.site, { ...script, assets: { proof: files, workerFirst: false, rules } }),
   );
 });

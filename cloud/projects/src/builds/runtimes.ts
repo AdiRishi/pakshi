@@ -2,7 +2,7 @@ import { type RuntimeBuild, runtimeCompatibility } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { readObject, writeObject } from "../account/objects.ts";
+import { readObject, writeObject } from "../account/bucket.ts";
 
 const Asset = Schema.Struct({ path: Schema.String, hash: Schema.String, size: Schema.Int });
 
@@ -16,7 +16,7 @@ const About = Schema.fromJsonString(
   }),
 );
 /**
- * The code and Studio. They are one object, because Cloudflare counts how often its API is asked,
+ * The code and Studio. They are one object, because each deployment of a Runtime reads all of it,
  * and Studio alone has almost two hundred files.
  */
 const Files = Schema.fromJsonString(
@@ -47,9 +47,9 @@ const write = Effect.fnUntraced(function* <A>(
 
 /** `null` if the bucket doesn't have it. */
 const read = Effect.fnUntraced(function* <A>(key: string, schema: Schema.Codec<A, string>) {
-  const bytes = yield* readObject(key);
-  if (!bytes) return null;
-  return yield* Effect.orDie(Schema.decodeEffect(schema)(new TextDecoder().decode(bytes)));
+  const found = yield* readObject(key);
+  if (!found) return null;
+  return yield* Effect.orDie(Schema.decodeEffect(schema)(new TextDecoder().decode(found.bytes)));
 });
 
 /** Makes a version of Pakshi's Runtime available to all projects. None gets it by this. */

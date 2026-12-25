@@ -1,6 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { CloudflareError } from "./cloudflare/errors.ts";
 import { deleteQueue, releaseQueue } from "./cloudflare/queues.ts";
 import { deleteBucket, deleteDatabase } from "./cloudflare/storage.ts";
 import { deleteVectors, findVectors } from "./cloudflare/vectors.ts";
@@ -63,7 +64,13 @@ export const destroySite = Effect.fn("destroySite")(function* ({
   // Its database goes last, because it says that there can be indexes.
   yield* Effect.forEach(searchIndexes, deleteVectors, { discard: true });
   if (searchDatabase !== null) yield* deleteDatabase(names.searchDatabase, searchDatabase);
-  if (bucket !== null) yield* deleteBucket(names.bucket);
+  if (bucket !== null && !(yield* deleteBucket(names.bucket, "10 minutes")))
+    return yield* new CloudflareError({
+      doing: `delete the bucket ${names.bucket}`,
+      status: 503,
+      codes: [],
+      detail: "It is still deleting the files.",
+    });
   if (workflows) yield* deleteWorkflow(names.workflows);
   const queues = [jobs, deadJobs].flatMap((queue) => queue ?? []);
   // A Worker that reads a queue can't be deleted, and neither can a queue that a Worker writes to.

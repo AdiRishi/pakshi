@@ -57,8 +57,8 @@ function splitGroup<File extends Asset>(files: readonly File[]) {
 }
 
 /**
- * Gives Cloudflare the files of a version. It only asks for those that it doesn't have. `earlier` are files of an earlier version, and those that Cloudflare no longer has
- * are left out.
+ * Gives Cloudflare the files of a version. It only asks for those that it doesn't have. `earlier`
+ * are files of an earlier version, and those that Cloudflare no longer has are left out.
  */
 export const uploadAssets = Effect.fn("uploadAssets")(function* <E = never, R = never>(
   { name: worker, path: owner }: AssetsOwner,

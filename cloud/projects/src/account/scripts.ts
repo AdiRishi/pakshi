@@ -72,8 +72,8 @@ export const findTags = Effect.fn("findTags")(function* (script: Script) {
 });
 
 /**
- * Uploads a script in place of the one with its name. For some seconds a few of
- * Cloudflare's servers still answer with the old one, and no request fails. Secrets that somebody set before stay.
+ * Uploads a script in place of the one with its name. For some seconds a few of Cloudflare's servers
+ * still answer with the old one, and no request fails. Secrets that somebody set before stay.
  */
 export const uploadScript = Effect.fn("uploadScript")(function* (
   script: Script,

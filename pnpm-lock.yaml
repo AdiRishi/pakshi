@@ -795,9 +795,6 @@ importers:
 
   cloud/projects:
     dependencies:
-      '@repo/cloud-contract':
-        specifier: workspace:*
-        version: link:../contract
       '@repo/cloud-edge':
         specifier: workspace:*
         version: link:../edge
