@@ -15,8 +15,8 @@ export interface Connection {
 
 /** Asks a Runtime on this computer what only a deployment, a test or a developer may ask. */
 export interface RuntimeClient {
-  /** Makes this definition live. It throws with the reason if it can't work. */
-  readonly use: (definition: SiteDefinition) => Promise<void>;
+  /** Makes this definition live. It throws with the reason if it can't work. `now` sets the clock first. */
+  readonly use: (definition: SiteDefinition, options?: { readonly now?: Date }) => Promise<void>;
   /** With this key, the Runtime takes orders as from a deployment. It is another one after a while. */
   readonly deployerKey: () => Promise<string>;
   /** What the site has sent, the oldest first, after the first `skip` ones. */
@@ -82,8 +82,9 @@ export function connectToRuntime({ send, address, write }: Connection): RuntimeC
 
   return {
     deployerKey,
-    use: async (definition) => {
+    use: async (definition, { now } = {}) => {
       const prepared = await post("/deploy/prepare", JSON.stringify(definition));
+      if (now) await post("/simulation/start", JSON.stringify({ to: now.getTime() }));
       await post("/deploy/activate", prepared);
     },
     emails: async (skip = 0) => JSON.parse(await ask("GET", `/simulation/emails?skip=${skip}`)),

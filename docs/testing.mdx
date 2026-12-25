@@ -108,7 +108,9 @@ it("opens a course when it is paid, and closes it after a refund", async () => {
 | `local.visitor()` | Somebody on the website. With `{ email }` they are signed in. |
 | `visitor.run(() => ...)` | Runs your server code as this visitor |
 | `visitor.fetch("/courses/raag-yaman")` | Opens a page, and returns its `Response` |
-| `local.publish(collection, values)` | Publishes an entry as staff would |
+| `local.publish(collection, values)` | Publishes an entry as staff would, and returns its `id`. A site with several languages needs `{ language }` as well. |
+| `local.publish(collection, changes, { id, language })` | Changes an entry that is there and publishes it, such as its translation |
+| `local.submit(form, values)` | Sends a form as a visitor would. A mistake in it throws a refusal `"invalid"`, and `error.fields` has what the visitor reads. |
 | `local.press(collection, action, recordId, input)` | Presses a button in Studio, and returns what it says |
 | `local.report(name)` | The rows of a report |
 | `local.pay(url, outcome)` | What the buyer does on the payment page: `"paid"`, `"declined"` or `"cancelled"`. The handlers have run when it returns. |
@@ -117,6 +119,52 @@ it("opens a course when it is paid, and closes it after a refund", async () => {
 | `local.advance("3 days")` | Moves the clock, and runs the jobs, workflows, renewals and publications on the way, each at its time. It also takes a `Date`. |
 | `local.emails()` | Everything that the site sent, oldest first, with `to`, `subject` and `text` |
 
+## Start on another day
+
+A test of something that is open until 1 May must also pass in June. Choose the day on which the site starts:
+
+```ts
+import { startTestSite } from "pakshi/testing";
+
+const april = await startTestSite(site, { now: "2027-04-20" });
+```
+
+The clock starts at midnight where the business is, and goes on from there. For another time, pass a `Date`.
+
+## Write formatted text
+
+A string becomes formatted text in a test. An empty line starts a new paragraph. If the field has `blocks`, write a list of strings and blocks:
+
+```ts
+import { content, defineSite, field } from "pakshi";
+import { startTestSite } from "pakshi/testing";
+
+const paper = defineSite({
+  name: "Le Phare",
+  timeZone: "Indian/Mauritius",
+  languages: ["en", "fr"],
+  data: {
+    stories: content({
+      fields: {
+        title: field.text({ translated: true }),
+        body: field.richText({
+          translated: true,
+          blocks: { quote: { words: field.text(), who: field.text() } },
+        }),
+      },
+    }),
+  },
+});
+const press = await startTestSite(paper);
+
+const { id } = await press.publish(
+  "stories",
+  { title: "Storm", body: ["It rained.\n\nThen it stopped.", { type: "quote", words: "At last!", who: "Asha" }] },
+  { language: "en" },
+);
+await press.publish("stories", { title: "Orage", body: "Il a plu." }, { id, language: "fr" });
+```
+
 ## Rules that cost people time
 
 - **Test functions, not server functions with `redirect`.** Keep the rule in a plain function, as `startCourse` above. The server function calls it and redirects.
@@ -124,8 +172,8 @@ it("opens a course when it is paid, and closes it after a refund", async () => {
 - **`site` only works inside `visitor.run`,** because it needs to know who is asking.
 - **Code that uses `new Date()` doesn't notice `advance`.** Use `site.now()` and `site.today()`.
 - **Test what would cost the owner money or trust:** a limit when two people book at once, who may open something, what a refund does, and that a reminder is sent once. Don't test that a page has a heading.
-- **`advance` takes about ten seconds for a year.** Give a test about a yearly membership more time, as in `it("...", run, 60_000)`.
-- **`publish` can't write formatted text,** because only Studio makes it. An entry with a required `field.richText` can't be published from a test.
+- **`advance` takes about ten seconds for a year,** and longer if the site has jobs that run more than once a day, because each of them runs each time. Give a test about a yearly membership more time, as in `it("...", run, 60_000)`, or start the site on a later day.
+- **An email to `"staff"` goes to one person,** `developer@example.com`. In a test the site has this one member of staff, who may do everything and gets these emails.
 - **`fetch` in your code reaches the internet in a test too.** Keep the call to another service in one function, and pass a stand-in for it.
 
 ## When it doesn't work
