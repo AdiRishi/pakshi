@@ -299,6 +299,8 @@ export async function openSite(first: SiteDefinition) {
       ),
     left: (collection: string, place: Row, asker?: Asker) =>
       call("data.left", { collection, place }, asker),
+    leftOf: (collection: string, rule: string, place: Row = {}) =>
+      call("data.left", { collection, rule, place }),
     runJob: (name: string, payload: Row) => during(jobs.run(name, payload)),
     /** Brings the jobs that are due, as the queue would. */
     settle: async () => {

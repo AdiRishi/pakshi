@@ -79,6 +79,7 @@ const Field = Schema.Union([
 ]);
 
 const Capacity = Schema.Struct({
+  name: optional(Name),
   max: Schema.Union([Schema.Int, Schema.Record(Name, Name)]),
   per: optional(Names),
   during: optional(Schema.Tuple([Name, Name])),

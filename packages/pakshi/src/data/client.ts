@@ -6,7 +6,7 @@ import { requireVisitor } from "../runtime/context.ts";
 import { collectionOf, languageOf, type Scope } from "../scope.ts";
 import type { DataInput } from "./calls.ts";
 import { changesOf, type Condition } from "./changes.ts";
-import { encodeFields, encodeFilter, encodeRecord } from "./encode.ts";
+import { encodeFilter, encodeRecord } from "./encode.ts";
 import { leaveOldAddress } from "./old-address.ts";
 import type { Value, ValueObject } from "./value.ts";
 
@@ -142,13 +142,17 @@ const readsWithoutStaff = (field: CollectionDefinition["fields"][string] | undef
 function leftOf(scope: Scope, name: string) {
   const { capacity, fields, fullName } = collectionOf(scope, name);
   if (!capacity) return () => refuseToRun("noCapacity");
-  if (new Set(capacity.flatMap(({ counts }) => counts ?? [])).size > 1)
-    return () => refuseToRun("mixedCounts");
-  return async (which: ValueObject = {}) =>
+  const ask = async (which: ValueObject, rule?: string) =>
     scope.ask<number>("data.left", {
       collection: fullName,
-      place: encodeFields(fields, which, { name, files: [] }),
+      place: encodeRecord(fields, which, { name, files: [] }),
+      ...(rule !== undefined && { rule }),
     } satisfies DataInput<"data.left">);
+  const isMixed = new Set(capacity.flatMap(({ counts }) => counts ?? [])).size > 1;
+  return (first: string | ValueObject = {}, which: ValueObject = {}) => {
+    if (!(first instanceof Object)) return ask(which, first);
+    return isMixed ? refuseToRun("mixedCounts") : ask(first);
+  };
 }
 
 /** Saves changes together, and returns the records as they are now. */

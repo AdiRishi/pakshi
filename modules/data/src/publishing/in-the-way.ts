@@ -28,7 +28,8 @@ export const inTheWay = Effect.fnUntraced(function* (
   const title = [...collection.fields.values()].find(({ field }) => field.kind === "text")?.name;
   const fields = refusal.fields ?? [];
   const broken = capacitiesOf(collections, collection).find(
-    ({ place, rule }) => [...place, ...(rule.during ?? [])].join() === fields.join(),
+    ({ place, rule }) =>
+      rule.name === refusal.rule && [...place, ...(rule.during ?? [])].join() === fields.join(),
   );
   if (title === undefined || !broken) return refusal;
 
@@ -59,6 +60,10 @@ export const inTheWay = Effect.fnUntraced(function* (
       en: `${words.en} It is taken by ${taken("en", (one) => `"${one}"`)}.`,
       fr: `${words.fr} La place est prise par ${taken("fr", (one) => `« ${one} »`)}.`,
     },
-    { ...(name !== undefined && { collection: name }), fields },
+    {
+      ...(name !== undefined && { collection: name }),
+      ...(refusal.rule !== undefined && { rule: refusal.rule }),
+      fields,
+    },
   );
 });

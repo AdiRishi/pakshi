@@ -842,3 +842,27 @@ defineSite({
 // 155. A default for each language, on a field that is the same in all of them
 // @ts-expect-error
 field.text({ default: { en: "Hello", pl: "Cześć" } });
+const reception = defineSite({
+  ...basics,
+  data: {
+    guests: records({
+      fields: { table: field.text(), byBus: field.boolean() },
+      capacity: [
+        { name: "bus", max: 48, when: { byBus: true } },
+        { name: "tables", max: 10, per: ["table"] },
+      ],
+    }),
+  },
+});
+// 156. A rule that nobody named so
+// @ts-expect-error
+await reception.data.guests.left("buss");
+// 157. A rule without the place that it asks for
+// @ts-expect-error
+await reception.data.guests.left("tables");
+// 158. A limit for each account in a collection that belongs to nobody
+records({
+  fields: { month: field.text() },
+  // @ts-expect-error
+  capacity: { max: 2, per: ["accountId", "month"] },
+});

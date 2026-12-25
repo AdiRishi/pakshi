@@ -418,3 +418,37 @@ is<Same<RecordOf<typeof wedding.data.home>["title"], string>>();
 look(await wedding.data.home.get({ language: "pl" }));
 // @ts-expect-error The title is another one in each language.
 look(await wedding.data.home.get());
+
+// A rule with a name can be asked about alone, with its own fields only.
+const reception = defineSite({
+  name: "x",
+  timeZone: "Europe/Warsaw",
+  languages: ["en"],
+  email: { from: "x@example.com" },
+  accounts: { join: "anyone" },
+  data: {
+    tables: content({ fields: { name: field.text(), seats: field.number() } }),
+    guests: records({
+      fields: {
+        tableId: field.reference({ to: "tables", optional: true }),
+        byBus: field.boolean(),
+        bags: field.number(),
+      },
+      capacity: [
+        { name: "barn", max: 120 },
+        { name: "bus", max: 48, when: { byBus: true }, counts: "bags" },
+        { name: "tables", max: 10, per: ["tableId"] },
+      ],
+    }),
+    free: records({
+      owned: true,
+      fields: { month: field.text() },
+      capacity: { max: 2, per: ["accountId", "month"] },
+    }),
+  },
+});
+is<Same<Awaited<ReturnType<typeof reception.data.guests.left>>, number>>();
+look(await reception.data.guests.left("bus"));
+look(await reception.data.guests.left("tables", { tableId: "x" }));
+look(await reception.data.guests.left({ tableId: "x" }));
+look(await reception.data.free.left({ accountId: "a", month: "2027-01" }));

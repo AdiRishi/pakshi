@@ -6,7 +6,7 @@ import { expect, it, vi } from "vitest";
 
 import { AfterDeleting, deletedRecords, Records, refusalOf } from "../../src/index.ts";
 import { randomFrom } from "../random.ts";
-import { collection, creating, openSite, siteOf, text } from "../site.ts";
+import { collection, creating, openSite, signedInAs, siteOf, text } from "../site.ts";
 
 const day = (number: number) => new Date(Date.UTC(2027, 0, 1 + number)).toISOString().slice(0, 10);
 
@@ -246,6 +246,67 @@ it("lets two people exchange places, and keeps bookings when staff lower the num
   await expect(site.create("bookings", { classId: "gone", people: 1 })).rejects.toMatchObject({
     code: "full",
   });
+});
+
+it("says which of several rules is full, and what is left by one of them", async () => {
+  const site = await openSite(
+    siteOf({
+      tables: collection("records", { name: text }, { label: "Tables" }),
+      guests: collection(
+        "records",
+        {
+          byBus: { kind: "boolean" },
+          tableId: { kind: "reference", to: "tables", optional: true, label: "Table" },
+        },
+        {
+          label: "Guests",
+          capacity: [
+            { name: "barn", max: 3 },
+            { name: "bus", max: 1, when: { byBus: true } },
+            { name: "tables", max: 1, per: ["tableId"] },
+          ],
+        },
+      ),
+    }),
+  );
+  const { id: tableId } = await site.create("tables", { name: "One" });
+  await site.create("guests", { byBus: true, tableId });
+  expect(await site.leftOf("guests", "barn")).toBe(2);
+  expect(await site.leftOf("guests", "bus")).toBe(0);
+  expect(await site.leftOf("guests", "tables", { tableId })).toBe(0);
+  await expect(site.leftOf("guests", "boat")).rejects.toMatchObject({ code: "invalid" });
+
+  await expect(site.create("guests", { byBus: true })).rejects.toMatchObject({
+    code: "full",
+    rule: "bus",
+    message: `There's no place left in Guests for "Bus".`,
+  });
+  await expect(site.create("guests", { tableId })).rejects.toMatchObject({
+    code: "full",
+    rule: "tables",
+    message: `There's no place left in Guests for this "Table".`,
+  });
+});
+
+it("limits what each account may have", async () => {
+  const site = await openSite(
+    siteOf({
+      free: collection(
+        "records",
+        { month: text },
+        { owned: true, capacity: [{ max: 2, per: ["accountId", "month"] }] },
+      ),
+    }),
+  );
+  const month = "2027-01";
+  const asha = signedInAs("asha");
+  await site.create("free", { month }, asha);
+  await site.create("free", { month }, asha);
+  await site.create("free", { month }, signedInAs("tom"));
+  await expect(site.create("free", { month }, asha)).rejects.toMatchObject({ code: "full" });
+  expect(await site.left("free", { accountId: "asha", month })).toBe(0);
+  expect(await site.left("free", { accountId: "tom", month })).toBe(1);
+  await site.create("free", { month: "2027-02" }, asha);
 });
 
 it("holds a place while somebody pays, and tells nobody but left", async () => {

@@ -97,7 +97,12 @@ export const DataCalls = calls(
     reads: true,
   }),
   call("data.left", {
-    input: { collection: Schema.String, place: Values },
+    input: {
+      collection: Schema.String,
+      /** The name of one rule of its capacity. Without it, all of them count together. */
+      rule: Schema.optionalKey(Schema.String),
+      place: Values,
+    },
     output: Schema.Int,
     reads: true,
   }),
