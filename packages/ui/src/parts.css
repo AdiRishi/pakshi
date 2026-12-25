@@ -5,8 +5,8 @@
   background: transparent;
 }
 
-/* A link that looks like a button isn't underlined. */
-a[data-slot="button"] {
+/* A link that looks like a button, or stands in a menu, isn't underlined. */
+a:is([data-slot="button"], [data-slot="menu-item"]) {
   text-decoration: none;
 }
 
@@ -295,5 +295,35 @@ a[data-slot="button"] {
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     text-align: end;
+  }
+}
+
+/* The theme widens the buttons for a finger, and leaves these at the size for a mouse. */
+@media (pointer: coarse) {
+  :is(
+    [data-slot="input"],
+    [data-slot="password-input"],
+    [data-slot="number-input-group"],
+    [data-slot="date-input"],
+    [data-slot="time-input"],
+    [data-slot="date-picker-input"],
+    [data-slot="combobox-input"],
+    [data-slot="select-trigger"],
+    [data-slot="segmented-control-item"]
+  ) {
+    min-height: 2.75rem;
+  }
+  [data-slot="combobox-chips"] [data-slot="combobox-input"] {
+    min-height: 2.25rem;
+  }
+  :is([data-slot="button"], [data-slot$="-trigger"]):has(> svg:only-child) {
+    min-width: 2.75rem;
+  }
+  :is([data-slot="radio-group"], [data-slot="checkbox-group"]) {
+    gap: 0;
+
+    > label {
+      padding-block: 0.75rem;
+    }
   }
 }

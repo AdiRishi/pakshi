@@ -88,6 +88,7 @@ export function Grid<Row extends { readonly id: string }>({
                   >
                     <CheckboxIndicator />
                   </Checkbox>
+                  <span aria-hidden>{texts.table.selectPage}</span>
                 </th>
               )}
               {[title, ...columns].map(heading)}
