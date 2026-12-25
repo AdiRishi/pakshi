@@ -146,7 +146,7 @@ export function AnswerForm({
 
   async function save(form: FormData) {
     const result = await send({ data: form });
-    await router.invalidate();
+    await router.invalidate({ sync: true });
     if (result === "saved") onSaved();
     else setProblem(result);
   }

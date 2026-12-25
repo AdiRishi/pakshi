@@ -1,4 +1,4 @@
-import { field } from "pakshi";
+import { field, refused } from "pakshi";
 
 import { listSilent, readGuests, sendLink } from "../households";
 import { readSettings } from "../settings";
@@ -42,9 +42,14 @@ site.action("households", "seat", {
   input: { tableId: field.reference({ to: "tables", label: "Which table?" }) },
   async run({ record, input }) {
     const coming = (await readGuests(record.id)).filter(({ wedding }) => wedding === "Yes");
-    await site.batch((data) => {
-      for (const { id } of coming) data.guests.update(id, input);
-    });
+    try {
+      await site.batch((data) => {
+        for (const { id } of coming) data.guests.update(id, input);
+      });
+    } catch (error) {
+      if (refused(error, "full")) return "There isn't room for all of them at this table.";
+      throw error;
+    }
     return `${coming.length} from ${record.name} sit there now.`;
   },
 });

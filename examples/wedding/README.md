@@ -30,17 +30,17 @@ Add yourselves as a household. You eat too, so you take two of the 120 places.
 
 ## Which parts of Pakshi it shows
 
-| Part | Where |
-| --- | --- |
-| `capacity` with several limits: the barn, the bus, the tables | `src/site.ts` |
-| `field.privateLink` for people without an account | `src/site.ts`, `src/invitation.ts` |
-| `site.batch`, so that a household is saved as a whole or not at all | `src/invitation.ts` |
-| `content()` and `single()` in two languages, and `pakshi import` for the first texts | `src/site.ts`, `texts/` |
-| Buttons, reports and jobs | `src/handlers/` |
-| Photos from visitors | `src/photos.ts` |
+| Part                                                                                 | Where                              |
+| ------------------------------------------------------------------------------------ | ---------------------------------- |
+| `capacity` with several limits: the barn, the bus, the tables                        | `src/site.ts`                      |
+| `field.privateLink` for people without an account                                    | `src/site.ts`, `src/invitation.ts` |
+| `site.batch`, so that a household is saved as a whole or not at all                  | `src/invitation.ts`                |
+| `content()` and `single()` in two languages, and `pakshi import` for the first texts | `src/site.ts`, `texts/`            |
+| Buttons, reports and jobs                                                            | `src/handlers/`                    |
+| Photos from visitors                                                                 | `src/photos.ts`                    |
 
 The server functions are in `src/calls.ts` alone. The rules that they call are in other files, because everything that a page imports goes to the browser.
 
 ## What is invented
 
-The people, the places, the menu, Meera's phone number, the charity and the domain of the email address. Change `email.from` in `src/site.ts` before the site goes online, and the rest in Studio.
+The people, the places, the menu, Meera's phone number, the charity and the domain of the email address. Before the site goes online, change `email.from` in `src/site.ts` and the dishes in `src/words.ts`. The rest is in Studio.

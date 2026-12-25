@@ -41,7 +41,7 @@ function Photos() {
       if (problem) setProblems((before) => [...before, problem]);
       if (problem === say.photoLimit) break;
     }
-    await router.invalidate();
+    await router.invalidate({ sync: true });
   }
 
   async function addOne(photo: File) {

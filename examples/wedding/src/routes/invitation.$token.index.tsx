@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { startTransition, useRef, useState } from "react";
 import { z } from "zod";
 
 import { openInvitation } from "../calls";
@@ -33,7 +33,8 @@ function InvitationPage() {
 
   // The form is several screens long, and the button at its end leads back to the start.
   function show(next: typeof step) {
-    setStep(next);
+    // The router shows new answers in a transition, and the thanks must not come before them.
+    startTransition(() => setStep(next));
     section.current?.focus({ preventScroll: true });
     section.current?.scrollIntoView();
   }
