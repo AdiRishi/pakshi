@@ -10,6 +10,11 @@ export const Wanted = Schema.Union([
     build: Schema.String,
     /** A version from `publishRuntime`. */
     runtime: Schema.String,
+    /**
+     * The project's own domain, once visitors reach the site there. Links in emails and the way back
+     * from a payment then use it. `null` for the address that every project has.
+     */
+    domain: Schema.NullOr(Schema.String),
   }),
   /** Visitors get nothing. The data, the secrets and Studio stay. */
   Schema.Struct({ state: Schema.Literal("offline") }),

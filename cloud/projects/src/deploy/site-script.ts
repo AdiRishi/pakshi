@@ -1,7 +1,13 @@
 import { extname } from "node:path";
 
 import { entrypoints } from "@repo/cloud-edge/contract";
-import { type BuildManifest, fingerprint, isImmutable, uploadAssets } from "@repo/deploy/shared";
+import {
+  type BuildManifest,
+  filesToKeep,
+  fingerprint,
+  siteBindings,
+  uploadAssets,
+} from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
 import { type NewScript, pathOf, type Script } from "../account/scripts.ts";
@@ -29,10 +35,9 @@ export const siteScript = Effect.fnUntraced(function* (
       Effect.map(readFile(project, hash), (bytes) => ({ name, type, bytes })),
     { concurrency: 6 },
   );
-  const toEdge = (name: string, entrypoint: string, props: { readonly release?: number } = {}) =>
+  const toEdge = (entrypoint: string, props: { readonly release?: number } = {}) =>
     ({
       type: "service",
-      name,
       service: edge,
       entrypoint,
       props: { project: project.name, ...props },
@@ -41,17 +46,12 @@ export const siteScript = Effect.fnUntraced(function* (
     main,
     modules: read.filter(({ name }) => !assetRules.has(name)),
     compatibility,
-    bindings: [
-      toEdge("PAKSHI", entrypoints.toRuntime, { release: label.release }),
-      ...(definition.handlers.workflows.length ? [toEdge("WORKFLOWS", entrypoints.workflows)] : []),
-      { type: "assets", name: "ASSETS" },
-      { type: "json", name: "VERSION", json: { id: versionOf(label) } },
-      {
-        type: "secret_text",
-        name: "PAKSHI_SECRET",
-        text: yield* deriveSecret("PAKSHI_SECRET", project),
-      },
-    ],
+    bindings: siteBindings(definition, {
+      PAKSHI: toEdge(entrypoints.toRuntime, { release: label.release }),
+      WORKFLOWS: toEdge(entrypoints.workflows),
+      VERSION: { type: "json", json: { id: versionOf(label) } },
+      PAKSHI_SECRET: { type: "secret_text", text: yield* deriveSecret("PAKSHI_SECRET", project) },
+    }),
     tags: writeSiteLabel(label),
   };
   const rules = Object.fromEntries(
@@ -72,8 +72,7 @@ export const uploadFiles = Effect.fnUntraced(function* (
   { assets }: BuildManifest,
   before: BuildManifest | null,
 ) {
-  const paths = new Set(assets.map(({ path }) => path));
-  const kept = before?.assets.filter((asset) => isImmutable(asset) && !paths.has(asset.path)) ?? [];
+  const kept = before ? filesToKeep(before.assets, assets) : [];
   const { proof } = yield* uploadAssets(
     { name: script.name, path: pathOf(script) },
     [...assets, ...kept].map(({ path, hash, size }) => ({

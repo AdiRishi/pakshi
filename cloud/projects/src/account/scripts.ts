@@ -23,11 +23,13 @@ export interface NewScript {
   readonly main: string;
   readonly modules: readonly NewModule[];
   readonly compatibility: { readonly date: string; readonly flags: readonly string[] };
-  readonly bindings: readonly Exclude<NewBinding, { readonly type: "inherit" }>[];
+  readonly bindings: readonly NewBinding[];
   readonly assets?: {
     /** What `uploadAssets` gave for the files. */
     readonly proof: Redacted.Redacted;
-    /** The site's `_headers` and `_redirects`. */
+    /** The code answers every request, also one for a file. */
+    readonly workerFirst: boolean;
+    /** A site's `_headers` and `_redirects`. */
     readonly rules: { readonly [file: string]: string };
   };
   readonly tags: readonly string[];
@@ -70,7 +72,12 @@ export const uploadScript = Effect.fn("uploadScript")(function* (
     ),
     observability: { enabled: true },
     tags,
-    ...(assets && { assets: { jwt: Redacted.value(assets.proof), config: assets.rules } }),
+    ...(assets && {
+      assets: {
+        jwt: Redacted.value(assets.proof),
+        config: { run_worker_first: assets.workerFirst, ...assets.rules },
+      },
+    }),
   };
   const body = new FormData();
   for (const { name, type, bytes } of modules)
@@ -131,6 +138,20 @@ export const putSecret = Effect.fn("putSecret")(function* (
     body: { name, text: Redacted.value(value), type: "secret_text" },
     answer: Schema.Unknown,
   });
+});
+
+/** The script no longer has it at once. */
+export const deleteSecret = Effect.fn("deleteSecret")(function* (script: Script, name: string) {
+  const { id } = yield* Account;
+  yield* orNull(
+    call({
+      doing: `delete the secret ${name} of ${script.name}`,
+      permission,
+      method: "DELETE",
+      path: `/accounts/${id}${pathOf(script)}/secrets/${name}`,
+      answer: Schema.Unknown,
+    }),
+  );
 });
 
 /** All scripts of a namespace, with their tags. */

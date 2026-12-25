@@ -1,14 +1,14 @@
-import { type BuildManifest, createBucket, findBucket } from "@repo/deploy/shared";
+import { type BuildManifest, createBucket, createVectors, findBucket } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
 import { uploadScript } from "../account/scripts.ts";
 import type { StoredRuntime } from "../builds/runtimes.ts";
 import { readBuild } from "../builds/store.ts";
-import { dataName, type Project } from "../platform.ts";
+import { namesOf, type Project } from "../platform.ts";
 import type { SiteLabel } from "./labels.ts";
 import { type Found, scriptsOf } from "./look.ts";
 import type { OpenRuntime } from "./runtime-client.ts";
-import { runtimeScript, type RuntimeSettings } from "./runtime-script.ts";
+import { readyToUpload, type RuntimeSettings } from "./runtime-script.ts";
 import { siteScript, uploadFiles } from "./site-script.ts";
 import type { Step, WantedOnline } from "./step.ts";
 import { testCandidate } from "./test-candidate.ts";
@@ -19,13 +19,17 @@ export interface Deployment {
   readonly manifest: BuildManifest;
   readonly runtime: StoredRuntime;
   readonly settings: RuntimeSettings;
+  readonly hasSearch: boolean;
   readonly open: OpenRuntime;
   readonly step: Step;
 }
 
-const claimBucket = Effect.fnUntraced(function* (project: Project, step: Step) {
-  const name = yield* dataName(project);
-  if ((yield* findBucket(name)) === null) yield* step("Creating the bucket", createBucket(name));
+/** Makes what a new Runtime is bound to, apart from its databases. */
+const claimStorage = Effect.fnUntraced(function* ({ project, hasSearch, step }: Deployment) {
+  const { bucket, searchIndex, mark } = yield* namesOf(project);
+  if ((yield* findBucket(bucket)) === null)
+    yield* step("Creating the bucket", createBucket(bucket));
+  if (hasSearch) yield* step("Creating the search index", createVectors(searchIndex, mark));
 });
 
 /**
@@ -33,19 +37,20 @@ const claimBucket = Effect.fnUntraced(function* (project: Project, step: Step) {
  * that before it takes over, so that its tables are there. The one before it goes on with them.
  */
 const prepareRelease = Effect.fn("prepareRelease")(function* (
-  { project, manifest, runtime, settings, open, step }: Deployment,
+  deployment: Deployment,
   found: Found,
 ) {
+  const { project, manifest, runtime, settings, open, step } = deployment;
   const live = open(settings.label, { live: true });
   if (found.runtime?.settings === settings.label.settings)
     return yield* step("Preparing the database", live.prepare(manifest.definition));
-  yield* claimBucket(project, step);
+  yield* claimStorage(deployment);
   const scripts = yield* scriptsOf(project);
-  const script = yield* runtimeScript(project, runtime, settings);
-  yield* step("Uploading Pakshi's Runtime", uploadScript(scripts.runtimeCandidate, script));
+  const upload = yield* readyToUpload(runtime, settings, found.runtime);
+  yield* step("Uploading Pakshi's Runtime", upload(scripts.runtimeCandidate));
   const candidate = open(settings.label, { live: false });
   const release = yield* step("Preparing the database", candidate.prepare(manifest.definition));
-  yield* step("Starting Pakshi's Runtime", uploadScript(scripts.runtime, script));
+  yield* step("Starting Pakshi's Runtime", upload(scripts.runtime));
   // The site is tested with it next, so it has to be there.
   yield* live.status;
   return release;
@@ -85,7 +90,10 @@ export const deployRelease = Effect.fn("deployRelease")(function* (
   const { script, rules } = yield* siteScript(project, manifest, label);
   yield* step(
     "Uploading the site",
-    uploadScript(scripts.siteCandidate, { ...script, assets: { proof: candidateFiles, rules } }),
+    uploadScript(scripts.siteCandidate, {
+      ...script,
+      assets: { proof: candidateFiles, workerFirst: false, rules },
+    }),
   );
   const [files] = yield* step(
     `Testing release ${release} before visitors get it`,
@@ -99,6 +107,6 @@ export const deployRelease = Effect.fn("deployRelease")(function* (
   );
   yield* step(
     `Switching visitors to release ${release}`,
-    uploadScript(scripts.site, { ...script, assets: { proof: files, rules } }),
+    uploadScript(scripts.site, { ...script, assets: { proof: files, workerFirst: false, rules } }),
   );
 });

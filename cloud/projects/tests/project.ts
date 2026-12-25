@@ -51,10 +51,11 @@ const Page = Schema.Struct({
   trusted: Schema.Boolean,
 });
 
-export const runtimeOf = (note: string) => {
-  const code = runtimeCode(note);
-  return { ...runtimeBuildOf("1.0.0", code), code };
-};
+const runtimeOf = (note: string) =>
+  runtimeBuildOf("1.0.0", runtimeCode(note), [
+    { name: "studio/index.html", bytes: Buffer.from(`Studio of ${note}`) },
+    { name: `studio/assets/${note}.js`, bytes: Buffer.from(note) },
+  ]);
 
 /** The project "walks", and what the Cloud site does with it. */
 export async function openWalks(account: FakeCloud = fakeCloud(), id = "walks-id") {
@@ -69,10 +70,7 @@ export async function openWalks(account: FakeCloud = fakeCloud(), id = "walks-id
       fetch,
     });
   const cloud = cloudWith(account.fetch);
-  for (const note of ["first", "second"]) {
-    const { code, ...runtime } = runtimeOf(note);
-    await cloud.publishRuntime(runtime, code);
-  }
+  for (const note of ["first", "second"]) await cloud.publishRuntime(runtimeOf(note));
   let wanted: Wanted | null = null;
   const converge = () => cloud.converge(project, { wanted: async () => wanted });
 
@@ -86,7 +84,12 @@ export async function openWalks(account: FakeCloud = fakeCloud(), id = "walks-id
   }
   async function wantBuild(build: Build, runtime = "first") {
     const uploaded = await upload(build);
-    wanted = { state: "online", build: uploaded.build, runtime: runtimeOf(runtime).version };
+    wanted = {
+      state: "online",
+      build: uploaded.build,
+      runtime: runtimeOf(runtime).version,
+      domain: null,
+    };
     return wanted;
   }
 
@@ -99,6 +102,10 @@ export async function openWalks(account: FakeCloud = fakeCloud(), id = "walks-id
     wantBuild,
     want: (next: Wanted | null) => {
       wanted = next;
+    },
+    /** Gives the wanted build another main address. */
+    wantDomain: (domain: string) => {
+      if (wanted?.state === "online") wanted = { ...wanted, domain };
     },
     deploy: async (build: Build, runtime?: string) => {
       await wantBuild(build, runtime);
@@ -119,6 +126,12 @@ export async function openWalks(account: FakeCloud = fakeCloud(), id = "walks-id
       const response = account.visit("walks");
       return response.ok ? Schema.decodeUnknownSync(Page)(await response.json()) : null;
     },
+    /** Asks the project's Runtime at its own address. */
+    askRuntime: (path: string, init?: RequestInit) =>
+      account.fetch(`https://walks.studio.example${path}`, init),
+    /** What the live Runtime is bound to under a name. */
+    boundTo: (name: string) =>
+      account.scripts.get("runtimes/walks")?.bindings.find((binding) => binding.name === name),
     /** The release that Studio and jobs follow. */
     activated: () => [...account.databases.values()][0]?.live,
   };

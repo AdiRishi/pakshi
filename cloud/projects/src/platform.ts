@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 
+import { embedding } from "@repo/definition";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
@@ -7,7 +8,7 @@ import * as Schema from "effect/Schema";
 
 /** What `cloud/infra` made, and prints at its end. */
 export const Installation = Schema.Struct({
-  /** Starts the name of each project's database and bucket. */
+  /** Starts the names of all data of the projects. */
   prefix: Schema.String,
   /** The name of the edge Worker. */
   edge: Schema.String,
@@ -49,10 +50,28 @@ export const deriveSecret = (purpose: "PAKSHI_SECRET" | "PAKSHI_KEY", { id }: Pr
     ),
   );
 
-/** The name of the project's database, and of its bucket. */
-export const dataName = ({ id }: Project) =>
-  Effect.map(Platform, ({ prefix }) => `${prefix}-${id}`);
+export const searchEnding = "-search";
+const markStart = "pakshi:";
 
+/** The names of the project's data. */
+export const namesOf = ({ id }: Project) =>
+  Effect.map(Platform, ({ prefix }) => {
+    const data = `${prefix}-${id}`;
+    return {
+      database: data,
+      bucket: data,
+      /** Only a project that has had a search has these two. */
+      searchDatabase: data + searchEnding,
+      searchIndex: `${data}-${embedding.index}`,
+      /** The description of its search indexes, also of those for models that were used before. */
+      mark: markStart + data,
+    };
+  });
+/** The start of `database` and `bucket` in a mark. */
+export const nameInMark = (mark: string) =>
+  mark.startsWith(markStart) ? mark.slice(markStart.length) : null;
+
+/** Where the edge always finds the site, also if it has a domain of its own. */
 export const siteAddress = ({ name }: Project) =>
   Effect.map(Platform, ({ sitesDomain }) => `https://${name}.${sitesDomain}`);
 export const studioAddress = ({ name }: Project) =>

@@ -4,42 +4,91 @@ import * as Schema from "effect/Schema";
 
 import { readObject, writeObject } from "../account/objects.ts";
 
+const Asset = Schema.Struct({ path: Schema.String, hash: Schema.String, size: Schema.Int });
+
+/** What each deployment has to know. */
 const About = Schema.fromJsonString(
   Schema.Struct({
     accepts: Schema.Struct({ oldest: Schema.Int, newest: Schema.Int }),
     compatibility: Schema.Struct({ date: Schema.String, flags: Schema.Array(Schema.String) }),
+    main: Schema.String,
+    studio: Schema.Array(Asset),
+  }),
+);
+/**
+ * The code and Studio. They are one object, because Cloudflare counts how often its API is asked,
+ * and Studio alone has almost two hundred files.
+ */
+const Files = Schema.fromJsonString(
+  Schema.Struct({
+    modules: Schema.Array(
+      Schema.Struct({
+        name: Schema.String,
+        type: Schema.String,
+        bytes: Schema.Uint8ArrayFromBase64,
+      }),
+    ),
+    studio: Schema.Array(Schema.Struct({ ...Asset.fields, bytes: Schema.Uint8ArrayFromBase64 })),
   }),
 );
 const keysOf = (version: string) => ({
   about: `runtimes/${version}.json`,
-  code: `runtimes/${version}.js`,
+  files: `runtimes/${version}.files.json`,
+});
+
+const write = Effect.fnUntraced(function* <A>(
+  key: string,
+  schema: Schema.Codec<A, string>,
+  value: A,
+) {
+  const text = yield* Effect.orDie(Schema.encodeEffect(schema)(value));
+  yield* writeObject(key, new TextEncoder().encode(text));
+});
+
+/** `null` if the bucket doesn't have it. */
+const read = Effect.fnUntraced(function* <A>(key: string, schema: Schema.Codec<A, string>) {
+  const bytes = yield* readObject(key);
+  if (!bytes) return null;
+  return yield* Effect.orDie(Schema.decodeEffect(schema)(new TextDecoder().decode(bytes)));
 });
 
 /** Makes a version of Pakshi's Runtime available to all projects. None gets it by this. */
-export const publishRuntime = Effect.fn("publishRuntime")(function* (
-  { version, accepts }: Pick<RuntimeBuild, "version" | "accepts">,
-  code: Uint8Array,
-) {
+export const publishRuntime = Effect.fn("publishRuntime")(function* ({
+  version,
+  accepts,
+  main,
+  modules,
+  studio,
+}: RuntimeBuild) {
   const keys = keysOf(version);
-  yield* writeObject(keys.code, code);
-  const about = yield* Effect.orDie(
-    Schema.encodeEffect(About)({ accepts, compatibility: runtimeCompatibility }),
-  );
-  yield* writeObject(keys.about, new TextEncoder().encode(about));
+  yield* write(keys.files, Files, {
+    modules: modules.map(({ name, content_type: type, content_base64 }) => ({
+      name,
+      type,
+      bytes: Buffer.from(content_base64, "base64"),
+    })),
+    studio,
+  });
+  // Last, because it says that the version is there.
+  yield* write(keys.about, About, { accepts, compatibility: runtimeCompatibility, main, studio });
 });
 
 export const readRuntime = Effect.fn("readRuntime")(function* (version: string) {
   const keys = keysOf(version);
-  const about = yield* readObject(keys.about);
+  const about = yield* read(keys.about, About);
   // The operator chooses the version, so this is a mistake of ours.
   if (!about) return yield* Effect.die(new Error(`There is no Runtime ${version}.`));
   return {
     version,
-    ...(yield* Effect.orDie(Schema.decodeEffect(About)(new TextDecoder().decode(about)))),
-    readCode: readObject(keys.code).pipe(
-      Effect.flatMap((code) => Effect.fromNullishOr(code)),
+    ...about,
+    readFiles: read(keys.files, Files).pipe(
+      Effect.flatMap((files) => Effect.fromNullishOr(files)),
       Effect.orDie,
     ),
   };
 });
 export type StoredRuntime = Effect.Success<ReturnType<typeof readRuntime>>;
+
+/** The files of Studio that a version has, or none if nobody knows that version any more. */
+export const listStudio = (version: string) =>
+  Effect.map(read(keysOf(version).about, About), (about) => about?.studio ?? []);

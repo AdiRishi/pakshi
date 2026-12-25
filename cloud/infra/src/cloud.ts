@@ -6,14 +6,18 @@ import * as Alchemy from "alchemy";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 import { isProduction } from "./stage.ts";
 
 const settings = Config.all({
   /** Written down, so that nobody deploys into the account that they are signed in to by chance. */
   account: Config.String("CLOUDFLARE_ACCOUNT_ID"),
-  /** Starts the name of everything, also of each project's database and bucket. */
-  prefix: Config.String("CLOUD_NAME"),
+  /**
+   * Starts the name of everything, also of each project's data. The longest is that of a search
+   * index, which can have 64 characters with the project's ID in it.
+   */
+  prefix: Config.schema(Schema.String.check(Schema.isMaxLength(17)), "CLOUD_NAME"),
   /** Projects are at `<name>.<domain>`. */
   sitesDomain: Config.String("SITES_DOMAIN"),
   /** Another registrable domain. A site must never be "the same site" as Studio for a browser. */

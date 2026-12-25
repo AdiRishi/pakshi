@@ -2,15 +2,17 @@ import {
   deleteBucket,
   deleteDatabase,
   deleteFiles,
+  deleteVectors,
   findBucket,
   findDatabase,
+  findVectors,
 } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
 import { stopClock } from "../account/directory.ts";
 import { deleteScript } from "../account/scripts.ts";
 import { folderOf } from "../builds/store.ts";
-import { dataName, Platform, type Project } from "../platform.ts";
+import { namesOf, Platform, type Project } from "../platform.ts";
 import { lookAt, scriptsOf } from "./look.ts";
 import { uploadPlaceholder } from "./placeholder.ts";
 import type { Step } from "./step.ts";
@@ -30,7 +32,7 @@ export const takeOffline = Effect.fn("takeOffline")(function* (project: Project,
 export const deleteProject = Effect.fn("deleteProject")(function* (project: Project, step: Step) {
   const scripts = yield* scriptsOf(project);
   const { builds } = yield* Platform;
-  const name = yield* dataName(project);
+  const names = yield* namesOf(project);
   yield* step("Stopping the clock", stopClock(project.name));
   yield* step(
     "Deleting the site and its Runtime",
@@ -39,8 +41,21 @@ export const deleteProject = Effect.fn("deleteProject")(function* (project: Proj
       discard: true,
     }),
   );
-  const database = yield* findDatabase(name);
-  if (database !== null) yield* step("Deleting the database", deleteDatabase(name, database));
-  if ((yield* findBucket(name)) !== null) yield* step("Deleting the files", deleteBucket(name));
+  const database = yield* findDatabase(names.database);
+  if (database !== null)
+    yield* step("Deleting the database", deleteDatabase(names.database, database));
+  const searchDatabase = yield* findDatabase(names.searchDatabase);
+  if (searchDatabase !== null) {
+    yield* step(
+      "Deleting the search",
+      Effect.flatMap(findVectors(names.mark), (indexes) =>
+        Effect.forEach(indexes, deleteVectors, { discard: true }),
+      ),
+    );
+    // Its database goes last, because it says that there can be indexes.
+    yield* deleteDatabase(names.searchDatabase, searchDatabase);
+  }
+  if ((yield* findBucket(names.bucket)) !== null)
+    yield* step("Deleting the files", deleteBucket(names.bucket));
   yield* step("Deleting the builds", deleteFiles(builds, folderOf(project)));
 });

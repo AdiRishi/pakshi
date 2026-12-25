@@ -40,6 +40,39 @@ it.each([
   expect(await open(url)).toBe(nothing);
 });
 
+it("passes on a payment provider's notice as it came, at both addresses", async () => {
+  await env.DIRECTORY.put("domain:www.walks.example", "walks");
+  const echo = async (request: Request) =>
+    new Response(`${request.headers.get("Stripe-Signature")} ${await request.text()}`);
+  const SITES = fakeNamespace({ walks: echo });
+  // A provider signs the bytes, so its spaces and its accents have to stay.
+  const body = '{ "id":"evt_1",\n  "name": "Zoë" }\n';
+  for (const host of ["walks.sites.example", "www.walks.example"]) {
+    const notice = new Request(`https://${host}/pakshi/webhooks/stripe`, {
+      method: "POST",
+      headers: { "Stripe-Signature": "t=1,v1=2" },
+      body,
+    });
+    const answer = await visit(notice, { ...edge, SITES });
+    expect(await answer.text()).toBe(`t=1,v1=2 ${body}`);
+  }
+});
+
+it("names the visitor's country itself, whatever the visitor says", async () => {
+  const SITES = fakeNamespace({
+    walks: ({ headers }) => new Response(headers.get("CF-IPCountry")),
+  });
+  const country = async (cf?: { readonly country: string }) => {
+    const request = new Request("https://walks.sites.example/", {
+      headers: { "CF-IPCountry": "XX" },
+      ...(cf && { cf }),
+    });
+    return (await visit(request, { ...edge, SITES })).text();
+  };
+  expect(await country({ country: "MU" })).toBe("MU");
+  expect(await country()).toBe("");
+});
+
 it("refuses a form from another project's page", async () => {
   const send = (site: string) =>
     open("https://walks.sites.example/book", {

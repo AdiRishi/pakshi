@@ -1,4 +1,4 @@
-import { Account, call, Cloudflare } from "@repo/deploy/shared";
+import { Account, call, Cloudflare, listVectors } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
@@ -6,7 +6,7 @@ import * as SchemaTransformation from "effect/SchemaTransformation";
 import { listClockProjects } from "./account/directory.ts";
 import { listScripts } from "./account/scripts.ts";
 import { readOwner } from "./deploy/labels.ts";
-import { Platform, type Project } from "./platform.ts";
+import { nameInMark, Platform, type Project, searchEnding } from "./platform.ts";
 
 const Named = Schema.Struct({ name: Schema.String });
 const Buckets = Schema.Struct({ buckets: Schema.Array(Named) }).pipe(
@@ -53,7 +53,17 @@ const listBuckets = Effect.fnUntraced(function* (prefix: string) {
   return found.map(({ name }) => name);
 });
 
-type Kind = "site" | "runtime" | "candidate" | "database" | "bucket" | "clock";
+type Kind =
+  | "site"
+  | "runtime"
+  | "candidate"
+  | "database"
+  | "bucket"
+  | "search database"
+  | "search index"
+  | "clock";
+/** These have the project's ID in their name, and the others its name. */
+const data: ReadonlySet<Kind> = new Set(["database", "bucket", "search database", "search index"]);
 
 /** Something in Cloudflare. `owner` is a project's ID, as far as Cloudflare knows it. */
 export interface Thing {
@@ -62,7 +72,7 @@ export interface Thing {
   readonly owner: string | null;
 }
 
-/** What each project that is online has. */
+/** What each project that is online has. Only its build says whether it needs a search. */
 const needed = ["site", "runtime", "database", "bucket", "clock"] as const;
 
 /**
@@ -82,10 +92,7 @@ export const reconcile = Effect.fn("reconcile")(function* (
         owner: readOwner(tags)?.project ?? null,
       })),
     );
-  const data = (kind: Kind, names: readonly string[]) =>
-    names
-      .filter((name) => name.startsWith(start))
-      .map((name): Thing => ({ kind, name, owner: name.slice(start.length) }));
+  const ownerOf = (data: string) => (data.startsWith(start) ? data.slice(start.length) : null);
   const byName = new Map(projects.map((project) => [project.name, project]));
   const found = yield* Effect.all(
     [
@@ -93,12 +100,27 @@ export const reconcile = Effect.fn("reconcile")(function* (
       scripts("runtime", platform.runtimes),
       scripts("candidate", platform.siteCandidates),
       scripts("candidate", platform.runtimeCandidates),
-      Effect.map(listDatabases(start), (names) => data("database", names)),
+      Effect.map(listDatabases(start), (names) =>
+        names.map((name): Thing => {
+          const isSearch = name.endsWith(searchEnding);
+          return {
+            kind: isSearch ? "search database" : "database",
+            name,
+            owner: ownerOf(isSearch ? name.slice(0, -searchEnding.length) : name),
+          };
+        }),
+      ),
       Effect.map(listBuckets(start), (names) =>
-        data(
-          "bucket",
-          names.filter((name) => name !== platform.builds),
-        ),
+        names
+          .filter((name) => name !== platform.builds)
+          .map((name): Thing => ({ kind: "bucket", name, owner: ownerOf(name) })),
+      ),
+      Effect.map(listVectors, (indexes) =>
+        indexes.map(({ name, description = "" }): Thing => ({
+          kind: "search index",
+          name,
+          owner: ownerOf(nameInMark(description) ?? ""),
+        })),
       ),
       Effect.map(listClockProjects, (names) =>
         names.map((name): Thing => ({ kind: "clock", name, owner: byName.get(name)?.id ?? null })),
@@ -106,11 +128,12 @@ export const reconcile = Effect.fn("reconcile")(function* (
     ],
     { concurrency: 4 },
   );
-  const things = found.flat();
+  // The filters of Cloudflare's lists also find names that only have the start somewhere in them.
+  const things = found.flat().filter(({ kind, owner }) => owner !== null || !data.has(kind));
   const byId = new Map(projects.map((project) => [project.id, project]));
   const isKnown = ({ kind, name, owner }: Thing) => {
     const project = owner === null ? undefined : byId.get(owner);
-    return !!project && (kind === "database" || kind === "bucket" || project.name === name);
+    return !!project && (data.has(kind) || project.name === name);
   };
   const known = new Set(things.filter(isKnown).map(({ kind, owner }) => `${kind} ${owner}`));
   return {

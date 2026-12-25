@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 
 import { buildOf, openWalks } from "./project.ts";
 
+const search = { articles: ["title"] };
 const online = (page: string, release: number) => ({ page, release, secrets: {}, trusted: true });
 const done = (release: number | null) => ({ status: "done", release });
 
@@ -41,7 +42,7 @@ it.each([
   await dieEverywhere(async (at) => {
     const walks = await openWalks();
     if (!when.first) await walks.deploy(buildOf("old"));
-    await walks.wantBuild(buildOf("new"), "second");
+    await walks.wantBuild(buildOf("new", { search }), "second");
     const died = await walks.dieAt(at, when.applied);
     // Before a first deployment there is nothing to show.
     const nothing = when.first ? "new" : "nothing";
@@ -50,9 +51,56 @@ it.each([
     expect(await walks.converge(), `stopped at request ${at}`).toMatchObject({ status: "done" });
     expect(await walks.page()).toMatchObject({ page: "new", trusted: true });
     expect((await walks.page())?.release).toBe(walks.activated());
-    expect([walks.account.databases.size, walks.account.buckets.size]).toEqual([1, 2]);
+    expect([walks.account.databases.size, walks.account.buckets.size]).toEqual([2, 2]);
+    expect([...walks.account.indexes]).toEqual([
+      [
+        "try-walks-id-search-1",
+        { mark: "pakshi:try-walks-id", filters: new Set(["collection", "entry"]) },
+      ],
+    ]);
+    expect(walks.boundTo("VECTORS")?.index_name).toBe("try-walks-id-search-1");
     return died;
   });
+});
+
+it("keeps the search of a project for the builds before", async () => {
+  const walks = await openWalks();
+  await walks.deploy(buildOf("one", { search }));
+  const database = walks.boundTo("SEARCH")?.id;
+  await walks.deploy(buildOf("two"), "second");
+  expect(walks.boundTo("SEARCH")?.id).toBe(database);
+  expect(walks.boundTo("AI")).toBeDefined();
+});
+
+it("gives Studio to the Runtime, and keeps its scripts for open pages", async () => {
+  const walks = await openWalks();
+  await walks.deploy(buildOf("one"), "first");
+  expect((await walks.askRuntime("/studio/index.html")).status).toBe(200);
+  await walks.deploy(buildOf("one"), "second");
+  const status = async (path: string) => (await walks.askRuntime(path)).status;
+  expect(await status("/studio/assets/second.js")).toBe(200);
+  expect(await status("/studio/assets/first.js")).toBe(200);
+});
+
+it("tells the Runtime the project's own domain", async () => {
+  const walks = await openWalks();
+  await walks.deploy(buildOf("one"));
+  expect(walks.boundTo("SITE_ADDRESS")?.text).toBe("https://walks.sites.example");
+  walks.wantDomain("www.walks.example");
+  expect(await walks.converge()).toMatchObject({ status: "done" });
+  expect(walks.boundTo("SITE_ADDRESS")?.text).toBe("https://www.walks.example");
+});
+
+it("lets somebody else give orders to the live Runtime", async () => {
+  const walks = await openWalks();
+  expect(await walks.cloud.openLiveRuntime(walks.project)).toHaveProperty("refused");
+  await walks.deploy(buildOf("one"));
+  const door = await walks.cloud.openLiveRuntime(walks.project);
+  if ("refused" in door) throw new Error(door.refused);
+  const { url, headers } = door;
+  expect(url).toBe("https://walks.studio.example");
+  expect((await walks.askRuntime("/deploy/backup", { headers })).status).toBe(200);
+  expect((await walks.askRuntime("/deploy/backup")).status).toBe(404);
 });
 
 it("lets two runs work on one project at once", async () => {
@@ -117,6 +165,38 @@ it("asks for a secret before it changes anything, and keeps it from then on", as
   expect(await walks.page()).toMatchObject({ page: "two", secrets: { CRM_KEY: "b" } });
 });
 
+it("asks for the keys of a payment provider before visitors get the build", async () => {
+  const walks = await openWalks();
+  await walks.deploy(buildOf("one"));
+  const selling = buildOf("two", { payments: { currencies: { GBP: "stripe" } } });
+  expect(await walks.deploy(selling)).toEqual({
+    status: "refused",
+    reason: expect.stringContaining("pakshi secret set STRIPE_SECRET_KEY"),
+  });
+  expect(await walks.page()).toEqual(online("one", 1));
+
+  const key = { name: "STRIPE_SECRET_KEY", value: "sk_1", reader: "runtime" } as const;
+  await walks.cloud.setSecret(walks.project, key);
+  expect(await walks.converge()).toMatchObject({ status: "done" });
+  // The site's own code never gets it.
+  expect(await walks.page()).toMatchObject({ page: "two", secrets: {} });
+});
+
+it("deletes a secret everywhere, and refuses names that it can't keep", async () => {
+  const walks = await openWalks();
+  const { cloud, project } = walks;
+  for (const name of ["crm-key", "SEARCH"])
+    expect(await cloud.setSecret(project, { name, value: "a", reader: "site" })).toHaveProperty(
+      "refused",
+    );
+  await cloud.setSecret(project, { name: "CRM_KEY", value: "a", reader: "site" });
+  await walks.deploy(buildOf("one", { secrets: ["CRM_KEY"] }));
+  expect(await cloud.deleteSecret(project, "CRM_KEY")).toBe(true);
+  expect(await walks.page()).toEqual(online("one", 1));
+  expect(await cloud.listSecrets(project)).toEqual({ site: [], runtime: [] });
+  expect(await cloud.deleteSecret(project, "CRM_KEY")).toBe(false);
+});
+
 it("goes on later when Cloudflare takes few more requests", async () => {
   const walks = await openWalks();
   await walks.deploy(buildOf("one"));
@@ -134,12 +214,12 @@ it.each([{ applied: false }, { applied: true }])(
   async ({ applied }) => {
     await dieEverywhere(async (at) => {
       const walks = await openWalks();
-      await walks.deploy(buildOf("one"));
+      await walks.deploy(buildOf("one", { search }));
       walks.want({ state: "deleted" });
       const died = await walks.dieAt(at, applied);
       expect(await walks.converge()).toEqual(done(null));
-      const { scripts, databases, buckets, directory, objects } = walks.account;
-      expect([scripts.size, databases.size, directory.size]).toEqual([0, 0, 0]);
+      const { scripts, databases, buckets, indexes, directory, objects } = walks.account;
+      expect([scripts.size, databases.size, indexes.size, directory.size]).toEqual([0, 0, 0, 0]);
       expect([...buckets]).toEqual(["try-builds"]);
       // Pakshi's Runtimes are everybody's.
       expect([...objects.keys()].filter((key) => !key.startsWith("runtimes/"))).toEqual([]);
@@ -150,7 +230,7 @@ it.each([{ applied: false }, { applied: true }])(
 
 it("never touches a project with the same name, and finds what has no record", async () => {
   const walks = await openWalks();
-  await walks.deploy(buildOf("one"));
+  await walks.deploy(buildOf("one", { search }));
   const other = await openWalks(walks.account, "other-id");
   expect(await other.deploy(buildOf("theirs"))).toEqual({
     status: "refused",
@@ -167,10 +247,16 @@ it("never touches a project with the same name, and finds what has no record", a
     { id: "songs-id", name: "songs", online: false },
   ]);
   expect(unknown.map(({ kind, owner }) => [kind, owner])).toEqual(
-    ["site", "runtime", "candidate", "candidate", "database", "bucket"].map((kind) => [
-      kind,
-      "walks-id",
-    ]),
+    [
+      "site",
+      "runtime",
+      "candidate",
+      "candidate",
+      "database",
+      "search database",
+      "bucket",
+      "search index",
+    ].map((kind) => [kind, "walks-id"]),
   );
   expect(missing.map(({ kind }) => kind)).toEqual(["site", "runtime", "database", "bucket"]);
   const record = { ...walks.project, online: true };

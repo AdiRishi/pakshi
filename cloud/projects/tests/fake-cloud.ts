@@ -18,13 +18,19 @@ const Metadata = Schema.fromJsonString(
         id: Schema.optionalKey(Schema.String),
         json: Schema.optionalKey(Schema.Struct({ id: Schema.String })),
         bucket_name: Schema.optionalKey(Schema.String),
+        index_name: Schema.optionalKey(Schema.String),
         entrypoint: Schema.optionalKey(Schema.String),
         props: Schema.optionalKey(
           Schema.Struct({ project: Schema.String, release: Schema.optionalKey(Schema.Int) }),
         ),
       }),
     ),
-    assets: Schema.optionalKey(Schema.Struct({ jwt: Schema.String })),
+    assets: Schema.optionalKey(
+      Schema.Struct({
+        jwt: Schema.String,
+        config: Schema.Struct({ run_worker_first: Schema.Boolean }),
+      }),
+    ),
   }),
 );
 type Metadata = typeof Metadata.Type;
@@ -72,6 +78,10 @@ export function fakeCloud() {
     const files = session?.files ?? new Map<string, string>();
     if ([...files.values()].some((hash) => !uploaded.has(`${key} ${hash}`)))
       return refuse(400, 10021, "The files are not complete.");
+    const isGone = ({ type, id = "", index_name = "" }: Metadata["bindings"][number]) =>
+      (type === "d1" && !account.databases.has(id)) ||
+      (type === "vectorize" && !account.indexes.has(index_name));
+    if (metadata.bindings.some(isGone)) return refuse(400, 10021, "It is bound to nothing.");
     const given = new Set(metadata.bindings.map(({ name }) => name));
     const kept = scripts
       .get(key)
@@ -87,7 +97,10 @@ export function fakeCloud() {
     return answer({});
   }
 
-  async function scriptsApi(request: Request, [namespace = "", name, part]: readonly string[]) {
+  async function scriptsApi(
+    request: Request,
+    [namespace = "", name, part, secretName]: readonly string[],
+  ) {
     if (name === undefined)
       return answer(
         [...scripts].flatMap(([key, { tags }]) => {
@@ -112,6 +125,11 @@ export function fakeCloud() {
     if (part === "secrets") {
       const secrets = script.bindings.filter(({ type }) => type === "secret_text");
       if (request.method === "GET") return answer(secrets.map(({ name }) => ({ name })));
+      if (request.method === "DELETE") {
+        const others = script.bindings.filter((binding) => binding.name !== secretName);
+        scripts.set(key, { ...script, bindings: others });
+        return answer(null);
+      }
       const secret = await Schema.decodeUnknownPromise(Secret)(await request.json());
       const others = script.bindings.filter((binding) => binding.name !== secret.name);
       scripts.set(key, { ...script, bindings: [...others, { type: "secret_text", ...secret }] });
@@ -209,6 +227,7 @@ export function fakeCloud() {
     const version: FakeVersion = {
       ...script,
       id: bindingOf(script, "VERSION")?.json?.id ?? "",
+      workerFirst: script.assets?.config.run_worker_first === true,
       modules: [],
       annotations: { "workers/tag": "" },
       bindings: script.bindings.map(({ name, type, text }) => ({
@@ -217,6 +236,10 @@ export function fakeCloud() {
         ...(text && { text }),
       })),
     };
+    if (url.pathname.startsWith("/studio/")) {
+      const file = version.workerFirst ? version.files.get(url.pathname) : undefined;
+      return new Response(file, { status: file ? 200 : 404 });
+    }
     if (url.pathname !== "/deploy/candidate")
       return fakeRuntime(version, database, request, account.files);
     const { ok } = await fakeRuntime(
@@ -265,6 +288,7 @@ export function fakeCloud() {
     objects,
     databases: account.databases,
     buckets: account.buckets,
+    indexes: account.indexes,
     /** What a visitor gets. */
     visit,
     /** Does something else right before the next request to a path. */

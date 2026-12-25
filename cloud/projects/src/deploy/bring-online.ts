@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import { startClock } from "../account/directory.ts";
 import { readRuntime } from "../builds/runtimes.ts";
 import { readBuild } from "../builds/store.ts";
-import { dataName, type Project, siteAddress } from "../platform.ts";
+import { namesOf, type Project, siteAddress } from "../platform.ts";
 import { checkBuild } from "./check-build.ts";
 import { deployRelease } from "./deploy-release.ts";
 import { lookAt } from "./look.ts";
@@ -30,10 +30,24 @@ export const bringOnline = Effect.fn("bringOnline")(function* (
     { concurrency: "unbounded" },
   );
   yield* checkBuild(project, manifest, runtime, atFirst.site);
-  const name = yield* dataName(project);
-  const database =
-    (yield* findDatabase(name)) ?? (yield* step("Creating the database", createDatabase(name)));
-  const settings = yield* runtimeSettings(project, runtime, database);
+  const names = yield* namesOf(project);
+  const [known, knownSearch] = yield* Effect.all(
+    [findDatabase(names.database), findDatabase(names.searchDatabase)],
+    { concurrency: "unbounded" },
+  );
+  const database = known ?? (yield* step("Creating the database", createDatabase(names.database)));
+  // A project keeps its search, because an earlier build can come back.
+  const searchDatabase =
+    knownSearch ??
+    (manifest.definition.search
+      ? yield* step("Creating the search", createDatabase(names.searchDatabase))
+      : null);
+  const settings = yield* runtimeSettings(project, {
+    version: runtime.version,
+    database,
+    searchDatabase,
+    domain: want.domain,
+  });
   const open = yield* openRuntime(project, database);
   const live = open(settings.label, { live: true });
 
@@ -45,7 +59,19 @@ export const bringOnline = Effect.fn("bringOnline")(function* (
       site.runtime === want.runtime &&
       found.runtime?.settings === settings.label.settings;
     if (!site || !isDeployed)
-      yield* deployRelease({ project, want, manifest, runtime, settings, open, step }, found);
+      yield* deployRelease(
+        {
+          project,
+          want,
+          manifest,
+          runtime,
+          settings,
+          hasSearch: searchDatabase !== null,
+          open,
+          step,
+        },
+        found,
+      );
     else if ((yield* live.status).live !== site.release)
       yield* step(`Making release ${site.release} live`, live.activate(site.release));
     else {

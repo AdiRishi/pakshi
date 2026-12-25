@@ -11,18 +11,23 @@ const Index = Schema.Struct({
   description: Schema.optionalKey(Schema.String),
 });
 
-/** The indexes with this mark in their description, also those of models that were used before. */
-export const findVectors = Effect.fn("findVectors")(function* (mark: string) {
+/** All indexes of the account. Cloudflare gives them in one answer. */
+export const listVectors = Effect.gen(function* () {
   const { id } = yield* Account;
-  const found = yield* call({
+  return yield* call({
     doing: "list the search indexes",
     permission,
     method: "GET",
     path: `/accounts/${id}/vectorize/v2/indexes`,
     answer: Schema.Array(Index),
   });
-  return found.flatMap(({ name, description }) => (description === mark ? [name] : []));
 });
+
+/** The indexes with this mark in their description, also those of models that were used before. */
+export const findVectors = (mark: string) =>
+  Effect.map(listVectors, (all) =>
+    all.flatMap(({ name, description }) => (description === mark ? [name] : [])),
+  );
 
 /** Whether there is an index with this name and this mark. */
 export const hasVectors = Effect.fn("hasVectors")(function* (name: string, mark: string) {

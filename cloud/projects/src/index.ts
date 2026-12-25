@@ -10,11 +10,11 @@ import { publishRuntime } from "./builds/runtimes.ts";
 import { converge } from "./deploy/converge.ts";
 import { isNameTaken } from "./deploy/look.ts";
 import type { Wanted } from "./deploy/step.ts";
-import { linkForOwner } from "./owner.ts";
+import { linkForOwner, openLiveRuntime } from "./live-runtime.ts";
 import { type Installation, Platform, type Project } from "./platform.ts";
 import { reconcile } from "./reconcile.ts";
 import { Refused } from "./refused.ts";
-import { listSecrets, type SecretReader, setSecret } from "./secrets.ts";
+import { deleteSecret, listSecrets, type SecretReader, setSecret } from "./secrets.ts";
 
 export type { Outcome } from "./deploy/converge.ts";
 export type { Wanted } from "./deploy/step.ts";
@@ -92,11 +92,14 @@ export function openCloud(settings: CloudSettings) {
       secret: { readonly name: string; readonly value: string; readonly reader: SecretReader },
     ) => run(orRefused(setSecret(project, { ...secret, value: Redacted.make(secret.value) }))),
     listSecrets: (project: Project) => run(listSecrets(project)),
+    /** `false` if there was no such secret. */
+    deleteSecret: (project: Project, name: string) => run(orRefused(deleteSecret(project, name))),
+    /** See `live-runtime.ts`. */
+    openLiveRuntime: (project: Project) => run(orRefused(openLiveRuntime(project))),
     linkForOwner: (project: Project, email: string) => run(orRefused(linkForOwner(project, email))),
     reconcile: (projects: readonly (Project & { readonly online: boolean })[]) =>
       run(reconcile(projects)),
-    publishRuntime: (runtime: Pick<RuntimeBuild, "version" | "accepts">, code: Uint8Array) =>
-      run(publishRuntime(runtime, code)),
+    publishRuntime: (runtime: RuntimeBuild) => run(publishRuntime(runtime)),
   };
 }
 export type Cloud = ReturnType<typeof openCloud>;

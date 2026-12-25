@@ -24,7 +24,7 @@ export {
   findBucket,
   findDatabase,
 } from "./cloudflare/storage.ts";
-export { createVectors, deleteVectors, findVectors } from "./cloudflare/vectors.ts";
+export { createVectors, deleteVectors, findVectors, listVectors } from "./cloudflare/vectors.ts";
 export type { NewBinding } from "./cloudflare/workers.ts";
 export { Progress } from "./progress.ts";
 export { deploymentCalls, openKey, orderHeaders, runtimeAsker } from "./site/ask-runtime.ts";
