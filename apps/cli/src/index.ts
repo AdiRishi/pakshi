@@ -37,6 +37,26 @@ const rollback = Command.make(
   answerWith(() => import("./commands/rollback.ts").then(({ rollback }) => rollback)),
 ).pipe(Command.withDescription("Go back to an earlier release. Data stays as it is"));
 
+const pull = Command.make(
+  "pull",
+  {
+    project: Argument.String("project").pipe(
+      Argument.withDescription("The name of the project on Pakshi Cloud"),
+    ),
+    folder: Argument.String("folder").pipe(
+      Argument.optional,
+      Argument.map(Option.getOrNull),
+      Argument.withDescription("The new folder. Without it, it has the name of the project"),
+    ),
+    release: Flag.Int("release").pipe(
+      Flag.optional,
+      Flag.map(Option.getOrNull),
+      Flag.withDescription("The number of the release. Without it, the live one"),
+    ),
+  },
+  answerWith(() => import("./commands/pull.ts").then(({ pull }) => pull)),
+).pipe(Command.withDescription("Get the source of a site on Pakshi Cloud, to go on with it here"));
+
 const status = Command.make(
   "status",
   {},
@@ -253,6 +273,7 @@ Command.make("pakshi").pipe(
   Command.withSubcommands([
     deploy,
     rollback,
+    pull,
     status,
     owner,
     signIn,

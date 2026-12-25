@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import type { HttpClientError } from "effect/http/HttpClientError";
 import * as Option from "effect/Option";
+import type * as Redacted from "effect/Redacted";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 
@@ -69,24 +70,37 @@ export const talkingToCloud = <A, E extends { readonly _tag: string; readonly me
 /** The Cloud site, as whoever has logged in on this computer. */
 export const openWithLogin = Effect.gen(function* () {
   const { site, token } = yield* loginFile.read;
-  return { site, cloud: yield* openCloudSite(site, token) };
+  return { site, login: token, cloud: yield* openCloudSite(site, token) };
 });
 
 /** A CI has no login. It gets a key from the project's page. */
 const deployKey = Config.option(Config.Redacted("PAKSHI_DEPLOY_KEY"));
 
 /** The Cloud site for work on one project, as a CI with a deploy key or as whoever has logged in. */
-export const openForProject = Effect.gen(function* () {
+const openForProject = Effect.gen(function* () {
   const key = Option.getOrNull(yield* deployKey);
-  return key === null
-    ? (yield* openWithLogin).cloud
-    : yield* openCloudSite(yield* cloudAddress, key);
+  if (key === null) return yield* openWithLogin;
+  const site = yield* cloudAddress;
+  return { site, login: key, cloud: yield* openCloudSite(site, key) };
 });
 
 /** A project on Pakshi Cloud, and the calls for it. */
 export interface CloudProject {
   readonly name: string;
   readonly cloud: CloudSite;
+  /** The address of the Cloud site, and what opens it: a login or a deploy key. */
+  readonly site: string;
+  readonly login: Redacted.Redacted;
   /** Names the project in each call. */
   readonly params: { readonly project: string };
 }
+
+/** Does something with the project of this name, as whoever this computer or CI is. */
+export const onProject = <A, E extends { readonly _tag: string; readonly message: string }, R>(
+  name: string,
+  work: (project: CloudProject) => Effect.Effect<A, E, R>,
+) =>
+  openForProject.pipe(
+    Effect.flatMap((opened) => work({ ...opened, name, params: { project: name } })),
+    talkingToCloud,
+  );

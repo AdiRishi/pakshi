@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
@@ -40,13 +40,14 @@ export default { ...config, plugins: [...config.plugins, redirect] };
 
 /** The folder of somebody's website, whose build is there already, and the command in it. */
 async function openFolder(cloud: string, redirect: string) {
-  const folder = await mkdtemp(join(tmpdir(), "pakshi-e2e-"));
-  onTestFinished(() => rm(folder, { recursive: true }));
+  const computer = await mkdtemp(join(tmpdir(), "pakshi-e2e-"));
+  onTestFinished(() => rm(computer, { recursive: true }));
+  const folder = join(computer, "site");
   const write = async (path: string, text: string) => {
     await mkdir(dirname(join(folder, path)), { recursive: true });
     await writeFile(join(folder, path), text);
   };
-  await write("redirect.mjs", redirect);
+  await write("../redirect.mjs", redirect);
   await write("package.json", JSON.stringify({ dependencies: { pakshi: "1.0.0" } }));
   const build = ".cloudflare/output/v1";
   const definition = {
@@ -65,6 +66,7 @@ async function openFolder(cloud: string, redirect: string) {
   await write(`${build}/workers/default/assets/walks.txt`, "Up the hill");
   return {
     folder,
+    computer,
     write,
     /** Changes what the home page says. */
     writePage: (page: string) => write(`${build}/workers/default/bundle/index.js`, page),
@@ -73,11 +75,11 @@ async function openFolder(cloud: string, redirect: string) {
         process.execPath,
         [
           "--import",
-          join(folder, "redirect.mjs"),
+          join(computer, "redirect.mjs"),
           join(workspace, "apps/cli/dist/index.js"),
           ...args,
         ],
-        { cwd: folder, env: { ...process.env, PAKSHI_CLOUD: cloud, XDG_CONFIG_HOME: folder } },
+        { cwd: folder, env: { ...process.env, PAKSHI_CLOUD: cloud, XDG_CONFIG_HOME: computer } },
       );
       return { answer: stdout, steps: stderr };
     },
@@ -111,36 +113,74 @@ it("takes somebody from an invitation to a site online, and lets them look after
   await page.getByRole("button", { name: "Make the project" }).click();
   await expect(page.getByText("Not online yet")).toBeVisible();
 
-  const { folder, write, writePage, pakshi } = await openFolder(address, redirect);
+  const { computer, folder, write, writePage, pakshi } = await openFolder(address, redirect);
   const { answer } = await pakshi("login", "--json");
   const terminal = await person.newPage();
   await terminal.goto(JSON.parse(answer).url);
   await terminal.getByRole("button", { name: "Let it in" }).click();
   await pakshi("login", (await terminal.locator("output").textContent()) ?? "");
-  expect((await stat(join(folder, "pakshi/login.json"))).mode & 0o777).toBe(0o600);
+  expect((await stat(join(computer, "pakshi/login.json"))).mode & 0o777).toBe(0o600);
 
   await write("pakshi.json", JSON.stringify({ cloud: "walks" }));
   await writePage("Up the hill");
+  await write("src/site.ts", "// the first");
+  // The site is a part of a larger repository, which has a rule of its own.
+  await run("git", ["init", "--quiet", computer]);
+  await write("../.gitignore", "keys.json\n");
+  await write("keys.json", "nobody-may-see-this");
+  await write(".gitignore", "drafts\n");
+  await write("drafts/idea.txt", "not yet");
+  await write(".env.example", "WEATHER_KEY=");
+  // No rule of this site's own names these.
+  for (const path of [".dev.vars", ".env.production", "node_modules/a/index.js", "app/.env"])
+    await write(path, "WEATHER_KEY=nobody-may-see-this");
   const first = await pakshi("deploy", "--prebuilt");
   expect(first.answer).toContain("Release 1 is live at https://walks.sites.example");
   expect(first.answer).toMatch(/https:\/\/walks\.studio\.example\/studio\//u);
   expect(first.steps).toContain("Uploading");
+  expect(first.answer).toMatch(
+    /Its source is saved\.[\s\S]+These stay on this computer: \.dev\.vars/u,
+  );
   // As a window does when somebody comes back to it.
   const comeBack = () => page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await comeBack();
   await expect(page.getByText("Release 1 has been online")).toBeVisible();
 
   await writePage("Down the hill");
-  await pakshi("deploy", "--prebuilt");
+  await write("src/site.ts", "// the second");
+  await write("film.mp4", "");
+  await truncate(join(folder, "film.mp4"), 40 * 1024 * 1024);
+  // The site matters more than the copy of its source.
+  expect((await pakshi("deploy", "--prebuilt")).answer).toMatch(
+    /Release 2 is live[\s\S]+Its source isn't saved[\s\S]+film\.mp4 has 40 MB/u,
+  );
   const pageOf = async () => (await account.visit("walks").json()).page;
   expect(await pageOf()).toBe("Down the hill");
-  expect((await pakshi("rollback")).answer).toContain("What was release 1 is live again");
+  const { answer: back } = await pakshi("rollback");
+  expect(back).toContain("What was release 1 is live again");
   expect(await pageOf()).toBe("Up the hill");
+  const [, command = ""] = /`npx pakshi (pull walks [^`]+)`/u.exec(back) ?? [];
+  await pakshi(...command.split(" "));
+  const pulled = join(computer, "walks-3");
+  expect(await readFile(join(pulled, "src/site.ts"), "utf8")).toBe("// the first");
+  const names = (await readdir(pulled, { recursive: true })).filter(
+    (name) => !name.startsWith(".git/"),
+  );
+  expect(names.toSorted()).toEqual([
+    ".env.example",
+    ".git",
+    ".gitignore",
+    "package.json",
+    "pakshi.json",
+    "src",
+    "src/site.ts",
+  ]);
   expect((await pakshi("status")).answer).toMatch(
     /Release 3 of walks is live[\s\S]+ 2 {2}went live/u,
   );
   await comeBack();
   await expect(page.getByText("Release 3 has been online")).toBeVisible();
+  await expect(page.getByText("npx @pakshi/cli pull walks")).toBeVisible();
 
   await page.getByRole("link", { name: "People" }).click();
   await page.getByLabel("Email address").fill("ravi@example.com");
