@@ -7,6 +7,7 @@ import * as Exit from "effect/Exit";
 import type * as Rpc from "effect/rpc/Rpc";
 import * as Schema from "effect/Schema";
 
+import type { Runnable } from "../operations/run.ts";
 import { Refusal } from "../refusal.ts";
 import type { Call } from "./call.ts";
 
@@ -54,11 +55,15 @@ export const answering = <R>(work: Effect.Effect<Json, Refusal, R>) =>
   );
 
 /**
- * Finds calls by name and runs them. Effect's own RpcServer isn't used, because it keeps one fiber
- * alive between requests, and a Worker may only do I/O for a request inside that request.
+ * Finds operations, jobs and calls by name, and runs them. Effect's own RpcServer isn't used, because
+ * its format can change with Effect, while a site that is live keeps the format it was built with.
  */
-export const dispatcherOf = (groups: readonly AnyCalls[]) => {
+export const dispatcherOf = <Services = never>(
+  groups: readonly AnyCalls[],
+  runnables: readonly Runnable<Services>[] = [],
+) => {
   const known = new Map(groups.flatMap(({ requests }) => [...requests]));
+  const named = new Map(runnables.map(({ name, run }) => [name, run]));
 
   /** `group.toLayer` puts each handler into the context, under the key of its call. */
   const handlerOf = ({ key, _tag }: AnyCall) =>
@@ -70,8 +75,9 @@ export const dispatcherOf = (groups: readonly AnyCalls[]) => {
       return found ? Effect.succeed(found) : Effect.die(new Error(`${_tag} has no handler.`));
     });
 
-  /** Fails with a `Refusal`, and dies with anything that nobody expected. */
-  const run = Effect.fnUntraced(function* (tag: string, payload: Json) {
+  const find = Effect.fnUntraced(function* (tag: string, payload: Json) {
+    const operation = named.get(tag);
+    if (operation) return yield* operation(payload);
     const call = known.get(tag);
     if (!call)
       return yield* new Refusal({ code: "invalid", message: `There is no call "${tag}".` });
@@ -83,9 +89,12 @@ export const dispatcherOf = (groups: readonly AnyCalls[]) => {
     );
   });
 
+  /** Fails with a `Refusal`, and dies with anything that nobody expected. */
+  const run = (tag: string, payload: Json) => Effect.withSpan(find(tag, payload), tag);
+
   /** The same, for a caller who needs an answer in any case. */
   const answer = (tag: string, payload: Json) =>
-    answering(run(tag, payload)).pipe(Effect.annotateLogs({ call: tag }), Effect.withSpan(tag));
+    answering(run(tag, payload)).pipe(Effect.annotateLogs({ call: tag }));
 
-  return { run, answer, has: (tag: string) => known.has(tag) };
+  return { run, answer, has: (tag: string) => known.has(tag) || named.has(tag) };
 };

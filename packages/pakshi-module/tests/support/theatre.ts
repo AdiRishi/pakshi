@@ -1,4 +1,4 @@
-import { accessLayer, accessModule } from "@repo/access/runtime";
+import { accessServiceLayer, accessModule } from "@repo/access/runtime";
 import { Accounts, CurrentAccount } from "@repo/accounts";
 import { dataLayer, dataModule } from "@repo/data/runtime";
 import { Email } from "@repo/email";
@@ -111,7 +111,7 @@ export async function openTheatre() {
     },
     modules: [dataModule, accessModule, paymentsModule(findSiteProvider)],
     layer: paymentsLayer.pipe(
-      Layer.provideMerge(accessLayer),
+      Layer.provideMerge(accessServiceLayer),
       Layer.provideMerge(dataLayer),
       Layer.provideMerge(Layer.mergeAll(afterDeletingLayer, providers, Books.layer)),
       Layer.provideMerge(others),

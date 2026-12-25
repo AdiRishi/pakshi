@@ -1,12 +1,15 @@
 import { type SiteDefinition } from "@repo/definition";
-import { collectionName } from "@repo/definition/wire";
+import { nameWithOwner } from "@repo/definition/wire";
 import type { ValueObject } from "@repo/module/site";
 
 import type { Ask } from "./calling/calls.ts";
 
 /** Whose client it is, the site's own or an extension's, and what that client needs to know. */
 export interface Scope {
+  /** For the visitor, who gets only their own things. */
   readonly ask: Ask;
+  /** For the business, as `site.system` does. */
+  readonly askAsBusiness: Ask;
   /** The extension's ID, or `null` for the site itself. */
   readonly extension: string | null;
   readonly definition: Omit<SiteDefinition, "handlers">;
@@ -14,7 +17,7 @@ export interface Scope {
 
 /** Finds a collection by the name that the caller knows it by. */
 export function collectionOf({ definition, extension }: Scope, name: string) {
-  const fullName = collectionName(name, extension);
+  const fullName = nameWithOwner(name, extension);
   const collection = definition.collections[fullName];
   if (!collection) throw new Error(`There is no collection "${name}" in data.`);
   return { ...collection, fullName };
@@ -27,7 +30,7 @@ export const withFullNames = <Value>(
 ) =>
   Object.fromEntries(
     Object.entries(byCollection).flatMap(([name, value]) =>
-      value === undefined ? [] : [[collectionName(name, extension), value]],
+      value === undefined ? [] : [[nameWithOwner(name, extension), value]],
     ),
   );
 
@@ -42,7 +45,7 @@ export const withOwnNames = <Values extends ValueObject | null>(
   );
 
 export const ownName = ({ extension }: Scope, fullName: string) =>
-  extension === null ? fullName : fullName.slice(collectionName("", extension).length);
+  extension === null ? fullName : fullName.slice(nameWithOwner("", extension).length);
 
 /** The collections of this owner that hold records, by both of their names. */
 export const recordCollections = (scope: Scope) =>
@@ -50,7 +53,7 @@ export const recordCollections = (scope: Scope) =>
     const owned =
       scope.extension === null
         ? !fullName.includes("/")
-        : fullName.startsWith(collectionName("", scope.extension));
+        : fullName.startsWith(nameWithOwner("", scope.extension));
     return made === "records" && owned ? [{ name: ownName(scope, fullName), fullName }] : [];
   });
 

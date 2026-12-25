@@ -144,7 +144,7 @@ await food.batch(async (data) => {
 ```
 
 ```text
-Argument of type '(data: BatchClient<{ readonly referrals: Collection<"records", { family: Field<"text", string...' is not assignable to parameter of type '(data: BatchClient<{ readonly referrals: Collection<"records", { family: Field<"text", string...'.
+Argument of type '(data: BatchClient<{ readonly referrals: Collection<"records", { family: Field<"text", string, string, false, false, false, false> ...' is not assignable to parameter of type '(data: BatchClient<{ readonly referrals: Collection<"records", { family: Field<"text", string, string, false, false, false, false> ...'.
 Property '"The changes in a batch can't be async. Read and wait before site.batch, and only write in it."' is missing in type 'Promise<void>' but required in type 'Problem<"The changes in a batch can't be async. Read and wait before site.batch, and only write in it.">'.
 ```
 

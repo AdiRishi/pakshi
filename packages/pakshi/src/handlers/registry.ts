@@ -22,6 +22,8 @@ export class HandlerRegistry {
   readonly #runs = new Map<string, Run>();
 
   add(kind: HandlerKind, name: string, extension: string | null, run: Run) {
+    if (name.includes("/"))
+      throw new Error(`"${name}" can't name a handler. Write it without a slash.`);
     const handler = handlerName(kind, name, extension);
     if (this.#runs.has(handler))
       throw new Error(
@@ -38,7 +40,3 @@ export class HandlerRegistry {
     return run(input);
   }
 }
-
-/** The name of a handler in the definition's lists. */
-export const listedName = (extension: string | null, name: string) =>
-  extension === null ? name : `${extension}|${name}`;

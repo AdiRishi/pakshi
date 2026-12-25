@@ -60,7 +60,7 @@ site.report("club-years-ending", {
   async rows() {
     const soon = new Date(site.now().getTime() + 30 * 24 * 60 * 60 * 1000);
     const rows = [];
-    for await (const { account, grants } of site.access.holders("recipes"))
+    for await (const { account, grants } of site.system.access.holders("recipes"))
       for (const { until } of grants)
         if (until && until <= soon)
           rows.push({ name: account.name, email: account.email, ends: until });

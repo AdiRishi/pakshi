@@ -128,7 +128,11 @@ export async function openStudio({ sendsEmails = true, losesEmails = false } = {
   const web = HttpRouter.toWebHandler(
     Layer.mergeAll(
       HttpRouter.add("POST", "/staff/sign-in", answerSignIn),
-      HttpRouter.add("POST", "/staff/call", answerStaff([staffModule.staff!, shopModule.staff!])),
+      HttpRouter.add(
+        "POST",
+        "/staff/call",
+        answerStaff([staffModule.staff!, shopModule.staff!], []),
+      ),
     ).pipe(Layer.provideMerge(Layer.succeedContext(context))),
     { disableLogger: true },
   );

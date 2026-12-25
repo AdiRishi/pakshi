@@ -35,8 +35,9 @@ const Installed = Schema.Struct({
 });
 
 /**
- * Brings Pakshi's own tables up to date. Migrations of a newer version stay as they are. It checks the history of every module before it changes
- * anything, and two that run at once can't apply the same migration twice.
+ * Brings Pakshi's own tables up to date. Migrations of a newer version stay as they are. It checks
+ * the history of every module before it changes anything, and two that run at once can't apply the
+ * same migration twice.
  */
 export const migrate = Effect.fn("migrate")(function* (modules: readonly MigrationsOf[]) {
   const { sql, batch } = yield* Database;

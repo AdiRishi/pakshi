@@ -56,7 +56,7 @@ export async function listQuietStudents() {
     active.add(accountId);
 
   const quiet = [];
-  for await (const { account, grants } of site.access.holders("courses")) {
+  for await (const { account, grants } of site.system.access.holders("courses")) {
     if (active.has(account.id) || grants[0].since > since) continue;
     const { items } = await site.data.progress.list({
       where: { accountId: account.id },

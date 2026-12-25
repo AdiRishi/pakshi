@@ -1,6 +1,6 @@
 import { Accounts } from "@repo/accounts";
 import { ownerOf } from "@repo/definition/wire";
-import { call } from "@repo/module/contract";
+import { job } from "@repo/module/contract";
 import { Database, Events, Jobs, type RuleBroken } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -12,10 +12,9 @@ import type { Ending } from "./access.ts";
 import { all, type Item } from "./opens.ts";
 
 /** Compares what the site has heard about an account with what the account may open now. */
-export const compareJob = call("access.compare", {
-  input: { accountId: Schema.String },
-  output: Schema.Void,
-});
+export const compareJob = job("access.compare", { accountId: Schema.String });
+/** The same for each account for which something ran out. */
+export const compareExpiredJob = job("access.compare_expired", {});
 
 /** A grant that is open at a time. It belongs into every query, so it is here once. */
 export const openAt = (sql: Database["Service"]["sql"], now: number) =>

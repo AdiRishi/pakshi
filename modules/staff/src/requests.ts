@@ -4,11 +4,12 @@ import {
   dispatcherOf,
   inLanguage,
   messageReader,
+  type RunnableOperation,
   staffNeedsOf,
   type AnyCalls,
   type Answer,
 } from "@repo/module/host";
-import { Call, checkRights, Refusal, staffRefusal } from "@repo/module/runtime";
+import { asStaff, Call, checkRights, Refusal, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
@@ -91,30 +92,43 @@ export const answerSignedIn = <R>(work: Effect.Effect<Json, Refusal, Call | R>) 
   forBrowser(
     Effect.gen(function* () {
       const staff = staffOf(yield* signedInMember, (yield* Browser).language);
-      return yield* answering(work).pipe(Effect.provideService(Call, { ...(yield* Call), staff }));
+      return yield* answering(work).pipe(
+        Effect.provideService(Call, {
+          ...(yield* Call),
+          ...asStaff(staff),
+        }),
+      );
     }),
   );
 
 /** Runs one of these calls for the member of staff who is signed in, if their role has its area. */
-export const answerStaff = (groups: readonly AnyCalls[]) => {
-  const { answer } = dispatcherOf(groups);
-  const needs = new Map(
-    groups.flatMap(({ requests }) =>
+export const answerStaff = <Services = never>(
+  groups: readonly AnyCalls[],
+  operations: readonly RunnableOperation<Services>[],
+) => {
+  const forStaff = operations.flatMap((one) => {
+    const needed = one.about.who.staff;
+    return needed ? [{ ...one, needed }] : [];
+  });
+  const { answer } = dispatcherOf(groups, forStaff);
+  const needs = new Map([
+    ...forStaff.map(({ name, needed }) => [name, needed] as const),
+    ...groups.flatMap(({ requests }) =>
       [...requests].map(([tag, call]) => {
         const needed = staffNeedsOf(call);
         // It stops the Runtime from starting, so no call can be open by mistake.
         if (!needed) throw new Error(`The staff call ${tag} doesn't say which area it needs.`);
-        return [tag, needed];
+        return [tag, needed] as const;
       }),
     ),
-  );
+  ]);
 
   const run = Effect.fnUntraced(function* (tag: string, input: Json, files: readonly File[]) {
     const staff = staffOf(yield* Member, (yield* Browser).language);
     const needed = needs.get(tag);
     if (needed) yield* checkRights(staff, needed);
     return yield* answer(tag, input).pipe(
-      Effect.provideService(Call, { ...(yield* Call), files, staff }),
+      Effect.provideService(Call, { ...(yield* Call), ...asStaff(staff), files }),
     );
   });
 

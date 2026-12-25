@@ -5,7 +5,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import type { Transcript } from "../contract/index.ts";
-import { Listening } from "../listening/listening.ts";
+import { listening } from "../listening/cloudflare.ts";
 import { gone } from "../sound/refusals.ts";
 import { pieceSeconds } from "./lines.ts";
 import { readLines, readProgress } from "./progress.ts";
@@ -25,12 +25,12 @@ const stopped = {
 };
 
 /**
- * Finds a recording for somebody who can see an entry that has it, or who has just uploaded it, and
- * the part of Studio where that entry is.
+ * Finds a recording for somebody on the staff who can see an entry that has it, or who has just
+ * uploaded it, and the part of Studio where that entry is. The business sees all of them.
  */
 const findRecording = Effect.fnUntraced(function* (id: string) {
   const files = yield* Files;
-  const areas = (yield* Call).staff?.areas ?? [];
+  const { actor, staff } = yield* Call;
   const users = yield* files.usersOf([id]);
   const collections = yield* (yield* Collections).all;
   const places = users.length
@@ -39,7 +39,9 @@ const findRecording = Effect.fnUntraced(function* (id: string) {
         return collection ? areaOf(collection) : null;
       })
     : (["content", "records"] as const);
-  const area = places.find((place) => place !== null && areas.includes(place));
+  const area = places.find(
+    (place) => place !== null && (actor === "business" || staff?.areas.includes(place)),
+  );
   const file = area && (yield* files.describe([id], { private: true })).get(id);
   return file ? { name: file.name, area } : yield* gone();
 });
@@ -49,7 +51,7 @@ const show = Effect.fnUntraced(function* (recording: string) {
   const now = yield* Clock.currentTimeMillis;
   const progress = yield* readProgress(recording);
   if (!progress) {
-    const why = (yield* Listening) ? null : noEar[language];
+    const why = (yield* listening) ? null : noEar[language];
     return { state: "none", share: 0, why, lines: [] } satisfies Transcript;
   }
   const { status, share, why, expected_at } = progress;
@@ -72,7 +74,7 @@ export const ask = Effect.fn("transcripts.ask")(function* ({ recording }: Asked)
   const { sql, batch } = yield* Database;
   const jobs = yield* Jobs;
   const { name, area } = yield* findRecording(recording);
-  if (!(yield* Listening)) return yield* staffRefusal("condition", noEar);
+  if (!(yield* listening)) return yield* staffRefusal("condition", noEar);
   const before = yield* show(recording);
   if (before.state === "done" || (before.state === "writing" && before.why === null)) return before;
   const at = (yield* readProgress(recording))?.at ?? 0;

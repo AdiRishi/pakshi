@@ -3,7 +3,7 @@ import { DeploymentApi } from "@repo/definition/deployment-api";
 import { FileStaffCalls } from "@repo/files/contract";
 import { receivePart } from "@repo/files/runtime";
 import { answering, dispatcherOf, messageReader } from "@repo/module/host";
-import type { Refusal, Staff } from "@repo/module/runtime";
+import { asStaff, type Refusal, type Staff } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
@@ -31,10 +31,12 @@ const refused = ({ message }: Refusal) =>
 const call = Effect.gen(function* () {
   const { message, files } = yield* readMessage;
   const { call, input } = message;
-  return HttpServerResponse.jsonUnsafe(yield* calling({ staff, files }, answer(call, input)));
+  return HttpServerResponse.jsonUnsafe(
+    yield* calling({ ...asStaff(staff), files }, answer(call, input)),
+  );
 }).pipe(Effect.catchTag("Refusal", refused), Effect.orDie);
 
-const uploadPart = calling({ staff }, answering(receivePart)).pipe(
+const uploadPart = calling(asStaff(staff), answering(receivePart)).pipe(
   Effect.map((answered) => HttpServerResponse.jsonUnsafe(answered)),
   Effect.catchTag("Refusal", refused),
   Effect.orDie,

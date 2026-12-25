@@ -18,7 +18,7 @@ import type { SqlError } from "effect/sql/SqlError";
 import type { Statement } from "effect/sql/Statement";
 
 import { Access } from "../src/index.ts";
-import { accessLayer, accessModule } from "../src/runtime.ts";
+import { accessServiceLayer, accessModule } from "../src/runtime.ts";
 
 declare global {
   namespace Cloudflare {
@@ -77,7 +77,7 @@ export async function openSite() {
     modules: [filesModule, accountsModule, accessModule],
     layer: accountsLayer.pipe(
       Layer.provideMerge(deletion),
-      Layer.provideMerge(accessLayer),
+      Layer.provideMerge(accessServiceLayer),
       Layer.provideMerge(signedInLayer),
       Layer.provideMerge(
         Layer.mergeAll(

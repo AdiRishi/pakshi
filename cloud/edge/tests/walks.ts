@@ -158,6 +158,7 @@ export async function openWalks() {
         extension: null,
         run: null,
         pressedBy: null,
+        actor: "business",
       });
       const request = new Request("https://runtime/call", { method: "POST", body });
       return (await PAKSHI.preview.fetch(request)).json<CallAnswer>();

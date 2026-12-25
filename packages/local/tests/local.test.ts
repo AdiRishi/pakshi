@@ -53,6 +53,7 @@ it("lets a site in this process answer the Runtime, and ask it", async () => {
         extension: null,
         run: null,
         pressedBy: null,
+        actor: "business",
       }),
     }),
   );
@@ -77,6 +78,7 @@ it("answers a search without Cloudflare", async () => {
         extension: null,
         run: null,
         pressedBy: null,
+        actor: "business",
       }),
     }),
   );

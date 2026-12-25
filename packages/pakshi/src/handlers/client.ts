@@ -1,7 +1,7 @@
 import { type Area, type Permission } from "@repo/definition";
 import { checkSchedule } from "@repo/definition/check";
 import { sha256 } from "@repo/definition/values";
-import { type Json } from "@repo/definition/wire";
+import { type Json, nameWithOwner } from "@repo/definition/wire";
 import type { Fields, ValueObject } from "@repo/module/site";
 
 import type { StepPlace } from "../calling/cloudflare-workflows.ts";
@@ -13,7 +13,7 @@ import { isRefusal } from "../refusal.ts";
 import { collectionOf, type Scope } from "../scope.ts";
 import { now } from "../time.ts";
 import { eventForOwner, type EventValues } from "./events.ts";
-import { listedName, type HandlerRegistry, type RunWorkflow } from "./registry.ts";
+import { type HandlerRegistry, type RunWorkflow } from "./registry.ts";
 
 type Awaitable<T> = T | Promise<T>;
 
@@ -56,7 +56,7 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
         await run(eventForOwner(scope, input));
         return null;
       });
-      listed.events.push(listedName(extension, event));
+      listed.events.push(nameWithOwner(event, extension));
     },
 
     job(name: string, { cron, run }: WrittenJob) {
@@ -66,7 +66,7 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
         await run({ now: now() });
         return null;
       });
-      listed.jobs.push({ name: listedName(extension, name), cron });
+      listed.jobs.push({ name: nameWithOwner(name, extension), cron });
     },
 
     action(collection: string, name: string, options: WrittenAction) {
@@ -82,7 +82,7 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
       });
       listed.actions.push({
         collection: fullName,
-        name: listedName(extension, name),
+        name: nameWithOwner(name, extension),
         label,
         input: fieldDefinitions(input, extension),
         ...(confirm !== undefined && { confirm }),
@@ -98,7 +98,7 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
         (await rows()).map((row) => encodeInput(name, fields, row)),
       );
       listed.reports.push({
-        name: listedName(extension, name),
+        name: nameWithOwner(name, extension),
         label,
         columns: fields,
         ...(help !== undefined && { help }),
@@ -107,7 +107,7 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
     },
 
     workflow(name: string, { input, run }: WrittenWorkflow) {
-      const workflow = listedName(extension, name);
+      const workflow = nameWithOwner(name, extension);
       const fields = fieldDefinitions(input, extension);
       // Staff start a run again that has failed, from the step that didn't work.
       registry.add("workflow", name, extension, async (call) => {

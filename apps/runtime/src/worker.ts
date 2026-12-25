@@ -4,7 +4,7 @@ import { formRoutes, onlyPreviewRoute, previewRoutes, sitemapRoutes } from "@rep
 import { onlyPreviewPath } from "@repo/definition/wire";
 import { fileRoutes } from "@repo/files/runtime";
 import type { JobMessage } from "@repo/module/host";
-import { Call } from "@repo/module/runtime";
+import { asStaff, Call } from "@repo/module/runtime";
 import { pretendRoutes } from "@repo/payments/pretend";
 import { noticeRoute, paymentRoutes } from "@repo/payments/runtime";
 import { checkoutRoutes } from "@repo/shop/runtime";
@@ -104,7 +104,7 @@ const showFileToStaff = Effect.fnUntraced(function* (
 ) {
   const staff = yield* readStaff(request);
   if (!staff) return new Response("Not found", { status: 404 });
-  return yield* calling({ staff }, showPage(request, host));
+  return yield* calling(asStaff(staff), showPage(request, host));
 });
 
 /**
@@ -145,7 +145,7 @@ export default class Runtime extends WorkerEntrypoint<Bindings, Door> {
       const host = this.#host(props.release, onlyReads);
       if (pathname === "/call") return calls.handler(request, host);
       const page = showPage(request, host, onlyReads ? previewed : pages);
-      return this.#run(calling({ visitor: readVisitor(request) }, page), host);
+      return this.#run(calling({ actor: "visitor", visitor: readVisitor(request) }, page), host);
     }
     if (props.door === "platform") return platform.handler(request, this.#host());
     if (pathname.startsWith("/pakshi/files/"))

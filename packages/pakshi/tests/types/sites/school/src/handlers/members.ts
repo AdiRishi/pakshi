@@ -29,7 +29,7 @@ site.report("quiet-learners", {
       busy.add(accountId);
 
     const quiet = [];
-    for await (const { account, grants } of site.access.holders("courses"))
+    for await (const { account, grants } of site.system.access.holders("courses"))
       if (!busy.has(account.id) && grants.every(({ since }) => since < threeWeeksAgo))
         quiet.push({ name: account.name, email: account.email, joined: grants[0].since });
     return quiet;

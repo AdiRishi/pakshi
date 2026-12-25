@@ -41,6 +41,7 @@ it("makes a link for the site that runs on this computer, for somebody who was i
     extension: null,
     run: null,
     pressedBy: null,
+    actor: "business",
   };
   await runtime.ask(
     new Request("https://runtime/call", { method: "POST", body: JSON.stringify(call) }),

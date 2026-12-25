@@ -3,7 +3,7 @@ import { refuseToRun } from "@repo/module/site";
 import { currentContext, requireVisitor } from "./calling/context.ts";
 import { runBatch } from "./data/batch.ts";
 import { collectionClient } from "./data/client.ts";
-import { accessClient } from "./features/access.ts";
+import { accessClient, accessSystem } from "./features/access.ts";
 import { accountsClient } from "./features/accounts.ts";
 import { emailClient } from "./features/email.ts";
 import { paymentsClient } from "./features/payments.ts";
@@ -20,6 +20,7 @@ export function clientOf(scope: Scope, collections: readonly string[], registry:
   const { timeZone } = definition;
   const accounts = accountsClient(scope);
   const access = accessClient(scope);
+  const accessForBusiness = accessSystem(scope);
   const payments = paymentsClient(scope);
   const shop = shopClient(scope);
   const email = emailClient(scope);
@@ -44,6 +45,11 @@ export function clientOf(scope: Scope, collections: readonly string[], registry:
     },
     get search() {
       return definition.search ? search : refuseToRun("search");
+    },
+    system: {
+      get access() {
+        return definition.accounts ? accessForBusiness : refuseToRun("access");
+      },
     },
     now,
     today: (shift?: { readonly days: number }) => today(timeZone, shift),

@@ -18,10 +18,11 @@ Each module describes its calls in `src/contract`, and `Ask` in `src/calling/cal
 - `data.get` for a `single()` has the collection's name as `id`. Answer the defaults before staff first publish it, and in a language in which they haven't, what all languages share with the defaults of the rest. Answer `null` only if a required field has no default, and the SDK names that field.
 - `data.write` with an `upsert` has a new `id` for the case that there is no record yet.
 - `mine` with `include: ["account"]` names the owner of a record.
+- `actor` says for whom the site asks: the visitor with `site`, the business with `site.system`. An operation that isn't for visitors is then refused. The calls of modules that have no `contract()` yet don't look at it.
 - `access.has` answers `false` for a visitor who isn't signed in.
 - `events.emit` starts the handler `event:<event>`. The first part of the event's name is the extension's key in `defineSite`, not its `id`.
 - In a handler, `run` in the message says which emails are repeats.
-- `pressedBy` is what the member of staff may do who pressed the button. The Runtime sends it to the handler, and the SDK sends it back with each call, also from a workflow that the button starts. A call whose contract has `staff`, such as `payments.refund`, is refused if they may not do it. So is another value in a field of an account with `changeNeeds`.
+- `pressedBy` is what the member of staff may do who pressed the button. The Runtime sends it to the handler, and the SDK sends it back with each call, also from a workflow that the button starts. A call that asks staff for a second step, such as `payments.refund`, is refused if they may not do it. The others have the rights of the business. So is another value in a field of an account with `changeNeeds`.
 - Products and categories are the collections `shop/products` and `shop/categories` in the definition, which `defineSite` adds for a shop.
 
 The site asks for `data.preview` when a browser has the cookie `pakshi-preview`. If the answer isn't `null`, reads return the draft, every other call is refused, and the site's Worker adds a bar and stops caches.
@@ -65,7 +66,7 @@ A visitor's times, as in an `<input type="datetime-local">`, are times where the
 
 Cloudflare runs the workflows themselves, without the Runtime: see `runWorkflow` in `src/worker.ts`.
 
-An extension's own handlers have its `id` and `|` in front. The `<collection>` in an extension's action is the short name, such as `pakshi-seats|action:tickets.move`.
+An extension's own handlers have its `id` and a slash before the name, as in `event:pakshi-seats/payment.paid`. The `<collection>` in an extension's action is the short name, such as `action:pakshi-seats/tickets.move`.
 
 ## Formatted text
 

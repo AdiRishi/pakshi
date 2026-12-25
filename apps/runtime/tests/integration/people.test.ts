@@ -32,7 +32,15 @@ async function addPerson(person: { email: string; name: string; level: number })
 }
 
 async function askAsSite(call: string, input: Json, pressedBy: StaffRights | null) {
-  const message = { call, input, visitor: null, extension: null, run: null, pressedBy };
+  const message = {
+    actor: "business",
+    call,
+    input,
+    visitor: null,
+    extension: null,
+    run: null,
+    pressedBy,
+  };
   return exports
     .default({ props: { door: "site", release: 1 } })
     .fetch(new Request("https://runtime/call", { method: "POST", body: JSON.stringify(message) }));

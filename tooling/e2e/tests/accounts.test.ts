@@ -49,7 +49,7 @@ it("keeps what belongs to a member apart, until they delete their account", asyn
   await asha.run(async () => {
     expect(await site.accounts.require()).toMatchObject({ id: accountId, voice: "alto" });
     await site.data.absences.mine.create({ evening: "2027-03-01" });
-    await site.access.give({ accountId, opens: { songs: "all" } });
+    await site.system.access.give({ accountId, opens: { songs: "all" } });
     expect(await site.access.has("songs", "all")).toBe(true);
   });
   await ravi.run(async () => {
@@ -63,7 +63,7 @@ it("keeps what belongs to a member apart, until they delete their account", asyn
   await ravi.run(async () => {
     expect((await site.data.absences.list()).items).toEqual([]);
     expect(await site.accounts.get(accountId)).toBeNull();
-    expect(await Array.fromAsync(site.access.holders("songs"))).toEqual([]);
+    expect(await Array.fromAsync(site.system.access.holders("songs"))).toEqual([]);
   });
 });
 
