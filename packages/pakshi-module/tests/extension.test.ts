@@ -77,7 +77,7 @@ it("keeps an extension's data, sales and events under its own name", async () =>
 
   await worker.fetch(new Request("https://theatre.example/"), env);
   await askSite("handle", {
-    handler: "pakshi-seats|event:payment.paid",
+    handler: "event:pakshi-seats/payment.paid",
     input: {
       eventId: "e1",
       payment: { paidAt: { $date: "2027-02-14T09:00:00.000Z" }, opens: null, for: null },
@@ -115,6 +115,6 @@ it("keeps an extension's data, sales and events under its own name", async () =>
       "pakshi-seats/halls": { made: "content" },
       "pakshi-seats/tickets": { fields: { hallId: { to: "pakshi-seats/halls" } } },
     },
-    handlers: { events: ["pakshi-seats|payment.paid", "seats.sold"] },
+    handlers: { events: ["pakshi-seats/payment.paid", "seats.sold"] },
   });
 });

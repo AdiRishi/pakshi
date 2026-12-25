@@ -65,7 +65,7 @@ A visitor's times, as in an `<input type="datetime-local">`, are times where the
 
 Cloudflare runs the workflows themselves, without the Runtime: see `runWorkflow` in `src/worker.ts`.
 
-An extension's own handlers have its `id` and `|` in front. The `<collection>` in an extension's action is the short name, such as `pakshi-seats|action:tickets.move`.
+An extension's own handlers have its `id` and a slash before the name, as in `event:pakshi-seats/payment.paid`. The `<collection>` in an extension's action is the short name, such as `action:pakshi-seats/tickets.move`.
 
 ## Formatted text
 

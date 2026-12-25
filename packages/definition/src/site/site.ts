@@ -39,7 +39,7 @@ export interface CollectionDefinition {
 
 /**
  * What the site's code does when something happens. The site runs it, and only its name is here. An
- * extension's own handlers are in the same lists, with its id and `|` before the name.
+ * extension's own handlers are in the same lists, with its id and a slash before the name.
  */
 export interface Handlers {
   /** Such as "payment.paid". */

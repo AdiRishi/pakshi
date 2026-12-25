@@ -1,6 +1,6 @@
 import { type SiteDefinition } from "@repo/definition";
 import { checkDefinition } from "@repo/definition/check";
-import { handlerName } from "@repo/definition/wire";
+import { handlerName, ownerOf } from "@repo/definition/wire";
 import { calls } from "@repo/module/contract";
 import { runHandler } from "@repo/module/host";
 import { Jobs, type Module, Refusal, type Schedule, Site, type Words } from "@repo/module/runtime";
@@ -12,13 +12,6 @@ import { SiteCalls } from "./calls/from-site.ts";
 /** The site's own code, as jobs. A handler that fails runs again. */
 const SiteJobs = calls(runHandler);
 
-const separate = (listed: string) => {
-  const [first = "", second] = listed.split("|");
-  return second === undefined
-    ? { extension: null, name: first }
-    : { extension: first, name: second };
-};
-
 /** Whoever reads it may be somebody else than the person whom it was for. */
 const toldToThem = ({ en, fr }: Words): Words => ({
   en: `Whoever pressed the button was refused: "${en}"`,
@@ -27,7 +20,7 @@ const toldToThem = ({ en, fr }: Words): Words => ({
 
 const schedulesOf = ({ timeZone, handlers }: SiteDefinition) =>
   handlers.jobs.map(({ name: listed, cron }): Schedule => {
-    const { extension, name } = separate(listed);
+    const { extension, name } = ownerOf(listed);
     return {
       name: `site.${listed}`,
       job: runHandler._tag,
@@ -77,7 +70,7 @@ export const SiteLayer = Layer.mergeAll(
       const jobs = yield* Jobs;
       return {
         "workflows.failed": Effect.fnUntraced(function* ({ workflow, id, from, error, refusal }) {
-          const { extension, name } = separate(workflow);
+          const { extension, name } = ownerOf(workflow);
           const wasNotAllowed = ["not_allowed", "second_step"].includes(refusal?.code ?? "");
           yield* jobs
             .giveUp(

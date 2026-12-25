@@ -154,20 +154,20 @@ export interface JobOutcome {
 export type HandlerKind = "event" | "job" | "action" | "report" | "workflow" | "provider";
 
 /**
- * The name of one handler, such as `event:payment.paid`, or `pakshi-seats|event:payment.paid` for an
- * extension's own.
+ * The name of a collection or a handler in a definition. That of an extension has its ID in front, as
+ * in "pakshi-seats/tickets".
  */
-export const handlerName = (kind: HandlerKind, name: string, extension: string | null = null) =>
-  `${extension === null ? "" : `${extension}|`}${kind}:${name}`;
-
-/** The name of a collection in `SiteDefinition.collections`. */
-export const collectionName = (name: string, extension: string | null = null) =>
+export const nameWithOwner = (name: string, extension: string | null = null) =>
   extension === null ? name : `${extension}/${name}`;
 
 /** The way back. An extension's own handlers hear about its collections, and the site's don't. */
-export function ownerOf(collection: string) {
-  const [first = "", second] = collection.split("/");
+export function ownerOf(full: string) {
+  const [first = "", second] = full.split("/");
   return second === undefined
     ? { extension: null, name: first }
     : { extension: first, name: second };
 }
+
+/** What the Runtime calls a handler when it asks for it, such as `event:payment.paid`. */
+export const handlerName = (kind: HandlerKind, name: string, extension: string | null = null) =>
+  `${kind}:${nameWithOwner(name, extension)}`;
