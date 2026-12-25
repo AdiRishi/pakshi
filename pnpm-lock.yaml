@@ -438,7 +438,7 @@ importers:
         version: link:../../packages/deploy
       '@repo/fields':
         specifier: workspace:*
-        version: link:../../modules/fields
+        version: link:../../packages/fields
       '@repo/files':
         specifier: workspace:*
         version: link:../../modules/files
@@ -1347,7 +1347,7 @@ importers:
         version: link:../email
       '@repo/fields':
         specifier: workspace:*
-        version: link:../fields
+        version: link:../../packages/fields
       '@repo/files':
         specifier: workspace:*
         version: link:../files
@@ -1393,7 +1393,7 @@ importers:
         version: link:../email
       '@repo/fields':
         specifier: workspace:*
-        version: link:../fields
+        version: link:../../packages/fields
       '@repo/files':
         specifier: workspace:*
         version: link:../files
@@ -1456,34 +1456,6 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@2.5.1))(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
-
-  modules/fields:
-    dependencies:
-      '@cloudflare/workers-types':
-        specifier: 'catalog:'
-        version: 5.20261217.1
-      '@repo/definition':
-        specifier: workspace:*
-        version: link:../../packages/definition
-      '@repo/files':
-        specifier: workspace:*
-        version: link:../files
-      '@repo/kernel':
-        specifier: workspace:*
-        version: link:../../packages/kernel
-      '@repo/pages':
-        specifier: workspace:*
-        version: link:../../packages/pages
-      effect:
-        specifier: 4.2.1
-        version: 4.2.1
-    devDependencies:
-      '@repo/typescript-config':
-        specifier: workspace:*
-        version: link:../../tooling/typescript-config
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.2
 
   modules/files:
     dependencies:
@@ -1689,7 +1661,7 @@ importers:
         version: link:../email
       '@repo/fields':
         specifier: workspace:*
-        version: link:../fields
+        version: link:../../packages/fields
       '@repo/files':
         specifier: workspace:*
         version: link:../files
@@ -1882,6 +1854,34 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@2.5.1))(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/fields:
+    dependencies:
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261217.1
+      '@repo/definition':
+        specifier: workspace:*
+        version: link:../definition
+      '@repo/files':
+        specifier: workspace:*
+        version: link:../../modules/files
+      '@repo/kernel':
+        specifier: workspace:*
+        version: link:../kernel
+      '@repo/pages':
+        specifier: workspace:*
+        version: link:../pages
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
+    devDependencies:
+      '@repo/typescript-config':
+        specifier: workspace:*
+        version: link:../../tooling/typescript-config
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.2
 
   packages/kernel:
     dependencies:
