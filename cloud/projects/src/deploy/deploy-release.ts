@@ -29,7 +29,7 @@ const claimStorage = Effect.fnUntraced(function* ({ project, hasSearch, step }: 
   const { bucket, searchIndex, mark } = yield* namesOf(project);
   if ((yield* findBucket(bucket)) === null)
     yield* step("Creating the bucket", createBucket(bucket));
-  if (hasSearch) yield* step("Creating the search index", createVectors(searchIndex, mark));
+  if (hasSearch) yield* step("Preparing the search index", createVectors(searchIndex, mark));
 });
 
 /**

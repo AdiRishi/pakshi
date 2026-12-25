@@ -22,6 +22,9 @@ const holdersOf = (project: Project) =>
 /**
  * Keeps a secret, also before the first deployment. Its value is only in Cloudflare, which never
  * shows it. So the live script and its candidate both get it now, and each upload keeps it.
+ *
+ * An upload keeps what was there when it began, so it silently undoes a secret that somebody sets
+ * meanwhile. Whoever calls this makes sure that nothing else changes the project until it is done.
  */
 export const setSecret = Effect.fn("setSecret")(function* (
   project: Project,

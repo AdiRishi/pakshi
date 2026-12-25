@@ -62,6 +62,11 @@ export function fakeCloud() {
   account.buckets.add(installation.builds);
   /** By namespace, a slash and name. */
   const scripts = new Map<string, FakeScript>();
+  /**
+   * The first script under each version. Some of Cloudflare's servers go on with it for a while when
+   * a secret comes later or the same version is uploaded again.
+   */
+  const behind = new Map<string, FakeScript>();
   const directory = new Set<string>();
   const objects = new Map<string, Uint8Array<ArrayBuffer>>();
   /** Cloudflare keeps the files of each script apart. */
@@ -88,12 +93,15 @@ export function fakeCloud() {
       ?.bindings.filter(
         ({ type, name }) => metadata.keep_bindings.includes(type) && !given.has(name),
       );
-    scripts.set(key, {
+    const script: FakeScript = {
       ...metadata,
       bindings: [...metadata.bindings, ...(kept ?? [])],
       code: await new Response(form.get(metadata.main_module)).text(),
       files,
-    });
+    };
+    scripts.set(key, script);
+    const version = `${key} ${bindingOf(script, "VERSION")?.json?.id}`;
+    if (!behind.has(version)) behind.set(version, script);
     return answer({});
   }
 
@@ -219,9 +227,9 @@ export function fakeCloud() {
 
   async function askRuntime(name: string, request: Request, url: URL) {
     const isCandidate = request.headers.has("Pakshi-Candidate");
-    const script = scripts.get(
-      `${isCandidate ? installation.runtimeCandidates : installation.runtimes}/${name}`,
-    );
+    const key = `${isCandidate ? installation.runtimeCandidates : installation.runtimes}/${name}`;
+    const script =
+      behind.get(`${key} ${request.headers.get("Pakshi-Version")}`) ?? scripts.get(key);
     const database = account.databases.get((script && bindingOf(script, "DB")?.id) ?? "");
     if (!script || !database) return new Response("Nothing here", { status: 404 });
     const version: FakeVersion = {

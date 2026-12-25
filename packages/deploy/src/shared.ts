@@ -7,7 +7,7 @@ export { fingerprint } from "./build/fingerprint.ts";
 export { type RuntimeBuild, runtimeCompatibility } from "./build/runtime-build.ts";
 export { Account } from "./cloudflare/account.ts";
 export { uploadAssets } from "./cloudflare/assets.ts";
-export { call, Cloudflare, orNull } from "./cloudflare/client.ts";
+export { type ApiCall, call, Cloudflare, orNull } from "./cloudflare/client.ts";
 export { Credentials } from "./cloudflare/credentials.ts";
 export {
   CloudflareError,

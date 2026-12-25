@@ -5,6 +5,7 @@ import { startClock } from "../account/directory.ts";
 import { readRuntime } from "../builds/runtimes.ts";
 import { readBuild } from "../builds/store.ts";
 import { namesOf, type Project, siteAddress } from "../platform.ts";
+import { listSecrets } from "../secrets.ts";
 import { checkBuild } from "./check-build.ts";
 import { deployRelease } from "./deploy-release.ts";
 import { lookAt } from "./look.ts";
@@ -31,8 +32,8 @@ export const bringOnline = Effect.fn("bringOnline")(function* (
   );
   yield* checkBuild(project, manifest, runtime, atFirst.site);
   const names = yield* namesOf(project);
-  const [known, knownSearch] = yield* Effect.all(
-    [findDatabase(names.database), findDatabase(names.searchDatabase)],
+  const [known, knownSearch, secrets] = yield* Effect.all(
+    [findDatabase(names.database), findDatabase(names.searchDatabase), listSecrets(project)],
     { concurrency: "unbounded" },
   );
   const database = known ?? (yield* step("Creating the database", createDatabase(names.database)));
@@ -47,6 +48,7 @@ export const bringOnline = Effect.fn("bringOnline")(function* (
     database,
     searchDatabase,
     domain: want.domain,
+    secrets: secrets.runtime,
   });
   const open = yield* openRuntime(project, database);
   const live = open(settings.label, { live: true });

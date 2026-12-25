@@ -15,11 +15,14 @@ export const runtimeSettings = Effect.fnUntraced(function* (
     database,
     searchDatabase,
     domain,
+    secrets,
   }: {
     readonly version: string;
     readonly database: string;
     readonly searchDatabase: string | null;
     readonly domain: string | null;
+    /** The names of those that somebody set. */
+    readonly secrets: readonly string[];
   },
 ) {
   const { edge } = yield* Platform;
@@ -49,8 +52,9 @@ export const runtimeSettings = Effect.fnUntraced(function* (
   const label: RuntimeLabel = {
     project: project.id,
     runtime: version,
-    // The values of secrets aren't in it, because JSON doesn't show them.
-    settings: fingerprint([JSON.stringify(bindingsOf(""))]),
+    // With the names of its secrets, because the same version goes on for a while without a new one,
+    // and would refuse a build that needs it. Their values aren't in it.
+    settings: fingerprint([JSON.stringify([bindingsOf(""), secrets.toSorted()])]),
   };
   return { bindings: bindingsOf(runtimeVersionOf(label)), label };
 });

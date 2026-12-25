@@ -1,6 +1,14 @@
-import { Account, call, Cloudflare, type NewBinding, orNull } from "@repo/deploy/shared";
+import {
+  Account,
+  type ApiCall,
+  call,
+  Cloudflare,
+  type NewBinding,
+  orNull,
+} from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 
 const permission = "Workers Scripts: Edit";
@@ -39,6 +47,16 @@ const Found = Schema.Struct({
   id: Schema.String,
   tags: Schema.NullishOr(Schema.Array(Schema.String)),
 });
+
+/** Cloudflare refuses a change of a script while it still works on another one, such as a secret. */
+const change = <A>(request: ApiCall<A>) =>
+  call(request).pipe(
+    Effect.retry({
+      while: (error) => error._tag === "CloudflareError" && error.codes.includes(11024),
+      times: 8,
+      schedule: Schedule.exponential("250 millis").pipe(Schedule.jittered),
+    }),
+  );
 
 /** The tags of a script, or `null` if there is none. */
 export const findTags = Effect.fn("findTags")(function* (script: Script) {
@@ -84,7 +102,7 @@ export const uploadScript = Effect.fn("uploadScript")(function* (
     body.set(name, new File([new Uint8Array(bytes)], name, { type }));
   // Last, so that no file of a site can take its place and choose its own bindings.
   body.set("metadata", new Blob([JSON.stringify(metadata)], { type: "application/json" }));
-  yield* call({
+  yield* change({
     doing: `accept a new version of ${script.name}`,
     permission,
     method: "PUT",
@@ -97,7 +115,7 @@ export const uploadScript = Effect.fn("uploadScript")(function* (
 export const deleteScript = Effect.fn("deleteScript")(function* (script: Script) {
   const { id } = yield* Account;
   yield* orNull(
-    call({
+    change({
       doing: `delete ${script.name}`,
       permission,
       method: "DELETE",
@@ -130,7 +148,7 @@ export const putSecret = Effect.fn("putSecret")(function* (
   value: Redacted.Redacted,
 ) {
   const { id } = yield* Account;
-  yield* call({
+  yield* change({
     doing: `keep the secret ${name} of ${script.name}`,
     permission,
     method: "PUT",
@@ -144,7 +162,7 @@ export const putSecret = Effect.fn("putSecret")(function* (
 export const deleteSecret = Effect.fn("deleteSecret")(function* (script: Script, name: string) {
   const { id } = yield* Account;
   yield* orNull(
-    call({
+    change({
       doing: `delete the secret ${name} of ${script.name}`,
       permission,
       method: "DELETE",
