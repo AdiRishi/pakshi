@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 
 import { findTags } from "../account/scripts.ts";
-import { isUsedUp } from "../claims.ts";
+import { findDeleted } from "../claims.ts";
 import { Refused } from "../outcome.ts";
 import { Platform, type Project } from "../platform.ts";
 import { readOwner, readRuntimeLabel, readSiteLabel } from "./labels.ts";
@@ -52,7 +52,7 @@ export type Found = Effect.Success<ReturnType<typeof lookAt>>;
 /** Refuses the name of a deleted project. A project that has a script has its name already. */
 export const claimName = Effect.fnUntraced(function* ({ name }: Project, { tags }: Found) {
   if (Object.values(tags).some((all) => all !== null)) return;
-  if (yield* isUsedUp(name))
+  if (yield* findDeleted(name))
     return yield* new Refused({
       reason: `The project "${name}" was deleted, and nobody can use its name again. Choose another one.`,
     });
@@ -60,6 +60,6 @@ export const claimName = Effect.fnUntraced(function* ({ name }: Project, { tags 
 
 /** Whether a project has this name, or had it before it was deleted. */
 export const isNameTaken = Effect.fn("isNameTaken")(function* (name: string) {
-  if (yield* isUsedUp(name)) return true;
+  if (yield* findDeleted(name)) return true;
   return Object.values(yield* findAllTags({ id: "", name })).some((tags) => tags !== null);
 });

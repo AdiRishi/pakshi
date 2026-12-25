@@ -36,7 +36,13 @@ export {
 export { createVectors, deleteVectors, findVectors, listVectors } from "./cloudflare/vectors.ts";
 export type { NewBinding } from "./cloudflare/workers.ts";
 export { Progress } from "./progress.ts";
-export { deploymentCalls, openKey, orderHeaders, runtimeAsker } from "./site/ask-runtime.ts";
+export {
+  deploymentCalls,
+  LeftWebhook,
+  openKey,
+  orderHeaders,
+  runtimeAsker,
+} from "./site/ask-runtime.ts";
 export { filesToKeep } from "./site/assets-record.ts";
 export { isOwnSecret, runtimeBindings, SecretName, siteBindings } from "./site/bindings.ts";
 export {
@@ -47,5 +53,6 @@ export {
   SiteCrashed,
 } from "./site/errors.ts";
 export { Hostname } from "./site/hostname.ts";
+export { findMissingSecrets } from "./site/missing-secrets.ts";
 export { readPairs, writePairs } from "./site/pairs.ts";
 export { readRelease, releasePath, testRelease, waitEverywhere } from "./site/test-release.ts";

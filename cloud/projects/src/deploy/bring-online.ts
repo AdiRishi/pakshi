@@ -1,4 +1,9 @@
-import { createDatabase, findDatabase, waitEverywhere } from "@repo/deploy/shared";
+import {
+  createDatabase,
+  findDatabase,
+  findMissingSecrets,
+  waitEverywhere,
+} from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
 import { startClock } from "../account/directory.ts";
@@ -47,7 +52,8 @@ export const bringOnline = Effect.fn("bringOnline")(function* (
     ],
     { concurrency: "unbounded" },
   );
-  yield* checkBuild(project, manifest, runtime, atFirst.site, secrets);
+  const { required, payments } = findMissingSecrets(manifest.definition, secrets);
+  yield* checkBuild(project, manifest, runtime, atFirst.site, required);
   const names = yield* namesOf(project);
   const [known, knownSearch] = yield* Effect.all(
     [findDatabase(names.database), findDatabase(names.searchDatabase)],
@@ -98,12 +104,20 @@ export const bringOnline = Effect.fn("bringOnline")(function* (
       yield* step(`Making release ${site.release} live`, live.activate(site.release));
     else {
       yield* step("Starting the clock", startClock(project.name));
-      if (!atFirst.site)
-        yield* step(
+      const isEverywhere =
+        !!atFirst.site ||
+        (yield* step(
           "Waiting until the site is there everywhere",
           waitEverywhere(yield* siteAddress(project), site.release),
-        );
-      return { release: site.release };
+        ));
+      return {
+        state: "online",
+        release: site.release,
+        /** The companies with which nobody can pay yet, each with the names of the missing keys. */
+        payments,
+        /** `false` if some visitors may still see for a minute that there is no site. */
+        isEverywhere,
+      } as const;
     }
     found = yield* lookAt(project);
   }

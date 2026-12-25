@@ -81,9 +81,9 @@ export const setDomain = Effect.fn("setDomain")(function* (project: Project, hos
         return yield* new Refused({
           reason: `This project has ${others.length} domains, and Pakshi Cloud takes ${mostDomains}. Remove one first.`,
         });
+      if (!(yield* findTexts(records.proof.name)).includes(records.proof.value))
+        return { state: "unproven", records, problem: null } as const;
     }
-    if (isOurs === null && !(yield* findTexts(records.proof.name)).includes(records.proof.value))
-      return { state: "unproven", records, problem: null } as const;
     if (isOurs === false || !(yield* claimDomain(project, hostname)))
       return yield* new Refused({
         reason: `${hostname} is connected to another project. Remove it there first.`,

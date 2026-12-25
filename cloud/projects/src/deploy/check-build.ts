@@ -1,4 +1,4 @@
-import { refuseFormat, requiredSecrets } from "@repo/definition";
+import { refuseFormat } from "@repo/definition";
 import { type BuildManifest, SecretsMissing } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
@@ -13,7 +13,7 @@ export const checkBuild = Effect.fn("checkBuild")(function* (
   { definition }: BuildManifest,
   { accepts }: StoredRuntime,
   live: SiteLabel | null,
-  secrets: { readonly site: readonly string[]; readonly runtime: readonly string[] },
+  missingSecrets: readonly string[],
 ) {
   const reason = refuseFormat(definition.format, accepts);
   if (reason !== null) return yield* new Refused({ reason });
@@ -26,8 +26,5 @@ export const checkBuild = Effect.fn("checkBuild")(function* (
     return yield* new Refused({
       reason: `The live release of ${project.name} is too new for this earlier version of Pakshi's Runtime. Keep the version that the project has.`,
     });
-  const names = requiredSecrets(definition).filter(
-    (name) => !secrets[definition.secrets.includes(name) ? "site" : "runtime"].includes(name),
-  );
-  if (names.length) return yield* new SecretsMissing({ names });
+  if (missingSecrets.length) return yield* new SecretsMissing({ names: missingSecrets });
 });

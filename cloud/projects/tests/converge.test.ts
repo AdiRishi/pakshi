@@ -4,7 +4,13 @@ import { buildOf, foundBy, openWalks } from "./project.ts";
 
 const search = { articles: ["title"] };
 const online = (page: string, release: number) => ({ page, release, secrets: {}, trusted: true });
-const done = (release: number | null) => ({ status: "done", release });
+const done = (release: number) => ({
+  status: "done",
+  state: "online",
+  release,
+  payments: [],
+  isEverywhere: true,
+});
 
 it("deploys a project, changes it and goes back", async () => {
   const walks = await openWalks();
@@ -165,7 +171,7 @@ it("asks for a secret before it changes anything, and keeps it from then on", as
   expect(await walks.page()).toMatchObject({ page: "two", secrets: { CRM_KEY: "b" } });
 
   walks.want({ state: "offline" });
-  expect(await walks.converge()).toEqual(done(null));
+  expect(await walks.converge()).toEqual({ status: "done", state: "offline", release: null });
   expect(walks.account.visit("walks").status).toBe(503);
   expect(walks.account.directory.size).toBe(0);
   await walks.deploy(build("two"));
@@ -175,11 +181,15 @@ it("asks for a secret before it changes anything, and keeps it from then on", as
 it("brings a site online without its payment keys, and never shows them to its code", async () => {
   const walks = await openWalks();
   const selling = buildOf("one", { payments: { currencies: { GBP: "stripe" } } });
-  expect(await walks.deploy(selling)).toEqual(done(1));
+  const waitsFor = (...keys: readonly string[]) => [{ title: "Stripe", currencies: ["GBP"], keys }];
+  expect(await walks.deploy(selling)).toEqual({
+    ...done(1),
+    payments: waitsFor("STRIPE_ACCOUNT", "STRIPE_SECRET_KEY"),
+  });
 
   const key = { name: "STRIPE_SECRET_KEY", value: "sk_1", reader: "runtime" } as const;
   await walks.cloud.setSecret(walks.project, key);
-  expect(await walks.converge()).toEqual(done(2));
+  expect(await walks.converge()).toEqual({ ...done(2), payments: waitsFor("STRIPE_ACCOUNT") });
   expect(await walks.page()).toMatchObject({ page: "one", secrets: {} });
 });
 
@@ -198,7 +208,7 @@ it("connects a payment company again once its key has a new value", async () => 
   expect(walks.connectedBy()).toBe(walks.boundTo("VERSION")?.json?.id);
 
   // Nothing has changed since.
-  expect(await walks.converge()).toEqual(done(2));
+  expect(await walks.converge()).toMatchObject({ release: 2 });
 });
 
 it("deletes a secret everywhere, and refuses names that it can't keep", async () => {
@@ -249,7 +259,16 @@ it("deletes a large project in several runs", async () => {
   walks.account.deleteSlowly(true);
   expect(await walks.converge()).toMatchObject({ status: "later" });
   walks.account.deleteSlowly(false);
-  expect(await walks.converge()).toEqual(done(null));
+  expect(await walks.converge()).toMatchObject({ status: "done", state: "deleted" });
+});
+
+it("deletes a project whose Runtime doesn't answer, and says that it may have webhooks", async () => {
+  const walks = await openWalks();
+  await walks.deploy(buildOf("one"));
+  walks.account.silenceRuntimes();
+  walks.want({ state: "deleted" });
+  expect(await walks.converge()).toMatchObject({ status: "done", webhooks: null });
+  expect([walks.account.scripts.size, walks.account.databases.size]).toEqual([0, 0]);
 });
 
 it("never gives away the name of a deleted project", async () => {

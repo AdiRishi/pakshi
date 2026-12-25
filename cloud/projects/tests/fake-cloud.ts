@@ -94,6 +94,7 @@ export function fakeCloud() {
   let requestsLeft = 1200;
   let apiRequests = 0;
   let deletesAtOnce = true;
+  let areRuntimesSilent = false;
 
   async function putScript(key: string, request: Request) {
     const form = await request.formData();
@@ -316,6 +317,7 @@ export function fakeCloud() {
   }
 
   async function askRuntime(name: string, request: Request, url: URL) {
+    if (areRuntimesSilent) return new Response("<html>Cloudflare has a problem.", { status: 503 });
     const isCandidate = request.headers.has("Pakshi-Candidate");
     const key = `${isCandidate ? installation.runtimeCandidates : installation.runtimes}/${name}`;
     const script =
@@ -413,6 +415,8 @@ export function fakeCloud() {
     },
     /** How often Cloudflare's API was asked. R2's S3 API doesn't count. */
     countRequests: () => apiRequests,
+    /** No Runtime answers any more. */
+    silenceRuntimes: () => void (areRuntimesSilent = true),
     /** Cloudflare deletes the files of a large folder after its answer. */
     deleteSlowly(slowly: boolean) {
       deletesAtOnce = !slowly;

@@ -48,13 +48,7 @@ export const findOwned = Effect.fn("findOwned")(function* (name: string) {
   };
 });
 
-/** Longer than one try with a provider that never answers. A broken site has to go all the same. */
-const patience = "40 seconds";
-
-/**
- * Lets the Runtime delete its webhooks at the payment providers, because only the Runtime has the
- * keys. `null` if it can't say whether there are any.
- */
+/** Lets the Runtime delete its webhooks. `null` if it can't say whether there are any. */
 const disconnect = Effect.fnUntraced(function* ({
   runtime,
   database,
@@ -65,7 +59,6 @@ const disconnect = Effect.fnUntraced(function* ({
   yield* (yield* Progress)("Looking for webhooks at payment providers");
   return yield* openRuntime(runtime, database).pipe(
     Effect.flatMap((open) => open(live).disconnect),
-    Effect.timeout(patience),
     Effect.orElseSucceed(() => null),
   );
 });

@@ -21,7 +21,7 @@ const Status = Schema.Struct({
 const Prepared = Schema.Struct({ release: Schema.Int });
 const Refused = Schema.fromJsonString(Schema.Struct({ refused: Schema.String }));
 /** A webhook that Pakshi made at a payment provider and couldn't delete there. */
-const LeftWebhook = Schema.Struct({
+export const LeftWebhook = Schema.Struct({
   provider: Schema.String,
   account: Schema.String,
   url: Schema.String,
@@ -105,6 +105,9 @@ export function runtimeAsker<E, R>({ who, url, version, headers, key }: RuntimeA
 }
 export type RuntimeAsker<E, R> = ReturnType<typeof runtimeAsker<E, R>>;
 
+/** Longer than one try with a provider that never answers. A broken site has to go all the same. */
+const patienceWithProviders = "40 seconds";
+
 /** What a deployment asks a Runtime for. */
 export const deploymentCalls = <E, R>({ ask }: RuntimeAsker<E, R>) => {
   const status = ask(
@@ -137,12 +140,18 @@ export const deploymentCalls = <E, R>({ ask }: RuntimeAsker<E, R>) => {
     activateAgain: Effect.flatMap(status, ({ live }) =>
       live === null ? Effect.void : activate(live),
     ),
-    /** Deletes the webhooks that Pakshi made at payment providers. Answers with those that stay. */
+    /**
+     * Deletes the webhooks that Pakshi made at payment providers, because only the Runtime has the
+     * keys. Answers with those that stay.
+     */
     disconnect: ask(
       "delete the webhooks at the payment providers",
       HttpClientRequest.post("/deploy/disconnect"),
       Disconnected,
-    ).pipe(Effect.map(({ webhooks }) => webhooks)),
+    ).pipe(
+      Effect.map(({ webhooks }) => webhooks),
+      Effect.timeout(patienceWithProviders),
+    ),
     /** Lets somebody become the first owner, or gives an owner a new password. */
     linkForOwner: (email: string) =>
       ask(

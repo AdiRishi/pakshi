@@ -9,10 +9,19 @@ it.each([{ applied: false }, { applied: true }])(
     const times = await dieEverywhere(async (at) => {
       const walks = await openWalks();
       await walks.deploy(buildOf("one", { search }));
+      // The owner has taken the key back, so the Runtime can't delete this one.
+      const url = "https://walks.sites.example/pakshi/webhooks/stripe";
+      const webhooks = [{ provider: "Stripe", account: "acct_1", url }];
+      for (const database of walks.account.databases.values()) database.webhooks = webhooks;
       walks.want({ state: "deleted" });
       const died = await walks.dieAt(at, applied);
       await walks.forgetTheDead();
-      expect(await walks.converge()).toEqual({ status: "done", release: null });
+      expect(await walks.converge()).toEqual({
+        status: "done",
+        state: "deleted",
+        release: null,
+        webhooks,
+      });
       const { scripts, databases, buckets, indexes, directory, objects } = walks.account;
       expect([scripts.size, databases.size, indexes.size]).toEqual([0, 0, 0]);
       expect([...directory.keys()]).toEqual(["gone:walks"]);
