@@ -3,6 +3,7 @@ import type { Database } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
 import type { Collections } from "../schema/collections.ts";
+import { onlyPreview } from "./only-preview.ts";
 import { endPreview, openPreview, previewLasts } from "./previews.ts";
 
 const words = {
@@ -40,6 +41,10 @@ const end = Effect.fnUntraced(function* (visit: Visit) {
 
 /** The links of `content.preview`, on the site's own domain. */
 export const previewRoutes = pageRoutes<Database | Collections>([
+  onlyPreview,
   { method: "GET", path: "/pakshi/preview/end", answer: (visit) => Effect.orDie(end(visit)) },
   { method: "GET", path: "/pakshi/preview/:link", answer: (visit) => Effect.orDie(open(visit)) },
 ]);
+
+/** For a build that visitors don't get. It has no other page of Pakshi. */
+export const onlyPreviewRoute = pageRoutes([onlyPreview]);

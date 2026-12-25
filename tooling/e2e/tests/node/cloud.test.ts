@@ -130,17 +130,29 @@ it("takes somebody from an invitation to a site online, and lets them look after
   await comeBack();
   await expect(page.getByText("Release 1 has been online")).toBeVisible();
 
+  const pageOf = async (name = "walks") => (await account.visit(name).json()).page;
   await writePage("Down the hill");
-  await pakshi("deploy", "--prebuilt");
-  const pageOf = async () => (await account.visit("walks").json()).page;
+  const { address: shown } = JSON.parse((await pakshi("preview", "--prebuilt", "--json")).answer);
+  const { hostname } = new URL(shown);
+  expect([await pageOf(hostname.split(".")[0]), await pageOf()]).toEqual([
+    "Down the hill",
+    "Up the hill",
+  ]);
+  await comeBack();
+  await expect(page.getByRole("link", { name: hostname })).toBeVisible();
+  await page.getByRole("button", { name: "Put it online" }).click();
+  await expect(page.getByText("Release 3 has been online")).toBeVisible();
   expect(await pageOf()).toBe("Down the hill");
+  await page.getByRole("button", { name: "End it" }).click();
+  await expect(page.getByRole("link", { name: hostname })).toBeHidden();
+  expect(account.visit(hostname.split(".")[0] ?? "").status).toBe(404);
   expect((await pakshi("rollback")).answer).toContain("What was release 1 is live again");
   expect(await pageOf()).toBe("Up the hill");
   expect((await pakshi("status")).answer).toMatch(
-    /Release 3 of walks is live[\s\S]+ 2 {2}went live/u,
+    /Release 4 of walks is live[\s\S]+ 3 {2}went live/u,
   );
   await comeBack();
-  await expect(page.getByText("Release 3 has been online")).toBeVisible();
+  await expect(page.getByText("Release 4 has been online")).toBeVisible();
 
   await page.getByRole("link", { name: "People" }).click();
   await page.getByLabel("Email address").fill("ravi@example.com");
@@ -162,5 +174,5 @@ it("takes somebody from an invitation to a site online, and lets them look after
   expect(account.visit("walks").ok).toBe(false);
   await page.getByRole("link", { name: "Status" }).click();
   await page.getByRole("button", { name: "Bring it back" }).click();
-  await expect(page.getByText("Release 3 has been online")).toBeVisible();
+  await expect(page.getByText("Release 4 has been online")).toBeVisible();
 }, 120_000);

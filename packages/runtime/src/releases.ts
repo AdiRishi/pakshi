@@ -35,6 +35,12 @@ export const releasesModule: Module = {
   backup: { without: ["pakshi_deployers"] },
 };
 
+/**
+ * For a check that trusts what an earlier release had. One that visitors never got proves nothing:
+ * the live site went on without its rules.
+ */
+export const releasesThatWereLive = "(SELECT * FROM pakshi_releases WHERE live_at IS NOT NULL)";
+
 const Definition = Schema.fromJsonString(SiteDefinitionSchema);
 const Stored = Schema.Struct({ number: Schema.Int, definition: Definition });
 

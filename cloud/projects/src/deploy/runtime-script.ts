@@ -4,15 +4,9 @@ import * as Effect from "effect/Effect";
 
 import { type NewScript, pathOf, type Script, uploadScript } from "../account/scripts.ts";
 import { listStudio, type StoredRuntime } from "../builds/runtimes.ts";
-import {
-  deriveSecret,
-  namesOf,
-  Platform,
-  type Project,
-  siteAddress,
-  studioAddress,
-} from "../platform.ts";
+import { deriveSecret, namesOf, type Project, siteAddress, studioAddress } from "../platform.ts";
 import { type RuntimeLabel, writeRuntimeLabel } from "./labels.ts";
+import { edgeOf } from "./to-edge.ts";
 
 /** What a project's Runtime is bound to, and the label of a Runtime that has all of it. */
 export const runtimeSettingsOf = Effect.fnUntraced(function* (
@@ -32,7 +26,7 @@ export const runtimeSettingsOf = Effect.fnUntraced(function* (
     readonly secretsChange: string;
   },
 ) {
-  const { edge } = yield* Platform;
+  const toEdge = yield* edgeOf(project);
   const { bucket, searchIndex } = yield* namesOf(project);
   const address = domain === null ? yield* siteAddress(project) : `https://${domain}`;
   const studio = yield* studioAddress(project);
@@ -40,8 +34,6 @@ export const runtimeSettingsOf = Effect.fnUntraced(function* (
     yield* deriveSecret("PAKSHI_SECRET", project),
     yield* deriveSecret("PAKSHI_KEY", project),
   ];
-  const toEdge = (entrypoint: string) =>
-    ({ type: "service", service: edge, entrypoint, props: { project: project.name } }) as const;
   const bindingsOf = (id: string) =>
     runtimeBindings({
       database,

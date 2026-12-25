@@ -60,7 +60,7 @@ const shownBuilds = 10;
 export async function readStatus({ id, name }: Project): Promise<ProjectStatus> {
   const [project, { items }] = await Promise.all([
     site.data.projects.get(id, {
-      include: { liveBuild: true, refusedBuild: true, mainDomain: true },
+      include: { liveBuild: true, refusedBuild: true, previewBuild: true, mainDomain: true },
     }),
     site.data.builds.list({
       where: { projectId: id, release: { not: null } },
@@ -69,7 +69,7 @@ export async function readStatus({ id, name }: Project): Promise<ProjectStatus> 
     }),
   ]);
   if (!project) throw new NoProject({ project: name });
-  const { liveBuild: live, refusedBuild } = project;
+  const { liveBuild: live, refusedBuild, previewBuild, previewAddress, previewUntil } = project;
   const earlier = items.filter((build) => build.id !== live?.id).slice(0, shownBuilds);
   const people = new Map(
     await Promise.all(
@@ -92,6 +92,10 @@ export async function readStatus({ id, name }: Project): Promise<ProjectStatus> 
     refused: refusedBuild?.problem
       ? { build: refusedBuild.hash, reason: refusedBuild.problem }
       : null,
+    preview:
+      previewBuild && previewAddress !== null && previewUntil
+        ? { address: previewAddress, build: previewBuild.hash, until: previewUntil }
+        : null,
     missingKeys: (project.missingKeys ?? []).map(({ company, name }) => ({ company, name })),
     earlier: earlier.flatMap(({ release, liveAt, deployedBy, deployKey }) => {
       const by =
@@ -116,6 +120,16 @@ export async function openToChange({ id, name }: Project) {
       reason: `Pakshi Cloud has suspended ${name}, so nothing in it can be changed. Its data is still there. Write to us.`,
     });
   return project;
+}
+
+/** A build of which `offerBuild` missed nothing. */
+export async function findBuild({ id: projectId, name }: Project, hash: string) {
+  const build = await site.data.builds.get({ projectId, hash });
+  if (!build)
+    throw new Refused({
+      reason: `${name} has no build ${hash}. \`npx pakshi deploy\` uploads one.`,
+    });
+  return build;
 }
 
 /**

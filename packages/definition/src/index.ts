@@ -28,6 +28,7 @@ export { exportWaitSeconds } from "./hosting/export-wait.ts";
 export type { BlockLabels, FieldDefinition, FieldKind, Fields } from "./fields/fields.ts";
 export { acceptedFormats, type FormatRange, refuseFormat, siteFormat } from "./site/format.ts";
 export { formAnchor, formInputs } from "./wire/form-inputs.ts";
+export { onlyPreviewPath } from "./wire/pages.ts";
 export { isGallery } from "./fields/gallery.ts";
 export { imageWidths, type ImageWidth } from "./wire/image-widths.ts";
 export { blockLabelOf, labelOf } from "./fields/labels.ts";

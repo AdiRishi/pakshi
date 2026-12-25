@@ -264,6 +264,14 @@ it("refuses a release that needs something that accounts don't have", async () =
   });
 });
 
+it("checks a release again that visitors never got", async () => {
+  const site = await openSite();
+  const next = { fields: { school: { kind: "text" } } } as const;
+  await site.prepare(next);
+  await site.ask("accounts.add", { person: { email: asha }, invite: false });
+  expect(await site.deploy(next)).toContain("1 account has no value for it");
+});
+
 it("lists all accounts in pages, narrowed by the site's own fields", async () => {
   const letters = { kind: "boolean", readOnly: true } as const;
   const partner = { kind: "reference", to: "partners", optional: true, readOnly: true } as const;

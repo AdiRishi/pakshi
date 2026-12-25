@@ -100,6 +100,7 @@ export async function openWalks(account: FakeCloud = fakeCloud(), id = "walks-id
     account,
     project,
     cloud,
+    cloudWith,
     converge,
     upload,
     wantBuild,
