@@ -1,9 +1,9 @@
 import { field } from "pakshi";
 
-import { markDifferences, reportDifferences, takeOverAll } from "../reconcile";
-import { lookForRestore, tellAdmins } from "../restores";
+import { answerFor } from "../operator/answer-for";
+import { markDifferences, reportDifferences, takeOverAll } from "../operator/reconcile";
+import { lookForRestore, tellAdmins } from "../operator/restores";
 import { site } from "../site";
-import { answerFor } from "./answer-for";
 
 site.report("cloudflare", {
   label: "Compare with Cloudflare",

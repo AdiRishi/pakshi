@@ -1,11 +1,11 @@
 import { type RecordOf, refused } from "pakshi";
 
-import { listAdmins } from "./members";
-import type { Project } from "./projects";
-import { atRest } from "./record";
+import { listAdmins } from "../people/members";
+import type { Project } from "../projects/projects";
+import { atRest } from "../projects/record";
+import { start } from "../projects/wanted";
+import { site } from "../site";
 import { followUp, listReleased, refuseVersion } from "./runtimes";
-import { site } from "./site";
-import { start } from "./wanted";
 
 /** So many projects get a new version at the same time. Each needs about 30 requests of Cloudflare's 1,200. */
 const atOnce = 4;

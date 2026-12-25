@@ -1,9 +1,9 @@
 import { Refused } from "@repo/cloud-contract";
 import type { SecretReader } from "@repo/cloud-projects";
 
-import { foundIn, limitTo, openPlatform } from "./platform";
+import { foundIn, limitTo, openPlatform } from "../platform";
+import { site } from "../site";
 import { openToChange, type Project } from "./projects";
-import { site } from "./site";
 import { start, wantBuild } from "./wanted";
 
 async function limitChanges({ id }: Project) {

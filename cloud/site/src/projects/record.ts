@@ -1,7 +1,7 @@
 import type { Seen, Wanted } from "@repo/cloud-projects";
 import { type ChangesOf, type RecordOf, refused } from "pakshi";
 
-import { site } from "./site";
+import { site } from "../site";
 
 // What the record of a project says, and what is written into it about Cloudflare.
 

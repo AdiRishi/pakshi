@@ -1,4 +1,4 @@
-import { site } from "./site";
+import { site } from "../site";
 
 const hour = 60 * 60 * 1000;
 

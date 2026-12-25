@@ -7,8 +7,8 @@ import {
   inviteToProject,
   listMembers,
   removeMember,
-} from "../src/members";
-import { addOrganization, listOrganizations } from "../src/people";
+} from "../src/people/members";
+import { addOrganization, listOrganizations } from "../src/people/people";
 import { site } from "../src/site";
 import { invite, local, login } from "./cloud";
 

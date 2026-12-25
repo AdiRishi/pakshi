@@ -38,11 +38,9 @@ import {
   openDoor,
   planBackup,
   startRestore,
-} from "./backups";
-import { connectDomain, listDomains, removeDomain } from "./domains";
-import { accountIdOf, noteUse, openCaller } from "./keys";
-import { endLogin, finishLogin } from "./logins";
-import { openProjectFor } from "./people";
+} from "../data/data";
+import { openProjectFor } from "../people/people";
+import { connectDomain, listDomains, removeDomain } from "../projects/domains";
 import {
   linkForAccount,
   linkForOwner,
@@ -50,9 +48,11 @@ import {
   offerBuild,
   planDeployment,
   readStatus,
-} from "./projects";
-import { deleteSecret, listSecrets, saveSecrets } from "./secrets";
-import { deleteProject, deploy, rewind, rollBack } from "./wanted";
+} from "../projects/projects";
+import { deleteSecret, listSecrets, saveSecrets } from "../projects/secrets";
+import { deleteProject, deploy, rewind, rollBack } from "../projects/wanted";
+import { accountIdOf, noteUse, openCaller } from "./keys";
+import { endLogin, finishLogin } from "./logins";
 
 // What the `pakshi` command asks. All that it does is plain code, which the pages use as well.
 

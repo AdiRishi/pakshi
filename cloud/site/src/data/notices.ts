@@ -1,8 +1,8 @@
 import type { Notice } from "@repo/cloud-contract";
 
+import { site } from "../site";
+import { say } from "../words";
 import type { readLastRewind } from "./rewinds";
-import { site } from "./site";
-import { say } from "./words";
 
 const day = 24 * 60 * 60 * 1000;
 

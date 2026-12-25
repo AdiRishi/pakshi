@@ -2,8 +2,8 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 
+import { connection } from "../command/connection";
 import { Action, useTask } from "../components";
-import { connection } from "../connection";
 import { connect, openConnection } from "../pages";
 
 export const Route = createFileRoute("/connect")({

@@ -3,7 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useEffect } from "react";
 
 import { Command, Problem, Quiet, State, useChange } from "../components";
-import { undoDeletion } from "../settings-pages";
+import { undoDeletion } from "../projects/settings-pages";
 
 export const Route = createFileRoute("/projects/$name/")({ component: Status });
 

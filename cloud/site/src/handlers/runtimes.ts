@@ -1,8 +1,8 @@
 import { field } from "pakshi";
 
-import { findNewRuntimes } from "../runtimes";
+import { findNewRuntimes } from "../operator/runtimes";
+import { releaseRuntime, rollOut, tryRuntime } from "../operator/upgrades";
 import { site } from "../site";
-import { releaseRuntime, rollOut, tryRuntime } from "../upgrades";
 
 site.job("give-out-runtimes", {
   cron: "* * * * *",

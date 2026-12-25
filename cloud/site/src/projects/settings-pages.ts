@@ -1,13 +1,13 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
-import { answerOf, openForVisitor, orNotFound, problemOf } from "./answers";
+import { answerOf, openForVisitor, orNotFound, problemOf } from "../command/answers";
+import { endKey, listKeys, addKey } from "../command/keys";
+import { site } from "../site";
+import { say } from "../words";
 import { connectDomain, listDomains, removeDomain } from "./domains";
-import { endKey, listKeys, addKey } from "./keys";
 import { deleteSecret, listSecrets, saveSecrets } from "./secrets";
-import { site } from "./site";
 import { cancelDeletion, deleteProject } from "./wanted";
-import { say } from "./words";
 
 const project = z.object({ name: z.string() });
 

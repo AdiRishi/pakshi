@@ -1,5 +1,8 @@
+import { takeBack } from "../data/rewinds";
+import { olderThanCloudflare } from "../operator/take-over";
+import { openPlatform } from "../platform";
+import { site } from "../site";
 import { forget } from "./deletion";
-import { openPlatform } from "./platform";
 import {
   isOffline,
   noteLive,
@@ -9,9 +12,6 @@ import {
   saveFor,
   wantedOf,
 } from "./record";
-import { takeBack } from "./rewinds";
-import { site } from "./site";
-import { olderThanCloudflare } from "./take-over";
 
 /** The operator gives it another Runtime. Visitors have the same build already, and nobody deployed. */
 const isUpgrade = ({ wantedBuild, wantedRuntime, liveBuildId, liveRuntime }: RunningProject) =>

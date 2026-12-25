@@ -2,9 +2,9 @@ import { NotNow, Refused } from "@repo/cloud-contract";
 import type { Reconciled, Seen } from "@repo/cloud-projects";
 import { refused } from "pakshi";
 
-import { foundIn, limitTo, openPlatform } from "./platform";
-import { wantedOf } from "./record";
-import { site } from "./site";
+import { foundIn, limitTo, openPlatform } from "../platform";
+import { wantedOf } from "../projects/record";
+import { site } from "../site";
 import { olderThanCloudflare, writeDown } from "./take-over";
 
 /** What Cloudflare and the records don't agree about. It changes nothing. */

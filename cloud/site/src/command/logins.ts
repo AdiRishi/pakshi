@@ -3,7 +3,7 @@ import { randomBytes, randomInt } from "node:crypto";
 import { hashOf, LoginNeeded, Refused } from "@repo/cloud-contract";
 import { refused } from "pakshi";
 
-import { site } from "./site";
+import { site } from "../site";
 import { isNewUse } from "./uses";
 
 /** Nobody has to answer for a login that nobody has used for so long. */

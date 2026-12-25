@@ -3,7 +3,7 @@ import { useHydrated, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 
-import { Action, Field, Problem, Sure, typedIn, useChange } from "./components";
+import { Action, Field, Problem, Sure, typedIn, useChange } from "../components";
 import type { Member } from "./members";
 import { invite, type Place, remove, setRole } from "./people-pages";
 

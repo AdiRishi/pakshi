@@ -3,13 +3,13 @@ import { refuseProjectName } from "@repo/cloud-contract/project-name";
 import type { BuildManifest } from "@repo/deploy/shared";
 import { type RecordOf, refused } from "pakshi";
 
-import { noticesFor } from "./notices";
-import { listOrganizations } from "./people";
-import { addressesOf, foundIn, limitTo, mainAddressOf, openPlatform } from "./platform";
+import { noticesFor } from "../data/notices";
+import { readLastRewind } from "../data/rewinds";
+import { runtimeFor } from "../operator/runtimes";
+import { listOrganizations } from "../people/people";
+import { addressesOf, foundIn, limitTo, mainAddressOf, openPlatform } from "../platform";
+import { site } from "../site";
 import { isOffline } from "./record";
-import { readLastRewind } from "./rewinds";
-import { runtimeFor } from "./runtimes";
-import { site } from "./site";
 
 export type Project = Pick<RecordOf<typeof site.data.projects>, "id" | "name" | "organizationId">;
 

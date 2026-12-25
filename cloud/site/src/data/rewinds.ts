@@ -1,7 +1,7 @@
-import { foundIn, openPlatform } from "./platform";
-import type { Project } from "./projects";
-import { isOffline, type RunningProject, wantedOf } from "./record";
-import { site } from "./site";
+import { foundIn, openPlatform } from "../platform";
+import type { Project } from "../projects/projects";
+import { isOffline, type RunningProject, wantedOf } from "../projects/record";
+import { site } from "../site";
 
 /**
  * Does the open rewind of a project. It gives why it has to wait, or nothing. One that hasn't begun

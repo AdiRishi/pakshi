@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 
-import { Invite, People } from "../people-list";
-import { openProjectPeople } from "../people-pages";
+import { Invite, People } from "../people/people-list";
+import { openProjectPeople } from "../people/people-pages";
 
 export const Route = createFileRoute("/projects/$name/people")({
   loader: ({ params }) => openProjectPeople({ data: params }),

@@ -1,9 +1,9 @@
 import { describeLeftWebhooks, type LeftWebhooks } from "@repo/cloud-projects";
 
-import { listAdmins } from "./members";
-import { mainAddressOf } from "./platform";
+import { listAdmins } from "../people/members";
+import { mainAddressOf } from "../platform";
+import { site } from "../site";
 import type { Project } from "./projects";
-import { site } from "./site";
 
 /** Whoever deleted it, or the admins if that person has left. */
 async function findReaders(project: Project, deletedBy: string | null) {

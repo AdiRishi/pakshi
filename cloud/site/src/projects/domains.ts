@@ -1,10 +1,10 @@
 import { NotNow, type ProjectDomain, Refused } from "@repo/cloud-contract";
 import { type RecordOf, refused } from "pakshi";
 
-import { listAdmins } from "./members";
-import { addressesOf, foundIn, limitTo, mainAddressOf, openPlatform } from "./platform";
+import { listAdmins } from "../people/members";
+import { addressesOf, foundIn, limitTo, mainAddressOf, openPlatform } from "../platform";
+import { site } from "../site";
 import { openToChange, type Project } from "./projects";
-import { site } from "./site";
 import { start } from "./wanted";
 
 /** Each look at a domain asks Cloudflare up to seven times. */

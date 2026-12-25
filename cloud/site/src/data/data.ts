@@ -1,9 +1,9 @@
 import { NotNow, Refused } from "@repo/cloud-contract";
 import type { DatabaseStatement, DoorPurpose } from "@repo/cloud-projects";
 
-import { foundIn, limitTo, openPlatform } from "./platform";
-import { openToChange, type Project } from "./projects";
-import { start, takeBuild, wantBuild } from "./wanted";
+import { foundIn, limitTo, openPlatform } from "../platform";
+import { openToChange, type Project } from "../projects/projects";
+import { start, takeBuild, wantBuild } from "../projects/wanted";
 
 // What the `pakshi` command can't do itself with a project's data. See `data` in cloud/contract.
 

@@ -1,8 +1,8 @@
 import { refuseUpgrade } from "@repo/cloud-projects";
 import type { RecordOf } from "pakshi";
 
-import { openPlatform } from "./platform";
-import { site } from "./site";
+import { openPlatform } from "../platform";
+import { site } from "../site";
 
 type Runtime = RecordOf<typeof site.data.runtimes>;
 

@@ -1,8 +1,8 @@
 import { DeployKeyRefused, NoProject } from "@repo/cloud-contract";
 import { expect, it } from "vitest";
 
-import { endKey, listKeys, addKey } from "../src/keys";
-import { changeRole, inviteToOrganization, listMembers } from "../src/members";
+import { endKey, listKeys, addKey } from "../src/command/keys";
+import { changeRole, inviteToOrganization, listMembers } from "../src/people/members";
 import { commandOf, invite, local, upload } from "./cloud";
 
 it("lets a deploy key deploy its own project and read the status, and nothing else", async () => {

@@ -1,8 +1,8 @@
 import { AdminNeeded } from "@repo/cloud-contract";
 import { expect, it, onTestFinished, vi } from "vitest";
 
+import { deleteProject } from "../src/projects/wanted";
 import { site } from "../src/site";
-import { deleteProject } from "../src/wanted";
 import { before, invite, local, outside } from "./cloud";
 
 const earlier = new Date("2026-12-01T09:00Z");

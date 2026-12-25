@@ -1,8 +1,8 @@
 import { AdminNeeded, NoProject, NotNow, Refused, type Role } from "@repo/cloud-contract";
 import { notFound } from "@tanstack/react-router";
 
-import { NoOrganization, openProjectFor } from "./people";
-import { site } from "./site";
+import { NoOrganization, openProjectFor } from "../people/people";
+import { site } from "../site";
 
 /** Gives an answer, or why there is none, for whoever asked. Everything else is our mistake. */
 export async function answerOf<Answer extends object>(work: () => Promise<Answer>) {

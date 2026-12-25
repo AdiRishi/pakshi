@@ -7,9 +7,9 @@ import { startTestSite, type TestVisitor } from "pakshi/testing";
 import { afterAll, inject } from "vitest";
 import { z } from "zod";
 
-import { allowComputer } from "../src/logins";
-import { addOrganization, listOrganizations } from "../src/people";
-import { addProject } from "../src/projects";
+import { allowComputer } from "../src/command/logins";
+import { addOrganization, listOrganizations } from "../src/people/people";
+import { addProject } from "../src/projects/projects";
 import { site } from "../src/site";
 
 const Answer = z.object({ page: z.string() });

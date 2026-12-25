@@ -2,14 +2,14 @@ import { redirect } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
-import { answerOf, openForVisitor, orNotFound, problemOf } from "./answers";
-import { connection } from "./connection";
-import { allowComputer, disconnect, listComputers, LOGIN_DAYS } from "./logins";
-import { listKept } from "./members";
-import { rewindCommand } from "./notices";
-import { addOrganization, listOrganizations, openOrganizationFor } from "./people";
+import { answerOf, openForVisitor, orNotFound, problemOf } from "./command/answers";
+import { connection } from "./command/connection";
+import { allowComputer, disconnect, listComputers, LOGIN_DAYS } from "./command/logins";
+import { rewindCommand } from "./data/notices";
+import { listKept } from "./people/members";
+import { addOrganization, listOrganizations, openOrganizationFor } from "./people/people";
 import { sitesDomain } from "./platform";
-import { listProjects, addProject, readStatus } from "./projects";
+import { listProjects, addProject, readStatus } from "./projects/projects";
 import { site } from "./site";
 import { say } from "./words";
 

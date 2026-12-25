@@ -1,10 +1,10 @@
 import { type PersonRole, Refused } from "@repo/cloud-contract";
 import { type BatchOf, refused } from "pakshi";
 
-import { endKeysOf } from "./keys";
-import { limitTo } from "./platform";
-import type { Project } from "./projects";
-import { mostPeople, site } from "./site";
+import { endKeysOf } from "../command/keys";
+import { limitTo } from "../platform";
+import type { Project } from "../projects/projects";
+import { mostPeople, site } from "../site";
 
 // Who works on what. The callers have checked that whoever asks may do it.
 

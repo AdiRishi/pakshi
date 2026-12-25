@@ -1,8 +1,8 @@
-import { listAllAdmins } from "./members";
-import { openPlatform } from "./platform";
+import { listAllAdmins } from "../people/members";
+import { openPlatform } from "../platform";
+import { site } from "../site";
+import { say } from "../words";
 import { markDifferences } from "./reconcile";
-import { site } from "./site";
-import { say } from "./words";
 
 const only = "only";
 

@@ -2,10 +2,10 @@ import { Refused } from "@repo/cloud-contract";
 import type { Seen } from "@repo/cloud-projects";
 import { refused } from "pakshi";
 
-import { foundIn, openPlatform } from "./platform";
-import { isFull, type Project } from "./projects";
-import { noteLive } from "./record";
-import { site } from "./site";
+import { foundIn, openPlatform } from "../platform";
+import { isFull, type Project } from "../projects/projects";
+import { noteLive } from "../projects/record";
+import { site } from "../site";
 
 // After a restore of this site from a backup, its records are older than Cloudflare. This brings
 // them up to date. It changes nothing for visitors.

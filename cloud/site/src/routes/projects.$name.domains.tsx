@@ -14,7 +14,7 @@ import {
   typedIn,
   useChange,
 } from "../components";
-import { connect, disconnect, openDomains } from "../settings-pages";
+import { connect, disconnect, openDomains } from "../projects/settings-pages";
 
 export const Route = createFileRoute("/projects/$name/domains")({
   loader: ({ params }) => openDomains({ data: params }),

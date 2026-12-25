@@ -9,7 +9,7 @@ import {
 } from "@repo/cloud-contract";
 import { refused } from "pakshi";
 
-import { longestName, site } from "./site";
+import { longestName, site } from "../site";
 
 interface Project {
   readonly id: string;

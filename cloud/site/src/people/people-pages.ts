@@ -2,7 +2,8 @@ import { Refused } from "@repo/cloud-contract";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
-import { openForVisitor, orNotFound, problemOf } from "./answers";
+import { openForVisitor, orNotFound, problemOf } from "../command/answers";
+import { longestName, site } from "../site";
 import {
   changeProjectRole,
   changeRole,
@@ -14,7 +15,6 @@ import {
   removeProjectMember,
 } from "./members";
 import { findOrganizationOf, openOrganizationFor, renameOrganization } from "./people";
-import { longestName, site } from "./site";
 
 /** People belong to an organization, or to one project of it. */
 const place = z.union([z.object({ organization: z.string() }), z.object({ project: z.string() })]);

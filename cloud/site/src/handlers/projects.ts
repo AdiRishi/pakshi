@@ -1,10 +1,10 @@
 import { field } from "pakshi";
 
-import { lookAtMainDomains } from "../domains";
+import { answerFor } from "../operator/answer-for";
+import { addFromCloudflare, takeOver } from "../operator/take-over";
+import { lookAtMainDomains } from "../projects/domains";
+import { bringBack, deleteForGood, followRecord, start, suspend } from "../projects/wanted";
 import { site } from "../site";
-import { addFromCloudflare, takeOver } from "../take-over";
-import { bringBack, deleteForGood, followRecord, start, suspend } from "../wanted";
-import { answerFor } from "./answer-for";
 
 /** A run that lives says something before each wait, and waits at most four minutes. */
 const silence = 5 * 60 * 1000;

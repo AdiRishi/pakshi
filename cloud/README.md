@@ -15,13 +15,22 @@ A project has the same two Workers as a site in its owner's account, with its ow
 
 ## How the Cloud site works
 
-**A project's record says what is wanted, and Cloudflare is the record of what is there.** `src/wanted.ts` writes a new wish into the record, with the ID of a new run. The workflow `bring-about` calls `converge` until both agree. It holds nothing itself, and it stops once the record names another run. The job `start-dead-runs-again` looks every minute for a project whose run has been silent for five minutes. A run that has to wait comes back after one minute, then after two, three, and four each time.
+| Folder in `cloud/site/src` | What it has                                                                                  |
+| -------------------------- | -------------------------------------------------------------------------------------------- |
+| `projects`                 | A project's record, and the run that brings the project to it. Domains, secrets and deletion |
+| `data`                     | Doors, backups, restores and rewinds                                                         |
+| `people`                   | Organizations, members and their roles                                                       |
+| `command`                  | What answers `pakshi`: its calls, logins and deploy keys                                     |
+| `operator`                 | Versions of the Runtime, and what the operator does after a restore                          |
+| `handlers`                 | Jobs, workflows, reports and Studio's buttons, which call the others                         |
+
+**A project's record says what is wanted, and Cloudflare is the record of what is there.** `src/projects/wanted.ts` writes a new wish into the record, with the ID of a new run. The workflow `bring-about` calls `converge` until both agree. It holds nothing itself, and it stops once the record names another run. The job `start-dead-runs-again` looks every minute for a project whose run has been silent for five minutes. A run that has to wait comes back after one minute, then after two, three, and four each time.
 
 **A record that is older than Cloudflare changes nothing.** After a restore of the Cloud site from a backup, its records don't know what happened since. So each project's site carries its last release and, if somebody deleted the project, the time when its data goes. The record has the same: `newestRelease` is written before visitors get a release, and `dataGoesAt` goes to Cloudflare with the first run after it. If Cloudflare has a higher release or another time, `converge` answers `outdated`, and the run ends with `trouble` for the operator. A rewind is remembered in the bucket under its ID, so an old record never does it a second time.
 
 The record has two pairs of a build and a version of the Runtime. `wantedBuildId` and `wantedRuntime` are what visitors should get. `liveBuildId` and `liveRuntime` are what Cloudflare had online when it was asked last, and a suspension leaves them as they are. A run ends only when Cloudflare has what is wanted. After a refusal it asks Cloudflare what is online, writes that down, wants it again and goes on, because the site can be offline or a switch can have stopped halfway. Only if that is refused too, or nothing was ever online, does the run end there. If the site is then offline, the record has nothing live any more, and the operator sees the reason as `trouble`.
 
-**Who may do what.** Each call in `cloud/contract` names the role that it needs, and a call that names none is for admins. `openProjectFor` in `src/people.ts` checks it for all calls and for the pages, and reads the memberships each time.
+**Who may do what.** Each call in `cloud/contract` names the role that it needs, and a call that names none is for admins. `openProjectFor` in `src/people/people.ts` checks it for all calls and for the pages, and reads the memberships each time.
 
 | Role       | May do                                                                                                                                                                 |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

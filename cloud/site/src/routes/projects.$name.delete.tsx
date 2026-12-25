@@ -2,7 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 
 import { Action, Code, Problem, useTask } from "../components";
-import { startDeletion } from "../settings-pages";
+import { startDeletion } from "../projects/settings-pages";
 
 export const Route = createFileRoute("/projects/$name/delete")({ component: Delete });
 

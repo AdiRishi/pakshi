@@ -9,10 +9,10 @@ import {
 } from "@repo/cloud-contract";
 import { refused } from "pakshi";
 
+import { findRole } from "../people/people";
+import type { Project } from "../projects/projects";
+import { site } from "../site";
 import { openLogin } from "./logins";
-import { findRole } from "./people";
-import type { Project } from "./projects";
-import { site } from "./site";
 import { isNewUse } from "./uses";
 
 /** So that a program that looks for secrets in code finds one, and we know a key from a login. */
