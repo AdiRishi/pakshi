@@ -34,6 +34,7 @@ staff ─> Studio ─> Runtime
 | `packages/kernel`           | What every module of the Runtime stands on: the database, calls, jobs, events, limits, releases and settings.                  |
 | `packages/pages`            | What the pages that Pakshi serves itself have in common, such as sign-in and payment: HTML, forms, colours and languages.      |
 | `packages/staff-client`     | Asks the Runtime for what staff can do, with the types of every module's calls.                                                |
+| `packages/ui`               | The components that Studio is built with, on ui-sdk.                                                                           |
 | `packages/deploy`           | Puts a build into a Cloudflare account, and backs up, restores and deletes what is there.                                      |
 | `packages/local`            | Runs a site with its Runtime on a developer's computer, for `vite dev`, `vite build` and tests.                                |
 | `modules/data`              | Content, singles, records and forms: everything in `data` of a site.                                                           |
@@ -71,13 +72,14 @@ staff ─> Studio ─> Runtime
 | `tooling/packaging`         | Builds the packages for npm, and updates the copy of Effect in `.repos`.                                                       |
 | `tooling/typescript-config` | The TypeScript settings that all workspaces extend.                                                                            |
 
-[Payments](modules/payments/README.md), [the shop](modules/shop/README.md), each payment provider and [Pakshi Cloud](cloud/README.md) have a README about how they work.
+[Payments](modules/payments/README.md), [the shop](modules/shop/README.md), [the components](packages/ui/README.md), each payment provider and [Pakshi Cloud](cloud/README.md) have a README about how they work.
 
 ### Which one may use which
 
 - In the Runtime, dependencies go one way: `packages/definition` <- `packages/kernel` <- `modules/*` <- `apps/runtime`. A module may use another one. If two need each other, one of them says what it needs and `apps/runtime` provides it, as with `hooks.ts` in `modules/accounts`.
 - `packages/pakshi` and `packages/staff-client` know the calls of the modules only by their types, so neither a site nor Studio loads the Runtime's code.
 - `packages/deploy` depends only on `packages/definition`, and `cloud/*` uses it too.
+- `packages/ui` depends only on `packages/definition`. It is the only one that imports ui-sdk.
 - What a command, Pakshi Cloud or a test asks a Runtime at its own address is one contract, `@repo/definition/deployment-api`. `apps/runtime` answers it. `packages/local` knows it only by its types, because `pakshi/testing` uses that client.
 
 ### Inside a module
