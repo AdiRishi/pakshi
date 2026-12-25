@@ -100,11 +100,6 @@ export const keepStock = Effect.fnUntraced(function* (
   ];
 });
 
-export const releaseStock = Effect.fnUntraced(function* (order: string) {
-  const { sql } = yield* Database;
-  return sql<object>`DELETE FROM shop_held WHERE order_id = ${order}`;
-});
-
 /** Takes what an order keeps out of the stock, because it is sold. */
 export const sellStock = Effect.fnUntraced(function* (order: string) {
   const { sql } = yield* Database;
@@ -112,6 +107,6 @@ export const sellStock = Effect.fnUntraced(function* (order: string) {
     sql<object>`UPDATE shop_variants AS v SET stock = stock - (SELECT h.quantity FROM shop_held h
         WHERE h.order_id = ${order} AND h.variant = v.id)
       WHERE id IN (SELECT variant FROM shop_held WHERE order_id = ${order})`,
-    yield* releaseStock(order),
+    sql<object>`DELETE FROM shop_held WHERE order_id = ${order}`,
   ];
 });

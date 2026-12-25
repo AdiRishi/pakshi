@@ -1,10 +1,10 @@
 import { Database, Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
-import { findOrders } from "../orders/rows.ts";
-import { shopOfSite } from "../site.ts";
-import { goToPay } from "./pay.ts";
-import { quoteFor } from "./quote.ts";
+import { goToPay } from "./checkout/pay.ts";
+import { quoteFor } from "./checkout/quote.ts";
+import { findOrders } from "./orders/rows.ts";
+import { shopOfSite } from "./site.ts";
 
 const missing = (message: string) => new Refusal({ code: "not_found", message });
 

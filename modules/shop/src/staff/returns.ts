@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 
 import type { StaffInput } from "../contract/staff.ts";
 import { linesOf, type OrderRow } from "../orders/rows.ts";
+import { countToSend } from "../orders/to-send.ts";
 import { paidFor } from "../rules/totals.ts";
 import { placedOrder } from "./orders.ts";
 import { refuseWith, saveOnce } from "./refuse.ts";
@@ -57,6 +58,7 @@ const takeIn = Effect.fnUntraced(function* (
           ]
         : []),
     ]),
+    countToSend(sql, id),
     refuse(
       {
         en: "The order doesn't have that many of these any more.",
@@ -72,9 +74,16 @@ const takeIn = Effect.fnUntraced(function* (
         en: "Nothing would be left of this order. Cancel it instead, so that the buyer gets everything back.",
         fr: "Il ne resterait rien de cette commande. Annulez-la, pour que l'acheteur récupère tout.",
       },
-      `SELECT 1 FROM shop_orders o WHERE o.id = ? AND (o.state = 'cancelled' OR (o.state = 'paid'
-        AND NOT EXISTS (SELECT 1 FROM shop_order_lines l
-          WHERE l.order_id = o.id AND l.returned < l.quantity)))`,
+      `SELECT 1 FROM shop_orders o WHERE o.id = ? AND o.state = 'paid' AND NOT EXISTS
+        (SELECT 1 FROM shop_order_lines l WHERE l.order_id = o.id AND l.returned < l.quantity)`,
+      [id],
+    ),
+    refuse(
+      {
+        en: "This order was cancelled before it was sent, so its things are back in the stock already.",
+        fr: "Cette commande a été annulée avant son envoi, ses articles sont donc déjà de retour dans le stock.",
+      },
+      `SELECT 1 FROM shop_orders WHERE id = ? AND state = 'cancelled' AND sent_at IS NULL`,
       [id],
     ),
   ];

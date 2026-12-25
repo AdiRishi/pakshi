@@ -1,5 +1,6 @@
 import { chooseLanguage } from "@repo/data";
 import { newSecret } from "@repo/definition";
+import { holdFor } from "@repo/payments/runtime";
 import { Call, Database, Refusal, Site } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -11,9 +12,6 @@ import type { ShopInput } from "../contract/index.ts";
 import { orderById, type OrderRow } from "../orders/rows.ts";
 import { again, changed } from "../refusals.ts";
 import { shopOfSite } from "../site.ts";
-
-/** As long as the payment engine keeps what somebody pays for. */
-const keepFor = 40 * 60_000;
 
 /** The page for the address and the delivery, as a path. It can be on a page of the site's own. */
 export const checkoutPath = Effect.fnUntraced(function* ({ secret }: Pick<OrderRow, "secret">) {
@@ -72,7 +70,7 @@ const open = Effect.fnUntraced(function* (
           currency,
         })}`,
     sql`UPDATE shop_carts SET order_id = ${order.id}, updated_at = ${now} WHERE owner = ${owner}`,
-    ...(yield* keepStock(order.id, yield* listed(items), now + keepFor, "more")),
+    ...(yield* keepStock(order.id, yield* listed(items), now + holdFor, "more")),
   ]);
   return order;
 });

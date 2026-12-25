@@ -7,5 +7,6 @@ export { noticeRoute } from "./notices/receive.ts";
 export { paymentRoutes } from "./page/routes.ts";
 export { type AboutProvider, Providers } from "./providers.ts";
 export { afterDeletingLayer } from "./refunding/after-deleting.ts";
-export { startRefund } from "./refunding/refund.ts";
+export { closeUnpaid, startRefund } from "./refunding/refund.ts";
+export { holdFor } from "./starting/hold.ts";
 export { sell, type GoodsSale } from "./starting/start.ts";

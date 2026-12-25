@@ -1,5 +1,5 @@
 import { Records, refusalOf } from "@repo/data";
-import { Call, hash, Refusal, staffRefusal } from "@repo/runtime";
+import { Call, hash, Refusal, staffRefusal, type RuleBroken } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
@@ -58,14 +58,23 @@ export const refund = Effect.fn("payments.refund")(function* (
   });
 });
 
+const orRefuse = (error: RuleBroken) => {
+  const refusal = refusalOf(error);
+  return refusal ? Effect.fail(refusal) : Effect.die(error);
+};
+
 /** Saves a refund before any money moves. Asking again for the same changes nothing. */
 export const startRefund = (request: RefundRequest) =>
-  again(refundOnce(request)).pipe(
-    Effect.catchTag("RuleBroken", (error) => {
-      const refusal = refusalOf(error);
-      return refusal ? Effect.fail(refusal) : Effect.die(error);
+  again(refundOnce(request)).pipe(Effect.catchTag("RuleBroken", orRefuse));
+
+/** Closes a payment that nobody made. If somebody pays it at this moment, it stays as it is. */
+export const closeUnpaid = (id: string) =>
+  again(
+    Effect.gen(function* () {
+      const payment = yield* (yield* Books).payments.one(id);
+      if (payment?.state === "open") yield* stopPayment(payment, false);
     }),
-  );
+  ).pipe(Effect.catchTag("RuleBroken", orRefuse));
 
 const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
   const { target, amount, keep, once, cause, seen, also = [] } = request;

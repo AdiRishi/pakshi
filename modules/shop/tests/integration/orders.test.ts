@@ -108,6 +108,36 @@ it("cancels an order, gives everything back and sells the things again", async (
   });
 });
 
+it("takes the parcel of a cancelled order back into the stock", async () => {
+  const shop = await openShop();
+  const { jumper, id, small, medium } = await sellOne(shop);
+  const parcel = {
+    id,
+    once: "the-parcel",
+    things: [
+      { line: small, quantity: 3, restock: true },
+      { line: medium, quantity: 1, restock: false },
+    ],
+  };
+  await shop.staff("shop.mark_sent", { id, trackingUrl: null });
+  await shop.staff("shop.cancel_order", { id });
+  const stock = async () => (await stockOf(shop, jumper.id))(jumper.ids["S"]);
+  expect(await stock()).toEqual({ stock: 6, held: 0, toSend: 0 });
+  await shop.staff("shop.take_back", parcel);
+  expect(await stock()).toEqual({ stock: 9, held: 0, toSend: 0 });
+
+  const other = await sellOne(shop);
+  await shop.staff("shop.cancel_order", { id: other.id });
+  await expect(
+    shop.staff("shop.take_back", {
+      ...parcel,
+      id: other.id,
+      once: "never-sent",
+      things: [{ line: other.small, quantity: 1, restock: true }],
+    }),
+  ).rejects.toThrow("cancelled before it was sent");
+});
+
 it("cancels an order whose money the buyer's bank took back", async () => {
   const shop = await openShop();
   const { asha, jumper, id } = await sellOne(shop);

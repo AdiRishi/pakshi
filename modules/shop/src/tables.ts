@@ -79,12 +79,19 @@ export const migrations: Migrations = [
     `CREATE INDEX shop_orders_guest ON shop_orders (guest) WHERE guest IS NOT NULL`,
     `CREATE INDEX shop_orders_unpaid ON shop_orders (updated_at) WHERE paid_at IS NULL`,
     `CREATE INDEX shop_orders_code ON shop_orders (code) WHERE state IN ('open', 'processing')`,
+    /* "to_send" is how many wait to be sent, so that the stock can say it without all orders. */
     `CREATE TABLE shop_order_lines (
       id TEXT PRIMARY KEY, order_id TEXT NOT NULL, position INTEGER NOT NULL,
       product TEXT NOT NULL, variant TEXT NOT NULL, title TEXT NOT NULL, options TEXT NOT NULL,
       sku TEXT, note TEXT NOT NULL, quantity INTEGER NOT NULL, price INTEGER NOT NULL,
-      total INTEGER NOT NULL, returned INTEGER NOT NULL DEFAULT 0) STRICT, WITHOUT ROWID`,
+      total INTEGER NOT NULL, returned INTEGER NOT NULL DEFAULT 0,
+      to_send INTEGER NOT NULL DEFAULT 0) STRICT, WITHOUT ROWID`,
     `CREATE INDEX shop_order_lines_order ON shop_order_lines (order_id, position)`,
+    `CREATE INDEX shop_order_lines_to_send ON shop_order_lines (variant, to_send) WHERE to_send > 0`,
+    /* The last number of an order. It never goes back, also when unpaid orders are deleted. A backup
+       that was put back jumps ahead, because buyers may have the numbers that came after it. */
+    `CREATE TABLE shop_last_number (number INTEGER NOT NULL, restores INTEGER NOT NULL) STRICT`,
+    `INSERT INTO shop_last_number VALUES (1000, 0)`,
     /* What staff find an order by: its number, and the words of the buyer's name and address. */
     `CREATE TABLE shop_order_terms (
       term TEXT NOT NULL, order_id TEXT NOT NULL,

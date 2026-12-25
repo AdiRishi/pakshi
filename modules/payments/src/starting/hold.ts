@@ -15,7 +15,7 @@ import { close } from "../settling/settle.ts";
 import type { KnownBuyer } from "./buyer.ts";
 
 /** Longer than a page at a provider stays open, so that a place never goes while somebody pays. */
-const holdFor = 40 * 60_000;
+export const holdFor = 40 * 60_000;
 
 /**
  * Closes the pages of providers that are open for a payment, before its terms change. `true` if the

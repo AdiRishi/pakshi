@@ -114,8 +114,13 @@ export const saveCode = Effect.fnUntraced(function* (input: StaffInput<"shop.sav
     most,
   };
   if (!isNew) {
-    yield* sql`UPDATE shop_codes SET ${sql.update(row)} WHERE code = ${code}`;
-    return null;
+    const known = yield* sql`UPDATE shop_codes SET ${sql.update(row)} WHERE code = ${code}
+      RETURNING code`;
+    if (known.length) return null;
+    return yield* staffRefusal("not_found", {
+      en: "This code isn't there any more. Somebody has deleted it.",
+      fr: "Ce code n'existe plus. Quelqu'un l'a supprimé.",
+    });
   }
   const added = yield* sql`INSERT INTO shop_codes ${sql.insert({
     code,

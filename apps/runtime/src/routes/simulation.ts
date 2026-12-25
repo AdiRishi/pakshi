@@ -3,7 +3,7 @@ import { simulatedEmails } from "@repo/email/runtime";
 import { declineRenewals, payAsBuyer, refundAsStaff } from "@repo/payments/pretend";
 import type { Refusal } from "@repo/runtime";
 import { decodeInput } from "@repo/runtime/host";
-import { checkOutAsBuyer } from "@repo/shop/runtime";
+import { checkOutAsBuyer } from "@repo/shop/pretend";
 import { signInDeveloper } from "@repo/staff/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";

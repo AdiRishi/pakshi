@@ -9,14 +9,11 @@ import { refuseWith, saveOnce } from "./refuse.ts";
 export const showStock = Effect.fnUntraced(function* ({ products }: StaffInput<"shop.stock">) {
   const { sql } = yield* Database;
   const now = yield* Clock.currentTimeMillis;
-  // The orders that wait are few, and the sold ones many, so it starts from those that wait.
-  return yield* sql<StaffOutput<"shop.stock">[number]>`WITH waiting AS (
-      SELECT l.variant, sum(l.quantity - l.returned) AS quantity FROM shop_orders o
-        CROSS JOIN shop_order_lines l ON l.order_id = o.id WHERE o.state = 'paid' GROUP BY l.variant)
-    SELECT v.product, v.id AS variant, v.stock,
+  return yield* sql<StaffOutput<"shop.stock">[number]>`SELECT v.product, v.id AS variant, v.stock,
       coalesce((SELECT sum(quantity) FROM shop_held h
         WHERE h.variant = v.id AND h.until > ${now}), 0) AS held,
-      coalesce((SELECT quantity FROM waiting w WHERE w.variant = v.id), 0) AS "toSend"
+      coalesce((SELECT sum(to_send) FROM shop_order_lines l
+        WHERE l.variant = v.id AND l.to_send > 0), 0) AS "toSend"
     FROM json_each(${JSON.stringify(products)}) wanted
       JOIN shop_variants v ON v.product = wanted.value`;
 });

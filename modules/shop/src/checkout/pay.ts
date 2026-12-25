@@ -29,14 +29,21 @@ export interface Answers {
 
 const writeAddress = Schema.encodeSync(AddressText);
 
+const jumpAfterRestore = 10_000;
+
 /** Gives the order a number, which it keeps. */
 const numberOf = Effect.fnUntraced(function* (order: OrderRow) {
   if (order.number !== null) return order.number;
-  const { sql } = yield* Database;
-  const [row] = yield* sql<{ number: number }>`UPDATE shop_orders SET number = coalesce(number,
-      (SELECT coalesce(max(number), 1000) + 1 FROM shop_orders))
-    WHERE id = ${order.id} RETURNING number`;
-  return row?.number ?? (yield* Effect.die(new Error("D1 didn't return the number.")));
+  const { sql, batch } = yield* Database;
+  const restores = sql`(SELECT count(*) FROM pakshi_restores WHERE restored_at > 0)`;
+  const [, , rows] = yield* batch([
+    sql`UPDATE shop_last_number SET restores = ${restores},
+      number = number + CASE WHEN restores = ${restores} THEN 1 ELSE ${jumpAfterRestore} END`,
+    sql`UPDATE shop_orders SET number = (SELECT number FROM shop_last_number)
+      WHERE id = ${order.id} AND number IS NULL`,
+    sql<{ number: number }>`SELECT number FROM shop_orders WHERE id = ${order.id}`,
+  ]).pipe(Effect.catchTag("RuleBroken", Effect.die));
+  return rows[0]?.number ?? (yield* Effect.die(new Error("D1 didn't return the number.")));
 });
 
 /**

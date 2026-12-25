@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 
 import type { StaffInput } from "../contract/staff.ts";
 import { sentJob } from "../orders/tell-buyer.ts";
+import { countToSend } from "../orders/to-send.ts";
 import { placedOrder } from "./orders.ts";
 import { refuseWith, saveOnce } from "./refuse.ts";
 
@@ -37,6 +38,7 @@ export const markSent = Effect.fn("shop.markSent")(function* ({
     yield* stillWaits(id, false),
     sql`UPDATE shop_orders SET state = 'sent', sent_at = ${yield* Clock.currentTimeMillis},
       tracking_url = ${tracking} WHERE id = ${id}`,
+    countToSend(sql, id),
     yield* (yield* Jobs).save(sentJob, { order: id }),
   ]);
   return null;
@@ -50,6 +52,7 @@ export const markCollected = Effect.fn("shop.markCollected")(function* ({
     yield* stillWaits(id, true),
     sql`UPDATE shop_orders SET state = 'collected', sent_at = ${yield* Clock.currentTimeMillis}
       WHERE id = ${id}`,
+    countToSend(sql, id),
   ]);
   return null;
 });

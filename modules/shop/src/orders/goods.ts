@@ -5,9 +5,10 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import { refuseUsedUp } from "../cart/code.ts";
-import { keepStock, releaseStock, sellStock, thingsOf } from "../catalogue/stock.ts";
+import { keepStock, sellStock, thingsOf } from "../catalogue/stock.ts";
 import { presentOrder } from "./present.ts";
 import { linesOf, orderById } from "./rows.ts";
+import { countToSend } from "./to-send.ts";
 
 /**
  * What happens to an order when something happens to its payment. The payment engine puts these
@@ -23,15 +24,21 @@ export const orderGoods = Layer.effect(
     /** The order, as long as it is paid with this payment. */
     const isOf = ({ goods, payment }: Sold) => sql`id = ${goods} AND payment_id = ${payment}`;
 
-    /** They bought these things, so they are no longer in the cart that the order was made of. */
+    /**
+     * They bought these things, so they are no longer in their cart. It is the cart that the order
+     * was made of, or that of their account if they have signed in since. It comes before the
+     * statement that ends the state "open", because the cart is emptied once.
+     */
     const emptyCart = ({ goods }: Sold) => {
-      const owner = sql`SELECT owner FROM shop_carts WHERE order_id = ${goods}`;
+      const owners = sql`SELECT c.owner FROM shop_orders o JOIN shop_carts c
+        ON c.order_id = o.id OR c.owner = coalesce(o.account_id, o.guest)
+        WHERE o.id = ${goods} AND o.state = 'open'`;
       const bought = sql`SELECT quantity FROM shop_order_lines o WHERE o.order_id = ${goods}
         AND o.variant = shop_cart_lines.variant AND o.note = shop_cart_lines.note`;
       return [
-        sql<object>`DELETE FROM shop_cart_lines WHERE owner IN (${owner}) AND quantity <= (${bought})`,
+        sql<object>`DELETE FROM shop_cart_lines WHERE owner IN (${owners}) AND quantity <= (${bought})`,
         sql<object>`UPDATE shop_cart_lines SET quantity = quantity - (${bought})
-          WHERE owner IN (${owner}) AND EXISTS (${bought})`,
+          WHERE owner IN (${owners}) AND EXISTS (${bought})`,
         sql<object>`UPDATE shop_carts SET order_id = NULL, code = NULL WHERE order_id = ${goods}`,
       ];
     };
@@ -52,8 +59,8 @@ export const orderGoods = Layer.effect(
 
       expect: (sold) =>
         Effect.succeed([
-          sql`UPDATE shop_orders SET state = 'processing' WHERE ${isOf(sold)} AND state = 'open'`,
           ...emptyCart(sold),
+          sql`UPDATE shop_orders SET state = 'processing' WHERE ${isOf(sold)} AND state = 'open'`,
         ]),
 
       deliver: Effect.fnUntraced(function* (sold, paidAt) {
@@ -67,19 +74,19 @@ export const orderGoods = Layer.effect(
           sql`UPDATE shop_codes SET used = used + 1 WHERE code = ${order.code}`,
           ...emptyCart(sold),
           sql`UPDATE shop_orders SET state = 'paid', paid_at = ${paidAt} WHERE ${isOf(sold)}`,
+          countToSend(sql, goods),
           ...(yield* save("order.paid", {
             order: presentOrder({ ...order, paid_at: paidAt }, lines, "paid"),
           })),
         ];
       }, Effect.provideContext(services)),
 
-      release: Effect.fnUntraced(function* (sold) {
-        return [
-          yield* releaseStock(sold.goods),
+      release: (sold) =>
+        Effect.succeed([
+          sql`DELETE FROM shop_held WHERE order_id IN (SELECT id FROM shop_orders WHERE ${isOf(sold)})`,
           sql`UPDATE shop_orders SET state = 'closed' WHERE ${isOf(sold)}
             AND state IN ('open', 'processing')`,
-        ];
-      }, Effect.provideContext(services)),
+        ]),
 
       cancel: Effect.fnUntraced(function* (sold) {
         const { goods } = sold;
@@ -95,6 +102,7 @@ export const orderGoods = Layer.effect(
           sql`UPDATE shop_codes SET used = max(0, used - 1) WHERE code = ${order.code}`,
           sql`UPDATE shop_orders SET state = 'cancelled', cancelled_at = ${now}
             WHERE ${isOf(sold)}`,
+          countToSend(sql, goods),
           ...(yield* save("order.cancelled", { order: presentOrder(order, lines, "cancelled") })),
         ];
       }, Effect.provideContext(services)),

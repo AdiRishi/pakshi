@@ -1,4 +1,4 @@
-import { forgetUnpaid, startRefund } from "@repo/payments/runtime";
+import { closeUnpaid, forgetUnpaid } from "@repo/payments/runtime";
 import { Database } from "@repo/runtime";
 import { call } from "@repo/runtime/contract";
 import * as Clock from "effect/Clock";
@@ -35,23 +35,18 @@ export const tidy = Effect.fn("shop.tidy")(function* () {
       ORDER BY updated_at LIMIT ${atOnce}`;
     // Nobody can pay it from now on. The engine closes it, and with it the order.
     for (const { state, payment_id: payment } of old)
-      if (state === "open" && payment !== null)
-        yield* startRefund({
-          target: { payment },
-          amount: null,
-          keep: false,
-          once: null,
-          cause: { _tag: "site" },
-        });
+      if (state === "open" && payment !== null) yield* closeUnpaid(payment);
     const ids = old.map(({ id }) => id);
     yield* forgetUnpaid(ids);
     const theirs = sql`(SELECT value FROM json_each(${JSON.stringify(ids)}))`;
     yield* batch([
+      // One that was paid at this moment stays, with everything that belongs to it.
+      sql`DELETE FROM shop_orders WHERE id IN ${theirs} AND paid_at IS NULL
+        AND state <> 'processing'`,
       ...["shop_order_lines", "shop_order_terms", "shop_held"].map(
-        (table) => sql`DELETE FROM ${sql(table)} WHERE order_id IN ${theirs}`,
+        (table) => sql`DELETE FROM ${sql(table)} WHERE order_id IN ${theirs}
+          AND order_id NOT IN (SELECT id FROM shop_orders)`,
       ),
-      // One that was paid at this moment stays.
-      sql`DELETE FROM shop_orders WHERE id IN ${theirs} AND paid_at IS NULL`,
     ]);
     if (old.length < atOnce) return;
   }

@@ -36,6 +36,30 @@ it("keeps a guest's cart when they sign in, and joins it with the one of their a
   expect((await atHome.cart()).lines).toMatchObject([{ variantId: small, quantity: 1 }]);
 });
 
+it("keeps what a guest is paying for when their account has an order already", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1800, 1], M: [1800, 9] } });
+  const atHome = browserOf(shop, "laptop", "asha");
+  await atHome.add(jumper.ids["M"] ?? "");
+  await atHome.goToPay(post);
+  const guest = browserOf(shop, "phone");
+  await guest.add(jumper.ids["S"] ?? "");
+  const paying = await guest.goToPay(post);
+  const { bank } = await guest.agree(paying);
+
+  await shop.signIn("phone", "asha");
+  const asha = browserOf(shop, "phone", "asha");
+  const ben = browserOf(shop, "ben");
+  expect(await ben.add(jumper.ids["S"] ?? "")).toMatchObject({
+    lines: [{ problem: "This is sold out." }],
+  });
+  await shop.pay(bank ?? "");
+  await asha.comeBack(paying);
+  expect(await shop.refunds()).toEqual([]);
+  expect((await asha.cart()).lines).toMatchObject([{ variantId: jumper.ids["M"], quantity: 1 }]);
+});
+
 it("tells the buyer what is wrong instead of failing", async () => {
   const shop = await openShop();
   const jumper = await addProduct(shop, { sizes: { S: [1800, 2] } });
