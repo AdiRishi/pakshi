@@ -6,74 +6,63 @@ import { basename } from "node:path";
 
 import { build } from "tsdown";
 
+/** Files by the name under which others ask for them. */
+interface Files {
+  readonly [name: string]: string;
+}
 interface Manifest {
-  readonly name: string;
-  readonly version: string;
-  readonly license: string;
-  readonly type: "module";
+  /** The programs of the package. */
+  readonly bin?: Files;
   /** Internal modules that differ between the browser and the server. */
-  readonly imports?: { readonly [name: string]: { readonly [condition: string]: string } };
-  readonly exports: { readonly [path: string]: string };
-  readonly sideEffects?: boolean;
-  readonly dependencies?: { readonly [name: string]: string };
-  readonly peerDependencies?: { readonly [name: string]: string };
-  readonly peerDependenciesMeta?: { readonly [name: string]: { readonly optional: boolean } };
+  readonly imports?: { readonly [name: string]: Files };
+  readonly exports?: Files;
+  readonly dependencies?: Files;
+  readonly peerDependencies?: Files;
 }
 
 // SAFETY: This runs only for our own packages, and their manifests are in this repository.
-const {
-  name,
-  version,
-  license,
-  type,
-  imports = {},
-  exports,
-  sideEffects = true,
-  dependencies = {},
-  peerDependencies = {},
-  peerDependenciesMeta = {},
-} = JSON.parse(await readFile("package.json", "utf8")) as Manifest;
+const manifest = JSON.parse(await readFile("package.json", "utf8")) as Manifest;
+const { bin = {}, imports = {}, exports = {}, dependencies = {}, peerDependencies = {} } = manifest;
 
-const sourceOf = (file: string) => `src/${basename(file, ".js")}.ts`;
-const typed = Object.values(exports).map(sourceOf);
+const sourcesOf = (files: Files) =>
+  Object.values(files).map((file) => `src/${basename(file, ".js")}.ts`);
+const installed = Object.keys({ ...dependencies, ...peerDependencies });
 
 await build({
-  entry: [
-    ...typed,
-    ...Object.values(imports).flatMap((files) => Object.values(files).map(sourceOf)),
-  ],
-  platform: "neutral",
+  entry: [...sourcesOf(bin), ...sourcesOf(exports), ...Object.values(imports).flatMap(sourcesOf)],
+  platform: Object.keys(bin).length ? "node" : "neutral",
   target: "esnext",
   fixedExtension: false,
   clean: true,
-  dts: { entry: typed },
-  deps: { alwaysBundle: [/^@repo\//u], neverBundle: [/^node:/u, /^#/u] },
+  dts: Object.keys(exports).length ? { entry: sourcesOf(exports) } : false,
+  deps: {
+    // Whatever npm doesn't install beside the package has to be in it.
+    alwaysBundle: [/./u],
+    neverBundle: [/^node:/u, /^#/u, ...installed.map((name) => new RegExp(`^${name}(?:/|$)`, "u"))],
+    onlyBundle: false,
+  },
 });
 
 /** The package is published from `dist`, so its files are beside the manifest. */
-const published = (files: { readonly [path: string]: string }) =>
-  Object.fromEntries(Object.entries(files).map(([path, file]) => [path, `./${basename(file)}`]));
+const published = (files: Files) =>
+  Object.fromEntries(Object.entries(files).map(([name, file]) => [name, `./${basename(file)}`]));
 
-const withTypes = Object.fromEntries(
-  Object.entries(published(exports)).map(([path, file]) => [
-    path,
-    { types: file.replace(/\.js$/u, ".d.ts"), default: file },
-  ]),
-);
-const manifest = {
-  name,
-  version,
-  license,
-  type,
-  sideEffects,
+const forNpm = {
+  ...manifest,
+  scripts: undefined,
+  devDependencies: undefined,
+  publishConfig: undefined,
+  bin: published(bin),
   imports: Object.fromEntries(
-    Object.entries(imports).map(([path, files]) => [path, published(files)]),
+    Object.entries(imports).map(([name, files]) => [name, published(files)]),
   ),
-  exports: withTypes,
-  dependencies,
-  peerDependencies,
-  peerDependenciesMeta,
+  exports: Object.fromEntries(
+    Object.entries(published(exports)).map(([path, file]) => [
+      path,
+      { types: file.replace(/\.js$/u, ".d.ts"), default: file },
+    ]),
+  ),
 };
-await writeFile("dist/package.json", `${JSON.stringify(manifest, null, 2)}\n`);
+await writeFile("dist/package.json", `${JSON.stringify(forNpm, null, 2)}\n`);
 await copyFile(new URL("../../../LICENSE", import.meta.url), "dist/LICENSE");
 if (existsSync("README.md")) await copyFile("README.md", "dist/README.md");

@@ -1,46 +1,40 @@
 {
   "name": "@pakshi/cli",
   "version": "0.0.0",
-  "description": "Puts a Pakshi site into its owner's Cloudflare account.",
+  "description": "The `pakshi` command: runs a Pakshi site on your computer and puts it into its owner's Cloudflare account.",
   "license": "MIT",
   "bin": {
     "pakshi": "./dist/index.js"
   },
-  "files": [
-    "dist"
-  ],
   "type": "module",
   "exports": {
-    "./local": {
-      "types": "./dist/local.d.ts",
-      "default": "./dist/local.js"
-    },
-    "./vite": {
-      "types": "./dist/vite.d.ts",
-      "default": "./dist/vite.js"
-    }
+    "./local": "./dist/local.js",
+    "./vite": "./dist/vite.js"
   },
   "publishConfig": {
-    "access": "public"
+    "access": "public",
+    "directory": "dist",
+    "linkDirectory": false
   },
   "scripts": {
-    "compile": "tsdown && cp node_modules/@repo/runtime-worker/dist/worker.js dist/runtime-worker.js",
+    "compile": "build-package && cp node_modules/@repo/runtime-worker/dist/worker.js dist/runtime-worker.js",
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc -p tests"
   },
   "dependencies": {
     "@cloudflare/vite-plugin": "catalog:",
+    "cf": "catalog:",
     "miniflare": "catalog:"
   },
   "devDependencies": {
     "@effect/platform-node": "catalog:",
     "@repo/deploy": "workspace:*",
     "@repo/local": "workspace:*",
+    "@repo/packaging": "workspace:*",
     "@repo/runtime-worker": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "catalog:",
     "effect": "catalog:",
-    "tsdown": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"
