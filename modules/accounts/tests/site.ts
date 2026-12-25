@@ -93,8 +93,8 @@ export async function openSite({ accounts, timeZone = "Asia/Kolkata", google }: 
     Effect.map(Database, ({ sql }) =>
       Context.empty().pipe(
         Context.add(GuestMoves, {
-          move: (guest, accountId) =>
-            Effect.succeed([sql`UPDATE carts SET owner = ${accountId} WHERE owner = ${guest}`]),
+          move: (guest, { id }) =>
+            Effect.succeed([sql`UPDATE carts SET owner = ${id} WHERE owner = ${guest}`]),
         }),
         Context.add(AccountDeletion, {
           prepare: (accountId) =>

@@ -263,7 +263,7 @@ const sorry = (id: string) =>
 | `"razorpay"` | INR | Built from Razorpay's documentation, never tried with a real account |
 | `"mips"` | MUR, and EUR, GBP, USD and ZAR if mIPS approved them | Built from mIPS's documentation, never tried with a real account |
 
-One site can use several, as in `{ GBP: "stripe", INR: "razorpay" }`. In development and in tests, payments are simulated and need no keys. [Deploy](./deploy.mdx#payments) lists the keys for the live site. Before the owner takes real money, make one small sale and refund it.
+One site can use several, as in `{ GBP: "stripe", INR: "razorpay" }`. In development and in tests, payments are simulated and need no keys. [Deploy](./deploy.mdx#payments) lists the keys for the live site, and what to do before the first real sale.
 
 ## Refusals
 

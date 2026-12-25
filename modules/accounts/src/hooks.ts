@@ -13,8 +13,14 @@ type Statements = Effect.Effect<readonly Statement<object>[], SqlError, Call>;
 export class GuestMoves extends Context.Service<
   GuestMoves,
   {
-    /** For the batch that signs somebody in. It runs again each time, so it must allow that. */
-    readonly move: (guest: string, accountId: string) => Statements;
+    /**
+     * For the batch that signs somebody in. It runs again each time, so it must allow that. A new
+     * account isn't in the database yet, so its address comes along.
+     */
+    readonly move: (
+      guest: string,
+      account: { readonly id: string; readonly email: string },
+    ) => Statements;
   }
 >()("@repo/accounts/GuestMoves") {}
 

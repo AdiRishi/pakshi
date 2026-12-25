@@ -1,0 +1,261 @@
+import { Access } from "@repo/access";
+import { refusalOf } from "@repo/data";
+import { newSecret } from "@repo/definition";
+import { Call } from "@repo/runtime";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+
+import { again, Books } from "../books/books.ts";
+import { together } from "../books/change.ts";
+import type { Payment } from "../books/rows.ts";
+import { runningPlansOf } from "../books/running-plans.ts";
+import type { PaymentsInput } from "../contract/index.ts";
+import { moneyText } from "../money-text.ts";
+import type { Amount } from "../provider/index.ts";
+import { providerNameFor, Providers } from "../providers.ts";
+import { opensOf } from "../rules/opens.ts";
+import { answersAgain, nothingToPay, purchaseName, type Sale } from "../rules/purchase.ts";
+import { decide } from "../rules/taking-over.ts";
+import { deliver } from "../settling/arrive.ts";
+import { siteTimeZone } from "../site.ts";
+import { payUrl, returnUrl } from "./addresses.ts";
+import { purchasersOf, readBuyer, type KnownBuyer } from "./buyer.ts";
+import { closePages, hold, releaseOthers } from "./hold.ts";
+import { invalid, readSale } from "./sale.ts";
+
+/**
+ * Finds or makes the payment for a purchase, and says where the visitor goes. It asks no provider
+ * unless the terms change while somebody is on a provider's page.
+ */
+export const start = Effect.fn("payments.start")(function* (
+  input: PaymentsInput<"payments.start">,
+) {
+  const provider = yield* providerNameFor(input.amount.$money[1]);
+  const sale = yield* readSale(input);
+  yield* checkLeast(provider, sale.amount);
+  const buyer = yield* readBuyer(sale, input.buyer);
+  if (sale.creates.length && sale.amount.minor === 0 && buyer.email === null)
+    return yield* invalid(
+      "A sale that creates something for nothing needs an email.",
+      "Pass buyer: { email }.",
+    );
+  const nothing = yield* hasNothingToPay(sale, buyer);
+  if (nothing !== null)
+    return { id: nothing.payment, url: yield* returnUrl(input.returnTo, nothing.payment) };
+
+  return yield* again(open(input, sale, buyer)).pipe(
+    Effect.catchTag("RuleBroken", (error) => {
+      const refusal = refusalOf(error);
+      return refusal ? Effect.fail(refusal) : Effect.die(error);
+    }),
+  );
+});
+
+/** Nobody could pay less than a provider charges, so the site hears of it at once. */
+const checkLeast = Effect.fnUntraced(function* (name: string, amount: Amount) {
+  // Without its keys nobody can pay at all, and the payment page says so.
+  const provider = yield* Effect.option((yield* Providers).get(name));
+  if (provider._tag === "None" || amount.minor === 0) return;
+  const least = provider.value.least(amount.currency);
+  if (amount.minor < least)
+    return yield* invalid(
+      `${provider.value.name} charges no less than ${moneyText({ ...amount, minor: least }, "en")}.`,
+    );
+});
+
+/** They own what it opens, or have the same plan already. */
+const hasNothingToPay = Effect.fnUntraced(function* (sale: Sale, buyer: KnownBuyer) {
+  const access = yield* Access;
+  const { accountId } = buyer;
+  const owns = accountId === null ? {} : opensOf(yield* access.forGood(accountId));
+  if (nothingToPay(sale, owns) === "owned") return { payment: crypto.randomUUID() };
+  if (sale.every === null) return null;
+  const { plans, subscriptions } = yield* runningPlansOf(buyer, sale.for);
+  const decision = decide(
+    {
+      opens: sale.opens,
+      record: sale.for,
+      amount: sale.amount.minor,
+      currency: sale.amount.currency,
+      every: sale.every,
+      buyer,
+      creates: sale.creates.length > 0,
+    },
+    plans,
+    { now: yield* Clock.currentTimeMillis, timeZone: yield* siteTimeZone, owns, least: 0 },
+  );
+  if (decision.kind === "owned" && !decision.stops.length) return { payment: crypto.randomUUID() };
+  if (decision.kind !== "same") return null;
+  const one = subscriptions.get(decision.plan);
+  return { payment: one?.lastPayment ?? one?.nextPayment ?? crypto.randomUUID() };
+});
+
+const open = Effect.fnUntraced(function* (
+  input: PaymentsInput<"payments.start">,
+  sale: Sale,
+  buyer: KnownBuyer,
+) {
+  const { sql, save, payments, note } = yield* Books;
+  const { extension } = yield* Call;
+  yield* checkCurrency(sale);
+  const names = (sale.for ? [null] : purchasersOf(buyer)).flatMap(
+    (purchaser) => purchaseName(sale, purchaser, extension) ?? [],
+  );
+  const known = names.length
+    ? yield* payments.find(sql`${sql.in("purchase", names)}
+        AND state IN ('open', 'processing', 'waiting', 'paid')`)
+    : [];
+  const settled = known.find((payment) => answersAgain(payment, sale));
+  if (settled) return { id: settled.id, url: yield* returnUrl(input.returnTo, settled.id) };
+
+  const found = known.find(({ state }) => state === "open") ?? null;
+  const isSameBuyer =
+    !buyer.emailIsGiven ||
+    found?.buyerEmail == null ||
+    found.buyerEmail.toLowerCase() === buyer.email?.toLowerCase();
+  const kept = found && isSameBuyer ? found : null;
+  if (found) {
+    const isChanged = !isSameBuyer || !hasSameTerms(found, sale) || (yield* Call).files.length > 0;
+    if (isChanged && (yield* closePages(found)))
+      return { id: found.id, url: yield* returnUrl(input.returnTo, found.id) };
+  }
+
+  const latest = kept ? yield* payments.one(kept.id) : null;
+  const row = latest
+    ? nextTerms(latest, input, sale, buyer)
+    : newPayment(input, sale, buyer, {
+        purchase: names[0] ?? null,
+        extension,
+        createdAt: yield* Clock.currentTimeMillis,
+        // The page knows better which language its buyer reads.
+        language: (yield* Call).release.definition.languages[0],
+      });
+  const { version: _, ...terms } = row;
+  const change = together(
+    found && !latest && payments.change(found, { state: "closed", closedBecause: "other_buyer" }),
+    latest
+      ? payments.change(latest, terms)
+      : [
+          payments.insert(row),
+          yield* note({ payment: row.id }, `Somebody wants to buy "${row.title}".`),
+        ],
+    yield* hold(row, sale, latest),
+  );
+
+  yield* save(change).pipe(
+    Effect.catchTag("RuleBroken", (error) =>
+      // Another payment of theirs may have the place, and that one never stops them.
+      refusalOf(error) === undefined
+        ? Effect.fail(error)
+        : Effect.flatMap(releaseOthers(row, buyer), (released) =>
+            released ? save(change) : Effect.fail(error),
+          ),
+    ),
+  );
+  if (row.price > 0) return { id: row.id, url: yield* payUrl(row) };
+  yield* saveForNothing(row.id);
+  return { id: row.id, url: yield* returnUrl(input.returnTo, row.id) };
+});
+
+/** Records are saved at once, and `payment.paid` is sent. */
+const saveForNothing = Effect.fnUntraced(function* (id: string) {
+  const { save, payments } = yield* Books;
+  const payment = yield* payments.one(id);
+  if (!payment) return;
+  const change = yield* deliver(payment, null, null).pipe(
+    Effect.catchTag("NotAsAgreed", ({ why }) => Effect.fail(invalid(`It wasn't saved: ${why}.`))),
+  );
+  yield* save(change);
+});
+
+/** Everything for one record is paid in one currency, so that it can be added up. */
+const checkCurrency = Effect.fnUntraced(function* (sale: Sale) {
+  if (!sale.for) return;
+  const { sql } = yield* Books;
+  const { collection, id } = sale.for;
+  const [other] = yield* sql<{ currency: string }>`SELECT currency FROM payments
+    WHERE state IN ('processing', 'paid') AND currency <> ${sale.amount.currency}
+      AND ((for_collection = ${collection} AND for_id = ${id})
+        OR id IN (SELECT payment_id FROM payments_created
+          WHERE collection = ${collection} AND record_id = ${id})) LIMIT 1`;
+  if (other)
+    return yield* invalid(
+      `This record was paid in ${other.currency}, so it can't have a payment in ${sale.amount.currency}.`,
+      "Use the same currency for everything that is paid for one record.",
+    );
+});
+
+const hasSameTerms = (payment: Payment, { title, amount, opens, until, every }: Sale) =>
+  payment.title === title &&
+  payment.price === amount.minor &&
+  payment.currency === amount.currency &&
+  payment.every === every &&
+  payment.opensUntil === until &&
+  JSON.stringify(payment.opens) === JSON.stringify(opens);
+
+const nextTerms = (
+  known: Payment,
+  { returnTo, cameFrom, metadata }: PaymentsInput<"payments.start">,
+  sale: Sale,
+  buyer: KnownBuyer,
+): Payment => ({
+  ...known,
+  title: sale.title,
+  price: sale.amount.minor,
+  amount: sale.amount.minor,
+  currency: sale.amount.currency,
+  terms: hasSameTerms(known, sale) ? known.terms : known.terms + 1,
+  opens: sale.opens,
+  opensUntil: sale.until,
+  deal: null,
+  buyerName: buyer.name ?? known.buyerName,
+  buyerEmail: (buyer.emailIsGiven ? null : known.buyerEmail) ?? buyer.email,
+  accountId: buyer.accountId ?? known.accountId,
+  guest: known.guest ?? buyer.guest,
+  metadata,
+  returnTo,
+  cameFrom,
+});
+
+const newPayment = (
+  { returnTo, cameFrom, metadata }: PaymentsInput<"payments.start">,
+  sale: Sale,
+  buyer: KnownBuyer,
+  more: Pick<Payment, "purchase" | "extension" | "createdAt" | "language">,
+): Payment => ({
+  ...more,
+  id: crypto.randomUUID(),
+  secret: newSecret(20),
+  title: sale.title,
+  price: sale.amount.minor,
+  amount: sale.amount.minor,
+  currency: sale.amount.currency,
+  credit: 0,
+  terms: 0,
+  refunded: 0,
+  creates: sale.creates.map(({ collection, id }) => ({ collection, id })),
+  heldUntil: null,
+  opens: sale.opens,
+  opensUntil: sale.until,
+  every: sale.every,
+  forCollection: sale.for?.collection ?? null,
+  forId: sale.for?.id ?? null,
+  once: sale.once,
+  buyerName: buyer.name,
+  buyerEmail: buyer.email,
+  accountId: buyer.accountId,
+  guest: buyer.accountId === null ? buyer.guest : null,
+  metadata,
+  returnTo,
+  cameFrom,
+  state: "open",
+  failedAt: null,
+  closedBecause: null,
+  cancelledAt: null,
+  subscriptionId: null,
+  renewal: false,
+  deal: null,
+  paidBy: null,
+  paidAt: null,
+  version: 0,
+});

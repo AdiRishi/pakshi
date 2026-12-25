@@ -33,6 +33,8 @@ export const AttentionItem = Schema.Struct({
         collection: Schema.String,
         id: Schema.String,
       }),
+      Schema.Struct({ place: Schema.Literal("payment"), id: Schema.String }),
+      Schema.Struct({ place: Schema.Literal("subscription"), id: Schema.String }),
     ]),
   ),
   /** Only for work that Pakshi has given up. `jobs.run_again` and `jobs.dismiss` take this ID. */

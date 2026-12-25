@@ -19,8 +19,9 @@ type Item = Answer<"attention.list">[number];
 
 /** Where an item leads, or nothing if this person doesn't see that part. */
 function linkOf({ opens }: Item, { collections }: Site): LinkProps | undefined {
-  const collection = collections.find(({ name }) => name === opens?.collection);
-  if (!opens || !collection) return undefined;
+  if (!opens || !("collection" in opens)) return undefined;
+  const collection = collections.find(({ name }) => name === opens.collection);
+  if (!collection) return undefined;
   const { name, made } = collection;
   const id = opens.place === "entry" ? opens.id : undefined;
   if (made === "form")
@@ -114,8 +115,7 @@ function Row({
 }
 
 const keyOf = ({ section, title, opens, at, failedJob }: Item) =>
-  failedJob ??
-  [section, title, opens?.collection, opens?.place === "entry" && opens.id, at].join(" ");
+  failedJob ?? [section, title, JSON.stringify(opens), at].join(" ");
 
 /** What somebody has to do. How many there are is what they look for, so it comes first. */
 function Waiting({ items }: { items: readonly Item[] }) {

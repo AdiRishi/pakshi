@@ -1,0 +1,210 @@
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
+
+import { ask, isSigned, understand } from "../provider-tools/index.ts";
+import {
+  NoticeForged,
+  type ChargeStanding,
+  type Checkout,
+  type History,
+  type PaymentProvider,
+  ProviderRefused,
+  type ProviderUnclear,
+  type RefundStanding,
+  type Standing,
+} from "../provider/index.ts";
+import { address, answer, secret } from "./api.ts";
+import * as Bank from "./bank.ts";
+
+const lateMillis = 86_400_000;
+const Refusal = Schema.fromJsonString(Schema.Struct({ message: Schema.String }));
+const reasonIn = (text: string) =>
+  Option.getOrNull(Option.map(Schema.decodeOption(Refusal)(text), ({ message }) => message));
+const Notice = Schema.Struct({
+  about: Schema.Literals(["checkout", "charge", "refund"]),
+  id: Schema.String,
+});
+const AllCheckouts = Schema.Struct({
+  checkouts: Schema.Array(Bank.Checkout),
+  charges: Schema.Array(Bank.Charge),
+  refunds: Schema.Array(Bank.Refund),
+});
+
+function standingOf(checkout: Bank.Checkout, now: number): Standing {
+  const { id, paidAt, arrivesAt, bounces, saves, closed, expiresAt } = checkout;
+  if (paidAt !== null && arrivesAt !== null) {
+    if (arrivesAt > now) return { state: "processing" };
+    if (bounces) return { state: "failed", reason: "The bank did not pay." };
+    const method = saves ? { reference: `card-of-${id}`, label: "Pretend 4242" } : null;
+    return { state: "paid", at: new Date(paidAt), reference: `checkout/${id}`, method };
+  }
+  return closed || expiresAt <= now
+    ? { state: "failed", reason: "Nobody paid before the page closed." }
+    : { state: "open" };
+}
+
+function chargeStandingOf(charge: Bank.Charge, now: number): ChargeStanding {
+  const { id, method, madeAt, arrivesAt, outcome } = charge;
+  if (outcome === "wants_buyer") return { state: "needs_buyer" };
+  if (outcome === "revoked") return { state: "revoked", reason: "The buyer ended the agreement." };
+  if (arrivesAt > now) return { state: "processing" };
+  if (outcome === "declined") return { state: "failed", reason: "The bank did not pay." };
+  const saved = { reference: method, label: "Pretend 4242" };
+  return { state: "paid", at: new Date(madeAt), reference: `charge/${id}`, method: saved };
+}
+
+const refundStandingOf = ({ at, fails }: Bank.Refund): RefundStanding =>
+  fails
+    ? { state: "failed", reason: "The bank sent it back." }
+    : { state: "done", at: new Date(at) };
+
+interface PretendOptions {
+  /** Answers without leaving this computer. */
+  readonly bank?: Bank.PretendBank;
+  /** `true` for the kind of provider where the buyer pays each renewal themselves. */
+  readonly byLink?: boolean;
+  readonly key?: string;
+}
+
+/** Collects pretend money, for development and tests. It has a page where you choose what happens. */
+export function pretendProvider({
+  bank,
+  byLink = false,
+  key = secret,
+}: PretendOptions = {}): PaymentProvider {
+  const send = (request: HttpClientRequest.HttpClientRequest) => {
+    const asked = ask("The pretend bank", HttpClientRequest.bearerToken(request, key), reasonIn);
+    if (!bank) return asked;
+    return Effect.clockWith((clock) =>
+      Effect.provideService(asked, FetchHttpClient.Fetch, async (input, init) =>
+        Effect.runPromise(
+          Effect.provideService(answer(bank, new Request(input, init)), Clock.Clock, clock),
+        ),
+      ),
+    );
+  };
+  const get = <Value>(path: string, schema: Schema.Codec<Value, unknown>) =>
+    Effect.flatMap(send(HttpClientRequest.get(`${address}${path}`)), ({ text }) =>
+      understand("The pretend bank", schema, text),
+    );
+  const post = <Value>(path: string, body: Schema.Json, schema: Schema.Codec<Value, unknown>) =>
+    Effect.flatMap(
+      send(
+        HttpClientRequest.post(`${address}${path}`).pipe(HttpClientRequest.bodyJsonUnsafe(body)),
+      ),
+      ({ ok, text }): Effect.Effect<Value, ProviderRefused | ProviderUnclear> =>
+        ok
+          ? understand("The pretend bank", schema, text)
+          : Effect.fail(new ProviderRefused({ message: reasonIn(text) ?? "It said no." })),
+    );
+
+  const look = Effect.fn("Pretend.look")(function* ({ id }: Checkout) {
+    const found = yield* get(`checkouts/${id}`, Schema.NullOr(Bank.Checkout));
+    return found && standingOf(found, yield* Clock.currentTimeMillis);
+  });
+
+  return {
+    name: "Pretend",
+    account: "pretend",
+    currencies: Intl.supportedValuesOf("currency"),
+    least: () => 30,
+    renewals: byLink
+      ? { kind: "by_link" }
+      : { kind: "automatic", most: null, savesForNothing: true, takesHours: () => 0 },
+    refunds: true,
+    open: Effect.fn("Pretend.open")(function* (checkout: Checkout) {
+      const { id, amount, lines, buyer, returnUrl, expiresAt, agreement } = checkout;
+      const body = {
+        id,
+        minor: amount.minor,
+        currency: amount.currency,
+        title: lines.map(({ title }) => title).join(", "),
+        returnUrl,
+        email: buyer.email,
+        expiresAt: expiresAt.getTime(),
+        saves: agreement !== null,
+      };
+      yield* post("checkouts", body, Bank.Checkout);
+      const url = new URL(`/pakshi/pretend/${id}`, returnUrl).href;
+      return { entrance: { kind: "redirect", url }, reference: null } as const;
+    }),
+    look,
+    close: Effect.fn("Pretend.close")(function* (checkout: Checkout) {
+      const { closes } = yield* post(
+        `checkouts/${checkout.id}/close`,
+        {},
+        Schema.Struct({ closes: Schema.Boolean }),
+      ).pipe(Effect.catchTag("ProviderRefused", Effect.die));
+      const standing = yield* look(checkout);
+      if (!standing) return { state: "failed", reason: "Nobody opened it." } as const;
+      if (standing.state !== "open" || closes) return standing;
+      const lateUntil = new Date(checkout.expiresAt.getTime() + lateMillis);
+      return { state: "abandoned", lateUntil } as const;
+    }),
+    charge: Effect.fn("Pretend.charge")(function* ({ id, amount, method }) {
+      const body = { id, minor: amount.minor, currency: amount.currency, method: method.reference };
+      const made = yield* post("charges", body, Bank.Charge);
+      return chargeStandingOf(made, yield* Clock.currentTimeMillis);
+    }),
+    lookCharge: Effect.fn("Pretend.lookCharge")(function* ({ id }) {
+      const found = yield* get(`charges/${id}`, Schema.NullOr(Bank.Charge));
+      return found && chargeStandingOf(found, yield* Clock.currentTimeMillis);
+    }),
+    forget: () => Effect.void,
+    refund: Effect.fn("Pretend.refund")(function* ({ id, payment, amount }) {
+      const body = { id, payment, minor: amount.minor, currency: amount.currency };
+      return refundStandingOf(yield* post("refunds", body, Bank.Refund));
+    }),
+    lookRefund: Effect.fn("Pretend.lookRefund")(function* ({ id }) {
+      const found = yield* get(`refunds/${id}`, Schema.NullOr(Bank.Refund));
+      return found && refundStandingOf(found);
+    }),
+    takenBack: Effect.fn("Pretend.takenBack")(function* (payment: string) {
+      const all = yield* get("refunds", Schema.Array(Bank.Refund));
+      return all
+        .filter((one) => one.payment === payment && !one.fails)
+        .map(({ id, minor, currency, why, at }) => ({
+          id,
+          why,
+          amount: { minor, currency },
+          at: new Date(at),
+        }));
+    }),
+    history: Effect.fn("Pretend.history")(function* (since: Date) {
+      const { checkouts, charges, refunds } = yield* get("history", AllCheckouts);
+      const from = since.getTime();
+      const paid: History["paid"] = [
+        ...checkouts.flatMap(({ id, minor, currency, email, madeAt, paidAt }) => {
+          const amount = { minor, currency };
+          return paidAt !== null && madeAt >= from
+            ? [{ about: "checkout", id, reference: null, amount, email } as const]
+            : [];
+        }),
+        ...charges.flatMap(({ id, minor, currency, madeAt, outcome }) => {
+          const amount = { minor, currency };
+          return outcome === "paid" && madeAt >= from
+            ? [{ about: "charge", id, reference: null, amount, email: null } as const]
+            : [];
+        }),
+      ];
+      const back = refunds.filter(({ at, fails }) => at >= from && !fails);
+      return { paid, takenBack: [...new Set(back.map(({ payment }) => payment))] };
+    }),
+    readNotice: Effect.fn("Pretend.readNotice")(function* ({ headers, body }) {
+      const signature = headers.get("pretend-signature") ?? "";
+      if (!(yield* isSigned(Redacted.make(secret), signature, body)))
+        return yield* new NoticeForged({ message: "Somebody else sent this." });
+      return yield* understand("The pretend bank", Notice, body).pipe(
+        Effect.catchTag("ProviderUnclear", () => Effect.succeed(null)),
+      );
+    }),
+    asksToReadNotices: false,
+    thanks: "",
+    check: Effect.asVoid(get("account", Schema.Struct({}))),
+  };
+}

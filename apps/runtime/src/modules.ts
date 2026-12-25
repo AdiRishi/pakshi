@@ -4,7 +4,8 @@ import { dataModule, type Collections, type Published } from "@repo/data";
 import { emailModule } from "@repo/email/runtime";
 import { filesModule } from "@repo/files/runtime";
 import { pagesModule } from "@repo/pages";
-import type { Database, Jobs, Module } from "@repo/runtime";
+import { paymentsModule, type Providers } from "@repo/payments/runtime";
+import type { Database, Jobs, Module, Site } from "@repo/runtime";
 import {
   allBackupRules,
   attentionModule,
@@ -17,8 +18,12 @@ import {
 import { searchModule, type SearchIndex } from "@repo/search/runtime";
 import { staffModule } from "@repo/staff/runtime";
 
+import { settingsOf } from "./providers.ts";
+
+type Services = Database | Jobs | Site | Collections | Published | Providers | SearchIndex;
+
 /** Everything that Pakshi can do, in the order in which their tables are made. */
-export const modules: readonly Module<Database | Jobs | Collections | Published | SearchIndex>[] = [
+export const modules: readonly Module<Services>[] = [
   releasesModule,
   jobsModule,
   limitsModule,
@@ -29,6 +34,7 @@ export const modules: readonly Module<Database | Jobs | Collections | Published 
   pagesModule,
   accountsModule,
   accessModule,
+  paymentsModule(settingsOf),
   searchModule,
   staffModule,
   attentionModule,

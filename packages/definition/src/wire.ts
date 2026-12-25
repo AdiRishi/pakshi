@@ -21,14 +21,6 @@ export const wireMoney = (minor: number, currency: string): WireMoney => ({
   $money: [minor, currency],
 });
 
-/** The number of decimals that people use for a currency. */
-export function decimalsOf(currency: string) {
-  return (
-    new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions()
-      .maximumFractionDigits ?? 2
-  );
-}
-
 export interface StoredImage {
   readonly id: string;
   readonly url: string;

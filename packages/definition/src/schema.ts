@@ -125,6 +125,8 @@ const HandlersSchema: Schema.Codec<Handlers> = Schema.Struct({
   workflows: Schema.Array(Schema.Struct({ name: Name, input: FieldsSchema })),
 });
 
+export { WireMoney };
+
 /**
  * A new Runtime also reads the releases that an older version of Pakshi stored, so a key that comes
  * later must be optional.

@@ -9,7 +9,7 @@ import { orRefuse } from "../../refusals.ts";
 import { Collections } from "../../schema/collections.ts";
 import type { Collection } from "../../schema/layout.ts";
 import { identifier } from "../../schema/text.ts";
-import type { RecordName } from "../../writing/records.ts";
+import type { RecordName } from "../../writing/looking.ts";
 import { statementsFor } from "../../writing/statements.ts";
 import { write } from "../../writing/write.ts";
 import { findForRecords, mayDo } from "../find.ts";

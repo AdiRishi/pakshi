@@ -7,10 +7,11 @@ import type { Condition } from "../reading/scope.ts";
 import { refuseWithoutAccount } from "../refusals.ts";
 import type { SiteCollections } from "../schema/collections.ts";
 import type { Collection } from "../schema/layout.ts";
+import { AfterDeleting } from "./after-deleting.ts";
 import type { Change } from "./changes.ts";
 import { cascade, deleteRecords, expireHolds, releaseHold } from "./deleting.ts";
 import { deletingRules, savingRules } from "./rules.ts";
-import { bringBackRecord, createRecord, updateRecord, upsertRecord } from "./saving.ts";
+import { bringBackRecord, createRecord, keepRecord, updateRecord, upsertRecord } from "./saving.ts";
 import { held, targeted, toStatement, type Step } from "./steps.ts";
 
 /**
@@ -34,11 +35,13 @@ export const statementsFor = Effect.fnUntraced(function* (
   );
   // A deletion that goes on anyway looks at nobody who still needs what it deletes.
   const canBeStopped = deletions.some((change) => "anyway" in change && !change.anyway);
-  const steps: readonly Step[] = [
+  const before: readonly Step[] = [
     ...collectionsOf(changes).map((collection) => expireHolds(collection, now)),
     ...changes.flatMap((change) => rememberPlaces(collections, change)),
     ...changes.flatMap((change) => stepsOf(change, now)),
     ...followed.steps,
+  ];
+  const after: readonly Step[] = [
     ...collectionsOf(changes.filter(isSaving)).flatMap((collection) =>
       savingRules(collections, collection, addedTo(collection, changes)),
     ),
@@ -46,7 +49,9 @@ export const statementsFor = Effect.fnUntraced(function* (
   ];
   return [
     ...accountsIn(changes).map(withoutAccount),
-    ...steps.map(run),
+    ...before.map(run),
+    ...(deletions.length ? yield* yield* AfterDeleting : []),
+    ...after.map(run),
     ...(yield* deletedEntries(collections, followed.names)),
     run({ text: "DELETE FROM pakshi_touched" }),
     run({ text: "DELETE FROM pakshi_places_before" }),
@@ -87,6 +92,8 @@ function stepsOf(change: Change, now: number): readonly Step[] {
       return deleteRecords(change, now);
     case "bringBack":
       return bringBackRecord(change, now);
+    case "keep":
+      return keepRecord(change, now);
     case "release":
       return releaseHold(change, now);
   }
@@ -111,6 +118,8 @@ function placeBefore(change: Change): Condition | undefined {
         : held({ where: { text: "e.id = ?", values: [change.record.id] }, account: null });
     case "bringBack":
       return undefined;
+    case "keep":
+      return held({ where: { text: "e.id = ?", values: [change.id] }, account: null });
     case "release":
       return held(change.target);
     default:
