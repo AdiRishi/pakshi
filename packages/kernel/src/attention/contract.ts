@@ -46,8 +46,15 @@ export const AttentionItem = Schema.Struct({
       Schema.Struct({ place: Schema.Literal("payments") }),
     ]),
   ),
-  /** Only for work that Pakshi has given up, for `jobs.run_again` and `jobs.dismiss`. */
-  failedJobs: Schema.optionalKey(Schema.NonEmptyArray(Schema.String)),
+  /** Only for work that Pakshi has given up. */
+  failedJobs: Schema.optionalKey(
+    Schema.Struct({
+      /** For `jobs.run_again` and `jobs.dismiss`. */
+      ids: Schema.NonEmptyArray(Schema.String),
+      /** Not for an email with a code or a link for one person, because Pakshi doesn't keep it. */
+      canRunAgain: Schema.Boolean,
+    }),
+  ),
 });
 export type AttentionItem = typeof AttentionItem.Type;
 

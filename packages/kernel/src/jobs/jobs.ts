@@ -17,7 +17,15 @@ export interface JobMessage {
   readonly id: string;
   readonly name: string;
   readonly payload: Json;
+  /** For a secret payload: what the database keeps in its place if the job fails. */
+  readonly shown?: Json;
 }
+export const JobMessage: Schema.Codec<JobMessage> = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  payload: Schema.Json,
+  shown: Schema.optionalKey(Schema.Json),
+});
 
 export interface JobQueue {
   readonly sendBatch: (
@@ -47,6 +55,15 @@ export class Jobs extends Context.Service<
     readonly send: <Payload>(
       job: JobWith<Payload>,
       payload: Payload,
+    ) => Effect.Effect<void, QueueFailed>;
+    /**
+     * Sends one whose payload nobody else may read, such as a code for signing in. It is never in the
+     * database, so staff see `shown` if it fails, and nobody can start it again.
+     */
+    readonly sendSecret: <Payload>(
+      job: JobWith<Payload>,
+      payload: Payload,
+      shown: Json,
     ) => Effect.Effect<void, QueueFailed>;
     /**
      * Gives you a statement for the batch that makes the change, so that both are saved or neither
@@ -154,6 +171,11 @@ const make = Effect.fnUntraced(function* (queue: JobQueue) {
     send: Effect.fnUntraced(function* (job, payload) {
       yield* enqueue([
         { id: crypto.randomUUID(), name: job._tag, payload: yield* encode(job, payload) },
+      ]);
+    }),
+    sendSecret: Effect.fnUntraced(function* (job, payload, shown) {
+      yield* enqueue([
+        { id: crypto.randomUUID(), name: job._tag, payload: yield* encode(job, payload), shown },
       ]);
     }),
     save: Effect.fnUntraced(function* (job, payload, { key, at } = {}) {

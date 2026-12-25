@@ -11,7 +11,7 @@ import { useExplain } from "../errors.ts";
 type FailedJobs = NonNullable<Answer<"attention.list">[number]["failedJobs"]>;
 
 /** For work that Pakshi has given up, such as emails that nobody took. */
-export function FailedWork({ ids, title }: { ids: FailedJobs; title: string }) {
+export function FailedWork({ ids, canRunAgain, title }: FailedJobs & { title: string }) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const explain = useExplain();
@@ -33,13 +33,15 @@ export function FailedWork({ ids, title }: { ids: FailedJobs; title: string }) {
   });
   return (
     <div className="flex flex-wrap gap-2 pb-4 pl-17">
-      <Button
-        aria-label={`${t("common.retry")}: ${title}`}
-        pending={run.isPending}
-        onClick={() => run.mutate()}
-      >
-        {t("common.retry")}
-      </Button>
+      {canRunAgain && (
+        <Button
+          aria-label={`${t("common.retry")}: ${title}`}
+          pending={run.isPending}
+          onClick={() => run.mutate()}
+        >
+          {t("common.retry")}
+        </Button>
+      )}
       <Button
         variant="quiet"
         aria-label={`${t("today.dismiss")}: ${title}`}

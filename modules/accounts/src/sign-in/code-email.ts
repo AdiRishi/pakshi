@@ -55,12 +55,12 @@ Si ce n'était pas vous, vous pouvez ignorer cet e-mail.`,
  */
 export const emailCode = Effect.fnUntraced(function* (
   to: string,
-  code: string,
+  { code, expires }: { readonly code: string; readonly expires: number },
   language: TextLanguage,
 ) {
   const { name, accounts } = (yield* Call).release.definition;
   const account = yield* Effect.orDie(findByEmail(to));
   const isStranger = accounts?.join === "invited" && !account;
   const words = isStranger ? strangerWords(name) : codeWords(showCode(code), name);
-  yield* (yield* Email).send({ to, ...words[language] });
+  yield* (yield* Email).send({ to, ...words[language], secret: { until: expires } });
 });

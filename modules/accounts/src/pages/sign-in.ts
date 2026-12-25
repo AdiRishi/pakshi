@@ -132,10 +132,10 @@ export const sendCode = Effect.fnUntraced(function* (
     });
   if (!(yield* mayEmail(email, (yield* Call).visitor?.address ?? null)))
     return yield* showSignIn(visit, returnTo, { status: 429, email, problem: say.tooMany });
-  const { code, save, cookie } = yield* startAttempt(email, returnTo);
+  const { save, cookie, ...attempt } = yield* startAttempt(email, returnTo);
   const { batch } = yield* Database;
   yield* Effect.orDie(batch([save]));
-  yield* Effect.orDie(emailCode(email, code, visit.language.texts));
+  yield* Effect.orDie(emailCode(email, attempt, visit.language.texts));
   return yield* goOn(visit, `${signInPath}/code`, [cookie]);
 });
 

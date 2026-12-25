@@ -115,6 +115,7 @@ const sendEmail = Effect.fnUntraced(function* (subject: Subject) {
     subject: title,
     text: paragraphs.filter((text) => text !== null).join("\n\n"),
     once: `payments:${news.id}`,
+    secret: false,
   }).pipe(
     // The site has no email any more, or the address can't be one. The money is where it should be.
     Effect.catchTag("Refusal", (refusal) =>

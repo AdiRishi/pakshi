@@ -23,7 +23,7 @@ it("lets staff try again what Pakshi has given up, or dismiss it", async () => {
     (await owner.call("attention.list", {})).find(({ section }) => section === "problem");
   expect((await problem())?.failedJobs).toBeUndefined();
   await advanceTo(start.getTime() + 7 * 3_600_000);
-  const ids = (await problem())?.failedJobs ?? [""];
+  const ids = (await problem())?.failedJobs?.ids ?? [""];
 
   const editor = await openAsColleague(owner, "Edda", "editor");
   await expect(editor.call("jobs.run_again", { ids })).rejects.toMatchObject({ code: "not_found" });

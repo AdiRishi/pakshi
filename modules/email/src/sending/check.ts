@@ -16,7 +16,7 @@ const notAnAddress = (field: "to" | "replyTo") =>
   refused(field, `${field} isn't an email address. Write one such as "asha@example.com".`);
 
 /** Refuses an email that could never arrive, while somebody can still correct it. */
-export const checkEmail = Effect.fnUntraced(function* (email: NewEmail) {
+export const checkEmail = Effect.fnUntraced(function* (email: Omit<NewEmail, "once" | "secret">) {
   const to = email.to.trim();
   const replyTo = email.replyTo?.trim() ?? null;
   // A visitor's name in a subject can bring a line break, which would end the header.

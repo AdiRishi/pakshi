@@ -1,6 +1,7 @@
 import type { SiteDefinition } from "@repo/definition";
 import { StaffAddresses } from "@repo/email";
 import {
+  cloudflareDelivery,
   emailLayer,
   emailModule,
   simulatedDelivery,
@@ -74,7 +75,14 @@ interface Options {
   readonly pages?: SiteDefinition["pages"];
   /** Stands for Google. Without it, nothing leaves the site. */
   readonly google?: typeof fetch;
+  /** Stands for a mail service that takes nothing. Its code is Cloudflare's own. */
+  readonly refusesEmails?: string;
 }
+
+const refusing = (code: string) =>
+  cloudflareDelivery({
+    send: () => Promise.reject(Object.assign(new Error("No."), { code })),
+  });
 
 /**
  * Starts the module. A cart stands for the other modules: it moves when a guest signs in, and goes
@@ -85,6 +93,7 @@ export async function openSite({
   timeZone = "Asia/Kolkata",
   pages: ownPages = {},
   google = () => Promise.reject(new Error("Offline.")),
+  refusesEmails,
 }: Options = {}) {
   const carts = Layer.effectContext(
     Effect.map(Database, ({ sql }) =>
@@ -114,6 +123,7 @@ export async function openSite({
       { id: "email-simulation", migrations: simulatedEmailMigrations },
       { id: "carts", migrations: [["CREATE TABLE carts (owner TEXT NOT NULL) STRICT"]] },
     ],
+    ...(refusesEmails !== undefined && { onFailedJob: () => undefined }),
     layer: accountsLayer.pipe(
       Layer.provideMerge(carts),
       Layer.provideMerge(signedInLayer),
@@ -121,7 +131,7 @@ export async function openSite({
         Layer.mergeAll(
           emailLayer.pipe(
             Layer.provide([
-              simulatedDelivery,
+              refusesEmails === undefined ? simulatedDelivery : refusing(refusesEmails),
               Layer.succeed(StaffAddresses, {
                 list: () => Effect.succeed([]),
                 find: (email) => Effect.succeed({ email, language: null }),
@@ -163,6 +173,7 @@ export async function openSite({
       return /\d{4} \d{4}/u.exec(last?.text ?? "")?.[0] ?? "";
     },
     ask: site.ask,
+    settle: site.settle,
     /** What the command line prints: a link, or why there is none. */
     linkFor: (email: string) =>
       during(

@@ -60,6 +60,7 @@ export const tellBuyer = Effect.fn("shop.tellBuyer")(function* ({
     subject: about === "sent" ? say.sent(number) : say.ready(number),
     text: paragraphs.filter(Boolean).join("\n\n"),
     once: `shop:about:${mail}`,
+    secret: false,
   }).pipe(
     // The site has no email any more, or the address can't be one.
     Effect.catchTag("Refusal", (refusal) =>

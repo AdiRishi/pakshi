@@ -75,6 +75,60 @@ it("gives up on an address that is refused, and waits when Cloudflare is busy", 
   ]);
 });
 
+it("keeps the subject and the text of a secret email from staff and out of the database", async () => {
+  let isBusy = true;
+  const sent: EmailMessageBuilder[] = [];
+  const site = await openSite({
+    binding: {
+      send: async (email: EmailMessage | EmailMessageBuilder) => {
+        if ("raw" in email) throw new Error("Pakshi sends no raw message.");
+        if (isBusy) throw Object.assign(new Error("No."), { code: "E_DAILY_LIMIT_EXCEEDED" });
+        sent.push(email);
+        return { messageId: "1" };
+      },
+    },
+  });
+  await site.send({
+    to: "asha@home.example",
+    subject: "1613 5817 is your code",
+    text: "Your code is 1613 5817.",
+    secret: true,
+  });
+  expect(await site.everythingStored()).not.toContain("asha@home.example");
+  const [message] = site.queue;
+  expect(await site.deliver(message!)).toBe(false);
+  expect(await site.problems()).toMatchObject([
+    {
+      title: "asha@home.example didn't get an email with a code or a link that is only for them",
+      detail: expect.stringContaining("as many emails as it may in one day"),
+    },
+  ]);
+  expect(await site.everythingStored()).not.toContain("1613 5817");
+
+  isBusy = false;
+  expect(await site.deliver(message!, 2)).toBe(true);
+  expect(sent).toMatchObject([{ subject: "1613 5817 is your code" }]);
+  expect(await site.problems()).toEqual([]);
+});
+
+it("lets staff dismiss a secret email that nobody took, and not send it again", async () => {
+  const site = await openSite({
+    binding: {
+      send: async () => {
+        throw Object.assign(new Error("No."), { code: "E_RECIPIENT_SUPPRESSED" });
+      },
+    },
+  });
+  await site.send({ to: "asha@home.example", secret: true });
+  await site.deliverAll();
+  const [problem] = await site.problems();
+  const { ids = [], canRunAgain } = problem?.failedJobs ?? {};
+  expect(canRunAgain).toBe(false);
+  expect(await site.runAgain(ids)).toMatchObject({ refused: { code: "not_found" } });
+  await site.dismiss(ids);
+  expect(await site.problems()).toEqual([]);
+});
+
 it("tells staff once why many emails failed, and sends all of them again together", async () => {
   let isSetUp = false;
   const sent: EmailMessageBuilder[] = [];
@@ -110,7 +164,7 @@ it("tells staff once why many emails failed, and sends all of them again togethe
     }),
   );
   isSetUp = true;
-  const ids = problems.flatMap(({ failedJobs = [] }) => failedJobs);
+  const ids = problems.flatMap(({ failedJobs }) => failedJobs?.ids ?? []);
   expect(ids).toHaveLength(4);
   await site.runAgain(ids);
   await site.deliverAll();

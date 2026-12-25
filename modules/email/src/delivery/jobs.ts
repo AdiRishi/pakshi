@@ -16,8 +16,15 @@ export const deliverJob = call("email.deliver", {
     unsubscribe: Schema.NullOr(Schema.String),
     subject: Schema.String,
     text: Schema.String,
+    /** When what it holds stops working. `null` if it doesn't. */
+    until: Schema.NullOr(Schema.Int),
   },
   output: Schema.Void,
+});
+/** What staff learn about one that didn't go out. A secret one has no subject here. */
+export const ShownEmail = Schema.Struct({
+  to: Schema.String,
+  subject: Schema.optionalKey(Schema.String),
 });
 export const EmailJobs = calls(deliverJob);
 
@@ -52,6 +59,15 @@ export const emailJobs = EmailJobs.toLayer(
               words: {
                 en: "The site stopped sending emails before this one went out.",
                 fr: "Le site a cessé d'envoyer des e-mails avant le départ de celui-ci.",
+              },
+            });
+          if (email.until !== null && (yield* Clock.currentTimeMillis) >= email.until)
+            return yield* new Refusal({
+              code: "invalid",
+              message: "What this email holds stopped working before the email could go out.",
+              words: {
+                en: "It could not go out before its code or link stopped working. They can ask for a new one.",
+                fr: "Il n'a pas pu partir avant que son code ou son lien cesse de fonctionner. Cette personne peut en demander un autre.",
               },
             });
           const [sent] = yield* sql`SELECT id FROM email_sent WHERE id = ${email.id}`;

@@ -131,7 +131,7 @@ function Row({
 }
 
 const keyOf = ({ section, title, opens, at, failedJobs }: Item) =>
-  failedJobs?.[0] ?? [section, title, JSON.stringify(opens), at].join(" ");
+  failedJobs?.ids[0] ?? [section, title, JSON.stringify(opens), at].join(" ");
 
 /** What somebody has to do. How many there are is what they look for, so it comes first. */
 function Waiting({ items }: { items: readonly Item[] }) {
@@ -180,7 +180,7 @@ function Waiting({ items }: { items: readonly Item[] }) {
               </Row>
               {failedJobs && (
                 <Suspense>
-                  <FailedWork ids={failedJobs} title={title} />
+                  <FailedWork {...failedJobs} title={title} />
                 </Suspense>
               )}
             </li>

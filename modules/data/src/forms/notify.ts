@@ -165,6 +165,7 @@ export const notify = Effect.fn("data.notify")(function* ({
         area: "records",
         texts,
         replyTo,
+        secret: false,
         once: `data:notify:${id}:${address}`,
       }),
     ),
