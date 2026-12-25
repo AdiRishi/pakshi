@@ -35,6 +35,16 @@ it("keeps the scripts of the release before, and nothing else of it", async () =
   expect(await status("/assets/one.js")).toBe(404);
 });
 
+it("needs the permission for Vectorize only for a site with a search", async () => {
+  const shop = openShop();
+  await shop.deploy(withSearch("one"));
+  shop.account.refuseVectorize();
+  await expect(shop.deploy(withSearch("two"))).rejects.toThrow("Vectorize: Edit");
+  await shop.deploy(buildOf("two"));
+  await shop.rollBack();
+  expect(await shop.page()).toEqual(online("one", 1));
+});
+
 it("deploys without the old scripts if Cloudflare no longer has them", async () => {
   const shop = openShop();
   await shop.deploy(buildOf("one"));

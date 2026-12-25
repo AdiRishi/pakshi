@@ -2,7 +2,6 @@ import * as Effect from "effect/Effect";
 
 import { findQueues, type Queue } from "../cloudflare/queues.ts";
 import { findBucket, findDatabase } from "../cloudflare/storage.ts";
-import { findVectors } from "../cloudflare/vectors.ts";
 import {
   findWorker,
   listLiveVersions,
@@ -33,10 +32,8 @@ export interface FoundSite {
   readonly runtime: FoundWorker | null;
   readonly database: string | null;
   readonly bucket: string | null;
-  /** The passages and words that a search looks through. */
+  /** The passages and words that a search looks through. It is made before the search indexes. */
   readonly searchDatabase: string | null;
-  /** What they mean, in an index for each model that the search ever used. */
-  readonly searchIndexes: readonly string[];
   readonly jobs: Queue | null;
   readonly deadJobs: Queue | null;
 }
@@ -71,7 +68,6 @@ export const lookAtSite = Effect.fn("lookAtSite")(function* (name: string) {
       database: findDatabase(names.database),
       bucket: findBucket(names.bucket),
       searchDatabase: findDatabase(names.searchDatabase),
-      searchIndexes: findVectors(names.mark),
       queues: findQueues([names.jobs, names.deadJobs]),
     },
     { concurrency: "unbounded" },

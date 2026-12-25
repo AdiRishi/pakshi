@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
 
 import { deleteQueue, releaseQueue } from "./cloudflare/queues.ts";
 import { deleteBucket, deleteDatabase } from "./cloudflare/storage.ts";
-import { deleteVectors } from "./cloudflare/vectors.ts";
+import { deleteVectors, findVectors } from "./cloudflare/vectors.ts";
 import { deleteWorker } from "./cloudflare/workers.ts";
 import { type FoundSite, lookAtSite } from "./site/look.ts";
 
@@ -23,9 +23,11 @@ export const findOwned = Effect.fn("findOwned")(function* (name: string) {
   const site = ours(state.site);
   const runtime = ours(state.runtime);
   if (!site && !runtime) return yield* new NothingToDestroy({ site: name });
-  const { names, database, searchDatabase, searchIndexes, bucket, jobs, deadJobs } = state;
+  const { names, database, searchDatabase, bucket, jobs, deadJobs } = state;
+  const searchIndexes = searchDatabase === null ? [] : yield* findVectors(names.mark);
   return {
     ...state,
+    searchIndexes,
     site,
     runtime,
     words: [
@@ -55,8 +57,9 @@ export const destroySite = Effect.fn("destroySite")(function* ({
   deadJobs,
 }: Effect.Success<ReturnType<typeof findOwned>>) {
   if (database !== null) yield* deleteDatabase(names.database, database);
-  if (searchDatabase !== null) yield* deleteDatabase(names.searchDatabase, searchDatabase);
+  // Its database goes last, because it says that there can be indexes.
   yield* Effect.forEach(searchIndexes, deleteVectors, { discard: true });
+  if (searchDatabase !== null) yield* deleteDatabase(names.searchDatabase, searchDatabase);
   if (bucket !== null) yield* deleteBucket(names.bucket);
   const queues = [jobs, deadJobs].flatMap((queue) => queue ?? []);
   // A Worker that reads a queue can't be deleted, and neither can a queue that a Worker writes to.

@@ -393,6 +393,7 @@ export function fakeAccount() {
     const { method } = request;
     if (product === "workers") return workersApi(method, [kind ?? "", ...rest], url, request);
     if (product === "d1") return databasesApi(method, rest, url, request);
+    if (product === "vectorize" && !hasVectorize) return refuse(403, 10000, "Authentication error");
     if (product === "vectorize") return indexesApi(method, rest.slice(1), request);
     if (product === "r2") return bucketsApi(method, rest, request);
     if (product === "queues")
@@ -461,6 +462,7 @@ export function fakeAccount() {
       : runSite(version, url);
   }
 
+  let hasVectorize = true;
   let requests = 0;
   let stop: {
     readonly at: number;
@@ -494,6 +496,8 @@ export function fakeAccount() {
     domains,
     liveVersion,
     uploaded,
+    /** Its token has no permission for Vectorize. */
+    refuseVectorize: () => void (hasVectorize = false),
     /** What a visitor gets once Cloudflare's servers agree again. */
     async visit(address: string) {
       for (const worker of workers.values()) worker.unsettled = 0;

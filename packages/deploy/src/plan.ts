@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 
 import type { SiteBuild } from "./build/read-build.ts";
 import type { RuntimeBuild } from "./build/runtime-build.ts";
+import { findVectors } from "./cloudflare/vectors.ts";
 import { readSchedule } from "./cloudflare/workers.ts";
 import { secretNames } from "./site/copy-version.ts";
 import { SecretsMissing } from "./site/errors.ts";
@@ -21,6 +22,8 @@ export interface Deployment {
 /** What a deployment would change. Nothing has been changed when it exists. */
 export interface Plan extends Deployment {
   readonly found: FoundSite;
+  /** Only looked up for a site with a search, because the others need no permission for it. */
+  readonly searchIndexes: readonly string[];
   /** What the account doesn't have yet, in words. */
   readonly missing: readonly string[];
   readonly uploadRuntime: boolean;
@@ -38,9 +41,9 @@ export const planDeployment = Effect.fn("planDeployment")(function* (deployment:
   const { name, build } = deployment;
   const found = yield* lookAtSite(name);
   yield* checkOwner(found);
-  const { names, site, runtime, database, bucket, jobs, deadJobs, searchDatabase, searchIndexes } =
-    found;
+  const { names, site, runtime, database, bucket, jobs, deadJobs, searchDatabase } = found;
   const { search } = build.definition;
+  const searchIndexes = search ? yield* findVectors(names.mark) : [];
 
   const stored = new Set(site?.live ? secretNames(site.live) : []);
   const unset = build.definition.secrets.filter((secret) => !stored.has(secret));
@@ -70,6 +73,7 @@ export const planDeployment = Effect.fn("planDeployment")(function* (deployment:
   const plan: Plan = {
     ...deployment,
     found,
+    searchIndexes,
     missing: [
       ...(site?.live ? [] : [`the Worker ${names.site}`]),
       ...(runtime?.live ? [] : [`the Worker ${names.runtime}`]),

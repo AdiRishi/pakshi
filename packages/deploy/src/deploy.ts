@@ -30,13 +30,13 @@ import {
 } from "./site/runtime-version.ts";
 import { switchTo } from "./site/switch.ts";
 
-/** Gives the database of the search. A site that had a search once keeps it for a rollback. */
-const createSearch = Effect.fnUntraced(function* ({ build, found }: Plan) {
-  const { names, searchDatabase, searchIndexes } = found;
-  if (!build.definition.search)
-    return searchIndexes.includes(names.searchIndex) ? searchDatabase : null;
+/** Gives the database of the search. */
+const createSearch = Effect.fnUntraced(function* ({ build, found, searchIndexes }: Plan) {
+  const { names, searchDatabase } = found;
+  if (!build.definition.search) return null;
+  const database = searchDatabase ?? (yield* createDatabase(names.searchDatabase));
   yield* createVectors(names.searchIndex, names.mark, searchIndexes);
-  return searchDatabase ?? (yield* createDatabase(names.searchDatabase));
+  return database;
 });
 
 const createStorage = (plan: Plan) => {
