@@ -47,8 +47,8 @@ export interface Meaning {
   ) => Effect.Effect<readonly { readonly id: string; readonly closeness: number }[], MeaningFailed>;
 }
 
-/** Cloudflare documents this limit for the model. */
-export const savedAtOnce = 32;
+/** Vectorize takes 1,000 in one write from a Worker. */
+export const savedAtOnce = 960;
 export const closestAtOnce = 100;
 
 /** A computer without Workers AI and Vectorize finds nothing by meaning. */

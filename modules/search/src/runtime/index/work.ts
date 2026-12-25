@@ -74,7 +74,8 @@ const updateSome = Effect.fnUntraced(function* (some: readonly Waiting[], madeFo
   return done.length === some.length;
 });
 
-const entriesAtOnce = 20;
+/** A long talk is thousands of passages, and all of these are in memory together. */
+const entriesAtOnce = 50;
 
 /**
  * First the words of the entries that wait, the newest first, and then what the passages mean. A
