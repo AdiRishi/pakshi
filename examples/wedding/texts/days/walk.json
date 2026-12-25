@@ -1,0 +1,23 @@
+{
+  "fields": {
+    "title": "The walk",
+    "part": "walk",
+    "onFrontPage": true,
+    "starts": "2027-06-20T11:00",
+    "ends": "2027-06-20T14:00",
+    "place": "The car park at the end of Glen Nevis",
+    "map": "https://www.openstreetmap.org/#map=15/56.7720/-4.9880",
+    "wear": "Shoes with a grip and a raincoat. The path is stony, and about an hour each way.",
+    "words": "<p>We walk to the waterfall, slowly, because of the night before. Nobody climbs Ben Nevis unless they really want to.</p><p>There is soup from flasks at the top, and leftover cake. If your knees say no, sit in the café at the start of the glen and we meet you there at two.</p>"
+  },
+  "translations": {
+    "pl": {
+      "fields": {
+        "title": "Spacer",
+        "wear": "Buty z dobrą podeszwą i kurtka przeciwdeszczowa. Ścieżka jest kamienista, około godziny w jedną stronę.",
+        "words": "<p>Idziemy do wodospadu, powoli, ze względu na poprzednią noc. Nikt nie wchodzi na Ben Nevis, chyba że bardzo chce.</p><p>Na miejscu jest zupa z termosów i resztki ciasta. Jeśli kolana mówią nie, usiądźcie w kawiarni na początku doliny. Spotkamy się tam o drugiej.</p>",
+        "place": "Parking na końcu doliny Glen Nevis"
+      }
+    }
+  }
+}

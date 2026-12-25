@@ -1,0 +1,23 @@
+# Working on this site
+
+This site runs on Pakshi. You haven't seen this framework before, so read its guides before you write code. They are in `node_modules/pakshi/docs` and fit the installed version.
+
+1. Read `node_modules/pakshi/docs/what-to-use.md`. It names the feature and the guide for each job.
+2. Read the guide for each job that you have. Each one starts with code that you can copy.
+3. Look up exact names in `node_modules/pakshi/docs/reference.md`.
+
+`src/site.ts` says what the site stores and which features it has. Everything else imports `site` from it.
+
+## Commands
+
+- `npm run dev` starts the site and Studio, where staff work, and prints both addresses.
+- `npm run check` checks the types and runs the tests. It must pass before you are done.
+
+## Mistakes that no error shows
+
+- `list()` returns 25 items. Pass `limit`, follow `nextCursor`, or use `all()`.
+- Reads leave private fields out. After `withPrivate: true`, check who is asking and return only the fields that the page needs.
+- For what belongs to the visitor, use `site.data.<name>.mine`. Without `mine` you reach everybody's records.
+- In a component, call a server function through `useServerFn`. Otherwise its redirect to a payment or sign-in page does nothing.
+- The page in `returnTo` doesn't prove that somebody paid. The `payment.paid` event and `site.access` do.
+- Show money with `price.text`. `price.minor` is in pence or paise.
