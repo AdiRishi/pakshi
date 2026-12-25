@@ -14,6 +14,7 @@
     "lint": "oxlint --disable-nested-config && oxfmt --check",
     "lint:fix": "oxlint --disable-nested-config --fix && oxfmt",
     "prepare": "effect-tsgo patch --typescript --oxlint",
+    "release": "turbo run compile && changeset publish",
     "sync:repos": "node tooling/packaging/src/vendor-effect.ts",
     "test": "turbo run test",
     "typecheck": "turbo run typecheck"

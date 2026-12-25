@@ -99,3 +99,7 @@ staff ─> Studio ─> Runtime
 ## Work on Pakshi
 
 Read [AGENTS.md](AGENTS.md) first. Use the Node version in `.node-version` and the pnpm version in `package.json`. `pnpm lint`, `pnpm typecheck`, `pnpm check:boundaries`, `pnpm check:exports` and `pnpm test` check a change.
+
+## Release the packages
+
+`pakshi`, `@pakshi/cli`, `create-pakshi` and `@pakshi/module` always have the same version. `pnpm changeset` describes a change for the people who use them, and `pnpm changeset version` turns those descriptions into a new version. After `npm login`, `pnpm release` publishes every version that isn't on npm yet.

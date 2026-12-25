@@ -9,6 +9,6 @@ it("asks npm only for pakshi", async () => {
   const { installed } = copy;
   expect(await namedPackages(installed)).toEqual(["pakshi"]);
   expect(JSON.parse(await readFile(join(installed, "package.json"), "utf8"))).toMatchObject({
-    peerDependencies: { pakshi: "^0.0.0" },
+    peerDependencies: { pakshi: "^0.1.0" },
   });
 });

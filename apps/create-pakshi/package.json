@@ -1,8 +1,22 @@
 {
   "name": "create-pakshi",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Makes a new website that runs on Pakshi.",
+  "keywords": [
+    "cloudflare",
+    "create",
+    "pakshi",
+    "starter",
+    "website"
+  ],
+  "homepage": "https://adirishi.github.io/pakshi/start",
+  "bugs": "https://github.com/AdiRishi/pakshi/issues",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AdiRishi/pakshi.git",
+    "directory": "apps/create-pakshi"
+  },
   "bin": {
     "create-pakshi": "./dist/index.js"
   },

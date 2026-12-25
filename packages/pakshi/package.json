@@ -1,8 +1,26 @@
 {
   "name": "pakshi",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "What a site imports: `defineSite`, the client for its data, components for React, and helpers for its tests.",
+  "keywords": [
+    "cloudflare",
+    "cloudflare-workers",
+    "cms",
+    "framework",
+    "pakshi",
+    "react",
+    "tanstack-start",
+    "typescript",
+    "website"
+  ],
+  "homepage": "https://adirishi.github.io/pakshi",
+  "bugs": "https://github.com/AdiRishi/pakshi/issues",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AdiRishi/pakshi.git",
+    "directory": "packages/pakshi"
+  },
   "type": "module",
   "sideEffects": false,
   "imports": {
