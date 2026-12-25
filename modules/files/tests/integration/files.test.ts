@@ -66,8 +66,12 @@ it("opens a private file for an hour, and only in the browser that asked", async
 });
 
 it("opens a private file for the member of staff who asked", async () => {
-  const mira = site.browser({ staff: { id: "1", name: "Mira", email: "mira@birds.example" } });
-  const jon = site.browser({ staff: { id: "2", name: "Jon", email: "jon@birds.example" } });
+  const mira = site.browser({
+    staff: { id: "1", name: "Mira", email: "mira@birds.example", areas: ["content"] },
+  });
+  const jon = site.browser({
+    staff: { id: "2", name: "Jon", email: "jon@birds.example", areas: ["content"] },
+  });
   const file = await mira.describe(await mira.save(png(), image), "private");
   assert(file);
   expect((await mira.open(file.url)).status).toBe(200);
