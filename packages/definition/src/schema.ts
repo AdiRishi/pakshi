@@ -167,6 +167,7 @@ const PaymentProvider: Schema.Codec<SitePaymentProvider> = Schema.Struct({
   notices: optional(Schema.Struct({ thanks: Schema.String })),
 });
 
+export { describeIssue, strictly } from "./strictly.ts";
 export { WireDate, WireImage, WireMoney, WireText };
 
 export const OutgoingEmailSchema: Schema.Codec<OutgoingEmail> = Schema.Struct({

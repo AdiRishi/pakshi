@@ -19,6 +19,3 @@ export class OnlyDeployer extends HttpApiMiddleware.Service<OnlyDeployer>()(
 export const AlsoFor = Context.Reference<readonly DeployerPurpose[]>("@repo/definition/AlsoFor", {
   defaultValue: () => [],
 });
-
-/** Refuses a property that the contract doesn't have, and lists every mistake at once. */
-export const strictly = { onExcessProperty: "error", errors: "all" } as const;

@@ -1,9 +1,10 @@
 import type { SiteDefinition } from "@repo/definition";
-import { SiteDefinitionSchema } from "@repo/definition/schema";
+import { describeIssue, SiteDefinitionSchema, strictly } from "@repo/definition/schema";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import type { ParseOptions } from "effect/SchemaAST";
 
 import type { Module } from "../cloudflare/workers.ts";
 import {
@@ -43,14 +44,26 @@ export const readBuild = Effect.fn("readBuild")(
   function* (directory: string) {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const read = <A>(file: string, schema: Schema.Codec<A, unknown>) =>
+    const read = <A>(
+      file: string,
+      schema: Schema.Codec<A, unknown>,
+      { advice = "", ...options }: ParseOptions & { readonly advice?: string } = {},
+    ) =>
       fs.readFileString(path.join(directory, file)).pipe(
-        Effect.flatMap(Schema.decodeEffect(Schema.fromJsonString(schema))),
-        Effect.catchTag("SchemaError", ({ message }) =>
-          Effect.fail(new BuildUnreadable({ directory, detail: `${file} is wrong: ${message}.` })),
+        Effect.flatMap(Schema.decodeEffect(Schema.fromJsonString(schema), options)),
+        Effect.catchTag("SchemaError", ({ issue }) =>
+          Effect.fail(
+            new BuildUnreadable({
+              directory,
+              detail: `${file} is wrong.\n${describeIssue(issue)}\n${advice}`,
+            }),
+          ),
         ),
       );
-    const definition = yield* read("definition.json", SiteDefinitionSchema);
+    const definition = yield* read("definition.json", SiteDefinitionSchema, {
+      ...strictly,
+      advice: "`pakshi` and `@pakshi/cli` need the same version, so that both know every property.",
+    });
     const config = yield* read("workers/default/worker.config.json", WorkerConfig);
     const code = yield* readFiles(path.join(directory, "workers/default/bundle"));
     const files = yield* readFiles(path.join(directory, "workers/default/assets"));

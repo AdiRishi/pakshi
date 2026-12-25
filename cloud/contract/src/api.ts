@@ -1,3 +1,4 @@
+import { strictly } from "@repo/definition/schema";
 import { BuildId, BuildManifest } from "@repo/deploy/shared";
 import * as HttpApi from "effect/http-api/HttpApi";
 import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
@@ -199,4 +200,5 @@ const project = HttpApiGroup.make("project")
 export const CloudApi = HttpApi.make("pakshi-cloud")
   .add(login, account, project, source, secrets, domains, transfer, deletion, data)
   .middleware(FromCommand)
+  .annotate(HttpApi.PayloadParseOptions, strictly)
   .prefix(apiPath);

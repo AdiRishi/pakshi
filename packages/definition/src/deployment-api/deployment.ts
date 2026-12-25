@@ -4,7 +4,8 @@ import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as Schema from "effect/Schema";
 
 import { SiteDefinitionSchema } from "../schema.ts";
-import { AlsoFor, OnlyDeployer, strictly } from "./access.ts";
+import { strictly } from "../strictly.ts";
+import { AlsoFor, OnlyDeployer } from "./access.ts";
 import { deployPath, staffCallPath, staffUploadPath } from "./paths.ts";
 
 /** A webhook that Pakshi made at a payment provider and couldn't delete there. */

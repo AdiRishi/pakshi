@@ -5,7 +5,6 @@ export { isReading, staffNeedsOf } from "./calls/contract.ts";
 export {
   answering,
   decodeInput,
-  describeIssue,
   dispatcherOf,
   type AnyCalls,
   type Answer,

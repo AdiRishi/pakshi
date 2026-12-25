@@ -6,8 +6,9 @@ import {
   versionHeaderName,
 } from "@repo/definition";
 import { AlsoFor, OnlyDeployer, OrderRefused } from "@repo/definition/deployment-api";
+import { describeIssue } from "@repo/definition/schema";
 import { Database, Refusal } from "@repo/kernel";
-import { describeIssue, MigrationFailed } from "@repo/kernel/host";
+import { MigrationFailed } from "@repo/kernel/host";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

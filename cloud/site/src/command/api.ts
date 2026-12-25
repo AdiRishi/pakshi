@@ -19,6 +19,7 @@ import {
   versionHeader,
   WithLogin,
 } from "@repo/cloud-contract";
+import { describeIssue } from "@repo/definition/schema";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -83,7 +84,7 @@ const fromCommand = Layer.succeed(
       if (Number(headers[versionHeader] ?? 0) < contractVersion) return yield* new CommandTooOld();
       return yield* Effect.mapError(call, (error) =>
         HttpApiSchemaError.is(error) && error.kind === "Payload"
-          ? new Refused({ reason: error.cause.message })
+          ? new Refused({ reason: describeIssue(error.cause.issue) })
           : error,
       );
     }),
