@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { checkDefinition } from "../../src/check.ts";
+import { checkDefinition, checkSchedule } from "../../src/check.ts";
 import type { CollectionDefinition, FieldDefinition, SiteDefinition } from "../../src/index.ts";
 
 const text: FieldDefinition = { kind: "text" };
@@ -53,12 +53,12 @@ it.each<[string, SiteDefinition, string]>([
         parts: { kind: "list", fields: { roomId: { ...classId, to: "rooms" } } },
       }),
     }),
-    `bookings.parts.roomId points at "rooms", which isn't in data. It has bookings.`,
+    `bookings.parts.roomId points at "rooms", but there is no collection "rooms". The site has bookings.`,
   ],
   [
     "a path without its slug",
     siteOf({ classes: { ...classes, path: "/classes/$name" } }),
-    "The path of classes has $name, which isn't a slug field. Use $slug.",
+    "The path of classes has $name, but classes has no slug with that name. Use $slug, or change the path.",
   ],
   [
     "a path that all entries share",
@@ -78,7 +78,23 @@ it.each<[string, SiteDefinition, string]>([
   [
     "a language that doesn't exist",
     siteOf({ classes }, { languages: ["en", "english language"] }),
-    `languages has "english language", which isn't a language. Write it as in "en" or "en-GB".`,
+    `"english language" isn't a language. Use a code such as "en-GB" or "fr".`,
+  ],
+  [
+    "a time zone that doesn't exist",
+    siteOf({ classes }, { timeZone: "London" }),
+    `"London" isn't a time zone. Use a name such as "Asia/Kolkata".`,
+  ],
+  [
+    "a shop whose products share one page",
+    siteOf(
+      { classes },
+      {
+        payments: { currencies: { GBP: "stripe" } },
+        shop: { deliverTo: ["GB"], path: "/products", fields: {} },
+      },
+    ),
+    'The path of shop needs $slug, as in "/products/$slug".',
   ],
   [
     "a field that include would hide",
@@ -96,3 +112,35 @@ it.each<[string, SiteDefinition, string]>([
 ])("explains %s", (_, site, problem) => {
   expect(checkDefinition(site)).toEqual([problem]);
 });
+
+it("lists all mistakes at once", () => {
+  const bad = siteOf(
+    {
+      rooms: { ...classes, path: "/$name", showIf: {} },
+      team: { made: "content", path: "/team/$id", fields: {} },
+    },
+    { timeZone: "x", languages: ["en", "en"] },
+  );
+  expect(checkDefinition(bad)).toHaveLength(3);
+});
+
+it.each([
+  "0 9 * * *",
+  "*/15 8-18 * * mon-fri",
+  "0 0 1,15 jan-jun/2 *",
+  "0 0 31 2 sun",
+  "5/10 * * * 7",
+])("reads the schedule %s", (cron) => expect(checkSchedule("tidy", cron)).toEqual([]));
+it.each([
+  "every day",
+  "0 9 * *",
+  "0 24 * * *",
+  "0 0 30 2 *",
+  "0 9-5 * * *",
+  "*/0 * * * *",
+  "0 9 * * fun",
+])("refuses the schedule %s", (cron) =>
+  expect(checkSchedule("tidy", cron)).toEqual([
+    expect.stringMatching(/^The job "tidy" has the schedule ".+ minute, hour, day, month/u),
+  ]),
+);

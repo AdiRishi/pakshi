@@ -1,4 +1,4 @@
-import { Call, Database, digest, Jobs, Refusal } from "@repo/runtime";
+import { Call, Database, hash, Jobs, Refusal } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -39,7 +39,7 @@ const make = Effect.gen(function* () {
       if (email.once !== undefined) statements.push(claim(`once:${email.once}`, null));
       else if (run !== null) {
         // The whole email, because one run can send several to the same person.
-        const same = yield* digest([to, content]);
+        const same = yield* hash(JSON.stringify([to, content]));
         statements.push(
           sql`DELETE FROM email_once WHERE forget_at < ${now}`,
           claim(`run:${run}:${same}`, now + remember),

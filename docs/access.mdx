@@ -1,0 +1,180 @@
+---
+title: "Access"
+description: "Pages, lessons, videos and files that only some visitors may open, and until when."
+---
+
+Access says what an account may open, and until when. A [payment](./payments.mdx), a [subscription](./subscriptions.mdx), staff or your code give it. It ends by itself when the last reason for it ends.
+
+On this site, everybody reads the start of an article, and members read the rest.
+
+```ts title="src/site.ts"
+import { content, defineSite, field, records } from "pakshi";
+
+export const site = defineSite({
+  name: "Cinéma Koz",
+  timeZone: "Indian/Mauritius",
+  languages: ["en"],
+  email: { from: "bonzour@cinemakoz.example" },
+  accounts: { join: "anyone" },
+  data: {
+    articles: content({
+      path: "/articles/$slug",
+      fields: {
+        title: field.text(),
+        slug: field.slug({ from: "title" }),
+        opening: field.richText(),
+        rest: field.richText({ private: true }),
+        paper: field.file({ private: true, optional: true }),
+      },
+    }),
+    vouchers: records({ fields: { code: field.text(), used: field.boolean() }, unique: ["code"] }),
+  },
+});
+```
+
+```ts title="src/articles.ts"
+import { notFound } from "@tanstack/react-router";
+import { createServerFn } from "@tanstack/react-start";
+import { refused } from "pakshi";
+import { z } from "zod";
+
+import { site } from "./site";
+
+export const openArticle = createServerFn()
+  .validator(z.object({ slug: z.string() }))
+  .handler(async ({ data }) => {
+    const article = await site.data.articles.get({ slug: data.slug });
+    if (!article) throw notFound();
+    if (!(await site.access.has("articles", article.id))) return { article, members: null };
+    const whole = await site.data.articles.get(article.id, { withPrivate: true });
+    return { article, members: whole && { rest: whole.rest, paper: whole.paper } };
+  });
+
+/** A member who has a voucher reads everything for a year. */
+export const redeemVoucher = createServerFn({ method: "POST" })
+  .validator(z.object({ code: z.string().trim() }))
+  .handler(async ({ data }) => {
+    const { id: accountId } = await site.accounts.require();
+    const voucher = await site.data.vouchers.get({ code: data.code });
+    if (!voucher) return "We don't know this code.";
+    try {
+      await site.data.vouchers.update(voucher.id, { used: true }, { if: { used: false } });
+    } catch (error) {
+      if (refused(error, "condition")) return "Somebody has used this code.";
+      throw error;
+    }
+    await site.access.give({
+      accountId,
+      opens: { articles: "all" },
+      until: site.at(site.today({ days: 365 }), "23:59"),
+    });
+    return "Welcome! Every article is open to you.";
+  });
+```
+
+```tsx title="src/routes/articles.$slug.tsx"
+import { createFileRoute } from "@tanstack/react-router";
+import { RichText, seoHead } from "pakshi/react";
+
+import { openArticle } from "../articles";
+
+export const Route = createFileRoute("/articles/$slug")({
+  loader: ({ params }) => openArticle({ data: params }),
+  head: ({ loaderData }) => seoHead(loaderData?.article.seo),
+  component: ArticlePage,
+});
+
+function ArticlePage() {
+  const { article, members } = Route.useLoaderData();
+  return (
+    <article>
+      <h1>{article.title}</h1>
+      <RichText value={article.opening} />
+      {members ? (
+        <>
+          <RichText value={members.rest} />
+          {members.paper && <a href={members.paper.url}>{members.paper.name}</a>}
+        </>
+      ) : (
+        <p>
+          The rest is for members. <a href="/pakshi/sign-in">Sign in</a>
+        </p>
+      )}
+    </article>
+  );
+}
+```
+
+## Show private fields
+
+Mark what isn't for everybody with `private: true`. Reads leave it out, so a page can't show it by accident. `withPrivate: true` brings it.
+
+Always check access before you return a private field. Nothing checks it for you after `withPrivate`. A private field works inside a list too, such as the `video` of each lesson.
+
+For a page where everything is for members, check first and send others away:
+
+```ts
+import { redirect } from "@tanstack/react-router";
+
+async function onlyMembers() {
+  await site.accounts.require();
+  if (!(await site.access.has("articles", "all"))) throw redirect({ href: "/join" });
+}
+```
+
+## Ask and give
+
+- **Staff give and end access in Studio.** If staff decide who is a member, the site needs no code for it. The member signs in once, or staff invite them.
+- `has("articles", id)` is about the visitor, and is `false` if nobody is signed in. `"all"` asks for the whole collection. Pass `{ accountId }` to ask about somebody else, or in a handler.
+- `give` opens one ID, a list of IDs, or `"all"`, which includes entries that staff add later. Without `until` it never ends.
+- `end` takes back what `give` or staff gave. It leaves paid access alone. For that, [refund the payment](./payments.mdx#give-money-back).
+- `holders("articles")` lists everybody who may open something, with the reasons. Use it for a report or a job.
+
+```ts title="src/handlers/members.ts"
+import { site } from "../site";
+
+site.on("access.started", async ({ account, collection }) => {
+  if (collection !== "articles") return;
+  await site.email.send({
+    to: account.email,
+    subject: "Welcome",
+    text: `Everything is open to you now: ${site.url("/")}`,
+  });
+});
+
+site.job("ends-soon", {
+  cron: "0 10 * * *",
+  async run() {
+    const soon = site.at(site.today({ days: 14 }), "00:00");
+    for await (const { account, grants } of site.access.holders("articles")) {
+      const lasts = grants.some(({ until }) => !until || until > soon);
+      if (!lasts)
+        await site.email.send({
+          to: account.email,
+          subject: "Two weeks left",
+          text: `Stay with us: ${site.url("/")}`,
+          once: `ends:${account.id}:${grants[0].until?.toISOString()}`,
+        });
+    }
+  },
+});
+```
+
+`access.started` is sent when somebody could not open it before and now can. `access.ended` comes when the last reason ends, and says why in `reason`. Neither is sent while another reason keeps it open.
+
+## Rules that cost people time
+
+- **Don't keep a copy of who is a member.** Ask `has` and `holders`. A copy is wrong after the first refund.
+- **Access needs an account.** For somebody without one, use a [private link](./records.mdx#give-somebody-without-an-account-a-link) on a record.
+- **Access names entries or records in `data`.** To sell a level that opens many things, let it open `"all"` of those collections.
+- **A private file has an address that works for one hour** in that browser. A link to a video on YouTube can be copied.
+
+## Refusals
+
+| Message | What to do |
+| --- | --- |
+| `Access belongs to accounts` | Add `accounts` to the definition. |
+| `A job has no visitor. Pass { accountId }.` | Name the account in `has`. |
+| `opens is empty.` | Pass at least one ID, or `"all"`. |
+| `until isn't a time that is still to come.` | Work out the end from `site.now()` or `site.today()`. |
+| `There is no account ...` | Create it with `site.accounts.add` first. |

@@ -1,4 +1,4 @@
-import { Call, Database, digest, Events, Refusal } from "@repo/runtime";
+import { Call, Database, Events, hash, Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
 import { fillIn } from "../actions/fill-in.ts";
@@ -19,7 +19,7 @@ export const emit = Effect.fn("events.emit")(function* ({
     });
   const payload = yield* fillIn(event, declared.fields, values);
   // A handler that failed runs again, and the site must be able to tell that it knows this one.
-  const eventId = run === null ? undefined : yield* digest([run, event, values]);
+  const eventId = run === null ? undefined : yield* hash(JSON.stringify([run, event, values]));
   const { batch } = yield* Database;
   yield* batch(yield* (yield* Events).save(event, payload, null, eventId));
 });

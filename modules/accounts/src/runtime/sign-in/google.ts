@@ -1,4 +1,5 @@
-import { digest, Settings } from "@repo/runtime";
+import { sha256 } from "@repo/definition";
+import { hash, Settings } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
@@ -20,16 +21,16 @@ export class GoogleRefused extends Schema.TaggedError<
 /** Three values that Google sends back or checks. All come from the secret in the cookie. */
 const proofs = (secret: string) =>
   Effect.all({
-    state: digest(["google state", secret]),
-    nonce: digest(["google nonce", secret]),
-    verifier: digest(["google verifier", secret]),
+    state: hash("google state", secret),
+    nonce: hash("google nonce", secret),
+    verifier: hash("google verifier", secret),
   });
 
 const challengeFor = (verifier: string) =>
-  Effect.promise(async () => {
-    const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
-    return new Uint8Array(hash).toBase64({ alphabet: "base64url", omitPadding: true });
-  });
+  Effect.map(
+    Effect.promise(() => sha256(verifier)),
+    (digest) => Uint8Array.fromHex(digest).toBase64({ alphabet: "base64url", omitPadding: true }),
+  );
 
 const redirectUri = (page: URL) => new URL(googlePath, page).href;
 

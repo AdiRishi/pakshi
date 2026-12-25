@@ -9,7 +9,6 @@ import * as Schema from "effect/Schema";
 
 import { calling } from "../calling.ts";
 import { modules } from "../modules.ts";
-import { watchGuest } from "../visitor.ts";
 
 /** After a rollback an older site asks a newer Runtime, so a key that comes later must be optional. */
 const Message = Schema.Struct({
@@ -51,10 +50,13 @@ export const siteRoutes = HttpRouter.add(
   "/call",
   Effect.gen(function* () {
     const { message, files } = yield* readMessage;
-    const { call, input, visitor, ...caller } = message;
-    const { seen, wasRemembered } = watchGuest(visitor);
+    const { call, input, ...caller } = message;
+    let isRemembered = false;
+    const rememberGuest = () => {
+      isRemembered = true;
+    };
     const body = yield* calling(
-      { ...caller, files, visitor: seen },
+      { ...caller, files, rememberGuest },
       Effect.andThen(refuseInPreview(call), answer(call, input)).pipe(
         Effect.catchTag("Refusal", (refusal) =>
           Effect.succeed({ refused: Schema.encodeSync(Refusal)(refusal) }),
@@ -63,7 +65,7 @@ export const siteRoutes = HttpRouter.add(
     );
     return HttpServerResponse.jsonUnsafe(
       body,
-      wasRemembered() ? { headers: { "Pakshi-Remember-Guest": "1" } } : {},
+      isRemembered ? { headers: { "Pakshi-Remember-Guest": "1" } } : {},
     );
   }).pipe(
     Effect.catchTag("Refusal", ({ message }) =>

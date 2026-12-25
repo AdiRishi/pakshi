@@ -1,12 +1,11 @@
 import type { Fields, Json } from "@repo/definition";
+import { refuseProblems, textIn } from "@repo/fields";
 import { Call, Refusal, type Problem as RefusedInput } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
 import { readFields } from "../actions/fill-in.ts";
 import type { Question } from "../contract/staff/records.ts";
 import type { Collection } from "../schema/layout.ts";
-import { textIn } from "../values/as-text.ts";
-import { refuseProblems } from "../values/problems.ts";
 import { readNew } from "../writing/read-values.ts";
 import { write } from "../writing/write.ts";
 import { answerPrefix, readForm, unknownInputs } from "./read-form.ts";

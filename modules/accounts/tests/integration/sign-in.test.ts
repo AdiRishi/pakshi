@@ -84,11 +84,12 @@ it.each([
   "/..//evil.example",
   "javascript:alert(1)",
   "https://school.example@evil.example/",
+  "blob:https://school.example/courses",
 ])("never leads to another site, as in returnTo=%s", async (returnTo) => {
   const site = await openSite();
   const done = await signIn(site, site.browser(), asha, returnTo);
   expect(done.status).toBe(303);
-  expect(done.url.origin).toBe("https://school.example");
+  expect(`${done.url.protocol}//${done.url.host}`).toBe("https://school.example");
 });
 
 it("refuses a form that another site sends", async () => {

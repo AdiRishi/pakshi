@@ -1,3 +1,4 @@
+import { needsValue, toScalar } from "@repo/fields";
 import { Database, Refusal } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -7,7 +8,6 @@ import { showIfOf } from "../conditions/tests.ts";
 import type { DataInput, Row } from "../contract/index.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
 import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
-import { needsValue, toScalar } from "../values/scalars.ts";
 import { include } from "./include.ts";
 import { present } from "./present.ts";
 import { columnsOf, type SavedRow } from "./rows.ts";

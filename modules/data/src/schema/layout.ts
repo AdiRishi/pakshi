@@ -1,4 +1,5 @@
 import type { CollectionDefinition, FieldDefinition, Fields } from "@repo/definition";
+import { keyOf, nameInSql } from "@repo/fields";
 
 import { identifier, literal } from "./text.ts";
 
@@ -28,35 +29,11 @@ import { identifier, literal } from "./text.ts";
 /** D1 allows 100 in a table and in an answer. The rest is for what a query adds. */
 export const maxColumns = 90;
 
-/** SQLite doesn't tell `courseId` from `courseid`, so capitals are written as `_`. */
-const inSql = (name: string) =>
-  name.replaceAll("_", "__").replaceAll(/[A-Z]/gu, (letter) => `_${letter.toLowerCase()}`);
-
 export const isContent = ({ made }: Pick<CollectionDefinition, "made">) =>
   made === "content" || made === "single";
 
 export const tableOf = (name: string, definition: Pick<CollectionDefinition, "made">) =>
-  `${isContent(definition) ? "content" : "records"}_${inSql(name)}`;
-
-function contentsOf(field: FieldDefinition) {
-  switch (field.kind) {
-    case "text":
-      return "text";
-    // An option is a text, so a text field can become a choice and keep its values.
-    case "select":
-      return field.many ? "choices" : "text";
-    case "money":
-      return `money:${field.currency.toLowerCase()}`;
-    case "reference":
-      return `${field.many ? "references" : "reference"}:${field.to}`;
-    default:
-      return field.kind;
-  }
-}
-
-/** What a value is kept under, in a column or in `more`. */
-export const keyOf = (name: string, field: FieldDefinition) =>
-  `${inSql(name)}:${contentsOf(field)}`;
+  `${isContent(definition) ? "content" : "records"}_${nameInSql(name)}`;
 
 /** The type of the column, or `null` for a value that nobody filters by. */
 export function columnTypeOf(field: FieldDefinition) {
@@ -153,14 +130,6 @@ export function openCollection(
     fields: new Map(fields),
     system: new Map(Object.entries(systemColumns[isContent(definition) ? "content" : "records"])),
   };
-}
-
-/** An extension's collection is called `<extension>/<name>`, and its own handlers hear about it. */
-export function ownerOf({ name }: Collection) {
-  const [first = "", second] = name.split("/");
-  return second === undefined
-    ? { extension: null, name: first }
-    : { extension: first, name: second };
 }
 
 /** The columns that every table of its kind has. */

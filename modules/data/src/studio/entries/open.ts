@@ -1,4 +1,5 @@
 import type { Json } from "@repo/definition";
+import { decode, describeImage, filesIn, findFiles } from "@repo/fields";
 import { Call, Database } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
@@ -9,13 +10,11 @@ import { listAddresses } from "../../publishing/free-address.ts";
 import { readState } from "../../publishing/state.ts";
 import { valuesIn } from "../../publishing/values-in.ts";
 import { seoFrom } from "../../reading/pages.ts";
-import { describeImage, findFiles } from "../../reading/present.ts";
 import { Collections } from "../../schema/collections.ts";
 import { fieldsOf, type Collection } from "../../schema/layout.ts";
 import { identifier } from "../../schema/text.ts";
 import { referencesIn } from "../../titles/references.ts";
 import { titlesOf } from "../../titles/title.ts";
-import { decode, filesIn } from "../../values/decode.ts";
 import { findForContent } from "../find.ts";
 
 const everything = { withPrivate: true, whole: true };

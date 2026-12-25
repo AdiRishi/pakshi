@@ -15,11 +15,21 @@ export interface FakeDatabase {
   readonly name: string;
   /** What a command writes through Cloudflare's API. */
   readonly sql: DatabaseSync;
+  /** Its earlier states, oldest first. */
+  readonly past: { readonly at: number; readonly content: Uint8Array }[];
   readonly releases: SiteDefinition[];
   live: number | null;
   /** The Runtime that made its tables last. */
   preparedBy: string | null;
 }
+
+/** What a module would say about the tables in `shop-data.ts`. */
+const shopRules = {
+  without: ["sessions", "pakshi_deployers"],
+  files: ["SELECT key, bytes FROM photos"],
+  afterwards: ["DELETE FROM work WHERE due_at <= $moment"],
+  withoutKey: ["UPDATE people SET second_step = 0"],
+};
 
 /** What the tests upload as the Runtime. */
 export const runtimeCode = (note: string) =>
@@ -36,6 +46,7 @@ export async function fakeRuntime(
   version: FakeVersion,
   database: FakeDatabase | undefined,
   request: Request,
+  files: Map<string, Uint8Array>,
 ) {
   if (!database) return new Response("The database is gone.", { status: 500 });
   const key = request.headers.get("authorization")?.replace("Bearer ", "") ?? "";
@@ -44,7 +55,26 @@ export async function fakeRuntime(
     return new Response("Not found", { status: 404 });
   const own = bindingOf(version, "PAKSHI_VERSION")?.text ?? null;
   const refuse = (refused: string) => Response.json({ refused }, { status: 422 });
-  switch (new URL(request.url).pathname) {
+  const { pathname, searchParams } = new URL(request.url);
+  const bucket = bindingOf(version, "FILES")?.bucket_name ?? "";
+  const file = `${bucket}/${searchParams.get("key")}`;
+  switch (pathname) {
+    case "/deploy/backup":
+      return Response.json({ version: own, migrations: { shop: 1 }, rules: shopRules });
+    case "/deploy/files/known": {
+      const keys = await Schema.decodeUnknownPromise(Schema.Array(Schema.String))(
+        await request.json(),
+      );
+      return Response.json(keys.filter((key) => files.has(`${bucket}/${key}`)));
+    }
+    case "/deploy/file": {
+      if (request.method === "GET")
+        return files.has(file)
+          ? new Response(Buffer.from(files.get(file) ?? []))
+          : new Response(null, { status: 410 });
+      files.set(file, new Uint8Array(await request.arrayBuffer()));
+      return Response.json({});
+    }
     case "/deploy/status":
       return Response.json({ version: own, live: database.live });
     case "/deploy/prepare": {

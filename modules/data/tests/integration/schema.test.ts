@@ -331,6 +331,32 @@ it("says what to do before anything changes", async () => {
     await refusalOf(
       collection("records", { ...fields, hostId: { kind: "reference", to: "hosts" } }),
     ),
-  ).toMatch(/^parties\.hostId points at "hosts", which isn't in data/u);
+  ).toMatch(/^parties\.hostId points at "hosts", but there is no collection/u);
   expect(await site.rows("SELECT name, sql FROM sqlite_schema ORDER BY name")).toEqual(before);
+});
+
+it("keeps a release and its values for 30 days after visitors last saw it", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T00:00:00Z") });
+  const note: Fields = { note: { kind: "text", optional } };
+  const site = await openSite(siteOf({ things: collection("records", { name: text, ...note }) }));
+  await site.create("things", { name: "a", note: "Kept" });
+  const cleanUp = () => site.runJob("data.tidy", {});
+
+  // It was live for five months, and two others came within an hour.
+  vi.setSystemTime(new Date("2027-06-01T10:00:00Z"));
+  await site.release(siteOf({ things: collection("records", { name: text }) }));
+  vi.setSystemTime(new Date("2027-06-01T11:00:00Z"));
+  await site.release(
+    siteOf({ things: collection("records", { name: text, label: note.note ?? text }) }),
+  );
+  vi.setSystemTime(new Date("2027-06-30T03:20:00Z"));
+  await cleanUp();
+  expect((await site.list("things", {}, { release: 1 })).items).toMatchObject([{ note: "Kept" }]);
+
+  vi.setSystemTime(new Date("2027-07-02T03:20:00Z"));
+  await cleanUp();
+  await expect(site.list("things", {}, { release: 1 })).rejects.toMatchObject({
+    code: "not_found",
+  });
+  expect((await site.list("things")).items).toMatchObject([{ name: "a", label: null }]);
 });

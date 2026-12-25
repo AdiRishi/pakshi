@@ -17,6 +17,7 @@ export interface Accepts {
 /** What uses a file, such as one record of a collection. */
 export interface FileOwner {
   readonly collection: string;
+  /** Its ID, or that of a part of it, such as `<ID of the record>/<field>`. */
   readonly id: string;
 }
 
@@ -31,10 +32,16 @@ export class Files extends Context.Service<
     readonly save: (file: File, accepts: Accepts) => Effect.Effect<string, Refusal>;
     /**
      * Says which files an owner uses from now on, for the batch that saves it. A file that nothing
-     * uses any more is deleted a day later. No IDs means that the owner is gone. An unknown ID stops
-     * the batch with `RuleBroken` of the kind "foreign".
+     * uses any more is deleted a day later. An unknown ID stops the batch with `RuleBroken` of the
+     * kind "foreign".
      */
     readonly use: (owner: FileOwner, ids: readonly string[]) => readonly Statement<object>[];
+    /** These are gone, with all of their parts: owners whose ID starts with theirs and a `/`. */
+    readonly forget: (collection: string, ids: readonly string[]) => Statement<object>;
+    /** What uses these files now. */
+    readonly usersOf: (
+      ids: readonly string[],
+    ) => Effect.Effect<readonly { readonly file: string; readonly owner: FileOwner }[], SqlError>;
     /**
      * Looks files up to show them. A private one gets an address that works for an hour, only in the
      * browser of the visitor or the member of staff who asked. In a job nobody asks, so there it gets

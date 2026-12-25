@@ -1,3 +1,4 @@
+import { plainMessage } from "@repo/fields";
 import { Database, Jobs, Refusal } from "@repo/runtime";
 import { call } from "@repo/runtime/contract";
 import * as Clock from "effect/Clock";
@@ -5,7 +6,6 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { orRefuse } from "../refusals.ts";
-import { plainMessage } from "../values/plain-words.ts";
 import { findContent, findEntry, unchanged, type EntryName } from "./draft.ts";
 import { finished, publish, type ToPublish } from "./publish.ts";
 

@@ -1,13 +1,13 @@
 import type { Json } from "@repo/definition";
+import { readGiven, refuseProblems, storedOr, type Stored, type Values } from "@repo/fields";
 import { Call, Database, Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { refusalFor } from "../fields/faults.ts";
-import { accountFields, type AccountField } from "../fields/kinds.ts";
-import { readValues, StoredFields, valueOf, type Stored } from "../fields/values.ts";
-import { readName, refuseUnknown, useFiles } from "./create.ts";
+import { accountFields, type AccountFields } from "../fields/kinds.ts";
+import { StoredFields } from "../fields/values.ts";
+import { readName, useFiles } from "./create.ts";
 import { describeRow, findById, type AccountRow } from "./rows.ts";
 
 const tries = 20;
@@ -47,38 +47,50 @@ export const saveAccount = Effect.fnUntraced(function* <E, R>(
   return yield* Effect.die(new Error("Too many changes to one account at the same time."));
 });
 
-const readAdd = Schema.decodeUnknownOption(Schema.Struct({ add: Schema.Finite }));
+const readAddition = Schema.decodeUnknownOption(Schema.Struct({ add: Schema.Finite }));
 
-/** Replaces `{ add: n }` with the sum, without the errors that decimals bring. */
-const addTo = (field: AccountField | undefined, before: Json | undefined, value: Json): Json => {
-  const add = Option.getOrUndefined(readAdd(value))?.add;
-  if (field?.kind !== "number" || add === undefined) return value;
-  return Number((Number(valueOf(field, before) ?? 0) + add).toFixed(field.decimals ?? 0));
-};
+/** Splits `{ add: n }` for a number from the values that replace the old ones. */
+function splitChanges(fields: AccountFields, changes: Values) {
+  const added = new Map<string, number>();
+  const given: Record<string, Json> = {};
+  for (const [name, value] of Object.entries(changes)) {
+    const addition = Option.getOrUndefined(readAddition(value));
+    if (addition && fields[name]?.kind === "number") added.set(name, addition.add);
+    else given[name] = value;
+  }
+  return { added, given };
+}
+
+/** The sums, without the errors that decimals bring. */
+const addTo = (fields: AccountFields, before: Stored, added: ReadonlyMap<string, number>) =>
+  Object.fromEntries(
+    Object.entries(fields).flatMap(([name, field]): [string, Json][] => {
+      const add = added.get(name);
+      if (field.kind !== "number" || add === undefined) return [];
+      const sum = Number(storedOr(name, field, before) ?? 0) + add;
+      return [[name, Number(sum.toFixed(field.decimals ?? 0))]];
+    }),
+  );
 
 /** What `site.accounts.update` does. It can also set what visitors can't, such as a role. */
 export const updateAccount = Effect.fnUntraced(function* (
   id: string,
-  { name, ...values }: { readonly [name: string]: Json },
+  { name, ...changes }: Values,
 ) {
-  yield* refuseUnknown(Object.keys(values));
-  const { release, files } = yield* Call;
-  const fields = accountFields(release.definition);
+  const fields = accountFields((yield* Call).release.definition);
   const newName = yield* readName(name);
+  const { added, given } = splitChanges(fields, changes);
+  // Once, because this saves the files.
+  const { stored, problems } = yield* readGiven(fields, given);
+  yield* refuseProblems("accounts", problems);
   const after = yield* saveAccount(
     id,
     Effect.fnUntraced(function* (before) {
-      const wanted = Object.fromEntries(
-        Object.entries(values).map(([field, value]) => [
-          field,
-          addTo(fields[field], before.fields[field], value),
-        ]),
-      );
-      const { stored, faults } = yield* readValues(fields, wanted, files);
-      if (faults.size) return yield* refusalFor(faults);
+      const sums = yield* readGiven(fields, addTo(fields, before.fields, added));
+      yield* refuseProblems("accounts", sums.problems);
       return {
         name: newName === undefined ? before.name : newName,
-        fields: { ...before.fields, ...stored },
+        fields: { ...before.fields, ...stored, ...sums.stored },
       };
     }),
   );

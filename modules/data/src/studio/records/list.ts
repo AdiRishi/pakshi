@@ -34,6 +34,7 @@ export const readRecords = Effect.fnUntraced(function* (collection: Collection, 
     system: new Map([...collection.system, ["deletedAt", "deleted_at"]]),
   };
   return yield* readPage({
+    withPrivate: true,
     collection: listed,
     columns: yield* recordColumns(collection, false),
     wanted: yield* narrow(listed, scopes[show], input),

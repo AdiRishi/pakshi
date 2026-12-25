@@ -1,4 +1,5 @@
 import type { Json } from "@repo/definition";
+import { checkSchedule } from "@repo/definition/check";
 
 import { encodeFilter, encodeInput } from "../data/encode.ts";
 import type { Fields } from "../data/fields.ts";
@@ -60,6 +61,8 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
     },
 
     job(name: string, { cron, run }: WrittenJob) {
+      const [problem] = checkSchedule(name, cron);
+      if (problem !== undefined) throw new Error(problem);
       registry.add("job", name, extension, async () => {
         await run({ now: now() });
         return null;

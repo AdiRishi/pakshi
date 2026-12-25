@@ -54,6 +54,7 @@ const callFor = (sendsEmail: boolean, after: Call["Service"]["after"]) =>
     visitor: null,
     staff: null,
     run: null,
+    rememberGuest: () => undefined,
     after,
   });
 

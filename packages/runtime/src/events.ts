@@ -1,4 +1,5 @@
 import { handlerName, type SiteDefinition } from "@repo/definition";
+import { checkDefinition } from "@repo/definition/check";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -8,7 +9,7 @@ import type { Statement } from "effect/sql/Statement";
 import { Call } from "./calls/call.ts";
 import { call, calls } from "./calls/contract.ts";
 import { Jobs } from "./jobs/jobs.ts";
-import { nextRun, type Schedule } from "./jobs/schedules.ts";
+import type { Schedule } from "./jobs/schedules.ts";
 import type { Module } from "./module.ts";
 import { Refusal } from "./refusal.ts";
 import { Site } from "./site.ts";
@@ -114,22 +115,13 @@ export const siteModule: Module = {
     title: "Something that the site does by itself failed",
     advice: "If it stays here, tell whoever built the site.",
   }),
-  prepare: (site) =>
-    Effect.forEach(
-      schedulesOf(site),
-      (schedule) =>
-        nextRun(schedule, 0).pipe(
-          Effect.mapError(
-            ({ code, message, fix = "" }) =>
-              new Refusal({
-                code,
-                message: `The job "${schedule.name.slice(5)}": ${message}`,
-                fix,
-              }),
-          ),
-        ),
-      { discard: true },
-    ),
+  /** The first of all modules, so the others can trust what a definition says. */
+  prepare: (site) => {
+    const problems = checkDefinition(site);
+    return problems.length
+      ? Effect.fail(new Refusal({ code: "invalid", message: problems.join("\n") }))
+      : Effect.void;
+  },
   schedules: schedulesOf,
 };
 

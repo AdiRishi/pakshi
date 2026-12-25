@@ -111,6 +111,7 @@ export async function openSite() {
           visitor: null,
           staff: null,
           run: null,
+          rememberGuest: () => undefined,
           after: (work) => void later.push(work),
         }),
         Effect.provide(context),

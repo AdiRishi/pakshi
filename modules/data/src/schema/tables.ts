@@ -48,11 +48,11 @@ export const dataMigrations: Migrations = [
       path TEXT NOT NULL, rows TEXT NOT NULL) STRICT`,
 
     /* These two are only used inside a batch, and are empty after it. The first says what the batch
-       has changed, and the second how much room the same records took before. */
+       has changed, and whose only a visitor may name, and the second how much room the same records took before. */
     `CREATE TABLE pakshi_touched (
       collection TEXT NOT NULL, id TEXT NOT NULL,
       change TEXT NOT NULL CHECK (change IN ('saved', 'deleted')),
-      fields TEXT NOT NULL DEFAULT '[]') STRICT`,
+      fields TEXT NOT NULL DEFAULT '[]', mine TEXT) STRICT`,
     `CREATE TABLE pakshi_places_before (
       rule TEXT NOT NULL, id TEXT NOT NULL, place TEXT NOT NULL,
       starts ANY, ends ANY, amount REAL NOT NULL, PRIMARY KEY (rule, id)) STRICT`,

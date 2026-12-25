@@ -1,4 +1,5 @@
-import { Files } from "@repo/files";
+import { needsValue, storedOr, type Stored } from "@repo/fields";
+import type { Files } from "@repo/files";
 import type { NewCookie } from "@repo/pages";
 import { Call, Database, Events, type RuleBroken } from "@repo/runtime";
 import * as Effect from "effect/Effect";
@@ -6,8 +7,7 @@ import type { SqlError } from "effect/sql/SqlError";
 import type { Statement } from "effect/sql/Statement";
 
 import { GuestMoves } from "../../hooks.ts";
-import { accountFields, isAsked, needsValue, type AccountFields } from "../fields/kinds.ts";
-import { valueOf, type Stored } from "../fields/values.ts";
+import { accountFields, isAsked, type AccountFields } from "../fields/kinds.ts";
 import { newAccount } from "../people/create.ts";
 import { accountSettings, findByEmail, type AccountRow } from "../people/rows.ts";
 import { startSession } from "../sessions/sessions.ts";
@@ -27,7 +27,7 @@ export const missingFields = (fields: AccountFields, stored: Stored): AccountFie
   Object.fromEntries(
     Object.entries(fields).filter(
       ([name, field]) =>
-        isAsked(field) && needsValue(field) && valueOf(field, stored[name]) === null,
+        isAsked(field) && needsValue(field) && storedOr(name, field, stored) === null,
     ),
   );
 

@@ -75,6 +75,21 @@ const make = Effect.gen(function* () {
       ];
     },
 
+    // "0" is the character after "/".
+    forget: (collection, ids) => sql`DELETE FROM files_used
+      WHERE collection = ${collection} AND owner_id IN (
+        SELECT u.owner_id FROM json_each(${JSON.stringify(ids)}) gone CROSS JOIN files_used u
+        ON u.collection = ${collection} AND (u.owner_id = gone.value
+          OR (u.owner_id >= gone.value || '/' AND u.owner_id < gone.value || '0')))`,
+
+    usersOf: (ids) =>
+      Effect.map(
+        sql<{ file: string; collection: string; id: string }>`SELECT file_id AS file, collection,
+          owner_id AS id FROM files_used
+          WHERE file_id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`,
+        (rows) => rows.map(({ file, collection, id }) => ({ file, owner: { collection, id } })),
+      ),
+
     describe: Effect.fn("Files.describe")(function* (ids, options) {
       const call = yield* Call;
       if (!ids.length) return new Map();

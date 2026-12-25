@@ -1,12 +1,11 @@
 import type { Fields, Json } from "@repo/definition";
+import { type Stored, textOf } from "@repo/fields";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import type { Row } from "../contract/index.ts";
 import type { Collection } from "../schema/layout.ts";
-import type { Stored } from "../values/encode.ts";
-import { textOf } from "../values/scalars.ts";
 import { slugsInPath } from "./rows.ts";
 
 /** One language in which an entry is published, with its slugs in the order of the path. */

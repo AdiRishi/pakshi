@@ -39,6 +39,9 @@ export const ownBindings = [
   "PAKSHI_VERSION",
 ];
 
+/** A secret that Pakshi made, and that nobody has to know. */
+export const isOwnSecret = (name: string) => ownBindings.includes(name);
+
 export const readText = ({ bindings = [] }: Version, name: string) =>
   bindings.find((binding) => binding.name === name)?.text;
 

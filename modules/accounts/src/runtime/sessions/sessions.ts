@@ -1,13 +1,12 @@
+import { newSecret } from "@repo/definition";
 import type { NewCookie } from "@repo/pages";
-import { Call, Database, digest } from "@repo/runtime";
+import { Call, Database, hash } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import type { Statement } from "effect/sql/Statement";
-
-import { newSecret } from "./secrets.ts";
 
 const day = 86_400_000;
 /** Somebody who comes back within this time stays signed in. */
@@ -35,7 +34,7 @@ const inDatabase = Effect.map(Database, ({ sql, batch }) => ({
 
 const currentId = Effect.gen(function* () {
   const session = (yield* Call).visitor?.session ?? null;
-  return session === null ? null : yield* digest(session);
+  return session === null ? null : yield* hash(session);
 });
 
 /** At most once a day, and after the answer, so that a page never waits for it. */
@@ -83,7 +82,7 @@ const newSession = Effect.fnUntraced(function* (accountId: string) {
   const now = yield* Clock.currentTimeMillis;
   const secret = newSecret();
   const statement = sql`INSERT INTO accounts_sessions (id, account_id, signed_in_at, expires_at)
-    VALUES (${yield* digest(secret)}, ${accountId}, ${now}, ${now + lifetime})`;
+    VALUES (${yield* hash(secret)}, ${accountId}, ${now}, ${now + lifetime})`;
   return { secret, statement };
 });
 

@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
-import { digest } from "../digest.ts";
+import { hash } from "../hash.ts";
 import { Database } from "./database.ts";
 
 /** The first entry is migration 1. Never change one that has been released. Add another. */
@@ -52,7 +52,7 @@ export const migrate = Effect.fn("migrate")(function* (modules: readonly Migrati
       });
     for (const [index, statements] of migrations.entries()) {
       const number = index + 1;
-      const checksum = yield* digest(statements);
+      const checksum = yield* hash(...statements);
       const known = installed.get(`${module} ${number}`);
       if (known === undefined) pending.push({ module, number, statements, checksum });
       else if (known !== checksum)

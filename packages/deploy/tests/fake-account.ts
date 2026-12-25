@@ -2,6 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 
 import * as Schema from "effect/Schema";
 
+import { exportOf } from "./fake-export.ts";
 import { fakeRuntime, isRuntime, type FakeDatabase } from "./fake-runtime.ts";
 
 /** The parts of a new version that change what the fake does. */
@@ -39,7 +40,15 @@ type FakeBinding = (typeof NewVersion.Type)["bindings"][number];
 const Bodies = {
   worker: Schema.Struct({ name: Schema.String, tags: Schema.Array(Schema.String) }),
   named: Schema.Struct({ name: Schema.String }),
-  query: Schema.Struct({ sql: Schema.String }),
+  batch: Schema.Struct({
+    batch: Schema.Array(
+      Schema.Struct({
+        sql: Schema.String,
+        params: Schema.Array(Schema.NullOr(Schema.Union([Schema.String, Schema.Finite]))),
+      }),
+    ),
+  }),
+  export: Schema.Struct({ current_bookmark: Schema.optionalKey(Schema.String) }),
   queue: Schema.Struct({ queue_name: Schema.String }),
   consumer: Schema.Struct({
     script_name: Schema.String,
@@ -93,6 +102,23 @@ const refuse = (status: number, code: number, message: string) =>
   Response.json({ success: false, errors: [{ code, message }], result: null }, { status });
 const answer = (result: Schema.Json) => Response.json({ success: true, errors: [], result });
 
+/** D1 runs a batch as one transaction. */
+function runBatch(sql: DatabaseSync, batch: (typeof Bodies.batch.Type)["batch"]) {
+  sql.exec("BEGIN");
+  try {
+    const results = batch.map((one) => {
+      const statement = sql.prepare(one.sql);
+      statement.setReturnArrays(true);
+      return { results: { rows: statement.all(...one.params) } };
+    });
+    sql.exec("COMMIT");
+    return Response.json({ success: true, errors: [], result: results });
+  } catch (error) {
+    sql.exec("ROLLBACK");
+    return refuse(400, 7500, String(error));
+  }
+}
+
 /**
  * A Cloudflare account in memory, with its API and its Workers behind one `fetch`. The rules are
  * those that a real account showed on 25 Dec 2026.
@@ -101,6 +127,10 @@ export function fakeAccount() {
   const workers = new Map<string, FakeWorker>();
   const databases = new Map<string, FakeDatabase>();
   const buckets = new Set<string>();
+  /** The files of all buckets, by the name of the bucket, a slash and the key. */
+  const files = new Map<string, Uint8Array>();
+  /** What D1 has exported, by bookmark. */
+  const exports = new Map<string, string>();
   const queues = new Map<string, { name: string; consumer?: string; deadQueue?: string }>();
   /** The Worker that has the class of each one. */
   const workflows = new Map<string, string>();
@@ -265,15 +295,52 @@ export function fakeAccount() {
     return answer(show([hostname, service]));
   }
 
-  async function databasesApi(method: string, [id, part]: string[], url: URL, request: Request) {
-    if (part === "query") {
-      const { sql } = await Schema.decodeUnknownPromise(Bodies.query)(await request.json());
-      const database = databases.get(id ?? "");
-      if (!database) return refuse(404, 7404, "The database could not be found.");
-      database.sql.exec(sql);
-      return answer([]);
+  async function databaseApi(
+    method: string,
+    [id = "", part, action]: string[],
+    url: URL,
+    request: Request,
+  ) {
+    const database = databases.get(id);
+    if (!database) return refuse(404, 7404, "The database could not be found.");
+    const { sql, past } = database;
+    switch (part) {
+      case "raw":
+        return runBatch(
+          sql,
+          (await Schema.decodeUnknownPromise(Bodies.batch)(await request.json())).batch,
+        );
+      case "export": {
+        const { current_bookmark } = await Schema.decodeUnknownPromise(Bodies.export)(
+          await request.json(),
+        );
+        if (current_bookmark !== undefined)
+          return answer({
+            status: "complete",
+            result: { signed_url: `https://exports.example/${current_bookmark}` },
+          });
+        const bookmark = newId();
+        exports.set(bookmark, exportOf(sql));
+        return answer({ status: "active", at_bookmark: bookmark });
+      }
+      case "time_travel": {
+        if (action === "bookmark") {
+          const at = Date.parse(url.searchParams.get("timestamp") ?? "");
+          return answer({ bookmark: String(past.findLastIndex((state) => state.at <= at)) });
+        }
+        const state = past[Number(url.searchParams.get("bookmark"))];
+        if (!state) return refuse(400, 7500, "There is no such bookmark.");
+        const now = past.push({ at: Infinity, content: sql.serialize() }) - 1;
+        sql.deserialize(state.content);
+        return answer({ previous_bookmark: String(now) });
+      }
     }
-    if (method === "DELETE") return databases.delete(id ?? "") ? answer(null) : notFound();
+    if (method === "GET") return answer({ file_size: sql.serialize().byteLength });
+    databases.delete(id);
+    return answer(null);
+  }
+
+  async function databasesApi(method: string, url: URL, request: Request) {
     const all = [...databases].map(([uuid, { name }]) => ({ uuid, name }));
     if (method === "GET")
       return answer(all.filter(({ name }) => name.includes(url.searchParams.get("name") ?? "")));
@@ -284,6 +351,7 @@ export function fakeAccount() {
     databases.set(uuid, {
       name,
       sql: new DatabaseSync(":memory:"),
+      past: [],
       releases: [],
       live: null,
       preparedBy: null,
@@ -380,7 +448,10 @@ export function fakeAccount() {
     const [, , product, kind, ...rest] = path;
     const { method } = request;
     if (product === "workers") return workersApi(method, [kind ?? "", ...rest], url, request);
-    if (product === "d1") return databasesApi(method, rest, url, request);
+    if (product === "d1")
+      return rest.length
+        ? databaseApi(method, rest, url, request)
+        : databasesApi(method, url, request);
     if (product === "r2") return bucketsApi(method, rest, request);
     if (product === "workflows") return workflowsApi(method, kind ?? "", request);
     if (product === "queues")
@@ -441,42 +512,54 @@ export function fakeAccount() {
   async function handle(request: Request) {
     const url = new URL(request.url);
     if (url.hostname === "api.cloudflare.com") return api(request, url);
+    if (url.hostname === "exports.example") return new Response(exports.get(url.pathname.slice(1)));
     const name = domains.get(url.hostname) ?? url.hostname.replace(".try.workers.dev", "");
     const version = routedVersion(name, request);
     if (!version) return new Response("There is nothing here yet", { status: 404 });
     return isRuntime(version)
-      ? fakeRuntime(version, databases.get(bindingOf(version, "DB")?.id ?? ""), request)
+      ? fakeRuntime(version, databases.get(bindingOf(version, "DB")?.id ?? ""), request, files)
       : runSite(version, url);
   }
 
-  let requests = 0;
-  let stop: {
-    readonly at: number;
-    readonly applied: boolean;
-    readonly stopped: () => void;
-  } | null = null;
+  let everyTime: (() => void) | null = null;
   let interruption: { readonly path: string; readonly work: () => Promise<void> } | null = null;
   const fetch: typeof globalThis.fetch = async (input, init) => {
-    requests += 1;
+    everyTime?.();
     if (interruption && new Request(input, init).url.endsWith(interruption.path)) {
       const { work } = interruption;
       interruption = null;
       await work();
     }
-    if (stop?.at === requests) {
-      if (stop.applied) await handle(new Request(input, init));
-      stop.stopped();
-      return new Promise(() => {});
-    }
     return handle(new Request(input, init));
+  };
+
+  /**
+   * The connection of a process that dies at one request, before it is done or before its answer
+   * arrives. Whatever the process still asks for never happens.
+   */
+  const dyingFetch = (at: number, applied: boolean) => {
+    let requests = 0;
+    const { promise: died, resolve } = Promise.withResolvers<void>();
+    const connection: typeof globalThis.fetch = async (input, init) => {
+      requests += 1;
+      if (requests < at) return fetch(input, init);
+      if (requests === at) {
+        if (applied) await fetch(input, init);
+        resolve();
+      }
+      return new Promise(() => {});
+    };
+    return { fetch: connection, died };
   };
 
   return {
     fetch,
+    dyingFetch,
     token,
     workers,
     databases,
     buckets,
+    files,
     queues,
     workflows,
     domains,
@@ -487,19 +570,13 @@ export function fakeAccount() {
       for (const worker of workers.values()) worker.unsettled = 0;
       return handle(new Request(address));
     },
-    /** The process dies at one request, before it is done or before its answer arrives. */
-    stopAt(at: number, applied: boolean) {
-      requests = 0;
-      return new Promise<void>((stopped) => {
-        stop = { at, applied, stopped };
-      });
-    },
     /** Does something else right before the next request to a path. */
     before(path: string, work: () => Promise<void>) {
       interruption = { path, work };
     },
-    goOn() {
-      stop = null;
+    /** Does something at every request, or no longer. */
+    meanwhile(work: (() => void) | null) {
+      everyTime = work;
     },
   };
 }

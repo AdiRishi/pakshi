@@ -73,7 +73,7 @@ export class Jobs extends Context.Service<
 }
 
 /** Leaves time for the request that saved a job to send it itself. */
-const sweepAfter = 30_000;
+export const sweepAfter = 30_000;
 /** Cloudflare takes 100 messages and 256 KB at a time. */
 const batchSize = 100;
 const batchBytes = 240_000;

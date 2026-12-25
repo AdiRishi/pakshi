@@ -1,5 +1,6 @@
+import { newSecret } from "@repo/definition";
 import { Email } from "@repo/email";
-import { Call, Database, Limits, networkOf, Refusal, type Limit } from "@repo/runtime";
+import { Call, Database, hash, Limits, networkOf, Refusal, type Limit } from "@repo/runtime";
 import { hashPassword } from "better-auth/crypto";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -8,14 +9,7 @@ import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
 import { Browser } from "../browser/browser.ts";
-import {
-  copiedPasswordLinkLasts,
-  emailedPasswordLinkLasts,
-  hashToken,
-  linkIsOver,
-  linkTo,
-  newToken,
-} from "./links.ts";
+import { copiedPasswordLinkLasts, emailedPasswordLinkLasts, linkIsOver, linkTo } from "./links.ts";
 import { checkNewPassword, replacePassword } from "./password.ts";
 import { signInWithPassword } from "./sign-in.ts";
 
@@ -26,10 +20,10 @@ export const addPasswordLink = Effect.fnUntraced(function* (
   lasts: number,
 ) {
   const { sql } = yield* Database;
-  const token = yield* newToken;
+  const token = newSecret();
   const expiresAt = (yield* Clock.currentTimeMillis) + lasts;
   yield* sql`INSERT INTO staff_password_links (token_hash, user_id, expires_at)
-    VALUES (${yield* hashToken(token)}, ${userId}, ${expiresAt})`;
+    VALUES (${yield* hash(token)}, ${userId}, ${expiresAt})`;
   return { url: linkTo(origin, "new-password", token), expiresAt };
 });
 
@@ -91,22 +85,24 @@ export const forgotPassword = Effect.fn("sign_in.forgot_password")(function* (in
 });
 
 const findLink = SqlSchema.findOneOption({
-  Request: Schema.Struct({ hash: Schema.String, now: Schema.Int }),
+  Request: Schema.Struct({ tokenHash: Schema.String, now: Schema.Int }),
   Result: Schema.Struct({ id: Schema.String, email: Schema.String }),
-  execute: ({ hash, now }) =>
+  execute: ({ tokenHash, now }) =>
     Effect.flatMap(
       Database,
       ({ sql }) => sql`SELECT staff_users.id, email FROM staff_password_links
         JOIN staff_users ON staff_users.id = user_id
-        WHERE token_hash = ${hash} AND expires_at > ${now}`,
+        WHERE token_hash = ${tokenHash} AND expires_at > ${now}`,
     ),
 });
 
 const openLink = Effect.fnUntraced(function* (token: string) {
-  const hash = yield* hashToken(token);
-  const found = yield* findLink({ hash, now: yield* Clock.currentTimeMillis }).pipe(Effect.orDie);
+  const tokenHash = yield* hash(token);
+  const found = yield* findLink({ tokenHash, now: yield* Clock.currentTimeMillis }).pipe(
+    Effect.orDie,
+  );
   if (Option.isNone(found)) return yield* linkIsOver();
-  return { hash, ...found.value };
+  return { tokenHash, ...found.value };
 });
 
 export const readPasswordLink = Effect.fnUntraced(function* ({
@@ -128,7 +124,7 @@ export const setPassword = Effect.fn("sign_in.set_password")(function* ({
 }) {
   const { sql, batch, guard } = yield* Database;
   yield* checkNewPassword(password);
-  const { hash, id, email } = yield* openLink(token);
+  const { tokenHash, id, email } = yield* openLink(token);
   const statements = yield* replacePassword(
     id,
     yield* Effect.promise(() => hashPassword(password)),
@@ -138,7 +134,7 @@ export const setPassword = Effect.fn("sign_in.set_password")(function* ({
     // First, because the statements delete the link.
     guard(
       "staff_password_link",
-      sql`SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM staff_password_links WHERE token_hash = ${hash})`,
+      sql`SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM staff_password_links WHERE token_hash = ${tokenHash})`,
     ),
     ...statements,
   ]).pipe(Effect.catchTags({ RuleBroken: linkIsOver, SqlError: Effect.die }));

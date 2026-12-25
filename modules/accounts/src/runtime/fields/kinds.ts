@@ -1,4 +1,5 @@
 import type { FieldDefinition, SiteDefinition } from "@repo/definition";
+import { needsValue } from "@repo/fields";
 import { Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
@@ -25,30 +26,6 @@ export const accountFields = ({ accounts }: SiteDefinition): AccountFields =>
       isForAccounts(field) ? [[name, field]] : [],
     ),
   );
-
-export const isOptional = ({ optional }: AccountField) => optional === true;
-
-/** What an account has that was saved without this field. */
-export function fallbackOf(field: AccountField) {
-  switch (field.kind) {
-    case "boolean":
-      return field.default ?? false;
-    case "text":
-    case "number":
-      return field.default ?? null;
-    case "money":
-      return field.default?.$money[0] ?? null;
-    case "select":
-      return field.default ?? (field.many ? [] : null);
-    case "reference":
-      return field.many ? [] : null;
-    default:
-      return null;
-  }
-}
-
-/** Whether an account can't be without a value that somebody has to give. */
-export const needsValue = (field: AccountField) => !isOptional(field) && fallbackOf(field) === null;
 
 /** Whether visitors fill it in themselves. */
 export const isAsked = ({ readOnly }: AccountField) => readOnly !== true;

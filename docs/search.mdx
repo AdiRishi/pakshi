@@ -1,0 +1,120 @@
+---
+title: "Search"
+description: "Let visitors ask in their own words, and show what is like the page they read."
+---
+
+Search looks by meaning and for the words themselves. A question finds an answer that uses other words, and a name finds the page with that name.
+
+Name the collections and the fields to look in:
+
+```ts title="src/site.ts"
+import { content, defineSite, field } from "pakshi";
+
+export const site = defineSite({
+  name: "A teacher's archive",
+  timeZone: "Asia/Kolkata",
+  languages: ["en-IN"],
+  data: {
+    talks: content({
+      path: "/talks/$slug",
+      fields: {
+        title: field.text(),
+        slug: field.slug({ from: "title" }),
+        video: field.file({ types: ["video/mp4"], maxMb: 3000 }),
+        transcript: field.transcript({ from: "video" }),
+      },
+    }),
+    essays: content({
+      path: "/essays/$slug",
+      fields: {
+        title: field.text(),
+        slug: field.slug({ from: "title" }),
+        body: field.richText({ private: true }),
+      },
+    }),
+  },
+  search: { talks: ["title", "transcript"], essays: ["title", "body"] },
+});
+```
+
+```ts title="src/ask.ts"
+import { createServerFn } from "@tanstack/react-start";
+import { refused } from "pakshi";
+import { z } from "zod";
+
+import { site } from "./site";
+
+/** A POST, because a question can be personal and must not end up in an address. */
+export const ask = createServerFn({ method: "POST" })
+  .validator(z.object({ question: z.string().trim().min(1).max(200) }))
+  .handler(async ({ data }) => {
+    try {
+      await site.rateLimit("ask", { times: 30, per: "minute" });
+    } catch (error) {
+      if (refused(error, "too_many")) return null;
+      throw error;
+    }
+    const found = await site.search.find(data.question, { limit: 12 });
+    return found.map(({ entry, passage }) => ({
+      id: entry.id,
+      title: entry.title,
+      url: passage.at === null ? entry.url : `${entry.url}?t=${Math.floor(passage.at)}`,
+      words: passage.text ?? "For members",
+    }));
+  });
+
+export const moreLikeThis = createServerFn()
+  .validator(z.object({ talkId: z.string() }))
+  .handler(async ({ data }) => {
+    const found = await site.search.like({ talks: data.talkId }, { in: ["talks"], limit: 3 });
+    return found.map(({ entry }) => ({ title: entry.title, url: entry.url }));
+  });
+```
+
+```tsx title="src/routes/index.tsx"
+import { createFileRoute } from "@tanstack/react-router";
+import { useState } from "react";
+
+import { ask } from "../ask";
+
+export const Route = createFileRoute("/")({ component: Ask });
+
+function Ask() {
+  const [answers, setAnswers] = useState<Awaited<ReturnType<typeof ask>>>([]);
+  return (
+    <main>
+      <form action={async (form) => setAnswers(await ask({ data: { question: String(form.get("question")) } }))}>
+        <input name="question" type="search" aria-label="Your question" required maxLength={200} />
+        <button>Ask</button>
+      </form>
+      {!answers && <p>Give it a minute, and ask again.</p>}
+      {answers?.map(({ id, title, url, words }) => (
+        <a key={id} href={url}>
+          <h2>{title}</h2>
+          <p>{words}</p>
+        </a>
+      ))}
+    </main>
+  );
+}
+```
+
+Each result is one entry with its best `passage`. From a transcript, `passage.at` is the second in which it is said, so the link can start the video there.
+
+## Rules that cost people time
+
+- **Only what is published is found.** A new or changed entry is found within minutes. A withdrawn one is left out at once.
+- **A private field can be searched without showing it.** The entry is found, and `passage.text` is `null`. Say who may read it. Private fields inside a list or a block are never found.
+- **`find` returns up to 10 results, and up to 20 with `limit`.** There is no next page. It returns nothing if nothing comes close.
+- **Call `site.rateLimit` before it.** Each question costs a little.
+- **Pakshi keeps no questions.** On a site where people may write that they are in danger, look for that before the search, and show who can help.
+- **`npm run dev` looks for words only** if you aren't signed in to Cloudflare, and says so.
+- **For a filter, such as recipes with fish, use [`list`](./records.mdx#read)** with `where`. Search is for questions.
+
+## What Pakshi refuses
+
+| Message | What to do |
+| --- | --- |
+| `Search looks in what staff publish` | Only `content()`, and `single()` with a `path`, can be searched. |
+| `Search needs words, and "photo" has none` | Name text, formatted text, transcripts, lists or blocks. |
+| `Property 'language' is missing` | On a site with several languages, pass `{ language }`. |

@@ -1,10 +1,7 @@
 import type { Fields, Json } from "@repo/definition";
+import { keyOf, type Stored, textOf } from "@repo/fields";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-
-import { keyOf } from "../schema/layout.ts";
-import type { Stored } from "../values/encode.ts";
-import { textOf } from "../values/scalars.ts";
 
 export interface Reference {
   readonly to: string;

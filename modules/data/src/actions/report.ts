@@ -1,4 +1,5 @@
 import { handlerName } from "@repo/definition";
+import { encode, refuseProblems } from "@repo/fields";
 import { Call, Refusal, Site } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -7,8 +8,6 @@ import type { StaffInput } from "../contract/staff.ts";
 import { Collections } from "../schema/collections.ts";
 import { referencesIn } from "../titles/references.ts";
 import { titlesOf } from "../titles/title.ts";
-import { encode } from "../values/encode.ts";
-import { refuseProblems } from "../values/problems.ts";
 import { plainName } from "./actions.ts";
 import { showFields } from "./fill-in.ts";
 

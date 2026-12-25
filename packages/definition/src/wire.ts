@@ -134,3 +134,11 @@ export const handlerName = (kind: HandlerKind, name: string, extension: string |
 /** The name of a collection in `SiteDefinition.collections`. */
 export const collectionName = (name: string, extension: string | null = null) =>
   extension === null ? name : `${extension}/${name}`;
+
+/** The way back. An extension's own handlers hear about its collections, and the site's don't. */
+export function ownerOf(collection: string) {
+  const [first = "", second] = collection.split("/");
+  return second === undefined
+    ? { extension: null, name: first }
+    : { extension: first, name: second };
+}

@@ -1,4 +1,5 @@
 import type { Fields } from "@repo/definition";
+import { encode, refuseProblems } from "@repo/fields";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -12,8 +13,6 @@ import { schedule, unschedule } from "../../publishing/schedule.ts";
 import { stateAfter } from "../../publishing/state.ts";
 import { unpublish } from "../../publishing/unpublish.ts";
 import { listVersions, restoreVersion } from "../../publishing/versions.ts";
-import { encode } from "../../values/encode.ts";
-import { refuseProblems } from "../../values/problems.ts";
 import { findForContent } from "../find.ts";
 
 type Seo = NonNullable<StaffInput<"content.save_draft">["seo"]>;

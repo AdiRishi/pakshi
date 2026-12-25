@@ -1,4 +1,5 @@
 import type { FieldDefinition, Json, Where } from "@repo/definition";
+import { describeValue, type Scalar, toScalar } from "@repo/fields";
 import { Refusal } from "@repo/runtime";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
@@ -6,7 +7,6 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
 import { holdsMany, isContent, type Collection } from "../schema/layout.ts";
-import { describeValue, toScalar, type Scalar } from "../values/scalars.ts";
 
 /** One thing that must be true of an entry. A `where` is a list of them. */
 export type Test = { readonly name: string } & (

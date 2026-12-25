@@ -1,22 +1,19 @@
+import type { Accounts, CurrentAccount } from "@repo/accounts";
 import type { Email } from "@repo/email";
 import type { Files } from "@repo/files";
-import type {
-  Call,
-  Database,
-  Events,
-  Jobs,
-  Module,
-  Refusal,
-  RuleBroken,
-  Site,
+import {
+  inModule,
+  type Database,
+  type Events,
+  type Jobs,
+  type Module,
+  type Site,
 } from "@repo/runtime";
 import { call, calls } from "@repo/runtime/contract";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import type { SqlError } from "effect/sql/SqlError";
 
-import type { Accounts } from "./accounts.ts";
 import { left } from "./capacity/left.ts";
 import { DataCalls } from "./contract/index.ts";
 import { DataStaffCalls } from "./contract/staff.ts";
@@ -43,6 +40,7 @@ const DataJobs = calls(publishJob, notifyJob, tidyJob);
 export const dataModule: Module<Database | Collections> = {
   id: "data",
   migrations: dataMigrations,
+  backup: { without: ["pakshi_previews"] },
   calls: DataCalls,
   staff: DataStaffCalls,
   jobs: DataJobs,
@@ -54,26 +52,16 @@ export const dataModule: Module<Database | Collections> = {
   ],
 };
 
-type Services = Database | Files | Accounts | Collections | Events | Jobs | Email | Site;
-
-/**
- * A failure of the database is nothing that a caller can expect, and a broken rule that no write
- * explained is a mistake of ours. The dispatcher logs both.
- */
-const inModule = Effect.map(
-  Effect.context<Services>(),
-  (services) =>
-    <Input, Output>(
-      run: (
-        input: Input,
-      ) => Effect.Effect<Output, Refusal | RuleBroken | SqlError, Services | Call>,
-    ) =>
-    (input: Input) =>
-      run(input).pipe(
-        Effect.catchTags({ SqlError: Effect.die, RuleBroken: Effect.die }),
-        Effect.provideContext(services),
-      ),
-);
+type Services =
+  | Database
+  | Files
+  | Accounts
+  | CurrentAccount
+  | Collections
+  | Events
+  | Jobs
+  | Email
+  | Site;
 
 /** Only what the site reads shows a preview. Whatever it writes is about what is published. */
 const reading =
@@ -82,7 +70,7 @@ const reading =
     Effect.provideServiceEffect(run(input), Collections, collectionsToRead);
 
 const CallsLayer = DataCalls.toLayer(
-  Effect.map(inModule, (handle) => ({
+  Effect.map(inModule<Services>(), (handle) => ({
     "data.get": handle(reading(get)),
     "data.list": handle(reading(list)),
     "data.count": handle(reading(count)),
@@ -95,7 +83,7 @@ const CallsLayer = DataCalls.toLayer(
 );
 
 const JobsLayer = DataJobs.toLayer(
-  Effect.map(inModule, (handle) => ({
+  Effect.map(inModule<Services>(), (handle) => ({
     "data.publish": handle(publishDue),
     "data.notify": handle(notify),
     "data.tidy": handle(tidy),

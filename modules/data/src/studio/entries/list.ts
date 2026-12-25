@@ -1,4 +1,5 @@
 import type { Fields } from "@repo/definition";
+import { decode, filesIn, findFiles } from "@repo/fields";
 import { Call } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
@@ -6,14 +7,12 @@ import type { StaffInput } from "../../contract/staff.ts";
 import { stateColumns, stateIn } from "../../publishing/state.ts";
 import { draftsOf } from "../../publishing/summary.ts";
 import { checkLimit, readPage } from "../../reading/page.ts";
-import { findFiles } from "../../reading/present.ts";
 import { parseMore } from "../../reading/rows.ts";
 import { chooseLanguage } from "../../reading/scope.ts";
 import { Collections } from "../../schema/collections.ts";
 import { identifier } from "../../schema/text.ts";
 import { referencesIn } from "../../titles/references.ts";
 import { titleColumn, titleFrom, titlesOf } from "../../titles/title.ts";
-import { decode, filesIn } from "../../values/decode.ts";
 import { columnsFor } from "../columns.ts";
 import { findForContent } from "../find.ts";
 import { narrow } from "../search.ts";
@@ -32,6 +31,7 @@ export const listEntries = Effect.fn("content.list")(function* (input: StaffInpu
     scheduled: "e.publish_at IS NOT NULL",
   };
   const { rows, nextCursor } = yield* readPage({
+    withPrivate: true,
     collection: drafts,
     columns: `e.id, e.more, ${stateColumns(collection, "e")}, ${titleColumn(drafts, "e")} AS title`,
     wanted: yield* narrow(drafts, scopes[input.show], input),
