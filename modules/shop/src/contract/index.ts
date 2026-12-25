@@ -1,0 +1,140 @@
+import { WireMoney } from "@repo/definition/schema";
+import { call, calls } from "@repo/runtime/contract";
+import type * as Rpc from "effect/rpc/Rpc";
+import type * as RpcGroup from "effect/rpc/RpcGroup";
+import * as Schema from "effect/Schema";
+
+const Text = Schema.NullOr(Schema.String);
+const WireDate = Schema.Struct({ $date: Schema.String });
+/** Such as `{ Size: "S" }`. */
+export const Options = Schema.Record(Schema.String, Schema.String);
+
+const Discount = Schema.Struct({ code: Schema.String, amount: WireMoney });
+
+export const Cart = Schema.Struct({
+  lines: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      variantId: Schema.String,
+      title: Schema.String,
+      options: Options,
+      /** `{ $image }`, or `null`. */
+      image: Schema.Json,
+      quantity: Schema.Int,
+      total: WireMoney,
+      problem: Text,
+      note: Text,
+    }),
+  ),
+  count: Schema.Int,
+  discount: Schema.NullOr(Discount),
+  codeProblem: Text,
+  total: WireMoney,
+});
+export type Cart = typeof Cart.Type;
+
+/** What the buyer left out is empty. */
+export const Address = Schema.Struct({
+  line1: Schema.String,
+  line2: Schema.String,
+  city: Schema.String,
+  region: Schema.String,
+  postcode: Schema.String,
+  /** Such as "GB". */
+  country: Schema.String,
+});
+export type Address = typeof Address.Type;
+
+export const Order = Schema.Struct({
+  id: Schema.String,
+  number: Schema.String,
+  status: Schema.Literals(["paid", "sent", "collected", "cancelled"]),
+  lines: Schema.Array(
+    Schema.Struct({
+      title: Schema.String,
+      options: Options,
+      quantity: Schema.Int,
+      /** How many came back. */
+      returned: Schema.Int,
+      note: Text,
+      total: WireMoney,
+    }),
+  ),
+  discount: Schema.NullOr(Discount),
+  delivery: WireMoney,
+  total: WireMoney,
+  /** `null` if the buyer collects it. */
+  address: Schema.NullOr(Address),
+  buyer: Schema.Struct({ name: Schema.String, email: Schema.String }),
+  accountId: Text,
+  trackingUrl: Text,
+  createdAt: WireDate,
+});
+export type Order = typeof Order.Type;
+
+/** A product with the site's own fields, and `url` and `seo` if the shop has a `path`. */
+const Product = Schema.Record(Schema.String, Schema.Json);
+export type Product = typeof Product.Type;
+
+/** `null` on a site with one language. */
+const language = Text;
+const Category = Schema.Struct({ slug: Schema.String, title: Schema.String });
+export type Category = typeof Category.Type;
+
+/** What `site.shop` asks the Runtime for. */
+export const ShopCalls = calls(
+  call("shop.products.get", {
+    input: {
+      by: Schema.Union([
+        Schema.Struct({ id: Schema.String }),
+        Schema.Struct({ slug: Schema.String }),
+      ]),
+      language,
+    },
+    output: Schema.NullOr(Product),
+    reads: true,
+  }),
+  call("shop.products.list", {
+    input: {
+      /** The slug of a category in this language. */
+      category: Text,
+      search: Text,
+      limit: Schema.Int,
+      cursor: Text,
+      language,
+    },
+    output: Schema.Struct({ items: Schema.Array(Product), nextCursor: Text }),
+    reads: true,
+  }),
+  /** All of them, by their title. */
+  call("shop.categories", { input: { language }, output: Schema.Array(Category), reads: true }),
+  call("shop.cart.get", { input: { language }, output: Cart, reads: true }),
+  call("shop.cart.add", {
+    input: { language, variantId: Schema.String, quantity: Schema.Finite, note: Text },
+    output: Cart,
+  }),
+  call("shop.cart.set", {
+    input: { language, lineId: Schema.String, quantity: Schema.Finite },
+    output: Cart,
+  }),
+  call("shop.cart.applyCode", { input: { language, code: Schema.String }, output: Cart }),
+  call("shop.checkout", {
+    input: {
+      language,
+      returnTo: Schema.String.check(Schema.isStartingWith("/")),
+      /** The page that the visitor was on, where somebody who doesn't pay goes back to. */
+      cameFrom: Schema.String,
+    },
+    output: Schema.Struct({ url: Schema.String }),
+  }),
+  call("shop.orders.get", {
+    input: { id: Schema.String },
+    output: Schema.NullOr(Order),
+    reads: true,
+  }),
+  call("shop.orders.mine", { input: {}, output: Schema.Array(Order), reads: true }),
+);
+
+type ShopCall = RpcGroup.Rpcs<typeof ShopCalls>;
+/** What a call brings, as in `ShopInput<"shop.checkout">`. */
+export type ShopInput<Name extends ShopCall["_tag"]> = Rpc.Payload<Rpc.ExtractTag<ShopCall, Name>>;

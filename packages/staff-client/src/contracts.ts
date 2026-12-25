@@ -5,6 +5,7 @@ import type { DataStaffCalls } from "@repo/data/contract/staff";
 import type { FileStaffCalls } from "@repo/files/contract";
 import type { PaymentsStaffCalls } from "@repo/payments/contract/staff";
 import type { AttentionCalls } from "@repo/runtime/contract";
+import type { ShopStaffCalls } from "@repo/shop/contract/staff";
 import type { SignInCalls, StaffCalls } from "@repo/staff/contract";
 
 /** The calls that the contracts of the modules describe, by name. */
@@ -20,6 +21,7 @@ export type StaffCall =
   | CallsOf<typeof AccessStaffCalls>
   | CallsOf<typeof PaymentsStaffCalls>
   | CallsOf<typeof FileStaffCalls>
+  | CallsOf<typeof ShopStaffCalls>
   // Only `pakshi import` can ask these. Studio's own address doesn't answer them.
   | CallsOf<typeof ImportCalls>;
 export type SignInCall = CallsOf<typeof SignInCalls>;

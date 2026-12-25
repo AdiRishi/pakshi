@@ -17,6 +17,7 @@
     "@repo/files": "workspace:*",
     "@repo/payments": "workspace:*",
     "@repo/runtime": "workspace:*",
+    "@repo/shop": "workspace:*",
     "@repo/staff": "workspace:*"
   },
   "devDependencies": {

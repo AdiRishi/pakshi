@@ -24,6 +24,10 @@ const holdAfter = 5 * minute;
 /** An amount holds for as long as the page that shows it can reasonably be open. */
 const offerHolds = 60 * minute;
 
+/** Goods have their price for as long as they are kept for the buyer. */
+export const isNoLongerKept = ({ goods, heldUntil }: Payment, now: number) =>
+  goods !== null && (heldUntil ?? 0) <= now;
+
 export interface Confirmation {
   readonly at: number;
   /** The offer that the buyer saw, from `textOf`. */
@@ -81,7 +85,8 @@ const agree = Effect.fnUntraced(function* (
     buyerEmail: email ?? found.buyerEmail,
     buyerName: name ?? found.buyerName,
   };
-  if (at > now || at < now - offerHolds) return { next: "look_again" } as const;
+  if (at > now || at < now - offerHolds || isNoLongerKept(found, now))
+    return { next: "look_again" } as const;
   const shown = yield* offerFor(payment, at);
   if (shown.kind === "done") return { next: "wait" } as const;
   if (shown.kind === "owned" || textOf(shown.offer) !== seen)

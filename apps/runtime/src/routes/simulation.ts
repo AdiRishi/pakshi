@@ -3,6 +3,7 @@ import { simulatedEmails } from "@repo/email/runtime";
 import { declineRenewals, payAsBuyer, refundAsStaff } from "@repo/payments/pretend";
 import type { Refusal } from "@repo/runtime";
 import { decodeInput } from "@repo/runtime/host";
+import { checkOutAsBuyer } from "@repo/shop/pretend";
 import { signInDeveloper } from "@repo/staff/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -66,7 +67,10 @@ export const simulationRoutes = Layer.mergeAll(
       Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest;
         const { url, outcome } = yield* decodePaying(yield* request.json);
-        const returnedTo = yield* calling({}, payAsBuyer(url, outcome));
+        const returnedTo = yield* calling(
+          {},
+          Effect.flatMap(checkOutAsBuyer(url), (paying) => payAsBuyer(paying ?? url, outcome)),
+        );
         return HttpServerResponse.jsonUnsafe({ returnedTo });
       }).pipe(Effect.catchTag("Refusal", refused)),
     ),

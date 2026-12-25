@@ -1,4 +1,4 @@
-import { labelOf } from "@repo/definition";
+import { isOfShop, labelOf } from "@repo/definition";
 import { Call, Site } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
@@ -54,7 +54,9 @@ export const openStudio = Effect.fn("studio.open")(function* () {
             join: accounts.join,
             fields: accounts.fields,
             opens: [...all.values()]
-              .filter((one) => !["single", "form"].includes(one.definition.made))
+              .filter(
+                (one) => !["single", "form"].includes(one.definition.made) && !isOfShop(one.name),
+              )
               .map(({ name: collection, definition }) => ({
                 collection,
                 label: labelOf(collection, definition),

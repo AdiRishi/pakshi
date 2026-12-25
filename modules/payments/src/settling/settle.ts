@@ -7,6 +7,7 @@ import { again, Books } from "../books/books.ts";
 import { together } from "../books/change.ts";
 import { dealOf, type Attempt, type Payment, type UnusableReason } from "../books/rows.ts";
 import type { Alert } from "../books/story.ts";
+import { Goods, soldBy } from "../goods.ts";
 import { actAt } from "../jobs.ts";
 import {
   type ChargeStanding,
@@ -219,14 +220,17 @@ const receive = Effect.fnUntraced(function* (arrived: Arrived, payment: Payment 
     Effect.flatMap(refundAtOnce(payment, arrived, because), (all) => save(together(known, all)));
   yield* deliver(payment, arrived, dealOf(payment, attempt)).pipe(
     Effect.flatMap((all) => save(together(known, all))),
+    Effect.catchTag("NotAsAgreed", ({ because }) => refundAll(because)),
     Effect.catchIf(
       (error) => !broken(error) || refusalOf(error) !== undefined,
       (error) => {
         if (error._tag === "SqlError") return Effect.fail(error);
-        if (error._tag === "NotAsAgreed") return refundAll(error.because);
         const refusal: Refusal | undefined = broken(error) ? refusalOf(error) : error;
         if (refusal?.code === "full" || refusal?.code === "duplicate")
-          return refundAll("place_gone");
+          return refundAll(payment.goods === null ? "place_gone" : "sold_out");
+        // The price of goods holds for as long as they are kept, and this money came later.
+        if (payment.goods !== null && refusal?.code === "condition")
+          return refundAll("terms_changed");
         return Effect.andThen(
           Effect.logWarning("Nothing can be delivered for a payment", refusal),
           refundAll("undeliverable"),
@@ -242,10 +246,12 @@ const onItsWay = Effect.fnUntraced(function* (payment: Payment) {
   if (payment.state === "paid" || payment.state === "closed") return null;
   const one = yield* subscriptions.one(payment.subscriptionId);
   const about = { payment: payment.id, subscription: payment.subscriptionId };
+  const sold = soldBy(payment);
   return together(
     // The clock asked for this charge, and that is written down already.
     payment.state !== "processing" && [
       payments.change(payment, { state: "processing" }),
+      sold && (yield* (yield* Goods).expect(sold)),
       yield* note(about, { _tag: "on_its_way" }),
     ],
     one?.state === "active" &&

@@ -1,7 +1,7 @@
 import { Access } from "@repo/access";
 import { refusalOf } from "@repo/data";
 import { newSecret } from "@repo/definition";
-import { Call, Refusal } from "@repo/runtime";
+import { Call } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -12,7 +12,7 @@ import { runningPlansOf } from "../books/running-plans.ts";
 import type { PaymentsInput } from "../contract/index.ts";
 import { moneyText } from "../money-text.ts";
 import type { Amount } from "../provider/index.ts";
-import { providerNameFor, Providers, providerTitle } from "../providers.ts";
+import { checkKeys, providerNameFor, Providers } from "../providers.ts";
 import { opensOf } from "../rules/opens.ts";
 import { answersAgain, nothingToPay, purchaseName, type Sale } from "../rules/purchase.ts";
 import { decide } from "../rules/taking-over.ts";
@@ -21,7 +21,7 @@ import { deliver } from "../settling/arrive.ts";
 import { siteTimeZone } from "../site.ts";
 import { payUrl, returnUrl } from "./addresses.ts";
 import { purchasersOf, readBuyer, type KnownBuyer } from "./buyer.ts";
-import { closePages, hold, releaseOthers } from "./hold.ts";
+import { closePages, hold, releaseOthers, type SaveGoods } from "./hold.ts";
 import { invalid, readSale } from "./sale.ts";
 
 /**
@@ -31,9 +31,58 @@ import { invalid, readSale } from "./sale.ts";
 export const start = Effect.fn("payments.start")(function* (
   input: PaymentsInput<"payments.start">,
 ) {
-  const provider = yield* providerNameFor(input.amount.$money[1]);
-  const sale = yield* readSale(input);
-  if (sale.amount.minor > 0) yield* checkKeys(provider, sale.amount.currency);
+  yield* providerNameFor(input.amount.$money[1]);
+  return yield* startSale(input, yield* readSale(input), null);
+});
+
+/** An order of the shop, which is sold once. */
+export interface GoodsSale {
+  /** The ID of the order. `Goods` hears it again when something happens to the payment. */
+  readonly goods: string;
+  readonly title: string;
+  readonly currency: string;
+  /** At least one. They add up to what the buyer pays, and none is below zero. */
+  readonly lines: Sale["lines"];
+  readonly buyer: { readonly name: string | null; readonly email: string };
+  /** Where they go when they have paid, with the ID of the order in it. */
+  readonly returnTo: string;
+  /** The page of the shop for the address and the delivery. The buyer goes back there once nobody keeps the goods for them. */
+  readonly cameFrom: string;
+  readonly save: SaveGoods;
+}
+
+/**
+ * Opens the payment for goods, or changes the one that is open. What `save` gives is saved with it,
+ * so the goods and their price always belong together. Selling them again leads to `returnTo`.
+ */
+export const sell = Effect.fn("payments.sell")(function* ({ save, ...sold }: GoodsSale) {
+  const { goods, title, currency, lines, buyer, returnTo, cameFrom } = sold;
+  const amount = { minor: lines.reduce((sum, { minor }) => sum + minor, 0), currency };
+  const sale: Sale = {
+    title,
+    amount,
+    first: null,
+    lines,
+    goods,
+    creates: [],
+    opens: null,
+    until: null,
+    every: null,
+    for: null,
+    once: null,
+  };
+  return yield* startSale({ buyer, returnTo, cameFrom, metadata: {} }, sale, save);
+});
+
+type Asked = Pick<PaymentsInput<"payments.start">, "buyer" | "returnTo" | "cameFrom" | "metadata">;
+
+const startSale = Effect.fnUntraced(function* (
+  input: Asked,
+  sale: Sale,
+  saveGoods: SaveGoods | null,
+) {
+  const provider = yield* providerNameFor(sale.amount.currency);
+  if (sale.amount.minor > 0) yield* checkKeys(sale.amount.currency);
   yield* checkLeast(provider, sale.amount);
   if (sale.first !== null) yield* checkLeast(provider, { ...sale.amount, minor: sale.first });
   const buyer = yield* readBuyer(sale, input.buyer);
@@ -44,26 +93,17 @@ export const start = Effect.fn("payments.start")(function* (
     );
   const nothing = yield* hasNothingToPay(sale, buyer);
   if (nothing !== null)
-    return { id: nothing.payment, url: yield* returnUrl(input.returnTo, nothing.payment) };
+    return {
+      id: nothing.payment,
+      url: yield* returnUrl(input.returnTo, { id: nothing.payment, goods: sale.goods }),
+    };
 
-  return yield* again(open(input, sale, buyer)).pipe(
+  return yield* again(open(input, sale, buyer, saveGoods)).pipe(
     Effect.catchTag("RuleBroken", (error) => {
       const refusal = refusalOf(error);
       return refusal ? Effect.fail(refusal) : Effect.die(error);
     }),
   );
-});
-
-/** A site goes online before its owner has the keys. Until then nothing starts and no place is held. */
-const checkKeys = Effect.fnUntraced(function* (name: string, currency: string) {
-  const missing = yield* (yield* Providers).missing(name);
-  if (!missing.length) return;
-  const title = yield* providerTitle(name);
-  return yield* new Refusal({
-    code: "cannot_pay",
-    message: `Nobody can pay in ${currency} yet, because Pakshi has no keys for ${title}.`,
-    fix: `Set ${missing.join(", ")} with \`pakshi secret set\`. Until then, say on the page that people can't pay yet: refused(error, "cannot_pay").`,
-  });
 });
 
 /** Nobody could pay less than a provider charges, so the site hears of it at once. */
@@ -107,14 +147,15 @@ const hasNothingToPay = Effect.fnUntraced(function* (sale: Sale, buyer: KnownBuy
 });
 
 const open = Effect.fnUntraced(function* (
-  input: PaymentsInput<"payments.start">,
+  input: Asked,
   sale: Sale,
   buyer: KnownBuyer,
+  saveGoods: SaveGoods | null,
 ) {
   const { sql, save, payments, note } = yield* Books;
   const { extension } = yield* Call;
   yield* checkCurrency(sale);
-  const names = (sale.for ? [null] : purchasersOf(buyer)).flatMap(
+  const names = (sale.for || sale.goods !== null ? [null] : purchasersOf(buyer)).flatMap(
     (purchaser) => purchaseName(sale, purchaser, extension) ?? [],
   );
   const found = names.length
@@ -127,7 +168,7 @@ const open = Effect.fnUntraced(function* (
       ? found.filter((payment) => payment.accountId === buyer.accountId)
       : found;
   const settled = known.find((payment) => answersAgain(payment, sale));
-  if (settled) return { id: settled.id, url: yield* returnUrl(input.returnTo, settled.id) };
+  if (settled) return { id: settled.id, url: yield* returnUrl(input.returnTo, settled) };
 
   const opened = known.find(({ state }) => state === "open") ?? null;
   const isSameBuyer =
@@ -138,7 +179,7 @@ const open = Effect.fnUntraced(function* (
   if (opened) {
     const isChanged = !isSameBuyer || !hasSameTerms(opened, sale) || (yield* Call).files.length > 0;
     if (isChanged && (yield* closePages(opened)))
-      return { id: opened.id, url: yield* returnUrl(input.returnTo, opened.id) };
+      return { id: opened.id, url: yield* returnUrl(input.returnTo, opened) };
   }
 
   const latest = kept ? yield* payments.one(kept.id) : null;
@@ -160,7 +201,7 @@ const open = Effect.fnUntraced(function* (
           payments.insert(row),
           yield* note({ payment: row.id }, { _tag: "started", title: row.title }),
         ],
-    yield* hold(row, sale, latest),
+    yield* hold(row, sale, latest, saveGoods),
   );
 
   yield* save(change).pipe(
@@ -175,7 +216,7 @@ const open = Effect.fnUntraced(function* (
   );
   if (row.price > 0) return { id: row.id, url: yield* payUrl(row) };
   yield* saveForNothing(row.id);
-  return { id: row.id, url: yield* returnUrl(input.returnTo, row.id) };
+  return { id: row.id, url: yield* returnUrl(input.returnTo, row) };
 });
 
 /** Records are saved at once, and `payment.paid` is sent. */
@@ -208,18 +249,22 @@ const checkCurrency = Effect.fnUntraced(function* (sale: Sale) {
     );
 });
 
-const hasSameTerms = (payment: Payment, { title, amount, first, opens, until, every }: Sale) =>
+const hasSameTerms = (
+  payment: Payment,
+  { title, amount, first, lines, opens, until, every }: Sale,
+) =>
   payment.title === title &&
   payment.price === amount.minor &&
   payment.firstPrice === first &&
   payment.currency === amount.currency &&
   payment.every === every &&
   payment.opensUntil === until &&
+  JSON.stringify(payment.lines) === JSON.stringify(lines) &&
   JSON.stringify(payment.opens) === JSON.stringify(opens);
 
 const nextTerms = (
   known: Payment,
-  { returnTo, cameFrom, metadata }: PaymentsInput<"payments.start">,
+  { returnTo, cameFrom, metadata }: Asked,
   sale: Sale,
   buyer: KnownBuyer,
 ): Payment => ({
@@ -230,6 +275,7 @@ const nextTerms = (
   amount: sale.first ?? sale.amount.minor,
   currency: sale.amount.currency,
   terms: hasSameTerms(known, sale) ? known.terms : known.terms + 1,
+  lines: sale.lines,
   opens: sale.opens,
   opensUntil: sale.until,
   deal: null,
@@ -243,7 +289,7 @@ const nextTerms = (
 });
 
 const newPayment = (
-  { returnTo, cameFrom, metadata }: PaymentsInput<"payments.start">,
+  { returnTo, cameFrom, metadata }: Asked,
   sale: Sale,
   buyer: KnownBuyer,
   more: Pick<Payment, "purchase" | "extension" | "createdAt" | "language">,
@@ -259,6 +305,8 @@ const newPayment = (
   credit: 0,
   terms: 0,
   refunded: 0,
+  lines: sale.lines,
+  goods: sale.goods,
   creates: sale.creates.map(({ collection, id }) => ({ collection, id })),
   heldUntil: null,
   opens: sale.opens,

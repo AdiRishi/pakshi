@@ -95,7 +95,7 @@ export const showOffer = Effect.fnUntraced(function* (
 const describeOffer = Effect.fnUntraced(function* (visit: Visit, payment: Payment, offer: Offer) {
   const { say, money, date } = yield* writingFor(visit);
   const { language } = visit;
-  const { currency, every } = payment;
+  const { currency, every, lines } = payment;
   const { deal, credit, due, after, isAutomatic, stops, asksToStop } = offer;
   const price = credit > 0 && deal && !deal.waits ? due + credit : due;
   const first = deal?.waits ? say.dueOn(date(deal.starts)) : say.dueNow;
@@ -105,6 +105,13 @@ const describeOffer = Effect.fnUntraced(function* (visit: Visit, payment: Paymen
       language,
     );
   return html`<dl class="sums">
+      ${lines.map(
+        ({ title, minor }) =>
+          html`<div>
+            <dt>${title}</dt>
+            <dd>${money(minor, currency)}</dd>
+          </div>`,
+      )}
       ${
         credit > 0 &&
         html`<div>

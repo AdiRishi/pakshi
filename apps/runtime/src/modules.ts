@@ -15,6 +15,7 @@ import {
   whenLiveOf,
 } from "@repo/runtime/host";
 import { searchModule, type SearchIndex } from "@repo/search/runtime";
+import { shopModule } from "@repo/shop/runtime";
 import { staffModule } from "@repo/staff/runtime";
 
 import { aboutProvider } from "./providers.ts";
@@ -33,6 +34,7 @@ export const modules: readonly Module<Services>[] = [
   accountsModule,
   accessModule,
   paymentsModule(aboutProvider),
+  shopModule,
   searchModule,
   staffModule,
   attentionModule,

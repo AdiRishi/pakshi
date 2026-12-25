@@ -57,15 +57,20 @@ The inputs and outputs are in `modules/data/src/contract`. Three things that the
 | --------------------- | ------------------------------------------------------ | ----------------------- |
 | `shop.products.get`   | `{ by: { id } }` or `{ by: { slug } }`, and `language` | product or `null`       |
 | `shop.products.list`  | `{ category, search, limit, cursor, language }`        | `{ items, nextCursor }` |
-| `shop.cart.get`       | `{}`                                                   | `Cart`                  |
-| `shop.cart.add`       | `{ variantId, quantity, note }`                        | `Cart`                  |
-| `shop.cart.set`       | `{ lineId, quantity }`                                 | `Cart`                  |
-| `shop.cart.applyCode` | `{ code }`                                             | `Cart`                  |
-| `shop.checkout`       | `{ returnTo, cameFrom }`                               | `{ url }`               |
+| `shop.categories`     | `{ language }`                                         | `Category[]`            |
+| `shop.cart.get`       | `{ language }`                                         | `Cart`                  |
+| `shop.cart.add`       | `{ language, variantId, quantity, note }`              | `Cart`                  |
+| `shop.cart.set`       | `{ language, lineId, quantity }`                       | `Cart`                  |
+| `shop.cart.applyCode` | `{ language, code }`                                   | `Cart`                  |
+| `shop.checkout`       | `{ language, returnTo, cameFrom }`                     | `{ url }`               |
 | `shop.orders.get`     | `{ id }`                                               | `Order` or `null`       |
 | `shop.orders.mine`    | `{}`                                                   | `Order[]`, newest first |
 
 A product is `ProductBase`, the shop's own fields, and `url` and `seo` if the shop has a `path`.
+
+`category` is the slug of one. `cameFrom` is the path of the page that the visitor was on, and the page for the address leads back there.
+
+Products and categories are the collections `shop/products` and `shop/categories` in the definition, which `defineSite` adds for a shop.
 
 ### Search, email and the rest
 
@@ -96,6 +101,7 @@ The site asks for `forms.questions` before it renders a page, if a form in the d
 | `GET <picture's address>?width=` 320, 640, 1280, 1920 or 2560                                      | The picture in that width                                                                                                                                                           |
 | `GET /pakshi/sign-in?returnTo=<path>`, or the site's own page                                      | The sign-in page                                                                                                                                                                    |
 | `GET /pakshi/pay/<secret>`, or the site's own page with `?pay=<secret>`                            | The payment page. `/back` behind it is where a provider sends the buyer                                                                                                             |
+| `GET /pakshi/checkout/<secret>`, or the site's own page with `?checkout=<secret>`                  | The page for the address and the delivery of an order                                                                                                                               |
 | `GET /pakshi/subscriptions/<secret>`                                                               | `manageUrl`: stop a subscription, keep it after all, or change the card                                                                                                             |
 | `POST /pakshi/webhooks/<provider>`                                                                 | For the notices of `stripe`, `razorpay` or `mips`                                                                                                                                   |
 

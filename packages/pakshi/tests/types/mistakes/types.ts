@@ -508,3 +508,20 @@ look(
   }),
 );
 look(tale.parts.map((part) => (part.type === "fact" ? part.text : part.image.url)));
+
+// A cart speaks one language, which a site with several names each time.
+const boutique = defineSite({
+  name: "x",
+  timeZone: "Europe/Paris",
+  languages: ["en", "fr"],
+  email: { from: "x@example.com" },
+  payments: { currencies: { EUR: "stripe" } },
+  shop: { deliverTo: ["FR"] },
+  data: {},
+}).shop;
+await boutique.cart.add("id", 1, { language: "fr", note: "Joyeux anniversaire" });
+await boutique.cart.applyCode("x", { language: "fr" });
+await boutique.checkout({ returnTo: "/order", language: "fr" });
+await koz.shop.cart.add("id", 1, { note: "Happy birthday" });
+for (const { slug } of await koz.shop.categories())
+  await koz.shop.products.list({ category: slug });

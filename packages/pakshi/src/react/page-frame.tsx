@@ -6,10 +6,11 @@ interface PageFrameProps {
   readonly title: string;
   /** Room for the page until it has loaded, as in CSS, so that little below it moves then. */
   readonly room: string;
+  readonly className?: string | undefined;
 }
 
 /** Shows one of Pakshi's pages inside a page of the site, as high as what is in it. */
-export function PageFrame({ src, title, room }: PageFrameProps): ReactNode {
+export function PageFrame({ src, title, room, className }: PageFrameProps): ReactNode {
   const frame = useRef<HTMLIFrameElement>(null);
 
   useEffect(() => {
@@ -42,6 +43,7 @@ export function PageFrame({ src, title, room }: PageFrameProps): ReactNode {
       ref={frame}
       src={src}
       title={title}
+      className={className}
       // The page has a little room around it, so that the outline of a focused field isn't cut off.
       style={{
         display: "block",

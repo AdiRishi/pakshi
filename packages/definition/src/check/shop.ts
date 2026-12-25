@@ -1,3 +1,4 @@
+import { productNames } from "../shop.ts";
 import type { SiteDefinition } from "../site.ts";
 import { checkFields } from "./fields.ts";
 import { namesIn } from "./path.ts";
@@ -8,6 +9,8 @@ export function checkShop(
   const { shop, payments } = site;
   if (!shop) return [];
   const problems = checkFields("shop", shop.fields, site, null);
+  for (const name of Object.keys(shop.fields).filter((one) => productNames.has(one)))
+    problems.push(`shop.${name} has a name that every product has. Choose another name.`);
   if (!payments)
     problems.push('The shop needs payments. Add payments: { currencies: { GBP: "stripe" } }.');
   if (shop.path === undefined) return problems;

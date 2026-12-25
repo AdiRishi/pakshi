@@ -889,3 +889,20 @@ records({ fields: request, waiting: { status: "Needs a yes" }, staff: "hidden" }
 // 164. Something waits in a form, where every new entry does
 // @ts-expect-error
 form({ fields: request, waiting: { status: "Needs a yes" } });
+// 165. The cart without a language, on a site with several
+const boutique = defineSite({
+  ...basics,
+  languages: ["en", "fr"],
+  data: {},
+  payments: { currencies: { GBP: "stripe" } },
+  shop: { deliverTo: ["GB"] },
+}).shop;
+// @ts-expect-error
+await boutique.cart.get();
+// @ts-expect-error
+await boutique.cart.add("id");
+// @ts-expect-error
+await boutique.checkout({ returnTo: "/order" });
+// 166. A language that the site doesn't have
+// @ts-expect-error
+await boutique.cart.set("id", 1, { language: "de" });

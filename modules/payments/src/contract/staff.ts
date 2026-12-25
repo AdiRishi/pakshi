@@ -108,6 +108,8 @@ export const PaymentsStaffCalls = calls(
       credit: WireMoney,
       creates: Schema.Array(RecordName),
       for: Schema.NullOr(RecordName),
+      /** The ID of the order of the shop that it pays for, as in `shop.order`. */
+      order: Text,
       opens: Opens,
       metadata: Schema.Record(Schema.String, Schema.String),
       /** Such as "Stripe", and its own name for the payment. */
@@ -186,6 +188,8 @@ export const PaymentsStaffCalls = calls(
       cancels: Schema.NullOr(
         Schema.Struct({
           records: Schema.Array(RecordName),
+          /** The title of the order of the shop. What wasn't sent goes back into the stock. */
+          order: Text,
           memberships: Schema.Array(Schema.String),
           opens: Opens,
           /** Everything that was paid for it, and the other payments in that. */

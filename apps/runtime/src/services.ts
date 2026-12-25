@@ -21,6 +21,12 @@ import {
   searchLayer,
   wordsOnly,
 } from "@repo/search/runtime";
+import {
+  accountHooks as shopHooks,
+  followProducts,
+  orderGoods,
+  shopLayer,
+} from "@repo/shop/runtime";
 import { staffAddresses, staffLayer } from "@repo/staff/runtime";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -60,7 +66,10 @@ const accountHooks = Layer.mergeAll(
   Layer.effect(
     GuestMoves,
     Effect.map(Effect.context<PaymentsServices>(), (context) => ({
-      move: (guest, account) => Effect.provideContext(paymentHooks.move(guest, account), context),
+      move: Effect.fnUntraced(function* (guest, account) {
+        const payments = yield* paymentHooks.move(guest, account);
+        return [...payments, ...(yield* shopHooks.move(guest, account))];
+      }, Effect.provideContext(context)),
     })),
   ),
   Layer.effect(
@@ -86,7 +95,8 @@ const accountHooks = Layer.mergeAll(
             // Nothing can stop these deletions, so a refusal is a mistake in the data module.
             Effect.catchTag("Refusal", Effect.die),
           );
-          return [...payments, ...records, ...forget(accountId)];
+          const cart = yield* shopHooks.deleted(accountId).pipe(Effect.provideContext(context));
+          return [...payments, ...records, ...cart, ...forget(accountId)];
         }),
       });
     }),
@@ -104,14 +114,16 @@ const services = Layer.mergeAll(
   staffLayer({ db: DB, secret: key }),
   accountsLayer,
   paymentsLayer,
+  shopLayer,
   searchLayer,
   attentionLayer(modules),
 ).pipe(
   Layer.provideMerge(accountHooks),
   Layer.provideMerge(Layer.mergeAll(accessLayer, dataLayer)),
   Layer.provideMerge(
-    Layer.mergeAll(afterDeletingLayer, Books.layer, providers(Boolean(SIMULATED))),
+    Layer.mergeAll(afterDeletingLayer, orderGoods, Books.layer, providers(Boolean(SIMULATED))),
   ),
+  Layer.provideMerge(followProducts),
   Layer.provideMerge(followChanges.pipe(Layer.provideMerge(searchIndex))),
   Layer.provideMerge(signedInLayer),
   Layer.provideMerge(

@@ -32,7 +32,7 @@ export const message = (
 
 /** On to the site's page for people who paid. */
 export const toReturn = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
-  return yield* leave(visit, new URL(yield* returnUrl(payment.returnTo, payment.id)));
+  return yield* leave(visit, new URL(yield* returnUrl(payment.returnTo, payment)));
 });
 /** Back to where they were before they went to pay. */
 export const cameFrom = Effect.fnUntraced(function* ({ cameFrom: path }: Payment) {

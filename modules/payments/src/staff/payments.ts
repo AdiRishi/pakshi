@@ -86,6 +86,7 @@ export const showPayment = Effect.fnUntraced(function* ({ id }: StaffInput<"mone
     credit: wireMoney(credit, currency),
     creates,
     for: recordFor(payment),
+    order: payment.goods,
     opens,
     metadata,
     provider: attempt && (yield* providerTitle(attempt.provider)),

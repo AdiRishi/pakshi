@@ -3,6 +3,7 @@ import { connectToRuntime } from "@repo/local/runtime-client";
 import { createStaffClient } from "@repo/staff-client";
 import { runWithStartContext } from "@tanstack/start-storage-context";
 
+import type { Say, TurnedOff } from "./advice.ts";
 import type { Differs } from "./data/client-types.ts";
 import { decode } from "./data/decode.ts";
 import { encodeFields } from "./data/encode.ts";
@@ -20,6 +21,7 @@ import { visitorOf } from "./runtime/cookies.ts";
 import type { Site } from "./site.ts";
 import { fillInForm } from "./testing/form-inputs.ts";
 import { formatTexts } from "./testing/formatted-text.ts";
+import { shopAsStaff, type TestShop } from "./testing/shop.ts";
 import { WorkflowRuns } from "./testing/workflow-runs.ts";
 import { moveClock, now, startOf } from "./time.ts";
 import { createSiteWorker, type SiteBindings } from "./worker.ts";
@@ -91,7 +93,15 @@ export interface TestSite<S extends AnySite> {
   report(name: string): Promise<readonly ValueObject[]>;
   /** Everything the site sent, oldest first. */
   emails(): Promise<readonly { to: string; subject: string; text: string }[]>;
-  /** What the buyer does on the payment page. It returns when the handlers have run. */
+  /** What staff do with the shop. */
+  readonly shop: DefinitionOf<S> extends { readonly shop: object }
+    ? TestShop<DefinitionOf<S>>
+    : TurnedOff<Say<"shop">>;
+  /**
+   * What the buyer does on the payment page. It returns when the handlers have run. With the `url`
+   * of `site.shop.checkout` they first give an address in the first country of the shop, and take
+   * the cheapest delivery.
+   */
   pay(url: string, outcome?: "paid" | "declined" | "cancelled"): Promise<{ returnedTo: string }>;
   /** Gives all of a payment back, as `site.payments.refund(id)` does. */
   refund(paymentId: string): Promise<void>;
@@ -271,6 +281,8 @@ export async function startTestSite<S extends AnySite>(
   }
 
   return {
+    // SAFETY: The type offers it only if the definition has a shop.
+    shop: shopAsStaff({ definition, publish, staff, settle }) as never,
     // SAFETY: Its two forms in `TestSite` say which values fit a collection, and the Runtime checks them.
     publish: publish as TestSite<S>["publish"],
     async submit(form, values) {

@@ -4,7 +4,8 @@
   "type": "module",
   "exports": {
     "./contract": "./dist/contract/index.js",
-    "./runtime": "./dist/runtime/index.js"
+    "./runtime": "./dist/runtime/index.js",
+    "./words": "./dist/runtime/text/words.js"
   },
   "scripts": {
     "compile": "rm -rf dist && tsc",

@@ -14,6 +14,7 @@ import { withoutScripts } from "./worker/no-scripts.ts";
 import { pageOf } from "./worker/page.ts";
 import { asPreview } from "./worker/preview.ts";
 import { questionsFor } from "./worker/questions.ts";
+import { leadToOwnPages } from "./worker/redirects.ts";
 import { runWorkflow } from "./worker/run-workflow.ts";
 import { knowsSecret } from "./worker/secret.ts";
 
@@ -99,7 +100,8 @@ export function createSiteWorker({ site, handler }: SiteWorker) {
         questionsFor(request, definition, ask),
       );
       const visit = { ...context, visitor, questions };
-      const response = await runIn(visit, () => handler.fetch(request));
+      const answer = await runIn(visit, () => handler.fetch(request));
+      const response = await leadToOwnPages(request, answer);
       const isRead = request.method === "GET" || request.method === "HEAD";
       const sameWithoutSlash = isRead ? slashRedirect(request, response) : null;
       if (isRead && (response.status === 404 || sameWithoutSlash)) {

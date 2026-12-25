@@ -584,6 +584,9 @@ importers:
       '@repo/search':
         specifier: workspace:*
         version: link:../../modules/search
+      '@repo/shop':
+        specifier: workspace:*
+        version: link:../../modules/shop
       '@repo/staff':
         specifier: workspace:*
         version: link:../../modules/staff
@@ -1306,6 +1309,64 @@ importers:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
+  modules/shop:
+    dependencies:
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261217.1
+      '@repo/access':
+        specifier: workspace:*
+        version: link:../access
+      '@repo/accounts':
+        specifier: workspace:*
+        version: link:../accounts
+      '@repo/data':
+        specifier: workspace:*
+        version: link:../data
+      '@repo/definition':
+        specifier: workspace:*
+        version: link:../../packages/definition
+      '@repo/email':
+        specifier: workspace:*
+        version: link:../email
+      '@repo/fields':
+        specifier: workspace:*
+        version: link:../fields
+      '@repo/files':
+        specifier: workspace:*
+        version: link:../files
+      '@repo/pages':
+        specifier: workspace:*
+        version: link:../../packages/pages
+      '@repo/payments':
+        specifier: workspace:*
+        version: link:../payments
+      '@repo/runtime':
+        specifier: workspace:*
+        version: link:../../packages/runtime
+      '@repo/search':
+        specifier: workspace:*
+        version: link:../search
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
+    devDependencies:
+      '@cloudflare/vitest-plugin':
+        specifier: 'catalog:'
+        version: 1.13.0(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      '@repo/testing':
+        specifier: workspace:*
+        version: link:../../tooling/testing
+      '@repo/typescript-config':
+        specifier: workspace:*
+        version: link:../../tooling/typescript-config
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
   modules/staff:
     dependencies:
       '@cloudflare/workers-types':
@@ -1647,6 +1708,9 @@ importers:
       '@repo/runtime':
         specifier: workspace:*
         version: link:../runtime
+      '@repo/shop':
+        specifier: workspace:*
+        version: link:../../modules/shop
       '@repo/staff':
         specifier: workspace:*
         version: link:../../modules/staff

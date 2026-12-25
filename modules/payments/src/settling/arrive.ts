@@ -15,6 +15,7 @@ import {
   type Subscription,
   type UnusableReason,
 } from "../books/rows.ts";
+import { Goods, soldBy } from "../goods.ts";
 import { actAt } from "../jobs.ts";
 import type { SavedMethod } from "../provider/index.ts";
 import { announce } from "../receipts/announce.ts";
@@ -62,6 +63,8 @@ export const deliver = Effect.fnUntraced(function* (
     return yield* new NotAsAgreed({ because: "terms_changed" });
 
   const amount = arrived?.attempt.amount ?? 0;
+  const paidAt = arrived?.at ?? (yield* Clock.currentTimeMillis);
+  const sold = soldBy(payment);
   const { subscriptionId, change } = yield* deliverPlanOrAccess(payment, arrived, deal);
   const about = { payment: payment.id, subscription: subscriptionId };
   const saved = together(
@@ -71,6 +74,7 @@ export const deliver = Effect.fnUntraced(function* (
       sql`INSERT INTO payments_holdings (payment_id, source, amount)
         VALUES (${payment.id}, ${payment.id}, ${amount})`,
     change,
+    sold && (yield* (yield* Goods).deliver(sold, paidAt)),
     payment.creates.length > 0 && (yield* records.keep(payment.creates, null)),
     payment.creates.map(
       ({ collection, id }) => sql`INSERT INTO payments_created (payment_id, collection, record_id)
@@ -90,7 +94,7 @@ export const deliver = Effect.fnUntraced(function* (
       state: "paid",
       amount,
       credit: deal?.stops.reduce((sum, stop) => sum + stop.credit, 0) ?? 0,
-      paidAt: arrived?.at ?? (yield* Clock.currentTimeMillis),
+      paidAt,
       paidBy: arrived?.attempt.id ?? null,
       failedAt: null,
       heldUntil: null,

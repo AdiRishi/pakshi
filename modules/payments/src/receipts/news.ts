@@ -75,6 +75,8 @@ const describeRecords = Effect.fnUntraced(function* (names: readonly RecordName[
 
 /** The event for the site's handlers, or `null` if only the buyer hears of it. */
 const eventAbout = Effect.fnUntraced(function* ({ news, payment, one }: Subject) {
+  // Whoever sells it tells the site about it.
+  if (payment && payment.goods !== null) return null;
   const event = (name: string, payload: EventPayload) => ({ name, payload });
   const { removed = [], first = false } = news.details;
   if (payment && news.what === "paid")
@@ -145,6 +147,9 @@ const write = Effect.fnUntraced(function* ({ news, payment, one }: Subject) {
         payment.amount > 0
           ? say.paid(money(payment.amount), title, date(payment.paidAt ?? payment.createdAt))
           : say.nothing(title),
+        payment.lines.length > 0
+          ? payment.lines.map((line) => `${line.title}: ${money(line.minor)}`).join("\n")
+          : null,
         payment.credit > 0 ? say.credit(money(payment.credit)) : null,
         tax && payment.amount > 0
           ? say.tax(tax.name, tax.percent.toLocaleString(language.tag), tax.number)

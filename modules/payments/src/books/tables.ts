@@ -175,4 +175,10 @@ export const migrations: Migrations = [
       provider TEXT NOT NULL, account TEXT NOT NULL, until INTEGER NOT NULL,
       PRIMARY KEY (provider, account)) STRICT, WITHOUT ROWID`,
   ],
+  [
+    /* A sale of several things, and the ID of the order of the shop that a payment is for. */
+    `ALTER TABLE payments ADD COLUMN lines TEXT NOT NULL DEFAULT '[]'`,
+    `ALTER TABLE payments ADD COLUMN goods TEXT`,
+    `CREATE INDEX payments_of_goods ON payments (goods) WHERE goods IS NOT NULL`,
+  ],
 ];
