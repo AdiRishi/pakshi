@@ -1,5 +1,11 @@
 import * as Schema from "effect/Schema";
 
+/** What can go wrong with the site itself, which is somewhere that this code doesn't know. */
+export interface KnownError {
+  readonly _tag: string;
+  readonly message: string;
+}
+
 export class BackupFailed extends Schema.TaggedError<
   BackupFailed,
   { readonly brand: unique symbol }

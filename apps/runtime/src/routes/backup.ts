@@ -26,6 +26,8 @@ const about = HttpRouter.add(
         rules: backupRules,
       }),
     ),
+    "backup",
+    "restore",
   ),
 );
 
@@ -49,6 +51,7 @@ const known = HttpRouter.add(
       );
       return HttpServerResponse.jsonUnsafe(found.flat());
     }),
+    "restore",
   ),
 );
 
@@ -69,6 +72,7 @@ const read = HttpRouter.add(
         headers: { "Content-Length": String(file.size) },
       });
     }),
+    "backup",
   ),
 );
 
@@ -82,6 +86,7 @@ const write = HttpRouter.add(
       yield* Effect.promise(() => FILES.put(key, body));
       return HttpServerResponse.jsonUnsafe({ key });
     }),
+    "restore",
   ),
 );
 

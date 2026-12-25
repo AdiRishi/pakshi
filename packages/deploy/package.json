@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./dist/index.js",
-    "./shared": "./dist/shared.js"
+    "./shared": "./dist/shared.js",
+    "./testing/shop": "./tests/shop.ts"
   },
   "scripts": {
     "compile": "rm -rf dist && tsc",

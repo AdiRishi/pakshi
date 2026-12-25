@@ -22,7 +22,7 @@ import {
   destroySite,
   findOwned,
   findWarnings,
-  planBackup,
+  openToBackUp,
   openLiveRuntime,
   planDeployment,
   removeDomain,
@@ -150,7 +150,7 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop") {
   const destroy = findOwned(name).pipe(Effect.flatMap(destroySite));
 
   const backUpTo = (folder: string) =>
-    Effect.flatMap(planBackup(name), (plan) => backUp(plan, folder));
+    Effect.flatMap(openToBackUp(name), (site) => backUp(site, folder));
   const restoreFrom = (folder: string, build: SiteBuild) =>
     restoreSite({ name, build, runtime: runtimeOf("new") }, folder);
   const workOf = (command: Command) => {

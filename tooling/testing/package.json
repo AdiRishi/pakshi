@@ -6,6 +6,7 @@
   "exports": {
     "./clock": "./src/clock.ts",
     "./cloudflare": "./src/cloudflare/account.ts",
+    "./cloudflare/shop-data": "./src/cloudflare/shop-data.ts",
     "./modules": "./src/modules.ts",
     "./node": "./src/node.ts",
     "./workers": "./src/workers.ts"

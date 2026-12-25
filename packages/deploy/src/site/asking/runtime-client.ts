@@ -8,10 +8,16 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
-import { AboutRuntime } from "../../backup/rules.ts";
 import { type Version, versionHeader } from "../../cloudflare/workers.ts";
 import type { FoundWorker } from "../finding/look.ts";
-import { deploymentCalls, openKey, runtimeAsker, type RuntimeAsker } from "./ask-runtime.ts";
+import {
+  aboutRuntime,
+  deploymentCalls,
+  openKey,
+  orderHeaders,
+  runtimeAsker,
+  type RuntimeDoor,
+} from "./ask-runtime.ts";
 import { keepAsking, NotYet } from "./keep-asking.ts";
 
 const fileRequest = (method: "GET" | "PUT", key: string) =>
@@ -37,31 +43,36 @@ const download = Effect.fnUntraced(
 );
 
 /** What a backup and a restore ask a Runtime for, with files on this computer. */
-const backupCalls = <E, R>({ who, address, ask }: RuntimeAsker<E, R>) => ({
-  about: ask("say what it keeps", HttpClientRequest.get("/deploy/backup"), AboutRuntime),
-  /** The keys of these files that the bucket has. */
-  knownFiles: (keys: readonly string[]) =>
-    ask(
-      "look for the files",
-      HttpClientRequest.post("/deploy/files/known").pipe(HttpClientRequest.bodyJsonUnsafe(keys)),
-      Schema.Array(Schema.String),
-    ),
-  /** Saves a file on this computer. `false` if the bucket doesn't have it. */
-  readFile: (file: string, path: string) =>
-    keepAsking(
-      who,
-      Effect.flatMap(address(fileRequest("GET", file)), (r) => download(r, path)),
-    ),
-  writeFile: (file: string, path: string) =>
-    Effect.gen(function* () {
-      // Node reads it while it sends it.
-      const content = yield* Effect.promise(() => openAsBlob(path));
-      const request = fileRequest("PUT", file).pipe(
-        HttpClientRequest.setBody(HttpBody.raw(content)),
-      );
-      yield* ask("save a file", request, Schema.Unknown);
-    }),
-});
+export function backupCalls<E, R>(door: RuntimeDoor<E, R>) {
+  const asker = runtimeAsker(door);
+  const { who, address, ask } = asker;
+  return {
+    about: aboutRuntime(asker),
+    /** The keys of these files that the bucket has. */
+    knownFiles: (keys: readonly string[]) =>
+      ask(
+        "look for the files",
+        HttpClientRequest.post("/deploy/files/known").pipe(HttpClientRequest.bodyJsonUnsafe(keys)),
+        Schema.Array(Schema.String),
+      ),
+    /** Saves a file on this computer. `false` if the bucket doesn't have it. */
+    readFile: (file: string, path: string) =>
+      keepAsking(
+        who,
+        Effect.flatMap(address(fileRequest("GET", file)), (r) => download(r, path)),
+      ),
+    writeFile: (file: string, path: string) =>
+      Effect.gen(function* () {
+        // Node reads it while it sends it.
+        const content = yield* Effect.promise(() => openAsBlob(path));
+        const request = fileRequest("PUT", file).pipe(
+          HttpClientRequest.setBody(HttpBody.raw(content)),
+        );
+        yield* ask("save a file", request, Schema.Unknown);
+      }),
+  };
+}
+export type BackupCalls<E, R> = ReturnType<typeof backupCalls<E, R>>;
 
 /** Opens the deployment API of a site's Runtime in the owner's account. */
 export const openRuntime = Effect.fnUntraced(function* (
@@ -71,14 +82,15 @@ export const openRuntime = Effect.fnUntraced(function* (
   const key = yield* openKey(database);
   /** `live` is false for a version that has no visitors yet. */
   return ({ id }: Version, { live }: { readonly live: boolean } = { live: true }) => {
-    const asker = runtimeAsker({
+    const door = {
       who: live ? "Pakshi's Runtime" : "The new version of Pakshi's Runtime",
       url,
-      version: id,
-      headers: live ? {} : versionHeader(name, id),
-      key,
-    });
-    return { ...deploymentCalls(asker), ...backupCalls(asker) };
+      headers: Effect.map(key, (current) => ({
+        ...orderHeaders(current, id),
+        ...(!live && versionHeader(name, id)),
+      })),
+    };
+    return { ...deploymentCalls(runtimeAsker(door)), ...backupCalls(door) };
   };
 });
 export type OpenRuntime = Effect.Success<ReturnType<typeof openRuntime>>;

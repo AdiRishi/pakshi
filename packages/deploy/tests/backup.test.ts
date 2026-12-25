@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import { fakeAccount } from "@repo/testing/cloudflare";
+import { contentOf, doBusiness, fillShop } from "@repo/testing/cloudflare/shop-data";
 import { expect, it, onTestFinished } from "vitest";
 
-import { contentOf, doBusiness, fillShop } from "./shop-data.ts";
 import { buildOf, openShop } from "./shop.ts";
 
 async function openFolder() {

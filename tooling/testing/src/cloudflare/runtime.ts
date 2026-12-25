@@ -108,6 +108,10 @@ export async function fakeRuntime(
       const url = new URL("/studio/new-password#only-once", request.url).href;
       return Response.json({ url, expiresAt: Date.now() + 86_400_000 });
     }
+    case "/deploy/sign-in": {
+      const url = new URL("/pakshi/sign-in#only-once", request.url).href;
+      return Response.json({ url, expiresAt: Date.now() + 3_600_000 });
+    }
     default:
       return new Response("Not found", { status: 404 });
   }

@@ -2,6 +2,10 @@
  * What Pakshi Cloud has in common with a deployment into the owner's account. It runs in a Worker, so
  * nothing here may need files or DNS, as `index.ts` does.
  */
+export { RestoreRefused } from "./backup/errors.ts";
+export { readProgress } from "./backup/progress.ts";
+export { exportNow, listFiles, WantedFile } from "./backup/read-database.ts";
+export { rewindDatabase } from "./backup/rewind.ts";
 export { BuildId, BuildManifest, filesOf } from "./build/manifest.ts";
 export { fingerprint } from "./build/fingerprint.ts";
 export { type RuntimeBuild, runtimeCompatibility } from "./build/runtime-build.ts";
@@ -15,11 +19,20 @@ export {
   patient,
   RequestsForOthers,
 } from "./cloudflare/client.ts";
+export {
+  askDatabase,
+  currentBookmark,
+  type DatabaseStatement,
+  findBookmark,
+  readDatabaseSize,
+  travelTo,
+} from "./cloudflare/database.ts";
 export { Credentials } from "./cloudflare/credentials.ts";
 // Cloud's own functions can fail with all of these, so TypeScript has to find them by name.
 export {
   CloudflareError,
   type CloudflareFailure,
+  NoHistory,
   PermissionMissing,
   SignInNeeded,
 } from "./cloudflare/errors.ts";
@@ -37,6 +50,7 @@ export { createVectors, deleteVectors, findVectors, listVectors } from "./cloudf
 export type { NewBinding } from "./cloudflare/workers.ts";
 export { Progress } from "./progress.ts";
 export {
+  aboutRuntime,
   deploymentCalls,
   LeftWebhook,
   openKey,

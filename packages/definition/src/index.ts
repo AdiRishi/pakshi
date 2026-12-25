@@ -17,8 +17,10 @@ export {
 } from "./values/dates.ts";
 export {
   deployerKeyMinutes,
+  type DeployerPurpose,
   findDeployer,
   hashDeployerKey,
+  isKeyFor,
   newDeployerKey,
   versionHeaderName,
   whichVersionHeaderName,

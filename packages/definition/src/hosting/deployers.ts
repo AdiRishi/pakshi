@@ -8,9 +8,16 @@ import { newSecret, sha256 } from "../values/secrets.ts";
 
 export const hashDeployerKey = sha256;
 
+/**
+ * What a key opens. On Pakshi Cloud, somebody who may import but not make owners of Studio gets a key
+ * that is only for that.
+ */
+export type DeployerPurpose = "everything" | "import" | "backup" | "restore";
+
 /** A new key, and the statements that make it valid. */
-export async function newDeployerKey() {
-  const key = newSecret();
+export async function newDeployerKey(purpose: DeployerPurpose = "everything") {
+  // The purpose is a part of what is hashed, so nobody can change it.
+  const key = `${purpose}.${newSecret()}`;
   const statements = [
     `CREATE TABLE IF NOT EXISTS pakshi_deployers (
       key_hash TEXT PRIMARY KEY, ends_at INTEGER NOT NULL) STRICT`,
@@ -19,6 +26,9 @@ export async function newDeployerKey() {
   ];
   return { key, statements };
 }
+
+export const isKeyFor = (key: string, purposes: readonly DeployerPurpose[]) =>
+  purposes.some((purpose) => key.startsWith(`${purpose}.`));
 
 /** Finds a row if the key with this hash is valid. */
 export const findDeployer =

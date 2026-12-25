@@ -93,7 +93,7 @@ export const claimFolder = Effect.fnUntraced(function* (
 export const finishBackup = Effect.fnUntraced(function* (at: BackupFolder, backup: Backup) {
   const fs = yield* FileSystem.FileSystem;
   const marker = `${at.about}.part`;
-  const text = yield* Schema.encodeEffect(BackupFile)(backup);
+  const text = yield* Effect.orDie(Schema.encodeEffect(BackupFile)(backup));
   yield* fs.writeFileString(marker, `${JSON.stringify(JSON.parse(text), null, 2)}\n`, {
     mode: 0o600,
   });

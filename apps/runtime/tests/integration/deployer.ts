@@ -1,4 +1,4 @@
-import { newDeployerKey } from "@repo/definition";
+import { type DeployerPurpose, newDeployerKey } from "@repo/definition";
 import { env, exports } from "cloudflare:workers";
 
 interface Named {
@@ -6,8 +6,8 @@ interface Named {
 }
 
 /** Sends what a command sends, with a key that this test wrote into the database. */
-export async function openDeployer(origin = "https://runtime") {
-  const { key, statements } = await newDeployerKey();
+export async function openDeployer(origin = "https://runtime", purpose?: DeployerPurpose) {
+  const { key, statements } = await newDeployerKey(purpose);
   await env.DB.batch(statements.map((statement) => env.DB.prepare(statement)));
   const send = (
     path: string,

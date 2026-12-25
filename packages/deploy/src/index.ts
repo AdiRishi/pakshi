@@ -1,12 +1,12 @@
-export { backUp, planBackup } from "./backup/back-up.ts";
-export { restoreSite } from "./backup/restore.ts";
-export { rewindSite } from "./backup/rewind.ts";
+export { backUp, openToBackUp, pauseOf, type SiteToBackUp } from "./backup/back-up.ts";
+export { fillSite, openBackup, restoreSite, secretsToSet } from "./backup/restore.ts";
 export { BuildUnreadable, readFiles } from "./build/files.ts";
 export { BuildManifest, packBuild } from "./build/manifest.ts";
 export { readBuild, type SiteBuild } from "./build/read-build.ts";
 export { runtimeBuildOf, type RuntimeBuild } from "./build/runtime-build.ts";
 export { Account, AccountId, listAccounts } from "./cloudflare/account.ts";
 export { Cloudflare } from "./cloudflare/client.ts";
+export type { DatabaseStatement } from "./cloudflare/database.ts";
 export { Credentials } from "./cloudflare/credentials.ts";
 export { SignInNeeded } from "./cloudflare/errors.ts";
 export { deploySite } from "./deploy.ts";
@@ -14,13 +14,21 @@ export { destroySite, findOwned } from "./destroy.ts";
 export { addDomain, readDomains, removeDomain } from "./domains.ts";
 export { openLiveRuntime } from "./live-runtime.ts";
 export { linkForAccount, linkForOwner } from "./links.ts";
-export { type Deployment, describePlan, findWarnings, planDeployment } from "./plan.ts";
+export {
+  type Deployment,
+  describePlan,
+  findWarnings,
+  planDeployment,
+  secretWarnings,
+} from "./plan.ts";
 export { Progress } from "./progress.ts";
+export { rewindSite } from "./rewind.ts";
 export { rollBack } from "./rollback.ts";
 export { deleteSecret, listSecrets, setSecret } from "./secrets.ts";
-export { SecretName } from "./site/versions/bindings.ts";
+export { backupCalls } from "./site/asking/runtime-client.ts";
 export { describeLeftWebhooks } from "./site/asking/left-webhooks.ts";
 export { describeNoPayments, setCommands } from "./site/errors.ts";
 export { Hostname } from "./site/finding/hostname.ts";
 export { SiteName } from "./site/finding/names.ts";
+export { SecretName } from "./site/versions/bindings.ts";
 export { readStatus } from "./status.ts";

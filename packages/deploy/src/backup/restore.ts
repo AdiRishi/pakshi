@@ -9,17 +9,18 @@ import { askDatabase, type DatabaseStatement } from "../cloudflare/database.ts";
 import { deploySite } from "../deploy.ts";
 import { type Deployment, planDeployment } from "../plan.ts";
 import { Progress } from "../progress.ts";
-import type { RuntimeClient } from "../site/asking/runtime-client.ts";
+import type { BackupCalls } from "../site/asking/runtime-client.ts";
 import { lookAtLiveSite } from "../site/finding/look.ts";
 import { secretNames } from "../site/versions/copy-version.ts";
-import { RestoreRefused } from "./errors.ts";
+import { type KnownError, RestoreRefused } from "./errors.ts";
 import { type Backup, type BackupFolder, openFolder, readBackup } from "./folder.ts";
+import { type AskDatabase, progressTable, readProgress } from "./progress.ts";
+import type { Migrations } from "./rules.ts";
 import {
   insertRows,
   otherStatements,
   quoted,
   readSchema,
-  readSchemaSql,
   readTables,
   type SchemaItem,
   type Table,
@@ -28,40 +29,6 @@ import {
 
 /** D1 takes 2 MB in one value. One request carries as much. */
 const largestText = 1_900_000;
-
-/** How much of a restore has reached the live database. It is there only while one runs. */
-const progressTable = "pakshi_restoring";
-
-/**
- * How far the live database is with this backup: the number of the last step, or "whole". Refuses a
- * database that has anything else in it.
- */
-const readProgress = Effect.fnUntraced(function* (database: string, { id }: Backup) {
-  const [found = []] = yield* askDatabase(database, [{ sql: readSchemaSql }]);
-  const tables = found.flatMap(([type, name]) => (type === "table" ? [name] : []));
-  // The command itself makes this one, to prove who it is.
-  if (tables.every((name) => name === "pakshi_deployers")) return null;
-  if (tables.includes(progressTable)) {
-    const [[row] = []] = yield* askDatabase(database, [
-      { sql: `SELECT id, step FROM ${progressTable}` },
-    ]);
-    if (row?.[0] === id) return Number(row[1]);
-    return yield* new RestoreRefused({
-      reason:
-        "A restore of another backup into this site didn't finish. Run that one again, or delete what is there with `pakshi destroy`.",
-    });
-  }
-  if (tables.includes("pakshi_restores")) {
-    const [[row] = []] = yield* askDatabase(database, [
-      { sql: `SELECT 1 FROM pakshi_restores WHERE id = ? AND restored_at > 0`, params: [id] },
-    ]);
-    if (row) return "whole" as const;
-  }
-  return yield* new RestoreRefused({
-    reason:
-      "This site already has a database, and a restore never overwrites one. Choose another name in pakshi.json, or delete the site and its data with `pakshi destroy`.",
-  });
-});
 
 /** The rows of all tables, in an order that is the same each time. */
 function* rowsOf(database: DatabaseSync, tables: readonly Table[]): Generator<DatabaseStatement> {
@@ -124,10 +91,9 @@ const createTables = (schema: readonly SchemaItem[], id: string): readonly Datab
   { sql: `INSERT INTO ${progressTable} VALUES (?, 0)`, params: [id] },
 ];
 
-const loadDatabase = Effect.fnUntraced(function* (
-  database: string,
-  { id }: Backup,
-  at: BackupFolder,
+const loadDatabase = Effect.fnUntraced(function* <E, R>(
+  ask: AskDatabase<E, R>,
+  { at, about: { id } }: OpenedBackup,
   without: readonly string[],
   progress: number | null,
 ) {
@@ -141,7 +107,7 @@ const loadDatabase = Effect.fnUntraced(function* (
       reason: `${at.folder} has parts of two backups, because the last one stopped. Make it again with \`pakshi backup\`.`,
     });
   const schema = readSchema(local);
-  if (progress === null) yield* askDatabase(database, createTables(schema, id));
+  if (progress === null) yield* ask(createTables(schema, id));
   let step = 0;
   let bytes = 0;
   for (const { statements, bytes: size } of stepsOf(rowsOf(local, readTables(local, without)))) {
@@ -150,13 +116,10 @@ const loadDatabase = Effect.fnUntraced(function* (
     if (step <= (progress ?? 0)) continue;
     if (step % 10 === 0) yield* report(`Saving the records, ${(bytes / 1e6).toFixed(1)} MB so far`);
     // If the answer gets lost, the same rows come again and are ignored.
-    yield* askDatabase(database, [
-      ...statements,
-      { sql: `UPDATE ${progressTable} SET step = ?`, params: [step] },
-    ]);
+    yield* ask([...statements, { sql: `UPDATE ${progressTable} SET step = ?`, params: [step] }]);
   }
   const now = yield* Clock.currentTimeMillis;
-  yield* askDatabase(database, [
+  yield* ask([
     ...otherStatements(schema, "trigger").map((sql) => ({
       sql: sql.replace(/^CREATE TRIGGER /u, "CREATE TRIGGER IF NOT EXISTS "),
     })),
@@ -167,25 +130,30 @@ const loadDatabase = Effect.fnUntraced(function* (
 
 const keysAtOnce = 200;
 
-const uploadFiles = Effect.fnUntraced(function* (client: RuntimeClient, at: BackupFolder) {
+const uploadFiles = Effect.fnUntraced(function* <E, R>(
+  runtime: Pick<BackupCalls<E, R>, "knownFiles" | "writeFile">,
+  at: BackupFolder,
+) {
   const fs = yield* FileSystem.FileSystem;
   const report = yield* Progress;
   const keys = (yield* fs.readDirectory(at.files)).map(decodeURIComponent);
   for (let start = 0; start < keys.length; start += keysAtOnce) {
     const some = keys.slice(start, start + keysAtOnce);
     yield* report(`Uploading files, ${start} of ${keys.length} done`);
-    const known = new Set(yield* client.knownFiles(some));
+    const known = new Set(yield* runtime.knownFiles(some));
     yield* Effect.forEach(
       some.filter((key) => !known.has(key)),
-      (key) => client.writeFile(key, at.fileOf(key)),
+      (key) => runtime.writeFile(key, at.fileOf(key)),
       { concurrency: 8, discard: true },
     );
   }
 });
 
 /** A new site can have a newer Pakshi than the backup, but not an older one. */
-const checkVersion = Effect.fnUntraced(function* (client: RuntimeClient, backup: Backup) {
-  const { migrations } = yield* client.about;
+const checkVersion = Effect.fnUntraced(function* (
+  { migrations }: { readonly migrations: typeof Migrations.Type },
+  backup: Backup,
+) {
   const isNewer = Object.entries(backup.migrations).some(
     ([module, number]) => number > (migrations[module] ?? 0),
   );
@@ -195,43 +163,64 @@ const checkVersion = Effect.fnUntraced(function* (client: RuntimeClient, backup:
     });
 });
 
+/** A file of the backup can't be read. */
+const unreadable = ({ message }: { readonly message: string }) =>
+  Effect.fail(new RestoreRefused({ reason: `The backup can't be read: ${message}.` }));
+
+/** A complete backup on this computer. */
+export const openBackup = Effect.fn("openBackup")(
+  function* (folder: string) {
+    const at = yield* openFolder(folder);
+    return { at, about: yield* readBackup(at) };
+  },
+  Effect.catchTag("PlatformError", unreadable),
+);
+export type OpenedBackup = Effect.Success<ReturnType<typeof openBackup>>;
+
+/** A site that has no release yet, and takes the data of a backup. */
+export interface NewSite<E, R> {
+  readonly ask: AskDatabase<E, R>;
+  /** The files go through it, and it says which tables it knows. */
+  readonly runtime: Pick<BackupCalls<E, R>, "about" | "knownFiles" | "writeFile">;
+}
+
+/** Puts the records and the files of a backup into a new site. It can stop anywhere and run again. */
+export const fillSite = Effect.fn("fillSite")(
+  function* <E extends KnownError, R>({ ask, runtime }: NewSite<E, R>, backup: OpenedBackup) {
+    const about = yield* runtime.about;
+    yield* checkVersion(about, backup.about);
+    const progress = yield* readProgress(ask, backup.about.id);
+    if (progress !== "whole")
+      yield* Effect.scoped(loadDatabase(ask, backup, about.rules.without, progress));
+    yield* uploadFiles(runtime, backup.at);
+  },
+  Effect.catchTag("PlatformError", unreadable),
+);
+
+/** Secrets that the old site had, and that the new one doesn't have yet. */
+export const secretsToSet = ({ about: { secrets } }: OpenedBackup, known: readonly string[]) =>
+  [...secrets.site, ...secrets.runtime].filter((name) => !known.includes(name));
+
 /**
  * Puts a backup into a new site and deploys the site with it. The data goes in before the Runtime
  * has any work, and then the usual deployment runs the migrations that are newer than the backup.
  */
-export const restoreSite = Effect.fn("restoreSite")(
-  function* (deployment: Deployment, folder: string) {
-    const at = yield* openFolder(folder);
-    const backup = yield* readBackup(at);
-    const plan = yield* planDeployment(deployment);
-    const { database } = plan.found;
-    // Before anything is made for it.
-    if (database !== null) yield* readProgress(database, backup);
+export const restoreSite = Effect.fn("restoreSite")(function* (
+  deployment: Deployment,
+  folder: string,
+) {
+  const backup = yield* openBackup(folder);
+  const { id, takenAt, workflows } = backup.about;
+  const plan = yield* planDeployment(deployment);
+  const askIn = (database: string) => (statements: readonly DatabaseStatement[]) =>
+    askDatabase(database, statements);
+  // Before anything is made for it.
+  if (plan.found.database !== null) yield* readProgress(askIn(plan.found.database), id);
 
-    const deployed = yield* deploySite(
-      plan,
-      Effect.fnUntraced(function* ({ database, client }) {
-        yield* checkVersion(client, backup);
-        const { rules } = yield* client.about;
-        const progress = yield* readProgress(database, backup);
-        if (progress !== "whole")
-          yield* Effect.scoped(loadDatabase(database, backup, at, rules.without, progress));
-        yield* uploadFiles(client, at);
-      }),
-    );
-    const { site, runtime } = yield* lookAtLiveSite(deployment.name);
-    const set = [...secretNames(site.live), ...secretNames(runtime.live)];
-    return {
-      ...deployed,
-      takenAt: backup.takenAt,
-      workflows: backup.workflows,
-      /** Secrets that the site had before, and that this one doesn't have yet. */
-      missingSecrets: [...backup.secrets.site, ...backup.secrets.runtime].filter(
-        (name) => !set.includes(name),
-      ),
-    };
-  },
-  Effect.catchTag("PlatformError", ({ message }) =>
-    Effect.fail(new RestoreRefused({ reason: `The backup can't be read: ${message}.` })),
-  ),
-);
+  const deployed = yield* deploySite(plan, ({ database, client }) =>
+    fillSite({ ask: askIn(database), runtime: client }, backup),
+  );
+  const { site, runtime } = yield* lookAtLiveSite(deployment.name);
+  const known = [...secretNames(site.live), ...secretNames(runtime.live)];
+  return { ...deployed, takenAt, workflows, missingSecrets: secretsToSet(backup, known) };
+});
