@@ -4,26 +4,21 @@ import * as Effect from "effect/Effect";
 
 import type { CloudProject } from "./site.ts";
 
-/** Shows what happens to a project until nothing does any more, and fails if the build isn't live then. */
-export const waitUntilLive = Effect.fnUntraced(
-  function* ({ name, cloud, params }: CloudProject, build: string) {
+/**
+ * Shows what happens to a project until nothing does any more, and says how it is then. With a
+ * build, it also ends once that is refused: the project can still go back to what was live, and
+ * nobody has to wait for that.
+ */
+export const waitUntilDone = Effect.fnUntraced(
+  function* ({ cloud, params }: CloudProject, build: string | null = null) {
     const report = yield* Progress;
     let shown = "";
     for (;;) {
-      const { working, live, refused, suspended, address, studio } = yield* cloud.project.status({
-        params,
-      });
-      // It can still go back to what was live, and nobody has to wait for that.
-      if (refused?.build === build) return yield* new Refused(refused);
-      if (working === null) {
-        if (suspended || live?.build !== build)
-          return yield* new Refused({
-            reason: `Something else was wanted for ${name} while this command waited. \`npx pakshi status\` shows what is live.`,
-          });
-        return { address, studio, release: live.release };
-      }
-      if (working !== shown) yield* report(working);
-      shown = working;
+      const status = yield* cloud.project.status({ params });
+      if (status.working === null || (build !== null && status.refused?.build === build))
+        return status;
+      if (status.working !== shown) yield* report(status.working);
+      shown = status.working;
       yield* Effect.sleep("1 second");
     }
   },
@@ -38,3 +33,15 @@ export const waitUntilLive = Effect.fnUntraced(
       ),
   }),
 );
+
+/** The same for a build that has to be live then. */
+export const waitUntilLive = Effect.fnUntraced(function* (project: CloudProject, build: string) {
+  const status = yield* waitUntilDone(project, build);
+  const { live, refused, suspended } = status;
+  if (refused?.build === build) return yield* new Refused(refused);
+  if (suspended || live?.build !== build)
+    return yield* new Refused({
+      reason: `Something else was wanted for ${project.name} while this command waited. \`npx pakshi status\` shows what is live.`,
+    });
+  return { ...status, release: live.release };
+});

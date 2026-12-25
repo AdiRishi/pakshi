@@ -48,12 +48,17 @@ export function addressesOf(name: string) {
   return { address: `https://${name}.${sitesDomain}`, studio: `https://${name}.${studioDomain}` };
 }
 
+/** Where emails and payments lead: its main domain, or the address that every project has. */
+export const mainAddressOf = (name: string, main: { readonly hostname: string } | null) =>
+  main ? `https://${main.hostname}` : addressesOf(name).address;
+
 /** What comes after a project's name in the address of its site. */
 export const sitesDomain = () => installation().sitesDomain;
 
 /** What a method of the platform found, for whoever waits for it now. */
 export function foundIn<Found>(outcome: Outcome<Found>) {
   if (outcome.status === "refused") throw new Refused({ reason: outcome.reason });
-  if (outcome.status === "later") throw new NotNow({ reason: outcome.reason });
+  if (outcome.status === "later")
+    throw new NotNow({ reason: `${outcome.reason} Try again in a minute.` });
   return outcome;
 }

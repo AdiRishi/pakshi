@@ -123,7 +123,7 @@ const owner = HttpRouter.add(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const { email } = yield* decodeEmail(yield* request.json);
       const { origin } = new URL((yield* HttpServerRequest.toWeb(request)).url);
-      return HttpServerResponse.jsonUnsafe(yield* linkForOwner(origin, email));
+      return HttpServerResponse.jsonUnsafe(yield* calling({}, linkForOwner(origin, email)));
     }).pipe(Effect.catchTag("Refusal", refused)),
   ),
 );

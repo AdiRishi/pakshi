@@ -54,9 +54,10 @@ export {
   DefinitionRefused,
   NoAnswer,
   RuntimeFailed,
-  SecretsMissing,
+  setCommands,
   SiteCrashed,
 } from "./site/errors.ts";
+export { describeLeftWebhooks } from "./site/asking/left-webhooks.ts";
 export { Hostname } from "./site/finding/hostname.ts";
 export { findMissingSecrets } from "./site/finding/missing-secrets.ts";
 export { readPairs, writePairs } from "./site/versions/pairs.ts";

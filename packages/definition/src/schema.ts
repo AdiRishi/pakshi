@@ -102,7 +102,7 @@ const Collection: Schema.Codec<CollectionDefinition> = Schema.Struct({
   unique: optional(Schema.Array(Names)),
   indexes: optional(Schema.Array(Names)),
   owned: optional(Schema.Boolean),
-  whenAccountDeleted: optional(Schema.Literal("refuse")),
+  whenAccountDeleted: optional(Schema.Literals(["refuse", "refuseIfUsed"])),
   staff: optional(Schema.Literals(["edit", "read", "hidden"])),
   waiting: optional(Where),
   staffQuestions: optional(Schema.Boolean),
@@ -178,6 +178,13 @@ export const SiteDefinitionSchema: Schema.Codec<SiteDefinition> = Schema.Struct(
         text: optional(Schema.String),
         font: optional(Schema.String),
         headingFont: optional(Schema.String),
+        dark: optional(
+          Schema.Struct({
+            background: Schema.String,
+            accent: optional(Schema.String),
+            text: optional(Schema.String),
+          }),
+        ),
       }),
     ),
   }),

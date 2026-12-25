@@ -7,7 +7,9 @@ import * as Stdio from "effect/Stdio";
 import * as Stream from "effect/Stream";
 
 import { findBuild } from "../build.ts";
-import { withSite } from "../with-site.ts";
+import { describeLive } from "../cloud/deploy.ts";
+import { waitUntilDone } from "../cloud/wait.ts";
+import { withSiteOrProject } from "../with-site.ts";
 
 export class SecretRefused extends Schema.TaggedError<
   SecretRefused,
@@ -38,40 +40,87 @@ interface Named {
   readonly name: string;
 }
 
-export const setSecret = ({ name }: Named) =>
-  withSite((project) =>
-    Effect.gen(function* () {
-      yield* checkName(name);
+const readerIn = (reader: "site" | "runtime") =>
+  reader === "site" ? "the site's own code" : "Pakshi";
+
+export const setSecret = Effect.fnUntraced(function* ({ name }: Named) {
+  yield* checkName(name);
+  const saved = (reader: "site" | "runtime") => ({
+    text: `Saved ${name} for ${readerIn(reader)}.`,
+    data: { name, reader },
+  });
+  return yield* withSiteOrProject(
+    Effect.fnUntraced(function* (site) {
       const { definition } = yield* findBuild;
       const value = yield* readValue(name);
-      const { reader } = yield* Site.setSecret(project.name, { name, value }, definition.secrets);
+      const { reader } = yield* Site.setSecret(site.name, { name, value }, definition.secrets);
+      return saved(reader);
+    }),
+    Effect.fnUntraced(function* (project) {
+      const { definition } = yield* findBuild;
+      const value = Redacted.value(yield* readValue(name));
+      const reader = definition.secrets.includes(name) ? "site" : "runtime";
+      const { cloud, params } = project;
+      const before = yield* cloud.project.status({ params });
+      const { missing } = yield* cloud.secrets.set({
+        params: { ...params, name },
+        payload: { value, reader },
+      });
+      const after = yield* waitUntilDone(project);
+      const { text, data } = saved(reader);
+      if (missing.length)
+        return {
+          text: `${text}\n\nThe last deployment goes on once it also has:\n${Site.setCommands(missing)}`,
+          data: { ...data, missingSecrets: missing },
+        };
+      const waiting = before.refused;
+      if (!waiting || after.refused?.reason === waiting.reason) return { text, data };
+      // It was the last one that the refused deployment needed, so that went on.
+      if (after.refused)
+        return { text: `${text}\n\nThe deployment was refused: ${after.refused.reason}`, data };
+      if (after.live?.build !== waiting.build) return { text, data };
+      const { release } = after.live;
+      const live = yield* describeLive(project, before, after, release);
       return {
-        text: `Saved ${name} for ${reader === "site" ? "the site's own code" : "Pakshi"}.`,
-        data: { name, reader },
+        text: [
+          text,
+          `The deployment went on, and release ${release} is live at ${after.address}.`,
+          ...live.texts,
+        ].join("\n\n"),
+        data: { ...data, ...live.data },
       };
     }),
   );
+});
 
-export const listSecrets = withSite(({ name }) =>
-  Site.listSecrets(name).pipe(
-    Effect.map((secrets) => ({
-      text:
-        [
-          ...secrets.site.map((secret) => `${secret} (the site's own code)`),
-          ...secrets.runtime.map((secret) => `${secret} (Pakshi)`),
-        ].join("\n") || `${name} has no secrets. Save one with \`pakshi secret set <name>\`.`,
-      data: secrets,
-    })),
-  ),
+export const listSecrets = withSiteOrProject(
+  ({ name }) => Effect.map(Site.listSecrets(name), (secrets) => ({ name, secrets })),
+  ({ name, cloud, params }) =>
+    Effect.map(cloud.secrets.list({ params }), (secrets) => ({ name, secrets })),
+).pipe(
+  Effect.map(({ name, secrets }) => ({
+    text:
+      [
+        ...secrets.site.map((secret) => `${secret} (the site's own code)`),
+        ...secrets.runtime.map((secret) => `${secret} (Pakshi)`),
+      ].join("\n") || `${name} has no secrets. Save one with \`pakshi secret set <name>\`.`,
+    data: secrets,
+  })),
 );
 
-export const deleteSecret = ({ name }: Named) =>
-  withSite((project) =>
-    Effect.gen(function* () {
-      if (!(yield* Site.deleteSecret(project.name, yield* checkName(name))))
+export const deleteSecret = Effect.fnUntraced(function* ({ name }: Named) {
+  yield* checkName(name);
+  yield* withSiteOrProject(
+    Effect.fnUntraced(function* (site) {
+      if (!(yield* Site.deleteSecret(site.name, name)))
         return yield* new SecretRefused({
-          message: `${project.name} has no secret called ${name}. See them with \`pakshi secret list\`.`,
+          message: `${site.name} has no secret called ${name}. See them with \`pakshi secret list\`.`,
         });
-      return { text: `Deleted ${name}.`, data: { name } };
+    }),
+    Effect.fnUntraced(function* (project) {
+      yield* project.cloud.secrets.delete({ params: { ...project.params, name } });
+      yield* waitUntilDone(project);
     }),
   );
+  return { text: `Deleted ${name}.`, data: { name } };
+});

@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 
-import { isOwnSecret, SecretName } from "@repo/deploy/shared";
+import { findMissingSecrets, isOwnSecret, SecretName } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
 import { readObject, writeObject } from "./account/bucket.ts";
 import * as Scripts from "./account/scripts.ts";
-import { folderOf } from "./builds/store.ts";
+import { folderOf, readBuild } from "./builds/store.ts";
 import { findOwnTags, refuseUsedName, scriptsOf } from "./deploy/look.ts";
 import { uploadPlaceholder } from "./deploy/placeholder.ts";
 import { holding } from "./lease.ts";
@@ -85,21 +85,50 @@ export const listSecrets = Effect.fn("listSecrets")(function* (project: Project)
   return { site: site.filter(own), runtime: runtime.filter(own) };
 });
 
+const missingFor = Effect.fnUntraced(function* (
+  project: Project,
+  build: string,
+  known: Effect.Success<ReturnType<typeof listSecrets>>,
+) {
+  const { definition } = yield* readBuild(project, build);
+  const { required, payments } = findMissingSecrets(definition, known);
+  return [
+    ...required.map((name) => ({
+      name,
+      reader: definition.secrets.includes(name) ? ("site" as const) : ("runtime" as const),
+      company: null,
+    })),
+    ...payments.flatMap(({ title, keys }) =>
+      keys.map((name) => ({ name, reader: "runtime" as const, company: title })),
+    ),
+  ];
+});
+
+/**
+ * The names of all secrets, and in `missing` those that a build needs as well. One without a
+ * `company` keeps the build from going online. With one, only nobody can pay there yet.
+ */
+export const describeSecrets = Effect.fn("describeSecrets")(function* (
+  project: Project,
+  build: string | null,
+) {
+  const known = yield* listSecrets(project);
+  return { ...known, missing: build === null ? [] : yield* missingFor(project, build, known) };
+});
+
 const deleteEverywhere = Effect.fnUntraced(function* (project: Project, name: string) {
   yield* findOwnTags(project);
   const known = yield* listSecrets(project);
   const holders = yield* holdersOf(project);
-  let found = false;
-  for (const reader of ["site", "runtime"] as const) {
-    if (!known[reader].includes(name)) continue;
-    found = true;
+  const readers = (["site", "runtime"] as const).filter((reader) => known[reader].includes(name));
+  for (const reader of readers) {
     if (reader === "runtime") yield* noteChange(project);
     for (const script of holders[reader]) yield* Scripts.deleteSecret(script, name);
   }
-  return { found };
+  return { readers };
 });
 
-/** The same code goes on without it. `found` is `false` if there was no such secret. */
+/** The same code goes on without it. `readers` says who had it, and is empty if nobody did. */
 export const deleteSecret = Effect.fn("deleteSecret")((project: Project, name: string) =>
   holding(project, deleteEverywhere(project, name)),
 );

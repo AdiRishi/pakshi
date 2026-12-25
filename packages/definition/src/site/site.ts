@@ -25,8 +25,8 @@ export interface CollectionDefinition {
   readonly unique?: readonly (readonly string[])[];
   readonly indexes?: readonly (readonly string[])[];
   readonly owned?: boolean;
-  /** For one with `owned`: an account stays while it has such a record. */
-  readonly whenAccountDeleted?: "refuse";
+  /** For one with `owned`: an account stays while it has such a record, or one that is still used. */
+  readonly whenAccountDeleted?: "refuse" | "refuseIfUsed";
   readonly staff?: "edit" | "read" | "hidden";
   /** Which records wait for staff to do something. */
   readonly waiting?: Where;
@@ -108,6 +108,12 @@ export interface SiteDefinition {
       /** The path of a file on the site, or names as CSS has them. */
       readonly font?: string;
       readonly headingFont?: string;
+      /** For visitors who prefer dark pages. */
+      readonly dark?: {
+        readonly background: string;
+        readonly accent?: string;
+        readonly text?: string;
+      };
     };
   };
   readonly secrets: readonly string[];

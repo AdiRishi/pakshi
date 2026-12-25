@@ -169,6 +169,7 @@ const saanjh = defineSite({
 - **A font** is a file in `public/`, or names as in CSS, such as `"Georgia, serif"`. A font from another website doesn't load there, so copy its file.
 - **People can always read it.** If a colour is too close to the background, Pakshi makes it darker or lighter.
 - **With a `background`,** the pages look the same for everybody. Without one, visitors who prefer dark pages get dark ones.
+- **If your site has dark colours too,** add them: `dark: { background: "#1d1512", accent: "#ff9b7a", text: "#f7ead3" }`. Put `:root { color-scheme: light dark }` into your stylesheet, or browsers show a colour of their own behind `<Account />` and the others.
 - **To show such a page inside your own,** name yours in `pages`, as `signIn` here, and put `<SignIn />`, `<Account />` or `<Payment />` from `pakshi/react` on it. Your page has the menu and the first heading.
 
 These components show a frame. Your stylesheet and your code don't reach into it, so a mistake on your page can't leak a sign-in code. The frame is as high as what is in it, and your `background` shows through. It is at most 26rem wide, and an account 36rem. Put it into an element of your own to place it.

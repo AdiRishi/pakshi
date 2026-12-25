@@ -1,11 +1,12 @@
-import { destroySite, findOwned } from "@repo/deploy";
+import { describeLeftWebhooks, destroySite, findOwned } from "@repo/deploy";
 import * as Effect from "effect/Effect";
 
+import { waitUntilDone } from "../cloud/wait.ts";
 import { confirmWith } from "../confirm.ts";
-import { withSite } from "../with-site.ts";
+import { withSiteOrProject } from "../with-site.ts";
 
 export const destroy = ({ confirm }: { readonly confirm: string | null }) =>
-  withSite(
+  withSiteOrProject(
     Effect.fnUntraced(function* ({ name }) {
       const owned = yield* findOwned(name);
       const what = owned.words.join(", ");
@@ -15,18 +16,24 @@ export const destroy = ({ confirm }: { readonly confirm: string | null }) =>
         what: `delete ${what} for good`,
       });
       const { webhooks, address } = yield* destroySite(owned);
-      const byHand =
-        webhooks === null
-          ? [
-              `Pakshi's Runtime didn't answer, so it couldn't delete its webhook at the payment provider. If people paid with Stripe, open Developers there, then Webhooks, and delete the one for ${address}/pakshi/webhooks/stripe.`,
-            ]
-          : webhooks.map(
-              ({ provider, account, url }) =>
-                `${provider} still has a webhook of this site, because the site had no working key for the account ${account}. Open Developers there, then Webhooks, and delete the one for ${url}.`,
-            );
       return {
-        text: [`Deleted ${what}.`, ...byHand].join("\n\n"),
+        text: [`Deleted ${what}.`, ...describeLeftWebhooks(webhooks, address)].join("\n\n"),
         data: { deleted: owned.words, webhooks },
+      };
+    }),
+    Effect.fnUntraced(function* (project) {
+      const { cloud, name, params } = project;
+      yield* confirmWith(confirm, {
+        site: name,
+        command: "npx pakshi destroy",
+        what: `take ${name} offline now, and delete its records and files in a week`,
+      });
+      const { dataGoesAt } = yield* cloud.deletion.start({ params });
+      yield* waitUntilDone(project);
+      const until = dataGoesAt.toISOString();
+      return {
+        text: `${name} is offline. Its data goes on ${until.slice(0, 10)}. Until then, an admin can bring it back on the project's page. If a webhook stays at a payment provider after that, you get an email that says which.`,
+        data: { deleted: [], dataGoesAt: until },
       };
     }),
   );

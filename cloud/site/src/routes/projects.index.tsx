@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 
-import { Action, State, useTask } from "../components";
+import { Action, Problem, State, useTask } from "../components";
 import { createProject, openProjects } from "../pages";
 
 export const Route = createFileRoute("/projects/")({
@@ -14,65 +14,107 @@ const words = {
   online: "Online",
   working: "Changing now",
   suspended: "Suspended",
+  deleted: "Deleted",
   new: "Not online yet",
 };
 
 function Projects() {
-  const { projects, canMake, sitesDomain } = Route.useLoaderData();
+  const { organizations, alone, sitesDomain } = Route.useLoaderData();
+  const hasProjects = alone.length > 0 || organizations.some(({ projects }) => projects.length);
+  const own = organizations.filter(({ isAdmin }) => isAdmin);
+  const open = own.filter(({ isFull }) => !isFull);
   return (
     <main className="page py-8 sm:py-12">
-      <h1>{projects.length ? "Projects" : "Make your first project"}</h1>
-      {projects.length > 0 && (
-        <ul className="border-line divide-line mt-6 divide-y border-y">
-          {projects.map(({ name, state }) => (
-            <li key={name}>
-              <Link
-                to="/projects/$name"
-                params={{ name }}
-                className="hover:bg-wash -mx-3 flex flex-wrap items-baseline justify-between gap-x-6 rounded-lg px-3 py-4"
-              >
-                <span className="min-w-0">
-                  <span className="block text-xl font-bold">{name}</span>
-                  <span className="text-muted block truncate">
-                    {name}.{sitesDomain}
-                  </span>
-                </span>
-                <State tone={state}>{words[state]}</State>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-      {canMake ? (
-        <NewProject sitesDomain={sitesDomain} isFirst={!projects.length} />
-      ) : (
-        <p className="text-muted mt-8">
-          Your organization has as many projects as it can have. Write to us if you need more.
+      <h1>{hasProjects || !own.length ? "Projects" : "Make your first project"}</h1>
+      {!organizations.length && !alone.length && (
+        <p className="mt-4 max-w-xl">
+          You aren’t in any organization now. To see projects here again, ask an admin of one to
+          invite you.
         </p>
+      )}
+      {organizations.map(({ id, name, projects }) => (
+        <section key={id} className="mt-8">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-6">
+            <h2 className="break-words">{name}</h2>
+            <Link to="/organizations/$id" params={{ id }} className="link">
+              People
+            </Link>
+          </div>
+          {projects.length > 0 && <ProjectList projects={projects} sitesDomain={sitesDomain} />}
+        </section>
+      ))}
+      {alone.length > 0 && (
+        <section className="mt-8">
+          <h2>Projects of others</h2>
+          <ProjectList projects={alone} sitesDomain={sitesDomain} />
+        </section>
+      )}
+      {open.length > 0 ? (
+        <NewProject sitesDomain={sitesDomain} organizations={open} />
+      ) : (
+        own.length > 0 && (
+          <p className="text-muted mt-8">
+            Your organization has as many projects as it can have. Write to us if you need more.
+          </p>
+        )
       )}
     </main>
   );
 }
 
+interface Listed {
+  readonly name: string;
+  readonly state: keyof typeof words;
+}
+
+const ProjectList = ({
+  projects,
+  sitesDomain,
+}: {
+  readonly projects: readonly Listed[];
+  readonly sitesDomain: string;
+}) => (
+  <ul className="border-line divide-line mt-3 divide-y border-y">
+    {projects.map(({ name, state }) => (
+      <li key={name}>
+        <Link
+          to="/projects/$name"
+          params={{ name }}
+          className="hover:bg-wash -mx-3 flex flex-wrap items-baseline justify-between gap-x-6 rounded-lg px-3 py-4"
+        >
+          <span className="min-w-0">
+            <span className="block text-xl font-bold">{name}</span>
+            <span className="text-muted block truncate">
+              {name}.{sitesDomain}
+            </span>
+          </span>
+          <State tone={state}>{words[state]}</State>
+        </Link>
+      </li>
+    ))}
+  </ul>
+);
+
 function NewProject({
   sitesDomain,
-  isFirst,
+  organizations,
 }: {
   readonly sitesDomain: string;
-  readonly isFirst: boolean;
+  /** Those in which this person can make one. */
+  readonly organizations: readonly { readonly id: string; readonly name: string }[];
 }) {
   const create = useServerFn(createProject);
   const { run, isBusy, problem } = useTask();
   return (
     <form
-      className={isFirst ? "mt-4 max-w-md" : "mt-12 max-w-md"}
+      className="mt-12 max-w-md"
       onSubmit={(event) => {
         event.preventDefault();
         const data = new FormData(event.currentTarget);
         run(() => create({ data }));
       }}
     >
-      {!isFirst && <h2>New project</h2>}
+      <h2>New project</h2>
       <p className="text-muted mt-1" id="about-name">
         One project is one website. Its name is in its address and can’t change later.
       </p>
@@ -95,10 +137,22 @@ function NewProject({
           .{sitesDomain}
         </span>
       </div>
-      {problem && (
-        <p id="problem" role="alert" className="text-danger mt-2">
-          {problem}
-        </p>
+      <Problem id="problem">{problem}</Problem>
+      {organizations.length > 1 ? (
+        <>
+          <label htmlFor="organization" className="mt-5 block font-semibold">
+            Organization
+          </label>
+          <select id="organization" name="organization" className="input mt-1.5">
+            {organizations.map(({ id, name }) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </>
+      ) : (
+        <input type="hidden" name="organization" value={organizations[0]?.id} />
       )}
       <div className="mt-5">
         <Action isBusy={isBusy}>Make the project</Action>

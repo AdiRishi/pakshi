@@ -2,6 +2,7 @@ import type { ProjectStatus } from "@repo/cloud-contract";
 import { readStatus } from "@repo/deploy";
 import * as Effect from "effect/Effect";
 
+import { describeMissingKeys } from "../cloud/missing-keys.ts";
 import { withSiteOrProject } from "../with-site.ts";
 
 const day = (date: Date) => date.toISOString().slice(0, 16).replace("T", " ");
@@ -12,22 +13,27 @@ function describe({
   working,
   refused,
   suspended,
+  dataGoesAt,
+  missingKeys,
   address,
   studio,
   earlier,
 }: ProjectStatus) {
-  if (!live && !working && !refused && !suspended)
+  if (!live && !working && !refused && !suspended && !dataGoesAt)
     return `${name} isn't online yet. Run \`npx pakshi deploy\`.`;
   return [
-    suspended
-      ? `Pakshi Cloud has suspended ${name}, so visitors find no site. Its data is still there.`
-      : live
-        ? `Release ${live.release} of ${name} is live at ${address}, since ${day(live.since)} UTC.`
-        : `${name} isn't online yet.`,
+    dataGoesAt
+      ? `${name} is deleted, so visitors find no site. Its data goes on ${day(dataGoesAt)} UTC. Until then, an admin can bring it back on the project's page.`
+      : suspended
+        ? `Pakshi Cloud has suspended ${name}, so visitors find no site. Its data is still there.`
+        : live
+          ? `Release ${live.release} of ${name} is live at ${address}, since ${day(live.since)} UTC.`
+          : `${name} isn't online yet.`,
     ...(live ? [`Studio is at ${studio}.`] : []),
     ...(working ? [`Something is happening now: ${working}.`] : []),
     ...(refused ? [`The last deployment was refused: ${refused.reason}`] : []),
-    ...(earlier.length && !suspended
+    ...(live && !dataGoesAt ? describeMissingKeys(missingKeys) : []),
+    ...(earlier.length && !suspended && !dataGoesAt
       ? [
           "`npx pakshi rollback <release>` brings one of these back:",
           ...earlier.map(
@@ -59,6 +65,7 @@ export const status = withSiteOrProject(
       text: describe(found),
       data: {
         ...found,
+        dataGoesAt: found.dataGoesAt?.toISOString() ?? null,
         live: found.live && { ...found.live, since: found.live.since.toISOString() },
         earlier: found.earlier.map((one) => ({ ...one, since: one.since.toISOString() })),
       },

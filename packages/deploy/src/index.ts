@@ -19,6 +19,8 @@ export { Progress } from "./progress.ts";
 export { rollBack } from "./rollback.ts";
 export { deleteSecret, listSecrets, setSecret } from "./secrets.ts";
 export { SecretName } from "./site/versions/bindings.ts";
+export { describeLeftWebhooks } from "./site/asking/left-webhooks.ts";
+export { describeNoPayments, setCommands } from "./site/errors.ts";
 export { Hostname } from "./site/finding/hostname.ts";
 export { SiteName } from "./site/finding/names.ts";
 export { readStatus } from "./status.ts";

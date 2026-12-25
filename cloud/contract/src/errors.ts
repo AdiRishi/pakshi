@@ -31,7 +31,7 @@ export class LoginNeeded extends Schema.TaggedError<LoginNeeded, { readonly bran
   "@repo/cloud-contract/LoginNeeded",
 )("LoginNeeded", {}, { httpApiStatus: 401 }) {
   override get message() {
-    return "This computer has no login for Pakshi Cloud, or the login has ended. Run `npx pakshi login`.";
+    return "This computer has no login for Pakshi Cloud, or the login has ended. Run `npx pakshi login`. A CI needs a deploy key in `PAKSHI_DEPLOY_KEY`.";
   }
 }
 
@@ -48,6 +48,22 @@ export class AdminNeeded extends Schema.TaggedError<AdminNeeded, { readonly bran
   "@repo/cloud-contract/AdminNeeded",
 )("AdminNeeded", {}, { httpApiStatus: 403 }) {
   override get message() {
-    return "Only an admin of the organization can do this. Ask one of them.";
+    return "Only an admin can do this. Ask one of the organization.";
+  }
+}
+
+/** For a CI, whose key has ended or can't do what was asked. */
+export class DeployKeyRefused extends Schema.TaggedError<
+  DeployKeyRefused,
+  { readonly brand: unique symbol }
+>("@repo/cloud-contract/DeployKeyRefused")(
+  "DeployKeyRefused",
+  { reason: Schema.Literals(["ended", "only deploys"]) },
+  { httpApiStatus: 403 },
+) {
+  override get message() {
+    return this.reason === "ended"
+      ? "This deploy key doesn't work any more. Somebody ended it, or whoever made it isn't an admin of the project any more. An admin makes a new one on the project's page."
+      : "A deploy key can only deploy, roll back and read the status. Run this on a computer with `npx pakshi login`.";
   }
 }

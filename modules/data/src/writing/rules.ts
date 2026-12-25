@@ -240,16 +240,24 @@ export const accountRules = (owned: readonly Collection[], accountId: string): r
 export function deletingRules(
   collections: SiteCollections,
   { stillUsed, names: deleted }: ReturnType<typeof cascade>,
+  goes: "record" | "account",
 ): readonly Step[] {
   const inUse = (source: Collection, field: string, to: string) => {
     const from = source.name;
     return new Refusal({
       code: "in_use",
       fix: `${from}.${field} points at what you delete from ${to}. Delete those of ${from} first, or set whenDeleted on ${from}.${field}.`,
-      ...inWords({
-        en: `${called(source)} still needs this. Delete it there first.`,
-        fr: `${called(source)} en a encore besoin. Supprimez-le d'abord là-bas.`,
-      }),
+      ...inWords(
+        goes === "account"
+          ? {
+              en: `This account can't be deleted while "${called(source)}" still needs something of it.`,
+              fr: `Ce compte ne peut pas être supprimé tant que « ${called(source)} » en a encore besoin.`,
+            }
+          : {
+              en: `${called(source)} still needs this. Delete it there first.`,
+              fr: `${called(source)} en a encore besoin. Supprimez-le d'abord là-bas.`,
+            },
+      ),
       collection: from,
       fields: [field],
     });

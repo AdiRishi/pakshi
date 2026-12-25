@@ -19,16 +19,23 @@ A project has the same two Workers as a site in its owner's account, with its ow
 
 The record has two pairs of a build and a version of the Runtime. `wantedBuildId` and `wantedRuntime` are what visitors should get. `liveBuildId` and `liveRuntime` are what Cloudflare had online when it was asked last, and a suspension leaves them as they are. A run ends only when Cloudflare has what is wanted. After a refusal it asks Cloudflare what is online, writes that down, wants it again and goes on, because the site can be offline or a switch can have stopped halfway. Only if that is refused too, or nothing was ever online, does the run end there. If the site is then offline, the record has nothing live any more, and the operator sees the reason as `trouble`.
 
-**Who may do what.** Each call in `cloud/contract` names the role that it needs, and a call that names none is for admins. `openProjectFor` in `src/people.ts` checks it for all calls and for the pages, and reads the membership each time.
+**Who may do what.** Each call in `cloud/contract` names the role that it needs, and a call that names none is for admins. `openProjectFor` in `src/people.ts` checks it for all calls and for the pages, and reads the memberships each time.
 
-| Role      | May do                                                               |
-| --------- | -------------------------------------------------------------------- |
-| Developer | See the projects of the organization, deploy them and roll them back |
-| Admin     | The same, make projects, and make links to become an owner in Studio |
+| Role       | May do                                                                                                                           |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Deploy key | Deploy one project, roll it back, and read its status                                                                            |
+| Developer  | The same, and see everything about the project                                                                                   |
+| Admin      | The same, make and delete projects, change people, deploy keys, domains and secrets, and make links to become an owner in Studio |
+
+People are in an organization, or in one project of it. Whoever is in both has the higher role. One admin keeps the organization: its record points at their membership. Whoever leaves hands that over to another admin first, in one step with leaving, so there always is one, also when two leave at the same moment. If the keeper deletes their account, the organization goes with it. While a project or somebody else needs it, the database refuses, and the account page says what to do first. A deploy key ends with the admin role of whoever made it, because that person may have kept a copy.
+
+**Domains.** The records in `domains` say which hostnames somebody wants, and how far each was when somebody looked last. The page and `pakshi domain add` look when somebody asks, and each look costs 4 to 7 requests. The job `look-at-main-domains` looks at each main domain once a day, three a minute, and that is enough for 4,320 projects. When a main domain has stopped working, the next one that works takes its place, or the address of the project, and the admins get an email. The project's record names the main one. When the main domain is removed, emails can lead to it for some seconds, until the run has told the Runtime.
+
+**Deleting.** `dataGoesAt` in the project's record takes it offline at once. The job `delete-projects-for-good` starts a run when that time is over, and the record goes after everything in Cloudflare. If webhooks stay at a payment provider, whoever deleted the project gets an email that names them. The platform keeps the name, and the record is in Studio for 30 more days. A deleted project doesn't count for the limit of its organization.
 
 **How `pakshi login` works.** The command keeps a secret and opens a page with its hash. The person lets the computer in there, and gets a code. The secret and the code together give a login. So a link that somebody sends to another person leads to a code that only that person sees. After five wrong codes, both are worthless. The site stores only hashes. A login ends after 30 days without use.
 
-**What the operator does in Studio.** Under "People", they invite somebody, who then gets an organization of their own. Buttons on a project suspend it and end that, and one on an organization sets how many projects it can have. A project that the platform itself failed at is on Studio's first page, with the reason. Nobody can edit records there.
+**What the operator does in Studio.** Under "People", they invite somebody, who gets an organization of their own when they open the site. Whoever was invited by a customer has "Guest" set there and gets none. If the operator takes that away, they get one the next time. Buttons on a project suspend it and end that, and one on an organization sets how many projects it can have. A project that the platform itself failed at is on Studio's first page, with the reason. Nobody can edit records there.
 
 ## What the Cloud site calls
 
@@ -102,7 +109,7 @@ The owner of the domain sets two records in their DNS:
 | `TXT`   | `_pakshi.www.example.com` | `pakshi-project=...`       | Proves that the domain is theirs          |
 | `CNAME` | `www.example.com`         | `<project>.<sites domain>` | Brings visitors, and gets the certificate |
 
-Show the records first, and call `setDomain` once they are set. A resolver can remember for half an hour that a record wasn't there. `setDomain` brings the domain one step further each time. `state` is `unproven` until the `TXT` record is there, `waiting` until Cloudflare has the certificate, and then `ready`. `problem` has Cloudflare's own words, if it has any. After `ready`, `wanted` can have the hostname as `domain`.
+Show the records first, and call `setDomain` once they are set. A resolver can remember for half an hour that a record wasn't there. `setDomain` brings the domain one step further each time. `state` is `unproven` until the `TXT` record is there, `waiting` until Cloudflare has the certificate, and then `ready`. `problem` has Cloudflare's own words, if it has any. `isRenewing` says that the hostname itself works and only its certificate is on its way, so a domain that was `ready` still shows the site. After `ready`, `wanted` can have the hostname as `domain`.
 
 - The proof belongs to one project. Another project can't take over a domain whose owner left Pakshi Cloud and still points it here.
 - `example.com` itself can't have a `CNAME` in most DNS. It needs a provider that can point it at another name, which is called `ALIAS`, `ANAME` or CNAME flattening.
@@ -112,7 +119,7 @@ Show the records first, and call `setDomain` once they are set. A resolver can r
 
 ### The rest
 
-- `setSecret`, `listSecrets` and `deleteSecret`. A value is only in Cloudflare, and each upload keeps it.
+- `setSecret`, `listSecrets` and `deleteSecret`. A value is only in Cloudflare, and each upload keeps it. With a build, `listSecrets` also says in `missing` what that build needs.
 - `linkForOwner` gives a link with which somebody becomes an owner in the project's Studio. `linkForAccount` gives one with which somebody signs in on the project's site without a code, as `pakshi sign-in` does.
 - `openLiveRuntime` gives the address of the project's Runtime and the headers with which it takes orders. `pakshi import` needs only these. A backup and a restore copy files with them, and also need the project's D1 database, which only the Cloud site can reach.
 - `findLive` gives `live`: the `build`, `runtime` and `release` that visitors get now, or `null` for a site that isn't online. Ask it after a refusal, because an earlier run can have switched visitors without anybody writing it down.
@@ -139,12 +146,17 @@ A workflow that wakes up while its site is offline waits and goes on when the si
 
 Cloudflare's API takes 1,200 requests in five minutes, from all projects together. Above that it refuses everything for five minutes. So `openCloud` keeps the last 100 for others, and every call that needs one of them gets `later`. That protects the installation, but a customer who asks all the time can still use up what the others need. So the Cloud site limits what can be asked for one project or organization. The limits are where they are used, with `limitTo` in `cloud/site/src`.
 
-| What                          | Limit                      |
-| ----------------------------- | -------------------------- |
-| Deployments with rollbacks    | 3 a minute, and 30 an hour |
-| Offers of a build             | 120 an hour                |
-| Links for an owner            | 20 an hour                 |
-| New projects, by organization | 20 an hour                 |
+| What                          | Limit                        |
+| ----------------------------- | ---------------------------- |
+| Deployments with rollbacks    | 3 a minute, and 30 an hour   |
+| Offers of a build             | 120 an hour                  |
+| Links for an owner            | 20 an hour                   |
+| New projects, by organization | 20 an hour                   |
+| Calls that change secrets     | 10 a minute, and 60 an hour  |
+| Looks at the secrets          | 20 a minute, and 120 an hour |
+| Changes and looks at domains  | 10 a minute, and 60 an hour  |
+| Deleting and bringing back    | 10 an hour                   |
+| Invitations, by organization  | 30 an hour                   |
 
 A run that the platform keeps failing at waits longer each time, up to four minutes.
 

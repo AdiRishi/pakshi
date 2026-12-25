@@ -97,7 +97,7 @@ export const tokenOf = (url: string) => new URL(url).hash.slice(1);
 
 /** A new site whose owner has signed in at `owner@birds.example`. */
 export async function openStudio({ sendsEmails = true } = {}) {
-  const { context, run, serve, settle } = await openModules({
+  const { context, run, during, serve, settle } = await openModules({
     definition: sendsEmails ? { ...site, email: { from: "hello@birds.example" } } : site,
     modules: [
       { ...emailModule, migrations: [...emailModule.migrations, ...simulatedEmailMigrations] },
@@ -123,10 +123,12 @@ export async function openStudio({ sendsEmails = true } = {}) {
   const openBrowser = ({ address = "203.0.113.5" } = {}) => browserAt(address, answer);
 
   const owner = openBrowser();
-  const { url } = await run(linkForOwner(origin, "owner@birds.example"));
-  await owner.accept(url, "Olga");
+  /** What `pakshi owner` prints. */
+  const linkFor = async (email: string) => (await during(linkForOwner(origin, email))).url;
+  await owner.accept(await linkFor("owner@birds.example"), "Olga");
   return {
     owner,
+    linkFor,
     openBrowser,
     emails: async () => {
       await settle();

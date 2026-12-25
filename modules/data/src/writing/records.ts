@@ -83,7 +83,8 @@ export class Records extends Context.Service<
     ) => Effect.Effect<{ readonly [collection: string]: readonly Row[] }, SqlError, Call>;
     /**
      * The same for everything that belongs to an account. The batch is refused while a collection
-     * with `whenAccountDeleted: "refuse"` has something of it.
+     * with `whenAccountDeleted: "refuse"` has something of it, and while others still need what goes
+     * with one that has "refuseIfUsed".
      */
     readonly deleteAllOf: (accountId: string) => Statements;
   }
@@ -93,9 +94,12 @@ export class Records extends Context.Service<
     Effect.gen(function* () {
       const services = yield* Effect.context<Database | Files | Accounts | Collections>();
 
-      const build = Effect.fnUntraced(function* (changes: readonly Change[]) {
+      const build = Effect.fnUntraced(function* (
+        changes: readonly Change[],
+        goes?: "record" | "account",
+      ) {
         const collections = yield* (yield* Collections).all;
-        return yield* statementsFor(collections, changes, yield* Clock.currentTimeMillis);
+        return yield* statementsFor(collections, changes, yield* Clock.currentTimeMillis, goes);
       });
       const make = Effect.fnUntraced(function* (
         records: readonly RecordToMake[],
@@ -135,7 +139,15 @@ export class Records extends Context.Service<
             const target = { where: { text: "e.id = ?", values: [id] }, account: null };
             return change === "release"
               ? { change, collection, target }
-              : { change, collection, target, condition: null, anyway: true, forever: false };
+              : {
+                  change,
+                  collection,
+                  target,
+                  condition: null,
+                  mayBeGone: true,
+                  evenIfUsed: true,
+                  forever: false,
+                };
           }),
         );
         return yield* build(changes);
@@ -153,10 +165,13 @@ export class Records extends Context.Service<
               collection,
               target,
               condition: null,
-              anyway: true,
+              mayBeGone: true,
+              // A person can delete their account whatever points at it, unless the site says so.
+              evenIfUsed: collection.definition.whenAccountDeleted !== "refuseIfUsed",
               forever: false,
             };
           }),
+          "account",
         );
         return [...rules, ...deletions];
       });

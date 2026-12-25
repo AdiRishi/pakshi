@@ -55,8 +55,10 @@ export type Change = { readonly collection: Collection } & (
       readonly change: "delete";
       readonly target: Target;
       readonly condition: Condition | null;
+      /** Goes on when there is nothing to delete. */
+      readonly mayBeGone: boolean;
       /** Goes on when something points at it that would stop anybody else. */
-      readonly anyway: boolean;
+      readonly evenIfUsed: boolean;
       /** Takes it out of the database, also if somebody deleted it before. */
       readonly forever: boolean;
     }

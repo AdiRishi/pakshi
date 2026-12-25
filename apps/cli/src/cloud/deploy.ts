@@ -1,4 +1,4 @@
-import { NotNow, Refused } from "@repo/cloud-contract";
+import { NotNow, type ProjectStatus, Refused } from "@repo/cloud-contract";
 import { BuildManifest, packBuild, Progress, type SiteBuild } from "@repo/deploy";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -8,6 +8,7 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Schema from "effect/Schema";
 
 import type { Answer } from "../output.ts";
+import { describeMissingKeys } from "./missing-keys.ts";
 import type { CloudProject } from "./site.ts";
 import { waitUntilLive } from "./wait.ts";
 
@@ -52,11 +53,31 @@ const openStudio = ({ cloud, params }: CloudProject, studio: string) =>
     // The site is live whatever happens here, and the command that is named says what is wrong.
     Effect.catch(({ _tag }) =>
       Effect.succeed({
-        text: `Studio is at ${studio}. ${_tag === "AdminNeeded" ? "For an admin of the organization, " : ""}\`npx pakshi owner <email>\` makes the link with which somebody becomes its owner.`,
+        text: `Studio is at ${studio}. ${_tag === "AdminNeeded" || _tag === "DeployKeyRefused" ? "For an admin of the organization, " : ""}\`npx pakshi owner <email>\` makes the link with which somebody becomes its owner.`,
         ownerLink: null,
       }),
     ),
   );
+
+/** What somebody reads once a build is live: with the first one also the way into Studio. */
+export const describeLive = Effect.fnUntraced(function* (
+  project: CloudProject,
+  before: ProjectStatus,
+  { address, studio, missingKeys }: ProjectStatus,
+  release: number,
+) {
+  const way = before.live ? null : yield* openStudio(project, studio);
+  return {
+    texts: [...(way ? [way.text] : []), ...describeMissingKeys(missingKeys)],
+    data: {
+      release,
+      address,
+      changed: before.live?.release !== release,
+      missingSecrets: missingKeys.map(({ name }) => name),
+      ...(way && { ownerLink: way.ownerLink }),
+    },
+  };
+});
 
 export const deployOnCloud = Effect.fnUntraced(function* <E, R>(
   project: CloudProject,
@@ -69,20 +90,11 @@ export const deployOnCloud = Effect.fnUntraced(function* <E, R>(
   const started = yield* Clock.currentTimeMillis;
   const build = yield* upload(project, site);
   yield* cloud.project.deploy({ params, payload: { build } });
-  const { address, studio, release } = yield* waitUntilLive(project, build);
+  const { release, ...after } = yield* waitUntilLive(project, build);
   const seconds = ((yield* Clock.currentTimeMillis) - started) / 1000;
-  const changed = before.live?.release !== release;
-  const data = { release, address, changed, seconds };
-  if (!changed)
-    return {
-      text: `Nothing has changed. Release ${release} of ${name} is live at ${address}.`,
-      data,
-    } satisfies Answer;
-  const text = `Release ${release} is live at ${address} after ${seconds.toFixed(1)} seconds.`;
-  if (before.live) return { text, data } satisfies Answer;
-  const way = yield* openStudio(project, studio);
-  return {
-    text: `${text}\n\n${way.text}`,
-    data: { ...data, ownerLink: way.ownerLink },
-  } satisfies Answer;
+  const { texts, data } = yield* describeLive(project, before, after, release);
+  const text = data.changed
+    ? `Release ${release} is live at ${after.address} after ${seconds.toFixed(1)} seconds.`
+    : `Nothing has changed. Release ${release} of ${name} is live at ${after.address}.`;
+  return { text: [text, ...texts].join("\n\n"), data: { ...data, seconds } } satisfies Answer;
 });

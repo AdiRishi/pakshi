@@ -78,14 +78,14 @@ export function goesWith({ from, field }: Pointer) {
 }
 
 export function deleteRecords(
-  { collection, target, condition, anyway, forever }: ChangeOf<"delete">,
+  { collection, target, condition, mayBeGone, forever }: ChangeOf<"delete">,
   now: number,
 ): readonly Step[] {
   const { name, table } = collection;
   const { text, values } = targeted(target);
   const found = forever ? everSaved(target) : { text, values };
   return [
-    ...(anyway ? [] : mustExist(collection, found, condition)),
+    ...(mayBeGone ? [] : mustExist(collection, found, condition)),
     ...(forever
       ? [
           {

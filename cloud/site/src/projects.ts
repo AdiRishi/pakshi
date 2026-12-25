@@ -4,14 +4,19 @@ import type { BuildManifest } from "@repo/deploy/shared";
 import { type RecordOf, refused } from "pakshi";
 
 import { listOrganizations } from "./people";
-import { addressesOf, foundIn, limitTo, openPlatform } from "./platform";
+import { addressesOf, foundIn, limitTo, mainAddressOf, openPlatform } from "./platform";
 import { site } from "./site";
 
-export type Project = Pick<RecordOf<typeof site.data.projects>, "id" | "name">;
+export type Project = Pick<RecordOf<typeof site.data.projects>, "id" | "name" | "organizationId">;
 
 const isTaken = (name: string) =>
   new Refused({
     reason: `The name "${name}" is taken, or a deleted project had it. Choose another one.`,
+  });
+
+export const isFull = () =>
+  new Refused({
+    reason: "Your organization has as many projects as it can have. Write to us if you need more.",
   });
 
 /** The caller has checked that this person is an admin of the organization. */
@@ -25,24 +30,28 @@ export async function addProject(organizationId: string, name: string) {
     return await site.data.projects.create({ organizationId, name });
   } catch (error) {
     if (refused(error, "duplicate")) throw isTaken(name);
-    if (refused(error, "full"))
-      throw new Refused({
-        reason:
-          "Your organization has as many projects as it can have. Write to us if you need more.",
-      });
+    if (refused(error, "full")) throw isFull();
     throw error;
   }
 }
 
-/** Those of all organizations that somebody is in. */
+/** Those of all organizations that somebody is in, and those to which they were invited alone. */
 export async function listProjects(accountId: string) {
   const organizations = await listOrganizations(accountId);
-  return Array.fromAsync(
+  const projects = await Array.fromAsync(
     site.data.projects.all({
       where: { organizationId: { in: organizations.map(({ id }) => id) } },
       orderBy: { name: "asc" },
     }),
   );
+  const known = new Set(projects.map(({ id }) => id));
+  const alone = site.data.projectMemberships.all({
+    where: { accountId },
+    include: { project: true },
+  });
+  for await (const { project } of alone)
+    if (project && !known.has(project.id)) projects.push(project);
+  return projects;
 }
 
 /** As many as Pakshi Cloud keeps for a rollback. */
@@ -50,7 +59,9 @@ const shownBuilds = 10;
 
 export async function readStatus({ id, name }: Project): Promise<ProjectStatus> {
   const [project, { items }] = await Promise.all([
-    site.data.projects.get(id, { include: { liveBuild: true, refusedBuild: true } }),
+    site.data.projects.get(id, {
+      include: { liveBuild: true, refusedBuild: true, mainDomain: true },
+    }),
     site.data.builds.list({
       where: { projectId: id, release: { not: null } },
       orderBy: { deployedAt: "desc" },
@@ -69,8 +80,10 @@ export async function readStatus({ id, name }: Project): Promise<ProjectStatus> 
   );
   return {
     name,
-    ...addressesOf(name),
+    address: mainAddressOf(name, project.mainDomain),
+    studio: addressesOf(name).studio,
     suspended: project.suspended,
+    dataGoesAt: project.dataGoesAt,
     live:
       live?.release && live.liveAt
         ? { release: live.release, build: live.hash, since: live.liveAt }
@@ -79,20 +92,28 @@ export async function readStatus({ id, name }: Project): Promise<ProjectStatus> 
     refused: refusedBuild?.problem
       ? { build: refusedBuild.hash, reason: refusedBuild.problem }
       : null,
-    earlier: earlier.flatMap(({ release, liveAt, deployedBy }) =>
-      release && liveAt
-        ? [{ release, since: liveAt, by: people.get(deployedBy ?? "") ?? null }]
-        : [],
-    ),
+    missingKeys: (project.missingKeys ?? []).map(({ company, name }) => ({ company, name })),
+    earlier: earlier.flatMap(({ release, liveAt, deployedBy, deployKey }) => {
+      const by =
+        deployKey === null ? (people.get(deployedBy ?? "") ?? null) : `deploy key ${deployKey}`;
+      return release && liveAt ? [{ release, since: liveAt, by }] : [];
+    }),
   };
 }
 
-/** Refuses while the project is suspended, and gives its record otherwise. */
+/** The record of a project, unless it is offline for a reason of its own. Then nobody changes it. */
 export async function openToChange({ id, name }: Project) {
-  const project = await site.data.projects.get(id, { include: { liveBuild: true } });
-  if (project?.suspended !== false)
+  const project = await site.data.projects.get(id, {
+    include: { liveBuild: true, refusedBuild: true },
+  });
+  if (!project) throw new NoProject({ project: name });
+  if (project.dataGoesAt)
     throw new Refused({
-      reason: `Pakshi Cloud has suspended ${name}, so nothing can be deployed. Its data is still there. Write to us.`,
+      reason: `${name} is deleted, and its data goes soon. An admin can bring it back at ${site.url(`/projects/${name}`)}.`,
+    });
+  if (project.suspended)
+    throw new Refused({
+      reason: `Pakshi Cloud has suspended ${name}, so nothing in it can be changed. Its data is still there. Write to us.`,
     });
   return project;
 }
@@ -102,7 +123,7 @@ export async function openToChange({ id, name }: Project) {
  * nothing is missing, the project has the build, and `deploy` takes it.
  */
 export async function offerBuild(project: Project, manifest: BuildManifest) {
-  // The platform makes room for new builds, and can't tell that one of a suspended site has to stay.
+  // The platform makes room for new builds, and can't tell that one of an offline site has to stay.
   await openToChange(project);
   await limitTo(120, "offer", project.id);
   const { build, missing } = foundIn(await openPlatform().offerBuild(project, manifest));

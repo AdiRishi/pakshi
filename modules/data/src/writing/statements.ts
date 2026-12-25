@@ -32,6 +32,8 @@ export const statementsFor = Effect.fnUntraced(function* (
   collections: SiteCollections,
   changes: readonly Change[],
   now: number,
+  /** What somebody asked to delete, for the words of a refusal. */
+  goes: "record" | "account" = "record",
 ) {
   const run = yield* toStatement;
   const withoutAccount = yield* refuseWithoutAccount;
@@ -42,8 +44,7 @@ export const statementsFor = Effect.fnUntraced(function* (
     deletions.map(({ collection }) => collection.name),
     now,
   );
-  // A deletion that goes on anyway looks at nobody who still needs what it deletes.
-  const canBeStopped = deletions.some((change) => "anyway" in change && !change.anyway);
+  const stoppable = deletions.filter((change) => "evenIfUsed" in change && !change.evenIfUsed);
   const before: readonly Step[] = [
     ...collectionsOf(changes).map((collection) => expireHolds(collection, now)),
     ...changes.flatMap((change) => rememberPlaces(collections, change)),
@@ -54,7 +55,17 @@ export const statementsFor = Effect.fnUntraced(function* (
     ...collectionsOf(changes.filter(isSaving)).flatMap((collection) =>
       savingRules(collections, collection, addedTo(collection, changes)),
     ),
-    ...(canBeStopped ? deletingRules(collections, followed) : []),
+    ...deletingRules(
+      collections,
+      stoppable.length === deletions.length
+        ? followed
+        : cascade(
+            collections,
+            stoppable.map(({ collection }) => collection.name),
+            now,
+          ),
+      goes,
+    ),
   ];
   const erase = Effect.gen(function* () {
     if (!deletions.some((change) => "forever" in change && change.forever)) return [];

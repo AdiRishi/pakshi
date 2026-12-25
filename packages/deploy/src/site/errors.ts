@@ -47,7 +47,11 @@ export class LiveReleaseRefused extends Schema.TaggedError<
 
 /** What somebody types to give Pakshi these values. */
 export const setCommands = (names: readonly string[]) =>
-  names.map((name) => `  pakshi secret set ${name}`).join("\n");
+  names.map((name) => `  npx pakshi secret set ${name}`).join("\n");
+
+/** For a site that is online without the keys of a payment company. */
+export const describeNoPayments = (title: string, keys: readonly string[]) =>
+  `Nobody can pay with ${title} yet, because Pakshi has no keys for it. The site works without them. Once you have set them, people can pay, and you don't have to deploy again:\n${setCommands(keys)}`;
 
 export class SecretsMissing extends Schema.TaggedError<
   SecretsMissing,

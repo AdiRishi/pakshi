@@ -1,52 +1,24 @@
 import { BuildId, BuildManifest } from "@repo/deploy/shared";
-import * as Context from "effect/Context";
 import * as HttpApi from "effect/http-api/HttpApi";
 import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
-import * as HttpApiMiddleware from "effect/http-api/HttpApiMiddleware";
-import * as HttpApiSecurity from "effect/http-api/HttpApiSecurity";
 import * as Schema from "effect/Schema";
 
-import { AdminNeeded, CommandTooOld, LoginNeeded, NoProject, NotNow, Refused } from "./errors.ts";
+import { FromCommand, OnlyPeople, OnProject, params, projectPath, WithLogin } from "./access.ts";
+import { NotNow, Refused } from "./errors.ts";
 import { NeedsRole } from "./roles.ts";
-
-/** Every call. One from a command that is too old is refused, and one that has a mistake in it. */
-export class FromCommand extends HttpApiMiddleware.Service<FromCommand>()(
-  "@repo/cloud-contract/FromCommand",
-  { error: [CommandTooOld, Refused] },
-) {}
-
-/** Whose login came with a call. */
-export class CurrentLogin extends Context.Service<
-  CurrentLogin,
-  { readonly id: string; readonly account: { readonly id: string; readonly email: string } }
->()("@repo/cloud-contract/CurrentLogin") {}
-
-/** The login of `pakshi login`, as a bearer token. */
-export class WithLogin extends HttpApiMiddleware.Service<WithLogin, { provides: CurrentLogin }>()(
-  "@repo/cloud-contract/WithLogin",
-  { requiredForClient: true, security: { login: HttpApiSecurity.bearer }, error: LoginNeeded },
-) {}
-
-/** The project in the address of a call, once this person may do with it what the call does. */
-export class CurrentProject extends Context.Service<
-  CurrentProject,
-  { readonly id: string; readonly name: string }
->()("@repo/cloud-contract/CurrentProject") {}
-
-export class OnProject extends HttpApiMiddleware.Service<
-  OnProject,
-  { requires: CurrentLogin; provides: CurrentProject }
->()("@repo/cloud-contract/OnProject", { error: [NoProject, AdminNeeded] }) {}
+import { deletion, domains, secrets } from "./settings.ts";
 
 export const ProjectStatus = Schema.Struct({
   name: Schema.String,
-  /** Where visitors find the site. */
+  /** Where visitors find the site: its main domain, or the address that every project has. */
   address: Schema.String,
   /** Where staff open Studio. */
   studio: Schema.String,
   /** Pakshi Cloud took it offline. */
   suspended: Schema.Boolean,
+  /** An admin deleted it. The site is offline, and at this time its data goes. */
+  dataGoesAt: Schema.NullOr(Schema.Date),
   /** What visitors get, or got before it was suspended. `null` before the first deployment. */
   live: Schema.NullOr(
     Schema.Struct({ release: Schema.Int, build: Schema.String, since: Schema.Date }),
@@ -55,6 +27,8 @@ export const ProjectStatus = Schema.Struct({
   working: Schema.NullOr(Schema.String),
   /** Why the last deployment didn't work. A newer one takes it away. */
   refused: Schema.NullOr(Schema.Struct({ build: Schema.String, reason: Schema.String })),
+  /** Nobody can pay with these companies before the keys are there. The site is online all the same. */
+  missingKeys: Schema.Array(Schema.Struct({ company: Schema.String, name: Schema.String })),
   /** Builds that were live before, the last one first. */
   earlier: Schema.Array(
     Schema.Struct({ release: Schema.Int, by: Schema.NullOr(Schema.String), since: Schema.Date }),
@@ -79,16 +53,14 @@ const account = HttpApiGroup.make("account")
       success: Schema.Array(Schema.Struct({ name: Schema.String })),
     }),
   )
+  .middleware(OnlyPeople)
   .middleware(WithLogin);
-
-/** The name of the project, which is in the address of the group. */
-const params = { project: Schema.String };
 
 const project = HttpApiGroup.make("project")
   .add(
     HttpApiEndpoint.get("status", "/", { params, success: ProjectStatus }).annotate(
       NeedsRole,
-      "developer",
+      "deployer",
     ),
     /** `offerBuild` in `cloud/projects`. */
     HttpApiEndpoint.post("offer", "/builds", {
@@ -105,13 +77,13 @@ const project = HttpApiGroup.make("project")
         ),
       }),
       error: [Refused, NotNow],
-    }).annotate(NeedsRole, "developer"),
+    }).annotate(NeedsRole, "deployer"),
     /** Takes a build of which `offer` missed nothing. It returns at once, and `status` says how far it is. */
     HttpApiEndpoint.post("deploy", "/deploy", {
       params,
       payload: Schema.Struct({ build: BuildId }),
       error: Refused,
-    }).annotate(NeedsRole, "developer"),
+    }).annotate(NeedsRole, "deployer"),
     /** The same for an earlier build: that of a release, or the one before the live one. */
     HttpApiEndpoint.post("rollBack", "/rollback", {
       params,
@@ -119,7 +91,7 @@ const project = HttpApiGroup.make("project")
       /** `from` is the release that was live, also while a newer one was on its way. */
       success: Schema.Struct({ build: BuildId, release: Schema.Int, from: Schema.Int }),
       error: Refused,
-    }).annotate(NeedsRole, "developer"),
+    }).annotate(NeedsRole, "deployer"),
     /** A link with which somebody becomes an owner in Studio, or gets a new password. */
     HttpApiEndpoint.post("ownerLink", "/owner", {
       params,
@@ -128,12 +100,12 @@ const project = HttpApiGroup.make("project")
       error: [Refused, NotNow],
     }).annotate(NeedsRole, "admin"),
   )
-  .prefix("/projects/:project")
+  .prefix(projectPath)
   .middleware(OnProject)
   .middleware(WithLogin);
 
 /** Everything that the `pakshi` command asks the Cloud site. */
 export const CloudApi = HttpApi.make("pakshi-cloud")
-  .add(login, account, project)
+  .add(login, account, project, secrets, domains, deletion)
   .middleware(FromCommand)
   .prefix("/api");

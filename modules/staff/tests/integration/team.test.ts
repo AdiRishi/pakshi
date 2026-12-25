@@ -94,6 +94,17 @@ it("lets an owner help a colleague on a site that sends no emails", async () => 
   );
 });
 
+it("tells every owner when somebody makes another link for one", async () => {
+  const { hire, emails, linkFor } = await openStudio();
+  await hire("owner", "Jon");
+  await hire("manager", "Mira");
+  const before = (await emails()).length;
+  await linkFor("stranger@else.example");
+  const sent = (await emails()).slice(before);
+  expect(sent.map(({ to }) => to).toSorted()).toEqual(["jon@birds.example", "owner@birds.example"]);
+  expect(sent[0]?.text).toContain("stranger@else.example becomes an owner");
+});
+
 it("remembers for each person which language they want Studio in", async () => {
   const { owner, hire, openBrowser } = await openStudio();
   const mira = await hire("editor", "Mira");

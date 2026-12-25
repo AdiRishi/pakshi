@@ -7,7 +7,7 @@ import { hasVectors } from "./cloudflare/vectors.ts";
 import { readSchedule } from "./cloudflare/workers.ts";
 import { checkSender } from "./sender.ts";
 import { openRuntime } from "./site/asking/runtime-client.ts";
-import { LiveReleaseRefused, SecretsMissing, setCommands } from "./site/errors.ts";
+import { describeNoPayments, LiveReleaseRefused, SecretsMissing } from "./site/errors.ts";
 import { checkOwner, type FoundSite, type FoundWorker, lookAtSite } from "./site/finding/look.ts";
 import { findMissingSecrets, type MissingSecrets } from "./site/finding/missing-secrets.ts";
 import { secretNames } from "./site/versions/copy-version.ts";
@@ -143,10 +143,7 @@ export const findWarnings = Effect.fn("findWarnings")(function* ({ secrets, buil
   const sender = yield* checkSender(build.definition);
   return [
     ...(secrets.required.length ? [new SecretsMissing({ names: secrets.required }).message] : []),
-    ...secrets.payments.map(
-      ({ title, currencies, keys }) =>
-        `Nobody can pay in ${currencies.join(" or ")} yet, because Pakshi has no keys for ${title}. The site works without them. Once you have set them, people can pay, and you don't have to deploy again:\n${setCommands(keys)}`,
-    ),
+    ...secrets.payments.map(({ title, keys }) => describeNoPayments(title, keys)),
     ...(sender === null ? [] : [sender]),
   ];
 });

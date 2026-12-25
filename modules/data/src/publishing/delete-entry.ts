@@ -30,7 +30,7 @@ export const deleteEntry = Effect.fn("data.deleteEntry")(function* (
   yield* batch([
     isUnchanged(input, input.revision),
     sql`INSERT INTO pakshi_touched (collection, id, change) VALUES (${name}, ${input.id}, 'deleted')`,
-    ...[...followed.steps, ...deletingRules(collections, followed)].map(run),
+    ...[...followed.steps, ...deletingRules(collections, followed, "record")].map(run),
     ...(yield* deletedEntries(collections, followed.names)),
     sql`DELETE FROM pakshi_touched`,
   ]).pipe(Effect.catchTag("RuleBroken", orRefuse));

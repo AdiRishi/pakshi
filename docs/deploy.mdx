@@ -14,7 +14,7 @@ npx pakshi owner owner@clinic.example
 
 1. `cf auth login` signs in to Cloudflare in the browser. Where there is no browser, such as in CI, set `CLOUDFLARE_API_TOKEN` instead.
 2. `pakshi deploy` asks for the account and a name, builds the site, tries it, and prints its address. It keeps your answers in `pakshi.json`. Commit that file, so that the next person deploys the same site.
-3. `pakshi owner` prints a link with which the owner chooses a password for the live Studio. It works once. Give it only to that person.
+3. `pakshi owner` prints a link with which the owner chooses a password for the live Studio. It works once. Give it only to that person. Once Studio has an owner, all of its owners get an email about each new link. A site without `email` can't send that, so its owners don't hear of it.
 
 If nobody can answer questions, write `pakshi.json` first: `{ "account": "<account ID>", "name": "marlow-dental" }`. The name can't change later. Add `--json` to any command for an answer that a program can read.
 
@@ -32,11 +32,34 @@ npx pakshi deploy
 1. `pakshi login` prints a link. Open it and let the computer in, and the page shows a code. Type it when the command asks. If nobody can answer questions there, run `npx pakshi login <code>`. You need this once for each computer.
 2. `pakshi deploy` asks where the site should run and which project it is, and keeps the answer in `pakshi.json`: `{ "cloud": "marlow-dental" }`. It shows each step, and ends with the address. The first time, it also prints a link with which you become the owner of the live Studio.
 
-`pakshi status`, `pakshi rollback` and `pakshi owner` work as below. The project's page on the website shows the same as `status`. After a rollback, the site has a new release number, because Pakshi Cloud tests the earlier version again before visitors get it. A project can have 3 deployments or rollbacks a minute, and 30 an hour.
+`status`, `rollback`, `owner`, `secret`, `domain` and `destroy` work as below. The project's page on the website shows the same, and an admin can also change secrets and domains there. After a rollback, the site has a new release number, because Pakshi Cloud tests the earlier version again before visitors get it. A project can have 3 deployments or rollbacks a minute, and 30 an hour.
 
 `npx pakshi logout` ends the login of this computer. To end that of another one, open **Account** on the website.
 
-These don't work on Pakshi Cloud yet: `secret`, `domain`, `import`, `sign-in`, `backup`, `restore`, `rewind`, `destroy` and `deploy --dry-run`. So a site with names in `secrets` can't go there, and one that sells can't take payments there.
+These don't work on Pakshi Cloud yet: `import`, `sign-in`, `backup`, `restore`, `rewind` and `deploy --dry-run`.
+
+### Work on it with others
+
+Under **People**, an admin invites somebody by email, to one project or to the whole organization.
+
+| Role | Can do |
+| --- | --- |
+| Developer | Deploy, roll back and see everything about the project |
+| Admin | The same, and change people, deploy keys, secrets and domains, make links into Studio, and delete the project |
+
+Whoever can deploy can also read all data of the site, because their code can. Somebody who is removed can do nothing from that moment on, also on a computer that is still logged in. If they have an account in the site's Studio, an owner of the site removes it there.
+
+### Deploy from a CI
+
+Under **Keys**, an admin makes a deploy key for one project. Store it in your CI as the secret `PAKSHI_DEPLOY_KEY`, and the command uses it in place of a login:
+
+```yaml
+- run: npx pakshi deploy
+  env:
+    PAKSHI_DEPLOY_KEY: ${{ secrets.PAKSHI_DEPLOY_KEY }}
+```
+
+The key can deploy, roll back and read the status, and nothing else. You see it once. It ends when an admin ends it, or when whoever made it isn't an admin of the project any more. It doesn't come back if they become one again.
 
 ## Try the site as a visitor
 
@@ -62,6 +85,8 @@ This is for visitors. For Studio, use `pakshi owner`.
 `npx pakshi secret set WEATHER_KEY` asks for a value and stores it. It also works before the first deployment. `secret list` shows the names, and nobody can read a value again. Never put a secret in the code or in a chat.
 
 Your code can only read the names that are in `secrets` in the definition. The others are for Pakshi, such as those of a payment provider.
+
+On Pakshi Cloud, the project's page also asks for each secret that a deployment was refused for. Once it has the last one, there or from `secret set`, that deployment goes on by itself.
 
 A deployment stops while a name in `secrets` has no value, because your code needs it. The same goes for `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` if visitors sign in with Google. The keys of a [payment provider](#payments) can wait.
 
@@ -103,6 +128,17 @@ npx pakshi domain add www.clinic.example
 
 The domain has to be in the same Cloudflare account. The certificate can take a few minutes. Run the command again until it says that the domain shows the site. The first domain becomes the main address, which emails and payments use. `--main` chooses another one, and `domain list` shows them all.
 
+On Pakshi Cloud, the domain can be anywhere. Deploy the site first. Then the command prints two records, and the owner sets them where the domain is managed:
+
+| Type | What it does |
+| --- | --- |
+| `TXT` | Proves that the domain is theirs |
+| `CNAME` | Brings visitors to the site |
+
+Run the command again until it says that the domain shows the site. A name without `www`, such as `clinic.example`, needs a DNS provider that can point it at another name, which is called `ALIAS`, `ANAME` or CNAME flattening. A project can have ten domains. A domain that you remove can go on for a minute.
+
+Pakshi Cloud looks at the main domain once a day. If visitors don't reach the site there any more, the next domain or the project's own address becomes the main one, and the admins get an email.
+
 ## Change a live site
 
 Change the code, run `npm run check`, and run `npx pakshi deploy` again. `--dry-run` says what it would do, and which secrets have no value yet.
@@ -134,6 +170,8 @@ To rename a field and keep its values, add the new field, copy the values with a
 
 `npx pakshi destroy` deletes the site with all its data and files, for good. Pakshi also deletes the webhook that it made at Stripe, which tells the site about payments. If Stripe doesn't accept the site's key any more, or the site is broken, the site goes all the same, and the command says which webhook you have to delete by hand. An address that you gave to Razorpay or mIPS yourself stays there until you remove it. Payments and saved cards stay with the payment provider.
 
+On Pakshi Cloud, `destroy` takes the site offline at once, and its data goes a week later. Until then, an admin can bring it back on the project's page. If a webhook stays at a payment provider, whoever deleted the site gets an email that says which. Nobody can use the project's name again.
+
 ## Look for problems
 
 Staff see in Studio what needs them, such as an email or a job that failed. Errors in your code are in the logs of the two Workers in the Cloudflare dashboard. `<name>` is the site, and `<name>-runtime` is Pakshi.
@@ -158,6 +196,9 @@ Records, settings and accounts stay. The guides in `node_modules/pakshi/docs` th
 | `This account already has ..., and Pakshi didn't make it` | Choose another name in `pakshi.json`. |
 | `The site needs WEATHER_KEY, and Pakshi has no value for it` | Run the command in the message. |
 | `This computer has no login for Pakshi Cloud` | Run `npx pakshi login`. |
+| `This deploy key doesn't work any more` | An admin makes a new one on the project's page. |
+| `Only an admin can do this` | Ask an admin of the organization, or let them change your role. |
+| `Something else works on this project now` | A deployment or another change is running. Run the command again in a minute. |
 | `You have no project "..." on Pakshi Cloud` | Make it on the website, or correct the name in `pakshi.json`. |
 | `Pakshi Cloud can't do this yet` | It works only for a site in its owner's account. |
 | `Release 7 can't show its pages` | The site fails as soon as it answers. Its logs say why. |

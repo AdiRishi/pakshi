@@ -1,23 +1,26 @@
 import { Refused } from "@repo/cloud-contract";
-import type { ChangesOf } from "pakshi";
+import { type ChangesOf, refused } from "pakshi";
 
 import { bringAbout } from "./handlers/bring-about";
 import { limitTo } from "./platform";
-import { openToChange, type Project } from "./projects";
+import { isFull, openToChange, type Project } from "./projects";
 import { site } from "./site";
 
 /**
- * Starts a run that brings about what the record wants. The run before it stops by itself, because
- * the record doesn't name it any more.
+ * Starts a run that brings about what the record wants from now on. The run before it stops by
+ * itself, because the record doesn't name it any more.
  */
-async function start(projectId: string, changes: ChangesOf<typeof site.data.projects> = {}) {
+export async function start(
+  projectId: string,
+  changes: ChangesOf<typeof site.data.projects> = {},
+  options: { readonly if?: { readonly dataGoesAt: { readonly gt: Date } } } = {},
+) {
   const run = crypto.randomUUID();
-  await site.data.projects.update(projectId, {
-    ...changes,
-    run,
-    step: null,
-    progressAt: site.now(),
-  });
+  await site.data.projects.update(
+    projectId,
+    { ...changes, run, step: null, progressAt: site.now() },
+    options,
+  );
   try {
     await bringAbout.start({ projectId, run }, { id: run });
   } catch (error) {
@@ -25,9 +28,6 @@ async function start(projectId: string, changes: ChangesOf<typeof site.data.proj
     console.error(`The run of project ${projectId} didn't start.`, error);
   }
 }
-
-/** For a project whose run has died. It wants the same as before. */
-export const runAgain = (projectId: string) => start(projectId);
 
 /** Writes down what is wanted for a project from now on. */
 const want = (
@@ -40,14 +40,61 @@ const want = (
 export const suspend = (projectId: string) => want(projectId, { suspended: true });
 export const bringBack = (projectId: string) => want(projectId, { suspended: false });
 
+const week = 7 * 24 * 60 * 60 * 1000;
+
+/** Takes the project offline now, and says when its data goes. */
+export async function deleteProject({ id }: Project, accountId: string) {
+  const project = await site.data.projects.get(id);
+  if (project?.dataGoesAt) return project.dataGoesAt;
+  await limitTo(10, "deletion", id);
+  const dataGoesAt = new Date(site.now().getTime() + week);
+  await start(id, { dataGoesAt, deletedBy: accountId, trouble: null });
+  return dataGoesAt;
+}
+
+export async function cancelDeletion({ id, name }: Project) {
+  await limitTo(10, "deletion", id);
+  try {
+    await start(
+      id,
+      { dataGoesAt: null, deletedBy: null, trouble: null },
+      { if: { dataGoesAt: { gt: site.now() } } },
+    );
+  } catch (error) {
+    if (refused(error, "condition")) {
+      // Somebody else has just brought it back.
+      if ((await site.data.projects.get(id))?.dataGoesAt === null) return;
+      throw new Refused({ reason: `The data of ${name} is gone, so it can't come back.` });
+    }
+    if (refused(error, "full")) throw isFull();
+    throw error;
+  }
+}
+
+/** For the projects whose week is over. */
+export async function deleteForGood() {
+  const over = { dataGoesAt: { lte: site.now() }, run: null };
+  for await (const { id } of site.data.projects.all({ where: over })) await start(id);
+}
+
 /** Cloudflare counts five minutes, and an hour's deployments in those would stop everybody else. */
 async function limitDeployments({ id }: Project) {
   await limitTo(3, "deploy", id, "minute");
   await limitTo(30, "deploy", id);
 }
 
+/** Who deploys: a person, or a key that this person has made. */
+interface Deployer {
+  readonly accountId: string;
+  readonly deployKey: string | null;
+}
+
+/** As in an owner's account, a deployment brings the newest Runtime along. */
+export const wantBuild = (projectId: string, buildId: string) =>
+  want(projectId, { wantedBuildId: buildId, wantedRuntime: site.secrets.RUNTIME_VERSION });
+
 /** Puts a build online that `offerBuild` has taken. */
-export async function deploy(project: Project, hash: string, accountId: string) {
+export async function deploy(project: Project, hash: string, { accountId, deployKey }: Deployer) {
   const { liveBuildId } = await openToChange(project);
   await limitDeployments(project);
   const build = await site.data.builds.get({ projectId: project.id, hash });
@@ -58,13 +105,9 @@ export async function deploy(project: Project, hash: string, accountId: string) 
   await site.data.builds.update(build.id, {
     problem: null,
     // Whoever deploys the live build again changes nothing about it.
-    ...(build.id !== liveBuildId && { deployedBy: accountId, deployedAt: site.now() }),
+    ...(build.id !== liveBuildId && { deployedBy: accountId, deployKey, deployedAt: site.now() }),
   });
-  // As in an owner's account, a deployment brings the newest Runtime along.
-  await want(project.id, {
-    wantedBuildId: build.id,
-    wantedRuntime: site.secrets.RUNTIME_VERSION,
-  });
+  await wantBuild(project.id, build.id);
 }
 
 /** Puts an earlier build online again: that of a release, or for `null` the one before the live one. */

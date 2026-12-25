@@ -38,10 +38,11 @@ export async function startDev(cwd: string, ...options: readonly string[]) {
   onTestFinished(() => void vite.kill());
   vite.stdout.on("data", (text) => (terminal += text));
   vite.stderr.on("data", (text) => (terminal += text));
-  const see = (text: RegExp | string) =>
-    expect.poll(() => terminal, { timeout: 20_000 }).toMatch(text);
+  const see = (text: RegExp | string, timeout = 20_000) =>
+    expect.poll(() => terminal, { timeout }).toMatch(text);
 
-  await see(/Studio:.*\n/u);
+  // Vite takes a few seconds, or half a minute on a busy machine.
+  await see(/Studio:.*\n/u, 60_000);
   const addressOf = (name: string) =>
     new RegExp(String.raw`${name}:\s+(http:\S+?)/?\n`, "u").exec(terminal)?.[1] ?? "";
   return {

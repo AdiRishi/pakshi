@@ -101,6 +101,6 @@ export const destroySite = Effect.fn("destroySite")(function* ({
   return {
     /** The webhooks that somebody has to delete by hand. `null` if the Runtime didn't answer. */
     webhooks,
-    address: (runtime?.live && readText(runtime.live, addressBinding)) ?? site?.url ?? null,
+    address: (runtime?.live && readText(runtime.live, addressBinding)) ?? site?.url ?? names.site,
   };
 });

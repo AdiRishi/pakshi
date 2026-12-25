@@ -22,6 +22,13 @@ const site = defineSite({
       whenAccountDeleted: "refuse",
       fields: { title: field.text() },
     }),
+    rooms: records({
+      label: "Rooms",
+      owned: true,
+      whenAccountDeleted: "refuseIfUsed",
+      fields: { name: field.text() },
+    }),
+    rehearsals: records({ fields: { roomId: field.reference({ to: "rooms" }) } }),
   },
 });
 const local = await startTestSite(site);
@@ -75,6 +82,21 @@ it("keeps an account while it has something that must be settled first", async (
     await site.data.scores.mine.delete(id);
   });
   expect((await deleteAccount(lena)).status).toBe(303);
+});
+
+it("keeps an account only while others need what it has", async () => {
+  const host = await local.visitor({ email: "host@choir.example", voice: "bass" });
+  const rehearsal = await host.run(async () => {
+    const { id: roomId } = await site.data.rooms.mine.create({ name: "The barn" });
+    return site.data.rehearsals.create({ roomId });
+  });
+  const refused = await deleteAccount(host);
+  expect(refused.status).toBe(409);
+  expect(await refused.text()).toContain(
+    "This account can&#39;t be deleted while &quot;Rehearsals&quot; still needs something of it.",
+  );
+  await host.run(() => site.data.rehearsals.delete(rehearsal.id));
+  expect((await deleteAccount(host)).status).toBe(303);
 });
 
 it("finds the accounts that want letters, and knows from which country somebody comes", async () => {
