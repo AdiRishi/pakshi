@@ -53,7 +53,6 @@ export { Progress } from "./progress.ts";
 export {
   aboutRuntime,
   deploymentCalls,
-  LeftWebhook,
   orderHeaders,
   runtimeAsker,
 } from "./site/asking/ask-runtime.ts";

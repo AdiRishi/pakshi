@@ -68,6 +68,7 @@ staff ─> Studio ─> Runtime
 - In the Runtime, dependencies go one way: `packages/definition` <- `packages/runtime` <- `modules/*` <- `apps/runtime`. A module may use another one. If two need each other, one of them says what it needs and `apps/runtime` provides it, as with `hooks.ts` in `modules/accounts`.
 - `packages/pakshi` and `packages/staff-client` know the calls of the modules only by their types, so neither a site nor Studio loads the Runtime's code.
 - `packages/deploy` depends only on `packages/definition`, and `cloud/*` uses it too.
+- What a command, Pakshi Cloud or a test asks a Runtime at its own address is one contract, `@repo/definition/deployment-api`. `apps/runtime` answers it. `packages/local` knows it only by its types, because `pakshi/testing` uses that client.
 
 ### Inside a module
 

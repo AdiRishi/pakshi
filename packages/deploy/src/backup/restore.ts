@@ -1,6 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 
 import { restoringTable } from "@repo/definition";
+import type { Migrations } from "@repo/definition/deployment-api";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -16,7 +17,6 @@ import { secretNames } from "../site/versions/copy-version.ts";
 import { type KnownError, RestoreRefused } from "./errors.ts";
 import { type Backup, type BackupFolder, openFolder, readBackup } from "./folder.ts";
 import { type AskDatabase, readProgress } from "./progress.ts";
-import type { Migrations } from "./rules.ts";
 import {
   insertRows,
   otherStatements,

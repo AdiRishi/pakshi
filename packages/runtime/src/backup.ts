@@ -18,14 +18,7 @@ export interface BackupRules {
   readonly withoutKey?: readonly string[];
 }
 
-export interface AllBackupRules {
-  readonly without: readonly string[];
-  readonly files: readonly string[];
-  readonly afterwards: readonly string[];
-  readonly withoutKey: readonly string[];
-}
-
-export const allBackupRules = <Services>(modules: readonly Module<Services>[]): AllBackupRules => {
+export const allBackupRules = <Services>(modules: readonly Module<Services>[]) => {
   const rules = modules.flatMap(({ backup }) => backup ?? []);
   return {
     without: rules.flatMap(({ without = [] }) => without),

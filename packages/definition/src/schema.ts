@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 import type { FieldDefinition, Fields } from "./fields/fields.ts";
 import { acceptedFormats, refuseFormat } from "./site/format.ts";
 import type { CollectionDefinition, Handlers, SiteDefinition } from "./site/site.ts";
+import type { OutgoingEmail } from "./wire/email.ts";
 import { WireDate, WireImage, WireMoney, WireText } from "./wire/wire-schema.ts";
 
 const optional = Schema.optionalKey;
@@ -135,6 +136,17 @@ const HandlersSchema: Schema.Codec<Handlers> = Schema.Struct({
 });
 
 export { WireDate, WireImage, WireMoney, WireText };
+
+export const OutgoingEmailSchema: Schema.Codec<OutgoingEmail> = Schema.Struct({
+  id: Schema.String,
+  from: Schema.Struct({ name: Schema.String, address: Schema.String }),
+  to: Schema.String,
+  replyTo: Schema.NullOr(Schema.String),
+  unsubscribe: Schema.NullOr(Schema.String),
+  subject: Schema.String,
+  text: Schema.String,
+  html: Schema.String,
+});
 
 /**
  * A new Runtime also reads the releases that an older version of Pakshi stored, so a key that comes

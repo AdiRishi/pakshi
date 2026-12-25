@@ -85,7 +85,7 @@ async function openDeployer() {
     const runtime = env.RUNTIMES.get("walks");
     const answer = await runtime.fetch(`https://walks.studio.example/deploy/${order}`, {
       method: "POST",
-      headers: { Authorization: `Bearer ${key}` },
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body,
     });
     if (!answer.ok) throw new Error(await answer.text());

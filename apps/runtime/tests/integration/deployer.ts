@@ -26,7 +26,8 @@ export function withKey(key: string, origin = "https://runtime") {
     );
   return {
     get: (path: string, headers = {}) => send(path, { headers }),
-    post: (path: string, body: string) => send(path, { method: "POST", body }),
+    post: (path: string, body: string) =>
+      send(path, { method: "POST", body, headers: { "Content-Type": "application/json" } }),
     put: (path: string, body: string) => send(path, { method: "PUT", body }),
   };
 }

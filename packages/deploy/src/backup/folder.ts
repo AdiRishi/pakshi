@@ -1,10 +1,10 @@
+import { Migrations } from "@repo/definition/deployment-api";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
 import { FolderRefused } from "./errors.ts";
-import { Migrations } from "./rules.ts";
 
 /** `backup.json`, which is written last. Without it a folder is no backup yet. */
 export const Backup = Schema.Struct({

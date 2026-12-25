@@ -3,9 +3,7 @@ import { openAsBlob } from "node:fs";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as HttpBody from "effect/http/HttpBody";
-import * as HttpClient from "effect/http/HttpClient";
-import * as HttpClientRequest from "effect/http/HttpClientRequest";
-import * as Schema from "effect/Schema";
+import type { HttpClientResponse } from "effect/http/HttpClientResponse";
 import * as Stream from "effect/Stream";
 
 import { type Version, versionHeader } from "../../cloudflare/workers.ts";
@@ -13,6 +11,7 @@ import type { FoundWorker } from "../finding/look.ts";
 import {
   aboutRuntime,
   deploymentCalls,
+  openDeploymentApi,
   openKey,
   orderHeaders,
   runtimeAsker,
@@ -20,55 +19,50 @@ import {
 } from "./ask-runtime.ts";
 import { keepAsking, NotYet } from "./keep-asking.ts";
 
-const fileRequest = (method: "GET" | "PUT", key: string) =>
-  HttpClientRequest.make(method)(`/deploy/file?key=${encodeURIComponent(key)}`);
+/** It is tried again from the start of the file. */
+const brokenConnection = () => new NotYet({ last: "a connection that broke" });
 
 /** Writes an answer into a file, which only gets its name once it is whole. */
-const download = Effect.fnUntraced(
-  function* (request: HttpClientRequest.HttpClientRequest, path: string) {
-    const fs = yield* FileSystem.FileSystem;
-    const client = yield* HttpClient.HttpClient;
-    const unfinished = `${path}.part`;
-    const response = yield* client.execute(request);
-    if (response.status === 410) return false;
-    if (response.status !== 200) return yield* new NotYet({ last: `HTTP ${response.status}` });
-    yield* Stream.run(response.stream, fs.sink(unfinished, { mode: 0o600 }));
-    yield* fs.rename(unfinished, path);
-    return true;
-  },
-  // A connection that breaks is tried again from the start of the file.
-  Effect.catchTag("HttpClientError", () =>
-    Effect.fail(new NotYet({ last: "a connection that broke" })),
-  ),
-);
+const download = Effect.fnUntraced(function* (response: HttpClientResponse, path: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const unfinished = `${path}.part`;
+  if (response.status === 410) return false;
+  if (response.status !== 200) return yield* new NotYet({ last: `HTTP ${response.status}` });
+  yield* Stream.run(response.stream, fs.sink(unfinished, { mode: 0o600 })).pipe(
+    Effect.catchTag("HttpClientError", () => Effect.fail(brokenConnection())),
+  );
+  yield* fs.rename(unfinished, path);
+  return true;
+});
 
 /** What a backup and a restore ask a Runtime for, with files on this computer. */
 export function backupCalls<E, R>(door: RuntimeDoor<E, R>) {
   const asker = runtimeAsker(door);
-  const { who, address, ask } = asker;
+  const { ask } = asker;
   return {
     about: aboutRuntime(asker),
     /** The keys of these files that the bucket has. */
     knownFiles: (keys: readonly string[]) =>
-      ask(
-        "look for the files",
-        HttpClientRequest.post("/deploy/files/known").pipe(HttpClientRequest.bodyJsonUnsafe(keys)),
-        Schema.Array(Schema.String),
-      ),
+      ask("look for the files", ({ backup }) => backup.knownFiles({ payload: keys })),
     /** Saves a file on this computer. `false` if the bucket doesn't have it. */
-    readFile: (file: string, path: string) =>
+    readFile: (key: string, path: string) =>
       keepAsking(
-        who,
-        Effect.flatMap(address(fileRequest("GET", file)), (r) => download(r, path)),
+        door.who,
+        Effect.gen(function* () {
+          const { backup } = yield* openDeploymentApi(door.url, yield* door.headers);
+          const response = yield* backup
+            .readFile({ query: { key }, responseMode: "response-only" })
+            .pipe(Effect.mapError(brokenConnection));
+          return yield* download(response, path);
+        }),
       ),
-    writeFile: (file: string, path: string) =>
+    writeFile: (key: string, path: string) =>
       Effect.gen(function* () {
         // Node reads it while it sends it.
         const content = yield* Effect.promise(() => openAsBlob(path));
-        const request = fileRequest("PUT", file).pipe(
-          HttpClientRequest.setBody(HttpBody.raw(content)),
-        );
-        yield* ask("save a file", request, Schema.Unknown);
+        yield* ask("save a file", ({ backup }) => backup.writeFile({ query: { key } }), {
+          body: HttpBody.raw(content),
+        });
       }),
   };
 }

@@ -40,7 +40,7 @@ const listProblems = SchemaIssue.makeFormatterStandardSchemaV1({
 });
 
 /** One line for each problem, with the path of the property. */
-const describe = (issue: SchemaIssue.Issue) =>
+export const describeIssue = (issue: SchemaIssue.Issue) =>
   listProblems(issue)
     .issues.map(({ path = [], message }) => {
       const place = path.map((key) => String(key instanceof Object ? key.key : key)).join(".");
@@ -53,7 +53,9 @@ export const decodeInput = <Input>(schema: Schema.Codec<Input, unknown>) => {
   const decode = Schema.decodeUnknownEffect(schema, { onExcessProperty: "error", errors: "all" });
   return (value: Json | File) =>
     decode(value).pipe(
-      Effect.mapError(({ issue }) => new Refusal({ code: "invalid", message: describe(issue) })),
+      Effect.mapError(
+        ({ issue }) => new Refusal({ code: "invalid", message: describeIssue(issue) }),
+      ),
     );
 };
 

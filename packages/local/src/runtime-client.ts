@@ -3,7 +3,18 @@ import {
   newDeployerKey,
   type OutgoingEmail,
   type SiteDefinition,
+  studioPath,
 } from "@repo/definition";
+import type { DeploymentApi, SimulationApi } from "@repo/definition/deployment-api";
+
+// Only the types of the contract, so that the tests of a site don't load Effect.
+type Deployment = (typeof DeploymentApi)["groups"]["deployment"]["endpoints"];
+type Simulation = (typeof SimulationApi)["groups"]["simulation"]["endpoints"];
+type Endpoint = Deployment[keyof Deployment] | Simulation[keyof Simulation];
+type Called<Method, Path> = Extract<Endpoint, { readonly method: Method; readonly path: Path }>;
+type PathOf<Method> = Extract<Endpoint, { readonly method: Method }>["path"];
+type Payload<Path> = Called<"POST", Path>["~Payload"]["Type"];
+type Answer<Method, Path> = Called<Method, Path>["~Success"]["Type"];
 
 export interface Connection {
   /** Reaches the Runtime at its own address, where staff work and a deployment asks. */
@@ -48,10 +59,7 @@ export interface RuntimeClient {
 }
 
 /** Opens Studio as an owner, without a password. It works on this computer only. */
-export const studioOf = (address: string) => new URL("/simulation/studio", address).href;
-
-/** Nothing may ever fall due. */
-const timeIn = (answer: string): number => JSON.parse(answer).at ?? Infinity;
+export const studioOf = (address: string) => new URL(studioPath, address).href;
 
 export function connectToRuntime({ send, address, write }: Connection): RuntimeClient {
   let known = { key: "", until: 0 };
@@ -68,16 +76,26 @@ export function connectToRuntime({ send, address, write }: Connection): RuntimeC
     const response = await send(
       new Request(new URL(path, address), {
         method,
-        headers: { Authorization: `Bearer ${await deployerKey()}` },
+        headers: {
+          Authorization: `Bearer ${await deployerKey()}`,
+          "Content-Type": "application/json",
+        },
         ...(body !== undefined && { body }),
       }),
     );
     const answer = await response.text();
     if (response.status === 422) throw new Error(JSON.parse(answer).refused);
     if (!response.ok) throw new Error(`The local Runtime failed at ${path}. ${answer}`);
-    return answer;
+    return answer ? JSON.parse(answer) : undefined;
   };
-  const post = (path: string, body?: string) => ask("POST", path, body);
+  const get = <const Path extends PathOf<"GET">>(
+    path: Path,
+    query: { readonly [name: string]: string } = {},
+  ): Promise<Answer<"GET", Path>> => ask("GET", `${path}?${new URLSearchParams(query).toString()}`);
+  const post = <const Path extends PathOf<"POST">>(
+    path: Path,
+    ...[payload]: [Payload<Path>] extends [never] ? [] : [payload: Payload<Path>]
+  ): Promise<Answer<"POST", Path>> => ask("POST", path, JSON.stringify(payload));
 
   let signedIn: Promise<string> | undefined;
   const signInAsStaff = async () => {
@@ -87,38 +105,33 @@ export function connectToRuntime({ send, address, write }: Connection): RuntimeC
       .map((cookie) => cookie.split(";")[0])
       .join("; ");
   };
-
-  const moveTo = async (how: "step" | "advance", time: Date) => {
-    const answer = await post(`/simulation/${how}`, JSON.stringify({ to: time.getTime() }));
-    // On the way, the Runtime may have deleted the session of an earlier day.
+  /** When the clock moves, the Runtime may delete the session of an earlier day. */
+  const forgetStaff = () => {
     signedIn = undefined;
-    return answer;
   };
 
   return {
     deployerKey,
     use: async (definition, { now } = {}) => {
-      const prepared = await post("/deploy/prepare", JSON.stringify(definition));
-      if (now) await post("/simulation/start", JSON.stringify({ to: now.getTime() }));
+      const prepared = await post("/deploy/prepare", definition);
+      if (now) await post("/simulation/start", { to: now.getTime() });
       await post("/deploy/activate", prepared);
     },
-    emails: async (skip = 0) => JSON.parse(await ask("GET", `/simulation/emails?skip=${skip}`)),
-    signIn: (accountId) => post("/simulation/sign-in", JSON.stringify({ account: accountId })),
-    pay: async (url, outcome) =>
-      JSON.parse(await post("/simulation/pay", JSON.stringify({ url, outcome }))),
-    async refund(payment) {
-      await post("/simulation/refund", JSON.stringify({ payment }));
+    emails: (skip = 0) => get("/simulation/emails", { skip: String(skip) }),
+    signIn: (account) => post("/simulation/sign-in", { account }),
+    pay: (url, outcome) => post("/simulation/pay", { url, outcome }),
+    refund: (payment) => post("/simulation/refund", { payment }),
+    declineRenewals: () => post("/simulation/decline-renewals"),
+    settle: () => post("/simulation/settle"),
+    nextTime: async () => (await get("/simulation/next")).at ?? Infinity,
+    async stepTo(time) {
+      const { at } = await post("/simulation/step", { to: time.getTime() });
+      forgetStaff();
+      return at ?? Infinity;
     },
-    async declineRenewals() {
-      await post("/simulation/decline-renewals");
-    },
-    async settle() {
-      await post("/simulation/settle");
-    },
-    nextTime: async () => timeIn(await ask("GET", "/simulation/next")),
-    stepTo: async (time) => timeIn(await moveTo("step", time)),
     async advanceTo(time) {
-      await moveTo("advance", time);
+      await post("/simulation/advance", { to: time.getTime() });
+      forgetStaff();
     },
     async askAsStaff(path, init) {
       signedIn ??= signInAsStaff();

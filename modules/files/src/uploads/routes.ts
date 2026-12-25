@@ -4,8 +4,6 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest";
 
 import { sendPart } from "./send.ts";
 
-export const uploadPath = "/staff/uploads/:id/:number";
-
 /** Takes the part of the upload that the address of the request names, for whoever is in `Call`. */
 export const receivePart = Effect.gen(function* () {
   const { id = "", number = "" } = yield* HttpRouter.params;

@@ -1,10 +1,11 @@
 /** For the Worker that joins the modules, and for nothing else. */
 export { attentionLayer, attentionModule } from "./attention/attention.ts";
-export { allBackupRules, type AllBackupRules } from "./backup.ts";
+export { allBackupRules } from "./backup.ts";
 export { isReading, staffNeedsOf } from "./calls/contract.ts";
 export {
   answering,
   decodeInput,
+  describeIssue,
   dispatcherOf,
   type AnyCalls,
   type Answer,
