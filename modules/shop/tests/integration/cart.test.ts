@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
 import { tidy } from "../../src/tidy.ts";
-import { addDeliveries, addProduct, browserOf, day } from "../buyer.ts";
+import { addCode, addDeliveries, addProduct, browserOf, day } from "../buyer.ts";
 import { openShop, pounds } from "../site.ts";
 
 const post = { delivery: "post" };
@@ -45,14 +45,11 @@ it("tells the buyer what is wrong instead of failing", async () => {
     lines: [{ problem: "Only 2 left.", quantity: 3 }],
   });
   expect(await asha.useCode("nothing")).toMatchObject({ codeProblem: "There is no such code." });
-  await shop.staff("shop.save_code", {
+  await addCode(shop, {
     code: "BIG",
     takes: { percent: 50 },
     least: pounds(6000),
-    from: null,
     until: shop.now() + day,
-    most: null,
-    isNew: true,
   });
   expect(await asha.useCode("big")).toMatchObject({
     codeProblem: "This code is for orders of £60.00 or more.",

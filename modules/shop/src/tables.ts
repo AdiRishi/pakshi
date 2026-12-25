@@ -57,7 +57,8 @@ export const migrations: Migrations = [
     `CREATE INDEX shop_codes_newest ON shop_codes (created_at)`,
 
     /* "open" while the buyer decides, and "closed" if they never paid. The site and staff see the
-       others, except for "processing", where the bank takes its time. */
+       others, except for "processing", where the bank takes its time. Until "pays_until" the buyer
+       can pay the price that they saw, so they also have the code until then. */
     `CREATE TABLE shop_orders (
       id TEXT PRIMARY KEY, secret TEXT NOT NULL UNIQUE, number INTEGER UNIQUE,
       state TEXT NOT NULL CHECK (state IN ('open', 'processing', 'paid', 'sent', 'collected',
@@ -69,7 +70,7 @@ export const migrations: Migrations = [
       currency TEXT NOT NULL, goods INTEGER NOT NULL DEFAULT 0, code TEXT,
       discount INTEGER NOT NULL DEFAULT 0, delivery INTEGER NOT NULL DEFAULT 0,
       total INTEGER NOT NULL DEFAULT 0, tax INTEGER,
-      payment_id TEXT, tracking_url TEXT,
+      payment_id TEXT, pays_until INTEGER, tracking_url TEXT,
       updated_at INTEGER NOT NULL, paid_at INTEGER, sent_at INTEGER, cancelled_at INTEGER) STRICT`,
     `CREATE INDEX shop_orders_newest ON shop_orders (paid_at, id) WHERE paid_at IS NOT NULL`,
     `CREATE INDEX shop_orders_state ON shop_orders (state, paid_at, id)`,

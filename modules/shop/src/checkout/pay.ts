@@ -1,11 +1,11 @@
-import { refuseIf } from "@repo/data";
 import { sell } from "@repo/payments/runtime";
-import { Database, Refusal } from "@repo/runtime";
+import { Database } from "@repo/runtime";
 import { wordsOf } from "@repo/search/words";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { refuseUsedUp } from "../cart/code.ts";
 import { writeOptions } from "../cart/read.ts";
 import { keepStock, thingsOf } from "../catalogue/stock.ts";
 import { AddressText, type Address, type OrderRow } from "../orders/rows.ts";
@@ -56,7 +56,6 @@ export const goToPay = Effect.fn("shop.goToPay")(function* (
 ) {
   const database = yield* Database;
   const { sql } = database;
-  const refuse = yield* refuseIf;
   const { tax } = yield* shopOfSite;
   const { currency, things, lines, code, goods, discount, country } = quote;
   const say = checkoutWords[(yield* writingIn(order.language)).texts];
@@ -73,6 +72,7 @@ export const goToPay = Effect.fn("shop.goToPay")(function* (
         ...wordsOf(name, order.language),
       ]);
       return [
+        yield* refuseUsedUp(order.id, usedCode),
         sql<object>`UPDATE shop_orders SET ${sql.update({
           email,
           name,
@@ -90,6 +90,7 @@ export const goToPay = Effect.fn("shop.goToPay")(function* (
           total,
           tax: tax ? taxIn(total, tax.percent) : null,
           payment_id: held.payment,
+          pays_until: held.until,
           updated_at: now,
         })} WHERE id = ${order.id}`,
         sql<object>`DELETE FROM shop_order_lines WHERE order_id = ${order.id}`,
@@ -114,14 +115,6 @@ export const goToPay = Effect.fn("shop.goToPay")(function* (
         sql<object>`INSERT INTO shop_order_terms (term, order_id)
         SELECT value, ${order.id} FROM json_each(${JSON.stringify([...terms])})`,
         ...(yield* keepStock(order.id, yield* thingsOf(order.id), held.until)),
-        refuse(
-          new Refusal({ code: "condition", message: "The code has been used up." }),
-          `SELECT 1 FROM shop_codes c WHERE c.code = ? AND c.most <= c.used + (
-          SELECT count(*) FROM shop_orders o WHERE o.code = c.code AND o.id <> ?
-            AND o.state IN ('open', 'processing') AND EXISTS (
-              SELECT 1 FROM shop_held h WHERE h.order_id = o.id AND h.until > ?))`,
-          [usedCode, order.id, now],
-        ),
       ];
     },
     Effect.provideService(Database, database),

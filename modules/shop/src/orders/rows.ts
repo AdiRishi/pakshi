@@ -54,6 +54,7 @@ export const OrderRow = Schema.Struct({
   total: Schema.Int,
   tax: Schema.NullOr(Schema.Int),
   payment_id: Text,
+  pays_until: Time,
   tracking_url: Text,
   updated_at: Schema.Int,
   paid_at: Time,

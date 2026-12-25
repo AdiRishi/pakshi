@@ -227,7 +227,10 @@ const receive = Effect.fnUntraced(function* (arrived: Arrived, payment: Payment 
         if (error._tag === "SqlError") return Effect.fail(error);
         const refusal: Refusal | undefined = broken(error) ? refusalOf(error) : error;
         if (refusal?.code === "full" || refusal?.code === "duplicate")
-          return refundAll("place_gone");
+          return refundAll(payment.goods === null ? "place_gone" : "sold_out");
+        // The price of goods holds for as long as they are kept, and this money came later.
+        if (payment.goods !== null && refusal?.code === "condition")
+          return refundAll("terms_changed");
         return Effect.andThen(
           Effect.logWarning("Nothing can be delivered for a payment", refusal),
           refundAll("undeliverable"),

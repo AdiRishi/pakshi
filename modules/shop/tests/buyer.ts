@@ -1,6 +1,7 @@
 import type { Json } from "@repo/definition";
 import type { Visitor } from "@repo/runtime";
 
+import type { StaffInput } from "../src/contract/staff.ts";
 import { day, pounds, type Shop } from "./site.ts";
 
 const pageOf = async (response: Response) => {
@@ -116,6 +117,8 @@ export function browserOf(shop: Shop, guest: string, account: string | null = nu
   };
 }
 
+type NewCode = StaffInput<"shop.save_code">;
+
 interface Wanted {
   readonly title?: string;
   /** The price and the stock of each size. */
@@ -156,6 +159,22 @@ export async function addProduct(shop: Shop, { title = "Moor jumper", sizes, mor
     },
   };
 }
+
+/** Staff make a discount code. What isn't given has no limit. */
+export const addCode = (
+  shop: Shop,
+  { code, takes, ...limits }: Pick<NewCode, "code" | "takes"> & Partial<NewCode>,
+) =>
+  shop.staff("shop.save_code", {
+    code,
+    takes,
+    least: null,
+    from: null,
+    until: null,
+    most: null,
+    isNew: true,
+    ...limits,
+  });
 
 /** Post to Britain and Ireland, and somebody can come for it. */
 export async function addDeliveries(shop: Shop) {

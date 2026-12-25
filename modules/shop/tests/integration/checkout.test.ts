@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { addDeliveries, addProduct, browserOf, stockOf } from "../buyer.ts";
+import { addCode, addDeliveries, addProduct, browserOf, stockOf } from "../buyer.ts";
 import { openShop, pounds } from "../site.ts";
 
 const post = { delivery: "post" };
@@ -9,15 +9,7 @@ it("sells two sizes with a code and delivery, and tells the site and the buyer o
   const shop = await openShop();
   await addDeliveries(shop);
   const jumper = await addProduct(shop, { sizes: { S: [1800, 5], M: [2050, 5] } });
-  await shop.staff("shop.save_code", {
-    code: "spring10",
-    takes: { percent: 10 },
-    least: null,
-    from: null,
-    until: null,
-    most: null,
-    isNew: true,
-  });
+  await addCode(shop, { code: "spring10", takes: { percent: 10 } });
   const asha = browserOf(shop, "guest-1");
   await asha.add(jumper.ids["S"] ?? "", 2, "Wrap it, please");
   await shop.advance(1);
@@ -149,15 +141,7 @@ it("sends an order for nothing without a payment", async () => {
   const shop = await openShop();
   await addDeliveries(shop);
   const jumper = await addProduct(shop, { sizes: { S: [1800, 1] } });
-  await shop.staff("shop.save_code", {
-    code: "GIFT",
-    takes: { amount: pounds(5000) },
-    least: null,
-    from: null,
-    until: null,
-    most: 1,
-    isNew: true,
-  });
+  await addCode(shop, { code: "GIFT", takes: { amount: pounds(5000) }, most: 1 });
   const asha = browserOf(shop, "guest-1");
   await asha.add(jumper.ids["S"] ?? "");
   await asha.useCode("gift");

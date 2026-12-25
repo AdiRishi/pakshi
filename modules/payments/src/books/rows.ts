@@ -72,6 +72,7 @@ export const unusableReasons = [
   "older_plan_changed",
   "plan_over",
   "place_gone",
+  "sold_out",
   "undeliverable",
 ] as const;
 export type UnusableReason = (typeof unusableReasons)[number];
