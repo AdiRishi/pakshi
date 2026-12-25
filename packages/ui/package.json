@@ -1,0 +1,43 @@
+{
+  "name": "@repo/ui",
+  "private": true,
+  "description": "The components that Studio, the Cloud site and Studio pages of a site are built with, on ui-sdk.",
+  "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
+  "exports": {
+    ".": "./dist/index.js",
+    "./styles.css": "./src/styles.css"
+  },
+  "scripts": {
+    "compile": "rm -rf dist && tsc",
+    "dev": "vite showcase",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit && tsc -p tests && tsc -p showcase"
+  },
+  "dependencies": {
+    "@repo/definition": "workspace:*",
+    "@ui-sdk/core": "catalog:",
+    "@ui-sdk/react": "catalog:",
+    "clsx": "catalog:",
+    "libphonenumber-js": "catalog:",
+    "lucide-react": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "devDependencies": {
+    "@repo/typescript-config": "workspace:*",
+    "@tailwindcss/vite": "catalog:",
+    "@testing-library/react": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "jsdom": "catalog:",
+    "tailwindcss": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}

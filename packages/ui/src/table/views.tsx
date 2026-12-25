@@ -1,0 +1,116 @@
+import { SegmentedControl, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
+import { useState } from "react";
+
+import { Button } from "../actions/button.tsx";
+import { ActionMenu } from "../actions/menu.tsx";
+import { useUi } from "../app/context.ts";
+import { FormDialog } from "../form/form-dialog.tsx";
+import { TextField } from "../form/text-field.tsx";
+import { useForm } from "../form/use-form.ts";
+import { isViewChanged, openView, type KeptView, type ListView, type SavedView } from "./view.ts";
+
+export interface ViewsProps {
+  views: readonly SavedView[];
+  view: ListView;
+  onView: (view: ListView) => void;
+  /** Stores what the list shows now under a new name, and gives back the view that this makes. */
+  onSaveView?: ((name: string, view: KeptView) => Promise<SavedView>) | undefined;
+  onReplaceView?: ((id: string, view: KeptView) => Promise<void>) | undefined;
+  onDeleteView?: ((id: string) => Promise<void>) | undefined;
+}
+
+/** The saved views of a list, side by side, and what to do with a changed one. */
+export function Views({
+  views,
+  view,
+  onView,
+  onSaveView,
+  onReplaceView,
+  onDeleteView,
+}: ViewsProps) {
+  const { language, texts } = useUi();
+  const { id: _, ...kept } = view;
+  const [isNaming, setIsNaming] = useState(false);
+  const form = useForm({
+    saved: { name: "" },
+    required: ["name"],
+    save: async ({ name }) => {
+      if (onSaveView) onView(openView(await onSaveView(name, kept)));
+    },
+  });
+  const open = views.find(({ id }) => id === view.id);
+  const isChanged = isViewChanged(view, open);
+  const next = views.find(({ id }) => id !== view.id);
+  return (
+    <div className="border-border flex items-end gap-2 border-b print:hidden">
+      <SegmentedControl
+        aria-label={texts.table.views}
+        value={view.id}
+        onValueChange={(id) => {
+          const next = views.find((one) => one.id === id);
+          if (next) onView(openView(next));
+        }}
+        className="ui-views"
+      >
+        {views.map(({ id, name, count }) => (
+          <SegmentedControlItem key={id} value={id}>
+            {name}
+            {/* An agent finds a view by its name alone, so the number isn't in the text. */}
+            {count !== undefined && <span data-count={count.toLocaleString(language)} />}
+          </SegmentedControlItem>
+        ))}
+      </SegmentedControl>
+      <div className="ms-auto flex gap-1 pb-1.5">
+        {isChanged && open && (
+          <Button
+            variant="quiet"
+            label={texts.table.resetView}
+            onAction={() => onView(openView(open))}
+          />
+        )}
+        {isChanged && onSaveView && (
+          <Button label={texts.table.saveView} onAction={() => setIsNaming(true)} />
+        )}
+        {open?.canChange && (
+          <ActionMenu
+            variant="quiet"
+            label={texts.table.viewActions(open.name)}
+            groups={[
+              onReplaceView && isChanged
+                ? [{ label: texts.table.replaceView, onAction: () => onReplaceView(open.id, kept) }]
+                : [],
+              onDeleteView
+                ? [
+                    {
+                      label: texts.table.deleteView,
+                      onAction: async () => {
+                        await onDeleteView(open.id);
+                        if (next) onView(openView(next));
+                      },
+                      asks: {
+                        kind: "delete",
+                        question: texts.table.deleteViewQuestion(open.name),
+                        consequence: texts.table.deleteViewConsequence,
+                        confirm: texts.table.deleteViewConfirm,
+                      },
+                    },
+                  ]
+                : [],
+            ]}
+          />
+        )}
+      </div>
+      <FormDialog
+        form={form}
+        isOpen={isNaming}
+        onOpenChange={setIsNaming}
+        title={texts.table.saveView}
+        description={texts.table.saveViewHint}
+        submit={texts.table.saveViewConfirm}
+        done={texts.table.viewSaved}
+      >
+        <TextField label={texts.table.viewName} maxLength={60} {...form.field("name")} />
+      </FormDialog>
+    </div>
+  );
+}

@@ -1,0 +1,106 @@
+.ui-event {
+  padding: 0.125rem 0.375rem;
+  overflow: hidden;
+  border: 1px solid var(--ui-border);
+  border-inline-start: 3px solid var(--ui-foreground);
+  background: var(--ui-background);
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+
+  &[data-tone="neutral"] {
+    border-inline-start-color: var(--ui-input);
+  }
+  &[data-tone="waiting"] {
+    border-inline-start-color: var(--ui-warning);
+  }
+  &[data-tone="good"] {
+    border-inline-start-color: var(--ui-success);
+  }
+  &[data-tone="bad"] {
+    border-inline-start-color: var(--ui-destructive);
+  }
+}
+
+.ui-week {
+  --hour: 3.375rem;
+  display: grid;
+  grid-template-columns: 3.5rem repeat(7, minmax(0, 1fr));
+  max-height: min(48rem, 80dvh);
+  overflow-y: auto;
+  border: 1px solid var(--ui-border);
+
+  h3 {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 3;
+    padding: 0.5rem;
+    border-block-end: 1px solid var(--ui-border);
+    border-inline-start: 1px solid var(--ui-border);
+    background: var(--ui-background);
+    color: var(--ui-muted-foreground);
+    font-size: 0.75rem;
+    font-weight: 400;
+
+    &[aria-current] {
+      color: var(--ui-foreground);
+      font-weight: 600;
+    }
+  }
+  > div:first-child {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 3;
+    border-block-end: 1px solid var(--ui-border);
+    background: var(--ui-background);
+  }
+}
+.ui-week-hours {
+  color: var(--ui-muted-foreground);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+
+  span {
+    display: block;
+    height: var(--hour);
+    padding-inline-end: 0.375rem;
+    translate: 0 -0.5rem;
+  }
+}
+.ui-week-day {
+  position: relative;
+  height: calc(var(--hours) * var(--hour));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-inline-start: 1px solid var(--ui-border);
+  background-image: linear-gradient(var(--ui-border) 1px, transparent 1px);
+  background-position-y: -1px;
+  background-size: 100% var(--hour);
+  user-select: none;
+
+  .ui-event {
+    &:focus-visible {
+      z-index: 2;
+      outline: 2px solid var(--ui-ring);
+    }
+    &:is([data-dragging], [data-resizing], [data-drawing]) {
+      z-index: 2;
+      box-shadow: var(--ui-shadow);
+    }
+    [data-span-edge] {
+      position: absolute;
+      inset: auto 0 0;
+      height: 0.375rem;
+      cursor: ns-resize;
+    }
+  }
+}
+.ui-week-now {
+  position: absolute;
+  inset-inline: 0;
+  z-index: 1;
+  height: 2px;
+  background: var(--ui-destructive);
+  pointer-events: none;
+}

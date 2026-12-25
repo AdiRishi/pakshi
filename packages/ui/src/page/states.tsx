@@ -1,0 +1,119 @@
+import { CircleAlert, CircleCheck, Info, TriangleAlert } from "lucide-react";
+import type { ReactNode } from "react";
+
+import type { Action } from "../actions/action.ts";
+import { Button } from "../actions/button.tsx";
+import { useUi } from "../app/context.ts";
+import type { Tone } from "./mark.tsx";
+
+interface EmptyProps {
+  /** Such as "No orders yet". */
+  title: string;
+  /** What comes here, or what somebody can do about it. */
+  children?: ReactNode;
+  action?: Action | undefined;
+}
+
+export const Empty = ({ title, children, action }: EmptyProps) => (
+  <div className="flex flex-col items-start gap-1.5 py-10">
+    <h2 className="text-base">{title}</h2>
+    {children !== undefined && (
+      <div className="text-muted-foreground max-w-prose text-pretty">{children}</div>
+    )}
+    {action && (
+      <div className="mt-2.5">
+        <Button {...action} />
+      </div>
+    )}
+  </div>
+);
+
+/** Grey lines where text will be. They wait a moment, so that a quick answer doesn't flicker. */
+export function Loading({ lines = 5 }: { lines?: number }) {
+  const { texts } = useUi();
+  return (
+    <output aria-label={texts.loading} className="ui-late grid gap-3 py-3">
+      {Array.from({ length: lines }, (_, line) => (
+        <span
+          key={line}
+          className="bg-muted rounded-ui block h-4 motion-safe:animate-pulse"
+          style={{ width: `${[92, 78, 85, 64, 71][line % 5]}%` }}
+        />
+      ))}
+    </output>
+  );
+}
+
+interface FailedProps {
+  error: Error;
+  onRetry?: (() => void | Promise<void>) | undefined;
+}
+
+export function Failed({ error, onRetry }: FailedProps) {
+  const { texts, explain } = useUi();
+  return (
+    <div role="alert" className="flex flex-col items-start gap-1.5 py-10">
+      <h2 className="text-base">{texts.failed}</h2>
+      <p className="text-muted-foreground max-w-prose">{explain(error)}</p>
+      {onRetry && (
+        <div className="mt-2.5">
+          <Button label={texts.tryAgain} onAction={onRetry} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+interface LoadedProps<Data> {
+  /** What a query knows, such as the result of `useQuery`. */
+  from: {
+    readonly data: Data | undefined;
+    readonly error: Error | null;
+    readonly refetch: () => Promise<{ readonly error: Error | null }>;
+  };
+  children: (data: Data) => ReactNode;
+}
+
+/** Shows what a query brings, and until then that it loads or why it failed. */
+export function Loaded<Data>({ from: { data, error, refetch }, children }: LoadedProps<Data>) {
+  // What is there stays on the screen, also when asking for it again fails.
+  if (data !== undefined) return children(data);
+  if (!error) return <Loading />;
+  return (
+    <Failed
+      error={error}
+      onRetry={async () => {
+        await refetch();
+      }}
+    />
+  );
+}
+
+const noticeIcons = {
+  neutral: <Info aria-hidden />,
+  waiting: <TriangleAlert aria-hidden className="text-warning" />,
+  good: <CircleCheck aria-hidden className="text-success" />,
+  bad: <CircleAlert aria-hidden className="text-destructive" />,
+};
+
+interface NoticeProps {
+  tone?: Tone;
+  title?: string;
+  children: ReactNode;
+  action?: Action;
+}
+
+/** Something to know about this page, until it isn't true any more. A toast is for what just happened. */
+export const Notice = ({ tone = "neutral", title, children, action }: NoticeProps) => (
+  <div
+    role={tone === "bad" ? "alert" : undefined}
+    className="border-border rounded-ui flex flex-wrap items-start gap-x-3 gap-y-2 border p-3 [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0"
+  >
+    {noticeIcons[tone]}
+    <div className="min-w-0 flex-1 basis-56 text-pretty">
+      {title !== undefined && <p className="font-semibold">{title}</p>}
+      {children}
+    </div>
+    {action && <Button {...action} />}
+  </div>
+);

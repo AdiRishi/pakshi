@@ -21,6 +21,14 @@ interface Address {
   readonly country: string;
 }
 
+/** Where the post doesn't arrive without a postcode. */
+const withPostcodes = new Set(
+  "AT AU BE BR CA CH CN CZ DE DK EE ES FI FR GB GR HR HU IN IT JP KR LT LU LV MX MY NL NO NZ PH PL PT RO SE SG SI SK TH TR TW US ZA".split(
+    " ",
+  ),
+);
+export const needsPostcode = (country: string) => withPostcodes.has(country);
+
 /** Where the postcode has the last line before the country. Elsewhere it stands before the town. */
 const postcodeLast = new Set(["GB", "IE"]);
 

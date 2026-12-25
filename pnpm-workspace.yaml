@@ -25,6 +25,11 @@ catalog:
   "better-auth": 1.7.31
   "clsx": 2.1.1
   "@cloudflare/vite-plugin": 2.2.2
+  "@ui-sdk/core": 0.1.0-beta.26
+  "@ui-sdk/react": 0.1.0-beta.26
+  "@testing-library/react": 16.3.3
+  jsdom: 31.3.0
+  libphonenumber-js: 1.13.19
   "@fontsource-variable/dm-sans": 5.3.1
   "@fontsource-variable/instrument-sans": 5.3.1
   "@fontsource-variable/schibsted-grotesk": 5.3.1

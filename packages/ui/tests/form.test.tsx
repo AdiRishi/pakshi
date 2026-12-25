@@ -1,0 +1,272 @@
+import {
+  AddressField,
+  Button,
+  DateField,
+  Form,
+  FormDialog,
+  MomentField,
+  MoneyField,
+  Page,
+  PhoneField,
+  TextField,
+  useForm,
+  type Refused,
+} from "@repo/ui";
+import { act, fireEvent, screen, within } from "@testing-library/react";
+import { useState } from "react";
+import { expect, test } from "vitest";
+
+import { press, settle, show, type } from "./show.tsx";
+
+interface Product {
+  readonly title: string;
+  readonly text: string;
+}
+
+const valueOf = (label: string) => screen.getByLabelText<HTMLInputElement>(label).value;
+
+interface EditorProps {
+  save?: (product: Product) => Promise<Refused<Product> | void>;
+}
+
+/** The page of a product that a colleague also changes. */
+function Editor({ save }: EditorProps) {
+  const [saved, setSaved] = useState<Product>({ title: "Kurta", text: "Blue" });
+  const form = useForm({
+    saved,
+    required: ["title"],
+    save: async (values) => {
+      const why = await save?.(values);
+      if (!why) setSaved(values);
+      return why;
+    },
+  });
+  return (
+    <Page title="Product" saving={{ done: "Product saved" }}>
+      <Button label="Colleague" onAction={() => setSaved({ title: "Long kurta", text: "Red" })} />
+      <Form form={form}>
+        <TextField label="Title" {...form.field("title")} />
+        <TextField label="Text" {...form.field("text")} />
+      </Form>
+    </Page>
+  );
+}
+
+test("what a colleague saves shows, except where somebody typed", async () => {
+  show(<Editor />);
+  await type("Title", "My kurta");
+  await press("Colleague");
+  expect([valueOf("Title"), valueOf("Text")]).toEqual(["My kurta", "Red"]);
+
+  await press("Take theirs");
+  expect(valueOf("Title")).toBe("Long kurta");
+  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+});
+
+test("somebody who types the old value again sees what a colleague saves later", async () => {
+  show(<Editor />);
+  await type("Title", "Kurta x");
+  await type("Title", "Kurta");
+  await press("Colleague");
+  expect(valueOf("Title")).toBe("Long kurta");
+});
+
+test("what the server refuses stands at its field until somebody changes that", async () => {
+  const answers: (Refused<Product> | undefined)[] = [
+    { mistakes: { title: "Another product has this title." }, problem: "Nothing was saved." },
+  ];
+  show(<Editor save={() => Promise.resolve(answers.shift())} />);
+  await type("Title", "Saree");
+  await press("Save");
+  expect(screen.getByLabelText("Title").getAttribute("aria-invalid")).toBe("true");
+  expect(document.activeElement).toBe(screen.getByLabelText("Title"));
+  expect(screen.getByText("Another product has this title.")).toBeTruthy();
+  expect(screen.getByText("Nothing was saved.")).toBeTruthy();
+
+  await type("Title", "Long saree");
+  expect(screen.queryByText("Another product has this title.")).toBeNull();
+  await press("Save");
+  expect(screen.getByText("Product saved")).toBeTruthy();
+});
+
+function TwoForms({ onSend }: { onSend: (what: string) => void }) {
+  const about = useForm({
+    saved: { title: "Kurta" },
+    save: async () => onSend("title"),
+  });
+  const sale = useForm<{ price: number | null; from: string | null }>({
+    saved: { price: 1899_00, from: "2026-12-28" },
+    required: ["price"],
+    save: async ({ price, from }) => onSend(`${price} from ${from}`),
+  });
+  return (
+    <Page
+      title="Product"
+      aside={
+        <Form form={sale}>
+          <MoneyField label="Price" currency="INR" {...sale.field("price")} />
+          <DateField label="From" {...sale.field("from")} />
+        </Form>
+      }
+    >
+      <Form form={about}>
+        <TextField label="Title" {...about.field("title")} />
+      </Form>
+    </Page>
+  );
+}
+
+test("nothing of a page is sent while a form in its narrow column has a mistake", async () => {
+  const sent: string[] = [];
+  show(<TwoForms onSend={(what) => void sent.push(what)} />);
+  await type("Title", "Long kurta");
+  await type("Price", "");
+  await press("Save");
+  expect(sent).toEqual([]);
+
+  await type("Price", "2,499.50");
+  await press("Save");
+  expect(sent).toEqual(["title", "249950 from 2026-12-28"]);
+});
+
+test("a day that doesn't exist isn't left out in silence", async () => {
+  const sent: string[] = [];
+  show(<TwoForms onSend={(what) => void sent.push(what)} />);
+  await type("Price", "2000");
+  await type("From", "31/02/2027");
+  await press("Save");
+  await settle(250);
+  expect(sent).toEqual([]);
+  expect(screen.getByText("This isn't a day that you can choose.")).toBeTruthy();
+});
+
+test.each([
+  { currency: "JPY", typed: "1200", stored: 1200 },
+  { currency: "KWD", typed: "12.345", stored: 12_345 },
+  { currency: "GBP", typed: "19.99", stored: 1999 },
+])("an amount in $currency is stored in its smallest unit", async ({ currency, typed, stored }) => {
+  const amounts: (number | null)[] = [];
+  const Price = () => {
+    const [value, setValue] = useState<number | null>(null);
+    amounts.push(value);
+    return <MoneyField label="Price" currency={currency} value={value} onChange={setValue} />;
+  };
+  show(<Price />);
+  await type("Price", typed);
+  expect(amounts.at(-1)).toBe(stored);
+});
+
+function Refund({ onRefund }: { onRefund: (amount: number | null) => void }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const form = useForm<{ amount: number | null }>({
+    saved: { amount: 50_00 },
+    save: async ({ amount }) => onRefund(amount),
+  });
+  return (
+    <>
+      <Button label="Open" onAction={() => setIsOpen(true)} />
+      <FormDialog
+        isOpen={isOpen}
+        onOpenChange={setIsOpen}
+        form={form}
+        title="Refund"
+        submit="Send it"
+        done="Refunded"
+      >
+        <MoneyField label="Amount" currency="GBP" max={50_00} {...form.field("amount")} />
+      </FormDialog>
+    </>
+  );
+}
+
+test("every way to close a dialog asks before it loses what somebody typed", async () => {
+  show(<Refund onRefund={() => {}} />);
+  await press("Open");
+  expect(document.activeElement).toBe(screen.getByLabelText("Amount"));
+  await type("Amount", "20");
+  for (const way of ["Close", "Cancel"]) {
+    await press(way);
+    expect(screen.getByRole("alertdialog").textContent).toContain("Leave without saving?");
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByText("Cancel"));
+    await settle();
+    expect(valueOf("Amount")).toBe("£20.00");
+  }
+  await press("Close");
+  await press("Leave");
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("an amount above the limit is refused, and not made smaller in silence", async () => {
+  const refunded: (number | null)[] = [];
+  show(<Refund onRefund={(amount) => void refunded.push(amount)} />);
+  await press("Open");
+  fireEvent.input(screen.getByLabelText("Amount"), { target: { value: "70" } });
+  await press("Send it");
+  expect(refunded).toEqual([]);
+  expect(screen.getByText("At most £50.00.").className).not.toMatch(/^hidden$/u);
+
+  await type("Amount", "30");
+  await press("Send it");
+  expect(refunded).toEqual([30_00]);
+});
+
+test("going from the day to its time isn't leaving the field", async () => {
+  show(<MomentField label="Concert" value={null} onChange={() => {}} />);
+  const day = screen.getByLabelText("Concert: day");
+  act(() => day.focus());
+  fireEvent.input(day, { target: { value: "28/12/2026" } });
+  act(() => screen.getByRole("spinbutton", { name: "hour" }).focus());
+  await settle(250);
+  const isSeen = () => !screen.getByText("Add a time.").classList.contains("hidden");
+  expect(isSeen()).toBe(false);
+  act(() => screen.getByRole("spinbutton", { name: "hour" }).blur());
+  await settle(250);
+  expect(isSeen()).toBe(true);
+});
+
+test("another country keeps the digits of a number that was pasted with its code", async () => {
+  const numbers: string[] = [];
+  function Phone() {
+    const [value, setValue] = useState("");
+    numbers.push(value);
+    return <PhoneField label="Phone" country="MU" value={value} onChange={setValue} />;
+  }
+  show(<Phone />);
+  await type("Phone", "+44 7700 900123");
+  expect(numbers.at(-1)).toBe("+447700900123");
+  fireEvent.click(screen.getByRole("combobox", { name: "Country code" }));
+  await settle();
+  fireEvent.click(screen.getByRole("option", { name: "France" }));
+  await settle();
+  expect(numbers.at(-1)).toBe("+337700900123");
+});
+
+test("an address that a colleague changed says so, and needs nothing if it is optional", async () => {
+  const mine = {
+    country: "GB",
+    line1: "1 Mill Lane",
+    line2: "",
+    city: "Leeds",
+    region: "",
+    postcode: "LS1 1AA",
+  };
+  const theirs = { ...mine, line1: "2 Mill Lane" };
+  function Delivery() {
+    const [address, setAddress] = useState(mine);
+    const form = useForm({ saved: { address }, save: async () => {} });
+    return (
+      <Page title="Order">
+        <Button label="Colleague" onAction={() => setAddress(theirs)} />
+        <Form form={form}>
+          <AddressField label="Deliver to" {...form.field("address")} />
+        </Form>
+      </Page>
+    );
+  }
+  show(<Delivery />);
+  expect(screen.getByLabelText("Town or city").getAttribute("aria-required")).toBe("false");
+  await type("Town or city", "York");
+  await press("Colleague");
+  await press("Take theirs");
+  expect([valueOf("Street and number"), valueOf("Town or city")]).toEqual(["2 Mill Lane", "Leeds"]);
+});

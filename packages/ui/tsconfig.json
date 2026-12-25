@@ -1,0 +1,11 @@
+{
+  "extends": "@repo/typescript-config/react.json",
+  "compilerOptions": {
+    "rootDir": "${configDir}/src",
+    "outDir": "${configDir}/dist",
+    "rewriteRelativeImportExtensions": true,
+    // The props of ui-sdk don't name `undefined`, which React reads like a prop that isn't there.
+    "exactOptionalPropertyTypes": false
+  },
+  "include": ["src"]
+}

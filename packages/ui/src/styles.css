@@ -1,0 +1,12 @@
+/* The whole look. An app imports this file once and nothing else of ui-sdk or Tailwind. */
+@import "@ui-sdk/core/layer.css";
+@import "tailwindcss";
+@import "@ui-sdk/core/web.css" layer(components);
+@import "./tokens.css";
+@import "./parts.css" layer(components);
+@import "./table/table.css" layer(components);
+@import "./calendar/calendar.css" layer(components);
+@import "./print/print.css" layer(components);
+
+/* The classes in these files, wherever the app itself is. */
+@source ".";

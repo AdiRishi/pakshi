@@ -1,0 +1,102 @@
+import { Input } from "@ui-sdk/react/input";
+import {
+  PasswordInput,
+  PasswordInputControl,
+  PasswordInputToggle,
+} from "@ui-sdk/react/password-input";
+import { Textarea } from "@ui-sdk/react/textarea";
+import type { HTMLInputAutoCompleteAttribute } from "react";
+
+import { useUi } from "../app/context.ts";
+import { Field, frameOf, type FieldProps } from "./field.tsx";
+import { Unreadable } from "./unreadable.tsx";
+
+interface TextFieldProps extends FieldProps<string> {
+  type?: "text" | "email" | "url" | "tel";
+  placeholder?: string;
+  maxLength?: number;
+  autoComplete?: HTMLInputAutoCompleteAttribute;
+}
+
+/** Says that a text is too long. The browser would cut off the end of a pasted one in silence. */
+function TooLong({ text, maxLength = Infinity }: { text: string; maxLength?: number }) {
+  const { texts } = useUi();
+  const extra = text.length - maxLength;
+  return extra > 0 && <Unreadable>{texts.form.tooLong(extra)}</Unreadable>;
+}
+
+export const TextField = ({
+  type = "text",
+  placeholder,
+  maxLength,
+  autoComplete = "off",
+  ...field
+}: TextFieldProps) => (
+  <Field {...frameOf(field)}>
+    <Input
+      type={type}
+      value={field.value}
+      onValueChange={(value) => field.onChange(value)}
+      aria-required={field.isRequired}
+      placeholder={placeholder}
+      autoComplete={autoComplete}
+      // An address has its own direction, also between Arabic words.
+      dir={type === "text" ? "auto" : "ltr"}
+      className="text-start"
+    />
+    <TooLong text={field.value} maxLength={maxLength} />
+  </Field>
+);
+
+interface LongTextFieldProps extends FieldProps<string> {
+  rows?: number;
+  /** Shows how much room is left. */
+  maxLength?: number;
+}
+
+/** A text of several lines, which grows with what somebody writes. */
+export const LongTextField = ({ rows = 3, maxLength, hint, ...field }: LongTextFieldProps) => (
+  <Field
+    {...frameOf(field)}
+    hint={
+      maxLength === undefined ? (
+        hint
+      ) : (
+        <span className="flex justify-between gap-4">
+          <span>{hint}</span>
+          <span className="tabular-nums">{`${field.value.length} / ${maxLength}`}</span>
+        </span>
+      )
+    }
+  >
+    <Textarea
+      autoResize
+      rows={rows}
+      value={field.value}
+      onValueChange={(value) => field.onChange(value)}
+      aria-required={field.isRequired}
+      dir="auto"
+    />
+    <TooLong text={field.value} maxLength={maxLength} />
+  </Field>
+);
+
+interface PasswordFieldProps extends FieldProps<string> {
+  autoComplete: "current-password" | "new-password";
+}
+
+export function PasswordField({ autoComplete, ...field }: PasswordFieldProps) {
+  const { texts } = useUi();
+  return (
+    <Field {...frameOf(field)}>
+      <PasswordInput
+        value={field.value}
+        onValueChange={(value) => field.onChange(value)}
+        autoComplete={autoComplete}
+      >
+        <PasswordInputControl aria-required={field.isRequired} dir="ltr" />
+        <PasswordInputToggle aria-label={texts.form.showPassword} />
+      </PasswordInput>
+    </Field>
+  );
+}
