@@ -2,14 +2,16 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { api, ask } from "../api.ts";
+import { api, ask, type Answer } from "../api.ts";
 import { Button } from "../components/button.tsx";
 import { FormDialog } from "../components/dialog.tsx";
 import { toasts } from "../components/toasts.tsx";
 import { useExplain } from "../errors.ts";
 
-/** For work that Pakshi has given up, such as an email that nobody took. */
-export function FailedWork({ id, title }: { id: string; title: string }) {
+type FailedJobs = NonNullable<Answer<"attention.list">[number]["failedJobs"]>;
+
+/** For work that Pakshi has given up, such as emails that nobody took. */
+export function FailedWork({ ids, title }: { ids: FailedJobs; title: string }) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const explain = useExplain();
@@ -17,13 +19,13 @@ export function FailedWork({ id, title }: { id: string; title: string }) {
   const showAgain = () =>
     client.invalidateQueries({ queryKey: ask("attention.list", {}).queryKey });
   const run = useMutation({
-    mutationFn: () => api.call("jobs.run_again", { id }),
+    mutationFn: () => api.call("jobs.run_again", { ids }),
     onSuccess: () => toasts.add({ title: t("today.runs") }),
     onError: (error) => toasts.add({ type: "error", title: explain(error) }),
     onSettled: showAgain,
   });
   const dismiss = useMutation({
-    mutationFn: () => api.call("jobs.dismiss", { id }),
+    mutationFn: () => api.call("jobs.dismiss", { ids }),
     onSuccess: async () => {
       toasts.add({ title: t("today.dismissed") });
       await showAgain();

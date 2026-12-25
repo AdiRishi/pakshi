@@ -299,6 +299,18 @@ it("gives a single its defaults until staff publish it", async () => {
   });
 });
 
+it("gives a page without any text the name of the site as its title", async () => {
+  const studio = await openStudio(
+    siteOf({
+      home: collection("single", { intro: { kind: "text", optional: true } }, { path: "/" }),
+    }),
+  );
+  const home = studio.entry("home", "home");
+  await home.save({});
+  await home.publish();
+  expect(await home.read()).toMatchObject({ seo: { title: "A site", description: "" } });
+});
+
 it("keeps what one release published while an older one goes on", async () => {
   const pages = (fields: Fields) => siteOf({ pages: collection("content", fields) });
   const lead: Fields = { lead: { kind: "text", optional: true } };

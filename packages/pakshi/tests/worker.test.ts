@@ -174,3 +174,21 @@ it("leaves the sitemap to Pakshi unless the site has its own", async () => {
   const own = openSite(site, { pages: async () => new Response("User-agent: *") });
   expect(await (await own.open("/robots.txt")).text()).toBe("User-agent: *");
 });
+
+it("sends an address with a slash at the end on once, and for good", async () => {
+  const { open } = openSite(makeSite(), {
+    answer: ({ input }) => (JSON.stringify(input).includes("/2016/storm") ? "/news/storm" : null),
+    // As TanStack Router does.
+    pages: async ({ url }) =>
+      new Response(null, {
+        status: 307,
+        headers: { Location: new URL(url).pathname.slice(0, -1) },
+      }),
+  });
+  const follow = async (path: string) => {
+    const { status, headers } = await open(path);
+    return [status, headers.get("Location")];
+  };
+  expect(await follow("/2016/storm/")).toEqual([301, "https://saanjh.example/news/storm"]);
+  expect(await follow("/news/")).toEqual([301, "https://saanjh.example/news"]);
+});

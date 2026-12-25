@@ -51,8 +51,14 @@ type PersonOf<S> = S extends { readonly accounts: { add(person: infer P): Promis
   : never;
 
 export interface TestSite<S extends AnySite> {
-  /** Someone on the website. With an email, they are signed in. */
-  visitor(person?: PersonOf<S>): Promise<TestVisitor>;
+  /**
+   * Someone on the website. With an email, they are signed in. `headers` come with everything that
+   * they ask for, as in `{ headers: { "cf-ipcountry": "IN" } }` for somebody in India.
+   */
+  visitor(
+    person?: PersonOf<S>,
+    options?: { headers?: { readonly [name: string]: string } },
+  ): Promise<TestVisitor>;
   /** Changes an entry with this ID and publishes it, for example in another language. */
   publish<N extends WrittenByStaff<S>>(
     collection: N,
@@ -118,6 +124,8 @@ interface Database<Statement> {
 interface Stage {
   /** The site's pages. */
   readonly handler: Fetcher;
+  /** From TanStack Start. Only inside of it, `getRequestHeader` and the like find the request. */
+  readonly createServerEntry: (entry: Fetcher) => Fetcher;
   readonly bindings: SiteBindings & {
     readonly WORKFLOWS: WorkflowsBinding;
     /** The Runtime at its own address. */
@@ -197,20 +205,32 @@ export async function startTestSite<S extends AnySite>(
       visitor,
       questions: {},
       guestIsUsed: false,
+      hasNoScripts: false,
       run: null,
     };
-    const result = await runWithStartContext(
-      {
-        request,
-        startOptions: {},
-        contextAfterGlobalMiddlewares: {},
-        handlerType: "serverFn",
-        getRouter: () => {
-          throw new Error("A test runs server code without a page.");
+    const work = async () =>
+      runWithStartContext(
+        {
+          request,
+          startOptions: {},
+          contextAfterGlobalMiddlewares: {},
+          handlerType: "serverFn",
+          getRouter: () => {
+            throw new Error("A test runs server code without a page.");
+          },
         },
+        () => runIn(context, code),
+      );
+    const { promise, resolve } = Promise.withResolvers<T>();
+    const entry = stage.createServerEntry({
+      async fetch() {
+        resolve(work());
+        await Promise.allSettled([promise]);
+        return new Response();
       },
-      () => runIn(context, code),
-    );
+    });
+    await entry.fetch(request);
+    const result = await promise;
     await settle();
     return result;
   };
@@ -291,7 +311,7 @@ export async function startTestSite<S extends AnySite>(
       // SAFETY: A row holds one value for each column.
       return rows.map((row) => decode(row) as ValueObject);
     },
-    async visitor(person) {
+    async visitor(person, { headers = {} } = {}) {
       const account = person && (await run(() => accounts.add(person), new Request(address), null));
       const origin = new URL(address);
       const cookies = [
@@ -303,6 +323,8 @@ export async function startTestSite<S extends AnySite>(
       const request = (path: string, init?: RequestInit) => {
         // As Cloudflare hands over a visitor's request. A browser follows a redirect itself.
         const made = new Request(new URL(path, address), { redirect: "manual", ...init });
+        for (const [name, value] of Object.entries(headers))
+          if (!made.headers.has(name)) made.headers.set(name, value);
         made.headers.set("Cookie", cookies);
         return made;
       };

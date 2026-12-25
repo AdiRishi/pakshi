@@ -9,7 +9,7 @@ import type { AccountDeletion } from "../hooks.ts";
 import { updateAccount } from "./people/change.ts";
 import { addAccount } from "./people/create.ts";
 import { deleteAccount } from "./people/delete.ts";
-import { listAccounts, openAccount } from "./people/list.ts";
+import { listAccounts, openAccount, pageOfAccounts } from "./people/list.ts";
 import {
   accountSettings,
   describeRow,
@@ -41,6 +41,7 @@ export const accountsCallsLayer = AccountsCalls.toLayer(
         Effect.flatMap("id" in by ? findById(by.id) : findByEmail(by.email), shown),
       ),
     ),
+    "accounts.page": handle(withAccounts(pageOfAccounts)),
     "accounts.add": handle(withAccounts(({ person }) => addAccount(person))),
     "accounts.update": handle(withAccounts(({ id, changes }) => updateAccount(id, changes))),
   })),

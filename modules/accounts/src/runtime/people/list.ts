@@ -1,55 +1,86 @@
+import type { Where } from "@repo/definition";
 import { decode, filesIn, findFiles } from "@repo/fields";
-import { Call, Database } from "@repo/runtime";
+import { Call, Database, Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
+import type { Fragment } from "effect/sql/Statement";
 
 import { accountFields } from "../fields/kinds.ts";
-import { AccountRow, noAccount } from "./rows.ts";
+import { filterAccounts } from "./filter.ts";
+import { AccountRow, describeRows, noAccount } from "./rows.ts";
 
 const pageSize = 50;
 const mostWords = 8;
 
 /** Where the next page starts: the last account of this one. */
 const Cursor = Schema.fromJsonString(Schema.Tuple([Schema.Int, Schema.String]));
-const readCursor = Schema.decodeUnknownOption(Cursor);
+const readCursor = Schema.decodeEffect(Cursor);
 const writeCursor = Schema.encodeSync(Cursor);
 
-const Person = Schema.Struct({
-  id: Schema.String,
-  email: Schema.String,
-  name: Schema.NullOr(Schema.String),
-  created_at: Schema.Int,
+const ListedRow = Schema.Struct({ ...AccountRow.fields, created_at: Schema.Int });
+
+/** One page of accounts, whoever came last first. */
+const readPage = Effect.fnUntraced(function* (
+  wanted: Fragment,
+  { limit, cursor }: { readonly limit: number; readonly cursor: string | null },
+) {
+  const { sql } = yield* Database;
+  const after = cursor === null ? null : yield* readCursor(cursor).pipe(Effect.mapError(notOurs));
+  const find = SqlSchema.findAll({
+    Request: Schema.Void,
+    Result: ListedRow,
+    execute: () => sql`SELECT id, email, name, fields, created_at FROM accounts
+      WHERE ${wanted}
+        AND ${after ? sql`(created_at, id) < (${after[0]}, ${after[1]})` : sql`1`}
+      ORDER BY created_at DESC, id DESC LIMIT ${limit + 1}`,
+  });
+  const found = yield* find().pipe(Effect.catchTag("SchemaError", Effect.die));
+  const rows = found.slice(0, limit);
+  const end = found.length > limit ? rows.at(-1) : undefined;
+  return { rows, nextCursor: end ? writeCursor([end.created_at, end.id]) : null };
 });
 
-/** The people with an account, whoever came last first. Every word is in their name or address. */
+const notOurs = () =>
+  new Refusal({
+    code: "invalid",
+    message: "This cursor is from no page of accounts.",
+    fix: "Pass the nextCursor of the page before, or null for the first page.",
+  });
+
+/** What `site.accounts.list` asks for. */
+export const pageOfAccounts = Effect.fn("accounts.page")(function* ({
+  where,
+  ...page
+}: {
+  readonly where: Where;
+  readonly limit: number;
+  readonly cursor: string | null;
+}) {
+  const { rows, nextCursor } = yield* readPage(yield* filterAccounts(where), page);
+  return { items: yield* describeRows(rows), nextCursor };
+});
+
+/** The people with an account, for Studio. Every word is in their name or address. */
 export const listAccounts = Effect.fn("accounts.list")(function* (input: {
   readonly search: string | null;
   readonly cursor: string | null;
 }) {
   const { sql } = yield* Database;
   const words = (input.search ?? "").split(/\s+/u).filter(Boolean).slice(0, mostWords);
-  const after = Option.toArray(readCursor(input.cursor));
-  const find = SqlSchema.findAll({
-    Request: Schema.Void,
-    Result: Person,
-    execute: () => sql`SELECT id, email, name, created_at FROM accounts
-      WHERE ${sql.and([
-        sql`1`,
-        ...after.map(([time, id]) => sql`(created_at, id) < (${time}, ${id})`),
-        ...words.map(
-          (word) => sql`instr(lower(concat_ws(char(10), name, email)), lower(${word})) > 0`,
-        ),
-      ])}
-      ORDER BY created_at DESC, id DESC LIMIT ${pageSize + 1}`,
-  });
-  const rows = yield* find().pipe(Effect.catchTag("SchemaError", Effect.die));
-  const page = rows.slice(0, pageSize);
-  const end = rows.length > pageSize ? page.at(-1) : undefined;
+  const wanted = sql.and([
+    sql`1`,
+    ...words.map((word) => sql`instr(lower(concat_ws(char(10), name, email)), lower(${word})) > 0`),
+  ]);
+  const { rows, nextCursor } = yield* readPage(wanted, { limit: pageSize, cursor: input.cursor });
   return {
-    items: page.map(({ created_at, ...person }) => ({ ...person, createdAt: created_at })),
-    nextCursor: end ? writeCursor([end.created_at, end.id]) : null,
+    items: rows.map(({ id, email, name, created_at }) => ({
+      id,
+      email,
+      name,
+      createdAt: created_at,
+    })),
+    nextCursor,
   };
 });
 
@@ -59,7 +90,7 @@ export const openAccount = Effect.fn("accounts.open")(function* ({ id }: { reado
   const fields = accountFields((yield* Call).release.definition);
   const find = SqlSchema.findAll({
     Request: Schema.Void,
-    Result: Schema.Struct({ ...AccountRow.fields, created_at: Schema.Int }),
+    Result: ListedRow,
     execute: () => sql`SELECT id, email, name, fields, created_at FROM accounts WHERE id = ${id}`,
   });
   const [row] = yield* find().pipe(Effect.catchTag("SchemaError", Effect.die));

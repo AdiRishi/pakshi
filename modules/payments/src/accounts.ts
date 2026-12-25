@@ -18,7 +18,7 @@ export const accountHooks = {
     const { sql } = yield* Books;
     return ["payments", "payments_subscriptions"].map((table) =>
       sql.unsafe<object>(
-        `UPDATE ${table} SET account_id = ?, version = version + 1
+        `UPDATE ${table} SET account_id = ?, guest = NULL, version = version + 1
           WHERE guest = ? AND account_id IS NULL
             AND (buyer_email IS NULL OR lower(buyer_email) = lower(?))`,
         [account.id, guest, account.email],
@@ -43,7 +43,7 @@ export const accountHooks = {
     const books = yield* Books;
     const { sql } = books;
     const { say, money, date } = yield* writingFor(visit);
-    const payments = yield* books.payments.newest(
+    const { items: payments } = yield* books.payments.page(
       sql`account_id = ${accountId} AND state IN ('paid', 'processing') AND amount > 0`,
       50,
     );

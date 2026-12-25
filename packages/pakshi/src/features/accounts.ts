@@ -1,6 +1,9 @@
-import { encodeFields } from "../data/encode.ts";
-import type { Changes, New, Read, Simplify } from "../data/field-values.ts";
-import type { Fields } from "../data/fields.ts";
+import type { Page } from "../data/client-types.ts";
+import { largestPage, pageSize, type ListOptions } from "../data/client.ts";
+import { encodeFields, encodeFilter } from "../data/encode.ts";
+import type { Checked } from "../data/entries.ts";
+import type { Changes, New, Read, Simplify, Where } from "../data/field-values.ts";
+import type { Field, Fields } from "../data/fields.ts";
 import type { ValueObject } from "../data/value.ts";
 import type { SiteDefinition } from "../definition/site-definition.ts";
 import { currentContext, requireVisitor } from "../runtime/context.ts";
@@ -20,12 +23,33 @@ export interface Account {
   readonly email: string;
   readonly name: string | null;
 }
+type EveryAccount = {
+  id: Field<"text", string, string, false>;
+  email: Field<"text", string, string, false>;
+  name: Field<"text", string, string, true>;
+};
+type AccountWhere<S extends SiteDefinition> = Where<EveryAccount> & Where<AccountFields<S>>;
 export interface Accounts<S extends SiteDefinition> {
   /** The visitor's account, or `null` if they aren't signed in. Always `null` in src/handlers. */
   current(): Promise<AccountOf<S> | null>;
   /** The visitor's account. Sends anyone else to the sign-in page and back. */
   require(): Promise<AccountOf<S>>;
   get(who: string | { readonly email: string }): Promise<AccountOf<S> | null>;
+  /**
+   * One page of all accounts, the newest first. It doesn't check who asks, so in a page look first
+   * whether this visitor may see everybody. For who may open something, use `site.access.holders`.
+   */
+  list<const W extends AccountWhere<S>>(options?: {
+    /** As in `{ city: "Leeds", name: { contains: "ann" }, wantsLetters: true }`. Every line must match. */
+    where?: W & Checked<W, AccountWhere<S>>;
+    /** Up to 100. The default is 25. */
+    limit?: number;
+    cursor?: string | null;
+  }): Promise<Page<AccountOf<S>>>;
+  /** Every match, for a `for await` loop in a job. */
+  all<const W extends AccountWhere<S>>(options?: {
+    where?: W & Checked<W, AccountWhere<S>>;
+  }): AsyncIterable<AccountOf<S>>;
   /** For someone who hasn't signed in yet, such as a caller. They sign in with this email later. Pass your own required account fields too. If they have an account, you get that one, unchanged. */
   add(
     person: { readonly email: string; readonly name?: string } & New<AccountFields<S>>,
@@ -51,6 +75,17 @@ export function accountsClient({ ask, definition }: Scope) {
     return { values: encodeFields(fields, values, { name: "accounts", files }), files };
   };
 
+  const list = async ({
+    where = {},
+    limit = pageSize,
+    cursor = null,
+  }: Pick<ListOptions, "where" | "limit" | "cursor"> = {}) =>
+    ask<Page<ValueObject>>("accounts.page", {
+      where: encodeFilter("accounts", where),
+      limit,
+      cursor,
+    });
+
   return {
     current,
     async require() {
@@ -63,6 +98,15 @@ export function accountsClient({ ask, definition }: Scope) {
       ask<ValueObject | null>("accounts.get", {
         by: who instanceof Object ? { email: who.email } : { id: who },
       }),
+    list,
+    async *all({ where }: Pick<ListOptions, "where"> = {}) {
+      let cursor: string | null = null;
+      do {
+        const page = await list({ ...(where && { where }), limit: largestPage, cursor });
+        yield* page.items;
+        cursor = page.nextCursor;
+      } while (cursor !== null);
+    },
     async add(person: ValueObject) {
       const { values, files } = encode(person);
       return ask<ValueObject & Pick<Account, "id">>("accounts.add", { person: values }, files);

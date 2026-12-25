@@ -13,9 +13,11 @@ import { Menu, MenuItem } from "../components/menu.tsx";
 import { Loading, LoadFailed, Notice } from "../components/states.tsx";
 import { toasts } from "../components/toasts.tsx";
 import { useExplain } from "../errors.ts";
-import { ShowAll } from "../fields/show.tsx";
+import { linkClass, ShowAll } from "../fields/show.tsx";
 import { formatMoment } from "../format/dates.ts";
+import { Detail, Details } from "../layout/details.tsx";
 import { Page } from "../layout/page.tsx";
+import { MoneyAbout } from "../money/about.tsx";
 import { nameOfPerson } from "../people/data.ts";
 import { NotFound } from "../shell/not-found.tsx";
 import { useClock, useCollection, type Collection } from "../shell/site.ts";
@@ -129,19 +131,23 @@ function Record({ collection, opened: { record, titles }, back }: RecordProps) {
             <>
               <ShowAll fields={collection.fields} values={record.values} titles={titles} />
               {record.account && (
-                <dl className="mt-3 grid gap-x-8 gap-y-3 sm:grid-cols-[minmax(7rem,11rem)_minmax(0,1fr)]">
-                  <dt className="text-muted">{t("records.account")}</dt>
-                  <dd>
-                    <Link
-                      to="/people/$id"
-                      params={{ id: record.account.id }}
-                      className="text-accent decoration-accent/40 wrap-anywhere underline underline-offset-4"
-                    >
-                      {nameOfPerson(record.account)}
-                    </Link>
-                  </dd>
-                </dl>
+                <div className="mt-3">
+                  <Details>
+                    <Detail label={t("records.account")}>
+                      <Link
+                        to="/people/$id"
+                        params={{ id: record.account.id }}
+                        className={linkClass}
+                      >
+                        {nameOfPerson(record.account)}
+                      </Link>
+                    </Detail>
+                  </Details>
+                </div>
               )}
+              <div className="mt-10 empty:hidden">
+                <MoneyAbout about={{ record: { collection: collection.name, id: record.id } }} />
+              </div>
               <Related collection={collection.name} id={record.id} />
             </>
           )}

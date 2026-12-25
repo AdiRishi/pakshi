@@ -1,0 +1,173 @@
+import { createHmac } from "node:crypto";
+
+import { expect, type Page } from "@playwright/test";
+import { it } from "vitest";
+
+import { addPerson, openBrowser, openStudio, sell, settle, staff, startSale } from "./school";
+
+const phone = { width: 390, height: 844 };
+const nora = { name: "Nora Lind", email: "nora@example.com" };
+
+async function addClub() {
+  const id = crypto.randomUUID();
+  const { revision } = await staff.call("content.save_draft", {
+    collection: "clubs",
+    id,
+    language: "en-GB",
+    values: { name: "Pottery", day: "Tuesday", teacher: "Mira", places: 20 },
+    seo: null,
+    revision: null,
+  });
+  await staff.call("content.publish", {
+    collection: "clubs",
+    id,
+    languages: ["en-GB", "fr"],
+    revision,
+  });
+  return id;
+}
+
+/** The six digits that an authenticator app shows now. */
+function codeFor(key: string) {
+  const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  const bits = key
+    .replaceAll(/\s/gu, "")
+    .split("")
+    .map((letter) => letters.indexOf(letter).toString(2).padStart(5, "0"))
+    .join("");
+  const bytes = (bits.match(/.{8}/gu) ?? []).map((byte) => Number.parseInt(byte, 2));
+  const time = Buffer.alloc(8);
+  time.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
+  const hash = createHmac("sha1", Buffer.from(bytes)).update(time).digest();
+  const number = hash.readUInt32BE((hash.at(-1) ?? 0) & 15) & 0x7f_ff_ff_ff;
+  return String(number % 1_000_000).padStart(6, "0");
+}
+
+const refundOf = (page: Page) => page.getByRole("dialog", { name: "Give money back" });
+
+it("finds a payment, gives a part back, and then the rest with the booking", async () => {
+  const clubId = await addClub();
+  const creates = { clubPlaces: [{ child: "Léa", clubId }] };
+  await sell({ title: "Pottery club", amount: 4500, creates, buyer: nora });
+  const page = await openStudio();
+  await page.getByRole("link", { name: "Payments" }).first().click();
+  await page.getByRole("textbox", { name: "Search Payments" }).fill("45.00");
+  await page.getByRole("link", { name: "Nora Lind" }).click();
+
+  await page.getByRole("button", { name: "Give money back" }).click();
+  await refundOf(page).getByLabel("How much?").fill("7.50");
+  // Whoever gives back a part mostly lets them keep it.
+  await expect(refundOf(page)).toContainText("£7.50 goes back to Nora Lind, and £37.50 stays");
+  await expect(refundOf(page)).toContainText("They keep what they bought.");
+  await refundOf(page).getByRole("button", { name: "Give back £7.50" }).click();
+  await expect(page.getByText("£7.50 goes back. Developer asked for it in Studio.")).toBeVisible();
+
+  await page.getByRole("button", { name: "Give money back" }).click();
+  await expect(refundOf(page)).toContainText("This is cancelled: “Léa” in Club places.");
+  await refundOf(page).getByRole("button", { name: "Give back £37.50" }).click();
+  await settle();
+  await expect(page.getByText("Given back", { exact: true })).toBeVisible();
+  const { items } = await staff.call("records.list", {
+    collection: "clubPlaces",
+    show: "all",
+    search: null,
+    where: {},
+    orderBy: [],
+    limit: 10,
+    cursor: null,
+  });
+  expect(items).toEqual([]);
+});
+
+it("asks a colleague for an authenticator app first, and then goes on with the refund", async () => {
+  const id = await sell({ title: "Donation", amount: 2000, buyer: nora });
+  const invited = { email: "mira@millstreet.example", role: "manager" } as const;
+  const { url } = await staff.call("staff.invite", invited);
+  const page = await openBrowser();
+  await page.goto(url);
+  await page.getByLabel("Your name").fill("Mira");
+  await page.getByLabel("Choose a password").fill("frogs in the pond");
+  await page.getByRole("button", { name: "Get started" }).click();
+  await page.getByRole("link", { name: "Payments" }).first().click();
+  await page.getByRole("link", { name: "Nora Lind" }).first().click();
+  await expect(page).toHaveURL(new RegExp(id, "u"));
+
+  await page.getByRole("button", { name: "Give money back" }).click();
+  await page.getByRole("button", { name: "Set it up" }).click();
+  await page.getByLabel("Your password now").fill("frogs in the pond");
+  await page.getByRole("button", { name: "Next" }).click();
+  const key = await page.getByText(/^(?:[A-Z2-7]{4} ?)+[A-Z2-7]*$/u).textContent();
+  await page.getByLabel("Code").fill(codeFor(key ?? ""));
+  await page.getByRole("button", { name: "Connect" }).click();
+  await page.getByRole("button", { name: "I've kept them" }).click();
+  await refundOf(page).getByRole("button", { name: "Give back £20.00" }).click();
+  await expect(page.getByText("£20.00 goes back. Mira asked for it in Studio.")).toBeVisible();
+});
+
+it("gives money back by hand and ticks it off, on a phone", async () => {
+  const buyer = { name: "Anaïs Leclezio", email: "anais@example.com" };
+  await sell({ title: "School trip", amount: 900_000, currency: "MUR", buyer });
+  const page = await openStudio(phone);
+  await page.getByRole("button", { name: "Menu" }).click();
+  await page.getByRole("link", { name: "Payments" }).click();
+  await page.getByRole("link", { name: "Anaïs Leclezio" }).click();
+  await page.getByRole("button", { name: "Give money back" }).click();
+  await expect(refundOf(page)).toContainText("Pakshi can't send money back with mIPS.");
+  await refundOf(page)
+    .getByRole("button", { name: /^Give back/u })
+    .click();
+  await settle();
+  await page.goto(page.url().replace(/\/payments.*/u, "/"));
+  await page.getByRole("link", { name: /School trip, Anaïs Leclezio/u }).click();
+  await page.getByRole("button", { name: "I've given it back" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "I've given it back" }).click();
+  await expect(page.getByText("Developer gave the money back by hand.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "I've given it back" })).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(phone.width);
+});
+
+it("goes from a person to their membership and ends it, and copies the link of a bill", async () => {
+  await addPerson({ email: "ada@example.com", name: "Ada Okafor" });
+  const { items } = await staff.call("accounts.list", { search: "ada@", cursor: null });
+  const ada = { name: "Ada Okafor", email: "ada@example.com" };
+  const friend = { title: "Friend of the school", amount: 800, buyer: ada } as const;
+  await sell({
+    ...friend,
+    every: "month",
+    opens: { articles: "all" },
+    account: items[0]?.id ?? "",
+  });
+  const visit = crypto.randomUUID();
+  await staff.call("records.create", {
+    collection: "visits",
+    id: visit,
+    values: {
+      family: "The Okafors",
+      email: "ada@example.com",
+      children: 1,
+      days: [{ id: crypto.randomUUID(), day: "2027-03-01" }],
+    },
+  });
+  const { url } = await startSale({
+    title: "Lunch",
+    amount: 600,
+    buyer: ada,
+    for: { visits: visit },
+    once: "lunch",
+  });
+
+  const page = await openStudio();
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.getByRole("link", { name: "School visits" }).first().click();
+  await page.getByRole("link", { name: "The Okafors" }).click();
+  await page.getByRole("button", { name: "Copy the link: Lunch" }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(url);
+
+  await page.getByRole("link", { name: /Lunch/u }).click();
+  await page.getByRole("link", { name: "Ada Okafor", exact: true }).click();
+  await expect(page.getByText("Paid: £8.00")).toBeVisible();
+  await page.getByRole("link", { name: /Friend of the school.*Renews/u }).click();
+  await page.getByRole("button", { name: "End it" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "End it" }).click();
+  await expect(page.getByText("Developer stopped it in Studio, so it won't renew.")).toBeVisible();
+});

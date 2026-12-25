@@ -1,10 +1,18 @@
 import type { Where } from "@repo/definition";
-import { fallbackOf, isOptional, textOf, type Scalar } from "@repo/fields";
+import {
+  boundFilter,
+  conditionsOf,
+  fallbackOf,
+  isOptional,
+  textOf,
+  type Test,
+  type TestWriter,
+} from "@repo/fields";
 import * as Predicate from "effect/Predicate";
 
 import { storedValue, type Collection, type StoredField } from "../schema/layout.ts";
 import { allOf, literal } from "../schema/text.ts";
-import { showIfOf, testsOf, type Test } from "./tests.ts";
+import { showIfOf, testsOf } from "./tests.ts";
 
 /**
  * The value of a field as this release reads it: with the default for an entry that was saved
@@ -37,15 +45,8 @@ function withFallback(stored: StoredField, alias: string) {
   return `coalesce(${value}, ${literal(isScalar ? fallback : JSON.stringify(fallback))})`;
 }
 
-/** Writes the values of a filter into a statement. It is asked in the order of the text. */
-interface Writer {
-  readonly one: (value: Scalar) => string;
-  readonly isIn: (value: string, list: readonly Scalar[]) => string;
-  readonly has: (list: string, value: Scalar) => string;
-}
-
 /** An index may hold this text, and SQLite allows no subquery there. */
-const asText: Writer = {
+const asText: TestWriter = {
   one: literal,
   isIn: (value, list) => `${value} IN (${list.map(literal).join(", ")})`,
   has: (list, value) => `instr(${list}, ${literal(JSON.stringify(value))}) > 0`,
@@ -53,41 +54,10 @@ const asText: Writer = {
 
 /** A filter of the definition itself, such as `when` in a capacity. */
 export const conditionOf = (collection: Collection, where: Where, alias: string) =>
-  testsToSql(collection, testsOf(collection, where), alias, asText);
+  allOf(
+    conditionsOf(testsOf(collection, where), (name) => valueOf(collection, name, alias), asText),
+  );
 
 /** A filter that somebody asks for. `values` belong to the question marks in `text`. */
-export function filterOf(collection: Collection, tests: readonly Test[], alias: string) {
-  const values: Scalar[] = [];
-  const one = (value: Scalar) => {
-    values.push(value);
-    return "?";
-  };
-  const text = testsToSql(collection, tests, alias, {
-    one,
-    // D1 binds at most 100 values, so a list travels as one.
-    isIn: (value, list) =>
-      `${value} IN (SELECT value FROM json_each(${one(JSON.stringify(list))}))`,
-    has: (list, value) => `EXISTS (SELECT 1 FROM json_each(${list}) WHERE value = ${one(value)})`,
-  });
-  return { text, values };
-}
-
-const testsToSql = (
-  collection: Collection,
-  tests: readonly Test[],
-  alias: string,
-  { one, isIn, has }: Writer,
-) =>
-  allOf(
-    tests.map((test) => {
-      const value = valueOf(collection, test.name, alias);
-      if ("is" in test) return test.is === null ? `${value} IS NULL` : `${value} = ${one(test.is)}`;
-      if ("not" in test)
-        return test.not === null ? `${value} IS NOT NULL` : `${value} IS NOT ${one(test.not)}`;
-      if ("in" in test) return isIn(value, test.in);
-      if ("compare" in test) return `${value} ${test.compare} ${one(test.to)}`;
-      // D1 limits the pattern of LIKE to 50 bytes.
-      if ("contains" in test) return `instr(lower(${value}), lower(${one(test.contains)})) > 0`;
-      return has(value, test.has);
-    }),
-  );
+export const filterOf = (collection: Collection, tests: readonly Test[], alias: string) =>
+  boundFilter(tests, (name) => valueOf(collection, name, alias));

@@ -63,8 +63,8 @@ export class Jobs extends Context.Service<
       payload: Payload,
       reason: { readonly key: string; readonly error: string },
     ) => Effect.Effect<void, SqlError>;
-    /** Starts a job again that was given up. One that waits under the same key is newer, and stays. */
-    readonly runAgain: (id: string) => Effect.Effect<void, RuleBroken | SqlError, Call>;
+    /** Starts jobs again that were given up. One that waits under the same key is newer, and stays. */
+    readonly runAgain: (ids: readonly string[]) => Effect.Effect<void, RuleBroken | SqlError, Call>;
     /** Sends the saved jobs that are due. The clock calls it, for those that were left behind. */
     readonly sweep: Effect.Effect<void, QueueFailed | SqlError | Schema.SchemaError>;
   }
@@ -102,7 +102,7 @@ const make = Effect.fnUntraced(function* (queue: JobQueue) {
         ? sql`SELECT id, name, payload, revision FROM pakshi_jobs_saved
             WHERE due_at <= ${now} ORDER BY due_at LIMIT ${batchSize}`
         : sql`SELECT id, name, payload, revision FROM pakshi_jobs_saved
-            WHERE revision = ${revision}`,
+            WHERE revision = ${revision} LIMIT ${batchSize}`,
   });
 
   const flush = Effect.fnUntraced(function* (revision: string | null) {
@@ -163,15 +163,16 @@ const make = Effect.fnUntraced(function* (queue: JobQueue) {
         (id, name, payload, status, attempts, error, failed_at) VALUES (${`${job._tag}:${key}`},
           ${job._tag}, ${value}, 'failed', 1, ${error}, ${yield* Clock.currentTimeMillis})
         ON CONFLICT (id) DO UPDATE SET payload = excluded.payload, status = excluded.status,
-          error = excluded.error, failed_at = excluded.failed_at`;
+          error = excluded.error, words = excluded.words, failed_at = excluded.failed_at`;
     }),
-    runAgain: Effect.fnUntraced(function* (id) {
+    runAgain: Effect.fnUntraced(function* (ids) {
+      const these = sql`id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`;
       const revision = crypto.randomUUID();
       yield* batch([
         sql`INSERT INTO pakshi_jobs_saved (id, name, payload, due_at, revision)
           SELECT id, name, payload, ${(yield* Clock.currentTimeMillis) + sweepAfter}, ${revision}
-          FROM pakshi_jobs_failed WHERE id = ${id} ON CONFLICT (id) DO NOTHING`,
-        sql`DELETE FROM pakshi_jobs_failed WHERE id = ${id}`,
+          FROM pakshi_jobs_failed WHERE ${these} ON CONFLICT (id) DO NOTHING`,
+        sql`DELETE FROM pakshi_jobs_failed WHERE ${these}`,
       ]);
       yield* flushSoon(revision);
     }),

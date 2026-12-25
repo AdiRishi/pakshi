@@ -1,11 +1,12 @@
 import type { Json } from "@repo/definition";
+import { holdsMany } from "@repo/fields";
 import { Database, Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
 import { valueOf } from "../conditions/sql.ts";
 import { comparable } from "../conditions/tests.ts";
 import type { DataInput } from "../contract/index.ts";
-import { holdsMany, isContent, type Collection } from "../schema/layout.ts";
+import { isContent, type Collection } from "../schema/layout.ts";
 import {
   fingerprint,
   partsAfter,

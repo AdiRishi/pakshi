@@ -47,7 +47,7 @@ export function charges(
       meaningOf(reason) ??
       troubleWith(yield* mandate.find(method)) ?? {
         state: "failed",
-        reason: `The bank did not pay: ${forStaff(failed.error_description ?? reason)}`,
+        reason: { because: "declined", said: forStaff(failed.error_description ?? reason) },
       }
     );
   });

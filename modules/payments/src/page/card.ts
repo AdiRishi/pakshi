@@ -37,7 +37,7 @@ export const changeCard = Effect.fnUntraced(function* (one: Subscription, langua
     yield* save(
       together(
         yield* saveSubscription(one, { method: null }),
-        yield* note({ subscription: one.id }, "The buyer uses another card for the next payment."),
+        yield* note({ subscription: one.id }, { _tag: "card_forgotten" }),
       ),
     );
     return { next: "later" } as const;

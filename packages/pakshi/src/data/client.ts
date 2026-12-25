@@ -26,9 +26,9 @@ export interface Page {
   readonly nextCursor: string | null;
 }
 
-const pageSize = 25;
+export const pageSize = 25;
 /** The most that one call brings. */
-const largestPage = 100;
+export const largestPage = 100;
 
 /** `site.data.<name>`, with the methods that this kind of collection has. */
 export function collectionClient(scope: Scope, name: string) {
