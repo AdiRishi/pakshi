@@ -35,7 +35,7 @@ export function TeamPage() {
 
   return (
     <Page
-      title={t("team.title")}
+      title={t("menu.team")}
       width="text"
       actions={
         <Button

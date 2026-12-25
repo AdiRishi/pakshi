@@ -293,6 +293,32 @@ Your code works out the days on which the class takes place, and `site.at(day, s
 
 `unique` stops two records with the same values, as in `unique: [["accountId", "classId"]]` for one booking per person and class.
 
+## Say what waits for staff
+
+Some records need a person: a family that needs a yes, a parcel that isn't packed. `waiting` says which ones, with a filter like `where`:
+
+```ts
+const requests = records({
+  label: "Families",
+  fields: {
+    name: field.text(),
+    status: field.select({
+      options: ["Needs a yes", "Accepted", "Packed", "Collected"],
+      default: "Needs a yes",
+    }),
+  },
+  waiting: { status: "Needs a yes" },
+});
+```
+
+- Studio counts them on its first page, "Today", and in the menu. A press opens the list with only these.
+- The list has the options of that field as tabs. Without `waiting`, the tabs come from the first `field.select` with five options or fewer.
+- A record leaves the count when it doesn't fit any more, so a button or an edit has to change the field.
+- `waiting: { packed: false }` and `waiting: { answeredAt: null }` work too. Then there are no tabs for it, and the list shows the filter instead.
+- It doesn't send emails. For that, use an [event](./events-and-jobs.mdx) or a job.
+
+A [form](./forms.mdx) has this already: what nobody has dealt with waits.
+
 ## Rules that cost people time
 
 - **Formatted text comes from staff.** Your code can't make a value for `field.richText`, so use `field.text({ multiline: true })` for what code or visitors write.

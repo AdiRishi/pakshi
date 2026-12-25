@@ -107,6 +107,32 @@ it("refuses a form that another site sends", async () => {
   expect(await site.emails()).toEqual([]);
 });
 
+it("signs in with a link from the command line, once, and after the site's own questions", async () => {
+  const site = await openSite({ accounts: { fields: { school: { kind: "text" } } } });
+  const link = await site.linkFor("Asha@Home.example");
+  const linkPage = "/pakshi/sign-in/link";
+  // A preview in a chat opens it too, and must not use it up.
+  await site.browser().open(link);
+  const browser = site.browser();
+  const page = await browser.open(link);
+  expect(page.html).toContain(asha);
+  const details = await browser.submit(page, linkPage);
+  const done = await browser.submit(details, "/pakshi/sign-in/details", {
+    "field.school": "Hill Road",
+  });
+  expect(done.url.href).toBe("https://school.example/");
+  expect(await site.ask("accounts.current", {}, visitorOf(browser))).toMatchObject({
+    ok: { email: asha, school: "Hill Road" },
+  });
+
+  const late = site.browser();
+  expect((await late.submit(page, linkPage)).status).toBe(410);
+  expect(visitorOf(late).session).toBeNull();
+
+  await site.deploy({ join: "invited" });
+  expect(await site.linkFor("ravi@home.example")).toContain("has no account at Tom");
+});
+
 it("tells a stranger on an invited-only site nothing, except by email", async () => {
   const site = await openSite({ accounts: { join: "invited" } });
   accountIn(await site.ask("accounts.add", { person: { email: asha } }));

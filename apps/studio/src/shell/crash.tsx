@@ -7,7 +7,7 @@ import { Empty, LoadFailed } from "../components/states.tsx";
 import { PartMissing } from "./part.ts";
 
 export function Crash({ error }: ErrorComponentProps) {
-  const { t } = useTranslation();
+  const { t } = useTranslation("start");
   if (error instanceof PartMissing) return <Missing error={error} />;
   return (
     <div role="alert" className="px-6 py-10">

@@ -11,7 +11,7 @@ const root = createRoute({
   staticData: {
     menu: ({ site, t }) =>
       site.accounts
-        ? [{ group: "daily", label: t("people.title"), icon: Users, link: { to: "/people" } }]
+        ? [{ group: "daily", label: t("menu.people"), icon: Users, link: { to: "/people" } }]
         : [],
   },
 });
@@ -23,10 +23,16 @@ const list = createRoute({
   component: lazyPage(() => import("./list-page.tsx"), "PeoplePage"),
 });
 
+const create = createRoute({
+  getParentRoute: () => root,
+  path: "new",
+  component: lazyPage(() => import("./person-form.tsx"), "NewPersonPage"),
+});
+
 const one = createRoute({
   getParentRoute: () => root,
   path: "$id",
   component: lazyPage(() => import("./person-page.tsx"), "PersonPage"),
 });
 
-export const peopleRoute = root.addChildren([list, one]);
+export const peopleRoute = root.addChildren([list, create, one]);

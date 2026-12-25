@@ -47,6 +47,11 @@ const records = (fields: CollectionDefinition["fields"]): CollectionDefinition =
 });
 it.each<[string, SiteDefinition, string]>([
   [
+    "records that all wait for staff",
+    siteOf({ parcels: { ...records({ name: text }), waiting: {} } }),
+    `The waiting of parcels is empty, so every record would wait for staff forever. Name what is still to be done, as in waiting: { status: "New" }.`,
+  ],
+  [
     "a reference to nothing",
     siteOf({
       bookings: records({

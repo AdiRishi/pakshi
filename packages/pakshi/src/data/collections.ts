@@ -48,6 +48,7 @@ export interface CollectionOptions {
   readonly indexes?: readonly Rule[];
   readonly owned?: boolean;
   readonly staff?: "edit" | "read" | "hidden";
+  readonly waiting?: ValueObject;
   readonly staffQuestions?: boolean;
   readonly notify?: "staff" | readonly string[];
 }
@@ -179,6 +180,15 @@ export function records<
   )[];
   /** What staff may do in Studio. The default is "edit". */
   staff?: V;
+  /**
+   * The records that staff still have to do something with, as in `{ status: "Needs a yes" }` or
+   * `{ packed: false }`. Studio counts them on its first page and in the menu, and its list has the
+   * options of that field as tabs. Change the field when it's done, and the record leaves the count.
+   */
+  waiting?: Where<F> &
+    (V extends "hidden"
+      ? Problem<'staff: "hidden" keeps staff from seeing these records, so nobody would find what waits. Remove one of the two.'>
+      : unknown);
 }): Collection<"records", F, U, O, Q, V>;
 export function records(options: { readonly fields: Fields }) {
   return keep("records", options);

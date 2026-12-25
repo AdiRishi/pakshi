@@ -1,3 +1,4 @@
+import { linkForAccount } from "@repo/accounts/runtime";
 import type { SiteDefinition } from "@repo/definition";
 import { SiteDefinitionSchema } from "@repo/definition/schema";
 import { simulatedEmailMigrations } from "@repo/email/runtime";
@@ -28,7 +29,7 @@ import { onlyDeployer } from "./only-deployer.ts";
 const decodeDefinition = decodeInput(SiteDefinitionSchema);
 const decodeRelease = decodeInput(Schema.Struct({ release: Schema.Int }));
 
-const decodeOwner = decodeInput(Schema.Struct({ email: Schema.String }));
+const decodeEmail = decodeInput(Schema.Struct({ email: Schema.String }));
 
 const prepareModules = (definition: SiteDefinition) =>
   Effect.forEach(modules, ({ prepare: fit }) => fit?.(definition) ?? Effect.void, {
@@ -118,11 +119,24 @@ const owner = HttpRouter.add(
   onlyDeployer(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
-      const { email } = yield* decodeOwner(yield* request.json);
+      const { email } = yield* decodeEmail(yield* request.json);
       const { origin } = new URL((yield* HttpServerRequest.toWeb(request)).url);
       return HttpServerResponse.jsonUnsafe(yield* linkForOwner(origin, email));
     }).pipe(Effect.catchTag("Refusal", refused)),
   ),
 );
 
-export const deployRoutes = Layer.mergeAll(status, prepare, activate, owner);
+/** A link with which somebody signs in on the site, before its emails can bring a code. */
+const signIn = HttpRouter.add(
+  "POST",
+  "/deploy/sign-in",
+  onlyDeployer(
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const { email } = yield* decodeEmail(yield* request.json);
+      return HttpServerResponse.jsonUnsafe(yield* calling({}, linkForAccount(email)));
+    }).pipe(Effect.catchTag("Refusal", refused)),
+  ),
+);
+
+export const deployRoutes = Layer.mergeAll(status, prepare, activate, owner, signIn);

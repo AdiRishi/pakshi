@@ -27,6 +27,7 @@ export const AttentionItem = Schema.Struct({
         collection: Schema.String,
         /** As in `records.list` and `content.list`. */
         show: Schema.String,
+        where: Schema.optionalKey(Schema.Record(Schema.String, Schema.Json)),
       }),
       Schema.Struct({
         place: Schema.Literal("entry"),

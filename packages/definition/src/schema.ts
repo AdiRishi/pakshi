@@ -100,6 +100,7 @@ const Collection: Schema.Codec<CollectionDefinition> = Schema.Struct({
   indexes: optional(Schema.Array(Names)),
   owned: optional(Schema.Boolean),
   staff: optional(Schema.Literals(["edit", "read", "hidden"])),
+  waiting: optional(Where),
   staffQuestions: optional(Schema.Boolean),
   notify: optional(Schema.Union([Schema.Literal("staff"), Names])),
 });

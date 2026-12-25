@@ -42,10 +42,7 @@ export function PaymentPage() {
   if (query.error instanceof StaffRefusal && query.error.code === "not_found") return <NotFound />;
   if (query.data) return <OnePayment key={id} payment={query.data} />;
   return (
-    <Page
-      title={t("payments.title")}
-      back={{ to: { to: "/payments" }, label: t("payments.title") }}
-    >
+    <Page title={t("menu.payments")} back={{ to: { to: "/payments" }, label: t("menu.payments") }}>
       {query.error ? (
         <LoadFailed error={query.error} retry={() => query.refetch()} />
       ) : (
@@ -65,7 +62,7 @@ function OnePayment({ payment }: { payment: Payment }) {
   return (
     <Page
       title={payment.title}
-      back={{ to: { to: "/payments" }, label: t("payments.title") }}
+      back={{ to: { to: "/payments" }, label: t("menu.payments") }}
       note={`${money(payment.amount)}, ${name}, ${formatMoment(payment.at, clock)}`}
     >
       <OwnAlerts alerts={payment.alerts} />

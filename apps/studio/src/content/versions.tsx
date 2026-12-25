@@ -36,7 +36,7 @@ export function Versions({ entry, pending, isChanged, onRestore, onClose }: Vers
         {versions.data?.map((version) => (
           <li key={version.number} className="flex items-center gap-4 py-3">
             <div className="min-w-0 flex-1">
-              <p className="font-medium wrap-anywhere">{version.title || t("fields.untitled")}</p>
+              <p className="font-medium wrap-anywhere">{version.title || t("common.untitled")}</p>
               <p className="text-muted text-sm">
                 {version.isPublished
                   ? t("versions.online", {

@@ -108,7 +108,7 @@ function Message({ collection, opened: { record, titles }, back }: MessageProps)
 
   return (
     <Page
-      title={record.title || t("fields.untitled")}
+      title={record.title || t("common.untitled")}
       back={back}
       note={t("messages.sentOn", { when: formatMoment(record.createdAt, clock) })}
       actions={

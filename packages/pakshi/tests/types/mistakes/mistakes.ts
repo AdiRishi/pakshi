@@ -874,3 +874,18 @@ field.richText({
   // @ts-expect-error
   blocks: { clip: { label: "Film", fields: { url: field.text({ private: true }) } } },
 });
+// 161. Staff wait for an option that isn't there
+const request = {
+  status: field.select({ options: ["Needs a yes", "Yes"], default: "Needs a yes" }),
+};
+// @ts-expect-error
+records({ fields: request, waiting: { status: "Needs a yess" } });
+// 162. Staff wait for a field that isn't there
+// @ts-expect-error
+records({ fields: request, waiting: { state: "Yes" } });
+// 163. Something waits for staff where they can't see it
+// @ts-expect-error
+records({ fields: request, waiting: { status: "Needs a yes" }, staff: "hidden" });
+// 164. Something waits in a form, where every new entry does
+// @ts-expect-error
+form({ fields: request, waiting: { status: "Needs a yes" } });

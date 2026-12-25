@@ -8,7 +8,7 @@ import type { Fragment } from "effect/sql/Statement";
 
 import { accountFields } from "../fields/kinds.ts";
 import { filterAccounts } from "./filter.ts";
-import { AccountRow, describeRows, noAccount } from "./rows.ts";
+import { AccountRow, describeRows, noAccount, versionOf } from "./rows.ts";
 
 const pageSize = 50;
 const mostWords = 8;
@@ -101,6 +101,7 @@ export const openAccount = Effect.fn("accounts.open")(function* ({ id }: { reado
     email: row.email,
     name: row.name,
     createdAt: row.created_at,
+    version: yield* versionOf(row),
     values: decode(fields, row.fields, { withPrivate: true, whole: true, fileOf }, true),
   };
 });

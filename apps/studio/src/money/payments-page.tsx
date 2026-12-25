@@ -41,7 +41,7 @@ function Payments() {
   };
   return (
     <ListPage
-      title={t("payments.title")}
+      title={t("menu.payments")}
       actions={<Bookkeeper />}
       intro={
         <>
@@ -68,7 +68,7 @@ function Payments() {
       empty={<Empty title={t("payments.none")} help={t("payments.noneHelp")} />}
     >
       <Table
-        label={t("payments.title")}
+        label={t("menu.payments")}
         rows={payments}
         titleOf={({ buyer }) => nameOf(buyer)}
         title={{ name: "buyer", label: t("payments.who"), isSortable: false }}

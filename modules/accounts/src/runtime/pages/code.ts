@@ -8,6 +8,7 @@ import {
   leave,
   returnAddress,
   show,
+  type NewCookie,
   type Visit,
 } from "@repo/pages";
 import * as Effect from "effect/Effect";
@@ -62,6 +63,7 @@ export const goOnAs = Effect.fnUntraced(function* (
   visit: Visit,
   { id, return_to }: Pick<Attempt, "id" | "return_to">,
   email: string,
+  cookies: readonly NewCookie[] = [],
 ) {
   const say = texts[visit.language.texts];
   const next = yield* Effect.orDie(continueAs(id, email));
@@ -69,7 +71,7 @@ export const goOnAs = Effect.fnUntraced(function* (
     case "signed_in":
       return yield* leave(visit, new URL(return_to), next.cookies);
     case "details":
-      return yield* goOn(visit, detailsPath);
+      return yield* goOn(visit, detailsPath, cookies);
     case "not_invited":
       return yield* showSignIn(visit, return_to, { status: 403, problem: say.notInvited(email) });
     case "over":

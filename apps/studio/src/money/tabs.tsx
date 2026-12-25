@@ -9,7 +9,7 @@ export function MoneyTabs() {
   const { t } = useTranslation();
   return (
     <nav
-      aria-label={t("payments.title")}
+      aria-label={t("menu.payments")}
       className="border-line mb-5 flex [scrollbar-width:none] gap-6 overflow-x-auto border-b"
     >
       <Link
@@ -17,7 +17,7 @@ export function MoneyTabs() {
         activeOptions={{ exact: true, includeSearch: false }}
         className={tabClass}
       >
-        {t("payments.title")}
+        {t("menu.payments")}
       </Link>
       <Link
         to="/payments/memberships"
