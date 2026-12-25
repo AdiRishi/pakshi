@@ -78,7 +78,7 @@ function Project() {
 
       {isNew && <FirstDeployment name={name} />}
 
-      {earlier.length > 0 && (
+      {earlier.length > 0 && !suspended && (
         <section className="mt-12">
           <h2>Earlier releases</h2>
           <p className="text-muted mt-1">

@@ -26,7 +26,7 @@ function describe({
     ...(live ? [`Studio is at ${studio}.`] : []),
     ...(working ? [`Something is happening now: ${working}.`] : []),
     ...(refused ? [`The last deployment was refused: ${refused.reason}`] : []),
-    ...(earlier.length
+    ...(earlier.length && !suspended
       ? [
           "`npx pakshi rollback <release>` brings one of these back:",
           ...earlier.map(
