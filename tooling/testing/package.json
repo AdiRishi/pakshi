@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     "./clock": "./src/clock.ts",
+    "./cloudflare": "./src/cloudflare/account.ts",
     "./modules": "./src/modules.ts",
     "./node": "./src/node.ts",
     "./workers": "./src/workers.ts"

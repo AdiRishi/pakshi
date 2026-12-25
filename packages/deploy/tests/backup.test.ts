@@ -3,9 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
+import { fakeAccount } from "@repo/testing/cloudflare";
 import { expect, it, onTestFinished } from "vitest";
 
-import { fakeAccount } from "./fake-account.ts";
 import { contentOf, doBusiness, fillShop } from "./shop-data.ts";
 import { buildOf, openShop } from "./shop.ts";
 

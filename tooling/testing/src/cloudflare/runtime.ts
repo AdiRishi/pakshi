@@ -10,7 +10,7 @@ import {
 import { SiteDefinitionSchema } from "@repo/definition/schema";
 import * as Schema from "effect/Schema";
 
-import { bindingOf, codeOf, type FakeVersion } from "./fake-account.ts";
+import { bindingOf, codeOf, type FakeVersion } from "./account.ts";
 
 export interface FakeDatabase {
   readonly name: string;
@@ -28,7 +28,7 @@ export interface FakeDatabase {
   preparedBy: string | null;
 }
 
-/** What a module would say about the tables in `shop-data.ts`. */
+/** What a module would say about the tables in `packages/deploy/tests/shop-data.ts`. */
 const shopRules = {
   without: ["sessions", "pakshi_deployers"],
   files: ["SELECT key, bytes FROM photos"],

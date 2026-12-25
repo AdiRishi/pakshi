@@ -2,8 +2,7 @@ import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 
 import * as Predicate from "effect/Predicate";
 
-import { quoted } from "../src/backup/tables.ts";
-
+const quoted = (name: string) => `"${name.replaceAll('"', '""')}"`;
 function literal(value: SQLOutputValue) {
   if (!Predicate.isString(value)) return String(value ?? "NULL");
   const text = `'${value.replaceAll("'", "''")}'`;

@@ -1,5 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import type { SiteDefinition } from "@repo/definition";
+import { accountId, fakeAccount, runtimeCode, type FakeAccount } from "@repo/testing/cloudflare";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -33,8 +34,6 @@ import {
   type SiteBuild,
 } from "../src/index.ts";
 import { AskHostname } from "../src/site/ask-hostname.ts";
-import { accountId, fakeAccount, type FakeAccount } from "./fake-account.ts";
-import { runtimeCode } from "./fake-runtime.ts";
 
 /** Waiting between two tries takes no time. The limits of single requests never run out. */
 const hurried = () => {

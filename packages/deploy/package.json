@@ -4,8 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./dist/index.js",
-    "./shared": "./dist/shared.js",
-    "./testing": "./tests/fake-account.ts"
+    "./shared": "./dist/shared.js"
   },
   "scripts": {
     "compile": "rm -rf dist && tsc",

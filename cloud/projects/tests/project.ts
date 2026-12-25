@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 import type { SiteDefinition } from "@repo/definition";
 import { packBuild, runtimeBuildOf } from "@repo/deploy";
-import { accountId, dyingConnection, runtimeCode } from "@repo/deploy/testing";
+import { accountId, dyingConnection, runtimeCode } from "@repo/testing/cloudflare";
 import * as Schema from "effect/Schema";
 
 import { type Cloud, openCloud, type Outcome, type Wanted } from "../src/index.ts";

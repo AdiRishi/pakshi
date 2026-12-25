@@ -2,10 +2,10 @@ import { DatabaseSync } from "node:sqlite";
 
 import * as Schema from "effect/Schema";
 
-import { exportOf } from "./fake-export.ts";
-import { fakeRuntime, isRuntime, type FakeDatabase } from "./fake-runtime.ts";
+import { exportOf } from "./export.ts";
+import { fakeRuntime, isRuntime, type FakeDatabase } from "./runtime.ts";
 
-export { fakeRuntime, runtimeCode } from "./fake-runtime.ts";
+export { fakeRuntime, runtimeCode } from "./runtime.ts";
 
 /** The parts of a new version that change what the fake does. */
 const NewVersion = Schema.Struct({
