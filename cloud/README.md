@@ -21,13 +21,17 @@ The record has two pairs of a build and a version of the Runtime. `wantedBuildId
 
 **Who may do what.** Each call in `cloud/contract` names the role that it needs, and a call that names none is for admins. `openProjectFor` in `src/people.ts` checks it for all calls and for the pages, and reads the memberships each time.
 
-| Role       | May do                                                                                                                           |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| Deploy key | Deploy one project, which saves its source, roll it back, and read its status                                                    |
-| Developer  | The same, see everything about the project, and get its source                                                                   |
-| Admin      | The same, make and delete projects, change people, deploy keys, domains and secrets, and make links to become an owner in Studio |
+| Role       | May do                                                                                                                                                |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Deploy key | Deploy one project, which saves its source, roll it back, and read its status                                                                         |
+| Developer  | The same, see everything about the project, and get its source                                                                                        |
+| Admin      | The same, make and delete projects, change people, deploy keys, domains and secrets, make links to become an owner in Studio, and hand a project over |
 
 People are in an organization, or in one project of it. Whoever is in both has the higher role. One admin keeps the organization: its record points at their membership. Whoever leaves hands that over to another admin first, in one step with leaving, so there always is one, also when two leave at the same moment. If the keeper deletes their account, the organization goes with it. While a project or somebody else needs it, the database refuses, and the account page says what to do first. A deploy key ends with the admin role of whoever made it, because that person may have kept a copy.
+
+**Handing over.** `src/transfer.ts` moves a project into the organization of somebody else. An offer is three fields in the project's record: for which account, from whom, and until when. It is for one account, so its link says nothing secret, and it ends with the admin role of whoever made it. Taking it is one batch: the project's organization changes, the offer and the deploy keys go, and whoever took it can keep the giver as a developer. If they are an admin nowhere, they get an organization with room for one project.
+
+Only records change. Everything in Cloudflare has the project's ID or name, so a site that sells moves in the same way as an empty one. A membership in one project only counts while the project is in the organization that it names. So nobody of the earlier organization stays in, however long it takes until their memberships are deleted.
 
 **Domains.** The records in `domains` say which hostnames somebody wants, and how far each was when somebody looked last. The page and `pakshi domain add` look when somebody asks, and each look costs 4 to 7 requests. The job `look-at-main-domains` looks at each main domain once a day, three a minute, and that is enough for 4,320 projects. When a main domain has stopped working, the next one that works takes its place, or the address of the project, and the admins get an email. The project's record names the main one. When the main domain is removed, emails can lead to it for some seconds, until the run has told the Runtime.
 
@@ -123,7 +127,7 @@ Show the records first, and call `setDomain` once they are set. A resolver can r
 
 ### The rest
 
-- `setSecret`, `listSecrets` and `deleteSecret`. A value is only in Cloudflare, and each upload keeps it. With a build, `listSecrets` also says in `missing` what that build needs.
+- `setSecret`, `listSecrets` and `deleteSecret`. A value is only in Cloudflare, and each upload keeps it. With a build, `listSecrets` also says in `missing` what that build needs, and in `companies` at which payment companies somebody can pay.
 - `linkForOwner` gives a link with which somebody becomes an owner in the project's Studio. `linkForAccount` gives one with which somebody signs in on the project's site without a code, as `pakshi sign-in` does.
 - `openLiveRuntime` gives the address of the project's Runtime and the headers with which it takes orders. `pakshi import` needs only these. A backup and a restore copy files with them, and also need the project's D1 database, which only the Cloud site can reach.
 - `findLive` gives `live`: the `build`, `runtime` and `release` that visitors get now, or `null` for a site that isn't online. Ask it after a refusal, because an earlier run can have switched visitors without anybody writing it down.
@@ -161,6 +165,7 @@ Cloudflare's API takes 1,200 requests in five minutes, from all projects togethe
 | Looks at the secrets          | 20 a minute, and 120 an hour |
 | Changes and looks at domains  | 10 a minute, and 60 an hour  |
 | Deleting and bringing back    | 10 an hour                   |
+| Offers, by organization       | 10 an hour                   |
 | Requests of `git`             | 300 an hour                  |
 | Invitations, by organization  | 30 an hour                   |
 

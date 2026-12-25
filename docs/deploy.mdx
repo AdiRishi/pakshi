@@ -32,7 +32,7 @@ npx pakshi deploy
 1. `pakshi login` prints a link. Open it and let the computer in, and the page shows a code. Type it when the command asks. If nobody can answer questions there, run `npx pakshi login <code>`. You need this once for each computer.
 2. `pakshi deploy` asks where the site should run and which project it is, and keeps the answer in `pakshi.json`: `{ "cloud": "marlow-dental" }`. It shows each step, and ends with the address. The first time, it also prints a link with which you become the owner of the live Studio.
 
-`status`, `rollback`, `owner`, `secret`, `domain` and `destroy` work as below. The project's page on the website shows the same, and an admin can also change secrets and domains there. After a rollback, the site has a new release number, because Pakshi Cloud tests the earlier version again before visitors get it. A project can have 3 deployments or rollbacks a minute, and 30 an hour.
+`status`, `rollback`, `owner`, `secret`, `domain` and `destroy` work as below. `pull` and `transfer` exist only here. The project's page on the website shows the same, and an admin can also change secrets and domains there. After a rollback, the site has a new release number, because Pakshi Cloud tests the earlier version again before visitors get it. A project can have 3 deployments or rollbacks a minute, and 30 an hour.
 
 `npx pakshi logout` ends the login of this computer. To end that of another one, open **Account** on the website.
 
@@ -84,6 +84,31 @@ Under **Keys**, an admin makes a deploy key for one project. Store it in your CI
 ```
 
 The key can deploy, roll back and read the status, and nothing else. Its deployments save the source too, but it can't read it. You see it once. It ends when an admin ends it, or when whoever made it isn't an admin of the project any more. It doesn't come back if they become one again.
+
+### Hand it over to its owner
+
+You made a site for somebody else, and now it should be theirs. An admin of the project offers it to one person:
+
+```sh
+npx pakshi transfer owner@clinic.example
+```
+
+If nobody can answer questions, add `--confirm marlow-dental`. **Hand over this project** on the project's page does the same. The command prints a link, and that person also gets it by email. It works only for somebody who signs in with this address, so it does no harm in the wrong hands. Nothing changes until they confirm it. The offer ends after a week, and `npx pakshi transfer --cancel` takes it back. It also ends if whoever made it isn't an admin of the project any more.
+
+| | After they have taken it |
+| --- | --- |
+| The site | Stays online as it is, with its data, files, domains and Studio |
+| Its admin | The new owner. It counts as one of their projects. If they have no room for it, nothing changes |
+| You and everybody else who worked on it | You can't open or deploy it any more, unless the new owner ticks the box that keeps you as a developer |
+| Deploy keys | They end |
+| Source | The new owner gets it with `npx @pakshi/cli pull marlow-dental` |
+
+Two ways in stay, and the page tells the new owner about both. They close them right after:
+
+1. **Accounts in Studio.** The new owner becomes an owner in Studio with a button on the page, and removes there who shouldn't have an account.
+2. **Secrets.** Nobody can read them on Pakshi Cloud, but whoever set them may still know them. **Payments go to the account that the keys belong to,** so replace the keys of the payment provider first.
+
+The code of the site comes from whoever made it. Let the person or agent who goes on with it read it before the next deployment. The DNS of a domain stays with whoever manages it.
 
 ## Try the site as a visitor
 
@@ -220,6 +245,7 @@ Records, settings and accounts stay. The guides in `node_modules/pakshi/docs` th
 | `This account already has ..., and Pakshi didn't make it` | Choose another name in `pakshi.json`. |
 | `The site needs WEATHER_KEY, and Pakshi has no value for it` | Run the command in the message. |
 | `This computer has no login for Pakshi Cloud` | Run `npx pakshi login`. |
+| `The offer has changed a moment ago` | Load the page again. Somebody took it back, or made a new one. |
 | `This deploy key doesn't work any more` | An admin makes a new one on the project's page. |
 | `Only an admin can do this` | Ask an admin of the organization, or let them change your role. |
 | `Something else works on this project now` | A deployment or another change is running. Run the command again in a minute. |
