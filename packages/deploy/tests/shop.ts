@@ -1,0 +1,162 @@
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import type { SiteDefinition } from "@repo/definition";
+import * as Clock from "effect/Clock";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as Layer from "effect/Layer";
+import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
+
+import { moduleOf } from "../src/build/files.ts";
+import { fingerprint } from "../src/build/fingerprint.ts";
+import {
+  Account,
+  addDomain,
+  Cloudflare,
+  Credentials,
+  deploySite,
+  destroySite,
+  findOwned,
+  planDeployment,
+  removeDomain,
+  rollBack,
+  runtimeBuildOf,
+  setSecret,
+  type SiteBuild,
+} from "../src/index.ts";
+import { AskHostname } from "../src/site/ask-hostname.ts";
+import { accountId, fakeAccount, type FakeAccount } from "./fake-account.ts";
+import { runtimeCode } from "./fake-runtime.ts";
+
+/** Waiting between two tries takes no time. The limits of single requests never run out. */
+const hurried = () => {
+  let now = Date.UTC(2027, 0, 1);
+  const nanos = () => BigInt(now) * 1_000_000n;
+  return Layer.succeed(Clock.Clock, {
+    currentTimeMillisUnsafe: () => now,
+    currentTimeMillis: Effect.sync(() => now),
+    currentTimeNanosUnsafe: nanos,
+    currentTimeNanos: Effect.sync(nanos),
+    monotonicTimeNanosUnsafe: nanos,
+    monotonicTimeNanos: Effect.sync(nanos),
+    sleep: (duration) =>
+      Duration.toMillis(duration) >= 10_000
+        ? Effect.never
+        : Effect.andThen(
+            Effect.sync(() => (now += Duration.toMillis(duration))),
+            Effect.yieldNow,
+          ),
+  });
+};
+
+const definitionOf = (change: Partial<SiteDefinition>): SiteDefinition => ({
+  name: "Shop",
+  timeZone: "Asia/Kolkata",
+  languages: ["en"],
+  collections: {},
+  pages: {},
+  secrets: [],
+  handlers: { events: [], jobs: [], actions: [], reports: [], workflows: [] },
+  ...change,
+});
+
+/** A build whose home page says `page`, with one script that has the page's name in its own. */
+export function buildOf(page: string, change: Partial<SiteDefinition> = {}): SiteBuild {
+  const definition = definitionOf(change);
+  const files = [`/assets/${page}.js`, "/robots.txt"].map((path) => {
+    const bytes = Buffer.from(`${path} of ${page}`);
+    return { path, bytes, size: bytes.byteLength, hash: fingerprint([bytes, path]) };
+  });
+  return {
+    definition,
+    fingerprint: fingerprint([page, JSON.stringify(definition)]),
+    main: "index.js",
+    modules: [moduleOf("index.js", Buffer.from(page))],
+    compatibility: { date: "2026-12-01", flags: ["nodejs_compat"] },
+    assets: files,
+  };
+}
+
+const Page = Schema.Struct({
+  page: Schema.String,
+  release: Schema.Int,
+  secrets: Schema.Record(Schema.String, Schema.String),
+  trusted: Schema.Boolean,
+});
+
+export const address = "https://shop.try.workers.dev";
+
+/** The site "shop" in an account, and what its owner can do with it. */
+export function openShop(account: FakeAccount = fakeAccount()) {
+  const layers = Cloudflare.layer.pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        Layer.succeed(Account, { id: accountId }),
+        Layer.succeed(Credentials, { token: Effect.succeed(Redacted.make(account.token)) }),
+        FetchHttpClient.layer.pipe(
+          Layer.provideMerge(Layer.succeed(FetchHttpClient.Fetch, account.fetch)),
+        ),
+        Layer.succeed(AskHostname, (hostname, path) =>
+          Effect.promise(async () => {
+            const response = await account.fetch(`https://${hostname}${path}`);
+            return { status: response.status, text: await response.text() };
+          }),
+        ),
+        NodeServices.layer,
+        hurried(),
+      ),
+    ),
+  );
+  const run = <A, E>(effect: Effect.Effect<A, E, Layer.Success<typeof layers>>) =>
+    Effect.runPromise(Effect.provide(effect, layers));
+
+  const deployment = (build: SiteBuild, runtime = "first") =>
+    planDeployment({
+      name: "shop",
+      build,
+      runtime: runtimeBuildOf("1.0.0", runtimeCode(runtime)),
+    });
+  const deploy = (build: SiteBuild, runtime?: string) =>
+    deployment(build, runtime).pipe(Effect.flatMap(deploySite));
+
+  const destroy = findOwned("shop").pipe(Effect.flatMap(destroySite));
+
+  return {
+    account,
+    plan: (build: SiteBuild) => run(deployment(build)),
+    deploy: (build: SiteBuild, runtime?: string) => run(deploy(build, runtime)),
+    /** Runs a command until the process dies at one request. `false` if it was done before. */
+    async dieAt(at: number, applied: boolean, command: "destroy" | SiteBuild) {
+      const died = account.stopAt(at, applied);
+      const work =
+        command === "destroy" ? destroy : deploy(command, "new").pipe(Effect.asVoid, Effect.orDie);
+      const fiber = Effect.runFork(Effect.provide(Effect.orDie(work), layers));
+      const result = await Promise.race([
+        died.then(() => true),
+        Effect.runPromise(Fiber.join(fiber)).then(() => false),
+      ]);
+      await Effect.runPromise(Fiber.interrupt(fiber));
+      account.goOn();
+      return result;
+    },
+    rollBack: (release: number | null = null) => run(rollBack("shop", release)),
+    setSecret: (name: string, value: string, ofSite: readonly string[] = []) =>
+      run(setSecret("shop", { name, value: Redacted.make(value) }, ofSite)),
+    addDomain: (hostname: string) => run(addDomain("shop", hostname, { main: false })),
+    removeDomain: (hostname: string) => run(removeDomain("shop", hostname)),
+    destroy: () => run(destroy),
+    /** The home page, or `null` if there is none. */
+    async page(at = address) {
+      const response = await account.visit(at);
+      if (!response.ok) return null;
+      return Schema.decodeUnknownSync(Page)(await response.json());
+    },
+    /** The release that Studio and jobs follow. */
+    activated: () => [...account.databases.values()][0]?.live,
+    preparedBy: () => [...account.databases.values()][0]?.preparedBy,
+    settingOfRuntime: (name: string) =>
+      account.liveVersion("shop-runtime")?.bindings.find((binding) => binding.name === name)?.text,
+  };
+}

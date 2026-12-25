@@ -1,0 +1,109 @@
+import * as Schema from "effect/Schema";
+
+/** Another Worker, database or bucket has a name that this site needs. */
+export class NameTaken extends Schema.TaggedError<NameTaken, { readonly brand: unique symbol }>(
+  "@repo/deploy/NameTaken",
+)("NameTaken", { site: Schema.String, taken: Schema.Array(Schema.String) }) {
+  override get message() {
+    return `This account already has ${this.taken.join(" and ")}, and Pakshi didn't make it. Nothing was changed. Choose another name than "${this.site}" in pakshi.json.`;
+  }
+}
+
+export class NotDeployed extends Schema.TaggedError<NotDeployed, { readonly brand: unique symbol }>(
+  "@repo/deploy/NotDeployed",
+)("NotDeployed", { site: Schema.String }) {
+  override get message() {
+    return `This account has no live Pakshi site called "${this.site}". Put it online with \`pakshi deploy\`, or check the name and the account in pakshi.json.`;
+  }
+}
+
+/** The Runtime can't work with the site's definition. */
+export class DefinitionRefused extends Schema.TaggedError<
+  DefinitionRefused,
+  { readonly brand: unique symbol }
+>("@repo/deploy/DefinitionRefused")("DefinitionRefused", { reason: Schema.String }) {
+  override get message() {
+    return `${this.reason} Nothing was changed for visitors.`;
+  }
+}
+
+export class SecretsMissing extends Schema.TaggedError<
+  SecretsMissing,
+  { readonly brand: unique symbol }
+>("@repo/deploy/SecretsMissing")("SecretsMissing", { names: Schema.Array(Schema.String) }) {
+  override get message() {
+    const commands = this.names.map((name) => `\`pakshi secret set ${name}\``);
+    return `The site reads ${this.names.join(", ")}, which has no value yet. Nothing was changed. Run ${commands.join(" and ")}, then deploy again.`;
+  }
+}
+
+export class NoAnswer extends Schema.TaggedError<NoAnswer, { readonly brand: unique symbol }>(
+  "@repo/deploy/NoAnswer",
+)("NoAnswer", {
+  /** Such as "The new version of the site". */
+  who: Schema.String,
+  last: Schema.String,
+}) {
+  override get message() {
+    return `${this.who} didn't answer as it should within 90 seconds. The last answer was ${this.last}. Visitors still get what was live before. Look at its logs in the Cloudflare dashboard, and run the command again.`;
+  }
+}
+
+/** The site's own code fails before it answers anything. */
+export class SiteCrashed extends Schema.TaggedError<SiteCrashed, { readonly brand: unique symbol }>(
+  "@repo/deploy/SiteCrashed",
+)("SiteCrashed", { release: Schema.Int }) {
+  override get message() {
+    return `Release ${this.release} fails with HTTP 500, so visitors still get what was live before. Look at the errors in the site's logs in the Cloudflare dashboard, fix them and deploy again.`;
+  }
+}
+
+/** The Runtime failed, and trying again at once wouldn't help. */
+export class RuntimeFailed extends Schema.TaggedError<
+  RuntimeFailed,
+  { readonly brand: unique symbol }
+>("@repo/deploy/RuntimeFailed")("RuntimeFailed", {
+  doing: Schema.String,
+  detail: Schema.String,
+}) {
+  override get message() {
+    return `Pakshi's Runtime failed to ${this.doing}: ${this.detail} Look at the Runtime's logs in the Cloudflare dashboard, and run the command again.`;
+  }
+}
+
+/** Visitors have the new release, and the Runtime doesn't know it. */
+export class NotActivated extends Schema.TaggedError<
+  NotActivated,
+  { readonly brand: unique symbol }
+>("@repo/deploy/NotActivated")("NotActivated", { release: Schema.Int, reason: Schema.String }) {
+  override get message() {
+    return `Visitors already get release ${this.release}, but Studio and background jobs still follow the one before. Run \`pakshi deploy\` again to finish. ${this.reason}`;
+  }
+}
+
+export class NoSuchRelease extends Schema.TaggedError<
+  NoSuchRelease,
+  { readonly brand: unique symbol }
+>("@repo/deploy/NoSuchRelease")("NoSuchRelease", {
+  release: Schema.NullOr(Schema.Int),
+  available: Schema.Array(Schema.Int),
+}) {
+  override get message() {
+    const missing =
+      this.release === null
+        ? "There is no release before the live one."
+        : `Cloudflare has no release ${this.release} of this site.`;
+    return this.available.length
+      ? `${missing} You can go back to ${this.available.join(", ")}.`
+      : `${missing} Nothing was changed.`;
+  }
+}
+
+/** A copy of a version needs its files, and Cloudflare has deleted some. */
+export class FilesGone extends Schema.TaggedError<FilesGone, { readonly brand: unique symbol }>(
+  "@repo/deploy/FilesGone",
+)("FilesGone", { worker: Schema.String }) {
+  override get message() {
+    return `Cloudflare no longer has all files of this version of ${this.worker}. Nothing was changed. Build and deploy the site from its source instead.`;
+  }
+}

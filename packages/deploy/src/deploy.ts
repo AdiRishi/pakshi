@@ -1,0 +1,193 @@
+import { randomBytes } from "node:crypto";
+
+import * as Effect from "effect/Effect";
+import * as Redacted from "effect/Redacted";
+
+import { uploadAssets } from "./cloudflare/assets.ts";
+import { consumeQueue, createQueue } from "./cloudflare/queues.ts";
+import { createBucket, createDatabase } from "./cloudflare/storage.ts";
+import {
+  deployVersion,
+  type NewBinding,
+  readVersion,
+  setSchedule,
+  uploadVersion,
+} from "./cloudflare/workers.ts";
+import { everyMinute, isPaired, type Plan } from "./plan.ts";
+import { Progress } from "./progress.ts";
+import { assetsToKeep, writeAssetsRecord } from "./site/assets-record.ts";
+import { type ClaimedWorker, claimWorkers } from "./site/claim.ts";
+import { writeLabel } from "./site/label.ts";
+import type { FoundSite } from "./site/look.ts";
+import { runtimeClient } from "./site/runtime-client.ts";
+import {
+  addressBinding,
+  readText,
+  runtimeFingerprint,
+  runtimeVersion,
+  sharedSecret,
+} from "./site/runtime-version.ts";
+import { switchTo } from "./site/switch.ts";
+
+/** The queue gives a job this many tries before it goes to the queue of failed jobs. */
+const jobRetries = 10;
+
+const createStorage = ({ names, database, bucket, jobs, deadJobs }: FoundSite) =>
+  Effect.all(
+    {
+      database: database === null ? createDatabase(names.database) : Effect.succeed(database),
+      bucket: bucket === null ? createBucket(names.bucket) : Effect.void,
+      jobs: jobs ? Effect.succeed(jobs) : createQueue(names.jobs),
+      deadJobs: deadJobs ? Effect.succeed(deadJobs) : createQueue(names.deadJobs),
+    },
+    { concurrency: "unbounded" },
+  );
+type Storage = Effect.Success<ReturnType<typeof createStorage>>;
+
+/** What the site and a new Runtime share. A new secret for both, unless they have the same one. */
+interface Pair {
+  readonly id: string;
+  readonly secret: Redacted.Redacted | null;
+}
+
+const randomHex = (bytes: number) => randomBytes(bytes).toString("hex");
+
+const pairOf = ({ found }: Plan): Pair =>
+  isPaired(found) && found.site?.label
+    ? { id: found.site.label.pair, secret: null }
+    : { id: randomHex(4), secret: Redacted.make(randomHex(32)) };
+
+/**
+ * Prepares the release. A new Runtime does that before it gets any work, so that a definition that
+ * it refuses changes nothing, and so that its tables are there when it takes over.
+ */
+const prepareRelease = Effect.fn("prepareRelease")(function* (
+  plan: Plan,
+  workers: { readonly site: ClaimedWorker; readonly runtime: ClaimedWorker },
+  { database }: Storage,
+  pair: Pair,
+) {
+  const { build, runtime: code, found, uploadRuntime } = plan;
+  const { site, runtime } = workers;
+  const report = yield* Progress;
+  if (!uploadRuntime) {
+    yield* report("Preparing the database");
+    const client = runtimeClient(runtime, runtime.live, true);
+    return { client, release: yield* client.prepare(build.definition) };
+  }
+  yield* report("Uploading Pakshi's Runtime");
+  const version = yield* uploadVersion(
+    runtime.name,
+    runtimeVersion(found.names, code, {
+      live: runtime.live,
+      database,
+      address: readText(runtime.live, addressBinding) ?? site.url,
+      secret: pair.secret,
+      label: {
+        build: runtimeFingerprint(code),
+        secrets: runtime.label?.secrets ?? 0,
+        pair: pair.id,
+      },
+    }),
+  );
+  yield* deployVersion(runtime.name, runtime.live.id, version.id);
+  yield* report("Preparing the database");
+  const release = yield* runtimeClient(runtime, version, false).prepare(build.definition);
+  yield* deployVersion(runtime.name, version.id);
+  const client = runtimeClient(runtime, version, true);
+  yield* client.status;
+  return { client, release };
+});
+
+/** Cloudflare only connects a queue to a Worker that can read it, so the Runtime is live by now. */
+const connectRuntime = Effect.fn("connectRuntime")(function* (
+  { found: { names, runtime }, connectQueues, setSchedule: needsSchedule }: Plan,
+  { jobs, deadJobs }: Storage,
+) {
+  const consumes = (queue: string) => runtime?.consumes.includes(queue);
+  if (connectQueues) {
+    if (!consumes(names.jobs))
+      yield* consumeQueue(jobs, names.runtime, { retries: jobRetries, deadQueue: names.deadJobs });
+    if (!consumes(names.deadJobs))
+      yield* consumeQueue(deadJobs, names.runtime, { retries: jobRetries });
+  }
+  if (needsSchedule) yield* setSchedule(names.runtime, everyMinute);
+});
+
+const uploadSiteAssets = Effect.fn("uploadSiteAssets")(function* (
+  { build }: Plan,
+  { name, live, label }: ClaimedWorker,
+) {
+  const earlier =
+    label?.release === undefined
+      ? []
+      : assetsToKeep(yield* readVersion(name, live.id, { withCode: true }), build.assets);
+  return yield* uploadAssets(name, build.assets, earlier);
+});
+
+/**
+ * Does what a plan says. It can stop anywhere, and then visitors still get the live release. The
+ * same deployment again finds what is there and goes on.
+ */
+export const deploySite = Effect.fn("deploySite")(function* (plan: Plan) {
+  const { build, found, unchanged } = plan;
+  const { names } = found;
+  const report = yield* Progress;
+  if (plan.missing.length) yield* report(`Creating ${plan.missing.join(", ")}`);
+  const workers = yield* claimWorkers(found);
+  const storage = yield* createStorage(found);
+  const { site, runtime } = workers;
+  const address = readText(runtime.live, addressBinding) ?? site.url;
+
+  if (unchanged) {
+    yield* connectRuntime(plan, storage);
+    if (unchanged.activate)
+      yield* runtimeClient(runtime, runtime.live, true).activate(unchanged.release);
+    return { release: unchanged.release, address, changed: false };
+  }
+
+  const pair = pairOf(plan);
+  const [{ client, release }, { proof, kept }] = yield* Effect.all(
+    [
+      prepareRelease(plan, workers, storage, pair).pipe(
+        Effect.tap(() => connectRuntime(plan, storage)),
+      ),
+      uploadSiteAssets(plan, site),
+    ],
+    { concurrency: "unbounded" },
+  );
+
+  yield* report("Uploading the site");
+  const version = yield* uploadVersion(site.name, {
+    main: build.main,
+    modules: [...build.modules, writeAssetsRecord(build.assets, kept)],
+    compatibility: build.compatibility,
+    bindings: [
+      {
+        type: "service",
+        name: "PAKSHI",
+        service: names.runtime,
+        entrypoint: "SiteApi",
+        props: { release },
+      },
+      { type: "assets", name: "ASSETS" },
+      pair.secret
+        ? { type: "secret_text", name: sharedSecret, text: pair.secret }
+        : { type: "inherit", name: sharedSecret, version_id: site.live.id },
+      ...build.definition.secrets.map((name): NewBinding => ({
+        type: "inherit",
+        name,
+        version_id: site.live.id,
+      })),
+    ],
+    assets: proof,
+    tag: writeLabel({
+      build: build.fingerprint,
+      release,
+      secrets: site.label?.secrets ?? 0,
+      pair: pair.id,
+    }),
+  });
+  yield* switchTo(site, { version, release }, client);
+  return { release, address, changed: true };
+});
