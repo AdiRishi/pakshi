@@ -5,13 +5,14 @@ import { once } from "node:events";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 
-import { checkMistakes } from "@repo/testing/mistakes";
+import { checkMistakes, compilerOf } from "@repo/testing/mistakes";
 
 const here = import.meta.dirname;
 const sites = await readdir(join(here, "sites"));
 
 async function check(site: string) {
-  const compiler = spawn("tsc", ["-p", join(here, "sites", site)], { stdio: "inherit" });
+  const project = join(here, "sites", site);
+  const compiler = spawn(compilerOf(project), ["-p", project], { stdio: "inherit" });
   const [status] = await once(compiler, "exit");
   if (status !== 0) process.exitCode = 1;
 }
