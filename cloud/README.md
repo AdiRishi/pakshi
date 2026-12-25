@@ -23,11 +23,13 @@ The record has two pairs of a build and a version of the Runtime. `wantedBuildId
 
 | Role       | May do                                                                                                                           |
 | ---------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| Deploy key | Deploy one project, roll it back, and read its status                                                                            |
+| Deploy key | Deploy one project, make its preview, roll it back, and read its status                                                          |
 | Developer  | The same, and see everything about the project                                                                                   |
 | Admin      | The same, make and delete projects, change people, deploy keys, domains and secrets, and make links to become an owner in Studio |
 
 People are in an organization, or in one project of it. Whoever is in both has the higher role. One admin keeps the organization: its record points at their membership. Whoever leaves hands that over to another admin first, in one step with leaving, so there always is one, also when two leave at the same moment. If the keeper deletes their account, the organization goes with it. While a project or somebody else needs it, the database refuses, and the account page says what to do first. A deploy key ends with the admin role of whoever made it, because that person may have kept a copy.
+
+**Previews.** The project's record has one preview: its address, its build and when it ends. `src/previews.ts` writes the time first and the address last, and the job `end-old-previews` looks each hour for those whose time is over. A suspension and a deletion only set the time to now, because taking the site offline ends the preview as well. `endPreview` is the one function that ends it for any other reason.
 
 **Domains.** The records in `domains` say which hostnames somebody wants, and how far each was when somebody looked last. The page and `pakshi domain add` look when somebody asks, and each look costs 4 to 7 requests. The job `look-at-main-domains` looks at each main domain once a day, three a minute, and that is enough for 4,320 projects. When a main domain has stopped working, the next one that works takes its place, or the address of the project, and the admins get an email. The project's record names the main one. When the main domain is removed, emails can lead to it for some seconds, until the run has told the Runtime.
 
@@ -93,7 +95,28 @@ const offer = await cloud.offerBuild(project, manifest);
 3. The CLI sends each missing file with `PUT`. The hash and the size are signed into the address. `converge` also checks the hash of each file that it reads, and refuses the build if one is wrong.
 4. The CLI offers the build again. When nothing is missing, `build` can be wanted. The Cloud site then writes the build into its records, and `deploy` takes only what it finds there.
 
-A build has at most 1,000 files, 10 MB in one file, 20 MB of code and 500 MB together. A project keeps the live build and the ten that were offered last, as long as they have less than 2 GB. `offerBuild` deletes the others, and `converge` refuses a build that is gone.
+A build has at most 1,000 files, 10 MB in one file, 20 MB of code and 500 MB together. A project keeps the live build, that of its preview and the ten that were offered last, as long as they have less than 2 GB. `offerBuild` deletes the others, and `converge` refuses a build that is gone.
+
+### Previews
+
+```ts
+const { address, problem } = await cloud.putPreview(project, build);
+await cloud.endPreview(project);
+```
+
+`putPreview` shows a build at `https://<project>--<12 random characters>.<sites domain>`, beside the live site and with its data. It is `refused` for a project that isn't online. A project has one preview. Another build replaces it at the same address, until `endPreview` ends it. `problem` says why the preview can't show its first page. It is `null` if it can.
+
+A preview is code that nobody deployed, next to live data. So everything is closed that isn't needed to look:
+
+- **Its script** is in the namespace `previews`, under the start of its address. It has no secret of the site and no workflows. Its `PAKSHI_SECRET` is random each time, so nobody can run a handler of it.
+- **Its only way to the Runtime** is the edge's `PreviewToRuntime`, which opens the door `preview`. There the Runtime answers the calls that are marked with `reads`, and refuses all others. Of the addresses below `/pakshi/` it has files, the questions of a form and the number of the release. Everything else leads to a page that says that this is only a preview. A Runtime that is older than this door has nothing behind it.
+- **Nobody is signed in,** whatever cookies a request has. `site.rateLimit` counts nothing.
+- **Nothing calls it.** Jobs, workflows, the clock and the domains of customers only know the live site.
+- **The edge** says `noindex` with every answer.
+
+A preview takes about 7 seconds. In the first minute after a preview was made, Cloudflare goes on with the build before for a while, and then the next one takes up to a minute. `putPreview` waits until the new build answers. If that takes longer than 90 seconds, it gives `later`.
+
+The name of the script is written into the project's folder in the bucket before the script is uploaded. `converge` reads it there, so no preview outlives a site that goes offline.
 
 ### Domains of customers
 
@@ -150,6 +173,7 @@ Cloudflare's API takes 1,200 requests in five minutes, from all projects togethe
 | ----------------------------- | ---------------------------- |
 | Deployments with rollbacks    | 3 a minute, and 30 an hour   |
 | Offers of a build             | 120 an hour                  |
+| Previews                      | 6 an hour                    |
 | Links for an owner            | 20 an hour                   |
 | New projects, by organization | 20 an hour                   |
 | Calls that change secrets     | 10 a minute, and 60 an hour  |
@@ -168,6 +192,8 @@ A run that the platform keeps failing at waits longer each time, up to four minu
 | `converge` with nothing to do                       | 9                                    |
 | `converge` to take a site offline                   | 6                                    |
 | `converge` to delete a project                      | about 20                             |
+| `putPreview`                                        | 10                                   |
+| `endPreview`                                        | 1, or 0 without a preview            |
 | `setSecret`, `deleteSecret`                         | 8                                    |
 | `setDomain`                                         | 4 to 7                               |
 | `removeDomain`                                      | 3                                    |
@@ -175,7 +201,7 @@ A run that the platform keeps failing at waits longer each time, up to four minu
 | `isNameTaken`, `findLive`                           | 4                                    |
 | `listSecrets`                                       | 2                                    |
 | `offerBuild`                                        | 0, or 4 to tidy up                   |
-| `reconcile`                                         | 10, and more pages for many projects |
+| `reconcile`                                         | 11, and more pages for many projects |
 | `domainRecords`, `publishRuntime`                   | 0                                    |
 
 Requests to R2's S3 API don't count. So a new Runtime reaches about 35 projects in five minutes.
@@ -227,7 +253,7 @@ To work on the site, `pnpm --filter @repo/cloud-site dev` needs the same names i
 
 1. Deploy a stage of your own with `CLOUD_NAME=pakshi-try-cloud`, `EMAILS_A_DAY=2`, and domains in `arishi.dev`.
 2. Set `BUCKET_KEY_ID` and `BUCKET_KEY_SECRET` to keys for the bucket `pakshi-try-cloud-builds`. Without them, a Worker answers in place of R2's S3 API, and the scenario `uploads` says that it proves nothing about R2. With the keys it proves that a signed address takes one content only, and that the lease of a project and the claim on a domain have one winner.
-3. Run `pnpm --filter @repo/cloud-proof prove`. Name a scenario to run only that one: `change`, `domain`, `edge`, `offline`, `parity`, `stop`, `uploads` or `worker`.
+3. Run `pnpm --filter @repo/cloud-proof prove`. Name a scenario to run only that one: `change`, `domain`, `edge`, `offline`, `parity`, `preview`, `stop`, `uploads` or `worker`.
 4. Delete the stage with `pnpm --filter @repo/cloud-infra run destroy --stage <name>`.
 
 If the script stops halfway, `node cloud/proof/scripts/clean.ts` deletes its projects.
