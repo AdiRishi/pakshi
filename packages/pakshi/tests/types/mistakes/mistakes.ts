@@ -869,3 +869,8 @@ records({
 // 159. A default that isn't a time
 // @ts-expect-error
 field.time({ default: "6.30pm" });
+// 160. A private part inside a text, in a block with a label
+field.richText({
+  // @ts-expect-error
+  blocks: { clip: { label: "Film", fields: { url: field.text({ private: true }) } } },
+});

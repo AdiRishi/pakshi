@@ -9,6 +9,9 @@ interface Common {
   readonly readOnly?: boolean;
 }
 
+/** What staff read for each block. One that isn't here is called after its name. */
+export type BlockLabels = { readonly [block: string]: string };
+
 export type Fields = { readonly [name: string]: FieldDefinition };
 
 export type FieldDefinition =
@@ -31,6 +34,7 @@ export type FieldDefinition =
       readonly kind: "richText";
       readonly translated?: boolean;
       readonly blocks?: { readonly [name: string]: Fields };
+      readonly labels?: BlockLabels;
     })
   | (Common & {
       readonly kind: "number";
@@ -82,6 +86,7 @@ export type FieldDefinition =
   | (Common & {
       readonly kind: "blocks";
       readonly types: { readonly [name: string]: Fields };
+      readonly labels?: BlockLabels;
     });
 
 export type FieldKind = FieldDefinition["kind"];

@@ -15,9 +15,9 @@ export {
 } from "./deployers.ts";
 export type { EmailRefused, OutgoingEmail } from "./email.ts";
 export { exportWaitSeconds } from "./export-wait.ts";
-export type { FieldDefinition, FieldKind, Fields } from "./fields.ts";
+export type { BlockLabels, FieldDefinition, FieldKind, Fields } from "./fields.ts";
 export { formInputs } from "./form-inputs.ts";
-export { labelOf } from "./labels.ts";
+export { blockLabelOf, labelOf } from "./labels.ts";
 export { hiddenFields, startOf } from "./show-if.ts";
 export type {
   CapacityRule,

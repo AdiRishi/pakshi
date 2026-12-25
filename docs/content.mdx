@@ -144,6 +144,8 @@ When staff change the address of a published entry, the old address leads to the
 | `field.blocks({ types })` | Sections of different shapes, for a page that staff put together. |
 | `field.richText({ blocks })` | A quote or a video between two paragraphs. |
 
+Staff read the name of a section or a block, made from its name in your code. To choose other words, give it a `label` and its `fields`: `{ quote: { label: "Citation", fields: { words: field.text() } } }`. Reading it stays the same.
+
 Each item has an `id` that stays the same when staff move it, so a record can point at it. `type` says which kind of section it is:
 
 ```tsx title="src/sections.tsx"

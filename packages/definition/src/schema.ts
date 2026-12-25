@@ -25,6 +25,7 @@ export const FieldsSchema: Schema.Codec<Fields> = Schema.Record(
   Schema.suspend((): Schema.Codec<FieldDefinition> => Field),
 );
 const BlockTypes = Schema.Record(Name, FieldsSchema);
+const labels = { labels: optional(Schema.Record(Name, Schema.String)) };
 
 const kind = <const Kind extends FieldDefinition["kind"], const Rest extends Schema.Struct.Fields>(
   name: Kind,
@@ -41,7 +42,7 @@ const Field = Schema.Union([
     maxLength: optional(Schema.Int),
   }),
   kind("slug", { ...label, ...translated, from: Name }),
-  kind("richText", { ...common, ...translated, blocks: optional(BlockTypes) }),
+  kind("richText", { ...common, ...translated, ...labels, blocks: optional(BlockTypes) }),
   kind("number", {
     ...common,
     default: optional(Schema.Finite),
@@ -76,7 +77,7 @@ const Field = Schema.Union([
     min: optional(Schema.Int),
     max: optional(Schema.Int),
   }),
-  kind("blocks", { ...common, types: BlockTypes }),
+  kind("blocks", { ...common, ...labels, types: BlockTypes }),
 ]);
 
 const Capacity = Schema.Struct({

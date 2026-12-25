@@ -472,3 +472,39 @@ const weekly = defineSite({
 await weekly.data.classes.create({ weekday: "Tuesday", ends: "10:30" });
 const evening = await weekly.data.classes.list({ where: { starts: { gte: "18:00" } } });
 look(evening.items.map(({ starts }) => weekly.at("2027-06-01", starts)));
+
+// A block with a label for staff has the same type as one without.
+const magazine = defineSite({
+  name: "x",
+  timeZone: "Indian/Mauritius",
+  languages: ["fr"],
+  data: {
+    stories: content({
+      fields: {
+        body: field.richText({
+          blocks: {
+            quote: {
+              label: "Citation",
+              fields: { words: field.text(), who: field.text({ optional: true }) },
+            },
+            film: { label: field.text(), url: field.text() },
+          },
+        }),
+        parts: field.blocks({
+          types: {
+            fact: { label: "Fait", fields: { text: field.text() } },
+            photo: { image: field.image() },
+          },
+        }),
+      },
+    }),
+  },
+});
+const tale = (await magazine.data.stories.get("id"))!;
+look(
+  RichText({
+    value: tale.body,
+    blocks: { quote: ({ words, who }) => who ?? words, film: ({ label, url }) => label + url },
+  }),
+);
+look(tale.parts.map((part) => (part.type === "fact" ? part.text : part.image.url)));

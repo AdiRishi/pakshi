@@ -1,6 +1,7 @@
-import type { FieldDefinition } from "@repo/definition";
+import type { FieldDefinition, Fields as FieldDefinitions } from "@repo/definition";
 
 import type { Problem } from "../advice.ts";
+import type { Without } from "./client-types.ts";
 import type { BlockValues } from "./field-values.ts";
 import type { Currency, Money } from "./money.ts";
 import type {
@@ -68,6 +69,22 @@ export interface ReferenceField<
   readonly many: Many;
 }
 
+/** The fields of a block, or with what staff read for it: `{ label: "Quote", fields: { ... } }`. */
+type Block = Fields | LabelledBlock;
+interface LabelledBlock {
+  /** What staff read in Studio. Made from the name if you leave it out. */
+  readonly label: string;
+  readonly fields: Fields;
+}
+/** The fields of each block, however it was written. */
+type FieldsOfBlocks<B extends Record<string, Block>> = {
+  readonly [K in keyof B]: B[K] extends { label: string; fields: infer F extends Fields }
+    ? F
+    : B[K] extends Fields
+      ? B[K]
+      : never;
+};
+
 interface Common<O extends boolean, P extends boolean, R extends boolean> {
   /** What staff read in Studio. Made from the name if you leave it out. */
   label?: string;
@@ -88,6 +105,14 @@ interface InLanguages<T extends boolean, D = never> {
   readonly translated: T;
   readonly startsAs: D;
 }
+
+type ProblemsInText<F> = {
+  readonly [
+    N in keyof F as F[N] extends { private: true } | { kind: "reference" } ? N : never
+  ]: F[N] extends { private: true }
+    ? Problem<"A block in a text can't have a private field, because the text goes to the page as a whole. Make a private field beside it.">
+    : Problem<"include doesn't reach into a text. Make the reference a field beside it.">;
+};
 
 interface FieldFunctions {
   text<
@@ -124,31 +149,31 @@ interface FieldFunctions {
     O extends boolean = false,
     P extends boolean = false,
     R extends boolean = false,
-    const B extends Record<string, Fields> = {},
+    const B extends Record<string, Block> = {},
     T extends boolean = false,
   >(
     options?: Common<O, P, R> & {
       translated?: T;
-      /** Parts that staff can put between two paragraphs, such as `{ video: { url: field.text() } }`. `<RichText>` asks how to show each. */
+      /**
+       * Parts that staff can put between two paragraphs, such as `{ video: { url: field.text() } }`.
+       * With a label for staff it is `{ video: { label: "Film", fields: { url: field.text() } } }`.
+       * `<RichText>` asks how to show each.
+       */
       blocks?: B & {
-        readonly [K in keyof B]: {
-          readonly [
-            N in keyof B[K] as B[K][N] extends { private: true } | { kind: "reference" } ? N : never
-          ]: B[K][N] extends { private: true }
-            ? Problem<"A block in a text can't have a private field, because the text goes to the page as a whole. Make a private field beside it.">
-            : Problem<"include doesn't reach into a text. Make the reference a field beside it.">;
-        };
+        readonly [K in keyof B]: B[K] extends { label: string; fields: infer F }
+          ? { readonly fields: ProblemsInText<F> }
+          : ProblemsInText<B[K]>;
       };
     },
   ): Field<
     "richText",
-    RichTextValue<BlockValues<B>>,
-    RichTextValue<BlockValues<B>>,
+    RichTextValue<BlockValues<FieldsOfBlocks<B>>>,
+    RichTextValue<BlockValues<FieldsOfBlocks<B>>>,
     O,
     false,
     P,
     R
-  > & { readonly blocks: B } & InLanguages<T>;
+  > & { readonly blocks: FieldsOfBlocks<B> } & InLanguages<T>;
 
   /** A whole number, unless you set `decimals`. `min` and `max` hold when people save at once, too. */
   number<
@@ -283,18 +308,37 @@ interface FieldFunctions {
     options: Common<O, P, R> & { fields: F; min?: number; max?: number },
   ): ListField<F, O, P, R>;
 
-  /** Items of different shapes that staff add and drag. `type` says which one an item is. */
+  /** Items of different shapes that staff add and drag. `type` says which one an item is. Each has its fields, or a label for staff as well: `{ film: { label: "Film", fields: { url: field.text() } } }`. */
   blocks<
-    const B extends Record<string, Fields>,
+    const B extends Record<string, Block>,
     O extends boolean = false,
     P extends boolean = false,
     R extends boolean = false,
   >(
     options: Common<O, P, R> & { types: B },
-  ): BlocksField<B, O, P, R>;
+  ): BlocksField<FieldsOfBlocks<B>, O, P, R>;
 }
 
-const kind = (name: FieldDefinition["kind"]) => (options?: Omit<FieldDefinition, "kind">) =>
+const isLabelled = (block: Block): block is LabelledBlock =>
+  !(block.label === undefined || block.label instanceof Object);
+
+/** Keeps the labels of blocks apart from their fields, as the definition has them. */
+function divideBlocks(blocks: { readonly [name: string]: Block }) {
+  const all = Object.entries(blocks);
+  const labels = all.flatMap(([name, block]) => (isLabelled(block) ? [[name, block.label]] : []));
+  return {
+    fields: Object.fromEntries(
+      // SAFETY: Only `field` makes a field, and it is its definition.
+      all.map(([name, block]) => [
+        name,
+        (isLabelled(block) ? block.fields : block) as FieldDefinitions,
+      ]),
+    ),
+    ...(labels.length > 0 && { labels: Object.fromEntries(labels) }),
+  };
+}
+
+const kind = (name: FieldDefinition["kind"]) => (options?: Without<FieldDefinition, "kind">) =>
   // SAFETY: A field is its definition as data. What else is in its type, such as `hasDefault`, is
   // only there for the compiler, and nothing reads it when the site runs.
   ({ ...options, kind: name }) as never;
@@ -303,7 +347,11 @@ const kind = (name: FieldDefinition["kind"]) => (options?: Omit<FieldDefinition,
 export const field: FieldFunctions = {
   text: kind("text"),
   slug: kind("slug"),
-  richText: kind("richText"),
+  richText: ({ blocks, ...options } = {}) => {
+    if (!blocks) return kind("richText")(options);
+    const { fields, ...labels } = divideBlocks(blocks);
+    return kind("richText")({ ...options, blocks: fields, ...labels });
+  },
   number: kind("number"),
   money: kind("money"),
   boolean: kind("boolean"),
@@ -317,5 +365,8 @@ export const field: FieldFunctions = {
   reference: kind("reference"),
   privateLink: kind("privateLink"),
   list: kind("list"),
-  blocks: kind("blocks"),
+  blocks: ({ types, ...options }) => {
+    const { fields, ...labels } = divideBlocks(types);
+    return kind("blocks")({ ...options, types: fields, ...labels });
+  },
 };
