@@ -66,9 +66,18 @@ export const rewindDatabase = Effect.fn("rewindDatabase")(function* <
     const [rows] = yield* askDatabase(database, [{ sql: `SELECT number FROM pakshi_releases` }]);
     const known = (yield* readNumbers(rows)).flat();
     const later = releases.filter(([number]) => !known.includes(number));
-    // At least one, because it also runs the migrations of the live Runtime.
-    for (const [, definition] of later.length ? later : releases.slice(-1))
-      yield* prepare(yield* decodeDefinition(definition).pipe(Effect.orDie));
+    const live = releases.filter(([, , , liveAt]) => liveAt !== null).slice(-1);
+    // Always the last one that was live, because it also runs the migrations of the live Runtime.
+    for (const [, definition, , liveAt] of new Set([...later, ...live]))
+      yield* decodeDefinition(definition).pipe(
+        Effect.orDie,
+        Effect.flatMap(prepare),
+        // Visitors never got it. It was refused before, or it is only a preview.
+        Effect.catchIf(
+          ({ _tag }) => _tag === "DefinitionRefused" && liveAt === null,
+          () => Effect.void,
+        ),
+      );
     yield* askDatabase(database, [
       { sql: `DELETE FROM pakshi_releases` },
       ...releases.map((params) => ({

@@ -214,7 +214,11 @@ it("takes the records back once, also after a try that stopped anywhere", async 
     const before = contentOf(sql);
     past.push({ at: at.getTime(), content: sql.serialize() });
     doBusiness(sql, 1);
-    sql.prepare("INSERT INTO pakshi_releases VALUES (2, ?, 1, 1)").run(JSON.stringify(definition));
+    const release = sql.prepare("INSERT INTO pakshi_releases VALUES (?, ?, 1, ?)");
+    release.run(2, JSON.stringify(definition), 1);
+    // A preview that doesn't fit the earlier records.
+    const payments = { currencies: { GBP: "strype" } };
+    release.run(3, JSON.stringify({ ...definition, payments }), null);
 
     const { bookmark } = foundBy(await cloud.findMoment(project, at));
     const rewind = (on: Walks["cloud"]) =>
@@ -234,7 +238,7 @@ it("takes the records back once, also after a try that stopped anywhere", async 
     const later = contentOf(sql);
     expect(await rewind(cloud)).toEqual({ status: "done", problem: null });
     expect(contentOf(sql)).toBe(later);
-    expect(sql.prepare("SELECT number FROM pakshi_releases").all()).toHaveLength(2);
+    expect(sql.prepare("SELECT number FROM pakshi_releases").all()).toHaveLength(3);
     return died;
   });
   expect(times).toBeGreaterThan(10);
