@@ -1,4 +1,5 @@
 import type { MessageBatch } from "@cloudflare/workers-types";
+import { formRoutes, previewRoutes } from "@repo/data";
 import { fileRoutes } from "@repo/files/runtime";
 import { Call } from "@repo/runtime";
 import type { JobMessage } from "@repo/runtime/host";
@@ -27,7 +28,9 @@ const options = { disableLogger: true };
 // Three routers, so that nobody reaches from one address what belongs to another.
 const calls = HttpRouter.toWebHandler(siteRoutes.pipe(Layer.provideMerge(shared)), options);
 const pages = HttpRouter.toWebHandler(
-  Layer.mergeAll(fileRoutes, releaseRoute).pipe(Layer.provideMerge(shared)),
+  Layer.mergeAll(fileRoutes, formRoutes, previewRoutes, releaseRoute).pipe(
+    Layer.provideMerge(shared),
+  ),
   options,
 );
 const always = Layer.mergeAll(deployRoutes, staffRoutes, studioRoutes);

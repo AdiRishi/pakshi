@@ -13,7 +13,10 @@ import { orRefuse, refuseIf } from "../refusals.ts";
 import { findCollection } from "../schema/collections.ts";
 import { fieldsOf, isContent, keyOf, type Collection } from "../schema/layout.ts";
 import { filesIn, storedOr } from "../values/decode.ts";
-import { encode, refuseProblems, type Stored } from "../values/encode.ts";
+import { encode, type Stored } from "../values/encode.ts";
+import { refuseProblems } from "../values/problems.ts";
+import { compareWithLive, Live } from "./changed.ts";
+import { summaryOf } from "./summary.ts";
 
 const Values = Schema.Record(Schema.String, Schema.Json);
 
@@ -31,6 +34,7 @@ export const writeDraft = Schema.encodeSync(DraftText);
 const Entry = Schema.Struct({
   id: Schema.String,
   draft: DraftText,
+  live: Schema.fromJsonString(Live),
   /** Another one after every change, so that two people can't overwrite each other. */
   revision: Schema.String,
   publish_at: Schema.NullOr(Schema.Int),
@@ -60,7 +64,8 @@ const readEntry = Effect.fnUntraced(function* ({ collection, id }: EntryName) {
   const [entry] = yield* SqlSchema.findAll({
     Request: Schema.Void,
     Result: Entry,
-    execute: () => sql`SELECT id, draft, revision, publish_at, publish_languages, publish_problem
+    execute:
+      () => sql`SELECT id, draft, live, revision, publish_at, publish_languages, publish_problem
       FROM pakshi_entries WHERE collection = ${collection} AND id = ${id} AND deleted_at IS NULL`,
   })().pipe(Effect.catchTag("SchemaError", Effect.die));
   return entry;
@@ -125,7 +130,7 @@ export const filesOfDraft = ({ definition }: Collection, { shared, languages, se
   return [...new Set([...values.map(({ id }) => id), ...pictures])];
 };
 
-const emptyDraft: Draft = { shared: {}, languages: {}, seo: {} };
+export const emptyDraft: Draft = { shared: {}, languages: {}, seo: {} };
 
 interface ToSave extends EntryName {
   readonly language: string | null;
@@ -148,10 +153,11 @@ export const saveDraft = Effect.fn("data.saveDraft")(function* (input: ToSave) {
     });
   const language = yield* chooseLanguage(input.language);
   const fields = fieldsOf(definition);
-  const { stored, problems } = yield* encode(name, fields, input.values);
+  const { stored, problems } = yield* encode(fields, input.values);
   yield* refuseProblems(name, problems);
 
-  const before = input.revision === null ? emptyDraft : (yield* findEntry(input)).draft;
+  const entry = input.revision === null ? null : yield* findEntry(input);
+  const before = entry?.draft ?? emptyDraft;
   const translated = new Set(
     Object.entries(fields).flatMap(([field, options]) =>
       isTranslated(options) ? [keyOf(field, options)] : [],
@@ -169,7 +175,7 @@ export const saveDraft = Effect.fn("data.saveDraft")(function* (input: ToSave) {
     },
     seo: input.seo ? { ...before.seo, [language]: input.seo } : before.seo,
   };
-  return yield* storeDraft(collection, input.id, draft, input.revision);
+  return yield* storeDraft(collection, input.id, draft, input.revision, entry?.live);
 });
 
 /** Replaces the whole draft and gives its new revision. */
@@ -178,6 +184,7 @@ export const storeDraft = Effect.fnUntraced(function* (
   id: string,
   draft: Draft,
   revision: string | null,
+  live: Live = {},
 ) {
   const { sql, batch } = yield* Database;
   const files = yield* Files;
@@ -188,17 +195,20 @@ export const storeDraft = Effect.fnUntraced(function* (
   const { name } = collection;
   const text = writeDraft(draft);
   const by = staff?.name ?? null;
+  const summary = yield* summaryOf(collection, draft);
+  const { changed } = yield* compareWithLive(draft, live);
   const save =
     revision === null
       ? [
           sql`INSERT INTO pakshi_entries
-            (collection, id, draft, revision, created_at, updated_at, updated_by)
-            VALUES (${name}, ${id}, ${text}, ${next}, ${now}, ${now}, ${by})`,
+            (collection, id, draft, summary, revision, created_at, updated_at, updated_by)
+            VALUES (${name}, ${id}, ${text}, ${summary}, ${next}, ${now}, ${now}, ${by})`,
         ]
       : [
           isUnchanged({ collection: name, id }, revision),
-          sql`UPDATE pakshi_entries SET draft = ${text}, revision = ${next}, updated_at = ${now},
-            updated_by = ${by} WHERE collection = ${name} AND id = ${id}`,
+          sql`UPDATE pakshi_entries SET draft = ${text}, summary = ${summary},
+            changed = ${changed}, revision = ${next}, updated_at = ${now}, updated_by = ${by}
+            WHERE collection = ${name} AND id = ${id}`,
         ];
   yield* batch([...save, ...files.use(draftOwner(name, id), filesOfDraft(collection, draft))]).pipe(
     Effect.catchTag("RuleBroken", (broken) =>

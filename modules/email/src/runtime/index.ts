@@ -1,10 +1,12 @@
-import { Call, type Module } from "@repo/runtime";
+import { Call, type ExplainJob, type Module } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 import { EmailCalls } from "../contract/index.ts";
 import { Email } from "../email.ts";
-import { EmailJobs, emailJobs } from "./jobs.ts";
+import { deliverJob, EmailJobs, emailJobs } from "./jobs.ts";
 import { emailSending } from "./send.ts";
 import { migrations } from "./tables.ts";
 
@@ -13,7 +15,24 @@ export { cloudflareDelivery } from "./delivery/cloudflare.ts";
 export { siteDelivery } from "./delivery/site.ts";
 export { simulatedDelivery, simulatedEmails } from "./delivery/simulated.ts";
 
-export const emailModule: Module = { id: "email", migrations, calls: EmailCalls, jobs: EmailJobs };
+const readEmail = Schema.decodeUnknownOption(deliverJob.payloadSchema);
+
+const explainJob: ExplainJob = (_, payload) => {
+  const email = Option.getOrUndefined(readEmail(payload));
+  return {
+    area: "records",
+    title: `${email?.to ?? "Somebody"} didn't get the email "${email?.subject ?? ""}"`,
+    advice: "Check the address.",
+  };
+};
+
+export const emailModule: Module = {
+  id: "email",
+  migrations,
+  calls: EmailCalls,
+  jobs: EmailJobs,
+  explainJob,
+};
 
 const siteCalls = EmailCalls.toLayer(
   Effect.gen(function* () {

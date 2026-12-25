@@ -73,6 +73,11 @@ export const siteModule: Module = {
   id: "site",
   migrations: [],
   jobs: SiteJobs,
+  explainJob: () => ({
+    area: "records",
+    title: "Something that the site does by itself failed",
+    advice: "If it stays here, tell whoever built the site.",
+  }),
   schedules: ({ timeZone, handlers }) =>
     handlers.jobs.map(({ name: listed, cron }): Schedule => {
       const { extension, name } = separate(listed);

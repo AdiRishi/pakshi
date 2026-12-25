@@ -11,6 +11,20 @@ class CopyFailed extends Schema.TaggedError<CopyFailed, { readonly brand: unique
   "@repo/files/CopyFailed",
 )("CopyFailed", { cause: Schema.Defect() }) {}
 
+/** The connection ended before the whole part was there. */
+class PartBroken extends Schema.TaggedError<PartBroken, { readonly brand: unique symbol }>(
+  "@repo/files/PartBroken",
+)("PartBroken", { cause: Schema.Defect() }) {}
+
+interface NewPart {
+  readonly id: string;
+  /** From `startParts`. */
+  readonly upload: string;
+  readonly number: number;
+  readonly body: ReadableStream;
+  readonly size: number;
+}
+
 /** The bytes of the files. A bucket that fails is a defect, because no caller can do anything. */
 export class Storage extends Context.Service<
   Storage,
@@ -19,6 +33,17 @@ export class Storage extends Context.Service<
     readonly read: (id: string, range?: R2Range) => Effect.Effect<R2ObjectBody | null>;
     /** A smaller WebP of an image. `null` if there can't be one, and then the original must do. */
     readonly readCopy: (id: string, width: ImageWidth) => Effect.Effect<R2ObjectBody | null>;
+    /** Opens a file that arrives in parts, and gives the name that R2 has for the upload. */
+    readonly startParts: (id: string) => Effect.Effect<string>;
+    /** Gives the tag of the part, which `joinParts` needs. */
+    readonly putPart: (part: NewPart) => Effect.Effect<string, PartBroken>;
+    /** It does nothing if they are one file already. */
+    readonly joinParts: (
+      id: string,
+      upload: string,
+      parts: readonly R2UploadedPart[],
+    ) => Effect.Effect<void>;
+    readonly dropParts: (id: string, upload: string) => Effect.Effect<void>;
     /** At most 100 files at a time, with their copies. */
     readonly remove: (ids: readonly string[]) => Effect.Effect<void>;
   }
@@ -85,6 +110,28 @@ function make(bucket: R2Bucket, images: ImagesBinding): Storage["Service"] {
         ),
       );
     }),
+    startParts: (id) =>
+      Effect.promise(async () => (await bucket.createMultipartUpload(keyOf(id))).uploadId),
+    putPart: ({ id, upload, number, body, size }) =>
+      Effect.tryPromise({
+        try: async () => {
+          // It fails if there are more or fewer bytes, so half a part never counts as arrived.
+          const whole = new FixedLengthStream(size);
+          const [part] = await Promise.all([
+            bucket.resumeMultipartUpload(keyOf(id), upload).uploadPart(number, whole.readable),
+            body.pipeTo(whole.writable),
+          ]);
+          return part.etag;
+        },
+        catch: (cause) => new PartBroken({ cause }),
+      }),
+    joinParts: (id, upload, parts) =>
+      Effect.promise(async () => {
+        if (await bucket.head(keyOf(id))) return;
+        await bucket.resumeMultipartUpload(keyOf(id), upload).complete([...parts]);
+      }),
+    dropParts: (id, upload) =>
+      Effect.promise(() => bucket.resumeMultipartUpload(keyOf(id), upload).abort()),
     remove: (ids) =>
       Effect.promise(() =>
         bucket.delete(

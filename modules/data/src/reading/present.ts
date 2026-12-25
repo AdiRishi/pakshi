@@ -23,7 +23,7 @@ const parseLanguages = Schema.decodeUnknownSync(
 );
 
 /** Looks up the files that some values name. Those of records are always private. */
-const findFiles = Effect.fnUntraced(function* (uses: readonly FileUse[]) {
+export const findFiles = Effect.fnUntraced(function* (uses: readonly FileUse[]) {
   const files = yield* Files;
   const find = (isPrivate: boolean) => {
     const ids = uses.filter((use) => use.private === isPrivate).map(({ id }) => id);
@@ -96,6 +96,6 @@ export const present = Effect.fnUntraced(function* (
   });
 });
 
-const describeImage = ({ id, url, width, height }: FoundFile, alt: string): Json => ({
+export const describeImage = ({ id, url, width, height }: FoundFile, alt: string): Json => ({
   $image: { id, url, alt, width, height },
 });

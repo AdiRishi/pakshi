@@ -24,13 +24,18 @@ interface SiteOptions {
   readonly address: string;
 }
 
-/** Runs a handler from the site's `src/handlers`, or a function of a provider that it brings. */
+/** The site itself. `run` starts a handler from its `src/handlers`, or a function of a provider. */
 export class Site extends Context.Service<
   Site,
-  { readonly run: (handler: string, input: Json) => Effect.Effect<Json, SiteFailed, Call> }
+  {
+    /** Where visitors open it, such as "https://millstreet.example". */
+    readonly address: string;
+    readonly run: (handler: string, input: Json) => Effect.Effect<Json, SiteFailed, Call>;
+  }
 >()("@repo/runtime/Site") {
   static readonly layer = ({ send, secret, address }: SiteOptions) =>
     Layer.succeed(Site, {
+      address,
       run: Effect.fn("Site.run")(function* (handler, input) {
         const { run } = yield* Call;
         const failed = (message: string) => new SiteFailed({ handler, message });

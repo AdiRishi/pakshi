@@ -42,7 +42,9 @@ const callOf = ({ session, guest, staff }: Person) =>
     release: { number: 1, definition },
     extension: null,
     files: [],
-    visitor: staff ? null : { session: session ?? null, guest: guest ?? null, address: null },
+    visitor: staff
+      ? null
+      : { session: session ?? null, guest: guest ?? null, preview: null, address: null },
     staff: staff ?? null,
     run: null,
     after: () => undefined,

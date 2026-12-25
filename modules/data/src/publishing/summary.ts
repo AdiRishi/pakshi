@@ -1,0 +1,52 @@
+import type { FieldDefinition, Json } from "@repo/definition";
+import { Call } from "@repo/runtime";
+import * as Effect from "effect/Effect";
+
+import { columnTypeOf, type Collection } from "../schema/layout.ts";
+import { identifier, literal } from "../schema/text.ts";
+import { valuesIn, type Draft } from "./draft.ts";
+
+/** What a list can show. Longer texts and lists stay in the draft, which can be large. */
+export const fitsInList = (field: FieldDefinition) =>
+  field.kind === "image" ||
+  (columnTypeOf(field) !== null &&
+    field.kind !== "privateLink" &&
+    !(field.kind === "text" && field.multiline));
+
+/** The short values of a draft in each language, so that a list never has to read whole drafts. */
+export const summaryOf = Effect.fnUntraced(function* (collection: Collection, draft: Draft) {
+  const { languages } = (yield* Call).release.definition;
+  const short = [...collection.fields.values()].filter(({ field }) => fitsInList(field));
+  const summary = languages.map((language) => {
+    const values = valuesIn(collection, draft, language, languages[0]);
+    const own = short.flatMap(({ key }): [string, Json][] => {
+      const value = values[key] ?? null;
+      return value === null ? [] : [[key, value]];
+    });
+    return [language, Object.fromEntries(own)];
+  });
+  return JSON.stringify(Object.fromEntries(summary));
+});
+
+const system = {
+  id: "id",
+  updatedAt: "updated_at",
+  deletedAt: "deleted_at",
+  publishedAt: "published_at",
+};
+
+/** The drafts of a collection in one language, to read them like what is published. */
+export function draftsOf(collection: Collection, language: string, isDeleted = false): Collection {
+  const { name, table, fields } = collection;
+  return {
+    ...collection,
+    source: `(SELECT n.id, n.revision, n.changed, n.publish_at, n.publish_languages,
+        n.publish_problem, n.updated_at, n.updated_by, n.deleted_at,
+        (SELECT min(l.published_at) FROM ${identifier(table)} l WHERE l.id = n.id) AS published_at,
+        coalesce(n.summary -> ${literal(`$."${language}"`)}, '{}') AS more
+      FROM pakshi_entries n WHERE n.collection = ${literal(name)}
+        AND n.deleted_at IS ${isDeleted ? "NOT NULL" : "NULL"})`,
+    fields: new Map([...fields].map(([field, stored]) => [field, { ...stored, place: "more" }])),
+    system: new Map(Object.entries(system)),
+  };
+}

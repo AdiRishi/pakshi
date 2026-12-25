@@ -53,6 +53,8 @@ export interface RichText {
   readonly plain: string;
 }
 export interface Transcript {
+  /** The subtitle file. */
+  readonly id: string;
   readonly lines: readonly { readonly at: number; readonly text: string }[];
   readonly plain: string;
   readonly url: string;
@@ -85,6 +87,7 @@ export interface CallMessage {
   readonly visitor: {
     readonly session: string | null;
     readonly guest: string | null;
+    readonly preview: string | null;
     readonly address: string | null;
   } | null;
   /** The extension that asks, by its id, or `null` for the site itself. */

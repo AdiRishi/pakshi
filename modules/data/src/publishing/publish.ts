@@ -14,10 +14,12 @@ import { Collections } from "../schema/collections.ts";
 import { fieldsOf, type Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 import { problemsIn } from "../values/check.ts";
-import { refuseProblems, type Stored } from "../values/encode.ts";
+import type { Stored } from "../values/encode.ts";
+import { refuseProblems } from "../values/problems.ts";
 import { savingRules } from "../writing/rules.ts";
 import { divide } from "../writing/saving.ts";
 import { chooseAddresses, takeAddresses, withSlugs } from "./addresses.ts";
+import { compareWithLive } from "./changed.ts";
 import {
   filesOfDraft,
   findContent,
@@ -27,6 +29,7 @@ import {
   valuesIn,
   writeDraft,
   type Draft,
+  type Entry,
   type EntryName,
 } from "./draft.ts";
 import { inTheWay } from "./in-the-way.ts";
@@ -38,7 +41,7 @@ export interface ToPublish extends EntryName {
   readonly revision: string;
 }
 
-const writeSeo = Schema.encodeSync(Schema.fromJsonString(Seo));
+export const writeSeo = Schema.encodeSync(Schema.fromJsonString(Seo));
 
 /** The finished values of each language, or a refusal that lists what is missing. */
 export const finished = Effect.fnUntraced(function* (
@@ -61,8 +64,8 @@ export const finished = Effect.fnUntraced(function* (
     chosen.map((language) => [language, valuesIn(collection, draft, language, known[0])]),
   );
   const problems = [...values].flatMap(([language, stored]) =>
-    problemsIn(name, fieldsOf(definition), withoutHidden(collection, stored)).map((problem) =>
-      known.length > 1 ? { ...problem, message: `In ${language}: ${problem.message}` } : problem,
+    problemsIn(fieldsOf(definition), withoutHidden(collection, stored)).map((problem) =>
+      known.length > 1 ? { ...problem, language } : problem,
     ),
   );
   yield* refuseProblems(name, problems);
@@ -74,7 +77,7 @@ export const publish = Effect.fn("data.publish")(function* (input: ToPublish) {
   const collection = yield* findContent(input.collection);
   const entry = yield* findEntry(input);
   const values = yield* finished(collection, entry.draft, input.languages);
-  const attempt = publishValues(collection, input, entry.draft, values);
+  const attempt = publishValues(collection, input, entry, values);
   return yield* attempt.pipe(
     // Somebody took the slug that Pakshi was about to give, so it makes another.
     Effect.retry({ times: 3, while: (error) => error._tag === "SlugTaken" }),
@@ -94,7 +97,7 @@ class SlugTaken extends Schema.TaggedError<SlugTaken, { readonly brand: unique s
 const publishValues = Effect.fnUntraced(function* (
   collection: Collection,
   { id, revision }: ToPublish,
-  draft: Draft,
+  { draft, live: liveBefore }: Entry,
   finishedValues: ReadonlyMap<string, Stored>,
 ) {
   const { sql, batch } = yield* Database;
@@ -118,6 +121,7 @@ const publishValues = Effect.fnUntraced(function* (
     ]),
   );
   const languages = [...values.keys()];
+  const { live, changed } = yield* compareWithLive(draft, liveBefore, languages);
 
   const rows = [...values].map(([language, stored]) => {
     const { columns, more } = divide(collection.fields.values(), stored);
@@ -157,7 +161,7 @@ const publishValues = Effect.fnUntraced(function* (
         ${JSON.stringify(languages)}, ${now}, ${staff?.name ?? null}
       FROM pakshi_versions WHERE collection = ${name} AND entry = ${id}`,
     sql`UPDATE pakshi_entries SET revision = ${crypto.randomUUID()}, publish_at = NULL,
-      publish_languages = NULL, publish_problem = NULL
+      publish_languages = NULL, publish_problem = NULL, live = ${live}, changed = ${changed}
       WHERE collection = ${name} AND id = ${id}`,
     ...files.use(versionOwner(name, id, version), filesOfDraft(collection, draft)),
     ...(yield* tellSite(collection, id, rows, now)),

@@ -10,6 +10,7 @@ export function readVisitor(headers: Headers): Visitor {
   return {
     session: cookie(cookies, "session"),
     guest: cookie(cookies, "guest"),
+    preview: cookie(cookies, "preview"),
     address: headers.get("CF-Connecting-IP"),
   };
 }
@@ -22,6 +23,7 @@ export function watchGuest(visitor: Visitor | null) {
   let read = false;
   const seen = visitor && {
     session: visitor.session,
+    preview: visitor.preview,
     address: visitor.address,
     get guest() {
       read ||= visitor.guest !== null;

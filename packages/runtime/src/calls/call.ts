@@ -2,6 +2,8 @@ import type { SiteDefinition } from "@repo/definition";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 
+import type { Area } from "./contract.ts";
+
 /** One version of a site's definition. Two can answer at once while a deployment switches. */
 export interface Release {
   readonly number: number;
@@ -14,6 +16,8 @@ export interface Visitor {
   readonly session: string | null;
   /** Remembers a browser that hasn't signed in. */
   readonly guest: string | null;
+  /** Shows a draft to a member of staff. Only the data module reads it. */
+  readonly preview: string | null;
   readonly address: string | null;
 }
 
@@ -21,6 +25,8 @@ export interface Staff {
   readonly id: string;
   readonly name: string;
   readonly email: string;
+  /** What their role lets them do. */
+  readonly areas: readonly Area[];
 }
 
 /** What belongs to one request, one job or one click in Studio. */

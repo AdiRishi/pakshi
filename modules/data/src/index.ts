@@ -1,6 +1,9 @@
 export { Accounts } from "./accounts.ts";
 export { DataCalls, type Change, type DataInput, type Row } from "./contract/index.ts";
 export { dataLayer, dataModule } from "./module.ts";
+export { formRoutes } from "./forms/routes.ts";
+export { currentPreview } from "./previews/previews.ts";
+export { previewRoutes } from "./previews/routes.ts";
 export { deleteEntry } from "./publishing/delete-entry.ts";
 export { saveDraft } from "./publishing/draft.ts";
 export { publish } from "./publishing/publish.ts";
@@ -9,4 +12,5 @@ export { unpublish } from "./publishing/unpublish.ts";
 export { listVersions, restoreVersion } from "./publishing/versions.ts";
 export { refusalOf } from "./refusals.ts";
 export { dropUnused } from "./schema/drop-unused.ts";
+export { Collections } from "./schema/collections.ts";
 export { Records, type RecordName, type RecordToMake } from "./writing/records.ts";

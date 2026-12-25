@@ -275,7 +275,9 @@ it("holds a place while somebody pays, and tells nobody but left", async () => {
       }).pipe(Effect.catchTag("RuleBroken", (broken) => Effect.fail(refusalOf(broken) ?? broken))),
     );
   const soon = (minutes: number) => new Date(Date.now() + minutes * 60_000);
-  const guest = (name: string) => ({ visitor: { session: null, guest: name, address: null } });
+  const guest = (name: string) => ({
+    visitor: { session: null, guest: name, preview: null, address: null },
+  });
 
   await inBatch(({ hold }) => hold([booking("one", "a@x.com")], { until: soon(30), by: "a" }));
   expect((await site.list("bookings")).items).toEqual([]);

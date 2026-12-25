@@ -1,6 +1,7 @@
 import type { SiteDefinition } from "@repo/definition";
 import type * as Effect from "effect/Effect";
 
+import type { ExplainJob, FindAttention } from "./attention/attention.ts";
 import type { AnyCalls } from "./calls/dispatch.ts";
 import type { Migrations } from "./database/migrations.ts";
 import type { Schedule } from "./jobs/schedules.ts";
@@ -27,6 +28,10 @@ export interface Module<Services = never> {
   readonly prepare?: (next: SiteDefinition) => Effect.Effect<void, Refusal, Services>;
   /** What it does by the clock, for this site. */
   readonly schedules?: (site: SiteDefinition) => readonly Schedule[];
+  /** What it wants staff to know when they open Studio, such as new orders. */
+  readonly attention?: FindAttention<Services>;
+  /** Tells staff what one of its jobs didn't do. Without it, only owners see that something failed. */
+  readonly explainJob?: ExplainJob;
   /** The settings that this site can't run without. */
   readonly settings?: (site: SiteDefinition) => readonly string[];
 }

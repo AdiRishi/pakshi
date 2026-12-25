@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import type { DataInput, Row } from "../contract/index.ts";
+import { notifyAbout } from "../forms/notify.ts";
 import { present } from "../reading/present.ts";
 import { columnsOf, type SavedRow } from "../reading/rows.ts";
 import { orRefuse } from "../refusals.ts";
@@ -128,9 +129,10 @@ const submitted = Effect.fnUntraced(function* (
   };
   const [shown] = yield* present(collection, [row], { withPrivate: true, whole: true });
   const { extension, name } = ownerOf(collection);
-  return yield* (yield* Events).save(
+  const events = yield* (yield* Events).save(
     "form.submitted",
     { collection: name, record: shown ?? {} },
     extension,
   );
+  return [...events, ...(yield* notifyAbout(collection, record.id))];
 });

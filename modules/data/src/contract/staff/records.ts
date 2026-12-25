@@ -16,7 +16,7 @@ const version = Schema.String;
 /** `new` and `handled` are for forms. `deleted` has those of the last 30 days. */
 const show = Schema.Literals(["all", "new", "handled", "deleted"]);
 
-const SavedRecord = Schema.Struct({
+export const SavedRecord = Schema.Struct({
   id: Schema.String,
   version,
   /** Its first text, or else its first value. It can be empty. */

@@ -8,8 +8,9 @@ import * as Schema from "effect/Schema";
 
 import type { Row } from "../contract/index.ts";
 import { keyOf } from "../schema/layout.ts";
+import { inside, itemOf, problemAt, type Place, type Problem } from "./problems.ts";
 import { plainText } from "./rich-text.ts";
-import { describeValue, toScalar } from "./scalars.ts";
+import { toScalar } from "./scalars.ts";
 import { toSlug } from "./slugs.ts";
 import { readSubtitles, toWebVtt } from "./subtitles.ts";
 
@@ -19,13 +20,6 @@ import { readSubtitles, toWebVtt } from "./subtitles.ts";
  * aren't objects, because SQLite's `json_patch` would mix the old one with the new one.
  */
 export type Stored = { readonly [key: string]: Json };
-
-export interface Problem {
-  readonly code: "invalid" | "out_of_range";
-  /** The field of the collection, also when the mistake is deep inside it. */
-  readonly field: string;
-  readonly message: string;
-}
 
 const readObject = Schema.decodeUnknownOption(Schema.JsonObject);
 const readList = Schema.decodeUnknownOption(Schema.Array(Schema.JsonObject));
@@ -37,6 +31,15 @@ const readImage = Schema.decodeUnknownOption(
 );
 const readFile = Schema.decodeUnknownOption(
   Schema.Struct({ $stored: Schema.Struct({ id: Schema.String }) }),
+);
+const readTranscript = Schema.decodeUnknownOption(
+  Schema.Struct({
+    $transcript: Schema.Struct({
+      id: Schema.String,
+      lines: Schema.Array(Schema.Struct({ at: Schema.Finite, text: Schema.String })),
+      plain: Schema.String,
+    }),
+  }),
 );
 const readText = Schema.decodeUnknownOption(
   Schema.Struct({ $text: Schema.Struct({ document: Schema.JsonObject }) }),
@@ -64,6 +67,28 @@ const saveUpload = Effect.fnUntraced(function* (place: number, accepted: Accepts
   return yield* (yield* Files).save(yield* uploaded(place), accepted);
 });
 
+/** A file that was uploaded before, for a field that may not take it. */
+interface NamedFile {
+  readonly id: string;
+  readonly accepts: Accepts;
+  readonly place: Place;
+}
+
+const wrongFiles = Effect.fnUntraced(function* (named: readonly NamedFile[]) {
+  if (!named.length) return [];
+  const ids = [...new Set(named.map(({ id }) => id))];
+  const found = yield* (yield* Files).describe(ids, { private: false });
+  return named.flatMap(({ id, place, accepts: { image, types, maxMb = Infinity } }) => {
+    const file = found.get(id);
+    const problem = (what: string) => [problemAt(place, { is: "other", what })];
+    if (!file) return problem("needs a file that is still there. Upload it again.");
+    if (image && !file.width) return problem("needs a picture.");
+    if (types && !types.includes(file.type))
+      return problem(`needs a file of the type ${types.join(" or ")}.`);
+    return file.bytes > maxMb * 1024 * 1024 ? problem(`can have a file of ${maxMb} MB.`) : [];
+  });
+});
+
 /** The pictures in a formatted text can be anywhere in it, also inside the site's own blocks. */
 const encodeDocument = Effect.fnUntraced(function* (
   value: Json,
@@ -87,31 +112,26 @@ const encodeDocument = Effect.fnUntraced(function* (
  * Turns values of the wire into what is stored. It only looks at the kind of each value, and
  * `problemsIn` looks at the rest, so that staff can save a draft that isn't finished.
  */
-export const encode = Effect.fnUntraced(function* (
-  collection: string,
-  fields: Fields,
-  values: Row,
-) {
+export const encode = Effect.fnUntraced(function* (fields: Fields, values: Row) {
   const problems: Problem[] = [];
+  const named: NamedFile[] = [];
 
   const encodeFields = Effect.fnUntraced(function* (
     fields: Fields,
     values: Row,
-    path: string,
+    place: Place,
   ): Effect.fn.Return<Stored, Refusal, Files | Call> {
     const stored: [string, Json][] = [];
     for (const [name, value] of Object.entries(values)) {
-      const place = path ? `${path}.${name}` : name;
-      const report = (message: string) =>
-        problems.push({ code: "invalid", field: place.split(".")[0] ?? name, message });
       const field = Object.hasOwn(fields, name) ? fields[name] : undefined;
-      if (!field)
-        report(`${collection} has no ${place}. It has ${Object.keys(fields).join(", ")}.`);
-      else if (field.kind === "privateLink") report(`Pakshi makes ${place} itself. Leave it out.`);
+      const here = inside(place, name, field ?? {});
+      const report = (what: string) => problems.push(problemAt(here, { is: "other", what }));
+      if (!field) report(`isn't a field. There are ${Object.keys(fields).join(", ")}.`);
+      else if (field.kind === "privateLink") report("is made by Pakshi. Leave it out.");
       else if (value === null) stored.push([keyOf(name, field), null]);
       else {
-        const encoded = yield* encodeValue(field, value, place);
-        if (encoded === undefined) report(`${collection}.${place} needs ${describeValue(field)}.`);
+        const encoded = yield* encodeValue(field, value, here);
+        if (encoded === undefined) problems.push(problemAt(here, { is: "another kind", field }));
         else stored.push([keyOf(name, field), encoded]);
       }
     }
@@ -121,32 +141,33 @@ export const encode = Effect.fnUntraced(function* (
   const encodeItems = Effect.fnUntraced(function* (
     field: FieldDefinition,
     value: Json,
-    path: string,
+    place: Place,
   ): Effect.fn.Return<Json | undefined, Refusal, Files | Call> {
     const items = Option.getOrUndefined(readList(value));
     if (!items) return undefined;
     const encoded: Json[] = [];
     for (const [index, { id: given, ...values }] of items.entries()) {
-      const place = `${path}.${index + 1}`;
+      const item = itemOf(place, index);
       const id = Predicate.isString(given) ? given : crypto.randomUUID();
       if (field.kind === "list") {
-        encoded.push({ id, ...(yield* encodeFields(field.fields, values, place)) });
+        encoded.push({ id, ...(yield* encodeFields(field.fields, values, item)) });
         continue;
       }
       if (field.kind !== "blocks") return undefined;
       const { type, ...rest } = values;
-      const inside =
+      const blockFields =
         Predicate.isString(type) && Object.hasOwn(field.types, type)
           ? field.types[type]
           : undefined;
-      if (inside && type !== undefined)
-        encoded.push({ id, type, ...(yield* encodeFields(inside, rest, place)) });
+      if (blockFields && type !== undefined)
+        encoded.push({ id, type, ...(yield* encodeFields(blockFields, rest, item)) });
       else
-        problems.push({
-          code: "invalid",
-          field: path.split(".")[0] ?? path,
-          message: `${collection}.${place} needs a type: ${Object.keys(field.types).join(", ")}.`,
-        });
+        problems.push(
+          problemAt(item, {
+            is: "other",
+            what: `needs a type: ${Object.keys(field.types).join(", ")}.`,
+          }),
+        );
     }
     return encoded;
   });
@@ -154,23 +175,32 @@ export const encode = Effect.fnUntraced(function* (
   const encodeValue = Effect.fnUntraced(function* (
     field: FieldDefinition,
     value: Json,
-    path: string,
+    place: Place,
   ): Effect.fn.Return<Json | undefined, Refusal, Files | Call> {
     const upload = Option.getOrUndefined(readUpload(value));
     switch (field.kind) {
       case "list":
       case "blocks":
-        return yield* encodeItems(field, value, path);
+        return yield* encodeItems(field, value, place);
       case "image": {
         if (upload) return [yield* saveUpload(upload.$file, anImage), ""];
         const image = Option.getOrUndefined(readImage(value))?.$image;
-        return image && [image.id, image.alt ?? ""];
+        if (!image) return undefined;
+        named.push({ id: image.id, accepts: anImage, place });
+        return [image.id, image.alt ?? ""];
       }
-      case "file":
+      case "file": {
         if (upload) return yield* saveUpload(upload.$file, accepts(field));
-        return Option.getOrUndefined(readFile(value))?.$stored.id;
+        const file = Option.getOrUndefined(readFile(value))?.$stored;
+        if (!file) return undefined;
+        named.push({ id: file.id, accepts: accepts(field), place });
+        return file.id;
+      }
       case "transcript": {
-        if (!upload) return undefined;
+        if (!upload) {
+          const known = Option.getOrUndefined(readTranscript(value))?.$transcript;
+          return known && [known.id, known.lines, known.plain];
+        }
         const given = yield* uploaded(upload.$file);
         const text = yield* Effect.promise(() => given.text());
         const lines = readSubtitles(text);
@@ -196,22 +226,6 @@ export const encode = Effect.fnUntraced(function* (
     }
   });
 
-  return { stored: yield* encodeFields(fields, values, ""), problems };
+  const stored = yield* encodeFields(fields, values, []);
+  return { stored, problems: [...problems, ...(yield* wrongFiles(named))] };
 });
-
-/** Tells the caller what to correct. */
-export const refuseProblems = (
-  collection: string,
-  problems: readonly Problem[],
-): Effect.Effect<void, Refusal> => {
-  if (!problems.length) return Effect.void;
-  const isInvalid = problems.some(({ code }) => code === "invalid");
-  return Effect.fail(
-    new Refusal({
-      code: isInvalid ? "invalid" : "out_of_range",
-      message: problems.map(({ message }) => message).join("\n"),
-      collection,
-      fields: [...new Set(problems.map(({ field }) => field))],
-    }),
-  );
-};

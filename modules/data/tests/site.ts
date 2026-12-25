@@ -4,8 +4,9 @@ import type {
   Fields,
   SiteDefinition,
 } from "@repo/definition";
+import { Email } from "@repo/email";
 import { Files } from "@repo/files";
-import { Call, Database, Events, Jobs, type Visitor } from "@repo/runtime";
+import { Call, Database, Events, Jobs, Site, type Visitor } from "@repo/runtime";
 import {
   activateRelease,
   addRelease,
@@ -108,7 +109,16 @@ function filesInMemory() {
   return { layer, uses };
 }
 
-type Services = Database | Jobs | Events | Files | Accounts | Collections | Records;
+/** The tests of this module send no emails and have no site. `apps/runtime` tests both. */
+const nobodyElse = Layer.mergeAll(
+  Layer.succeed(Email, { send: () => Effect.die(new Error("This site sends no emails.")) }),
+  Layer.succeed(Site, {
+    address: "https://site.example",
+    run: () => Effect.die(new Error("There is no site to run this.")),
+  }),
+);
+
+type Services = Database | Jobs | Events | Files | Accounts | Collections | Records | Email | Site;
 
 export interface Asker {
   readonly visitor?: Visitor | null;
@@ -118,7 +128,7 @@ export interface Asker {
 type CallName = "data.get" | "data.list" | "data.count" | "data.left" | "data.write";
 /** The session of a visitor is the ID of the account here. */
 export const signedInAs = (session: string): Asker => ({
-  visitor: { session, guest: null, address: null },
+  visitor: { session, guest: null, preview: null, address: null },
 });
 
 export async function openSite(first: SiteDefinition) {
@@ -135,7 +145,7 @@ export async function openSite(first: SiteDefinition) {
         sendBatch: async (messages) => void queue.push(...messages.map(({ body }) => body)),
       }),
     ),
-    Layer.provideMerge(Layer.mergeAll(files.layer, accounts)),
+    Layer.provideMerge(Layer.mergeAll(files.layer, accounts, nobodyElse)),
     Layer.provideMerge(Database.layer(env.DB)),
   );
   const context: Context.Context<Services> = await Effect.runPromise(
@@ -155,7 +165,12 @@ export async function openSite(first: SiteDefinition) {
         extension: null,
         files: uploads,
         visitor,
-        staff: { id: "asha", name: "Asha", email: "asha@example.com" },
+        staff: {
+          id: "asha",
+          name: "Asha",
+          email: "asha@example.com",
+          areas: ["content", "records"],
+        },
         after: (work) => void later.push(work),
       }),
     );

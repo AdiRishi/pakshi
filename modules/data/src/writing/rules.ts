@@ -1,4 +1,3 @@
-import type { Fields } from "@repo/definition";
 import { includedName } from "@repo/definition/check";
 import { Refusal } from "@repo/runtime";
 import * as Predicate from "effect/Predicate";
@@ -9,6 +8,7 @@ import { valueOf } from "../conditions/sql.ts";
 import type { SiteCollections } from "../schema/collections.ts";
 import { holdsMany, isContent, type Collection } from "../schema/layout.ts";
 import { identifier, literal } from "../schema/text.ts";
+import { pointsInto } from "../titles/references.ts";
 import type { cascade } from "./deleting.ts";
 import { usedInside } from "./deleting.ts";
 
@@ -201,12 +201,3 @@ export function deletingRules(
     ...inLists,
   ];
 }
-
-const pointsInto = (fields: Fields, to: string): boolean =>
-  Object.values(fields).some(
-    (field) =>
-      (field.kind === "reference" && field.to === to) ||
-      (field.kind === "list" && pointsInto(field.fields, to)) ||
-      (field.kind === "blocks" &&
-        Object.values(field.types).some((inside) => pointsInto(inside, to))),
-  );

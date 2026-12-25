@@ -13,7 +13,7 @@ import { Signatures } from "./signatures.ts";
 import { migrations } from "./tables.ts";
 
 export { signInDeveloper } from "./developer.ts";
-export { answerSignIn, answerStaff } from "./requests.ts";
+export { answerSignedIn, answerSignIn, answerStaff } from "./requests.ts";
 export { staffAddresses } from "./staff-addresses.ts";
 export { linkForOwner } from "./team/link-for-owner.ts";
 export { readStaff } from "./team/member.ts";

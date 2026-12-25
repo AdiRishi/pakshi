@@ -7,7 +7,8 @@ import type { Row } from "../contract/index.ts";
 import { fieldsOf, keyOf, type Collection } from "../schema/layout.ts";
 import { problemsIn } from "../values/check.ts";
 import { storedOr } from "../values/decode.ts";
-import { encode, refuseProblems, type Problem, type Stored } from "../values/encode.ts";
+import { encode, type Stored } from "../values/encode.ts";
+import { refuseProblems, type Problem } from "../values/problems.ts";
 import { textOf } from "../values/scalars.ts";
 import { toSlug } from "../values/slugs.ts";
 import type { Edit, NewRecord } from "./changes.ts";
@@ -23,7 +24,7 @@ export const readNew = Effect.fnUntraced(function* (
 ) {
   const { name, definition } = collection;
   const fields = fieldsOf(definition);
-  const { stored, problems } = yield* encode(name, fields, asked.values);
+  const { stored, problems } = yield* encode(fields, asked.values);
   const all: [string, Json][] = Object.entries(fields).map(([field, options]) => {
     const key = keyOf(field, options);
     if (options.kind === "privateLink") return [key, newToken()];
@@ -31,7 +32,7 @@ export const readNew = Effect.fnUntraced(function* (
     return [key, key in stored ? (stored[key] ?? null) : storedOr(field, options, stored)];
   });
   const values: Stored = Object.fromEntries(all);
-  yield* refuseProblems(name, [...problems, ...unseen(problems, problemsIn(name, fields, values))]);
+  yield* refuseProblems(name, [...problems, ...unseen(problems, problemsIn(fields, values))]);
   const generatedSlugs = Object.entries(fields).flatMap(([field, options]) => {
     if (options.kind !== "slug" || values[keyOf(field, options)] !== null) return [];
     const source = fields[options.from];
@@ -67,7 +68,6 @@ export const readEdit = Effect.fnUntraced(function* (collection: Collection, ask
       yield* refuseProblems(
         name,
         problemsIn(
-          name,
           { [field]: { kind: "number", decimals: options.decimals ?? 0 } },
           { [keyOf(field, options)]: addition.add },
         ),
@@ -75,11 +75,11 @@ export const readEdit = Effect.fnUntraced(function* (collection: Collection, ask
       add.set(field, addition.add);
     }
   }
-  const { stored, problems } = yield* encode(name, fields, Object.fromEntries(set));
+  const { stored, problems } = yield* encode(fields, Object.fromEntries(set));
   const given: Fields = Object.fromEntries(
     Object.entries(fields).filter(([field, options]) => keyOf(field, options) in stored),
   );
-  yield* refuseProblems(name, [...problems, ...problemsIn(name, given, stored)]);
+  yield* refuseProblems(name, [...problems, ...problemsIn(given, stored)]);
   return {
     version: crypto.randomUUID(),
     values: stored,

@@ -1,6 +1,6 @@
 import type { Context, Visitor } from "./context.ts";
 
-type Kept = "session" | "guest";
+type Kept = "session" | "guest" | "preview";
 
 /** Browsers only accept the `__Host-` prefix and `Secure` with HTTPS, which localhost doesn't have. */
 const isLocal = ({ protocol, hostname }: URL) => protocol === "http:" && hostname === "localhost";
@@ -18,6 +18,7 @@ function readCookie({ headers, url }: Request, kept: Kept) {
 export const visitorOf = (request: Request): Visitor => ({
   session: readCookie(request, "session"),
   guest: readCookie(request, "guest") ?? crypto.randomUUID(),
+  preview: readCookie(request, "preview"),
   address: request.headers.get("CF-Connecting-IP"),
 });
 

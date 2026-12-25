@@ -5,7 +5,7 @@ import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
-import { holdsMany, isContent, systemColumnOf, type Collection } from "../schema/layout.ts";
+import { holdsMany, isContent, type Collection } from "../schema/layout.ts";
 import { describeValue, toScalar, type Scalar } from "../values/scalars.ts";
 
 /** One thing that must be true of an entry. A `where` is a list of them. */
@@ -30,6 +30,7 @@ const system = new Map<string, FieldDefinition>(
     createdAt: { kind: "datetime" },
     updatedAt: { kind: "datetime" },
     publishedAt: { kind: "datetime" },
+    deletedAt: { kind: "datetime" },
     accountId: { kind: "text", optional: true },
     paymentId: { kind: "text", optional: true },
   } as const),
@@ -37,7 +38,7 @@ const system = new Map<string, FieldDefinition>(
 
 /** The names that a filter or an order can use. Lists, pictures and formatted text aren't there. */
 export function comparable(collection: Collection, name: string): FieldDefinition | undefined {
-  if (systemColumnOf(collection, name) !== undefined) return system.get(name);
+  if (collection.system.get(name) !== undefined) return system.get(name);
   const field = collection.fields.get(name)?.field;
   return field && isComparable(field) ? field : undefined;
 }

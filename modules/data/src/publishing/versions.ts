@@ -42,5 +42,6 @@ export const restoreVersion = Effect.fn("data.restoreVersion")(function* (
       message: `This entry has no version ${input.number}.`,
       collection: input.collection,
     });
-  return yield* storeDraft(collection, input.id, version.draft, input.revision);
+  const { live } = yield* findEntry(input);
+  return yield* storeDraft(collection, input.id, version.draft, input.revision, live);
 });

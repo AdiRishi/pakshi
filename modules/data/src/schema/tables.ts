@@ -9,13 +9,18 @@ export const dataMigrations: Migrations = [
       place TEXT NOT NULL CHECK (place IN ('column', 'more')), wanted_at INTEGER NOT NULL,
       PRIMARY KEY (table_name, key)) STRICT`,
 
-    /* What staff work on. The draft holds the values that all languages share, and those of each. */
+    /* What staff work on. The draft holds the values that all languages share, and those of each. A
+       list reads the summary, which has the short ones. "live" says what visitors see, and "changed"
+       in which languages the draft says something else. */
     `CREATE TABLE pakshi_entries (
       collection TEXT NOT NULL, id TEXT NOT NULL,
       draft TEXT NOT NULL, revision TEXT NOT NULL,
+      summary TEXT NOT NULL, live TEXT NOT NULL DEFAULT '{}', changed TEXT NOT NULL DEFAULT '[]',
       created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, updated_by TEXT,
       publish_at INTEGER, publish_languages TEXT, publish_problem TEXT, deleted_at INTEGER,
       PRIMARY KEY (collection, id)) STRICT`,
+    `CREATE INDEX pakshi_entries_updated ON pakshi_entries (updated_at)`,
+    `CREATE INDEX pakshi_entries_due ON pakshi_entries (publish_at) WHERE publish_at IS NOT NULL`,
     `CREATE INDEX pakshi_entries_deleted ON pakshi_entries (deleted_at)
       WHERE deleted_at IS NOT NULL`,
     /* The draft as it was each time that it was published. */
@@ -31,6 +36,16 @@ export const dataMigrations: Migrations = [
       entry TEXT NOT NULL, since INTEGER NOT NULL,
       PRIMARY KEY (collection, field, language, slug)) STRICT`,
     `CREATE INDEX pakshi_addresses_entry ON pakshi_addresses (collection, entry)`,
+
+    /* What staff ask in a form, below the fields that the site has there. */
+    `CREATE TABLE pakshi_questions (
+      form TEXT PRIMARY KEY, questions TEXT NOT NULL, revision TEXT NOT NULL) STRICT`,
+    /* A draft that one browser sees as if it were published. The link opens it once. Both secrets
+       are kept as hashes. "rows" are what the collection's table would have for the entry. */
+    `CREATE TABLE pakshi_previews (
+      link TEXT PRIMARY KEY, browser TEXT UNIQUE, ends_at INTEGER NOT NULL,
+      collection TEXT NOT NULL, entry TEXT NOT NULL, revision TEXT NOT NULL,
+      path TEXT NOT NULL, rows TEXT NOT NULL) STRICT`,
 
     /* These two are only used inside a batch, and are empty after it. The first says what the batch
        has changed, and the second how much room the same records took before. */

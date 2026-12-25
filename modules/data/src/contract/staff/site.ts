@@ -21,13 +21,15 @@ const Collection = Schema.Struct({
   fields: FieldsSchema,
   /** The page of an entry, such as "/$language/news/$slug". Without one there is no preview. */
   path: Schema.NullOr(Schema.String),
+  /** Its records belong to accounts. A new one needs `accountId` among its values. */
+  owned: Schema.Boolean,
   /** Shows a field only while others have these values. What was typed in it stays. */
   showIf: Schema.Record(Schema.String, Filter),
   /** The fields that fit into a list, the most useful first. */
   columns: Schema.Array(Schema.String),
   /** What `where` and `orderBy` can use, also `createdAt`, `updatedAt` and `publishedAt`. */
   filters: Schema.Array(Schema.String),
-  /** What this person may do. Publishing and saving drafts are always allowed for content. */
+  /** What staff may do with it. */
   can: Schema.Struct({
     create: Schema.Boolean,
     change: Schema.Boolean,
