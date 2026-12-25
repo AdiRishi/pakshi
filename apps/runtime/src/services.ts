@@ -7,7 +7,7 @@ import { emailLayer } from "@repo/email/runtime";
 import { filesLayer } from "@repo/files/runtime";
 import { Colours } from "@repo/pages";
 import { Database, Events, Jobs, Limits, Settings, Site } from "@repo/runtime";
-import { attentionLayer, SiteJobsLayer } from "@repo/runtime/host";
+import { attentionLayer, SiteJobsLayer, waitForExport } from "@repo/runtime/host";
 import { staffAddresses, staffLayer } from "@repo/staff/runtime";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -21,7 +21,8 @@ import { delivery } from "./delivery.ts";
 import { modules } from "./modules.ts";
 import { simulatedQueue } from "./simulation/queue.ts";
 
-const { DB, FILES, IMAGES, JOBS, SITE, SITE_ADDRESS, PAKSHI_KEY, PAKSHI_SECRET } = bindings;
+const { FILES, IMAGES, JOBS, SITE, SITE_ADDRESS, PAKSHI_KEY, PAKSHI_SECRET } = bindings;
+const DB = waitForExport(bindings.DB);
 const key = Redacted.make(PAKSHI_KEY);
 
 const kernel = Layer.mergeAll(

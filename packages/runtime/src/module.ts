@@ -2,6 +2,7 @@ import type { SiteDefinition } from "@repo/definition";
 import type * as Effect from "effect/Effect";
 
 import type { ExplainJob, FindAttention } from "./attention/attention.ts";
+import type { BackupRules } from "./backup.ts";
 import type { Call } from "./calls/call.ts";
 import type { AnyCalls } from "./calls/dispatch.ts";
 import type { Migrations } from "./database/migrations.ts";
@@ -39,6 +40,8 @@ export interface Module<Services = never> {
   readonly attention?: FindAttention<Services>;
   /** Tells staff what one of its jobs didn't do. Without it, only owners see that something failed. */
   readonly explainJob?: ExplainJob;
+  /** What a backup has to know about its tables. Everything else in the database is copied. */
+  readonly backup?: BackupRules;
   /** The settings that this site can't run without. */
   readonly settings?: (site: SiteDefinition) => readonly string[];
 }
