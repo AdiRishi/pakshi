@@ -35,7 +35,7 @@ const hasCode = Schema.is(Schema.Struct({ code: Schema.String }));
 /** Cloudflare Email Service, through the `send_email` binding. */
 export const cloudflareDelivery = (binding: SendEmail) =>
   Layer.succeed(Delivery, {
-    deliver: ({ from, to, replyTo, subject, text, html }) =>
+    deliver: ({ from, to, replyTo, unsubscribe, subject, text, html }) =>
       Effect.tryPromise({
         try: () =>
           binding.send({
@@ -45,6 +45,13 @@ export const cloudflareDelivery = (binding: SendEmail) =>
             text,
             html,
             ...(replyTo !== null && { replyTo }),
+            ...(unsubscribe !== null && {
+              // https://datatracker.ietf.org/doc/html/rfc8058
+              headers: {
+                "List-Unsubscribe": `<${unsubscribe}>`,
+                "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+              },
+            }),
           }),
         catch: (error) => {
           // The binding throws this without a code when an argument has the wrong form.

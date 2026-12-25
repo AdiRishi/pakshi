@@ -9,6 +9,8 @@ export interface NewEmail {
   /** Plain paragraphs with an empty line between them. */
   readonly text: string;
   readonly replyTo?: string | undefined;
+  /** Where the reader stops these emails with one click, for the button of their mail service. */
+  readonly unsubscribe?: string | undefined;
   /**
    * Of all emails with this name, only the first is sent, ever. Start it with the name of your
    * module, as in "payments:receipt:<id>".

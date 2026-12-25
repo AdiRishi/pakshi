@@ -7,6 +7,8 @@ import type { NewEmail } from "../email.ts";
 /** Cloudflare Queues takes 128 KB, and an email travels through it as a whole. */
 const mostBytes = 100_000;
 const mostSubject = 900;
+/** Cloudflare Email Service takes headers of 2048 bytes. */
+const mostAddress = 2000;
 
 const refused = (field: string, message: string) =>
   new Refusal({ code: "invalid", message, fields: [field] });
@@ -21,11 +23,19 @@ export const checkEmail = Effect.fnUntraced(function* (email: NewEmail) {
   if (to !== "staff" && !isAddress(to)) return yield* refused("to", "This isn't an email address.");
   if (replyTo !== null && !isAddress(replyTo))
     return yield* refused("replyTo", "This isn't an email address.");
+  const unsubscribe =
+    email.unsubscribe === undefined ? null : (URL.parse(email.unsubscribe)?.href ?? "");
+  // `http:` is for a site on somebody's computer, where no email leaves.
+  if (unsubscribe !== null && (!/^https?:/u.test(unsubscribe) || unsubscribe.length > mostAddress))
+    return yield* refused(
+      "unsubscribe",
+      'unsubscribe needs a whole address, as in site.url("/letters/stop") or a private link\'s url.',
+    );
   if (!subject) return yield* refused("subject", "An email needs a subject.");
   if (subject.length > mostSubject)
     return yield* refused("subject", `A subject has at most ${mostSubject} characters.`);
   if (!text) return yield* refused("text", "An email needs a text.");
   if (new TextEncoder().encode(text).byteLength > mostBytes)
     return yield* refused("text", "This text is too long for an email.");
-  return { to, replyTo, subject, text };
+  return { to, replyTo, unsubscribe, subject, text };
 });

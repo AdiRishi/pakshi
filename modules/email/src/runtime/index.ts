@@ -44,11 +44,12 @@ const siteCalls = EmailCalls.toLayer(
   Effect.gen(function* () {
     const { send } = yield* Email;
     return {
-      "email.send": Effect.fnUntraced(function* ({ replyTo, once, ...email }) {
+      "email.send": Effect.fnUntraced(function* ({ replyTo, unsubscribe, once, ...email }) {
         const { extension } = yield* Call;
         yield* send({
           ...email,
           replyTo: replyTo ?? undefined,
+          unsubscribe: unsubscribe ?? undefined,
           // Two extensions can choose the same name, and so can a module of Pakshi.
           once: once === null ? undefined : `site:${extension ?? ""}:${once}`,
         });

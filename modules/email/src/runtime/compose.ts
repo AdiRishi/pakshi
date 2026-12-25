@@ -47,11 +47,11 @@ function sender(from: string, site: string) {
 }
 
 /** What the queue brings. */
-export type SavedEmail = Pick<OutgoingEmail, "id" | "to" | "replyTo" | "subject" | "text">;
+export type SavedEmail = Pick<OutgoingEmail, "id" | "to" | "replyTo" | "unsubscribe" | "subject" | "text">;
 
 /** Puts the site's name on an email and makes the HTML version. */
 export function composeEmail(
-  { id, to, replyTo, subject, text }: SavedEmail,
+  { id, to, replyTo, unsubscribe, subject, text }: SavedEmail,
   site: SiteDefinition,
   from: string,
 ): OutgoingEmail {
@@ -61,6 +61,7 @@ export function composeEmail(
     from: sender(from, site.name),
     to,
     replyTo,
+    unsubscribe,
     subject,
     text: `${plain}\n\n-- \n${site.name}`,
     html: page(site.name, subject, plain),

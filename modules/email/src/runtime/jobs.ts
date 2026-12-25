@@ -13,6 +13,7 @@ export const deliverJob = call("email.deliver", {
     id: Schema.String,
     to: Schema.String,
     replyTo: Schema.NullOr(Schema.String),
+    unsubscribe: Schema.NullOr(Schema.String),
     subject: Schema.String,
     text: Schema.String,
   },
