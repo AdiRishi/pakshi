@@ -33,6 +33,7 @@ import {
   unscheduleEntry,
   versionsOfEntry,
 } from "./entries/save.ts";
+import { plainMessage } from "./plain-words.ts";
 import { countNew } from "./records/count-new.ts";
 import { exportRecords } from "./records/export.ts";
 import { listRecords } from "./records/list.ts";
@@ -49,20 +50,16 @@ import { openStudio } from "./site.ts";
 type Services = Database | Files | Accounts | Collections | Events | Jobs | Site;
 
 /** The same refusal in the words of whoever clicked, without what the site's developer can do. */
-const inPlainWords = ({ code, message, collection, fields, problems }: Refusal) =>
-  new Refusal({
+const inPlainWords = (refusal: Refusal) => {
+  const { code, collection, fields, problems } = refusal;
+  return new Refusal({
     code,
-    message: problems?.length
-      ? problems
-          .map((one) =>
-            one.language === undefined ? one.message : `${one.language}: ${one.message}`,
-          )
-          .join("\n")
-      : message,
+    message: plainMessage(refusal),
     ...(collection === undefined ? undefined : { collection }),
     ...(fields === undefined ? undefined : { fields }),
     ...(problems === undefined ? undefined : { problems }),
   });
+};
 
 export const staffHandlers = DataStaffCalls.toLayer(
   Effect.gen(function* () {

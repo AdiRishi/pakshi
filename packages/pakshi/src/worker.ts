@@ -9,6 +9,7 @@ import { callerOf } from "./runtime/calls.ts";
 import { runIn, type Context } from "./runtime/context.ts";
 import { rememberGuest, visitorOf } from "./runtime/cookies.ts";
 import { pageOf } from "./worker/page.ts";
+import { asPreview } from "./worker/preview.ts";
 import { questionsFor } from "./worker/questions.ts";
 import { knowsSecret } from "./worker/secret.ts";
 
@@ -72,13 +73,19 @@ export function createSiteWorker({ site, handler }: SiteWorker) {
       }
       if (pathname.startsWith("/pakshi/")) return env.PAKSHI.fetch(request);
 
-      const visitor = visitorOf(request);
+      const known = visitorOf(request);
+      // Without one, the cookie of an old preview means nothing.
+      const isPreview =
+        known.preview !== null &&
+        (await runIn({ ...context, visitor: known }, () => ask("data.preview", {}))) !== null;
+      const visitor = { ...known, preview: isPreview ? known.preview : null };
       const questions = await runIn({ ...context, visitor }, () =>
         questionsFor(request, definition, ask),
       );
       const visit = { ...context, visitor, questions };
       const response = await runIn(visit, () => handler.fetch(request));
-      return nameVersion(request, env, rememberGuest(visit, response));
+      const shown = isPreview ? asPreview(response) : response;
+      return nameVersion(request, env, rememberGuest(visit, shown));
     },
   };
 }
