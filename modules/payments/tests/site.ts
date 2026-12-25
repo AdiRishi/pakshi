@@ -13,6 +13,7 @@ import {
   Limits,
   Refusal,
   Site,
+  Studio,
   type TextLanguage,
   type Visitor,
 } from "@repo/runtime";
@@ -199,6 +200,7 @@ export async function openSite({ definition: site = definition, bankIs }: Option
         if (email.once !== undefined) sent.add(email.once);
         emails.push(email);
       }),
+    sendToStaff: () => Effect.die(new Error("Payments write to buyers only.")),
   });
   const providers = Layer.effect(
     Providers,
@@ -236,7 +238,15 @@ export async function openSite({ definition: site = definition, bankIs }: Option
         },
       }),
     ),
-    Layer.provideMerge(Layer.mergeAll(noFiles, inbox, noSite, Limits.layer(Redacted.make("key")))),
+    Layer.provideMerge(
+      Layer.mergeAll(
+        noFiles,
+        inbox,
+        noSite,
+        Studio.layer(address),
+        Limits.layer(Redacted.make("key")),
+      ),
+    ),
     Layer.provideMerge(Layer.mergeAll(people, Colours.layer)),
     Layer.provideMerge(Database.layer(fragile(env.DB, life))),
   );

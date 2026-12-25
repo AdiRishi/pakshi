@@ -8,6 +8,7 @@ import {
   type Request as WorkerRequest,
 } from "miniflare";
 
+import { freePort } from "./free-port.ts";
 import { connectToRuntime, studioOf, type RuntimeClient } from "./runtime-client.ts";
 
 interface Options {
@@ -21,8 +22,8 @@ interface Options {
   readonly site: (request: Request) => Promise<Response>;
   /** Where visitors open the site. */
   readonly address: string;
-  /** Without it, any port that is free. */
-  readonly port?: number;
+  /** Without it, or if something else uses it, any port that is free. */
+  readonly port?: number | undefined;
   /** What the site and the Runtime share. */
   readonly secret?: string;
   /** Lets a site in another process find it under this name, as the one that Vite runs. */
@@ -73,7 +74,10 @@ export const nothingLeaves = () =>
 
 /** Runs Pakshi's Runtime on this computer. It simulates payments and emails, and nothing leaves. */
 export async function startLocalRuntime(options: Options): Promise<LocalRuntime> {
-  const { worker, studioFiles, storage, site, address, port = 0, sharedAs } = options;
+  const { worker, studioFiles, storage, site, address, sharedAs } = options;
+  // Miniflare could choose one itself, but emails to staff have links to Studio in them.
+  const port = await freePort(options.port);
+  const url = `http://127.0.0.1:${port}/`;
   const name = sharedAs ?? "pakshi-runtime";
   const secret = options.secret ?? randomBytes(32).toString("hex");
   const runtime: MiniflareWorkerConfig = {
@@ -90,6 +94,7 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
         handler: async (request) => toWorker(await site(await fromWorker(request))),
       },
       SITE_ADDRESS: text(address),
+      STUDIO_ADDRESS: text(url),
       PAKSHI_SECRET: text(secret),
       ...Object.fromEntries(
         Object.entries(simulatedTexts).map(([name, value]) => [name, text(value)]),
@@ -126,7 +131,7 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
       },
     ],
   });
-  const { href: url } = await miniflare.ready;
+  await miniflare.ready;
   const sitesDoor = await miniflare.getWorker(door);
 
   const database = await miniflare.getD1Database("DB", name);
