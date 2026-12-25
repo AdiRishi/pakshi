@@ -8,7 +8,7 @@ import { deployOnCloud } from "../cloud/deploy.ts";
 import type { Answer } from "../output.ts";
 import { readRuntime } from "../runtime.ts";
 import { isSpreading } from "../spreading.ts";
-import { NotOnCloud, withSiteOrProject } from "../with-site.ts";
+import { withSiteOrProject } from "../with-site.ts";
 
 export const deploy = ({
   dryRun,
@@ -44,8 +44,5 @@ export const deploy = ({
         : `Nothing has changed. Release ${release} is live at ${address}.`;
       return answer(text, { release, address, changed, isEverywhere, seconds });
     }),
-    Effect.fnUntraced(function* (project) {
-      if (dryRun) return yield* new NotOnCloud();
-      return yield* deployOnCloud(project, yield* buildSite({ again: !prebuilt }));
-    }),
+    dryRun ? null : (project) => deployOnCloud(project, buildSite({ again: !prebuilt })),
   );

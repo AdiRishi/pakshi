@@ -16,7 +16,8 @@ function describe({
   studio,
   earlier,
 }: ProjectStatus) {
-  if (!live && !working && !refused) return `${name} isn't online yet. Run \`npx pakshi deploy\`.`;
+  if (!live && !working && !refused && !suspended)
+    return `${name} isn't online yet. Run \`npx pakshi deploy\`.`;
   return [
     suspended
       ? `Pakshi Cloud has suspended ${name}, so visitors find no site. Its data is still there.`

@@ -57,12 +57,19 @@ export const login = Effect.fnUntraced(
 );
 
 export const logout = Effect.gen(function* () {
-  const { cloud } = yield* openWithLogin;
-  // A login that has ended on the server is as good as gone.
-  yield* cloud.account.logout().pipe(Effect.catchTag("LoginNeeded", () => Effect.void));
+  const hasEnded = yield* openWithLogin.pipe(
+    Effect.flatMap(({ cloud }) => cloud.account.logout()),
+    talkingToCloud,
+    Effect.as(true),
+    // Without a login here or there, nothing is left to end.
+    Effect.catch(({ _tag }) => Effect.succeed(_tag === "LoginNeeded")),
+  );
   yield* loginFile.remove;
+  const text = "This computer has no login for Pakshi Cloud any more.";
   return {
-    text: "This computer has no login for Pakshi Cloud any more.",
-    data: {},
+    text: hasEnded
+      ? text
+      : `${text} But Pakshi Cloud didn't answer. Open "Account" on its website later, and disconnect this computer there too.`,
+    data: { hasEnded },
   } satisfies Answer;
-}).pipe(talkingToCloud, Effect.provide(FetchHttpClient.layer));
+}).pipe(Effect.provide(FetchHttpClient.layer));

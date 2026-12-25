@@ -16,7 +16,7 @@ const CloudflareLayer = Cloudflare.layer.pipe(
   Layer.provideMerge(FetchHttpClient.layer),
 );
 
-export class NotOnCloud extends Schema.TaggedError<NotOnCloud, { readonly brand: unique symbol }>(
+class NotOnCloud extends Schema.TaggedError<NotOnCloud, { readonly brand: unique symbol }>(
   "@pakshi/cli/NotOnCloud",
 )("NotOnCloud", {}) {
   override get message() {
@@ -38,16 +38,17 @@ const forCommand = <A, E, R>(work: Effect.Effect<A, E, R>) =>
 
 /**
  * Runs something for the site in this folder: `own` for one in its owner's Cloudflare account, and
- * `onCloud` for a project on Pakshi Cloud.
+ * `onCloud` for a project on Pakshi Cloud, or `null` if Pakshi Cloud can't do it yet.
  */
-export const withSiteOrProject = <A, E, R, A2, E2 extends KnownError, R2>(
+export const withSiteOrProject = <A, E, R, A2 = never, E2 extends KnownError = never, R2 = never>(
   own: Work<A, E, R>,
-  onCloud: (project: CloudProject) => Effect.Effect<A2, E2, R2 | HttpClient>,
+  onCloud: ((project: CloudProject) => Effect.Effect<A2, E2, R2 | HttpClient>) | null,
 ) =>
   forCommand(
     Effect.gen(function* () {
       const site = yield* readProject;
       if ("account" in site) return yield* inAccount(own, site);
+      if (onCloud === null) return yield* new NotOnCloud();
       const project = { name: site.cloud, params: { project: site.cloud } };
       return yield* openWithLogin.pipe(
         Effect.flatMap(({ cloud }) => onCloud({ ...project, cloud })),
@@ -57,10 +58,4 @@ export const withSiteOrProject = <A, E, R, A2, E2 extends KnownError, R2>(
   );
 
 /** For a command that Pakshi Cloud can't do yet. */
-export const withSite = <A, E, R>(own: Work<A, E, R>) =>
-  forCommand(
-    Effect.gen(function* () {
-      const site = yield* readProject;
-      return yield* "account" in site ? inAccount(own, site) : new NotOnCloud();
-    }),
-  );
+export const withSite = <A, E, R>(own: Work<A, E, R>) => withSiteOrProject(own, null);

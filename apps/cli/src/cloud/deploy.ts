@@ -49,18 +49,24 @@ const openStudio = ({ cloud, params }: CloudProject, studio: string) =>
       text: `Become the owner of its Studio with this link, which works once:\n${url}`,
       ownerLink: url,
     })),
-    Effect.catchTag("AdminNeeded", () =>
+    // The site is live whatever happens here, and the command that is named says what is wrong.
+    Effect.catch(({ _tag }) =>
       Effect.succeed({
-        text: `Studio is at ${studio}. An admin of the organization gets in with \`npx pakshi owner <email>\`.`,
+        text: `Studio is at ${studio}. ${_tag === "AdminNeeded" ? "For an admin of the organization, " : ""}\`npx pakshi owner <email>\` makes the link with which somebody becomes its owner.`,
         ownerLink: null,
       }),
     ),
   );
 
-export const deployOnCloud = Effect.fnUntraced(function* (project: CloudProject, site: SiteBuild) {
+export const deployOnCloud = Effect.fnUntraced(function* <E, R>(
+  project: CloudProject,
+  buildSite: Effect.Effect<SiteBuild, E, R>,
+) {
   const { cloud, params, name } = project;
-  const started = yield* Clock.currentTimeMillis;
+  // Before the build, which takes long, so that a wrong name or an old login shows at once.
   const before = yield* cloud.project.status({ params });
+  const site = yield* buildSite;
+  const started = yield* Clock.currentTimeMillis;
   const build = yield* upload(project, site);
   yield* cloud.project.deploy({ params, payload: { build } });
   const { address, studio, release } = yield* waitUntilLive(project, build);

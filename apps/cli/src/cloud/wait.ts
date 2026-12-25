@@ -13,8 +13,9 @@ export const waitUntilLive = Effect.fnUntraced(
       const { working, live, refused, suspended, address, studio } = yield* cloud.project.status({
         params,
       });
+      // It can still go back to what was live, and nobody has to wait for that.
+      if (refused?.build === build) return yield* new Refused(refused);
       if (working === null) {
-        if (refused?.build === build) return yield* new Refused(refused);
         if (suspended || live?.build !== build)
           return yield* new Refused({
             reason: `Something else was wanted for ${name} while this command waited. \`npx pakshi status\` shows what is live.`,
