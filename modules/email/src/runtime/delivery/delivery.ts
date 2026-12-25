@@ -16,11 +16,14 @@ export class DeliveryRefused extends Schema.TaggedError<
   words: Schema.Struct({ en: Schema.String, fr: Schema.String }),
 }) {}
 
-/** It may work later. */
+/** It may work later. The words are there if staff can do something about it. */
 export class DeliveryFailed extends Schema.TaggedError<
   DeliveryFailed,
   { readonly brand: unique symbol }
->("@repo/email/DeliveryFailed")("DeliveryFailed", { message: Schema.String }) {}
+>("@repo/email/DeliveryFailed")("DeliveryFailed", {
+  message: Schema.String,
+  words: Schema.optionalKey(Schema.Struct({ en: Schema.String, fr: Schema.String })),
+}) {}
 
 /** Hands an email to the service that sends it. */
 export class Delivery extends Context.Service<
