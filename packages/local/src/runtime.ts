@@ -38,8 +38,8 @@ export interface LocalRuntime {
   readonly ask: (request: Request) => Promise<Response>;
   /** Makes this definition live. It throws with the reason if it can't work. */
   readonly use: (definition: SiteDefinition) => Promise<void>;
-  /** What the site has sent, the oldest first. */
-  readonly emails: () => Promise<readonly OutgoingEmail[]>;
+  /** What the site has sent, the oldest first, after the first `skip` ones. */
+  readonly emails: (skip?: number) => Promise<readonly OutgoingEmail[]>;
   /** Signs in to the site's own account, and gives the value of the session's cookie. */
   readonly signIn: (accountId: string) => Promise<string>;
   /** Runs the jobs that are due. */
@@ -187,7 +187,7 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
       const prepared = await post("/deploy/prepare", JSON.stringify(definition));
       await post("/deploy/activate", prepared);
     },
-    emails: async () => JSON.parse(await send("GET", "/simulation/emails")),
+    emails: async (skip = 0) => JSON.parse(await send("GET", `/simulation/emails?skip=${skip}`)),
     signIn: (accountId) => post("/simulation/sign-in", JSON.stringify({ account: accountId })),
     async settle() {
       await post("/simulation/settle");

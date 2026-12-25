@@ -131,7 +131,7 @@ export async function openSite({ binding, answer, staff = [] }: Options = {}) {
     emails: async () => {
       for (const message of queue.splice(0))
         await during(deliver({ message, attempts: 1, dead: false }, jobs.run));
-      return during(simulatedEmails);
+      return during(simulatedEmails(0));
     },
   };
 }
