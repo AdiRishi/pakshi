@@ -172,7 +172,11 @@ const saanjh = defineSite({
 - **If your site has dark colours too,** add them: `dark: { background: "#1d1512", accent: "#ff9b7a", text: "#f7ead3" }`. Put `:root { color-scheme: light dark }` into your stylesheet, or browsers show a colour of their own behind `<Account />` and the others.
 - **To show such a page inside your own,** name yours in `pages`, as `signIn` here, and put `<SignIn />`, `<Account />` or `<Payment />` from `pakshi/react` on it. Your page has the menu and the first heading.
 
-These components show a frame. Your stylesheet and your code don't reach into it, so a mistake on your page can't leak a sign-in code. The frame is as high as what is in it, and your `background` shows through. It is at most 26rem wide, and an account 36rem. Put it into an element of your own to place it.
+These components show a frame with Pakshi's own page in it. Your stylesheet doesn't reach into it. The frame is as high as what is in it, and your `background` shows through. It is at most 26rem wide, and an account 36rem. Put it into an element of your own to place it.
+
+**Scripts on your page can read what is in the frame,** also a sign-in code while somebody types it, because the frame is on the same address as your site. So load no scripts of other companies on such a page, such as adverts, a chat or statistics. If every page of your site has them, leave `signIn`, `account` and `payment` out of `pages`. People then use Pakshi's own pages, and none of your scripts run there. A script on any page can still ask your site for whatever the visitor may see and do, so choose the ones that you load with care.
+
+Your server passes these pages on, so a package that you install there could read them too. The keys of Stripe, Razorpay and mIPS, the passwords of staff and the database stay in Pakshi's own Worker, where no code of your site runs.
 
 ## Pages without JavaScript
 
