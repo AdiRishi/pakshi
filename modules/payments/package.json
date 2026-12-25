@@ -3,7 +3,9 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./provider": "./dist/provider/index.js"
+    "./provider": "./dist/provider/index.js",
+    "./provider-tools": "./dist/provider-tools/index.js",
+    "./provider-cases": "./dist/provider-cases/provider-cases.js"
   },
   "scripts": {
     "compile": "rm -rf dist && tsc",
@@ -11,11 +13,13 @@
   },
   "dependencies": {
     "@cloudflare/workers-types": "catalog:",
+    "@repo/definition": "workspace:*",
     "@repo/runtime": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }
