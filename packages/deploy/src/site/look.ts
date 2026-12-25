@@ -33,6 +33,8 @@ export interface FoundSite {
   readonly runtime: FoundWorker | null;
   readonly database: string | null;
   readonly bucket: string | null;
+  /** The passages and words that a search looks through. It is made before the search indexes. */
+  readonly searchDatabase: string | null;
   readonly jobs: Queue | null;
   readonly deadJobs: Queue | null;
   /** Only a site that has workflows gets it. */
@@ -68,6 +70,7 @@ export const lookAtSite = Effect.fn("lookAtSite")(function* (name: string) {
       runtime: lookAtWorker(names.runtime, names.mark),
       database: findDatabase(names.database),
       bucket: findBucket(names.bucket),
+      searchDatabase: findDatabase(names.searchDatabase),
       queues: findQueues([names.jobs, names.deadJobs]),
       workflows: findWorkflow(names.workflows),
     },
@@ -87,11 +90,13 @@ export const lookAtSite = Effect.fn("lookAtSite")(function* (name: string) {
  * count as Pakshi's if one of the two Workers is. The site's Worker is made first and deleted last.
  */
 export const checkOwner = Effect.fnUntraced(function* (state: FoundSite) {
-  const { names, site, runtime, database, bucket, jobs, deadJobs, workflows } = state;
+  const { names, site, runtime, database, searchDatabase, bucket, jobs, deadJobs, workflows } =
+    state;
   const workers = [site, runtime].flatMap((worker) => worker ?? []);
   const taken = workers.flatMap(({ ours, name }) => (ours ? [] : [`a Worker called ${name}`]));
   if (!workers.some(({ ours }) => ours)) {
     if (database !== null) taken.push(`a database called ${names.database}`);
+    if (searchDatabase !== null) taken.push(`a database called ${names.searchDatabase}`);
     if (bucket !== null) taken.push(`a bucket called ${names.bucket}`);
     for (const queue of [jobs, deadJobs])
       if (queue) taken.push(`a queue called ${queue.queue_name}`);

@@ -95,7 +95,7 @@ export async function openStudio({ origin = withEmail }: Pick<Place, "origin"> =
   await owner.accept(url, "Olga");
   return {
     owner,
-    emails: () => run(simulatedEmails),
+    emails: () => run(simulatedEmails(0)),
     /** Invites somebody, who accepts in a browser of their own. */
     hire: async (role: Role, name: string) => {
       const email = `${name.toLowerCase()}@birds.example`;

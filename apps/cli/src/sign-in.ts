@@ -1,3 +1,5 @@
+import { fileURLToPath } from "node:url";
+
 import { Credentials, SignInNeeded } from "@repo/deploy";
 import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
@@ -12,6 +14,9 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
+/** Cloudflare's own command, which comes with this package. A project may not have it in its PATH. */
+const cf = fileURLToPath(new URL("bin/cf", import.meta.resolve("cf/package.json")));
+
 /** What `cf auth whoami` says. It never prints the token, only the file that has it. */
 const WhoAmI = Schema.fromJsonString(
   Schema.Struct({ authSource: Schema.String, expiresAt: Schema.DateFromString }),
@@ -25,7 +30,7 @@ const LoginFile = Schema.fromJsonString(Schema.Struct({ oauth_token: Schema.NonE
 const readLogin = Effect.gen(function* () {
   const spawner = yield* ChildProcessSpawner;
   const fs = yield* FileSystem.FileSystem;
-  const whoAmI = yield* spawner.string(ChildProcess.make("cf", ["auth", "whoami"]));
+  const whoAmI = yield* spawner.string(ChildProcess.make(process.execPath, [cf, "auth", "whoami"]));
   const { authSource, expiresAt } = yield* Schema.decodeEffect(WhoAmI)(whoAmI);
   const file = /from (.+\.json)$/u.exec(authSource)?.[1] ?? "";
   const { oauth_token } = yield* fs

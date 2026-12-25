@@ -23,6 +23,7 @@
     "@repo/payments": "workspace:*",
     "@repo/razorpay": "workspace:*",
     "@repo/runtime": "workspace:*",
+    "@repo/search": "workspace:*",
     "@repo/staff": "workspace:*",
     "@repo/stripe": "workspace:*",
     "effect": "catalog:"

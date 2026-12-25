@@ -1,5 +1,5 @@
-/** The languages in which Pakshi has texts of its own. */
-export type TextLanguage = "en" | "fr";
+import type { TextLanguage } from "@repo/runtime";
+
 /** The same texts in every language, so that the compiler finds one that is missing. */
 export type Texts<Words> = { readonly [Name in TextLanguage]: Words };
 

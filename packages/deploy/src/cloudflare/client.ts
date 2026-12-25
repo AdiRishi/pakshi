@@ -23,7 +23,9 @@ const origin = "https://api.cloudflare.com/client/v4";
 export type Permission =
   | "Account Settings: Read"
   | "D1: Edit"
+  | "Email Sending: Read"
   | "Queues: Edit"
+  | "Vectorize: Edit"
   | "Workers R2 Storage: Edit"
   | "Workers Scripts: Edit"
   | "Zone: Read";

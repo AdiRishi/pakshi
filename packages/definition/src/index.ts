@@ -1,3 +1,4 @@
+export { readDecimal } from "./amounts.ts";
 export {
   isPlainLocalhost,
   readVisitorCookie,
@@ -17,6 +18,7 @@ export { exportWaitSeconds } from "./export-wait.ts";
 export type { FieldDefinition, FieldKind, Fields } from "./fields.ts";
 export { formInputs } from "./form-inputs.ts";
 export { labelOf } from "./labels.ts";
+export { hiddenFields, startOf } from "./show-if.ts";
 export type {
   CapacityRule,
   CollectionDefinition,
@@ -25,7 +27,7 @@ export type {
   Where,
 } from "./site.ts";
 export { newSecret, sha256 } from "./secrets.ts";
-export { deadQueueEnding, jobRetries, workerCompatibility } from "./workers.ts";
+export { deadQueueEnding, embedding, jobRetries, workerCompatibility } from "./workers.ts";
 export {
   collectionName,
   handlerName,

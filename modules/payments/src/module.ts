@@ -115,8 +115,14 @@ export const paymentsModule = (
   attention: findAttention,
   explainJob: () => ({
     area: "money",
-    title: "Something about a payment isn't finished",
-    advice: "No money is lost. If it stays here, check the keys of the payment provider.",
+    title: {
+      en: "Something about a payment isn't finished",
+      fr: "Un paiement n'est pas terminé",
+    },
+    advice: {
+      en: "No money is lost. If it stays here, check the keys of the payment provider.",
+      fr: "Rien n'est perdu. Si cela reste ici, vérifiez les clés du prestataire de paiement.",
+    },
   }),
   settings: (site) => namesIn(site).flatMap((name) => settingsOf(name) ?? []),
   schedules: ({ payments }) =>

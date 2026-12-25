@@ -178,7 +178,7 @@ export async function startTestSite<S extends AnySite>(site: S): Promise<TestSit
     ask: callerOf(null, signInPath(definition)),
   });
 
-  const staff = createStaffClient(runtime.askAsStaff);
+  const staff = createStaffClient({ send: runtime.askAsStaff });
   const [firstLanguage] = definition.languages;
 
   return {

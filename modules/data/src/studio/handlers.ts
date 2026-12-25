@@ -1,7 +1,15 @@
 import type { Accounts, CurrentAccount } from "@repo/accounts";
-import { plainMessage } from "@repo/fields";
+import { plainWords } from "@repo/fields";
 import type { Files } from "@repo/files";
-import { inModule, Refusal, type Database, type Events, type Jobs, type Site } from "@repo/runtime";
+import {
+  inModule,
+  staffRefusal,
+  type Database,
+  type Events,
+  type Jobs,
+  type Refusal,
+  type Site,
+} from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
 import { runReport } from "../actions/report.ts";
@@ -14,6 +22,7 @@ import type { Collections } from "../schema/collections.ts";
 import { choicesForContent, choicesForRecords } from "./choices.ts";
 import { listDeleted } from "./entries/deleted.ts";
 import { listEntries } from "./entries/list.ts";
+import { findEntries, titlesOfEntries } from "./entries/names.ts";
 import { openEntry } from "./entries/open.ts";
 import {
   publishEntry,
@@ -44,12 +53,10 @@ type Services = Database | Files | Accounts | CurrentAccount | Collections | Eve
 /** The same refusal in the words of whoever clicked, without what the site's developer can do. */
 const inPlainWords = (refusal: Refusal) => {
   const { code, collection, fields, problems } = refusal;
-  return new Refusal({
-    code,
-    message: plainMessage(refusal),
-    ...(collection === undefined ? undefined : { collection }),
-    ...(fields === undefined ? undefined : { fields }),
-    ...(problems === undefined ? undefined : { problems }),
+  return staffRefusal(code, plainWords(refusal), {
+    ...(collection !== undefined && { collection }),
+    ...(fields && { fields }),
+    ...(problems && { problems }),
   });
 };
 
@@ -64,6 +71,9 @@ export const staffHandlers = DataStaffCalls.toLayer(
       );
     return {
       "studio.open": handle(openStudio),
+
+      "entries.titles": handle(titlesOfEntries),
+      "entries.find": handle(findEntries),
 
       "content.list": handle(listEntries),
       "content.open": handle(openEntry),

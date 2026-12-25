@@ -34,6 +34,7 @@ const ownerIn = Effect.fnUntraced(function* (
       account === null
         ? `${name}.accountId is required.`
         : `${name}.accountId is the visitor's own. Leave it out.`,
+    words: { en: "Choose who it belongs to.", fr: "Choisissez à qui cela appartient." },
     fix: account === null ? `Pass accountId, or use mine for the visitor's own.` : "Leave it out.",
     collection: name,
     fields: ["accountId"],

@@ -1,43 +1,49 @@
 {
   "name": "@pakshi/cli",
   "version": "0.0.0",
-  "description": "Puts a Pakshi site into its owner's Cloudflare account.",
+  "description": "The `pakshi` command: runs a Pakshi site on your computer and puts it into its owner's Cloudflare account.",
   "license": "MIT",
   "bin": {
     "pakshi": "./dist/index.js"
   },
-  "files": [
-    "dist"
-  ],
   "type": "module",
   "exports": {
-    "./vite": {
-      "types": "./dist/vite.d.ts",
-      "default": "./dist/vite.js"
-    }
+    "./vite": "./dist/vite.js"
   },
   "publishConfig": {
-    "access": "public"
+    "access": "public",
+    "directory": "dist",
+    "linkDirectory": false
   },
   "scripts": {
-    "compile": "tsdown && cp node_modules/@repo/runtime-worker/dist/worker.js dist/runtime-worker.js && cp node_modules/@repo/local/dist/test-worker.js dist/",
+    "compile": "build-package && cp node_modules/@repo/runtime-worker/dist/worker.js dist/runtime-worker.js && cp node_modules/@repo/local/dist/test-worker.js dist/ && cp -r node_modules/@repo/studio/dist dist/studio-files",
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc -p tests"
   },
   "dependencies": {
     "@cloudflare/vite-plugin": "catalog:",
     "@cloudflare/vitest-plugin": "catalog:",
+    "cf": "catalog:",
     "miniflare": "catalog:"
   },
   "devDependencies": {
     "@effect/platform-node": "catalog:",
+    "@repo/data": "workspace:*",
+    "@repo/definition": "workspace:*",
     "@repo/deploy": "workspace:*",
+    "@repo/fields": "workspace:*",
+    "@repo/files": "workspace:*",
     "@repo/local": "workspace:*",
+    "@repo/packaging": "workspace:*",
+    "@repo/runtime": "workspace:*",
     "@repo/runtime-worker": "workspace:*",
+    "@repo/staff-client": "workspace:*",
+    "@repo/studio": "workspace:*",
+    "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "catalog:",
     "effect": "catalog:",
-    "tsdown": "catalog:",
+    "parse5": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"

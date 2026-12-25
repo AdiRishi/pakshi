@@ -1,5 +1,5 @@
 import type { Accounts, CurrentAccount } from "@repo/accounts";
-import { SpokenLanguage } from "@repo/fields";
+import { labelOf } from "@repo/definition";
 import type { Files } from "@repo/files";
 import type { Colours } from "@repo/pages";
 import { Call, type Database, type Events, type Jobs, type Limits } from "@repo/runtime";
@@ -47,7 +47,8 @@ const showQuestions = Effect.gen(function* () {
 const receive = Effect.gen(function* () {
   const { request, collection } = yield* requested;
   const sender = senderOf(request, (yield* Call).release.definition.languages);
-  const texts = formTexts[sender.visit.language.texts];
+  const speech = sender.visit.language.texts;
+  const texts = formTexts[speech];
   const refuse = (status: number, text: FormText) =>
     notSent(sender, { status, message: texts[text] });
 
@@ -66,18 +67,23 @@ const receive = Effect.gen(function* () {
     Effect.andThen(sent(sender, collection.name)),
     Effect.catchTag("Refusal", ({ problems = [], fields = [] }) => {
       const errors = problems.length
-        ? [...Map.groupBy(problems, ({ field }) => field)].map(
-            ([field, all]) => [field, all.map(({ message }) => message).join(" ")] as const,
-          )
+        ? [...Map.groupBy(problems, ({ field }) => field)].map(([field, all]) => ({
+            field,
+            label: all[0]?.label ?? "",
+            message: all.map(({ words, message }) => words?.[speech] ?? message).join(" "),
+          }))
         : // What they chose is gone in the meantime.
-          fields.map((field) => [field, texts.another] as const);
+          fields.map((field) => ({
+            field,
+            label: labelOf(field, collection.definition.fields?.[field] ?? {}),
+            message: texts.another,
+          }));
       return notSent(sender, {
         status: 422,
         message: texts.check,
-        errors: Object.fromEntries(errors),
+        errors,
       });
     }),
-    Effect.provideService(SpokenLanguage, sender.visit.language.texts),
   );
 });
 

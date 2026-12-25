@@ -1,0 +1,242 @@
+import type { Json, SiteDefinition } from "@repo/definition";
+import { runtimeWorker, startLocalRuntime } from "@repo/local";
+import { createStaffClient } from "@repo/staff-client";
+import { afterAll, beforeEach, expect, it } from "vitest";
+
+import { openFolder } from "./run-command.ts";
+
+const definition: SiteDefinition = {
+  name: "Le Phare",
+  timeZone: "Indian/Mauritius",
+  languages: ["en", "fr"],
+  collections: {
+    news: {
+      made: "content",
+      path: "/$language/news/$slug",
+      fields: {
+        title: { kind: "text", translated: true },
+        slug: { kind: "slug", from: "title", translated: true },
+        photo: { kind: "image" },
+        authorId: { kind: "reference", to: "authors" },
+        body: { kind: "richText", translated: true },
+      },
+    },
+    authors: { made: "content", fields: { name: { kind: "text" } } },
+  },
+  pages: {},
+  secrets: [],
+  handlers: { events: ["content.published"], jobs: [], actions: [], reports: [], workflows: [] },
+};
+
+const heard: string[] = [];
+const runtime = await startLocalRuntime({
+  worker: await runtimeWorker(),
+  address: "http://localhost:3000",
+  site: async (request) => {
+    heard.push(await request.text());
+    return Response.json({ ok: null });
+  },
+});
+afterAll(() => runtime.stop());
+await runtime.use(definition);
+const staff = createStaffClient({ send: runtime.askAsStaff });
+
+const listing = { search: null, where: {}, orderBy: [], limit: 100, cursor: null };
+const listNews = async () =>
+  (
+    await staff.call("content.list", {
+      collection: "news",
+      language: "en",
+      show: "all",
+      ...listing,
+    })
+  ).items;
+const find = async (title: string) => {
+  const found = (await listNews()).find((entry) => entry.title === title);
+  if (!found) throw new Error(`There is no entry called ${title}.`);
+  return found;
+};
+/** What the site's code gets from the Runtime. */
+async function ask(call: string, input: Json) {
+  const answer = await runtime.ask(
+    new Request("https://runtime/call", {
+      method: "POST",
+      body: JSON.stringify({ call, input, visitor: null, extension: null, run: null }),
+    }),
+  );
+  const { ok }: { ok: Json } = JSON.parse(await answer.text());
+  return ok;
+}
+const findMoved = (path: string) => ask("data.find_moved", { path });
+
+/** A picture of one pixel. */
+const pixel = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+  "base64",
+);
+const article = (title: string, more: { readonly [name: string]: Json } = {}) => ({
+  title,
+  photo: { file: "pictures/harbour.png", alt: "The harbour" },
+  authorId: "maria",
+  body: "<p>Rain.</p>",
+  ...more,
+});
+
+let folder: Awaited<ReturnType<typeof openFolder>>;
+const writeEntry = (name: string, entry: { readonly [name: string]: Json }) =>
+  folder.write(`${name}.json`, JSON.stringify(entry));
+const run = async (...args: readonly string[]) => {
+  const { stdout } = await folder.pakshi("import", ...args, "--local", "--json");
+  return JSON.parse(stdout);
+};
+beforeEach(async () => {
+  folder = await openFolder();
+  const key = await runtime.deployerKey();
+  await folder.write(".pakshi/runtime.json", JSON.stringify({ url: runtime.url, key }));
+  await folder.write("news/pictures/harbour.png", pixel);
+  await writeEntry("authors/maria", { fields: { name: "Maria" } });
+});
+
+it("lists every mistake of every file, and imports nothing", async () => {
+  await folder.write("secret.png", pixel);
+  await writeEntry("news/one", {
+    fields: article("One", { titel: "x", photo: { file: "../secret.png" }, authorId: "nobody" }),
+    oldAddresses: ["/one.html"],
+  });
+  await writeEntry("news/two", {
+    fields: { body: '<table></table><img src="https://old.example/a.png">', authorId: "nobody" },
+    publishedAt: "yesterday",
+    oldAddresses: ["/one.html"],
+  });
+  const { stderr } = await folder.pakshi("import", "news", "news", "--publish", "--local");
+  for (const mistake of [
+    "one.json: titel isn't a field",
+    "one.json: photo names ../secret.png, which isn't in the folder",
+    'one.json: authorId names "nobody", which isn\'t in authors',
+    "two.json: body has a <table>",
+    "two.json: body names https://old.example/a.png",
+    "two.json: In en: photo is required",
+    "two.json: In en: title is required",
+    "two.json: publishedAt needs a time",
+    "two.json: one.json has the old address /one.html as well",
+  ])
+    expect(stderr).toContain(mistake);
+  expect(await listNews()).toEqual([]);
+});
+
+it("publishes what it imports with its own date, and leads old addresses to it", async () => {
+  await writeEntry("news/storm", {
+    fields: article("Storm over the harbour", {
+      body: `<div><!-- a comment --><h1>Wind</h1>
+        <p>It <b>blew</b> &amp; <a href="/2019/other.html">rained</a>.<br>All night.</p>
+        <ul><li>One<ol><li>Two</li></ol></li></ul>
+        <figure><img src="pictures/harbour.png" alt="Waves"><figcaption>Waves</figcaption></figure></div>`,
+    }),
+    publishedAt: "2019-05-04 09:30",
+    oldAddresses: ["/2019/05/storm.html", "https://old.example/index.php?id=7"],
+    translations: {
+      fr: { fields: { title: "Tempête", body: "<p>Pluie.</p>" }, oldAddresses: ["/fr/7"] },
+    },
+  });
+  expect(await run("authors", "authors", "--publish")).toMatchObject({ published: ["maria"] });
+  expect(await run("news", "news")).toMatchObject({ new: ["storm"], published: [] });
+  expect(await findMoved("/2019/05/storm.html")).toBeNull();
+  expect(await run("news", "news", "--publish")).toMatchObject({
+    same: ["storm"],
+    published: ["storm"],
+  });
+
+  expect(await findMoved("/2019/05/storm.html/?utm_source=x")).toBe(
+    "/en/news/storm-over-the-harbour",
+  );
+  expect(await findMoved("/index.php?id=7")).toBe("/en/news/storm-over-the-harbour");
+  expect(await findMoved("/index.php?id=8")).toBeNull();
+  expect(await findMoved("/fr/7")).toBe("/fr/news/tempete");
+
+  const { id } = await find("Storm over the harbour");
+  const shown = await ask("data.get", {
+    collection: "news",
+    by: { id },
+    language: "en",
+    mine: false,
+    include: ["author"],
+    withPrivate: false,
+  });
+  const words = (text: string) => ({ type: "text", text });
+  const line = (...content: Json[]) => ({ type: "paragraph", content });
+  const content = [
+    { type: "heading", attrs: { level: 2 }, content: [words("Wind")] },
+    line(
+      words("It "),
+      { ...words("blew"), marks: [{ type: "bold" }] },
+      words(" & "),
+      { ...words("rained"), marks: [{ type: "link", attrs: { href: "/2019/other.html" } }] },
+      words("."),
+      { type: "hardBreak" },
+      words("All night."),
+    ),
+    {
+      type: "bulletList",
+      content: [
+        {
+          content: [
+            line(words("One")),
+            { type: "orderedList", content: [{ content: [line(words("Two"))] }] },
+          ],
+        },
+      ],
+    },
+    { type: "image", attrs: { image: { $image: { alt: "Waves" } } } },
+    line(words("Waves")),
+  ];
+  expect(shown).toMatchObject({
+    publishedAt: { $date: "2019-05-04T05:30:00.000Z" },
+    author: { name: "Maria" },
+    photo: { $image: { alt: "The harbour", width: 1 } },
+    body: { $text: { document: { content } } },
+  });
+  await runtime.settle();
+  expect(heard).toEqual([]);
+});
+
+it("can run again: it corrects its own entries, and leaves those that staff have touched", async () => {
+  await run("authors", "authors");
+  const names = ["rewritten", "withdrawn", "deleted", "corrected", "untouched"];
+  for (const name of names) await writeEntry(`news/${name}`, { fields: article(name) });
+  expect(await run("news", "news", "--publish")).toMatchObject({ published: names.toSorted() });
+  const before = await listNews();
+
+  const [rewritten, withdrawn, deleted] = [
+    await find("rewritten"),
+    await find("withdrawn"),
+    await find("deleted"),
+  ];
+  const collection = "news";
+  await staff.call("content.save_draft", {
+    collection,
+    id: rewritten.id,
+    language: "en",
+    values: { title: "By staff" },
+    seo: null,
+    revision: rewritten.revision,
+  });
+  await staff.call("content.unpublish", { collection, id: withdrawn.id, languages: ["en"] });
+  await staff.call("content.delete", { collection, id: deleted.id, revision: deleted.revision });
+
+  for (const name of names.filter((one) => one !== "untouched"))
+    await writeEntry(`news/${name}`, { fields: article(`${name} again`) });
+  expect(await run("news", "news", "--publish", "--dry-run")).toMatchObject({ dryRun: true });
+  expect(await run("news", "news", "--publish")).toMatchObject({
+    new: [],
+    changed: ["corrected"],
+    same: ["untouched"],
+    left: ["deleted", "rewritten", "withdrawn"],
+    published: ["corrected"],
+  });
+  const after = await listNews();
+  expect(after.map(({ title }) => title)).toEqual(
+    expect.arrayContaining(["By staff", "withdrawn", "corrected again", "untouched"]),
+  );
+  expect(after).toHaveLength(before.length - 1);
+  expect((await find("withdrawn")).published).toEqual([]);
+});

@@ -164,6 +164,7 @@ export async function openSite({ definition: site = definition, bankIs }: Option
   );
   const noFiles = Layer.succeed(Files, {
     save: () => Effect.die(new Error("Nobody uploads here.")),
+    readBytes: () => Effect.undefined,
     use: () => [],
     forget: () => Effect.runSync(Effect.die(new Error("Nothing is deleted for good here."))),
     usersOf: () => Effect.succeed([]),
@@ -264,7 +265,13 @@ export async function openSite({ definition: site = definition, bankIs }: Option
     const call = Call.of({
       release,
       visitor,
-      staff: { id: "mira", name: "Mira", email: "mira@school.example", areas: ["money"] },
+      staff: {
+        id: "mira",
+        name: "Mira",
+        email: "mira@school.example",
+        areas: ["money"],
+        language: "en",
+      },
       extension: null,
       files: [],
       run: null,

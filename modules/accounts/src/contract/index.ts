@@ -50,12 +50,37 @@ export const LimitCalls = calls(
   }),
 );
 
+const Person = Schema.Struct({
+  id: Schema.String,
+  email: Schema.String,
+  name: Schema.NullOr(Schema.String),
+  /** Milliseconds since 1970. */
+  createdAt: Schema.Int,
+});
+const staff = { area: "records" } as const;
+
 /** What staff ask for in Studio. */
 export const AccountsStaffCalls = calls(
+  /** The people with an account, whoever came last first, 50 at a time. */
+  call("accounts.list", {
+    /** `search` finds words in names and email addresses. */
+    input: { search: Schema.NullOr(Schema.String), cursor: Schema.NullOr(Schema.String) },
+    output: Schema.Struct({
+      items: Schema.Array(Person),
+      nextCursor: Schema.NullOr(Schema.String),
+    }),
+    staff,
+  }),
+  /** One of them with the site's own fields, also the private ones. */
+  call("accounts.open", {
+    input: { id: Schema.String },
+    output: Schema.Struct({ ...Person.fields, values: Values }),
+    staff,
+  }),
   /** Deletes an account with everything that belongs to it. */
   call("accounts.delete", {
     input: { id: Schema.String },
     output: Schema.Void,
-    staff: { area: "records" },
+    staff,
   }),
 );

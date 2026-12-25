@@ -3,7 +3,7 @@ title: "Content that staff write"
 description: "Articles, team pages, recipes and the homepage, with drafts, references, page sections and languages."
 ---
 
-Staff write content in Studio. Your code reads what is published. Code can't create, change or publish it.
+Staff write content in Studio. Your code reads what is published. Code can't create, change or publish it. To bring in the articles of an old website, [import them](./import.mdx).
 
 - `content()` is for many entries of one kind: articles, courses, events.
 - `single()` is for something that exists once: the homepage, the opening hours, the prices.
@@ -133,7 +133,7 @@ When staff change the address of a published entry, the old address leads to the
 - **`list()` brings 25 entries.** See [Read](./records.mdx#read) for filters, sorting, pages of a list and `all()`, which work the same here.
 - **A reference is a field that ends in `Id`,** or in `Ids` with `many: true`. `include: { authors: true }` adds the entries. One that isn't published is `null`, or missing from the list.
 - **Filter by the entry's own fields.** To filter by something about a referenced entry, read that one first and filter by its ID.
-- **Formatted text isn't a string,** and only Studio can write it. Show it with `<RichText>`, or use `body.plain` for an email or a feed.
+- **Formatted text isn't a string,** and your code can't write it. Show it with `<RichText>`, or use `body.plain` for an email or a feed.
 - **Something that code changes isn't content,** such as a counter of views or the stock. Keep it in [records](./records.mdx) that point at the entry.
 
 ## Pages that staff build out of sections

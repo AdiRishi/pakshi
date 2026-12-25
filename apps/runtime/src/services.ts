@@ -5,7 +5,7 @@ import { accountsLayer, signedInLayer } from "@repo/accounts/runtime";
 import { dataLayer, Records } from "@repo/data";
 import { emailLayer } from "@repo/email/runtime";
 import { filesLayer } from "@repo/files/runtime";
-import { Colours } from "@repo/pages";
+import { colourCallsLayer, Colours } from "@repo/pages";
 import {
   accountHooks as paymentHooks,
   afterDeletingLayer,
@@ -15,6 +15,13 @@ import {
 } from "@repo/payments/runtime";
 import { Database, Events, Jobs, Limits, Settings, Site } from "@repo/runtime";
 import { attentionLayer, SiteLayer, waitForExport } from "@repo/runtime/host";
+import {
+  cloudflareMeaning,
+  followChanges,
+  SearchIndex,
+  searchLayer,
+  wordsOnly,
+} from "@repo/search/runtime";
 import { staffAddresses, staffLayer } from "@repo/staff/runtime";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -29,7 +36,7 @@ import { modules } from "./modules.ts";
 import { providers } from "./providers.ts";
 import { simulatedQueue } from "./simulation/queue.ts";
 
-const { FILES, IMAGES, JOBS, SITE, SITE_ADDRESS, SIMULATED } = bindings;
+const { AI, FILES, IMAGES, JOBS, SEARCH, SIMULATED, SITE, SITE_ADDRESS, VECTORS } = bindings;
 const { PAKSHI_KEY, PAKSHI_SECRET } = bindings;
 const DB = waitForExport(bindings.DB);
 const key = Redacted.make(PAKSHI_KEY);
@@ -86,12 +93,19 @@ const accountHooks = Layer.mergeAll(
   ),
 );
 
+/** Only a site that has a search has the parts for it. */
+const searchIndex = SEARCH
+  ? SearchIndex.layer(SEARCH, AI && VECTORS ? cloudflareMeaning(AI, VECTORS) : wordsOnly)
+  : SearchIndex.none;
+
 /** The handlers of all modules, with the services that they use. What is lower knows nothing above. */
 const services = Layer.mergeAll(
   SiteLayer,
   staffLayer({ db: DB, secret: key }),
   accountsLayer,
   paymentsLayer,
+  searchLayer,
+  colourCallsLayer,
   attentionLayer(modules),
 ).pipe(
   Layer.provideMerge(accountHooks),
@@ -99,6 +113,7 @@ const services = Layer.mergeAll(
   Layer.provideMerge(
     Layer.mergeAll(afterDeletingLayer, Books.layer, providers(Boolean(SIMULATED))),
   ),
+  Layer.provideMerge(followChanges.pipe(Layer.provideMerge(searchIndex))),
   Layer.provideMerge(signedInLayer),
   Layer.provideMerge(
     Layer.mergeAll(

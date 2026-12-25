@@ -1,0 +1,242 @@
+import { expect } from "@playwright/test";
+import { it } from "vitest";
+
+import {
+  addPerson,
+  advanceTo,
+  emails,
+  openBrowser,
+  openStudio,
+  sendEnquiry,
+  settle,
+  staff,
+  visit,
+} from "./school";
+
+const phone = { width: 390, height: 844 };
+/** One green pixel, which is a picture like any other. */
+const picture = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkqLf/DwAD5gHyMHhfVQAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+/** In the site's time zone, as a browser's own input for a day and a time takes it. */
+function tomorrowAt(time: string) {
+  const day = new Date(Date.now() + 86_400_000).toLocaleDateString("sv-SE", {
+    timeZone: "Europe/London",
+  });
+  return `${day}T${time}`;
+}
+
+/** What the Runtime has of a page that there is only one of. */
+async function draftOf(name: string) {
+  const { languages } = await staff.call("content.open", { collection: name, id: name });
+  return languages[0]?.values;
+}
+
+it("changes the headline of the homepage", async () => {
+  const page = await openStudio();
+  await page.getByRole("link", { name: "Homepage" }).first().click();
+  await page.getByLabel("Headline").fill("Come and see our school");
+  await page.getByRole("button", { name: "Publish" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Publish" }).click();
+  await expect(page.getByText("It's online")).toBeVisible();
+  expect(await visit("/")).toContain("Come and see our school");
+});
+
+it("keeps each page apart when somebody goes from one to another and back", async () => {
+  const page = await openStudio();
+  const open = (name: string) => page.getByRole("link", { name }).first().click();
+  await open("Homepage");
+  await expect(page.getByLabel("Headline")).toBeVisible();
+  await open("About us");
+  await page.getByLabel("Motto").fill("Everybody learns");
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await open("Homepage");
+  await page.getByLabel("Headline").fill("Our door is open");
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  expect(await draftOf("homepage")).toMatchObject({ headline: "Our door is open" });
+  expect(await draftOf("about")).toMatchObject({ motto: "Everybody learns" });
+});
+
+it("keeps what somebody writes while a film is on its way", async () => {
+  const page = await openStudio();
+  await page.getByRole("link", { name: "About us" }).first().click();
+  const add = async (part: string) => {
+    await page.getByRole("button", { name: "Add a section" }).click();
+    await page.getByRole("menuitem", { name: part }).click();
+  };
+  await add("Words");
+  await add("Film");
+  const arrived = Promise.withResolvers<undefined>();
+  await page.route("**/staff/uploads/**", async (route) => {
+    await arrived.promise;
+    await route.continue();
+  });
+  await page
+    .locator("input[type=file]")
+    .last()
+    .setInputFiles({
+      name: "open day.mp4",
+      mimeType: "video/mp4",
+      buffer: Buffer.alloc(2_000),
+    });
+  await expect(page.getByRole("progressbar")).toBeVisible();
+  await page.getByLabel("Text").fill("We planted a hedge.");
+  arrived.resolve(undefined);
+  await expect(page.getByRole("link", { name: "open day.mp4" })).toBeVisible();
+  await expect(page.getByLabel("Text")).toHaveValue("We planted a hedge.");
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  expect(await draftOf("about")).toMatchObject({
+    sections: [
+      { type: "words", text: "We planted a hedge." },
+      { type: "film", video: { $stored: { name: "open day.mp4" } } },
+    ],
+  });
+});
+
+it("plans an article with a picture for tomorrow at six, on a phone", async () => {
+  const page = await openStudio(phone);
+  await page.getByRole("button", { name: "Menu" }).click();
+  await page.getByRole("link", { name: "News" }).click();
+  await page.getByRole("link", { name: "New", exact: true }).click();
+  await page.getByLabel("Title", { exact: true }).fill("The pond has frogs again");
+
+  const openPlan = async () => {
+    await page.getByRole("button", { name: "More" }).click();
+    await page.getByRole("menuitem", { name: "Plan" }).click();
+  };
+  await openPlan();
+  const plan = page.getByRole("dialog");
+  await plan.getByLabel("Day and time").fill(tomorrowAt("06:00"));
+  await plan.getByRole("button", { name: /^Publish/u }).click();
+  // It says what is missing, and where.
+  await expect(page.getByText("2 things are missing")).toBeVisible();
+  await expect(page.getByText("Please fill this in.")).toHaveCount(2);
+
+  await page.setInputFiles("input[type=file] >> nth=0", {
+    name: "frog.png",
+    mimeType: "image/png",
+    buffer: picture,
+  });
+  await page.getByLabel("What the picture shows").fill("A frog on a stone");
+  await page.getByRole("textbox", { name: "Body" }).fill("Year 2 counted eleven of them.");
+  await openPlan();
+  await plan.getByLabel("Day and time").fill(tomorrowAt("06:00"));
+  await plan.getByRole("button", { name: /^Publish/u }).click();
+  await expect(page.getByText(/This goes online in English: Tomorrow, 06:00/u)).toBeVisible();
+
+  // French has the longer words, and nothing may be outside the screen.
+  await page.evaluate(() => localStorage.setItem("pakshi.studio.language", "fr"));
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Publier", exact: true })).toBeInViewport({
+    ratio: 1,
+  });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(phone.width);
+
+  expect(await visit("/")).not.toContain("frogs");
+  // The clock stops for a job every five minutes on the way.
+  await advanceTo(new Date(Date.parse(`${tomorrowAt("06:01")}Z`)));
+  await settle();
+  expect(await visit("/news/the-pond-has-frogs-again")).toContain("eleven of them");
+}, 60_000);
+
+it("confirms a booking on one of the days that the family offered", async () => {
+  await staff.call("records.create", {
+    collection: "visits",
+    id: crypto.randomUUID(),
+    values: {
+      family: "The Okafors",
+      email: "ada.okafor@example.com",
+      children: 2,
+      status: "Waiting",
+      days: ["2027-03-01", "2027-03-04"].map((day) => ({ id: crypto.randomUUID(), day })),
+    },
+  });
+  const page = await openStudio();
+  await page.getByRole("link", { name: "School visits" }).first().click();
+  await page.getByRole("link", { name: "The Okafors" }).click();
+  await page.getByRole("button", { name: "Confirm a day" }).click();
+  // The question stands beside what the family wrote.
+  await expect(page.getByText("ada.okafor@example.com")).toBeVisible();
+  const question = page.getByRole("form", { name: "Confirm a day" });
+  await question.getByRole("button", { name: "Thu, 4 Mar" }).click();
+  await question.getByRole("button", { name: "Confirm a day" }).click();
+  await expect(page.getByText("The Okafors are coming on 2027-03-04")).toBeVisible();
+  await expect(page.getByText("Confirmed", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Confirm a day" })).toBeHidden();
+});
+
+it("looks a family up, gives them access and notes an absence for them", async () => {
+  await addPerson({ email: "ines@example.com", name: "Ines Moreau", phone: "+44 20 7946 0000" });
+  await addPerson({ email: "tom@example.com", name: "Tom Baker" });
+  const page = await openStudio();
+  await page.getByRole("link", { name: "People" }).click();
+  await page.getByRole("textbox", { name: "Search People" }).fill("moreau");
+  await expect(page.getByRole("link", { name: "Tom Baker" })).toBeHidden();
+  await page.getByRole("link", { name: "Ines Moreau" }).click();
+  await expect(page.getByRole("link", { name: "+44 20 7946 0000" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Give access" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Part of the website").selectOption("After-school clubs");
+  await dialog.getByRole("radio", { name: /^Everything in/u }).click();
+  await dialog.getByRole("button", { name: "Give access" }).click();
+  await expect(page.getByText("Everything in After-school clubs")).toBeVisible();
+  await page.getByRole("button", { name: /^End access/u }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "End access" }).click();
+  await expect(page.getByText("Nothing beyond what everybody can open.")).toBeVisible();
+
+  await page.getByRole("link", { name: "Absences" }).click();
+  await page.getByRole("link", { name: "New", exact: true }).click();
+  await page.getByRole("combobox", { name: /Belongs to/u }).click();
+  await page.getByRole("option", { name: /Ines Moreau/u }).click();
+  await page.getByLabel("Child").fill("Léa");
+  await page.getByLabel("Day").fill("2027-03-01");
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("link", { name: "Ines Moreau" }).click();
+  await expect(page.getByRole("link", { name: /Léa/u })).toBeVisible();
+});
+
+it("answers a message with the person's own email program", async () => {
+  await sendEnquiry({
+    name: "Hannah Weiss",
+    email: "hannah.weiss@example.com",
+    message: "Is there a place in the pottery club?",
+  });
+  const page = await openStudio();
+  await page.getByRole("link", { name: /Enquiries/u }).click();
+  await page.getByRole("link", { name: "Hannah Weiss" }).click();
+  const answer = page.getByRole("link", { name: "Answer by email" });
+  await expect(answer).toHaveAttribute("href", /^mailto:hannah\.weiss%40example\.com\?/u);
+  await page.getByRole("button", { name: "Mark as dealt with" }).click();
+  await expect(page.getByText(/Developer dealt with this/u)).toBeVisible();
+  await page.getByRole("link", { name: "Today" }).first().click();
+  await expect(page.getByRole("heading", { name: /Nothing is waiting/u })).toBeVisible();
+});
+
+it("invites a colleague who only looks after what comes in", async () => {
+  const owner = await openStudio();
+  await owner.getByRole("link", { name: "Team" }).click();
+  await owner.getByRole("button", { name: "Invite someone" }).click();
+  await owner.getByLabel("Their email address").fill("sam@millstreet.example");
+  await owner.getByRole("radio", { name: /^Helper/u }).click();
+  await owner.getByRole("button", { name: "Invite", exact: true }).click();
+  await expect(owner.getByText(/on its way to sam@/u)).toBeVisible();
+
+  await settle();
+  const invitation = (await emails()).find(({ to }) => to === "sam@millstreet.example");
+  const page = await openBrowser(phone);
+  await page.goto(/http\S+/u.exec(invitation?.text ?? "")?.[0] ?? "");
+  await expect(page.getByRole("heading", { name: "Welcome" })).toBeVisible();
+  await expect(page.getByText("Mill Street School")).toBeVisible();
+  // A reload keeps the invitation open.
+  await page.reload();
+  await page.getByLabel("Your name").fill("Sam Brennan");
+  await page.getByLabel("Choose a password").fill("frogs in the pond");
+  await page.getByRole("button", { name: "Get started" }).click();
+  await page.getByRole("button", { name: "Menu" }).click();
+  await expect(page.getByRole("link", { name: "School visits" }).last()).toBeVisible();
+  for (const hidden of ["Homepage", "News", "Team", "Settings"])
+    await expect(page.getByRole("link", { name: hidden, exact: true })).toHaveCount(0);
+});

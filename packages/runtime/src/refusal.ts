@@ -1,5 +1,9 @@
 import * as Schema from "effect/Schema";
 
+import type { TextLanguage, Words } from "./words.ts";
+
+const InWords = Schema.Struct({ en: Schema.String, fr: Schema.String });
+
 /** What is wrong with one input, for whoever filled it in. */
 export const Problem = Schema.Struct({
   /** The field of the collection. */
@@ -8,8 +12,12 @@ export const Problem = Schema.Struct({
   path: Schema.String,
   /** The language of the draft that has the problem. */
   language: Schema.optionalKey(Schema.String),
-  /** Such as "Title is required." */
+  /** What people call that place, such as "Sections, 2, Title". */
+  label: Schema.String,
+  /** A sentence to show beside the input, such as "Please fill this in." */
   message: Schema.String,
+  /** The same in every language, until somebody has chosen one. */
+  words: Schema.optionalKey(InWords),
 });
 export type Problem = typeof Problem.Type;
 
@@ -34,7 +42,10 @@ export class Refusal extends Schema.TaggedError<Refusal, { readonly brand: uniqu
     "not_allowed",
     "second_step",
   ]),
+  /** For whoever wrote the site's code. */
   message: Schema.String,
+  /** For staff, who see `message` only if this is missing. */
+  words: Schema.optionalKey(InWords),
   /** What the developer can change so that it doesn't happen. */
   fix: Schema.optionalKey(Schema.String),
   collection: Schema.optionalKey(Schema.String),
@@ -42,3 +53,24 @@ export class Refusal extends Schema.TaggedError<Refusal, { readonly brand: uniqu
   /** One for each mistake in what somebody filled in. */
   problems: Schema.optionalKey(Schema.Array(Problem)),
 }) {}
+
+type More = Omit<ConstructorParameters<typeof Refusal>[0], "code" | "message" | "words">;
+
+/** Something that only staff can cause, so nobody else reads the words. */
+export const staffRefusal = (code: Refusal["code"], words: Words, more: More = {}) =>
+  new Refusal({ ...more, code, message: words.en, words });
+
+/** What crosses to Studio: the same refusal in one language. */
+export const inLanguage = (
+  { words, message, problems, ...rest }: typeof Refusal.Encoded,
+  language: TextLanguage,
+): typeof Refusal.Encoded => ({
+  ...rest,
+  message: words?.[language] ?? message,
+  ...(problems && {
+    problems: problems.map(({ words: own, ...problem }) => ({
+      ...problem,
+      message: own?.[language] ?? problem.message,
+    })),
+  }),
+});

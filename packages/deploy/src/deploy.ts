@@ -4,9 +4,10 @@ import { jobRetries } from "@repo/definition";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 
-import { uploadAssets } from "./cloudflare/assets.ts";
+import { type AssetWithBytes, uploadAssets } from "./cloudflare/assets.ts";
 import { consumeQueue, createQueue } from "./cloudflare/queues.ts";
 import { createBucket, createDatabase } from "./cloudflare/storage.ts";
+import { createVectors } from "./cloudflare/vectors.ts";
 import { type NewBinding, readVersion, setSchedule } from "./cloudflare/workers.ts";
 import { createWorkflow } from "./cloudflare/workflows.ts";
 import { everyMinute, isPaired, type Plan } from "./plan.ts";
@@ -14,7 +15,6 @@ import { Progress } from "./progress.ts";
 import { assetsToKeep, writeAssetsRecord } from "./site/assets-record.ts";
 import { type ClaimedWorker, claimWorkers } from "./site/claim.ts";
 import { writeLabel } from "./site/label.ts";
-import type { FoundSite } from "./site/look.ts";
 import {
   checkStillLive,
   replaceLive,
@@ -31,16 +31,28 @@ import {
 } from "./site/runtime-version.ts";
 import { switchTo } from "./site/switch.ts";
 
-const createStorage = ({ names, database, bucket, jobs, deadJobs }: FoundSite) =>
-  Effect.all(
+/** Gives the database of the search. */
+const createSearch = Effect.fnUntraced(function* ({ build, found, searchIndexes }: Plan) {
+  const { names, searchDatabase } = found;
+  if (!build.definition.search) return null;
+  const database = searchDatabase ?? (yield* createDatabase(names.searchDatabase));
+  yield* createVectors(names.searchIndex, names.mark, searchIndexes);
+  return database;
+});
+
+const createStorage = (plan: Plan) => {
+  const { names, database, bucket, jobs, deadJobs } = plan.found;
+  return Effect.all(
     {
       database: database === null ? createDatabase(names.database) : Effect.succeed(database),
+      search: createSearch(plan),
       bucket: bucket === null ? createBucket(names.bucket) : Effect.void,
       jobs: jobs ? Effect.succeed(jobs) : createQueue(names.jobs),
       deadJobs: deadJobs ? Effect.succeed(deadJobs) : createQueue(names.deadJobs),
     },
     { concurrency: "unbounded" },
   );
+};
 type Storage = Effect.Success<ReturnType<typeof createStorage>>;
 
 /** Puts data into the database and the bucket, before the Runtime makes them fit the release. */
@@ -62,6 +74,17 @@ const pairOf = ({ found }: Plan): Pair =>
     ? { id: found.site.label.pair, secret: null }
     : { id: randomHex(4), secret: Redacted.make(randomHex(32)) };
 
+/** Uploads the files for browsers, and keeps the scripts that a page from before can still ask for. */
+const uploadFiles = Effect.fn("uploadFiles")(function* (
+  { name, live, label }: ClaimedWorker,
+  files: readonly AssetWithBytes[],
+) {
+  const earlier = label
+    ? assetsToKeep(yield* readVersion(name, live.id, { withCode: true }), files)
+    : [];
+  return yield* uploadAssets(name, files, earlier);
+});
+
 /**
  * Prepares the release. A new Runtime does that before it gets any work, so that a definition that
  * it refuses changes nothing, and so that its tables are there when it takes over.
@@ -69,7 +92,7 @@ const pairOf = ({ found }: Plan): Pair =>
 const prepareRelease = Effect.fn("prepareRelease")(function* <E, R>(
   plan: Plan,
   workers: { readonly site: ClaimedWorker; readonly runtime: ClaimedWorker },
-  { database }: Storage,
+  { database, search }: Storage,
   pair: Pair,
   fill: Fill<E, R>,
 ) {
@@ -85,11 +108,13 @@ const prepareRelease = Effect.fn("prepareRelease")(function* <E, R>(
     return { client, release: yield* client.prepare(build.definition) };
   }
   yield* report("Uploading Pakshi's Runtime");
+  const studio = yield* uploadFiles(runtime, code.studio);
   const version = yield* uploadOverLive(
     runtime,
     runtimeVersion(found.names, code, {
       live: runtime.live,
       database,
+      search,
       address: readText(runtime.live, addressBinding) ?? site.url,
       secret: pair.secret,
       label: {
@@ -97,6 +122,7 @@ const prepareRelease = Effect.fn("prepareRelease")(function* <E, R>(
         secrets: runtime.label?.secrets ?? 0,
         pair: pair.id,
       },
+      studio,
     }),
   );
   yield* report("Preparing the database");
@@ -135,17 +161,6 @@ const workflowClass = "Workflows";
 const connectWorkflows = ({ found: { names }, createWorkflow: isMissing }: Plan) =>
   isMissing ? createWorkflow(names.workflows, names.site, workflowClass) : Effect.void;
 
-const uploadSiteAssets = Effect.fn("uploadSiteAssets")(function* (
-  { build }: Plan,
-  { name, live, label }: ClaimedWorker,
-) {
-  const earlier =
-    label?.release === undefined
-      ? []
-      : assetsToKeep(yield* readVersion(name, live.id, { withCode: true }), build.assets);
-  return yield* uploadAssets(name, build.assets, earlier);
-});
-
 /**
  * Does what a plan says. It can stop anywhere, and then visitors still get the live release. The
  * same deployment again finds what is there and goes on.
@@ -159,7 +174,7 @@ export const deploySite = Effect.fn("deploySite")(function* <E = never, R = neve
   const report = yield* Progress;
   if (plan.missing.length) yield* report(`Creating ${plan.missing.join(", ")}`);
   const workers = yield* claimWorkers(found);
-  const storage = yield* createStorage(found);
+  const storage = yield* createStorage(plan);
   const { site, runtime } = workers;
   const address = readText(runtime.live, addressBinding) ?? site.url;
 
@@ -179,7 +194,7 @@ export const deploySite = Effect.fn("deploySite")(function* <E = never, R = neve
       prepareRelease(plan, workers, storage, pair, fill).pipe(
         Effect.tap(() => connectRuntime(plan, storage)),
       ),
-      uploadSiteAssets(plan, site),
+      uploadFiles(site, build.assets),
     ],
     { concurrency: "unbounded" },
   );
@@ -218,7 +233,7 @@ export const deploySite = Effect.fn("deploySite")(function* <E = never, R = neve
         version_id: site.live.id,
       })),
     ],
-    assets: proof,
+    assets: { proof, workerFirst: false },
     tag: writeLabel({
       build: build.fingerprint,
       release,

@@ -1,11 +1,16 @@
+import { tanstackStart } from "@tanstack/react-start/plugin/vite";
+import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
-/** The tests that start Pakshi's Runtime as `vite dev` does, from Node. */
+/** The tests that need a browser, a command or Vite's own server, and so run in Node. */
 export default defineConfig({
+  plugins: [tanstackStart(), react()],
   test: {
     name: "node",
     include: ["tests/node/**/*.test.ts"],
     testTimeout: 30_000,
     hookTimeout: 30_000,
+    // TanStack Start only knows the server functions that it has compiled itself in this run.
+    fsModuleCache: false,
   },
 });

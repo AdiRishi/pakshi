@@ -205,8 +205,8 @@ export const findAttention: FindAttention<Database> = Effect.gen(function* () {
   return rows.map((row) => ({
     area: "money",
     section: "problem",
-    title: row.title ?? "Payments",
-    detail: row.words,
+    title: row.title ?? { en: "Payments", fr: "Paiements" },
+    detail: { en: row.words, fr: row.words },
     count: null,
     at: row.at,
     by: null,

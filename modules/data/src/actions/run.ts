@@ -1,5 +1,5 @@
 import { handlerName, ownerOf } from "@repo/definition";
-import { Call, Database, Refusal, Site } from "@repo/runtime";
+import { Call, Database, Site, staffRefusal, type Refusal, type Words } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -28,10 +28,14 @@ const run = Effect.fnUntraced(function* (
   const { sql } = yield* Database;
   const { staff, release } = yield* Call;
   const { handlers } = release.definition;
-  const refuse = (code: Refusal["code"], message: string) =>
-    new Refusal({ code, message, collection: collection.name });
+  const refuse = (code: Refusal["code"], words: Words) =>
+    staffRefusal(code, words, { collection: collection.name });
   const action = actionsOn(collection, handlers).find((one) => one.name === name);
-  if (!action || !staff) return yield* refuse("not_found", "This button isn't there any more.");
+  if (!action || !staff)
+    return yield* refuse("not_found", {
+      en: "This button isn't there any more.",
+      fr: "Ce bouton n'existe plus.",
+    });
 
   const language = yield* chooseLanguage(asked);
   const inLanguage = isContent(collection.definition) ? "e.language = ?" : "1";
@@ -45,11 +49,17 @@ const run = Effect.fnUntraced(function* (
     return yield* refuse(
       "not_found",
       isContent(collection.definition)
-        ? "This needs to be published in this language first."
-        : "This record isn't there any more.",
+        ? {
+            en: "This needs to be published in this language first.",
+            fr: "Il faut d'abord le publier dans cette langue.",
+          }
+        : { en: "This isn't there any more.", fr: "Ce n'est plus là." },
     );
   if (!fittingIn(row.fitting).includes(name))
-    return yield* refuse("condition", `"${action.label}" doesn't fit this one any more.`);
+    return yield* refuse("condition", {
+      en: `"${action.label}" doesn't fit this one any more.`,
+      fr: `« ${action.label} » ne convient plus ici.`,
+    });
 
   const filledIn = yield* fillIn(collection.name, action.input, input);
   const [record = null] = yield* present(collection, [row], { withPrivate: true, whole: true });
@@ -62,7 +72,11 @@ const run = Effect.fnUntraced(function* (
       language,
     })
     .pipe(Effect.flatMap(readAnswer), Effect.orDie);
-  if ("refused" in answer) return yield* refuse("condition", answer.refused);
+  if ("refused" in answer) {
+    // The site's own words, in the language that it was written in.
+    const { refused } = answer;
+    return yield* refuse("condition", { en: refused, fr: refused });
+  }
   return answer;
 });
 

@@ -56,6 +56,27 @@ it("lets a site in this process answer the Runtime, and ask it", async () => {
   });
 });
 
+it("answers a search without Cloudflare", async () => {
+  await runtime.use({
+    ...definition,
+    collections: { articles: { made: "content", fields: { title: { kind: "text" } } } },
+    search: { articles: ["title"] },
+  });
+  const answer = await runtime.ask(
+    new Request("https://runtime/call", {
+      method: "POST",
+      body: JSON.stringify({
+        call: "search.find",
+        input: { words: "a garden", in: null, limit: 10, language: null },
+        visitor: null,
+        extension: null,
+        run: null,
+      }),
+    }),
+  );
+  expect(await answer.json()).toEqual({ ok: [] });
+});
+
 it("opens Studio without a password, and only for a browser that asked for it", async () => {
   await runtime.use(definition);
   const ask = async (cookie: string) => {

@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 
-import { runtimeBuildOf } from "@repo/deploy";
+import { readFiles, runtimeBuildOf } from "@repo/deploy";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
@@ -16,11 +16,10 @@ export class RuntimeMissing extends Schema.TaggedError<
   }
 }
 
-/** The build of this package puts Pakshi's Runtime beside the code. */
+/** The build of this package puts Pakshi's Runtime and Studio beside the code. */
 export const readRuntime = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
-  const code = yield* fs
-    .readFile(fileURLToPath(new URL("./runtime-worker.js", import.meta.url)))
-    .pipe(Effect.mapError(() => new RuntimeMissing()));
-  return runtimeBuildOf(version, code);
-});
+  const beside = (name: string) => fileURLToPath(new URL(name, import.meta.url));
+  const code = yield* fs.readFile(beside("./runtime-worker.js"));
+  return runtimeBuildOf(version, code, yield* readFiles(beside("./studio-files")));
+}).pipe(Effect.catchTag("PlatformError", () => new RuntimeMissing()));

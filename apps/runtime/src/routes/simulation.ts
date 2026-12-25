@@ -31,6 +31,7 @@ const refused = ({ message, fix }: Refusal) =>
       { status: 422 },
     ),
   );
+const Skip = Schema.Struct({ skip: Schema.FiniteFromString });
 const done = Effect.succeed(HttpServerResponse.empty());
 
 /** For `pakshi/testing` and local development. A deployed site doesn't have them. */
@@ -38,7 +39,12 @@ export const simulationRoutes = Layer.mergeAll(
   HttpRouter.add(
     "GET",
     "/simulation/emails",
-    onlyDeployer(Effect.map(simulatedEmails, (emails) => HttpServerResponse.jsonUnsafe(emails))),
+    onlyDeployer(
+      Effect.gen(function* () {
+        const { skip } = yield* HttpServerRequest.schemaSearchParams(Skip);
+        return HttpServerResponse.jsonUnsafe(yield* simulatedEmails(skip));
+      }),
+    ),
   ),
   HttpRouter.add("GET", "/simulation/studio", signInDeveloper),
   HttpRouter.add(

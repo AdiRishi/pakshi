@@ -3,7 +3,9 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
+import type { AssetWithBytes } from "../cloudflare/assets.ts";
 import type { Module } from "../cloudflare/workers.ts";
+import { fingerprint } from "./fingerprint.ts";
 
 export class BuildUnreadable extends Schema.TaggedError<
   BuildUnreadable,
@@ -15,6 +17,12 @@ export class BuildUnreadable extends Schema.TaggedError<
   override get message() {
     return `There is no usable build in ${this.directory}. ${this.detail} Build the site again with \`vite build\`, or run \`pakshi deploy\` without --prebuilt.`;
   }
+}
+
+export interface BuiltFile {
+  /** Its path in the build, such as "assets/index.js". */
+  readonly name: string;
+  readonly bytes: Uint8Array;
 }
 
 /** Every file below a directory by its path there, such as "assets/index.js". */
@@ -32,6 +40,15 @@ export const readFiles = Effect.fn("readFiles")(function* (directory: string) {
     { concurrency: 16 },
   );
   return files.flat();
+});
+
+/** A file for the browser. */
+export const assetOf = ({ name, bytes }: BuiltFile): AssetWithBytes => ({
+  path: `/${name}`,
+  // Cloudflare keeps the content type with the hash, and it follows from the extension.
+  hash: fingerprint([bytes, /\.[^./]+$/u.exec(name)?.[0] ?? ""]),
+  size: bytes.byteLength,
+  bytes,
 });
 
 const moduleTypes: ReadonlyMap<string, string> = new Map([

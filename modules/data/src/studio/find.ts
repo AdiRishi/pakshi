@@ -1,4 +1,4 @@
-import { Refusal } from "@repo/runtime";
+import { staffRefusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
 import { Collections } from "../schema/collections.ts";
@@ -12,11 +12,14 @@ const find = (belongs: (collection: Collection) => boolean) =>
   Effect.fnUntraced(function* (name: string) {
     const collection = (yield* (yield* Collections).all).get(name);
     if (collection && belongs(collection)) return collection;
-    return yield* new Refusal({
-      code: "not_found",
-      message: "This part of the site isn't there any more.",
-      collection: name,
-    });
+    return yield* staffRefusal(
+      "not_found",
+      {
+        en: "This part of the site isn't there any more.",
+        fr: "Cette partie du site n'existe plus.",
+      },
+      { collection: name },
+    );
   });
 
 export const isForContent = ({ definition }: Collection) => isContent(definition);
@@ -27,6 +30,9 @@ export const isForRecords = ({ definition }: Collection) =>
 export const findForContent = find(isForContent);
 /** Records and forms, for the area "records". */
 export const findForRecords = find(isForRecords);
+
+/** Any that Studio has, for a call that looks into both areas. */
+export const findForStaff = find((one) => isForContent(one) || isForRecords(one));
 
 /** What staff may do with it, whoever they are. */
 export function allowed({ definition }: Collection) {
@@ -46,9 +52,9 @@ export const mayDo = Effect.fnUntraced(function* (
   what: "create" | "change" | "delete" | "changeQuestions",
 ) {
   if (allowed(collection)[what]) return;
-  return yield* new Refusal({
-    code: "not_allowed",
-    message: "Only the site itself changes this.",
-    collection: collection.name,
-  });
+  return yield* staffRefusal(
+    "not_allowed",
+    { en: "Only the site itself changes this.", fr: "Seul le site lui-même peut modifier cela." },
+    { collection: collection.name },
+  );
 });

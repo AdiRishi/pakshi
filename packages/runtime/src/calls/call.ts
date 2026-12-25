@@ -2,6 +2,7 @@ import type { SiteDefinition } from "@repo/definition";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 
+import type { TextLanguage } from "../words.ts";
 import type { Area } from "./contract.ts";
 
 /** One version of a site's definition. Two can answer at once while a deployment switches. */
@@ -27,6 +28,8 @@ export interface Staff {
   readonly email: string;
   /** What their role lets them do. */
   readonly areas: readonly Area[];
+  /** The one that they use Studio in. */
+  readonly language: TextLanguage;
 }
 
 /** What belongs to one request, one job or one click in Studio. */

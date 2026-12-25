@@ -6,6 +6,10 @@ import { writeLabel } from "../src/site/label.ts";
 import { fakeAccount } from "./fake-account.ts";
 import { address, buildOf, oneWorkflow, openShop } from "./shop.ts";
 
+const search = { articles: ["title"] };
+const withSearch = (page: string) => buildOf(page, { search });
+/** Every kind of thing that a site can need in the account. */
+const withEverything = (page: string) => buildOf(page, { ...oneWorkflow, search });
 const online = (page: string, release: number) => ({ page, release, secrets: {}, trusted: true });
 
 it("puts a site online, and says before what it will do", async () => {
@@ -34,12 +38,62 @@ it("keeps the scripts of the release before, and nothing else of it", async () =
   expect(await status("/assets/one.js")).toBe(404);
 });
 
+it("needs the permission for Vectorize only for a site with a search", async () => {
+  const shop = openShop();
+  await shop.deploy(withSearch("one"));
+  shop.account.refuseVectorize();
+  await expect(shop.deploy(withSearch("two"))).rejects.toThrow("Vectorize: Edit");
+  await shop.deploy(buildOf("two"));
+  await shop.rollBack();
+  expect(await shop.page()).toEqual(online("one", 1));
+});
+
+it("gives Studio to the Runtime, which answers every request for it", async () => {
+  const shop = openShop();
+  const studio = () => {
+    const version = shop.account.liveVersion("shop-runtime");
+    return { files: [...(version?.files.keys() ?? [])].toSorted(), first: version?.workerFirst };
+  };
+  for (const [index, runtime] of ["first", "second", "third"].entries())
+    await shop.deploy(buildOf(`page-${index}`), runtime);
+  const expected = {
+    // A page of Studio that is open during a deployment still loads its other scripts.
+    files: ["/studio/assets/second.js", "/studio/assets/third.js", "/studio/index.html"],
+    first: true,
+  };
+  expect(studio()).toEqual(expected);
+  await shop.setSecret("STRIPE_SECRET_KEY", "sk_1");
+  expect(studio()).toEqual(expected);
+});
+
 it("deploys without the old scripts if Cloudflare no longer has them", async () => {
   const shop = openShop();
   await shop.deploy(buildOf("one"));
   shop.account.uploaded.clear();
   await shop.deploy(buildOf("two"));
   expect(await shop.page()).toEqual(online("two", 2));
+});
+
+it("lets another command give orders to the live Runtime", async () => {
+  const shop = openShop();
+  await shop.deploy(buildOf("one"));
+  // Some requests still meet the version before, as they do for a few seconds at Cloudflare.
+  await expect
+    .poll(async () => (await shop.askRuntime("/deploy/status")).text())
+    .toContain('"live":1');
+});
+
+it("says what is missing until the site's emails can go out", async () => {
+  const { account, checkSender } = openShop();
+  const from = (address: string) => buildOf("one", { email: { from: address } });
+  expect(await checkSender(buildOf("one"))).toBeNull();
+  expect(await checkSender(from("Shop <hello@mail.shop.example>"))).toContain(
+    "The domain mail.shop.example of email.from can't send yet",
+  );
+  account.zones.get("shop.example")?.add("mail.shop.example");
+  expect(await checkSender(from("Shop <hello@mail.shop.example>"))).toBeNull();
+  expect(await checkSender(from("hello@shop.example"))).toContain("can't send yet");
+  expect(await checkSender(from("hello@other.example"))).toContain("doesn't have the domain");
 });
 
 /**
@@ -50,7 +104,7 @@ async function stopEverywhere(first: boolean, applied: boolean) {
   for (let at = 1; ; at += 1) {
     const shop = openShop();
     if (!first) await shop.deploy(buildOf("old"), "old");
-    const died = await shop.dieAt(at, applied, buildOf("new", oneWorkflow));
+    const died = await shop.dieAt(at, applied, withEverything("new"));
     // A first deployment has nothing to show yet.
     expect(first ? "new" : (await shop.page())?.page).toMatch(/^(?:old|new)$/u);
 
@@ -61,13 +115,20 @@ async function stopEverywhere(first: boolean, applied: boolean) {
       .map((name) => shop.account.workflows.get(name));
     expect(startable ?? []).not.toContain(undefined);
 
-    await shop.deploy(buildOf("new", oneWorkflow), "new");
+    await shop.deploy(withEverything("new"), "new");
     const page = await shop.page();
     expect(page, `stopped at request ${at}`).toMatchObject({ page: "new", trusted: true });
     expect(page?.release).toBe(shop.activated());
     expect(shop.preparedBy()).toBe(shop.settingOfRuntime("PAKSHI_VERSION"));
-    const { workers, databases, buckets, queues } = shop.account;
-    expect([workers.size, databases.size, buckets.size]).toEqual([2, 1, 1]);
+    const { workers, databases, buckets, queues, indexes } = shop.account;
+    expect([workers.size, databases.size, buckets.size]).toEqual([2, 2, 1]);
+    expect([...indexes]).toEqual([
+      ["shop-search-1", { mark: "pakshi:shop", filters: new Set(["collection", "entry"]) }],
+    ]);
+    const bindings = shop.account.liveVersion("shop-runtime")?.bindings ?? [];
+    expect(bindings.map(({ name }) => name)).toEqual(
+      expect.arrayContaining(["SEARCH", "AI", "VECTORS"]),
+    );
     expect([...queues.values()].map(({ consumer }) => consumer)).toEqual([
       "shop-runtime",
       "shop-runtime",
@@ -221,8 +282,10 @@ it("only takes and deletes what is Pakshi's", async () => {
   account.buckets.add("shop");
   const worker = { tags: [], versions: [], deployments: [], unsettled: 0, cron: [] };
   account.workers.set("shop-admin", { ...worker, name: "shop-admin" });
-  await shop.deploy(buildOf("one"));
+  account.indexes.set("shop-search-old", { mark: "", filters: new Set() });
+  await shop.deploy(withSearch("one"));
   await shop.destroy();
+  expect([...account.indexes.keys()]).toEqual(["shop-search-old"]);
   expect([...account.workers.keys()]).toEqual(["shop-admin"]);
   expect([...account.databases.keys()]).toEqual(["theirs"]);
   expect([...account.buckets]).toEqual(["shop"]);
@@ -234,12 +297,12 @@ it.each([{ applied: false }, { applied: true }])(
   async ({ applied }) => {
     for (let at = 1, died = true; died; at += 1) {
       const shop = openShop();
-      await shop.deploy(buildOf("one", oneWorkflow));
+      await shop.deploy(withEverything("one"));
       died = await shop.dieAt(at, applied, "destroy");
       if (shop.account.workers.size) await shop.destroy();
-      const { workers, databases, buckets, queues, workflows } = shop.account;
-      const left = [workers, databases, buckets, queues, workflows].map(({ size }) => size);
-      expect(left).toEqual([0, 0, 0, 0, 0]);
+      const { workers, databases, buckets, queues, workflows, indexes } = shop.account;
+      const left = [workers, databases, buckets, queues, workflows, indexes];
+      expect(left.map(({ size }) => size)).toEqual([0, 0, 0, 0, 0, 0]);
     }
   },
 );

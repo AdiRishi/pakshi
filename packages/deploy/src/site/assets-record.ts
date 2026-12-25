@@ -5,6 +5,9 @@ import { textModule } from "../build/files.ts";
 import type { Asset } from "../cloudflare/assets.ts";
 import type { Version } from "../cloudflare/workers.ts";
 
+/** What the Runtime calls the files of Studio. */
+export const studioBinding = "STUDIO";
+
 const name = "pakshi-assets.json";
 const Assets = Schema.Array(
   Schema.Struct({ path: Schema.String, hash: Schema.String, size: Schema.Int }),
@@ -18,8 +21,8 @@ const Record = Schema.fromJsonString(
 );
 
 /**
- * Cloudflare doesn't tell which files a version has. So each version of the site carries the list,
- * as a module that nothing imports.
+ * Cloudflare doesn't tell which files a version has. So each version carries the list, as a module
+ * that nothing imports.
  */
 export const writeAssetsRecord = (own: readonly Asset[], earlier: readonly Asset[]) => {
   const entries = (assets: readonly Asset[]) =>
@@ -37,7 +40,7 @@ export const readAssetsRecord = ({ modules }: Version) => {
 };
 
 /** Vite puts a hash of the content in these names, so an old one can't show anything wrong. */
-export const isImmutable = ({ path }: Asset) => path.startsWith("/assets/");
+export const isImmutable = ({ path }: Asset) => /^\/(?:studio\/)?assets\//u.test(path);
 
 /** The files that a page of this version can still ask for later. */
 export const assetsToKeep = (version: Version, next: readonly Asset[]) => {

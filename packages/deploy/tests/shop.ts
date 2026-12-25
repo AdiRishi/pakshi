@@ -15,12 +15,14 @@ import {
   Account,
   addDomain,
   backUp,
+  checkSender,
   Cloudflare,
   Credentials,
   deploySite,
   destroySite,
   findOwned,
   planBackup,
+  openLiveRuntime,
   planDeployment,
   removeDomain,
   restoreSite,
@@ -135,12 +137,13 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop") {
   const run = <A, E>(effect: Effect.Effect<A, E, Layer.Success<typeof layers>>) =>
     Effect.runPromise(Effect.provide(effect, layers));
 
+  const runtimeOf = (runtime: string) =>
+    runtimeBuildOf("1.0.0", runtimeCode(runtime), [
+      { name: "studio/index.html", bytes: Buffer.from(`Studio of ${runtime}`) },
+      { name: `studio/assets/${runtime}.js`, bytes: Buffer.from(runtime) },
+    ]);
   const deployment = (build: SiteBuild, runtime = "first") =>
-    planDeployment({
-      name,
-      build,
-      runtime: runtimeBuildOf("1.0.0", runtimeCode(runtime)),
-    });
+    planDeployment({ name, build, runtime: runtimeOf(runtime) });
   const deploy = (build: SiteBuild, runtime?: string) =>
     deployment(build, runtime).pipe(Effect.flatMap(deploySite));
 
@@ -149,7 +152,7 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop") {
   const backUpTo = (folder: string) =>
     Effect.flatMap(planBackup(name), (plan) => backUp(plan, folder));
   const restoreFrom = (folder: string, build: SiteBuild) =>
-    restoreSite({ name, build, runtime: runtimeBuildOf("1.0.0", runtimeCode("new")) }, folder);
+    restoreSite({ name, build, runtime: runtimeOf("new") }, folder);
   const workOf = (command: Command) => {
     if (command === "destroy") return destroy;
     if ("backUpTo" in command) return backUpTo(command.backUpTo).pipe(Effect.asVoid, Effect.orDie);
@@ -158,12 +161,25 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop") {
     return deploy(command, "new").pipe(Effect.asVoid, Effect.orDie);
   };
 
+  const siteDatabase = () =>
+    [...account.databases.values()].find(({ name }) => name === "shop-data");
+
   return {
     account,
     backUp: (folder: string) => run(backUpTo(folder)),
     restore: (folder: string, build: SiteBuild) => run(restoreFrom(folder, build)),
     rewind: (at: Date) => run(rewindSite(name, at)),
     plan: (build: SiteBuild) => run(deployment(build)),
+    /** Asks the live Runtime with the headers that a command gets for it. */
+    askRuntime: async (path: string) => {
+      const { url, headers } = await run(
+        Effect.flatMap(openLiveRuntime("shop"), ({ url, headers }) =>
+          Effect.map(headers, (current) => ({ url, headers: current })),
+        ),
+      );
+      return account.fetch(url + path, { headers });
+    },
+    checkSender: ({ definition }: SiteBuild) => run(checkSender(definition)),
     deploy: (build: SiteBuild, runtime?: string) => run(deploy(build, runtime)),
     /** Runs a command until the process dies at one request. `false` if it was done before. */
     async dieAt(at: number, applied: boolean, command: Command) {
@@ -192,8 +208,8 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop") {
       return Schema.decodeUnknownSync(Page)(await response.json());
     },
     /** The release that Studio and jobs follow. */
-    activated: () => [...account.databases.values()][0]?.live,
-    preparedBy: () => [...account.databases.values()][0]?.preparedBy,
+    activated: () => siteDatabase()?.live,
+    preparedBy: () => siteDatabase()?.preparedBy,
     settingOfRuntime: (name: string) =>
       account.liveVersion("shop-runtime")?.bindings.find((binding) => binding.name === name)?.text,
   };

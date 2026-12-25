@@ -1,0 +1,31 @@
+import { execFile } from "node:child_process";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { onTestFinished } from "vitest";
+
+const program = fileURLToPath(new URL("../dist/index.js", import.meta.url));
+
+/** A new folder, in which `pakshi` runs the built command, without a way to sign in. */
+export async function openFolder() {
+  const folder = await mkdtemp(join(tmpdir(), "pakshi-cli-"));
+  onTestFinished(() => rm(folder, { recursive: true }));
+  return {
+    write: async (name: string, content: string | Uint8Array) => {
+      await mkdir(dirname(join(folder, name)), { recursive: true });
+      await writeFile(join(folder, name), content);
+    },
+    pakshi: (...args: readonly string[]) =>
+      new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve) => {
+        const child = execFile(
+          process.execPath,
+          [program, ...args],
+          { cwd: folder, env: { PATH: folder } },
+          (_, stdout, stderr) => resolve({ code: child.exitCode, stdout, stderr }),
+        );
+        child.stdin?.end();
+      }),
+  };
+}

@@ -1,4 +1,4 @@
-import { Database, Refusal } from "@repo/runtime";
+import { Database, staffRefusal, type Words } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -8,9 +8,17 @@ const most = 128;
 
 /** Refuses a new password that is easy to guess or that nobody could sign in with. */
 export const checkNewPassword = (password: string, field = "password") => {
-  const refuse = (message: string) => new Refusal({ code: "invalid", message, fields: [field] });
-  if (password.length < least) return refuse(`Use at least ${least} characters.`);
-  if (password.length > most) return refuse(`Use at most ${most} characters.`);
+  const refuse = (words: Words) => staffRefusal("invalid", words, { fields: [field] });
+  if (password.length < least)
+    return refuse({
+      en: `Use at least ${least} characters.`,
+      fr: `Utilisez au moins ${least} caractères.`,
+    });
+  if (password.length > most)
+    return refuse({
+      en: `Use at most ${most} characters.`,
+      fr: `Utilisez ${most} caractères au plus.`,
+    });
   return Effect.void;
 };
 

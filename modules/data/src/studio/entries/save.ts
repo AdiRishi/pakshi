@@ -66,10 +66,12 @@ export const removeEntry = Effect.fnUntraced(function* (input: StaffInput<"conte
 export const versionsOfEntry = Effect.fnUntraced(function* (input: EntryName) {
   yield* findForContent(input.collection);
   const versions = yield* listVersions(input);
-  return versions.map(({ number, languages, published_at, published_by }) => ({
+  return versions.map(({ number, title, languages, made_at, made_by, published_at }) => ({
     number,
+    title,
     languages,
-    publishedAt: published_at,
-    publishedBy: published_by,
+    at: made_at,
+    by: made_by,
+    isPublished: published_at !== null,
   }));
 });

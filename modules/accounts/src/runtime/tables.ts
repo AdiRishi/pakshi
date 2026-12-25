@@ -6,6 +6,7 @@ export const migrations: Migrations = [
     `CREATE TABLE accounts (
       id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT,
       fields TEXT NOT NULL, created_at INTEGER NOT NULL) STRICT`,
+    `CREATE INDEX accounts_newest ON accounts (created_at, id)`,
     /* Of every secret in a cookie only the hash is here, so nobody can sign in with a copy. */
     `CREATE TABLE accounts_sessions (
       id TEXT PRIMARY KEY,

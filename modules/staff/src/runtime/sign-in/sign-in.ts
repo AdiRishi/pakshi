@@ -1,4 +1,4 @@
-import { Database, Refusal } from "@repo/runtime";
+import { Database, staffRefusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
 import { countAttempt } from "../browser/attempts.ts";
@@ -7,7 +7,10 @@ import { readKnownBrowser, rememberBrowser } from "../browser/known-browser.ts";
 
 /** The same for an address that nobody has, which Better Auth also takes as long to refuse. */
 const wrongPassword = () =>
-  new Refusal({ code: "invalid", message: "The email address or the password isn't right." });
+  staffRefusal("invalid", {
+    en: "The email address or the password isn't right.",
+    fr: "L'adresse e-mail ou le mot de passe n'est pas correct.",
+  });
 
 /** Better Auth makes a new session each time, so nobody can choose the session of another person. */
 export const signInWithPassword = Effect.fnUntraced(function* (email: string, password: string) {
@@ -50,21 +53,24 @@ export const explainCode = ({ code }: AuthRefused) => {
   switch (code) {
     case "INVALID_TWO_FACTOR_COOKIE":
     case "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE":
-      return new Refusal({
-        code: "signed_out",
-        message: "Start again with your email address and your password.",
+      return staffRefusal("signed_out", {
+        en: "Start again with your email address and your password.",
+        fr: "Recommencez avec votre adresse e-mail et votre mot de passe.",
       });
     case "ACCOUNT_TEMPORARILY_LOCKED":
-      return new Refusal({
-        code: "too_many",
-        message: "There were too many wrong codes. Wait 15 minutes, or choose a new password.",
+      return staffRefusal("too_many", {
+        en: "There were too many wrong codes. Wait 15 minutes, or choose a new password.",
+        fr: "Il y a eu trop de codes faux. Attendez 15 minutes, ou choisissez un nouveau mot de passe.",
       });
     default:
-      return new Refusal({
-        code: "invalid",
-        message: "This code isn't right. Use the newest one that the app shows.",
-        fields: ["code"],
-      });
+      return staffRefusal(
+        "invalid",
+        {
+          en: "This code isn't right. Use the newest one that the app shows.",
+          fr: "Ce code n'est pas correct. Utilisez le dernier que l'application affiche.",
+        },
+        { fields: ["code"] },
+      );
   }
 };
 

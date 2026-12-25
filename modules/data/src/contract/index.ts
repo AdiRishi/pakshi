@@ -117,6 +117,15 @@ export const DataCalls = calls(
     ),
     reads: true,
   }),
+  /** The page that an address of the old website leads to, as a path, or `null`. */
+  call("data.find_moved", {
+    input: {
+      /** With what follows a `?`. */
+      path: Schema.String,
+    },
+    output: Schema.NullOr(Schema.String),
+    reads: true,
+  }),
   /** Tells the site about something that one of its extensions did. */
   call("events.emit", {
     input: {

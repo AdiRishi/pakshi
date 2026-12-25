@@ -10,24 +10,31 @@ export const dataMigrations: Migrations = [
       PRIMARY KEY (table_name, key)) STRICT`,
 
     /* What staff work on. The draft holds the values that all languages share, and those of each. A
-       list reads the summary, which has the short ones. "live" says what visitors see, and "changed"
-       in which languages the draft says something else. */
+       list reads the summary, which has the short ones. "live" says what visitors see, "changed" in
+       which languages the draft says something else, and "rewritten" in which of them it isn't only
+       because of what all languages share. */
     `CREATE TABLE pakshi_entries (
       collection TEXT NOT NULL, id TEXT NOT NULL,
       draft TEXT NOT NULL, revision TEXT NOT NULL,
-      summary TEXT NOT NULL, live TEXT NOT NULL DEFAULT '{}', changed TEXT NOT NULL DEFAULT '[]',
+      summary TEXT NOT NULL, live TEXT NOT NULL DEFAULT '{}',
+      changed TEXT NOT NULL DEFAULT '[]', rewritten TEXT NOT NULL DEFAULT '[]',
       created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, updated_by TEXT,
       publish_at INTEGER, publish_languages TEXT, publish_problem TEXT, deleted_at INTEGER,
       PRIMARY KEY (collection, id)) STRICT`,
-    `CREATE INDEX pakshi_entries_updated ON pakshi_entries (updated_at)`,
+    `CREATE INDEX pakshi_entries_newest ON pakshi_entries (collection, updated_at, id)
+      WHERE deleted_at IS NULL`,
+    `CREATE INDEX pakshi_entries_updated ON pakshi_entries (updated_at) WHERE deleted_at IS NULL`,
+    `CREATE INDEX pakshi_entries_stopped ON pakshi_entries (updated_at)
+      WHERE publish_problem IS NOT NULL`,
     `CREATE INDEX pakshi_entries_due ON pakshi_entries (publish_at) WHERE publish_at IS NOT NULL`,
     `CREATE INDEX pakshi_entries_deleted ON pakshi_entries (deleted_at)
       WHERE deleted_at IS NOT NULL`,
-    /* The draft as it was each time that it was published. */
+    /* The draft as it was each time that it was published, and before somebody replaced it with an
+       earlier version. "published_at" is empty for the second. */
     `CREATE TABLE pakshi_versions (
       id TEXT PRIMARY KEY, collection TEXT NOT NULL, entry TEXT NOT NULL, number INTEGER NOT NULL,
-      draft TEXT NOT NULL, languages TEXT NOT NULL,
-      published_at INTEGER NOT NULL, published_by TEXT,
+      title TEXT NOT NULL, draft TEXT NOT NULL, languages TEXT NOT NULL,
+      made_at INTEGER NOT NULL, made_by TEXT, published_at INTEGER,
       UNIQUE (collection, entry, number)) STRICT`,
     /* Every address that an entry ever had. The newest one is its address now. The language is
        empty for a slug that all languages share. */
@@ -56,5 +63,18 @@ export const dataMigrations: Migrations = [
     `CREATE TABLE pakshi_places_before (
       rule TEXT NOT NULL, id TEXT NOT NULL, place TEXT NOT NULL,
       starts ANY, ends ANY, amount REAL NOT NULL, PRIMARY KEY (rule, id)) STRICT`,
+  ],
+  [
+    /* What `pakshi import` made. "source" says from what, and "saved_at" is `updated_at` of the entry
+       then. An entry that is gone stays here, so that it doesn't come back with the next import. */
+    `CREATE TABLE pakshi_imported (
+      collection TEXT NOT NULL, entry TEXT NOT NULL,
+      source TEXT NOT NULL, saved_at INTEGER NOT NULL,
+      PRIMARY KEY (collection, entry)) STRICT, WITHOUT ROWID`,
+    /* Where entries were on another website. */
+    `CREATE TABLE pakshi_old_paths (
+      path TEXT PRIMARY KEY, collection TEXT NOT NULL, entry TEXT NOT NULL,
+      language TEXT NOT NULL) STRICT, WITHOUT ROWID`,
+    `CREATE INDEX pakshi_old_paths_entry ON pakshi_old_paths (collection, entry)`,
   ],
 ];

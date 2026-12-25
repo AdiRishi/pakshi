@@ -42,21 +42,29 @@ export function sent({ visit, wantsJson, page }: Sender, form: string) {
 interface Mistakes {
   readonly status: number;
   readonly message: string;
-  /** By the name of the input. */
-  readonly errors?: Readonly<Record<string, string>>;
+  readonly errors?: readonly {
+    /** The name of the input. */
+    readonly field: string;
+    readonly label: string;
+    readonly message: string;
+  }[];
 }
 
 /** Says what is wrong. A browser that goes back still has what was typed. */
 export function notSent(
   { visit, wantsJson, page }: Sender,
-  { status, message, errors = {} }: Mistakes,
+  { status, message, errors = [] }: Mistakes,
 ) {
-  if (wantsJson)
+  if (wantsJson) {
+    const byInput = Object.fromEntries(errors.map((error) => [error.field, error.message]));
     return Effect.succeed(
-      HttpServerResponse.jsonUnsafe({ message, errors }, { status, headers: always }),
+      HttpServerResponse.jsonUnsafe({ message, errors: byInput }, { status, headers: always }),
     );
+  }
   const { title, back } = formTexts[visit.language.texts];
-  const list = Object.values(errors).map((text) => html`<li>${text}</li>`);
+  const list = errors.map(
+    (error) => html`<li><strong>${error.label}</strong><br />${error.message}</li>`,
+  );
   return show(visit, {
     title,
     status,
