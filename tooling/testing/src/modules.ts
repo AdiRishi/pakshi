@@ -13,6 +13,7 @@ import {
 } from "@repo/kernel";
 import { dispatcherOf, migrate, type JobMessage } from "@repo/module/host";
 import {
+  asStaff,
   Call,
   Database,
   Events,
@@ -167,6 +168,7 @@ export async function openModules<Services, E>({
     { release: number, ...as }: Caller = {},
   ) => {
     const later: Effect.Effect<void>[] = [];
+    const given = { ...caller, ...as };
     const call = Call.of({
       release: number === undefined ? live : await run(findRelease(number)),
       extension: null,
@@ -177,9 +179,9 @@ export async function openModules<Services, E>({
       run: null,
       onlyReads: false,
       rememberGuest: () => undefined,
-      actor: (as.staff ?? caller?.staff) ? "staff" : "business",
-      ...caller,
-      ...as,
+      actor: "business",
+      ...given,
+      ...(given.staff && asStaff(given.staff)),
       after: (next) => void later.push(next),
     });
     const result = await run(Effect.provideService(work, Call, call));

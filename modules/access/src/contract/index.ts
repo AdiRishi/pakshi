@@ -23,7 +23,8 @@ const Holder = Schema.Struct({
   ),
 });
 
-const Grant = Schema.Struct({
+/** Why somebody may open something. */
+export const Grant = Schema.Struct({
   collection: Schema.String,
   /** An ID, or "all". */
   opens: Schema.String,
@@ -34,45 +35,47 @@ const Grant = Schema.Struct({
 });
 
 export const access = contract("access", {
-  has: operation({
-    says: "Whether somebody may open one entry, or everything in a collection.",
-    input: {
-      collection: Schema.String,
-      /** An ID, or "all". */
-      id: Schema.String,
-      /** Whom the business asks about. A visitor asks about themselves. */
-      accountId: Schema.optionalKey(Schema.String),
-    },
-    output: Schema.Boolean,
-    who: ["visitor"],
-    reads: true,
-  }),
-  holders: operation({
-    says: "Everyone who may open something in a collection now, with the reasons, page by page.",
-    input: { collection: Schema.String, cursor: Schema.NullOr(Schema.String) },
-    output: Schema.Struct({
-      items: Schema.Array(Holder),
-      nextCursor: Schema.NullOr(Schema.String),
+  operations: {
+    has: operation({
+      says: "Whether somebody may open one entry, or everything in a collection.",
+      input: {
+        collection: Schema.String,
+        /** An ID, or "all". */
+        id: Schema.String,
+        /** Whom the business asks about. A visitor asks about themselves. */
+        accountId: Schema.optionalKey(Schema.String),
+      },
+      output: Schema.Boolean,
+      who: { visitor: true },
+      reads: true,
     }),
-    reads: true,
-  }),
-  list: operation({
-    says: "What one account may open now, and why.",
-    input: { accountId: Schema.String },
-    output: Schema.Array(Grant),
-    who: [{ area: "records" }],
-    reads: true,
-  }),
-  give: operation({
-    says: "Gives access without a payment. Giving the same again replaces when it ends.",
-    input: { accountId: Schema.String, opens: Opens, until: Schema.NullOr(WireDate) },
-    output: Schema.Void,
-    who: [{ area: "money" }],
-  }),
-  end: operation({
-    says: "Ends what was given. What somebody paid for stays open until that is refunded or over.",
-    input: { accountId: Schema.String, opens: Opens },
-    output: Schema.Void,
-    who: [{ area: "money" }],
-  }),
+    holders: operation({
+      says: "Everyone who may open something in a collection now, with the reasons, page by page.",
+      input: { collection: Schema.String, cursor: Schema.NullOr(Schema.String) },
+      output: Schema.Struct({
+        items: Schema.Array(Holder),
+        nextCursor: Schema.NullOr(Schema.String),
+      }),
+      reads: true,
+    }),
+    list: operation({
+      says: "What one account may open now, and why.",
+      input: { accountId: Schema.String },
+      output: Schema.Array(Grant),
+      who: { staff: { area: "records" } },
+      reads: true,
+    }),
+    give: operation({
+      says: "Gives access without a payment. Giving the same again replaces when it ends.",
+      input: { accountId: Schema.String, opens: Opens, until: Schema.NullOr(WireDate) },
+      output: Schema.Void,
+      who: { staff: { area: "money" } },
+    }),
+    end: operation({
+      says: "Ends what was given. What somebody paid for stays open until that is refunded or over.",
+      input: { accountId: Schema.String, opens: Opens },
+      output: Schema.Void,
+      who: { staff: { area: "money" } },
+    }),
+  },
 });

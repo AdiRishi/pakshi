@@ -29,6 +29,9 @@ export interface Staff extends StaffRights {
   readonly language: TextLanguage;
 }
 
+/** Whoever is on the staff, as the one who asks. */
+export const asStaff = (staff: Staff) => ({ actor: "staff", staff }) as const;
+
 /** What belongs to one request, one job or one click in Studio. */
 export class Call extends Context.Service<
   Call,

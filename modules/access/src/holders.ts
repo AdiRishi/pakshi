@@ -1,11 +1,13 @@
 import { Accounts } from "@repo/accounts";
 import { wireDate } from "@repo/definition/wire";
+import type { InputOf } from "@repo/module/contract";
 import { Database } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
+import type { access } from "./contract/index.ts";
 import { checkCollection } from "./opens.ts";
 import { openAt } from "./union.ts";
 
@@ -22,10 +24,7 @@ const Row = Schema.Struct({
 export const listHolders = Effect.fnUntraced(function* ({
   collection,
   cursor,
-}: {
-  readonly collection: string;
-  readonly cursor: string | null;
-}) {
+}: InputOf<typeof access, "holders">) {
   yield* checkCollection(collection);
   const { sql } = yield* Database;
   const isOpen = openAt(sql, yield* Clock.currentTimeMillis);

@@ -14,9 +14,12 @@ import { modules } from "../modules.ts";
 const noRelease = ({ message }: Refusal) =>
   Effect.succeed(HttpServerResponse.jsonUnsafe({ failed: message }, { status: 503 }));
 
-const signIn = calling({}, answerSignIn).pipe(Effect.catchTag("Refusal", noRelease));
+/** Whoever asks is nobody with rights until the staff module has found out who it is. */
+const stranger = { actor: "visitor" } as const;
+
+const signIn = calling(stranger, answerSignIn).pipe(Effect.catchTag("Refusal", noRelease));
 const call = calling(
-  {},
+  stranger,
   answerStaff(
     modules.flatMap(({ staff }) => staff ?? []),
     modules.flatMap(({ operations }) => operations ?? []),
@@ -24,7 +27,9 @@ const call = calling(
 ).pipe(Effect.catchTag("Refusal", noRelease));
 
 /** A part of an upload travels by itself, so that the Runtime never holds it. */
-const upload = calling({}, answerSignedIn(receivePart)).pipe(Effect.catchTag("Refusal", noRelease));
+const upload = calling(stranger, answerSignedIn(receivePart)).pipe(
+  Effect.catchTag("Refusal", noRelease),
+);
 
 /** What Studio asks for. Only the Runtime's own address has these, and the site's never does. */
 export const staffRoutes = Layer.mergeAll(

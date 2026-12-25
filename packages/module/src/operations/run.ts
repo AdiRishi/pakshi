@@ -6,7 +6,7 @@ import type { Call } from "../calls/call.ts";
 import { decodeInput } from "../calls/dispatch.ts";
 import { type Failure, onlyRefusals } from "../calls/failure.ts";
 import type { Refusal } from "../refusal.ts";
-import type { AnyOperation } from "./operation.ts";
+import type { AboutOperation } from "./operation.ts";
 
 /** Something that can be asked by its name, with the code that does it. */
 export interface Runnable<Services> {
@@ -15,7 +15,7 @@ export interface Runnable<Services> {
   readonly run: (input: Json) => Effect.Effect<Json, Refusal, Services | Call>;
 }
 export interface RunnableOperation<Services> extends Runnable<Services> {
-  readonly operation: AnyOperation;
+  readonly about: AboutOperation;
 }
 
 /** Checks what somebody sent, does it, and writes the answer as JSON. */
@@ -34,7 +34,7 @@ export const runnable = <Input, Output, Services>(
   const encode = Schema.encodeEffect(Schema.toCodecJson(output));
   return {
     name,
-    run: Effect.fn(name)(function* (sent: Json) {
+    run: Effect.fnUntraced(function* (sent: Json) {
       const done = yield* onlyRefusals(handler(yield* decode(sent)));
       return yield* Effect.orDie(encode(done));
     }),

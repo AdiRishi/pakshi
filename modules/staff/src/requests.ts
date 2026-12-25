@@ -5,12 +5,11 @@ import {
   inLanguage,
   messageReader,
   type RunnableOperation,
-  staffNeedsIn,
   staffNeedsOf,
   type AnyCalls,
   type Answer,
 } from "@repo/module/host";
-import { Call, checkRights, Refusal, staffRefusal } from "@repo/module/runtime";
+import { asStaff, Call, checkRights, Refusal, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
@@ -96,8 +95,7 @@ export const answerSignedIn = <R>(work: Effect.Effect<Json, Refusal, Call | R>) 
       return yield* answering(work).pipe(
         Effect.provideService(Call, {
           ...(yield* Call),
-          actor: "staff",
-          staff,
+          ...asStaff(staff),
         }),
       );
     }),
@@ -109,7 +107,7 @@ export const answerStaff = <Services = never>(
   operations: readonly RunnableOperation<Services>[],
 ) => {
   const forStaff = operations.flatMap((one) => {
-    const needed = staffNeedsIn(one.operation);
+    const needed = one.about.who.staff;
     return needed ? [{ ...one, needed }] : [];
   });
   const { answer } = dispatcherOf(groups, forStaff);
@@ -130,7 +128,7 @@ export const answerStaff = <Services = never>(
     const needed = needs.get(tag);
     if (needed) yield* checkRights(staff, needed);
     return yield* answer(tag, input).pipe(
-      Effect.provideService(Call, { ...(yield* Call), actor: "staff", files, staff }),
+      Effect.provideService(Call, { ...(yield* Call), ...asStaff(staff), files }),
     );
   });
 

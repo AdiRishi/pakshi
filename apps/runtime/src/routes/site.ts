@@ -1,13 +1,7 @@
 import { onlyLooks } from "@repo/data/runtime";
 import { StaffRightsSchema } from "@repo/definition/schema";
 import type { CallAnswer } from "@repo/definition/wire";
-import {
-  dispatcherOf,
-  isReading,
-  messageReader,
-  staffNeedsIn,
-  staffNeedsOf,
-} from "@repo/module/host";
+import { dispatcherOf, isReading, messageReader, staffNeedsOf } from "@repo/module/host";
 import { Call, checkRights, Refusal, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -43,7 +37,7 @@ const readMessage = messageReader(Message);
 const groups = modules.flatMap(({ calls }) => calls ?? []);
 const operations = modules.flatMap((one) => one.operations ?? []);
 const { answer } = dispatcherOf(groups, operations);
-const known = new Map(operations.map(({ name, operation }) => [name, operation]));
+const known = new Map(operations.map(({ name, about }) => [name, about]));
 const calls = new Map(groups.flatMap(({ requests }) => [...requests]));
 const reads = new Set([
   ...[...calls].flatMap(([name, call]) => (isReading(call) ? [name] : [])),
@@ -53,11 +47,11 @@ const reads = new Set([
 /** The types of `site` don't have it either, and this holds without them. */
 const refuseVisitor = Effect.fnUntraced(function* (name: string) {
   const operation = known.get(name);
-  if ((yield* Call).actor !== "visitor" || !operation || operation.who.includes("visitor")) return;
+  if ((yield* Call).actor !== "visitor" || !operation || operation.who.visitor) return;
   return yield* new Refusal({
     code: "invalid",
     message: `A visitor can't ask for ${name}.`,
-    fix: `Use site.system.${name}, once you know that this visitor may have it.`,
+    fix: "Ask with site.system, which acts for the business, once you know that this visitor may have it.",
   });
 });
 
@@ -77,7 +71,7 @@ const refuseInPreview = Effect.fnUntraced(function* (call: string) {
 const refuseForStaff = Effect.fnUntraced(function* (name: string) {
   const { pressedBy } = yield* Call;
   const [call, operation] = [calls.get(name), known.get(name)];
-  const needs = operation ? staffNeedsIn(operation) : call && staffNeedsOf(call);
+  const needs = operation ? operation.who.staff : call && staffNeedsOf(call);
   if (!pressedBy || !needs?.secondStep) return;
   yield* checkRights(pressedBy, needs).pipe(
     Effect.mapError((refusal) => {

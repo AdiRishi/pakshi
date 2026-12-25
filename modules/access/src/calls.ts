@@ -1,20 +1,17 @@
 import { Accounts, CurrentAccount } from "@repo/accounts";
+import type { InputOf } from "@repo/module/contract";
 import { Call, Database, Refusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
-import type { Opens } from "./contract/index.ts";
+import { type access, Grant } from "./contract/index.ts";
 import { insertGrants, withNews } from "./grants.ts";
 import { all, itemsOf } from "./opens.ts";
 import { openAt } from "./union.ts";
 
-interface Asked {
-  readonly collection: string;
-  readonly id: string;
-  readonly accountId?: string;
-}
+type Input<Name extends keyof (typeof access)["operations"]> = InputOf<typeof access, Name>;
 
 const whose = Effect.fnUntraced(function* (accountId: string | undefined) {
   const { actor } = yield* Call;
@@ -37,7 +34,7 @@ const whose = Effect.fnUntraced(function* (accountId: string | undefined) {
 });
 
 /** One query, also for the visitor, because the site asks on most pages. */
-export const has = Effect.fnUntraced(function* ({ collection, id, accountId }: Asked) {
+export const has = Effect.fnUntraced(function* ({ collection, id, accountId }: Input<"has">) {
   const { sql } = yield* Database;
   const account = yield* whose(accountId);
   const now = yield* Clock.currentTimeMillis;
@@ -59,11 +56,7 @@ const checkAccount = Effect.fnUntraced(function* (id: string) {
   if (!found) return yield* noAccount(id);
 });
 
-export const give = Effect.fnUntraced(function* (gift: {
-  readonly accountId: string;
-  readonly opens: Opens;
-  readonly until: { readonly $date: string } | null;
-}) {
+export const give = Effect.fnUntraced(function* (gift: Input<"give">) {
   const { accountId, opens } = gift;
   const items = yield* itemsOf(opens);
   const until = gift.until && new Date(gift.until.$date);
@@ -84,13 +77,7 @@ export const give = Effect.fnUntraced(function* (gift: {
   yield* (yield* Database).batch(yield* withNews(accountId, change));
 });
 
-export const end = Effect.fnUntraced(function* ({
-  accountId,
-  opens,
-}: {
-  readonly accountId: string;
-  readonly opens: Opens;
-}) {
+export const end = Effect.fnUntraced(function* ({ accountId, opens }: Input<"end">) {
   const items = yield* itemsOf(opens);
   yield* checkAccount(accountId);
   const { sql, batch } = yield* Database;
@@ -102,15 +89,7 @@ export const end = Effect.fnUntraced(function* ({
   yield* batch(yield* withNews(accountId, change));
 });
 
-const Grant = Schema.Struct({
-  collection: Schema.String,
-  opens: Schema.String,
-  because: Schema.Literals(["payment", "subscription", "gift"]),
-  since: Schema.Int,
-  until: Schema.NullOr(Schema.Int),
-});
-
-export const list = Effect.fnUntraced(function* ({ accountId }: { readonly accountId: string }) {
+export const list = Effect.fnUntraced(function* ({ accountId }: Input<"list">) {
   const { sql } = yield* Database;
   const now = yield* Clock.currentTimeMillis;
   const read = SqlSchema.findAll({

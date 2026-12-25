@@ -75,8 +75,7 @@ export const dispatcherOf = <Services = never>(
       return found ? Effect.succeed(found) : Effect.die(new Error(`${_tag} has no handler.`));
     });
 
-  /** Fails with a `Refusal`, and dies with anything that nobody expected. */
-  const run = Effect.fnUntraced(function* (tag: string, payload: Json) {
+  const find = Effect.fnUntraced(function* (tag: string, payload: Json) {
     const operation = named.get(tag);
     if (operation) return yield* operation(payload);
     const call = known.get(tag);
@@ -90,9 +89,12 @@ export const dispatcherOf = <Services = never>(
     );
   });
 
+  /** Fails with a `Refusal`, and dies with anything that nobody expected. */
+  const run = (tag: string, payload: Json) => Effect.withSpan(find(tag, payload), tag);
+
   /** The same, for a caller who needs an answer in any case. */
   const answer = (tag: string, payload: Json) =>
-    answering(run(tag, payload)).pipe(Effect.annotateLogs({ call: tag }), Effect.withSpan(tag));
+    answering(run(tag, payload)).pipe(Effect.annotateLogs({ call: tag }));
 
   return { run, answer, has: (tag: string) => known.has(tag) || named.has(tag) };
 };

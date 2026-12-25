@@ -18,7 +18,7 @@ const run = (name: string, payload: Json) =>
 
 /** One job from a queue, for the live release. `false` asks the queue to bring it again. */
 export const runJob = (message: JobMessage, attempts: number, dead: boolean) =>
-  calling({ run: message.id }, deliver({ message, attempts, dead }, run)).pipe(
+  calling({ actor: "business", run: message.id }, deliver({ message, attempts, dead }, run)).pipe(
     // One job's failure must not make the queue repeat the others.
     Effect.catchCause((cause) => Effect.as(Effect.logError("A job could not run", cause), false)),
   );
@@ -37,7 +37,7 @@ export const runBatch = ({ queue, messages }: MessageBatch<JobMessage>) =>
 
 /** Every minute. Before the first release is live there is nothing to do. */
 export const runClock = calling(
-  {},
+  { actor: "business" },
   Effect.gen(function* () {
     const { definition } = (yield* Call).release;
     yield* tick(modules.flatMap(({ schedules }) => schedules?.(definition) ?? []));

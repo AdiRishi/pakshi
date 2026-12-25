@@ -22,8 +22,8 @@ export class Host extends Context.Service<
 >()("@repo/runtime/Host") {}
 
 interface Caller {
-  /** Without it, whoever is on the staff, and else the business. */
-  readonly actor?: Call["Service"]["actor"];
+  /** Nobody is taken for the business by mistake, so everyone says it. `asStaff` is for staff. */
+  readonly actor: Call["Service"]["actor"];
   readonly visitor?: Visitor | null;
   readonly staff?: Staff | null;
   readonly pressedBy?: StaffRights | null;
@@ -55,7 +55,7 @@ export const calling = <A, E, R>(
   {
     visitor = null,
     staff = null,
-    actor = staff ? "staff" : "business",
+    actor,
     pressedBy = null,
     extension = null,
     files = [],

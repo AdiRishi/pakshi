@@ -1,4 +1,5 @@
 import type * as Effect from "effect/Effect";
+import * as Record from "effect/Record";
 
 import type { Call } from "../calls/call.ts";
 import type { Failure } from "../calls/failure.ts";
@@ -39,6 +40,9 @@ type Parts<Services, Done, Work> = Omit<
   readonly jobs?: Work;
 };
 
+/** Says so where the handler stands. */
+type Unknown<Name> = `The contract has no operation "${Name & string}".`;
+
 /**
  * Joins the parts of a module that work beside the data: a handler for each operation of its
  * contract, and what it keeps. It doesn't compile while a handler is missing.
@@ -52,29 +56,25 @@ export function defineModule<
   contract: Contract<Id, Operations>,
   parts: Parts<
     ServicesOf<Done> | ServicesOfWork<Work[number]>,
-    Done & { readonly [Name in Exclude<keyof Done, keyof Operations>]: never },
+    Done & { readonly [Name in Exclude<keyof Done, keyof Operations>]: Unknown<Name> },
     Work
   >,
 ): Module<ServicesOf<Done> | ServicesOfWork<Work[number]>>;
-export function defineModule<Services>(
-  { id, operations }: Contract<string, AnyOperations>,
+export function defineModule<Name extends string, Services>(
+  { id, operations }: Contract<string, Readonly<Record<Name, AnyOperation>>>,
   {
     handlers,
     jobs,
     ...rest
   }: Parts<
     Services,
-    { readonly [name: string]: Handler<AnyOperation, Services> },
+    Readonly<Record<Name, Handler<AnyOperation, Services>>>,
     readonly Runnable<Services>[]
   >,
 ): Module<Services> {
-  return {
-    ...rest,
-    id,
-    operations: Object.entries(handlers).flatMap(([name, handler]) => {
-      const operation = operations[name];
-      return operation ? [{ operation, ...runnable(`${id}.${name}`, operation, handler) }] : [];
-    }),
-    work: jobs ?? [],
-  };
+  const all = Record.map(operations, ({ says, who, reads, waits, ...schemas }, name) => ({
+    about: { says, who, reads, waits },
+    ...runnable(`${id}.${name}`, schemas, handlers[name]),
+  }));
+  return { ...rest, id, operations: Object.values(all), work: jobs ?? [] };
 }
