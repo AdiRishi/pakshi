@@ -154,6 +154,9 @@ it("emails a link after a free month if the provider can't keep a card for nothi
   const site = await openSite({ bankIs: warnsFirst });
   const asha = browserOf(site, "asha");
   const { url } = await asha.start({ ...club, first: money(0) });
+  expect((await asha.get(url)).text).toContain(
+    "Nothing is charged today. It's free until 10 April 2027.",
+  );
   expect((await asha.get(url)).text).toContain("nothing is charged without you");
   await asha.payAt(url);
   await site.advanceTo(at("2027-04-08T09:00"));
