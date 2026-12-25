@@ -1,16 +1,6 @@
-import {
-  dayText,
-  decimalsOf,
-  moneyText,
-  readDecimal,
-  wireDate,
-  wireMoney,
-  type FieldDefinition,
-  type Fields,
-  type Json,
-} from "@repo/definition";
+import { dayText, wireDate, type FieldDefinition, type Fields, type Json } from "@repo/definition";
 import clsx from "clsx";
-import { lazy, Suspense, useId, useState, type ReactNode } from "react";
+import { lazy, Suspense, useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Checkbox } from "../components/checkbox.tsx";
@@ -18,6 +8,7 @@ import { controlClass, Field } from "../components/field.tsx";
 import { Select } from "../components/select.tsx";
 import { fromLocalInput, isElsewhere, timeZoneName, toLocalInput } from "../format/clock.ts";
 import { useNow } from "../format/now.ts";
+import { AmountInput } from "../money/amount-input.tsx";
 import { loadPart } from "../shell/part.ts";
 import { useClock, useCollection, useSite } from "../shell/site.ts";
 import type { Change } from "./change.ts";
@@ -27,10 +18,11 @@ import { FileField, ImageField, TranscriptField } from "./files.tsx";
 import { ItemsField } from "./items.tsx";
 import { ReferenceField } from "./reference.tsx";
 import { Show } from "./show.tsx";
+import { useDecimal } from "./use-decimal.ts";
 import {
+  readAmount,
   readBoolean,
   readMoment,
-  readMoney,
   readNumber,
   readText,
   readTexts,
@@ -238,92 +230,37 @@ function SlugEdit(props: EditProps<"slug">) {
   );
 }
 
-interface DecimalInputProps {
-  frame: ReturnType<typeof useFrame>;
-  value: number | undefined;
-  decimals: number;
-  /** The value as people write it here, to show how Studio understood what somebody typed. */
-  format: (value: number) => string;
-  /** Gets the number, and the same in the smallest unit, such as pence. */
-  onChange: (read: ReturnType<typeof readDecimal> | null) => void;
-  children?: ReactNode;
-}
-
-/** Keeps what somebody types, and says what it was understood as if that looks different. */
-function DecimalInput({ frame, value, decimals, format, onChange, children }: DecimalInputProps) {
-  const { t } = useTranslation();
+function NumberEdit(props: EditProps<"number">) {
   const { readOnly } = useEditing();
-  const [typed, setTyped] = useState<string>();
-  const [isTyping, setIsTyping] = useState(false);
-  const read = typed === undefined ? undefined : readDecimal(typed, decimals);
-  const isUnread = typed !== undefined && typed.trim() !== "" && !read && value === undefined;
-  const isOwn = typed !== undefined && (isUnread || read?.value === value);
-  const plain = value?.toFixed(Number.isInteger(value) ? 0 : decimals) ?? "";
-  const text = isOwn ? typed : plain;
-  const understood = value === undefined ? "" : format(value);
-  const wrong = decimals ? t("fields.notDecimal") : t("fields.notWhole");
+  const frame = useFrame(props);
+  const { decimals = 0 } = props.field;
+  const value = readNumber(props.value);
+  const { problem = frame.error, input } = useDecimal({
+    value: value === undefined ? undefined : Math.round(value * 10 ** decimals),
+    decimals,
+    write: (units) => String(units / 10 ** decimals),
+    onRead: (units) => props.onChange(units == null ? null : units / 10 ** decimals),
+    tried: false,
+  });
   return (
-    <Field {...frame} error={isUnread && !isTyping ? wrong : frame.error}>
+    <Field {...frame} error={problem}>
       {(control) => (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <div className="relative w-44">
-            <input
-              {...control}
-              inputMode={decimals ? "decimal" : "numeric"}
-              autoComplete="off"
-              value={text}
-              readOnly={readOnly}
-              onChange={({ target }) => {
-                setTyped(target.value);
-                setIsTyping(true);
-                onChange(readDecimal(target.value, decimals) ?? null);
-              }}
-              onBlur={() => setIsTyping(false)}
-              className={clsx(controlClass, children && "pr-14")}
-            />
-            {children}
-          </div>
-          {understood !== text && <output className="text-muted">{understood}</output>}
-        </div>
+        <input {...control} {...input} readOnly={readOnly} className={`${controlClass} max-w-44`} />
       )}
     </Field>
   );
 }
 
-function NumberEdit(props: EditProps<"number">) {
-  const { locale } = useClock();
-  const { decimals = 0 } = props.field;
-  return (
-    <DecimalInput
-      frame={useFrame(props)}
-      value={readNumber(props.value)}
-      decimals={decimals}
-      format={(value) => value.toLocaleString(locale, { maximumFractionDigits: decimals })}
-      onChange={(read) => props.onChange(read?.value ?? null)}
-    />
-  );
-}
-
 function MoneyEdit(props: EditProps<"money">) {
-  const { locale } = useClock();
-  const { currency } = props.field;
-  const decimals = decimalsOf(currency);
-  const money = readMoney(props.value);
+  const { readOnly } = useEditing();
   return (
-    <DecimalInput
-      frame={useFrame(props)}
-      value={money && money[0] / 10 ** decimals}
-      decimals={decimals}
-      format={() => (money ? moneyText(...money, locale) : "")}
-      onChange={(read) => props.onChange(read ? wireMoney(read.units, currency) : null)}
-    >
-      <span
-        aria-hidden
-        className="text-muted pointer-events-none absolute inset-y-0 right-3 flex items-center"
-      >
-        {currency}
-      </span>
-    </DecimalInput>
+    <AmountInput
+      {...useFrame(props)}
+      currency={props.field.currency}
+      value={readAmount(props.value)}
+      onChange={(amount) => props.onChange(amount ?? null)}
+      readOnly={readOnly}
+    />
   );
 }
 

@@ -1,4 +1,3 @@
-import { wireMoney } from "@repo/definition";
 import { StaffRefusal } from "@repo/staff-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -7,12 +6,11 @@ import { useTranslation } from "react-i18next";
 import { api, ask, type Answer, type Question } from "../api.ts";
 import { Choices } from "../components/choices.tsx";
 import { Dialog, FormDialog } from "../components/dialog.tsx";
-import { TextField } from "../components/field.tsx";
 import { Loading, LoadFailed } from "../components/states.tsx";
 import { toasts } from "../components/toasts.tsx";
 import { useExplain } from "../errors.ts";
-import { useAmounts } from "./amounts.ts";
 import type { Payment } from "./data.ts";
+import { amountBack, RefundAmount, useRefundWords, type TypedAmount } from "./refund-amount.tsx";
 import { SecondStep } from "./second-step.tsx";
 import { useBuyerName, useMoney, useNames } from "./words.ts";
 
@@ -102,21 +100,18 @@ interface RefundFormProps {
 function RefundForm({ prepared, name, help, isTest, onRefund, ...dialog }: RefundFormProps) {
   const { t, i18n } = useTranslation();
   const money = useMoney();
+  const sayRefund = useRefundWords();
   const { left, cancels, byHandAt, seen } = prepared;
   const { titleOf, labelOf, opened } = useNames(cancels?.records ?? [], cancels?.opens ?? null);
-  const [typed, setTyped] = useState<string>();
+  const [typed, setTyped] = useState<TypedAmount>();
   const [chosen, setChosen] = useState<"keep" | "end">();
   const [tried, setTried] = useState(false);
 
   // Whoever writes an amount mostly means a part, and then people keep what they bought.
   const keeps = cancels === null || (chosen ?? (typed === undefined ? "end" : "keep")) === "keep";
-  const [most, currency] = (keeps ? left : cancels.most).$money;
-  const [usual] = (keeps ? left : cancels.usual).$money;
-  const amounts = useAmounts(currency);
-  const minor = typed === undefined ? usual : (amounts.read(typed)?.$money[0] ?? 0);
-  const amount = wireMoney(minor, currency);
-  const isTooMuch = minor > most;
-  const isFine = minor > 0 && !isTooMuch;
+  const most = keeps ? left : cancels.most;
+  const refund = { typed, usual: keeps ? left : cancels.usual, most };
+  const amount = amountBack(refund);
 
   const list = new Intl.ListFormat(i18n.language);
   const ends = cancels && [
@@ -128,36 +123,20 @@ function RefundForm({ prepared, name, help, isTest, onRefund, ...dialog }: Refun
     ...(opened.length ? [t("refund.access", { what: list.format(opened) })] : []),
   ];
   const others = keeps ? [] : cancels.others.map(({ title }) => t("refund.other", { title }));
-  const words = { amount: money(amount), name };
 
   return (
     <FormDialog
       {...dialog}
       title={t("refund.title")}
       description={help}
-      action={isFine ? t("refund.confirm", words) : t("refund.action")}
+      action={amount ? t("refund.confirm", { amount: money(amount), name }) : t("refund.action")}
       danger
       onSubmit={() => {
         setTried(true);
-        if (isFine) onRefund({ amount, keep: keeps, seen });
+        if (amount) onRefund({ amount, keep: keeps, seen });
       }}
     >
-      <TextField
-        label={t("refund.amount")}
-        tag={t("refund.of", { amount: money(wireMoney(most, currency)) })}
-        inputMode="decimal"
-        autoComplete="off"
-        value={typed ?? amounts.write(wireMoney(usual, currency))}
-        onFocus={({ target }) => target.select()}
-        onChange={({ target }) => setTyped(target.value)}
-        error={
-          isTooMuch
-            ? t("refund.tooMuch", { amount: money(wireMoney(most, currency)) })
-            : tried && !isFine
-              ? t("fields.notDecimal")
-              : undefined
-        }
-      />
+      <RefundAmount {...refund} tried={tried} onType={setTyped} />
       {ends && (
         <Choices
           label={t("refund.keepOrEnd")}
@@ -171,13 +150,11 @@ function RefundForm({ prepared, name, help, isTest, onRefund, ...dialog }: Refun
       )}
       <output className="bg-wash block rounded-xl px-4 py-3 text-pretty">
         <span className="sr-only">{t("refund.summary")}: </span>
-        {isFine && (
+        {amount && (
           <>
-            {minor < most
-              ? t("refund.some", { ...words, rest: money(wireMoney(most - minor, currency)) })
-              : others.length
-                ? t("refund.allWith", { ...words, others: list.format(others) })
-                : t("refund.all", words)}{" "}
+            {others.length && amount.$money[0] === most.$money[0]
+              ? t("refund.allWith", { amount: money(amount), name, others: list.format(others) })
+              : sayRefund(amount, most, name)}{" "}
             {ends && (keeps ? t("refund.keeps") : t("refund.ends", { what: list.format(ends) }))}{" "}
             {byHandAt && t("refund.byHand", { provider: byHandAt })}{" "}
             {isTest && t("payments.testHelp")}

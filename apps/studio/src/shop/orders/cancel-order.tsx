@@ -9,7 +9,7 @@ import { SecondStep } from "../../money/second-step.tsx";
 import { useMoney } from "../../money/words.ts";
 import type { Order } from "../data.ts";
 import { useThings } from "../things.ts";
-import { useStep } from "./use-step.ts";
+import { useShopCall } from "../use-shop-call.ts";
 
 interface CancelOrderProps {
   order: Order;
@@ -30,7 +30,7 @@ function AskCancel({ order, onClose }: CancelOrderProps) {
   const describe = useThings();
   const { id, number, buyer, payment, sentAt } = order;
   const prepared = useQuery(ask("money.prepare_refund", { payment }));
-  const cancel = useStep("shop.cancel_order", () => {
+  const cancel = useShopCall("shop.cancel_order", () => {
     toasts.add({ title: t("orders.isCancelled", { number }) });
     onClose();
   });

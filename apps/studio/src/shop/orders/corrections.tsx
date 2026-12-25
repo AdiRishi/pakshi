@@ -6,12 +6,11 @@ import { useTranslation } from "react-i18next";
 import type { Question } from "../../api.ts";
 import { Button, buttonClass } from "../../components/button.tsx";
 import { toasts } from "../../components/toasts.tsx";
-import { useExplain } from "../../errors.ts";
 import { useMe } from "../../shell/me.ts";
 import type { Order } from "../data.ts";
+import { useShopCall } from "../use-shop-call.ts";
 import { CancelOrder } from "./cancel-order.tsx";
 import { TakeBack } from "./take-back.tsx";
-import { useStep } from "./use-step.ts";
 
 /** What seldom happens, and then somebody has to find it. */
 export function Corrections({ order }: { order: Order }) {
@@ -53,19 +52,15 @@ export function Corrections({ order }: { order: Order }) {
 /** Takes the last step back. The buyer hears nothing, so nothing is asked before. */
 function StepBack({ id, from }: Question<"shop.step_back">) {
   const { t } = useTranslation();
-  const explain = useExplain();
-  const undo = useStep("shop.step_back", () => toasts.add({ title: t("orders.waitsAgain") }));
+  const undo = useShopCall("shop.step_back", () => toasts.add({ title: t("orders.waitsAgain") }), {
+    isOnPage: true,
+  });
   return (
     <Button
       variant="quiet"
       icon={<RotateCcw aria-hidden />}
       pending={undo.isPending}
-      onClick={() =>
-        undo.mutate(
-          { id, from },
-          { onError: (error) => toasts.add({ type: "error", title: explain(error) }) },
-        )
-      }
+      onClick={() => undo.mutate({ id, from })}
     >
       {t(`orders.not.${from}`)}
     </Button>

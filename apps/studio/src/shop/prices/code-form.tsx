@@ -6,12 +6,13 @@ import { Button } from "../../components/button.tsx";
 import { Choices } from "../../components/choices.tsx";
 import { FormDialog } from "../../components/dialog.tsx";
 import { TextField } from "../../components/field.tsx";
+import { toasts } from "../../components/toasts.tsx";
 import { useExplain } from "../../errors.ts";
 import { addDays, fromLocalInput, toLocalInput } from "../../format/clock.ts";
+import { AmountInput, type Amount } from "../../money/amount-input.tsx";
 import { useClock } from "../../shell/site.ts";
 import type { Code } from "../data.ts";
-import { AmountField, useAmountTyped } from "./amount-field.tsx";
-import { useSaving } from "./use-saving.ts";
+import { useShopCall } from "../use-shop-call.ts";
 
 interface CodeFormProps {
   currency: string;
@@ -37,11 +38,10 @@ export function CodeForm({ currency, code, onClose }: CodeFormProps) {
   const [percent, setPercent] = useState(
     code && "percent" in code.takes ? String(code.takes.percent) : "",
   );
-  const [amount, setAmount] = useAmountTyped(
-    currency,
+  const [amount, setAmount] = useState<Amount>(
     code && "amount" in code.takes ? code.takes.amount : null,
   );
-  const [least, setLeast] = useAmountTyped(currency, code?.least ?? null);
+  const [least, setLeast] = useState<Amount>(code?.least ?? null);
   const dayOf = (time: number | null | undefined) =>
     time ? toLocalInput(time, clock).slice(0, 10) : "";
   const [first, setFirst] = useState(dayOf(code?.from));
@@ -50,13 +50,14 @@ export function CodeForm({ currency, code, onClose }: CodeFormProps) {
   const [most, setMost] = useState(code?.most ? String(code.most) : "");
   const [tried, setTried] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
-  const save = useSaving("shop.save_code", onClose);
+  const save = useShopCall("shop.save_code", () => {
+    toasts.add({ title: t("common.saved") });
+    onClose();
+  });
 
   const share = readWhole(percent, 100);
   const takes =
-    kind === "percent"
-      ? share && { percent: share }
-      : amount.amount && amount.amount.$money[0] > 0 && { amount: amount.amount };
+    kind === "percent" ? share && { percent: share } : amount && amount.$money[0] > 0 && { amount };
   const limit = most.trim() === "" ? null : readWhole(most);
   const isBackwards = first !== "" && last !== "" && last < first;
   const midnight = (day: string) =>
@@ -73,12 +74,12 @@ export function CodeForm({ currency, code, onClose }: CodeFormProps) {
       onClose={onClose}
       onSubmit={() => {
         setTried(true);
-        if (!name.trim() || !takes || least.amount === undefined || limit === undefined) return;
+        if (!name.trim() || !takes || least === undefined || limit === undefined) return;
         if (isBackwards) return;
         save.mutate({
           code: name.trim(),
           takes,
-          least: least.amount,
+          least,
           from: midnight(first),
           until: midnight(last && addDays(last, 1)),
           most: limit,
@@ -118,21 +119,22 @@ export function CodeForm({ currency, code, onClose }: CodeFormProps) {
           error={tried && !share ? t("codes.percentWrong") : undefined}
         />
       ) : (
-        <AmountField
+        <AmountInput
           label={t("codes.howMuch")}
           currency={currency}
-          typed={amount}
-          onType={setAmount}
+          value={amount}
+          onChange={setAmount}
           tried={tried}
+          error={tried && !takes ? t("fields.aboveZero") : undefined}
         />
       )}
-      <AmountField
+      <AmountInput
         label={t("codes.least")}
+        tag={t("fields.optional")}
         help={t("codes.leastHelp")}
         currency={currency}
-        typed={least}
-        onType={setLeast}
-        isOptional
+        value={least}
+        onChange={setLeast}
         tried={tried}
       />
       <div className="grid items-start gap-5 sm:grid-cols-2">
@@ -176,7 +178,10 @@ export function CodeForm({ currency, code, onClose }: CodeFormProps) {
 function DeleteCode({ code: { code }, onClose }: { code: Code; onClose: () => void }) {
   const { t } = useTranslation();
   const explain = useExplain();
-  const remove = useSaving("shop.delete_code", onClose);
+  const remove = useShopCall("shop.delete_code", () => {
+    toasts.add({ title: t("common.deleted") });
+    onClose();
+  });
   return (
     <FormDialog
       title={t("common.deleteTitle", { title: code })}

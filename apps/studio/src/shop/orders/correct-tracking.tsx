@@ -7,7 +7,7 @@ import { TextField } from "../../components/field.tsx";
 import { toasts } from "../../components/toasts.tsx";
 import { useExplain } from "../../errors.ts";
 import type { Order } from "../data.ts";
-import { useStep } from "./use-step.ts";
+import { useShopCall } from "../use-shop-call.ts";
 
 export function CorrectTracking({ order, onClose }: { order: Order; onClose: () => void }) {
   const { t } = useTranslation();
@@ -15,7 +15,7 @@ export function CorrectTracking({ order, onClose }: { order: Order; onClose: () 
   const { id, buyer, trackingUrl } = order;
   const [link, setLink] = useState(trackingUrl ?? "");
   const [tellBuyer, setTellBuyer] = useState(true);
-  const correct = useStep("shop.correct_sent", () => {
+  const correct = useShopCall("shop.correct_sent", () => {
     toasts.add({ title: t("common.saved") });
     onClose();
   });

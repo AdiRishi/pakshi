@@ -1,25 +1,28 @@
 import { nameOfThing, wireMoney } from "@repo/definition";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Minus, Plus } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ask } from "../../api.ts";
-import { IconButton } from "../../components/button.tsx";
 import { Checkbox } from "../../components/checkbox.tsx";
 import { Choices } from "../../components/choices.tsx";
 import { FormDialog } from "../../components/dialog.tsx";
-import { TextField } from "../../components/field.tsx";
 import { toasts } from "../../components/toasts.tsx";
 import { useExplain } from "../../errors.ts";
 import { Group } from "../../fields/group.tsx";
-import { useAmounts } from "../../money/amounts.ts";
+import {
+  amountBack,
+  RefundAmount,
+  useRefundWords,
+  type TypedAmount,
+} from "../../money/refund-amount.tsx";
 import { SecondStep } from "../../money/second-step.tsx";
 import { useMoney } from "../../money/words.ts";
 import { useMe } from "../../shell/me.ts";
 import type { Order } from "../data.ts";
 import { useThings } from "../things.ts";
-import { useStep } from "./use-step.ts";
+import { useShopCall } from "../use-shop-call.ts";
+import { Counter } from "./counter.tsx";
 
 /** Some things of an order come back, with their money or without. */
 export function TakeBack({ order, onClose }: { order: Order; onClose: () => void }) {
@@ -27,21 +30,19 @@ export function TakeBack({ order, onClose }: { order: Order; onClose: () => void
   const explain = useExplain();
   const money = useMoney();
   const describe = useThings();
+  const sayRefund = useRefundWords();
   const { areas, passedSecondStep } = useMe();
-  const { id, buyer, payment, total, status } = order;
-  const [, currency] = total.$money;
-  const amounts = useAmounts(currency);
+  const { id, buyer, payment, status, canComeBack } = order;
+  const lines = order.lines.filter(({ left }) => left > 0);
+  const isOne = lines.length === 1 && lines[0]?.left === 1;
   // It names this click, so that nothing comes back twice if the first answer gets lost.
   const [once] = useState(() => crypto.randomUUID());
-  const lines = order.lines.filter(({ left }) => left > 0);
-  const [only] = lines;
   const [counts, setCounts] = useState<ReadonlyMap<string, number>>(
-    () => new Map(only && lines.length === 1 && only.left === 1 ? [[only.id, 1]] : []),
+    () => new Map(isOne ? lines.map((line) => [line.id, 1]) : []),
   );
   const [restock, setRestock] = useState(true);
-  const canRefund = areas.includes("money") && status !== "cancelled";
-  const [pays, setPays] = useState(canRefund);
-  const [typed, setTyped] = useState<string>();
+  const [choice, setChoice] = useState<"refund" | "keep">();
+  const [typed, setTyped] = useState<TypedAmount>();
   const [tried, setTried] = useState(false);
   const [isSigningIn, setIsSigningIn] = useState(false);
 
@@ -50,51 +51,53 @@ export function TakeBack({ order, onClose }: { order: Order; onClose: () => void
     return quantity > 0 ? [{ ...line, quantity }] : [];
   });
   const things = chosen.map(({ id: line, quantity }) => ({ line, quantity, restock }));
+  const isAll = lines.every(({ id: line, left }) => counts.get(line) === left);
+
+  const canRefund = areas.includes("money") && status !== "cancelled";
+  const prepared = useQuery({ ...ask("money.prepare_refund", { payment }), enabled: canRefund });
+  const [none, most = none] = [wireMoney(0, order.total.$money[1]), prepared.data?.left];
+  const isEmpty = prepared.isSuccess && most.$money[0] === 0;
+  const pays = canRefund && (choice ?? (isEmpty ? "keep" : "refund")) === "refund";
   const price = useQuery({
     ...ask("shop.price_things", { id, things }),
     enabled: pays && things.length > 0,
     placeholderData: keepPreviousData,
   });
-  const prepared = useQuery({ ...ask("money.prepare_refund", { payment }), enabled: canRefund });
-  const usual = things.length ? (price.data?.$money[0] ?? 0) : 0;
-  const most = prepared.data?.left.$money[0] ?? 0;
-  const minor = typed === undefined ? Math.min(usual, most) : (amounts.read(typed)?.$money[0] ?? 0);
-  const amount = wireMoney(minor, currency);
-  const isTooMuch = minor > most;
-  const isAmountFine = !pays || (minor > 0 && !isTooMuch);
-  const isAll = lines.every(({ id: line, left }) => counts.get(line) === left);
+  const paid = (things.length > 0 && price.data) || none;
+  const refund = { typed, usual: paid.$money[0] > most.$money[0] ? most : paid, most };
+  const amount = pays ? amountBack(refund) : undefined;
+  // Until then the amount is the one of what was chosen before.
+  const isAsking = prepared.isLoading || (pays && !typed && price.isFetching);
 
   const done = () => {
     toasts.add({
-      title: pays
+      title: amount
         ? t("takeBack.doneWithMoney", { amount: money(amount), name: buyer.name })
         : t("takeBack.done"),
     });
     onClose();
   };
-  const take = useStep("shop.take_back", done);
-  const refund = useStep("shop.take_back_and_refund", done);
-  const error = take.error ?? refund.error ?? prepared.error;
+  const take = useShopCall("shop.take_back", done);
+  const takeAndRefund = useShopCall("shop.take_back_and_refund", done);
+  const error = take.error ?? takeAndRefund.error ?? prepared.error;
 
   const form = (
     <FormDialog
       title={t("takeBack.title")}
       description={t(status === "paid" ? "takeBack.helpUnsent" : "takeBack.help")}
       action={
-        pays && isAmountFine
-          ? t("takeBack.confirmWithMoney", { amount: money(amount) })
-          : t("takeBack.confirm")
+        amount ? t("takeBack.confirmWithMoney", { amount: money(amount) }) : t("takeBack.confirm")
       }
       danger={pays}
-      pending={take.isPending || refund.isPending}
+      pending={isAsking || take.isPending || takeAndRefund.isPending}
       problem={error ? explain(error) : undefined}
       onClose={onClose}
       onSubmit={() => {
         setTried(true);
-        if (!things.length || !isAmountFine) return;
+        if (!things.length) return;
         if (!pays) take.mutate({ id, once, things });
-        else if (passedSecondStep) refund.mutate({ id, once, things, amount });
-        else setIsSigningIn(true);
+        else if (amount && passedSecondStep) takeAndRefund.mutate({ id, once, things, amount });
+        else if (amount) setIsSigningIn(true);
       }}
     >
       <Group
@@ -128,7 +131,7 @@ export function TakeBack({ order, onClose }: { order: Order; onClose: () => void
         <Choices
           label={t("takeBack.money")}
           value={pays ? "refund" : "keep"}
-          onChange={(next) => setPays(next === "refund")}
+          onChange={setChoice}
           options={[
             { value: "refund", label: t("takeBack.refund") },
             { value: "keep", label: t("takeBack.noRefund") },
@@ -136,22 +139,11 @@ export function TakeBack({ order, onClose }: { order: Order; onClose: () => void
         />
       )}
       {pays && (
-        <TextField
-          label={t("refund.amount")}
-          tag={t("refund.of", { amount: money(wireMoney(most, currency)) })}
+        <RefundAmount
+          {...refund}
           help={t("takeBack.amountHelp")}
-          inputMode="decimal"
-          autoComplete="off"
-          value={typed ?? amounts.write(amount)}
-          onFocus={({ target }) => target.select()}
-          onChange={({ target }) => setTyped(target.value)}
-          error={
-            isTooMuch
-              ? t("refund.tooMuch", { amount: money(wireMoney(most, currency)) })
-              : tried && things.length > 0 && !isAmountFine
-                ? t("fields.notDecimal")
-                : undefined
-          }
+          tried={tried && things.length > 0}
+          onType={setTyped}
         />
       )}
       <output className="bg-wash block rounded-xl px-4 py-3 text-pretty">
@@ -160,18 +152,12 @@ export function TakeBack({ order, onClose }: { order: Order; onClose: () => void
           ? t("takeBack.nothing")
           : [
               t(restock ? "takeBack.comesBack" : "takeBack.isGone", { things: describe(chosen) }),
-              pays
-                ? isAmountFine &&
-                  t(minor < most ? "refund.some" : "refund.all", {
-                    amount: money(amount),
-                    name: buyer.name,
-                    rest: money(wireMoney(most - minor, currency)),
-                  })
-                : t("takeBack.noMoney"),
-              pays &&
+              !pays && t("takeBack.noMoney"),
+              amount && sayRefund(amount, most, buyer.name),
+              amount &&
                 prepared.data?.byHandAt &&
                 t("refund.byHand", { provider: prepared.data.byHandAt }),
-              isAll && order.canComeBack === "some" && t("takeBack.rather"),
+              isAll && canComeBack === "some" && t("takeBack.rather"),
             ]
               .filter(Boolean)
               .join(" ")}
@@ -180,39 +166,4 @@ export function TakeBack({ order, onClose }: { order: Order; onClose: () => void
   );
   // Back from there, what somebody chose is still here.
   return isSigningIn ? <SecondStep onClose={() => setIsSigningIn(false)}>{form}</SecondStep> : form;
-}
-
-interface CounterProps {
-  name: string;
-  value: number;
-  most: number;
-  onChange: (value: number) => void;
-}
-
-/** A small number that is quicker to press than to type. */
-function Counter({ name, value, most, onChange }: CounterProps) {
-  const { t } = useTranslation();
-  return (
-    <fieldset aria-label={name} className="flex shrink-0 items-center gap-1">
-      <IconButton
-        label={t("takeBack.less", { name })}
-        disabled={value === 0}
-        focusableWhenDisabled
-        onClick={() => onChange(Math.max(0, value - 1))}
-      >
-        <Minus aria-hidden />
-      </IconButton>
-      <output className="min-w-14 text-center">
-        {t("takeBack.count", { count: value, most })}
-      </output>
-      <IconButton
-        label={t("takeBack.more", { name })}
-        disabled={value === most}
-        focusableWhenDisabled
-        onClick={() => onChange(Math.min(most, value + 1))}
-      >
-        <Plus aria-hidden />
-      </IconButton>
-    </fieldset>
-  );
 }

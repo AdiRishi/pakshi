@@ -7,7 +7,7 @@ import { toasts } from "../../components/toasts.tsx";
 import { useExplain } from "../../errors.ts";
 import { useCountryName } from "../countries.ts";
 import type { Order } from "../data.ts";
-import { useStep } from "./use-step.ts";
+import { useShopCall } from "../use-shop-call.ts";
 
 /** Corrects who gets an order that hasn't left yet, and where. */
 export function ChangeBuyer({ order, onClose }: { order: Order; onClose: () => void }) {
@@ -17,7 +17,7 @@ export function ChangeBuyer({ order, onClose }: { order: Order; onClose: () => v
   const { id, buyer, phone, address } = order;
   const [person, setPerson] = useState({ ...buyer, phone: phone ?? "" });
   const [place, setPlace] = useState(address);
-  const change = useStep("shop.change_buyer", () => {
+  const change = useShopCall("shop.change_buyer", () => {
     toasts.add({ title: t("common.saved") });
     onClose();
   });

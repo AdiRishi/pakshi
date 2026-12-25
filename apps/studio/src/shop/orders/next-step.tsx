@@ -5,15 +5,14 @@ import { useTranslation } from "react-i18next";
 
 import { Button } from "../../components/button.tsx";
 import { TextField } from "../../components/field.tsx";
-import { Alert } from "../../components/states.tsx";
 import { toasts } from "../../components/toasts.tsx";
 import { useExplain } from "../../errors.ts";
 import { linkClass } from "../../fields/show.tsx";
 import { formatMoment } from "../../format/dates.ts";
 import { useClock } from "../../shell/site.ts";
 import type { Order } from "../data.ts";
+import { isAboutText, useShopCall } from "../use-shop-call.ts";
 import { CorrectTracking } from "./correct-tracking.tsx";
-import { useStep } from "./use-step.ts";
 
 interface StepProps {
   order: Order;
@@ -24,7 +23,8 @@ interface StepProps {
 /** What mostly comes next for an order. */
 export function NextStep(props: StepProps) {
   const { status, collects } = props.order;
-  if (status === "ready") return <Collected order={props.order} />;
+  if (status === "ready")
+    return <Collected order={props.order} onDone={(title) => toasts.add({ title })} />;
   if (status === "paid") return collects ? <Ready {...props} /> : <SendIt {...props} />;
   if (status === "sent") return <Tracking order={props.order} />;
   return null;
@@ -59,8 +59,10 @@ function SendIt({ order, next }: StepProps) {
   const [link, setLink] = useState(order.trackingUrl ?? "");
   const { id, number, buyer } = order;
   const goOn = useGoOn({ order, next });
-  const send = useStep("shop.mark_sent", () =>
-    goOn(t("orders.isSent", { number, name: buyer.name })),
+  const send = useShopCall(
+    "shop.mark_sent",
+    () => goOn(t("orders.isSent", { number, name: buyer.name })),
+    { isOnPage: true },
   );
   return (
     <form
@@ -80,7 +82,7 @@ function SendIt({ order, next }: StepProps) {
         autoComplete="off"
         value={link}
         onChange={({ target }) => setLink(target.value)}
-        error={send.error ? explain(send.error) : undefined}
+        error={send.error && isAboutText(send.error) ? explain(send.error) : undefined}
       />
       <Button type="submit" variant="primary" icon={<Send aria-hidden />} pending={send.isPending}>
         {t("orders.markSent")}
@@ -94,17 +96,15 @@ function SendIt({ order, next }: StepProps) {
 
 function Ready({ order, next }: StepProps) {
   const { t } = useTranslation();
-  const explain = useExplain();
   const { id, number, buyer } = order;
   const goOn = useGoOn({ order, next });
-  const ready = useStep("shop.mark_ready", () =>
-    goOn(t("orders.isReady", { number, name: buyer.name })),
+  const ready = useShopCall(
+    "shop.mark_ready",
+    () => goOn(t("orders.isReady", { number, name: buyer.name })),
+    { isOnPage: true },
   );
-  const collected = useStep("shop.mark_collected", () => goOn(t("orders.isCollected", { number })));
-  const error = ready.error ?? collected.error;
   return (
     <div className="grid gap-3">
-      {error && <Alert>{explain(error)}</Alert>}
       <Button
         variant="primary"
         icon={<PackageCheck aria-hidden />}
@@ -116,13 +116,7 @@ function Ready({ order, next }: StepProps) {
       <p className="text-muted text-sm text-pretty">
         <WhatBuyerHears order={order} first="orders.readyHelp" />
       </p>
-      <Button
-        icon={<HandHelping aria-hidden />}
-        pending={collected.isPending}
-        onClick={() => collected.mutate({ id })}
-      >
-        {t("orders.markCollected")}
-      </Button>
+      <Collected order={order} onDone={goOn} />
     </div>
   );
 }
@@ -141,24 +135,27 @@ function WhatBuyerHears({ order: { buyer, toldAt }, first }: WhatBuyerHearsProps
     : t("orders.toldAgain", { name: buyer.name, when: formatMoment(toldAt, clock) });
 }
 
-function Collected({ order: { id, number } }: { order: Order }) {
+interface CollectedProps {
+  order: Order;
+  onDone: (title: string) => void;
+}
+
+function Collected({ order: { id, number, status }, onDone }: CollectedProps) {
   const { t } = useTranslation();
-  const explain = useExplain();
-  const collected = useStep("shop.mark_collected", () =>
-    toasts.add({ title: t("orders.isCollected", { number }) }),
+  const collected = useShopCall(
+    "shop.mark_collected",
+    () => onDone(t("orders.isCollected", { number })),
+    { isOnPage: true },
   );
   return (
-    <div className="grid gap-3">
-      {collected.error && <Alert>{explain(collected.error)}</Alert>}
-      <Button
-        variant="primary"
-        icon={<HandHelping aria-hidden />}
-        pending={collected.isPending}
-        onClick={() => collected.mutate({ id })}
-      >
-        {t("orders.markCollected")}
-      </Button>
-    </div>
+    <Button
+      variant={status === "ready" ? "primary" : "secondary"}
+      icon={<HandHelping aria-hidden />}
+      pending={collected.isPending}
+      onClick={() => collected.mutate({ id })}
+    >
+      {t("orders.markCollected")}
+    </Button>
   );
 }
 

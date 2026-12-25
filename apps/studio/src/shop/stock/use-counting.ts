@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { api, ask } from "../../api.ts";
 import { toasts } from "../../components/toasts.tsx";
-import { refreshShop, type Stock } from "../data.ts";
+import { refreshShopAndMoney, type Stock } from "../data.ts";
 import {
   batchesOf,
   changesIn,
@@ -60,7 +60,7 @@ export function useCounting() {
       toasts.add({ title: t("stock.saved", { count }) });
     },
     onSettled: async () => {
-      await refreshShop(client);
+      await refreshShopAndMoney(client);
       setCounts(unfinished);
     },
   });

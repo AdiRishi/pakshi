@@ -15,8 +15,8 @@ const minorOf = Effect.fnUntraced(function* ({ $money: [minor, currency] }: Wire
   const shop = yield* shopOfSite;
   if (currency === shop.currency && minor >= 0) return minor;
   return yield* staffRefusal("invalid", {
-    en: `Write an amount in ${shop.currency}.`,
-    fr: `Indiquez un montant en ${shop.currency}.`,
+    en: `Write an amount in ${shop.currency}, and none below zero.`,
+    fr: `Indiquez un montant en ${shop.currency}, pas en dessous de zéro.`,
   });
 });
 const maybeMinor = (amount: WireMoney | null) =>

@@ -52,7 +52,7 @@ export const useOrderCounts = () =>
   useQuery({ ...ask("shop.count_orders", {}), refetchInterval: 60_000 }).data;
 
 /** After a change, everything that could show the old state is read again. */
-export const refreshShop = (client: QueryClient) =>
+export const refreshShopAndMoney = (client: QueryClient) =>
   client.invalidateQueries({
     predicate: ({ queryKey: [name] }) => /^(?:shop|money|attention)\./u.test(String(name)),
   });

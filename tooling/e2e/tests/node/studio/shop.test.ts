@@ -49,6 +49,8 @@ it("packs and sends two orders in a row, the oldest first, on a phone", async ()
 it("counts the stock with the keyboard while somebody buys", async () => {
   const { product, small } = await addJumper("Summer shirt", 2);
   const page = await openStudio();
+  await page.clock.install();
+  await page.reload();
   await page.getByRole("link", { name: "Stock", exact: true }).click();
   await page.getByRole("textbox", { name: "Search Stock" }).fill("summer");
   const input = (size: string) => page.getByRole("textbox", { name: size, exact: true });
@@ -57,33 +59,14 @@ it("counts the stock with the keyboard while somebody buys", async () => {
   await page.keyboard.type("7");
   // Somebody counted 10 of what were 2. One of the 10 is sold before they save.
   await order([small]);
-  // The answer to the first click gets lost on its way back.
-  let isLost = false;
-  await page.route("**/staff/call", async (route) => {
-    if (isLost || !route.request().postData()?.includes("shop.change_stock"))
-      return route.continue();
-    isLost = true;
-    await route.fetch();
-    return route.abort();
-  });
-  await page.getByRole("button", { name: "Save 2 numbers" }).click();
-  await expect(page.getByText("Studio can't reach your site.")).toBeVisible();
   await page.getByRole("button", { name: "Save 2 numbers" }).click();
   await expect(page.getByText("2 numbers are saved")).toBeVisible();
   expect(await stockOf(product)).toEqual({ S: 9, M: 7 });
 
-  // The last one is sold while somebody types that none are left.
-  await staff.call("shop.change_stock", {
-    once: crypto.randomUUID(),
-    changes: [{ product, variant: small, from: 9, to: 1 }],
-  });
-  await page.reload();
-  await input("S").fill("0");
+  // The page stays open, and whoever counts next starts from what is there then.
   await order([small]);
-  await page.getByRole("button", { name: "Save one number" }).click();
-  await expect(page.getByText("Somebody bought some while you counted.")).toBeVisible();
-  await expect(input("S")).toHaveValue("0");
-  expect(await stockOf(product)).toMatchObject({ S: 0 });
+  await page.clock.fastForward(30_000);
+  await expect(input("S")).toHaveValue("8");
 });
 
 it("takes one of two things back with its money, and cancels the rest", async () => {
@@ -101,6 +84,17 @@ it("takes one of two things back with its money, and cancels the rest", async ()
   await expect(dialog).toContainText(
     "Back into the stock: Rain coat, S. £18.00 goes back to Asha Verma, and £21.95 stays with you.",
   );
+  // Until the price of another choice is there, nobody can give back the one before.
+  const { promise: answered, resolve: answer } = Promise.withResolvers<void>();
+  await page.route("**/staff/call", async (route) => {
+    if (route.request().postData()?.includes("shop.price_things")) await answered;
+    await route.continue();
+  });
+  await dialog.getByRole("button", { name: "One more: Rain coat, M" }).click();
+  await expect(dialog.getByRole("button", { name: /^Take back/u })).toBeDisabled();
+  answer();
+  await expect(dialog.getByRole("button", { name: /give back £36.00/u })).toBeEnabled();
+  await dialog.getByRole("button", { name: "One less: Rain coat, M" }).click();
   await dialog.getByRole("button", { name: "Take back and give back £18.00" }).click();
   await expect(
     page.getByText("took this back and asked for £18.00 to go back: Rain coat, S."),

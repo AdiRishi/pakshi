@@ -151,6 +151,7 @@ export const pages = {
     tooLong_other: "{{count}} characters too long",
     notWhole: "Write a whole number.",
     notDecimal: "Write a number, such as 1250 or 1250.50.",
+    aboveZero: "Write an amount above zero.",
     nothing: "Not filled in",
     fromRecord: "Days that are in here already",
     gone: "Not there any more",

@@ -7,13 +7,14 @@ import { Checkbox } from "../../components/checkbox.tsx";
 import { Choices } from "../../components/choices.tsx";
 import { FormDialog } from "../../components/dialog.tsx";
 import { TextField } from "../../components/field.tsx";
+import { toasts } from "../../components/toasts.tsx";
 import { useExplain } from "../../errors.ts";
 import { Group } from "../../fields/group.tsx";
+import { AmountInput, type Amount } from "../../money/amount-input.tsx";
 import { useSite, useSiteLanguageName, type Site } from "../../shell/site.ts";
 import { useCountryName } from "../countries.ts";
 import type { Delivery } from "../data.ts";
-import { AmountField, useAmountTyped } from "./amount-field.tsx";
-import { useSaving } from "./use-saving.ts";
+import { useShopCall } from "../use-shop-call.ts";
 
 interface DeliveryFormProps {
   shop: NonNullable<Site["shop"]>;
@@ -41,15 +42,17 @@ export function DeliveryForm({ shop, delivery, onClose }: DeliveryFormProps) {
   const [countries, setCountries] = useState<readonly string[]>(
     delivery?.collects === false ? delivery.countries : deliverTo,
   );
-  const [price, setPrice] = useAmountTyped(currency, delivery?.price ?? null);
-  const [freeFrom, setFreeFrom] = useAmountTyped(currency, delivery?.freeFrom ?? null);
+  const [price, setPrice] = useState<Amount>(delivery?.price ?? null);
+  const [freeFrom, setFreeFrom] = useState<Amount>(delivery?.freeFrom ?? null);
   const [tried, setTried] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
-  const save = useSaving("shop.save_delivery", onClose);
+  const save = useShopCall("shop.save_delivery", () => {
+    toasts.add({ title: t("common.saved") });
+    onClose();
+  });
 
   const isUnnamed = !name[languages[0]]?.trim();
   const isNowhere = !collects && countries.length === 0;
-  const isFine = !isUnnamed && !isNowhere && price.amount && freeFrom.amount !== undefined;
   const inLanguage = (label: string, language: string) =>
     languages.length > 1 ? `${label} (${languageName(language)})` : label;
 
@@ -64,15 +67,15 @@ export function DeliveryForm({ shop, delivery, onClose }: DeliveryFormProps) {
       onClose={onClose}
       onSubmit={() => {
         setTried(true);
-        if (!isFine || !price.amount || freeFrom.amount === undefined) return;
+        if (isUnnamed || isNowhere || !price || freeFrom === undefined) return;
         save.mutate({
           id,
           name: withoutEmpty(name),
           help: withoutEmpty(help),
           countries: collects ? [] : countries,
           collects,
-          price: price.amount,
-          freeFrom: freeFrom.amount,
+          price,
+          freeFrom,
         });
       }}
     >
@@ -128,21 +131,22 @@ export function DeliveryForm({ shop, delivery, onClose }: DeliveryFormProps) {
         </Group>
       )}
       <div className="grid items-start gap-5 sm:grid-cols-2">
-        <AmountField
+        <AmountInput
           label={t("deliveries.price")}
           help={t("deliveries.priceHelp")}
           currency={currency}
-          typed={price}
-          onType={setPrice}
+          value={price}
+          onChange={setPrice}
           tried={tried}
+          error={tried && !price ? t("fields.required") : undefined}
         />
-        <AmountField
+        <AmountInput
           label={t("deliveries.freeFromLabel")}
+          tag={t("fields.optional")}
           help={t("deliveries.freeFromHelp")}
           currency={currency}
-          typed={freeFrom}
-          onType={setFreeFrom}
-          isOptional
+          value={freeFrom}
+          onChange={setFreeFrom}
           tried={tried}
         />
       </div>
@@ -161,7 +165,10 @@ function DeleteDelivery({ delivery, onClose }: { delivery: Delivery; onClose: ()
   const { t } = useTranslation();
   const explain = useExplain();
   const { languages } = useSite();
-  const remove = useSaving("shop.delete_delivery", onClose);
+  const remove = useShopCall("shop.delete_delivery", () => {
+    toasts.add({ title: t("common.deleted") });
+    onClose();
+  });
   return (
     <FormDialog
       title={t("common.deleteTitle", { title: delivery.name[languages[0]] })}
