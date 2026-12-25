@@ -150,13 +150,16 @@ async function bringAbout(
   }
 }
 
-/** A project has been offline for a week when its data goes. */
-async function isOnline(project: OpenProject) {
-  const found = await openPlatform().findLive(project);
-  return found.status !== "done" || found.live !== null;
-}
 const stillOnline =
-  "Its data should go now, and visitors still get its site. This happens after a restore of Pakshi Cloud from a backup, if an admin has brought the project back since. Keep its data, or suspend it first.";
+  'Its data should go now, and visitors still get its site. This happens after a restore of Pakshi Cloud from a backup, if an admin has brought the project back since. Press "Keep its data". Whoever wants it gone deletes it again.';
+
+/** A project has been offline for a week when its data goes. If it isn't, its record is too old. */
+async function checkDeletion(project: OpenProject) {
+  if (wantedOf(project).state !== "deleted") return null;
+  const found = await openPlatform().findLive(project);
+  if (found.status === "done" && found.live) return "still online";
+  return found.status === "later" ? found : null;
+}
 
 /**
  * Brings a project to what its record wants. It is `done`, there is `more` to do now, or the next
@@ -170,14 +173,15 @@ export async function converge(
   if (!project) return "done";
   const report = (step: string) => save(run, { step, progressAt: site.now() });
   try {
-    if (wantedOf(project).state === "deleted" && (await isOnline(project))) {
+    const deletion = await checkDeletion(project);
+    if (deletion === "still online") {
       await save(run, { ...noRun, trouble: stillOnline });
       return "done";
     }
     const waits =
       project.rewind && hasToRewind(project)
         ? await takeBack(project, project.rewind, report)
-        : null;
+        : deletion;
     const outcome = waits ?? (await bringAbout(run, project, round, report));
     if (outcome.status === "done") {
       if (outcome.state === "deleted") {
