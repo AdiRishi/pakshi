@@ -1,53 +1,112 @@
+import { LinkList, Mark, Page, useFormat, useUi } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useTranslation } from "react-i18next";
+import type { ReactNode } from "react";
 
 import { ask } from "../api.ts";
-import { buttonClass } from "../components/button.tsx";
-import { Loading } from "../components/states.tsx";
-import { Page, Section } from "../layout/page.tsx";
-import { useMe } from "../shell/me.ts";
+import { useWords } from "../i18n/words.ts";
+import { isBroken, providersQuery } from "../money/data.ts";
+import { useSite, useSiteLanguageName } from "../shell/site.ts";
+import { deliveriesQuery } from "./delivery/data.ts";
+import { words as deliveryWords } from "./delivery/words.ts";
+import { useSettingsPages } from "./pages.ts";
+import { words } from "./words.ts";
 
+interface Line {
+  readonly detail?: string | undefined;
+  readonly end?: ReactNode;
+}
+
+/** Every line says how it is now, so most questions are answered without opening one. */
 export function SettingsPage() {
-  const { t } = useTranslation();
+  const text = useWords(words);
+  const pages = useSettingsPages();
+  const has = (wanted: string) => pages.some(({ page }) => page === wanted);
+  const team = useTeam(has("team"));
+  const lines: Record<(typeof pages)[number]["page"], Line> = {
+    payments: usePayments(has("payments")),
+    delivery: useDelivery(has("delivery")),
+    emails: team.emails,
+    team: team.people,
+    website: useWebsite(),
+  };
   return (
-    <Page title={t("menu.settings")} width="text">
-      <Section
-        title={t("settings.emails")}
-        help={t("settings.emailsHelp")}
-        actions={
-          <Link to="/me" className={buttonClass()}>
-            {t("settings.yourOwn")}
-          </Link>
-        }
-      >
-        <WhoGetsEmails />
-      </Section>
+    <Page title={text.title}>
+      <div className="max-w-3xl">
+        <LinkList
+          label={text.title}
+          rows={pages.map(({ page, label, link }) => ({
+            id: page,
+            label,
+            link: <Link {...link} />,
+            ...lines[page],
+          }))}
+        />
+      </div>
     </Page>
   );
 }
 
-function WhoGetsEmails() {
-  const { t } = useTranslation();
-  const me = useMe();
-  const team = useQuery(ask("staff.list", {}));
-  if (team.isPending) return <Loading rows={2} />;
-  if (!team.data) return null;
-  const people = team.data.members.filter(({ getsEmails }) => getsEmails);
-  if (!people.length) return <p>{t("settings.nobody")}</p>;
-  return (
-    <ul className="divide-line border-line divide-y border-y">
-      {people.map(({ id, name, email }) => (
-        <li key={id} className="flex flex-wrap justify-between gap-x-4 py-3">
-          <span className="font-medium">
-            {name}{" "}
-            {id === me.id && (
-              <span className="text-muted-foreground font-normal">{t("team.you")}</span>
-            )}
-          </span>
-          <span className="text-muted-foreground">{email}</span>
-        </li>
-      ))}
-    </ul>
-  );
+/** Names two of them, and counts the others. */
+function useFew() {
+  const { language } = useUi();
+  const { andMore } = useWords(words);
+  return (names: readonly string[]) =>
+    new Intl.ListFormat(language).format(
+      names.length > 3 ? [...names.slice(0, 2), andMore(names.length - 2)] : names,
+    );
+}
+
+function usePayments(enabled: boolean): Line {
+  const { states, works, nobodyCanPay } = useWords(words);
+  const { data } = useQuery({ ...providersQuery, enabled });
+  return {
+    detail: data?.map(({ title, state }) => works(title, states[state])).join(". "),
+    end: data?.length && data.every(isBroken) ? <Mark tone="bad">{nobodyCanPay}</Mark> : undefined,
+  };
+}
+
+function useDelivery(enabled: boolean): Line {
+  const { nobodyCanOrder } = useWords(words);
+  const { free } = useWords(deliveryWords);
+  const { money } = useFormat();
+  const [language] = useSite().languages;
+  const few = useFew();
+  const { data } = useQuery({ ...deliveriesQuery, enabled });
+  const priceOf = ([amount, currency]: readonly [number, string]) =>
+    amount ? money(amount, currency) : free;
+  return {
+    detail:
+      data &&
+      few(data.map(({ name, price }) => `${name[language] ?? ""} ${priceOf(price.$money)}`)),
+    end: data?.length === 0 ? <Mark tone="bad">{nobodyCanOrder}</Mark> : undefined,
+  };
+}
+
+function useTeam(enabled: boolean): Record<"people" | "emails", Line> {
+  const { howMany, getEmails, nobodyGets } = useWords(words);
+  const few = useFew();
+  const { data } = useQuery({ ...ask("staff.list", {}), enabled });
+  if (!data) return { people: {}, emails: {} };
+  const reached = data.members.filter((member) => member.getsEmails).map(({ name }) => name);
+  return {
+    people: { detail: howMany(data.members.length, data.invitations.length) },
+    emails: reached.length
+      ? { detail: getEmails(few(reached), reached.length) }
+      : { end: <Mark tone="waiting">{nobodyGets}</Mark> },
+  };
+}
+
+function useWebsite(): Line {
+  const { language } = useUi();
+  const { address, languages } = useSite();
+  const languageName = useSiteLanguageName();
+  return {
+    detail: [
+      new URL(address).host,
+      new Intl.ListFormat(language).format(languages.map(languageName)),
+    ]
+      .filter(Boolean)
+      .join(", "),
+  };
 }

@@ -1,12 +1,13 @@
 import { dayOf, describeThing } from "@repo/definition/values";
 import { CommandPalette, useFormat, type PaletteGroup } from "@repo/ui";
 import { useNavigate, type LinkProps } from "@tanstack/react-router";
-import { UserPlus } from "lucide-react";
+import { Settings2, UserPlus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { api } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
 import { nameOfPerson } from "../people/data.ts";
+import { useSettingsPages } from "../settings/pages.ts";
 import { useMe } from "./me.ts";
 import { linkTo, useMenuItems, type MenuItem } from "./menu.tsx";
 import { useSite, type Collection } from "./site.ts";
@@ -39,6 +40,7 @@ export function Search() {
   const { goTo, begin, newPerson, newPersonNamed } = useWords(words);
   const { day } = useFormat();
   const items = useMenuItems();
+  const settings = useSettingsPages();
   const { collections, accounts, payments, shop, languages, timeZone } = useSite();
   const { areas } = useMe();
   const navigate = useNavigate();
@@ -104,12 +106,21 @@ export function Search() {
       groups={[
         {
           label: goTo,
-          items: items.map((item) => ({
-            id: idOf(item),
-            label: item.label,
-            icon: <item.icon aria-hidden />,
-            onAction: () => go(linkTo(item)),
-          })),
+          items: [
+            ...items.map((item) => ({
+              id: idOf(item),
+              label: item.label,
+              icon: <item.icon aria-hidden />,
+              onAction: () => go(linkTo(item)),
+            })),
+            ...settings.map(({ page, label, link }) => ({
+              id: `settings ${page}`,
+              label,
+              hint: t("menu.settings"),
+              icon: <Settings2 aria-hidden />,
+              onAction: () => go(link),
+            })),
+          ],
         },
         ...(accounts
           ? [

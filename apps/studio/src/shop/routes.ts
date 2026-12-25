@@ -1,6 +1,6 @@
 import { categoriesCollection, productsCollection } from "@repo/definition";
 import { createRoute } from "@tanstack/react-router";
-import { Boxes, PackageCheck, Tags, Shirt, Truck } from "lucide-react";
+import { Boxes, PackageCheck, Tags, Shirt, TicketPercent } from "lucide-react";
 import * as z from "zod/mini";
 
 import { readView } from "../listing/view.ts";
@@ -49,10 +49,9 @@ const root = createRoute({
           ? [
               {
                 part: "products",
-                label: t("menu.deliveries"),
-                icon: Truck,
-                link: { to: "/shop/deliveries" },
-                covers: ["/shop/codes"],
+                label: t("menu.codes"),
+                icon: TicketPercent,
+                link: { to: "/shop/codes" },
               } as const,
             ]
           : []),
@@ -81,7 +80,7 @@ const sales = createRoute({
   path: "sales",
   validateSearch: z.object({ time: z.catch(z.optional(z.string()), undefined) }),
   component: lazyPage(() => import("./sales/sales-page.tsx"), "SalesPage"),
-  staticData: { isHere: ({ areas }) => areas.includes("records") },
+  staticData: { isHere: ({ areas }) => areas.includes("money") },
 });
 
 const stock = createRoute({
@@ -92,13 +91,6 @@ const stock = createRoute({
   staticData: { isHere: ({ areas }) => areas.includes("content") },
 });
 
-const deliveries = createRoute({
-  getParentRoute: () => root,
-  path: "deliveries",
-  component: lazyPage(() => import("./prices/deliveries-page.tsx"), "DeliveriesPage"),
-  staticData: { isHere: ({ areas }) => areas.includes("money") },
-});
-
 const codes = createRoute({
   getParentRoute: () => root,
   path: "codes",
@@ -107,4 +99,4 @@ const codes = createRoute({
   staticData: { isHere: ({ areas }) => areas.includes("money") },
 });
 
-export const shopRoute = root.addChildren([orders, order, sales, stock, deliveries, codes]);
+export const shopRoute = root.addChildren([orders, order, sales, stock, codes]);

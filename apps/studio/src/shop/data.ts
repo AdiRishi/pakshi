@@ -7,7 +7,6 @@ export type Slip = Answer<"shop.slips">[number];
 export type ListedOrder = Answer<"shop.orders">["items"][number];
 export type OrderStatus = ListedOrder["status"];
 export type Stock = Answer<"shop.stock">[number];
-export type Delivery = Answer<"shop.deliveries">[number];
 export type Code = Answer<"shop.codes">["items"][number];
 
 /** The cursor of the first page. */

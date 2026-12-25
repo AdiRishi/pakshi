@@ -19,7 +19,7 @@ export function CannotPay() {
       <Notice
         tone="attention"
         action={
-          <Link to="/payments/getting-paid" className={buttonClass()}>
+          <Link to="/settings/payments" className={buttonClass()}>
             {t("gettingPaid.see")}
           </Link>
         }

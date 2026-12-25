@@ -16,7 +16,6 @@ import { useClock, useSite, type Site } from "../../shell/site.ts";
 import { codesQuery, type Code } from "../data.ts";
 import { CodeForm } from "./code-form.tsx";
 import { PriceRow } from "./price-row.tsx";
-import { PriceTabs } from "./tabs.tsx";
 
 const route = getRouteApi("/studio/shop/codes");
 
@@ -40,13 +39,12 @@ function Codes({ shop }: { shop: NonNullable<Site["shop"]> }) {
   return (
     <>
       <ListPage
-        title={t("menu.deliveries")}
+        title={t("codes.title")}
         actions={
           <Button variant="primary" icon={<Plus aria-hidden />} onClick={() => setOpen("new")}>
             {t("codes.add")}
           </Button>
         }
-        intro={<PriceTabs />}
         view={view}
         onView={onView}
         query={query}
