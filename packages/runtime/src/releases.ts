@@ -1,0 +1,74 @@
+import { SiteDefinitionSchema } from "@repo/definition/schema";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import * as SqlSchema from "effect/sql/SqlSchema";
+
+import type { Release } from "./calls/call.ts";
+import { Database } from "./database/database.ts";
+import type { Migrations } from "./database/migrations.ts";
+import { Refusal } from "./refusal.ts";
+
+export const releaseMigrations: Migrations = [
+  [
+    `CREATE TABLE pakshi_releases (
+      number INTEGER PRIMARY KEY, definition TEXT NOT NULL,
+      prepared_at INTEGER NOT NULL, live_at INTEGER) STRICT`,
+    /* Database.guard writes here to undo a batch, and nothing is ever stored. */
+    `CREATE TABLE pakshi_guard (rule TEXT NOT NULL) STRICT`,
+    `CREATE TRIGGER pakshi_guard_stops BEFORE INSERT ON pakshi_guard
+      BEGIN SELECT RAISE(ABORT, NEW.rule); END`,
+  ],
+];
+
+const Definition = Schema.fromJsonString(SiteDefinitionSchema);
+const Stored = Schema.Struct({ number: Schema.Int, definition: Definition });
+
+/** The release with this number, or the live one. */
+export const findRelease = Effect.fn("findRelease")(function* (number: number | "live") {
+  const { sql } = yield* Database;
+  const read = SqlSchema.findOne({
+    Request: Schema.Void,
+    Result: Stored,
+    execute: () =>
+      number === "live"
+        ? sql`SELECT number, definition FROM pakshi_releases
+            WHERE live_at IS NOT NULL ORDER BY live_at DESC, number DESC LIMIT 1`
+        : sql`SELECT number, definition FROM pakshi_releases WHERE number = ${number}`,
+  });
+  return yield* read().pipe(
+    Effect.catchTag("NoSuchElementError", () =>
+      Effect.fail(
+        new Refusal({
+          code: "not_found",
+          message:
+            number === "live"
+              ? "This site has no live release yet."
+              : `There is no release ${number}.`,
+        }),
+      ),
+    ),
+  );
+});
+
+/** Stores a definition as the next release. It answers from now on, but isn't live yet. */
+export const addRelease = Effect.fn("addRelease")(function* (definition: Release["definition"]) {
+  const { sql } = yield* Database;
+  const text = yield* Schema.encodeEffect(Definition)(definition).pipe(Effect.orDie);
+  const now = yield* Clock.currentTimeMillis;
+  const [added] = yield* sql<{ number: number }>`INSERT INTO pakshi_releases
+    (number, definition, prepared_at)
+    SELECT coalesce(max(number), 0) + 1, ${text}, ${now} FROM pakshi_releases RETURNING number`;
+  if (!added) return yield* Effect.die(new Error("D1 didn't return the number of the release."));
+  return added.number;
+});
+
+/** Jobs, Studio and events follow this release from now on. A rollback makes an older one live. */
+export const activateRelease = Effect.fn("activateRelease")(function* (number: number) {
+  const { sql } = yield* Database;
+  const now = yield* Clock.currentTimeMillis;
+  const [changed] = yield* sql`UPDATE pakshi_releases SET live_at = ${now}
+    WHERE number = ${number} RETURNING number`;
+  if (!changed)
+    return yield* new Refusal({ code: "not_found", message: `There is no release ${number}.` });
+});

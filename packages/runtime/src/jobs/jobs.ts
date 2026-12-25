@@ -1,0 +1,151 @@
+import type { Json } from "@repo/definition";
+import * as Clock from "effect/Clock";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import type * as Rpc from "effect/rpc/Rpc";
+import * as Schema from "effect/Schema";
+import type { SqlError } from "effect/sql/SqlError";
+import * as SqlSchema from "effect/sql/SqlSchema";
+import type { Statement } from "effect/sql/Statement";
+
+import { Call } from "../calls/call.ts";
+import { Database } from "../database/database.ts";
+
+/** A job on its way. It can arrive twice, so every job must allow that. */
+export interface JobMessage {
+  readonly id: string;
+  readonly name: string;
+  readonly payload: Json;
+}
+
+export interface JobQueue {
+  readonly sendBatch: (
+    messages: readonly { readonly body: JobMessage }[],
+  ) => Promise<object | void>;
+}
+
+export class QueueFailed extends Schema.TaggedError<QueueFailed, { readonly brand: unique symbol }>(
+  "@repo/runtime/QueueFailed",
+)("QueueFailed", { cause: Schema.Defect() }) {}
+
+type JobWith<Payload> = Rpc.Any & { readonly _tag: string } & {
+  readonly payloadSchema: Schema.Codec<Payload, unknown>;
+};
+
+interface Timing {
+  /** Saving again under the same key replaces the job that is still waiting. */
+  readonly key?: string;
+  readonly at?: Date;
+}
+
+/** Work that happens after the answer, through Cloudflare Queues. */
+export class Jobs extends Context.Service<
+  Jobs,
+  {
+    /** Sends it now. Use it when nothing in the database has to match. */
+    readonly send: <Payload>(
+      job: JobWith<Payload>,
+      payload: Payload,
+    ) => Effect.Effect<void, QueueFailed>;
+    /**
+     * Gives you a statement for the batch that makes the change, so that both are saved or neither
+     * is. The job goes to the queue after the answer, or at `at`.
+     */
+    readonly save: <Payload>(
+      job: JobWith<Payload>,
+      payload: Payload,
+      timing?: Timing,
+    ) => Effect.Effect<Statement<object>, never, Call>;
+    /** Sends the saved jobs that are due. The clock calls it, for those that were left behind. */
+    readonly sweep: Effect.Effect<void, QueueFailed | SqlError | Schema.SchemaError>;
+  }
+>()("@repo/runtime/Jobs") {
+  static readonly layer = (queue: JobQueue) => Layer.effect(Jobs, make(queue));
+}
+
+/** Leaves time for the request that saved a job to send it itself. */
+const sweepAfter = 30_000;
+/** Cloudflare takes 100 messages and 256 KB at a time. */
+const batchSize = 100;
+const batchBytes = 240_000;
+
+const Saved = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  payload: Schema.String,
+  revision: Schema.String,
+});
+
+const make = Effect.fnUntraced(function* (queue: JobQueue) {
+  const { sql } = yield* Database;
+
+  const enqueue = (jobs: readonly JobMessage[]) =>
+    Effect.tryPromise({
+      try: () => queue.sendBatch(jobs.map((body) => ({ body }))),
+      catch: (cause) => new QueueFailed({ cause }),
+    });
+
+  const readDue = SqlSchema.findAll({
+    Request: Schema.Struct({ now: Schema.Int, revision: Schema.NullOr(Schema.String) }),
+    Result: Saved,
+    execute: ({ now, revision }) =>
+      revision === null
+        ? sql`SELECT id, name, payload, revision FROM pakshi_jobs_saved
+            WHERE due_at <= ${now} ORDER BY due_at LIMIT ${batchSize}`
+        : sql`SELECT id, name, payload, revision FROM pakshi_jobs_saved
+            WHERE revision = ${revision}`,
+  });
+
+  const flush = Effect.fnUntraced(function* (revision: string | null) {
+    for (;;) {
+      const rows = yield* readDue({ now: yield* Clock.currentTimeMillis, revision });
+      let bytes = 0;
+      const fitting = rows.filter(({ payload }, index) => {
+        bytes += payload.length * 3 + 500;
+        return index === 0 || bytes <= batchBytes;
+      });
+      if (!fitting.length) return;
+      yield* enqueue(
+        fitting.map(({ id, name, payload }) => ({ id, name, payload: JSON.parse(payload) })),
+      );
+      // It may have been saved again under its ID in the meantime, and that one must stay.
+      yield* sql`DELETE FROM pakshi_jobs_saved
+        WHERE ${sql.in(
+          "revision",
+          fitting.map((row) => row.revision),
+        )}`;
+      if (rows.length < batchSize && fitting.length === rows.length) return;
+    }
+  });
+
+  // A payload that doesn't fit its own schema is a mistake in the module.
+  const encode = <Payload>({ payloadSchema }: JobWith<Payload>, payload: Payload) =>
+    Schema.encodeEffect(Schema.toCodecJson(payloadSchema))(payload).pipe(Effect.orDie);
+
+  return Jobs.of({
+    send: Effect.fnUntraced(function* (job, payload) {
+      yield* enqueue([
+        { id: crypto.randomUUID(), name: job._tag, payload: yield* encode(job, payload) },
+      ]);
+    }),
+    save: Effect.fnUntraced(function* (job, payload, { key, at } = {}) {
+      const { after } = yield* Call;
+      const revision = crypto.randomUUID();
+      const id = key === undefined ? crypto.randomUUID() : `${job._tag}:${key}`;
+      const dueAt = at?.getTime() ?? (yield* Clock.currentTimeMillis) + sweepAfter;
+      const value = JSON.stringify(yield* encode(job, payload));
+      if (!at)
+        after(
+          flush(revision).pipe(
+            Effect.catchCause((cause) => Effect.logWarning("A saved job is sent later", cause)),
+          ),
+        );
+      return sql`INSERT INTO pakshi_jobs_saved (id, name, payload, due_at, revision)
+        VALUES (${id}, ${job._tag}, ${value}, ${dueAt}, ${revision})
+        ON CONFLICT (id) DO UPDATE SET payload = excluded.payload, due_at = excluded.due_at,
+          revision = excluded.revision`;
+    }),
+    sweep: flush(null),
+  });
+});

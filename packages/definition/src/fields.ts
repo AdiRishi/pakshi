@@ -1,0 +1,84 @@
+import type { WireMoney } from "./wire.ts";
+
+/** What every field can say about itself. */
+interface Common {
+  readonly label?: string;
+  readonly help?: string;
+  readonly optional?: boolean;
+  readonly private?: boolean;
+  readonly readOnly?: boolean;
+}
+
+export type Fields = { readonly [name: string]: FieldDefinition };
+
+export type FieldDefinition =
+  | (Common & {
+      readonly kind: "text";
+      readonly default?: string;
+      readonly multiline?: boolean;
+      readonly format?: "email" | "url" | "phone";
+      readonly maxLength?: number;
+      readonly translated?: boolean;
+    })
+  | {
+      readonly kind: "slug";
+      readonly from: string;
+      readonly label?: string;
+      readonly translated?: boolean;
+    }
+  | (Common & {
+      readonly kind: "richText";
+      readonly translated?: boolean;
+      readonly blocks?: { readonly [name: string]: Fields };
+    })
+  | (Common & {
+      readonly kind: "number";
+      readonly default?: number;
+      readonly min?: number;
+      readonly max?: number;
+      readonly decimals?: number;
+    })
+  | (Common & {
+      readonly kind: "money";
+      readonly currency: string;
+      readonly default?: WireMoney;
+    })
+  | (Common & { readonly kind: "boolean"; readonly default?: boolean })
+  | (Common & { readonly kind: "date" })
+  | (Common & { readonly kind: "datetime" })
+  | (Common & {
+      readonly kind: "select";
+      readonly options: readonly string[];
+      readonly many?: boolean;
+      readonly default?: string | readonly string[];
+    })
+  | (Common & { readonly kind: "image" })
+  | (Common & {
+      readonly kind: "file";
+      readonly types?: readonly string[];
+      readonly maxMb?: number;
+    })
+  | (Common & {
+      readonly kind: "transcript";
+      readonly from?: string;
+      readonly translated?: boolean;
+    })
+  | (Common & {
+      readonly kind: "reference";
+      readonly to: string;
+      readonly many?: boolean;
+      readonly whenDeleted?: "refuse" | "delete" | "clear";
+    })
+  | { readonly kind: "privateLink"; readonly path: string; readonly label?: string }
+  | (Common & {
+      readonly kind: "list";
+      readonly fields: Fields;
+      readonly min?: number;
+      readonly max?: number;
+    })
+  | (Common & {
+      readonly kind: "blocks";
+      readonly types: { readonly [name: string]: Fields };
+    });
+
+export type FieldKind = FieldDefinition["kind"];
