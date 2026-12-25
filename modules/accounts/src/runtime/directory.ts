@@ -1,0 +1,24 @@
+import { Files } from "@repo/files";
+import { Database } from "@repo/runtime";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+
+import { Accounts } from "../accounts.ts";
+import { describeRows, findByIds } from "./people/rows.ts";
+
+export const directoryLayer = Layer.effect(
+  Accounts,
+  Effect.gen(function* () {
+    const services = yield* Effect.context<Database | Files>();
+    const { sql } = yield* Database;
+    return Accounts.of({
+      describe: Effect.fnUntraced(function* (ids) {
+        if (!ids.length) return new Map();
+        const rows = yield* findByIds(ids);
+        const accounts = yield* describeRows(rows);
+        return new Map(rows.map(({ id }, place) => [id, accounts[place] ?? {}]));
+      }, Effect.provideContext(services)),
+      exists: (id) => sql`SELECT 1 FROM accounts WHERE id = ${id}`,
+    });
+  }),
+);

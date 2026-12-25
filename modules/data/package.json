@@ -4,21 +4,30 @@
   "type": "module",
   "exports": {
     ".": "./dist/index.js",
-    "./contract": "./dist/contract/index.js"
+    "./contract": "./dist/contract/index.js",
+    "./contract/staff": "./dist/contract/staff.js"
   },
   "scripts": {
     "compile": "rm -rf dist && tsc",
-    "typecheck": "tsc --noEmit"
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit && tsc -p tests"
   },
   "dependencies": {
     "@cloudflare/workers-types": "catalog:",
+    "@repo/accounts": "workspace:*",
     "@repo/definition": "workspace:*",
+    "@repo/email": "workspace:*",
+    "@repo/fields": "workspace:*",
     "@repo/files": "workspace:*",
+    "@repo/pages": "workspace:*",
     "@repo/runtime": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {
+    "@cloudflare/vitest-plugin": "catalog:",
+    "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }

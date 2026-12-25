@@ -78,7 +78,7 @@ it("reads dates, money, pictures and texts as the site's own values", async () =
     title: "Raag Yaman",
     price: { minor: 499_900, currency: "INR", text: "₹4,999" },
     starts: new Date("2027-02-14T09:00:00Z"),
-    cover: { url: picture.url, width: 800 },
+    cover: { url: `https://saanjh.example${picture.url}`, width: 800 },
     story: { plain: "Listen first." },
   });
 });
@@ -143,7 +143,13 @@ it("saves a picture and a text again as they were read, also after a trip to the
   });
 
   expect(calls.at(-1)?.input).toMatchObject({
-    changes: [{ change: "update", id: "v1", values: { photo: { $image: picture } } }],
+    changes: [
+      {
+        change: "update",
+        id: "v1",
+        values: { photo: { $image: { id: picture.id, alt: picture.alt } } },
+      },
+    ],
   });
 });
 

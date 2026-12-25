@@ -1,5 +1,6 @@
 import type { Json, WireValue } from "@repo/definition";
 
+import { currentContext } from "../runtime/context.ts";
 import { fromMinor, type Currency } from "./money.ts";
 import { refuseText } from "./refuse-text.ts";
 import type { RichTextDocument } from "./rich-text.ts";
@@ -20,7 +21,15 @@ function isWireValue(value: JsonObject | WireValue): value is WireValue {
   return !others.length && name !== undefined && name.startsWith("$");
 }
 
+/** Pakshi's own addresses are paths, and a page or an email needs the whole address. */
+const onSite = (path: string) => (path.startsWith("/") ? currentContext().origin + path : path);
+const withAddress = <Found extends { readonly url: string }>(found: Found) => ({
+  ...found,
+  url: onSite(found.url),
+});
+
 function decodeWireValue(value: WireValue): Value {
+  if ("$path" in value) return onSite(value.$path);
   if ("$date" in value) return new Date(value.$date);
   if ("$money" in value) {
     const [minor, currency] = value.$money;
@@ -28,9 +37,12 @@ function decodeWireValue(value: WireValue): Value {
     return fromMinor(minor, currency as Currency);
   }
   if ("$image" in value)
-    return refuseText(value.$image, "This is a picture. Use .url, or show it with <Image>.");
+    return refuseText(
+      withAddress(value.$image),
+      "This is a picture. Use .url, or show it with <Image>.",
+    );
   if ("$link" in value)
-    return refuseText(value.$link, "This is a private link. Use .url or .token.");
+    return refuseText(withAddress(value.$link), "This is a private link. Use .url or .token.");
   if ("$text" in value) {
     const { document, plain } = value.$text;
     // SAFETY: Studio and the Runtime write documents in this form, and decoding only changes the values in it.
@@ -41,7 +53,7 @@ function decodeWireValue(value: WireValue): Value {
     } as const;
     return refuseText(text, "This is formatted text. Use .plain, or show it with <RichText>.");
   }
-  if ("$transcript" in value) return value.$transcript;
-  if ("$stored" in value) return value.$stored;
+  if ("$transcript" in value) return withAddress(value.$transcript);
+  if ("$stored" in value) return withAddress(value.$stored);
   throw new Error("The Runtime answered with a file, which only the site can send.");
 }

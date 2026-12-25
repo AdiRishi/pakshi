@@ -53,16 +53,22 @@ export interface RichText {
   readonly plain: string;
 }
 export interface Transcript {
+  /** The subtitle file. */
+  readonly id: string;
   readonly lines: readonly { readonly at: number; readonly text: string }[];
   readonly plain: string;
   readonly url: string;
 }
+
+/** An address on the site, such as "/courses/one". The site puts its own domain in front. */
+export type WirePath = { readonly $path: string };
 
 /** Values that arrive as objects with methods or types of their own on the site. */
 export type WireValue =
   | WireDate
   | WireMoney
   | WireFile
+  | WirePath
   | { readonly $image: StoredImage }
   | { readonly $stored: StoredFile }
   | { readonly $link: PrivateLink }
@@ -81,6 +87,7 @@ export interface CallMessage {
   readonly visitor: {
     readonly session: string | null;
     readonly guest: string | null;
+    readonly preview: string | null;
     readonly address: string | null;
   } | null;
   /** The extension that asks, by its id, or `null` for the site itself. */
@@ -96,6 +103,8 @@ export interface WireRefusal {
   readonly fix?: string;
   readonly collection?: string;
   readonly fields?: readonly string[];
+  /** What is wrong with each field, for whoever filled it in. */
+  readonly problems?: readonly { readonly field: string; readonly message: string }[];
 }
 
 export type CallAnswer =
@@ -125,3 +134,11 @@ export const handlerName = (kind: HandlerKind, name: string, extension: string |
 /** The name of a collection in `SiteDefinition.collections`. */
 export const collectionName = (name: string, extension: string | null = null) =>
   extension === null ? name : `${extension}/${name}`;
+
+/** The way back. An extension's own handlers hear about its collections, and the site's don't. */
+export function ownerOf(collection: string) {
+  const [first = "", second] = collection.split("/");
+  return second === undefined
+    ? { extension: null, name: first }
+    : { extension: first, name: second };
+}

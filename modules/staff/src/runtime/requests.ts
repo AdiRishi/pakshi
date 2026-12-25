@@ -1,6 +1,7 @@
 import type { Json } from "@repo/definition";
 import { Call, Refusal } from "@repo/runtime";
 import {
+  answering,
   dispatcherOf,
   messageReader,
   staffNeedsOf,
@@ -14,7 +15,7 @@ import * as Schema from "effect/Schema";
 
 import { SignInCalls } from "../contract/index.ts";
 import { Browser, Browsers } from "./browser/browser.ts";
-import { checkAccess, Member, readMember } from "./team/member.ts";
+import { checkAccess, Member, readMember, staffOf } from "./team/member.ts";
 
 const readMessage = messageReader(Schema.Struct({ call: Schema.String, input: Schema.Json }));
 
@@ -72,6 +73,20 @@ export const answerSignIn = (() => {
   );
 })();
 
+const signedInMember = Effect.gen(function* () {
+  const member = yield* readMember;
+  return member ?? (yield* new Refusal({ code: "signed_out", message: "Sign in to go on." }));
+});
+
+/** Answers a request of Studio that isn't a call, such as one part of an upload. Every role may. */
+export const answerSignedIn = <R>(work: Effect.Effect<Json, Refusal, Call | R>) =>
+  forBrowser(
+    Effect.gen(function* () {
+      const staff = staffOf(yield* signedInMember);
+      return yield* answering(work).pipe(Effect.provideService(Call, { ...(yield* Call), staff }));
+    }),
+  );
+
 /** Runs one of these calls for the member of staff who is signed in, if their role has its area. */
 export const answerStaff = (groups: readonly AnyCalls[]) => {
   const { answer } = dispatcherOf(groups);
@@ -90,17 +105,15 @@ export const answerStaff = (groups: readonly AnyCalls[]) => {
     const member = yield* Member;
     const needed = needs.get(tag);
     if (needed) yield* checkAccess(member, needed);
-    const { id, name, email } = member;
     return yield* answer(tag, input).pipe(
-      Effect.provideService(Call, { ...(yield* Call), files, staff: { id, name, email } }),
+      Effect.provideService(Call, { ...(yield* Call), files, staff: staffOf(member) }),
     );
   });
 
   return forBrowser(
     Effect.gen(function* () {
       // Before the message is read, so that a stranger can't make the Runtime hold large files.
-      const member = yield* readMember;
-      if (!member) return yield* new Refusal({ code: "signed_out", message: "Sign in to go on." });
+      const member = yield* signedInMember;
       const { message, files } = yield* readMessage;
       return yield* run(message.call, message.input, files).pipe(
         Effect.provideService(Member, member),

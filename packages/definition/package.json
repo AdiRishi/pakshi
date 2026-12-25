@@ -4,17 +4,20 @@
   "type": "module",
   "exports": {
     ".": "./dist/index.js",
+    "./check": "./dist/check.js",
     "./schema": "./dist/schema.js"
   },
   "scripts": {
     "compile": "rm -rf dist && tsc",
-    "typecheck": "tsc --noEmit"
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit && tsc -p tests"
   },
   "dependencies": {
     "effect": "catalog:"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }

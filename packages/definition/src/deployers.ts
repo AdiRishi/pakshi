@@ -1,18 +1,16 @@
+import { newSecret, sha256 } from "./secrets.ts";
+
 /**
  * Who may deploy. A command makes a key and writes its hash into the site's database, which needs
  * write access to the owner's Cloudflare account. The Runtime then takes orders from whoever has the
  * key, for 15 minutes. The database's own clock counts them.
  */
 
-const hex = (bytes: Uint8Array) =>
-  Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-
-export const hashDeployerKey = async (key: string) =>
-  hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key))));
+export const hashDeployerKey = sha256;
 
 /** A new key, and the statements that make it valid. */
 export async function newDeployerKey() {
-  const key = hex(crypto.getRandomValues(new Uint8Array(32)));
+  const key = newSecret();
   const statements = [
     `CREATE TABLE IF NOT EXISTS pakshi_deployers (
       key_hash TEXT PRIMARY KEY, ends_at INTEGER NOT NULL) STRICT`,

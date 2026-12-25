@@ -1,5 +1,6 @@
+import { receivePart, uploadPath } from "@repo/files/runtime";
 import type { Refusal } from "@repo/runtime";
-import { answerSignIn, answerStaff } from "@repo/staff/runtime";
+import { answerSignedIn, answerSignIn, answerStaff } from "@repo/staff/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
@@ -17,8 +18,12 @@ const call = calling({}, answerStaff(modules.flatMap(({ staff }) => staff ?? [])
   Effect.catchTag("Refusal", noRelease),
 );
 
+/** A part of an upload travels by itself, so that the Runtime never holds it. */
+const upload = calling({}, answerSignedIn(receivePart)).pipe(Effect.catchTag("Refusal", noRelease));
+
 /** What Studio asks for. Only the Runtime's own address has these, and the site's never does. */
 export const staffRoutes = Layer.mergeAll(
   HttpRouter.add("POST", "/staff/sign-in", signIn),
   HttpRouter.add("POST", "/staff/call", call),
+  HttpRouter.add("PUT", uploadPath, upload),
 );

@@ -1,0 +1,146 @@
+import { expect, it } from "vitest";
+
+import { checkDefinition, checkSchedule } from "../../src/check.ts";
+import type { CollectionDefinition, FieldDefinition, SiteDefinition } from "../../src/index.ts";
+
+const text: FieldDefinition = { kind: "text" };
+const optional = { kind: "text", optional: true } as const;
+const siteOf = (
+  collections: SiteDefinition["collections"],
+  options: Partial<SiteDefinition> = {},
+): SiteDefinition => ({
+  name: "A site",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  collections,
+  pages: {},
+  secrets: [],
+  handlers: { events: [], jobs: [], actions: [], reports: [], workflows: [] },
+  ...options,
+});
+const classes: CollectionDefinition = {
+  made: "content",
+  path: "/$language/classes/$slug",
+  fields: {
+    title: text,
+    slug: { kind: "slug", from: "title" },
+    places: { kind: "number" },
+    venue: optional,
+    room: optional,
+  },
+  showIf: { venue: { title: "A" }, room: { venue: "B" } },
+};
+const classId: FieldDefinition = { kind: "reference", to: "classes" };
+const bookings: CollectionDefinition = {
+  made: "records",
+  fields: { classId, link: { kind: "privateLink", path: "/b/$token" } },
+  capacity: [{ max: { classId: "places" } }],
+};
+
+it("finds nothing wrong with a site that works", () => {
+  expect(checkDefinition(siteOf({ classes, bookings, "seats/rows": bookings }))).toEqual([]);
+});
+
+const records = (fields: CollectionDefinition["fields"]): CollectionDefinition => ({
+  made: "records",
+  fields,
+});
+it.each<[string, SiteDefinition, string]>([
+  [
+    "a reference to nothing",
+    siteOf({
+      bookings: records({
+        parts: { kind: "list", fields: { roomId: { ...classId, to: "rooms" } } },
+      }),
+    }),
+    `bookings.parts.roomId points at "rooms", but there is no collection "rooms". The site has bookings.`,
+  ],
+  [
+    "a path without its slug",
+    siteOf({ classes: { ...classes, path: "/classes/$name" } }),
+    "The path of classes has $name, but classes has no slug with that name. Use $slug, or change the path.",
+  ],
+  [
+    "a path that all entries share",
+    siteOf({ classes: { ...classes, path: "/$language/classes" } }),
+    `The path of classes is the same for every entry. Add a slug, as in "/$language/classes/$slug".`,
+  ],
+  [
+    "a capacity from something that isn't a number",
+    siteOf({ classes, bookings: { ...bookings, capacity: [{ max: { classId: "title" } }] } }),
+    "The capacity of bookings takes its number from classes.title, which isn't a number field. Use places.",
+  ],
+  [
+    "conditions that wait for each other",
+    siteOf({ classes: { ...classes, showIf: { venue: { room: "A" }, room: { venue: "B" } } } }),
+    "In classes, showIf goes in a circle: venue needs room needs venue. Remove one of these conditions.",
+  ],
+  [
+    "a language that doesn't exist",
+    siteOf({ classes }, { languages: ["en", "english language"] }),
+    `"english language" isn't a language. Use a code such as "en-GB" or "fr".`,
+  ],
+  [
+    "a time zone that doesn't exist",
+    siteOf({ classes }, { timeZone: "London" }),
+    `"London" isn't a time zone. Use a name such as "Asia/Kolkata".`,
+  ],
+  [
+    "a shop whose products share one page",
+    siteOf(
+      { classes },
+      {
+        payments: { currencies: { GBP: "stripe" } },
+        shop: { deliverTo: ["GB"], path: "/products", fields: {} },
+      },
+    ),
+    'The path of shop needs $slug, as in "/products/$slug".',
+  ],
+  [
+    "a field that include would hide",
+    siteOf({ classes, bookings: records({ classId, class: text }) }),
+    "bookings.class has the name under which include adds what classId points at. Choose another name.",
+  ],
+  [
+    "collections that delete each other",
+    siteOf({
+      a: records({ bId: { kind: "reference", to: "b", whenDeleted: "delete" } }),
+      b: records({ aId: { kind: "reference", to: "a", whenDeleted: "delete" } }),
+    }),
+    `a and b delete each other. Use whenDeleted: "refuse" or "clear" in one of them.`,
+  ],
+])("explains %s", (_, site, problem) => {
+  expect(checkDefinition(site)).toEqual([problem]);
+});
+
+it("lists all mistakes at once", () => {
+  const bad = siteOf(
+    {
+      rooms: { ...classes, path: "/$name", showIf: {} },
+      team: { made: "content", path: "/team/$id", fields: {} },
+    },
+    { timeZone: "x", languages: ["en", "en"] },
+  );
+  expect(checkDefinition(bad)).toHaveLength(3);
+});
+
+it.each([
+  "0 9 * * *",
+  "*/15 8-18 * * mon-fri",
+  "0 0 1,15 jan-jun/2 *",
+  "0 0 31 2 sun",
+  "5/10 * * * 7",
+])("reads the schedule %s", (cron) => expect(checkSchedule("tidy", cron)).toEqual([]));
+it.each([
+  "every day",
+  "0 9 * *",
+  "0 24 * * *",
+  "0 0 30 2 *",
+  "0 9-5 * * *",
+  "*/0 * * * *",
+  "0 9 * * fun",
+])("refuses the schedule %s", (cron) =>
+  expect(checkSchedule("tidy", cron)).toEqual([
+    expect.stringMatching(/^The job "tidy" has the schedule ".+ minute, hour, day, month/u),
+  ]),
+);

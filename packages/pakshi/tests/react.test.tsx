@@ -9,7 +9,7 @@ import {
 } from "@tanstack/react-router";
 import { createRequestHandler, defaultStreamHandler } from "@tanstack/react-router/ssr/server";
 import { content, defineSite, field, form } from "pakshi";
-import { Form, Image, RichText, seoHead } from "pakshi/react";
+import { Form, Image, RichText, seoHead, SignIn } from "pakshi/react";
 import type { ReactNode } from "react";
 import { expect, it } from "vitest";
 
@@ -138,7 +138,7 @@ it("shows an article from the server, with its data in a form that the browser c
   const { open } = openSite(site, { answer: () => article, pages });
   const html = await (await open("/")).text();
 
-  expect(html).toContain('src="/pakshi/files/f1/a.jpg"');
+  expect(html).toContain('src="https://saanjh.example/pakshi/files/f1/a.jpg"');
   expect(html).toContain("/pakshi/files/f1/a.jpg?width=640 640w");
   expect(html).not.toContain("width=1280");
   expect(html).toContain('<h2>The night</h2><p><a href="/tides">Read this</a></p>');
@@ -187,4 +187,14 @@ it("shows the staff's questions in a form that also works without JavaScript", a
   const sent = await (await open("/?sent=enquiries", asBrowser)).text();
   expect(sent).toContain("<p>Thank you.</p>");
   expect(sent).not.toContain("<form");
+});
+
+it("shows Pakshi's sign-in page, which knows where the visitor was", async () => {
+  const pages = render(
+    () => <SignIn />,
+    async () => null,
+  );
+  const { open } = openSite(site, { pages });
+  const html = await (await open("/?returnTo=%2Fnews%3Fpage%3D2%26q%3Dtea")).text();
+  expect(html).toContain('<iframe src="/pakshi/sign-in?returnTo=%2Fnews%3Fpage%3D2%26q%3Dtea"');
 });

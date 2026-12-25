@@ -1,0 +1,219 @@
+import { afterEach, expect, it, vi } from "vitest";
+
+import type { Page } from "../browser.ts";
+import { accountIn, openSite, signIn, visitorOf } from "../site.ts";
+
+afterEach(() => vi.useRealTimers());
+
+const asha = "asha@home.example";
+const signInPage = "/pakshi/sign-in";
+const codePage = "/pakshi/sign-in/code";
+
+it("signs somebody in with a code, and brings them and their cart back", async () => {
+  const site = await openSite();
+  const browser = site.browser();
+  browser.cookies.set("__Host-pakshi-guest", "guest-1");
+  // Somebody else could have put this into the browser before.
+  browser.cookies.set("__Host-pakshi-session", "planted");
+  await site.rows("INSERT INTO carts VALUES ('guest-1')");
+
+  const done = await signIn(site, browser, " Asha@Home.example ", "/courses?page=2");
+  expect(done.url.href).toBe("https://school.example/courses?page=2");
+  const account = accountIn(await site.ask("accounts.current", {}, visitorOf(browser)));
+  expect(account).toMatchObject({ email: asha, name: null });
+  expect(
+    await site.currentId({ session: "planted", guest: null, preview: null, address: null }),
+  ).toBeNull();
+  expect(await site.rows("SELECT owner FROM carts")).toEqual([{ owner: account.id }]);
+  expect(await site.events()).toMatchObject([
+    { handler: "event:account.created", input: { account: { email: asha } } },
+  ]);
+
+  const page = await browser.open("/pakshi/account");
+  expect(page.html).toContain("Tom &amp; &lt;Asha&gt;");
+  expect(page.headers.get("Cache-Control")).toBe("no-store");
+
+  await browser.submit(page, "/pakshi/sign-out");
+  expect(visitorOf(browser).session).toBeNull();
+});
+
+it("stops accepting codes after five wrong ones, also when they come together", async () => {
+  const site = await openSite();
+  const browser = site.browser();
+  const page = await browser.submit(await browser.open(signInPage), signInPage, { email: asha });
+  const code = await site.codeFor(asha);
+  const wrong = code.startsWith("0") ? "1111 1111" : "0000 0000";
+  const tries = await Promise.all(
+    Array.from({ length: 20 }, () => browser.submit(page, codePage, { code: wrong })),
+  );
+  expect(tries.filter(({ html }) => html.includes("This isn&#39;t the code"))).toHaveLength(4);
+  const late = await browser.submit(page, codePage, { code });
+  expect(late.html).toContain("There were too many wrong codes.");
+  expect(visitorOf(browser).session).toBeNull();
+});
+
+it("accepts a code only in the browser that asked for it, once, and for ten minutes", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T09:00:00Z") });
+  const site = await openSite();
+  const [hers, thief] = [site.browser(), site.browser("198.51.100.9")];
+  const start = async (browser: typeof hers) =>
+    browser.submit(await browser.open(signInPage), signInPage, { email: asha });
+  const page = await start(hers);
+  const code = await site.codeFor(asha);
+  await start(thief);
+  await thief.submit(page, codePage, { code });
+  expect(visitorOf(thief).session).toBeNull();
+
+  vi.setSystemTime(new Date("2027-01-01T09:10:00Z"));
+  await hers.submit(page, codePage, { code });
+  expect(visitorOf(hers).session).toBeNull();
+  vi.setSystemTime(new Date("2027-01-01T09:09:59Z"));
+  const copy = new Map(hers.cookies);
+  await hers.submit(page, codePage, { code });
+  expect(visitorOf(hers).session).not.toBeNull();
+  thief.cookies.clear();
+  for (const [name, value] of copy) thief.cookies.set(name, value);
+  await thief.submit(page, codePage, { code });
+  expect(visitorOf(thief).session).toBeNull();
+});
+
+it.each([
+  "https://evil.example/courses",
+  "//evil.example",
+  "/\\evil.example",
+  "/..//evil.example",
+  "javascript:alert(1)",
+  "https://school.example@evil.example/",
+  "blob:https://school.example/courses",
+])("never leads to another site, as in returnTo=%s", async (returnTo) => {
+  const site = await openSite();
+  const done = await signIn(site, site.browser(), asha, returnTo);
+  expect(done.status).toBe(303);
+  expect(`${done.url.protocol}//${done.url.host}`).toBe("https://school.example");
+});
+
+it("refuses a form that another site sends", async () => {
+  const site = await openSite();
+  const browser = site.browser();
+  const body = new URLSearchParams({ email: asha });
+  for (const from of ["https://evil.example", "null"]) {
+    const page = await browser.open(signInPage, {
+      method: "POST",
+      body,
+      headers: { Origin: from },
+    });
+    expect(page.status).toBe(403);
+  }
+  expect(await site.emails()).toEqual([]);
+});
+
+it("tells a stranger on an invited-only site nothing, except by email", async () => {
+  const site = await openSite({ accounts: { join: "invited" } });
+  accountIn(await site.ask("accounts.add", { person: { email: asha } }));
+  const wayOf = async (email: string) => {
+    const browser = site.browser();
+    const code = await browser.submit(await browser.open(signInPage), signInPage, { email });
+    const wrong = await browser.submit(code, codePage, { code: "12345678" });
+    const seen = ({ url, status, html }: Page) => [
+      url.pathname,
+      status,
+      html.replaceAll(email, "(address)").replaceAll(/nonce="[^"]+"/gu, ""),
+    ];
+    return [seen(code), seen(wrong)];
+  };
+  expect(await wayOf("eve@home.example")).toEqual(await wayOf(asha));
+
+  const [toEve, toAsha] = await site.emails();
+  expect(toAsha?.text).toMatch(/is \d{4} \d{4}\./u);
+  expect(toEve?.to).toBe("eve@home.example");
+  expect(toEve?.text).toContain("There is no account for this address");
+  expect(toEve?.text).not.toMatch(/\d{4} \d{4}/u);
+  expect(await site.ask("accounts.get", { by: { email: "eve@home.example" } })).toEqual({
+    ok: null,
+  });
+});
+
+it("doesn't let anybody fill a mailbox, or keep its owner out from one place", async () => {
+  const site = await openSite();
+  const askFrom = async (address: string, times: number) => {
+    const browser = site.browser(address);
+    const page = await browser.open(signInPage);
+    for (let time = 0; time < times; time++)
+      await browser.submit(page, signInPage, { email: asha });
+  };
+  await askFrom("2001:db8:1:1::1", 6);
+  // The same customer of the same provider, with another address.
+  await askFrom("2001:db8:1:1:ffff::2", 6);
+  expect(await site.emails()).toHaveLength(5);
+
+  const done = await signIn(site, site.browser("203.0.113.7"), asha, "/courses");
+  expect(done.url.pathname).toBe("/courses");
+
+  for (let place = 1; place <= 8; place++) await askFrom(`198.51.100.${place}`, 5);
+  expect(await site.emails()).toHaveLength(30);
+});
+
+it("signs in with Google, and asks for a code if Google can't be sure of the address", async () => {
+  const asked: URLSearchParams[] = [];
+  let claims = {};
+  const site = await openSite({
+    accounts: { signInWith: ["email", "google"] },
+    google: async (_, init) => {
+      asked.push(new URLSearchParams(await new Response(init?.body).text()));
+      const token = new TextEncoder().encode(JSON.stringify(claims));
+      const id_token = `e30.${token.toBase64({ alphabet: "base64url", omitPadding: true })}.x`;
+      return Response.json({ id_token, access_token: "unused", expires_in: 3599 });
+    },
+  });
+  const goToGoogle = async (browser: ReturnType<typeof site.browser>) => {
+    const { url } = await browser.submit(
+      await browser.open(`${signInPage}?returnTo=/courses`),
+      "/pakshi/sign-in/google",
+    );
+    expect(url.origin).toBe("https://accounts.google.com");
+    return url.searchParams;
+  };
+  const comeBack = (browser: ReturnType<typeof site.browser>, state: string | null) =>
+    browser.open(
+      `/pakshi/sign-in/google?${new URLSearchParams({ state: state ?? "", code: "g" }).toString()}`,
+    );
+  const claim = (email: string, nonce: string | null) => ({
+    iss: "https://accounts.google.com",
+    aud: "client",
+    exp: Date.now() / 1000 + 3600,
+    nonce,
+    email,
+    email_verified: true,
+  });
+
+  const browser = site.browser();
+  const sent = await goToGoogle(browser);
+  claims = claim("Asha@gmail.com", sent.get("nonce"));
+  // Another browser that opens the address with this answer isn't signed in.
+  const other = site.browser();
+  await goToGoogle(other);
+  await comeBack(other, sent.get("state"));
+  expect(visitorOf(other).session).toBeNull();
+  expect(asked).toEqual([]);
+
+  expect((await comeBack(browser, sent.get("state"))).url.pathname).toBe("/courses");
+  expect(await site.ask("accounts.current", {}, visitorOf(browser))).toMatchObject({
+    ok: { email: "asha@gmail.com" },
+  });
+  const challenge = new Uint8Array(
+    await crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode(asked[0]?.get("code_verifier") ?? ""),
+    ),
+  );
+  expect(sent.get("code_challenge")).toBe(
+    challenge.toBase64({ alphabet: "base64url", omitPadding: true }),
+  );
+
+  const third = site.browser();
+  const again = await goToGoogle(third);
+  claims = claim("mira@old-company.example", again.get("nonce"));
+  expect((await comeBack(third, again.get("state"))).url.pathname).toBe(codePage);
+  expect(visitorOf(third).session).toBeNull();
+  expect(await site.codeFor("mira@old-company.example")).not.toBe("");
+});

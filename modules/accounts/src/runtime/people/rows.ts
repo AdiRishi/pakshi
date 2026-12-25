@@ -1,0 +1,101 @@
+import { Call, Database, Refusal } from "@repo/runtime";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import * as SqlSchema from "effect/sql/SqlSchema";
+import type { Fragment } from "effect/sql/Statement";
+
+import type { Account } from "../../contract/index.ts";
+import { accountFields } from "../fields/kinds.ts";
+import { showValues, StoredFields } from "../fields/values.ts";
+import { extendSession, sessionCondition } from "../sessions/sessions.ts";
+
+const columns = {
+  id: Schema.String,
+  email: Schema.String,
+  name: Schema.NullOr(Schema.String),
+  fields: StoredFields,
+};
+export const AccountRow = Schema.Struct(columns);
+export type AccountRow = typeof AccountRow.Type;
+
+const SignedInRow = Schema.Struct({
+  ...columns,
+  session: Schema.String,
+  signed_in_at: Schema.Int,
+  expires_at: Schema.Int,
+});
+export type SignedInRow = typeof SignedInRow.Type;
+
+/** The first column of an address book: one spelling for each address. */
+export const cleanEmail = (email: string) => email.trim().toLowerCase();
+
+const findRows = Effect.fnUntraced(function* (
+  which: (sql: Database["Service"]["sql"]) => Fragment,
+) {
+  const { sql } = yield* Database;
+  const find = SqlSchema.findAll({
+    Request: Schema.Void,
+    Result: AccountRow,
+    execute: () => sql`SELECT id, email, name, fields FROM accounts WHERE ${which(sql)}`,
+  });
+  return yield* find().pipe(Effect.catchTag("SchemaError", Effect.die));
+});
+
+export const findById = (id: string) =>
+  Effect.map(
+    findRows((sql) => sql`id = ${id}`),
+    ([row]) => row ?? null,
+  );
+export const findByEmail = (email: string) =>
+  Effect.map(
+    findRows((sql) => sql`email = ${cleanEmail(email)}`),
+    ([row]) => row ?? null,
+  );
+export const findByIds = (ids: readonly string[]) =>
+  findRows((sql) => sql`id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`);
+
+/** The account of the visitor and their session, in one query, or `null` if nobody is signed in. */
+export const findSignedIn = Effect.gen(function* () {
+  const mine = yield* sessionCondition;
+  if (mine === null) return null;
+  const { sql } = yield* Database;
+  const find = SqlSchema.findAll({
+    Request: Schema.Void,
+    Result: SignedInRow,
+    execute: () => sql`SELECT accounts.id, accounts.email, accounts.name, accounts.fields,
+        accounts_sessions.id AS session, accounts_sessions.signed_in_at,
+        accounts_sessions.expires_at
+      FROM accounts_sessions JOIN accounts ON accounts.id = accounts_sessions.account_id
+      WHERE ${mine}`,
+  });
+  const [row] = yield* find().pipe(Effect.catchTag("SchemaError", Effect.die));
+  if (!row) return null;
+  yield* extendSession({ id: row.session, expires_at: row.expires_at });
+  return row;
+});
+
+/** Accounts as the site sees them. */
+export const describeRows = Effect.fnUntraced(function* (rows: readonly AccountRow[]) {
+  const fields = accountFields((yield* Call).release.definition);
+  const values = yield* showValues(
+    fields,
+    rows.map((row) => row.fields),
+  );
+  return rows.map(({ id, email, name }, place): Account => ({ ...values[place], id, email, name }));
+});
+
+export const describeRow = Effect.fnUntraced(function* (row: AccountRow) {
+  const [account] = yield* describeRows([row]);
+  return account ?? {};
+});
+
+/** What the definition says about accounts, or advice on how to have them. */
+export const accountSettings = Effect.gen(function* () {
+  const { accounts } = (yield* Call).release.definition;
+  if (accounts) return accounts;
+  return yield* new Refusal({
+    code: "invalid",
+    message: "This site has no accounts.",
+    fix: 'Add accounts: { join: "anyone" } to defineSite in src/site.ts.',
+  });
+});

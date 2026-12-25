@@ -15,5 +15,14 @@ export const migrations: Migrations = [
     `CREATE INDEX files_used_by ON files_used (collection, owner_id)`,
     /* Gone from the database, and not yet from the bucket. */
     `CREATE TABLE files_deleted (id TEXT PRIMARY KEY) STRICT`,
+    /* An upload of a member of staff that arrives in parts. Its ID becomes that of the file. */
+    `CREATE TABLE files_uploads (
+      id TEXT PRIMARY KEY, staff_id TEXT NOT NULL,
+      name TEXT NOT NULL, type TEXT NOT NULL, bytes INTEGER NOT NULL, modified INTEGER NOT NULL,
+      is_image INTEGER NOT NULL, r2_upload TEXT NOT NULL, started_at INTEGER NOT NULL) STRICT`,
+    `CREATE INDEX files_uploads_by ON files_uploads (staff_id, bytes)`,
+    `CREATE TABLE files_upload_parts (
+      upload_id TEXT NOT NULL, number INTEGER NOT NULL, etag TEXT NOT NULL,
+      PRIMARY KEY (upload_id, number)) STRICT, WITHOUT ROWID`,
   ],
 ];

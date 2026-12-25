@@ -2,6 +2,8 @@ import type { SiteDefinition } from "@repo/definition";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 
+import type { Area } from "./contract.ts";
+
 /** One version of a site's definition. Two can answer at once while a deployment switches. */
 export interface Release {
   readonly number: number;
@@ -14,6 +16,8 @@ export interface Visitor {
   readonly session: string | null;
   /** Remembers a browser that hasn't signed in. */
   readonly guest: string | null;
+  /** Shows a draft to a member of staff. Only the data module reads it. */
+  readonly preview: string | null;
   readonly address: string | null;
 }
 
@@ -21,6 +25,8 @@ export interface Staff {
   readonly id: string;
   readonly name: string;
   readonly email: string;
+  /** What their role lets them do. */
+  readonly areas: readonly Area[];
 }
 
 /** What belongs to one request, one job or one click in Studio. */
@@ -41,6 +47,12 @@ export class Call extends Context.Service<
      * after a failure, so that nothing happens twice. `null` for a visitor and in Studio.
      */
     readonly run: string | null;
+    /**
+     * Leaves the visitor's guest ID in their browser. Call it wherever something is stored or signed
+     * under `visitor.guest`. Without it their next request comes from another guest, and nobody gets
+     * a cookie for only looking at a page.
+     */
+    readonly rememberGuest: () => void;
     /** Runs after the answer has gone out, so it can't change the answer any more. */
     readonly after: (work: Effect.Effect<void>) => void;
   }

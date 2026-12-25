@@ -1,0 +1,278 @@
+import type { Json } from "@repo/definition";
+import { expect, it } from "vitest";
+
+import { publish, saveDraft, type Row } from "../../src/index.ts";
+import { randomFrom } from "../random.ts";
+import { collection, openSite, signedInAs, siteOf, text } from "../site.ts";
+
+it("leaves private fields out of every answer until somebody asks", async () => {
+  const secret = { kind: "text", private: true, optional: true } as const;
+  const site = await openSite(
+    siteOf({
+      talks: collection("records", {
+        title: text,
+        video: { kind: "file", private: true },
+        fee: { kind: "number", private: true, default: 3 },
+        parts: { kind: "list", fields: { name: text, note: secret } },
+        sections: { kind: "blocks", types: { quote: { words: text, source: secret } } },
+        link: { kind: "privateLink", path: "/talks/$token" },
+      }),
+      notes: collection("records", { talkId: { kind: "reference", to: "talks" } }),
+    }),
+  );
+  const upload = { files: [new File(["x"], "a.mp4", { type: "video/mp4" })] };
+  const values = {
+    title: "Breath",
+    video: { $file: 0 },
+    parts: [{ name: "One", note: "hidden" }],
+    sections: [{ type: "quote", words: "Slowly", source: "hidden" }],
+  };
+  const created = await site.create("talks", values, upload);
+  const { id } = created;
+  await site.create("notes", { talkId: id });
+  const asked = await site.get("talks", id, { withPrivate: true });
+  expect(asked).toMatchObject({
+    video: { $stored: { name: "a.mp4", url: "/files/private/file-1" } },
+    parts: [{ note: "hidden" }],
+    sections: [{ source: "hidden" }],
+    link: { $link: { token: expect.any(String) } },
+  });
+
+  const answers = [
+    created,
+    await site.update("talks", id, { title: "Breathing" }),
+    await site.get("talks", id),
+    ...(await site.list("talks")).items,
+    ...(await site.list("notes", { include: ["talk"] })).items,
+  ];
+  expect(answers).toHaveLength(5);
+  const all = JSON.stringify(answers);
+  for (const hidden of ["hidden", "video", "file-1", "$link", 'note"', "source"])
+    expect(all).not.toContain(hidden);
+  expect(all).toContain("Slowly");
+
+  // A page can go to the browser with its cursor, which says where the next one starts.
+  const byVideo = { orderBy: [["fee", "desc"]] } as const;
+  await expect(site.list("talks", byVideo)).rejects.toMatchObject({
+    code: "invalid",
+    fields: ["fee"],
+  });
+  expect((await site.list("talks", { ...byVideo, withPrivate: true })).items).toHaveLength(1);
+});
+
+it("turns every page once while others add records, in any order", async () => {
+  const random = randomFrom(7);
+  const site = await openSite(
+    siteOf({
+      items: collection(
+        "records",
+        {
+          size: { kind: "number", optional: true },
+          color: { kind: "select", options: ["red", "green", "blue"], optional: true },
+          name: text,
+        },
+        { indexes: [["color", "size"]] },
+      ),
+    }),
+  );
+  const anyItem = () => ({
+    size: random.chance(0.2) ? null : random.below(6),
+    color: random.chance(0.2) ? null : random.pick(["red", "green", "blue"]),
+    name: random.pick(["Ash", "ash tree", "Oak"]),
+  });
+  const all: Row[] = [];
+  const add = async () => all.push(await site.create("items", anyItem()));
+  for (let number = 0; number < 40; number += 1) await add();
+
+  const number = (value: Json | undefined) => (value === null ? NaN : Number(value));
+  const filters: { where: Row; keeps: (item: Row) => boolean }[] = [
+    { where: {}, keeps: () => true },
+    { where: { color: "red" }, keeps: ({ color }) => color === "red" },
+    { where: { color: { not: "red" } }, keeps: ({ color }) => color !== "red" },
+    { where: { color: null }, keeps: ({ color }) => color === null },
+    {
+      where: { size: { gte: 2, lt: 5 }, color: { not: null } },
+      keeps: ({ size, color }) => number(size) >= 2 && number(size) < 5 && color !== null,
+    },
+    {
+      where: { color: { in: ["red", "blue"] }, name: { contains: "ASH" } },
+      keeps: ({ color, name }) =>
+        (color === "red" || color === "blue") && JSON.stringify(name).toLowerCase().includes("ash"),
+    },
+  ];
+  const orders = [
+    [],
+    [["size", "asc"]],
+    [
+      ["color", "desc"],
+      ["size", "asc"],
+    ],
+    [["size", "desc"]],
+  ] as const;
+  for (const { where, keeps } of filters)
+    for (const orderBy of orders) {
+      const before = all.filter(keeps).map(({ id }) => id);
+      const seen: Row[] = [];
+      let cursor: string | null = null;
+      do {
+        const page: Awaited<ReturnType<typeof site.list>> = await site.list("items", {
+          where,
+          orderBy: orderBy.map(([name, direction]) => [name, direction] as const),
+          limit: 7,
+          cursor,
+        });
+        seen.push(...page.items);
+        cursor = page.nextCursor;
+        await add();
+      } while (cursor !== null);
+      const ids = seen.map(({ id }) => id);
+      expect(new Set(ids).size).toBe(ids.length);
+      expect(before.filter((id) => !ids.includes(id))).toEqual([]);
+      expect(seen.filter((item) => !keeps(item))).toEqual([]);
+      const [name, direction] = orderBy[0] ?? ["createdAt", "desc"];
+      const keys = seen.map((item) => sortKey(item[name]));
+      const sorted = keys.toSorted((a, b) => (a < b ? -1 : Number(a > b)));
+      expect(keys).toEqual(direction === "asc" ? sorted : sorted.toReversed());
+    }
+
+  // The time of a filter such as "still to come" is another one on each page.
+  const since = (minutes: number) => ({
+    limit: 30,
+    where: { createdAt: { gt: { $date: new Date(Date.now() - minutes * 60_000).toISOString() } } },
+  });
+  const start = await site.list("items", since(60));
+  const next = await site.list("items", { ...since(59), cursor: start.nextCursor });
+  const both = [...start.items, ...next.items].map(({ id }) => id);
+  expect(new Set(both).size).toBe(60);
+
+  const { nextCursor } = await site.list("items", { limit: 1 });
+  await expect(
+    site.list("items", { limit: 1, cursor: nextCursor, where: { color: "red" } }),
+  ).rejects.toMatchObject({ code: "invalid" });
+  await expect(site.list("items", { where: { colour: "red" } })).rejects.toMatchObject({
+    code: "invalid",
+    message: expect.stringContaining("Use size, color, name"),
+  });
+});
+/** Empty values come first, and the rest compare as text of the same length. */
+const sortKey = (value: Json | undefined) =>
+  value === null || value === undefined ? "" : JSON.stringify(value);
+
+it("brings what references point at, and null for what is gone", async () => {
+  const site = await openSite(
+    siteOf({
+      authors: collection("content", { name: text }),
+      books: collection(
+        "records",
+        {
+          authorId: { kind: "reference", to: "authors" },
+          sequelIds: {
+            kind: "reference",
+            to: "books",
+            many: true,
+            whenDeleted: "clear",
+            optional: true,
+          },
+        },
+        { owned: true },
+      ),
+    }),
+  );
+  const author = await site.during(
+    saveDraft({
+      collection: "authors",
+      id: "a",
+      language: null,
+      values: { name: "Rumi" },
+      revision: null,
+    }),
+  );
+  const asha = signedInAs("asha");
+  const add = (values: Row) => site.create("books", values, asha);
+  await expect(add({ authorId: "a" })).rejects.toMatchObject({
+    code: "invalid",
+    fields: ["authorId"],
+  });
+  await site.during(publish({ collection: "authors", id: "a", languages: ["en"], ...author }));
+  const second = await add({ authorId: "a" });
+  const first = await add({ authorId: "a", sequelIds: [second.id] });
+
+  const include = ["author", "sequels", "account"];
+  expect(await site.get("books", first.id, { include })).toMatchObject({
+    authorId: "a",
+    author: { name: "Rumi", languages: ["en"] },
+    sequels: [{ id: second.id, authorId: "a" }],
+    account: { id: "asha", name: "Name of asha" },
+  });
+  await site.rows("DELETE FROM content_authors");
+  expect(await site.get("books", first.id, { include })).toMatchObject({
+    authorId: "a",
+    author: null,
+  });
+  await expect(site.get("books", first.id, { include: ["writer"] })).rejects.toMatchObject({
+    code: "invalid",
+    message: expect.stringContaining("It has author, sequels"),
+  });
+});
+
+it("brings transcripts only in get, and pictures wherever they are in a text", async () => {
+  const site = await openSite(
+    siteOf({
+      talks: collection("records", {
+        title: text,
+        slug: { kind: "slug", from: "title" },
+        transcript: { kind: "transcript" },
+        body: { kind: "richText", blocks: { photo: { photo: { kind: "image" } } } },
+      }),
+    }),
+  );
+  const document = {
+    type: "doc",
+    content: [
+      {
+        type: "paragraph",
+        content: [
+          { type: "text", text: "Sit " },
+          { type: "text", text: "down." },
+        ],
+      },
+      { type: "photo", attrs: { photo: { $file: 1 } } },
+      { type: "paragraph", content: [{ type: "text", text: "Breathe." }] },
+    ],
+  };
+  const subtitles =
+    "1\r\n00:00:01,500 --> 00:00:03,000\r\nSit <i>down</i>\r\n\r\n2\r\n01:00:00,000 --> 01:00:02,000\r\nand breathe\r\n";
+  const files = [new File([subtitles], "a.srt"), new File(["x"], "a.png", { type: "image/png" })];
+  const values = {
+    title: "Été à l'île",
+    transcript: { $file: 0 },
+    body: { $text: { document, plain: "" } },
+  };
+  const { id } = await site.create("talks", values, { files });
+  await site.create("talks", { ...values, title: "Ete a l’ile" }, { files });
+
+  const talk = await site.get("talks", { slug: "ete-a-lile" });
+  expect(talk).toMatchObject({
+    id,
+    transcript: {
+      $transcript: {
+        lines: [
+          { at: 1.5, text: "Sit down" },
+          { at: 3600, text: "and breathe" },
+        ],
+        plain: "Sit down and breathe",
+        url: "/files/private/file-1",
+      },
+    },
+    body: {
+      $text: {
+        plain: "Sit down.\n\nBreathe.",
+        document: {
+          content: [{}, { attrs: { photo: { $image: { url: "/files/private/file-2" } } } }, {}],
+        },
+      },
+    },
+  });
+  expect(await site.get("talks", { slug: "ete-a-lile-2" })).toMatchObject({ title: "Ete a l’ile" });
+  expect((await site.list("talks")).items[0]).not.toHaveProperty("transcript");
+});

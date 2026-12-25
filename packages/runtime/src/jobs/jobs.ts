@@ -10,7 +10,7 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 import type { Statement } from "effect/sql/Statement";
 
 import { Call } from "../calls/call.ts";
-import { Database } from "../database/database.ts";
+import { Database, type RuleBroken } from "../database/database.ts";
 
 /** A job on its way. It can arrive twice, so every job must allow that. */
 export interface JobMessage {
@@ -57,6 +57,8 @@ export class Jobs extends Context.Service<
       payload: Payload,
       timing?: Timing,
     ) => Effect.Effect<Statement<object>, never, Call>;
+    /** Starts a job again that was given up. One that waits under the same key is newer, and stays. */
+    readonly runAgain: (id: string) => Effect.Effect<void, RuleBroken | SqlError, Call>;
     /** Sends the saved jobs that are due. The clock calls it, for those that were left behind. */
     readonly sweep: Effect.Effect<void, QueueFailed | SqlError | Schema.SchemaError>;
   }
@@ -78,7 +80,7 @@ const Saved = Schema.Struct({
 });
 
 const make = Effect.fnUntraced(function* (queue: JobQueue) {
-  const { sql } = yield* Database;
+  const { sql, batch } = yield* Database;
 
   const enqueue = (jobs: readonly JobMessage[]) =>
     Effect.tryPromise({
@@ -119,6 +121,15 @@ const make = Effect.fnUntraced(function* (queue: JobQueue) {
     }
   });
 
+  /** Sends it after the answer. If that fails, the clock does it. */
+  const flushSoon = Effect.fnUntraced(function* (revision: string) {
+    (yield* Call).after(
+      flush(revision).pipe(
+        Effect.catchCause((cause) => Effect.logWarning("A saved job is sent later", cause)),
+      ),
+    );
+  });
+
   // A payload that doesn't fit its own schema is a mistake in the module.
   const encode = <Payload>({ payloadSchema }: JobWith<Payload>, payload: Payload) =>
     Schema.encodeEffect(Schema.toCodecJson(payloadSchema))(payload).pipe(Effect.orDie);
@@ -130,21 +141,25 @@ const make = Effect.fnUntraced(function* (queue: JobQueue) {
       ]);
     }),
     save: Effect.fnUntraced(function* (job, payload, { key, at } = {}) {
-      const { after } = yield* Call;
       const revision = crypto.randomUUID();
       const id = key === undefined ? crypto.randomUUID() : `${job._tag}:${key}`;
       const dueAt = at?.getTime() ?? (yield* Clock.currentTimeMillis) + sweepAfter;
       const value = JSON.stringify(yield* encode(job, payload));
-      if (!at)
-        after(
-          flush(revision).pipe(
-            Effect.catchCause((cause) => Effect.logWarning("A saved job is sent later", cause)),
-          ),
-        );
+      if (!at) yield* flushSoon(revision);
       return sql`INSERT INTO pakshi_jobs_saved (id, name, payload, due_at, revision)
         VALUES (${id}, ${job._tag}, ${value}, ${dueAt}, ${revision})
         ON CONFLICT (id) DO UPDATE SET payload = excluded.payload, due_at = excluded.due_at,
           revision = excluded.revision`;
+    }),
+    runAgain: Effect.fnUntraced(function* (id) {
+      const revision = crypto.randomUUID();
+      yield* batch([
+        sql`INSERT INTO pakshi_jobs_saved (id, name, payload, due_at, revision)
+          SELECT id, name, payload, ${(yield* Clock.currentTimeMillis) + sweepAfter}, ${revision}
+          FROM pakshi_jobs_failed WHERE id = ${id} ON CONFLICT (id) DO NOTHING`,
+        sql`DELETE FROM pakshi_jobs_failed WHERE id = ${id}`,
+      ]);
+      yield* flushSoon(revision);
     }),
     sweep: flush(null),
   });

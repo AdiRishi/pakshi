@@ -89,5 +89,9 @@ export interface SiteDefinition {
     readonly checkout?: string;
   };
   readonly secrets: readonly string[];
+  /** What extensions tell the site, under the name that it listens to, such as "seats.sold". */
+  readonly extensionEvents?: {
+    readonly [event: string]: { readonly extension: string; readonly fields: Fields };
+  };
   readonly handlers: Handlers;
 }

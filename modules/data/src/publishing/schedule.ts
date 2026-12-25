@@ -1,0 +1,82 @@
+import { plainMessage } from "@repo/fields";
+import { Database, Jobs, Refusal } from "@repo/runtime";
+import { call } from "@repo/runtime/contract";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+
+import { orRefuse } from "../refusals.ts";
+import { findContent, findEntry, unchanged, type EntryName } from "./draft.ts";
+import { finished, publish, type ToPublish } from "./publish.ts";
+
+/** Publishes an entry whose time has come. */
+export const publishJob = call("data.publish", {
+  input: { collection: Schema.String, id: Schema.String, at: Schema.Int },
+  output: Schema.Void,
+});
+
+/**
+ * Publishes the entry at a time, as its draft is then. It has to be finished now, so that nobody
+ * finds out at that moment that something is missing.
+ */
+export const schedule = Effect.fn("data.schedule")(function* (
+  input: ToPublish & { readonly at: Date },
+) {
+  const { sql, batch } = yield* Database;
+  const isUnchanged = yield* unchanged;
+  const collection = yield* findContent(input.collection);
+  const entry = yield* findEntry(input);
+  yield* finished(collection, entry.draft, input.languages);
+  const at = input.at.getTime();
+  if (!(at > (yield* Clock.currentTimeMillis)))
+    return yield* new Refusal({
+      code: "invalid",
+      message: "This time has passed. Choose a later one, or publish it now.",
+      collection: collection.name,
+    });
+  const { collection: name, id, revision, languages } = input;
+  const job = yield* (yield* Jobs).save(
+    publishJob,
+    { collection: name, id, at },
+    { key: `${name}/${id}`, at: input.at },
+  );
+  yield* batch([
+    isUnchanged({ collection: name, id }, revision),
+    sql`UPDATE pakshi_entries SET publish_at = ${at}, publish_problem = NULL,
+      publish_languages = ${JSON.stringify(languages)}
+      WHERE collection = ${name} AND id = ${id}`,
+    job,
+  ]).pipe(Effect.catchTag("RuleBroken", orRefuse));
+});
+
+/** Leaves it a draft after all. The job finds that nothing is planned any more. */
+export const unschedule = Effect.fn("data.unschedule")(function* (name: EntryName) {
+  const { sql } = yield* Database;
+  yield* findEntry(name);
+  yield* sql`UPDATE pakshi_entries SET publish_at = NULL, publish_languages = NULL
+    WHERE collection = ${name.collection} AND id = ${name.id}`;
+});
+
+/** What stops it now would stop it again, so it stays a draft, and staff see the reason. */
+export const publishDue = Effect.fnUntraced(function* ({
+  collection,
+  id,
+  at,
+}: typeof publishJob.payloadSchema.Type) {
+  const { sql } = yield* Database;
+  const name = { collection, id };
+  const entry = yield* findEntry(name).pipe(Effect.catchTag("Refusal", () => Effect.undefined));
+  // It was deleted, published or planned for another time. This job can also arrive twice.
+  if (entry?.publish_at !== at) return;
+  const { revision, publish_languages: languages } = entry;
+  yield* publish({ ...name, revision, languages: languages ?? [] }).pipe(
+    Effect.catchTag("Refusal", (refusal) =>
+      refusal.code === "condition"
+        ? // Somebody saved the draft at this very moment. The queue brings the job again.
+          Effect.die(refusal)
+        : sql`UPDATE pakshi_entries SET publish_at = NULL, publish_languages = NULL,
+            publish_problem = ${plainMessage(refusal)}
+            WHERE collection = ${collection} AND id = ${id} AND publish_at = ${at}`,
+    ),
+  );
+});

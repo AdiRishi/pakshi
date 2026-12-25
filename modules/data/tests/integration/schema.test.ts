@@ -1,0 +1,362 @@
+import type { CollectionDefinition, FieldDefinition, Fields, Json } from "@repo/definition";
+import { Refusal } from "@repo/runtime";
+import { afterEach, expect, it, vi } from "vitest";
+
+import { dropUnused, type Row } from "../../src/index.ts";
+import { randomFrom } from "../random.ts";
+import { collection, openSite, siteOf, text } from "../site.ts";
+
+afterEach(() => vi.useRealTimers());
+
+const random = randomFrom(20_270_101);
+const optional = true;
+/** A value for each kind of field, in the form in which the site sends and gets it. */
+const kinds: { readonly field: FieldDefinition; readonly value: () => Json }[] = [
+  { field: { kind: "text" }, value: () => random.pick(["one", "two", "three"]) },
+  { field: { kind: "select", options: ["one", "two"] }, value: () => random.pick(["one", "two"]) },
+  { field: { kind: "number" }, value: () => random.below(5) },
+  {
+    field: { kind: "money", currency: "GBP" },
+    value: () => ({ $money: [random.below(5), "GBP"] }),
+  },
+  {
+    field: { kind: "money", currency: "INR" },
+    value: () => ({ $money: [random.below(5), "INR"] }),
+  },
+  { field: { kind: "boolean" }, value: () => random.chance(0.5) },
+  { field: { kind: "date" }, value: () => `2027-01-0${1 + random.below(5)}` },
+  {
+    field: { kind: "datetime" },
+    value: () => ({ $date: `2027-01-0${1 + random.below(5)}T00:00:00.000Z` }),
+  },
+  {
+    field: { kind: "select", many: true, options: ["a", "b"] },
+    value: () => random.pick([["a"], ["a", "b"], []]),
+  },
+  {
+    field: { kind: "list", fields: { size: { kind: "number" } } },
+    value: () => [{ id: "x", size: random.below(5) }],
+  },
+];
+const valueFor = (field: FieldDefinition) => {
+  const same = (one: FieldDefinition) =>
+    one.kind === field.kind &&
+    (one.kind !== "money" || meaningOf("", one) === meaningOf("", field)) &&
+    (one.kind !== "select" || field.kind !== "select" || one.many === field.many);
+  const kind = kinds.find((one) => same(one.field));
+  if (!kind) throw new Error(`There is no value for ${field.kind}.`);
+  return kind.value();
+};
+
+/** Two fields share their values if they have the same name and hold the same kind of thing. */
+const meaningOf = (name: string, field: FieldDefinition) =>
+  JSON.stringify([
+    name,
+    field.kind === "select" && !field.many ? "text" : field.kind,
+    field.kind === "money" ? field.currency : "",
+  ]);
+
+const emptyOf = (field: FieldDefinition): Json => {
+  if ("optional" in field && field.optional) return null;
+  if ("default" in field && field.default !== undefined) return field.default;
+  if (field.kind === "boolean") return false;
+  return field.kind === "list" || (field.kind === "select" && field.many) ? [] : null;
+};
+
+/** What every release should find, as a plain list of what was written. */
+type Written = Map<string, Map<string, Json>>;
+const expected = (fields: Fields, record: ReadonlyMap<string, Json>): Row =>
+  Object.fromEntries(
+    Object.entries(fields).map(([name, field]) => [
+      name,
+      record.get(meaningOf(name, field)) ?? emptyOf(field),
+    ]),
+  );
+
+const names = Array.from({ length: 8 }, (_, index) => `field${"ABCDEFGH"[index]}`);
+
+const isSingle = (field: FieldDefinition) =>
+  field.kind !== "list" && !(field.kind === "select" && field.many);
+
+const without = (fields: Fields, name: string): Fields =>
+  Object.fromEntries(Object.entries(fields).filter(([key]) => key !== name));
+
+/** One edit that a developer could make. */
+function edit(
+  before: CollectionDefinition,
+  older: readonly CollectionDefinition[],
+): CollectionDefinition {
+  const { made, fields } = before;
+  const name = random.pick(Object.keys(fields));
+  const field = fields[name] ?? text;
+  const free = random.chance(0.8)
+    ? `${random.pick(names)}${random.below(1000)}`
+    : random.pick(names);
+  const fresh = () => {
+    const { field: chosen } = random.pick(kinds);
+    const isOptional = random.chance(0.4) && chosen.kind !== "boolean";
+    return isOptional ? { ...chosen, optional } : chosen;
+  };
+  switch (random.below(8)) {
+    case 0:
+      return { ...before, fields: { ...fields, [free]: fresh() } };
+    case 1:
+      return Object.keys(fields).length > 1 ? { made, fields: without(fields, name) } : before;
+    case 2:
+    case 3:
+      return { made, fields: { ...without(fields, name), [free]: field } };
+    case 4:
+      return { made, fields: { ...fields, [name]: fresh() } };
+    case 5: {
+      if (field.kind === "boolean" || field.kind === "slug" || field.kind === "privateLink")
+        return before;
+      return { ...before, fields: { ...fields, [name]: { ...field, optional: !field.optional } } };
+    }
+    case 6:
+      return {
+        made,
+        fields,
+        capacity: random.chance(0.5) ? [{ max: 100_000 }] : [],
+        unique: isSingle(field) && field.kind !== "money" ? [[name]] : [],
+        indexes: isSingle(field) ? [[name]] : [],
+      };
+    default:
+      return random.pick([before, ...older]);
+  }
+}
+
+/** Does what the refusal says. */
+function fix(definition: CollectionDefinition, message: string): CollectionDefinition {
+  const { unique: _, ...rest } = definition;
+  if (message.includes("can't have unique")) return { ...definition, unique: [] };
+  const broken = /things\.(\w+)(?:\.\w+)? is required/u.exec(message)?.[1] ?? "";
+  const field = rest.fields[broken];
+  if (!field || field.kind === "boolean" || field.kind === "slug" || field.kind === "privateLink")
+    throw new Error(message);
+  expect(message).toMatch(/optional: true/u);
+  return { ...definition, fields: { ...definition.fields, [broken]: { ...field, optional } } };
+}
+
+it("survives hundreds of edits with two releases at once, and loses nothing", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T00:00:00Z") });
+  let live = collection("records", { fieldA: text });
+  const site = await openSite(siteOf({ things: live }));
+  const written: Written = new Map();
+  let releases = [{ number: 1, definition: live }];
+  let refusals = 0;
+
+  const write = async (definition: CollectionDefinition, release: number) => {
+    const given = Object.entries(definition.fields).filter(
+      ([, field]) => emptyOf(field) === null || random.chance(0.6),
+    );
+    const values = Object.fromEntries(given.map(([name, field]) => [name, valueFor(field)]));
+    const old = random.chance(0.5) ? random.pick([...written.keys(), ""]) : "";
+    const id = old || crypto.randomUUID();
+    const change = { collection: "things", mine: false, id, values };
+    const isIn = await site
+      .write([old ? { ...change, change: "update", if: null } : { ...change, change: "create" }], {
+        release,
+      })
+      .then(
+        () => true,
+        (error: Error) => {
+          if (error instanceof Refusal && error.code === "duplicate") return false;
+          throw error;
+        },
+      );
+    if (!isIn) return;
+    const record = written.get(id) ?? new Map<string, Json>();
+    for (const [name, field] of Object.entries(definition.fields)) {
+      const value = values[name] ?? (old ? undefined : emptyOf(field));
+      if (value !== undefined) record.set(meaningOf(name, field), value);
+    }
+    written.set(id, record);
+  };
+  const compare = async (definition: CollectionDefinition, release: number) => {
+    const { items } = await site.list("things", {}, { release });
+    const found = new Map(items.map((item) => [item.id, item]));
+    expect(found.size).toBe(written.size);
+    for (const [id, record] of written)
+      expect(found.get(id)).toMatchObject(expected(definition.fields, record));
+  };
+
+  for (let step = 0; step < 300; step += 1) {
+    let next = edit(
+      live,
+      releases.map(({ definition }) => definition),
+    );
+    let number: number | undefined;
+    while (number === undefined)
+      try {
+        number = await site.prepareRelease(siteOf({ things: next }));
+      } catch (error) {
+        if (!(error instanceof Refusal)) throw error;
+        refusals += 1;
+        next = fix(next, error.message);
+      }
+    const before = releases.at(-1);
+    releases.push({ number, definition: next });
+    // The live site goes on while the next one is being tested.
+    if (before) await write(before.definition, before.number);
+    await write(next, number);
+    if (before) await compare(before.definition, before.number);
+    await compare(next, number);
+
+    const [name, field] = random.pick(Object.entries(next.fields));
+    // Amounts and times can only be compared, and lists not even that.
+    const canEqual = isSingle(field) && field.kind !== "money" && field.kind !== "datetime";
+    const wanted = canEqual ? valueFor(field) : null;
+    const { items } = await site.list(
+      "things",
+      { where: canEqual ? { [name]: wanted } : {} },
+      { release: number },
+    );
+    const same = [...written].filter(
+      ([, record]) => !canEqual || expected({ [name]: field }, record)[name] === wanted,
+    );
+    expect(new Set(items.map(({ id }) => id))).toEqual(new Set(same.map(([id]) => id)));
+    live = next;
+    await site.activate(number);
+    if (written.size > 25) {
+      const id = random.pick([...written.keys()]);
+      await site.delete("things", id).catch(() => undefined);
+      written.delete(id);
+    }
+
+    if (step % 150 === 149) {
+      // A month later nobody goes back that far any more.
+      releases = releases.slice(-10);
+      await site.rows(`DELETE FROM pakshi_releases WHERE number < ${releases[0]?.number}`);
+      vi.setSystemTime(Date.now() + 40 * 86_400_000);
+      await site.during(dropUnused(), { release: number });
+      const kept = new Set(
+        releases.flatMap(({ definition }) =>
+          Object.entries(definition.fields).map(([key, options]) => meaningOf(key, options)),
+        ),
+      );
+      for (const record of written.values())
+        for (const key of record.keys())
+          if (!kept.has(key) && !key.includes('"list"')) record.delete(key);
+    }
+  }
+  expect(refusals).toBeGreaterThan(10);
+  const columns = await site.rows("SELECT name FROM pragma_table_info('records_things')");
+  expect(columns.length).toBeLessThan(50);
+}, 120_000);
+
+it("keeps values in a table that has no room for another column", async () => {
+  const site = await openSite(siteOf({ things: collection("records", { first: text }) }));
+  const { id } = await site.create("things", { first: "a" });
+  const late: Fields = {
+    code: { kind: "text", optional },
+    count: { kind: "number", min: 0, optional },
+    until: { kind: "datetime", optional },
+    tags: { kind: "select", many: true, options: ["x", "y"], optional },
+    link: { kind: "privateLink", path: "/t/$token" },
+  };
+  const filler = Object.fromEntries(
+    Array.from({ length: 100 }, (_, index) => [
+      `filler${index}`,
+      { kind: "text", optional } as const,
+    ]),
+  );
+  await site.release(
+    siteOf({
+      things: collection(
+        "records",
+        { first: text, ...filler, ...late },
+        {
+          unique: [["code"]],
+          capacity: [{ max: 2, per: ["until"] }],
+          indexes: [["count"]],
+        },
+      ),
+    }),
+  );
+  const time = { $date: "2027-01-01T00:00:00.000Z" };
+  const values = { first: "b", code: "one", count: 4, until: time, tags: ["x"] };
+  const made = await site.create("things", values);
+  expect(made).toMatchObject({ ...values, filler99: null });
+  await expect(site.create("things", { first: "c", code: "one" })).rejects.toMatchObject({
+    code: "duplicate",
+  });
+  expect(
+    await site.update("things", id, { count: { add: 3 }, until: time, tags: ["y"] }),
+  ).toMatchObject({ first: "a", count: 3, tags: ["y"] });
+  await expect(site.update("things", id, { count: { add: -4 } })).rejects.toMatchObject({
+    code: "out_of_range",
+  });
+  await expect(site.create("things", { first: "d", until: time })).rejects.toMatchObject({
+    code: "full",
+  });
+  const { items } = await site.list("things", {
+    where: { count: { gte: 1 }, until: { lte: time } },
+    orderBy: [["count", "asc"]],
+    withPrivate: true,
+  });
+  expect(items.map(({ count }) => count)).toEqual([3, 4]);
+  // The first record is older than its link.
+  const [link] = items.map((item) => item.link);
+  expect(link).toEqual({
+    $link: { token: expect.any(String), url: expect.stringMatching(/^\/t\/\w{40}$/u) },
+  });
+  expect((await site.list("things", { where: { tags: { has: "y" } } })).items).toMatchObject([
+    { id },
+  ]);
+});
+
+it("says what to do before anything changes", async () => {
+  const fields: Fields = { name: text, guests: { kind: "list", fields: { name: text } } };
+  const site = await openSite(siteOf({ parties: collection("records", fields) }));
+  await site.create("parties", { name: "a", guests: [{ name: "Asha" }] });
+  await site.create("parties", { name: "a", guests: [] });
+  const before = await site.rows("SELECT name, sql FROM sqlite_schema ORDER BY name");
+  const refusalOf = (next: CollectionDefinition) =>
+    site.prepareRelease(siteOf({ parties: next })).then(
+      () => "It was accepted.",
+      (error: Error) => error.message,
+    );
+  const age: FieldDefinition = { kind: "number" };
+  expect(await refusalOf(collection("records", { ...fields, age }))).toBe(
+    "parties.age is required, but 2 entries of parties have no value for it. Give it a default, or make it optional: true.",
+  );
+  const older: Fields = { ...fields, guests: { kind: "list", fields: { name: text, age } } };
+  expect(await refusalOf(collection("records", older))).toMatch(
+    /^parties\.guests\.age is required, but 1 entry of parties has no value/u,
+  );
+  expect(await refusalOf(collection("records", fields, { unique: [["name"]] }))).toMatch(
+    /^parties can't have unique: \["name"\], because 2 entries share/u,
+  );
+  expect(
+    await refusalOf(
+      collection("records", { ...fields, hostId: { kind: "reference", to: "hosts" } }),
+    ),
+  ).toMatch(/^parties\.hostId points at "hosts", but there is no collection/u);
+  expect(await site.rows("SELECT name, sql FROM sqlite_schema ORDER BY name")).toEqual(before);
+});
+
+it("keeps a release and its values for 30 days after visitors last saw it", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T00:00:00Z") });
+  const note: Fields = { note: { kind: "text", optional } };
+  const site = await openSite(siteOf({ things: collection("records", { name: text, ...note }) }));
+  await site.create("things", { name: "a", note: "Kept" });
+  const cleanUp = () => site.runJob("data.tidy", {});
+
+  // It was live for five months, and two others came within an hour.
+  vi.setSystemTime(new Date("2027-06-01T10:00:00Z"));
+  await site.release(siteOf({ things: collection("records", { name: text }) }));
+  vi.setSystemTime(new Date("2027-06-01T11:00:00Z"));
+  await site.release(
+    siteOf({ things: collection("records", { name: text, label: note.note ?? text }) }),
+  );
+  vi.setSystemTime(new Date("2027-06-30T03:20:00Z"));
+  await cleanUp();
+  expect((await site.list("things", {}, { release: 1 })).items).toMatchObject([{ note: "Kept" }]);
+
+  vi.setSystemTime(new Date("2027-07-02T03:20:00Z"));
+  await cleanUp();
+  await expect(site.list("things", {}, { release: 1 })).rejects.toMatchObject({
+    code: "not_found",
+  });
+  expect((await site.list("things")).items).toMatchObject([{ name: "a", label: null }]);
+});

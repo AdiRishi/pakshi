@@ -1,0 +1,192 @@
+import { call } from "@repo/runtime/contract";
+import * as Schema from "effect/Schema";
+
+import { acting, choosing, listing, nextCursor, Time, Titles, Values } from "./shared.ts";
+
+const staff = { area: "records" } as const;
+
+const record = { collection: Schema.String, id: Schema.String };
+
+/**
+ * The one that you last got for this record. If somebody has changed it since, the call is refused
+ * with `condition` and nothing is saved.
+ */
+const version = Schema.String;
+
+/** `new` and `handled` are for forms. `deleted` has those of the last 30 days. */
+const show = Schema.Literals(["all", "new", "handled", "deleted"]);
+
+export const SavedRecord = Schema.Struct({
+  id: Schema.String,
+  version,
+  /** Its first text, or else its first value. It can be empty. */
+  title: Schema.String,
+  values: Values,
+  createdAt: Time,
+  updatedAt: Time,
+  /** Who it belongs to, in a collection with accounts. */
+  account: Schema.NullOr(
+    Schema.Struct({
+      id: Schema.String,
+      name: Schema.NullOr(Schema.String),
+      email: Schema.NullOr(Schema.String),
+    }),
+  ),
+  /** The payment that created it. */
+  paymentId: Schema.NullOr(Schema.String),
+  /** For a form: a colleague has dealt with it. */
+  handled: Schema.NullOr(Schema.Struct({ at: Time, by: Schema.String })),
+  deletedAt: Schema.NullOr(Time),
+  /** The names of the actions that fit it now. */
+  actions: Schema.Array(Schema.String),
+});
+
+const question = {
+  /** The question itself. */
+  label: Schema.NonEmptyString,
+  help: Schema.optionalKey(Schema.String),
+  optional: Schema.optionalKey(Schema.Boolean),
+};
+/** One question that staff ask in a form, as the definition of a field. */
+export const Question = Schema.Struct({
+  /** `crypto.randomUUID()` for a new one. */
+  id: Schema.NonEmptyString,
+  field: Schema.Union([
+    Schema.Struct({
+      kind: Schema.Literal("text"),
+      ...question,
+      multiline: Schema.optionalKey(Schema.Boolean),
+      format: Schema.optionalKey(Schema.Literals(["email", "url", "phone"])),
+    }),
+    Schema.Struct({
+      kind: Schema.Literal("number"),
+      ...question,
+      min: Schema.optionalKey(Schema.Finite),
+      max: Schema.optionalKey(Schema.Finite),
+    }),
+    Schema.Struct({ kind: Schema.Literal("date"), ...question }),
+    /** A box to tick. It is never required. */
+    Schema.Struct({ kind: Schema.Literal("boolean"), ...question }),
+    Schema.Struct({
+      kind: Schema.Literal("select"),
+      ...question,
+      options: Schema.NonEmptyArray(Schema.NonEmptyString),
+      many: Schema.optionalKey(Schema.Boolean),
+    }),
+  ]),
+});
+export type Question = typeof Question.Type;
+
+export const recordCalls = [
+  /** Records and forms. */
+  call("records.list", {
+    input: { collection: Schema.String, show, ...listing },
+    output: Schema.Struct({
+      items: Schema.Array(SavedRecord),
+      nextCursor,
+      titles: Titles,
+    }),
+    staff,
+  }),
+  /** Also a deleted one. */
+  call("records.open", {
+    input: record,
+    output: Schema.Struct({ record: SavedRecord, titles: Titles }),
+    staff,
+  }),
+  /** Only where `can.create` says so. */
+  call("records.create", {
+    input: {
+      collection: Schema.String,
+      /** `crypto.randomUUID()`. Sending the same again is refused with `duplicate`. */
+      id: Schema.String,
+      values: Values,
+    },
+    output: SavedRecord,
+    staff,
+  }),
+  call("records.change", {
+    input: {
+      ...record,
+      version,
+      /** Only the fields that they changed. */
+      values: Values,
+    },
+    output: SavedRecord,
+    staff,
+  }),
+  /** It is kept for 30 days. It gives no money back. `in_use` names what needs it. */
+  call("records.delete", { input: record, output: Schema.Null, staff }),
+  /** It is refused if its place has been taken in the meantime. */
+  call("records.bring_back", { input: record, output: SavedRecord, staff }),
+  /** For a form. `false` makes it new again. */
+  call("records.mark_handled", {
+    input: { ...record, handled: Schema.Boolean },
+    output: SavedRecord,
+    staff,
+  }),
+  /** The new entries of each form that has any. Cheap enough to ask every minute. */
+  call("records.count_new", {
+    input: {},
+    output: Schema.Array(Schema.Struct({ collection: Schema.String, count: Schema.Int })),
+    staff,
+  }),
+  /**
+   * A file for Excel with every record that the list has, up to 10,000. More are refused with
+   * `too_many`. Save `csv` as it is, because its first character tells Excel the alphabet.
+   */
+  call("records.export", {
+    input: {
+      collection: Schema.String,
+      show,
+      search: listing.search,
+      where: listing.where,
+      orderBy: listing.orderBy,
+    },
+    output: Schema.Struct({
+      /** Such as "Bookings 2027-02-14.csv". */
+      name: Schema.String,
+      csv: Schema.String,
+    }),
+    staff,
+  }),
+  call("records.choices", { ...choosing, staff }),
+  call("records.run_action", { ...acting, staff }),
+
+  /** What staff ask in a form, below the questions that the site has. */
+  call("records.questions", {
+    input: { form: Schema.String },
+    output: Schema.Struct({
+      questions: Schema.Array(Question),
+      /** `null` if nobody has asked anything yet. */
+      revision: Schema.NullOr(Schema.String),
+    }),
+    staff,
+  }),
+  /**
+   * Replaces all of them, in this order. Visitors see it at once. An answer keeps the question as it
+   * was asked, so nothing is lost when one is changed or left out. `condition` as elsewhere.
+   */
+  call("records.save_questions", {
+    input: {
+      form: Schema.String,
+      questions: Schema.Array(Question),
+      revision: Schema.NullOr(Schema.String),
+    },
+    output: Schema.Struct({ revision: Schema.String }),
+    staff,
+  }),
+
+  /** The site works the rows out each time. */
+  call("reports.run", {
+    input: { name: Schema.String },
+    output: Schema.Struct({
+      /** At most 1,000, with values by the names in `columns` of the report. */
+      rows: Schema.Array(Values),
+      /** The site had more. */
+      isCut: Schema.Boolean,
+      titles: Titles,
+    }),
+    staff,
+  }),
+] as const;

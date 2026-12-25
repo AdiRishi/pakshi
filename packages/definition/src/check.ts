@@ -1,0 +1,47 @@
+import { checkLanguages, checkTimeZone } from "./check/basics.ts";
+import { checkCapacity } from "./check/capacity.ts";
+import { checkDeleting } from "./check/deleting.ts";
+import { checkFields } from "./check/fields.ts";
+import { checkNames } from "./check/names.ts";
+import { checkPath } from "./check/path.ts";
+import { checkSchedule } from "./check/schedule.ts";
+import { checkShop } from "./check/shop.ts";
+import { checkShowIf } from "./check/show-if.ts";
+import type { CollectionDefinition, SiteDefinition } from "./site.ts";
+
+export { includedName } from "./check/included-name.ts";
+export { checkSchedule } from "./check/schedule.ts";
+
+/** A site knows its handlers only once their files have run. */
+type Checked = Omit<SiteDefinition, "handlers"> & Partial<Pick<SiteDefinition, "handlers">>;
+
+/**
+ * One line for each mistake that the types can't see, with what to do about it. The site asks when it
+ * starts, and the Runtime before it prepares a release, so both know the same mistakes.
+ */
+export function checkDefinition(site: Checked): readonly string[] {
+  return [
+    ...checkTimeZone(site),
+    ...checkLanguages(site),
+    ...Object.entries(site.collections).flatMap(([name, collection]) => [
+      ...checkNames(name, collection),
+      ...checkOwner(name, collection, site),
+      ...checkFields(name, collection.fields, site, collection.made),
+      ...checkPath(name, collection),
+      ...checkCapacity(name, collection, site),
+      ...checkShowIf(name, collection),
+    ]),
+    ...checkDeleting(site),
+    ...checkFields("accounts", site.accounts?.fields ?? {}, site, null),
+    ...checkShop(site),
+    ...(site.handlers?.jobs ?? []).flatMap(({ name, cron }) => checkSchedule(name, cron)),
+  ];
+}
+
+function checkOwner(collection: string, { owned }: CollectionDefinition, site: Checked) {
+  return owned && !site.accounts
+    ? [
+        `${collection} has owned: true, and the site has no accounts. Add accounts: { join: "anyone" }.`,
+      ]
+    : [];
+}

@@ -1,5 +1,6 @@
+import { newSecret } from "@repo/definition";
 import { Email, isAddress } from "@repo/email";
-import { Call, Database, Refusal } from "@repo/runtime";
+import { Call, Database, hash, Refusal } from "@repo/runtime";
 import { hashPassword } from "better-auth/crypto";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -11,7 +12,7 @@ import { Role } from "../../contract/roles.ts";
 import { Browser } from "../browser/browser.ts";
 import { rememberBrowser } from "../browser/known-browser.ts";
 import { cleanName } from "../own/name.ts";
-import { hashToken, invitationLasts, linkIsOver, linkTo, newToken } from "../sign-in/links.ts";
+import { invitationLasts, linkIsOver, linkTo } from "../sign-in/links.ts";
 import { checkNewPassword } from "../sign-in/password.ts";
 import { Member } from "./member.ts";
 
@@ -27,12 +28,12 @@ interface NewInvitation {
 export const addInvitation = Effect.fnUntraced(function* (invitation: NewInvitation) {
   const { origin, email, role, invitedBy } = invitation;
   const { sql } = yield* Database;
-  const token = yield* newToken;
-  const hash = yield* hashToken(token);
+  const token = newSecret();
+  const tokenHash = yield* hash(token);
   const expiresAt = (yield* Clock.currentTimeMillis) + invitationLasts;
   // A colleague can take the owner's role away while this runs, and then it must do nothing.
   yield* sql`INSERT INTO staff_invitations (id, token_hash, email, role, invited_by, expires_at)
-    SELECT ${crypto.randomUUID()}, ${hash}, ${email}, ${role}, ${invitedBy}, ${expiresAt}
+    SELECT ${crypto.randomUUID()}, ${tokenHash}, ${email}, ${role}, ${invitedBy}, ${expiresAt}
     WHERE ${invitedBy} IS NULL
       OR EXISTS (SELECT 1 FROM staff_users WHERE id = ${invitedBy} AND role = 'owner')
     ON CONFLICT (email) DO UPDATE SET id = excluded.id, token_hash = excluded.token_hash,
@@ -95,20 +96,20 @@ export const cancelInvitation = Effect.fn("staff.cancel_invitation")(function* (
 });
 
 const findInvitation = SqlSchema.findOneOption({
-  Request: Schema.Struct({ hash: Schema.String, now: Schema.Int }),
+  Request: Schema.Struct({ tokenHash: Schema.String, now: Schema.Int }),
   Result: Schema.Struct({ email: Schema.String, role: Role }),
-  execute: ({ hash, now }) =>
+  execute: ({ tokenHash, now }) =>
     Effect.flatMap(
       Database,
       ({ sql }) => sql`SELECT email, role FROM staff_invitations
-        WHERE token_hash = ${hash} AND expires_at > ${now}`,
+        WHERE token_hash = ${tokenHash} AND expires_at > ${now}`,
     ),
 });
 
 export const readInvitation = Effect.fnUntraced(function* ({ token }: { readonly token: string }) {
-  const hash = yield* hashToken(token);
+  const tokenHash = yield* hash(token);
   const now = yield* Clock.currentTimeMillis;
-  const found = yield* findInvitation({ hash, now }).pipe(Effect.orDie);
+  const found = yield* findInvitation({ tokenHash, now }).pipe(Effect.orDie);
   if (Option.isNone(found)) return yield* linkIsOver();
   return { site: (yield* Call).release.definition.name, ...found.value };
 });
@@ -126,7 +127,7 @@ export const acceptInvitation = Effect.fn("sign_in.accept_invitation")(function*
   yield* checkNewPassword(input.password);
   // Before the slow hash, so that a link that is over costs nothing.
   yield* readInvitation(input);
-  const hash = yield* hashToken(input.token);
+  const tokenHash = yield* hash(input.token);
   const password = yield* Effect.promise(() => hashPassword(input.password));
   const millis = yield* Clock.currentTimeMillis;
   const now = new Date(millis).toISOString();
@@ -135,17 +136,17 @@ export const acceptInvitation = Effect.fn("sign_in.accept_invitation")(function*
     guard(
       "staff_invitation",
       sql`SELECT 1 WHERE NOT EXISTS (
-        SELECT 1 FROM staff_invitations WHERE token_hash = ${hash} AND expires_at > ${millis})`,
+        SELECT 1 FROM staff_invitations WHERE token_hash = ${tokenHash} AND expires_at > ${millis})`,
     ),
     // The link came to this address, or an owner gave it to the person by hand.
     sql`INSERT INTO staff_users
         (id, name, email, emailVerified, createdAt, updatedAt, role, getsEmails, twoFactorEnabled)
       SELECT ${id}, ${name}, email, 1, ${now}, ${now}, role, ${input.getsEmails ? 1 : 0}, 0
-      FROM staff_invitations WHERE token_hash = ${hash}`,
+      FROM staff_invitations WHERE token_hash = ${tokenHash}`,
     sql`INSERT INTO staff_accounts
         (id, accountId, providerId, userId, password, createdAt, updatedAt)
       VALUES (${crypto.randomUUID()}, ${id}, 'credential', ${id}, ${password}, ${now}, ${now})`,
-    sql`DELETE FROM staff_invitations WHERE token_hash = ${hash}`,
+    sql`DELETE FROM staff_invitations WHERE token_hash = ${tokenHash}`,
   ]).pipe(Effect.catchTags({ RuleBroken: linkIsOver, SqlError: Effect.die }));
   yield* ask((api, headers) =>
     api.openSession({ body: { userId: id }, headers, returnHeaders: true }),

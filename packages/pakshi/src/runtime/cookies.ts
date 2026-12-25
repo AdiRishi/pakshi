@@ -3,11 +3,15 @@ import { isPlainLocalhost, readVisitorCookie, visitorCookieName } from "@repo/de
 import type { Context, Visitor } from "./context.ts";
 
 /** A browser that Pakshi doesn't know gets a new ID, which it only keeps if `rememberGuest` runs. */
-export const visitorOf = (request: Request): Visitor => ({
-  session: readVisitorCookie(request, "session"),
-  guest: readVisitorCookie(request, "guest") ?? crypto.randomUUID(),
-  address: request.headers.get("CF-Connecting-IP"),
-});
+export function visitorOf({ headers, url }: Request): Visitor {
+  const address = new URL(url);
+  return {
+    session: readVisitorCookie(headers, "session", address),
+    guest: readVisitorCookie(headers, "guest", address) ?? crypto.randomUUID(),
+    preview: readVisitorCookie(headers, "preview", address),
+    address: headers.get("CF-Connecting-IP"),
+  };
+}
 
 const oneYear = 365 * 24 * 60 * 60;
 

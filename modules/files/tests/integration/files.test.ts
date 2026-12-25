@@ -66,8 +66,12 @@ it("opens a private file for an hour, and only in the browser that asked", async
 });
 
 it("opens a private file for the member of staff who asked", async () => {
-  const mira = site.browser({ staff: { id: "1", name: "Mira", email: "mira@birds.example" } });
-  const jon = site.browser({ staff: { id: "2", name: "Jon", email: "jon@birds.example" } });
+  const mira = site.browser({
+    staff: { id: "1", name: "Mira", email: "mira@birds.example", areas: ["content"] },
+  });
+  const jon = site.browser({
+    staff: { id: "2", name: "Jon", email: "jon@birds.example", areas: ["content"] },
+  });
   const file = await mira.describe(await mira.save(png(), image), "private");
   assert(file);
   expect((await mira.open(file.url)).status).toBe(200);
@@ -152,4 +156,16 @@ it("removes the place from a phone's photo and sends it upright in a smaller wid
     height: 400,
   });
   expect((await visitor.open(`${file.url}?width=321`)).status).toBe(400);
+});
+
+it("lets go of everything that a record used in any of its fields, and of nothing else", async () => {
+  const id = await site.browser({}).save(png(), image);
+  const users = ["one", "one/photo:image", "one0", "two/photo:image"].map(owner);
+  for (const user of users) await site.use(user, [id]);
+  await site.use({ collection: "visits", id: "one" }, [id]);
+  await site.forget("sightings", ["one", "none"]);
+  const left = (await site.usersOf(id)).map((user) => `${user.owner.collection} ${user.owner.id}`);
+  expect(new Set(left)).toEqual(
+    new Set(["sightings one0", "sightings two/photo:image", "visits one"]),
+  );
 });

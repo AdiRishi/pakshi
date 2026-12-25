@@ -131,6 +131,15 @@ export function encodeFields(fields: Fields, values: ValueObject, { name, files 
   return encoded;
 }
 
+/** Writes values that can't bring an upload, because no record keeps them. */
+export function encodeInput(name: string, fields: Fields, values: ValueObject) {
+  const files: File[] = [];
+  const encoded = encodeFields(fields, values, { name, files });
+  if (files.length)
+    throw new Error(`${name} can only have files that are saved. Save them in a record first.`);
+  return encoded;
+}
+
 /** Writes the values of a whole record, which can say whose it is beside its fields. */
 export const encodeRecord = (
   fields: Fields,

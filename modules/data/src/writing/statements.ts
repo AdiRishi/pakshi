@@ -1,0 +1,114 @@
+import * as Effect from "effect/Effect";
+
+import { rememberPlace } from "../capacity/guards.ts";
+import { capacitiesOf } from "../capacity/rules.ts";
+import type { Condition } from "../reading/scope.ts";
+import { refuseWithoutAccount } from "../refusals.ts";
+import type { SiteCollections } from "../schema/collections.ts";
+import type { Collection } from "../schema/layout.ts";
+import type { Change } from "./changes.ts";
+import { cascade, deleteRecords, expireHolds, releaseHold } from "./deleting.ts";
+import { deletingRules, savingRules } from "./rules.ts";
+import { bringBackRecord, createRecord, updateRecord, upsertRecord } from "./saving.ts";
+import { held, targeted, toStatement, type Step } from "./steps.ts";
+
+/**
+ * Turns changes into the statements of one batch. In this order: holds that ran out go, the places
+ * that the records had are noted, the changes are made, and then everything is checked as it is at
+ * the end. So two people can exchange their places, and the last guard sees what others saved.
+ */
+export const statementsFor = Effect.fnUntraced(function* (
+  collections: SiteCollections,
+  changes: readonly Change[],
+  now: number,
+) {
+  const run = yield* toStatement;
+  const withoutAccount = yield* refuseWithoutAccount;
+
+  const deletions = changes.filter(({ change }) => change === "delete");
+  const followed = cascade(
+    collections,
+    deletions.map(({ collection }) => collection.name),
+    now,
+  );
+  // A deletion that goes on anyway looks at nobody who still needs what it deletes.
+  const canBeStopped = deletions.some((change) => "anyway" in change && !change.anyway);
+  const steps: readonly Step[] = [
+    ...collectionsOf(changes).map((collection) => expireHolds(collection, now)),
+    ...changes.flatMap((change) => rememberPlaces(collections, change)),
+    ...changes.flatMap((change) => stepsOf(change, now)),
+    ...followed.steps,
+    ...collectionsOf(changes.filter(isSaving)).flatMap((collection) =>
+      savingRules(collections, collection, addedTo(collection, changes)),
+    ),
+    ...(canBeStopped ? deletingRules(collections, followed) : []),
+    { text: "DELETE FROM pakshi_touched" },
+    { text: "DELETE FROM pakshi_places_before" },
+  ];
+  return [...accountsIn(changes).map(withoutAccount), ...steps.map(run)];
+});
+
+const collectionsOf = (changes: readonly Change[]): readonly Collection[] => [
+  ...new Set(changes.map(({ collection }) => collection)),
+];
+
+const isSaving = ({ change }: Change) => change !== "delete" && change !== "release";
+
+/** The number fields of a collection that somebody adds to, whose limits only the database knows. */
+const addedTo = (collection: Collection, changes: readonly Change[]) =>
+  new Set(
+    changes.flatMap((change) =>
+      change.change === "update" && change.collection === collection
+        ? [...change.edit.add.keys()]
+        : [],
+    ),
+  );
+
+const accountsIn = (changes: readonly Change[]) => [
+  ...new Set(
+    changes.flatMap((change) => ("record" in change ? (change.record.accountId ?? []) : [])),
+  ),
+];
+
+function stepsOf(change: Change, now: number): readonly Step[] {
+  switch (change.change) {
+    case "create":
+      return createRecord(change, now);
+    case "update":
+      return updateRecord(change, now);
+    case "upsert":
+      return upsertRecord(change, now);
+    case "delete":
+      return deleteRecords(change, now);
+    case "bringBack":
+      return bringBackRecord(change, now);
+    case "release":
+      return releaseHold(change, now);
+  }
+}
+
+/** Notes the places that a change can give up, so that nobody is refused what they had. */
+function rememberPlaces(collections: SiteCollections, change: Change): readonly Step[] {
+  const place = placeBefore(change);
+  if (!place) return [];
+  return capacitiesOf(collections, change.collection).map((capacity) => ({
+    text: rememberPlace(capacity, place.text),
+    values: place.values,
+  }));
+}
+
+function placeBefore(change: Change): Condition | undefined {
+  switch (change.change) {
+    // Somebody held it under the same ID while they paid.
+    case "create":
+      return change.record.paymentId === null
+        ? undefined
+        : held({ where: { text: "e.id = ?", values: [change.record.id] }, account: null });
+    case "bringBack":
+      return undefined;
+    case "release":
+      return held(change.target);
+    default:
+      return targeted(change.target);
+  }
+}

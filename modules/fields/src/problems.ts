@@ -1,0 +1,67 @@
+import { labelOf, type FieldDefinition } from "@repo/definition";
+import { Refusal } from "@repo/runtime";
+import * as Effect from "effect/Effect";
+
+import { forDeveloper, forPeople, SpokenLanguage, type Reason } from "./reasons.ts";
+
+/** One mistake in some values. */
+export interface Problem {
+  readonly code: "invalid" | "out_of_range";
+  /** The field of the collection, also when the mistake is deep inside it. */
+  readonly field: string;
+  /** Where it is, such as "sections.2.title". The first item of a list is 1. */
+  readonly path: string;
+  /** What people call that place, such as "Sections, 2, Title". */
+  readonly label: string;
+  readonly reason: Reason;
+  /** The language of a draft. */
+  readonly language?: string;
+}
+
+/** Where some values are: in the fields of a collection, or in an item of a list in it. */
+export type Place = readonly { readonly name: string; readonly label: string }[];
+
+export const inside = (
+  place: Place,
+  name: string,
+  field: Parameters<typeof labelOf>[1] | FieldDefinition,
+): Place => [...place, { name, label: labelOf(name, field) }];
+export const itemOf = (place: Place, index: number): Place => [
+  ...place,
+  { name: String(index + 1), label: String(index + 1) },
+];
+
+export const problemAt = (place: Place, reason: Reason): Problem => ({
+  code: reason.is === "too small" || reason.is === "too large" ? "out_of_range" : "invalid",
+  field: place[0]?.name ?? "",
+  path: place.map(({ name }) => name).join("."),
+  label: place.map(({ label }) => label).join(", "),
+  reason,
+});
+
+/** Tells the caller what to correct. */
+export const refuseProblems = Effect.fnUntraced(function* (
+  collection: string,
+  problems: readonly Problem[],
+) {
+  if (!problems.length) return;
+  const speech = yield* SpokenLanguage;
+  const isInvalid = problems.some(({ code }) => code === "invalid");
+  return yield* new Refusal({
+    code: isInvalid ? "invalid" : "out_of_range",
+    message: problems
+      .map(({ path, reason, language }) => {
+        const line = `${collection}.${path} ${forDeveloper(reason)}`;
+        return language === undefined ? line : `In ${language}: ${line}`;
+      })
+      .join("\n"),
+    collection,
+    fields: [...new Set(problems.map(({ field }) => field))],
+    problems: problems.map(({ field, path, label, reason, language }) => ({
+      field,
+      path,
+      message: forPeople(label, reason, speech),
+      ...(language === undefined ? undefined : { language }),
+    })),
+  });
+});
