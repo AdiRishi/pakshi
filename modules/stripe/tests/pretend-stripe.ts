@@ -1,0 +1,247 @@
+import type { PretendCompany } from "@repo/payments/provider-cases";
+import { now } from "@repo/payments/provider-cases";
+
+export const key = "rk_test_right";
+export const webhookSecret = "whsec_test";
+export const account = "acct_1Walks";
+
+interface Problem {
+  readonly message: string;
+  readonly code: string;
+  readonly payment_intent: { readonly id: string };
+}
+
+type Form = ReadonlyMap<string, string>;
+interface Item {
+  readonly id: string;
+  readonly created: number;
+  readonly metadata: Record<string, string>;
+}
+interface Payment extends Item {
+  status: string;
+  readonly amount: number;
+  readonly currency: string;
+  readonly customer: string | null;
+  readonly payment_method: string;
+  latest_charge: { created: number } | null;
+  last_payment_error: { code: string; decline_code: string | null } | null;
+}
+interface Session extends Item {
+  status: "open" | "complete" | "expired";
+  readonly url: string;
+  readonly amount_total: number | null;
+  readonly currency: string;
+  readonly form: Form;
+  payment: Payment | null;
+}
+interface Refund extends Item {
+  readonly payment_intent: string;
+  readonly amount: number;
+  readonly currency: string;
+  readonly status: string;
+}
+
+const seconds = now.getTime() / 1000;
+const no = (status: number, type: string, more: Partial<Problem> = {}) =>
+  Response.json({ error: { type, message: "No.", ...more } }, { status });
+const metadataIn = (form: Form) =>
+  Object.fromEntries(
+    [...form].flatMap(([name, value]) => {
+      const [, label] = /^metadata\[(\w+)\]$/u.exec(name) ?? [];
+      return label === undefined ? [] : [[label, value]];
+    }),
+  );
+
+/** The parts of https://docs.stripe.com/api that Pakshi uses. */
+export class PretendStripe implements PretendCompany {
+  readonly sessions: Session[] = [];
+  readonly intents: Payment[] = [];
+  readonly refunds: Refund[] = [];
+  readonly disputes: object[] = [];
+  /** How the bank answers the next charge without the buyer. */
+  decline: string | null = null;
+  /** Stripe may forget the names of questions after a day. */
+  readonly answered = new Map<string, { question: string; status: number; text: string }>();
+  #number = 0;
+
+  #item(kind: string, form: Form): Item {
+    this.#number += 1;
+    return { id: `${kind}_${this.#number}`, created: seconds, metadata: metadataIn(form) };
+  }
+
+  readonly answer = async (request: Request) => {
+    if (request.headers.get("authorization") !== `Bearer ${key}`)
+      return no(401, "invalid_request_error", { message: "Invalid API Key provided: wrong-key" });
+    const url = new URL(request.url);
+    const path = url.pathname.replace("/v1/", "");
+    const text = await request.text();
+    if (request.method === "GET") return this.#read(path, url.searchParams);
+    const name = request.headers.get("idempotency-key");
+    const earlier = name === null ? undefined : this.answered.get(name);
+    if (earlier)
+      return earlier.question === text
+        ? new Response(earlier.text, { status: earlier.status })
+        : no(400, "idempotency_error");
+    const answer = this.#change(path, new Map(new URLSearchParams(text)));
+    if (name !== null)
+      this.answered.set(name, {
+        question: text,
+        status: answer.status,
+        text: await answer.clone().text(),
+      });
+    return answer;
+  };
+
+  #read(path: string, query: URLSearchParams) {
+    const [kind, id, second] = path.split("/");
+    if (kind === "account") return Response.json({ id: account });
+    if (kind === "checkout" && second !== undefined) {
+      const session = this.sessions.find((one) => one.id === second);
+      return session ? Response.json(this.#expanded(session)) : no(404, "invalid_request_error");
+    }
+    if (kind === "payment_methods") return Response.json({ id, type: "card", customer: "cus_1" });
+    if (kind === "payment_intents" && id !== undefined) {
+      const payment = this.intents.find((one) => one.id === id);
+      return payment ? Response.json(payment) : no(404, "invalid_request_error");
+    }
+    const of = <T extends object>(items: readonly T[], name: "customer" | "payment_intent") =>
+      items.filter((item) =>
+        Object.entries(item).some((e) => e[0] === name && e[1] === query.get(name)),
+      );
+    const all =
+      kind === "checkout"
+        ? this.sessions.map(({ id: one, metadata }) => ({ id: one, metadata }))
+        : kind === "payment_intents"
+          ? of(this.intents, "customer")
+          : kind === "refunds"
+            ? of(this.refunds, "payment_intent")
+            : of(this.disputes, "payment_intent");
+    return Response.json({ data: all.toReversed(), has_more: false });
+  }
+
+  #expanded(session: Session) {
+    const { form: _, payment, ...rest } = session;
+    const method = payment && {
+      id: payment.payment_method,
+      type: "card",
+      customer: payment.customer,
+      card: { brand: "visa", last4: "4242" },
+    };
+    return {
+      ...rest,
+      setup_intent: null,
+      payment_intent: payment && { ...payment, payment_method: method },
+    };
+  }
+
+  #change(path: string, form: Form) {
+    const [kind, id, action] = path.split("/");
+    if (path === "checkout/sessions") {
+      const lines = [...form].filter(([name]) => name.endsWith("[unit_amount]"));
+      if (lines.some(([, amount]) => Number(amount) < 0)) return no(400, "invalid_request_error");
+      const session: Session = {
+        ...this.#item("cs", form),
+        status: "open",
+        url: `https://checkout.stripe.com/c/pay/${this.#number}`,
+        amount_total: lines.reduce((sum, [, amount]) => sum + Number(amount), 0),
+        currency: form.get("line_items[0][price_data][currency]") ?? "",
+        form,
+        payment: null,
+      };
+      this.sessions.push(session);
+      return Response.json(session);
+    }
+    if (kind === "checkout") {
+      const session = this.sessions.find((one) => path.includes(`/${one.id}/`));
+      if (session?.status !== "open") return no(400, "invalid_request_error");
+      session.status = "expired";
+      return Response.json(session);
+    }
+    if (kind === "payment_intents") {
+      const code = this.decline;
+      const payment: Payment = {
+        ...this.#item("pi", form),
+        status: code ? "requires_payment_method" : "succeeded",
+        amount: Number(form.get("amount")),
+        currency: form.get("currency") ?? "",
+        customer: form.get("customer") ?? null,
+        payment_method: form.get("payment_method") ?? "",
+        latest_charge: { created: seconds },
+        last_payment_error: code ? { code: "card_declined", decline_code: code } : null,
+      };
+      this.intents.push(payment);
+      return code
+        ? no(402, "card_error", { code: "card_declined", payment_intent: { id: payment.id } })
+        : Response.json(payment);
+    }
+    if (kind === "refunds") {
+      const payment = this.intents.find((one) => one.id === form.get("payment_intent"));
+      const amount = Number(form.get("amount"));
+      if (!payment || amount > payment.amount) return no(400, "invalid_request_error");
+      const refund: Refund = {
+        ...this.#item("re", form),
+        payment_intent: payment.id,
+        amount,
+        currency: payment.currency,
+        status: "succeeded",
+      };
+      this.refunds.push(refund);
+      return Response.json(refund);
+    }
+    return Response.json({ id, action });
+  }
+
+  #session(checkout: string) {
+    return this.sessions.find(({ metadata }) => metadata["pakshi_checkout"] === checkout);
+  }
+
+  readonly pay = (checkout: string) => {
+    const session = this.#session(checkout);
+    if (session?.status !== "open") return false;
+    session.status = "complete";
+    const saved = session.form.get("payment_intent_data[setup_future_usage]") === "off_session";
+    session.payment = {
+      ...this.#item("pi", new Map()),
+      status: "succeeded",
+      amount: session.amount_total ?? 0,
+      currency: session.currency,
+      customer: saved ? "cus_1" : null,
+      payment_method: "pm_1",
+      latest_charge: { created: seconds },
+      last_payment_error: null,
+    };
+    this.intents.push(session.payment);
+    return true;
+  };
+
+  readonly payments = (checkout: string) =>
+    this.sessions.filter(({ metadata }) => metadata["pakshi_checkout"] === checkout).length;
+  readonly amountOf = (checkout: string) => String(this.#session(checkout)?.amount_total);
+
+  readonly notice = async (checkout: string) => signed({ metadata: { pakshi_checkout: checkout } });
+}
+
+/** The thing that a notice is about. */
+export interface Notified {
+  readonly id?: string;
+  readonly metadata?: Readonly<Record<string, string>>;
+  readonly payment_intent?: string;
+}
+
+export async function signed(object: Notified, at = seconds) {
+  const body = JSON.stringify({ object: "event", data: { object } });
+  const encoder = new TextEncoder();
+  const secret = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(webhookSecret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const bytes = await crypto.subtle.sign("HMAC", secret, encoder.encode(`${at}.${body}`));
+  const signature = new Uint8Array(bytes).toHex();
+  const headers = new Headers({
+    "stripe-signature": `t=${at},v1=${"0".repeat(64)},v1=${signature}`,
+  });
+  return { headers, body };
+}
