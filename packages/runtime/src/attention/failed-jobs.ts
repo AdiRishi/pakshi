@@ -7,7 +7,7 @@ import { Database } from "../database/database.ts";
 import { Jobs } from "../jobs/jobs.ts";
 import type { Module } from "../module.ts";
 import { staffRefusal } from "../refusal.ts";
-import type { Words } from "../words.ts";
+import { Words } from "../words.ts";
 import type { FailedWork, Noticed } from "./attention.ts";
 
 const job = { name: Schema.String, payload: Schema.fromJsonString(Schema.Json) };
@@ -17,9 +17,7 @@ const Listed = Schema.Struct({
   ...job,
   ids: Schema.fromJsonString(Schema.NonEmptyArray(Schema.String)),
   status: Schema.Literals(["retrying", "failed"]),
-  words: Schema.NullOr(
-    Schema.fromJsonString(Schema.Struct({ en: Schema.String, fr: Schema.String })),
-  ),
+  words: Schema.NullOr(Schema.fromJsonString(Words)),
   failed_at: Schema.Int,
 });
 

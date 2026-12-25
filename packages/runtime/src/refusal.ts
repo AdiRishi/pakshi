@@ -1,8 +1,6 @@
 import * as Schema from "effect/Schema";
 
-import type { TextLanguage, Words } from "./words.ts";
-
-const InWords = Schema.Struct({ en: Schema.String, fr: Schema.String });
+import { type TextLanguage, Words } from "./words.ts";
 
 /** What is wrong with one input, for whoever filled it in. */
 export const Problem = Schema.Struct({
@@ -17,7 +15,7 @@ export const Problem = Schema.Struct({
   /** A sentence to show beside the input, such as "Please fill this in." */
   message: Schema.String,
   /** The same in every language, until somebody has chosen one. */
-  words: Schema.optionalKey(InWords),
+  words: Schema.optionalKey(Words),
 });
 export type Problem = typeof Problem.Type;
 
@@ -48,7 +46,7 @@ export class Refusal extends Schema.TaggedError<Refusal, { readonly brand: uniqu
   /** For whoever wrote the site's code. */
   message: Schema.String,
   /** For staff, who see `message` only if this is missing. */
-  words: Schema.optionalKey(InWords),
+  words: Schema.optionalKey(Words),
   /** What the developer can change so that it doesn't happen. */
   fix: Schema.optionalKey(Schema.String),
   collection: Schema.optionalKey(Schema.String),
