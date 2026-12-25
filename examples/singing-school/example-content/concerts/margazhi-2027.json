@@ -1,0 +1,13 @@
+{
+  "fields": {
+    "title": "Our Margazhi concert",
+    "tamil": "மார்கழிக் கச்சேரி",
+    "starts": "2027-01-10T10:30",
+    "hall": "Banyan Hall",
+    "address": "14 Second Main Road, Mylapore, Chennai",
+    "about": "Once a year we all meet in one room, with real floors and real coffee. My students sing first, the youngest is seven. Then I sing for an hour with violin and mridangam.\n\nThe doors open at ten. Come early, the good seats are near the fan.",
+    "seats": 200,
+    "priceInr": 500,
+    "priceGbp": 6
+  }
+}
