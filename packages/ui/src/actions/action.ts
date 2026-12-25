@@ -19,6 +19,8 @@ export interface Question extends NeedsPerson {
 
 interface Labelled {
   readonly label: string;
+  /** What it belongs to, if a page has several with this label. It is only heard. */
+  readonly about?: string;
   readonly icon?: ReactNode;
   readonly isDisabled?: boolean;
 }
