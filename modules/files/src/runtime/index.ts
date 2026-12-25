@@ -18,6 +18,10 @@ const FileJobs = calls(call("files.clean_up", { input: {}, output: Schema.Void }
 export const filesModule: Module = {
   id: "files",
   migrations,
+  backup: {
+    without: ["files_deleted"],
+    files: `SELECT 'files/' || id AS key, bytes FROM files`,
+  },
   jobs: FileJobs,
   schedules: () => [
     {

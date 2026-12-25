@@ -8,6 +8,7 @@ import type { Statement } from "effect/sql/Statement";
 import type { Release } from "./calls/call.ts";
 import { Database } from "./database/database.ts";
 import type { Migrations } from "./database/migrations.ts";
+import type { Module } from "./module.ts";
 import { Refusal } from "./refusal.ts";
 
 export const releaseMigrations: Migrations = [
@@ -20,7 +21,19 @@ export const releaseMigrations: Migrations = [
     `CREATE TRIGGER pakshi_guard_stops BEFORE INSERT ON pakshi_guard
       BEGIN SELECT RAISE(ABORT, NEW.rule); END`,
   ],
+  [
+    /* One row for each time that this database went back to an older state. Whatever happened outside
+       of it between taken_at and restored_at isn't known here, such as payments. */
+    `CREATE TABLE pakshi_restores (
+      id TEXT PRIMARY KEY, taken_at INTEGER NOT NULL, restored_at INTEGER NOT NULL) STRICT`,
+  ],
 ];
+
+export const releasesModule: Module = {
+  id: "releases",
+  migrations: releaseMigrations,
+  backup: { without: ["pakshi_deployers"] },
+};
 
 const Definition = Schema.fromJsonString(SiteDefinitionSchema);
 const Stored = Schema.Struct({ number: Schema.Int, definition: Definition });

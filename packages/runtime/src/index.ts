@@ -1,3 +1,4 @@
+export type { BackupRules } from "./backup.ts";
 export { Call, type Release, type Staff, type Visitor } from "./calls/call.ts";
 export { Database, RuleBroken } from "./database/database.ts";
 export type { Migrations } from "./database/migrations.ts";

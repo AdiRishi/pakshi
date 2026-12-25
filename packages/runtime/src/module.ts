@@ -1,6 +1,7 @@
 import type { SiteDefinition } from "@repo/definition";
 import type * as Effect from "effect/Effect";
 
+import type { BackupRules } from "./backup.ts";
 import type { Call } from "./calls/call.ts";
 import type { AnyCalls } from "./calls/dispatch.ts";
 import type { Migrations } from "./database/migrations.ts";
@@ -34,6 +35,8 @@ export interface Module<Services = never> {
   readonly whenLive?: (site: SiteDefinition) => Effect.Effect<void, Refusal, Services | Call>;
   /** What it does by the clock, for this site. */
   readonly schedules?: (site: SiteDefinition) => readonly Schedule[];
+  /** What a backup has to know about its tables. Everything else in the database is copied. */
+  readonly backup?: BackupRules;
   /** The settings that this site can't run without. */
   readonly settings?: (site: SiteDefinition) => readonly string[];
 }
