@@ -57,6 +57,8 @@ export type FieldDefinition =
       readonly kind: "select";
       readonly options: readonly string[];
       readonly many?: boolean;
+      /** The most that can be chosen, with `many`. */
+      readonly max?: number;
       readonly default?: string | readonly string[];
     })
   | (Common & { readonly kind: "image" })
@@ -74,6 +76,8 @@ export type FieldDefinition =
       readonly kind: "reference";
       readonly to: string;
       readonly many?: boolean;
+      /** The most that can be chosen, with `many`. */
+      readonly max?: number;
       readonly whenDeleted?: "refuse" | "delete" | "clear";
     })
   | { readonly kind: "privateLink"; readonly path: string; readonly label?: string }

@@ -243,6 +243,8 @@ interface FieldFunctions {
     options: Common<O, P, R> & {
       options: readonly T[];
       many?: M;
+      /** The most that somebody can choose, with `many: true`. */
+      max?: M extends true ? number : never;
       default?: D & (M extends true ? readonly NoInfer<T>[] : NoInfer<T>);
     },
   ): Field<
@@ -293,6 +295,8 @@ interface FieldFunctions {
     options: Omit<Common<O, false, R>, "private"> & {
       to: To;
       many?: M;
+      /** The most that somebody can choose, with `many: true`. */
+      max?: M extends true ? number : never;
       /** What happens here when staff or your code delete the other one. The default is "refuse". */
       whenDeleted?: "refuse" | "delete" | (O extends true ? "clear" : never);
     },

@@ -906,3 +906,6 @@ await boutique.checkout({ returnTo: "/order" });
 // 166. A language that the site doesn't have
 // @ts-expect-error
 await boutique.cart.set("id", 1, { language: "de" });
+// 167. A most for a field that holds only one
+// @ts-expect-error
+field.reference({ to: "pets", max: 4 });

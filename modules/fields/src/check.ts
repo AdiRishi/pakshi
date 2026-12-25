@@ -36,9 +36,9 @@ export function problemsIn(fields: Fields, stored: Stored): Problem[] {
     }
   };
 
-  const checkItems = (
+  const checkCount = (
     { min = 0, max = Infinity }: { readonly min?: number; readonly max?: number },
-    items: readonly Stored[],
+    items: readonly Json[],
     report: (reason: Reason) => void,
   ) => {
     if (items.length < min) report({ is: "too few", least: min, has: items.length });
@@ -69,15 +69,19 @@ export function problemsIn(fields: Fields, stored: Stored): Problem[] {
       }
       case "select": {
         const chosen = Array.isArray(value) ? value : [value];
+        checkCount(field, chosen, report);
         const wrong = chosen.find((option) => !field.options.includes(textOf(option)));
         if (wrong !== undefined)
           report({ is: "no option", chosen: textOf(wrong), options: field.options });
         return;
       }
+      case "reference":
+        if (Array.isArray(value)) checkCount(field, value, report);
+        return;
       case "list":
       case "blocks": {
         const items = Option.getOrElse(readItems(value), () => []);
-        if (field.kind === "list") checkItems(field, items, report);
+        if (field.kind === "list") checkCount(field, items, report);
         for (const [index, item] of items.entries()) {
           const itemFields = field.kind === "list" ? field.fields : field.types[textOf(item.type)];
           visit(itemFields ?? {}, item, itemOf(place, index));
