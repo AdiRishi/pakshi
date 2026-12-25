@@ -1,0 +1,105 @@
+---
+title: "Files and pictures"
+description: "Pictures on a page, uploads from visitors, private files and videos."
+---
+
+A file belongs to a field. Staff choose it in Studio, and a visitor sends it through a [form](./forms.mdx) or a server function. Pakshi stores it and gives you an address.
+
+On this site, visitors upload photos that only they and the staff can see.
+
+```ts title="src/site.ts"
+import { content, defineSite, field, records } from "pakshi";
+
+export const site = defineSite({
+  name: "Lagoon Watch",
+  timeZone: "Indian/Mauritius",
+  languages: ["en"],
+  email: { from: "hello@lagoon.example" },
+  accounts: { join: "anyone" },
+  data: {
+    sightings: records({
+      owned: true,
+      fields: { photo: field.image(), species: field.text() },
+    }),
+    films: content({
+      path: "/films/$slug",
+      fields: {
+        title: field.text(),
+        slug: field.slug({ from: "title" }),
+        still: field.image(),
+        video: field.file({ types: ["video/mp4"], maxMb: 2000 }),
+        words: field.transcript({ from: "video", optional: true }),
+      },
+    }),
+  },
+});
+```
+
+```tsx title="src/routes/index.tsx"
+import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { createServerFn, useServerFn } from "@tanstack/react-start";
+import { Image } from "pakshi/react";
+import { z } from "zod";
+
+import { site } from "../site";
+
+const listSightings = createServerFn().handler(() => site.data.sightings.mine.list());
+
+const sighting = z.object({ photo: z.file().max(20_000_000), species: z.string().min(1) });
+
+const addSighting = createServerFn({ method: "POST" })
+  .validator((form: FormData) => sighting.parse(Object.fromEntries(form)))
+  .handler(async ({ data }) => {
+    await site.data.sightings.mine.create(data);
+  });
+
+export const Route = createFileRoute("/")({ loader: () => listSightings(), component: Sightings });
+
+function Sightings() {
+  const { items } = Route.useLoaderData();
+  const router = useRouter();
+  const add = useServerFn(addSighting);
+  return (
+    <main>
+      <form action={(data) => add({ data }).then(() => router.invalidate())}>
+        <input type="file" name="photo" accept="image/*" required aria-label="Photo" />
+        <input name="species" required aria-label="Species" />
+        <button>Send</button>
+      </form>
+      {items.map(({ id, photo, species }) => (
+        <figure key={id}>
+          <Image image={photo} sizes="20rem" />
+          <figcaption>{species}</figcaption>
+        </figure>
+      ))}
+    </main>
+  );
+}
+```
+
+## Show them
+
+- **A picture** has `url`, `alt`, `width` and `height`. `<Image>` loads the size that the screen needs. Set `sizes` to how wide it is on the page, and `priority` on the first large picture.
+- **A file** has `url`, `name`, `type` and `bytes`, as in `<a href={paper.url}>{paper.name}</a>`.
+- **A transcript** has `lines` with times, `plain`, and a `url` for `<track kind="captions" src={words.url} />`. Only `get` brings it, because it is long. Staff upload subtitles, or let Pakshi write down what is said in the field that `from` names.
+
+## Rules that cost people time
+
+- **Files of `content()` and `single()` are public,** unless the field is `private: true`. Files of records and forms are never public.
+- **The address of a file that isn't public works for one hour, in the browser that got it.** Read the record again for each page. Don't put the address in an email, because nobody can open it there.
+- **A file is up to 20 MB** unless `maxMb` says more. A visitor's upload goes through your server function, so keep those small. Staff can upload videos of several gigabytes.
+- **`types` takes MIME types,** such as `"application/pdf"`.
+- **Pictures can be JPEG, PNG, WebP, GIF or AVIF,** up to 12,000 pixels on the longer side. Pakshi removes the place and the camera from a JPEG.
+- **Pass the `File` itself** to `create` or `update`. There is no upload step before it. To keep a picture, leave its field out of `update`.
+- **Pictures of your own design,** such as the logo, belong in `public/`.
+
+## Refusals
+
+Each of these is `invalid`, and `error.message` can be shown to a visitor.
+
+| Message | What to do |
+| --- | --- |
+| `This file is larger than 20 MB.` | Set `maxMb` on the field. |
+| `Browsers can't show HEIC photos. Export it as a JPEG first.` | Use `accept="image/jpeg,image/png"` on the input, and iPhones convert the photo. |
+| `Use a JPEG, PNG, WebP, GIF or AVIF image.` | For a PDF or anything else, use `field.file()`. |
+| `This is a picture. Use .url, or show it with <Image>.` | A picture landed in a text. Use `photo.url`. |

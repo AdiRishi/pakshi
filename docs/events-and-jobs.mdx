@@ -1,0 +1,141 @@
+---
+title: "Events, jobs and workflows"
+description: "Run code after something happened, at a set time, or over several days."
+---
+
+Code that isn't for a page goes into a file in `src/handlers`. Pakshi loads every file there.
+
+| You want to | Use |
+| --- | --- |
+| Do something after a payment, a form or a publication | `site.on` |
+| Do something every morning, or remind people the day before | `site.job` |
+| Do something now, and again in two days | `site.workflow` |
+| Give staff a button | [`site.action`](./studio.mdx) |
+
+```ts title="src/site.ts"
+import { content, defineSite, field, form, records } from "pakshi";
+
+export const site = defineSite({
+  name: "Harbour Dental",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  email: { from: "desk@harbour.example" },
+  data: {
+    news: content({
+      path: "/news/$slug",
+      fields: { title: field.text(), slug: field.slug({ from: "title" }) },
+    }),
+    enquiries: form({
+      fields: { name: field.text(), email: field.text({ format: "email" }), message: field.text() },
+    }),
+    readers: records({ fields: { email: field.text({ format: "email" }) }, unique: ["email"] }),
+  },
+});
+```
+
+```ts title="src/handlers/news.ts"
+import { site } from "../site";
+
+site.on("content.published", async ({ collection, entry, first }) => {
+  if (collection !== "news" || !first) return;
+  for await (const reader of site.data.readers.all())
+    await site.email.send({
+      to: reader.email,
+      subject: entry.title,
+      text: entry.url,
+      once: `news:${entry.id}:${reader.id}`,
+    });
+});
+```
+
+## Events
+
+| Event | When it is sent, and what it brings |
+| --- | --- |
+| `content.published` | Staff published an entry, or its time came: `collection`, `entry`, `language`, and `first` for the first time |
+| `form.submitted` | `collection` and `record` |
+| `account.created`, `account.deleted` | `account`, or `accountId` |
+| `access.started`, `access.ended` | `account`, `collection`, `entryId`, which can be `"all"`, and the `reason` that it ended |
+| `payment.paid` | `payment`, and `created` with the new records. Renewals send it too. |
+| `payment.refunded` | `payment`, and `removed` with the records as they were |
+| `subscription.payment_failed`, `subscription.cancelled`, `subscription.ended` | `subscription`, `buyer`, `accountId`, and `removed` at the end |
+| `order.paid`, `order.cancelled` | `order` |
+
+`created` and `removed` have a list for each collection, which is empty if there is nothing in it. There is no event when code or staff change a record. If staff should start something, give them a [button](./studio.mdx).
+
+## Do something at a set time
+
+```ts title="src/handlers/reports.ts"
+import { site } from "../site";
+
+site.job("weekly-count", {
+  cron: "0 8 * * 1",
+  async run({ now }) {
+    const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+    const count = await site.data.enquiries.count({ where: { createdAt: { gte: weekAgo } } });
+    await site.email.send({
+      to: "staff",
+      subject: `${count} enquiries this week`,
+      text: `Read them in Studio.`,
+    });
+  },
+});
+```
+
+`cron` has minute, hour, day of the month, month and weekday, in the time zone of the site. `"0 8 * * 1"` is eight on Monday morning.
+
+For a reminder before a date, run a job every day, look for what is due, and use `once` for the email. [Email](./email.mdx) has a complete example. Don't start a timer for each person: a date that changes would leave the old timer behind.
+
+## Do something over several days
+
+```ts title="src/handlers/follow-up.ts"
+import { field } from "pakshi";
+
+import { site } from "../site";
+
+const followUp = site.workflow("follow-up", {
+  input: { name: field.text(), email: field.text() },
+  async run({ input, step }) {
+    await step.do("say thanks", () =>
+      site.email.send({ to: input.email, subject: "Thank you", text: `Dear ${input.name}, we answer today.` }),
+    );
+    await step.sleep("two days", "2 days");
+    await step.do("ask", () =>
+      site.email.send({ to: input.email, subject: "Did we help?", text: "Reply if you still have a question." }),
+    );
+  },
+});
+
+site.on("form.submitted", async ({ eventId, record }) => {
+  await followUp.start({ name: record.name, email: record.email }, { id: eventId });
+});
+```
+
+- A workflow goes on where it was after a restart. A finished step isn't done again, and its answer is kept.
+- Do everything that has an effect inside `step.do`. The code between the steps can run several times.
+- Give each step in a run its own name. In a loop, put the number or the ID in the name.
+- `step.sleep` takes a duration such as `"3 weeks"`, or a `Date`.
+- The same `id` starts a workflow once. `eventId` is a good one.
+- **A [backup](./recover-a-site.mdx#make-a-backup) doesn't include runs that are still waiting.** For something that must not get lost, such as a contract that ends, keep the date in a record and look for it in a job.
+
+## Rules that cost people time
+
+- **A handler can run twice.** If it throws or the server stops, Pakshi runs it again for some hours, and then shows it to staff. So make it safe to repeat: `upsert` instead of `create`, `if` in an `update`, `once` for an email. For another service, pass `eventId` along if it accepts a key against duplicates.
+- **Put everything for one event into one function** in each site. A second handler for the same event is an error.
+- **There is no visitor.** `site.accounts.current()` is `null`, `mine` throws, and `access.has` needs `{ accountId }`.
+- **`site.on` and the others only work in `src/handlers`.** Put functions that pages need too into a file outside, and import them.
+- **Use `site.today()` and `site.now()`,** so that [a test](./testing.mdx) can move the time.
+
+## What Pakshi refuses
+
+```ts
+site.on("payment.succeeded", () => {});
+// Error: There are payment.paid and payment.refunded.
+```
+
+| Message | What to do |
+| --- | --- |
+| `Turn on payments in defineSite to get payment.paid` | Add the feature, or remove the handler. |
+| `payment.paid already has a handler` | Put both into one function. |
+| `"0 25 * * *" in the time zone Europe/London isn't a schedule` | Write five parts, as in `"0 9 * * *"`. |
+| `A job has no visitor. Pass { accountId }.` | Name the account. |

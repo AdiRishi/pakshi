@@ -129,21 +129,62 @@ const domain = Command.make("domain").pipe(
   ]),
 );
 
+const confirm = Flag.String("confirm").pipe(
+  Flag.optional,
+  Flag.map(Option.getOrNull),
+  Flag.withDescription("The site's name, to go on without a question"),
+);
+
+const folder = Argument.String("folder").pipe(
+  Argument.withDescription("A folder on this computer, outside of the site's repository"),
+);
+const backup = Command.make(
+  "backup",
+  { folder, confirm },
+  answerWith(() => import("./commands/backup.ts").then(({ backup }) => backup)),
+).pipe(
+  Command.withDescription(
+    "Copy the site's records and files to this computer. Visitors wait for some seconds",
+  ),
+);
+
+const restore = Command.make(
+  "restore",
+  { folder },
+  answerWith(() => import("./commands/restore.ts").then(({ restore }) => restore)),
+).pipe(Command.withDescription("Put the site online as a new one, with the data of a backup"));
+
+const rewind = Command.make(
+  "rewind",
+  {
+    time: Argument.String("time").pipe(
+      Argument.withDescription("Such as 2027-03-04T09:00, in this computer's time zone"),
+    ),
+    confirm,
+  },
+  answerWith(() => import("./commands/rewind.ts").then(({ rewind }) => rewind)),
+).pipe(Command.withDescription("Take the records back to an earlier time, up to 30 days ago"));
+
 const destroy = Command.make(
   "destroy",
-  {
-    confirm: Flag.String("confirm").pipe(
-      Flag.optional,
-      Flag.map(Option.getOrNull),
-      Flag.withDescription("The site's name, for a deletion without a question"),
-    ),
-  },
+  { confirm },
   answerWith(() => import("./commands/destroy.ts").then(({ destroy }) => destroy)),
 ).pipe(Command.withDescription("Delete the site with all of its data and files"));
 
 Command.make("pakshi").pipe(
   Command.withDescription("Puts a Pakshi site into your own Cloudflare account"),
-  Command.withSubcommands([deploy, rollback, status, owner, secret, domain, destroy]),
+  Command.withSubcommands([
+    deploy,
+    rollback,
+    status,
+    owner,
+    secret,
+    domain,
+    backup,
+    restore,
+    rewind,
+    destroy,
+  ]),
   Command.withGlobalFlags([AsJson]),
   Command.run({ version }),
   Effect.provide(NodeServices.layer),

@@ -1,4 +1,6 @@
 import type { Migrations } from "../database/migrations.ts";
+import type { Module } from "../module.ts";
+import { sweepAfter } from "./jobs.ts";
 
 export const jobMigrations: Migrations = [
   [
@@ -18,3 +20,18 @@ export const jobMigrations: Migrations = [
       next_at INTEGER NOT NULL, last_at INTEGER) STRICT`,
   ],
 ];
+
+export const jobsModule: Module = {
+  id: "jobs",
+  migrations: jobMigrations,
+  backup: {
+    // The clock makes them again. A job of the site that was due meanwhile doesn't run.
+    without: ["pakshi_schedules"],
+    afterwards: [
+      // The site itself was doing these. What was planned for later still has to happen.
+      `DELETE FROM pakshi_jobs_saved WHERE due_at <= $moment + ${sweepAfter}`,
+      // The queue isn't in the copy, so nobody brings them again, and staff have to look.
+      `UPDATE pakshi_jobs_failed SET status = 'failed' WHERE status = 'retrying'`,
+    ],
+  },
+};

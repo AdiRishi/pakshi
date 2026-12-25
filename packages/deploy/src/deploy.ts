@@ -20,7 +20,7 @@ import {
   testBesideLive,
   uploadOverLive,
 } from "./site/replace-live.ts";
-import { openRuntime } from "./site/runtime-client.ts";
+import { openRuntime, type RuntimeClient } from "./site/runtime-client.ts";
 import {
   addressBinding,
   readText,
@@ -41,6 +41,12 @@ const createStorage = ({ names, database, bucket, jobs, deadJobs }: FoundSite) =
     { concurrency: "unbounded" },
   );
 type Storage = Effect.Success<ReturnType<typeof createStorage>>;
+
+/** Puts data into the database and the bucket, before the Runtime makes them fit the release. */
+export type Fill<E, R> = (to: {
+  readonly database: string;
+  readonly client: RuntimeClient;
+}) => Effect.Effect<void, E, R>;
 
 /** What the site and a new Runtime share. A new secret for both, unless they have the same one. */
 interface Pair {
@@ -70,11 +76,12 @@ const uploadFiles = Effect.fn("uploadFiles")(function* (
  * Prepares the release. A new Runtime does that before it gets any work, so that a definition that
  * it refuses changes nothing, and so that its tables are there when it takes over.
  */
-const prepareRelease = Effect.fn("prepareRelease")(function* (
+const prepareRelease = Effect.fn("prepareRelease")(function* <E, R>(
   plan: Plan,
   workers: { readonly site: ClaimedWorker; readonly runtime: ClaimedWorker },
   { database }: Storage,
   pair: Pair,
+  fill: Fill<E, R>,
 ) {
   const { build, runtime: code, found, uploadRuntime } = plan;
   const { site, runtime } = workers;
@@ -84,6 +91,7 @@ const prepareRelease = Effect.fn("prepareRelease")(function* (
     yield* report("Preparing the database");
     yield* checkStillLive(runtime);
     const client = open(runtime.live);
+    yield* fill({ database, client });
     return { client, release: yield* client.prepare(build.definition) };
   }
   yield* report("Uploading Pakshi's Runtime");
@@ -107,7 +115,11 @@ const prepareRelease = Effect.fn("prepareRelease")(function* (
   const release = yield* testBesideLive(
     runtime,
     version,
-    open(version, { live: false }).prepare(build.definition),
+    Effect.gen(function* () {
+      const client = open(version, { live: false });
+      yield* fill({ database, client });
+      return yield* client.prepare(build.definition);
+    }),
   );
   yield* replaceLive(runtime, version);
   const client = open(version);
@@ -134,7 +146,10 @@ const connectRuntime = Effect.fn("connectRuntime")(function* (
  * Does what a plan says. It can stop anywhere, and then visitors still get the live release. The
  * same deployment again finds what is there and goes on.
  */
-export const deploySite = Effect.fn("deploySite")(function* (plan: Plan) {
+export const deploySite = Effect.fn("deploySite")(function* <E = never, R = never>(
+  plan: Plan,
+  fill: Fill<E, R> = () => Effect.void,
+) {
   const { build, found, unchanged } = plan;
   const { names } = found;
   const report = yield* Progress;
@@ -156,7 +171,7 @@ export const deploySite = Effect.fn("deploySite")(function* (plan: Plan) {
   const pair = pairOf(plan);
   const [{ client, release }, { proof, kept }] = yield* Effect.all(
     [
-      prepareRelease(plan, workers, storage, pair).pipe(
+      prepareRelease(plan, workers, storage, pair, fill).pipe(
         Effect.tap(() => connectRuntime(plan, storage)),
       ),
       uploadFiles(site, build.assets),

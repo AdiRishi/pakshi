@@ -13,6 +13,7 @@ export {
   versionHeaderName,
 } from "./deployers.ts";
 export type { EmailRefused, OutgoingEmail } from "./email.ts";
+export { exportWaitSeconds } from "./export-wait.ts";
 export type { FieldDefinition, FieldKind, Fields } from "./fields.ts";
 export { formInputs } from "./form-inputs.ts";
 export { labelOf } from "./labels.ts";

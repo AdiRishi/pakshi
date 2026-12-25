@@ -14,13 +14,17 @@ import { fingerprint } from "../src/build/fingerprint.ts";
 import {
   Account,
   addDomain,
+  backUp,
   Cloudflare,
   Credentials,
   deploySite,
   destroySite,
   findOwned,
+  planBackup,
   planDeployment,
   removeDomain,
+  restoreSite,
+  rewindSite,
   rollBack,
   runtimeBuildOf,
   setSecret,
@@ -88,71 +92,91 @@ const Page = Schema.Struct({
 
 export const address = "https://shop.try.workers.dev";
 
+type Command =
+  | "destroy"
+  | SiteBuild
+  | { readonly backUpTo: string }
+  | { readonly restoreFrom: string; readonly build: SiteBuild };
+
 /** The site "shop" in an account, and what its owner can do with it. */
-export function openShop(account: FakeAccount = fakeAccount()) {
-  const layers = Cloudflare.layer.pipe(
-    Layer.provideMerge(
-      Layer.mergeAll(
-        Layer.succeed(Account, { id: accountId }),
-        Layer.succeed(Credentials, { token: Effect.succeed(Redacted.make(account.token)) }),
-        FetchHttpClient.layer.pipe(
-          Layer.provideMerge(Layer.succeed(FetchHttpClient.Fetch, account.fetch)),
+export function openShop(account: FakeAccount = fakeAccount(), name = "shop") {
+  const layersWith = (fetch: typeof globalThis.fetch) =>
+    Cloudflare.layer.pipe(
+      Layer.provideMerge(
+        Layer.mergeAll(
+          Layer.succeed(Account, { id: accountId }),
+          Layer.succeed(Credentials, { token: Effect.succeed(Redacted.make(account.token)) }),
+          FetchHttpClient.layer.pipe(
+            Layer.provideMerge(Layer.succeed(FetchHttpClient.Fetch, fetch)),
+          ),
+          Layer.succeed(AskHostname, (hostname, path) =>
+            Effect.promise(async () => {
+              const response = await account.fetch(`https://${hostname}${path}`);
+              return { status: response.status, text: await response.text() };
+            }),
+          ),
+          NodeServices.layer,
+          hurried(),
         ),
-        Layer.succeed(AskHostname, (hostname, path) =>
-          Effect.promise(async () => {
-            const response = await account.fetch(`https://${hostname}${path}`);
-            return { status: response.status, text: await response.text() };
-          }),
-        ),
-        NodeServices.layer,
-        hurried(),
       ),
-    ),
-  );
+    );
+  const layers = layersWith(account.fetch);
   const run = <A, E>(effect: Effect.Effect<A, E, Layer.Success<typeof layers>>) =>
     Effect.runPromise(Effect.provide(effect, layers));
 
+  const runtimeOf = (runtime: string) =>
+    runtimeBuildOf("1.0.0", runtimeCode(runtime), [
+      { name: "studio/index.html", bytes: Buffer.from(`Studio of ${runtime}`) },
+      { name: `studio/assets/${runtime}.js`, bytes: Buffer.from(runtime) },
+    ]);
   const deployment = (build: SiteBuild, runtime = "first") =>
-    planDeployment({
-      name: "shop",
-      build,
-      runtime: runtimeBuildOf("1.0.0", runtimeCode(runtime), [
-        { name: "studio/index.html", bytes: Buffer.from(`Studio of ${runtime}`) },
-        { name: `studio/assets/${runtime}.js`, bytes: Buffer.from(runtime) },
-      ]),
-    });
+    planDeployment({ name, build, runtime: runtimeOf(runtime) });
   const deploy = (build: SiteBuild, runtime?: string) =>
     deployment(build, runtime).pipe(Effect.flatMap(deploySite));
 
-  const destroy = findOwned("shop").pipe(Effect.flatMap(destroySite));
+  const destroy = findOwned(name).pipe(Effect.flatMap(destroySite));
+
+  const backUpTo = (folder: string) =>
+    Effect.flatMap(planBackup(name), (plan) => backUp(plan, folder));
+  const restoreFrom = (folder: string, build: SiteBuild) =>
+    restoreSite({ name, build, runtime: runtimeOf("new") }, folder);
+  const workOf = (command: Command) => {
+    if (command === "destroy") return destroy;
+    if ("backUpTo" in command) return backUpTo(command.backUpTo).pipe(Effect.asVoid, Effect.orDie);
+    if ("restoreFrom" in command)
+      return restoreFrom(command.restoreFrom, command.build).pipe(Effect.asVoid, Effect.orDie);
+    return deploy(command, "new").pipe(Effect.asVoid, Effect.orDie);
+  };
 
   return {
     account,
+    backUp: (folder: string) => run(backUpTo(folder)),
+    restore: (folder: string, build: SiteBuild) => run(restoreFrom(folder, build)),
+    rewind: (at: Date) => run(rewindSite(name, at)),
     plan: (build: SiteBuild) => run(deployment(build)),
     deploy: (build: SiteBuild, runtime?: string) => run(deploy(build, runtime)),
     /** Runs a command until the process dies at one request. `false` if it was done before. */
-    async dieAt(at: number, applied: boolean, command: "destroy" | SiteBuild) {
-      const died = account.stopAt(at, applied);
-      const work =
-        command === "destroy" ? destroy : deploy(command, "new").pipe(Effect.asVoid, Effect.orDie);
-      const fiber = Effect.runFork(Effect.provide(Effect.orDie(work), layers));
+    async dieAt(at: number, applied: boolean, command: Command) {
+      const { fetch, died } = account.dyingFetch(at, applied);
+      const fiber = Effect.runFork(
+        Effect.provide(Effect.orDie(workOf(command)), layersWith(fetch)),
+      );
       const result = await Promise.race([
         died.then(() => true),
         Effect.runPromise(Fiber.join(fiber)).then(() => false),
       ]);
-      await Effect.runPromise(Fiber.interrupt(fiber));
-      account.goOn();
+      fiber.interruptUnsafe();
       return result;
     },
-    rollBack: (release: number | null = null) => run(rollBack("shop", release)),
-    setSecret: async (name: string, value: string, ofSite: readonly string[] = []) => {
-      await run(setSecret("shop", { name, value: Redacted.make(value) }, ofSite));
+    rollBack: (release: number | null = null) => run(rollBack(name, release)),
+    setSecret: async (secret: string, value: string, ofSite: readonly string[] = []) => {
+      await run(setSecret(name, { name: secret, value: Redacted.make(value) }, ofSite));
     },
-    addDomain: (hostname: string) => run(addDomain("shop", hostname, { main: false })),
-    removeDomain: (hostname: string) => run(removeDomain("shop", hostname)),
+    addDomain: (hostname: string) => run(addDomain(name, hostname, { main: false })),
+    removeDomain: (hostname: string) => run(removeDomain(name, hostname)),
     destroy: () => run(destroy),
     /** The home page, or `null` if there is none. */
-    async page(at = address) {
+    async page(at = `https://${name}.try.workers.dev`) {
       const response = await account.visit(at);
       if (!response.ok) return null;
       return Schema.decodeUnknownSync(Page)(await response.json());

@@ -25,6 +25,11 @@ export const filesModule: Module = {
   id: "files",
   migrations,
   staff: FileStaffCalls,
+  backup: {
+    // Uploads that aren't finished are only in the old bucket.
+    without: ["files_deleted", "files_uploads", "files_upload_parts"],
+    files: `SELECT 'files/' || id AS key, bytes FROM files`,
+  },
   jobs: FileJobs,
   schedules: () => [
     {
