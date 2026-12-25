@@ -79,13 +79,14 @@ export async function readLesson(slug: string, lessonId: string) {
     };
   const next = lessons[at + 1];
   const stopped = (await listProgress(course.id)).find((entry) => entry.lessonId === lessonId);
-  const { title, video, notation, track, words } = lesson;
+  const { title, video, subtitles, notation, track, words } = lesson;
   return {
     open: true as const,
     courseId: course.id,
     course: course.title,
     title,
     video,
+    subtitles,
     notation,
     track,
     words: words ?? [],

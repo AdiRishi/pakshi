@@ -10,33 +10,245 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ClassesRouteImport } from './routes/classes'
+import { Route as ComeInRouteImport } from './routes/come-in'
+import { Route as HomeworkRouteImport } from './routes/homework'
+import { Route as LessonsRouteImport } from './routes/lessons'
+import { Route as MembershipRouteImport } from './routes/membership'
+import { Route as PayRouteImport } from './routes/pay'
+import { Route as PromisesRouteImport } from './routes/promises'
+import { Route as ThankYouRouteImport } from './routes/thank-you'
+import { Route as ConcertsSlugRouteImport } from './routes/concerts.$slug'
+import { Route as CoursesIndexRouteImport } from './routes/courses.index'
+import { Route as LettersTokenRouteImport } from './routes/letters.$token'
+import { Route as TicketsTokenRouteImport } from './routes/tickets.$token'
+import { Route as YouIndexRouteImport } from './routes/you.index'
+import { Route as YouDetailsRouteImport } from './routes/you.details'
+import { Route as CoursesSlugIndexRouteImport } from './routes/courses.$slug.index'
+import { Route as CoursesSlugLessonIdRouteImport } from './routes/courses.$slug.$lessonId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ClassesRoute = ClassesRouteImport.update({
+  id: '/classes',
+  path: '/classes',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ComeInRoute = ComeInRouteImport.update({
+  id: '/come-in',
+  path: '/come-in',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HomeworkRoute = HomeworkRouteImport.update({
+  id: '/homework',
+  path: '/homework',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LessonsRoute = LessonsRouteImport.update({
+  id: '/lessons',
+  path: '/lessons',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MembershipRoute = MembershipRouteImport.update({
+  id: '/membership',
+  path: '/membership',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PayRoute = PayRouteImport.update({
+  id: '/pay',
+  path: '/pay',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PromisesRoute = PromisesRouteImport.update({
+  id: '/promises',
+  path: '/promises',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ThankYouRoute = ThankYouRouteImport.update({
+  id: '/thank-you',
+  path: '/thank-you',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConcertsSlugRoute = ConcertsSlugRouteImport.update({
+  id: '/concerts/$slug',
+  path: '/concerts/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CoursesIndexRoute = CoursesIndexRouteImport.update({
+  id: '/courses/',
+  path: '/courses/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LettersTokenRoute = LettersTokenRouteImport.update({
+  id: '/letters/$token',
+  path: '/letters/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TicketsTokenRoute = TicketsTokenRouteImport.update({
+  id: '/tickets/$token',
+  path: '/tickets/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const YouIndexRoute = YouIndexRouteImport.update({
+  id: '/you/',
+  path: '/you/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const YouDetailsRoute = YouDetailsRouteImport.update({
+  id: '/you/details',
+  path: '/you/details',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CoursesSlugIndexRoute = CoursesSlugIndexRouteImport.update({
+  id: '/courses/$slug/',
+  path: '/courses/$slug/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CoursesSlugLessonIdRoute = CoursesSlugLessonIdRouteImport.update({
+  id: '/courses/$slug/$lessonId',
+  path: '/courses/$slug/$lessonId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/classes': typeof ClassesRoute
+  '/come-in': typeof ComeInRoute
+  '/homework': typeof HomeworkRoute
+  '/lessons': typeof LessonsRoute
+  '/membership': typeof MembershipRoute
+  '/pay': typeof PayRoute
+  '/promises': typeof PromisesRoute
+  '/thank-you': typeof ThankYouRoute
+  '/concerts/$slug': typeof ConcertsSlugRoute
+  '/letters/$token': typeof LettersTokenRoute
+  '/tickets/$token': typeof TicketsTokenRoute
+  '/you/details': typeof YouDetailsRoute
+  '/courses/': typeof CoursesIndexRoute
+  '/you/': typeof YouIndexRoute
+  '/courses/$slug/$lessonId': typeof CoursesSlugLessonIdRoute
+  '/courses/$slug/': typeof CoursesSlugIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/classes': typeof ClassesRoute
+  '/come-in': typeof ComeInRoute
+  '/homework': typeof HomeworkRoute
+  '/lessons': typeof LessonsRoute
+  '/membership': typeof MembershipRoute
+  '/pay': typeof PayRoute
+  '/promises': typeof PromisesRoute
+  '/thank-you': typeof ThankYouRoute
+  '/concerts/$slug': typeof ConcertsSlugRoute
+  '/letters/$token': typeof LettersTokenRoute
+  '/tickets/$token': typeof TicketsTokenRoute
+  '/you/details': typeof YouDetailsRoute
+  '/courses': typeof CoursesIndexRoute
+  '/you': typeof YouIndexRoute
+  '/courses/$slug/$lessonId': typeof CoursesSlugLessonIdRoute
+  '/courses/$slug': typeof CoursesSlugIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/classes': typeof ClassesRoute
+  '/come-in': typeof ComeInRoute
+  '/homework': typeof HomeworkRoute
+  '/lessons': typeof LessonsRoute
+  '/membership': typeof MembershipRoute
+  '/pay': typeof PayRoute
+  '/promises': typeof PromisesRoute
+  '/thank-you': typeof ThankYouRoute
+  '/concerts/$slug': typeof ConcertsSlugRoute
+  '/letters/$token': typeof LettersTokenRoute
+  '/tickets/$token': typeof TicketsTokenRoute
+  '/you/details': typeof YouDetailsRoute
+  '/courses/': typeof CoursesIndexRoute
+  '/you/': typeof YouIndexRoute
+  '/courses/$slug/$lessonId': typeof CoursesSlugLessonIdRoute
+  '/courses/$slug/': typeof CoursesSlugIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/classes'
+    | '/come-in'
+    | '/homework'
+    | '/lessons'
+    | '/membership'
+    | '/pay'
+    | '/promises'
+    | '/thank-you'
+    | '/concerts/$slug'
+    | '/letters/$token'
+    | '/tickets/$token'
+    | '/you/details'
+    | '/courses/'
+    | '/you/'
+    | '/courses/$slug/$lessonId'
+    | '/courses/$slug/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/classes'
+    | '/come-in'
+    | '/homework'
+    | '/lessons'
+    | '/membership'
+    | '/pay'
+    | '/promises'
+    | '/thank-you'
+    | '/concerts/$slug'
+    | '/letters/$token'
+    | '/tickets/$token'
+    | '/you/details'
+    | '/courses'
+    | '/you'
+    | '/courses/$slug/$lessonId'
+    | '/courses/$slug'
+  id:
+    | '__root__'
+    | '/'
+    | '/classes'
+    | '/come-in'
+    | '/homework'
+    | '/lessons'
+    | '/membership'
+    | '/pay'
+    | '/promises'
+    | '/thank-you'
+    | '/concerts/$slug'
+    | '/letters/$token'
+    | '/tickets/$token'
+    | '/you/details'
+    | '/courses/'
+    | '/you/'
+    | '/courses/$slug/$lessonId'
+    | '/courses/$slug/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ClassesRoute: typeof ClassesRoute
+  ComeInRoute: typeof ComeInRoute
+  HomeworkRoute: typeof HomeworkRoute
+  LessonsRoute: typeof LessonsRoute
+  MembershipRoute: typeof MembershipRoute
+  PayRoute: typeof PayRoute
+  PromisesRoute: typeof PromisesRoute
+  ThankYouRoute: typeof ThankYouRoute
+  ConcertsSlugRoute: typeof ConcertsSlugRoute
+  LettersTokenRoute: typeof LettersTokenRoute
+  TicketsTokenRoute: typeof TicketsTokenRoute
+  YouDetailsRoute: typeof YouDetailsRoute
+  CoursesIndexRoute: typeof CoursesIndexRoute
+  YouIndexRoute: typeof YouIndexRoute
+  CoursesSlugLessonIdRoute: typeof CoursesSlugLessonIdRoute
+  CoursesSlugIndexRoute: typeof CoursesSlugIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +260,139 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/classes': {
+      id: '/classes'
+      path: '/classes'
+      fullPath: '/classes'
+      preLoaderRoute: typeof ClassesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/come-in': {
+      id: '/come-in'
+      path: '/come-in'
+      fullPath: '/come-in'
+      preLoaderRoute: typeof ComeInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/homework': {
+      id: '/homework'
+      path: '/homework'
+      fullPath: '/homework'
+      preLoaderRoute: typeof HomeworkRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/lessons': {
+      id: '/lessons'
+      path: '/lessons'
+      fullPath: '/lessons'
+      preLoaderRoute: typeof LessonsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/membership': {
+      id: '/membership'
+      path: '/membership'
+      fullPath: '/membership'
+      preLoaderRoute: typeof MembershipRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/pay': {
+      id: '/pay'
+      path: '/pay'
+      fullPath: '/pay'
+      preLoaderRoute: typeof PayRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/promises': {
+      id: '/promises'
+      path: '/promises'
+      fullPath: '/promises'
+      preLoaderRoute: typeof PromisesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/thank-you': {
+      id: '/thank-you'
+      path: '/thank-you'
+      fullPath: '/thank-you'
+      preLoaderRoute: typeof ThankYouRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/concerts/$slug': {
+      id: '/concerts/$slug'
+      path: '/concerts/$slug'
+      fullPath: '/concerts/$slug'
+      preLoaderRoute: typeof ConcertsSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/courses/': {
+      id: '/courses/'
+      path: '/courses'
+      fullPath: '/courses/'
+      preLoaderRoute: typeof CoursesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/letters/$token': {
+      id: '/letters/$token'
+      path: '/letters/$token'
+      fullPath: '/letters/$token'
+      preLoaderRoute: typeof LettersTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tickets/$token': {
+      id: '/tickets/$token'
+      path: '/tickets/$token'
+      fullPath: '/tickets/$token'
+      preLoaderRoute: typeof TicketsTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/you/': {
+      id: '/you/'
+      path: '/you'
+      fullPath: '/you/'
+      preLoaderRoute: typeof YouIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/you/details': {
+      id: '/you/details'
+      path: '/you/details'
+      fullPath: '/you/details'
+      preLoaderRoute: typeof YouDetailsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/courses/$slug/': {
+      id: '/courses/$slug/'
+      path: '/courses/$slug'
+      fullPath: '/courses/$slug/'
+      preLoaderRoute: typeof CoursesSlugIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/courses/$slug/$lessonId': {
+      id: '/courses/$slug/$lessonId'
+      path: '/courses/$slug/$lessonId'
+      fullPath: '/courses/$slug/$lessonId'
+      preLoaderRoute: typeof CoursesSlugLessonIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ClassesRoute: ClassesRoute,
+  ComeInRoute: ComeInRoute,
+  HomeworkRoute: HomeworkRoute,
+  LessonsRoute: LessonsRoute,
+  MembershipRoute: MembershipRoute,
+  PayRoute: PayRoute,
+  PromisesRoute: PromisesRoute,
+  ThankYouRoute: ThankYouRoute,
+  ConcertsSlugRoute: ConcertsSlugRoute,
+  LettersTokenRoute: LettersTokenRoute,
+  TicketsTokenRoute: TicketsTokenRoute,
+  YouDetailsRoute: YouDetailsRoute,
+  CoursesIndexRoute: CoursesIndexRoute,
+  YouIndexRoute: YouIndexRoute,
+  CoursesSlugLessonIdRoute: CoursesSlugLessonIdRoute,
+  CoursesSlugIndexRoute: CoursesSlugIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

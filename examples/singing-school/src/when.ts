@@ -13,14 +13,19 @@ export const dayIn = (timeZone: string, at: Date) =>
 export const timeIn = (timeZone: string, at: Date) =>
   inZone(at, timeZone, { hour: "2-digit", minute: "2-digit" });
 
-/** Such as "Eastern Time" or "India Standard Time". */
+/** Such as "25 December 2027". */
+export const dateInChennai = (at: Date) =>
+  inZone(at, CHENNAI, { day: "numeric", month: "long", year: "numeric" });
+
+/** Such as "Toronto time" or "India time". */
 export const zoneName = (timeZone: string, at: Date) =>
-  new Intl.DateTimeFormat("en-GB", { timeZone, timeZoneName: "longGeneric" })
+  new Intl.DateTimeFormat("en-GB", { timeZone, timeZoneName: "shortGeneric" })
     .formatToParts(at)
-    .find(({ type }) => type === "timeZoneName")?.value ?? timeZone;
+    .find(({ type }) => type === "timeZoneName")
+    ?.value.replace("Time", "time") ?? timeZone;
 
 export const momentIn = (timeZone: string, at: Date) =>
-  `${dayIn(timeZone, at)} at ${timeIn(timeZone, at)} (${zoneName(timeZone, at)})`;
+  `${dayIn(timeZone, at)} at ${timeIn(timeZone, at)}, ${zoneName(timeZone, at)}`;
 
 /** The month in Chennai, as "2027-01". */
 export const monthOf = (at: Date) =>

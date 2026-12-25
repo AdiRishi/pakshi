@@ -5,12 +5,17 @@ import { hoursAfter } from "./when";
 export const DAYS_TO_CHANGE_YOUR_MIND = 14;
 export const FREE_CLASSES_A_MONTH = 2;
 
-/** Whether the visitor is a member then. Somebody who has stopped is one until the end of what they paid. */
-export async function isMemberAt(moment: Date) {
-  if (!(await site.access.has("courses", "all"))) return false;
-  const [membership] = await site.payments.subscriptions();
-  return membership?.renewal !== "off" || moment < membership.paidUntil;
+/** Until when the visitor is a member. `null` for somebody who isn't, and no end while it renews. */
+export async function readMembership() {
+  if (!(await site.access.has("courses", "all"))) return null;
+  const [plan] = await site.payments.subscriptions();
+  return { plan: plan ?? null, ends: plan?.renewal === "off" ? plan.paidUntil : null };
 }
+
+export type Membership = Awaited<ReturnType<typeof readMembership>>;
+
+export const isMemberAt = (membership: Membership, moment: Date) =>
+  membership !== null && (membership.ends === null || moment < membership.ends);
 
 /** Joins, and also changes between the month and the year. */
 export async function startMembership(every: "month" | "year") {

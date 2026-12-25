@@ -1,6 +1,7 @@
 import { field } from "pakshi";
 
 import { site } from "../site";
+import { weekdayOf } from "../timetable";
 import { CHENNAI, hoursAfter, momentIn, timeIn } from "../when";
 
 /** The visit and its link, or `null` if it was cancelled. */
@@ -51,6 +52,8 @@ site.action("classes", "call-off", {
     why: field.text({ multiline: true, label: "What should I tell them?" }),
   },
   async run({ record: weekly, input: { day, why } }) {
+    if (weekdayOf(day) !== weekly.weekday)
+      return `Nothing is called off. This class is on ${weekly.weekday}s, and that day is a ${weekdayOf(day)}.`;
     const starts = site.at(day, weekly.time);
     await site.data.daysOff.upsert({ classId: weekly.id, starts }, {});
     let told = 0;
@@ -90,7 +93,7 @@ site.action("lessons", "cancel", {
 });
 
 site.action("openHours", "repeat", {
-  label: "Open the same hours in the next weeks",
+  label: "Repeat every week",
   input: { weeks: field.number({ min: 1, max: 12, default: 4, label: "For how many weeks?" }) },
   async run({ record: { starts, ends }, input: { weeks } }) {
     const inWeeks = (at: Date, week: number) => hoursAfter(at, week * 7 * 24);

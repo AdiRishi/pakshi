@@ -126,6 +126,7 @@ export const site = defineSite({
                   types: ["video/mp4", "video/webm"],
                   maxMb: 3000,
                 }),
+                subtitles: field.transcript({ from: "video", private: true, optional: true }),
                 notation: field.file({
                   private: true,
                   optional: true,
@@ -155,27 +156,6 @@ export const site = defineSite({
         }),
       },
     }),
-    purchases: records({
-      label: "Courses sold",
-      owned: true,
-      staff: "read",
-      fields: { courseId: field.reference({ to: "courses" }) },
-      unique: [["accountId", "courseId"]],
-      indexes: [["accountId", "createdAt"]],
-    }),
-    progress: records({
-      label: "Practice",
-      owned: true,
-      staff: "read",
-      fields: {
-        courseId: field.reference({ to: "courses", whenDeleted: "delete" }),
-        lessonId: field.text(),
-        seconds: field.number({ min: 0, default: 0, label: "Stopped at second" }),
-        done: field.boolean(),
-      },
-      unique: [["accountId", "courseId", "lessonId"]],
-      indexes: [["accountId", "updatedAt"], "updatedAt"],
-    }),
     classes: content({
       label: "Weekly classes",
       fields: {
@@ -200,72 +180,6 @@ export const site = defineSite({
         }),
       },
     }),
-    daysOff: records({
-      label: "Classes called off",
-      staff: "read",
-      fields: {
-        classId: field.reference({ to: "classes", whenDeleted: "delete" }),
-        starts: field.datetime(),
-      },
-      unique: [["classId", "starts"]],
-      indexes: ["starts"],
-    }),
-    bookings: records({
-      label: "Places in classes",
-      owned: true,
-      staff: "read",
-      fields: {
-        classId: field.reference({ to: "classes" }),
-        starts: field.datetime(),
-        who: field.text({ maxLength: 60, label: "Who comes" }),
-        timeZone: field.text({ label: "Their time zone" }),
-      },
-      capacity: { max: { classId: "places" }, per: ["starts"] },
-      unique: [["accountId", "classId", "starts", "who"]],
-      indexes: ["starts", ["accountId", "starts"]],
-    }),
-    freePlaces: records({
-      label: "Free places of members",
-      staff: "hidden",
-      fields: { memberMonth: field.text() },
-      capacity: { max: 2, per: ["memberMonth"] },
-    }),
-    openHours: records({
-      label: "Hours for lessons alone",
-      fields: {
-        starts: field.datetime({ label: "From" }),
-        ends: field.datetime({ label: "Until", help: "A lesson takes 45 minutes." }),
-      },
-      capacity: { max: 1, during: ["starts", "ends"] },
-      indexes: ["ends"],
-    }),
-    lessons: records({
-      label: "Lessons alone",
-      owned: true,
-      staff: "read",
-      fields: {
-        starts: field.datetime(),
-        ends: field.datetime(),
-        who: field.text({ maxLength: 60, label: "Who comes" }),
-        timeZone: field.text({ label: "Their time zone" }),
-      },
-      capacity: { max: 1, during: ["starts", "ends"] },
-      indexes: ["starts", ["accountId", "starts"]],
-    }),
-    homework: records({
-      label: "Homework",
-      owned: true,
-      staff: "read",
-      fields: {
-        who: field.text({ maxLength: 60, label: "Who sings" }),
-        note: field.text({ multiline: true, optional: true, maxLength: 1000 }),
-        recording: field.file({ types: recordings }),
-        answer: field.text({ multiline: true, optional: true }),
-        answerRecording: field.file({ optional: true, types: recordings, maxMb: 100 }),
-        answered: field.boolean(),
-      },
-      indexes: [["accountId", "createdAt"], "createdAt", "answered"],
-    }),
     concerts: content({
       label: "Concerts",
       path: "/concerts/$slug",
@@ -283,6 +197,65 @@ export const site = defineSite({
       },
       indexes: ["starts"],
     }),
+    bookings: records({
+      label: "Places in classes",
+      owned: true,
+      staff: "read",
+      fields: {
+        classId: field.reference({ to: "classes" }),
+        starts: field.datetime(),
+        who: field.text({ maxLength: 60, label: "Who comes" }),
+        timeZone: field.text({ label: "Their time zone" }),
+      },
+      capacity: { max: { classId: "places" }, per: ["starts"] },
+      unique: [["accountId", "classId", "starts", "who"]],
+      indexes: ["starts", ["accountId", "starts"]],
+    }),
+    lessons: records({
+      label: "Lessons alone",
+      owned: true,
+      staff: "read",
+      fields: {
+        starts: field.datetime(),
+        ends: field.datetime(),
+        who: field.text({ maxLength: 60, label: "Who comes" }),
+        timeZone: field.text({ label: "Their time zone" }),
+      },
+      capacity: { max: 1, during: ["starts", "ends"] },
+      indexes: ["starts", ["accountId", "starts"]],
+    }),
+    openHours: records({
+      label: "Hours for lessons alone",
+      fields: {
+        starts: field.datetime({ label: "From" }),
+        ends: field.datetime({ label: "Until", help: "A lesson takes 45 minutes." }),
+      },
+      capacity: { max: 1, during: ["starts", "ends"] },
+      indexes: ["ends"],
+    }),
+    homework: records({
+      label: "Homework",
+      owned: true,
+      staff: "read",
+      fields: {
+        who: field.text({ maxLength: 60, label: "Who sings" }),
+        note: field.text({ multiline: true, optional: true, maxLength: 1000 }),
+        recording: field.file({ types: recordings }),
+        answer: field.text({ multiline: true, optional: true }),
+        answerRecording: field.file({ optional: true, types: recordings, maxMb: 100 }),
+        answered: field.boolean(),
+      },
+      indexes: [["accountId", "createdAt"], "createdAt", "answered"],
+    }),
+    letters: records({
+      label: "Letters",
+      fields: {
+        subject: field.text({ maxLength: 120 }),
+        text: field.text({ multiline: true, help: "An empty line starts a new paragraph." }),
+        sentAt: field.datetime({ optional: true, readOnly: true }),
+      },
+      indexes: ["createdAt"],
+    }),
     tickets: records({
       label: "Concert tickets",
       fields: {
@@ -295,6 +268,15 @@ export const site = defineSite({
       capacity: { max: { concertId: "seats" } },
       indexes: [["concertId", "name"]],
     }),
+    daysOff: records({
+      label: "Classes called off",
+      fields: {
+        classId: field.reference({ to: "classes", whenDeleted: "delete" }),
+        starts: field.datetime(),
+      },
+      unique: [["classId", "starts"]],
+      indexes: ["starts"],
+    }),
     students: records({
       label: "Who gets my letters",
       owned: true,
@@ -304,14 +286,26 @@ export const site = defineSite({
       },
       unique: ["accountId"],
     }),
-    letters: records({
-      label: "Letters",
+    purchases: records({
+      label: "Courses sold",
+      owned: true,
+      staff: "read",
+      fields: { courseId: field.reference({ to: "courses" }) },
+      unique: [["accountId", "courseId"]],
+      indexes: [["accountId", "createdAt"]],
+    }),
+    progress: records({
+      label: "Practice",
+      owned: true,
+      staff: "read",
       fields: {
-        subject: field.text({ maxLength: 120 }),
-        text: field.text({ multiline: true, help: "An empty line starts a new paragraph." }),
-        sentAt: field.datetime({ optional: true, readOnly: true }),
+        courseId: field.reference({ to: "courses", whenDeleted: "delete" }),
+        lessonId: field.text(),
+        seconds: field.number({ min: 0, default: 0, label: "Stopped at second" }),
+        done: field.boolean(),
       },
-      indexes: ["createdAt"],
+      unique: [["accountId", "courseId", "lessonId"]],
+      indexes: [["accountId", "updatedAt"], "updatedAt"],
     }),
     ledger: records({
       label: "Money in and back",
@@ -338,6 +332,12 @@ export const site = defineSite({
       },
       unique: ["event"],
       indexes: ["at"],
+    }),
+    freePlaces: records({
+      label: "Free places of members",
+      staff: "hidden",
+      fields: { memberMonth: field.text() },
+      capacity: { max: 2, per: ["memberMonth"] },
     }),
   },
 });

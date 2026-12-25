@@ -2,7 +2,7 @@ import { field } from "pakshi";
 
 import { listQuietStudents, readMonth } from "../numbers";
 import { site } from "../site";
-import { CHENNAI, dayIn, hoursAfter, monthOf } from "../when";
+import { dateInChennai, hoursAfter, monthOf } from "../when";
 
 const FIRST_MORNING = "0 7 1 * *";
 
@@ -23,7 +23,7 @@ site.job("first-of-the-month", {
           : "Everybody has practised in the last three weeks.",
         ...quiet.map(
           ({ name, email, lastPractice }) =>
-            `${name}, ${email}, ${lastPractice ? `last on ${dayIn(CHENNAI, lastPractice)}` : "never so far"}`,
+            `${name}, ${email}, ${lastPractice ? `last on ${dateInChennai(lastPractice)}` : "never so far"}`,
         ),
       ].join("\n\n"),
       once: `month:${month.month}`,

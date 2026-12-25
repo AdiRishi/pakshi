@@ -37,7 +37,7 @@ it("gives a new member the price of a recent course back, and keeps everything o
   await local.pay((await bala.run(() => startMembership("month"))).url);
   const back = (await local.emails()).filter(
     ({ to, subject }) =>
-      to === "bala@example.com" && subject === "£60.00 is on its way back to you",
+      to === "bala@example.com" && subject === "Your money goes back: First steps",
   );
   expect(back).toHaveLength(1);
   expect(await openedBy(bala)).toEqual([true, true]);

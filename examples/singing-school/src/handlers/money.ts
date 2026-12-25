@@ -63,7 +63,6 @@ site.on("payment.refunded", async ({ eventId, payment }) => {
     const amount = line.rupees ?? line.pounds;
     if (amount && line.event !== eventId) before = money.add(before, amount);
   }
-  const back = money.subtract(payment.refunded, before);
   await site.data.ledger.upsert(
     { event: eventId },
     {
@@ -71,12 +70,7 @@ site.on("payment.refunded", async ({ eventId, payment }) => {
       what: payment.title,
       kind: "Back",
       payment: payment.id,
-      ...inItsColumn(back),
+      ...inItsColumn(money.subtract(payment.refunded, before)),
     },
   );
-  await site.email.send({
-    to: payment.buyer.email,
-    subject: `${back.text} is on its way back to you`,
-    text: `It is for: ${payment.title}.\n\nBanks take their time, so give it up to ten days.`,
-  });
 });

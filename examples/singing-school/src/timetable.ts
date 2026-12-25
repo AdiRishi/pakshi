@@ -1,7 +1,7 @@
 import { money, refused } from "pakshi";
 
 import { inCurrency, priceOf, requireBuyer, sell } from "./buyers";
-import { isMemberAt } from "./membership";
+import { isMemberAt, readMembership, type Membership } from "./membership";
 import { site } from "./site";
 import { hoursAfter, momentIn, monthOf } from "./when";
 
@@ -10,7 +10,7 @@ const LESSON_HOURS = 0.75;
 const HOURS_TO_CANCEL = 24;
 
 const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const weekdayOf = (day: string) => weekdays[new Date(day).getUTCDay()];
+export const weekdayOf = (day: string) => weekdays[new Date(day).getUTCDay()];
 
 interface Period {
   starts: Date;
@@ -88,7 +88,13 @@ export async function listFreeTimes() {
   );
 }
 
-export const memberMonth = (accountId: string, starts: Date) => `${accountId} ${monthOf(starts)}`;
+const memberMonth = (accountId: string, starts: Date) => `${accountId} ${monthOf(starts)}`;
+
+/** How many of the two free classes in that month the visitor still has. */
+export async function countFreePlaces(accountId: string, membership: Membership, starts: Date) {
+  if (!isMemberAt(membership, starts)) return 0;
+  return site.data.freePlaces.left({ memberMonth: memberMonth(accountId, starts) });
+}
 
 interface Visit {
   starts: Date;
@@ -112,7 +118,7 @@ export async function bookPlace({ classId, ...visit }: Visit & { classId: string
   const booking = { classId, ...visit };
   return sell(
     async () => {
-      if (await isMemberAt(starts)) {
+      if (isMemberAt(await readMembership(), starts)) {
         try {
           return await site.payments.start({
             ...sale,
