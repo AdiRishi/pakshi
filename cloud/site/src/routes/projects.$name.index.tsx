@@ -111,6 +111,19 @@ function Status() {
 
       {isNew && <FirstDeployment name={name} />}
 
+      {live?.hasSource && !isOffline && (
+        <section className="mt-12 max-w-md">
+          <h2>Go on with this site on another computer</h2>
+          <p className="text-muted mt-1">
+            Its source is saved with each deployment, without secrets. This gets that of release{" "}
+            {live.release}.
+          </p>
+          <div className="mt-4">
+            <Command>{`npx @pakshi/cli pull ${name}`}</Command>
+          </div>
+        </section>
+      )}
+
       {earlier.length > 0 && !isOffline && (
         <section className="mt-12">
           <h2>Earlier releases</h2>

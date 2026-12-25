@@ -18,6 +18,7 @@ import {
   versionHeader,
   WithLogin,
 } from "@repo/cloud-contract";
+import type { GitUse } from "@repo/cloud-projects";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -26,6 +27,7 @@ import { HttpApiSchemaError } from "effect/http-api/HttpApiError";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServer from "effect/http/HttpServer";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Scheduler from "effect/Scheduler";
@@ -36,6 +38,7 @@ import { endLogin, finishLogin } from "./logins";
 import { openProjectFor } from "./people";
 import { linkForOwner, listProjects, offerBuild, readStatus } from "./projects";
 import { deleteSecret, listSecrets, saveSecrets } from "./secrets";
+import { askGit, findSource, openSource } from "./source";
 import { deleteProject, deploy, rollBack } from "./wanted";
 
 // What the `pakshi` command asks. All that it does is plain code, which the pages use as well.
@@ -152,7 +155,7 @@ const project = HttpApiBuilder.group(CloudApi, "project", (calls) =>
     .handle("deploy", ({ payload }) =>
       forProject(
         (project, caller) =>
-          deploy(project, payload.build, {
+          deploy(project, payload, {
             accountId: accountIdOf(caller),
             deployKey: "keyId" in caller ? caller.name : null,
           }),
@@ -165,6 +168,28 @@ const project = HttpApiBuilder.group(CloudApi, "project", (calls) =>
     .handle("ownerLink", ({ payload }) =>
       forProject((project) => linkForOwner(project, payload.email), Refused, NotNow),
     ),
+);
+
+/** One request of `git`, which gets the answer as it is. */
+const passOnGit = Effect.fnUntraced(function* (
+  use: GitUse,
+  request: HttpServerRequest.HttpServerRequest,
+) {
+  const asked = yield* Effect.orDie(HttpServerRequest.toWeb(request));
+  const answer = yield* forProject((project) => askGit(project, use, asked), Refused, NotNow);
+  return HttpServerResponse.fromWeb(answer, { raw: true });
+});
+
+const source = HttpApiBuilder.group(CloudApi, "source", (calls) =>
+  calls
+    .handle("open", () => forProject(openSource, Refused, NotNow))
+    .handle("find", ({ payload }) =>
+      forProject((project) => findSource(project, payload.release), Refused, NotNow),
+    )
+    .handle("startSaving", ({ request }) => passOnGit("save", request))
+    .handle("save", ({ request }) => passOnGit("save", request))
+    .handle("startReading", ({ request }) => passOnGit("read", request))
+    .handle("read", ({ request }) => passOnGit("read", request)),
 );
 
 const secrets = HttpApiBuilder.group(CloudApi, "secrets", (calls) =>
@@ -212,7 +237,7 @@ const logFailures = HttpRouter.middleware(
 
 export const { handler: answerCall } = HttpRouter.toWebHandler(
   HttpApiBuilder.layer(CloudApi).pipe(
-    Layer.provide([login, account, project, secrets, domains, deletion]),
+    Layer.provide([login, account, project, source, secrets, domains, deletion]),
     Layer.provide([fromCommand, withLogin, onlyPeople, onProject]),
     Layer.provideMerge(logFailures),
     Layer.provide(HttpServer.layerServices),

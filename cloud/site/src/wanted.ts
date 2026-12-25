@@ -94,7 +94,11 @@ export const wantBuild = (projectId: string, buildId: string) =>
   want(projectId, { wantedBuildId: buildId, wantedRuntime: site.secrets.RUNTIME_VERSION });
 
 /** Puts a build online that `offerBuild` has taken. */
-export async function deploy(project: Project, hash: string, { accountId, deployKey }: Deployer) {
+export async function deploy(
+  project: Project,
+  { build: hash, commit }: { readonly build: string; readonly commit?: string },
+  { accountId, deployKey }: Deployer,
+) {
   const { liveBuildId } = await openToChange(project);
   await limitDeployments(project);
   const build = await site.data.builds.get({ projectId: project.id, hash });
@@ -104,6 +108,8 @@ export async function deploy(project: Project, hash: string, { accountId, deploy
     });
   await site.data.builds.update(build.id, {
     problem: null,
+    // Without one, the source from which the same build came before is still right.
+    ...(commit !== undefined && { commit }),
     // Whoever deploys the live build again changes nothing about it.
     ...(build.id !== liveBuildId && { deployedBy: accountId, deployKey, deployedAt: site.now() }),
   });
@@ -138,5 +144,10 @@ export async function rollBack(project: Project, release: number | null) {
     });
   }
   await want(project.id, { wantedBuildId: target.id, wantedRuntime: liveRuntime });
-  return { build: target.hash, release: target.release, from: live.release };
+  return {
+    build: target.hash,
+    release: target.release,
+    from: live.release,
+    hasSource: target.commit !== null,
+  };
 }

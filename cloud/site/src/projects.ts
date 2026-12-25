@@ -86,7 +86,12 @@ export async function readStatus({ id, name }: Project): Promise<ProjectStatus> 
     dataGoesAt: project.dataGoesAt,
     live:
       live?.release && live.liveAt
-        ? { release: live.release, build: live.hash, since: live.liveAt }
+        ? {
+            release: live.release,
+            build: live.hash,
+            since: live.liveAt,
+            hasSource: live.commit !== null,
+          }
         : null,
     working: project.run === null ? null : (project.step ?? "Waiting to start"),
     refused: refusedBuild?.problem

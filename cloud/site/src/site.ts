@@ -149,6 +149,11 @@ export const site = defineSite({
       fields: {
         projectId: field.reference({ to: "projects", whenDeleted: "delete" }),
         hash: field.text(),
+        commit: field.text({
+          optional: true,
+          label: "Commit",
+          help: "What it was built from, in the project's repository in Cloudflare Artifacts.",
+        }),
         // Not a reference, so that a build stays when somebody leaves.
         deployedBy: field.text({ optional: true, label: "Account of who deployed it" }),
         deployKey: field.text({ optional: true, label: "Deploy key that it came with" }),
