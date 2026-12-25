@@ -17,7 +17,7 @@ import type { ValueObject } from "./data/value.ts";
 import { partsOfSite, type AnySite } from "./define-site.ts";
 import { accountsClient, signInPath, type Account } from "./features/accounts.ts";
 import type { FormAnswer } from "./react/form.tsx";
-import { RefusalError } from "./refusal.ts";
+import { problemWith, RefusalError } from "./refusal.ts";
 import { collectionOf } from "./scope.ts";
 import type { Site } from "./site.ts";
 import { fillInForm } from "./testing/form-inputs.ts";
@@ -319,7 +319,7 @@ export async function startTestSite<S extends AnySite>(
         code: "invalid",
         message: answer.message,
         collection: form,
-        fields: answer.errors,
+        problems: Object.entries(answer.errors).map(([name, what]) => problemWith(name, what)),
       });
     },
     async press(collection, action, id, input = {}) {

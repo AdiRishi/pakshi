@@ -7,7 +7,7 @@ import { decode } from "../data/decode.ts";
 import type { ValueObject } from "../data/value.ts";
 import type { HandlerRegistry } from "../handlers/registry.ts";
 import type { Step } from "../handlers/workflows.ts";
-import { RefusalError, type RefusalCode } from "../refusal.ts";
+import { isRefusal, RefusalError } from "../refusal.ts";
 import { now } from "../time.ts";
 
 /** As a job has them: what a step needs gets almost six hours to recover. */
@@ -15,22 +15,21 @@ const settings = {
   retries: { limit: jobRetries, delay: "20 seconds", backoff: "exponential" },
 } as const;
 
-/** A refusal is an answer: trying again gives the same one. Cloudflare would also lose its `code`. */
+/** A refusal is an answer: trying again gives the same one. Cloudflare would only keep its message. */
 async function answerOf<T>(run: () => Promise<T>) {
   try {
     // Cloudflare ends the whole run, in silence, for an answer that it can't keep. This throws first.
     return { ok: structuredClone(await run()) };
   } catch (error) {
-    if (!(error instanceof RefusalError)) throw error;
-    const { code, message, fix, collection, fields, cause } = error;
-    return { refused: { code, message, fix, collection, fields, ...(cause && { cause }) } };
+    if (isRefusal(error)) return { refused: error.cause };
+    throw error;
   }
 }
 
 /** What staff read about a refusal that ended a run. */
-const wordsOf = ({ code, message, cause }: RefusalError<RefusalCode>) => ({
+const wordsOf = ({ code, message, cause }: RefusalError) => ({
   code,
-  words: cause?.words ?? { en: message, fr: message },
+  words: cause.words ?? { en: message, fr: message },
 });
 
 interface StartedStep extends StepPlace {
@@ -95,7 +94,7 @@ export async function runWorkflow(
           id: instanceId,
           from: from ? { name: from.name, count: from.count } : null,
           error: error instanceof Error ? error.message : String(error),
-          refusal: error instanceof RefusalError ? wordsOf(error) : null,
+          refusal: isRefusal(error) ? wordsOf(error) : null,
         }),
       ),
     );
