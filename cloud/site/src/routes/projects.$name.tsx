@@ -17,10 +17,13 @@ function useFreshStatus(isWorking: boolean) {
     const look = () => {
       if (document.visibilityState === "visible") router.invalidate().catch(() => {});
     };
-    const timer = setInterval(look, isWorking ? 1500 : 5000);
+    const timer = setInterval(look, isWorking ? 1500 : 30_000);
+    // A terminal beside the browser doesn't hide the page, so coming back is only a focus.
+    window.addEventListener("focus", look);
     document.addEventListener("visibilitychange", look);
     return () => {
       clearInterval(timer);
+      window.removeEventListener("focus", look);
       document.removeEventListener("visibilitychange", look);
     };
   }, [router, isWorking]);
