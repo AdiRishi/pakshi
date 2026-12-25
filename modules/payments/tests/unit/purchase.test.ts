@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
 import { opensOf } from "../../src/rules/opens.ts";
-import { nothingToPay, purchaseName, type Sale } from "../../src/rules/purchase.ts";
+import { answersAgain, nothingToPay, purchaseName, type Sale } from "../../src/rules/purchase.ts";
 
 const sale = (change: Partial<Sale>): Sale => ({
   title: "Ring sling class",
@@ -41,4 +41,19 @@ it("finds the same purchase again, at a new price and with a new title", () => {
   expect(name(bill, { account: "ben" })).toBe(name({ ...bill, title: "Rest" }));
   expect(name({ ...bill, once: "repair" })).not.toBe(name(bill));
   expect(purchaseName(sale({}), null, null)).toBeNull();
+});
+
+it("answers a new start with the payment that is on its way, and with a bill that is paid", () => {
+  const paid = { state: "paid", amount: 2500, credit: 0, refunded: 0 } as const;
+  const coming = { ...paid, state: "processing" } as const;
+  const bill = sale({ for: { collection: "stays", id: "1" }, once: "rest" });
+  expect(answersAgain(paid, bill)).toBe(true);
+  expect(answersAgain({ ...paid, refunded: 500 }, bill)).toBe(true);
+  expect(answersAgain({ ...paid, refunded: 2500 }, bill)).toBe(false);
+  expect(answersAgain({ ...paid, amount: 0 }, bill)).toBe(true);
+  // The same class can be booked twice, but not while the first payment is on its way.
+  expect(answersAgain(paid, sale({ creates: booking }))).toBe(false);
+  expect(answersAgain(coming, sale({ creates: booking }))).toBe(true);
+  expect(answersAgain({ ...paid, state: "open" }, sale({ creates: booking }))).toBe(false);
+  expect(answersAgain(coming, sale({}))).toBe(false);
 });

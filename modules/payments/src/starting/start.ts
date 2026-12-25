@@ -13,7 +13,7 @@ import { moneyText } from "../money-text.ts";
 import type { Amount } from "../provider/index.ts";
 import { providerNameFor, Providers } from "../providers.ts";
 import { opensOf } from "../rules/opens.ts";
-import { nothingToPay, purchaseName, type Sale } from "../rules/purchase.ts";
+import { answersAgain, nothingToPay, purchaseName, type Sale } from "../rules/purchase.ts";
 import { decide } from "../rules/taking-over.ts";
 import { deliver } from "../settling/arrive.ts";
 import { payUrl, returnUrl } from "./addresses.ts";
@@ -104,13 +104,7 @@ const open = Effect.fnUntraced(function* (
     ? yield* books.payments(books.sql`${books.sql.in("purchase", names)}
         AND state IN ('open', 'processing', 'waiting', 'paid')`)
     : [];
-  const isGift = !sale.for && !sale.creates.length && !sale.opens;
-  const settled = known.find(({ state, amount, refunded, credit }) =>
-    // A bill has one name for good, unless all of its money went back.
-    state === "paid"
-      ? sale.for !== null && sale.every === null && (refunded < amount || amount + credit === 0)
-      : state !== "open" && !isGift,
-  );
+  const settled = known.find((payment) => answersAgain(payment, sale));
   if (settled) return { id: settled.id, url: yield* returnUrl(input.returnTo, settled.id) };
 
   const found = known.find(({ state }) => state === "open") ?? null;

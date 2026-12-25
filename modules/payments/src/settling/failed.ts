@@ -9,7 +9,9 @@ import { recordFor, type Attempt, type Payment, type Subscription } from "../boo
 import { actAt } from "../jobs.ts";
 import { periodOf } from "../renewing/calendar.ts";
 import { reasonFor, saveSubscription } from "../renewing/saving.ts";
+import { wasTried } from "../rules/attempts.ts";
 import { endOf } from "../rules/periods.ts";
+import { afterReminder } from "../rules/renewals.ts";
 
 export interface Failure {
   readonly reason: string;
@@ -39,9 +41,7 @@ export const giveUp = Effect.fnUntraced(function* (
   ];
   if (!payment || payment.state === "paid" || payment.state === "closed") return statements;
   const about = { payment: payment.id, subscription: payment.subscriptionId };
-  // Leaving a page is no failure. The page can be opened again.
-  const wasTried = attempt.kind === "charge" || attempt.state === "processing";
-  if (!wasTried) return [...statements, note(about, `Nobody paid. ${failure.reason}`)];
+  if (!wasTried(attempt)) return [...statements, note(about, `Nobody paid. ${failure.reason}`)];
 
   statements.push(note(about, failure.reason), books.unchanged("payments", payment));
   const one =
@@ -89,9 +89,9 @@ const periodUnpaid = Effect.fnUntraced(function* (
     update("payments", payment.id, { state: "open", ...(!needsBuyer && { failedAt: now }) }),
     ...(yield* saveSubscription(books, one, {
       ...(needsBuyer
-        ? { needsBuyer: true, reminders: now >= one.paidUntil ? 2 : 1 }
+        ? { needsBuyer: true, reminders: afterReminder(one, now) }
         : { failures, failedAt: one.failedAt ?? now }),
-      ...(revoked && { method: null, reminders: now >= one.paidUntil ? 2 : 1 }),
+      ...(revoked && { method: null, reminders: afterReminder(one, now) }),
     })),
     // Nobody has to pay for a plan that stops anyway.
     ...(one.renews && one.replacedBy === null

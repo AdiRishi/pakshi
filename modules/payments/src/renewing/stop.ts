@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import type { Books } from "../books/books.ts";
 import type { Subscription } from "../books/rows.ts";
 import { actAt } from "../jobs.ts";
+import { hasBegun } from "../rules/renewals.ts";
 import { periodOf, periodWhileCharging } from "./calendar.ts";
 import { reasonFor, saveSubscription } from "./saving.ts";
 
@@ -23,14 +24,10 @@ export const closeNextPayment = Effect.fnUntraced(function* (
   ];
 });
 
-/**
- * Closes the payment for the next period unless its money is on its way and that period has begun,
- * because then it is paid for as soon as the bank answers. Some banks are asked days ahead, and money
- * for a period that hasn't begun goes back when it arrives.
- */
+/** Closes the payment for the next period unless its money is on its way and still pays for it. */
 export const closeUnpaid = Effect.fnUntraced(function* (books: Books, one: Subscription) {
   const payment = one.nextPayment === null ? null : yield* books.payment(one.nextPayment);
-  const isOnItsWay = payment?.state === "processing" && books.now >= one.paidUntil;
+  const isOnItsWay = payment?.state === "processing" && hasBegun(one, books.now);
   return {
     isOnItsWay,
     statements: isOnItsWay ? [] : yield* closeNextPayment(books, one),

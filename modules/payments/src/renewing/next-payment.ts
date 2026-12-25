@@ -4,10 +4,7 @@ import * as Effect from "effect/Effect";
 import type { Books } from "../books/books.ts";
 import { nameFor } from "../books/names.ts";
 import { recordOf, type Payment, type Subscription } from "../books/rows.ts";
-import { endOf, next } from "../rules/periods.ts";
-import { graceDays } from "../rules/renewals.ts";
-
-const day = 86_400_000;
+import { comingPeriod } from "../rules/renewals.ts";
 
 /** The payment for the period that comes next. Its name says which one, also after a restore. */
 export const nextPaymentOf = Effect.fnUntraced(function* (books: Books, one: Subscription) {
@@ -16,10 +13,9 @@ export const nextPaymentOf = Effect.fnUntraced(function* (books: Books, one: Sub
   // It is closed if the buyer stopped the plan and then changed their mind.
   const known = yield* books.payment(id);
   if (known) return { payment: known, isNew: false };
+  const { now, timeZone } = books;
   const calendar = { from: one.countedFrom, periods: one.periods };
-  // Pakshi didn't run for so long that they had nothing from it, so they don't pay for that time.
-  const wasAway = one.failures === 0 && books.now > one.paidUntil + graceDays * day;
-  const coming = wasAway ? { from: books.now, periods: 1 } : next(calendar);
+  const period = comingPeriod({ ...one, calendar }, { now, timeZone });
   const record = recordOf(one);
   const payment: Payment = {
     id,
@@ -55,16 +51,14 @@ export const nextPaymentOf = Effect.fnUntraced(function* (books: Books, one: Sub
     subscriptionId: one.id,
     renewal: true,
     deal: {
-      starts: wasAway ? books.now : one.paidUntil,
-      until: endOf(coming, one.every, books.timeZone),
-      calendar: coming,
+      ...period,
       waits: false,
       due: one.price,
       stops: [],
       cancels: [],
     },
     paidBy: null,
-    createdAt: books.now,
+    createdAt: now,
     paidAt: null,
     version: 0,
   };

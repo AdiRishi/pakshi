@@ -1,3 +1,5 @@
+import { endOf, next, type Calendar, type Every } from "./periods.ts";
+
 const hour = 3_600_000;
 const day = 24 * hour;
 
@@ -18,15 +20,27 @@ export interface RenewalState {
   readonly failures: number;
   /** Emails with a link that went out for the period that comes next. */
   readonly reminders: number;
+  /** Another plan pays for the same thing from now on, so this one only runs out. */
+  readonly isReplaced: boolean;
+  /** When a plan starts that waits for older ones to end. `null` once it has started. */
+  readonly startsAt: number | null;
 }
 
 export interface RenewalStep {
   readonly at: number;
-  readonly what: "charge" | "remind" | "end";
+  /** `start`: the older plans are over, and this one takes their place. */
+  readonly what: "charge" | "remind" | "end" | "start";
 }
 
 /** What happens next to a plan if nobody does anything. A time in the past means now. */
 export function nextStep(state: RenewalState): RenewalStep {
+  const { paidUntil, isReplaced, startsAt } = state;
+  if (isReplaced) return { at: paidUntil, what: "end" };
+  const step = nextPayment(state);
+  return startsAt === null || step.at < startsAt ? step : { at: startsAt, what: "start" };
+}
+
+function nextPayment(state: RenewalState): RenewalStep {
   const { paidUntil, renews, takesHours, failedAt, failures, reminders } = state;
   const end = { at: paidUntil + graceDays * day, what: "end" } as const;
   if (!renews) return { at: paidUntil, what: "end" };
@@ -45,3 +59,34 @@ export const afterReminder = (
   { paidUntil, reminders }: Pick<RenewalState, "paidUntil" | "reminders">,
   now: number,
 ) => (now >= paidUntil ? 2 : reminders + 1);
+
+/**
+ * Whether money that is on its way still pays for the next period of a plan that stops now. Some
+ * banks are asked days ahead. Until the period begins the buyer has nothing from it, and their money
+ * goes back when it arrives.
+ */
+export const hasBegun = ({ paidUntil }: Pick<RenewalState, "paidUntil">, now: number) =>
+  now >= paidUntil;
+
+/** Which time the next payment pays for. */
+export function comingPeriod(
+  {
+    paidUntil,
+    failures,
+    calendar,
+    every,
+  }: Pick<RenewalState, "paidUntil" | "failures"> & {
+    readonly calendar: Calendar;
+    readonly every: Every;
+  },
+  { now, timeZone }: { readonly now: number; readonly timeZone: string },
+) {
+  // Pakshi didn't run for so long that they had nothing from it, so they don't pay for that time.
+  const wasAway = failures === 0 && now > paidUntil + graceDays * day;
+  const coming = wasAway ? { from: now, periods: 1 } : next(calendar);
+  return {
+    starts: wasAway ? now : paidUntil,
+    until: endOf(coming, every, timeZone),
+    calendar: coming,
+  };
+}

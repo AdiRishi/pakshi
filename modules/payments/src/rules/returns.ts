@@ -148,3 +148,22 @@ export function recordsOf(
   const last = subscriptions.find(({ lastPayments }) => lastPayments.includes(payment.id));
   return last?.record && last.madeRecord && last.lastPayments.length === 1 ? [last.record] : [];
 }
+
+/**
+ * What it means that a bank took back money of a payment, which isn't here any more. The payment's
+ * own money goes first, and then what it gave to later plans as credit. While some of its own money
+ * is left, the buyer keeps what they bought, and staff decide.
+ */
+export function planTaken(
+  payment: string,
+  holders: readonly { readonly payment: string; readonly amount: number }[],
+  amount: number,
+) {
+  const own = holders.filter((one) => one.payment === payment);
+  const others = holders.filter((one) => one.payment !== payment);
+  const all = [...own, ...others].map((one) => ({ source: one.payment, amount: one.amount }));
+  return {
+    lost: take(all, amount).map(({ source, amount: part }) => ({ payment: source, amount: part })),
+    isOver: amount >= own.reduce((sum, one) => sum + one.amount, 0),
+  };
+}

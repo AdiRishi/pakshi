@@ -6,8 +6,7 @@ import type { Attempt, Payment } from "../books/rows.ts";
 import { moneyText } from "../money-text.ts";
 import type { TakenBack } from "../provider/index.ts";
 import { Providers } from "../providers.ts";
-import { take, totalOf } from "../rules/money.ts";
-import { planReturn } from "../rules/returns.ts";
+import { planReturn, planTaken } from "../rules/returns.ts";
 import { carryOut } from "./carry-out.ts";
 import { readFacts, type ReadFacts } from "./facts.ts";
 
@@ -34,7 +33,7 @@ const writeDown = Effect.fnUntraced(function* (attempt: Attempt, taken: TakenBac
 
   const isCounted = payment.paidBy === attempt.id && payment.state === "paid";
   const { minor, currency } = taken.amount;
-  const sum = moneyText({ minor, currency }, "en");
+  const text = moneyText({ minor, currency }, "en");
   const row = insert("payments_refunds", {
     id: taken.id,
     request: taken.id,
@@ -57,24 +56,19 @@ const writeDown = Effect.fnUntraced(function* (attempt: Attempt, taken: TakenBac
   });
   if (!isCounted) return yield* batch([row]);
 
-  const all = yield* sql<{ payment_id: string; amount: number }>`SELECT payment_id, amount
-    FROM payments_holdings WHERE source = ${payment.id} AND amount > 0
-    ORDER BY payment_id = ${payment.id} DESC`;
-  // Its own money goes first, and then what it gave to a later plan as credit.
-  const lost = take(
-    all.map((holding) => ({ source: holding.payment_id, amount: holding.amount })),
-    minor,
-  );
-  const own = all.find(({ payment_id: id }) => id === payment.id)?.amount ?? 0;
-  const isAll = minor >= own;
+  const holders = yield* sql<{ payment: string; amount: number }>`
+    SELECT payment_id AS payment, amount FROM payments_holdings
+    WHERE source = ${payment.id} AND amount > 0 ORDER BY payment_id`;
+  const { lost, isOver } = planTaken(payment.id, holders, minor);
+  const total = lost.reduce((sum, one) => sum + one.amount, 0);
   const words =
     taken.why === "dispute"
-      ? `The buyer asked their bank for ${sum}, and the bank took it.`
-      : `${sum} went back in ${attempt.provider}'s dashboard.`;
+      ? `The buyer asked their bank for ${text}, and the bank took it.`
+      : `${text} went back in ${attempt.provider}'s dashboard.`;
   const statements: Statement<object>[] = [
     row,
     ...lost.map(
-      ({ source: holder, amount }) => sql<object>`UPDATE payments_holdings
+      ({ payment: holder, amount }) => sql<object>`UPDATE payments_holdings
         SET amount = amount - ${amount} WHERE payment_id = ${holder} AND source = ${payment.id}`,
     ),
     note({ payment: payment.id }, words),
@@ -83,14 +77,14 @@ const writeDown = Effect.fnUntraced(function* (attempt: Attempt, taken: TakenBac
           alertStaff(
             `dispute:${taken.id}`,
             { payment: payment.id },
-            `${words} You can answer it at the payment provider.${isAll ? "" : " They keep what they bought."}`,
+            `${words} You can answer it at the payment provider.${isOver ? "" : " They keep what they bought."}`,
           ),
         ]
       : []),
   ];
   const facts = yield* readFacts(books, { payment });
   const left = without(facts, payment, lost);
-  const plan = isAll
+  const plan = isOver
     ? planReturn(
         {
           target: { payment: payment.id },
@@ -109,11 +103,11 @@ const writeDown = Effect.fnUntraced(function* (attempt: Attempt, taken: TakenBac
     target: payment.id,
     once: null,
     asked: null,
-    alreadyBack: { source: payment.id, amount: totalOf(lost) },
+    alreadyBack: { source: payment.id, amount: total },
   });
   yield* batch([
     ...followed,
-    sql`UPDATE payments SET refunded = refunded + ${totalOf(lost)}, version = version + 1
+    sql`UPDATE payments SET refunded = refunded + ${total}, version = version + 1
       WHERE id = ${payment.id}`,
     ...statements,
   ]);
@@ -123,11 +117,11 @@ const writeDown = Effect.fnUntraced(function* (attempt: Attempt, taken: TakenBac
 const without = (
   facts: ReadFacts,
   { id }: Payment,
-  lost: readonly { readonly source: string; readonly amount: number }[],
+  lost: readonly { readonly payment: string; readonly amount: number }[],
 ): ReadFacts => ({
   ...facts,
   payments: facts.payments.map((one) => {
-    const gone = lost.find(({ source: holder }) => holder === one.id)?.amount ?? 0;
+    const gone = lost.find(({ payment }) => payment === one.id)?.amount ?? 0;
     return {
       ...one,
       holdings: one.holdings.flatMap((holding) => {

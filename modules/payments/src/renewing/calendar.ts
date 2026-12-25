@@ -3,14 +3,9 @@ import * as Effect from "effect/Effect";
 
 import type { Subscription } from "../books/rows.ts";
 import { chargesAlone, Providers, providerNameFor } from "../providers.ts";
-import { graceDays, nextStep, type RenewalStep } from "../rules/renewals.ts";
+import { graceDays, nextStep } from "../rules/renewals.ts";
 
 const day = 86_400_000;
-
-export type Step = Omit<RenewalStep, "what"> & {
-  /** `start`: the older plans are over, and this one takes their place. */
-  readonly what: RenewalStep["what"] | "start";
-};
 
 /**
  * Hours that a charge without the buyer takes, or `null` if they pay the next one themselves. That is
@@ -26,13 +21,13 @@ export const hoursToCharge = Effect.fnUntraced(function* (one: Subscription) {
 });
 
 /** What happens next to a subscription. */
-export function stepOf(one: Subscription, takesHours: number | null): Step {
-  // Another plan pays for its record or its access now, and it only runs out.
-  if (one.replacedBy !== null) return { at: one.paidUntil, what: "end" };
-  const step = nextStep({ ...one, takesHours });
-  if (one.state !== "waiting" || step.at < one.startsAt) return step;
-  return { at: one.startsAt, what: "start" };
-}
+export const stepOf = (one: Subscription, takesHours: number | null) =>
+  nextStep({
+    ...one,
+    takesHours,
+    isReplaced: one.replacedBy !== null,
+    startsAt: one.state === "waiting" ? one.startsAt : null,
+  });
 
 /** How long access lasts: what is paid, and a week more while a card that failed is tried again. */
 export const periodOf = (one: Pick<Subscription, "paidUntil" | "renews">): Period => ({

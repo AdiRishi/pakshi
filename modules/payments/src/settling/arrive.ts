@@ -17,6 +17,7 @@ import type { SavedMethod } from "../provider/index.ts";
 import { beginPlan, moveCredit } from "../renewing/begin.ts";
 import { periodOf } from "../renewing/calendar.ts";
 import { reasonFor, saveSubscription } from "../renewing/saving.ts";
+import { isExpected } from "../rules/attempts.ts";
 import { covers, opensOf } from "../rules/opens.ts";
 import { NotAsAgreed } from "./not-as-agreed.ts";
 
@@ -219,8 +220,6 @@ export const refundAtOnce = Effect.fnUntraced(function* (
   const { now, unchanged, update, insert, attemptUnchanged, sql, note } = books;
   const records = yield* Records;
   const id = yield* nameFor("refund", attempt.id, "all");
-  const counts =
-    payment.state !== "paid" && payment.state !== "closed" && payment.terms === attempt.terms;
   const news = yield* nameFor("news", attempt.id, "came_too_late");
   const about = { payment: payment.id, subscription: payment.subscriptionId };
   return [
@@ -229,7 +228,7 @@ export const refundAtOnce = Effect.fnUntraced(function* (
     update("payments_attempts", attempt.id, { state: "paid", paidAt: at, reference, lookAt: null }),
     sql`UPDATE payments_subscriptions SET changing = NULL, version = version + 1
       WHERE changing = ${attempt.id}`,
-    ...(counts
+    ...(isExpected(payment, attempt)
       ? [
           update("payments", payment.id, {
             state: "paid",

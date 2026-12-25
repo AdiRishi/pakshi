@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 
 import {
   planReturn,
+  planTaken,
   recordsOf,
   type ArrivedPayment,
   type PaidSubscription,
@@ -209,4 +210,23 @@ it("ends both plans when the older one's payment goes back while the new one wai
     subscriptions: [subscription({ id: "silver", record: null, lastPayments: ["gold"] })],
   };
   expect(refund("gold", {}, facts)).toMatchObject({ back: ["4000 of gold"], ends: ["silver"] });
+});
+
+it("ends nothing while a bank has taken only a part", () => {
+  const holders = [
+    { payment: "gold", amount: 400 },
+    { payment: "silver", amount: 600 },
+  ];
+  expect(planTaken("silver", holders, 200)).toEqual({
+    lost: [{ payment: "silver", amount: 200 }],
+    isOver: false,
+  });
+  // What it gave to a later plan as credit went to the bank too.
+  expect(planTaken("silver", holders, 1000)).toEqual({
+    lost: [
+      { payment: "silver", amount: 600 },
+      { payment: "gold", amount: 400 },
+    ],
+    isOver: true,
+  });
 });

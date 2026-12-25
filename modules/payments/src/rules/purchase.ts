@@ -59,3 +59,23 @@ export function nothingToPay(sale: Sale, owns: Opens): "free" | "owned" | null {
   const onlyOpens = !sale.creates.length && !sale.for && sale.opens !== null;
   return onlyOpens && covers(owns, sale.opens) ? "owned" : null;
 }
+
+/**
+ * Whether an older payment for the same purchase answers a new start, so that nobody pays twice. A
+ * bill has one name for good, unless all of its money went back. Anybody can give a gift again.
+ */
+export function answersAgain(
+  payment: {
+    readonly state: "open" | "waiting" | "processing" | "paid" | "closed";
+    readonly amount: number;
+    readonly credit: number;
+    readonly refunded: number;
+  },
+  sale: Pick<Sale, "creates" | "opens" | "every" | "for">,
+) {
+  const { state, amount, credit, refunded } = payment;
+  if (state === "paid")
+    return sale.for !== null && sale.every === null && (refunded < amount || amount + credit === 0);
+  const isGift = !sale.for && !sale.creates.length && !sale.opens;
+  return (state === "waiting" || state === "processing") && !isGift;
+}
