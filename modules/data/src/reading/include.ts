@@ -8,7 +8,6 @@ import { Accounts } from "../accounts.ts";
 import type { Row } from "../contract/index.ts";
 import type { SiteCollections } from "../schema/collections.ts";
 import { holdsMany, isContent, type Collection } from "../schema/layout.ts";
-import { identifier } from "../schema/text.ts";
 import { textOf } from "../values/scalars.ts";
 import { present } from "./present.ts";
 import { columnsOf, type SavedRow, visible } from "./rows.ts";
@@ -52,7 +51,7 @@ export const include = Effect.fnUntraced(function* (
   const found = yield* batch(
     wanted.map(({ name, target }) => {
       const ids = JSON.stringify([...new Set(rows.flatMap((row) => listOf(row[name])))]);
-      const text = `SELECT ${columnsOf(target, "e", false)} FROM ${identifier(target.table)} e
+      const text = `SELECT ${columnsOf(target, "e", false)} FROM ${target.source} e
         WHERE e.id IN (SELECT value FROM json_each(?)) AND ${visible(target, "e")}
         ${isContent(target.definition) ? "AND e.language = ?" : ""}`;
       return sql.unsafe<SavedRow>(text, isContent(target.definition) ? [ids, language] : [ids]);

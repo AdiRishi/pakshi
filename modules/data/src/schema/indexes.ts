@@ -65,6 +65,9 @@ export function indexesOf(collection: Collection): readonly Index[] {
           make(["held_until"], " WHERE held_until IS NOT NULL"),
           make(["deleted_at"], " WHERE deleted_at IS NOT NULL"),
         ]),
+    ...(definition.made === "form"
+      ? [make(newest, " WHERE handled_at IS NULL AND deleted_at IS NULL")]
+      : []),
   ];
   return [...new Map(wanted.map((index) => [index.name, index])).values()];
 }

@@ -83,7 +83,8 @@ export function columnTypeOf(field: FieldDefinition) {
 export const holdsMany = (field: FieldDefinition) =>
   (field.kind === "select" || field.kind === "reference") && field.many === true;
 
-const answers: FieldDefinition = {
+/** What visitors answered to the questions of staff, each beside the question as it was asked. */
+export const answersField: FieldDefinition = {
   kind: "list",
   optional: true,
   label: "Answers",
@@ -95,7 +96,7 @@ const answers: FieldDefinition = {
 
 /** The fields of a collection, with the one that Pakshi adds for the questions of staff. */
 export const fieldsOf = ({ fields, staffQuestions }: CollectionDefinition): Fields =>
-  staffQuestions ? { ...fields, answers } : fields;
+  staffQuestions ? { ...fields, answers: answersField } : fields;
 
 export interface StoredField {
   readonly name: string;
@@ -110,21 +111,13 @@ export interface Collection {
   readonly name: string;
   readonly definition: CollectionDefinition;
   readonly table: string;
+  /** What a read selects from, as SQL. It is the table, unless somebody looks at drafts. */
+  readonly source: string;
+  /** `source` has a draft in it that nobody else sees. */
+  readonly isPreview?: true;
   readonly fields: ReadonlyMap<string, StoredField>;
-}
-
-export function openCollection(
-  name: string,
-  definition: CollectionDefinition,
-  placeOf: (table: string, key: string) => StoredField["place"],
-): Collection {
-  const table = tableOf(name, definition);
-  const fields = Object.entries(fieldsOf(definition)).map(([field, value]) => {
-    const key = keyOf(field, value);
-    const place = columnTypeOf(value) === null ? "more" : placeOf(table, key);
-    return [field, { name: field, field: value, key, place }] as const;
-  });
-  return { name, definition, table, fields: new Map(fields) };
+  /** The columns of what Pakshi keeps for every entry or record, by their public names. */
+  readonly system: ReadonlyMap<string, string>;
 }
 
 const systemColumns = {
@@ -139,11 +132,25 @@ const systemColumns = {
   content: { id: "id", publishedAt: "published_at" },
 } as const;
 
-/** The column of a value that Pakshi keeps for every entry or record, by its public name. */
-export function systemColumnOf({ definition }: Collection, name: string): string | undefined {
-  return new Map<string, string>(
-    Object.entries(isContent(definition) ? systemColumns.content : systemColumns.records),
-  ).get(name);
+export function openCollection(
+  name: string,
+  definition: CollectionDefinition,
+  placeOf: (table: string, key: string) => StoredField["place"],
+): Collection {
+  const table = tableOf(name, definition);
+  const fields = Object.entries(fieldsOf(definition)).map(([field, value]) => {
+    const key = keyOf(field, value);
+    const place = columnTypeOf(value) === null ? "more" : placeOf(table, key);
+    return [field, { name: field, field: value, key, place }] as const;
+  });
+  return {
+    name,
+    definition,
+    table,
+    source: identifier(table),
+    fields: new Map(fields),
+    system: new Map(Object.entries(systemColumns[isContent(definition) ? "content" : "records"])),
+  };
 }
 
 /** An extension's collection is called `<extension>/<name>`, and its own handlers hear about it. */
@@ -177,6 +184,9 @@ export const tableColumns = (definition: Pick<CollectionDefinition, "made">) =>
         "held_by TEXT",
         // Staff can still see it for 30 days.
         "deleted_at INTEGER",
+        // A colleague has dealt with what somebody sent. Only forms use these two.
+        "handled_at INTEGER",
+        "handled_by TEXT",
         "more TEXT NOT NULL DEFAULT '{}'",
       ];
 

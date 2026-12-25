@@ -11,7 +11,15 @@ import { identifier, literal } from "../schema/text.ts";
 import type { Change, Target } from "./changes.ts";
 import { cascade, remove } from "./deleting.ts";
 import { deletingRules, savingRules, type Rule } from "./rules.ts";
-import { held, insertRecord, targeted, updateRecord, type Bound, type Step } from "./saving.ts";
+import {
+  bringBackRecord,
+  held,
+  insertRecord,
+  targeted,
+  updateRecord,
+  type Bound,
+  type Step,
+} from "./saving.ts";
 
 /**
  * Turns changes into the statements of one batch. In this order: holds that ran out go, the places
@@ -36,7 +44,7 @@ export const statementsFor = Effect.fnUntraced(function* (
     ),
   );
   const remember = changes.flatMap((change) => {
-    if (change.change === "create") return [];
+    if (change.change === "create" || change.change === "bringBack") return [];
     const { text, values } =
       change.change === "release" ? held(change.target) : targeted(change.target);
     return capacitiesOf(collections, change.collection).map((capacity) =>
@@ -106,6 +114,13 @@ export const statementsFor = Effect.fnUntraced(function* (
             values,
           ),
           ...remove(collection, now).map((one) => run(one)),
+        ];
+      }
+      case "bringBack": {
+        const { target, version } = change;
+        return [
+          ...bringBackRecord(collection, target, version, now).map(step),
+          ...mustExist(target, null),
         ];
       }
       case "release": {

@@ -1,0 +1,57 @@
+import { labelOf } from "@repo/definition";
+import { Call, Site } from "@repo/runtime";
+import * as Effect from "effect/Effect";
+
+import { actionsOn, plainName } from "../actions/actions.ts";
+import { Collections } from "../schema/collections.ts";
+import { fieldsOf, type Collection } from "../schema/layout.ts";
+import { columnsFor, filtersFor } from "./columns.ts";
+import { allowed, isForContent, isForRecords } from "./find.ts";
+
+/** Everything that Studio needs to know about the site to draw its menu and its screens. */
+export const openStudio = Effect.fn("studio.open")(function* () {
+  const { staff, release } = yield* Call;
+  const { name, timeZone, languages, handlers } = release.definition;
+  const has = (area: "content" | "records") => staff?.areas.includes(area) === true;
+  const all = yield* (yield* Collections).all;
+  const theirs = [...all.values()].filter(
+    (collection) =>
+      (has("content") && isForContent(collection)) || (has("records") && isForRecords(collection)),
+  );
+
+  return {
+    name,
+    address: (yield* Site).address,
+    timeZone,
+    languages,
+    collections: theirs.map((collection: Collection) => {
+      const { definition } = collection;
+      return {
+        name: collection.name,
+        label: labelOf(collection.name, definition),
+        made: definition.made,
+        fields: fieldsOf(definition),
+        path: definition.path ?? null,
+        owned: definition.owned === true,
+        showIf: definition.showIf ?? {},
+        columns: columnsFor(collection),
+        filters: filtersFor(collection),
+        can: allowed(collection),
+        actions: actionsOn(collection, handlers).map(({ label, confirm, input, ...action }) => ({
+          name: action.name,
+          label,
+          confirm: confirm ?? null,
+          input,
+        })),
+      };
+    }),
+    reports: has("records")
+      ? handlers.reports.map(({ label, help, columns, ...report }) => ({
+          name: report.name,
+          label: label || plainName(report.name),
+          help: help ?? null,
+          columns,
+        }))
+      : [],
+  };
+});

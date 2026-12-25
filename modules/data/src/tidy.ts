@@ -56,6 +56,7 @@ export const tidy = Effect.fn("data.tidy")(function* () {
     ]);
   }
 
+  yield* sql`DELETE FROM pakshi_previews WHERE ends_at < ${yield* Clock.currentTimeMillis}`;
   yield* forgetOldReleases;
   yield* dropUnused().pipe(Effect.catchTag("SchemaError", Effect.die));
 });

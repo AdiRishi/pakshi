@@ -11,7 +11,7 @@ export interface SavedRow {
   readonly [column: string]: string | number | null;
 }
 
-const parseMore = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.JsonObject));
+export const parseMore = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.JsonObject));
 const parseList = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(Schema.Json)));
 
 const systemColumns = {
@@ -27,7 +27,7 @@ export const slugsInPath = ({ definition, fields }: Collection) =>
 
 /** What a read selects. A page needs its address in every language, so those come along. */
 export function columnsOf(collection: Collection, alias: string, whole: boolean) {
-  const { table, definition, fields } = collection;
+  const { source, definition, fields } = collection;
   const long = [...fields.values()].filter(({ field }) => field.kind === "transcript");
   const more =
     whole || !long.length
@@ -45,7 +45,7 @@ export function columnsOf(collection: Collection, alias: string, whole: boolean)
   if (isContent(definition)) {
     const slugs = slugsInPath(collection).map((name) => `, ${valueOf(collection, name, "l")}`);
     columns.push(`(SELECT json_group_array(json_array(l.language${slugs.join("")}))
-      FROM ${identifier(table)} l WHERE l.id = ${alias}.id) AS languages`);
+      FROM ${source} l WHERE l.id = ${alias}.id) AS languages`);
   }
   return columns.join(", ");
 }

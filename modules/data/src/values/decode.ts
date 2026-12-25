@@ -115,7 +115,7 @@ export function decode(fields: Fields, stored: Stored, options: Decoding, isPriv
       case "transcript": {
         const [id = "", lines = [], plain = ""] = readTranscript(value) ?? [];
         const url = fileOf({ id, private: hidden })?.url ?? "";
-        return { $transcript: { lines, plain, url } };
+        return { $transcript: { id, lines, plain, url } };
       }
       case "richText": {
         const [document = null, plain = ""] = readText(value) ?? [];

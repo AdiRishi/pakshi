@@ -50,6 +50,12 @@ export const held = ({ where }: Target): Condition => ({
   values: where.values,
 });
 
+/** Those that were deleted. A hold that ran out looks the same, and was never a record. */
+const deleted = ({ where }: Target): Condition => ({
+  text: `${where.text} AND e.deleted_at IS NOT NULL AND e.held_until IS NULL`,
+  values: where.values,
+});
+
 /** Lists what was saved, for the rules that look at it when the batch is done. */
 const touch = (
   { name, table }: Collection,
@@ -100,6 +106,24 @@ export function updateRecord(
       ];
     }),
     touch(collection, { text, values }, edit.fields),
+  ];
+}
+
+/** Everything about it is checked again, because its place may be taken by now. */
+export function bringBackRecord(
+  collection: Collection,
+  target: Target,
+  version: string,
+  now: number,
+): readonly Step[] {
+  const { text, values } = deleted(target);
+  return [
+    touch(collection, { text, values }, [...collection.fields.keys(), "accountId"]),
+    {
+      text: `UPDATE ${identifier(collection.table)} AS e
+        SET deleted_at = NULL, version = ?, updated_at = ? WHERE ${text}`,
+      values: [version, now, ...values],
+    },
   ];
 }
 
