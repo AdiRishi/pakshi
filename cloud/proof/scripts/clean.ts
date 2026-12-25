@@ -15,10 +15,11 @@ const cloud = openCloud({
   fetch: front.passOn,
 });
 const { unknown } = foundBy(await cloud.reconcile([]));
-const isData = /^(?:database|bucket|search database|search index|domain)$/u;
+/** Only these have the name of their project. */
+const isScript = /^(?:site|placeholder|runtime|site candidate|runtime candidate)$/u;
 const names = new Map(
   unknown.flatMap(({ kind, name, owner }) =>
-    owner !== null && !isData.test(kind) ? [[owner, name]] : [],
+    owner !== null && isScript.test(kind) ? [[owner, name]] : [],
   ),
 );
 for (const { owner } of unknown) if (owner !== null && !names.has(owner)) names.set(owner, "none");

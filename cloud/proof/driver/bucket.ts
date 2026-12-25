@@ -16,15 +16,20 @@ export async function askBucket(request: Request, bucket: R2Bucket) {
   const key = pathname.split("/").slice(2).join("/");
   if (method === "GET" && key === "") {
     const cursor = searchParams.get("continuation-token");
+    const delimiter = searchParams.get("delimiter");
     const found = await bucket.list({
       prefix: searchParams.get("prefix") ?? "",
       ...(cursor && { cursor }),
+      ...(delimiter && { delimiter }),
     });
     const next = found.truncated
       ? `<NextContinuationToken>${found.cursor}</NextContinuationToken>`
       : "";
+    const folders = found.delimitedPrefixes.map(
+      (folder) => `<CommonPrefixes><Prefix>${folder}</Prefix></CommonPrefixes>`,
+    );
     return new Response(
-      `<ListBucketResult>${found.objects.map(contentsOf).join("")}${next}</ListBucketResult>`,
+      `<ListBucketResult>${found.objects.map(contentsOf).join("")}${folders.join("")}${next}</ListBucketResult>`,
     );
   }
   if (method === "GET") {

@@ -47,7 +47,6 @@ const Written = Schema.Array(
   Schema.Struct({
     key: Schema.String,
     value: Schema.String,
-    metadata: Schema.optionalKey(Schema.Json),
   }),
 );
 const NewHostname = Schema.Struct({ hostname: Schema.String });
@@ -80,7 +79,7 @@ export function fakeCloud() {
    * a secret comes later or the same version is uploaded again.
    */
   const behind = new Map<string, FakeScript>();
-  const directory = new Map<string, { value: string; metadata?: Schema.Json }>();
+  const directory = new Map<string, { value: string }>();
   const objects = new Map<string, Uint8Array<ArrayBuffer>>();
   /** What R2 knows of each object beside its bytes. */
   const written = new Map<string, { etag: string; at: number }>();
@@ -183,6 +182,13 @@ export function fakeCloud() {
       const all = [...objects]
         .filter(([key]) => key.startsWith(prefix))
         .toSorted(([a], [b]) => (a < b ? -1 : 1));
+      if (searchParams.has("delimiter")) {
+        const names = all.flatMap(([key]) => key.slice(prefix.length).split("/", 1));
+        const folders = [...new Set(names)].map(
+          (name) => `<CommonPrefixes><Prefix>${prefix}${name}/</Prefix></CommonPrefixes>`,
+        );
+        return new Response(`<ListBucketResult>${folders.join("")}</ListBucketResult>`);
+      }
       const from = Number(searchParams.get("continuation-token") ?? 0);
       const page = all.slice(from, from + 1000).map(([key, { byteLength }]) => {
         const at = new Date(written.get(key)?.at ?? 0).toISOString();
@@ -221,9 +227,7 @@ export function fakeCloud() {
     if (path === "keys") {
       const prefix = searchParams.get("prefix") ?? "";
       return answer(
-        [...directory].flatMap(([name, { metadata }]) =>
-          name.startsWith(prefix) ? [{ name, ...(metadata !== undefined && { metadata }) }] : [],
-        ),
+        [...directory.keys()].filter((name) => name.startsWith(prefix)).map((name) => ({ name })),
       );
     }
     if (path === "bulk") {
@@ -253,9 +257,10 @@ export function fakeCloud() {
       hostnames.delete(id ?? "");
       return answer({ id: id ?? "" });
     }
+    const wanted = searchParams.get("hostname.exact");
     return answer(
       [...hostnames.values()]
-        .filter(({ hostname }) => hostname === searchParams.get("hostname.exact"))
+        .filter(({ hostname }) => wanted === null || hostname === wanted)
         .map((found) => ({ ...found, ...statusOf(found.status) })),
     );
   }

@@ -114,27 +114,42 @@ export const replaceObject = (key: string, body: Uint8Array, etag: string | null
 export const deleteObject = (key: string) =>
   Effect.asVoid(ask({ doing: `delete ${key}`, method: "DELETE", key }));
 
-/** The files whose key starts with `prefix`, each with the rest of its key. */
-export const listObjects = Effect.fn("listObjects")(function* (prefix: string) {
-  const all: { readonly key: string; readonly size: number; readonly writtenAt: number }[] = [];
+/** What R2 says about all keys that start with `prefix`, as the XML of each page. */
+const listPages = Effect.fnUntraced(function* (prefix: string, query: BucketRequest["query"] = {}) {
+  const pages: string[] = [];
   let next: string | undefined;
   do {
     const { bytes } = yield* ask({
       doing: `list the files in ${prefix}`,
       method: "GET",
       key: "",
-      query: { "list-type": "2", prefix, ...(next && { "continuation-token": next }) },
+      query: { "list-type": "2", prefix, ...query, ...(next && { "continuation-token": next }) },
     });
     const xml = new TextDecoder().decode(bytes);
-    for (const [, entry = ""] of xml.matchAll(/<Contents>(.*?)<\/Contents>/gsu))
-      all.push({
-        key: (partOf(entry, "Key") ?? "").slice(prefix.length),
-        size: Number(partOf(entry, "Size")),
-        writtenAt: Date.parse(partOf(entry, "LastModified") ?? ""),
-      });
+    pages.push(xml);
     next = partOf(xml, "NextContinuationToken");
   } while (next);
-  return all;
+  return pages;
+});
+
+/** The files whose key starts with `prefix`, each with the rest of its key. */
+export const listObjects = Effect.fn("listObjects")(function* (prefix: string) {
+  const pages = yield* listPages(prefix);
+  return pages
+    .flatMap((xml) => [...xml.matchAll(/<Contents>(.*?)<\/Contents>/gsu)])
+    .map(([, entry = ""]) => ({
+      key: (partOf(entry, "Key") ?? "").slice(prefix.length),
+      size: Number(partOf(entry, "Size")),
+      writtenAt: Date.parse(partOf(entry, "LastModified") ?? ""),
+    }));
+});
+
+/** The names of the folders in a folder, whose own key ends with a slash. */
+export const listFolders = Effect.fn("listFolders")(function* (folder: string) {
+  const pages = yield* listPages(folder, { delimiter: "/" });
+  return pages
+    .flatMap((xml) => [...xml.matchAll(/<CommonPrefixes>(.*?)<\/CommonPrefixes>/gsu)])
+    .map(([, entry = ""]) => (partOf(entry, "Prefix") ?? "").slice(folder.length, -1));
 });
 
 const minutesToUpload = 60;

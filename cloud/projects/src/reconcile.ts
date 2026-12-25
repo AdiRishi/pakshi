@@ -4,7 +4,10 @@ import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 
 import { listClockProjects, listDomains } from "./account/directory.ts";
+import { listHostnames } from "./account/hostnames.ts";
 import { listScripts } from "./account/scripts.ts";
+import { listFolderOwners } from "./builds/store.ts";
+import { listClaims } from "./claims.ts";
 import { readOwner, readSiteLabel } from "./deploy/labels.ts";
 import type { Wanted } from "./deploy/step.ts";
 import { nameInMark, Platform, type Project, searchEnding } from "./platform.ts";
@@ -45,8 +48,15 @@ type Kind =
   | "bucket"
   | "search database"
   | "search index"
+  /** The files of its builds. */
+  | "builds"
   | "clock"
-  | "domain";
+  /** Leads visitors to a project. */
+  | "domain"
+  /** Cloudflare for SaaS has it in the zone, and it can cost money. */
+  | "hostname"
+  /** Keeps a domain from all other projects. */
+  | "domain claim";
 /** These have the project's ID in their name. */
 const data: ReadonlySet<Kind> = new Set(["database", "bucket", "search database", "search index"]);
 /** And these have the project's name. */
@@ -86,6 +96,9 @@ export const reconcile = Effect.fn("reconcile")(function* (
   }));
   const ownerOf = (data: string) => (data.startsWith(start) ? data.slice(start.length) : null);
   const byName = new Map(projects.map((project) => [project.name, project]));
+  const claims = yield* listClaims;
+  const claimed = (kind: Kind, hostnames: Iterable<string>) =>
+    Array.from(hostnames, (name): Thing => ({ kind, name, owner: claims.get(name) ?? null }));
   const found = yield* Effect.all(
     [
       Effect.succeed([
@@ -128,13 +141,15 @@ export const reconcile = Effect.fn("reconcile")(function* (
       Effect.map(listClockProjects, (names) =>
         names.map((name): Thing => ({ kind: "clock", name, owner: byName.get(name)?.id ?? null })),
       ),
-      Effect.map(listDomains, (domains) =>
-        domains.map(({ hostname, project }): Thing => ({
-          kind: "domain",
-          name: hostname,
-          owner: byName.get(project ?? "")?.id ?? null,
-        })),
+      Effect.map(listFolderOwners, (ids) =>
+        ids.map((id): Thing => ({ kind: "builds", name: id, owner: id })),
       ),
+      Effect.map(listDomains, (hostnames) => claimed("domain", hostnames)),
+      Effect.map(
+        platform.domainsZone === null ? Effect.succeed([]) : listHostnames(platform.domainsZone),
+        (hostnames) => claimed("hostname", hostnames),
+      ),
+      Effect.succeed(claimed("domain claim", claims.keys())),
     ],
     { concurrency: 4 },
   );

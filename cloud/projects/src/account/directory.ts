@@ -16,14 +16,13 @@ const namespacePath = Effect.gen(function* () {
   return `/accounts/${id}/storage/kv/namespaces/${namespace}`;
 });
 
-/** `project` is the name that a list shows beside the key. */
-const write = Effect.fnUntraced(function* (key: string, value: string, project: string) {
+const write = Effect.fnUntraced(function* (key: string, value: string) {
   yield* call({
     doing: `write down ${key}`,
     permission,
     method: "PUT",
     path: `${yield* namespacePath}/bulk`,
-    body: [{ key, value, metadata: { project } }],
+    body: [{ key, value }],
     answer: Schema.Unknown,
   });
 });
@@ -46,35 +45,23 @@ const list = Effect.fnUntraced(function* (prefix: string) {
     method: "GET",
     path: `${yield* namespacePath}/keys`,
     query: { prefix },
-    answer: Schema.Array(
-      Schema.Struct({
-        name: Schema.String,
-        metadata: Schema.optionalKey(Schema.Struct({ project: Schema.String })),
-      }),
-    ),
+    answer: Schema.Array(Schema.Struct({ name: Schema.String })),
   });
-  return keys.map(({ name, metadata }) => ({
-    name: name.slice(prefix.length),
-    project: metadata?.project ?? null,
-  }));
+  return keys.map(({ name }) => name.slice(prefix.length));
 });
 
 /** Lets the clock wake a project every minute. Doing it twice changes nothing. */
-export const startClock = (project: string) => write(directory.project(project), "1", project);
+export const startClock = (project: string) => write(directory.project(project), "1");
 export const stopClock = (project: string) => remove(directory.project(project));
 /** The names of the projects that the clock wakes. */
-export const listClockProjects = Effect.map(list(directory.project("")), (keys) =>
-  keys.map(({ name }) => name),
-);
+export const listClockProjects = list(directory.project(""));
 
 /** Sends the visitors of a hostname to a project. */
 export const connectDomain = (hostname: string, project: string) =>
-  write(directory.domain(hostname), project, project);
+  write(directory.domain(hostname), project);
 export const disconnectDomain = (hostname: string) => remove(directory.domain(hostname));
-/** All hostnames, each with the name of its project. */
-export const listDomains = Effect.map(list(directory.domain("")), (keys) =>
-  keys.map(({ name: hostname, project }) => ({ hostname, project })),
-);
+/** All hostnames that lead to a project. */
+export const listDomains = list(directory.domain(""));
 
 /** Ends the runs of its workflows that sleep, whenever they wake up. */
-export const tellGone = (project: string) => write(directory.gone(project), "1", project);
+export const tellGone = (project: string) => write(directory.gone(project), "1");

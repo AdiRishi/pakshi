@@ -40,6 +40,25 @@ export const findHostname = Effect.fn("findHostname")(function* (zone: string, h
   return found ?? null;
 });
 
+const hostnamesAtOnce = 50;
+
+/** All hostnames of customers in the zone. Cloudflare gives them by numbered pages. */
+export const listHostnames = Effect.fn("listHostnames")(function* (zone: string) {
+  const all: string[] = [];
+  for (let page = 1; ; page += 1) {
+    const found = yield* call({
+      doing: "list the domains of customers",
+      permission,
+      method: "GET",
+      path: `/zones/${zone}/custom_hostnames`,
+      query: { page: String(page), per_page: String(hostnamesAtOnce) },
+      answer: Schema.Array(CustomHostname),
+    });
+    all.push(...found.map(({ hostname }) => hostname));
+    if (found.length < hostnamesAtOnce) return all;
+  }
+});
+
 export const createHostname = (zone: string, hostname: string) =>
   call({
     doing: `add the domain ${hostname}`,

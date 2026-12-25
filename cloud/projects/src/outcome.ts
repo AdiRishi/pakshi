@@ -11,7 +11,7 @@ export class Refused extends Schema.TaggedError<Refused, { readonly brand: uniqu
   }
 }
 
-/** Nothing is wrong. The same call goes on from here in a minute. */
+/** This passes by itself, as a rule. The same call goes on from here in a minute. */
 export class Later extends Schema.TaggedError<Later, { readonly brand: unique symbol }>(
   "@repo/cloud-projects/Later",
 )("Later", { reason: Schema.String }) {
@@ -22,7 +22,7 @@ export class Later extends Schema.TaggedError<Later, { readonly brand: unique sy
 
 export type Outcome<Found = unknown> =
   | ({ readonly status: "done" } & Found)
-  /** Nothing is wrong. Ask for the same again in a minute. */
+  /** This passes by itself, as a rule. Ask for the same again in a minute, and count how often. */
   | { readonly status: "later"; readonly reason: string }
   /** It can't be done, and nothing changed for visitors. `reason` is for whoever asked. */
   | { readonly status: "refused"; readonly reason: string };

@@ -27,8 +27,10 @@ Every method gives one of these, except `publishRuntime`, which gives nothing. A
 | `status`  | What to do                                                        |
 | --------- | ----------------------------------------------------------------- |
 | `done`    | Nothing. What the method found is beside it.                      |
-| `later`   | Ask for the same again in a minute. Nothing is wrong.             |
+| `later`   | Ask for the same again in a minute, and count how often.          |
 | `refused` | Show `reason` to whoever asked. Nothing has changed for visitors. |
+
+One `later` means nothing, but `later` has no end: a project whose Runtime never answers gets it each time. Tell the operator after ten in a row, with the last `reason`.
 
 Everything that changes a project's scripts or domains holds the project while it works, and any other change gets `later`. So nobody who calls has to put a deployment, a secret and a domain in order. The one that holds it renews a small file in the bucket every 15 seconds. If its process dies, the next one goes on after a minute.
 
@@ -97,7 +99,7 @@ Show the records first, and call `setDomain` once they are set. A resolver can r
 - `openLiveRuntime` gives the address of the project's Runtime and the headers with which it takes orders. `pakshi import` needs only these. A backup and a restore copy files with them, and also need the project's D1 database, which only the Cloud site can reach.
 - `isNameTaken` gives `isTaken`. It asks Cloudflare, also about deleted projects, after `refuseProjectName` from `@repo/cloud-contract` had no objection.
 - `publishRuntime` stores a version of Pakshi's Runtime with Studio. No project gets it until its record says so.
-- `reconcile(projects)` lists what Cloudflare has without a project, what a project misses, and which project runs something else than is wanted. It changes nothing. Run it after the Cloud site was restored from a backup.
+- `reconcile(projects)` lists what Cloudflare and the bucket have without a project, what a project misses, and which project runs something else than is wanted. It changes nothing. Run it after the Cloud site was restored from a backup.
 
 ## What one project may use
 

@@ -42,7 +42,8 @@ export const findDeleted = Effect.fnUntraced(function* (name: string) {
 });
 
 /** The value is the ID of the project, because two projects can want one name after a restore. */
-const domainKey = (hostname: string) => `domains/${hostname}`;
+const domainsFolder = "domains/";
+const domainKey = (hostname: string) => domainsFolder + hostname;
 /** So that a project finds its own without a look at everybody's. */
 const ownFolder = (project: Project) => `${folderOf(project)}domains/`;
 
@@ -66,6 +67,19 @@ export const claimDomain = Effect.fnUntraced(function* (project: Project, hostna
 export const releaseDomain = Effect.fnUntraced(function* (project: Project, hostname: string) {
   yield* deleteObject(domainKey(hostname));
   yield* deleteObject(ownFolder(project) + hostname);
+});
+
+/** The ID of the project of each domain, by its hostname. */
+export const listClaims = Effect.gen(function* () {
+  const claims = yield* Effect.forEach(
+    yield* listObjects(domainsFolder),
+    ({ key: hostname }) =>
+      Effect.map(readObject(domainKey(hostname)), (found) =>
+        found ? [[hostname, new TextDecoder().decode(found.bytes)] as const] : [],
+      ),
+    { concurrency: 16 },
+  );
+  return new Map(claims.flat());
 });
 
 export const listOwnDomains = (project: Project) =>

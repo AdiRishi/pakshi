@@ -4,12 +4,15 @@ import { BuildManifest, fingerprint } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { deleteObject, readObject, writeObject } from "../account/bucket.ts";
+import { deleteObject, listFolders, readObject, writeObject } from "../account/bucket.ts";
 import { Refused } from "../outcome.ts";
 import type { Project } from "../platform.ts";
 
+const allFolders = "projects/";
 /** The folder of a project in the bucket with all builds. */
-export const folderOf = ({ id }: Project) => `projects/${id}/`;
+export const folderOf = ({ id }: Project) => `${allFolders}${id}/`;
+/** The IDs of all projects that have one. */
+export const listFolderOwners = listFolders(allFolders);
 export const filesFolder = (project: Project) => `${folderOf(project)}files/`;
 export const fileKey = (project: Project, hash: string) => filesFolder(project) + hash;
 export const buildsFolder = (project: Project) => `${folderOf(project)}builds/`;

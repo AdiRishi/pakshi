@@ -288,6 +288,7 @@ it("never gives away the name of a deleted project", async () => {
 it("never touches a project with the same name, and finds what has no record", async () => {
   const walks = await openWalks();
   await walks.deploy(buildOf("one", { search }));
+  await walks.connect("www.walks.example");
   const other = await openWalks(walks.account, "other-id");
   expect(await other.deploy(buildOf("theirs"))).toEqual({
     status: "refused",
@@ -315,11 +316,17 @@ it("never touches a project with the same name, and finds what has no record", a
       "search database",
       "bucket",
       "search index",
+      "builds",
+      "domain",
+      "hostname",
+      "domain claim",
     ].map((kind) => [kind, "walks-id"]),
   );
   expect(missing.map(({ kind }) => kind)).toEqual(["site", "runtime", "database", "bucket"]);
   const find = () => walks.cloud.reconcile([{ ...walks.project, wanted: walks.wanted() }]);
-  expect(await find()).toMatchObject({ unknown: [], missing: [], behind: [] });
+  // The other project never got further than uploading its build.
+  const builds = { kind: "builds", name: "other-id", owner: "other-id" };
+  expect(await find()).toMatchObject({ unknown: [builds], missing: [], behind: [] });
   await walks.wantBuild(buildOf("two"));
   expect(await find()).toMatchObject({ behind: ["walks"] });
 });
