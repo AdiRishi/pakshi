@@ -3,12 +3,13 @@ import * as Effect from "effect/Effect";
 
 import { again, Books } from "../books/books.ts";
 import { together } from "../books/change.ts";
+import { names } from "../books/names.ts";
 import { newRefund, type Attempt, type Cause, type Payment, type Refund } from "../books/rows.ts";
 import type { TakenBack } from "../provider/index.ts";
 import { Providers } from "../providers.ts";
-import { planReturn, planTaken } from "../rules/returns.ts";
-import { carryOut } from "./carry-out.ts";
-import { readFacts, type ReadFacts } from "./facts.ts";
+import { announce } from "../receipts/announce.ts";
+import { pausePlans, takenAlert, takenIsDecided } from "./decide.ts";
+import { takeOut } from "./what-is-gone.ts";
 
 /**
  * Compares what went back for one payment with our books. What Pakshi didn't ask for is a dispute, or
@@ -22,7 +23,96 @@ export const compareTakenBack = Effect.fnUntraced(function* (attempt: Attempt) {
   for (const taken of all) yield* again(writeDown(attempt, taken, provider.name));
 });
 
-const disputeAlert = (id: string) => `dispute:${id}`;
+/**
+ * Takes money that is gone out of the books, and asks staff what that means for what was bought. It
+ * cancels nothing and gives nothing else back.
+ */
+const takeAway = Effect.fnUntraced(function* (
+  attempt: Attempt,
+  payment: Payment,
+  { id, amount }: TakenBack,
+  cause: Cause,
+) {
+  const { alertStaff } = yield* Books;
+  // Otherwise it was a second payment for the same thing, or one that went back already.
+  const isTheirs = payment.paidBy === attempt.id && payment.state === "paid";
+  const gone = isTheirs ? yield* takeOut(payment, amount.minor) : null;
+  const paused = gone && (yield* pausePlans(payment.id));
+  const total = gone?.total ?? 0;
+  return {
+    total,
+    change: together(
+      gone && gone.change,
+      paused && paused.change,
+      yield* alertStaff(
+        takenAlert(id),
+        { payment: payment.id },
+        {
+          _tag: "taken_back",
+          cause,
+          pauses: paused?.pauses ?? false,
+          beyond: total < amount.minor,
+        },
+      ),
+    ),
+  };
+});
+
+const writeDown = Effect.fnUntraced(function* (
+  attempt: Attempt,
+  taken: TakenBack,
+  provider: string,
+) {
+  const { sql, save, payments, refunds, note } = yield* Books;
+  const payment = yield* payments.one(attempt.paymentId);
+  if (!payment) return;
+  const [known] = yield* refunds.find(
+    sql`attempt_id = ${attempt.id} AND (id = ${taken.id} OR name = ${taken.id})`,
+  );
+  if (known) return yield* writeDecision(known, taken);
+  // The owner has the money of a dispute that they won.
+  if (taken.decided === "won") return;
+
+  const { id, amount } = taken;
+  const about = { payment: payment.id };
+  const cause = causeOf(taken, provider, (yield* names).isOurs(id));
+  const { total, change } = yield* takeAway(attempt, payment, taken, cause);
+  const createdAt = yield* Clock.currentTimeMillis;
+  const refund = newRefund({
+    id,
+    request: id,
+    paymentId: payment.id,
+    source: payment.id,
+    attemptId: attempt.id,
+    amount: amount.minor,
+    currency: amount.currency,
+    kind: kinds[cause._tag],
+    cause,
+    state: "done",
+    lookAt: null,
+    createdAt,
+    doneAt: taken.at.getTime(),
+  });
+  yield* save(
+    together(
+      yield* note(about, { _tag: "taken_back", cause }),
+      change,
+      refunds.insert(refund),
+      total > 0 &&
+        (yield* announce("refunded", [id, payment.id], about, {
+          amount: total,
+          disputed: cause._tag === "dispute",
+        })),
+    ),
+  );
+});
+
+const kinds = { dispute: "dispute", dashboard: "dashboard", forgotten: "asked" } as const;
+
+const causeOf = ({ why, amount, decided }: TakenBack, provider: string, isOurs: boolean) => {
+  if (why === "dispute") return { _tag: "dispute", amount, decided } as const;
+  return { _tag: isOurs ? "forgotten" : "dashboard", amount, provider } as const;
+};
 
 /** A bank takes weeks for this, and an appeal can change what it said. */
 const writeDecision = Effect.fnUntraced(function* (
@@ -30,7 +120,7 @@ const writeDecision = Effect.fnUntraced(function* (
   { decided }: TakenBack,
 ) {
   if (cause._tag !== "dispute" || decided === null || cause.decided === decided) return;
-  const { sql, save, changedIf, refunds, note, solved } = yield* Books;
+  const { sql, save, changedIf, refunds, note } = yield* Books;
   yield* save(
     together(
       {
@@ -51,111 +141,10 @@ const writeDecision = Effect.fnUntraced(function* (
           decided,
         },
       ),
-      yield* solved(disputeAlert(id)),
+      decided === "won"
+        ? yield* takenIsDecided(paymentId, { only: takenAlert(id) })
+        : sql`UPDATE payments_attention SET alert = json_set(alert, '$.cause.decided', ${decided})
+            WHERE about = ${takenAlert(id)} AND solved_at IS NULL`,
     ),
   );
-});
-
-const writeDown = Effect.fnUntraced(function* (
-  attempt: Attempt,
-  taken: TakenBack,
-  provider: string,
-) {
-  const { sql, save, payments, refunds, note, alertStaff } = yield* Books;
-  const [known] = yield* refunds.find(
-    sql`attempt_id = ${attempt.id} AND (id = ${taken.id} OR name = ${taken.id})`,
-  );
-  if (known) return yield* writeDecision(known, taken);
-  const payment = yield* payments.one(attempt.paymentId);
-  // The owner has the money of a dispute that they won.
-  if (!payment || taken.decided === "won") return;
-
-  const { minor, currency } = taken.amount;
-  const isDispute = taken.why === "dispute";
-  const cause: Cause = isDispute
-    ? { _tag: "dispute", amount: taken.amount, decided: taken.decided }
-    : { _tag: "dashboard", amount: taken.amount, provider };
-  const row = refunds.insert(
-    newRefund({
-      id: taken.id,
-      request: taken.id,
-      paymentId: payment.id,
-      source: payment.id,
-      attemptId: attempt.id,
-      amount: minor,
-      currency,
-      kind: isDispute ? "dispute" : "dashboard",
-      cause,
-      state: "done",
-      lookAt: null,
-      createdAt: yield* Clock.currentTimeMillis,
-      doneAt: taken.at.getTime(),
-    }),
-  );
-  // It was a second payment for the same thing, or one that went back already.
-  if (payment.paidBy !== attempt.id || payment.state !== "paid") return yield* save(together(row));
-
-  const holders = yield* sql<{ payment: string; amount: number }>`
-    SELECT payment_id AS payment, amount FROM payments_holdings
-    WHERE source = ${payment.id} AND amount > 0 ORDER BY payment_id`;
-  const { lost, isOver } = planTaken(payment.id, holders, minor);
-  const total = lost.reduce((sum, one) => sum + one.amount, 0);
-  const facts = without(yield* readFacts({ payment }), payment, lost);
-  const everything = {
-    target: { payment: payment.id },
-    amount: null,
-    currency: null,
-    keep: false,
-    anyway: true,
-  };
-  const plan = isOver
-    ? planReturn(everything, facts)
-    : { parts: [], removes: [], closes: [], ends: [] };
-  if ("refused" in plan) return yield* Effect.die(new Error(`Nothing refuses it: ${plan.refused}`));
-  yield* save(
-    together(
-      yield* note({ payment: payment.id }, { _tag: "taken_back", cause }),
-      yield* carryOut(facts, plan, {
-        request: taken.id,
-        cause,
-        target: payment.id,
-        once: null,
-        asked: null,
-        alreadyBack: { source: payment.id, amount: total },
-      }),
-      sql`UPDATE payments SET refunded = refunded + ${total}, version = version + 1
-        WHERE id = ${payment.id}`,
-      row,
-      lost.map(
-        (one) => sql`UPDATE payments_holdings SET amount = amount - ${one.amount}
-          WHERE payment_id = ${one.payment} AND source = ${payment.id}`,
-      ),
-      isDispute &&
-        taken.decided === null &&
-        (yield* alertStaff(
-          disputeAlert(taken.id),
-          { payment: payment.id },
-          { _tag: "dispute", amount: taken.amount, keeps: !isOver },
-        )),
-    ),
-  );
-});
-
-/** The same facts, after the bank has taken this money. */
-const without = (
-  facts: ReadFacts,
-  { id }: Payment,
-  lost: readonly { readonly payment: string; readonly amount: number }[],
-): ReadFacts => ({
-  ...facts,
-  payments: facts.payments.map((one) => {
-    const gone = lost.find(({ payment }) => payment === one.id)?.amount ?? 0;
-    return {
-      ...one,
-      holdings: one.holdings.flatMap((holding) => {
-        const amount = holding.amount - (holding.source === id ? gone : 0);
-        return amount > 0 ? [{ ...holding, amount }] : [];
-      }),
-    };
-  }),
 });

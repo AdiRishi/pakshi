@@ -188,4 +188,8 @@ export const migrations: Migrations = [
     /* Where the buyer pays, as the provider said it when it opened the checkout. */
     `ALTER TABLE payments_attempts ADD COLUMN page TEXT`,
   ],
+  [
+    /* A plan that waits until staff have decided about its money. */
+    `ALTER TABLE payments_subscriptions ADD COLUMN paused INTEGER NOT NULL DEFAULT 0`,
+  ],
 ];

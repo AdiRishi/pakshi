@@ -169,10 +169,14 @@ it("takes the parcel of a cancelled order back into the stock", async () => {
   ).rejects.toThrow("cancelled before it was sent");
 });
 
-it("cancels an order whose money the buyer's bank took back", async () => {
+it("keeps an order whose money the buyer's bank took back, until staff cancel it", async () => {
   const shop = await openShop();
   const { asha, jumper, id } = await sellOne(shop);
   await shop.takeBack(5445);
+  expect(await asha.order(id)).toMatchObject({ status: "paid" });
+  await shop.staff("shop.cancel_order", { id });
+  await shop.settle();
+  expect(await shop.staff("money.alerts", {})).toEqual([]);
   expect(await asha.order(id)).toMatchObject({ status: "cancelled" });
   expect((await stockOf(shop, jumper.id))(jumper.ids["S"])).toMatchObject({ stock: 9, toSend: 0 });
   expect(await shop.refunds()).toHaveLength(1);

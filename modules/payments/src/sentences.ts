@@ -132,6 +132,13 @@ export const causeWords = Cause.match({
       fr: `Quelqu'un a remboursé ${fr} chez ${provider}.`,
     };
   },
+  forgotten: ({ amount, provider }) => {
+    const { en, fr } = sum(amount);
+    return {
+      en: `Pakshi gave ${en} back with ${provider}, and a backup that was put back since doesn't know why.`,
+      fr: `Pakshi a remboursé ${fr} avec ${provider}, et la sauvegarde remise en place depuis ne dit pas pourquoi.`,
+    };
+  },
 });
 
 export const noteWords = Note.match({
@@ -170,13 +177,12 @@ export const noteWords = Note.match({
     fr: `Remboursé à la main par ${staff}.`,
   }),
   taken_back: ({ cause }) => causeWords(cause),
+  left_as_it_is: ({ staff }) => ({
+    en: `${staff} left it as it is.`,
+    fr: `${staff} n'a rien changé.`,
+  }),
   dispute_decided: ({ amount, decided }) => decisionWords(amount, decided),
-  cancelled: ({ cause }) =>
-    together(
-      { en: "It was cancelled.", fr: "Annulé." },
-      // What a bank or a dashboard took back is in the story already.
-      cause._tag === "site" || cause._tag === "staff" ? causeWords(cause) : null,
-    ),
+  cancelled: ({ cause }) => together({ en: "It was cancelled.", fr: "Annulé." }, causeWords(cause)),
 
   starts_later: () => ({
     en: "They chose a plan that starts later.",
@@ -206,6 +212,10 @@ export const noteWords = Note.match({
     en: "The buyer paid for something that Pakshi doesn't know, so they approve the next payment themselves.",
     fr: "L'acheteur a payé quelque chose que Pakshi ne connaît pas. Il validera donc lui-même le prochain paiement.",
   }),
+  paused: () => ({
+    en: "Money that was paid for this went back. It goes on, and nothing is charged until somebody here has decided.",
+    fr: "De l'argent payé pour ceci a été repris. L'abonnement continue, et rien n'est débité avant votre décision.",
+  }),
   stopped: ({ by }) =>
     ({
       buyer: {
@@ -232,16 +242,38 @@ export const noteWords = Note.match({
 });
 
 /** What only a person can decide or do, and what that is. */
-export const alertWords = (alert: Alert, timeZone: string): Words =>
-  Alert.match(alert, {
-    dispute: ({ amount, keeps }) =>
+export const alertWords = (alert: Alert | null, timeZone: string): Words => {
+  if (!alert)
+    return {
+      en: "Pakshi can't read this one. Look at your payment provider whether anything is open.",
+      fr: "Pakshi n'arrive pas à lire ceci. Vérifiez chez votre prestataire si quelque chose reste ouvert.",
+    };
+  return Alert.match(alert, {
+    taken_back: ({ cause, pauses, beyond }) =>
       together(
-        causeWords({ _tag: "dispute", amount, decided: null }),
-        keeps ? { en: "They keep what they bought.", fr: "L'achat reste valable." } : null,
+        causeWords(cause),
+        beyond
+          ? {
+              en: "That is more than was left of this payment, so the buyer may have some of it twice.",
+              fr: "C'est plus que ce qui restait de ce paiement. L'acheteur en a donc peut-être reçu une partie deux fois.",
+            }
+          : null,
+        cause._tag === "dispute" && cause.decided === null
+          ? {
+              en: "You can object at your payment provider.",
+              fr: "Vous pouvez contester chez votre prestataire de paiement.",
+            }
+          : null,
         {
-          en: "You can object at your payment provider.",
-          fr: "Vous pouvez contester chez votre prestataire de paiement.",
+          en: "What they bought isn't cancelled. Decide whether to cancel it, give back the rest, or leave it as it is.",
+          fr: "L'achat n'est pas annulé. Décidez de l'annuler, de rembourser le reste ou de ne rien changer.",
         },
+        pauses
+          ? {
+              en: "The membership waits for that. Until then it goes on, and nothing is charged.",
+              fr: "L'abonnement attend votre décision. D'ici là, il continue et rien n'est débité.",
+            }
+          : null,
       ),
     unknown_money: ({ amount, provider, email, reference }) => {
       const { en, fr } = sum(amount);
@@ -336,3 +368,4 @@ export const alertWords = (alert: Alert, timeZone: string): Words =>
       fr: `Une sauvegarde a été remise en place, et ${provider} ne peut pas dire ce qui a été payé depuis le ${dateText(since, "fr", timeZone)}. Comparez sa liste avec celle d'ici.`,
     }),
   });
+};

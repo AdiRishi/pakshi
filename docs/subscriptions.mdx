@@ -244,6 +244,7 @@ With `every` and neither `creates`, `opens` nor `for`, it is a monthly gift.
 - **`payment.paid` comes for every renewal.** Check `payment.renewal` before you welcome somebody.
 - **`subscriptions()` leaves out what is over.** In a handler, pass `{ accountId }`.
 - **A new price in Studio is for new members.** Those who joined go on at their price until they start the new one. A buyer has to agree to a new price.
+- **A dispute ends nothing.** If the buyer's bank takes a payment back, staff [decide in Studio](./payments.mdx#give-money-back) what happens to the subscription. It goes on until then without a charge, also after `paidUntil`. If staff leave it as it is, the next period begins on that day.
 - **A refund of the last payment ends the subscription.** To give back a month and keep the membership, use `refund(payment.id, { keep: true })`.
 
 ## Refusals

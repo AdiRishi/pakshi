@@ -63,10 +63,11 @@ it("goes on from yesterday's database without charging anybody twice", async () 
   expect(await cara.payment(gift)).toMatchObject({ status: "paid", refunded: money(300) });
   expect(await site.bank.refunds()).toHaveLength(1);
 
-  // Nobody can know what this was for, so staff decide.
+  // Nobody can know what these were for, so staff decide.
   expect(await fay.payment(lost)).toBeNull();
   expect(await fay.plans()).toMatchObject([{ title: "The club", renewal: "by_link" }]);
   expect(await site.staff("money.alerts", {})).toMatchObject([
+    { payment: gift, words: expect.stringContaining("Pakshi gave £3.00 back") },
     { words: expect.stringContaining("fay@home.example paid £30.00") },
   ]);
   const { bank, ours } = await checkBooks(site);

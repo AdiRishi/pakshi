@@ -9,13 +9,13 @@ import { nameFor } from "../books/names.ts";
 import type { StaffInput } from "../contract/staff.ts";
 import { actAt } from "../jobs.ts";
 import { Providers } from "../providers.ts";
+import { decideTaken } from "../refunding/decide.ts";
 import { readFacts } from "../refunding/facts.ts";
 import { startRefund, stateOf } from "../refunding/refund.ts";
 import { totalOf } from "../rules/money.ts";
 import { planReturn } from "../rules/returns.ts";
+import { staffName } from "./lines.ts";
 import { missing } from "./payments.ts";
-
-const staffName = Effect.map(Call, ({ staff }) => staff?.name ?? "");
 
 /** What can go back, and what would end with it. The rules answer it as they answer a refund. */
 export const prepareRefund = Effect.fnUntraced(function* ({
@@ -34,9 +34,10 @@ export const prepareRefund = Effect.fnUntraced(function* ({
   // What was paid by itself for the same thing doesn't go back unless staff write that amount.
   const isUsual = !("refused" in planReturn({ ...everything, anyway: false }, facts));
 
-  const ownOpens = subscriptionId === null && accountId !== null ? opens : null;
+  const isOver = payment.cancelledAt !== null;
+  const ownOpens = subscriptionId === null && accountId !== null && !isOver ? opens : null;
   const memberships = all.ends.flatMap((one) => facts.rows.subscriptions.get(one)?.title ?? []);
-  const order = payment.goods !== null && payment.cancelledAt === null ? payment.title : null;
+  const order = payment.goods !== null && !isOver ? payment.title : null;
   const canCancel =
     all.removes.length > 0 || memberships.length > 0 || ownOpens !== null || order !== null;
   const others = Map.groupBy(all.parts, (part) => part.payment);
@@ -94,6 +95,7 @@ export const refundByStaff = Effect.fnUntraced(function* ({
     cause: { _tag: "staff", name: yield* staffName },
     seen,
   }).pipe(Effect.provideService(Call, { ...call, extension: found.extension }));
+  yield* decideTaken(payment);
   return null;
 });
 

@@ -26,6 +26,8 @@ export const Note = Schema.TaggedUnion({
   given_by_hand: { staff: Text },
   /** A bank or the provider's dashboard took it, before Pakshi knew. */
   taken_back: { cause: Cause },
+  /** Money was taken back, and somebody decided that nothing else changes. */
+  left_as_it_is: { staff: Text },
   /** After an appeal, `before` is what the bank said first. */
   dispute_decided: {
     refund: Text,
@@ -42,7 +44,10 @@ export const Note = Schema.TaggedUnion({
   link_sent: {},
   card_changed: { card: Text },
   card_forgotten: {},
+  /** Nothing is charged to them without their approval. */
   needs_buyer: {},
+  /** Staff have to decide first. */
+  paused: {},
   stopped: { by: Schema.Literals(["buyer", "site"]) },
   stopped_by_staff: { staff: Text, now: Schema.Boolean },
   kept: {},
@@ -52,7 +57,11 @@ export type Note = typeof Note.Type;
 
 /** What only a person can decide or do. */
 export const Alert = Schema.TaggedUnion({
-  dispute: { amount: Amount, keeps: Schema.Boolean },
+  /**
+   * Money went back, and nobody here asked for that. `pauses`: a plan waits until staff have decided.
+   * `beyond`: it was more than was left of the payment.
+   */
+  taken_back: { cause: Cause, pauses: Schema.Boolean, beyond: Schema.Boolean },
   /** The provider has money that this database knows nothing about. */
   unknown_money: {
     amount: Amount,

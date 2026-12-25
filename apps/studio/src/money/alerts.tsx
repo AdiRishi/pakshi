@@ -4,13 +4,14 @@ import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { api } from "../api.ts";
+import { api, ask } from "../api.ts";
 import { Button } from "../components/button.tsx";
 import { FormDialog } from "../components/dialog.tsx";
 import { Notice } from "../components/states.tsx";
 import { toasts } from "../components/toasts.tsx";
 import { useExplain } from "../errors.ts";
-import { alertsQuery, type Alert } from "./data.ts";
+import { alertsQuery, type Alert, type Payment } from "./data.ts";
+import { Refund } from "./refund.tsx";
 import { SecondStep } from "./second-step.tsx";
 
 /** Everything about money that needs a decision, before the list of payments. */
@@ -63,14 +64,29 @@ function OneOfAll({ alert }: { alert: Alert }) {
 }
 
 /** On the page of the payment or the membership that they are about. */
-export const OwnAlerts = ({ alerts }: { alerts: readonly Alert[] }) =>
+export const OwnAlerts = ({
+  alerts,
+  payment,
+}: {
+  alerts: readonly Alert[];
+  /** The one that this page is about. */
+  payment?: Payment;
+}) =>
   alerts.length > 0 && (
     <div className="mb-6 grid gap-3">
-      {alerts.map(({ about, words, refund }) => (
+      {alerts.map(({ about, words, refund, wantsDecision }) => (
         <Notice
           key={about}
           tone="attention"
-          action={refund === null ? <Solve about={about} /> : <SettleRefund refund={refund} />}
+          action={
+            refund !== null ? (
+              <SettleRefund refund={refund} />
+            ) : wantsDecision && payment ? (
+              <Decide about={about} payment={payment} />
+            ) : (
+              <Solve about={about} />
+            )
+          }
         >
           <span className="wrap-anywhere">{words}</span>
         </Notice>
@@ -78,7 +94,24 @@ export const OwnAlerts = ({ alerts }: { alerts: readonly Alert[] }) =>
     </div>
   );
 
-function Solve({ about }: { about: string }) {
+/** Money of a sale went to the bank or came back from it, and only a person knows what that means. */
+function Decide({ about, payment }: { about: string; payment: Payment }) {
+  const { t } = useTranslation();
+  const { data } = useQuery(ask("money.prepare_refund", { payment: payment.id }));
+  const [way, setWay] = useState<"cancel" | "keep">();
+  return (
+    <>
+      {data?.cancels && <Button onClick={() => setWay("cancel")}>{t("refund.cancelTitle")}</Button>}
+      {data && data.left.$money[0] > 0 && (
+        <Button onClick={() => setWay("keep")}>{t("refund.giveRest")}</Button>
+      )}
+      <Solve about={about} label={t("refund.leave")} />
+      {way && <Refund payment={payment} begins={way} onClose={() => setWay(undefined)} />}
+    </>
+  );
+}
+
+function Solve({ about, label }: { about: string; label?: string }) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const explain = useExplain();
@@ -92,7 +125,7 @@ function Solve({ about }: { about: string }) {
   });
   return (
     <Button pending={solve.isPending} onClick={() => solve.mutate()}>
-      {t("payments.solve")}
+      {label ?? t("payments.solve")}
     </Button>
   );
 }

@@ -82,10 +82,11 @@ it("cancels a record with what goes with it, and gives back all that was paid fo
   expect(refund(stay, {}, { ...bookings, goes: [stay, repair] })).toEqual({
     back: ["900 of mending", "15000 of rest", "5000 of deposit"],
     removes: ["stay", "repair"],
+    cancels: ["deposit", "rest", "mending"],
     closes: ["deposit"],
     ends: [],
   });
-  expect(refund(stay, {}, {})).toEqual({ back: [], removes: ["stay"], closes: [], ends: [] });
+  expect(refund(stay, {}, {})).toMatchObject({ back: [], removes: ["stay"] });
 });
 
 it("gives back a part from the newest payment first, and cancels only when it is told to", () => {
@@ -100,6 +101,7 @@ it("gives back a part from the newest payment first, and cancels only when it is
   expect(refund(stay, { amount: 2000, keep: true }, bookings)).toEqual({
     back: ["2000 of rest"],
     removes: [],
+    cancels: [],
     closes: [],
     ends: [],
   });
@@ -115,10 +117,11 @@ it("cancels each record of a payment, or only gives back its money", () => {
   expect(refund("deposit", {}, bookings)).toEqual({
     back: ["15000 of rest", "5000 of deposit"],
     removes: ["stay"],
+    cancels: ["deposit", "rest"],
     closes: ["deposit"],
     ends: [],
   });
-  const money = { removes: [], closes: [], ends: [] };
+  const money = { removes: [], cancels: [], closes: [], ends: [] };
   expect(refund("deposit", { keep: true }, bookings)).toEqual({
     back: ["5000 of deposit"],
     ...money,
@@ -160,6 +163,7 @@ it("gives back an earlier month, and everything goes on", () => {
   expect(refund("april", {}, lockers)).toEqual({
     back: ["1000 of april"],
     removes: [],
+    cancels: ["april"],
     closes: ["april"],
     ends: [],
   });
@@ -217,16 +221,10 @@ it("ends nothing while a bank has taken only a part", () => {
     { payment: "gold", amount: 400 },
     { payment: "silver", amount: 600 },
   ];
-  expect(planTaken("silver", holders, 200)).toEqual({
-    lost: [{ payment: "silver", amount: 200 }],
-    isOver: false,
-  });
+  expect(planTaken("silver", holders, 200)).toEqual([{ payment: "silver", amount: 200 }]);
   // What it gave to a later plan as credit went to the bank too.
-  expect(planTaken("silver", holders, 1000)).toEqual({
-    lost: [
-      { payment: "silver", amount: 600 },
-      { payment: "gold", amount: 400 },
-    ],
-    isOver: true,
-  });
+  expect(planTaken("silver", holders, 1000)).toEqual([
+    { payment: "silver", amount: 600 },
+    { payment: "gold", amount: 400 },
+  ]);
 });

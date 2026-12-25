@@ -88,6 +88,8 @@ export const Cause = Schema.TaggedUnion({
   unusable: { because: Schema.Literals(unusableReasons) },
   dispute: { amount: Amount, decided: Schema.NullOr(Decision) },
   dashboard: { amount: Amount, provider: Schema.String },
+  /** Pakshi asked for it, and the database was put back since. */
+  forgotten: { amount: Amount, provider: Schema.String },
 });
 export type Cause = typeof Cause.Type;
 
@@ -143,10 +145,7 @@ export const Payment = Schema.Struct({
   /** The last try failed, and the buyer can try again. */
   failedAt: Maybe,
   closedBecause: Schema.NullOr(Schema.Literals(closedReasons)),
-  /**
-   * When something for nothing was cancelled, or an order of the shop. Any other payment has its
-   * refunds for that.
-   */
+  /** When what was bought was cancelled. The money can go back without that. */
   cancelledAt: Maybe,
   subscriptionId: Text,
   renewal: Bit,
@@ -197,6 +196,8 @@ export const Subscription = Schema.Struct({
   reminders: Schema.Int,
   /** The bank wants the buyer's approval each time. */
   needsBuyer: Bit,
+  /** Staff have to decide about its money first, so it goes on and nothing is charged. */
+  paused: Bit,
   replacedBy: Text,
   /** The attempt that pays for a plan that would replace this one. */
   changing: Text,

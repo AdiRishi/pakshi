@@ -63,7 +63,7 @@ Collects money for the site: one-off sales, paid bookings, bills, memberships th
 - An amount or a currency that differs from what was asked is never accepted. A provider says what it has and what it gave back. `settle` compares the first with what was asked, and `sendRefund` the second. Staff see it.
 - `first_price` counts only for somebody who has no plan that the new one takes over from. The credit for unused time is never more than the usual price, so a fee for joining stays paid.
 - Test keys count as an account of their own, `test:<ID>`. Studio marks what was paid with them, and the bookkeeper's file leaves it out.
-- A dispute about a part of a payment ends nothing. Staff see it and decide.
+- An event from outside never starts a refund and never ends anything. If a bank or a provider's dashboard takes money, `src/refunding/taken-back.ts` writes down exactly that and tells staff. They cancel what was bought, give back the rest, or leave it. Until they decide, its plans are `paused`: they go on, also after the paid time, and nobody is charged or asked to pay. `src/refunding/decide.ts` does that. The time in between is free, and the next period begins with the decision.
 - When the bank has decided about a dispute, the payment's page in Studio says how, and staff are no longer asked. The books stay as they are, also if the owner has the money again.
 - A buyer who stops a plan before the next period begins gets the money for it back, also when the bank was asked already. If they keep the plan after all, money that is still on its way counts again.
 - One charge fails once, whoever says so first. A notice about a charge that failed already only makes Pakshi look whether the money came after all.

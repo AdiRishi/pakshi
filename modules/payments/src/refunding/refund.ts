@@ -119,10 +119,9 @@ const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
         message: "There is no payment with this ID.",
       });
     if (payment.state !== "paid") return yield* stopPayment(payment, amount !== null);
-    const isBack = payment.refunded > 0 && payment.refunded === payment.amount;
-    // An order can still be the buyer's after all of the money went back in parts.
-    const isOver = payment.goods === null || payment.cancelledAt !== null;
-    if (isBack && amount === null && isOver) return;
+    const wantsNothing = amount === null ? payment.refunded === payment.amount : amount.minor === 0;
+    // What was bought can still be the buyer's after all of the money went back.
+    if (wantsNothing && payment.cancelledAt !== null) return;
     subject = { payment };
   }
 

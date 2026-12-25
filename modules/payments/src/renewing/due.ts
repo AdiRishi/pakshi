@@ -33,6 +33,7 @@ export const doWhatIsDue = (id: string) =>
       if (one.state === "ended") return yield* finish(one);
       if (one.state === "replaced") return;
       const step = stepOf(one, yield* hoursToCharge(one));
+      if (!step) return;
       const now = yield* Clock.currentTimeMillis;
       if (step.at > now) return yield* postpone(one, step.at);
       if (yield* isChanging(one)) return yield* postpone(one, now + hour);

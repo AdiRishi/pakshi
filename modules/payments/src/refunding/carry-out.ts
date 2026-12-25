@@ -7,7 +7,7 @@ import * as Effect from "effect/Effect";
 import { Books } from "../books/books.ts";
 import { together, type Change } from "../books/change.ts";
 import { nameFor, nameOfOnce } from "../books/names.ts";
-import { newRefund, type Cause, type Subscription } from "../books/rows.ts";
+import { newRefund, type Cause, type Payment, type Subscription } from "../books/rows.ts";
 import { Goods, soldBy } from "../goods.ts";
 import { actAt } from "../jobs.ts";
 import { announce } from "../receipts/announce.ts";
@@ -22,6 +22,7 @@ import {
   type ReturnRefusal,
   type ReturnRequest,
 } from "../rules/returns.ts";
+import { takenIsDecided } from "./decide.ts";
 import type { ReadFacts } from "./facts.ts";
 
 const refusals = {
@@ -63,8 +64,6 @@ export interface Asked {
   readonly target: string;
   readonly once: string | null;
   readonly asked: number | null;
-  /** Money that a bank has taken, before Pakshi knew of it. */
-  readonly alreadyBack?: { readonly source: string; readonly amount: number };
 }
 
 /** Works out what goes back, and fails with the refusal for the site. */
@@ -85,7 +84,10 @@ export const carryOut = Effect.fnUntraced(function* (
   const { sql, payments, note } = yield* Books;
   const { rows, goes } = facts;
   const now = yield* Clock.currentTimeMillis;
-  const { emptied, orders } = cancelledBy(facts, plan);
+  // Those whose sale is over now, and wasn't before.
+  const cancelled = plan.cancels
+    .flatMap((id) => rows.payments.get(id) ?? [])
+    .filter(({ cancelledAt }) => cancelledAt === null);
   return together(
     [...rows.payments.values()].map(payments.unchanged),
     yield* writeRefunds(plan.parts, asked),
@@ -99,11 +101,12 @@ export const carryOut = Effect.fnUntraced(function* (
       // Something else was added to it while this was worked out, so it is worked out again.
       yield* sameRecordsGo(goes),
     ],
-    [...emptied, ...orders].map(
-      (id) =>
+    cancelled.map(
+      ({ id }) =>
         sql`UPDATE payments SET cancelled_at = ${now}, version = version + 1 WHERE id = ${id}`,
     ),
-    yield* tellWhatWentBack(plan, asked, emptied),
+    yield* Effect.forEach(plan.cancels, (id) => takenIsDecided(id, { ends: plan.ends })),
+    yield* tellWhatWentBack(plan, asked, cancelled),
     yield* Effect.forEach(
       Map.groupBy(plan.parts, ({ payment }) => payment),
       ([payment, parts]) => {
@@ -132,47 +135,31 @@ const cancelSale = Effect.fnUntraced(function* ({ rows }: ReadFacts, id: string)
 
 /** One event and one email for each payment that the buyer made. */
 const tellWhatWentBack = Effect.fnUntraced(function* (
-  { parts, removes }: ReturnPlan,
-  { alreadyBack, request, cause }: Asked,
-  emptied: readonly string[],
+  { parts, removes, closes }: ReturnPlan,
+  { request }: Asked,
+  cancelled: readonly Payment[],
 ) {
-  const sources = new Set([
-    ...(alreadyBack ? [alreadyBack.source] : []),
-    ...parts.map(({ source }) => source),
-    ...emptied,
-  ]);
-  return yield* Effect.forEach(sources, (source, index) => {
-    const taken = alreadyBack?.source === source ? alreadyBack.amount : 0;
-    return announce(
+  // Without any money, the site still hears what was cancelled.
+  const emptied = cancelled.filter(
+    ({ id, amount }) => closes.includes(id) && (amount === 0 || !parts.length),
+  );
+  const sources = new Set([...parts.map(({ source }) => source), ...emptied.map(({ id }) => id)]);
+  return yield* Effect.forEach(sources, (source, index) =>
+    announce(
       "refunded",
       [request, source],
       { payment: source },
       {
         // The records come with the first event of a refund.
         removed: index === 0 ? removes.map((name) => ({ ...name })) : [],
-        amount: amountOf(parts, source) + taken,
-        disputed: taken > 0 && cause._tag === "dispute",
+        amount: amountOf(parts, source),
       },
-    );
-  });
+    ),
+  );
 });
 
 const amountOf = (parts: readonly ReturnPart[], source: string) =>
   parts.reduce((sum, part) => sum + (part.source === source ? part.amount : 0), 0);
-
-/**
- * Payments that no refund says are over: those of nothing, which the site and the buyer hear of too,
- * and those of orders, of which a part of the money can stay.
- */
-const cancelledBy = ({ rows }: ReadFacts, { closes }: ReturnPlan) => {
-  const open = closes
-    .flatMap((id) => rows.payments.get(id) ?? [])
-    .filter(({ cancelledAt }) => cancelledAt === null);
-  return {
-    emptied: open.filter(({ amount }) => amount === 0).map(({ id }) => id),
-    orders: open.filter(({ amount, goods }) => amount > 0 && goods !== null).map(({ id }) => id),
-  };
-};
 
 /** Takes the money out of the books, and makes a job for each card that gets some of it. */
 const writeRefunds = Effect.fnUntraced(function* (

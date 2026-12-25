@@ -145,26 +145,88 @@ it("gives back one month of a locker, and refuses if a repair would go back with
   await booksAgree(site);
 });
 
-it("treats a dispute as a refund whose money is gone already", async () => {
+/** What staff press in Studio, with what they see there. */
+async function decide(site: TestSite, payment: string, minor: number, keep: boolean) {
+  const { seen } = await site.staff("money.prepare_refund", { payment });
+  const amount = money(minor);
+  await site.staff("money.refund", { payment, amount, keep, seen, once: "the-dialog" });
+  await site.settleDown();
+}
+
+it.each([
+  ["dispute", 0, [5000]],
+  ["dispute", 15_000, [5000, 15_000]],
+  ["refund", 0, [5000]],
+] as const)(
+  "cancels nothing after a %s from outside, until staff do that and give back %i",
+  async (why, givesBack, amounts) => {
+    const site = await openSite();
+    const { guest, deposit, rest } = await bookStay(site);
+    const [first] = await site.bank.payments();
+    await site.bank.takeBack(first?.reference ?? "", why, 5000);
+    await site.advance(day / 12);
+    expect(await listOf(site, "stays")).toHaveLength(1);
+    expect(await wentBack(site)).toEqual([5000]);
+    expect(await guest.payment(deposit)).toMatchObject({ refunded: money(5000) });
+    expect(await guest.payment(rest)).toMatchObject({ status: "paid", refunded: null });
+    const refunded = () => site.events.filter(({ name }) => name === "payment.refunded");
+    expect(refunded()).toMatchObject([{ event: { payment: { id: deposit }, removed: {} } }]);
+    expect(await site.staff("money.alerts", {})).toMatchObject([
+      { payment: deposit, wantsDecision: true, words: expect.stringContaining("£50.00") },
+    ]);
+    await booksAgree(site);
+
+    await decide(site, deposit, givesBack, false);
+    expect(await listOf(site, "stays")).toEqual([]);
+    expect(sorted(await wentBack(site))).toEqual(amounts);
+    expect(refunded().at(-1)?.event).toMatchObject({ removed: { stays: [{ name: "Asha" }] } });
+    expect(await site.staff("money.alerts", {})).toEqual([]);
+    await booksAgree(site);
+  },
+);
+
+it("charges nothing for a membership whose money was taken back, until staff leave it", async () => {
   const site = await openSite();
-  const { guest, deposit } = await bookStay(site);
-  const [first] = await site.bank.payments();
-  await site.bank.takeBack(first?.reference ?? "", "dispute", 5000);
+  const [asha, ben] = [browserOf(site, "asha"), browserOf(site, "ben")];
+  const club = { title: "The club", every: "month", opens: { videos: "all" } } as const;
+  const first = await asha.buy(club);
+  await ben.buy(club);
+  for (const { reference } of await site.bank.payments())
+    await site.bank.takeBack(reference, "dispute", 1000);
   await site.advance(day / 12);
-  expect(await listOf(site, "stays")).toEqual([]);
-  expect(await guest.payment(deposit)).toMatchObject({ status: "refunded" });
-  // What else was paid for the stay goes back to the buyer.
-  expect(sorted(await wentBack(site))).toEqual([5000, 15_000]);
-  const { emails } = site;
-  expect(emails.filter(({ text }) => text.includes("Your bank took back £50.00"))).toHaveLength(1);
-  expect(emails.filter(({ text }) => /giving you back £\d+/u.test(text))).toMatchObject([
-    { text: expect.stringContaining("£150.00") },
+  expect(await site.has("asha", "videos")).toBe(true);
+  await site.advance(45 * day);
+  // A month of it has passed that nobody has paid, and it goes on.
+  expect(await site.has("asha", "videos")).toBe(true);
+  expect(
+    await site.staff("money.memberships", { search: "asha", show: "running", cursor: null }),
+  ).toMatchObject({ items: [{ state: "paused" }] });
+  expect(site.emails.filter(({ subject }) => subject.startsWith("Time to pay"))).toEqual([]);
+  expect(await site.bank.charges()).toEqual([]);
+
+  await site.staff("money.solved", { about: await alertAbout(site, first) });
+  expect((await site.staff("money.payment", { id: first })).story.at(-1)).toMatchObject({
+    words: "Mira left it as it is.",
+  });
+  await site.advance(day);
+  expect(await site.bank.charges()).toHaveLength(1);
+  expect(await asha.plans()).toMatchObject([
+    { paidUntil: { $date: expect.stringMatching(/^2027-05-24/u) } },
   ]);
-  expect(await site.staff("money.alerts", {})).toMatchObject([
-    { payment: deposit, words: expect.stringContaining("£50.00") },
-  ]);
-  await booksAgree(site);
+  expect(await site.has("asha", "videos")).toBe(true);
 });
+
+it("shows the other alerts when it can't read one of them", async () => {
+  const site = await openSite();
+  await site.rows(
+    `INSERT INTO payments_attention (about, alert, at) VALUES ('old', '{"_tag":"old"}', 1)`,
+  );
+  expect(await site.staff("money.alerts", {})).toMatchObject([{ about: "old" }]);
+  await site.staff("money.solved", { about: "old" });
+  expect(await site.staff("money.alerts", {})).toEqual([]);
+});
+const alertAbout = async (site: TestSite, payment: string) =>
+  (await site.staff("money.alerts", {})).find((alert) => alert.payment === payment)?.about ?? "";
 
 it.each([
   ["won", "The bank decided for you, and you have £10.00 again.", ["10.00", "-10.00", "10.00"]],
@@ -182,14 +244,13 @@ it.each([
   const [dispute] = await site.bank.refunds();
   await site.bank.decide(dispute?.id ?? "", decided);
   await site.advance(day / 12);
-  expect(await site.staff("money.alerts", {})).toEqual([]);
+  expect(await site.staff("money.alerts", {})).toHaveLength(decided === "won" ? 0 : 1);
   expect(await site.staff("money.payment", { id })).toMatchObject({
     refunds: [{ why: expect.stringContaining(words) }],
     story: [
       { words: expect.stringContaining("wants to pay") },
       { words: "The money arrived." },
       { words: expect.stringContaining("asked their bank") },
-      { words: "It was cancelled." },
       { words: expect.stringContaining(words) },
     ],
   });
@@ -205,6 +266,9 @@ it("writes down what staff give back in the provider's dashboard", async () => {
   await site.advance(day / 12);
   expect(await guest.payment(rest)).toMatchObject({ status: "paid", refunded: money(1000) });
   expect(await listOf(site, "stays")).toHaveLength(1);
+  expect(await site.staff("money.alerts", {})).toMatchObject([
+    { payment: rest, words: expect.stringContaining("gave £10.00 back at Pretend") },
+  ]);
   await booksAgree(site);
 });
 

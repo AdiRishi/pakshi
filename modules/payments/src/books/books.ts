@@ -167,6 +167,8 @@ export class Books extends Context.Service<Books>()("@repo/payments/Books", {
       /** For attempts, as `canBePaid` and `isWatched` say it. */
       payable: sql`${sql.in("state", payableStates)}`,
       watched: sql`${sql.in("state", watchedStates)}`,
+      /** For alerts: staff choose what happens to what was bought. */
+      wantsDecision: sql`alert ->> '_tag' = 'taken_back'`,
       /** The money that these payments have, the newest first. */
       holdings: Effect.fnUntraced(function* (ids: readonly string[]) {
         const rows = yield* sql<{ payment_id: string; source: string; amount: number }>`

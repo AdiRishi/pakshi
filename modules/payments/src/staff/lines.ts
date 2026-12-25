@@ -88,10 +88,17 @@ export const paymentLines = Effect.fnUntraced(function* (payments: readonly Paym
   );
 });
 
-function stateOf({ state, renews, failedAt, replacedBy }: Subscription): MembershipLine["state"] {
+function stateOf({
+  state,
+  renews,
+  failedAt,
+  replacedBy,
+  paused,
+}: Subscription): MembershipLine["state"] {
   if (state === "ended" || state === "replaced") return "over";
   if (state === "waiting") return "waiting";
   if (!renews || replacedBy !== null) return "stopped";
+  if (paused) return "paused";
   return failedAt === null ? "active" : "failing";
 }
 
@@ -100,6 +107,7 @@ export function membershipLine(one: Subscription): MembershipLine {
   const at = {
     waiting: one.startsAt,
     active: one.paidUntil,
+    paused: one.paidUntil,
     failing: one.paidUntil + graceDays * day,
     stopped: one.paidUntil,
     over: one.endedAt ?? one.paidUntil,
@@ -124,6 +132,8 @@ export const accountOfBuyer = Effect.fnUntraced(function* ({
   if (accountId !== null || buyerEmail === null) return accountId;
   return yield* (yield* Accounts).findByEmail(buyerEmail);
 });
+
+export const staffName = Effect.map(Call, ({ staff }) => staff?.name ?? "");
 
 /** The language of the member of staff who asks. */
 export const theirLanguage = Effect.map(Call, ({ staff }) => staff?.language ?? "en");
