@@ -3,10 +3,9 @@ import { decimalsOf } from "@repo/definition";
 import { Call, Database, staffRefusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
-import { nameOfThing } from "../checkout/pay.ts";
 import type { StaffInput } from "../contract/staff.ts";
+import { addressLines, describeThing } from "../orders/describe.ts";
 import { findOrders, isPlaced, linesOf } from "../orders/rows.ts";
-import { addressLines } from "../orders/tell-buyer.ts";
 import { refundedOf } from "./orders.ts";
 
 /** They are all in memory at once. */
@@ -87,14 +86,9 @@ export const exportOrders = Effect.fn("shop.exportOrders")(function* ({
       name ?? "",
       order.email ?? "",
       order.phone ?? "",
-      address
-        ? addressLines(name ?? "", address, language)
-            .slice(1)
-            .filter(Boolean)
-            .join(", ")
-        : "",
+      address ? addressLines(address, language).join(", ") : "",
       order.delivery_name ?? "",
-      (lines.get(order.id) ?? []).map(nameOfThing).join("; "),
+      (lines.get(order.id) ?? []).map(describeThing).join("; "),
       order.code ?? "",
       amount(order.subtotal),
       amount(order.discount),

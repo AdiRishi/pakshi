@@ -3,25 +3,16 @@ import { call } from "@repo/runtime/contract";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { nameOfThing } from "../checkout/pay.ts";
 import { checkoutWords } from "../checkout/words.ts";
 import { writingIn } from "../site.ts";
-import { linesOf, orderById, type Address } from "./rows.ts";
+import { addressLines, describeThing } from "./describe.ts";
+import { linesOf, orderById } from "./rows.ts";
 
 /** Tells the buyer that their order was sent. */
 export const sentJob = call("shop.tell_sent", {
   input: { order: Schema.String },
   output: Schema.Void,
 });
-
-export const addressLines = (name: string, address: Address, language: string) => [
-  name,
-  address.line1,
-  address.line2,
-  [address.postcode, address.city].filter(Boolean).join(" "),
-  address.region,
-  new Intl.DisplayNames(language, { type: "region" }).of(address.country) ?? address.country,
-];
 
 export const tellSent = Effect.fn("shop.tellSent")(function* ({ order: id }: { order: string }) {
   const order = yield* orderById(id);
@@ -36,9 +27,9 @@ export const tellSent = Effect.fn("shop.tellSent")(function* ({ order: id }: { o
     .filter(({ quantity }) => quantity > 0);
   const paragraphs = [
     say.sentWhy(name, number),
-    things.map(nameOfThing).join("\n"),
+    things.map(describeThing).join("\n"),
     order.address &&
-      [say.sentTo, ...addressLines(name, order.address, tag)].filter(Boolean).join("\n"),
+      [say.sentTo, name, ...addressLines(order.address, tag)].filter(Boolean).join("\n"),
     order.tracking_url && say.track(order.tracking_url),
   ];
   const { send } = yield* Email;

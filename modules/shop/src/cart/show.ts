@@ -1,12 +1,11 @@
-import { moneyText, wireMoney } from "@repo/definition";
+import { wireMoney } from "@repo/definition";
 import type { Language } from "@repo/pages";
-import { Call } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
 import type { Cart } from "../contract/index.ts";
-import type { CodeProblem } from "../rules/codes.ts";
 import { totalsOf } from "../rules/totals.ts";
 import { writingIn } from "../site.ts";
+import { explainCode } from "./explain-code.ts";
 import { buyable, codeOf, type CartLine, type CartNow } from "./read.ts";
 import { cartWords } from "./words.ts";
 
@@ -17,30 +16,6 @@ function lineProblem({ offered, quantity, given }: CartLine, { texts }: Language
   if (given === quantity) return null;
   return given === 0 ? say.soldOut : say.only(given);
 }
-
-/** What to tell the buyer about the code that they typed. */
-export const explainCode = Effect.fnUntraced(function* (
-  problem: CodeProblem,
-  currency: string,
-  { tag, texts }: Language,
-) {
-  const say = cartWords[texts];
-  const { timeZone } = (yield* Call).release.definition;
-  switch (problem.is) {
-    case "unknown":
-      return say.unknown;
-    case "not_yet":
-      return say.notYet(
-        new Intl.DateTimeFormat(tag, { dateStyle: "long", timeZone }).format(problem.from),
-      );
-    case "over":
-      return say.over;
-    case "used_up":
-      return say.usedUp;
-    case "too_little":
-      return say.tooLittle(moneyText(problem.least, currency, tag));
-  }
-});
 
 /**
  * The cart as the site gets it. Its lines are what the buyer asked for, also if there is less of it.

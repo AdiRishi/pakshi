@@ -3,20 +3,12 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 
-import { OptionsText } from "../cart/read.ts";
+import { OptionsText } from "../catalogue/options.ts";
+import { Address } from "../contract/index.ts";
 
 const Text = Schema.NullOr(Schema.String);
 const Time = Schema.NullOr(Schema.Int);
 
-export const Address = Schema.Struct({
-  line1: Schema.String,
-  line2: Schema.String,
-  city: Schema.String,
-  region: Schema.String,
-  postcode: Schema.String,
-  country: Schema.String,
-});
-export type Address = typeof Address.Type;
 export const AddressText = Schema.fromJsonString(Address);
 
 export const OrderRow = Schema.Struct({

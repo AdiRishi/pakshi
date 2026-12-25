@@ -6,8 +6,8 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import { explainCode } from "../cart/explain-code.ts";
 import { isTheirs } from "../cart/owner.ts";
-import { explainCode } from "../cart/show.ts";
 import { findOrders, type OrderRow } from "../orders/rows.ts";
 import { shopOfSite } from "../site.ts";
 import { check, readTyped, type Mistakes, type Typed } from "./answers.ts";

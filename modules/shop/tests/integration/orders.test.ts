@@ -65,7 +65,10 @@ it("takes a part of an order back, with the money or without", async () => {
     lines: [{ returned: 3 }, { returned: 0 }],
     returns: [{ amount: pounds(2000), by: "Mira" }, { amount: null }],
   });
-  expect(await asha.order(id)).toMatchObject({ status: "sent" });
+  expect(await asha.order(id)).toMatchObject({
+    status: "sent",
+    lines: [{ quantity: 3, returned: 3 }, { returned: 0 }],
+  });
   expect(shop.events.map(({ name }) => name)).toEqual(["order.paid"]);
 });
 

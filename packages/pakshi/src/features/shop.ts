@@ -59,8 +59,18 @@ export interface Cart {
   readonly discount: { readonly code: string; readonly amount: Money } | null;
   /** What to tell the buyer about the code they typed, or `null`. */
   readonly codeProblem: string | null;
-  /** Without delivery, which the buyer chooses at checkout. */
+  /** For what can be bought now, without delivery, which the buyer chooses at checkout. */
   readonly total: Money;
+}
+/** What the buyer left out is an empty text. */
+export interface Address {
+  readonly line1: string;
+  readonly line2: string;
+  readonly city: string;
+  readonly region: string;
+  readonly postcode: string;
+  /** Such as "GB". */
+  readonly country: string;
 }
 export interface Order {
   readonly id: string;
@@ -71,11 +81,17 @@ export interface Order {
     readonly title: string;
     readonly options: { readonly [name: string]: string };
     readonly quantity: number;
+    /** How many of them came back. */
+    readonly returned: number;
     readonly note: string | null;
+    /** What the buyer paid for all of them, after the discount. */
     readonly total: Money;
   }[];
+  readonly discount: { readonly code: string; readonly amount: Money } | null;
   readonly delivery: Money;
   readonly total: Money;
+  /** Where it goes, or `null` if the buyer collects it. */
+  readonly address: Address | null;
   readonly buyer: { readonly name: string; readonly email: string };
   readonly accountId: string | null;
   readonly trackingUrl: string | null;

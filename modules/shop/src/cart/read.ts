@@ -1,8 +1,8 @@
 import { Database } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
 
+import { readOptions } from "../catalogue/options.ts";
 import { offeredBy } from "../catalogue/product.ts";
 import { freeStock } from "../catalogue/stock.ts";
 import { allot } from "../rules/allot.ts";
@@ -10,10 +10,6 @@ import { problemOf } from "../rules/codes.ts";
 import { priceOfThings } from "../rules/totals.ts";
 import { shopOfSite } from "../site.ts";
 import { findCode } from "./code.ts";
-
-export const OptionsText = Schema.fromJsonString(Schema.Record(Schema.String, Schema.String));
-const readOptions = Schema.decodeSync(OptionsText);
-export const writeOptions = Schema.encodeSync(OptionsText);
 
 interface LineRow {
   readonly id: string;

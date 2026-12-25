@@ -92,16 +92,6 @@ const OrderLine = Schema.Struct({
 });
 export type OrderLine = typeof OrderLine.Type;
 
-const Address = Schema.Struct({
-  line1: Schema.String,
-  line2: Schema.String,
-  city: Schema.String,
-  region: Schema.String,
-  postcode: Schema.String,
-  /** Such as "GB". */
-  country: Schema.String,
-});
-
 /** Some of the things of one line of an order. */
 const Things = Schema.Array(
   Schema.Struct({
@@ -202,8 +192,7 @@ export const ShopStaffCalls = calls(
     output: Schema.Struct({
       ...OrderLine.fields,
       phone: Text,
-      /** `null` if the buyer collects it. */
-      address: Schema.NullOr(Address),
+      address: Order.fields.address,
       accountId: Text,
       lines: Schema.Array(
         Schema.Struct({
@@ -224,7 +213,7 @@ export const ShopStaffCalls = calls(
           total: WireMoney,
         }),
       ),
-      discount: Schema.NullOr(Schema.Struct({ code: Schema.String, amount: WireMoney })),
+      discount: Order.fields.discount,
       deliveryPrice: WireMoney,
       /** What `total` includes, or `null` if the site has no tax. */
       tax: Schema.NullOr(WireMoney),

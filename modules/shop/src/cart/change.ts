@@ -3,12 +3,13 @@ import { Database, Refusal } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
+import { writeOptions } from "../catalogue/options.ts";
 import { offeredBy } from "../catalogue/product.ts";
 import type { ShopInput } from "../contract/index.ts";
 import { nameOfCode } from "../rules/codes.ts";
 import { shopOfSite } from "../site.ts";
 import { cartOwner, currentBuyer } from "./owner.ts";
-import { readCart, writeOptions } from "./read.ts";
+import { readCart } from "./read.ts";
 import { showCart } from "./show.ts";
 
 const mostLines = 100;

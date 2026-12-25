@@ -9,6 +9,8 @@ const WireDate = Schema.Struct({ $date: Schema.String });
 /** Such as `{ Size: "S" }`. */
 const Options = Schema.Record(Schema.String, Schema.String);
 
+const Discount = Schema.Struct({ code: Schema.String, amount: WireMoney });
+
 export const Cart = Schema.Struct({
   lines: Schema.Array(
     Schema.Struct({
@@ -25,11 +27,23 @@ export const Cart = Schema.Struct({
     }),
   ),
   count: Schema.Int,
-  discount: Schema.NullOr(Schema.Struct({ code: Schema.String, amount: WireMoney })),
+  discount: Schema.NullOr(Discount),
   codeProblem: Text,
   total: WireMoney,
 });
 export type Cart = typeof Cart.Type;
+
+/** What the buyer left out is empty. */
+export const Address = Schema.Struct({
+  line1: Schema.String,
+  line2: Schema.String,
+  city: Schema.String,
+  region: Schema.String,
+  postcode: Schema.String,
+  /** Such as "GB". */
+  country: Schema.String,
+});
+export type Address = typeof Address.Type;
 
 export const Order = Schema.Struct({
   id: Schema.String,
@@ -40,12 +54,17 @@ export const Order = Schema.Struct({
       title: Schema.String,
       options: Options,
       quantity: Schema.Int,
+      /** How many came back. */
+      returned: Schema.Int,
       note: Text,
       total: WireMoney,
     }),
   ),
+  discount: Schema.NullOr(Discount),
   delivery: WireMoney,
   total: WireMoney,
+  /** `null` if the buyer collects it. */
+  address: Schema.NullOr(Address),
   buyer: Schema.Struct({ name: Schema.String, email: Schema.String }),
   accountId: Text,
   trackingUrl: Text,

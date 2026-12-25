@@ -6,9 +6,11 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { refuseUsedUp } from "../cart/code.ts";
-import { writeOptions } from "../cart/read.ts";
+import { writeOptions } from "../catalogue/options.ts";
 import { keepStock, thingsOf } from "../catalogue/stock.ts";
-import { AddressText, type Address, type OrderRow } from "../orders/rows.ts";
+import type { Address } from "../contract/index.ts";
+import { describeThing } from "../orders/describe.ts";
+import { AddressText, type OrderRow } from "../orders/rows.ts";
 import { taxIn } from "../rules/totals.ts";
 import { shopOfSite, writingIn } from "../site.ts";
 import type { Quote } from "./quote.ts";
@@ -36,14 +38,6 @@ const numberOf = Effect.fnUntraced(function* (order: OrderRow) {
     WHERE id = ${order.id} RETURNING number`;
   return row?.number ?? (yield* Effect.die(new Error("D1 didn't return the number.")));
 });
-
-/** What a buyer would call one thing of the order, such as "Moor jumper, S × 2". */
-export const nameOfThing = ({
-  title,
-  options,
-  quantity,
-}: Pick<Quote["things"][number], "title" | "options" | "quantity">) =>
-  `${[title, ...Object.values(options)].join(", ")}${quantity > 1 ? ` × ${quantity}` : ""}`;
 
 /**
  * Goes on to the payment, with one amount and every line of the order. The order is saved in the
@@ -128,7 +122,7 @@ export const goToPay = Effect.fn("shop.goToPay")(function* (
     currency,
     lines: [
       ...things.map((thing, index) => ({
-        title: code.takes ? say.withCode(nameOfThing(thing), code.name) : nameOfThing(thing),
+        title: code.takes ? say.withCode(describeThing(thing), code.name) : describeThing(thing),
         minor: lines[index] ?? 0,
       })),
       { title: delivery.name, minor: delivery.price },

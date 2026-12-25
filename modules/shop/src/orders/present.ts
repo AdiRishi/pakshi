@@ -19,15 +19,21 @@ export const presentOrder = (
   id: order.id,
   number: String(order.number),
   status,
-  lines: lines.map(({ title, options, quantity, note, total }) => ({
+  lines: lines.map(({ title, options, quantity, returned, note, total }) => ({
     title,
     options,
     quantity,
+    returned,
     note: note || null,
     total: wireMoney(total, order.currency),
   })),
+  discount:
+    order.code === null
+      ? null
+      : { code: order.code, amount: wireMoney(order.discount, order.currency) },
   delivery: wireMoney(order.delivery, order.currency),
   total: wireMoney(order.total, order.currency),
+  address: order.address,
   buyer: { name: order.name ?? "", email: order.email ?? "" },
   accountId: order.account_id,
   trackingUrl: order.tracking_url,

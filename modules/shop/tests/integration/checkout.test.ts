@@ -41,6 +41,8 @@ it("sells two sizes with a code and delivery, and tells the site and the buyer o
     total: pounds(5480),
     delivery: pounds(395),
     buyer: { name: "Asha Verma", email: "asha@home.example" },
+    address: { line1: "1 Mill Street", line2: "", postcode: "LS1 1AA", country: "GB" },
+    discount: { code: "SPRING10", amount: pounds(565) },
     lines: [
       { title: "Moor jumper", options: { Size: "S" }, quantity: 2, total: pounds(3240) },
       { options: { Size: "M" }, quantity: 1, note: null },

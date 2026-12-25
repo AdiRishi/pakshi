@@ -1,8 +1,8 @@
 import { moneyText } from "@repo/definition";
 import { button, form, formParts, hidden, html, notice, type Language } from "@repo/pages";
 
+import { describeThing } from "../orders/describe.ts";
 import { needsPostcode, type Mistakes, type Typed } from "./answers.ts";
-import { nameOfThing } from "./pay.ts";
 import { textOf, type Difference, type Quote } from "./quote.ts";
 import { checkoutWords } from "./words.ts";
 
@@ -48,7 +48,7 @@ const sums = (
     ${things.map(
       (thing) =>
         html`<div>
-          <dt>${nameOfThing(thing)}</dt>
+          <dt>${describeThing(thing)}</dt>
           <dd>${money(thing.price * thing.quantity)}</dd>
         </div>`,
     )}
