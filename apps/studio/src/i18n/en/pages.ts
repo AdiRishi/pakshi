@@ -418,6 +418,12 @@ export const pages = {
     againHelp:
       "Pakshi asks the payment provider once more. If the money went back already, it isn't sent twice.",
     againSaved: "Pakshi tries it again now",
+    wasMarked: "The marked one",
+    wasMarkedTitle: "Send the other one now?",
+    wasMarkedHelp: "The buyer still has to get it, so Pakshi sends it.",
+    sendOther: "Send the other one",
+    sendOtherSaved: "Noted. Pakshi sends the other one now",
+    wasOther: "The other one",
     stepTitle: "First, a code from your phone",
     stepHelp:
       "Giving money back needs an authenticator app, so that a stolen password isn't enough. You set it up once, and then you're back here.",

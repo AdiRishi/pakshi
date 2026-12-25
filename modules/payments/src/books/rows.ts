@@ -268,8 +268,19 @@ export const Refund = Schema.Struct({
   lookAt: Maybe,
   createdAt: Time,
   doneAt: Maybe,
-  /** Which payments had money that was taken back, because a dispute can bring it back to them. */
-  took: json(Schema.Array(Schema.Struct({ payment: Schema.String, amount: Schema.Int }))),
+  /**
+   * The day on which the books count it: when it was decided, or when it went back after a bank had
+   * refused it. `null` while nothing is on its way, and for one that is done if the buyer has this
+   * money from somewhere else.
+   */
+  countsAt: Maybe,
+  /**
+   * Where money from outside was taken off, because a dispute can bring it back: a payment that had
+   * it, or a `refund` of ours that still had to give it back.
+   */
+  took: json(
+    Schema.Array(Schema.Struct({ payment: Schema.String, amount: Schema.Int, refund: Text })),
+  ),
 });
 export type Refund = typeof Refund.Type;
 
@@ -296,7 +307,7 @@ export const newAttempt = (
 /** Money that Pakshi gives back, and that it hasn't asked the provider for. */
 export const newRefund = (
   refund: Given<
-    Omit<Refund, "name">,
+    Omit<Refund, "name" | "countsAt">,
     "target" | "once" | "asked" | "state" | "tries" | "doneAt" | "took"
   >,
 ): Refund => ({
@@ -307,6 +318,7 @@ export const newRefund = (
   state: "asked",
   tries: 0,
   doneAt: null,
+  countsAt: refund.createdAt,
   took: [],
   ...refund,
 });

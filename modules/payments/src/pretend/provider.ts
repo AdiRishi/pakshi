@@ -174,7 +174,11 @@ export function pretendProvider({
     }),
     takenBack: Effect.fn("Pretend.takenBack")(function* (payment: string) {
       const all = yield* get("refunds", Schema.Array(Bank.Refund));
-      return all
+      // Stripe and Razorpay list refunds before disputes too.
+      return [
+        ...all.filter(({ why }) => why === "refund"),
+        ...all.filter(({ why }) => why === "dispute"),
+      ]
         .filter((one) => one.payment === payment && !one.fails)
         .map(({ id, minor, currency, why, at, decided }) => ({
           id,

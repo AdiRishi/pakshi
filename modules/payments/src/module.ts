@@ -49,7 +49,13 @@ import { exportPayments } from "./staff/export.ts";
 import { searchMemberships, showMembership, stopMembership } from "./staff/memberships.ts";
 import { searchPayments, showPayment } from "./staff/payments.ts";
 import { listProviders } from "./staff/providers.ts";
-import { prepareRefund, refundAgain, refundByStaff, refundIsDone } from "./staff/refund.ts";
+import {
+  prepareRefund,
+  refundAgain,
+  refundByStaff,
+  refundIsDone,
+  refundWasMarked,
+} from "./staff/refund.ts";
 import { start } from "./starting/start.ts";
 
 const PaymentsJobs = calls(actJob, sweepJob, compareJob);
@@ -189,6 +195,7 @@ const staffCalls = PaymentsStaffCalls.toLayer(
     "money.refund": handle(refundByStaff),
     "money.refund_is_done": handle(refundIsDone),
     "money.refund_again": handle(refundAgain),
+    "money.refund_was_marked": handle(refundWasMarked),
     "money.stop": handle(stopMembership),
     "money.alerts": handle(() => alertsAbout()),
     "money.solved": handle(markSolved),

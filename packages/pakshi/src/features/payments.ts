@@ -19,7 +19,7 @@ export interface Payment<
   readonly amount: Money<C>;
   /** "processing" means that the buyer has paid and the bank hasn't answered. It can take days. */
   readonly status: "unpaid" | "processing" | "paid" | "failed" | "refunded";
-  /** What went back so far. The status is "refunded" once it is everything. */
+  /** What goes back, also while it is on its way. The status is "refunded" once it is everything. */
   readonly refunded: Money<C> | null;
   /** When the money arrived, or `null` until then. */
   readonly paidAt: Date | null;
@@ -90,8 +90,9 @@ export type ArrivedPayment<S extends SiteDefinition> = PaymentOf<S> & {
   readonly status: "paid" | "refunded";
   readonly paidAt: Date;
   /**
-   * What went back, oldest first. Together they are `refunded`. A dispute that the owner wins isn't
-   * here any more.
+   * What went back or is on its way, oldest first. A refund that the bank refuses is part of
+   * `refunded`, and it isn't here until it has gone back. A dispute that the owner wins isn't here any
+   * more.
    */
   readonly refunds: readonly { readonly amount: Money<CurrencyOf<S>>; readonly at: Date }[];
 };

@@ -83,6 +83,11 @@ const Alerts = Schema.Array(
     refund: Text,
     /** Staff cancel what was bought, give back the rest or do neither. */
     wantsDecision: Schema.Boolean,
+    /**
+     * Two refunds of ours have the amount that the provider gave back. It was for the one that staff
+     * had marked (`money.refund_was_marked`), or for the other one (`money.solved`).
+     */
+    asksWhichRefund: Schema.Boolean,
   }),
 );
 export type Alerts = typeof Alerts.Type;
@@ -233,6 +238,12 @@ export const PaymentsStaffCalls = calls(
   }),
   call("money.refund_again", {
     input: { refund: Schema.String },
+    output: Schema.Null,
+    staff: givesMoneyBack,
+  }),
+  /** The answer to an alert with `asksWhichRefund`. Pakshi sends the other one. */
+  call("money.refund_was_marked", {
+    input: { about: Schema.String },
     output: Schema.Null,
     staff: givesMoneyBack,
   }),

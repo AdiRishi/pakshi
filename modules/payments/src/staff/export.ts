@@ -59,8 +59,9 @@ interface Line {
 }
 
 /**
- * Each payment on the day when the money arrived, and each refund on the day when it was decided. A
- * dispute that the owner wins has a second line for the money that is theirs again.
+ * Each payment on the day when the money arrived, and each refund on the day when it was decided. One
+ * that a bank refused is there once it has gone back. A dispute that the owner wins has a second line
+ * for the money that is theirs again.
  */
 export const exportPayments = Effect.fnUntraced(function* ({
   from,
@@ -75,11 +76,11 @@ export const exportPayments = Effect.fnUntraced(function* ({
       WHERE a.state = 'paid' AND a.paid_at >= ${from} AND a.paid_at < ${until}
         AND a.amount > 0 AND a.account NOT LIKE ${testAccounts}
       UNION ALL
-      SELECT r.created_at, CASE r.kind WHEN 'dispute' THEN 'dispute' ELSE 'refund' END,
+      SELECT r.counts_at, CASE r.kind WHEN 'dispute' THEN 'dispute' ELSE 'refund' END,
         -r.amount, r.currency, p.title, p.buyer_name, p.buyer_email, a.provider, a.reference, p.id
       FROM payments_refunds r JOIN payments p ON p.id = r.source
         JOIN payments_attempts a ON a.id = r.attempt_id
-      WHERE r.created_at >= ${from} AND r.created_at < ${until}
+      WHERE r.counts_at >= ${from} AND r.counts_at < ${until}
         AND a.account NOT LIKE ${testAccounts}
       UNION ALL
       SELECT s.at, 'dispute', CASE s.note ->> 'decided' WHEN 'won' THEN r.amount ELSE -r.amount END,

@@ -425,6 +425,12 @@ export const pages: typeof english = {
     againHelp:
       "Pakshi demande encore une fois au prestataire de paiement. Si l'argent est déjà remboursé, il n'est pas envoyé deux fois.",
     againSaved: "Pakshi réessaie maintenant",
+    wasMarked: "Celui déjà marqué",
+    wasMarkedTitle: "Envoyer l'autre maintenant ?",
+    wasMarkedHelp: "L'acheteur doit encore le recevoir, donc Pakshi l'envoie.",
+    sendOther: "Envoyer l'autre",
+    sendOtherSaved: "C'est noté. Pakshi envoie l'autre maintenant",
+    wasOther: "L'autre",
     stepTitle: "D'abord, un code de votre téléphone",
     stepHelp:
       "Pour rembourser, il faut une application d'authentification, pour qu'un mot de passe volé ne suffise pas. Vous la reliez une seule fois, puis vous revenez ici.",

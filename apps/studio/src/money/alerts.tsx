@@ -74,13 +74,15 @@ export const OwnAlerts = ({
 }) =>
   alerts.length > 0 && (
     <div className="mb-6 grid gap-3">
-      {alerts.map(({ about, words, refund, wantsDecision }) => (
+      {alerts.map(({ about, words, refund, wantsDecision, asksWhichRefund }) => (
         <Notice
           key={about}
           tone="attention"
           action={
             refund !== null ? (
               <SettleRefund refund={refund} />
+            ) : asksWhichRefund ? (
+              <SayWhichRefund about={about} />
             ) : wantsDecision && payment ? (
               <Decide about={about} payment={payment} />
             ) : (
@@ -131,25 +133,15 @@ function Solve({ about, label }: { about: string; label?: string }) {
 }
 
 const ways = {
-  isDone: { call: "money.refund_is_done", saved: "refund.isDoneSaved" },
-  again: { call: "money.refund_again", saved: "refund.againSaved" },
+  isDone: { action: "refund.isDone", saved: "refund.isDoneSaved" },
+  again: { action: "refund.again", saved: "refund.againSaved" },
+  wasMarked: { action: "refund.sendOther", saved: "refund.sendOtherSaved" },
 } as const;
 
 /** For money that should go back and didn't. */
 function SettleRefund({ refund }: { refund: string }) {
   const { t } = useTranslation();
-  const client = useQueryClient();
-  const explain = useExplain();
-  const [way, setWay] = useState<keyof typeof ways>();
-  const close = () => setWay(undefined);
-  const settle = useMutation({
-    mutationFn: ({ call }: (typeof ways)[keyof typeof ways]) => api.call(call, { refund }),
-    onSuccess: async (_, { saved }) => {
-      await client.invalidateQueries();
-      toasts.add({ title: t(saved) });
-      close();
-    },
-  });
+  const [way, setWay] = useState<"isDone" | "again">();
   return (
     <>
       <Button onClick={() => setWay("isDone")}>{t("refund.isDone")}</Button>
@@ -157,18 +149,68 @@ function SettleRefund({ refund }: { refund: string }) {
         {t("refund.again")}
       </Button>
       {way && (
-        <SecondStep onClose={close}>
-          <FormDialog
-            title={t(`refund.${way}Title`)}
-            description={t(`refund.${way}Help`)}
-            action={t(`refund.${way}`)}
-            pending={settle.isPending}
-            problem={settle.error ? explain(settle.error) : undefined}
-            onClose={close}
-            onSubmit={() => settle.mutate(ways[way])}
-          />
-        </SecondStep>
+        <Confirm
+          way={way}
+          save={() =>
+            api.call(way === "isDone" ? "money.refund_is_done" : "money.refund_again", { refund })
+          }
+          onClose={() => setWay(undefined)}
+        />
       )}
     </>
+  );
+}
+
+/** Two refunds have the amount that the provider gave back, and one was marked as given back. */
+function SayWhichRefund({ about }: { about: string }) {
+  const { t } = useTranslation();
+  const [isAsked, setIsAsked] = useState(false);
+  return (
+    <>
+      <Button onClick={() => setIsAsked(true)}>{t("refund.wasMarked")}</Button>
+      <Solve about={about} label={t("refund.wasOther")} />
+      {isAsked && (
+        <Confirm
+          way="wasMarked"
+          save={() => api.call("money.refund_was_marked", { about })}
+          onClose={() => setIsAsked(false)}
+        />
+      )}
+    </>
+  );
+}
+
+function Confirm({
+  way,
+  save,
+  onClose,
+}: {
+  way: keyof typeof ways;
+  save: () => Promise<null>;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const client = useQueryClient();
+  const explain = useExplain();
+  const settle = useMutation({
+    mutationFn: save,
+    onSuccess: async () => {
+      await client.invalidateQueries();
+      toasts.add({ title: t(ways[way].saved) });
+      onClose();
+    },
+  });
+  return (
+    <SecondStep onClose={onClose}>
+      <FormDialog
+        title={t(`refund.${way}Title`)}
+        description={t(`refund.${way}Help`)}
+        action={t(ways[way].action)}
+        pending={settle.isPending}
+        problem={settle.error ? explain(settle.error) : undefined}
+        onClose={onClose}
+        onSubmit={() => settle.mutate()}
+      />
+    </SecondStep>
   );
 }

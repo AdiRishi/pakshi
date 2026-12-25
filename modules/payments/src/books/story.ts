@@ -26,6 +26,12 @@ export const Note = Schema.TaggedUnion({
   given_by_hand: { staff: Text },
   /** A bank or the provider's dashboard took it, before Pakshi knew. */
   taken_back: { cause: Cause },
+  /** The buyer has this much of what Pakshi still had to give back, so Pakshi doesn't send it. */
+  counted: { amount: Amount },
+  /** The owner won, so the buyer doesn't have this from their bank any more. */
+  owed_again: { amount: Amount },
+  /** What the provider gave back was for a refund that staff had marked, so another one is owed. */
+  was_marked: { staff: Text, amount: Amount, provider: Text },
   /** Money was taken back, and somebody decided that nothing else changes. */
   left_as_it_is: { staff: Text },
   /** After an appeal, `before` is what the bank said first. */
@@ -55,6 +61,9 @@ export const Note = Schema.TaggedUnion({
 });
 export type Note = typeof Note.Type;
 
+/** One of two refunds, with what tells a person which one it is. */
+const OfTwo = Schema.Struct({ refund: Text, cause: Cause, since: Schema.Int });
+
 /** What only a person can decide or do. */
 export const Alert = Schema.TaggedUnion({
   /**
@@ -62,6 +71,11 @@ export const Alert = Schema.TaggedUnion({
    * `beyond`: it was more than was left of the payment.
    */
   taken_back: { cause: Cause, pauses: Schema.Boolean, beyond: Schema.Boolean },
+  /**
+   * The provider gave back what two refunds of ours have: `owed`, which `taken` counts for now, and
+   * `marked`, of which staff had said that it went back.
+   */
+  which_refund: { taken: Text, amount: Amount, provider: Text, marked: OfTwo, owed: OfTwo },
   /** A dispute brought money back to a sale that somebody had cancelled. */
   won_back: { amount: Amount },
   /** The provider has money that this database knows nothing about. */
@@ -73,6 +87,9 @@ export const Alert = Schema.TaggedUnion({
   },
   refund_failed: { refund: Text, amount: Amount, reason: Reason, triesAgain: Schema.Boolean },
   refund_unclear: { refund: Text, amount: Amount, said: Text },
+  /** The provider gave back another amount than it was asked for. `amount` is what is missing. */
+  refund_short: { refund: Text, amount: Amount, gave: Amount, asked: Amount, provider: Text },
+  refund_over: { gave: Amount, asked: Amount, provider: Text },
   /** Pakshi can't send it: the provider doesn't let it, or the payment is on another account. */
   refund_by_hand: { refund: Text, amount: Amount, provider: Text, account: Schema.NullOr(Text) },
   payment_unclear: { said: Text },

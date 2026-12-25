@@ -2,7 +2,7 @@ import type { TextLanguage, Words } from "@repo/module/runtime";
 
 import { Cause, type Decision, type EndedReason, type UnusableReason } from "./books/rows.ts";
 import { Alert, Note } from "./books/story.ts";
-import { dateText, moneyText } from "./money-text.ts";
+import { dateText, momentText, moneyText } from "./money-text.ts";
 import { readableAccount } from "./provider-tools/account.ts";
 import type { Amount, Reason } from "./provider/index.ts";
 
@@ -177,6 +177,27 @@ export const noteWords = Note.match({
     fr: `Remboursé à la main par ${staff}.`,
   }),
   taken_back: ({ cause }) => causeWords(cause),
+  counted: ({ amount }) => {
+    const { en, fr } = sum(amount);
+    return {
+      en: `Pakshi still had to give ${en} of that back, so it doesn't send it again.`,
+      fr: `Pakshi devait encore rembourser ${fr} de cette somme, et ne l'enverra donc pas une seconde fois.`,
+    };
+  },
+  owed_again: ({ amount }) => {
+    const { en, fr } = sum(amount);
+    return {
+      en: `The buyer still has to get ${en} of that, so Pakshi sends it now.`,
+      fr: `L'acheteur doit encore récupérer ${fr} de cette somme. Pakshi les envoie maintenant.`,
+    };
+  },
+  was_marked: ({ staff, amount, provider }) => {
+    const { en, fr } = sum(amount);
+    return {
+      en: `${staff} says that the ${en} from ${provider} was for the refund that was marked as given back. The buyer still has to get the other ${en}, so Pakshi sends it now.`,
+      fr: `Selon ${staff}, les ${fr} de ${provider} étaient pour le remboursement déjà marqué comme fait. L'acheteur doit encore récupérer les autres ${fr}. Pakshi les envoie maintenant.`,
+    };
+  },
   left_as_it_is: ({ staff }) => ({
     en: `${staff} left it as it is.`,
     fr: `${staff} n'a rien changé.`,
@@ -275,6 +296,31 @@ export const alertWords = (alert: Alert | null, timeZone: string): Words => {
             }
           : null,
       ),
+    which_refund: ({ amount, provider, marked, owed }) => {
+      const { en, fr } = sum(amount);
+      const at = ({ since }: { since: number }, language: TextLanguage) =>
+        momentText(since, language, timeZone);
+      return together(
+        {
+          en: `Somebody gave ${en} back at ${provider}, and two refunds of this payment have that amount.`,
+          fr: `Quelqu'un a remboursé ${fr} chez ${provider}, et deux remboursements de ce paiement ont ce montant.`,
+        },
+        {
+          en: `One is from ${at(marked, "en")}, and it was marked as given back before.`,
+          fr: `L'un date du ${at(marked, "fr")}, et il était déjà marqué comme fait.`,
+        },
+        causeWords(marked.cause),
+        {
+          en: `The other one is from ${at(owed, "en")}.`,
+          fr: `L'autre date du ${at(owed, "fr")}.`,
+        },
+        causeWords(owed.cause),
+        {
+          en: `Which one was it at ${provider}? If it was the marked one, the buyer still has to get the other one.`,
+          fr: `Lequel des deux a été fait chez ${provider} ? Si c'est celui qui était marqué, l'acheteur doit encore recevoir l'autre.`,
+        },
+      );
+    },
     won_back: ({ amount }) => {
       const { en, fr } = sum(amount);
       return {
@@ -311,6 +357,20 @@ export const alertWords = (alert: Alert | null, timeZone: string): Words => {
         },
         inBrackets(said),
       );
+    },
+    refund_short: ({ amount, gave, asked, provider }) => {
+      const [missing, sent, wanted] = [sum(amount), sum(gave), sum(asked)];
+      return {
+        en: `${provider} gave ${sent.en} back, and Pakshi asked for ${wanted.en}. Look there whether the other ${missing.en} went back too. Then say at the payment that it's done, or try again.`,
+        fr: `${provider} a remboursé ${sent.fr}, et Pakshi avait demandé ${wanted.fr}. Vérifiez là-bas si les ${missing.fr} restants sont remboursés. Indiquez-le ensuite sur la page du paiement, ou réessayez.`,
+      };
+    },
+    refund_over: ({ gave, asked, provider }) => {
+      const [sent, wanted] = [sum(gave), sum(asked)];
+      return {
+        en: `${provider} gave ${sent.en} back, and only ${wanted.en} was still due. Compare the refunds of this payment at ${provider}.`,
+        fr: `${provider} a remboursé ${sent.fr}, alors qu'il ne restait que ${wanted.fr} à rembourser. Comparez les remboursements de ce paiement chez ${provider}.`,
+      };
     },
     refund_by_hand: ({ amount, provider, account }) => {
       const { en, fr } = sum(amount);

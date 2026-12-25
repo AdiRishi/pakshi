@@ -1,8 +1,11 @@
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
-import { together } from "../books/change.ts";
-import type { Payment, Refund } from "../books/rows.ts";
+import { together, type Change } from "../books/change.ts";
+import { nameFor } from "../books/names.ts";
+import { newRefund, type Payment, type Refund } from "../books/rows.ts";
+import { actAt } from "../jobs.ts";
 import { planTaken } from "../rules/returns.ts";
 
 const sumOf = (parts: readonly { readonly amount: number }[]) =>
@@ -30,22 +33,55 @@ export const takeOut = Effect.fnUntraced(function* (payment: Payment, amount: nu
     })),
     payments.update(payment.id, { refunded: payment.refunded + total }),
   );
-  return { took, total, change };
+  return { took: took.map((one) => ({ ...one, refund: null })), total, change };
 });
 
-/** The owner has this money again, so each payment has what was its own. `kept` is all of it. */
-export const putBack = Effect.fnUntraced(function* (payment: Payment, { took }: Refund) {
-  const { sql, payments } = yield* Books;
-  const kept = sumOf(took);
+/** Another refund for a part of this one, whose number is `count` among those of its payment. */
+export const owedAgain = Effect.fnUntraced(function* (
+  before: Refund,
+  amount: number,
+  count: number,
+) {
+  const now = yield* Clock.currentTimeMillis;
+  const { request, paymentId, source, attemptId, currency, kind, cause, target } = before;
+  const id = yield* nameFor("refund", attemptId, count);
+  const what = { request, paymentId, source, attemptId, currency, kind, cause, target };
+  return newRefund({ ...what, id, amount, lookAt: now, createdAt: now });
+});
+
+/**
+ * The owner has this money again. A payment that had it gets it back. If it stood for a refund of
+ * ours, the buyer has nothing from that any more, so a new one goes out. `kept` is what stays.
+ */
+export const putBack = Effect.fnUntraced(function* (payment: Payment, { took, attemptId }: Refund) {
+  const { sql, payments, refunds, note } = yield* Books;
+  const own = took.filter(({ refund }) => refund === null);
+  const kept = sumOf(own);
+  const all = yield* refunds.find(sql`attempt_id = ${attemptId}`);
+  const again: Change[] = [];
+  for (const { refund, amount } of took) {
+    const before = all.find(({ id }) => id === refund);
+    if (!before) continue;
+    const row = yield* owedAgain(before, amount, all.length + again.length);
+    const owed = { _tag: "owed_again", amount: { minor: amount, currency: row.currency } } as const;
+    again.push(
+      together(
+        refunds.insert(row),
+        yield* actAt("refund", row.id),
+        yield* note({ payment: payment.id }, owed),
+      ),
+    );
+  }
   return {
     kept,
     change: together(
       payments.change(payment, { refunded: payment.refunded - kept }),
-      took.map(
+      own.map(
         (one) => sql`INSERT INTO payments_holdings (payment_id, source, amount)
           VALUES (${one.payment}, ${payment.id}, ${one.amount})
           ON CONFLICT (payment_id, source) DO UPDATE SET amount = amount + excluded.amount`,
       ),
+      again,
     ),
   };
 });

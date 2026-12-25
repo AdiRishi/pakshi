@@ -104,8 +104,10 @@ const lookAtMoney = Effect.fnUntraced(function* (attempt: Attempt) {
 const lookAtRefund = Effect.fnUntraced(function* (refund: Refund) {
   const { refunds } = yield* Books;
   return together(
-    // A bank can send money back after the provider has called the refund done.
+    // A bank can send money back after the provider has called the refund done. One that something
+    // from outside stands for is over.
     refund.state === "done" &&
+      refund.countsAt !== null &&
       refunds.update(refund.id, { lookAt: yield* Clock.currentTimeMillis }),
     yield* actAt("refund", refund.id),
   );

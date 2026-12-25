@@ -27,7 +27,7 @@ const read = Schema.decodeUnknownEffect(Schema.Array(Row));
 const readAlert = Schema.decodeOption(Schema.fromJsonString(Alert));
 
 /** What nobody has solved yet, the latest first. */
-const openAlerts = Effect.fnUntraced(function* (limit: number, about?: Statement<object>) {
+export const openAlerts = Effect.fnUntraced(function* (limit: number, about?: Statement<object>) {
   const { sql } = yield* Database;
   const rows = yield* sql<object>`SELECT a.about, a.payment_id AS payment,
       a.subscription_id AS subscription, coalesce(p.title, s.title) AS title,
@@ -52,6 +52,7 @@ export const alertsAbout = Effect.fnUntraced(function* (about?: Statement<object
     words: alertWords(alert, timeZone)[language],
     refund: alert && "refund" in alert ? alert.refund : null,
     wantsDecision: alert?._tag === "taken_back" || alert?._tag === "won_back",
+    asksWhichRefund: alert?._tag === "which_refund",
   })) satisfies Alerts;
 });
 
@@ -61,7 +62,9 @@ export const refundsOf = Effect.fnUntraced(function* (payment: string) {
   const alerts = yield* alertsAbout(sql`a.payment_id = ${payment}`);
   return {
     isBack: !(yield* stillGoingBack([payment])).has(payment),
-    problems: alerts.flatMap(({ refund, words }) => (refund === null ? [] : [words])),
+    problems: alerts
+      .filter(({ refund, asksWhichRefund }) => refund !== null || asksWhichRefund)
+      .map(({ words }) => words),
   };
 });
 

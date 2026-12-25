@@ -81,7 +81,10 @@ export const showPayment = Effect.fnUntraced(function* ({ id }: StaffInput<"mone
   const language = yield* theirLanguage;
   const left = (yield* holdings([id])).get(id) ?? [];
   const attempt = yield* attempts.one(paidBy);
-  const refunds = yield* allRefunds.find(sql`source = ${id} OR payment_id = ${id}`);
+  const refunds = yield* allRefunds.find(
+    sql`(source = ${id} OR payment_id = ${id})
+      AND (state <> 'done' OR counts_at IS NOT NULL)`,
+  );
   return {
     ...line,
     accountId: yield* accountOfBuyer(payment),

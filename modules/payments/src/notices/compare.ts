@@ -102,13 +102,14 @@ const compare = Effect.fnUntraced(function* (name: string) {
     WHERE provider = ${name} AND account = ${account}`;
   const [restore] = yield* sql<{ from: number | null }>`SELECT min(taken_at) AS "from"
     FROM pakshi_restores WHERE restored_at > ${last?.until ?? 0}`;
-  // An older database has lost the secret that the provider signs its notices with.
-  if (restore?.from != null)
+  if (restore?.from != null) {
+    // An older database has lost the secret that the provider signs its notices with.
     yield* connectProvider(name).pipe(
       Effect.catchTag(["ProviderRefused", "ProviderUnclear"], (error) =>
         Effect.logWarning("A provider may not send its notices", error),
       ),
     );
+  }
   if (provider.history) {
     // The first comparison can fail, so the next one begins with the first payment.
     const [first] = yield* sql<{ at: number | null }>`SELECT min(created_at) AS at
