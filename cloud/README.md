@@ -116,6 +116,30 @@ All projects share the limits of one Cloudflare account, so the edge counts for 
 
 A workflow that wakes up while its site is offline waits and goes on when the site is back. It ends once the project is deleted.
 
+## What a call costs
+
+Cloudflare's API takes 1,200 requests in five minutes, from all projects together. Above that it refuses everything for five minutes. So `openCloud` keeps the last 100 for others, and every call that needs one of them gets `later`. That protects the installation, but a customer who asks all the time can still use up what the others need. The Cloud site has to limit how often each account may call.
+
+| Call                                                | Requests                             |
+| --------------------------------------------------- | ------------------------------------ |
+| `converge` for a first deployment                   | 32, or 38 with search                |
+| `converge` for another build                        | 23                                   |
+| `converge` for another Runtime, or after a new key  | about 30                             |
+| `converge` with nothing to do                       | 9                                    |
+| `converge` to take a site offline                   | 6                                    |
+| `converge` to delete a project                      | about 20                             |
+| `setSecret`, `deleteSecret`                         | 8                                    |
+| `setDomain`                                         | 4 to 7                               |
+| `removeDomain`                                      | 3                                    |
+| `openLiveRuntime`, `linkForOwner`, `linkForAccount` | 6                                    |
+| `isNameTaken`                                       | 4                                    |
+| `listSecrets`                                       | 2                                    |
+| `offerBuild`                                        | 0, or 4 to tidy up                   |
+| `reconcile`                                         | 10, and more pages for many projects |
+| `domainRecords`, `publishRuntime`                   | 0                                    |
+
+Requests to R2's S3 API don't count. So a new Runtime reaches about 35 projects in five minutes.
+
 ## What a site knows about its visitor
 
 |                    | In its owner's account   | On Pakshi Cloud                                        |

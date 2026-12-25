@@ -48,7 +48,7 @@ type Kind =
   | "bucket"
   | "search database"
   | "search index"
-  /** The files of its builds. */
+  /** Its folder in the bucket with all builds. */
   | "builds"
   | "clock"
   /** Leads visitors to a project. */

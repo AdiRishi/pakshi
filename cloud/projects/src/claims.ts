@@ -41,8 +41,8 @@ export const findDeleted = Effect.fnUntraced(function* (name: string) {
   return yield* Effect.orDie(Schema.decodeEffect(Deleted)(new TextDecoder().decode(found.bytes)));
 });
 
-/** The value is the ID of the project, because two projects can want one name after a restore. */
 const domainsFolder = "domains/";
+/** The value is the ID of the project, because two projects can want one name after a restore. */
 const domainKey = (hostname: string) => domainsFolder + hostname;
 /** So that a project finds its own without a look at everybody's. */
 const ownFolder = (project: Project) => `${folderOf(project)}domains/`;

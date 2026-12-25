@@ -24,9 +24,10 @@ const bring = Effect.fnUntraced(function* (project: Project, want: Wanted, step:
 });
 
 /**
- * Makes Cloudflare have what is wanted for a project, and says what that is by now. It asks for what is wanted before each step, and `null` means that
- * this run isn't the one that works on the project any more. It can stop anywhere and run again at
- * any time. A failure is one of the platform, and not of the build.
+ * Makes Cloudflare have what is wanted for a project, and says what that is by now. It asks for what
+ * is wanted before each step, and `null` means that this run isn't the one that works on the project
+ * any more. It can stop anywhere and run again at any time. A failure is one of the platform, and not
+ * of the build.
  */
 export const converge = Effect.fn("converge")(function* (
   project: Project,
