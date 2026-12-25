@@ -1,0 +1,18 @@
+{
+  "fields": {
+    "title": "Les flamboyants ont fleuri trois semaines trop tôt",
+    "slug": "flamboyants-en-avance",
+    "standfirst": "Un printemps chaud, puis une pluie au bon moment. Les arbres de Noël de l’île seront nus avant le Nouvel An.",
+    "section": "Société",
+    "photo": {
+      "file": "flamboyant.jpg",
+      "alt": "Un flamboyant en fleurs"
+    },
+    "photoCredit": "Dessin : Anaïs Ramdin / La Vigie",
+    "photoCaption": "Le flamboyant de la cour, ce matin.",
+    "authorIds": ["aramdin"],
+    "topicIds": [],
+    "body": "<p>À Noël, le rouge est d’habitude partout. Cette année, il est déjà par terre.</p><p>Le flamboyant attend deux signaux : la chaleur, puis l’eau. En novembre, il a fait deux degrés de plus que la moyenne, et une forte pluie est tombée le 9. Les bourgeons n’ont pas attendu décembre.</p><p>Nous cherchons vos photos des années passées. Celles qui portent une date nous aideront à faire le calendrier des fleurs.</p>"
+  },
+  "publishedAt": "2026-12-24T07:00"
+}

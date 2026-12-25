@@ -1,0 +1,19 @@
+{
+  "fields": {
+    "title": "Enn Nwel san kouran",
+    "slug": "enn-nwel-san-kouran",
+    "standfirst": "Kouran inn ale sis-er edmi. Personn pa ti pe atann li revini, me tou dimounn inn reste dan lakour.",
+    "section": "Culture",
+    "photo": {
+      "file": "courant.jpg",
+      "alt": "Des poteaux électriques la nuit"
+    },
+    "photoCredit": "Dessin : Anaïs Ramdin / La Vigie",
+    "photoCaption": "Lakour san lalimier, 24 desam.",
+    "authorIds": ["jfelicite"],
+    "topicIds": [],
+    "body": "<p>Kouran inn ale sis-er edmi, kan diri ti pankor kwi. Mo matant inn alim dife dibwa deor. Vwazin inn vinn get lafime, apre li finn reste.</p><p>San televizion, nou finn tann bann zistwar ki nou ti kone deza. Granper inn rakont siklonn Karol, ek sa fwa-la divan ti pli for ki lane dernie.</p><p>Kouran inn revini minwi mwin dis. Kikenn inn lev lame, inn tengn lalimier.</p>",
+    "textLanguage": "Kreol morisien"
+  },
+  "publishedAt": "2026-12-24T18:30"
+}

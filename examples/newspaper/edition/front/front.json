@@ -1,0 +1,24 @@
+{
+  "fields": {
+    "leadId": "port-rouvre-dix-neuf-navires",
+    "secondIds": [
+      "chemin-grenier-eau-une-nuit-sur-deux",
+      "letchis-prix-coupe-en-deux",
+      "regate-nouvel-an-mahebourg",
+      "enn-nwel-san-kouran"
+    ]
+  },
+  "seo": {
+    "title": "La Vigie, journal indépendant de Port-Louis",
+    "description": "Les nouvelles de Maurice et de Rodrigues, chaque matin, en français et en anglais."
+  },
+  "translations": {
+    "en": {
+      "fields": {},
+      "seo": {
+        "title": "La Vigie, independent newspaper of Port Louis",
+        "description": "News from Mauritius and Rodrigues, every morning, in English and French."
+      }
+    }
+  }
+}

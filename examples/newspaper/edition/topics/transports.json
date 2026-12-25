@@ -1,0 +1,17 @@
+{
+  "fields": {
+    "name": "Transports",
+    "slug": "transports",
+    "intro": "Bus, tram, taxis et routes."
+  },
+  "translations": {
+    "en": {
+      "fields": {
+        "name": "Transport",
+        "slug": "transport",
+        "intro": "Buses, tram, taxis and roads."
+      }
+    }
+  },
+  "oldAddresses": ["/tag/transports/"]
+}
