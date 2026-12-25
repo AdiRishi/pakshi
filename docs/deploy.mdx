@@ -20,13 +20,15 @@ If nobody can answer questions, write `pakshi.json` first: `{ "account": "<accou
 
 The live site starts empty. What you wrote in Studio on your computer stays there. To bring in the articles of an old website, [import them](./import.mdx).
 
-## Try the live site as a visitor
+## Try the site as a visitor
 
 ```sh
 npx pakshi sign-in asha@example.com
 ```
 
 It prints a link that signs you in on the website with the account of this address, without a code by email. So you can try a site with accounts before its email domain works. The link works once, for an hour. Where anyone can join, it can also make a new account. With `join: "invited"`, staff [add the person in Studio](./accounts.mdx#only-people-who-were-invited) first.
+
+On your computer, add `--local` while `npm run dev` runs: `npx pakshi sign-in asha@example.com --local`. Then you don't have to look for the code in the terminal, and you can try a page as several people, each in a private window.
 
 This is for visitors. For Studio, use `pakshi owner`.
 

@@ -187,7 +187,7 @@ If the person has an account already, `add` returns it unchanged and sends nothi
 - **Use `readOnly` for what a visitor must not decide,** such as a role. Staff change it in Studio, and your code with `site.accounts.update(id, { leader: true })`. Every member of staff who sees records can do that, [also a Helper](./studio.mdx#what-staff-have-already). It needs a default or `optional: true` if anyone can join.
 - **Nobody can change the email address of an account,** because whoever reads that inbox can sign in. If it has a mistake, staff delete the account and add the person again.
 - **There are no passwords.** A code by email works for ten minutes. Somebody who comes back within 90 days is still signed in.
-- **`npm run dev` prints the email with the code** in the terminal. In a [test](./testing.mdx), `local.visitor({ email })` is signed in already.
+- **`npm run dev` prints the email with the code** in the terminal. `npx pakshi sign-in asha@example.com --local` prints a link that needs [no code](./deploy.mdx#try-the-site-as-a-visitor). In a [test](./testing.mdx), `local.visitor({ email })` is signed in already.
 - **Ask people to sign in before they fill in a form.** `require()` in the function that saves it sends them to the sign-in page, and when they come back, the form is empty. If `current()` is `null` in the loader, show a link to sign in in place of the form.
 - **Handlers have no visitor.** `current()` is `null` there, and `require()` and `mine` throw. Use the `accountId` that the event or the record brings.
 - **For who may open what, use [access](./access.mdx),** not a flag on the account. Access knows when it ends.
