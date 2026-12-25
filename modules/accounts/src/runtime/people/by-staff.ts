@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 
 import { updateAccount } from "./change.ts";
 import { findOrAdd, type Adding } from "./create.ts";
-import { checkInvitations, emailInvitation } from "./invitation.ts";
+import { emailInvitation } from "./invitation.ts";
 import { openAccount } from "./list.ts";
 import { findById, noAccount } from "./rows.ts";
 
@@ -14,7 +14,6 @@ const isKnown = {
 };
 
 export const createPerson = Effect.fn("accounts.create")(function* ({ person, invite }: Adding) {
-  if (invite) yield* checkInvitations;
   const { row, isNew } = yield* findOrAdd(person);
   if (!isNew)
     return yield* staffRefusal("duplicate", isKnown, {

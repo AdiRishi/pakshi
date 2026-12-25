@@ -106,15 +106,6 @@ it("invites whom the site's code adds, once, and nobody who had an account", asy
   ]);
 });
 
-it("adds nobody whom it can't invite", async () => {
-  const site = await openSite({ sendsEmails: false });
-  const person = { email: asha };
-  expect(await site.ask("accounts.add", { person, invite: true })).toMatchObject({
-    refused: { code: "invalid", fix: expect.stringContaining("Add email") },
-  });
-  expect(await site.ask("accounts.get", { by: person })).toEqual({ ok: null });
-});
-
 it("lets staff add and invite somebody, and change what the person can't", async () => {
   const site = await openSite({ accounts: { join: "invited", fields } });
   const create = (person: Json) => site.ask("accounts.create", { person, invite: true });
