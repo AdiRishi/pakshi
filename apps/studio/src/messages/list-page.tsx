@@ -2,8 +2,10 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 
+import { api } from "../api.ts";
 import { Button, buttonClass } from "../components/button.tsx";
 import { Segments } from "../components/choices.tsx";
+import { DownloadButton } from "../components/download-button.tsx";
 import { Empty } from "../components/states.tsx";
 import { formatRecent } from "../format/dates.ts";
 import { MoreFilters } from "../listing/filters.tsx";
@@ -11,7 +13,6 @@ import { ListPage } from "../listing/list-page.tsx";
 import { Table, useFieldColumns } from "../listing/table.tsx";
 import { listingOf, type ListView } from "../listing/view.ts";
 import { recordsQuery, useWaitingIn } from "../records/data.ts";
-import { ExportButton } from "../records/export-button.tsx";
 import { NotFound } from "../shell/not-found.tsx";
 import { useClock, useCollection, type Collection } from "../shell/site.ts";
 
@@ -65,7 +66,11 @@ function Messages({ collection }: { collection: Collection }) {
             </Link>
           )}
           {items.length > 0 && (
-            <ExportButton input={{ collection: form, show, ...listingOf(view) }} />
+            <DownloadButton
+              make={() =>
+                api.call("records.export", { collection: form, show, ...listingOf(view) })
+              }
+            />
           )}
         </>
       }

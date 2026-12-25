@@ -4,7 +4,7 @@ import type { Files } from "@repo/files";
 import { inModule, type Database, type Events, type Jobs, type Site } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
-import { runReport } from "../actions/report.ts";
+import { exportReport, runReport } from "../actions/report.ts";
 import { runOnContent, runOnRecord } from "../actions/run.ts";
 import { DataStaffCalls } from "../contract/staff.ts";
 import { openQuestions, saveQuestions } from "../forms/questions.ts";
@@ -93,6 +93,7 @@ export const staffHandlers = DataStaffCalls.toLayer(
       "records.save_questions": handle(saveQuestions),
 
       "reports.run": handle(runReport),
+      "reports.export": handle(exportReport),
     };
   }),
 );

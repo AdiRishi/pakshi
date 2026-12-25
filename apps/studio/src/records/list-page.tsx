@@ -3,7 +3,9 @@ import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import { api } from "../api.ts";
 import { buttonClass } from "../components/button.tsx";
+import { DownloadButton } from "../components/download-button.tsx";
 import { Empty } from "../components/states.tsx";
 import { formatRecent } from "../format/dates.ts";
 import { MainFilter, MoreFilters } from "../listing/filters.tsx";
@@ -13,7 +15,6 @@ import { listingOf, type ListView } from "../listing/view.ts";
 import { NotFound } from "../shell/not-found.tsx";
 import { useClock, useCollection, type Collection } from "../shell/site.ts";
 import { recordsQuery, useWaitingIn } from "./data.ts";
-import { ExportButton } from "./export-button.tsx";
 
 const route = getRouteApi("/studio/records/$collection/");
 
@@ -51,7 +52,11 @@ function Records({ collection }: { collection: Collection }) {
       actions={
         <>
           {items.length > 0 && (
-            <ExportButton input={{ collection: name, show, ...listingOf(view) }} />
+            <DownloadButton
+              make={() =>
+                api.call("records.export", { collection: name, show, ...listingOf(view) })
+              }
+            />
           )}
           {collection.can.create && (
             <Link

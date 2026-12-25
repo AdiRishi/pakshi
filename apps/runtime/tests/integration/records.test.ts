@@ -370,4 +370,10 @@ it("runs the site's own buttons and reports", async () => {
 
   const { rows, isCut } = await olga.call("reports.run", { name: "busy" });
   expect([rows.length, isCut, rows[1]]).toEqual([1000, true, { day: "2027-03-01", people: 1 }]);
+  const { name, csv } = await olga.call("reports.export", { name: "busy" });
+  expect(name).toMatch(/^Busy days \d{4}-\d{2}-\d{2}\.csv$/u);
+  const lines = csv.split("\r\n");
+  expect(lines[0]).toBe("\uFEFFDay,People");
+  // The screen stops at a thousand, and the file has the last one too.
+  expect(lines.at(-2)).toBe("2027-03-01,1000");
 });

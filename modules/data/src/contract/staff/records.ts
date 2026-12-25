@@ -41,6 +41,13 @@ export const SavedRecord = Schema.Struct({
   actions: Schema.Array(Schema.String),
 });
 
+const Sheet = Schema.Struct({
+  /** Such as "Bookings 2027-02-14.csv". */
+  name: Schema.String,
+  /** Save it as it is, because its first character tells Excel the alphabet. */
+  csv: Schema.String,
+});
+
 const question = {
   /** The question itself. */
   label: Schema.NonEmptyString,
@@ -144,7 +151,7 @@ export const recordCalls = [
   }),
   /**
    * A file for Excel with every record that the list has, up to 10,000. More are refused with
-   * `too_many`. Save `csv` as it is, because its first character tells Excel the alphabet.
+   * `too_many`.
    */
   call("records.export", {
     input: {
@@ -154,11 +161,7 @@ export const recordCalls = [
       where: listing.where,
       orderBy: listing.orderBy,
     },
-    output: Schema.Struct({
-      /** Such as "Bookings 2027-02-14.csv". */
-      name: Schema.String,
-      csv: Schema.String,
-    }),
+    output: Sheet,
     staff,
   }),
   call("records.choices", { ...choosing, staff }),
@@ -200,4 +203,6 @@ export const recordCalls = [
     }),
     staff,
   }),
+  /** All of them as a file for Excel. The site works them out for it again. */
+  call("reports.export", { input: { name: Schema.String }, output: Sheet, staff }),
 ] as const;
