@@ -52,7 +52,7 @@ function bodyOf(message: CallMessage, files: readonly File[]) {
 }
 
 function refusalOf({ code, fields = [], message, fix, collection }: WireRefusal) {
-  // SAFETY: The site and the Runtime have the same version of Pakshi, and so the same codes.
+  // SAFETY: The Runtime has these codes. One from a newer version is still text that code can compare.
   const known = code as RefusalCode;
   const reasons = Object.fromEntries(fields.map((name) => [name, message]));
   return new RefusalError({

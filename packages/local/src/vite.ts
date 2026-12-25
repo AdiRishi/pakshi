@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { join, resolve } from "node:path";
 
 import { cloudflare } from "@cloudflare/vite-plugin";
@@ -8,7 +8,6 @@ import type { EnvironmentModuleNode, Plugin, PluginOption } from "vite";
 import { runtimeWorker } from "./bundled-runtime.ts";
 import { describeBuild } from "./describe.ts";
 import { develop } from "./develop.ts";
-import { localRuntimeName } from "./runtime.ts";
 import { testPlugin } from "./vite-test.ts";
 
 const entry = "virtual:pakshi/worker";
@@ -34,12 +33,15 @@ const text = (value: string) => ({ type: "text" as const, value });
  * ```
  */
 export function pakshi(): PluginOption {
-  if (process.env["VITEST"]) return testPlugin();
+  if (process.env.VITEST) return testPlugin();
 
   // A site in development and its Runtime share it. A deployment gives both another one.
   const secret = randomBytes(32).toString("hex");
   let isBuild = false;
   let root = process.cwd();
+  // Two projects that run at the same time must not find each other's Runtime.
+  const project = createHash("sha256").update(root).digest("hex").slice(0, 8);
+  const runtimeName = `pakshi-runtime-${project}`;
 
   const joinSite: Plugin = {
     name: "pakshi",
@@ -67,7 +69,7 @@ export function pakshi(): PluginOption {
       return [...modules, ...(site ?? new Set<EnvironmentModuleNode>())];
     },
     async configureServer(server) {
-      await develop(server, await runtimeWorker(), secret);
+      await develop(server, { worker: await runtimeWorker(), secret, name: runtimeName });
     },
     buildApp: {
       order: "post",
@@ -85,12 +87,12 @@ export function pakshi(): PluginOption {
         ...rest,
         worker: {
           ...worker,
-          name: "pakshi-site",
+          name: `pakshi-site-${project}`,
           entrypoint: entry,
           ...workerCompatibility,
           env: {
             ASSETS: { type: "assets" },
-            PAKSHI: { type: "worker", worker: localRuntimeName, exportName: "SiteApi" },
+            PAKSHI: { type: "worker", worker: runtimeName, exportName: "SiteApi" },
             ...(!isBuild && { PAKSHI_SECRET: text(secret) }),
           },
         },

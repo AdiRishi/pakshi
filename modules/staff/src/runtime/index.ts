@@ -44,8 +44,8 @@ export interface StaffOptions {
 
 /** Needs `Email`. `staffAddresses` is apart from it, because the email module needs that one. */
 export const staffLayer = ({ db, secret: shared }: StaffOptions) => {
-  // The site knows the secret too. Another text makes another key, so nothing signed there is valid
-  // here.
+  // The files module has the same key. Another text makes another key, so nothing signed there is
+  // valid here.
   const secret = `pakshi staff ${Redacted.value(shared)}`;
   return Layer.mergeAll(
     callHandlers,

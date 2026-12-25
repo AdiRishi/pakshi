@@ -1,6 +1,6 @@
 import type { SiteDefinition } from "@repo/definition";
 import { env, exports } from "cloudflare:workers";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 const definition = (jobs: SiteDefinition["handlers"]["jobs"]): SiteDefinition => ({
   name: "A site",
@@ -81,4 +81,22 @@ it("runs the site's jobs by the clock, and a failed one again", async () => {
   const seen = await (await env.SITE.fetch("https://site/seen")).json<string[]>();
   expect(seen.filter((handler) => handler === "job:daily")).toHaveLength(2);
   expect(seen.filter((handler) => handler === "job:flaky")).toHaveLength(2);
+});
+
+it("refuses a release with a schedule that nobody can read", async () => {
+  const wrong = await post(
+    "/deploy/prepare",
+    JSON.stringify(definition([{ name: "digest", cron: "every day" }])),
+  );
+  expect(await wrong.json()).toMatchObject({
+    refused: expect.stringContaining('The job "digest": "every day"'),
+  });
+});
+
+it("logs why a request failed", async () => {
+  await deploy();
+  const log = vi.spyOn(console, "log");
+  await env.DB.exec("DROP TABLE pakshi_migrations; CREATE VIEW pakshi_migrations AS SELECT 1 AS x");
+  expect((await post("/deploy/prepare", JSON.stringify(definition([])))).status).toBe(500);
+  expect(log.mock.calls.flat().join(" ")).toContain("A request failed");
 });

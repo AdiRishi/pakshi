@@ -1,4 +1,5 @@
 import { Database } from "@repo/runtime";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
@@ -17,7 +18,7 @@ export const signInDeveloper = Effect.gen(function* () {
   const { origin, hostname } = new URL(request.url);
   if (hostname !== "127.0.0.1") return HttpServerResponse.text("Not found", { status: 404 });
   const { sql } = yield* Database;
-  const now = new Date().toISOString();
+  const now = new Date(yield* Clock.currentTimeMillis).toISOString();
   yield* sql`INSERT INTO staff_users
       (id, name, email, emailVerified, createdAt, updatedAt, role, getsEmails, twoFactorEnabled)
     VALUES ('developer', 'Developer', 'developer@example.com', 1, ${now}, ${now}, 'owner', 1, 0)
