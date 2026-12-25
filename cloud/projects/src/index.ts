@@ -110,7 +110,8 @@ export function openCloud(settings: CloudSettings) {
     /** What visitors get now, whatever was wanted. */
     findLive: (project: Project) => answer(Effect.map(findLive(project), (live) => ({ live }))),
     /** See `offer.ts`. */
-    offerBuild: (project: Project, manifest: BuildManifest) => answer(offerBuild(project, manifest)),
+    offerBuild: (project: Project, manifest: BuildManifest) =>
+      answer(offerBuild(project, manifest)),
     isNameTaken: (name: string) =>
       answer(Effect.map(isNameTaken(name), (isTaken) => ({ isTaken }))),
     setSecret: (

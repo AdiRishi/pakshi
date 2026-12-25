@@ -7,13 +7,13 @@ import * as HttpApiMiddleware from "effect/http-api/HttpApiMiddleware";
 import * as HttpApiSecurity from "effect/http-api/HttpApiSecurity";
 import * as Schema from "effect/Schema";
 
-import { AdminNeeded, LoginNeeded, NoProject, NotNow, Refused } from "./errors.ts";
+import { AdminNeeded, CommandTooOld, LoginNeeded, NoProject, NotNow, Refused } from "./errors.ts";
 import { NeedsRole } from "./roles.ts";
 
-/** Every call. A request that doesn't fit the contract is refused with what is wrong in it. */
+/** Every call. One from a command that is too old is refused, and one that has a mistake in it. */
 export class FromCommand extends HttpApiMiddleware.Service<FromCommand>()(
   "@repo/cloud-contract/FromCommand",
-  { error: Refused },
+  { error: [CommandTooOld, Refused] },
 ) {}
 
 /** Whose login came with a call. */

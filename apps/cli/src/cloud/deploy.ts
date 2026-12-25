@@ -11,6 +11,8 @@ import type { Answer } from "../output.ts";
 import type { CloudProject } from "./site.ts";
 import { waitUntilLive } from "./wait.ts";
 
+const notArrived = new NotNow({ reason: "Some files didn't arrive. Deploy again." });
+
 /** Sends the files that the platform doesn't have yet, and gives the ID of the build. */
 const upload = Effect.fnUntraced(function* ({ cloud, params }: CloudProject, site: SiteBuild) {
   const { manifest: packed, files } = packBuild(site);
@@ -34,9 +36,8 @@ const upload = Effect.fnUntraced(function* ({ cloud, params }: CloudProject, sit
         Effect.flatMap(HttpClientResponse.filterStatusOk),
       ),
     { concurrency: 8, discard: true },
-  );
-  if ((yield* offer).missing.length)
-    return yield* new NotNow({ reason: "Some files didn't arrive. Deploy again." });
+  ).pipe(Effect.mapError(() => notArrived));
+  if ((yield* offer).missing.length) return yield* notArrived;
   return build;
 });
 

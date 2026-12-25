@@ -9,10 +9,19 @@ export class Refused extends Schema.TaggedError<Refused, { readonly brand: uniqu
   }
 }
 
-/** Nothing is wrong. The same call works in a minute. */
+export class CommandTooOld extends Schema.TaggedError<
+  CommandTooOld,
+  { readonly brand: unique symbol }
+>("@repo/cloud-contract/CommandTooOld")("CommandTooOld", {}, { httpApiStatus: 400 }) {
+  override get message() {
+    return "This version of `@pakshi/cli` is too old for Pakshi Cloud. Update it and run the command again.";
+  }
+}
+
+/** Nothing is wrong. The same call works in a minute, and not at once, as after a 503. */
 export class NotNow extends Schema.TaggedError<NotNow, { readonly brand: unique symbol }>(
   "@repo/cloud-contract/NotNow",
-)("NotNow", { reason: Schema.String }, { httpApiStatus: 503 }) {
+)("NotNow", { reason: Schema.String }, { httpApiStatus: 409 }) {
   override get message() {
     return this.reason;
   }

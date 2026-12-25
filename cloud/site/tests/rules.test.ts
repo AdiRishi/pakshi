@@ -64,7 +64,11 @@ it("deploys only what was uploaded for the same project", async () => {
   // The command wouldn't send this, but its login works without the command.
   const outside = await petr.visitor.fetch("/api/projects/petr-site/deploy", {
     method: "POST",
-    headers: { Authorization: `Bearer ${petr.token}`, "Content-Type": "application/json" },
+    headers: {
+      Authorization: `Bearer ${petr.token}`,
+      "Content-Type": "application/json",
+      "Pakshi-Contract": "1",
+    },
     body: JSON.stringify({ build: `../../${olga.projectId}/builds/${build}` }),
   });
   expect(outside.status).toBe(409);
@@ -136,4 +140,10 @@ it("keeps the account of an organization's admin", async () => {
     body: new URLSearchParams(),
   });
   expect(answer.status).toBe(409);
+});
+
+it("tells a command that is too old to update", async () => {
+  const visitor = await local.visitor();
+  const answer = await visitor.fetch("/api/me", { headers: { "Pakshi-Contract": "0" } });
+  expect(await answer.json()).toEqual({ _tag: "CommandTooOld" });
 });

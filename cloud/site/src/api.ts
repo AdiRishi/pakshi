@@ -1,6 +1,8 @@
 import {
   AdminNeeded,
   CloudApi,
+  CommandTooOld,
+  contractVersion,
   CurrentLogin,
   CurrentProject,
   FromCommand,
@@ -10,6 +12,7 @@ import {
   NotNow,
   OnProject,
   Refused,
+  versionHeader,
   WithLogin,
 } from "@repo/cloud-contract";
 import * as Cause from "effect/Cause";
@@ -19,6 +22,7 @@ import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import { HttpApiSchemaError } from "effect/http-api/HttpApiError";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServer from "effect/http/HttpServer";
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Scheduler from "effect/Scheduler";
@@ -39,25 +43,23 @@ const answer = <A, const Refusals extends readonly AnyError[]>(
 ) => {
   const isRefusal = (error: unknown): error is InstanceType<Refusals[number]> =>
     refusals.some((refusal) => error instanceof refusal);
-  return Effect.promise(() =>
-    work().then(
-      (found) => Effect.succeed(found),
-      (error) => {
-        if (isRefusal(error)) return Effect.fail(error);
-        throw error;
-      },
-    ),
-  ).pipe(Effect.flatten);
+  return Effect.promise(work).pipe(
+    Effect.catchDefect((error) => (isRefusal(error) ? Effect.fail(error) : Effect.die(error))),
+  );
 };
 
 const fromCommand = Layer.succeed(
   FromCommand,
-  FromCommand.of((call) =>
-    Effect.mapError(call, (error) =>
-      HttpApiSchemaError.is(error) && error.kind === "Payload"
-        ? new Refused({ reason: error.cause.message })
-        : error,
-    ),
+  FromCommand.of(
+    Effect.fnUntraced(function* (call) {
+      const { headers } = yield* HttpServerRequest.HttpServerRequest;
+      if (Number(headers[versionHeader] ?? 0) < contractVersion) return yield* new CommandTooOld();
+      return yield* Effect.mapError(call, (error) =>
+        HttpApiSchemaError.is(error) && error.kind === "Payload"
+          ? new Refused({ reason: error.cause.message })
+          : error,
+      );
+    }),
   ),
 );
 
