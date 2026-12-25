@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "../components/button.tsx";
@@ -18,10 +18,31 @@ interface SharingProps {
 }
 
 /** How the page looks in search results and when somebody sends its link to a friend. */
-export function Sharing({ seo, fallback, onChange, readOnly }: SharingProps) {
+export function Sharing({
+  language,
+  languages,
+  ...texts
+}: SharingProps & {
+  language: string;
+  /** Chooses the language, if nothing else asks for it. */ languages: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const heading = useId();
+  return (
+    <section aria-labelledby={heading} className="border-line mt-12 border-t pt-8">
+      <h2 id={heading} className="text-lg">
+        {t("sharing.title")}
+      </h2>
+      <p className="text-muted mt-1 mb-5 max-w-[60ch] text-pretty">{t("sharing.help")}</p>
+      {languages}
+      <SharingTexts key={language} {...texts} />
+    </section>
+  );
+}
+
+function SharingTexts({ seo, fallback, onChange, readOnly }: SharingProps) {
   const { t } = useTranslation();
   const { address } = useSite();
-  const heading = useId();
   const [isOpen, setIsOpen] = useState(
     () => seo.title !== null || seo.description !== null || seo.image !== null,
   );
@@ -30,14 +51,10 @@ export function Sharing({ seo, fallback, onChange, readOnly }: SharingProps) {
   const description = seo.description ?? fallback.description ?? "";
   const set = (change: Partial<Seo>) => onChange((now) => ({ ...now, ...change }));
   return (
-    <section aria-labelledby={heading} className="border-line mt-12 border-t pt-8">
-      <h2 id={heading} className="text-lg">
-        {t("sharing.title")}
-      </h2>
-      <p className="text-muted mt-1 max-w-[60ch] text-pretty">{t("sharing.help")}</p>
+    <>
       <figure
         aria-label={t("sharing.preview")}
-        className="ring-line mt-5 max-w-md overflow-hidden rounded-xl ring-1"
+        className="ring-line max-w-md overflow-hidden rounded-xl ring-1"
       >
         {image && <img src={image.url} alt="" className="aspect-[1.91] w-full object-cover" />}
         <figcaption className="bg-wash px-4 py-3">
@@ -88,6 +105,6 @@ export function Sharing({ seo, fallback, onChange, readOnly }: SharingProps) {
           <Button onClick={() => setIsOpen(true)}>{t("sharing.change")}</Button>
         </div>
       )}
-    </section>
+    </>
   );
 }

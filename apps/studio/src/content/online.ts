@@ -15,10 +15,6 @@ export function standingOf(
   return state.rewritten.includes(language) || isUnsaved(language) ? "changed" : "published";
 }
 
-/** Every language has the same fields and no page of its own, so there is nothing to choose. */
-export const isSameEverywhere = ({ fields, path }: Pick<Collection, "fields" | "path">) =>
-  path === null && !hasTranslation(fields);
-
 const hasTranslation = (fields: Collection["fields"]) => Object.values(fields).some(isTranslated);
 
 /** The languages that are ticked before somebody chooses. */

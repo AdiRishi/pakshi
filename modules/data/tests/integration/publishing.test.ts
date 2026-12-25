@@ -11,6 +11,7 @@ import {
   unpublish,
   type Row,
 } from "../../src/index.ts";
+import type { Seo } from "../../src/reading/pages.ts";
 import { collection, openSite, siteOf, text } from "../site.ts";
 
 afterEach(() => vi.useRealTimers());
@@ -29,9 +30,9 @@ async function openStudio(definition: SiteDefinition) {
       return String(row?.revision);
     };
     return {
-      save: async (values: Row, language: string | null = null) => {
+      save: async (values: Row, language: string | null = null, seo: Seo = {}) => {
         if (revision !== null) revision = await known();
-        ({ revision } = await site.during(saveDraft({ ...name, language, values, revision })));
+        ({ revision } = await site.during(saveDraft({ ...name, language, values, seo, revision })));
         return revision;
       },
       publish: async (chosen: readonly string[] = languages) =>
@@ -254,6 +255,27 @@ it("publishes no part of a page or a text without what it needs", async () => {
   });
 });
 
+it("publishes a page in every language at once when nothing on it is translated", async () => {
+  const studio = await openStudio(
+    siteOf(
+      { front: collection("single", { lead: text }, { path: "/$language" }) },
+      { languages: ["en", "fr"] },
+    ),
+  );
+  const front = studio.entry("front", "front");
+  await front.save({ lead: "The port" }, "fr", { title: "À la une" });
+  await front.publish(["fr"]);
+  const languages = ["en", "fr"];
+  expect(await front.read("en")).toMatchObject({
+    lead: "The port",
+    languages,
+    seo: { title: "The port" },
+  });
+  expect(await front.read("fr")).toMatchObject({ languages, seo: { title: "À la une" } });
+  await front.unpublish(["fr"]);
+  expect(await studio.rows("SELECT language FROM content_front")).toEqual([]);
+});
+
 const hall = {
   title: text,
   starts: { kind: "datetime" },
@@ -425,7 +447,7 @@ it("keeps what one release published while an older one goes on", async () => {
 
 it("refuses to take away a language if some entries are in no other", async () => {
   const pages = siteOf(
-    { pages: collection("content", { title: text }) },
+    { pages: collection("content", { title: { kind: "text", translated } }) },
     { languages: ["en", "fr"] },
   );
   const studio = await openStudio(pages);
@@ -435,7 +457,7 @@ it("refuses to take away a language if some entries are in no other", async () =
     ["three", "fr"],
   ] as const) {
     const page = studio.entry("pages", id);
-    await page.save({ title: id });
+    await page.save({ title: id }, language);
     await page.publish([language]);
   }
   await expect(studio.release({ ...pages, languages: ["en"] })).rejects.toMatchObject({

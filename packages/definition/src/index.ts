@@ -45,7 +45,7 @@ export type {
   Where,
 } from "./site.ts";
 export { isDay, isTimeOfDay } from "./time-of-day.ts";
-export { fieldIn, fieldsIn, isTranslated } from "./translated.ts";
+export { fieldIn, fieldsIn, isSameEverywhere, isTranslated } from "./translated.ts";
 export { newSecret, sha256 } from "./secrets.ts";
 export {
   categoriesCollection,

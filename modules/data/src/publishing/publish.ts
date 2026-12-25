@@ -23,6 +23,7 @@ import { type Address, chooseAddresses, takeAddresses, withSlugs } from "./addre
 import { compareWithLive } from "./changed.ts";
 import {
   findContent,
+  languagesWith,
   noEntry,
   readEntries,
   unchanged,
@@ -69,8 +70,9 @@ const prepare = Effect.fnUntraced(function* (collection: Collection, inputs: rea
     inputs,
     Effect.fnUntraced(function* (input) {
       const entry = entries.get(input.id) ?? (yield* noEntry(collection.name));
-      const values = yield* finished(collection, entry.draft, input.languages);
-      const ready: Ready = { revision: entry.revision, ...input, entry, values };
+      const languages = yield* languagesWith(collection, input.languages);
+      const values = yield* finished(collection, entry.draft, languages);
+      const ready: Ready = { revision: entry.revision, ...input, languages, entry, values };
       return ready;
     }),
     { concurrency: queriesAtOnce },

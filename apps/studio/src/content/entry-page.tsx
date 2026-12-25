@@ -1,3 +1,4 @@
+import { isSameEverywhere } from "@repo/definition";
 import { StaffRefusal } from "@repo/staff-client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
@@ -31,7 +32,7 @@ import { keyFor, partsOf, seoKey, shared, type Opened, type Seo } from "./draft.
 import { EntryFields, valuesIn } from "./entry-fields.tsx";
 import { EntryHeader } from "./entry-header.tsx";
 import { Languages } from "./languages.tsx";
-import { isSameEverywhere, standingOf } from "./online.ts";
+import { standingOf } from "./online.ts";
 import { PageBeside } from "./page-beside.tsx";
 import { Sharing } from "./sharing.tsx";
 import { useDraft } from "./use-draft.ts";
@@ -123,6 +124,10 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
       ),
     );
 
+  /** Otherwise only the texts for search engines differ, and they have the question beside them. */
+  const asksLanguage = languages.length > 1 && !isSameEverywhere(collection);
+  const choice = { value: language, standingOf: standing, problems, onChange: setLanguage };
+
   const values = valuesIn(fields, now, language);
   const titles = opened?.titles ?? [];
   const { title: named } = collection;
@@ -164,7 +169,7 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
   return (
     <div className={clsx(isBeside && "grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)]")}>
       <title>{title}</title>
-      <div className="min-w-0 [--bar-height:4rem] lg:[--bar-height:4.25rem]">
+      <div className="@container min-w-0 [--bar-height:4rem] lg:[--bar-height:4.25rem]">
         <EntryHeader
           collection={collection}
           entry={entry}
@@ -198,7 +203,7 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
               >
                 {t("content.goesOnline", {
                   when: formatMoment(state.scheduled.at, clock),
-                  count: isSameEverywhere(collection) ? 1 : languages.length,
+                  count: asksLanguage ? languages.length : 1,
                   languages: state.scheduled.languages.map(languageName).join(", "),
                 })}
               </Notice>
@@ -261,15 +266,8 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
               />
             </div>
           )}
-          {languages.length > 1 && !isSameEverywhere(collection) && (
-            <Languages
-              value={language}
-              compared={compared}
-              standingOf={standing}
-              problems={problems}
-              onChange={setLanguage}
-              onCompare={setCompared}
-            />
+          {asksLanguage && (
+            <Languages {...choice} compare={{ language: compared, onChange: setCompared }} />
           )}
           <EditingProvider value={place}>
             <EntryFields
@@ -285,7 +283,8 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
           {path !== null && (
             <>
               <Sharing
-                key={language}
+                language={language}
+                languages={!asksLanguage && languages.length > 1 && <Languages {...choice} />}
                 seo={seoOf(now[seoKey(language)])}
                 fallback={
                   opened?.languages.find((one) => one.language === language)?.seoFromEntry ?? noSeo
