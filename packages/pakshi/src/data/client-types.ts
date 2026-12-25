@@ -103,6 +103,14 @@ export type Condition<C, W> = {
   /** Changes nothing unless the stored record matches, as in `{ if: { status: "open" } }`. */
   if?: W & Checked<W, WhereOf<C>>;
 };
+type Forever = {
+  /**
+   * Keeps nothing of the record: not in Studio, and none of its files. It also takes what
+   * `whenDeleted: "delete"` deletes with it, and a record that was deleted before. For what you
+   * promised to forget, such as personal details after a year.
+   */
+  forever?: boolean;
+};
 type NewOf<F extends Fields, O, Mine> = Simplify<
   New<F> &
     (O extends true ? (Mine extends true ? unknown : { readonly accountId: string }) : unknown)
@@ -126,8 +134,11 @@ interface Writes<C, F extends Fields, O, Mine, L> {
     key: K & ExactKey<K, UpsertKey<C, Mine>>,
     values: Omit<NewOf<F, O, Mine>, keyof K>,
   ): Promise<ReadOne<C, false, L>>;
-  /** Frees its place. Staff still find it in Studio for 30 days. It gives no money back: `site.payments.refund({ bookings: id })` does both. Open bills for it close, and a subscription that pays for it stops. Money that was already on its way goes back. Refusals: "not_found", "condition", "in_use". */
-  delete<const W extends WhereOf<C>>(id: string, options?: Condition<C, W>): Promise<void>;
+  /** Frees its place. Staff still find it in Studio for 30 days, unless you say `forever: true`. It gives no money back: `site.payments.refund({ bookings: id })` does both. Open bills for it close, and a subscription that pays for it stops. Money that was already on its way goes back. Refusals: "not_found", "condition", "in_use". */
+  delete<const W extends WhereOf<C>>(
+    id: string,
+    options?: Condition<C, W> & Forever,
+  ): Promise<void>;
 }
 
 interface RecordsClient<C, F extends Fields, O, All, L>
@@ -171,7 +182,7 @@ interface BatchWrites<C, F extends Fields, O, Mine = false> {
     key: K & ExactKey<K, UpsertKey<C, Mine>>,
     values: Omit<NewOf<F, O, Mine>, keyof K>,
   ): void;
-  delete<const W extends WhereOf<C>>(id: string, options?: Condition<C, W>): void;
+  delete<const W extends WhereOf<C>>(id: string, options?: Condition<C, W> & Forever): void;
 }
 interface ContentInBatch {
   readonly create: Unavailable<Say<"changeContent">>;

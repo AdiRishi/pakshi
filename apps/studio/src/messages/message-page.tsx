@@ -20,7 +20,7 @@ import { readItems, readText, type Values } from "../fields/values.ts";
 import { formatMoment } from "../format/dates.ts";
 import { Page } from "../layout/page.tsx";
 import { recordQuery, refreshRecords } from "../records/data.ts";
-import { DeleteRecord } from "../records/record-page.tsx";
+import { DeleteRecord, WasDeleted } from "../records/record-page.tsx";
 import { useMe } from "../shell/me.ts";
 import { NotFound } from "../shell/not-found.tsx";
 import { useClock, useCollection, useSite, type Collection } from "../shell/site.ts";
@@ -75,6 +75,7 @@ function Message({ collection, opened: { record, titles }, back }: MessageProps)
   const [isDeleting, setIsDeleting] = useState(false);
   const { answers: _, ...fields } = collection.fields;
   const { handled } = record;
+  const isDeleted = record.deletedAt !== null;
 
   const mark = useMutation({
     mutationFn: (isHandled: boolean) =>
@@ -111,21 +112,26 @@ function Message({ collection, opened: { record, titles }, back }: MessageProps)
       back={back}
       note={t("messages.sentOn", { when: formatMoment(record.createdAt, clock) })}
       actions={
-        <Menu
-          align="end"
-          trigger={
-            <IconButton label={t("common.more")}>
-              <Ellipsis aria-hidden />
-            </IconButton>
-          }
-        >
-          <MenuItem onClick={() => setIsDeleting(true)}>
-            <Trash2 aria-hidden />
-            {t("common.delete")}
-          </MenuItem>
-        </Menu>
+        !isDeleted && (
+          <Menu
+            align="end"
+            trigger={
+              <IconButton label={t("common.more")}>
+                <Ellipsis aria-hidden />
+              </IconButton>
+            }
+          >
+            <MenuItem onClick={() => setIsDeleting(true)}>
+              <Trash2 aria-hidden />
+              {t("common.delete")}
+            </MenuItem>
+          </Menu>
+        )
       }
     >
+      {isDeleted && (
+        <WasDeleted collection={collection} record={record} onErase={() => setIsDeleting(true)} />
+      )}
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
         <aside aria-label={t("actions.title")} className="grid gap-3 lg:sticky lg:top-8 lg:order-2">
           {handled && (
@@ -180,6 +186,7 @@ function Message({ collection, opened: { record, titles }, back }: MessageProps)
           collection={collection}
           id={record.id}
           title={record.title}
+          forever={isDeleted}
           onClose={() => setIsDeleting(false)}
         />
       )}

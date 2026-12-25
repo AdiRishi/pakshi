@@ -61,10 +61,16 @@ export const changeRecord = Effect.fnUntraced(function* ({
   return yield* recordAfter(input);
 });
 
-export const deleteRecord = Effect.fnUntraced(function* ({ collection: name, id }: RecordName) {
+export const deleteRecord = Effect.fnUntraced(function* ({
+  collection: name,
+  id,
+  forever,
+}: StaffInput<"records.delete">) {
   const collection = yield* findForRecords(name);
   yield* mayDo(collection, "delete");
-  yield* write({ changes: [{ change: "delete", collection: name, mine: false, id, if: null }] });
+  yield* write({
+    changes: [{ change: "delete", collection: name, mine: false, id, if: null, forever }],
+  });
   return null;
 });
 

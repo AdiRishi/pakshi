@@ -262,11 +262,11 @@ it("lets staff change what the site allows, and nothing that changed under their
   ).rejects.toMatchObject({ problems: [{ field: "source" }] });
 
   // Somebody else takes the place of the deleted one, and then there is no way back.
-  await olga.call("records.delete", { collection: "bookings", id: ravi.id });
+  await olga.call("records.delete", { collection: "bookings", id: ravi.id, forever: false });
   const mira = await book(olga, "Mira");
   const back = () => olga.call("records.bring_back", { collection: "bookings", id: ravi.id });
   await expect(back()).rejects.toMatchObject({ code: "full" });
-  await olga.call("records.delete", { collection: "bookings", id: mira.id });
+  await olga.call("records.delete", { collection: "bookings", id: mira.id, forever: false });
   expect(await back()).toMatchObject({ title: "Ravi", deletedAt: null });
   const deleted = await olga.call("records.list", {
     collection: "bookings",
@@ -274,6 +274,10 @@ it("lets staff change what the site allows, and nothing that changed under their
     ...listing,
   });
   expect(deleted.items.map(({ title }) => title)).toEqual(["Mira"]);
+  await olga.call("records.delete", { collection: "bookings", id: mira.id, forever: true });
+  await expect(
+    olga.call("records.open", { collection: "bookings", id: mira.id }),
+  ).rejects.toMatchObject({ code: "not_found" });
 });
 
 it("runs the site's own buttons and reports", async () => {

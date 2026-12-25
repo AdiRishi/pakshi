@@ -176,7 +176,7 @@ function writesOf(scope: Scope, name: string, mine: boolean) {
       saveOne((files) => changes.update(id, values, options, files)),
     upsert: (key: ValueObject, values: ValueObject) =>
       saveOne((files) => changes.upsert(key, values, files)),
-    async delete(id: string, options?: Condition) {
+    async delete(id: string, options?: Parameters<typeof changes.delete>[1]) {
       await saveOne(() => changes.delete(id, options));
     },
   };

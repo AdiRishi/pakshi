@@ -9,7 +9,7 @@ import {
 } from "../schema/layout.ts";
 import { identifier, literal } from "../schema/text.ts";
 import type { ChangeOf } from "./changes.ts";
-import { held, mustExist, targeted, type Step } from "./steps.ts";
+import { everSaved, held, mustExist, targeted, type Step } from "./steps.ts";
 
 /** A field that points at entries of a collection, and what happens to its entry when they go. */
 export interface Pointer {
@@ -30,18 +30,22 @@ export const pointersOf = (collections: SiteCollections): readonly Pointer[] =>
 
 const deletedOf = (name: string) =>
   `(SELECT id FROM pakshi_touched WHERE collection = ${literal(name)} AND change = 'deleted')`;
+/** What the batch takes out for good. */
+export const erasedOf = (name: string) =>
+  `(SELECT id FROM pakshi_erased WHERE collection = ${literal(name)})`;
 
 const isThere = ({ definition }: Collection, alias: string) =>
   isContent(definition) ? "1" : `${alias}.deleted_at IS NULL`;
 
-/** Finds the entries of `from` that point at a deleted one. */
-function pointing({ from, field, to }: Pointer) {
+/** Finds the entries of `from` that point at one of these. */
+function pointingAt({ field }: Pointer, ids: string) {
   const value = storedValue(field, "e");
-  const found = holdsMany(field.field)
-    ? `EXISTS (SELECT 1 FROM json_each(${value}) WHERE value IN ${deletedOf(to)})`
-    : `${value} IN ${deletedOf(to)}`;
-  return `${found} AND ${isThere(from, "e")}`;
+  return holdsMany(field.field)
+    ? `EXISTS (SELECT 1 FROM json_each(${value}) WHERE value IN ${ids})`
+    : `${value} IN ${ids}`;
 }
+const pointing = (pointer: Pointer) =>
+  `${pointingAt(pointer, deletedOf(pointer.to))} AND ${isThere(pointer.from, "e")}`;
 
 /** Takes away what `pakshi_touched` lists as deleted in this collection. */
 function remove({ name, table, definition }: Collection, now: number): readonly Step[] {
@@ -73,13 +77,24 @@ export function goesWith({ from, field }: Pointer) {
 }
 
 export function deleteRecords(
-  { collection, target, condition, anyway }: ChangeOf<"delete">,
+  { collection, target, condition, anyway, forever }: ChangeOf<"delete">,
   now: number,
 ): readonly Step[] {
   const { name, table } = collection;
   const { text, values } = targeted(target);
+  const found = forever ? everSaved(target) : { text, values };
   return [
-    ...(anyway ? [] : mustExist(collection, target, condition)),
+    ...(anyway ? [] : mustExist(collection, found, condition)),
+    ...(forever
+      ? [
+          {
+            text: `INSERT INTO pakshi_erased (collection, id)
+              SELECT ${literal(name)}, e.id FROM ${identifier(table)} e WHERE ${found.text}
+              ON CONFLICT DO NOTHING`,
+            values: found.values,
+          },
+        ]
+      : []),
     {
       text: `INSERT INTO pakshi_touched (collection, id, change)
         SELECT ${literal(name)}, e.id, 'deleted' FROM ${identifier(table)} e WHERE ${text}`,
@@ -188,6 +203,39 @@ export function cascade(collections: SiteCollections, deleted: Iterable<string>,
     })),
     names: order,
   };
+}
+
+/**
+ * Takes records out of the database, and with each one what `whenDeleted: "delete"` deletes with it
+ * or deleted before. `names` is the order of `cascade`. What staff write stays for its 30 days.
+ */
+export function eraseRecords(
+  collections: SiteCollections,
+  names: readonly string[],
+): readonly { readonly name: string; readonly steps: readonly Step[]; readonly last: Step }[] {
+  const pointers = pointersOf(collections).filter(({ whenDeleted }) => whenDeleted === "delete");
+  return names.flatMap((name) => {
+    const collection = collections.get(name);
+    if (!collection || isContent(collection.definition)) return [];
+    const table = identifier(collection.table);
+    const own = pointers.filter(({ from, to }) => from.name === name && to === name);
+    const others = pointers.filter(({ from, to }) => from.name === name && to !== name);
+    const steps = [
+      ...others.map((pointer): Step => ({
+        text: `INSERT INTO pakshi_erased (collection, id)
+            SELECT ${literal(name)}, e.id FROM ${table} e
+            WHERE ${pointingAt(pointer, erasedOf(pointer.to))} ON CONFLICT DO NOTHING`,
+      })),
+      ...own.map((pointer): Step => ({
+        text: `INSERT INTO pakshi_erased (collection, id)
+            WITH RECURSIVE gone (id) AS (SELECT id FROM ${erasedOf(name)}
+              UNION SELECT e.id FROM gone CROSS JOIN ${table} e
+                WHERE ${pointingAt(pointer, "(gone.id)")})
+            SELECT ${literal(name)}, id FROM gone WHERE true ON CONFLICT DO NOTHING`,
+      })),
+    ];
+    return [{ name, steps, last: { text: `DELETE FROM ${table} WHERE id IN ${erasedOf(name)}` } }];
+  });
 }
 
 /** Finds an entry that names a deleted one inside a list, where only "refuse" is allowed. */

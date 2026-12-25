@@ -167,6 +167,7 @@ export async function openSite({ definition: site = definition, bankIs }: Option
     readBytes: () => Effect.undefined,
     use: () => [],
     forget: () => Effect.runSync(Effect.die(new Error("Nothing is deleted for good here."))),
+    erase: () => Effect.succeed([]),
     usersOf: () => Effect.succeed([]),
     describe: () => Effect.succeed(new Map()),
   });

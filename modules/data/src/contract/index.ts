@@ -60,6 +60,8 @@ const Change = Schema.Union([
     mine: Schema.Boolean,
     id: Schema.String,
     if: Schema.NullOr(Filter),
+    /** Keeps nothing of it, and also takes one that was deleted before. */
+    forever: Schema.optionalKey(Schema.Boolean),
   }),
 ]);
 export type Change = typeof Change.Type;
