@@ -38,18 +38,26 @@ export const planDeployment = Effect.fn("planDeployment")(function* (deployment:
   const { name, build } = deployment;
   const found = yield* lookAtSite(name);
   yield* checkOwner(found);
-  const { names, site, runtime, database, bucket, jobs, deadJobs } = found;
+  const { names, site, runtime, database, bucket, jobs, deadJobs, searchDatabase, searchIndexes } =
+    found;
+  const { search } = build.definition;
 
   const stored = new Set(site?.live ? secretNames(site.live) : []);
   const unset = build.definition.secrets.filter((secret) => !stored.has(secret));
   if (unset.length) return yield* new SecretsMissing({ names: unset });
 
-  const boundDatabase = runtime?.live?.bindings?.find((binding) => binding.name === "DB")?.id;
+  const bound = (name: string) => runtime?.live?.bindings?.find((binding) => binding.name === name);
+  const isSearchBound =
+    searchDatabase !== null &&
+    bound("SEARCH")?.id === searchDatabase &&
+    searchIndexes.includes(names.searchIndex) &&
+    bound("VECTORS")?.index_name === names.searchIndex;
   const uploadRuntime =
     !isPaired(found) ||
     runtime?.label?.build !== runtimeFingerprint(deployment.runtime) ||
     database === null ||
-    boundDatabase !== database;
+    bound("DB")?.id !== database ||
+    (search !== undefined && !isSearchBound);
 
   const release = site?.label?.release;
   // A new Runtime can need new tables, and it only makes them for a new release.
@@ -69,6 +77,10 @@ export const planDeployment = Effect.fn("planDeployment")(function* (deployment:
       ...(bucket === null ? [`the bucket ${names.bucket}`] : []),
       ...(jobs ? [] : [`the queue ${names.jobs}`]),
       ...(deadJobs ? [] : [`the queue ${names.deadJobs}`]),
+      ...(search && searchDatabase === null ? [`the database ${names.searchDatabase}`] : []),
+      ...(search && !searchIndexes.includes(names.searchIndex)
+        ? [`the search index ${names.searchIndex}`]
+        : []),
     ],
     uploadRuntime,
     connectQueues: [names.jobs, names.deadJobs].some((queue) => !runtime?.consumes.includes(queue)),

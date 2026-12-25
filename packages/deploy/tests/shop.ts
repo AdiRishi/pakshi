@@ -123,6 +123,9 @@ export function openShop(account: FakeAccount = fakeAccount()) {
 
   const destroy = findOwned("shop").pipe(Effect.flatMap(destroySite));
 
+  const siteDatabase = () =>
+    [...account.databases.values()].find(({ name }) => name === "shop-data");
+
   return {
     account,
     plan: (build: SiteBuild) => run(deployment(build)),
@@ -155,8 +158,8 @@ export function openShop(account: FakeAccount = fakeAccount()) {
       return Schema.decodeUnknownSync(Page)(await response.json());
     },
     /** The release that Studio and jobs follow. */
-    activated: () => [...account.databases.values()][0]?.live,
-    preparedBy: () => [...account.databases.values()][0]?.preparedBy,
+    activated: () => siteDatabase()?.live,
+    preparedBy: () => siteDatabase()?.preparedBy,
     settingOfRuntime: (name: string) =>
       account.liveVersion("shop-runtime")?.bindings.find((binding) => binding.name === name)?.text,
   };

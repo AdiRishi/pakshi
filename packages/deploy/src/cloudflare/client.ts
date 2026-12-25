@@ -24,6 +24,7 @@ export type Permission =
   | "Account Settings: Read"
   | "D1: Edit"
   | "Queues: Edit"
+  | "Vectorize: Edit"
   | "Workers R2 Storage: Edit"
   | "Workers Scripts: Edit"
   | "Zone: Read";

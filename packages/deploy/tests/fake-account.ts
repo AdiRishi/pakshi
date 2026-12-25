@@ -27,6 +27,7 @@ const NewVersion = Schema.Struct({
       props: Schema.optionalKey(Schema.Struct({ release: Schema.Int })),
       bucket_name: Schema.optionalKey(Schema.String),
       queue_name: Schema.optionalKey(Schema.String),
+      index_name: Schema.optionalKey(Schema.String),
       version_id: Schema.optionalKey(Schema.String),
     }),
   ),
@@ -53,6 +54,8 @@ const Bodies = {
       Schema.Struct({ hash: Schema.String, size: Schema.Int }),
     ),
   }),
+  index: Schema.Struct({ name: Schema.String, description: Schema.String }),
+  filter: Schema.Struct({ propertyName: Schema.String }),
   crons: Schema.Array(Schema.Struct({ cron: Schema.String })),
   domain: Schema.Struct({ hostname: Schema.String, service: Schema.String }),
 };
@@ -100,6 +103,7 @@ export function fakeAccount() {
   const databases = new Map<string, FakeDatabase>();
   const buckets = new Set<string>();
   const queues = new Map<string, { name: string; consumer?: string; deadQueue?: string }>();
+  const indexes = new Map<string, { mark: string; filters: Set<string> }>();
   const domains = new Map<string, string>();
   const uploaded = new Set<string>();
   const manifests = new Map<string, ReadonlyMap<string, string>>();
@@ -125,6 +129,8 @@ export function fakeAccount() {
         return refuse(400, 10021, "No such database.");
       if (binding.type === "r2_bucket" && !buckets.has(binding.bucket_name ?? ""))
         return refuse(400, 10085, "No such bucket.");
+      if (binding.type === "vectorize" && !indexes.has(binding.index_name ?? ""))
+        return refuse(400, 10159, "No such index.");
       if (
         binding.type === "queue" &&
         ![...queues.values()].some(({ name }) => name === binding.queue_name)
@@ -147,11 +153,12 @@ export function fakeAccount() {
     main_module: version.main_module,
     compatibility_date: version.compatibility_date,
     compatibility_flags: version.compatibility_flags,
-    bindings: version.bindings.map(({ name, type, text, id }) => ({
+    bindings: version.bindings.map(({ name, type, text, id, index_name }) => ({
       name,
       type,
       ...(text !== undefined && type !== "secret_text" && { text }),
       ...(id !== undefined && { id }),
+      ...(index_name !== undefined && { index_name }),
     })),
     ...(withCode && { modules: version.modules }),
   });
@@ -300,6 +307,34 @@ export function fakeAccount() {
     return answer({ name });
   }
 
+  async function indexesApi(method: string, [name, , part]: string[], request: Request) {
+    if (name === undefined) {
+      if (method === "GET")
+        return answer(
+          [...indexes].map(([known, { mark }]) => ({ name: known, description: mark })),
+        );
+      const made = await Schema.decodeUnknownPromise(Bodies.index)(await request.json());
+      if (indexes.has(made.name)) return refuse(409, 3002, "vectorize.index.duplicate_name");
+      indexes.set(made.name, { mark: made.description, filters: new Set() });
+      return answer({ name: made.name });
+    }
+    const index = indexes.get(name);
+    if (!index) return refuse(404, 3000, "vectorize.index.not_found");
+    if (method === "DELETE") indexes.delete(name);
+    if (part === "list")
+      return answer({
+        metadataIndexes: [...index.filters].map((propertyName) => ({ propertyName })),
+      });
+    if (part === "create") {
+      const { propertyName } = await Schema.decodeUnknownPromise(Bodies.filter)(
+        await request.json(),
+      );
+      if (index.filters.has(propertyName)) return refuse(400, 40004, "It already exists.");
+      index.filters.add(propertyName);
+    }
+    return answer({});
+  }
+
   async function queuesApi(method: string, [id, part]: string[], url: URL, request: Request) {
     if (id === undefined) {
       const show = ([queue_id, { name, consumer }]: [
@@ -358,6 +393,7 @@ export function fakeAccount() {
     const { method } = request;
     if (product === "workers") return workersApi(method, [kind ?? "", ...rest], url, request);
     if (product === "d1") return databasesApi(method, rest, url, request);
+    if (product === "vectorize") return indexesApi(method, rest.slice(1), request);
     if (product === "r2") return bucketsApi(method, rest, request);
     if (product === "queues")
       return queuesApi(method, kind === undefined ? [] : [kind, ...rest], url, request);
@@ -454,6 +490,7 @@ export function fakeAccount() {
     databases,
     buckets,
     queues,
+    indexes,
     domains,
     liveVersion,
     uploaded,

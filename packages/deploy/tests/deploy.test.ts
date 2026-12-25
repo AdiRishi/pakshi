@@ -6,6 +6,7 @@ import { writeLabel } from "../src/site/label.ts";
 import { fakeAccount } from "./fake-account.ts";
 import { address, buildOf, openShop } from "./shop.ts";
 
+const withSearch = (page: string) => buildOf(page, { search: { articles: ["title"] } });
 const online = (page: string, release: number) => ({ page, release, secrets: {}, trusted: true });
 
 it("puts a site online, and says before what it will do", async () => {
@@ -50,17 +51,24 @@ async function stopEverywhere(first: boolean, applied: boolean) {
   for (let at = 1; ; at += 1) {
     const shop = openShop();
     if (!first) await shop.deploy(buildOf("old"), "old");
-    const died = await shop.dieAt(at, applied, buildOf("new"));
+    const died = await shop.dieAt(at, applied, withSearch("new"));
     // A first deployment has nothing to show yet.
     expect(first ? "new" : (await shop.page())?.page).toMatch(/^(?:old|new)$/u);
 
-    await shop.deploy(buildOf("new"), "new");
+    await shop.deploy(withSearch("new"), "new");
     const page = await shop.page();
     expect(page, `stopped at request ${at}`).toMatchObject({ page: "new", trusted: true });
     expect(page?.release).toBe(shop.activated());
     expect(shop.preparedBy()).toBe(shop.settingOfRuntime("PAKSHI_VERSION"));
-    const { workers, databases, buckets, queues } = shop.account;
-    expect([workers.size, databases.size, buckets.size]).toEqual([2, 1, 1]);
+    const { workers, databases, buckets, queues, indexes } = shop.account;
+    expect([workers.size, databases.size, buckets.size]).toEqual([2, 2, 1]);
+    expect([...indexes]).toEqual([
+      ["shop-search-1", { mark: "pakshi:shop", filters: new Set(["collection", "entry"]) }],
+    ]);
+    const bindings = shop.account.liveVersion("shop-runtime")?.bindings ?? [];
+    expect(bindings.map(({ name }) => name)).toEqual(
+      expect.arrayContaining(["SEARCH", "AI", "VECTORS"]),
+    );
     expect([...queues.values()].map(({ consumer }) => consumer)).toEqual([
       "shop-runtime",
       "shop-runtime",
@@ -212,8 +220,10 @@ it("only takes and deletes what is Pakshi's", async () => {
   account.buckets.add("shop");
   const worker = { tags: [], versions: [], deployments: [], unsettled: 0, cron: [] };
   account.workers.set("shop-admin", { ...worker, name: "shop-admin" });
-  await shop.deploy(buildOf("one"));
+  account.indexes.set("shop-search-old", { mark: "", filters: new Set() });
+  await shop.deploy(withSearch("one"));
   await shop.destroy();
+  expect([...account.indexes.keys()]).toEqual(["shop-search-old"]);
   expect([...account.workers.keys()]).toEqual(["shop-admin"]);
   expect([...account.databases.keys()]).toEqual(["theirs"]);
   expect([...account.buckets]).toEqual(["shop"]);
@@ -225,11 +235,11 @@ it.each([{ applied: false }, { applied: true }])(
   async ({ applied }) => {
     for (let at = 1, died = true; died; at += 1) {
       const shop = openShop();
-      await shop.deploy(buildOf("one"));
+      await shop.deploy(withSearch("one"));
       died = await shop.dieAt(at, applied, "destroy");
       if (shop.account.workers.size) await shop.destroy();
-      const { workers, databases, buckets, queues } = shop.account;
-      expect([workers.size, databases.size, buckets.size, queues.size]).toEqual([0, 0, 0, 0]);
+      const { workers, databases, buckets, queues, indexes } = shop.account;
+      for (const left of [workers, databases, buckets, queues, indexes]) expect(left.size).toBe(0);
     }
   },
 );

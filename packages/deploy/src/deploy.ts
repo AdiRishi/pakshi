@@ -7,13 +7,13 @@ import * as Redacted from "effect/Redacted";
 import { uploadAssets } from "./cloudflare/assets.ts";
 import { consumeQueue, createQueue } from "./cloudflare/queues.ts";
 import { createBucket, createDatabase } from "./cloudflare/storage.ts";
+import { createVectors } from "./cloudflare/vectors.ts";
 import { type NewBinding, readVersion, setSchedule } from "./cloudflare/workers.ts";
 import { everyMinute, isPaired, type Plan } from "./plan.ts";
 import { Progress } from "./progress.ts";
 import { assetsToKeep, writeAssetsRecord } from "./site/assets-record.ts";
 import { type ClaimedWorker, claimWorkers } from "./site/claim.ts";
 import { writeLabel } from "./site/label.ts";
-import type { FoundSite } from "./site/look.ts";
 import {
   checkStillLive,
   replaceLive,
@@ -30,16 +30,28 @@ import {
 } from "./site/runtime-version.ts";
 import { switchTo } from "./site/switch.ts";
 
-const createStorage = ({ names, database, bucket, jobs, deadJobs }: FoundSite) =>
-  Effect.all(
+/** Gives the database of the search. A site that had a search once keeps it for a rollback. */
+const createSearch = Effect.fnUntraced(function* ({ build, found }: Plan) {
+  const { names, searchDatabase, searchIndexes } = found;
+  if (!build.definition.search)
+    return searchIndexes.includes(names.searchIndex) ? searchDatabase : null;
+  yield* createVectors(names.searchIndex, names.mark, searchIndexes);
+  return searchDatabase ?? (yield* createDatabase(names.searchDatabase));
+});
+
+const createStorage = (plan: Plan) => {
+  const { names, database, bucket, jobs, deadJobs } = plan.found;
+  return Effect.all(
     {
       database: database === null ? createDatabase(names.database) : Effect.succeed(database),
+      search: createSearch(plan),
       bucket: bucket === null ? createBucket(names.bucket) : Effect.void,
       jobs: jobs ? Effect.succeed(jobs) : createQueue(names.jobs),
       deadJobs: deadJobs ? Effect.succeed(deadJobs) : createQueue(names.deadJobs),
     },
     { concurrency: "unbounded" },
   );
+};
 type Storage = Effect.Success<ReturnType<typeof createStorage>>;
 
 /** What the site and a new Runtime share. A new secret for both, unless they have the same one. */
@@ -62,7 +74,7 @@ const pairOf = ({ found }: Plan): Pair =>
 const prepareRelease = Effect.fn("prepareRelease")(function* (
   plan: Plan,
   workers: { readonly site: ClaimedWorker; readonly runtime: ClaimedWorker },
-  { database }: Storage,
+  { database, search }: Storage,
   pair: Pair,
 ) {
   const { build, runtime: code, found, uploadRuntime } = plan;
@@ -81,6 +93,7 @@ const prepareRelease = Effect.fn("prepareRelease")(function* (
     runtimeVersion(found.names, code, {
       live: runtime.live,
       database,
+      search,
       address: readText(runtime.live, addressBinding) ?? site.url,
       secret: pair.secret,
       label: {
@@ -138,7 +151,7 @@ export const deploySite = Effect.fn("deploySite")(function* (plan: Plan) {
   const report = yield* Progress;
   if (plan.missing.length) yield* report(`Creating ${plan.missing.join(", ")}`);
   const workers = yield* claimWorkers(found);
-  const storage = yield* createStorage(found);
+  const storage = yield* createStorage(plan);
   const { site, runtime } = workers;
   const address = readText(runtime.live, addressBinding) ?? site.url;
 

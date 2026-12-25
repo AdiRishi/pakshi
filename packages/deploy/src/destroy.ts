@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 
 import { deleteQueue, releaseQueue } from "./cloudflare/queues.ts";
 import { deleteBucket, deleteDatabase } from "./cloudflare/storage.ts";
+import { deleteVectors } from "./cloudflare/vectors.ts";
 import { deleteWorker } from "./cloudflare/workers.ts";
 import { type FoundSite, lookAtSite } from "./site/look.ts";
 
@@ -22,13 +23,15 @@ export const findOwned = Effect.fn("findOwned")(function* (name: string) {
   const site = ours(state.site);
   const runtime = ours(state.runtime);
   if (!site && !runtime) return yield* new NothingToDestroy({ site: name });
-  const { names, database, bucket, jobs, deadJobs } = state;
+  const { names, database, searchDatabase, searchIndexes, bucket, jobs, deadJobs } = state;
   return {
     ...state,
     site,
     runtime,
     words: [
       ...(database === null ? [] : [`the database ${names.database}`]),
+      ...(searchDatabase === null ? [] : [`the database ${names.searchDatabase}`]),
+      ...searchIndexes.map((index) => `the search index ${index}`),
       ...(bucket === null ? [] : [`the bucket ${names.bucket} with its files`]),
       ...[runtime, site].flatMap((worker) => (worker ? [`the Worker ${worker.name}`] : [])),
       ...[jobs, deadJobs].flatMap((queue) => (queue ? [`the queue ${queue.queue_name}`] : [])),
@@ -45,11 +48,15 @@ export const destroySite = Effect.fn("destroySite")(function* ({
   site,
   runtime,
   database,
+  searchDatabase,
+  searchIndexes,
   bucket,
   jobs,
   deadJobs,
 }: Effect.Success<ReturnType<typeof findOwned>>) {
   if (database !== null) yield* deleteDatabase(names.database, database);
+  if (searchDatabase !== null) yield* deleteDatabase(names.searchDatabase, searchDatabase);
+  yield* Effect.forEach(searchIndexes, deleteVectors, { discard: true });
   if (bucket !== null) yield* deleteBucket(names.bucket);
   const queues = [jobs, deadJobs].flatMap((queue) => queue ?? []);
   // A Worker that reads a queue can't be deleted, and neither can a queue that a Worker writes to.
