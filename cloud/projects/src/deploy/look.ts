@@ -55,6 +55,12 @@ export const lookAt = Effect.fn("lookAt")(function* (project: Project) {
 
 export type Found = Effect.Success<ReturnType<typeof lookAt>>;
 
+/** The release that visitors of a project get now, or `null` if its site isn't online. */
+export const findLive = Effect.fn("findLive")(function* (project: Project) {
+  const { site } = yield* lookAt(project);
+  return site && { build: site.build, runtime: site.runtime, release: site.release };
+});
+
 /** Refuses the name of a deleted project. A project that has a script has its name already. */
 export const refuseUsedName = Effect.fnUntraced(function* ({ name }: Project, tags: Found["tags"]) {
   if (Object.values(tags).some((all) => all !== null)) return;

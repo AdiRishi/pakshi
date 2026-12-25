@@ -1,4 +1,4 @@
-import { refuseProjectName } from "@repo/cloud-contract";
+import { refuseProjectName } from "@repo/cloud-contract/project-name";
 
 import type { Bindings } from "./bindings.ts";
 import { candidateHeaderName, directory } from "./names.ts";

@@ -1,9 +1,32 @@
 import { spawn } from "node:child_process";
+import { cp, mkdir, mkdtemp, readdir, rm, symlink } from "node:fs/promises";
+import { join, resolve } from "node:path";
 
 import { expect, onTestFinished } from "vitest";
 
 /** Without this, Vite would take the site for one that is being tested. */
 export const siteEnv = { ...process.env, VITEST: "", NO_COLOR: "1" };
+
+export const workspace = resolve(import.meta.dirname, "../../../..");
+
+/** The site in a folder of this workspace, somewhere else and without data, with these packages. */
+export async function copySite(source: string, packagesOf: string) {
+  // Vite doesn't watch a folder inside of node_modules.
+  const site = await mkdtemp(join(workspace, "tooling/e2e/.site-"));
+  onTestFinished(() => rm(site, { recursive: true }));
+  await cp(join(workspace, source), site, {
+    recursive: true,
+    filter: (path) => !/\/(?:node_modules|\.\w+)$/u.test(path),
+  });
+  // A folder of its own, because Vite keeps its cache there.
+  const installed = join(workspace, packagesOf, "node_modules");
+  await mkdir(join(site, "node_modules"));
+  const packages = (await readdir(installed)).filter((name) => name !== ".vite");
+  await Promise.all(
+    packages.map((name) => symlink(join(installed, name), join(site, "node_modules", name))),
+  );
+  return site;
+}
 
 /** Runs `vite dev` in the folder of a site until the test ends, and reads what it prints. */
 export async function startDev(cwd: string, ...options: readonly string[]) {

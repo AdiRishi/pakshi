@@ -3,7 +3,9 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./dist/index.js"
+    ".": "./dist/index.js",
+    "./testing": "./tests/serve.ts",
+    "./testing/pass-on": "./tests/pass-on.ts"
   },
   "scripts": {
     "compile": "rm -rf dist && tsc",

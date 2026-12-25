@@ -1,0 +1,79 @@
+import { type CloudSite, openCloudSite } from "@repo/cloud-contract";
+import * as Effect from "effect/Effect";
+import * as HttpClient from "effect/http/HttpClient";
+import type { HttpClientError } from "effect/http/HttpClientError";
+import * as Schedule from "effect/Schedule";
+import * as Schema from "effect/Schema";
+
+import { loginFile } from "./login-file.ts";
+
+export class CloudUnreachable extends Schema.TaggedError<
+  CloudUnreachable,
+  { readonly brand: unique symbol }
+>("@pakshi/cli/CloudUnreachable")("CloudUnreachable", { address: Schema.String }) {
+  override get message() {
+    return `Pakshi Cloud at ${this.address} can't be reached. Check the connection of this computer.`;
+  }
+}
+
+export class CloudFailed extends Schema.TaggedError<CloudFailed, { readonly brand: unique symbol }>(
+  "@pakshi/cli/CloudFailed",
+)("CloudFailed", { status: Schema.Int }) {
+  override get message() {
+    return `Pakshi Cloud has a problem of its own (HTTP ${this.status}). Nothing on this computer is wrong. Try again in a minute.`;
+  }
+}
+
+/** The Cloud site refuses a command that it knows to be too old. This is for what it didn't foresee. */
+export class AnswerNotUnderstood extends Schema.TaggedError<
+  AnswerNotUnderstood,
+  { readonly brand: unique symbol }
+>("@pakshi/cli/AnswerNotUnderstood")("AnswerNotUnderstood", {}) {
+  override get message() {
+    return "This version of `@pakshi/cli` doesn't understand Pakshi Cloud's answer. Update it and run the command again.";
+  }
+}
+
+/** What an answer that isn't in the contract means for the person at this computer. */
+function explain(error: HttpClientError | Schema.SchemaError) {
+  if (error._tag === "SchemaError") return new AnswerNotUnderstood();
+  const { reason, request, response } = error;
+  if (reason._tag === "TransportError")
+    return new CloudUnreachable({ address: new URL(request.url).origin });
+  return response && response.status >= 500
+    ? new CloudFailed({ status: response.status })
+    : new AnswerNotUnderstood();
+}
+
+/**
+ * For all work with the Cloud site. Each of its calls can be repeated, so it asks again if no answer
+ * came or the server failed. Every other answer counts.
+ */
+export const talkingToCloud = <A, E extends { readonly _tag: string; readonly message: string }, R>(
+  work: Effect.Effect<A, E, R>,
+) =>
+  work.pipe(
+    Effect.updateService(
+      HttpClient.HttpClient,
+      HttpClient.retryTransient({ schedule: Schedule.exponential("500 millis"), times: 5 }),
+    ),
+    Effect.catchIf(
+      (error): error is Extract<E, HttpClientError | Schema.SchemaError> =>
+        error._tag === "HttpClientError" || error._tag === "SchemaError",
+      (error) => Effect.fail(explain(error)),
+    ),
+  );
+
+/** The Cloud site, as whoever has logged in on this computer. */
+export const openWithLogin = Effect.gen(function* () {
+  const { site, token } = yield* loginFile.read;
+  return { site, cloud: yield* openCloudSite(site, token) };
+});
+
+/** A project on Pakshi Cloud, and the calls for it. */
+export interface CloudProject {
+  readonly name: string;
+  readonly cloud: CloudSite;
+  /** Names the project in each call. */
+  readonly params: { readonly project: string };
+}

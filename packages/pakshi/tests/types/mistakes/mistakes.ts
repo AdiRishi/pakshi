@@ -916,3 +916,9 @@ school.action("finishedLessons", "done", {
   dealsWithIt: true,
   run: () => {},
 });
+// 169. Records without an owner, that would keep an account
+records({
+  fields: { title: field.text() },
+  // @ts-expect-error
+  whenAccountDeleted: "refuse",
+});

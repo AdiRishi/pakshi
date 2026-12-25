@@ -171,23 +171,31 @@ function findHandler<Handler extends { readonly name: string }>(
   throw new Error(`There is no ${what}. The files in src/handlers make these: ${names}.`);
 }
 
-interface TestOptions {
+type SecretOf<S> = keyof (S extends { readonly secrets: infer Secrets } ? Secrets : never) & string;
+
+interface TestOptions<S> {
   /** The time at which the site starts, or the day, from midnight where the business is. The default is the real time. */
   now?: Date | `${number}-${number}-${number}`;
+  /** Values of `site.secrets`, for one that must have a form, such as an address. The others are `test-<NAME>`. */
+  secrets?: { readonly [Name in SecretOf<S>]?: string };
 }
 
 /** Starts the real site with an empty database, simulated payments and an email inbox. */
 export async function startTestSite<S extends AnySite>(
   site: S,
-  { now: start }: TestOptions = {},
+  { now: start, secrets: given = {} }: TestOptions<S> = {},
 ): Promise<TestSite<S>> {
   const stage = findStage();
   const { PAKSHI, RUNTIME, DB, SITE_ADDRESS: address } = stage.bindings;
   const { definition } = partsOfSite(site);
-  const secrets = Object.fromEntries(definition.secrets.map((name) => [name, `test-${name}`]));
+  const secrets = new Map([
+    ...definition.secrets.map((name) => [name, `test-${name}`] as const),
+    // SAFETY: `TestOptions` only takes texts, under the names of the site's secrets.
+    ...Object.entries(given as { readonly [name: string]: string }),
+  ]);
   const runs = new WorkflowRuns(stage.bindings.WORKFLOWS);
   const hasWorkflows = definition.handlers.workflows.length > 0;
-  const bindings = { ...stage.bindings, ...secrets, WORKFLOWS: runs.binding };
+  const bindings = { ...stage.bindings, ...Object.fromEntries(secrets), WORKFLOWS: runs.binding };
   const worker = createSiteWorker({ site, handler: stage.handler });
   stage.site = {
     fetch: (request) => worker.fetch(request, bindings),
@@ -221,7 +229,7 @@ export async function startTestSite<S extends AnySite>(
   const run = async <T>(code: () => Promise<T>, request: Request, visitor: Visitor | null) => {
     const context = {
       askRuntime,
-      findSecret: (name: string) => secrets[name],
+      findSecret: (name: string) => secrets.get(name),
       workflows: runs.binding,
       origin: address,
       page: "/",

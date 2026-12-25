@@ -1,5 +1,5 @@
 // What the inferred types must be, exactly.
-import type { RecordOf } from "pakshi";
+import type { ChangesOf, RecordOf } from "pakshi";
 
 import { site as food } from "../sites/foodbank/src/site";
 import { site as paper } from "../sites/newspaper/src/site";
@@ -32,6 +32,10 @@ is<null extends Lesson["pdf"] ? true : false>();
 is<Same<RecordOf<typeof food.data.referrals>["status"], "waiting" | "packed" | "collected">>();
 is<Same<RecordOf<typeof food.data.referrals>["needs"], string | null>>();
 is<Same<RecordOf<typeof food.data.referrals>["accountId"], string>>();
+type ReferralChanges = ChangesOf<typeof food.data.referrals>;
+look<ReferralChanges>({ status: "packed", needs: null });
+// @ts-expect-error `status` is always there
+look<ReferralChanges>({ status: null });
 
 const article = await paper.data.articles.get(
   { slug: "x" },

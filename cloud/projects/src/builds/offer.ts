@@ -1,7 +1,6 @@
 import { workerCompatibility } from "@repo/definition";
-import { BuildManifest, filesOf } from "@repo/deploy/shared";
+import { type BuildManifest, filesOf } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
 
 import { signUpload } from "../account/bucket.ts";
 import { Refused } from "../outcome.ts";
@@ -45,11 +44,8 @@ function refuse({ compatibility, modules, assets }: BuildManifest) {
  */
 export const offerBuild = Effect.fn("offerBuild")(function* (
   project: Project,
-  offered: Schema.Json,
+  manifest: BuildManifest,
 ) {
-  const manifest = yield* Schema.decodeUnknownEffect(BuildManifest)(offered).pipe(
-    Effect.mapError(({ message }) => new Refused({ reason: message })),
-  );
   const reason = refuse(manifest);
   if (reason !== null) return yield* new Refused({ reason });
   // Before the look at what is there, so that another offer doesn't delete the files of this one.

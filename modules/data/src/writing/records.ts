@@ -14,7 +14,9 @@ import type { Change, NewRecord } from "./changes.ts";
 import { useFiles } from "./files.ts";
 import { describe, find, goingWith, type FoundRecord, type RecordName } from "./looking.ts";
 import { readNew } from "./read-values.ts";
+import { accountRules } from "./rules.ts";
 import { statementsFor } from "./statements.ts";
+import { toStatement } from "./steps.ts";
 
 export interface RecordToMake {
   readonly collection: string;
@@ -79,7 +81,10 @@ export class Records extends Context.Service<
     readonly describe: (
       records: readonly RecordName[],
     ) => Effect.Effect<{ readonly [collection: string]: readonly Row[] }, SqlError, Call>;
-    /** The same for everything that belongs to an account. */
+    /**
+     * The same for everything that belongs to an account. The batch is refused while a collection
+     * with `whenAccountDeleted: "refuse"` has something of it.
+     */
     readonly deleteAllOf: (accountId: string) => Statements;
   }
 >()("@repo/data/Records") {
@@ -140,7 +145,8 @@ export class Records extends Context.Service<
         const collections = yield* (yield* Collections).all;
         const target = { where: { text: "e.account_id = ?", values: [accountId] }, account: null };
         const owned = [...collections.values()].filter(({ definition }) => definition.owned);
-        return yield* build(
+        const rules = accountRules(owned, accountId).map(yield* toStatement);
+        const deletions = yield* build(
           owned.map((collection): Change => {
             return {
               change: "delete",
@@ -152,6 +158,7 @@ export class Records extends Context.Service<
             };
           }),
         );
+        return [...rules, ...deletions];
       });
 
       return Records.of({

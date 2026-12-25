@@ -1,5 +1,5 @@
 export { content, form, records, single } from "./data/collections.ts";
-export type { RecordOf } from "./data/client-types.ts";
+export type { ChangesOf, RecordOf } from "./data/client-types.ts";
 export { field } from "./data/fields.ts";
 export { money, type Currency, type Money } from "./data/money.ts";
 export type { FileValue, ImageValue, RichTextValue, TranscriptValue } from "./data/values.ts";

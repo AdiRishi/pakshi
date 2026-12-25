@@ -231,6 +231,16 @@ export type RecordOf<Client, Options extends { withPrivate?: boolean } = {}> = C
   ? ReadOne<C, Options extends { withPrivate: true } ? true : false, L>
   : never;
 
+/**
+ * The type of what `update` takes, as in `ChangesOf<typeof site.data.bookings>`. For a function that
+ * gets the changes from somewhere else.
+ */
+export type ChangesOf<Client> = Client extends { readonly [reads]?: { readonly of: infer C } }
+  ? C extends Collection<"records" | "form", infer F, any, any>
+    ? Changes<F>
+    : never
+  : never;
+
 /** Records by collection. The ones without any are empty lists. */
 export type RecordLists<D extends Collections, L> = {
   readonly [N in RecordNames<D>]: readonly ReadOne<D[N], true, L>[];

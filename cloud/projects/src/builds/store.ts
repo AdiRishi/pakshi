@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { BuildManifest, fingerprint } from "@repo/deploy/shared";
+import { BuildId, BuildManifest, fingerprint } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -20,6 +20,7 @@ export const buildKey = (project: Project, build: string) =>
   `${buildsFolder(project)}${build}.json`;
 
 const Stored = Schema.fromJsonString(BuildManifest);
+const isBuildId = Schema.is(BuildId);
 
 /** Keeps a build under the hash of what is in it, so the same one is only there once. */
 export const writeBuild = Effect.fn("writeBuild")(function* (
@@ -33,7 +34,8 @@ export const writeBuild = Effect.fn("writeBuild")(function* (
 });
 
 export const readBuild = Effect.fn("readBuild")(function* (project: Project, build: string) {
-  const found = yield* readObject(buildKey(project, build));
+  // Anything else could lead out of the project's folder.
+  const found = isBuildId(build) ? yield* readObject(buildKey(project, build)) : null;
   if (!found)
     return yield* new Refused({
       reason: `Pakshi Cloud no longer has the build ${build}. Deploy the site from its source instead.`,

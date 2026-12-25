@@ -47,6 +47,7 @@ export interface CollectionOptions {
   readonly unique?: readonly Rule[];
   readonly indexes?: readonly Rule[];
   readonly owned?: boolean;
+  readonly whenAccountDeleted?: "refuse";
   readonly staff?: "edit" | "read" | "hidden";
   readonly waiting?: ValueObject;
   readonly staffQuestions?: boolean;
@@ -145,6 +146,13 @@ export function records<
    * writes only the records of the visitor. Pakshi deletes them with the account.
    */
   owned?: O;
+  /**
+   * Nobody can delete an account while it has such a record: a tool that is still on loan, or a place
+   * in a team. Whoever tries reads that there is something left in this collection, by its `label`.
+   */
+  whenAccountDeleted?: O extends true
+    ? "refuse"
+    : Problem<"These records belong to no account. Add owned: true.">;
   /** What no two records may share, as in `["email", ["roomId", "day"]]`. `get` and `upsert` can find a record by it. */
   unique?: U;
   /**

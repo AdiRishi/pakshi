@@ -182,8 +182,19 @@ export const accountRoutes = [
     deletePath,
     Effect.fnUntraced(function* (visit, account) {
       if (yield* isRecent(account)) {
-        yield* Effect.orDie(deleteAccount(account.id));
-        return yield* leave(visit, new URL("/", visit.url), [noSession]);
+        const say = texts[visit.language.texts];
+        return yield* deleteAccount(account.id).pipe(
+          Effect.andThen(leave(visit, new URL("/", visit.url), [noSession])),
+          Effect.catchTag("Refusal", ({ message, words }) =>
+            show(visit, {
+              title: say.deleting,
+              status: 409,
+              body: html`${notice(words?.[visit.language.texts] ?? message, true)}
+                <div class="others"><a href="${accountPath}">${say.deleteNo}</a></div>`,
+            }),
+          ),
+          Effect.orDie,
+        );
       }
       yield* Effect.orDie(endSession);
       const back = signInAddress(new URL(deletePath, visit.url).href);

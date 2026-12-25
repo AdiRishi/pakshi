@@ -8,6 +8,7 @@
     "apps/runtime": { "entry": ["tests/site.mjs"] },
     "cloud/edge": { "entry": ["src/{worker,between}.ts"] },
     "cloud/infra": { "entry": ["alchemy.run.ts"] },
+    "cloud/site": { "entry": ["src/handlers/*.ts", "scripts/*.ts"] },
     "cloud/proof": { "entry": ["driver/*.ts", "scripts/*.ts"] },
     "examples/*": { "entry": ["src/handlers/*.ts", "tools/*.ts"] },
     "tooling/e2e": { "entry": ["scripts/*.ts"] },

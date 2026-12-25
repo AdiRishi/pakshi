@@ -2,7 +2,7 @@ import { Access } from "@repo/access";
 import { accessLayer } from "@repo/access/runtime";
 import { AccountDeletion, AccountSections, GuestMoves } from "@repo/accounts";
 import { accountsLayer, signedInLayer } from "@repo/accounts/runtime";
-import { dataLayer, Records } from "@repo/data";
+import { dataLayer, orRefuse, Records } from "@repo/data";
 import { emailLayer } from "@repo/email/runtime";
 import { filesLayer } from "@repo/files/runtime";
 import {
@@ -86,13 +86,14 @@ const accountHooks = Layer.mergeAll(
       const { deleteAllOf } = yield* Records;
       const context = yield* Effect.context<PaymentsServices>();
       return AccountDeletion.of({
+        orRefuse,
         prepare: Effect.fnUntraced(function* (accountId) {
           // Subscriptions end first, or the deletion of their records would end them another way.
           const payments = yield* paymentHooks
             .deleted(accountId)
             .pipe(Effect.provideContext(context));
           const records = yield* deleteAllOf(accountId).pipe(
-            // Nothing can stop these deletions, so a refusal is a mistake in the data module.
+            // Only the batch can be refused, so one from here is a mistake in the data module.
             Effect.catchTag("Refusal", Effect.die),
           );
           const cart = yield* shopHooks.deleted(accountId).pipe(Effect.provideContext(context));

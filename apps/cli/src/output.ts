@@ -18,7 +18,7 @@ export interface Answer {
 }
 
 /** Every error of a command says in its message what happened and what to do. */
-interface KnownError {
+export interface KnownError {
   readonly _tag: string;
   readonly message: string;
 }

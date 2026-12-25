@@ -12,7 +12,7 @@ import { isContent, type Collection } from "../schema/layout.ts";
 import { identifier, literal } from "../schema/text.ts";
 import { fieldsInside, pointsInto } from "../titles/references.ts";
 import { usedInside, type cascade } from "./deleting.ts";
-import type { Step } from "./steps.ts";
+import { targeted, type Step } from "./steps.ts";
 
 /** Joins what the batch saved in a collection with its rows, if one of these fields changed. */
 const saved = ({ name, table, definition }: Collection, fields: readonly string[]) =>
@@ -215,6 +215,26 @@ function pointable(from: Collection, target: Collection) {
   const isMine = isContent(from.definition) ? "" : " OR me.held_until IS NOT NULL";
   return `${table} o WHERE o.deleted_at IS NULL AND (o.held_until IS NULL${isMine})`;
 }
+
+/** What must be true before an account and all that it owns can go. */
+export const accountRules = (owned: readonly Collection[], accountId: string): readonly Step[] => {
+  const { text, values } = targeted({ where: { text: "1", values: [] }, account: accountId });
+  return owned
+    .filter(({ definition }) => definition.whenAccountDeleted === "refuse")
+    .map((collection) => ({
+      refusal: new Refusal({
+        code: "in_use",
+        fix: `Delete the account's records in ${collection.name} first, or remove whenAccountDeleted there.`,
+        ...inWords({
+          en: `This account can't be deleted while it has something in "${called(collection)}".`,
+          fr: `Ce compte ne peut pas être supprimé tant qu'il a quelque chose dans « ${called(collection)} ».`,
+        }),
+        collection: collection.name,
+      }),
+      text: `SELECT 1 FROM ${identifier(collection.table)} e WHERE ${text}`,
+      values,
+    }));
+};
 
 /** What must be true of the entries that a batch deleted: nothing needs them any more. */
 export function deletingRules(

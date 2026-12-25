@@ -54,10 +54,13 @@ export interface Site<S extends SiteDefinition> {
   at(day: string, time: string): Date;
   /** The full address of a page, for emails and feeds. */
   url(path: `/${string}`): string;
-  /** Throws "too_many" when this visitor has done it too often. */
+  /**
+   * Throws "too_many" when this visitor has done it too often. `for` counts for somebody else, such as
+   * the ID of whoever a key of your own API belongs to.
+   */
   rateLimit(
     name: string,
-    options: { times: number; per: "minute" | "hour" | "day" },
+    options: { times: number; per: "minute" | "hour" | "day"; for?: string },
   ): Promise<void>;
 
   /**

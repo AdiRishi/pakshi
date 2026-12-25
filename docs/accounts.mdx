@@ -129,6 +129,7 @@ Somebody who opens the sign-in page from an email was on no page of the site. Th
 - **`site.data.absences` without `mine` finds everybody's.** Use it in handlers, or after you checked who is asking.
 - `include: { account: true }` adds the owner.
 - **When an account is deleted, Pakshi deletes its records, and visitors can delete their own account** at `/pakshi/account`. So don't use `owned` for what the business has to keep, such as orders for tomorrow. Use a plain field such as `field.text()` for the account's ID there.
+- **`whenAccountDeleted: "refuse"` keeps the account** while it has a record in this collection, such as a tool that is still on loan, or a place in a team. The visitor and staff then read that there is something left in it, by its `label`. Delete the record, and the account can go.
 
 ## Accounts that belong to a family, a school or a company
 

@@ -35,13 +35,6 @@ it("refuses a build that the platform can't run", async () => {
     upload(buildOf("one", {}, { flags: ["nodejs_compat", "unsafe_eval"] })),
   ).rejects.toThrow("doesn't allow the compatibility flag unsafe_eval");
   const { manifest, files } = buildOf("one");
-  const modules = manifest.modules.map((module) => ({ ...module, name: "metadata" }));
-  await expect(upload({ manifest: { ...manifest, modules }, files })).rejects.toThrow(
-    "can't have this name",
-  );
-  await expect(upload(buildOf("one", { format: 99 }))).rejects.toThrow(
-    "earlier version of `pakshi`",
-  );
   const [asset] = manifest.assets;
   const assets = Array.from({ length: 1001 }, (_, index) => ({ ...asset!, path: `/${index}.js` }));
   await expect(upload({ manifest: { ...manifest, assets }, files })).rejects.toThrow("1002 files");

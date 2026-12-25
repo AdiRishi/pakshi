@@ -1,5 +1,6 @@
 import {
   Account,
+  type BuildManifest,
   Cloudflare,
   Credentials,
   Progress,
@@ -12,13 +13,13 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Redacted from "effect/Redacted";
-import type * as Schema from "effect/Schema";
+import * as Scheduler from "effect/Scheduler";
 
 import { BucketKeys } from "./account/bucket.ts";
 import { offerBuild } from "./builds/offer.ts";
 import { publishRuntime } from "./builds/runtimes.ts";
 import { converge } from "./deploy/converge.ts";
-import { isNameTaken } from "./deploy/look.ts";
+import { findLive, isNameTaken } from "./deploy/look.ts";
 import type { Wanted } from "./deploy/step.ts";
 import { domainRecords, removeDomain, setDomain } from "./domains.ts";
 import { linkForAccount, linkForOwner, openLiveRuntime } from "./live-runtime.ts";
@@ -69,10 +70,16 @@ export function openCloud(settings: CloudSettings) {
           id: bucketKeys.id,
           secret: Redacted.make(bucketKeys.secret),
         }),
+        // One isolate answers many requests, and work for one must never wait in the queue of another.
+        Layer.succeed(Scheduler.Scheduler, new Scheduler.MixedScheduler("sync")),
         settings.clock ? Layer.succeed(Clock.Clock, settings.clock) : Layer.empty,
         FetchHttpClient.layer.pipe(
           Layer.provideMerge(
-            Layer.succeed(FetchHttpClient.Fetch, settings.fetch ?? globalThis.fetch),
+            Layer.succeed(
+              FetchHttpClient.Fetch,
+              // Looked up for each request, because this lives longer than what a test puts there.
+              settings.fetch ?? ((input, init) => globalThis.fetch(input, init)),
+            ),
           ),
         ),
       ),
@@ -100,8 +107,11 @@ export function openCloud(settings: CloudSettings) {
           Effect.provideService(Progress, (step) => Effect.promise(() => report(step))),
         ),
       ),
+    /** What visitors get now, whatever was wanted. */
+    findLive: (project: Project) => answer(Effect.map(findLive(project), (live) => ({ live }))),
     /** See `offer.ts`. */
-    offerBuild: (project: Project, manifest: Schema.Json) => answer(offerBuild(project, manifest)),
+    offerBuild: (project: Project, manifest: BuildManifest) =>
+      answer(offerBuild(project, manifest)),
     isNameTaken: (name: string) =>
       answer(Effect.map(isNameTaken(name), (isTaken) => ({ isTaken }))),
     setSecret: (

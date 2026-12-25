@@ -91,6 +91,7 @@ export async function openSite({
             Effect.succeed([sql`UPDATE carts SET owner = ${id} WHERE owner = ${guest}`]),
         }),
         Context.add(AccountDeletion, {
+          orRefuse: Effect.die,
           prepare: (accountId) =>
             Effect.succeed([sql`DELETE FROM carts WHERE owner = ${accountId}`]),
         }),

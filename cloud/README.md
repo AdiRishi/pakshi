@@ -1,16 +1,34 @@
 # Pakshi Cloud
 
-Pakshi Cloud hosts sites for people without a Cloudflare account of their own. This folder has the half that runs projects. The Cloud site, with accounts, organizations and the API for the CLI, comes later and uses it.
+Pakshi Cloud hosts sites for people without a Cloudflare account of their own. People use the Cloud site and the `pakshi` command. The rest of this folder runs their projects.
 
 | Workspace        | One sentence                                                                        |
 | ---------------- | ----------------------------------------------------------------------------------- |
+| `cloud/site`     | Where people sign in, make projects and see them. It deploys them. A Pakshi site.   |
 | `cloud/edge`     | The Worker between visitors and projects, and between the two Workers of a project. |
 | `cloud/projects` | Brings a project in Cloudflare to what is wanted, and stores its builds.            |
-| `cloud/contract` | The rule for project names.                                                         |
+| `cloud/contract` | What the `pakshi` command asks the Cloud site, and the rule for project names.      |
 | `cloud/infra`    | The Alchemy stack: namespaces, edge, queue, KV, bucket and routes.                  |
 | `cloud/proof`    | A site and a script that prove an installation on a real account.                   |
 
 A project has the same two Workers as a site in its owner's account, with its own database and bucket, and with its own search database and index once its site has a search. What the Workers are bound to comes from `packages/deploy/src/site/bindings.ts` for both kinds of hosting. A binding that the two make in different ways has to be given for both, or neither compiles. Its scripts have the project's name in four dispatch namespaces: the live site and Runtime, and a candidate of each that nobody visits. The data and the stored builds have the project's ID. An ID is random, so nobody gets it twice. A deleted project leaves its name behind as used, because jobs and runs of workflows that carry it can arrive for months.
+
+## How the Cloud site works
+
+**A project's record says what is wanted, and Cloudflare is the record of what is there.** `src/wanted.ts` writes a new wish into the record, with the ID of a new run. The workflow `bring-about` calls `converge` until both agree. It holds nothing itself, and it stops once the record names another run. The job `start-dead-runs-again` looks every minute for a project whose run has been silent for five minutes. A run that has to wait comes back after one minute, then after two, three, and four each time.
+
+The record has two pairs of a build and a version of the Runtime. `wantedBuildId` and `wantedRuntime` are what visitors should get. `liveBuildId` and `liveRuntime` are what Cloudflare had online when it was asked last, and a suspension leaves them as they are. A run ends only when Cloudflare has what is wanted. After a refusal it asks Cloudflare what is online, writes that down, wants it again and goes on, because the site can be offline or a switch can have stopped halfway. Only if that is refused too, or nothing was ever online, does the run end there. If the site is then offline, the record has nothing live any more, and the operator sees the reason as `trouble`.
+
+**Who may do what.** Each call in `cloud/contract` names the role that it needs, and a call that names none is for admins. `openProjectFor` in `src/people.ts` checks it for all calls and for the pages, and reads the membership each time.
+
+| Role      | May do                                                               |
+| --------- | -------------------------------------------------------------------- |
+| Developer | See the projects of the organization, deploy them and roll them back |
+| Admin     | The same, make projects, and make links to become an owner in Studio |
+
+**How `pakshi login` works.** The command keeps a secret and opens a page with its hash. The person lets the computer in there, and gets a code. The secret and the code together give a login. So a link that somebody sends to another person leads to a code that only that person sees. After five wrong codes, both are worthless. The site stores only hashes. A login ends after 30 days without use.
+
+**What the operator does in Studio.** Under "People", they invite somebody, who then gets an organization of their own. Buttons on a project suspend it and end that, and one on an organization sets how many projects it can have. A project that the platform itself failed at is on Studio's first page, with the reason. Nobody can edit records there.
 
 ## What the Cloud site calls
 
@@ -30,7 +48,7 @@ Every method gives one of these, except `publishRuntime`, which gives nothing. A
 | `later`   | Ask for the same again in a minute, and count how often.          |
 | `refused` | Show `reason` to whoever asked. Nothing has changed for visitors. |
 
-One `later` means nothing, but `later` has no end: a project whose Runtime never answers gets it each time. Tell the operator after ten in a row, with the last `reason`.
+One `later` means nothing, but `later` has no end: a project whose Runtime never answers gets it each time. Tell the operator after about ten minutes of it, with the last `reason`.
 
 Everything that changes a project's scripts or domains holds the project while it works, and any other change gets `later`. So nobody who calls has to put a deployment, a secret and a domain in order. The one that holds it renews a small file in the bucket every 15 seconds. If its process dies, the next one goes on after a minute.
 
@@ -66,7 +84,7 @@ const offer = await cloud.offerBuild(project, manifest);
 1. The CLI makes the manifest and the files with `packBuild(await readBuild(folder))` from `@repo/deploy`.
 2. `offerBuild` gives `build` and `missing`. Each missing file has a `url` and `headers`.
 3. The CLI sends each missing file with `PUT`. The hash and the size are signed into the address. `converge` also checks the hash of each file that it reads, and refuses the build if one is wrong.
-4. The CLI offers the build again. When nothing is missing, `build` can be wanted.
+4. The CLI offers the build again. When nothing is missing, `build` can be wanted. The Cloud site then writes the build into its records, and `deploy` takes only what it finds there.
 
 A build has at most 1,000 files, 10 MB in one file, 20 MB of code and 500 MB together. A project keeps the live build and the ten that were offered last, as long as they have less than 2 GB. `offerBuild` deletes the others, and `converge` refuses a build that is gone.
 
@@ -97,6 +115,7 @@ Show the records first, and call `setDomain` once they are set. A resolver can r
 - `setSecret`, `listSecrets` and `deleteSecret`. A value is only in Cloudflare, and each upload keeps it.
 - `linkForOwner` gives a link with which somebody becomes an owner in the project's Studio. `linkForAccount` gives one with which somebody signs in on the project's site without a code, as `pakshi sign-in` does.
 - `openLiveRuntime` gives the address of the project's Runtime and the headers with which it takes orders. `pakshi import` needs only these. A backup and a restore copy files with them, and also need the project's D1 database, which only the Cloud site can reach.
+- `findLive` gives `live`: the `build`, `runtime` and `release` that visitors get now, or `null` for a site that isn't online. Ask it after a refusal, because an earlier run can have switched visitors without anybody writing it down.
 - `isNameTaken` gives `isTaken`. It asks Cloudflare, also about deleted projects, after `refuseProjectName` from `@repo/cloud-contract` had no objection.
 - `publishRuntime` stores a version of Pakshi's Runtime with Studio. No project gets it until its record says so.
 - `reconcile(projects)` lists what Cloudflare and the bucket have without a project, what a project misses, and which project runs something else than is wanted. It changes nothing. Run it after the Cloud site was restored from a backup.
@@ -118,7 +137,16 @@ A workflow that wakes up while its site is offline waits and goes on when the si
 
 ## What a call costs
 
-Cloudflare's API takes 1,200 requests in five minutes, from all projects together. Above that it refuses everything for five minutes. So `openCloud` keeps the last 100 for others, and every call that needs one of them gets `later`. That protects the installation, but a customer who asks all the time can still use up what the others need. The Cloud site has to limit how often each account may call.
+Cloudflare's API takes 1,200 requests in five minutes, from all projects together. Above that it refuses everything for five minutes. So `openCloud` keeps the last 100 for others, and every call that needs one of them gets `later`. That protects the installation, but a customer who asks all the time can still use up what the others need. So the Cloud site limits what can be asked for one project or organization. The limits are where they are used, with `limitTo` in `cloud/site/src`.
+
+| What                          | Limit                      |
+| ----------------------------- | -------------------------- |
+| Deployments with rollbacks    | 3 a minute, and 30 an hour |
+| Offers of a build             | 120 an hour                |
+| Links for an owner            | 20 an hour                 |
+| New projects, by organization | 20 an hour                 |
+
+A run that the platform keeps failing at waits longer each time, up to four minutes.
 
 | Call                                                | Requests                             |
 | --------------------------------------------------- | ------------------------------------ |
@@ -132,7 +160,7 @@ Cloudflare's API takes 1,200 requests in five minutes, from all projects togethe
 | `setDomain`                                         | 4 to 7                               |
 | `removeDomain`                                      | 3                                    |
 | `openLiveRuntime`, `linkForOwner`, `linkForAccount` | 6                                    |
-| `isNameTaken`                                       | 4                                    |
+| `isNameTaken`, `findLive`                           | 4                                    |
 | `listSecrets`                                       | 2                                    |
 | `offerBuild`                                        | 0, or 4 to tidy up                   |
 | `reconcile`                                         | 10, and more pages for many projects |
@@ -162,6 +190,27 @@ If `SITES_DOMAIN` is a zone of its own, customers can bring their own domains. F
 
 A new installation starts its clock up to 15 minutes later, because Cloudflare takes that long for a new cron trigger.
 
+## Put the Cloud site online
+
+It is a site like any other, in its operator's own account. Its secrets have what it needs to reach the projects, which can be in another account.
+
+1. Write `cloud/site/pakshi.json` with the account and the name, as [the guide for deploying](../docs/deploy.mdx) says. In the account of the projects, its name can't start with `CLOUD_NAME`, or `reconcile` takes its data for that of a project.
+2. Set these secrets with `npx pakshi secret set <name>`. The first is what the stack printed, as JSON on one line.
+
+| Secret                                   | Value                                                                                    |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `INSTALLATION`                           | `Installation` in `cloud/projects/src/platform.ts`                                       |
+| `CLOUDFLARE_ACCOUNT`, `CLOUDFLARE_TOKEN` | The account of the projects, and a token that may edit Workers, D1, R2, KV and Vectorize |
+| `MASTER_SECRET`                          | 32 random bytes. Every project's own secrets follow from it, so it can never change      |
+| `BUILDS_KEY_ID`, `BUILDS_KEY_SECRET`     | `bucketKeys` from above                                                                  |
+| `RUNTIME_VERSION`                        | What `pnpm --filter @repo/cloud-site publish-runtime` prints. It needs the secrets above |
+
+3. Run `npx pakshi deploy`, and `npx pakshi domain add` for its domain. The command looks for it at `https://cloud.arishi.dev`, or where `PAKSHI_CLOUD` says.
+
+For a new version of Pakshi, publish its Runtime and set `RUNTIME_VERSION` again. A project gets it with its next deployment.
+
+To work on the site, `pnpm --filter @repo/cloud-site dev` needs the same names in `cloud/site/.dev.vars`. Its tests use a fake account instead, which `cloud/projects/tests/serve.ts` starts.
+
 ## Prove a change
 
 1. Deploy a stage of your own with `CLOUD_NAME=pakshi-try-cloud`, `EMAILS_A_DAY=2`, and domains in `arishi.dev`.
@@ -170,3 +219,5 @@ A new installation starts its clock up to 15 minutes later, because Cloudflare t
 4. Delete the stage with `pnpm --filter @repo/cloud-infra run destroy --stage <name>`.
 
 If the script stops halfway, `node cloud/proof/scripts/clean.ts` deletes its projects.
+
+To prove the Cloud site too, publish the Runtime and put the site online as above, with names that start with `pakshi-try-`. Without keys for R2 or a certificate for the trial's domains, requests have to go through the Worker in `cloud/proof/driver/front.ts`. `passOnCode` in `cloud/projects/tests/pass-on.ts` makes the code for that. Put it in front of the site's built `index.js`, and load it into the command with `node --import`. The Worker needs a name in `arishi.dev`, because one Worker on `workers.dev` can't ask another one there.

@@ -28,6 +28,7 @@
   },
   "devDependencies": {
     "@effect/platform-node": "catalog:",
+    "@repo/cloud-contract": "workspace:*",
     "@repo/data": "workspace:*",
     "@repo/definition": "workspace:*",
     "@repo/deploy": "workspace:*",

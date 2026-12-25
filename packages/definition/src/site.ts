@@ -25,6 +25,8 @@ export interface CollectionDefinition {
   readonly unique?: readonly (readonly string[])[];
   readonly indexes?: readonly (readonly string[])[];
   readonly owned?: boolean;
+  /** For one with `owned`: an account stays while it has such a record. */
+  readonly whenAccountDeleted?: "refuse";
   readonly staff?: "edit" | "read" | "hidden";
   /** Which records wait for staff to do something. */
   readonly waiting?: Where;

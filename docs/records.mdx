@@ -141,6 +141,7 @@ async function giveBack(id: string) {
 - `{ count: { add: 1 } }` changes a number in one step, so two people at once both count. `min` and `max` hold.
 - `upsert` needs a `unique` rule, and finds the record by it. Prefer it in handlers and jobs, which can run twice.
 - A `field.list` changes as a whole. Read the record, change its items, and pass all of them with their `id`. An item without an `id` is a new one.
+- `ChangesOf<typeof site.data.loans>` from `pakshi` is the type of what `update` takes, for a function of your own that passes changes on. `RecordOf` is the type of what a read returns.
 - `delete` frees the place of the record. Staff find it in Studio for 30 days. With `forever: true` [nothing of it is kept](#forget-personal-data).
 
 ## Change several things together

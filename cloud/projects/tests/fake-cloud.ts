@@ -175,8 +175,10 @@ export function fakeCloud() {
   async function bucketApi(request: Request, { pathname, searchParams }: URL) {
     const { method, headers } = request;
     const key = pathname.slice(`/${installation.builds}/`.length);
-    if (!headers.get("Authorization")?.startsWith("AWS4-HMAC-SHA256 Credential=key/"))
-      return new Response("<Error><Code>AccessDenied</Code></Error>", { status: 403 });
+    const isSigned =
+      headers.get("Authorization")?.startsWith("AWS4-HMAC-SHA256 Credential=key/") ||
+      searchParams.get("X-Amz-Credential")?.startsWith("key/");
+    if (!isSigned) return new Response("<Error><Code>AccessDenied</Code></Error>", { status: 403 });
     if (method === "GET" && key === "") {
       const prefix = searchParams.get("prefix") ?? "";
       const all = [...objects]
