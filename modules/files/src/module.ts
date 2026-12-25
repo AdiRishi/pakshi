@@ -9,7 +9,7 @@ import { FileStaffCalls } from "./contract/index.ts";
 import { Files } from "./files.ts";
 import { Addresses } from "./serving/addresses.ts";
 import { cleanUp, cleanUpJob } from "./storing/clean-up.ts";
-import { libraryLayer } from "./storing/library.ts";
+import { filesServiceLayer } from "./storing/library.ts";
 import { Storage } from "./storing/storage.ts";
 import { migrations } from "./tables.ts";
 import { cancelUpload, finishUpload } from "./uploads/finish.ts";
@@ -71,6 +71,6 @@ export const filesLayer = ({ bucket, images, secret }: FilesOptions) =>
     StaffLayer,
     FileJobs.toLayer({ "files.clean_up": () => Effect.orDie(cleanUp) }),
   ).pipe(
-    Layer.provideMerge(libraryLayer),
+    Layer.provideMerge(filesServiceLayer),
     Layer.provideMerge(Layer.mergeAll(Storage.layer(bucket, images), Addresses.layer(secret))),
   );

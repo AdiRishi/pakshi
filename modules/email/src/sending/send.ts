@@ -84,4 +84,4 @@ const make = Effect.gen(function* () {
   });
 });
 
-export const emailSending = Layer.effect(Email, make);
+export const emailServiceLayer = Layer.effect(Email, make);

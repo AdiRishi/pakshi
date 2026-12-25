@@ -31,7 +31,6 @@ catalog:
   cf: 1.3.0
   esbuild: 0.28.2
   zod: 4.6.6
-  "@changesets/cli": 3.2.0
   # Take the one that has the same Miniflare as the Vite plugin. Otherwise each site installs the
   # Workers runtime twice, which is 150 MB.
   "@cloudflare/vitest-plugin": 1.13.2

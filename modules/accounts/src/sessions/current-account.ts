@@ -6,7 +6,7 @@ import * as Predicate from "effect/Predicate";
 import { CurrentAccount } from "../current-account.ts";
 import { findSession, sessionCondition } from "./sessions.ts";
 
-export const currentAccountLayer = Layer.effect(
+export const currentAccountServiceLayer = Layer.effect(
   CurrentAccount,
   Effect.gen(function* () {
     const database = yield* Database;

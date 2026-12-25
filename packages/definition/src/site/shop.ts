@@ -1,4 +1,5 @@
 import type { FieldDefinition, Fields } from "../fields/fields.ts";
+import { ownNamesOf } from "./own-names.ts";
 import type { SiteDefinition } from "./site.ts";
 
 /** What staff write for the shop. Both are content, and `shop/` keeps them apart from the site's. */
@@ -46,14 +47,10 @@ const productFields = (currency: string): Fields => ({
 /** The names that a site can't give to its own fields of a product. */
 export const productNames: ReadonlySet<string> = new Set([
   ...Object.keys(productFields("GBP")),
-  "id",
-  "publishedAt",
-  "languages",
+  ...ownNamesOf({ made: "content", path: "/" }),
   "categories",
   "from",
   "options",
-  "url",
-  "seo",
 ]);
 
 /** Products are content like any other, so they have drafts, languages, versions and addresses. */

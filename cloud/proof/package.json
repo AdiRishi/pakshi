@@ -19,6 +19,7 @@
     "@cloudflare/workers-types": "catalog:",
     "@effect/platform-node": "catalog:",
     "@repo/cloud-projects": "workspace:*",
+    "@repo/definition": "workspace:*",
     "@repo/deploy": "workspace:*",
     "@repo/runtime-worker": "workspace:*",
     "@repo/staff-client": "workspace:*",

@@ -9,7 +9,7 @@ import { areasOf, roles } from "../contract/roles.ts";
 const rolesWith = (area: Area | undefined) =>
   roles.filter((role) => area === undefined || areasOf[role].includes(area));
 
-export const staffAddresses = Layer.effect(
+export const staffAddressesServiceLayer = Layer.effect(
   StaffAddresses,
   Effect.gen(function* () {
     const { sql } = yield* Database;

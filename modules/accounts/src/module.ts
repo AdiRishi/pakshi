@@ -10,7 +10,7 @@ import {
   tidyJob,
 } from "./calls.ts";
 import { AccountsCalls, AccountsStaffCalls, LimitCalls } from "./contract/index.ts";
-import { directoryLayer } from "./directory.ts";
+import { accountsServiceLayer } from "./directory.ts";
 import { prepareAccounts } from "./fields/prepare.ts";
 import { accountRoutes } from "./pages/account.ts";
 import { codeRoutes } from "./pages/code.ts";
@@ -21,7 +21,7 @@ import type { PageServices } from "./pages/route.ts";
 import { signInRoutes } from "./pages/sign-in.ts";
 import { signOutRoutes } from "./pages/sign-out.ts";
 import { rateLimitLayer } from "./rate-limit.ts";
-import { currentAccountLayer } from "./sessions/current-account.ts";
+import { currentAccountServiceLayer } from "./sessions/current-account.ts";
 import { migrations } from "./tables.ts";
 
 export const accountsModule: Module<Database> = {
@@ -47,7 +47,7 @@ export const accountsModule: Module<Database> = {
 };
 
 /** `CurrentAccount` and `Accounts`, for the modules that this one needs something from as well. */
-export const signedInLayer = Layer.mergeAll(currentAccountLayer, directoryLayer);
+export const signedInLayer = Layer.mergeAll(currentAccountServiceLayer, accountsServiceLayer);
 
 /** The calls and jobs. They need `AccountDeletion`. */
 export const accountsLayer = Layer.mergeAll(

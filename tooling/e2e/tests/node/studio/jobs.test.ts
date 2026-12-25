@@ -80,10 +80,12 @@ it("keeps what somebody writes while a film is on its way", async () => {
     .setInputFiles({
       name: "open day.mp4",
       mimeType: "video/mp4",
-      buffer: Buffer.alloc(2_000),
+      // Only a file above 2 MB travels in the parts that this test holds back.
+      buffer: Buffer.alloc(3 * 1024 * 1024),
     });
   await expect(page.getByRole("progressbar")).toBeVisible();
   await page.getByLabel("Text").fill("We planted a hedge.");
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   arrived.resolve(undefined);
   await expect(page.getByRole("link", { name: "open day.mp4" })).toBeVisible();
   await expect(page.getByLabel("Text")).toHaveValue("We planted a hedge.");

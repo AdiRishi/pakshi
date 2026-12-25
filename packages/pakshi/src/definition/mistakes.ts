@@ -1,3 +1,5 @@
+import type { OwnName } from "@repo/definition";
+
 import type { Problem } from "../advice.ts";
 import type { Collection } from "../data/collections.ts";
 import type { Fields, ReferenceField } from "../data/fields.ts";
@@ -53,11 +55,6 @@ type MaxProblems<D, F extends Fields, Q> = Q extends { max: infer X extends obje
       };
     }
   : unknown;
-type PakshisOwn<Made> =
-  | "id"
-  | (Made extends "content" | "single"
-      ? "url" | "seo" | "publishedAt" | "languages"
-      : "version" | "createdAt" | "updatedAt" | "accountId" | "account" | "paymentId");
 /** What is said in a private video is private too. */
 type FromProblems<F extends Fields> = {
   [
@@ -84,14 +81,8 @@ type FromProblems<F extends Fields> = {
 };
 type NameProblems<Made, F extends Fields, HasPage> = {
   [
-    K in keyof F as K extends PakshisOwn<Made>
-      ? K extends "url" | "seo"
-        ? true extends HasPage
-          ? K
-          : never
-        : K
-      : never
-  ]: Problem<`Every record already has ${K & string}, and Pakshi fills it in. Remove it here.`>;
+    K in keyof F as K extends OwnName<Made, HasPage> ? K : never
+  ]: Problem<`Pakshi uses the name ${K & string} itself. Remove the field, or choose another name.`>;
 };
 type ReadOnlyProblems<Made, F extends Fields, Staff> = {
   [
@@ -215,7 +206,7 @@ export type Check<S> = UnknownKeys<S> &
     ? { accounts: { fields: Taken<F, keyof Account> & NobodyFills<F> } }
     : unknown) &
   (S extends { shop: { fields: infer F extends Fields } }
-    ? { shop: { fields: Taken<F, keyof ProductBase> } }
+    ? { shop: { fields: Taken<F, keyof ProductBase | OwnName<"content", true>> } }
     : unknown);
 type LanguagesOf<S> = S extends { languages: readonly (infer L extends string)[] } ? L : never;
 /** A default that is written by language has a text for each one. */
