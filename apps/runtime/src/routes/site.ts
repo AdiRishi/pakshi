@@ -39,8 +39,8 @@ const reads = new Set(
 const refuseInPreview = Effect.fnUntraced(function* (call: string) {
   if (reads.has(call) || !(yield* currentPreview)) return;
   return yield* new Refusal({
-    code: "invalid",
-    message: "This is a preview, so nothing is saved, sent or paid. Close the preview first.",
+    code: "preview",
+    message: "This is a preview, so nothing is saved, sent or paid.",
   });
 });
 

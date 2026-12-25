@@ -8,6 +8,7 @@ import { fieldDefinitions } from "../definition/collection-definitions.ts";
 import { RefusalError, type RefusalCode } from "../refusal.ts";
 import type { StepPlace } from "../runtime/cloudflare-workflows.ts";
 import { currentContext, workflowsOf } from "../runtime/context.ts";
+import { previewRedirect } from "../runtime/redirect.ts";
 import { collectionOf, type Scope } from "../scope.ts";
 import { now } from "../time.ts";
 import { eventForOwner } from "./events.ts";
@@ -124,11 +125,7 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
       return {
         async start(values: ValueObject, { id }: { readonly id: string }) {
           const context = currentContext();
-          if (context.visitor?.preview)
-            throw new RefusalError({
-              code: "invalid",
-              message: "This is a preview, so nothing is started. Close the preview first.",
-            });
+          if (context.visitor?.preview) throw previewRedirect(context);
           const params = {
             workflow,
             input: encodeInput(name, fields, values, { fillIn: true }),

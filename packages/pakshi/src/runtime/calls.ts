@@ -11,7 +11,7 @@ import type { ShopCalls } from "@repo/shop/contract";
 import { decode, type Decoded } from "../data/decode.ts";
 import { RefusalError, type RefusalCode } from "../refusal.ts";
 import { currentContext, type Context } from "./context.ts";
-import { signInRedirect } from "./redirect.ts";
+import { previewRedirect, signInRedirect } from "./redirect.ts";
 
 type SiteCall =
   | CallsOf<typeof AccessCalls>
@@ -44,6 +44,7 @@ export function callerOf(extension: string | null, signInPath: string): Ask {
     );
     if ("refused" in answer) {
       if (answer.refused.code === "signed_out") throw signInRedirect(context, signInPath);
+      if (answer.refused.code === "preview") throw previewRedirect(context);
       throw refusalOf(answer.refused);
     }
     if ("failed" in answer) throw new Error(answer.failed);

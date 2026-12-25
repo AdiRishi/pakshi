@@ -122,7 +122,7 @@ function ArticlePage() {
 
 Staff have drafts, a preview on the real page, scheduling, withdrawing, a history of versions, and pictures with a description.
 
-The preview needs `path`, which says which page shows an entry. Your page reads the draft there without knowing it, in that one browser. It never gets a block, an item or a picture that isn't finished: the preview leaves that out, and Studio lists what is missing. Writes and payments are refused during a preview.
+The preview needs `path`, which says which page shows an entry. Your page reads the draft there without knowing it, in that one browser. It never gets a block, an item or a picture that isn't finished: the preview leaves that out, and Studio lists what is missing. Nothing is saved, sent or paid during a preview. A button that would do that leads to a page of Pakshi that says so.
 
 When staff change the address of a published entry, the old address leads to the new one, and `get({ slug })` finds the entry by both.
 

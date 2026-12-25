@@ -63,7 +63,13 @@ async function page(request: Request) {
 }
 
 const address = "https://news.test";
-const worker = createSiteWorker({ site, handler: { fetch: page } });
+/** As TanStack Start does with a redirect that a page throws. */
+const answer = (request: Request) =>
+  page(request).catch((thrown: unknown) => {
+    if (thrown instanceof Response) return thrown;
+    throw thrown;
+  });
+const worker = createSiteWorker({ site, handler: { fetch: answer } });
 const runtime = await startLocalRuntime({
   worker: await runtimeWorker(),
   address,
@@ -136,7 +142,9 @@ it("shows a draft to one browser only, and lets nothing be saved from there", as
   const guess = { headers: { Cookie: "__Host-pakshi-preview=guess" } };
   expect((await openBrowser()("/news/storm", guess)).text).not.toContain("kills");
 
-  await expect(editor("/vote")).rejects.toThrow(/preview/u);
+  const vote = await editor("/vote");
+  const why = await editor(vote.response.headers.get("Location") ?? "");
+  expect(why.text).toContain("nothing is saved, sent or paid");
   expect((await visitor("/vote")).text).toContain("Saved");
 
   // The next version of the draft shows up without another click in Studio.
