@@ -1,0 +1,222 @@
+import { expect, it } from "vitest";
+
+import { browserOf, checkBooks, notify } from "../people.ts";
+import { day, money, openSite } from "../site.ts";
+
+/** The same numbers for a seed each time. */
+const numbersFrom = (seed: number) => {
+  let state = seed;
+  return () => {
+    state = Math.imul(state ^ (state >>> 15), 0x2c_1b_3c_6d) + 0x6d_2b_79_f5;
+    return ((state ^ (state >>> 14)) >>> 0) / 2 ** 32;
+  };
+};
+
+/**
+ * Buyers, banks and staff do things in any order. Whatever that was, Pakshi's books and those of the
+ * bank agree at the end, no buyer got more than was decided, and nobody is owed money without an
+ * alert.
+ */
+it.each([26, 76, 80, 94, 95, 120, 135])(
+  "keeps the same books as the bank, walk %i",
+  async (seed) => {
+    const site = await openSite();
+    const next = numbersFrom(seed);
+    const pick = <Item>(all: readonly Item[]) => all[Math.floor(next() * all.length)];
+    const partOf = (minor: number) => Math.max(1, Math.floor(minor * next()));
+    const guest = browserOf(site, null, "guest-1");
+    const booking = { creates: { bookings: [{ day: "2027-04-01" }] }, amount: 10_000 };
+    const bought = [
+      await guest.buy({ title: "A trip", amount: 30_000, email: "a@home.example" }),
+      await guest.buy({ ...booking, title: "A class", email: "a@home.example" }),
+    ];
+    let restore: (() => Promise<void>) | null = null;
+    let answers = true;
+    /** What somebody has decided to give back, also in the dashboard. */
+    let due = 0;
+    /** What staff marked as given back, and `later` is the refund that they made in the dashboard then. */
+    let marks: {
+      readonly refund: string;
+      readonly reference: string;
+      readonly minor: number;
+      readonly later: string | null;
+    }[] = [];
+    let marksInBackup = 0;
+    const transfersOf = (all: typeof marks) => all.filter(({ later }) => later === null);
+    const sum = (all: readonly { readonly minor: number }[]) =>
+      all.reduce((total, { minor }) => total + minor, 0);
+
+    /** Refunds that a person has given back. They don't do it twice. */
+    const given = new Set<string>();
+    /** They give it back in the dashboard or by bank transfer, or let Pakshi try again. */
+    const settleRefund = async (refund: string) => {
+      if (given.has(refund)) return null;
+      const way = answers
+        ? pick(["again", "dashboard", "mark", "transfer", "transfer", "markFirst", "markFirst"])
+        : "again";
+      const read = async () => {
+        const [row] = await site.rows(`SELECT r.source, r.state, r.amount, a.reference
+        FROM payments_refunds r JOIN payments_attempts a ON a.id = r.attempt_id
+        WHERE r.id = '${refund}'`);
+        return row ?? {};
+      };
+      // Whoever opens the payment in Studio sees what the provider gave back until now.
+      await site
+        .staff("money.prepare_refund", { payment: String((await read())["source"]) })
+        .catch(() => null);
+      const owed = await read();
+      if (owed["state"] === "done") return null;
+      const [reference, minor] = [String(owed["reference"]), Number(owed["amount"])];
+      if (way === "again") return site.staff("money.refund_again", { refund });
+      if (way === "transfer" || way === "markFirst") {
+        await site.staff("money.refund_is_done", { refund });
+        given.add(refund);
+        const isMade =
+          way === "markFirst" && (await site.bank.takeBack(reference, "refund", minor));
+        const later = isMade ? ((await site.bank.refunds()).at(-1)?.id ?? null) : null;
+        marks.push({ refund, reference, minor, later });
+        return null;
+      }
+      if (!(await site.bank.takeBack(reference, "refund", minor))) return null;
+      given.add(refund);
+      // Not everybody marks it.
+      return way === "dashboard" ? null : site.staff("money.refund_is_done", { refund });
+    };
+    /** They know which refund they made in the dashboard. */
+    const answer = async (about: string) => {
+      const [asked] =
+        await site.rows(`SELECT 1 FROM payments_attention a, json_each('${JSON.stringify(
+          marks,
+        )}') AS mark JOIN payments_refunds r ON r.id = mark.value ->> 'refund'
+      WHERE a.about = '${about}' AND mark.value ->> 'later' = a.alert ->> 'taken'
+        AND r.counts_at IS NOT NULL`);
+      await site.staff(asked ? "money.refund_was_marked" : "money.solved", { about });
+    };
+    const things = {
+      refund: async () => {
+        const minor = pick([1000, 1000, 1000, 1000, partOf(8000)]) ?? 1000;
+        const amount = money(minor);
+        const wanted = { payment: pick(bought) ?? "", record: null, amount };
+        const keep = next() < 0.7;
+        const once = `${next()}`;
+        // It can be more than is left.
+        const isDecided = await site.call("payments.refund", { ...wanted, keep, once }).then(
+          () => true,
+          () => false,
+        );
+        if (isDecided) due += minor;
+      },
+      takenBack: async () => {
+        const paid = pick(await site.bank.payments());
+        const why = pick(["refund", "dispute"] as const) ?? "refund";
+        const minor = partOf((paid?.minor ?? 0) / 2);
+        const isTaken = paid && (await site.bank.takeBack(paid.reference, why, minor));
+        if (isTaken && why === "refund") due += minor;
+      },
+      decision: async () => {
+        const open = (await site.bank.refunds()).filter(
+          ({ why, decided }) => why === "dispute" && decided === null,
+        );
+        const dispute = pick(open);
+        if (dispute) await site.bank.decide(dispute.id, next() < 0.6 ? "won" : "lost");
+      },
+      staff: async () => {
+        const alert = pick(await site.staff("money.alerts", {}));
+        if (alert?.refund) await settleRefund(alert.refund);
+        else if (alert?.asksWhichRefund) await answer(alert.about);
+        else if (alert) await site.staff("money.solved", { about: alert.about });
+      },
+      returned: async () => {
+        const ours = (await site.bank.refunds()).filter(({ ours: sent, fails }) => sent && !fails);
+        const refund = pick(ours);
+        if (!refund) return;
+        await site.bank.returnRefund(refund.id);
+        // Only a notice tells of this. No provider lists it.
+        await notify(site, { id: refund.id });
+      },
+      mood: () => site.bank.feel({ refunds: pick(["done", "refused", "bounce"]) ?? "done" }),
+      silence: () => {
+        answers = next() < 0.6;
+        return site.bank.feel({ answers });
+      },
+      backup: async () => {
+        if (!restore) {
+          restore = await site.backUp();
+          marksInBackup = marks.length;
+          return;
+        }
+        await site.advance(60_000);
+        await restore();
+        restore = null;
+        // Nobody but the forgotten database knew of these, so they go out again.
+        due += sum(transfersOf(marks.slice(marksInBackup)));
+        marks = marks.slice(0, marksInBackup);
+      },
+    };
+    const { refund, takenBack, decision, staff } = things;
+    const often = [
+      refund,
+      refund,
+      takenBack,
+      decision,
+      staff,
+      staff,
+      things.backup,
+      ...Object.values(things),
+    ];
+    await site.bank.feel({ refunds: "refused" });
+    for (let step = 0; step < 40; step += 1) {
+      await (pick(often) ?? refund)();
+      await (next() < 0.5 ? site.settleDown() : site.advance(Math.floor(day * next())));
+    }
+
+    await site.bank.feel({ refunds: "done", answers: true });
+    for (let round = 0; round < 4; round += 1) {
+      await site.advance(5 * day);
+      for (const { about, asksWhichRefund } of await site.staff("money.alerts", {}))
+        if (asksWhichRefund) await answer(about);
+      for (const { refund } of await site.staff("money.alerts", {}))
+        if (refund) await site.staff("money.refund_again", { refund });
+    }
+    await site.advance(5 * day);
+    const { bank, ours } = await checkBooks(site);
+    // One from the dashboard of the same amount can stand for a transfer, and then the books have it once.
+    // One that staff made there for a marked refund doesn't, because it is the same money.
+    const linked = await site.rows(`SELECT ours.id AS refund
+    FROM payments_refunds other, json_each(other.took) AS took
+      JOIN payments_refunds ours ON ours.id = took.value ->> 'refund'
+    WHERE other.cause ->> '_tag' = 'dashboard' AND ours.counts_at IS NULL`);
+    const isLinked = new Set(linked.map(({ refund }) => refund));
+    const alike = Map.groupBy(marks, ({ reference, minor }) => `${reference} ${minor}`);
+    for (const same of alike.values()) {
+      const [{ reference, minor } = { reference: "", minor: 0 }] = same;
+      const transfers = transfersOf(same).length;
+      const others = same.filter(({ refund }) => isLinked.has(refund)).length;
+      const once = Math.max(0, others - (same.length - transfers));
+      bank[reference] = (bank[reference] ?? 0) - (transfers - once) * minor;
+    }
+    // A bank can take more than the books still have. Staff hear of that, and the books stay at nothing.
+    const beyond = await site.rows(`SELECT payment_id AS payment, reference FROM payments_attempts
+    WHERE payment_id IN (SELECT payment_id FROM payments_attention WHERE alert ->> 'beyond' = 1)`);
+    for (const { reference } of beyond)
+      for (const all of [bank, ours]) delete all[String(reference)];
+    expect(ours).toEqual(bank);
+    const back = (await site.bank.refunds()).filter(
+      ({ fails, decided }) => !fails && decided !== "won",
+    );
+    const disputed = sum(back.filter(({ why }) => why === "dispute"));
+    expect(sum(back) + sum(transfersOf(marks))).toBeLessThanOrEqual(due + disputed);
+    // What the site's own reports list is what each payment says that went back.
+    const time = { from: null, until: null, accountId: null, cursor: null };
+    const isBeyond = new Set(beyond.map(({ payment }) => payment));
+    const { items } = await site.call("payments.all", time);
+    for (const { refunded, refunds } of items.filter(({ id }) => !isBeyond.has(id)))
+      expect(sum(refunds.map(({ amount }) => ({ minor: amount.$money[0] })))).toBe(
+        refunded?.$money[0] ?? 0,
+      );
+    const silent = await site.rows(`SELECT id FROM payments_refunds r WHERE state <> 'done'
+    AND NOT EXISTS (SELECT 1 FROM payments_attention WHERE solved_at IS NULL
+      AND alert ->> 'refund' = r.id)`);
+    expect(silent).toEqual([]);
+  },
+);
