@@ -60,7 +60,7 @@ Collects money for the site: one-off sales, paid bookings, bills, memberships th
 
 ## Good to know
 
-- An amount or a currency that differs from what was asked is never accepted. A provider says what it has and what it gave back. `settle` compares the first with what was asked, and `sendRefund` the second. Staff see it.
+- An amount or a currency that differs from what was asked is never accepted. A provider says what it has and what it gave back. `settle` compares the first with what was asked, and `sendRefund` the second. Staff see it. Once they have given a wrong amount back at the provider, the buyer can pay again.
 - `first_price` counts only for somebody who has no plan that the new one takes over from. The credit for unused time is never more than the usual price, so a fee for joining stays paid.
 - Test keys count as an account of their own, `test:<ID>`. Studio marks what was paid with them, and the bookkeeper's file leaves it out.
 - An event from outside never starts a refund and never ends anything. If a bank or a provider's dashboard takes money, `src/refunding/taken-back.ts` writes down exactly that and tells staff. They cancel what was bought, give back the rest, or leave it. Until they decide, its plans are `paused`: they go on, also after the paid time, and nobody is charged or asked to pay. `src/refunding/decide.ts` does that. The time in between is free, and the next period begins with the decision.

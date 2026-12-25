@@ -1,5 +1,7 @@
+import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
 
+import type { PaymentProvider } from "../../src/provider/index.ts";
 import { browserOf, checkBooks, createRecord, listOf, notify } from "../people.ts";
 import { day, definition, money, openSite, type TestSite } from "../site.ts";
 
@@ -446,6 +448,35 @@ it("looks again when the bank reports money for a page that Pakshi had given up"
   await site.settleDown();
   expect(await guest.payment(id)).toMatchObject({ status: "paid" });
   await booksAgree(site);
+});
+
+it("lets a buyer pay again once staff have given a wrong amount back", async () => {
+  const has = { minor: 500, currency: "GBP" };
+  const look: PaymentProvider["look"] = ({ id }) =>
+    Effect.succeed({
+      state: "paid",
+      amount: has,
+      at: new Date(0),
+      reference: `checkout/${id}`,
+      method: null,
+    });
+  const site = await openSite({ bankIs: { look } });
+  const guest = browserOf(site, null, "guest-1");
+  const { id, url } = await guest.start({ title: "A gift", email });
+  const checkout = guest.checkoutIn(await guest.agree(url)) ?? "";
+  await site.bank.pay(checkout);
+  await guest.get(`${new URL(url).pathname}/back`);
+  expect(await guest.payment(id)).toMatchObject({ status: "unpaid" });
+  expect(await site.staff("money.alerts", {})).toMatchObject([
+    { payment: id, words: expect.stringContaining("Give the £5.00 back at Pretend") },
+  ]);
+
+  await site.bank.takeBack(`checkout/${checkout}`, "refund", 500);
+  await site.advance(day);
+  expect(await site.staff("money.alerts", {})).toEqual([]);
+  const another = guest.checkoutIn(await guest.agree(url));
+  expect(another).not.toBeNull();
+  expect(another).not.toBe(checkout);
 });
 
 it("opens only so many messages that anybody could have sent", async () => {

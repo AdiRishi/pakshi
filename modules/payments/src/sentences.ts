@@ -403,6 +403,13 @@ export const alertWords = (alert: Alert | null, timeZone: string): Words => {
       en: `Pakshi can't find out whether this was paid. It keeps looking. (${said})`,
       fr: `Pakshi n'arrive pas à savoir si ceci est payé. Il continue de vérifier. (${said})`,
     }),
+    wrong_amount: ({ provider, has, asked }) => {
+      const [there, wanted] = [sum(has), sum(asked)];
+      return {
+        en: `${provider} has ${there.en} for this, and Pakshi asked for ${wanted.en}, so nothing was delivered. Give the ${there.en} back at ${provider}.`,
+        fr: `${provider} a reçu ${there.fr} pour ceci, et Pakshi avait demandé ${wanted.fr}. Rien n'a donc été livré. Remboursez ${there.fr} chez ${provider}.`,
+      };
+    },
     other_account: ({ account, current }) => {
       const [before, now] = [readableAccount(account), readableAccount(current)];
       return together(
