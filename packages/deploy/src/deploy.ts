@@ -7,6 +7,7 @@ import * as Redacted from "effect/Redacted";
 import { type AssetWithBytes, uploadAssets } from "./cloudflare/assets.ts";
 import { consumeQueue, createQueue } from "./cloudflare/queues.ts";
 import { createBucket, createDatabase } from "./cloudflare/storage.ts";
+import { createVectors } from "./cloudflare/vectors.ts";
 import { type NewBinding, readVersion, setSchedule } from "./cloudflare/workers.ts";
 import { createWorkflow } from "./cloudflare/workflows.ts";
 import { everyMinute, isPaired, type Plan } from "./plan.ts";
@@ -14,7 +15,6 @@ import { Progress } from "./progress.ts";
 import { assetsToKeep, writeAssetsRecord } from "./site/assets-record.ts";
 import { type ClaimedWorker, claimWorkers } from "./site/claim.ts";
 import { writeLabel } from "./site/label.ts";
-import type { FoundSite } from "./site/look.ts";
 import {
   checkStillLive,
   replaceLive,
@@ -31,16 +31,28 @@ import {
 } from "./site/runtime-version.ts";
 import { switchTo } from "./site/switch.ts";
 
-const createStorage = ({ names, database, bucket, jobs, deadJobs }: FoundSite) =>
-  Effect.all(
+/** Gives the database of the search. */
+const createSearch = Effect.fnUntraced(function* ({ build, found, searchIndexes }: Plan) {
+  const { names, searchDatabase } = found;
+  if (!build.definition.search) return null;
+  const database = searchDatabase ?? (yield* createDatabase(names.searchDatabase));
+  yield* createVectors(names.searchIndex, names.mark, searchIndexes);
+  return database;
+});
+
+const createStorage = (plan: Plan) => {
+  const { names, database, bucket, jobs, deadJobs } = plan.found;
+  return Effect.all(
     {
       database: database === null ? createDatabase(names.database) : Effect.succeed(database),
+      search: createSearch(plan),
       bucket: bucket === null ? createBucket(names.bucket) : Effect.void,
       jobs: jobs ? Effect.succeed(jobs) : createQueue(names.jobs),
       deadJobs: deadJobs ? Effect.succeed(deadJobs) : createQueue(names.deadJobs),
     },
     { concurrency: "unbounded" },
   );
+};
 type Storage = Effect.Success<ReturnType<typeof createStorage>>;
 
 /** Puts data into the database and the bucket, before the Runtime makes them fit the release. */
@@ -80,7 +92,7 @@ const uploadFiles = Effect.fn("uploadFiles")(function* (
 const prepareRelease = Effect.fn("prepareRelease")(function* <E, R>(
   plan: Plan,
   workers: { readonly site: ClaimedWorker; readonly runtime: ClaimedWorker },
-  { database }: Storage,
+  { database, search }: Storage,
   pair: Pair,
   fill: Fill<E, R>,
 ) {
@@ -102,6 +114,7 @@ const prepareRelease = Effect.fn("prepareRelease")(function* <E, R>(
     runtimeVersion(found.names, code, {
       live: runtime.live,
       database,
+      search,
       address: readText(runtime.live, addressBinding) ?? site.url,
       secret: pair.secret,
       label: {
@@ -161,7 +174,7 @@ export const deploySite = Effect.fn("deploySite")(function* <E = never, R = neve
   const report = yield* Progress;
   if (plan.missing.length) yield* report(`Creating ${plan.missing.join(", ")}`);
   const workers = yield* claimWorkers(found);
-  const storage = yield* createStorage(found);
+  const storage = yield* createStorage(plan);
   const { site, runtime } = workers;
   const address = readText(runtime.live, addressBinding) ?? site.url;
 

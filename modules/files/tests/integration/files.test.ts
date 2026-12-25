@@ -87,9 +87,9 @@ it("opens a private file for the member of staff who asked", async () => {
 it("reads the words of a file only until something uses it", async () => {
   const mira = site.browser({ guest: "mira" });
   const letter = await mira.save(new File(["Dear Olga"], "letter.txt"), document);
-  expect(await site.readText(letter)).toBe("Dear Olga");
+  expect(new TextDecoder().decode(await site.readBytes(letter))).toBe("Dear Olga");
   await site.use(owner("application"), [letter]);
-  expect(await site.readText(letter)).toBeUndefined();
+  expect(await site.readBytes(letter)).toBeUndefined();
 });
 
 it("refuses a page that is called a picture", async () => {

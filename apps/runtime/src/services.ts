@@ -8,6 +8,13 @@ import { filesLayer } from "@repo/files/runtime";
 import { colourCallsLayer, Colours } from "@repo/pages";
 import { Database, Events, Jobs, Limits, Settings, Site } from "@repo/runtime";
 import { attentionLayer, SiteLayer, waitForExport } from "@repo/runtime/host";
+import {
+  cloudflareMeaning,
+  followChanges,
+  SearchIndex,
+  searchLayer,
+  wordsOnly,
+} from "@repo/search/runtime";
 import { staffAddresses, staffLayer } from "@repo/staff/runtime";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -21,7 +28,8 @@ import { delivery } from "./delivery.ts";
 import { modules } from "./modules.ts";
 import { simulatedQueue } from "./simulation/queue.ts";
 
-const { FILES, IMAGES, JOBS, SITE, SITE_ADDRESS, PAKSHI_KEY, PAKSHI_SECRET } = bindings;
+const { AI, FILES, IMAGES, JOBS, SEARCH, SITE, SITE_ADDRESS, PAKSHI_KEY, PAKSHI_SECRET, VECTORS } =
+  bindings;
 const DB = waitForExport(bindings.DB);
 const key = Redacted.make(PAKSHI_KEY);
 
@@ -60,16 +68,23 @@ const accountHooks = Layer.mergeAll(
   ),
 );
 
+/** Only a site that has a search has the parts for it. */
+const searchIndex = SEARCH
+  ? SearchIndex.layer(SEARCH, AI && VECTORS ? cloudflareMeaning(AI, VECTORS) : wordsOnly)
+  : SearchIndex.none;
+
 /** The handlers of all modules, with the services that they use. What is lower knows nothing above. */
 const services = Layer.mergeAll(
   SiteLayer,
   staffLayer({ db: DB, secret: key }),
   accountsLayer,
+  searchLayer,
   colourCallsLayer,
   attentionLayer(modules),
 ).pipe(
   Layer.provideMerge(accountHooks),
   Layer.provideMerge(Layer.mergeAll(accessLayer, dataLayer)),
+  Layer.provideMerge(followChanges.pipe(Layer.provideMerge(searchIndex))),
   Layer.provideMerge(signedInLayer),
   Layer.provideMerge(
     Layer.mergeAll(

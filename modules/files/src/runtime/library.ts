@@ -65,11 +65,11 @@ const make = Effect.gen(function* () {
       return id;
     }),
 
-    readText: Effect.fn("Files.readText")(function* (id) {
+    readBytes: Effect.fn("Files.readBytes")(function* (id) {
       const [found] = yield* sql`SELECT id FROM files WHERE id = ${id} AND bytes < ${mostTextBytes}
         AND NOT EXISTS (SELECT 1 FROM files_used WHERE file_id = files.id)`.pipe(Effect.orDie);
       const object = found && (yield* storage.read(id));
-      return object ? yield* Effect.promise(() => object.text()) : undefined;
+      return object ? yield* Effect.promise(() => object.arrayBuffer()) : undefined;
     }),
 
     use: ({ collection, id: owner }, ids) => {

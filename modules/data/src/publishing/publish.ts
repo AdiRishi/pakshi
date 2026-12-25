@@ -8,6 +8,7 @@ import type { Statement } from "effect/sql/Statement";
 import { rememberPlace } from "../capacity/guards.ts";
 import { capacitiesOf } from "../capacity/rules.ts";
 import { withoutHidden } from "../conditions/hidden.ts";
+import { PublishedChanges } from "../published-changes.ts";
 import { Seo } from "../reading/pages.ts";
 import { orRefuse } from "../refusals.ts";
 import { Collections } from "../schema/collections.ts";
@@ -174,6 +175,7 @@ const publishValues = Effect.fnUntraced(function* (
       rewritten = ${rewritten}
       WHERE collection = ${name} AND id = ${id}`,
     ...(imported ? [] : yield* tellSite(collection, id, rows, now)),
+    ...(yield* (yield* PublishedChanges)(sql`SELECT ${name} AS collection, ${id} AS id`)),
     sql`INSERT INTO pakshi_touched (collection, id, change, fields)
       VALUES (${name}, ${id}, 'saved', ${JSON.stringify(["id", ...collection.fields.keys()])})`,
     ...savingRules(collections, collection, new Set()).map(toRun),

@@ -3,14 +3,15 @@ import type * as Schema from "effect/Schema";
 import type { SqlError } from "effect/sql/SqlError";
 
 import type { RuleBroken } from "../database/database.ts";
+import type { QueueFailed } from "../jobs/jobs.ts";
 import type { Refusal } from "../refusal.ts";
 import type { Call } from "./call.ts";
 
-type Failure = Refusal | RuleBroken | SqlError | Schema.SchemaError;
+type Failure = Refusal | RuleBroken | SqlError | QueueFailed | Schema.SchemaError;
 
 /**
  * Makes the handlers of a module's calls, with the services that they need. A failure of the
- * database is nothing that a caller can expect, and a broken rule that no write explained is a
+ * database or the queue is nothing that a caller can expect, and a broken rule that no write explained is a
  * mistake of ours. The dispatcher logs both.
  */
 export const inModule = <Services>() =>
@@ -23,6 +24,7 @@ export const inModule = <Services>() =>
           Effect.catchTags({
             SqlError: Effect.die,
             RuleBroken: Effect.die,
+            QueueFailed: Effect.die,
             SchemaError: Effect.die,
           }),
           Effect.provideContext(services),

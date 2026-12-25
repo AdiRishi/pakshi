@@ -59,7 +59,7 @@ export function testPlugins(): Plugin[] {
             ...workerCompatibility,
             modules: true,
             script: await runtimeWorker(),
-            ...storage,
+            d1Databases: { ...storage.d1Databases, SEARCH: "search" },
             r2Buckets: ["FILES"],
             images: { binding: "IMAGES" },
             bindings: { ...simulatedTexts, ...shared },

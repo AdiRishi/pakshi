@@ -84,7 +84,7 @@ function filesInMemory() {
             saved.set(id, file);
             return id;
           }),
-        readText: (id) => Effect.promise(async () => saved.get(id)?.text()),
+        readBytes: (id) => Effect.promise(async () => saved.get(id)?.arrayBuffer()),
         use: (owner, ids) => {
           uses.set(owner.id, ids);
           collections.set(owner.id, owner.collection);

@@ -1,9 +1,11 @@
 import type {
+  Ai,
   D1Database,
   Fetcher,
   ImagesBinding,
   R2Bucket,
   SendEmail,
+  Vectorize,
   WorkerVersionMetadata,
 } from "@cloudflare/workers-types";
 import type { JobQueue } from "@repo/runtime/host";
@@ -17,6 +19,11 @@ export interface Bindings {
   readonly IMAGES: ImagesBinding;
   /** A local Runtime keeps its jobs in the database instead. */
   readonly JOBS?: JobQueue;
+  /** The word index of a site with a search. */
+  readonly SEARCH?: D1Database;
+  /** Workers AI and Vectorize. A local Runtime has neither, and only looks for words. */
+  readonly AI?: Ai;
+  readonly VECTORS?: Vectorize;
   /** Cloudflare Email Service. */
   readonly EMAIL?: SendEmail;
   readonly SITE: Fetcher;

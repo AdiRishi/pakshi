@@ -7,6 +7,10 @@ export {
   decode,
   describeImage,
   filesIn,
+  insideOf,
+  readItems,
+  readText,
+  readTranscript,
   storedOr,
 } from "./decode.ts";
 export { encode } from "./encode.ts";

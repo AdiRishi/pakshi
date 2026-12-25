@@ -30,6 +30,9 @@ export const ownBindings = [
   "FILES",
   "IMAGES",
   "EMAIL",
+  "SEARCH",
+  "AI",
+  "VECTORS",
   "SITE",
   "PAKSHI",
   "ASSETS",
@@ -59,6 +62,7 @@ export function runtimeVersion(
   {
     live,
     database,
+    search,
     address,
     secret,
     label,
@@ -66,6 +70,8 @@ export function runtimeVersion(
   }: {
     readonly live: Version;
     readonly database: string;
+    /** The database of the search, if the site has one. */
+    readonly search: string | null;
     readonly address: string;
     readonly secret: Redacted.Redacted | null;
     readonly label: Label;
@@ -85,6 +91,13 @@ export function runtimeVersion(
       { type: "images", name: "IMAGES" },
       { type: "assets", name: studioBinding },
       { type: "send_email", name: "EMAIL" },
+      ...(search === null
+        ? []
+        : [
+            { type: "d1", name: "SEARCH", id: search } as const,
+            { type: "ai", name: "AI" } as const,
+            { type: "vectorize", name: "VECTORS", index_name: names.searchIndex } as const,
+          ]),
       { type: "service", name: "SITE", service: names.site },
       { type: "plain_text", name: "PAKSHI_VERSION", text: build.version },
       { type: "plain_text", name: addressBinding, text: address },

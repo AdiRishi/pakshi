@@ -11,7 +11,7 @@ import { inside, itemOf, problemAt, type Place, type Problem } from "./problems.
 import { plainText } from "./rich-text.ts";
 import { toScalar } from "./scalars.ts";
 import { toSlug } from "./slugs.ts";
-import { readSubtitles, toWebVtt } from "./subtitles.ts";
+import { decodeSubtitles, readSubtitles, toWebVtt } from "./subtitles.ts";
 import type { Stored, Values } from "./values.ts";
 
 const readObject = Schema.decodeUnknownOption(Schema.JsonObject);
@@ -151,10 +151,11 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
     const upload = Option.getOrUndefined(readUpload(value));
     if (upload) {
       const file = yield* uploaded(upload.$file);
-      return yield* Effect.promise(() => file.text());
+      return decodeSubtitles(yield* Effect.promise(() => file.arrayBuffer()));
     }
     const file = Option.getOrUndefined(readFile(value))?.$stored;
-    return file && (yield* (yield* Files).readText(file.id));
+    const bytes = file && (yield* (yield* Files).readBytes(file.id));
+    return bytes && decodeSubtitles(bytes);
   });
 
   const encodeItems = Effect.fnUntraced(function* (

@@ -6,6 +6,10 @@ import { writeLabel } from "../src/site/label.ts";
 import { fakeAccount } from "./fake-account.ts";
 import { address, buildOf, oneWorkflow, openShop } from "./shop.ts";
 
+const search = { articles: ["title"] };
+const withSearch = (page: string) => buildOf(page, { search });
+/** Every kind of thing that a site can need in the account. */
+const withEverything = (page: string) => buildOf(page, { ...oneWorkflow, search });
 const online = (page: string, release: number) => ({ page, release, secrets: {}, trusted: true });
 
 it("puts a site online, and says before what it will do", async () => {
@@ -32,6 +36,16 @@ it("keeps the scripts of the release before, and nothing else of it", async () =
   expect(await status("/assets/three.js")).toBe(200);
   expect(await status("/assets/two.js")).toBe(200);
   expect(await status("/assets/one.js")).toBe(404);
+});
+
+it("needs the permission for Vectorize only for a site with a search", async () => {
+  const shop = openShop();
+  await shop.deploy(withSearch("one"));
+  shop.account.refuseVectorize();
+  await expect(shop.deploy(withSearch("two"))).rejects.toThrow("Vectorize: Edit");
+  await shop.deploy(buildOf("two"));
+  await shop.rollBack();
+  expect(await shop.page()).toEqual(online("one", 1));
 });
 
 it("gives Studio to the Runtime, which answers every request for it", async () => {
@@ -90,7 +104,7 @@ async function stopEverywhere(first: boolean, applied: boolean) {
   for (let at = 1; ; at += 1) {
     const shop = openShop();
     if (!first) await shop.deploy(buildOf("old"), "old");
-    const died = await shop.dieAt(at, applied, buildOf("new", oneWorkflow));
+    const died = await shop.dieAt(at, applied, withEverything("new"));
     // A first deployment has nothing to show yet.
     expect(first ? "new" : (await shop.page())?.page).toMatch(/^(?:old|new)$/u);
 
@@ -101,13 +115,20 @@ async function stopEverywhere(first: boolean, applied: boolean) {
       .map((name) => shop.account.workflows.get(name));
     expect(startable ?? []).not.toContain(undefined);
 
-    await shop.deploy(buildOf("new", oneWorkflow), "new");
+    await shop.deploy(withEverything("new"), "new");
     const page = await shop.page();
     expect(page, `stopped at request ${at}`).toMatchObject({ page: "new", trusted: true });
     expect(page?.release).toBe(shop.activated());
     expect(shop.preparedBy()).toBe(shop.settingOfRuntime("PAKSHI_VERSION"));
-    const { workers, databases, buckets, queues } = shop.account;
-    expect([workers.size, databases.size, buckets.size]).toEqual([2, 1, 1]);
+    const { workers, databases, buckets, queues, indexes } = shop.account;
+    expect([workers.size, databases.size, buckets.size]).toEqual([2, 2, 1]);
+    expect([...indexes]).toEqual([
+      ["shop-search-1", { mark: "pakshi:shop", filters: new Set(["collection", "entry"]) }],
+    ]);
+    const bindings = shop.account.liveVersion("shop-runtime")?.bindings ?? [];
+    expect(bindings.map(({ name }) => name)).toEqual(
+      expect.arrayContaining(["SEARCH", "AI", "VECTORS"]),
+    );
     expect([...queues.values()].map(({ consumer }) => consumer)).toEqual([
       "shop-runtime",
       "shop-runtime",
@@ -261,8 +282,10 @@ it("only takes and deletes what is Pakshi's", async () => {
   account.buckets.add("shop");
   const worker = { tags: [], versions: [], deployments: [], unsettled: 0, cron: [] };
   account.workers.set("shop-admin", { ...worker, name: "shop-admin" });
-  await shop.deploy(buildOf("one"));
+  account.indexes.set("shop-search-old", { mark: "", filters: new Set() });
+  await shop.deploy(withSearch("one"));
   await shop.destroy();
+  expect([...account.indexes.keys()]).toEqual(["shop-search-old"]);
   expect([...account.workers.keys()]).toEqual(["shop-admin"]);
   expect([...account.databases.keys()]).toEqual(["theirs"]);
   expect([...account.buckets]).toEqual(["shop"]);
@@ -274,12 +297,12 @@ it.each([{ applied: false }, { applied: true }])(
   async ({ applied }) => {
     for (let at = 1, died = true; died; at += 1) {
       const shop = openShop();
-      await shop.deploy(buildOf("one", oneWorkflow));
+      await shop.deploy(withEverything("one"));
       died = await shop.dieAt(at, applied, "destroy");
       if (shop.account.workers.size) await shop.destroy();
-      const { workers, databases, buckets, queues, workflows } = shop.account;
-      const left = [workers, databases, buckets, queues, workflows].map(({ size }) => size);
-      expect(left).toEqual([0, 0, 0, 0, 0]);
+      const { workers, databases, buckets, queues, workflows, indexes } = shop.account;
+      const left = [workers, databases, buckets, queues, workflows, indexes];
+      expect(left.map(({ size }) => size)).toEqual([0, 0, 0, 0, 0, 0]);
     }
   },
 );

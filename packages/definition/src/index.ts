@@ -26,7 +26,7 @@ export type {
   Where,
 } from "./site.ts";
 export { newSecret, sha256 } from "./secrets.ts";
-export { deadQueueEnding, jobRetries, workerCompatibility } from "./workers.ts";
+export { deadQueueEnding, embedding, jobRetries, workerCompatibility } from "./workers.ts";
 export {
   collectionName,
   decimalsOf,

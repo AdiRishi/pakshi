@@ -20,6 +20,7 @@
     "@repo/files": "workspace:*",
     "@repo/pages": "workspace:*",
     "@repo/runtime": "workspace:*",
+    "@repo/search": "workspace:*",
     "@repo/staff": "workspace:*",
     "effect": "catalog:"
   },
