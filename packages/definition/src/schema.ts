@@ -1,9 +1,9 @@
 import * as Schema from "effect/Schema";
 
-import type { FieldDefinition, Fields } from "./fields.ts";
-import { acceptedFormats, refuseFormat } from "./format.ts";
-import type { CollectionDefinition, Handlers, SiteDefinition } from "./site.ts";
-import { WireDate, WireImage, WireMoney, WireText } from "./wire-schema.ts";
+import type { FieldDefinition, Fields } from "./fields/fields.ts";
+import { acceptedFormats, refuseFormat } from "./site/format.ts";
+import type { CollectionDefinition, Handlers, SiteDefinition } from "./site/site.ts";
+import { WireDate, WireImage, WireMoney, WireText } from "./wire/wire-schema.ts";
 
 const optional = Schema.optionalKey;
 const Name = Schema.NonEmptyString;

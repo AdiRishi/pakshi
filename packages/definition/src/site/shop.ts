@@ -1,4 +1,4 @@
-import type { FieldDefinition, Fields } from "./fields.ts";
+import type { FieldDefinition, Fields } from "../fields/fields.ts";
 import type { SiteDefinition } from "./site.ts";
 
 /** What staff write for the shop. Both are content, and `shop/` keeps them apart from the site's. */

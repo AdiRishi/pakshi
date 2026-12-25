@@ -1,4 +1,4 @@
-import type { SiteDefinition } from "../site.ts";
+import type { SiteDefinition } from "../site/site.ts";
 
 const colour = {
   fits: (text: string) => /^#[\da-f]{6}$/iu.test(text),

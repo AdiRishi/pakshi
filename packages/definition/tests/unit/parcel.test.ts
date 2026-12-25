@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { addressLines } from "../../src/parcel.ts";
+import { addressLines } from "../../src/values/parcel.ts";
 
 const home = { line1: "1 Mill Street", line2: "", region: "" };
 

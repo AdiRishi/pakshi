@@ -1,4 +1,4 @@
-import type { CollectionDefinition } from "../site.ts";
+import type { CollectionDefinition } from "../site/site.ts";
 
 /** The names in a path, such as "language" and "slug" in `/$language/news/$slug`. */
 export const namesIn = (path: string) =>

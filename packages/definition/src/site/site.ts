@@ -1,5 +1,5 @@
-import type { Fields } from "./fields.ts";
-import type { Json } from "./wire.ts";
+import type { Fields } from "../fields/fields.ts";
+import type { Json } from "../wire/wire.ts";
 
 export interface CapacityRule {
   /** What the site calls it, in `left("bus")` and in a refusal. */

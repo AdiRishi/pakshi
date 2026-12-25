@@ -9,8 +9,8 @@ import { checkSchedule } from "./check/schedule.ts";
 import { checkShop } from "./check/shop.ts";
 import { checkShowIf } from "./check/show-if.ts";
 import { checkWaiting } from "./check/waiting.ts";
-import { isOfShop } from "./shop.ts";
-import type { CollectionDefinition, SiteDefinition } from "./site.ts";
+import { isOfShop } from "./site/shop.ts";
+import type { CollectionDefinition, SiteDefinition } from "./site/site.ts";
 
 export { includedName } from "./check/included-name.ts";
 export { checkSchedule } from "./check/schedule.ts";

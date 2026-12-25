@@ -1,4 +1,4 @@
-import { newSecret, sha256 } from "./secrets.ts";
+import { newSecret, sha256 } from "../values/secrets.ts";
 
 /**
  * Who may deploy. A command makes a key and writes its hash into the site's database, which needs

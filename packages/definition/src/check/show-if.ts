@@ -1,4 +1,4 @@
-import type { CollectionDefinition } from "../site.ts";
+import type { CollectionDefinition } from "../site/site.ts";
 
 export function checkShowIf(name: string, { showIf = {} }: CollectionDefinition) {
   const follow = (field: string, seen: readonly string[]): readonly string[] | undefined => {

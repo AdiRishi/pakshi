@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { readDecimal } from "../../src/amounts.ts";
+import { readDecimal } from "../../src/values/amounts.ts";
 
 it.each([
   ["12.50", 1250],

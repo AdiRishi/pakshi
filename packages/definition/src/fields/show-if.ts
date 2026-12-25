@@ -1,6 +1,6 @@
+import type { Where } from "../site/site.ts";
+import type { Json } from "../wire/wire.ts";
 import type { FieldDefinition, Fields } from "./fields.ts";
-import type { Where } from "./site.ts";
-import type { Json } from "./wire.ts";
 
 type Scalar = string | number;
 

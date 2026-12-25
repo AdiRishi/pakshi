@@ -1,4 +1,4 @@
-import type { WireMoney } from "./wire.ts";
+import type { WireMoney } from "../wire/wire.ts";
 
 /** What every field can say about itself. */
 interface Common {

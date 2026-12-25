@@ -1,4 +1,4 @@
-import type { FieldDefinition } from "../fields.ts";
+import type { FieldDefinition } from "../fields/fields.ts";
 
 /** What `include` calls the entry that a reference points at, as in `courseId` and `course`. */
 export function includedName(name: string, field: FieldDefinition): string | undefined {

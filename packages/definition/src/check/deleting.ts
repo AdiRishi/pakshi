@@ -1,4 +1,4 @@
-import type { SiteDefinition } from "../site.ts";
+import type { SiteDefinition } from "../site/site.ts";
 
 /** Two collections whose records would delete each other can't be emptied in one pass. */
 export function checkDeleting({ collections }: Pick<SiteDefinition, "collections">) {

@@ -1,5 +1,5 @@
+import type { CollectionDefinition } from "../site/site.ts";
 import type { FieldDefinition, Fields } from "./fields.ts";
-import type { CollectionDefinition } from "./site.ts";
 
 /** Whether each language has its own value. The others have one for all languages. */
 export const isTranslated = (field: FieldDefinition) =>

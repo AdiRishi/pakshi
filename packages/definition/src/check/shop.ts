@@ -1,5 +1,5 @@
-import { productNames } from "../shop.ts";
-import type { SiteDefinition } from "../site.ts";
+import { productNames } from "../site/shop.ts";
+import type { SiteDefinition } from "../site/site.ts";
 import { checkFields } from "./fields.ts";
 import { namesIn } from "./path.ts";
 
