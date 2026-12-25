@@ -5,6 +5,8 @@ import * as Schema from "effect/Schema";
 import { exportOf } from "./fake-export.ts";
 import { fakeRuntime, isRuntime, type FakeDatabase } from "./fake-runtime.ts";
 
+export { fakeRuntime, runtimeCode } from "./fake-runtime.ts";
+
 /** The parts of a new version that change what the fake does. */
 const NewVersion = Schema.Struct({
   main_module: Schema.String,
@@ -117,6 +119,25 @@ function runBatch(sql: DatabaseSync, batch: (typeof Bodies.batch.Type)["batch"])
     sql.exec("ROLLBACK");
     return refuse(400, 7500, String(error));
   }
+}
+
+/**
+ * The connection of a process that dies at one request, before it is done or before its answer
+ * arrives. Whatever the process still asks for never happens.
+ */
+export function dyingConnection(fetch: typeof globalThis.fetch, at: number, applied: boolean) {
+  let requests = 0;
+  const { promise: died, resolve } = Promise.withResolvers<void>();
+  const connection: typeof globalThis.fetch = async (input, init) => {
+    requests += 1;
+    if (requests < at) return fetch(input, init);
+    if (requests === at) {
+      if (applied) await fetch(input, init);
+      resolve();
+    }
+    return new Promise(() => {});
+  };
+  return { fetch: connection, died };
 }
 
 /**
@@ -533,24 +554,7 @@ export function fakeAccount() {
     return handle(new Request(input, init));
   };
 
-  /**
-   * The connection of a process that dies at one request, before it is done or before its answer
-   * arrives. Whatever the process still asks for never happens.
-   */
-  const dyingFetch = (at: number, applied: boolean) => {
-    let requests = 0;
-    const { promise: died, resolve } = Promise.withResolvers<void>();
-    const connection: typeof globalThis.fetch = async (input, init) => {
-      requests += 1;
-      if (requests < at) return fetch(input, init);
-      if (requests === at) {
-        if (applied) await fetch(input, init);
-        resolve();
-      }
-      return new Promise(() => {});
-    };
-    return { fetch: connection, died };
-  };
+  const dyingFetch = (at: number, applied: boolean) => dyingConnection(fetch, at, applied);
 
   return {
     fetch,

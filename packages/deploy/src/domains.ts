@@ -16,7 +16,7 @@ import { type LiveSite, lookAtLiveSite } from "./site/look.ts";
 import { replaceLive } from "./site/replace-live.ts";
 import { openRuntime } from "./site/runtime-client.ts";
 import { addressBinding, readText } from "./site/runtime-version.ts";
-import { readRelease, releasePath } from "./site/switch.ts";
+import { readRelease, releasePath } from "./site/test-release.ts";
 
 export const Hostname = Schema.String.check(
   Schema.isPattern(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$/u, {

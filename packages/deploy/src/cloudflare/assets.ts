@@ -15,8 +15,9 @@ export interface Asset {
   readonly hash: string;
   readonly size: number;
 }
-export interface AssetWithBytes extends Asset {
-  readonly bytes: Uint8Array;
+/** A file that Cloudflare may not have. It is only read if Cloudflare asks for it. */
+export interface NewAsset<E, R> extends Asset {
+  readonly read: Effect.Effect<Uint8Array, E, R>;
 }
 
 const Session = Schema.Struct({
@@ -25,14 +26,44 @@ const Session = Schema.Struct({
 });
 const Uploaded = Schema.Struct({ jwt: Schema.optionalKey(Schema.String) });
 
+/** Whose files they are. */
+export interface AssetsOwner {
+  readonly name: string;
+  /** The Worker in Cloudflare's API, below the account. */
+  readonly path: string;
+}
+export const ownAssets = (worker: string): AssetsOwner => ({
+  name: worker,
+  path: `/workers/scripts/${worker}`,
+});
+
+/** On Pakshi Cloud this runs in a Worker, which has 128 MB of memory. */
+const bytesAtOnce = 10_000_000;
+const requestsAtOnce = 2;
+
+/** Cloudflare's groups can have almost 50 MB, and it also takes one in several requests. */
+function splitGroup<File extends Asset>(files: readonly File[]) {
+  const requests: File[][] = [];
+  let bytes = Infinity;
+  for (const file of files) {
+    bytes += file.size;
+    if (bytes > bytesAtOnce) {
+      requests.push([]);
+      bytes = file.size;
+    }
+    requests.at(-1)?.push(file);
+  }
+  return requests;
+}
+
 /**
- * Gives Cloudflare the files of a version. It only asks for those that it doesn't have. `earlier`
- * are files of an earlier version, and those that Cloudflare no longer has are left out.
+ * Gives Cloudflare the files of a version. It only asks for those that it doesn't have. `earlier` are files of an earlier version, and those that Cloudflare no longer has
+ * are left out.
  */
-export const uploadAssets = Effect.fn("uploadAssets")(function* (
-  worker: string,
-  files: readonly AssetWithBytes[],
-  earlier: readonly Asset[],
+export const uploadAssets = Effect.fn("uploadAssets")(function* <E = never, R = never>(
+  { name: worker, path: owner }: AssetsOwner,
+  files: readonly NewAsset<E, R>[],
+  earlier: readonly Asset[] = [],
 ) {
   const { id } = yield* Account;
   const known = new Map(files.map((file) => [file.hash, file]));
@@ -41,7 +72,7 @@ export const uploadAssets = Effect.fn("uploadAssets")(function* (
       doing: `take the files of ${worker}`,
       permission,
       method: "POST",
-      path: `/accounts/${id}/workers/scripts/${worker}/assets-upload-session`,
+      path: `/accounts/${id}${owner}/assets-upload-session`,
       body: {
         manifest: Object.fromEntries(assets.map(({ path, hash, size }) => [path, { hash, size }])),
       },
@@ -59,15 +90,19 @@ export const uploadAssets = Effect.fn("uploadAssets")(function* (
   const { jwt, buckets = [] } = session;
   const token = Redacted.make(jwt);
   const answers = yield* Effect.forEach(
-    buckets,
-    (hashes) => {
+    buckets.flatMap((hashes) => splitGroup(hashes.flatMap((hash) => known.get(hash) ?? []))),
+    Effect.fnUntraced(function* (wanted) {
       const form = new FormData();
-      for (const { hash, path, bytes } of hashes.flatMap((hash) => known.get(hash) ?? [])) {
-        const type = Option.getOrElse(Mime.getType(path), () => "application/octet-stream");
-        const text = Buffer.from(bytes).toString("base64");
-        form.append(hash, new File([text], hash, { type }));
-      }
-      return call({
+      yield* Effect.forEach(
+        wanted,
+        Effect.fnUntraced(function* ({ hash, path, read }) {
+          const type = Option.getOrElse(Mime.getType(path), () => "application/octet-stream");
+          const text = Buffer.from(yield* read).toString("base64");
+          form.append(hash, new File([text], hash, { type }));
+        }),
+        { concurrency: 6, discard: true },
+      );
+      return yield* call({
         doing: `take the files of ${worker}`,
         permission,
         method: "POST",
@@ -77,8 +112,8 @@ export const uploadAssets = Effect.fn("uploadAssets")(function* (
         token,
         answer: Uploaded,
       });
-    },
-    { concurrency: 4 },
+    }),
+    { concurrency: requestsAtOnce },
   );
   // The answer to the last file has the proof that all are there.
   const proof = answers.find((answer) => answer.jwt !== undefined)?.jwt ?? jwt;

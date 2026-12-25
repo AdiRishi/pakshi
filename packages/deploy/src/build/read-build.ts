@@ -5,7 +5,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
-import type { AssetWithBytes } from "../cloudflare/assets.ts";
+import type { Asset } from "../cloudflare/assets.ts";
 import type { Module } from "../cloudflare/workers.ts";
 import { BuildUnreadable, moduleOf, readFiles, textModule } from "./files.ts";
 import { fingerprint } from "./fingerprint.ts";
@@ -16,7 +16,7 @@ export interface SiteBuild {
   readonly main: string;
   readonly modules: readonly Module[];
   readonly compatibility: { readonly date: string; readonly flags: readonly string[] };
-  readonly assets: readonly AssetWithBytes[];
+  readonly assets: readonly (Asset & { readonly bytes: Uint8Array })[];
 }
 
 const WorkerConfig = Schema.Struct({

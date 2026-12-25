@@ -50,6 +50,7 @@ export type NewBinding =
   | { readonly type: "inherit"; readonly name: string; readonly version_id: string }
   | { readonly type: "secret_text"; readonly name: string; readonly text: Redacted.Redacted }
   | { readonly type: "plain_text"; readonly name: string; readonly text: string }
+  | { readonly type: "json"; readonly name: string; readonly json: { readonly id: string } }
   | {
       readonly type: "service";
       readonly name: string;

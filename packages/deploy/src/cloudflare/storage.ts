@@ -85,44 +85,56 @@ export const createBucket = Effect.fn("createBucket")(function* (name: string) {
 
 const Job = Schema.Struct({ id: Schema.String, status: Schema.String });
 
-/** Cloudflare only deletes a bucket that is empty. */
-export const deleteBucket = Effect.fn("deleteBucket")(function* (name: string) {
+/** Deletes the files whose key starts with `prefix`, however many there are. */
+export const deleteFiles = Effect.fn("deleteFiles")(function* (bucket: string, prefix: string) {
   const { id } = yield* Account;
-  const doing = `delete the bucket ${name}`;
+  const doing = `delete the files of the bucket ${bucket}`;
   const permission = "Workers R2 Storage: Edit";
-  const bucket = `/accounts/${id}/r2/buckets/${name}`;
+  const jobs = `/accounts/${id}/r2/buckets/${bucket}/jobs`;
   const started = yield* call({
     doing,
     permission,
     method: "POST",
-    path: `${bucket}/jobs`,
-    body: { jobType: "prefixDelete", prefix: "" },
+    path: jobs,
+    body: { jobType: "prefixDelete", prefix },
     answer: Job,
   });
-  if (started.status !== "COMPLETED")
-    yield* call({
-      doing,
-      permission,
-      method: "GET",
-      path: `${bucket}/jobs/${started.id}`,
-      answer: Job,
-    }).pipe(
-      Effect.repeat({
-        until: ({ status }) => status === "COMPLETED",
-        schedule: Schedule.spaced("2 seconds").pipe(Schedule.upTo({ duration: "10 minutes" })),
-      }),
-      Effect.filterOrFail(
-        ({ status }) => status === "COMPLETED",
-        () =>
-          new CloudflareError({
-            doing,
-            status: 503,
-            codes: [],
-            detail: "It is still deleting the files.",
-          }),
-      ),
-    );
+  if (started.status === "COMPLETED") return;
+  yield* call({
+    doing,
+    permission,
+    method: "GET",
+    path: `${jobs}/${started.id}`,
+    answer: Job,
+  }).pipe(
+    Effect.repeat({
+      until: ({ status }) => status === "COMPLETED",
+      schedule: Schedule.spaced("2 seconds").pipe(Schedule.upTo({ duration: "10 minutes" })),
+    }),
+    Effect.filterOrFail(
+      ({ status }) => status === "COMPLETED",
+      () =>
+        new CloudflareError({
+          doing,
+          status: 503,
+          codes: [],
+          detail: "It is still deleting the files.",
+        }),
+    ),
+  );
+});
+
+/** Cloudflare only deletes a bucket that is empty. */
+export const deleteBucket = Effect.fn("deleteBucket")(function* (name: string) {
+  const { id } = yield* Account;
+  yield* deleteFiles(name, "");
   yield* orNull(
-    call({ doing, permission, method: "DELETE", path: bucket, answer: Schema.Unknown }),
+    call({
+      doing: `delete the bucket ${name}`,
+      permission: "Workers R2 Storage: Edit",
+      method: "DELETE",
+      path: `/accounts/${id}/r2/buckets/${name}`,
+      answer: Schema.Unknown,
+    }),
   );
 });

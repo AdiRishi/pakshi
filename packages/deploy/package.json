@@ -3,7 +3,9 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./dist/index.js"
+    ".": "./dist/index.js",
+    "./shared": "./dist/shared.js",
+    "./testing": "./tests/fake-account.ts"
   },
   "scripts": {
     "compile": "rm -rf dist && tsc",

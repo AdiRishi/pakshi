@@ -4,7 +4,7 @@ import { jobRetries } from "@repo/definition";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 
-import { uploadAssets } from "./cloudflare/assets.ts";
+import { ownAssets, uploadAssets } from "./cloudflare/assets.ts";
 import { consumeQueue, createQueue } from "./cloudflare/queues.ts";
 import { createBucket, createDatabase } from "./cloudflare/storage.ts";
 import { type NewBinding, readVersion, setSchedule } from "./cloudflare/workers.ts";
@@ -143,7 +143,11 @@ const uploadSiteAssets = Effect.fn("uploadSiteAssets")(function* (
     label?.release === undefined
       ? []
       : assetsToKeep(yield* readVersion(name, live.id, { withCode: true }), build.assets);
-  return yield* uploadAssets(name, build.assets, earlier);
+  return yield* uploadAssets(
+    ownAssets(name),
+    build.assets.map((asset) => ({ ...asset, read: Effect.succeed(asset.bytes) })),
+    earlier,
+  );
 });
 
 /**
