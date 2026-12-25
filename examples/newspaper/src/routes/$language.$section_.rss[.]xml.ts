@@ -10,9 +10,9 @@ export const Route = createFileRoute("/$language/$section_/rss.xml")({
       async GET({ params: { language, section: slug } }) {
         const section = sections.find((one) => one.slug === slug);
         if (!section) return new Response("Not found", { status: 404 });
-        const { stories } = await storiesOfSection(section.name, language);
-        const name = language === "fr" ? section.name : section.english;
-        return feed(`La Vigie, ${name}`, `/${language}/${slug}`, language, stories);
+        const { stories } = await storiesOfSection(section.names.fr, language);
+        const title = `La Vigie, ${section.names[language]}`;
+        return feed(title, `/${language}/${slug}`, language, stories);
       },
     },
   },

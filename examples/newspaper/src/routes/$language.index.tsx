@@ -1,14 +1,17 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { seoHead } from "pakshi/react";
 
-import { onPhones } from "../components/photo";
 import { Register, StoryTeaser } from "../components/stories";
-import { frontHead } from "../heads";
 import { words } from "../languages";
 import { openFront } from "../pages";
 
 export const Route = createFileRoute("/$language/")({
   loader: ({ params }) => openFront({ data: params }),
-  head: ({ params, loaderData }) => frontHead(params.language, loaderData?.home),
+  head({ params: { language }, loaderData }) {
+    const { meta, links } = seoHead(loaderData?.seo);
+    const feed = { rel: "alternate", type: "application/rss+xml", href: `/${language}/rss.xml` };
+    return { meta, links: [...links, feed] };
+  },
   component: Front,
 });
 
@@ -20,20 +23,10 @@ function Front() {
   return (
     <div className="front">
       <div className="front-main">
-        <StoryTeaser
-          story={lead}
-          edition={language}
-          photo={`(min-width: 60rem) 46rem, ${onPhones}`}
-          lead
-        />
+        <StoryTeaser story={lead} edition={language} lead />
         <div className="seconds">
           {seconds.map((story) => (
-            <StoryTeaser
-              key={story.id}
-              story={story}
-              edition={language}
-              photo="(min-width: 40rem) 22rem, 6.5rem"
-            />
+            <StoryTeaser key={story.id} story={story} edition={language} />
           ))}
         </div>
       </div>

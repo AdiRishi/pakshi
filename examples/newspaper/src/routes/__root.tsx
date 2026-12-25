@@ -1,5 +1,6 @@
 import besley from "@fontsource/besley/files/besley-latin-700-normal.woff2?url";
-import { Asset, createRootRoute, Outlet, useParams, useTags } from "@tanstack/react-router";
+import { createRootRoute, HeadContent, Outlet, useParams } from "@tanstack/react-router";
+import { NoScripts } from "pakshi/react";
 
 import { words } from "../languages";
 
@@ -23,29 +24,21 @@ export const Route = createRootRoute({
   component: Document,
 });
 
-/**
- * There is no `<Scripts />`, so the pages arrive without JavaScript. An old phone on a bad connection
- * reads them as soon as the text is there. Links and forms are plain HTML, and must stay so.
- */
+/** An old phone on a bad connection reads a page as soon as its text is there, so nothing may need JavaScript. */
 function Document() {
   const { language = "fr" } = useParams({ strict: false });
   return (
     <html lang={language}>
       <head>
-        <Head />
+        <HeadContent />
       </head>
       <body>
         <Outlet />
+        <NoScripts />
       </body>
     </html>
   );
 }
-
-/** `<HeadContent />` without the links that would load the JavaScript of the pages all the same. */
-const Head = () =>
-  useTags()
-    .filter(({ tag, attrs }) => tag !== "link" || attrs?.["rel"] !== "modulepreload")
-    .map((tag) => <Asset {...tag} key={JSON.stringify(tag)} />);
 
 function NotFound() {
   return (

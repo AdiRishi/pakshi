@@ -1,6 +1,6 @@
 import { site } from "../site";
 
-/** Reporters can get staff emails too, so this one says that a tip came and never what is in it. */
+/** `notify` would put the tip itself into the email. The words of a source stay in Studio. */
 site.on("form.submitted", async () => {
   await site.email.send({
     to: "staff",

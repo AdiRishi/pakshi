@@ -10,6 +10,16 @@ export const site = defineSite({
   timeZone,
   languages,
   email: { from: "La Vigie <redaction@lavigie.example>" },
+  // The page that says what is wrong with a tip.
+  pages: {
+    look: {
+      accent: "#c9261a",
+      background: "#f5f7f9",
+      text: "#13275c",
+      font: 'Charter, "Bitstream Charter", "Noto Serif", Cambria, Georgia, serif',
+      headingFont: 'Rockwell, "Noto Serif", Georgia, serif',
+    },
+  },
   data: {
     front: single({
       label: "La une",
@@ -24,9 +34,10 @@ export const site = defineSite({
         secondIds: field.reference({
           to: "stories",
           many: true,
+          max: 4,
           optional: true,
           label: "Les quatre articles dessous",
-          help: "Quatre au plus, dans l’ordre de la page. Les places vides vont aux plus récents.",
+          help: "Dans l’ordre de la page. Les places vides vont aux plus récents.",
         }),
       },
     }),
@@ -60,7 +71,10 @@ export const site = defineSite({
           maxLength: 400,
           label: "Chapeau",
         }),
-        section: field.select({ options: sections.map(({ name }) => name), label: "Rubrique" }),
+        section: field.select({
+          options: sections.map(({ names }) => names.fr),
+          label: "Rubrique",
+        }),
         textLanguage: field.select({
           options: ["Français", "Kreol morisien"],
           default: "Français",
@@ -77,22 +91,29 @@ export const site = defineSite({
         authorIds: field.reference({ to: "authors", many: true, label: "Signature" }),
         body: field.richText({
           translated: true,
-          optional: true,
           label: "Texte",
-          // Studio shows these names to the reporters, and a block takes no label.
           blocks: {
-            citation: {
-              words: field.text({ multiline: true, label: "Citation" }),
-              who: field.text({ label: "Qui parle" }),
+            quote: {
+              label: "Citation signée",
+              fields: {
+                words: field.text({ multiline: true, label: "Citation" }),
+                who: field.text({ label: "Qui parle" }),
+              },
             },
             photo: {
-              image: field.image({ label: "Image" }),
-              credit: field.text({ label: "Crédit" }),
-              caption: field.text({ optional: true, label: "Légende" }),
+              label: "Photo créditée",
+              fields: {
+                image: field.image({ label: "Image" }),
+                credit: field.text({ label: "Crédit" }),
+                caption: field.text({ optional: true, label: "Légende" }),
+              },
             },
-            faits: {
-              title: field.text({ label: "Titre" }),
-              lines: field.text({ multiline: true, label: "Faits", help: "Un par ligne." }),
+            facts: {
+              label: "Encadré de faits",
+              fields: {
+                title: field.text({ label: "Titre" }),
+                lines: field.text({ multiline: true, label: "Faits", help: "Un par ligne." }),
+              },
             },
           },
         }),
@@ -107,12 +128,10 @@ export const site = defineSite({
         corrections: field.list({
           optional: true,
           label: "Corrections",
-          help: "Donnez toujours l’heure et ce qui a changé. Les deux éditions montrent le même texte : écrivez-le aussi en anglais si l’article est traduit.",
-          // Both should be required. Pakshi then refuses every later change of this file, because it
-          // looks for them in the stories without a correction too.
+          help: "Les deux éditions montrent le même texte : écrivez-le aussi en anglais si l’article est traduit.",
           fields: {
-            at: field.datetime({ optional: true, label: "Heure" }),
-            text: field.text({ optional: true, multiline: true, label: "Ce qui a été corrigé" }),
+            at: field.datetime({ label: "Heure" }),
+            text: field.text({ multiline: true, label: "Ce qui a été corrigé" }),
           },
         }),
       },
@@ -159,11 +178,14 @@ export const site = defineSite({
       label: "Abonnés à la lettre",
       staff: "read",
       fields: {
-        email: field.text({ format: "email" }),
-        language: field.select({ options: languages }),
-        confirmed: field.boolean(),
-        confirm: field.privateLink({ path: "/lettre/confirmer/$token" }),
-        stop: field.privateLink({ path: "/lettre/arreter/$token" }),
+        email: field.text({ format: "email", label: "Adresse e-mail" }),
+        language: field.select({ options: languages, label: "Langue" }),
+        confirmed: field.boolean({ label: "Confirmé" }),
+        confirm: field.privateLink({
+          path: "/lettre/confirmer/$token",
+          label: "Lien pour confirmer",
+        }),
+        stop: field.privateLink({ path: "/lettre/arreter/$token", label: "Lien pour arrêter" }),
       },
       unique: ["email"],
       indexes: ["confirmed"],

@@ -7,7 +7,7 @@ import { Flag } from "./flag";
 import { Photo } from "./photo";
 
 const sectionOf = (name: SectionName) =>
-  sections.find((section) => section.name === name) ?? sections[0];
+  sections.find(({ names }) => names.fr === name) ?? sections[0];
 
 export function SectionLink({ name, edition }: { name: SectionName; edition: Language }) {
   const section = sectionOf(name);
@@ -18,7 +18,7 @@ export function SectionLink({ name, edition }: { name: SectionName; edition: Lan
       params={{ language: edition, section: section.slug }}
     >
       <Flag name={section.flag} />
-      {edition === "fr" ? section.name : section.english}
+      {section.names[edition]}
     </Link>
   );
 }
@@ -31,16 +31,16 @@ export function LanguageNote({ language, edition }: { language: TextLanguage; ed
 export function StoryTeaser({
   story,
   edition,
-  photo,
   lead = false,
 }: {
   story: Teaser;
   edition: Language;
-  /** How wide the photo is on the page. Without it, the teaser has none. */
-  photo?: string;
   lead?: boolean;
 }) {
   const Title = lead ? "h1" : "h3";
+  const sizes = lead
+    ? "(min-width: 60rem) min(53rem, 100vw - 29rem), 100vw"
+    : "(min-width: 40rem) 25rem, 7rem";
   return (
     <article className={lead ? "teaser lead" : "teaser"}>
       <p className="teaser-top">
@@ -52,7 +52,7 @@ export function StoryTeaser({
           {story.title}
         </Link>
       </Title>
-      {photo && story.photo && <Photo image={story.photo} sizes={photo} priority={lead} />}
+      {story.photo && <Photo image={story.photo} sizes={sizes} priority={lead} />}
       {story.standfirst && <p lang={story.language}>{story.standfirst}</p>}
     </article>
   );

@@ -1,9 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { RichText, seoHead } from "pakshi/react";
 
-import { onPhones, Photo } from "../components/photo";
+import { Photo } from "../components/photo";
 import { LanguageNote, SectionLink, StoryTeaser } from "../components/stories";
-import { words } from "../languages";
+import { otherThan, words } from "../languages";
 import { newsArticle } from "../news-article";
 import { openStory } from "../pages";
 
@@ -25,6 +25,7 @@ function StoryPage() {
   const story = Route.useLoaderData();
   const { authors, body, corrections, language, photo, topics } = story;
   const text = words[edition];
+  const other = otherThan(edition);
   return (
     <>
       <article className="story">
@@ -63,10 +64,7 @@ function StoryPage() {
           {text.onlyIn[language] && <p className="only-in">{text.onlyIn[language]}</p>}
           {story.inBothLanguages && (
             <p className="only-in">
-              <a
-                href={`/${edition === "fr" ? "en" : "fr"}/articles/${story.slug}`}
-                lang={edition === "fr" ? "en" : "fr"}
-              >
+              <a href={`/${other}/articles/${story.slug}`} lang={other}>
                 {text.translation}
               </a>
             </p>
@@ -74,59 +72,55 @@ function StoryPage() {
         </header>
         {photo && (
           <figure className="main-photo">
-            <Photo image={photo} sizes={`(min-width: 60rem) 56rem, ${onPhones}`} priority />
+            <Photo image={photo} sizes="(min-width: 60rem) 51rem, 100vw" priority />
             <figcaption>
               {story.photoCaption} <cite>{story.photoCredit}</cite>
             </figcaption>
           </figure>
         )}
-        {body && (
-          <div lang={language}>
-            <RichText
-              className="text"
-              value={body}
-              blocks={{
-                citation: ({ words: said, who }) => (
-                  <blockquote className="pull-quote">
-                    <p>{said}</p>
-                    <cite>{who}</cite>
-                  </blockquote>
-                ),
-                photo: ({ image, caption, credit }) => (
-                  <figure>
-                    <Photo image={image} sizes={`(min-width: 40rem) 38rem, ${onPhones}`} />
-                    <figcaption>
-                      {caption} <cite>{credit}</cite>
-                    </figcaption>
-                  </figure>
-                ),
-                faits: ({ title, lines }) => (
-                  <aside className="facts">
-                    <h2>{title}</h2>
-                    <ul>
-                      {lines
-                        .split("\n")
-                        .filter((line) => line.trim())
-                        .map((line) => (
-                          <li key={line}>{line}</li>
-                        ))}
-                    </ul>
-                  </aside>
-                ),
-              }}
-            />
-          </div>
-        )}
+        <div lang={language}>
+          <RichText
+            className="text"
+            value={body}
+            blocks={{
+              quote: ({ words: said, who }) => (
+                <blockquote className="pull-quote">
+                  <p>{said}</p>
+                  <cite>{who}</cite>
+                </blockquote>
+              ),
+              photo: ({ image, caption, credit }) => (
+                <figure>
+                  <Photo image={image} sizes="(min-width: 40rem) 38rem, 100vw" />
+                  <figcaption>
+                    {caption} <cite>{credit}</cite>
+                  </figcaption>
+                </figure>
+              ),
+              facts: ({ title, lines }) => (
+                <aside className="facts">
+                  <h2>{title}</h2>
+                  <ul>
+                    {lines
+                      .split("\n")
+                      .filter((line) => line.trim())
+                      .map((line) => (
+                        <li key={line}>{line}</li>
+                      ))}
+                  </ul>
+                </aside>
+              ),
+            }}
+          />
+        </div>
         {corrections.length > 0 && (
           <section className="corrections" id="corrections">
             <h2>{text.corrections}</h2>
             {corrections.map(({ id, when, text: correction }) => (
               <p key={id}>
-                {when && (
-                  <strong>
-                    {text.correctedAt} {when}.{" "}
-                  </strong>
-                )}
+                <strong>
+                  {text.correctedAt} {when}.
+                </strong>{" "}
                 {correction}
               </p>
             ))}
@@ -151,12 +145,7 @@ function StoryPage() {
           <h2>{text.readNext}</h2>
           <div>
             {story.next.map((other) => (
-              <StoryTeaser
-                key={other.id}
-                story={other}
-                edition={edition}
-                photo="(min-width: 40rem) 22rem, 6.5rem"
-              />
+              <StoryTeaser key={other.id} story={other} edition={edition} />
             ))}
           </div>
         </section>

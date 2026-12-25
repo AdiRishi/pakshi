@@ -45,10 +45,10 @@ export function Masthead({ language, today }: { language: Language; today: strin
         </form>
       </div>
       <nav className="hoist" aria-label={words[language].sections}>
-        {sections.map(({ slug, name, english, flag }) => (
+        {sections.map(({ slug, names, flag }) => (
           <Link key={slug} to="/$language/$section" params={{ language, section: slug }}>
             <Flag name={flag} />
-            {language === "fr" ? name : english}
+            {names[language]}
           </Link>
         ))}
       </nav>

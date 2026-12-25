@@ -2,8 +2,8 @@ import { notFound } from "@tanstack/react-router";
 import { type RecordOf, refused } from "pakshi";
 
 import { formatDay, formatTime } from "./dates";
-import { readChosen, translate, writtenIn } from "./editions";
-import type { Language } from "./languages";
+import { readChosen, shownIn, translate, writtenIn } from "./editions";
+import { type Language, languages } from "./languages";
 import type { SectionName } from "./sections";
 import { site } from "./site";
 
@@ -11,7 +11,7 @@ export type Story = RecordOf<typeof site.data.stories>;
 
 const newestFirst = { language: "fr", orderBy: { publishedAt: "desc" } } as const;
 
-const readStories = (language: Language, ids: readonly string[]) =>
+export const readStories = (language: Language, ids: readonly string[]) =>
   site.data.stories.list({ language, where: { id: { in: ids } }, limit: 100 });
 
 /** What a list shows of a story. Its text stays on the server. */
@@ -68,15 +68,15 @@ export const newestStories = (edition: Language) =>
 
 /** Five main stories and the ten newest. If the editor left a place empty, the next story moves up. */
 export async function arrangeFront(edition: Language) {
-  const { leadId, secondIds } = await site.data.front.get({ language: "fr" });
-  const placed = [leadId, ...(secondIds ?? []).slice(0, 4)].filter((id) => id !== null);
+  const { leadId, secondIds, seo } = await site.data.front.get({ language: edition });
+  const placed = [leadId, ...(secondIds ?? [])].filter((id) => id !== null);
   const [chosen, newest] = await Promise.all([
     readChosen(placed, edition, readStories),
     newestStories(edition),
   ]);
   const inOrder = [...chosen.map((story) => toTeaser(story, edition)), ...newest.stories];
   const stories = [...new Map(inOrder.map((story) => [story.id, story])).values()];
-  return { main: stories.slice(0, 5), newest: stories.slice(5, 15) };
+  return { seo, main: stories.slice(0, 5), newest: stories.slice(5, 15) };
 }
 
 /** Three stories: those that staff chose, then the newest of the same topics, then of the section. */
@@ -97,22 +97,17 @@ export async function readNext(story: Story, edition: Language) {
   return [...chosen, ...more].map((other) => toTeaser(other, edition));
 }
 
-/**
- * Searches both languages, whichever the question is in. The French results come first, because
- * every story is in French. The English ones add what only the translations say.
- */
+/** Each story with the sentences that answer, or its standfirst if the reader sees another language. */
 export async function searchStories(question: string, edition: Language) {
-  const [french, english] = await Promise.all([
-    site.search.find(question, { language: "fr", limit: 20 }),
-    site.search.find(question, { language: "en", limit: 20 }),
-  ]);
-  const passages = new Map(
-    [...french, ...english].toReversed().map(({ entry, passage }) => [entry.id, passage.text]),
-  );
-  const ids = new Set([...french, ...english].map(({ entry }) => entry.id));
-  const stories = await readChosen([...ids], edition, readStories);
-  return stories.map((story) => ({
-    ...toTeaser(story, edition),
-    passage: passages.get(story.id) ?? null,
-  }));
+  const found = await site.search.find(question, { language: languages, limit: 20 });
+  const results = new Map(found.map((result) => [result.entry.id, result]));
+  const stories = await readChosen([...results.keys()], edition, readStories);
+  return stories.map((story) => {
+    const { language, passage } = results.get(story.id) ?? {};
+    const canQuote = language === shownIn(story, edition) && passage?.field !== "title";
+    return {
+      ...toTeaser(story, edition),
+      passage: (canQuote && passage?.text) || story.standfirst,
+    };
+  });
 }

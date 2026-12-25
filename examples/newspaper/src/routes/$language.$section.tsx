@@ -11,10 +11,7 @@ export const Route = createFileRoute("/$language/$section")({
   loader: ({ params: { language, section }, deps }) =>
     openSection({ data: { language, slug: section, ...deps } }),
   head: ({ params, loaderData }) =>
-    pageHead(
-      params.language,
-      params.language === "fr" ? loaderData?.section.name : loaderData?.section.english,
-    ),
+    pageHead(params.language, loaderData?.section.names[params.language]),
   component: SectionPage,
 });
 
@@ -25,7 +22,7 @@ function SectionPage() {
     <div className="list-page">
       <h1 className="with-flag">
         <Flag name={section.flag} />
-        {language === "fr" ? section.name : section.english}
+        {section.names[language]}
       </h1>
       <StoryList stories={stories} older={older} language={language} />
     </div>

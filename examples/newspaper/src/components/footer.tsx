@@ -23,9 +23,9 @@ export function Footer({ language, photos }: { language: Language; photos: strin
       </nav>
       <p>
         {text.feeds} <a href={`/${language}/rss.xml`}>La Vigie</a>
-        {sections.map(({ slug, name, english }) => (
+        {sections.map(({ slug, names }) => (
           <span key={slug}>
-            , <a href={`/${language}/${slug}/rss.xml`}>{language === "fr" ? name : english}</a>
+            , <a href={`/${language}/${slug}/rss.xml`}>{names[language]}</a>
           </span>
         ))}
       </p>

@@ -1,4 +1,6 @@
-import type { Language, TextLanguage } from "./languages";
+import { notFound, redirect } from "@tanstack/react-router";
+
+import { type Language, otherThan, type TextLanguage } from "./languages";
 
 interface Entry {
   readonly id: string;
@@ -6,6 +8,10 @@ interface Entry {
 }
 
 type Read<T> = (language: Language, ids: readonly string[]) => Promise<{ items: readonly T[] }>;
+
+/** The edition's own language, or the other one if the entry has no translation. */
+export const shownIn = ({ languages }: Pick<Entry, "languages">, edition: Language) =>
+  languages.includes(edition) ? edition : otherThan(edition);
 
 /** Lists are read in French, which has every entry. This puts the translation in place of each entry that has one. */
 export async function translate<T extends Entry>(
@@ -33,11 +39,27 @@ export async function readChosen<T extends Entry>(
   return translate(chosen, edition, read);
 }
 
+/** The entry at an address. The address of a translation, or an old one, leads to the one of this edition. */
+export async function openEntry<T extends Entry & { readonly slug: string; readonly url: string }>(
+  slug: string,
+  edition: Language,
+  get: (key: { slug: string } | string, language: Language) => Promise<T | null>,
+): Promise<T> {
+  const own = await get({ slug }, edition);
+  const other = own ? null : await get({ slug }, otherThan(edition));
+  const translation = other?.languages.includes(edition) ? await get(other.id, edition) : null;
+  const entry = own ?? translation;
+  if (entry && entry.slug !== slug) throw redirect({ href: entry.url, statusCode: 301 });
+  const shown = entry ?? other;
+  if (!shown) throw notFound();
+  return shown;
+}
+
 /** The language of the text that this edition shows, which isn't always its own. */
 export function writtenIn(
-  { languages, textLanguage }: Entry & { readonly textLanguage: "Français" | "Kreol morisien" },
+  entry: Entry & { readonly textLanguage: "Français" | "Kreol morisien" },
   edition: Language,
 ): TextLanguage {
-  if (languages.includes(edition) ? edition === "en" : !languages.includes("fr")) return "en";
-  return textLanguage === "Kreol morisien" ? "mfe" : "fr";
+  const language = shownIn(entry, edition);
+  return language === "fr" && entry.textLanguage === "Kreol morisien" ? "mfe" : language;
 }

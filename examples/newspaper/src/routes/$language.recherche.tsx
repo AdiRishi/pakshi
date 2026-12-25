@@ -47,7 +47,7 @@ function Search() {
                 {story.title}
               </Link>
             </h2>
-            <p>{story.passage}</p>
+            {story.passage && <p lang={story.language}>{story.passage}</p>}
             <p className="teaser-top">
               <SectionLink name={story.section} edition={language} />
               <time dateTime={story.publishedAt}>{story.day}</time>
