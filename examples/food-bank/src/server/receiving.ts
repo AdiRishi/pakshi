@@ -1,30 +1,31 @@
-import { refused } from "pakshi";
+import { refused, type RecordOf } from "pakshi";
 
 import { site } from "../site";
 
-const startOfToday = () => site.at(site.today(), "00:00");
+type Lot = RecordOf<typeof site.data.lots>;
+
+/** What a volunteer wrote down today, and not what staff added or imported. */
+const isFromToday = ({ receivedBy, createdAt }: Lot) =>
+  receivedBy !== null && createdAt >= site.at(site.today(), "00:00");
 
 export async function listArrivals() {
   const [foods, { items }] = await Promise.all([
     Array.fromAsync(site.data.foods.all({ orderBy: { name: "asc" } })),
     site.data.lots.list({ orderBy: { createdAt: "desc" }, include: { food: true }, limit: 100 }),
   ]);
-  const start = startOfToday();
   return {
     today: site.today(),
     foods: foods.map(({ id, name, shelf }) => ({ id, name, shelf })),
     donors: [...new Set(items.flatMap(({ donor }) => donor ?? []))].sort(),
-    arrivals: items
-      .filter(({ createdAt }) => createdAt >= start)
-      .map(({ id, arrived, left, useBy, donor, food }) => ({
-        id,
-        arrived,
-        useBy,
-        donor,
-        food: food?.name,
-        shelf: food?.shelf,
-        untouched: left === arrived,
-      })),
+    arrivals: items.filter(isFromToday).map(({ id, arrived, left, useBy, donor, food }) => ({
+      id,
+      arrived,
+      useBy,
+      donor,
+      food: food?.name,
+      shelf: food?.shelf,
+      untouched: left === arrived,
+    })),
   };
 }
 
@@ -50,7 +51,7 @@ export async function receive({ donor, foodId, quantity, useBy }: Arrival, recei
 /** Undoes a line that was typed wrong today. Nothing older, and nothing that went into a parcel. */
 export async function takeBack(id: string) {
   const lot = await site.data.lots.get(id);
-  if (!lot || lot.createdAt < startOfToday()) return "Only a member of staff can change this.";
+  if (!lot || !isFromToday(lot)) return "Only a member of staff can change this.";
   try {
     await site.data.lots.delete(id, { if: { left: lot.arrived } });
   } catch (error) {

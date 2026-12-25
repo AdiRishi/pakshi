@@ -1,0 +1,23 @@
+id,foodId,arrived,left,useBy,donor
+1,"Tinned tomatoes, 400 g",96,64,2028-05-31,Gunnislake Primary School
+2,"Tinned tomatoes, 400 g",48,48,2028-09-30,
+3,"Baked beans, 400 g",72,31,2028-03-31,Harvest collection
+4,"Tinned tuna, 145 g",24,6,2027-11-30,
+5,"Tinned meatballs, 400 g",48,44,2027-08-31,
+6,"Vegetable soup, 400 g",60,18,2027-06-30,Harvest collection
+7,"Vegetable soup, 400 g",24,24,2027-01-02,Harvest collection
+8,"Tinned peaches, 410 g",60,52,2028-01-31,
+9,"Pasta, 500 g",100,72,2028-04-30,
+10,"Rice, 1 kg",40,15,2027-12-31,
+11,"Red lentils, 500 g",48,41,2027-10-31,
+12,"Porridge oats, 1 kg",30,12,2027-04-30,
+13,"Cornflakes, 500 g",60,55,2027-03-31,
+14,"Peanut butter, 340 g",36,33,2027-09-30,
+15,"Strawberry jam, 454 g",36,30,2028-02-29,
+16,"Pasta sauce, 500 g",48,20,2027-07-31,
+17,"UHT milk, 1 l",96,36,2027-02-28,
+18,"UHT milk, 1 l",12,9,2026-12-30,
+19,"Orange squash, 1 l",48,42,2027-05-31,
+20,"Tea bags, 80",48,40,2028-06-30,
+21,"Cheddar, 350 g",24,14,2027-01-04,Farm shop
+22,"Toothpaste, 75 ml",60,45,,
