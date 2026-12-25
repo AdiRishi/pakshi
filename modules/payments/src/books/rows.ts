@@ -264,7 +264,10 @@ export const Refund = Schema.Struct({
   state: Schema.Literals(["asked", "processing", "done", "failed", "by_hand"]),
   /** Our name for it at the provider. A new try after a bank refused has a new one. */
   name: Schema.String,
+  /** Looks since it was last asked for. The time between them grows with it. */
   tries: Schema.Int,
+  /** How often a bank refused it or sent it back. */
+  failures: Schema.Int,
   lookAt: Maybe,
   createdAt: Time,
   doneAt: Maybe,
@@ -308,7 +311,7 @@ export const newAttempt = (
 export const newRefund = (
   refund: Given<
     Omit<Refund, "name" | "countsAt">,
-    "target" | "once" | "asked" | "state" | "tries" | "doneAt" | "took"
+    "target" | "once" | "asked" | "state" | "tries" | "failures" | "doneAt" | "took"
   >,
 ): Refund => ({
   name: refund.id,
@@ -317,6 +320,7 @@ export const newRefund = (
   asked: null,
   state: "asked",
   tries: 0,
+  failures: 0,
   doneAt: null,
   countsAt: refund.createdAt,
   took: [],

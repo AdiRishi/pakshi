@@ -679,6 +679,24 @@ it("doesn't believe that a refund is done if the provider gave back another amou
   expect(await site.staff("money.payment", { id })).toMatchObject({ isBack: false });
 });
 
+it("keeps its tries for a bank that refuses, however often the provider doesn't answer", async () => {
+  const site = await openSite();
+  const id = await browserOf(site, null, "guest-1").buy({ title: "A gift", email });
+  await site.bank.feel({ refunds: "refused" });
+  await refund(site, id);
+  await site.bank.feel({ answers: false });
+  await site.advance(day);
+  await site.bank.feel({ answers: true });
+  await site.advance(day);
+  expect(await site.staff("money.alerts", {})).toMatchObject([
+    { words: expect.stringContaining("Pakshi tries again") },
+  ]);
+  await site.bank.feel({ refunds: "done" });
+  await site.advance(3 * day);
+  expect(await wentBack(site)).toEqual([1000]);
+  expect(await site.staff("money.alerts", {})).toEqual([]);
+});
+
 it("gives money back again after the buyer's bank returned it", async () => {
   const site = await openSite();
   const id = await browserOf(site, null, "guest-1").buy({ title: "A gift", email });

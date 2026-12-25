@@ -136,14 +136,15 @@ const correct = Effect.fnUntraced(function* (row: Refund, gave: Amount, provider
 export const fail = Effect.fnUntraced(function* (row: Refund, reason: Reason) {
   const { save, refunds, alertStaff } = yield* Books;
   const now = yield* Clock.currentTimeMillis;
-  const failures = row.state === "failed" ? row.tries + 1 : 1;
+  const failures = row.failures + 1;
   const wait = againAfter[failures - 1];
   const lookAt = wait === undefined ? null : now + wait;
   yield* save(
     together(
       refunds.change(row, {
         state: "failed",
-        tries: failures,
+        tries: 0,
+        failures,
         lookAt,
         countsAt: null,
         // The provider answers the same question the same way for good, so the next try is a new one.

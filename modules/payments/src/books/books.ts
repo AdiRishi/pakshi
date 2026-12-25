@@ -160,8 +160,9 @@ export class Books extends Context.Service<Books>()("@repo/payments/Books", {
         Refund,
         Refund.mapFields(Struct.map(Schema.optionalKey)),
         {
-          isSame: ({ state, tries, amount }) =>
-            sql`state = ${state} AND tries = ${tries} AND amount = ${amount}`,
+          isSame: ({ state, tries, failures, amount }) =>
+            sql`state = ${state} AND tries = ${tries} AND failures = ${failures}
+              AND amount = ${amount}`,
           counts: false,
         },
       ),

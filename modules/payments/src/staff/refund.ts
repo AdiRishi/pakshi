@@ -155,18 +155,10 @@ export const refundAgain = (input: StaffInput<"money.refund_again">) =>
     Effect.gen(function* () {
       const { save, refunds } = yield* Books;
       const refund = yield* openRefund(input.refund);
-      const { id, attemptId, tries } = refund;
       yield* save(
         together(
-          refunds.change(refund, {
-            state: "asked",
-            lookAt: yield* Clock.currentTimeMillis,
-            // Only a try that surely failed gets a new name, so that nothing goes back twice.
-            ...(refund.state === "failed" && {
-              name: yield* nameFor("refund", attemptId, id, "again", tries),
-            }),
-          }),
-          yield* actAt("refund", id),
+          refunds.change(refund, { state: "asked", lookAt: yield* Clock.currentTimeMillis }),
+          yield* actAt("refund", refund.id),
         ),
       );
       return null;
