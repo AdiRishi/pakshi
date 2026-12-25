@@ -14,7 +14,7 @@ export type RefusalCode =
   | "not_found"
   /** Something else still points at it. */
   | "in_use"
-  /** From `site.rateLimit`. */
+  /** From `site.rateLimit`, and from an email with `secret` that can't be sent just now. */
   | "too_many"
   /** Only in a button: whoever pressed it may not do this in Studio either. */
   | "not_allowed"

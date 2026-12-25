@@ -57,7 +57,7 @@ it("gives up on an address that is refused, and waits when Cloudflare is busy", 
   code = "E_DAILY_LIMIT_EXCEEDED";
   expect(await site.deliver(message!, 2)).toBe(false);
   expect(await site.problems()).toEqual([
-    expect.objectContaining({ detail: expect.stringContaining("Try this one again tomorrow") }),
+    expect.objectContaining({ detail: expect.stringContaining("It can send again tomorrow") }),
   ]);
   code = "E_RECIPIENT_SUPPRESSED";
   expect(await site.deliver(message!, 3)).toBe(true);

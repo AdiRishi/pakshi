@@ -10,6 +10,15 @@ import { Email, type NewEmail, type StaffEmail } from "../email.ts";
 import { StaffAddresses } from "../staff-addresses.ts";
 import { checkEmail, type CheckedEmail } from "./check.ts";
 
+const notNow = new Refusal({
+  code: "too_many",
+  message: "The email could not be sent just now. Try again in a minute.",
+  words: {
+    en: "The email could not be sent just now. Try again in a minute.",
+    fr: "L'e-mail n'a pas pu partir à l'instant. Réessayez dans une minute.",
+  },
+});
+
 const make = Effect.gen(function* () {
   const { sql, batch } = yield* Database;
   const jobs = yield* Jobs;
@@ -65,13 +74,20 @@ const make = Effect.gen(function* () {
         jobs.sendSecret(deliverJob, one, { to: one.to }),
       ).pipe(
         // Else the next try would take it for sent.
-        Effect.tapError(() => sql`DELETE FROM email_once WHERE key = ${name?.key ?? null}`),
+        Effect.tapError(() =>
+          name ? sql`DELETE FROM email_once WHERE key = ${name.key}` : Effect.void,
+        ),
       );
     },
-    Effect.catchTag("RuleBroken", (broken) =>
-      broken.rule === "email_once.key" ? Effect.void : Effect.die(broken),
-    ),
-    Effect.orDie,
+    Effect.catchTags({
+      RuleBroken: (broken) => (broken.rule === "email_once.key" ? Effect.void : Effect.die(broken)),
+      // Nothing keeps a secret email for later, so whoever caused it has to try again.
+      QueueFailed: (failed) =>
+        Effect.logError("A secret email didn't get into the queue", failed).pipe(
+          Effect.andThen(notNow),
+        ),
+      SqlError: Effect.die,
+    }),
   );
 
   return Email.of({

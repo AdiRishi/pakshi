@@ -402,7 +402,7 @@ A refusal is an error that a visitor or a colleague caused. Nothing was saved. C
 | `out_of_range` | `add` would pass `min` or `max` | Say that there isn't enough left. |
 | `not_found` | There is no record with this ID | Show the page for something that doesn't exist. |
 | `in_use` | Another record points at it | Delete that one first, or set `whenDeleted`. |
-| `too_many` | `site.rateLimit`, or a batch with more than 100 changes | Ask the visitor to wait, or split the batch. |
+| `too_many` | `site.rateLimit`, a batch with more than 100 changes, or an email with `secret: true` that could not be sent just now | Ask the visitor to wait, or split the batch. |
 | `not_allowed` or `second_step` | Only in a button: whoever pressed it may not do this in Studio either | Let it through. Staff read why. Say who may press it in [`needs`](./studio.mdx#who-may-press-a-button). |
 
 `error.message` is a sentence for staff, with the labels that you wrote. `error.fix` is for you, with the names in your code. Write your own sentence for visitors.

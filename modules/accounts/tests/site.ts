@@ -77,6 +77,7 @@ interface Options {
   readonly google?: typeof fetch;
   /** Stands for a mail service that takes nothing. Its code is Cloudflare's own. */
   readonly refusesEmails?: string;
+  readonly beforeSending?: () => void;
 }
 
 const refusing = (code: string) =>
@@ -94,6 +95,7 @@ export async function openSite({
   pages: ownPages = {},
   google = () => Promise.reject(new Error("Offline.")),
   refusesEmails,
+  beforeSending,
 }: Options = {}) {
   const carts = Layer.effectContext(
     Effect.map(Database, ({ sql }) =>
@@ -123,6 +125,7 @@ export async function openSite({
       { id: "email-simulation", migrations: simulatedEmailMigrations },
       { id: "carts", migrations: [["CREATE TABLE carts (owner TEXT NOT NULL) STRICT"]] },
     ],
+    ...(beforeSending && { beforeSending }),
     ...(refusesEmails !== undefined && { onFailedJob: () => undefined }),
     layer: accountsLayer.pipe(
       Layer.provideMerge(carts),

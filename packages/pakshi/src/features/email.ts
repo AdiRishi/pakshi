@@ -21,7 +21,7 @@ export interface Email {
     /**
      * For what only the reader may know, such as a code of your own. If the email fails, staff then see
      * who didn't get it and not what it says, and they can't send it again. Pakshi does the same
-     * with its own codes and links.
+     * with its own codes and links. Refusals: "too_many", if it can't be sent just now.
      */
     secret?: boolean;
   }): Promise<void>;

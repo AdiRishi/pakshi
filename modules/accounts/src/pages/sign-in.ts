@@ -135,8 +135,16 @@ export const sendCode = Effect.fnUntraced(function* (
   const { save, cookie, ...attempt } = yield* startAttempt(email, returnTo);
   const { batch } = yield* Database;
   yield* Effect.orDie(batch([save]));
-  yield* Effect.orDie(emailCode(email, attempt, visit.language.texts));
-  return yield* goOn(visit, `${signInPath}/code`, [cookie]);
+  return yield* emailCode(email, attempt, visit.language.texts).pipe(
+    Effect.andThen(goOn(visit, `${signInPath}/code`, [cookie])),
+    Effect.catchTag("Refusal", ({ message, words }) =>
+      showSignIn(visit, returnTo, {
+        status: 503,
+        email,
+        problem: words?.[visit.language.texts] ?? message,
+      }),
+    ),
+  );
 });
 
 export const signInRoutes = [
