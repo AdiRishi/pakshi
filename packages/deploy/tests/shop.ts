@@ -20,6 +20,7 @@ import {
   deploySite,
   destroySite,
   findOwned,
+  openLiveRuntime,
   planDeployment,
   removeDomain,
   rollBack,
@@ -127,6 +128,15 @@ export function openShop(account: FakeAccount = fakeAccount()) {
   return {
     account,
     plan: (build: SiteBuild) => run(deployment(build)),
+    /** Asks the live Runtime with the headers that a command gets for it. */
+    askRuntime: async (path: string) => {
+      const { url, headers } = await run(
+        Effect.flatMap(openLiveRuntime("shop"), ({ url, headers }) =>
+          Effect.map(headers, (current) => ({ url, headers: current })),
+        ),
+      );
+      return account.fetch(url + path, { headers });
+    },
     checkSender: ({ definition }: SiteBuild) => run(checkSender(definition)),
     deploy: (build: SiteBuild, runtime?: string) => run(deploy(build, runtime)),
     /** Runs a command until the process dies at one request. `false` if it was done before. */

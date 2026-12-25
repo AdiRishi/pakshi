@@ -1,0 +1,191 @@
+import type { Json } from "@repo/definition";
+import { type DefaultTreeAdapterTypes, parseFragment } from "parse5";
+
+type Html = DefaultTreeAdapterTypes.ChildNode;
+type Element = DefaultTreeAdapterTypes.Element;
+
+type Mark =
+  | { readonly type: "bold" | "italic" }
+  | { readonly type: "link"; readonly attrs: { readonly href: string } };
+type Inline =
+  | { readonly type: "text"; readonly text: string; readonly marks: readonly Mark[] }
+  | { readonly type: "hardBreak" };
+/** One part of a formatted text, as TipTap keeps it. */
+type Block = { readonly type: string; readonly [name: string]: Json };
+
+interface Reading {
+  /** The wire form of a picture, or `null` if there is none. It reports why itself. */
+  readonly pictureOf: (source: string, alt: string) => Json;
+  readonly report: (mistake: string) => void;
+}
+
+/** What only looks different without them can go. These would take content with them. */
+const refused = new Map([
+  ...["table", "form", "input", "select", "textarea", "button", "svg", "canvas", "math"].map(
+    (tag) => [tag, "Take it out, or make a picture of it"] as const,
+  ),
+  ...["iframe", "video", "audio", "object", "embed", "script"].map(
+    (tag) => [tag, "Take it out, or link to it"] as const,
+  ),
+  ["pre", "Use <p>, with <br> between the lines"],
+]);
+const withoutContent = new Set(["style", "source", "link", "meta", "noscript", "template"]);
+
+/** Elements that stand inside a line. Every other one starts a new paragraph. */
+const inline = new Set(
+  "a abbr acronym b bdi bdo big cite code data del dfn em font i ins kbd label mark q s samp small span strike strong sub sup time tt u var wbr".split(
+    " ",
+  ),
+);
+const headings = new Map([
+  ["h1", 2],
+  ["h2", 2],
+  ["h3", 3],
+  ["h4", 3],
+  ["h5", 3],
+  ["h6", 3],
+]);
+
+const attributeOf = ({ attrs }: Element, wanted: string) =>
+  attrs.find(({ name }) => name === wanted)?.value ?? "";
+
+/** Collapses the spaces of a line as a browser does, and drops a line without words. */
+function tidyLine(line: readonly Inline[]) {
+  const tidied: Inline[] = [];
+  let isAfterSpace = true;
+  for (const node of line) {
+    if (node.type === "hardBreak") {
+      if (tidied.length) tidied.push(node);
+      isAfterSpace = true;
+      continue;
+    }
+    const text = node.text
+      .replaceAll(/[ \t\n\r\f]+/gu, " ")
+      .slice(isAfterSpace && /^[ \t\n\r\f]/u.test(node.text) ? 1 : 0);
+    if (!text) continue;
+    tidied.push({ ...node, text });
+    isAfterSpace = text.endsWith(" ");
+  }
+  for (let last = tidied.at(-1); last; last = tidied.at(-1)) {
+    const text = last.type === "text" ? last.text.trimEnd() : "";
+    tidied.pop();
+    if (text && last.type === "text") {
+      tidied.push({ ...last, text });
+      break;
+    }
+  }
+  return tidied;
+}
+
+type MakeLine = (content: readonly Inline[]) => Block;
+const paragraph: MakeLine = (content) => ({ type: "paragraph", content });
+const headingOf =
+  (level: number): MakeLine =>
+  (content) => ({ type: "heading", attrs: { level }, content });
+
+/** What Studio's editor lets a link open. Anything else, such as `javascript:`, could run code. */
+const isSafeAddress = (address: string) =>
+  /^(?:https?:\/\/|mailto:|tel:|\/(?!\/)|#)/iu.test(address);
+
+/**
+ * Turns the HTML of an article into formatted text as staff write it in Studio: paragraphs, two
+ * levels of headings, lists, quotes, pictures, bold, italic and links.
+ */
+export function readHtml(html: string, { pictureOf, report }: Reading): Json {
+  const once = new Set<string>();
+  const reportOnce = (mistake: string) => {
+    if (!once.has(mistake)) report(mistake);
+    once.add(mistake);
+  };
+
+  function marksOf(element: Element, around: readonly Mark[]): readonly Mark[] {
+    const add = (mark: Mark) => [...around.filter(({ type }) => type !== mark.type), mark];
+    switch (element.tagName) {
+      case "b":
+      case "strong":
+        return add({ type: "bold" });
+      case "i":
+      case "em":
+        return add({ type: "italic" });
+      case "a": {
+        const href = attributeOf(element, "href").trim();
+        if (!href) return around;
+        if (isSafeAddress(href)) return add({ type: "link", attrs: { href } });
+        reportOnce(`links to ${href}. Start the address with https:// or /.`);
+        return around;
+      }
+      default:
+        return around;
+    }
+  }
+
+  /** `make` says what a line becomes that no other element holds. */
+  function blocksIn(
+    nodes: readonly Html[],
+    around: readonly Mark[] = [],
+    make = paragraph,
+  ): readonly Block[] {
+    const blocks: Block[] = [];
+    let line: Inline[] = [];
+    const endLine = () => {
+      const content = tidyLine(line);
+      if (content.length) blocks.push(make(content));
+      line = [];
+    };
+    const addBlocks = (...added: readonly Block[]) => {
+      endLine();
+      blocks.push(...added);
+    };
+
+    const addAll = (all: readonly Html[], marks: readonly Mark[]) => {
+      for (const node of all) {
+        if (node.nodeName === "#text" && "value" in node)
+          line.push({ type: "text", text: node.value, marks });
+        if ("tagName" in node) addElement(node, marks);
+      }
+    };
+    const addElement = (element: Element, marks: readonly Mark[]) => {
+      const { tagName, childNodes } = element;
+      const advice = refused.get(tagName);
+      const level = headings.get(tagName);
+      if (advice !== undefined)
+        reportOnce(`has a <${tagName}>, which formatted text can't hold. ${advice}.`);
+      else if (withoutContent.has(tagName)) return;
+      else if (inline.has(tagName)) addAll(childNodes, marksOf(element, marks));
+      else if (tagName === "br") line.push({ type: "hardBreak" });
+      else if (tagName === "hr") addBlocks({ type: "horizontalRule" });
+      else if (tagName === "img") {
+        const image = pictureOf(attributeOf(element, "src"), attributeOf(element, "alt"));
+        if (image !== null) addBlocks({ type: "image", attrs: { image } });
+      } else if (tagName === "ul" || tagName === "ol") addBlocks(...listOf(element, marks));
+      else if (tagName === "blockquote") {
+        const content = blocksIn(childNodes, marks);
+        if (content.length) addBlocks({ type: "blockquote", content });
+      } else addBlocks(...blocksIn(childNodes, marks, level ? headingOf(level) : make));
+    };
+    addAll(nodes, around);
+    endLine();
+    return blocks;
+  }
+
+  function listOf(list: Element, marks: readonly Mark[]): readonly Block[] {
+    const items = list.childNodes.flatMap((node): readonly Block[] => {
+      // Old pages have lists directly inside lists.
+      const content = blocksIn(
+        "tagName" in node && node.tagName === "li" ? node.childNodes : [node],
+        marks,
+      );
+      if (!content.length) return [];
+      // An item starts with a paragraph, even if it is empty.
+      const first = content[0]?.type === "paragraph" ? [] : [{ type: "paragraph" }];
+      return [{ type: "listItem", content: [...first, ...content] }];
+    });
+    if (!items.length) return [];
+    const start = Number.parseInt(attributeOf(list, "start"), 10) || 1;
+    return list.tagName === "ol"
+      ? [{ type: "orderedList", attrs: { start }, content: items }]
+      : [{ type: "bulletList", content: items }];
+  }
+
+  return { type: "doc", content: blocksIn(parseFragment(html).childNodes) };
+}

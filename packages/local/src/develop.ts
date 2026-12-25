@@ -1,8 +1,10 @@
+import { writeFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 
 import type { OutgoingEmail, SiteDefinition } from "@repo/definition";
 import type { ViteDevServer } from "vite";
 
+import { localKeyFile } from "./key-file.ts";
 import { startLocalRuntime, type LocalRuntime } from "./runtime.ts";
 import { secretsFile } from "./secrets.ts";
 
@@ -96,10 +98,20 @@ export async function develop(server: ViteDevServer, options: Options) {
     missingBefore = lines;
   }
 
+  let keyBefore = "";
+  /** Lets a command in another process reach the Runtime, such as `pakshi import --local`. */
+  async function writeKey({ url, deployerKey }: LocalRuntime) {
+    const key = await deployerKey();
+    if (key !== keyBefore)
+      await writeFile(localKeyFile, JSON.stringify({ url, key }), { mode: 0o600 });
+    keyBefore = key;
+  }
+
   /** Runs what is due, and shows the emails that this sent, because nobody receives them. */
   async function settle() {
     if (!development.definition) return;
     const { runtime } = development;
+    await writeKey(runtime);
     await runtime.settle();
     const emails = await runtime.emails(development.emailsSeen);
     for (const email of emails) logger.info(describeEmail(email), { timestamp: true });

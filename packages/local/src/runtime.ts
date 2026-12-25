@@ -34,6 +34,8 @@ export interface LocalRuntime {
   /** Opens Studio as an owner, without a password. It works on this computer only. */
   readonly studio: string;
   readonly secret: string;
+  /** With this key, the Runtime takes orders as from a deployment. It is another one after a while. */
+  readonly deployerKey: () => Promise<string>;
   /** Asks what only the site may ask. */
   readonly ask: (request: Request) => Promise<Response>;
   /** Makes this definition live. It throws with the reason if it can't work. */
@@ -171,6 +173,7 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
     url,
     studio,
     secret,
+    deployerKey: readKey,
     async ask(request) {
       const { method, url: address, headers } = request;
       const answer = await sitesDoor.fetch(address, {

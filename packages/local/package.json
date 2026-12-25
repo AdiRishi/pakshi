@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./dist/index.js",
+    "./key-file": "./dist/key-file.js",
     "./vite": "./dist/vite.js"
   },
   "scripts": {
