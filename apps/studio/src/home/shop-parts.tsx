@@ -93,9 +93,9 @@ function Sales() {
   const ordersOf = ({ orders }: Sold) => (
     <p className="text-muted-foreground">{text.orders(orders, number(orders))}</p>
   );
-  const change = (sold: Sold["total"], before: Sold["total"]) => {
+  const change = (sold: Sold["total"], before: Sold["total"], than: string) => {
     const [[amount], [amountBefore]] = [sold.$money, before.$money];
-    return amountBefore ? (amount - amountBefore) / amountBefore : null;
+    return amountBefore ? { by: (amount - amountBefore) / amountBefore, than } : undefined;
   };
   return (
     <div className="lg:col-span-2">
@@ -106,17 +106,14 @@ function Sales() {
         <Figure
           label={text.yesterday}
           value={written(yesterday.data.total)}
-          change={{
-            by: change(yesterday.data.total, sameDayBefore.data.total),
-            than: text.thanWeekday(weekday),
-          }}
+          change={change(yesterday.data.total, sameDayBefore.data.total, text.thanWeekday(weekday))}
         >
           {ordersOf(yesterday.data)}
         </Figure>
         <Figure
           label={text.week}
           value={written(week.data.total)}
-          change={{ by: change(week.data.total, weekBefore.data.total), than: text.thanWeek }}
+          change={change(week.data.total, weekBefore.data.total, text.thanWeek)}
         >
           {ordersOf(week.data)}
         </Figure>

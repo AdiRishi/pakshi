@@ -50,7 +50,7 @@ function Problem({ problem }: { problem: Item }) {
       label: text.dismiss,
       about: title,
       asks: {
-        kind: "delete",
+        kind: "stop",
         question: text.dismissTitle(title),
         consequence: text.dismissWhy,
         confirm: text.dismiss,

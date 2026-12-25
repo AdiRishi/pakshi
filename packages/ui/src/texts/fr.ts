@@ -179,7 +179,6 @@ export const french: UiTexts = {
     more: "de plus",
     less: "de moins",
     same: "autant",
-    nothingBefore: "Rien à comparer",
   },
   media: {
     choose: "Choisir des fichiers",

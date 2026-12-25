@@ -192,7 +192,6 @@ export const english = {
     more: "more",
     less: "less",
     same: "as much",
-    nothingBefore: "Nothing to compare with",
   },
   media: {
     choose: "Choose files",
