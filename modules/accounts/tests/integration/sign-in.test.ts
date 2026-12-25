@@ -163,7 +163,7 @@ it("signs in with a link from the command line, once, and after the site's own q
 
 it("tells a stranger on an invited-only site nothing, except by email", async () => {
   const site = await openSite({ accounts: { join: "invited" } });
-  accountIn(await site.ask("accounts.add", { person: { email: asha } }));
+  accountIn(await site.ask("accounts.add", { person: { email: asha }, invite: false }));
   const wayOf = async (email: string) => {
     const browser = site.browser();
     const code = await browser.submit(await browser.open(signInPage), signInPage, { email });

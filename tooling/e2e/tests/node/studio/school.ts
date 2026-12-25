@@ -125,7 +125,7 @@ async function call(call: string, input: Json, session: string | null = null): P
 
 /** A family signs up on the website. */
 export const addPerson = (person: { email: string; name: string; phone?: string }) =>
-  call("accounts.add", { person });
+  call("accounts.add", { person, invite: false });
 
 /** Staff publish a club that families can choose. */
 export async function addClub() {

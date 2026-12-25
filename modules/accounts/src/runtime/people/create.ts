@@ -21,6 +21,7 @@ import type { Statement } from "effect/sql/Statement";
 
 import { accountFields } from "../fields/kinds.ts";
 import { StoredFields } from "../fields/values.ts";
+import { checkInvitations, emailInvitation } from "./invitation.ts";
 import { cleanEmail, describeRow, findByEmail, type AccountRow } from "./rows.ts";
 
 export const longestName = 200;
@@ -36,6 +37,12 @@ export function splitName(stored: Stored) {
 /** Which files an account uses from now on. */
 export const useFiles = (id: string, stored: Stored) =>
   Effect.map(Files, (files) => files.use({ collection: "accounts", id }, namedFiles(stored)));
+
+/** A new account, and whether its owner hears about it. */
+export interface Adding {
+  readonly person: Values;
+  readonly invite: boolean;
+}
 
 export interface Person {
   readonly email: string;
@@ -102,5 +109,10 @@ export const findOrAdd = Effect.fnUntraced(function* (values: Values) {
 });
 
 /** For somebody who hasn't signed in yet, as `site.accounts.add` does. */
-export const addAccount = (person: Values) =>
-  Effect.flatMap(findOrAdd(person), ({ row }) => describeRow(row));
+export const addAccount = Effect.fnUntraced(function* ({ person, invite }: Adding) {
+  if (invite) yield* checkInvitations;
+  const { row, isNew } = yield* findOrAdd(person);
+  // Whoever had one knows how to sign in, and code can run twice.
+  if (invite && isNew) yield* emailInvitation(row.email);
+  return yield* describeRow(row);
+});
