@@ -87,11 +87,6 @@
   @apply border-ink/50 text-ink hover:bg-wall inline-flex min-h-12 cursor-pointer items-center justify-center rounded-md border px-5 py-2 text-center font-semibold;
 }
 
-/* The pages that Pakshi draws inside ours. */
-@utility from-pakshi {
-  @apply bg-jasmine max-w-lg overflow-hidden rounded-lg;
-}
-
 /* The window of the music room: seven bars, and seven strips of light on the floor. */
 @layer components {
   .room {

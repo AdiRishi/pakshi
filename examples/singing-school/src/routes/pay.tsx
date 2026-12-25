@@ -6,9 +6,7 @@ export const Route = createFileRoute("/pay")({
   component: () => (
     <main className="page py-12">
       <h1 className="mb-8">Nearly there</h1>
-      <div className="from-pakshi">
-        <Payment />
-      </div>
+      <Payment />
     </main>
   ),
 });

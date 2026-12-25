@@ -37,7 +37,18 @@ export const site = defineSite({
     },
   },
   payments: { currencies: { INR: "razorpay", GBP: "stripe" } },
-  pages: { signIn: "/come-in", account: "/you/details", payment: "/pay" },
+  pages: {
+    signIn: "/come-in",
+    account: "/you/details",
+    payment: "/pay",
+    look: {
+      accent: "#8b2e22",
+      background: "#eef5ec",
+      text: "#17322e",
+      font: "/fonts/anek-tamil.woff2",
+      headingFont: "/fonts/arima.woff2",
+    },
+  },
   data: {
     home: single({
       path: "/",

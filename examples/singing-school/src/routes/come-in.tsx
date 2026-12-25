@@ -14,9 +14,7 @@ export const Route = createFileRoute("/come-in")({
           Is it for your child? Use your own address. You book and pay, and you say who comes.
         </p>
       </div>
-      <div className="from-pakshi">
-        <SignIn />
-      </div>
+      <SignIn />
     </main>
   ),
 });
