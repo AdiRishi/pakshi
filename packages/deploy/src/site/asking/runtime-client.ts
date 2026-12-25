@@ -8,11 +8,11 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
-import { AboutRuntime } from "../backup/rules.ts";
-import { type Version, versionHeader } from "../cloudflare/workers.ts";
+import { AboutRuntime } from "../../backup/rules.ts";
+import { type Version, versionHeader } from "../../cloudflare/workers.ts";
+import type { FoundWorker } from "../finding/look.ts";
 import { deploymentCalls, openKey, runtimeAsker, type RuntimeAsker } from "./ask-runtime.ts";
 import { keepAsking, NotYet } from "./keep-asking.ts";
-import type { FoundWorker } from "./look.ts";
 
 const fileRequest = (method: "GET" | "PUT", key: string) =>
   HttpClientRequest.make(method)(`/deploy/file?key=${encodeURIComponent(key)}`);

@@ -3,12 +3,12 @@ import * as Effect from "effect/Effect";
 
 import { listLiveVersions, listVersions } from "./cloudflare/workers.ts";
 import { Progress } from "./progress.ts";
-import { copyVersion } from "./site/copy-version.ts";
+import { openRuntime } from "./site/asking/runtime-client.ts";
 import { DefinitionRefused, NoSuchRelease } from "./site/errors.ts";
-import { readLabel, writeLabel } from "./site/label.ts";
-import { lookAtLiveSite } from "./site/look.ts";
-import { openRuntime } from "./site/runtime-client.ts";
-import { switchTo } from "./site/switch.ts";
+import { lookAtLiveSite } from "./site/finding/look.ts";
+import { copyVersion } from "./site/versions/copy-version.ts";
+import { readLabel, writeLabel } from "./site/versions/label.ts";
+import { switchTo } from "./site/versions/switch.ts";
 
 /**
  * Goes back to an earlier release, or to the one before the live one. Data stays as it is, because

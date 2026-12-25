@@ -42,9 +42,14 @@ export {
   openKey,
   orderHeaders,
   runtimeAsker,
-} from "./site/ask-runtime.ts";
-export { filesToKeep } from "./site/assets-record.ts";
-export { isOwnSecret, runtimeBindings, SecretName, siteBindings } from "./site/bindings.ts";
+} from "./site/asking/ask-runtime.ts";
+export { filesToKeep } from "./site/versions/assets-record.ts";
+export {
+  isOwnSecret,
+  runtimeBindings,
+  SecretName,
+  siteBindings,
+} from "./site/versions/bindings.ts";
 export {
   DefinitionRefused,
   NoAnswer,
@@ -52,7 +57,12 @@ export {
   SecretsMissing,
   SiteCrashed,
 } from "./site/errors.ts";
-export { Hostname } from "./site/hostname.ts";
-export { findMissingSecrets } from "./site/missing-secrets.ts";
-export { readPairs, writePairs } from "./site/pairs.ts";
-export { readRelease, releasePath, testRelease, waitEverywhere } from "./site/test-release.ts";
+export { Hostname } from "./site/finding/hostname.ts";
+export { findMissingSecrets } from "./site/finding/missing-secrets.ts";
+export { readPairs, writePairs } from "./site/versions/pairs.ts";
+export {
+  readRelease,
+  releasePath,
+  testRelease,
+  waitEverywhere,
+} from "./site/asking/test-release.ts";

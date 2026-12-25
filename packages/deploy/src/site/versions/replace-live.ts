@@ -6,8 +6,8 @@ import {
   type NewVersion,
   uploadVersion,
   type Version,
-} from "../cloudflare/workers.ts";
-import { NoAnswer, SiteChanged } from "./errors.ts";
+} from "../../cloudflare/workers.ts";
+import { NoAnswer, SiteChanged } from "../errors.ts";
 
 interface Seen {
   readonly name: string;

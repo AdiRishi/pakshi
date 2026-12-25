@@ -1,14 +1,14 @@
 import * as Effect from "effect/Effect";
 
-import { ownAssets, uploadAssets } from "../cloudflare/assets.ts";
+import { ownAssets, uploadAssets } from "../../cloudflare/assets.ts";
 import {
   type NewBinding,
   readVersion,
   uploadVersion,
   type Version,
-} from "../cloudflare/workers.ts";
+} from "../../cloudflare/workers.ts";
+import { FilesGone } from "../errors.ts";
 import { readAssetsRecord, studioBinding } from "./assets-record.ts";
-import { FilesGone } from "./errors.ts";
 
 export const secretNames = ({ bindings = [] }: Version) =>
   bindings.flatMap(({ name, type }) => (type === "secret_text" ? [name] : []));

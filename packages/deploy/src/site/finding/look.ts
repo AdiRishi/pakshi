@@ -1,17 +1,17 @@
 import * as Effect from "effect/Effect";
 
-import { findQueues, type Queue } from "../cloudflare/queues.ts";
-import { findBucket, findDatabase } from "../cloudflare/storage.ts";
+import { findQueues, type Queue } from "../../cloudflare/queues.ts";
+import { findBucket, findDatabase } from "../../cloudflare/storage.ts";
 import {
   findWorker,
   listLiveVersions,
   readVersion,
   type Version,
   type Worker,
-} from "../cloudflare/workers.ts";
-import { findWorkflow } from "../cloudflare/workflows.ts";
-import { NameTaken, NotDeployed } from "./errors.ts";
-import { readLabel, type Label } from "./label.ts";
+} from "../../cloudflare/workers.ts";
+import { findWorkflow } from "../../cloudflare/workflows.ts";
+import { NameTaken, NotDeployed } from "../errors.ts";
+import { readLabel, type Label } from "../versions/label.ts";
 import { namesOf, type Names } from "./names.ts";
 
 export interface FoundWorker {

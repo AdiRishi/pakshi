@@ -2,17 +2,17 @@ import { versionHeaderName, whichVersionHeaderName } from "@repo/definition";
 import * as Effect from "effect/Effect";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
-import type { Account } from "../cloudflare/account.ts";
-import type { Cloudflare } from "../cloudflare/client.ts";
-import type { CloudflareFailure } from "../cloudflare/errors.ts";
-import { type Version, versionHeader } from "../cloudflare/workers.ts";
-import { Progress } from "../progress.ts";
-import type { ClaimedWorker } from "./claim.ts";
-import { NotActivated } from "./errors.ts";
-import { askWorker } from "./keep-asking.ts";
+import type { Account } from "../../cloudflare/account.ts";
+import type { Cloudflare } from "../../cloudflare/client.ts";
+import type { CloudflareFailure } from "../../cloudflare/errors.ts";
+import { type Version, versionHeader } from "../../cloudflare/workers.ts";
+import { Progress } from "../../progress.ts";
+import { askWorker } from "../asking/keep-asking.ts";
+import type { RuntimeClient } from "../asking/runtime-client.ts";
+import { testRelease, waitEverywhere } from "../asking/test-release.ts";
+import { NotActivated } from "../errors.ts";
+import type { ClaimedWorker } from "../finding/claim.ts";
 import { replaceLive, testBesideLive } from "./replace-live.ts";
-import type { RuntimeClient } from "./runtime-client.ts";
-import { testRelease, waitEverywhere } from "./test-release.ts";
 
 /** Opens a page of one version, whoever else gets another. */
 const openVersion =

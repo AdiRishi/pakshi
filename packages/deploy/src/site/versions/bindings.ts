@@ -1,7 +1,7 @@
 import type { SiteDefinition } from "@repo/definition";
 import * as Schema from "effect/Schema";
 
-import type { NewBinding } from "../cloudflare/workers.ts";
+import type { NewBinding } from "../../cloudflare/workers.ts";
 import { studioBinding } from "./assets-record.ts";
 
 // What the two Workers of a site are bound to. A site in its owner's account and a project on Pakshi

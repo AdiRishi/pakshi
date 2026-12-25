@@ -1,9 +1,9 @@
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { textModule } from "../build/files.ts";
-import type { Asset } from "../cloudflare/assets.ts";
-import type { Version } from "../cloudflare/workers.ts";
+import { textModule } from "../../build/files.ts";
+import type { Asset } from "../../cloudflare/assets.ts";
+import type { Version } from "../../cloudflare/workers.ts";
 
 /** What the Runtime calls the files of Studio. */
 export const studioBinding = "STUDIO";

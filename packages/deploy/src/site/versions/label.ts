@@ -1,7 +1,7 @@
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import type { Version } from "../cloudflare/workers.ts";
+import type { Version } from "../../cloudflare/workers.ts";
 import { readPairs, writePairs } from "./pairs.ts";
 
 /** What Pakshi has to know about a version later. Cloudflare keeps it as the version's tag. */

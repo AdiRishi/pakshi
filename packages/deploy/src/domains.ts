@@ -8,16 +8,16 @@ import {
   listDomains,
 } from "./cloudflare/domains.ts";
 import { Progress } from "./progress.ts";
-import { AskHostname } from "./site/ask-hostname.ts";
-import { addressBinding } from "./site/bindings.ts";
-import { copyVersion } from "./site/copy-version.ts";
-import { keepAsking, NotYet } from "./site/keep-asking.ts";
-import { writeLabel } from "./site/label.ts";
-import { type LiveSite, lookAtLiveSite } from "./site/look.ts";
-import { replaceLive } from "./site/replace-live.ts";
-import { openRuntime } from "./site/runtime-client.ts";
-import { readText } from "./site/runtime-version.ts";
-import { readRelease, releasePath } from "./site/test-release.ts";
+import { AskHostname } from "./site/asking/ask-hostname.ts";
+import { keepAsking, NotYet } from "./site/asking/keep-asking.ts";
+import { openRuntime } from "./site/asking/runtime-client.ts";
+import { readRelease, releasePath } from "./site/asking/test-release.ts";
+import { type LiveSite, lookAtLiveSite } from "./site/finding/look.ts";
+import { addressBinding } from "./site/versions/bindings.ts";
+import { copyVersion } from "./site/versions/copy-version.ts";
+import { writeLabel } from "./site/versions/label.ts";
+import { replaceLive } from "./site/versions/replace-live.ts";
+import { readText } from "./site/versions/runtime-version.ts";
 
 export class DomainNotFound extends Schema.TaggedError<
   DomainNotFound,

@@ -1,8 +1,13 @@
 import { workerCompatibility } from "@repo/definition";
 import * as Effect from "effect/Effect";
 
-import { textModule } from "../build/files.ts";
-import { createWorker, deployVersion, uploadVersion, type Version } from "../cloudflare/workers.ts";
+import { textModule } from "../../build/files.ts";
+import {
+  createWorker,
+  deployVersion,
+  uploadVersion,
+  type Version,
+} from "../../cloudflare/workers.ts";
 import { type FoundSite, type FoundWorker, foundWorker } from "./look.ts";
 import type { Names } from "./names.ts";
 

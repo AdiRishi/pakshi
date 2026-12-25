@@ -9,8 +9,8 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
-import { askDatabase } from "../cloudflare/database.ts";
-import { DefinitionRefused, RuntimeFailed } from "./errors.ts";
+import { askDatabase } from "../../cloudflare/database.ts";
+import { DefinitionRefused, RuntimeFailed } from "../errors.ts";
 import { askWorker, keepAsking, NotYet } from "./keep-asking.ts";
 
 const Status = Schema.Struct({

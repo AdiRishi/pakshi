@@ -4,7 +4,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import type { HttpClientRequest } from "effect/http/HttpClientRequest";
 import * as Schedule from "effect/Schedule";
 
-import { NoAnswer } from "./errors.ts";
+import { NoAnswer } from "../errors.ts";
 
 /** An answer from before the change, or none. `last` says what came instead. */
 export class NotYet extends Data.TaggedError("NotYet")<{ readonly last: string }> {}

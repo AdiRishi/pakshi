@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Schema from "effect/Schema";
 
-import { SiteCrashed } from "./errors.ts";
+import { SiteCrashed } from "../errors.ts";
 import { askWorker, keepAsking, NotYet } from "./keep-asking.ts";
 
 /** The site passes this on to the Runtime, which answers with the props of the site's binding. */

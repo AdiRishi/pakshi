@@ -6,12 +6,12 @@ import type { RuntimeBuild } from "./build/runtime-build.ts";
 import { hasVectors } from "./cloudflare/vectors.ts";
 import { readSchedule } from "./cloudflare/workers.ts";
 import { checkSender } from "./sender.ts";
-import { secretNames } from "./site/copy-version.ts";
+import { openRuntime } from "./site/asking/runtime-client.ts";
 import { LiveReleaseRefused, SecretsMissing, setCommands } from "./site/errors.ts";
-import { checkOwner, type FoundSite, type FoundWorker, lookAtSite } from "./site/look.ts";
-import { findMissingSecrets, type MissingSecrets } from "./site/missing-secrets.ts";
-import { openRuntime } from "./site/runtime-client.ts";
-import { runtimeFingerprint } from "./site/runtime-version.ts";
+import { checkOwner, type FoundSite, type FoundWorker, lookAtSite } from "./site/finding/look.ts";
+import { findMissingSecrets, type MissingSecrets } from "./site/finding/missing-secrets.ts";
+import { secretNames } from "./site/versions/copy-version.ts";
+import { runtimeFingerprint } from "./site/versions/runtime-version.ts";
 
 /** Pakshi sends mail, retries jobs and publishes by the clock. */
 export const everyMinute = "* * * * *";

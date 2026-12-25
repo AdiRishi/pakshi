@@ -33,7 +33,7 @@ import {
   setSecret,
   type SiteBuild,
 } from "../src/index.ts";
-import { AskHostname } from "../src/site/ask-hostname.ts";
+import { AskHostname } from "../src/site/asking/ask-hostname.ts";
 
 /** Waiting between two tries takes no time. The limits of single requests never run out. */
 const hurried = () => {
