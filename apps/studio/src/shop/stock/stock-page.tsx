@@ -1,9 +1,9 @@
 import { nameOfThing, productsCollection } from "@repo/definition";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { ask } from "../../api.ts";
 import { Segments } from "../../components/choices.tsx";
 import { Select } from "../../components/select.tsx";
 import { Empty, Loading, LoadFailed } from "../../components/states.tsx";
@@ -17,6 +17,7 @@ import { lowStockQuery, type Stock } from "../data.ts";
 import { CountRow } from "./count-row.tsx";
 import { SaveBar } from "./save-bar.tsx";
 import { useCounting, type Counting } from "./use-counting.ts";
+import { useStock } from "./use-stock.ts";
 
 const route = getRouteApi("/studio/shop/stock");
 const listClass = "divide-line border-line max-w-[44rem] divide-y border-y";
@@ -74,7 +75,7 @@ function Shows({ isAll, onView }: Pick<StockListProps, "onView"> & { isAll: bool
 /** What nobody can buy, and what they soon can't. */
 function Nearly({ view, onView, counting }: StockListProps) {
   const { t } = useTranslation();
-  const limit = Number(view.sort ?? readLimit());
+  const [limit, setLimit] = useState(readLimit);
   const query = useInfiniteQuery(lowStockQuery(limit));
   const rows = query.data ?? [];
   return (
@@ -88,7 +89,7 @@ function Nearly({ view, onView, counting }: StockListProps) {
           value={limit}
           onChange={({ target }) => {
             localStorage.setItem(limitKey, target.value);
-            onView({ sort: target.value });
+            setLimit(readLimit());
           }}
         >
           {limits.map((one) => (
@@ -127,7 +128,12 @@ function Everything({ view, onView, counting }: StockListProps) {
   const query = useInfiniteQuery(
     entriesQuery(productsCollection, languages[0], "published", { q: view.q, sort: "title" }),
   );
-  const pages = Map.groupBy(query.data?.items ?? [], (_, index) => Math.floor(index / 50));
+  const products = query.data?.items ?? [];
+  const { stocks, isPending, failed } = useStock(products.map(({ id }) => id));
+  const byProduct = Map.groupBy(
+    stocks.filter(({ isOnSale }) => isOnSale),
+    ({ product }) => product,
+  );
   return (
     <ListPage
       title={t("menu.stock")}
@@ -137,37 +143,18 @@ function Everything({ view, onView, counting }: StockListProps) {
       view={view}
       onView={onView}
       query={query}
-      isEmpty={pages.size === 0}
+      isEmpty={products.length === 0}
       empty={<Empty title={t("stock.none")} />}
     >
-      {[...pages].map(([page, products]) => (
-        <Products key={page} products={products} counting={counting} />
-      ))}
+      {products.map(({ id, title }) => {
+        const own = byProduct.get(id);
+        return own && <Product key={id} id={id} title={title} stocks={own} counting={counting} />;
+      })}
+      {isPending && <Loading rows={6} />}
+      {failed && <LoadFailed {...failed} />}
       <SaveBar counting={counting} />
     </ListPage>
   );
-}
-
-interface ProductsProps {
-  products: readonly { readonly id: string; readonly title: string }[];
-  counting: Counting;
-}
-
-function Products({ products, counting }: ProductsProps) {
-  const query = useQuery(ask("shop.stock", { products: products.map(({ id }) => id) }));
-  if (!query.data)
-    return query.error ? (
-      <LoadFailed error={query.error} retry={() => query.refetch()} />
-    ) : (
-      <Loading rows={6} />
-    );
-  const byProduct = Map.groupBy(
-    query.data.filter(({ isOnSale }) => isOnSale),
-    ({ product }) => product,
-  );
-  return products.map(({ id, title }) => (
-    <Product key={id} id={id} title={title} stocks={byProduct.get(id) ?? []} counting={counting} />
-  ));
 }
 
 function Product({

@@ -23,8 +23,12 @@ export function ordersQuery(input: Omit<Question<"shop.orders">, "cursor">) {
   });
 }
 
+/** Whoever counts starts from the number on the page, so it must not be the one of this morning. */
+export const followsSales = { refetchInterval: 30_000 };
+
 export function lowStockQuery(atMost: number) {
   return infiniteQueryOptions({
+    ...followsSales,
     queryKey: ["shop.low_stock", atMost],
     queryFn: ({ pageParam }) => api.call("shop.low_stock", { atMost, cursor: pageParam }),
     initialPageParam: start,
