@@ -67,6 +67,21 @@ it("gives a product with its choices, its page and the site's own fields", async
   expect(await get({ id })).toBeNull();
 });
 
+it("reads a few products for a page, also if all of them have the word", async () => {
+  const shop = await openShop();
+  await addProduct(shop, { sizes: { S: [1800, 1] } });
+  // Two thousand more, as the job would write them.
+  await shop.rows(`INSERT INTO shop_terms (language, term, published_at, product)
+    SELECT language, term, published_at - n.value, 'p' || n.value FROM shop_terms, (
+      WITH RECURSIVE n(value) AS (SELECT 1 UNION ALL SELECT value + 1 FROM n WHERE value < 2000)
+      SELECT value FROM n) n`);
+  const page = { category: null, limit: 25, cursor: null, language: "en-GB" };
+  const read = (search: string) =>
+    shop.rowsReadBy(() => shop.call("shop.products.list", { ...page, search }, visitor));
+  expect(await read("ju")).toBeLessThan(1500);
+  expect(await read("jumper zebra")).toBeLessThan(1500);
+});
+
 it("refuses to publish a variant that belongs to another product", async () => {
   const shop = await openShop();
   const { ids } = await addProduct(shop, { sizes: { S: [1800, 1] } });

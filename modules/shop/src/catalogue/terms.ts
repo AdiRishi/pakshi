@@ -14,6 +14,8 @@ import { takeVariants } from "./variants.ts";
 
 /** What a product can be found by, in one column. */
 export const termOf = {
+  /** Every product has it, so that all of them are in the order of their time. */
+  all: "all",
   category: (id: string) => `c:${id}`,
   word: (word: string) => `w:${word}`,
 };
@@ -65,7 +67,11 @@ const describe = Effect.fnUntraced(function* (row: Row, language: string) {
   const { fields } = yield* shopOfSite;
   const { id, publishedAt, categoryIds } = yield* Effect.orDie(readFound(row));
   const words = shortTexts(fields).flatMap((name) => wordsOf(textOf(row[name]), language));
-  const terms = new Set([...words.map(termOf.word), ...(categoryIds ?? []).map(termOf.category)]);
+  const terms = new Set([
+    termOf.all,
+    ...words.map(termOf.word),
+    ...(categoryIds ?? []).map(termOf.category),
+  ]);
   const time = Date.parse(publishedAt.$date);
   return [...terms].map((term) => [language, term, time, id] as const);
 });

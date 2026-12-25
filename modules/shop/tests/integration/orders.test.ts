@@ -125,6 +125,7 @@ it("lets staff find an order and take all of them away in a file", async () => {
     );
   expect(await find("")).toEqual(["1002", "1001"]);
   expect(await find("1002")).toEqual(["1002"]);
+  expect(await find("100")).toEqual([]);
   expect(await find("verm ash")).toEqual(["1002", "1001"]);
   expect(await find("ASHA@home.example")).toHaveLength(2);
   expect(await find("ben")).toEqual([]);

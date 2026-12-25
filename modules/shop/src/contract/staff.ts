@@ -190,7 +190,7 @@ export const ShopStaffCalls = calls(
   call("shop.orders", {
     input: {
       status: Schema.NullOr(OrderStatus),
-      /** A number, or the start of a name or an email address. Empty for all. */
+      /** A whole number, or the start of a name or an email address. Empty for all. */
       search: Schema.String,
       cursor: Cursor,
     },

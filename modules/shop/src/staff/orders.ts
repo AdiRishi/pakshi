@@ -4,9 +4,10 @@ import { Database } from "@repo/runtime";
 import { wordsOf } from "@repo/search/words";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import type { Statement } from "effect/sql/Statement";
 
 import type { OrderLine, StaffInput } from "../contract/staff.ts";
+import { after, pageOf, pageSize } from "../finding/pages.ts";
+import { havingAll, type Term } from "../finding/terms.ts";
 import {
   findOrders,
   isPlaced,
@@ -15,7 +16,6 @@ import {
   type LineRow,
   type OrderRow,
 } from "../orders/rows.ts";
-import { after, pageOf, pageSize } from "./pages.ts";
 import { missingOrder } from "./refuse.ts";
 
 /** What went back of the payments of these orders, by the ID of the order. */
@@ -46,34 +46,12 @@ const showLine = (
   paidAt: order.paid_at ?? order.updated_at,
 });
 
-const few = 1000;
-
-/**
- * Finds the orders that have all of these terms, or longer ones. If few orders have the longest,
- * those are looked up. Otherwise the newest orders fill the page soon, so each of them is compared.
- * SQLite can't know which one is quicker.
- */
-const withTerms = Effect.fnUntraced(function* (terms: readonly string[]) {
-  const { sql } = yield* Database;
-  const [first, ...others] = terms
-    .toSorted((one, other) => other.length - one.length)
-    .map((term) => sql`term >= ${term} AND term <= ${`${term}\u{10FFFF}`}`);
-  if (!first) return { where: sql`1`, order: sql`paid_at` };
-  const has = (term: Statement<object>) => sql`EXISTS (SELECT 1 FROM shop_order_terms
-    WHERE order_id = shop_orders.id AND ${term})`;
-  const [found] = yield* sql<{ count: number }>`SELECT count(*) AS count FROM
-    (SELECT 1 FROM shop_order_terms WHERE ${first} LIMIT ${few})`;
-  return (found?.count ?? 0) < few
-    ? {
-        where: sql.and([
-          sql`id IN (SELECT order_id FROM shop_order_terms WHERE ${first})`,
-          ...others.map(has),
-        ]),
-        // The plus keeps SQLite from walking through all orders to save the sorting.
-        order: sql`+paid_at`,
-      }
-    : { where: sql.and([first, ...others].map(has)), order: sql`paid_at` };
-});
+/** What somebody typed: a whole number, an address, or the beginnings of names. */
+const termsIn = (typed: string): readonly Term[] => {
+  const text = typed.trim().toLowerCase();
+  if (text.includes("@")) return [{ text, isStart: true }];
+  return wordsOf(text, "en").map((word) => ({ text: word, isStart: !/^\d+$/u.test(word) }));
+};
 
 export const listOrders = Effect.fn("shop.orders")(function* ({
   status,
@@ -81,15 +59,16 @@ export const listOrders = Effect.fn("shop.orders")(function* ({
   cursor,
 }: StaffInput<"shop.orders">) {
   const { sql } = yield* Database;
-  const typed = search.trim().toLowerCase();
-  // An address is one term, and a name has one for each word.
-  const terms = typed.includes("@") ? [typed] : wordsOf(typed, "en");
-  const { where, order } = yield* withTerms(terms);
+  const { where, isShort } = yield* havingAll(termsIn(search), {
+    rows: sql`shop_order_terms WHERE 1`,
+    owner: sql`order_id`,
+    of: sql`shop_orders.id`,
+  });
   const orders =
     yield* findOrders(sql`${status === null ? sql`paid_at IS NOT NULL` : sql`state = ${status}`}
       AND ${after(sql, cursor, { time: "paid_at", id: "id" })}
       AND ${where}
-    ORDER BY ${order} DESC, id DESC LIMIT ${pageSize + 1}`);
+    ORDER BY ${sql.literal(isShort ? "+" : "")}paid_at DESC, id DESC LIMIT ${pageSize + 1}`);
   const { items, nextCursor } = pageOf(orders, (one) => [one.paid_at, one.id]);
   const lines = yield* linesOf(items.map(({ id }) => id));
   const refunded = yield* refundedOf(items);

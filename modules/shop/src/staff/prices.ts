@@ -6,9 +6,9 @@ import * as Effect from "effect/Effect";
 import { type CodeRow, takesOf } from "../cart/code.ts";
 import { listDeliveries } from "../checkout/deliveries.ts";
 import type { StaffInput } from "../contract/staff.ts";
+import { after, pageOf, pageSize } from "../finding/pages.ts";
 import { nameOfCode } from "../rules/codes.ts";
 import { shopOfSite } from "../site.ts";
-import { after, pageOf, pageSize } from "./pages.ts";
 
 /** An amount in the currency of the shop, which is the only one that anything costs here. */
 const minorOf = Effect.fnUntraced(function* ({ $money: [minor, currency] }: WireMoney) {

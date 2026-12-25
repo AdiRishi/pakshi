@@ -4,9 +4,10 @@ import { Call, Database, Refusal } from "@repo/runtime";
 import { wordsOf } from "@repo/search/words";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import type { Statement } from "effect/sql/Statement";
 
 import type { ShopInput } from "../contract/index.ts";
+import { after, pageOf } from "../finding/pages.ts";
+import { havingAll } from "../finding/terms.ts";
 import { shopOfSite } from "../site.ts";
 import { presentProducts } from "./product.ts";
 import { termOf } from "./terms.ts";
@@ -50,19 +51,13 @@ export const listProducts = Effect.fn("shop.products.list")(function* ({
       message: `limit is ${limit}, and can be from 1 to ${mostAtOnce}.`,
       fix: "Use nextCursor for the rest.",
     });
-  // A word that somebody still types finds the longer ones too. Few products have a long word, so
-  // it starts from those.
-  const longest = words.toSorted((one, other) => other.length - one.length);
-  const terms = longest.map((word): readonly [from: string, to: string] => [
-    termOf.word(word),
-    `${termOf.word(word)}\u{10FFFF}`,
-  ]);
-  if (category !== null) {
-    const id = yield* findCategory(category, inLanguage);
-    if (id === null) return { items: [], nextCursor: null };
-    terms.push([termOf.category(id), termOf.category(id)]);
-  }
-  const { ids, nextCursor } = yield* findByTerms(terms, inLanguage, limit, cursor);
+  const id = category === null ? null : yield* findCategory(category, inLanguage);
+  if (category !== null && id === null) return { items: [], nextCursor: null };
+  const { ids, nextCursor } = yield* findByWords(
+    id === null ? termOf.all : termOf.category(id),
+    words,
+    { language: inLanguage, limit, cursor },
+  );
   const rows = yield* published.read(productsCollection, ids, language);
   const items = yield* presentProducts(
     ids.map((id) => rows.get(id)).filter((row) => row !== undefined),
@@ -93,34 +88,31 @@ const findCategory = Effect.fnUntraced(function* (title: string, language: strin
   return null;
 });
 
-/** The products that have all of these, each between two terms, the newest first. */
-const findByTerms = Effect.fnUntraced(function* (
-  terms: readonly (readonly [from: string, to: string])[],
-  language: string,
-  limit: number,
-  cursor: string | null,
+/** The products with a term that have all of these words too, the newest first. */
+const findByWords = Effect.fnUntraced(function* (
+  among: string,
+  words: readonly string[],
+  { language, limit, cursor }: { language: string; limit: number; cursor: string | null },
 ) {
   const { sql } = yield* Database;
-  const [first = ["", ""], ...others] = terms;
-  const [time = "", after = ""] = cursor?.split(" ") ?? [];
-  const has = ([from, to]: readonly [string, string]): Statement<object> =>
-    sql`EXISTS (SELECT 1 FROM shop_terms o WHERE o.product = t.product
-      AND o.language = ${language} AND o.term >= ${from} AND o.term <= ${to})`;
-  // One term is in the order of the time already, so SQLite stops once the page is full.
-  const isOne = first[0] === first[1];
-  const rows = yield* sql<{ product: string; published_at: number }>`
-    SELECT ${sql.literal(isOne ? "" : "DISTINCT")} t.product, t.published_at FROM shop_terms t
-    WHERE t.language = ${language}
-      AND ${isOne ? sql`t.term = ${first[0]}` : sql`t.term >= ${first[0]} AND t.term <= ${first[1]}`}
-      AND ${
-        cursor === null ? sql`1` : sql`(t.published_at, t.product) < (${Number(time)}, ${after})`
-      }
-      AND ${others.length ? sql.and(others.map(has)) : sql`1`}
-    ORDER BY t.published_at DESC, t.product DESC LIMIT ${limit + 1}`;
-  const page = rows.slice(0, limit);
-  const last = page.at(-1);
-  return {
-    ids: page.map(({ product }) => product),
-    nextCursor: rows.length > limit && last ? `${last.published_at} ${last.product}` : null,
-  };
+  const { where, isShort } = yield* havingAll(
+    words.map((word) => ({ text: termOf.word(word), isStart: true })),
+    {
+      rows: sql`shop_terms WHERE language = ${language}`,
+      owner: sql`product`,
+      of: sql`t.product`,
+    },
+  );
+  const found = yield* sql<{ product: string; published_at: number }>`
+    SELECT t.product, t.published_at FROM shop_terms t
+    WHERE t.language = ${language} AND t.term = ${among} AND ${where}
+      AND ${after(sql, cursor, { time: "t.published_at", id: "t.product" })}
+    ORDER BY ${sql.literal(isShort ? "+" : "")}t.published_at DESC, t.product DESC
+    LIMIT ${limit + 1}`;
+  const { items, nextCursor } = pageOf(
+    found,
+    ({ published_at: time, product }) => [time, product],
+    limit,
+  );
+  return { ids: items.map(({ product }) => product), nextCursor };
 });
