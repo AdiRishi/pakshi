@@ -15,6 +15,7 @@ import {
 
 const desk: SiteDefinition = siteOf({
   collections: {
+    hours: { made: "records", fields: { starts: { kind: "datetime" }, room: { kind: "number" } } },
     classes: { made: "content", fields: { title: { kind: "text" } } },
     bookings: {
       made: "records",
@@ -290,6 +291,7 @@ it("lets staff change what the site allows, and nothing that changed under their
   const olga = await openAsOwner();
   const { collections } = await olga.call("studio.open", {});
   expect(collections.map(({ name, can }) => [name, can.create, can.change])).toEqual([
+    ["hours", true, true],
     ["classes", true, true],
     ["bookings", true, true],
     ["referrals", true, true],
@@ -376,4 +378,18 @@ it("runs the site's own buttons and reports", async () => {
   expect(lines[0]).toBe("\uFEFFDay,People");
   // The screen stops at a thousand, and the file has the last one too.
   expect(lines.at(-2)).toBe("2027-03-01,1000");
+});
+
+it("names a record without a text by its date, as its reader writes it", async () => {
+  await openSite(desk);
+  const olga = await openAsOwner();
+  const hour = { collection: "hours", id: "first" };
+  const starts = { $date: "2031-07-01T16:00:00.000Z" };
+  await olga.call("records.create", { ...hour, values: { starts, room: 2 } });
+  const titleFor = async (language: "en" | "fr") => {
+    const studio = createStaffClient({ send: olga.send, language: () => language });
+    return (await studio.call("records.open", hour)).record.title;
+  };
+  expect(await titleFor("en")).toMatch(/^Tue, Jul 1, 2031, 5:00\sPM$/u);
+  expect(await titleFor("fr")).toBe("mar. 1 juil. 2031, 17:00");
 });

@@ -1,7 +1,7 @@
+import { localeFor, type Clock } from "@repo/definition";
 import { createContext, use } from "react";
 
 import { ask, type Answer } from "../api.ts";
-import type { Clock } from "../format/clock.ts";
 import { useLanguageName, useLocale } from "../i18n/index.ts";
 
 /** It only changes with a deployment, which this page then doesn't know about until it reloads. */
@@ -20,13 +20,9 @@ export function useSite() {
   return site;
 }
 
-/** A British school writes its dates the British way, also in a browser that came with American ones. */
 export function useClock(): Clock {
   const { timeZone, languages } = useSite();
-  const own = useLocale();
-  const [language] = own.split("-");
-  const locale = languages.find((tag) => tag.startsWith(`${language}-`)) ?? own;
-  return { locale, timeZone };
+  return { locale: localeFor(useLocale(), languages), timeZone };
 }
 
 /** Gives a function that names the languages of the site for this reader. */

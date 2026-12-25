@@ -63,7 +63,7 @@ export function testPlugins(): Plugin[] {
             d1Databases: { ...storage.d1Databases, SEARCH: "search" },
             r2Buckets: ["FILES"],
             images: { binding: "IMAGES" },
-            bindings: { ...simulatedTexts, ...shared },
+            bindings: { ...simulatedTexts, ...shared, STUDIO_ADDRESS: "https://studio.test" },
             serviceBindings: { SITE: testWorker },
             outboundService: nothingLeaves,
           },

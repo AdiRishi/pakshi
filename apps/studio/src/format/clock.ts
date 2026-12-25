@@ -1,8 +1,4 @@
-/** How this reader sees a moment: in their language, on the clock of the site. */
-export interface Clock {
-  readonly locale: string;
-  readonly timeZone: string;
-}
+import type { Clock } from "@repo/definition";
 
 /** What a clock there shows, as "2026-12-24T09:30:00". */
 function wallTime(time: number, timeZone: string) {
@@ -23,8 +19,6 @@ function momentAt(wall: string, timeZone: string) {
   const [before, after] = [using(wanted - 86_400_000), using(wanted + 86_400_000)];
   return read(before) !== wanted && read(after) === wanted ? after : before;
 }
-
-export const dayOf = (time: number, timeZone: string) => wallTime(time, timeZone).slice(0, 10);
 
 export function addDays(day: string, days: number) {
   const date = new Date(day);

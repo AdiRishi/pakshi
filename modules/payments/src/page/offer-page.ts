@@ -122,7 +122,7 @@ const describeOffer = Effect.fnUntraced(function* (visit: Visit, payment: Paymen
       </div>
     </dl>
     ${deal?.waits && html`<p><strong>${say.nothingNow}</strong></p>`}
-    ${deal && !deal.waits && due === 0 && html`<p>${say.nothingNow} ${say.coveredUntil(date(deal.until))}</p>`}
+    ${deal && !deal.waits && due === 0 && html`<p>${say.nothingNow} ${(credit > 0 ? say.coveredUntil : say.freeUntil)(date(deal.until))}</p>`}
     ${
       after &&
       every &&

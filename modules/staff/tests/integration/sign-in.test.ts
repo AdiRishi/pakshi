@@ -67,6 +67,19 @@ it("doesn't say whether an address has an account", async () => {
   expect((await emails()).map(({ to }) => to)).toEqual([email]);
 });
 
+it("writes to a colleague in the language that they use Studio in", async () => {
+  const { owner, emails } = await openStudio();
+  await owner.call("staff.choose_language", { language: "fr" });
+  await openBrowser().signIn("sign_in.forgot_password", { email });
+  expect((await emails()).at(-1)).toMatchObject({
+    to: email,
+    subject: "Choisissez un nouveau mot de passe pour Rare birds",
+    text: expect.stringMatching(
+      /dans l'heure :\n\nhttps:\/\/studio\.example\/studio\/new-password#/u,
+    ),
+  });
+});
+
 it("gives a new password once by email, and ends what the old one had opened", async () => {
   const { owner, emails } = await openStudio();
   const visitor = openBrowser();

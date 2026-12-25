@@ -174,6 +174,12 @@ export const pages = {
     addressFollows: "Made from the title",
   },
   files: {
+    cantPlay: "This browser can't play it. Open the file instead.",
+    play: "Play: {{what}}",
+    stop: "Stop: {{what}}",
+    playing: "Playing now",
+    previous: "The one before",
+    next: "The next one",
     sending: "Sending the file",
     choosePicture: "Choose a picture",
     otherPicture: "Choose another",

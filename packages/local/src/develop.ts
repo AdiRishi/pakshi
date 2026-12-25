@@ -1,6 +1,5 @@
-import { once } from "node:events";
 import { readFile, writeFile } from "node:fs/promises";
-import { createServer, type AddressInfo } from "node:net";
+import type { AddressInfo } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 
 import type { OutgoingEmail, SiteDefinition } from "@repo/definition";
@@ -35,18 +34,13 @@ interface Options {
 }
 
 /** The port that Studio had here before, because a browser keeps its settings for each port. */
-async function findPort() {
+async function lastPort() {
   try {
     const { url }: { url: string } = JSON.parse(await readFile(localKeyFile, "utf8"));
-    const port = Number(new URL(url).port);
-    const probe = createServer().listen(port, "127.0.0.1");
-    await once(probe, "listening");
-    probe.close();
-    await once(probe, "close");
-    return port;
+    return Number(new URL(url).port);
   } catch {
-    // The site is new, or something else uses that port. With 0, any free one.
-    return 0;
+    // The site is new.
+    return undefined;
   }
 }
 
@@ -56,7 +50,7 @@ async function start({ worker, secret, name }: Options, address: string): Promis
     studioFiles: studioFiles(),
     secret,
     address,
-    port: await findPort(),
+    port: await lastPort(),
     storage: ".pakshi/data",
     sharedAs: name,
     async site(request) {

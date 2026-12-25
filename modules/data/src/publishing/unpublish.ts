@@ -12,12 +12,19 @@ export const unpublish = Effect.fn("data.unpublish")(function* (
   const { sql, batch } = yield* Database;
   const collection = yield* findContent(input.collection);
   yield* findEntry(input);
+  const languages = JSON.stringify(input.languages);
+  const others = sql`NOT IN (SELECT value FROM json_each(${languages}))`;
   yield* batch([
     sql.unsafe<object>(
       `DELETE FROM ${identifier(collection.table)}
         WHERE id = ? AND language IN (SELECT value FROM json_each(?))`,
-      [input.id, JSON.stringify(input.languages)],
+      [input.id, languages],
     ),
+    sql`UPDATE pakshi_entries SET
+        live = (SELECT json_group_object(key, json(value)) FROM json_each(live) WHERE key ${others}),
+        changed = (SELECT json_group_array(value) FROM json_each(changed) WHERE value ${others}),
+        rewritten = (SELECT json_group_array(value) FROM json_each(rewritten) WHERE value ${others})
+      WHERE collection = ${collection.name} AND id = ${input.id}`,
     ...(yield* (yield* PublishedChanges)(
       sql`SELECT ${collection.name} AS collection, ${input.id} AS id`,
     )),

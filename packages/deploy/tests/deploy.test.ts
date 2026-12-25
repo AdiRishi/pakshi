@@ -3,7 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { expect, it } from "vitest";
 
 import { writeLabel } from "../src/site/label.ts";
-import { fakeAccount } from "./fake-account.ts";
+import { bindingOf, fakeAccount } from "./fake-account.ts";
 import { address, buildOf, oneWorkflow, openShop } from "./shop.ts";
 
 const search = { articles: ["title"] };
@@ -57,7 +57,11 @@ it("gives Studio to the Runtime, which answers every request for it", async () =
   const shop = openShop();
   const studio = () => {
     const version = shop.account.liveVersion("shop-runtime");
-    return { files: [...(version?.files.keys() ?? [])].toSorted(), first: version?.workerFirst };
+    return {
+      files: [...(version?.files.keys() ?? [])].toSorted(),
+      first: version?.workerFirst,
+      address: version && bindingOf(version, "STUDIO_ADDRESS")?.text,
+    };
   };
   for (const [index, runtime] of ["first", "second", "third"].entries())
     await shop.deploy(buildOf(`page-${index}`), runtime);
@@ -65,6 +69,8 @@ it("gives Studio to the Runtime, which answers every request for it", async () =
     // A page of Studio that is open during a deployment still loads its other scripts.
     files: ["/studio/assets/second.js", "/studio/assets/third.js", "/studio/index.html"],
     first: true,
+    // Emails to staff link there, and no request says what it is.
+    address: "https://shop-runtime.try.workers.dev",
   };
   expect(studio()).toEqual(expected);
   await shop.setSecret("STRIPE_SECRET_KEY", "sk_1");

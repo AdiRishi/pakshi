@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 
 import {
+  listing,
   onSite,
   openAsColleague,
   openAsOwner,
@@ -10,22 +11,54 @@ import {
   siteOf,
 } from "../support/studio.ts";
 
-it("emails the answers of a form only to staff who may read them", async () => {
+it("emails the answers of a form to staff who may read them, each in their own language", async () => {
   await openSite(
     siteOf({
       collections: {
-        enquiries: { made: "form", fields: { name: { kind: "text" } }, notify: "staff" },
+        enquiries: {
+          made: "form",
+          fields: {
+            name: { kind: "text" },
+            visit: { kind: "date" },
+            firstTime: { kind: "boolean" },
+          },
+          notify: "staff",
+        },
       },
     }),
   );
   const olga = await openAsOwner();
   await openAsColleague(olga, "Edith", "editor");
-  await openAsColleague(olga, "Hal", "helper");
+  const hal = await openAsColleague(olga, "Hal", "helper");
+  await hal.call("staff.choose_language", { language: "fr" });
   const body = new FormData();
   body.set("name", "Asha");
+  body.set("visit", "2031-02-14");
+  body.set("firstTime", "on");
   body.set("pakshi.waited", "60000");
   await onSite("/pakshi/forms/enquiries", { method: "POST", body });
   await settle();
-  const told = (await readEmails()).filter(({ subject }) => subject === "Enquiries: Asha");
-  expect(told.map(({ to }) => to)).toEqual(["hal@site.example", "olga@site.example"]);
+  const { items } = await olga.call("records.list", {
+    ...listing,
+    collection: "enquiries",
+    show: "new",
+  });
+  const page = `https://studio.example/studio/messages/enquiries/${items[0]?.id}`;
+  const told = (await readEmails()).filter(({ subject }) => subject.includes("Asha"));
+  expect(told).toMatchObject([
+    {
+      to: "hal@site.example",
+      subject: "Enquiries : Asha",
+      text: expect.stringContaining(
+        `Visit\nven. 14 févr. 2031\n\nFirst time\nOui\n\nÀ ouvrir dans Studio :\n${page}`,
+      ),
+    },
+    {
+      to: "olga@site.example",
+      subject: "Enquiries: Asha",
+      text: expect.stringContaining(
+        `Visit\nFri, Feb 14, 2031\n\nFirst time\nYes\n\nOpen it in Studio:\n${page}`,
+      ),
+    },
+  ]);
 });

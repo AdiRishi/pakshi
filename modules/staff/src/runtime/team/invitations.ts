@@ -59,7 +59,7 @@ export const invite = Effect.fn("staff.invite")(function* (input: {
 }) {
   const { sql } = yield* Database;
   const { definition } = (yield* Call).release;
-  const { origin } = yield* Browser;
+  const { origin, language } = yield* Browser;
   const inviter = yield* Member;
   const email = yield* cleanAddress(input.email);
   const [member] = yield* sql`SELECT id FROM staff_users WHERE email = ${email}`.pipe(Effect.orDie);
@@ -80,10 +80,20 @@ export const invite = Effect.fn("staff.invite")(function* (input: {
   }).pipe(Effect.orDie);
   const emailed = definition.email !== undefined;
   if (emailed)
-    yield* (yield* Email).send({
+    yield* (yield* Email).sendToStaff({
       to: email,
-      subject: `${inviter.name} invited you to ${definition.name}`,
-      text: `${inviter.name} invited you to work on the website of ${definition.name}. Open this link to choose a password:\n\n${link.url}\n\nIt works once, for seven days. If you didn't expect this email, you can ignore it.`,
+      texts: {
+        en: {
+          subject: `${inviter.name} invited you to ${definition.name}`,
+          text: `${inviter.name} invited you to work on the website of ${definition.name}. Open this link to choose a password:\n\n${link.url}\n\nIt works once, for seven days. If you didn't expect this email, you can ignore it.`,
+        },
+        fr: {
+          subject: `${inviter.name} vous invite chez ${definition.name}`,
+          text: `${inviter.name} vous invite à travailler sur le site de ${definition.name}. Ouvrez ce lien pour choisir un mot de passe :\n\n${link.url}\n\nIl marche une seule fois, pendant sept jours. Si vous n'attendiez pas cet e-mail, vous pouvez l'ignorer.`,
+        },
+      },
+      // Colleagues mostly speak the same one.
+      otherwise: language,
     });
   return { ...link, emailed };
 });

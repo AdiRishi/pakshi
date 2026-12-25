@@ -1,8 +1,15 @@
-import { decimalsOf, labelOf, type FieldDefinition, type Json } from "@repo/definition";
+import {
+  dayText,
+  labelOf,
+  moneyText,
+  timeOfDayText,
+  type FieldDefinition,
+  type Json,
+} from "@repo/definition";
 import { useTranslation } from "react-i18next";
 
 import type { Answer } from "../api.ts";
-import { formatDay, formatMoment, formatTimeOfDay } from "../format/dates.ts";
+import { formatMoment } from "../format/dates.ts";
 import { useClock } from "../shell/site.ts";
 import {
   isBlank,
@@ -26,9 +33,6 @@ export type Titles = Answer<"records.open">["titles"];
 export const titleIn = (titles: Titles, collection: string, id: string) =>
   titles.find((title) => title.collection === collection && title.id === id)?.title;
 
-export const moneyText = ([minor, currency]: readonly [number, string], locale: string) =>
-  (minor / 10 ** decimalsOf(currency)).toLocaleString(locale, { style: "currency", currency });
-
 /** Gives a function that says a value in one line, for a table or a summary. */
 export function useDescribe() {
   const { t } = useTranslation();
@@ -47,14 +51,14 @@ export function useDescribe() {
         return readNumber(value)?.toLocaleString(locale) ?? "";
       case "money": {
         const money = readMoney(value);
-        return money ? moneyText(money, locale) : "";
+        return money ? moneyText(...money, locale) : "";
       }
       case "boolean":
         return t(readBoolean(value) ? "common.yes" : "common.no");
       case "date":
-        return formatDay(readText(value) ?? "", locale);
+        return dayText(readText(value) ?? "", locale);
       case "time":
-        return formatTimeOfDay(readText(value) ?? "", locale);
+        return timeOfDayText(readText(value) ?? "", locale);
       case "datetime": {
         const time = readMoment(value);
         return time === undefined ? "" : formatMoment(time, clock);

@@ -25,6 +25,8 @@ const Collection = Schema.Struct({
   owned: Schema.Boolean,
   /** Shows a field only while others have these values. What was typed in it stays. */
   showIf: Schema.Record(Schema.String, Filter),
+  /** The field that names an entry, or `null` if none can. */
+  title: Schema.NullOr(Schema.String),
   /** The fields that fit into a list, the most useful first. */
   columns: Schema.Array(Schema.String),
   /** What `where` and `orderBy` can use, also `createdAt`, `updatedAt` and `publishedAt`. */

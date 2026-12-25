@@ -39,3 +39,4 @@ export const checkEmail = Effect.fnUntraced(function* (email: NewEmail) {
     return yield* refused("text", "This text is too long for an email.");
   return { to, replyTo, unsubscribe, subject, text };
 });
+export type CheckedEmail = Effect.Success<ReturnType<typeof checkEmail>>;

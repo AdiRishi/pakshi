@@ -1012,6 +1012,9 @@ importers:
       '@repo/definition':
         specifier: workspace:*
         version: link:../../packages/definition
+      '@repo/pages':
+        specifier: workspace:*
+        version: link:../../packages/pages
       '@repo/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime

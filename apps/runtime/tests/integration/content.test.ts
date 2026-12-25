@@ -1,6 +1,7 @@
 import type { SiteDefinition } from "@repo/definition";
 import { createStaffClient } from "@repo/staff-client";
-import { expect, it } from "vitest";
+import { env } from "cloudflare:workers";
+import { expect, it, vi } from "vitest";
 
 import {
   advanceTo,
@@ -27,6 +28,12 @@ const newspaper: SiteDefinition = siteOf({
       },
     },
     bookings: { made: "records", fields: { name: { kind: "text" } } },
+    home: { made: "single", fields: { title: { kind: "text", default: "Welcome" } } },
+    prices: {
+      made: "single",
+      label: "Prices",
+      fields: { month: { kind: "text", translated }, office: { kind: "text" } },
+    },
   },
 });
 
@@ -243,4 +250,74 @@ it("tells staff what goes live next, and why something didn't", async () => {
       detail: "La mise en ligne n'a pas marché. Title (anglais) : Remplissez ce champ.",
     }),
   );
+});
+
+it("says which singles a site still needs, in each of its languages", async () => {
+  await openSite(newspaper);
+  const olga = await openAsOwner();
+  const prices = { collection: "prices", id: "prices" };
+  const needed = () =>
+    olga
+      .call("attention.list", {})
+      .then((all) => all.filter(({ section }) => section === "waiting"));
+  expect(await needed()).toMatchObject([
+    {
+      title: "Prices",
+      detail: "The website needs this. Fill it in and publish it.",
+      opens: { place: "entry", ...prices },
+    },
+  ]);
+
+  const save = (language: string, revision: string | null) =>
+    olga.call("content.save_draft", {
+      ...prices,
+      language,
+      values: { month: "£9", office: "Mill Lane" },
+      seo: null,
+      revision,
+    });
+  const english = await save("en", null);
+  const shown = await olga.call("content.publish", {
+    ...prices,
+    languages: ["en"],
+    revision: english.revision,
+  });
+  expect(await needed()).toMatchObject([
+    { detail: "The website needs this in French too. Fill it in and publish it." },
+  ]);
+  const { revision } = await save("fr", shown.revision);
+  await olga.call("content.publish", { ...prices, languages: ["fr"], revision });
+  expect(await needed()).toEqual([]);
+});
+
+it("reads about what a list shows, and not the whole past of a newspaper", async () => {
+  await openSite(newspaper);
+  const olga = await openAsOwner();
+  await write(olga, "Not finished", "draft");
+  const { revision } = await write(olga, "Taken back", "back");
+  const back = { collection: "articles", id: "back", languages: ["en"] };
+  await olga.call("content.publish", { ...back, revision });
+  await olga.call("content.unpublish", back);
+  const many = "WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000)";
+  await env.DB.batch([
+    env.DB.prepare(`${many} INSERT INTO pakshi_entries
+        (collection, id, draft, summary, revision, live, created_at, updated_at)
+      SELECT 'articles', 'old' || i, '{}', '{"en":{}}', 'r', '{"en":["a","b"]}', i, i FROM n`),
+    env.DB.prepare(`${many} INSERT INTO content_articles (id, language, published_at)
+      SELECT 'old' || i, 'en', i FROM n`),
+  ]);
+
+  const batches = vi.spyOn(env.DB, "batch");
+  const list = async (show: "draft" | "published" | "changed" | "scheduled") => {
+    const { items } = await olga.call("content.list", { ...articles, show });
+    return items.map(({ id }) => id);
+  };
+  expect(await list("draft")).toEqual(["back", "draft"]);
+  expect(await list("changed")).toEqual([]);
+  expect(await list("scheduled")).toEqual([]);
+  expect((await list("published"))[0]).toBe("old3000");
+  const results = await Promise.all(batches.mock.results.map(({ value }) => value));
+  const read = results.flat().reduce((sum, { meta }) => sum + meta.rows_read, 0);
+  expect(read).toBeGreaterThan(0);
+  expect(read).toBeLessThan(200);
 });

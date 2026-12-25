@@ -14,6 +14,8 @@ import type { Names } from "./names.ts";
 export const sharedSecret = "PAKSHI_SECRET";
 /** The main address of the site, for links in email and for the way back from a payment. */
 export const addressBinding = "SITE_ADDRESS";
+/** The Runtime's own address, for links to Studio in emails to staff. */
+const studioAddressBinding = "STUDIO_ADDRESS";
 
 /**
  * Sessions of staff and visitors, their second step and the addresses of private files depend on it.
@@ -42,6 +44,7 @@ export const ownBindings = [
   "SIMULATED",
   sharedSecret,
   addressBinding,
+  studioAddressBinding,
   "PAKSHI_VERSION",
 ];
 
@@ -64,6 +67,7 @@ export function runtimeVersion(
     database,
     search,
     address,
+    studioAddress,
     secret,
     label,
     studio,
@@ -73,6 +77,7 @@ export function runtimeVersion(
     /** The database of the search, if the site has one. */
     readonly search: string | null;
     readonly address: string;
+    readonly studioAddress: string;
     readonly secret: Redacted.Redacted | null;
     readonly label: Label;
     /** What `uploadAssets` gave for its files. */
@@ -101,6 +106,7 @@ export function runtimeVersion(
       { type: "service", name: "SITE", service: names.site },
       { type: "plain_text", name: "PAKSHI_VERSION", text: build.version },
       { type: "plain_text", name: addressBinding, text: address },
+      { type: "plain_text", name: studioAddressBinding, text: studioAddress },
       { type: "version_metadata", name: "VERSION" },
       ...inherited.map((name): NewBinding => ({ type: "inherit", name, version_id: live.id })),
       ...(secret ? [{ type: "secret_text", name: sharedSecret, text: secret } as const] : []),
