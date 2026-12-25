@@ -34,7 +34,7 @@ function openEntry(first: { shared: Entry; en: Entry; fr: Entry }, { isNew = fal
   });
   const seo = { title: null, description: null, image: null };
   const read = (): Opened => ({
-    state: state(),
+    state: number > 0 ? state() : null,
     languages: [
       { language: "en", values: { ...shared, ...en }, seo, seoFromEntry: seo },
       { language: "fr", values: { ...shared, ...fr }, seo, seoFromEntry: seo },
@@ -158,6 +158,18 @@ it("ignores an answer from before the last save that arrives after it", async ()
   await draft.save();
   draft.receive(early);
   expect(draft.read()).toMatchObject({ saved: { "en/title": "Gardening for all" }, clash: null });
+});
+
+it("ignores that nobody has saved a page yet, once somebody has", async () => {
+  const { draft, read } = openEntry({ shared: {}, en: {}, fr: {} }, { isNew: true });
+  const early = read();
+  draft.change("en/title", "About us");
+  await draft.save();
+  draft.receive(early);
+  expect(draft.read()).toMatchObject({
+    saved: { "en/title": "About us" },
+    state: { revision: "1" },
+  });
 });
 
 it("goes on with a new entry when the answer to its first save got lost", async () => {

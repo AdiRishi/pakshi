@@ -240,7 +240,7 @@ export class Draft {
       return;
     }
     // It was read before the last save, so it isn't newer.
-    if (state && opened.state && opened.state.updatedAt < state.updatedAt) return;
+    if (state && (!opened.state || opened.state.updatedAt < state.updatedAt)) return;
     const isOwn = (key: string) => this.#inDoubt.some((sent) => isSame(sent[key], theirs[key]));
     const open = (clash?.keys ?? []).filter((key) => !isSame(theirs[key], edits[key]));
     const found = clashesOf(saved, unsaved(edits, saved), theirs).filter((key) => !isOwn(key));
