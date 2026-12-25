@@ -30,7 +30,7 @@ export const writeAssetsRecord = (own: readonly Asset[], earlier: readonly Asset
   return textModule(name, JSON.stringify({ own: entries(own), earlier: entries(earlier) }));
 };
 
-export const isAssetsRecord = (module: { readonly name: string }) => module.name === name;
+const isAssetsRecord = (module: { readonly name: string }) => module.name === name;
 
 export const readAssetsRecord = ({ modules }: Version) => {
   const text = modules?.find(isAssetsRecord)?.content_base64 ?? "";

@@ -6,6 +6,8 @@
   "scripts": {
     "build": "turbo run compile build",
     "check:boundaries": "turbo boundaries",
+    "check:exports": "knip",
+    "check:tests": "node tooling/testing/src/check-scripts.ts",
     "compile": "turbo run compile",
     "docs:build": "turbo run build --filter=@repo/docs",
     "docs:dev": "turbo run dev --filter=@repo/docs",
@@ -22,6 +24,7 @@
     "@oxlint/plugins": "catalog:",
     "@types/node": "catalog:",
     "blume": "catalog:",
+    "knip": "catalog:",
     "oxfmt": "catalog:",
     "oxlint": "catalog:",
     "oxlint-tsgolint": "catalog:",

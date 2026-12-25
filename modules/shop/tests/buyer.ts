@@ -34,7 +34,7 @@ const hiddenIn = (html: string) =>
     ),
   );
 
-export const home = {
+const home = {
   email: "asha@home.example",
   name: "Asha Verma",
   line1: "1 Mill Street",

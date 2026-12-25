@@ -30,7 +30,7 @@ interface DropProps {
 }
 
 /** A place to drop a file on, or to choose one. */
-export function Drop({ accept, action, hint, icon, upload, children, remove }: DropProps) {
+function Drop({ accept, action, hint, icon, upload, children, remove }: DropProps) {
   const { t, i18n } = useTranslation();
   const explain = useExplain();
   const input = useRef<HTMLInputElement>(null);

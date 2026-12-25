@@ -20,7 +20,7 @@ export const StoredFields: Schema.Codec<Stored, string> = Schema.fromJsonString(
 
 /** What is wrong with each answer, for the page that asked. */
 export type Faults = ReadonlyMap<string, Reason>;
-export const faultsIn = (problems: readonly Problem[]): Faults =>
+const faultsIn = (problems: readonly Problem[]): Faults =>
   new Map(problems.toReversed().map(({ field, reason }) => [field, reason]));
 
 /** Reads what a form of Pakshi's own pages sent, with the files that came with it. */

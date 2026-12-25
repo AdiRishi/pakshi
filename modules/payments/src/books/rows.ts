@@ -8,12 +8,12 @@ const Time = Schema.Int;
 const Maybe = Schema.NullOr(Schema.Int);
 const json = <S extends Schema.Constraint>(schema: S) => Schema.fromJsonString(schema);
 
-export const Opens = Schema.Record(Schema.String, Schema.Array(Schema.String));
+const Opens = Schema.Record(Schema.String, Schema.Array(Schema.String));
 const Every = Schema.Literals(["month", "year"]);
 export const RecordName = Schema.Struct({ collection: Schema.String, id: Schema.String });
 const Metadata = Schema.Record(Schema.String, Schema.String);
 /** One thing of a sale, with what it costs in the currency of the payment. */
-export const Line = Schema.Struct({ title: Schema.String, minor: Schema.Int });
+const Line = Schema.Struct({ title: Schema.String, minor: Schema.Int });
 export type Line = typeof Line.Type;
 const Calendar = Schema.Struct({ from: Time, periods: Schema.Int });
 

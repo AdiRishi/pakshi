@@ -34,8 +34,15 @@ jobs:
       - name: Check package boundaries
         run: pnpm check:boundaries
 
+      - name: Check that every test has a script
+        run: pnpm check:tests
+
       - name: Typecheck
         run: pnpm typecheck
+
+      # It reads the settings of Vite and Vitest, which import compiled packages.
+      - name: Check for unused files and exports
+        run: pnpm check:exports
 
       - name: Lint
         run: pnpm lint

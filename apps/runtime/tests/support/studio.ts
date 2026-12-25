@@ -9,7 +9,7 @@ export const studioAddress = "https://studio.example";
 const siteAddress = "https://site.example";
 
 const asDeployer = async () => openDeployer(studioAddress);
-export const deploy = async <Answer>(path: string, body: SiteDefinition | Json) =>
+const deploy = async <Answer>(path: string, body: SiteDefinition | Json) =>
   (await (await asDeployer()).post(path, JSON.stringify(body))).json<Answer>();
 
 /** Runs the jobs and emails that wait. */

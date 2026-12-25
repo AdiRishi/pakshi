@@ -5,7 +5,7 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
 import * as Schema from "effect/Schema";
 
-export const buildDirectory = ".cloudflare/output/v1";
+const buildDirectory = ".cloudflare/output/v1";
 
 export class BuildFailed extends Schema.TaggedError<BuildFailed, { readonly brand: unique symbol }>(
   "@pakshi/cli/BuildFailed",

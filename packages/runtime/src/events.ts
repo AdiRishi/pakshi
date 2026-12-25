@@ -19,10 +19,10 @@ const runHandler = call("site.run", {
   output: Schema.Void,
 });
 /** The site's own code, as jobs. A handler that fails runs again. */
-export const SiteJobs = calls(runHandler);
+const SiteJobs = calls(runHandler);
 
 /** What the site tells about its own work. */
-export const SiteCalls = calls(
+const SiteCalls = calls(
   /** A run on Cloudflare Workflows ended because of an error. Staff can start it again. */
   call("workflows.failed", {
     input: {

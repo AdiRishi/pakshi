@@ -3,7 +3,7 @@ import { dayOf, dayText, timeText, type Clock } from "@repo/definition";
 const upper = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
 
 /** How many days from now, on the site's clock. Yesterday is -1. */
-export const daysAway = (time: number, { timeZone }: Clock) =>
+const daysAway = (time: number, { timeZone }: Clock) =>
   (Date.parse(dayOf(time, timeZone)) - Date.parse(dayOf(Date.now(), timeZone))) / 86_400_000;
 
 /** "Today", "Tomorrow", or the day itself. */

@@ -42,7 +42,7 @@ declare global {
 
 type Accounts = NonNullable<SiteDefinition["accounts"]>;
 
-export const definitionWith = (
+const definitionWith = (
   accounts: Partial<Accounts> = {},
   site: Partial<SiteDefinition> = {},
 ): SiteDefinition => ({

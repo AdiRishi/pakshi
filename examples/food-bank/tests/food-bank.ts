@@ -10,7 +10,7 @@ import { site } from "../src/site";
 type Typed = Partial<z.input<typeof familySchema>>;
 
 /** A Monday. Every test starts at its midnight. */
-export const today = "2027-01-04";
+const today = "2027-01-04";
 
 /** A food bank that is open every day, with two partners and empty shelves. */
 export async function startFoodBank() {

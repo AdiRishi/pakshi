@@ -21,7 +21,7 @@ export function cleanName(name: string) {
 }
 
 /** The browser says what a file is, and anybody can write anything there. */
-export function cleanType(type: string) {
+function cleanType(type: string) {
   const [plain = ""] = type.toLowerCase().split(";");
   return /^[a-z]+\/[a-z0-9.+-]+$/u.test(plain) ? plain : "application/octet-stream";
 }
