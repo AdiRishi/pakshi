@@ -9,6 +9,7 @@ import { formatBytes } from "../format/bytes.ts";
 import { Detail, Details } from "../layout/details.tsx";
 import { useClock, useCollection, useSite } from "../shell/site.ts";
 import { nameOf, titleIn, useDescribe, type Titles } from "./describe.ts";
+import { isRecording, Player } from "./player.tsx";
 import {
   isBlank,
   readFile,
@@ -86,11 +87,14 @@ export function Show({ field, value, titles }: ShowProps): ReactNode {
       const file = readFile(value);
       return (
         file && (
-          <a href={file.url} target="_blank" rel="noreferrer" className={linkClass}>
-            <FileText aria-hidden className="mr-1.5 inline size-4 align-[-0.15em]" />
-            {file.name}
-            <span className="text-muted"> {formatBytes(file.bytes, locale)}</span>
-          </a>
+          <span className="grid justify-items-start gap-1.5">
+            {isRecording(file) && <Player key={file.id} file={file} label={file.name} />}
+            <a href={file.url} target="_blank" rel="noreferrer" className={linkClass}>
+              <FileText aria-hidden className="mr-1.5 inline size-4 align-[-0.15em]" />
+              {file.name}
+              <span className="text-muted"> {formatBytes(file.bytes, locale)}</span>
+            </a>
+          </span>
         )
       );
     }
