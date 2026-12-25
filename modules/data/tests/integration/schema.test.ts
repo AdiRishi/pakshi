@@ -415,3 +415,12 @@ it("keeps a release and its values for 30 days after visitors last saw it", asyn
   });
   expect((await site.list("things")).items).toMatchObject([{ name: "a", label: null }]);
 });
+
+it("checks a build again that visitors never got", async () => {
+  const site = await openSite(siteOf({ parties: collection("records", { name: text }) }));
+  const next = siteOf({ parties: collection("records", { name: text }, { unique: [["name"]] }) });
+  await site.create("parties", { name: "a" });
+  await site.prepareRelease(next);
+  await site.create("parties", { name: "a" });
+  await expect(site.prepareRelease(next)).rejects.toThrow("can't have unique");
+});
