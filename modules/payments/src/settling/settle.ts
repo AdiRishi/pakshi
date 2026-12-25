@@ -148,9 +148,11 @@ const waitForBuyer = Effect.fnUntraced(function* (
   scheduled: boolean,
 ) {
   const { batch, now, update, attemptUnchanged } = books;
-  const isOver = attempt.expiresAt !== null && attempt.expiresAt <= now;
-  if (isOver && attempt.state !== "late") return yield* close(books, provider, attempt);
-  if (isOver || !scheduled) return "open";
+  const payment = attempt.paymentId === null ? null : yield* books.payment(attempt.paymentId);
+  const isOver =
+    payment?.state === "closed" || (attempt.expiresAt !== null && attempt.expiresAt <= now);
+  if (isOver) return yield* close(books, provider, attempt);
+  if (!scheduled) return "open";
   const lookAt = Math.min(now + lookAfter(attempt.looks), attempt.expiresAt ?? Infinity);
   yield* batch([
     attemptUnchanged(attempt),
@@ -200,7 +202,7 @@ const record = Effect.fnUntraced(function* (books: Books, attempt: Attempt, answ
           lookAt,
         }),
         yield* actAt("attempt", attempt.id, lookAt),
-        ...(payment ? yield* onItsWay(books, payment) : []),
+        ...(payment && attempt.state !== "processing" ? yield* onItsWay(books, payment) : []),
       ];
       const held = payment ? yield* holdLonger(books, payment, now + 14 * 24 * 60 * minute) : [];
       yield* batch([...written, ...held]).pipe(
@@ -284,6 +286,8 @@ const receive = Effect.fnUntraced(function* (
 /** The buyer has paid, and the bank takes its time. Their place is kept, and nothing else renews. */
 const onItsWay = Effect.fnUntraced(function* (books: Books, payment: Payment) {
   const { update, unchanged, tell } = books;
+  // The clock asked for this charge, and that is written down already.
+  if (payment.state === "processing") return yield* keepAccess(books, payment);
   if (payment.state !== "open" && payment.state !== "agreed") return [];
   const about = { payment: payment.id, subscription: payment.subscriptionId };
   return [

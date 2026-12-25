@@ -149,7 +149,8 @@ export async function createRecord(
  */
 export async function checkBooks(site: Site) {
   const kept = new Map<string, number>();
-  for (const { reference, minor } of await site.bank.payments()) kept.set(reference, minor);
+  for (const { reference, minor } of await site.bank.payments())
+    if (minor > 0) kept.set(reference, minor);
   for (const { payment, minor, fails } of await site.bank.refunds())
     if (!fails) kept.set(payment, (kept.get(payment) ?? 0) - minor);
   const rows = await site.rows(`SELECT a.reference,

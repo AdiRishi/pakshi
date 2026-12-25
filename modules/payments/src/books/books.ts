@@ -50,7 +50,9 @@ const changed = "payments.changed";
 export const again = <A, E, R>(work: Effect.Effect<A, E, R>) =>
   Effect.retry(work, {
     times: 8,
-    while: (error) => Schema.is(RuleBroken)(error) && error.rule === changed,
+    while: (error) =>
+      Schema.is(RuleBroken)(error) &&
+      (error.rule === changed || (error.kind === "unique" && error.rule.startsWith("payments"))),
   });
 
 /** What a sentence for staff is about. */
@@ -61,7 +63,7 @@ export interface About {
 
 /** Reads and writes the rows of this module. The writes are statements for one batch. */
 export const Books = Effect.gen(function* () {
-  const { sql, batch, guard } = yield* Database;
+  const { sql, batch: save, guard } = yield* Database;
   const now = yield* Clock.currentTimeMillis;
   const { timeZone } = (yield* Call).release.definition;
 
@@ -88,13 +90,27 @@ export const Books = Effect.gen(function* () {
     );
   };
 
-  /** Stops the batch if this row isn't as it was read. Put it first. */
+  const isAsRead = new WeakSet<Statement<object>>();
+  const mustBeAsRead = (different: Statement<object>) => {
+    const check = guard(changed, different);
+    isAsRead.add(check);
+    return check;
+  };
+  /**
+   * Saves everything or nothing. What must be as it was read is checked first, before a statement
+   * of the same batch changes it.
+   */
+  const batch = (statements: readonly Statement<object>[]) =>
+    save([
+      ...statements.filter((statement) => isAsRead.has(statement)),
+      ...statements.filter((statement) => !isAsRead.has(statement)),
+    ]);
+  /** Stops the batch if this row isn't as it was read, and then everything is decided again. */
   const unchanged = (
     table: "payments" | "payments_subscriptions",
     { id, version }: { readonly id: string; readonly version: number },
   ) =>
-    guard(
-      changed,
+    mustBeAsRead(
       sql.unsafe<object>(
         `SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM ${table} WHERE id = ? AND version = ?)`,
         [id, version],
@@ -103,14 +119,12 @@ export const Books = Effect.gen(function* () {
   /** Stops the batch if this finds something, so that everything is decided again. */
   const changedIf = (found: Statement<object>) => guard(changed, found);
   const attemptUnchanged = ({ id, state, looks }: AttemptRow) =>
-    guard(
-      changed,
+    mustBeAsRead(
       sql`SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM payments_attempts
         WHERE id = ${id} AND state = ${state} AND looks = ${looks})`,
     );
   const refundUnchanged = ({ id, state, tries }: RefundRow) =>
-    guard(
-      changed,
+    mustBeAsRead(
       sql`SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM payments_refunds
         WHERE id = ${id} AND state = ${state} AND tries = ${tries})`,
     );
@@ -131,12 +145,12 @@ export const Books = Effect.gen(function* () {
 
   const payments = (where: Statement<object>) =>
     Effect.flatMap(
-      sql<object>`SELECT * FROM payments WHERE ${where} ORDER BY created_at, id`,
+      sql<object>`SELECT * FROM payments WHERE ${where} ORDER BY created_at, rowid`,
       readPayments,
     );
   const subscriptions = (where: Statement<object>) =>
     Effect.flatMap(
-      sql<object>`SELECT * FROM payments_subscriptions WHERE ${where} ORDER BY created_at, id`,
+      sql<object>`SELECT * FROM payments_subscriptions WHERE ${where} ORDER BY created_at, rowid`,
       readSubscriptions,
     );
   const attempts = (where: Statement<object>) =>
@@ -146,7 +160,7 @@ export const Books = Effect.gen(function* () {
     );
   const refunds = (where: Statement<object>) =>
     Effect.flatMap(
-      sql<object>`SELECT * FROM payments_refunds WHERE ${where} ORDER BY created_at, id`,
+      sql<object>`SELECT * FROM payments_refunds WHERE ${where} ORDER BY created_at, rowid`,
       readRefunds,
     );
   /** For lists that staff page through. */
