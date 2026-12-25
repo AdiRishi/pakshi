@@ -17,7 +17,7 @@ These rules hold for every table:
 
 The inputs and outputs are in `modules/data/src/contract`. Three things that the types there don't say:
 
-- `data.get` for a `single()` has the collection's name as `id`. Answer the defaults before staff first publish it. Answer `null` only if a required field has no default, and the SDK names that field.
+- `data.get` for a `single()` has the collection's name as `id`. Answer the defaults before staff first publish it, and in a language in which they haven't, what all languages share with the defaults of the rest. Answer `null` only if a required field has no default, and the SDK names that field.
 - `data.write` with an `upsert` has a new `id` for the case that there is no record yet.
 - `mine` with `include: ["account"]` names the owner of a record.
 
