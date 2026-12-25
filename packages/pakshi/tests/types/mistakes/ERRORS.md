@@ -2,8 +2,8 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer, as an agent reads it. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A line longer than 420 characters is cut.
 
-- 166 mistakes.
-- 82 answer with a sentence of Pakshi's in the first line.
+- 182 mistakes.
+- 98 answer with a sentence of Pakshi's in the first line.
 - 8 have the sentence in a later line.
 - 76 are TypeScript's own message.
 
@@ -1678,7 +1678,7 @@ timezone: "Europe/London",
 ```
 
 ```text
-Type 'string' is not assignable to type 'Problem<"Pakshi has no \"timezone\". Put another author's feature in extensions.">'.
+Type 'string' is not assignable to type 'Problem<"Write timeZone, with a capital Z.">'.
 ```
 
 ## 173. A definition without its languages
@@ -1689,4 +1689,188 @@ defineSite({ name: "x", timeZone: "Europe/London", data: {} });
 
 ```text
 Argument of type '{ name: "x"; timeZone: "Europe/London"; data: {}; }' is not assignable to parameter of type 'Check<{ name: "x"; timeZone: "Europe/London"; data: {}; }> & { readonly languages: Problem<"Say which languages the site is in, as in languages: [\"en-GB\"]. The first is the main one.">; }'.
+```
+
+## 174. field.email
+
+```ts
+records({ fields: { email: field.email() } });
+```
+
+```text
+Property 'kind' is missing in type 'Unavailable<"Use field.text({ format: \"email\" }).">' but required in type '{ readonly kind: string; }'.
+```
+
+## 175. field.string
+
+```ts
+records({ fields: { name: field.string({ optional: true }) } });
+```
+
+```text
+Property 'kind' is missing in type 'Unavailable<"Use field.text().">' but required in type '{ readonly kind: string; }'.
+```
+
+```ts
+records({ fields: { name: field.string({ optional: true }) } });
+```
+
+```text
+Object literal may only specify known properties, and 'optional' does not exist in type 'Problem<"Use field.text().">'.
+```
+
+## 176. field.enum
+
+```ts
+records({ fields: { kind: field.enum(["a", "b"]) } });
+```
+
+```text
+Property 'kind' is missing in type 'Unavailable<"Use field.select({ options: [\"a\", \"b\"] }).">' but required in type '{ readonly kind: string; }'.
+```
+
+```ts
+records({ fields: { kind: field.enum(["a", "b"]) } });
+```
+
+```text
+Property '"Use field.select({ options: [\"a\", \"b\"] })."' is missing in type 'string[]' but required in type 'Problem<"Use field.select({ options: [\"a\", \"b\"] }).">'.
+```
+
+## 177. field.relation
+
+```ts
+records({ fields: { courseId: field.relation("courses") } });
+```
+
+```text
+Property 'kind' is missing in type 'Unavailable<"Use field.reference({ to: \"collection\" }), in a field called like courseId.">' but required in type '{ readonly kind: string; }'.
+```
+
+```ts
+records({ fields: { courseId: field.relation("courses") } });
+```
+
+```text
+Argument of type 'string' is not assignable to parameter of type 'Problem<"Use field.reference({ to: \"collection\" }), in a field called like courseId.">'.
+```
+
+## 178. "collections" for data
+
+```ts
+defineSite({ ...basics, data: {}, collections: {} });
+```
+
+```text
+Property '"Pakshi calls this \"data\". Write data: { ... }."' is missing in type '{}' but required in type 'Problem<"Pakshi calls this \"data\". Write data: { ... }.">'.
+```
+
+## 179. "auth" for accounts
+
+```ts
+defineSite({ ...basics, data: {}, auth: { providers: ["google"] } });
+```
+
+```text
+Object literal may only specify known properties, and 'providers' does not exist in type 'Problem<"Pakshi calls this \"accounts\". Write accounts: { join: \"anyone\" }.">'.
+```
+
+## 180. findMany
+
+```ts
+await school.data.courses.findMany({ where: { title: "x" } });
+```
+
+```text
+Object literal may only specify known properties, and 'where' does not exist in type 'Problem<"Use list({ where }), or all({ where }) for every match.">'.
+```
+
+## 181. find
+
+```ts
+await school.data.courses.find({ slug: "raag-yaman" });
+```
+
+```text
+Object literal may only specify known properties, and 'slug' does not exist in type 'Problem<"Use get({ slug }) for one, and list({ where }) for several.">'.
+```
+
+## 182. findFirst
+
+```ts
+await food.data.referrals.findFirst({ where: { family: "Okafor" } });
+```
+
+```text
+Object literal may only specify known properties, and 'where' does not exist in type 'Problem<"Use list({ where, limit: 1 }), and take items[0].">'.
+```
+
+## 183. insert
+
+```ts
+await food.data.referrals.insert({ family: "Okafor", people: 4 });
+```
+
+```text
+Object literal may only specify known properties, and 'family' does not exist in type 'Problem<"Use create({ ... }).">'.
+```
+
+## 184. remove
+
+```ts
+await food.data.referrals.remove("id");
+```
+
+```text
+Argument of type 'string' is not assignable to parameter of type 'Problem<"Use delete(id).">'.
+```
+
+## 185. take
+
+```ts
+await school.data.courses.list({ take: 5 });
+```
+
+```text
+Type 'number' is not assignable to type 'Problem<"Use limit.">'.
+```
+
+## 186. skip
+
+```ts
+await school.data.courses.list({ limit: 10, skip: 10 });
+```
+
+```text
+Type 'number' is not assignable to type 'Problem<"Use cursor, with the nextCursor of the page before.">'.
+```
+
+## 187. sort
+
+```ts
+await school.data.courses.list({ sort: { title: "asc" } });
+```
+
+```text
+Object literal may only specify known properties, and 'title' does not exist in type 'Problem<"Use orderBy, as in orderBy: { day: \"asc\" }.">'.
+```
+
+## 188. populate
+
+```ts
+await food.data.referrals.list({ populate: ["account"] });
+```
+
+```text
+Property '"Use include, as in include: { course: true }."' is missing in type 'string[]' but required in type 'Problem<"Use include, as in include: { course: true }.">'.
+```
+
+## 189. filter
+
+```ts
+await food.data.referrals.list({ filter: { family: "Okafor" } });
+```
+
+```text
+Object literal may only specify known properties, and 'family' does not exist in type 'Problem<"Use where.">'.
 ```

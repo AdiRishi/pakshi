@@ -134,3 +134,8 @@ it("says how to turn on a feature that is off", () => {
     'Add payments: { currencies: { GBP: "stripe" } } to defineSite in src/site.ts.',
   );
 });
+
+it("says what to write for a name from another tool, where the compiler lets the call through", () => {
+  // oxlint-disable-next-line typescript/no-deprecated -- The wrong name is what this is about.
+  expect(() => field.email()).toThrow('Use field.text({ format: "email" }).');
+});

@@ -5,6 +5,7 @@ import type { Problem } from "./advice.ts";
 import type { Without } from "./field-values.ts";
 import type { BlockValues } from "./field-values.ts";
 import type { Currency, Money } from "./money.ts";
+import { otherNames, type OtherNames } from "./other-names.ts";
 import type {
   FileValue,
   ImageValue,
@@ -132,7 +133,23 @@ type ProblemsInText<F> = {
     : Problem<"include doesn't reach into a text. Make the reference a field beside it.">;
 };
 
-interface FieldFunctions {
+/** What a field is called elsewhere. */
+const elsewhere = {
+  /** @deprecated */ string: "Use field.text().",
+  /** @deprecated */ email: 'Use field.text({ format: "email" }).',
+  /** @deprecated */ url: 'Use field.text({ format: "url" }).',
+  /** @deprecated */ enum: 'Use field.select({ options: ["a", "b"] }).',
+  /** @deprecated */ markdown: "Use field.richText().",
+  /** @deprecated */ relation:
+    'Use field.reference({ to: "collection" }), in a field called like courseId.',
+  /** @deprecated */ array:
+    "Use field.list({ fields: { ... } }), or field.select({ options, many: true }).",
+  /** @deprecated */ integer: "Use field.number(). It is whole unless you set decimals.",
+  /** @deprecated */ timestamp: "Use field.datetime().",
+  /** @deprecated */ id: "Every entry has an id already. For a link to another collection use field.reference.",
+} as const;
+
+interface FieldFunctions extends OtherNames<typeof elsewhere> {
   text<
     O extends boolean = false,
     P extends boolean = false,
@@ -371,6 +388,7 @@ const kind = (name: FieldDefinition["kind"]) => (options?: Without<FieldDefiniti
 
 /** Every kind of field. The same ones describe content, records, forms, actions and workflows. */
 export const field: FieldFunctions = {
+  ...otherNames(elsewhere),
   text: kind("text"),
   slug: kind("slug"),
   richText: ({ blocks, ...options } = {}) => {

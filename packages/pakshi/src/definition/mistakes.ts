@@ -190,8 +190,24 @@ export type Check<S> = {
       ? [Needing<S, K>] extends [never]
         ? Part<S, K>
         : Problem<Needing<S, K>>
-      : Problem<`Pakshi has no "${K & string}". Put another author's feature in extensions.`>;
+      : Problem<UnknownKey<K>>;
 };
+/** What a key is called in other tools, or that Pakshi has none like it. */
+type UnknownKey<K> = K extends "collections" | "schema" | "models" | "tables"
+  ? 'Pakshi calls this "data". Write data: { ... }.'
+  : K extends "auth" | "users"
+    ? 'Pakshi calls this "accounts". Write accounts: { join: "anyone" }.'
+    : K extends "locales" | "i18n"
+      ? 'Pakshi calls this "languages". Write languages: ["en", "fr"].'
+      : K extends "timezone" | "tz"
+        ? "Write timeZone, with a capital Z."
+        : K extends "stripe" | "razorpay"
+          ? 'Write payments: { currencies: { GBP: "stripe" } }.'
+          : K extends "routes"
+            ? "Pages are files in src/routes."
+            : K extends "plugins" | "modules"
+              ? 'Pakshi calls this "extensions".'
+              : `Pakshi has no "${K & string}". Put another author's feature in extensions.`;
 
 /** What a site must say about itself. A missing one is reported by its name. */
 export type Missing<S> = GaveUp<S> extends true ? unknown : MustSay<S>;

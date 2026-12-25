@@ -18,7 +18,11 @@ import type {
   New,
   Simplify,
   Fields,
+  OtherNames,
+  Problem,
 } from "@repo/module/site";
+
+import type { otherReads, otherWrites } from "./client.ts";
 
 export type Page<T> = {
   readonly items: readonly T[];
@@ -31,16 +35,32 @@ export type One<I extends PropertyKey, P> = {
   include?: { readonly [K in I]?: true };
   /** Adds the fields marked `private`. Check that this visitor may see them first. */
   withPrivate?: P;
+  /** @deprecated */ populate?: Problem<"Use include, as in include: { course: true }.">;
+  /** @deprecated */ with?: Problem<"Use include, as in include: { course: true }.">;
+  /** @deprecated */ depth?: Problem<"Use include, as in include: { course: true }.">;
+  /** @deprecated */ locale?: Problem<"Use language.">;
 };
 type Filtered<Allowed, W> = {
   /** As in `{ status: "open", seats: { gte: 2 }, repliedAt: null }`. Every line must match. */
   where?: W & Checked<W, Allowed>;
+  /** @deprecated */ filter?: Problem<"Use where.">;
 };
-type Sorted<C> = { orderBy?: OrderOf<C> };
+type Sorted<C> = {
+  orderBy?: OrderOf<C>;
+  /** @deprecated */ sort?: Problem<'Use orderBy, as in orderBy: { day: "asc" }.'>;
+  /** @deprecated */ order?: Problem<'Use orderBy, as in orderBy: { day: "asc" }.'>;
+  /** @deprecated */ sortBy?: Problem<'Use orderBy, as in orderBy: { day: "asc" }.'>;
+};
 type Paged = {
   /** Up to 100. The default is 25. */
   limit?: number;
   cursor?: string | null;
+  /** @deprecated */ take?: Problem<"Use limit.">;
+  /** @deprecated */ first?: Problem<"Use limit.">;
+  /** @deprecated */ pageSize?: Problem<"Use limit.">;
+  /** @deprecated */ perPage?: Problem<"Use limit.">;
+  /** @deprecated */ skip?: Problem<"Use cursor, with the nextCursor of the page before.">;
+  /** @deprecated */ offset?: Problem<"Use cursor, with the nextCursor of the page before.">;
 };
 
 type With<C, All, I extends keyof All, P extends boolean, L, Whole extends boolean = true> = [
@@ -67,7 +87,9 @@ type Args<Needs, L, O> = Needs extends true
 
 /** Reads are the same for every collection. */
 declare const reads: unique symbol;
-interface Reads<C, All, L, Needs, Key = KeyOf<C>, Allowed = WhereOf<C>> {
+interface Reads<C, All, L, Needs, Key = KeyOf<C>, Allowed = WhereOf<C>> extends OtherNames<
+  typeof otherReads
+> {
   /** For the types only. */
   readonly [reads]?: { readonly of: C; readonly language: L };
   /** One, by its ID or by something unique, as in `get({ slug })`. `null` if there is none. */
@@ -130,7 +152,7 @@ type NewOf<F extends Fields, O, Mine> = Simplify<
 >;
 
 /** Each of these returns the saved record. If nothing was saved, it throws a `Refusal`, so you can't miss it. */
-interface Writes<C, F extends Fields, O, Mine, L> {
+interface Writes<C, F extends Fields, O, Mine, L> extends OtherNames<typeof otherWrites> {
   /** Refusals: "invalid", "out_of_range", "duplicate", "full". */
   create(values: NewOf<F, O, Mine>, options?: GivenId): Promise<ReadOne<C, false, L>>;
   /** Fields that you leave out stay as they are. Refusals: those of `create`, "not_found" and "condition". */

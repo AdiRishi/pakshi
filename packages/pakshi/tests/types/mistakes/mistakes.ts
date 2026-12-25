@@ -942,3 +942,53 @@ look<string | undefined>((await misspelt.data.notes.get("id"))?.text);
 // 173. A definition without its languages
 // @ts-expect-error
 defineSite({ name: "x", timeZone: "Europe/London", data: {} });
+
+// 174 to 189: names from other tools
+// 174. field.email
+// @ts-expect-error
+records({ fields: { email: field.email() } });
+// 175. field.string
+// @ts-expect-error
+records({ fields: { name: field.string({ optional: true }) } });
+// 176. field.enum
+// @ts-expect-error
+records({ fields: { kind: field.enum(["a", "b"]) } });
+// 177. field.relation
+// @ts-expect-error
+records({ fields: { courseId: field.relation("courses") } });
+// 178. "collections" for data
+// @ts-expect-error
+defineSite({ ...basics, data: {}, collections: {} });
+// 179. "auth" for accounts
+// @ts-expect-error
+defineSite({ ...basics, data: {}, auth: { providers: ["google"] } });
+// 180. findMany
+// @ts-expect-error
+await school.data.courses.findMany({ where: { title: "x" } });
+// 181. find
+// @ts-expect-error
+await school.data.courses.find({ slug: "raag-yaman" });
+// 182. findFirst
+// @ts-expect-error
+await food.data.referrals.findFirst({ where: { family: "Okafor" } });
+// 183. insert
+// @ts-expect-error
+await food.data.referrals.insert({ family: "Okafor", people: 4 });
+// 184. remove
+// @ts-expect-error
+await food.data.referrals.remove("id");
+// 185. take
+// @ts-expect-error
+await school.data.courses.list({ take: 5 });
+// 186. skip
+// @ts-expect-error
+await school.data.courses.list({ limit: 10, skip: 10 });
+// 187. sort
+// @ts-expect-error
+await school.data.courses.list({ sort: { title: "asc" } });
+// 188. populate
+// @ts-expect-error
+await food.data.referrals.list({ populate: ["account"] });
+// 189. filter
+// @ts-expect-error
+await food.data.referrals.list({ filter: { family: "Okafor" } });

@@ -62,6 +62,7 @@ export {
   type Money,
   type Amount,
 } from "./site/money.ts";
+export { otherNames, type OtherNames } from "./site/other-names.ts";
 export { refuseText } from "./site/refuse-text.ts";
 export type {
   RichTextMark,
