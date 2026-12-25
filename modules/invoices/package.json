@@ -1,0 +1,19 @@
+{
+  "name": "@repo/invoices",
+  "private": true,
+  "description": "Makes invoices and credit notes with consecutive numbers, for the shop and for payments.",
+  "type": "module",
+  "exports": {
+    "./rules": "./dist/rules/index.js"
+  },
+  "scripts": {
+    "compile": "rm -rf dist && tsc",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit && tsc -p tests"
+  },
+  "devDependencies": {
+    "@repo/typescript-config": "workspace:*",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

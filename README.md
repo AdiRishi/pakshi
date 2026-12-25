@@ -49,6 +49,7 @@ staff ─> Studio ─> Runtime
 | `modules/stripe`            | Collects money for `modules/payments` with Stripe.                                                                             |
 | `modules/razorpay`          | Collects money for `modules/payments` with Razorpay.                                                                           |
 | `modules/mips`              | Collects money for `modules/payments` with mIPS.                                                                               |
+| `modules/invoices`          | Makes invoices and credit notes with consecutive numbers, for the shop and for payments.                                       |
 | `modules/shop`              | Sells goods with stock, delivery and discount codes, and keeps the orders.                                                     |
 | `modules/search`            | Finds what staff have published, by its meaning and by its words.                                                              |
 | `modules/transcripts`       | Writes down what is said in a recording that staff uploaded.                                                                   |
