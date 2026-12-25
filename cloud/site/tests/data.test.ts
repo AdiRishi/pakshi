@@ -116,7 +116,7 @@ it("lets a deployment take the place of a restore of which no data came", async 
   const build = await yara.upload("one");
   await ask((cloud) => cloud.data.startRestore({ params, payload: { build, backup: "b1" } }));
   await local.advance("0 minutes");
-  expect((await yara.status()).notices).toMatchObject([{ title: "A restore hasn't finished" }]);
+  expect((await yara.status()).notices).toMatchObject([{ command: "npx pakshi restore <folder>" }]);
   await yara.deploy("two");
   expect(await yara.page()).toBe("two");
   expect(await yara.status()).toMatchObject({ restoring: false, notices: [] });

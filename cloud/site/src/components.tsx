@@ -1,3 +1,4 @@
+import type { Notice } from "@repo/cloud-contract";
 import { useHydrated, useRouter } from "@tanstack/react-router";
 import { type ComponentProps, type ReactNode, useState, useTransition } from "react";
 import { z } from "zod";
@@ -46,6 +47,20 @@ export function Command({ children }: { readonly children: string }) {
     </div>
   );
 }
+
+/** What whoever works on a project should know about its data. */
+export const Notices = ({ notices }: { readonly notices: readonly Notice[] }) =>
+  notices.map(({ title, text, command }) => (
+    <section key={title} className="mt-8 max-w-xl">
+      <h2>{title}</h2>
+      <p className="mt-2 break-words">{text}</p>
+      {command !== null && (
+        <div className="mt-3">
+          <Command>{command}</Command>
+        </div>
+      )}
+    </section>
+  ));
 
 /**
  * The main button of a page. Before React runs, the browser would send the form itself and lose what
