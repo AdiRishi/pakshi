@@ -40,12 +40,13 @@ export const readAssetsRecord = ({ modules }: Version) => {
 };
 
 /** Vite puts a hash of the content in these names, so an old one can't show anything wrong. */
-export const isImmutable = ({ path }: Asset) => /^\/(?:studio\/)?assets\//u.test(path);
+const isImmutable = ({ path }: Pick<Asset, "path">) => /^\/(?:studio\/)?assets\//u.test(path);
 
-/** The files that a page of this version can still ask for later. */
-export const assetsToKeep = (version: Version, next: readonly Asset[]) => {
+/** The files that a page from before can still ask for later. */
+export const filesToKeep = <File extends Pick<Asset, "path">>(
+  before: readonly File[],
+  next: readonly Pick<Asset, "path">[],
+) => {
   const replaced = new Set(next.map(({ path }) => path));
-  return readAssetsRecord(version).own.filter(
-    (asset) => isImmutable(asset) && !replaced.has(asset.path),
-  );
+  return before.filter((file) => isImmutable(file) && !replaced.has(file.path));
 };

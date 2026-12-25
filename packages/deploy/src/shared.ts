@@ -24,10 +24,12 @@ export {
   findBucket,
   findDatabase,
 } from "./cloudflare/storage.ts";
+export { createVectors, deleteVectors, findVectors } from "./cloudflare/vectors.ts";
 export type { NewBinding } from "./cloudflare/workers.ts";
 export { Progress } from "./progress.ts";
-export { isImmutable } from "./site/assets-record.ts";
-export { deploymentCalls, openKey, runtimeAsker } from "./site/ask-runtime.ts";
+export { deploymentCalls, openKey, orderHeaders, runtimeAsker } from "./site/ask-runtime.ts";
+export { filesToKeep } from "./site/assets-record.ts";
+export { isOwnSecret, runtimeBindings, SecretName, siteBindings } from "./site/bindings.ts";
 export {
   DefinitionRefused,
   NoAnswer,
@@ -35,5 +37,4 @@ export {
   SecretsMissing,
   SiteCrashed,
 } from "./site/errors.ts";
-export { isOwnSecret } from "./site/runtime-version.ts";
 export { readRelease, releasePath, testRelease, waitEverywhere } from "./site/test-release.ts";

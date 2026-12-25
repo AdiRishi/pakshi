@@ -46,10 +46,7 @@ const filters = ["collection", "entry"];
  * Makes an index, or finishes one. Without its filters it would find nothing in some collections,
  * and Cloudflare adds a filter only to what is saved after it.
  */
-export const createVectors = Effect.fn("createVectors")(function* (
-  name: string,
-  mark: string,
-) {
+export const createVectors = Effect.fn("createVectors")(function* (name: string, mark: string) {
   const { id } = yield* Account;
   const indexes = `/accounts/${id}/vectorize/v2/indexes`;
   const doing = `create the search index ${name}`;

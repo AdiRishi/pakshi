@@ -1,23 +1,13 @@
 import * as Effect from "effect/Effect";
 import type * as Redacted from "effect/Redacted";
-import * as Schema from "effect/Schema";
 
+import { isOwnSecret } from "./site/bindings.ts";
 import { type ClaimedWorker, claimWorkers } from "./site/claim.ts";
 import { copyVersion, secretNames } from "./site/copy-version.ts";
 import { writeLabel } from "./site/label.ts";
 import { checkOwner, lookAtSite } from "./site/look.ts";
 import { replaceLive } from "./site/replace-live.ts";
 import { openRuntime } from "./site/runtime-client.ts";
-import { isOwnSecret } from "./site/runtime-version.ts";
-
-export const SecretName = Schema.String.check(
-  Schema.isPattern(/^[A-Z][A-Z0-9_]*$/u, {
-    message: "Use capital letters, numbers and underscores, such as STRIPE_SECRET_KEY",
-  }),
-  Schema.makeFilter((name) =>
-    isOwnSecret(name) || name.startsWith("PAKSHI_") ? "Pakshi sets this one itself" : true,
-  ),
-);
 
 /** `null` takes the secret away. The same code goes on with it, so nothing has to be deployed. */
 const changeSecret = Effect.fn("changeSecret")(function* (

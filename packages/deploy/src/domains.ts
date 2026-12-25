@@ -9,13 +9,14 @@ import {
 } from "./cloudflare/domains.ts";
 import { Progress } from "./progress.ts";
 import { AskHostname } from "./site/ask-hostname.ts";
+import { addressBinding } from "./site/bindings.ts";
 import { copyVersion } from "./site/copy-version.ts";
 import { keepAsking, NotYet } from "./site/keep-asking.ts";
 import { writeLabel } from "./site/label.ts";
 import { type LiveSite, lookAtLiveSite } from "./site/look.ts";
 import { replaceLive } from "./site/replace-live.ts";
 import { openRuntime } from "./site/runtime-client.ts";
-import { addressBinding, readText } from "./site/runtime-version.ts";
+import { readText } from "./site/runtime-version.ts";
 import { readRelease, releasePath } from "./site/test-release.ts";
 
 export const Hostname = Schema.String.check(

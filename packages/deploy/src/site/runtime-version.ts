@@ -6,54 +6,20 @@ import { fingerprint } from "../build/fingerprint.ts";
 import { type RuntimeBuild, runtimeCompatibility } from "../build/runtime-build.ts";
 import type { Asset } from "../cloudflare/assets.ts";
 import type { NewBinding, NewVersion, Version } from "../cloudflare/workers.ts";
-import { studioBinding, writeAssetsRecord } from "./assets-record.ts";
+import { writeAssetsRecord } from "./assets-record.ts";
+import { ownBindings, runtimeBindings, sharedSecret } from "./bindings.ts";
 import { secretNames } from "./copy-version.ts";
 import { type Label, writeLabel } from "./label.ts";
 import type { Names } from "./names.ts";
 
-export const sharedSecret = "PAKSHI_SECRET";
-/** The main address of the site, for links in email and for the way back from a payment. */
-export const addressBinding = "SITE_ADDRESS";
-
-/**
- * Sessions of staff and visitors, their second step and the addresses of private files depend on it.
- * It is made once, and every later version takes it over.
- */
 const lastingKey = "PAKSHI_KEY";
 
 const newKey = () => Redacted.make(randomBytes(32).toString("hex"));
 
-/** The names that a secret can't have, because Pakshi sets them. */
-export const ownBindings = [
-  "DB",
-  "JOBS",
-  "FILES",
-  "IMAGES",
-  "EMAIL",
-  "SEARCH",
-  "AI",
-  "VECTORS",
-  "SITE",
-  "CANDIDATE",
-  "WORKFLOWS",
-  "PAKSHI",
-  "ASSETS",
-  "VERSION",
-  studioBinding,
-  "PAKSHI_KEY",
-  "SIMULATED",
-  sharedSecret,
-  addressBinding,
-  "PAKSHI_VERSION",
-];
-
-/** A secret that Pakshi made, and that nobody has to know. */
-export const isOwnSecret = (name: string) => ownBindings.includes(name);
-
 export const readText = ({ bindings = [] }: Version, name: string) =>
   bindings.find((binding) => binding.name === name)?.text;
 
-/** Changes with the code, and with what this file gives to it. */
+/** Changes with the code, and with what it is bound to. */
 export const runtimeFingerprint = (build: RuntimeBuild) =>
   fingerprint([build.fingerprint, ...ownBindings]);
 
@@ -81,34 +47,31 @@ export function runtimeVersion(
     readonly studio: { readonly proof: Redacted.Redacted; readonly kept: readonly Asset[] };
   },
 ): NewVersion {
-  const inherited = secretNames(live).filter((name) => !(secret && name === sharedSecret));
+  const inherit = (name: string) =>
+    ({ type: "inherit", name, version_id: live.id }) satisfies NewBinding;
+  const kept = secretNames(live);
   return {
     main: build.main,
     modules: [...build.modules, writeAssetsRecord(build.studio, studio.kept)],
     compatibility: runtimeCompatibility,
     bindings: [
-      { type: "d1", name: "DB", id: database },
-      { type: "queue", name: "JOBS", queue_name: names.jobs },
-      { type: "r2_bucket", name: "FILES", bucket_name: names.bucket },
-      { type: "images", name: "IMAGES" },
-      { type: "assets", name: studioBinding },
-      { type: "send_email", name: "EMAIL" },
-      ...(search === null
-        ? []
-        : [
-            { type: "d1", name: "SEARCH", id: search } as const,
-            { type: "ai", name: "AI" } as const,
-            { type: "vectorize", name: "VECTORS", index_name: names.searchIndex } as const,
-          ]),
-      { type: "service", name: "SITE", service: names.site },
-      { type: "plain_text", name: "PAKSHI_VERSION", text: build.version },
-      { type: "plain_text", name: addressBinding, text: address },
-      { type: "version_metadata", name: "VERSION" },
-      ...inherited.map((name): NewBinding => ({ type: "inherit", name, version_id: live.id })),
-      ...(secret ? [{ type: "secret_text", name: sharedSecret, text: secret } as const] : []),
-      ...(inherited.includes(lastingKey)
-        ? []
-        : [{ type: "secret_text", name: lastingKey, text: newKey() } as const]),
+      ...runtimeBindings({
+        database,
+        bucket: names.bucket,
+        search: search === null ? null : { database: search, index: names.searchIndex },
+        address,
+        version: build.version,
+        JOBS: { type: "queue", queue_name: names.jobs },
+        EMAIL: { type: "send_email" },
+        SITE: { type: "service", service: names.site },
+        CANDIDATE: null,
+        VERSION: { type: "version_metadata" },
+        PAKSHI_SECRET: secret ? { type: "secret_text", text: secret } : inherit(sharedSecret),
+        PAKSHI_KEY: kept.includes(lastingKey)
+          ? inherit(lastingKey)
+          : { type: "secret_text", text: newKey() },
+      }),
+      ...kept.filter((name) => name !== sharedSecret && name !== lastingKey).map(inherit),
     ],
     assets: { proof: studio.proof, workerFirst: true },
     tag: writeLabel(label),

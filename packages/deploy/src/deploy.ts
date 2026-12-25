@@ -13,7 +13,8 @@ import { type NewBinding, readVersion, setSchedule } from "./cloudflare/workers.
 import { createWorkflow } from "./cloudflare/workflows.ts";
 import { everyMinute, isPaired, type Plan } from "./plan.ts";
 import { Progress } from "./progress.ts";
-import { assetsToKeep, writeAssetsRecord } from "./site/assets-record.ts";
+import { filesToKeep, readAssetsRecord, writeAssetsRecord } from "./site/assets-record.ts";
+import { addressBinding, siteBindings } from "./site/bindings.ts";
 import { type ClaimedWorker, claimWorkers } from "./site/claim.ts";
 import { writeLabel } from "./site/label.ts";
 import {
@@ -23,13 +24,7 @@ import {
   uploadOverLive,
 } from "./site/replace-live.ts";
 import { openRuntime, type RuntimeClient } from "./site/runtime-client.ts";
-import {
-  addressBinding,
-  readText,
-  runtimeFingerprint,
-  runtimeVersion,
-  sharedSecret,
-} from "./site/runtime-version.ts";
+import { readText, runtimeFingerprint, runtimeVersion } from "./site/runtime-version.ts";
 import { switchTo } from "./site/switch.ts";
 
 /**
@@ -84,7 +79,10 @@ const uploadFiles = Effect.fn("uploadFiles")(function* (
   files: readonly AssetWithBytes[],
 ) {
   const earlier = label
-    ? assetsToKeep(yield* readVersion(name, live.id, { withCode: true }), files)
+    ? filesToKeep(
+        readAssetsRecord(yield* readVersion(name, live.id, { withCode: true })).own,
+        files,
+      )
     : [];
   return yield* uploadAssets(
     ownAssets(name),
@@ -213,27 +211,22 @@ export const deploySite = Effect.fn("deploySite")(function* <E = never, R = neve
     modules: [...build.modules, writeAssetsRecord(build.assets, kept)],
     compatibility: build.compatibility,
     bindings: [
-      {
-        type: "service",
-        name: "PAKSHI",
-        service: names.runtime,
-        props: { door: "site", release },
-      },
-      { type: "assets", name: "ASSETS" },
-      { type: "version_metadata", name: "VERSION" },
-      ...(build.definition.handlers.workflows.length
-        ? [
-            {
-              type: "workflow" as const,
-              name: "WORKFLOWS",
-              workflow_name: names.workflows,
-              class_name: workflowClass,
-            },
-          ]
-        : []),
-      pair.secret
-        ? { type: "secret_text", name: sharedSecret, text: pair.secret }
-        : { type: "inherit", name: sharedSecret, version_id: site.live.id },
+      ...siteBindings(build.definition, {
+        PAKSHI: {
+          type: "service",
+          service: names.runtime,
+          props: { door: "site", release },
+        },
+        WORKFLOWS: {
+          type: "workflow",
+          workflow_name: names.workflows,
+          class_name: workflowClass,
+        },
+        VERSION: { type: "version_metadata" },
+        PAKSHI_SECRET: pair.secret
+          ? { type: "secret_text", text: pair.secret }
+          : { type: "inherit", version_id: site.live.id },
+      }),
       ...build.definition.secrets.map((name): NewBinding => ({
         type: "inherit",
         name,

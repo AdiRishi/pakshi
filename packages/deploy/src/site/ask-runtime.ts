@@ -40,11 +40,17 @@ const makeKey = Effect.fnUntraced(function* (database: string) {
 export const openKey = (database: string) =>
   Effect.cachedWithTTL(makeKey(database), `${deployerKeyMinutes} minutes`);
 
+/** The headers with which one version of a Runtime takes orders. Any other version says 404. */
+export const orderHeaders = (key: Redacted.Redacted, version: string) => ({
+  Authorization: `Bearer ${Redacted.value(key)}`,
+  [versionHeaderName]: version,
+});
+
 export interface RuntimeAddress<E, R> {
   /** Such as "The new version of Pakshi's Runtime". */
   readonly who: string;
   readonly url: string;
-  /** The version that must answer. Any other one says 404. */
+  /** The version that must answer. */
   readonly version: string;
   /** What leads a request to this version while visitors get another one. */
   readonly headers: { readonly [name: string]: string };
@@ -57,9 +63,7 @@ export function runtimeAsker<E, R>({ who, url, version, headers, key }: RuntimeA
     Effect.map(key, (key) =>
       request.pipe(
         HttpClientRequest.prependUrl(url),
-        HttpClientRequest.bearerToken(key),
-        HttpClientRequest.setHeader(versionHeaderName, version),
-        HttpClientRequest.setHeaders(headers),
+        HttpClientRequest.setHeaders({ ...orderHeaders(key, version), ...headers }),
       ),
     );
 

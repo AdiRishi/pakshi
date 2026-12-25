@@ -1,9 +1,10 @@
 import * as Effect from "effect/Effect";
 
 import { listDomains } from "./cloudflare/domains.ts";
+import { addressBinding } from "./site/bindings.ts";
 import { lookAtLiveSite } from "./site/look.ts";
 import { openRuntime } from "./site/runtime-client.ts";
-import { addressBinding, readText } from "./site/runtime-version.ts";
+import { readText } from "./site/runtime-version.ts";
 
 /** What is live, from the point of view of visitors and of the Runtime. */
 export const readStatus = Effect.fn("readStatus")(function* (name: string) {

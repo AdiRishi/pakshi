@@ -45,8 +45,7 @@ export const planDeployment = Effect.fn("planDeployment")(function* (deployment:
     found;
   const { search } = build.definition;
   // Only looked up for a site with a search, because the others need no permission for it.
-  const hasSearchIndex =
-    search !== undefined && (yield* hasVectors(names.searchIndex, names.mark));
+  const hasSearchIndex = search !== undefined && (yield* hasVectors(names.searchIndex, names.mark));
 
   const stored = new Set(site?.live ? secretNames(site.live) : []);
   const unset = build.definition.secrets.filter((secret) => !stored.has(secret));
