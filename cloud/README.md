@@ -21,21 +21,25 @@ The record has two pairs of a build and a version of the Runtime. `wantedBuildId
 
 **Who may do what.** Each call in `cloud/contract` names the role that it needs, and a call that names none is for admins. `openProjectFor` in `src/people.ts` checks it for all calls and for the pages, and reads the memberships each time.
 
-| Role       | May do                                                                                                                           |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| Deploy key | Deploy one project, roll it back, and read its status                                                                            |
-| Developer  | The same, and see everything about the project                                                                                   |
-| Admin      | The same, make and delete projects, change people, deploy keys, domains and secrets, and make links to become an owner in Studio |
+| Role       | May do                                                                                                                                                        |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Deploy key | Deploy one project, roll it back, and read its status                                                                                                         |
+| Developer  | The same, import, back up, and see everything about the project                                                                                               |
+| Admin      | The same, make and delete projects, change people, deploy keys, domains and secrets, restore and rewind the data, and make links to become an owner in Studio |
 
 People are in an organization, or in one project of it. Whoever is in both has the higher role. One admin keeps the organization: its record points at their membership. Whoever leaves hands that over to another admin first, in one step with leaving, so there always is one, also when two leave at the same moment. If the keeper deletes their account, the organization goes with it. While a project or somebody else needs it, the database refuses, and the account page says what to do first. A deploy key ends with the admin role of whoever made it, because that person may have kept a copy.
 
 **Domains.** The records in `domains` say which hostnames somebody wants, and how far each was when somebody looked last. The page and `pakshi domain add` look when somebody asks, and each look costs 4 to 7 requests. The job `look-at-main-domains` looks at each main domain once a day, three a minute, and that is enough for 4,320 projects. When a main domain has stopped working, the next one that works takes its place, or the address of the project, and the admins get an email. The project's record names the main one. When the main domain is removed, emails can lead to it for some seconds, until the run has told the Runtime.
 
+**The data of a project.** An import, a backup and a restore go between the command and the project's Runtime. The Cloud site gives the command a key for that, which works for 15 minutes and only for that purpose. So somebody who may import can't make themselves an owner of Studio. Only the Cloud site reaches the database, with the platform's token: it exports it, takes the rows of a restore, and rewinds it. While `restoring` is set, the project has a Runtime that nobody else reaches, and nobody can deploy it, because half of the data would then be all of it. A rewind is a record in `rewinds`, and the project's record names the open one. The run does it before anything else. It interrupts the site, so one that fails after it began isn't tried again: the records are as before, and the page says why. Only one whose run died starts again.
+
+A project that is deleted or suspended takes no import, backup, restore or rewind. A restore that was open goes on after the project comes back. So does a rewind, but one that had begun is finished first. An upgrade waits, and comes later.
+
 **Deleting.** `dataGoesAt` in the project's record takes it offline at once. The job `delete-projects-for-good` starts a run when that time is over, and the record goes after everything in Cloudflare. If webhooks stay at a payment provider, whoever deleted the project gets an email that names them. The platform keeps the name, and the record is in Studio for 30 more days. A deleted project doesn't count for the limit of its organization.
 
 **How `pakshi login` works.** The command keeps a secret and opens a page with its hash. The person lets the computer in there, and gets a code. The secret and the code together give a login. So a link that somebody sends to another person leads to a code that only that person sees. After five wrong codes, both are worthless. The site stores only hashes. A login ends after 30 days without use.
 
-**What the operator does in Studio.** Under "People", they invite somebody, who gets an organization of their own when they open the site. Whoever was invited by a customer has "Guest" set there and gets none. If the operator takes that away, they get one the next time. Buttons on a project suspend it and end that, and one on an organization sets how many projects it can have. A project that the platform itself failed at is on Studio's first page, with the reason. Nobody can edit records there.
+**What the operator does in Studio.** Under "People", they invite somebody, who gets an organization of their own when they open the site. Whoever was invited by a customer has "Guest" set there and gets none. If the operator takes that away, they get one the next time. Buttons on a project suspend it and end that, and one on an organization sets how many projects it can have. A project that the platform itself failed at is on Studio's first page, with the reason. Nobody can edit records there. How much each project is used isn't there: on 25 December 2026, Cloudflare's GraphQL counts (`workersInvocationsAdaptive`) still had every Worker of a dispatch namespace as `__unknown__`, 95 minutes after it was made.
 
 ## What the Cloud site calls
 
@@ -67,17 +71,18 @@ The project's record says what is wanted, and `converge` makes Cloudflare match 
 const outcome = await cloud.converge(project, { wanted, report });
 ```
 
-- `wanted()` reads the record. It gives `{ state: "online", build, runtime, domain }`, `{ state: "offline" }` or `{ state: "deleted" }`, or `null` when the record names another run. `converge` calls it before each step.
+- `wanted()` reads the record. It gives `{ state: "online", build, runtime, domain }`, `{ state: "restoring", build, runtime, backup }`, `{ state: "offline" }` or `{ state: "deleted" }`, or `null` when the record names another run. `converge` calls it before each step.
 - An earlier `build` is a rollback, and a newer `runtime` is an upgrade. Both go through the same tests as a deployment.
 - `domain` is one of the project's own domains, once visitors reach the site there, or `null`. Links in emails then lead to it. A domain that isn't connected to the project is `refused`.
 - A build is `refused` until the secrets that its site needs are there. The reason names them. A site goes online without payment keys. After `setSecret` or `deleteSecret` for the `runtime`, call `converge` again. It tells the payment companies about the change, also about a new value of the same key.
+- `restoring` makes the storage and a Runtime that visitors and staff don't reach, for a project that has no data yet. Then `fillDatabase` and the files can come, and `online` after them. `backup` is the ID of the backup. A project with other data is `refused`.
 - `offline` keeps the data, the secrets and Studio. `deleted` deletes everything at once, also the webhooks at payment providers, so the record waits for its date before it asks for that.
 - `report(step)` hears what happens next, in words for a person.
 
 With `done` comes the `state`, and with that:
 
 - `online`: `release` is the number that visitors get. `payments` has the companies with which nobody can pay yet, each with the names of the missing `keys`. `isEverywhere` is `false` if some visitors may still see for a minute that there is no site.
-- `offline`: `release` is `null`.
+- `offline` and `restoring`: `release` is `null`.
 - `deleted`: `release` is `null`. `webhooks` has those that stay at a payment provider, because the site had no working key any more. Whoever deletes the project has to delete them there by hand. It is `null` if the project's Runtime didn't answer, and then there may be some. Asking again later gives the same answer.
 
 Any run can stop anywhere and start again, so one step of a `site.workflow` can call it, and a `site.job` can call it for a project that isn't where it should be.
@@ -121,8 +126,12 @@ Show the records first, and call `setDomain` once they are set. A resolver can r
 
 - `setSecret`, `listSecrets` and `deleteSecret`. A value is only in Cloudflare, and each upload keeps it. With a build, `listSecrets` also says in `missing` what that build needs.
 - `linkForOwner` gives a link with which somebody becomes an owner in the project's Studio. `linkForAccount` gives one with which somebody signs in on the project's site without a code, as `pakshi sign-in` does.
-- `openLiveRuntime` gives the address of the project's Runtime and the headers with which it takes orders. `pakshi import` needs only these. A backup and a restore copy files with them, and also need the project's D1 database, which only the Cloud site can reach.
 - `findLive` gives `live`: the `build`, `runtime` and `release` that visitors get now, or `null` for a site that isn't online. Ask it after a refusal, because an earlier run can have switched visitors without anybody writing it down.
+- `openDoor` gives the address of the project's Runtime, and the headers with which it takes orders for one purpose: `import`, `backup` or `restore`.
+- `planBackup`, `listBackupFiles` and `exportDatabase` are the parts of a backup that need the project's D1 database, and `fillDatabase` is that part of a restore. `apps/cli/src/cloud` puts them together with the code that also works in an owner's account.
+- `findMoment` finds the state of the database at a time, and `rewind` takes the project back there. Right before it begins, it tells `note` the state from before. Keep that: a second try after a crash needs it as `wayBack`.
+- `planDeployment` says what a deployment would do.
+- `listRuntimes` gives the versions that `publishRuntime` has stored.
 - `isNameTaken` gives `isTaken`. It asks Cloudflare, also about deleted projects, after `refuseProjectName` from `@repo/cloud-contract` had no objection.
 - `publishRuntime` stores a version of Pakshi's Runtime with Studio. No project gets it until its record says so.
 - `reconcile(projects)` lists what Cloudflare and the bucket have without a project, what a project misses, and which project runs something else than is wanted. It changes nothing. Run it after the Cloud site was restored from a backup.
@@ -157,26 +166,40 @@ Cloudflare's API takes 1,200 requests in five minutes, from all projects togethe
 | Changes and looks at domains  | 10 a minute, and 60 an hour  |
 | Deleting and bringing back    | 10 an hour                   |
 | Invitations, by organization  | 30 an hour                   |
+| Dry runs of a deployment      | 5 a minute, and 60 an hour   |
+| Keys for the Runtime, by kind | 5 a minute, and 60 an hour   |
+| Links to sign in on the site  | 10 a minute, and 60 an hour  |
+| Backups                       | 3 a minute, and 10 an hour   |
+| Restores                      | 3 a minute, and 20 an hour   |
+| Steps of a restore, with 2 MB | 40 a minute                  |
+| Rewinds                       | 2 a minute, and 10 an hour   |
 
 A run that the platform keeps failing at waits longer each time, up to four minutes.
 
-| Call                                                | Requests                             |
-| --------------------------------------------------- | ------------------------------------ |
-| `converge` for a first deployment                   | 32, or 38 with search                |
-| `converge` for another build                        | 23                                   |
-| `converge` for another Runtime, or after a new key  | about 30                             |
-| `converge` with nothing to do                       | 9                                    |
-| `converge` to take a site offline                   | 6                                    |
-| `converge` to delete a project                      | about 20                             |
-| `setSecret`, `deleteSecret`                         | 8                                    |
-| `setDomain`                                         | 4 to 7                               |
-| `removeDomain`                                      | 3                                    |
-| `openLiveRuntime`, `linkForOwner`, `linkForAccount` | 6                                    |
-| `isNameTaken`, `findLive`                           | 4                                    |
-| `listSecrets`                                       | 2                                    |
-| `offerBuild`                                        | 0, or 4 to tidy up                   |
-| `reconcile`                                         | 10, and more pages for many projects |
-| `domainRecords`, `publishRuntime`                   | 0                                    |
+| Call                                               | Requests                             |
+| -------------------------------------------------- | ------------------------------------ |
+| `converge` for a first deployment                  | 32, or 38 with search                |
+| `converge` for another build                       | 23                                   |
+| `converge` for another Runtime, or after a new key | about 30                             |
+| `converge` with nothing to do                      | 9                                    |
+| `converge` to make a project ready for a restore   | 15                                   |
+| `converge` to take a site offline                  | 6                                    |
+| `converge` to delete a project                     | about 20                             |
+| `setSecret`, `deleteSecret`                        | 8                                    |
+| `setDomain`                                        | 4 to 7                               |
+| `removeDomain`                                     | 3                                    |
+| `openDoor`, `linkForOwner`, `linkForAccount`       | 6                                    |
+| `planBackup`, `planDeployment`                     | 8, 7                                 |
+| `listBackupFiles`                                  | 7                                    |
+| `exportDatabase`                                   | 7, and 1 a second until it is ready  |
+| `fillDatabase`                                     | 2                                    |
+| `findMoment`                                       | 6                                    |
+| `rewind`                                           | 22                                   |
+| `isNameTaken`, `findLive`                          | 4                                    |
+| `listSecrets`                                      | 2                                    |
+| `offerBuild`                                       | 0, or 4 to tidy up                   |
+| `reconcile`                                        | 10, and more pages for many projects |
+| `domainRecords`, `publishRuntime`                  | 0                                    |
 
 Requests to R2's S3 API don't count. So a new Runtime reaches about 35 projects in five minutes.
 
@@ -215,11 +238,41 @@ It is a site like any other, in its operator's own account. Its secrets have wha
 | `CLOUDFLARE_ACCOUNT`, `CLOUDFLARE_TOKEN` | The account of the projects, and a token that may edit Workers, D1, R2, KV and Vectorize |
 | `MASTER_SECRET`                          | 32 random bytes. Every project's own secrets follow from it, so it can never change      |
 | `BUILDS_KEY_ID`, `BUILDS_KEY_SECRET`     | `bucketKeys` from above                                                                  |
-| `RUNTIME_VERSION`                        | What `pnpm --filter @repo/cloud-site publish-runtime` prints. It needs the secrets above |
 
-3. Run `npx pakshi deploy`, and `npx pakshi domain add` for its domain. The command looks for it at `https://cloud.arishi.dev`, or where `PAKSHI_CLOUD` says.
+3. Run `pnpm --filter @repo/cloud-site publish-runtime` with the same names as variables. It stores Pakshi's Runtime for the projects. The site gives the first version to everybody by itself.
+4. Run `npx pakshi deploy`, and `npx pakshi domain add` for its domain. The command looks for it at `https://cloud.arishi.dev`, or where `PAKSHI_CLOUD` says.
 
-For a new version of Pakshi, publish its Runtime and set `RUNTIME_VERSION` again. A project gets it with its next deployment.
+## Give the projects a new version of Pakshi
+
+1. Run `publish-runtime` again. A minute later, the version is in Studio under "Versions of the Runtime". No project has it yet.
+2. Press "Try it on a project" for some projects. Each says under "Version that it has" that it worked, or under "Why it didn't work" why it kept the one before. Until step 3, it keeps the version that it tries.
+3. Press "Give it to all projects". From then on, four projects at a time get it, and each new deployment brings it. That takes about 120 of Cloudflare's requests a minute, of the 240 that all projects share.
+
+A project whose upgrade fails keeps the version before, and visitors notice nothing. Studio's first page shows each failure. After three, the version stops: the other projects keep what they have, also when somebody deploys. Then publish a version that is mended, or press "Give it to all projects" again to go on with the others. To go back, press it on an earlier version.
+
+## Backups
+
+**The projects.** The platform makes no backups of its own. D1 keeps each change of a project's database for 30 days, and `pakshi rewind` goes back to any minute of them. That is closer to a mistake than a nightly copy, costs nothing, and doesn't stop a site, which each export does. It doesn't help with three things:
+
+- **A database that is deleted.** Its history goes with it. So a project must stay for some days after somebody deletes it.
+- **Files.** R2 keeps no earlier versions. Pakshi never changes a file, and deletes one only a day after its last record is gone for good.
+- **The loss of the whole Cloudflare account.** Then only copies outside of it help. Its customers can make them with `pakshi backup`, and should for what they can't lose.
+
+**The Cloud site.** Make a backup of it every day, outside of its account, with `npx pakshi backup <folder>` in `cloud/site`. Keep `MASTER_SECRET` in another place. No backup has it, and without it everybody is signed out of all projects, and staff set up their authenticator apps again.
+
+After a mistake in its records, use `npx pakshi rewind`. If the site or its database is gone, restore it:
+
+1. Set the secrets of [Put the Cloud site online](#put-the-cloud-site-online) for the new name, with the same `MASTER_SECRET`.
+2. Run `npx pakshi restore <folder>`, and move the domain.
+3. Open "Compare with Cloudflare" in Studio, under "Reports". It changes nothing, and lists what the records and Cloudflare don't agree about since the backup:
+
+| It says                                  | What happened, and what to do                                                                                                                                                                                                      |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No project has it                        | Somebody made the project after the backup, or it is left from one that was deleted. Its site goes on for visitors, but nobody can manage it. Nobody else can get its name. Look at the ID in the list before you delete anything. |
+| Missing in Cloudflare                    | Something was deleted or suspended after the backup. If it should be there, press "Make Cloudflare as the record says" on the project. That doesn't bring data back.                                                               |
+| Runs something else than its record says | Somebody deployed after the backup, and visitors get that newer release. Leave it, and the next deployment mends the record. The same button would bring back the earlier release.                                                 |
+
+People sign in again, and connect their computers again with `pakshi login` if they did that after the backup. A project that was being deployed at the moment of the backup gets that build once more.
 
 To work on the site, `pnpm --filter @repo/cloud-site dev` needs the same names in `cloud/site/.dev.vars`. Its tests use a fake account instead, which `cloud/projects/tests/serve.ts` starts.
 

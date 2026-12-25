@@ -32,11 +32,15 @@ npx pakshi deploy
 1. `pakshi login` prints a link. Open it and let the computer in, and the page shows a code. Type it when the command asks. If nobody can answer questions there, run `npx pakshi login <code>`. You need this once for each computer.
 2. `pakshi deploy` asks where the site should run and which project it is, and keeps the answer in `pakshi.json`: `{ "cloud": "marlow-dental" }`. It shows each step, and ends with the address. The first time, it also prints a link with which you become the owner of the live Studio.
 
-`status`, `rollback`, `owner`, `secret`, `domain` and `destroy` work as below. The project's page on the website shows the same, and an admin can also change secrets and domains there. After a rollback, the site has a new release number, because Pakshi Cloud tests the earlier version again before visitors get it. A project can have 3 deployments or rollbacks a minute, and 30 an hour.
+All other commands work as below. The project's page on the website shows the same as `status`, and an admin can also change secrets and domains there. These things are different:
+
+- After a rollback, the site has a new release number, because Pakshi Cloud tests the earlier version again before visitors get it.
+- Pakshi Cloud updates Pakshi's Runtime by itself. The site keeps its code and its data, and gets a new release number for that too.
+- A project can have 3 deployments or rollbacks a minute and 30 an hour, 10 backups an hour, and 10 rewinds an hour. Above a limit, the command says when to try again.
+
+To move a site between a Cloudflare account and Pakshi Cloud, [restore a backup](./recover-a-site.mdx#move-a-site) on the other side.
 
 `npx pakshi logout` ends the login of this computer. To end that of another one, open **Account** on the website.
-
-These don't work on Pakshi Cloud yet: `import`, `sign-in`, `backup`, `restore`, `rewind` and `deploy --dry-run`.
 
 ### Work on it with others
 
@@ -44,10 +48,10 @@ Under **People**, an admin invites somebody by email, to one project or to the w
 
 | Role | Can do |
 | --- | --- |
-| Developer | Deploy, roll back and see everything about the project |
-| Admin | The same, and change people, deploy keys, secrets and domains, make links into Studio, and delete the project |
+| Developer | Deploy, roll back, import, back up, and see everything about the project |
+| Admin | The same, and change people, deploy keys, secrets and domains, make links into Studio, restore and rewind the data, and delete the project |
 
-Whoever can deploy can also read all data of the site, because their code can. Somebody who is removed can do nothing from that moment on, also on a computer that is still logged in. If they have an account in the site's Studio, an owner of the site removes it there.
+Whoever can deploy can also read all data of the site, because their code can. A backup also has the passwords of staff, as hashes. Somebody who is removed can do nothing from that moment on, also on a computer that is still logged in. If they have an account in the site's Studio, an owner of the site removes it there.
 
 ### Deploy from a CI
 
