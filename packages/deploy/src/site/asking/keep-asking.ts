@@ -27,12 +27,13 @@ export const askWorker = Effect.fnUntraced(function* (
 /**
  * Asks again until the answer comes from what was just deployed. For about ten seconds after a
  * change, Cloudflare's servers answer some requests with the old version and some with the new one.
+ * On Pakshi Cloud, all of them sometimes had the old one for 78 seconds after a script's second upload.
  */
 export const keepAsking = <A, E, R>(who: string, ask: Effect.Effect<A, E | NotYet, R>) =>
   ask.pipe(
     Effect.retry({
       while: (error) => error instanceof NotYet,
-      schedule: Schedule.spaced("250 millis").pipe(Schedule.upTo({ duration: "90 seconds" })),
+      schedule: Schedule.spaced("250 millis").pipe(Schedule.upTo({ duration: "2 minutes" })),
     }),
     Effect.catchIf(
       (error) => error instanceof NotYet,

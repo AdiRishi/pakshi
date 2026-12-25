@@ -2,7 +2,7 @@
   "$schema": "https://turborepo.dev/schema.json",
   "ui": "stream",
   "agentGuidance": false,
-  "globalDependencies": [".node-version", "pnpm-workspace.yaml", "patches/*.patch"],
+  "globalDependencies": [".node-version", "pnpm-workspace.yaml"],
   "globalEnv": ["NODE_ENV", "TZ"],
   "remoteCache": {
     "apiUrl": "https://turbo-cache.adishwar-rishi.com",

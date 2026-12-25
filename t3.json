@@ -12,7 +12,7 @@
     },
     {
       "name": "Dev",
-      "command": "pnpm dev",
+      "command": "pnpm --filter @example/singing-school dev",
       "icon": "play",
       "stopOnSettle": true
     },

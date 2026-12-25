@@ -70,7 +70,7 @@ export class NoAnswer extends Schema.TaggedError<NoAnswer, { readonly brand: uni
   last: Schema.String,
 }) {
   override get message() {
-    return `${this.who} didn't answer as it should within 90 seconds. The last answer was ${this.last}. Visitors still get what was live before. Look at its logs in the Cloudflare dashboard, and run the command again.`;
+    return `${this.who} didn't answer as it should within two minutes. The last answer was ${this.last}. Visitors still get what was live before. Look at its logs in the Cloudflare dashboard, and run the command again.`;
   }
 }
 

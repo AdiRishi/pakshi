@@ -1,3 +1,5 @@
+import { setTimeout } from "node:timers/promises";
+
 import { expect, it } from "vitest";
 
 import { buildOf, foundBy, openWalks } from "./project.ts";
@@ -290,6 +292,23 @@ it("deletes a large project in several runs", async () => {
   expect(await walks.converge()).toMatchObject({ status: "later" });
   walks.account.deleteSlowly(false);
   expect(await walks.converge()).toMatchObject({ status: "done", state: "deleted" });
+});
+
+it("leaves nothing of a project behind if Cloudflare deletes it slowly", async () => {
+  const { account, project, record, cloudWith, ...walks } = await openWalks();
+  await walks.deploy(buildOf("one"));
+  await walks.wantGone();
+  const cloud = cloudWith(async (input, init) => {
+    const answer = await account.fetch(input, init);
+    if (new Request(input).url.endsWith("/jobs")) {
+      await account.wait("16 seconds");
+      // Whatever else happens to the project then.
+      await setTimeout(50);
+    }
+    return answer;
+  });
+  expect(await cloud.converge(project, record)).toMatchObject({ state: "deleted" });
+  expect(foundBy(await cloud.reconcile([])).unknown).toEqual([]);
 });
 
 it("deletes a project whose Runtime doesn't answer, and says that it may have webhooks", async () => {
