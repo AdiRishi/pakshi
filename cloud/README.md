@@ -6,7 +6,7 @@ Pakshi Cloud hosts sites for people without a Cloudflare account of their own. P
 | ---------------- | ----------------------------------------------------------------------------------- |
 | `cloud/site`     | Where people sign in, make projects and see them. It deploys them. A Pakshi site.   |
 | `cloud/edge`     | The Worker between visitors and projects, and between the two Workers of a project. |
-| `cloud/projects` | Brings a project in Cloudflare to what is wanted, and stores its builds.            |
+| `cloud/projects` | Brings a project in Cloudflare to what is wanted, and stores its builds and source. |
 | `cloud/contract` | What the `pakshi` command asks the Cloud site, and the rule for project names.      |
 | `cloud/infra`    | The Alchemy stack: namespaces, edge, queue, KV, bucket and routes.                  |
 | `cloud/proof`    | A site and a script that prove an installation on a real account.                   |
@@ -23,8 +23,8 @@ The record has two pairs of a build and a version of the Runtime. `wantedBuildId
 
 | Role       | May do                                                                                                                           |
 | ---------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| Deploy key | Deploy one project, roll it back, and read its status                                                                            |
-| Developer  | The same, and see everything about the project                                                                                   |
+| Deploy key | Deploy one project, which saves its source, roll it back, and read its status                                                    |
+| Developer  | The same, see everything about the project, and get its source                                                                   |
 | Admin      | The same, make and delete projects, change people, deploy keys, domains and secrets, and make links to become an owner in Studio |
 
 People are in an organization, or in one project of it. Whoever is in both has the higher role. One admin keeps the organization: its record points at their membership. Whoever leaves hands that over to another admin first, in one step with leaving, so there always is one, also when two leave at the same moment. If the keeper deletes their account, the organization goes with it. While a project or somebody else needs it, the database refuses, and the account page says what to do first. A deploy key ends with the admin role of whoever made it, because that person may have kept a copy.
@@ -34,6 +34,10 @@ People are in an organization, or in one project of it. Whoever is in both has t
 **Deleting.** `dataGoesAt` in the project's record takes it offline at once. The job `delete-projects-for-good` starts a run when that time is over, and the record goes after everything in Cloudflare. If webhooks stay at a payment provider, whoever deleted the project gets an email that names them. The platform keeps the name, and the record is in Studio for 30 more days. A deleted project doesn't count for the limit of its organization.
 
 **How `pakshi login` works.** The command keeps a secret and opens a page with its hash. The person lets the computer in there, and gets a code. The secret and the code together give a login. So a link that somebody sends to another person leads to a code that only that person sees. After five wrong codes, both are worthless. The site stores only hashes. A login ends after 30 days without use.
+
+**The source.** Each project has a Git repository in [Cloudflare Artifacts](https://developers.cloudflare.com/artifacts/), with the project's ID as its name. Those of one installation are in the namespace `CLOUD_NAME`, which Cloudflare makes with the first of them. `pakshi deploy` makes a commit of the folder and pushes it, and the build in our records names the commit. The branch is only the way there, because whoever can save can also replace it. If the source can't be saved, the site goes online all the same.
+
+`git` never gets a token of Artifacts, because one that can write can also read. It asks the Cloud site, with the login or the deploy key of the command, and the Cloud site passes that on. A push and a clone have addresses of their own, so the role of each is where that of every other call is. The command names the commit before its own without having it, so a deploy key can save a source that it can't read. What never leaves a computer is in `apps/cli/src/cloud/source/stays-here.ts`.
 
 **What the operator does in Studio.** Under "People", they invite somebody, who gets an organization of their own when they open the site. Whoever was invited by a customer has "Guest" set there and gets none. If the operator takes that away, they get one the next time. Buttons on a project suspend it and end that, and one on an organization sets how many projects it can have. A project that the platform itself failed at is on Studio's first page, with the reason. Nobody can edit records there.
 
@@ -123,6 +127,7 @@ Show the records first, and call `setDomain` once they are set. A resolver can r
 - `linkForOwner` gives a link with which somebody becomes an owner in the project's Studio. `linkForAccount` gives one with which somebody signs in on the project's site without a code, as `pakshi sign-in` does.
 - `openLiveRuntime` gives the address of the project's Runtime and the headers with which it takes orders. `pakshi import` needs only these. A backup and a restore copy files with them, and also need the project's D1 database, which only the Cloud site can reach.
 - `findLive` gives `live`: the `build`, `runtime` and `release` that visitors get now, or `null` for a site that isn't online. Ask it after a refusal, because an earlier run can have switched visitors without anybody writing it down.
+- `openSource` gives the newest `commit` of a project's source, and makes its repository before the first one. `askGit` passes on one request of `git`, to save or to read.
 - `isNameTaken` gives `isTaken`. It asks Cloudflare, also about deleted projects, after `refuseProjectName` from `@repo/cloud-contract` had no objection.
 - `publishRuntime` stores a version of Pakshi's Runtime with Studio. No project gets it until its record says so.
 - `reconcile(projects)` lists what Cloudflare and the bucket have without a project, what a project misses, and which project runs something else than is wanted. It changes nothing. Run it after the Cloud site was restored from a backup.
@@ -156,6 +161,7 @@ Cloudflare's API takes 1,200 requests in five minutes, from all projects togethe
 | Looks at the secrets          | 20 a minute, and 120 an hour |
 | Changes and looks at domains  | 10 a minute, and 60 an hour  |
 | Deleting and bringing back    | 10 an hour                   |
+| Requests of `git`             | 300 an hour                  |
 | Invitations, by organization  | 30 an hour                   |
 
 A run that the platform keeps failing at waits longer each time, up to four minutes.
@@ -178,7 +184,7 @@ A run that the platform keeps failing at waits longer each time, up to four minu
 | `reconcile`                                         | 10, and more pages for many projects |
 | `domainRecords`, `publishRuntime`                   | 0                                    |
 
-Requests to R2's S3 API don't count. So a new Runtime reaches about 35 projects in five minutes.
+Requests to R2's S3 API and to Artifacts don't count. So a new Runtime reaches about 35 projects in five minutes.
 
 ## What a site knows about its visitor
 
@@ -200,6 +206,8 @@ Then make the keys for R2's S3 API in Cloudflare's dashboard, under R2 and "Mana
 
 If `SITES_DOMAIN` is a zone of its own, customers can bring their own domains. First enable Cloudflare for SaaS there, under SSL/TLS and "Custom Hostnames", which asks for a way to pay. The stack then sets the fallback origin and a route `*/*` to the edge, so nothing else can be in that zone. The API token of the Cloud site needs "SSL and Certificates: Edit" for the zone.
 
+The source of the projects needs nothing in the stack. Its namespace isn't in the stack either, so `destroy` leaves it. Delete it with `DELETE /accounts/<account>/artifacts/namespaces/<CLOUD_NAME>` once its repositories are gone.
+
 A new installation starts its clock up to 15 minutes later, because Cloudflare takes that long for a new cron trigger.
 
 ## Put the Cloud site online
@@ -207,15 +215,15 @@ A new installation starts its clock up to 15 minutes later, because Cloudflare t
 It is a site like any other, in its operator's own account. Its secrets have what it needs to reach the projects, which can be in another account.
 
 1. Write `cloud/site/pakshi.json` with the account and the name, as [the guide for deploying](../docs/deploy.mdx) says. In the account of the projects, its name can't start with `CLOUD_NAME`, or `reconcile` takes its data for that of a project.
-2. Set these secrets with `npx pakshi secret set <name>`. The first is what the stack printed, as JSON on one line.
+2. Set these secrets with `npx pakshi secret set <name>`. The first is what the stack printed, as JSON on one line. In Cloudflare's dashboard, the token needs these permissions for the account of the projects, each to edit: Workers Scripts, D1, Workers R2 Storage, Workers KV Storage, Vectorize and Artifacts.
 
-| Secret                                   | Value                                                                                    |
-| ---------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `INSTALLATION`                           | `Installation` in `cloud/projects/src/platform.ts`                                       |
-| `CLOUDFLARE_ACCOUNT`, `CLOUDFLARE_TOKEN` | The account of the projects, and a token that may edit Workers, D1, R2, KV and Vectorize |
-| `MASTER_SECRET`                          | 32 random bytes. Every project's own secrets follow from it, so it can never change      |
-| `BUILDS_KEY_ID`, `BUILDS_KEY_SECRET`     | `bucketKeys` from above                                                                  |
-| `RUNTIME_VERSION`                        | What `pnpm --filter @repo/cloud-site publish-runtime` prints. It needs the secrets above |
+| Secret                                   | Value                                                                                               |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `INSTALLATION`                           | `Installation` in `cloud/projects/src/platform.ts`                                                  |
+| `CLOUDFLARE_ACCOUNT`, `CLOUDFLARE_TOKEN` | The account of the projects, and a token that may edit Workers, D1, R2, KV, Vectorize and Artifacts |
+| `MASTER_SECRET`                          | 32 random bytes. Every project's own secrets follow from it, so it can never change                 |
+| `BUILDS_KEY_ID`, `BUILDS_KEY_SECRET`     | `bucketKeys` from above                                                                             |
+| `RUNTIME_VERSION`                        | What `pnpm --filter @repo/cloud-site publish-runtime` prints. It needs the secrets above            |
 
 3. Run `npx pakshi deploy`, and `npx pakshi domain add` for its domain. The command looks for it at `https://cloud.arishi.dev`, or where `PAKSHI_CLOUD` says.
 
