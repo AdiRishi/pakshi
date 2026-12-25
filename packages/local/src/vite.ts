@@ -5,6 +5,7 @@ import { cloudflare } from "@cloudflare/vite-plugin";
 import { workerCompatibility } from "@repo/definition";
 import type { EnvironmentModuleNode, Plugin, PluginOption } from "vite";
 
+import { guardBrowser } from "./browser-guard.ts";
 import { runtimeWorker } from "./bundled-runtime.ts";
 import { describeBuild } from "./describe.ts";
 import { develop } from "./develop.ts";
@@ -120,6 +121,7 @@ export function pakshi(): PluginOption {
 
   return [
     joinSite,
+    guardBrowser(),
     cloudflare({
       inspectorPort: false,
       persistState: { path: ".pakshi/site" },
