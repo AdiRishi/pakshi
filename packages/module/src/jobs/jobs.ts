@@ -3,7 +3,6 @@ import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import type * as Rpc from "effect/rpc/Rpc";
 import * as Schema from "effect/Schema";
 import type { SqlError } from "effect/sql/SqlError";
 import * as SqlSchema from "effect/sql/SqlSchema";
@@ -38,9 +37,10 @@ export class QueueFailed extends Schema.TaggedError<QueueFailed, { readonly bran
   "@repo/module/QueueFailed",
 )("QueueFailed", { cause: Schema.Defect() }) {}
 
-type JobWith<Payload> = Rpc.Any & { readonly _tag: string } & {
+export interface JobWith<Payload> {
+  readonly _tag: string;
   readonly payloadSchema: Schema.Codec<Payload, unknown>;
-};
+}
 
 interface Timing {
   /** Saving again under the same key replaces the job that is still waiting. */

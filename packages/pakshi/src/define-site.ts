@@ -41,7 +41,8 @@ export function defineSite(site: SiteDefinition) {
   const scopeOf = (extension: string | null): Scope => ({
     extension,
     definition,
-    ask: callerOf(extension, signInPath(definition)),
+    ask: callerOf({ extension, actor: "visitor", signInPath: signInPath(definition) }),
+    askAsBusiness: callerOf({ extension, actor: "business", signInPath: signInPath(definition) }),
   });
   const client = Object.assign(clientOf(scopeOf(null), Object.keys(site.data), registry), {
     secrets: secretsOf(site.secrets ?? []),

@@ -1,6 +1,6 @@
 import { Account } from "@repo/accounts/contract";
 import { WireDate } from "@repo/definition/schema";
-import { call, calls } from "@repo/module/contract";
+import { contract, operation } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
 /** Each collection with an ID, several, or "all" for everything in it, now and later. */
@@ -23,33 +23,32 @@ const Holder = Schema.Struct({
   ),
 });
 
-const give = call("access.give", {
-  /** Giving the same again replaces `until`. */
-  input: { accountId: Schema.String, opens: Opens, until: Schema.NullOr(WireDate) },
-  output: Schema.Void,
-  staff: { area: "money" },
-});
-const end = call("access.end", {
-  /** "all" ends every gift in the collection. */
-  input: { accountId: Schema.String, opens: Opens },
-  output: Schema.Void,
-  staff: { area: "money" },
+const Grant = Schema.Struct({
+  collection: Schema.String,
+  /** An ID, or "all". */
+  opens: Schema.String,
+  /** Only a gift can be taken back. The others end with what was paid for. */
+  because: Schema.Literals(["payment", "subscription", "gift"]),
+  since: Schema.Int,
+  until: Schema.NullOr(Schema.Int),
 });
 
-/** What `site.access` asks the Runtime for. */
-export const AccessCalls = calls(
-  call("access.has", {
+export const access = contract("access", {
+  has: operation({
+    says: "Whether somebody may open one entry, or everything in a collection.",
     input: {
       collection: Schema.String,
+      /** An ID, or "all". */
       id: Schema.String,
-      /** Without it, the visitor. */
-      accountId: Schema.NullOr(Schema.String),
+      /** Whom the business asks about. A visitor asks about themselves. */
+      accountId: Schema.optionalKey(Schema.String),
     },
     output: Schema.Boolean,
+    who: ["visitor"],
     reads: true,
   }),
-  /** Everyone who may open something in a collection now, page by page. */
-  call("access.holders", {
+  holders: operation({
+    says: "Everyone who may open something in a collection now, with the reasons, page by page.",
     input: { collection: Schema.String, cursor: Schema.NullOr(Schema.String) },
     output: Schema.Struct({
       items: Schema.Array(Holder),
@@ -57,28 +56,23 @@ export const AccessCalls = calls(
     }),
     reads: true,
   }),
-  give,
-  end,
-);
-
-/** What staff ask for in Studio. Their gifts are apart from those of the site's code. */
-export const AccessStaffCalls = calls(
-  /** What one account may open now, and why. */
-  call("access.list", {
+  list: operation({
+    says: "What one account may open now, and why.",
     input: { accountId: Schema.String },
-    output: Schema.Array(
-      Schema.Struct({
-        collection: Schema.String,
-        /** An ID, or "all". */
-        opens: Schema.String,
-        /** Only a gift can be taken back. The others end with what was paid for. */
-        because: Schema.Literals(["payment", "subscription", "gift"]),
-        since: Schema.Int,
-        until: Schema.NullOr(Schema.Int),
-      }),
-    ),
-    staff: { area: "records" },
+    output: Schema.Array(Grant),
+    who: [{ area: "records" }],
+    reads: true,
   }),
-  give,
-  end,
-);
+  give: operation({
+    says: "Gives access without a payment. Giving the same again replaces when it ends.",
+    input: { accountId: Schema.String, opens: Opens, until: Schema.NullOr(WireDate) },
+    output: Schema.Void,
+    who: [{ area: "money" }],
+  }),
+  end: operation({
+    says: "Ends what was given. What somebody paid for stays open until that is refunded or over.",
+    input: { accountId: Schema.String, opens: Opens },
+    output: Schema.Void,
+    who: [{ area: "money" }],
+  }),
+});

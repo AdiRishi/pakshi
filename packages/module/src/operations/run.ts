@@ -1,0 +1,42 @@
+import type { Json } from "@repo/definition/wire";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+
+import type { Call } from "../calls/call.ts";
+import { decodeInput } from "../calls/dispatch.ts";
+import { type Failure, onlyRefusals } from "../calls/failure.ts";
+import type { Refusal } from "../refusal.ts";
+import type { AnyOperation } from "./operation.ts";
+
+/** Something that can be asked by its name, with the code that does it. */
+export interface Runnable<Services> {
+  /** Such as "access.give". */
+  readonly name: string;
+  readonly run: (input: Json) => Effect.Effect<Json, Refusal, Services | Call>;
+}
+export interface RunnableOperation<Services> extends Runnable<Services> {
+  readonly operation: AnyOperation;
+}
+
+/** Checks what somebody sent, does it, and writes the answer as JSON. */
+export const runnable = <Input, Output, Services>(
+  name: string,
+  {
+    input,
+    output,
+  }: {
+    readonly input: Schema.Codec<Input, unknown>;
+    readonly output: Schema.Codec<Output, unknown>;
+  },
+  handler: (input: Input) => Effect.Effect<Output, Failure, Services | Call>,
+): Runnable<Services> => {
+  const decode = decodeInput(input);
+  const encode = Schema.encodeEffect(Schema.toCodecJson(output));
+  return {
+    name,
+    run: Effect.fn(name)(function* (sent: Json) {
+      const done = yield* onlyRefusals(handler(yield* decode(sent)));
+      return yield* Effect.orDie(encode(done));
+    }),
+  };
+};

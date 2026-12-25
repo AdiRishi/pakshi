@@ -157,7 +157,7 @@ The link opens a page with a button. The button and the mail service both send a
 - **`unsubscribe` is only for letters to many people.** Leave it out of receipts, reminders and bookings, because people need those.
 - **Put the link in the text too.** Some mail services show no button.
 - **Ask first where the law wants it.** In many countries, somebody has to say yes before they get adverts. Leave `default: true` out then. People turn letters on at `/pakshi/account`, which shows this field.
-- **To write to some people,** change `where`, as in `{ letters: true, city: "Leeds" }`. For everybody who may open something, use [`access.holders`](./access.mdx#ask-and-give).
+- **To write to some people,** change `where`, as in `{ letters: true, city: "Leeds" }`. For everybody who may open something, use [`system.access.holders`](./access.mdx#ask-and-give).
 - **For people without an account,** keep the address, the private link and a `stopped` field in one collection, and make a [record](./records.mdx) when they sign up.
 
 If many emails fail for one reason, such as a domain that isn't set up, staff see it once in Studio, and "Try again" sends all of them.

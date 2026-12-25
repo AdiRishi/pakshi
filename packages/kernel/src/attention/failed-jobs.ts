@@ -53,7 +53,12 @@ const together = (one: Words, other: Words): Words => ({
 const explain = <Services>(
   modules: readonly Module<Services>[],
   { name, payload }: Pick<typeof Failed.Type, "name" | "payload">,
-) => modules.find(({ jobs }) => jobs?.requests.has(name))?.explainJob?.(name, payload) ?? unknown;
+) => {
+  const owner = modules.find(
+    ({ jobs, work = [] }) => jobs?.requests.has(name) || work.some((one) => one.name === name),
+  );
+  return owner?.explainJob?.(name, payload) ?? unknown;
+};
 
 /** The jobs that failed in the last 30 days and haven't succeeded since. */
 export const failedJobs = <Services>(modules: readonly Module<Services>[]) =>

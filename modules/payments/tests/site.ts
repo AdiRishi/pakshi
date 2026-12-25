@@ -1,5 +1,5 @@
-import type { AccessCalls } from "@repo/access/contract";
-import { accessLayer, accessModule } from "@repo/access/runtime";
+import type { access } from "@repo/access/contract";
+import { accessServiceLayer, accessModule } from "@repo/access/runtime";
 import { Accounts, CurrentAccount } from "@repo/accounts";
 import type { DataCalls } from "@repo/data/contract";
 import { dataLayer, dataModule } from "@repo/data/runtime";
@@ -7,6 +7,7 @@ import type { CollectionDefinition, SiteDefinition } from "@repo/definition";
 import type { WireMoney } from "@repo/definition/wire";
 import { Email, type NewEmail } from "@repo/email";
 import { Files } from "@repo/files";
+import type { OperationsOf } from "@repo/module/contract";
 import type { JobMessage } from "@repo/module/host";
 import { Call, Database, Refusal, type Staff } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
@@ -222,7 +223,7 @@ export async function openSite({ definition: site = definition, bankIs }: Option
     },
     modules: [{ id: "pretend", migrations: pretendMigrations }, dataModule, accessModule, module],
     layer: paymentsLayer.pipe(
-      Layer.provideMerge(accessLayer),
+      Layer.provideMerge(accessServiceLayer),
       Layer.provideMerge(dataLayer),
       Layer.provideMerge(afterDeletingLayer),
       Layer.provideMerge(providers),
@@ -232,7 +233,7 @@ export async function openSite({ definition: site = definition, bankIs }: Option
     caller: { staff: mira },
   });
   const { context, queue, events, run, during, runJob, rows } = opened;
-  const has = opened.asking<RpcGroup.Rpcs<typeof AccessCalls>>();
+  const has = opened.asking<OperationsOf<typeof access>>();
 
   /** Runs everything that the queue has, and what that adds. */
   const settle = async () => {

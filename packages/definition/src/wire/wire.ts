@@ -94,6 +94,8 @@ export interface CallMessage {
   readonly run: string | null;
   /** The `pressedBy` of the handler that asks, or `null` for a visitor. */
   readonly pressedBy: StaffRights | null;
+  /** The visitor with `site`, and the business with `site.system`. */
+  readonly actor: "visitor" | "business";
 }
 
 export interface WireRefusal {

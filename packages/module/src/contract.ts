@@ -10,5 +10,16 @@ export {
   type StaffNeeds,
   type Tag,
 } from "./calls/contract.ts";
+export {
+  type AnyOperations,
+  type Asker,
+  type Contract,
+  contract,
+  type Operation,
+  operation,
+  type OperationsOf,
+  type StaffOperationsOf,
+} from "./operations/operation.ts";
+export { job } from "./operations/job.ts";
 export { decodeInput } from "./calls/dispatch.ts";
 export { Problem, Refusal } from "./refusal.ts";

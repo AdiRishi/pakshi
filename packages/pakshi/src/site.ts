@@ -14,7 +14,7 @@ import type {
 import type { BatchClient, DataClient } from "./data/client-types.ts";
 import type { FieldProblems } from "./definition/mistakes.ts";
 import type { Extension, Language, Several, SiteDefinition } from "./definition/site-definition.ts";
-import type { Access } from "./features/access.ts";
+import type { Access, AccessSystem } from "./features/access.ts";
 import type { AccountOf, Accounts } from "./features/accounts.ts";
 import type { Email } from "./features/email.ts";
 import type { Payments } from "./features/payments.ts";
@@ -42,6 +42,13 @@ export interface Site<S extends SiteDefinition> {
 
   readonly accounts: S["accounts"] extends object ? Accounts<S> : TurnedOff<Say<"accounts">>;
   readonly access: S["accounts"] extends object ? Access<S> : TurnedOff<Say<"access">>;
+  /**
+   * Acts for the business, and not for the visitor. It is what handlers, jobs and workflows use. In a
+   * page, check first that this visitor may have what you return.
+   */
+  readonly system: {
+    readonly access: S["accounts"] extends object ? AccessSystem<S> : TurnedOff<Say<"access">>;
+  };
   readonly payments: S["payments"] extends object ? Payments<S> : TurnedOff<Say<"payments">>;
   readonly shop: S["shop"] extends object ? Shop<S> : TurnedOff<Say<"shop">>;
   readonly email: S["email"] extends object ? Email : TurnedOff<Say<"email">>;

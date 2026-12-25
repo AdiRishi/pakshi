@@ -9,7 +9,10 @@ import * as Effect from "effect/Effect";
 import { calling } from "./calling.ts";
 import { modules, whenLive } from "./modules.ts";
 
-const jobs = dispatcherOf(modules.flatMap(({ jobs }) => jobs ?? []));
+const jobs = dispatcherOf(
+  modules.flatMap(({ jobs }) => jobs ?? []),
+  modules.flatMap(({ work }) => work ?? []),
+);
 const run = (name: string, payload: Json) =>
   name === whenLive.job ? whenLive.run(payload) : jobs.run(name, payload);
 

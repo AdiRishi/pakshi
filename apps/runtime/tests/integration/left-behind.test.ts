@@ -18,7 +18,7 @@ const siteWith = (own: Fields, accounts: SiteDefinition["accounts"]) =>
 
 const askWithFile = async (call: string, input: Json, name: string) => {
   const body = new FormData();
-  const asker = { visitor: null, extension: null, run: null, pressedBy: null };
+  const asker = { visitor: null, extension: null, run: null, pressedBy: null, actor: "business" };
   body.set("call", JSON.stringify({ call, input, ...asker }));
   body.set("0", new File([name], `${name}.txt`, { type: "text/plain" }));
   const site = exports.default({ props: { door: "site", release: 1 } });

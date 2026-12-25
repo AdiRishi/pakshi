@@ -43,6 +43,7 @@ it("simulates a provider by another author, with what it can and can't do", asyn
       extension: null,
       run: null,
       pressedBy: null,
+      actor: "business",
     });
     const answer = await site.fetch(new Request("https://runtime/call", { method: "POST", body }));
     return answer.json<CallAnswer & { readonly ok: { id: string; url: string } }>();

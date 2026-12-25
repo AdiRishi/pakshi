@@ -40,6 +40,11 @@ export class Call extends Context.Service<
     readonly files: readonly File[];
     /** `null` in a job or an event. */
     readonly visitor: Visitor | null;
+    /**
+     * For whom this is done. A visitor gets their own things only, also when it is the site's code
+     * that asks. The business is `site.system`, a job or an event.
+     */
+    readonly actor: "visitor" | "staff" | "business";
     /** `null` unless somebody clicked it in Studio. */
     readonly staff: Staff | null;
     /** What the member of staff may do whose button runs the site's code that asks. */

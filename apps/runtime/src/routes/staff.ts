@@ -15,9 +15,13 @@ const noRelease = ({ message }: Refusal) =>
   Effect.succeed(HttpServerResponse.jsonUnsafe({ failed: message }, { status: 503 }));
 
 const signIn = calling({}, answerSignIn).pipe(Effect.catchTag("Refusal", noRelease));
-const call = calling({}, answerStaff(modules.flatMap(({ staff }) => staff ?? []))).pipe(
-  Effect.catchTag("Refusal", noRelease),
-);
+const call = calling(
+  {},
+  answerStaff(
+    modules.flatMap(({ staff }) => staff ?? []),
+    modules.flatMap(({ operations }) => operations ?? []),
+  ),
+).pipe(Effect.catchTag("Refusal", noRelease));
 
 /** A part of an upload travels by itself, so that the Runtime never holds it. */
 const upload = calling({}, answerSignedIn(receivePart)).pipe(Effect.catchTag("Refusal", noRelease));

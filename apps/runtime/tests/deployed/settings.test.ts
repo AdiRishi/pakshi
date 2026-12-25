@@ -56,6 +56,7 @@ it("is online without its payment keys, starts no payment and holds no place", a
       extension: null,
       run: null,
       pressedBy: null,
+      actor: "business",
     });
     const answer = await site.fetch(new Request("https://runtime/call", { method: "POST", body }));
     return answer.json<CallAnswer>();

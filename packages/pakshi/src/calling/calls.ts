@@ -1,10 +1,10 @@
-import type { AccessCalls } from "@repo/access/contract";
+import type { access } from "@repo/access/contract";
 import type { AccountsCalls, LimitCalls } from "@repo/accounts/contract";
 import type { DataCalls } from "@repo/data/contract";
 import type { CallAnswer, CallMessage } from "@repo/definition/wire";
 import type { EmailCalls } from "@repo/email/contract";
 import type { SiteCalls } from "@repo/kernel/contract";
-import type { CallsOf, Input, Output, Tag } from "@repo/module/contract";
+import type { CallsOf, Input, OperationsOf, Output, Tag } from "@repo/module/contract";
 import type { PaymentsCalls } from "@repo/payments/contract";
 import type { SearchCalls } from "@repo/search/contract";
 import type { ShopCalls } from "@repo/shop/contract";
@@ -15,7 +15,7 @@ import { currentContext, type Context } from "./context.ts";
 import { previewRedirect, signInRedirect } from "./redirect.ts";
 
 type SiteCall =
-  | CallsOf<typeof AccessCalls>
+  | OperationsOf<typeof access>
   | CallsOf<typeof AccountsCalls>
   | CallsOf<typeof DataCalls>
   | CallsOf<typeof EmailCalls>
@@ -34,8 +34,14 @@ export type Ask = <const Name extends Tag<SiteCall>>(
   files?: readonly File[],
 ) => Promise<Answer<Name>>;
 
-/** `extension` is the one that asks, by its ID, or `null` for the site itself. */
-export function callerOf(extension: string | null, signInPath: string): Ask {
+interface Caller {
+  /** The one that asks, by its ID, or `null` for the site itself. */
+  readonly extension: string | null;
+  readonly actor: CallMessage["actor"];
+  readonly signInPath: string;
+}
+
+export function callerOf({ extension, actor, signInPath }: Caller): Ask {
   return async (call, input, files = []) => {
     const context = currentContext();
     const answer = await send(
@@ -45,6 +51,7 @@ export function callerOf(extension: string | null, signInPath: string): Ask {
         input,
         visitor: context.visitor,
         extension,
+        actor,
         run: context.run,
         pressedBy: context.pressedBy,
       },

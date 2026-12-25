@@ -45,7 +45,7 @@ export interface Accounts<S extends SiteDefinition> {
   get(who: string | { readonly email: string }): Promise<AccountOf<S> | null>;
   /**
    * One page of all accounts, the newest first. It doesn't check who asks, so in a page look first
-   * whether this visitor may see everybody. For who may open something, use `site.access.holders`.
+   * whether this visitor may see everybody. For who may open something, use `site.system.access.holders`.
    */
   list<const W extends AccountWhere<S>>(options?: {
     /** As in `{ city: "Leeds", name: { contains: "ann" }, wantsLetters: true }`. Every line must match. */

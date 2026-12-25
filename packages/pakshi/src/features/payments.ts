@@ -232,7 +232,7 @@ type ForRecord<S extends SiteDefinition> = {
       once: string;
       every?: never;
       first?: Problem<"first is the price of the first month or year: pass every, not once.">;
-      opens?: Problem<"A bill opens nothing. Sell the access by itself, or use site.access.give when it is paid.">;
+      opens?: Problem<"A bill opens nothing. Sell the access by itself, or use site.system.access.give when it is paid.">;
     }
 );
 export interface Payments<S extends SiteDefinition> {

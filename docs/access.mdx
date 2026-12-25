@@ -63,7 +63,7 @@ export const redeemVoucher = createServerFn({ method: "POST" })
       if (refused(error, "condition")) return "Somebody has used this code.";
       throw error;
     }
-    await site.access.give({
+    await site.system.access.give({
       accountId,
       opens: { articles: "all" },
       until: site.at(site.today({ days: 365 }), "23:59"),
@@ -161,7 +161,9 @@ async function onlyMembers() {
 ## Ask and give
 
 - **Staff give and end access in Studio.** If staff decide who is a member, the site needs no code for it. The member signs in once, or staff invite them.
-- `has("articles", id)` is about the visitor, and is `false` if nobody is signed in. `"all"` asks for the whole collection. Pass `{ accountId }` to ask about somebody else, or in a handler.
+- `has("articles", id)` is about the visitor, and is `false` if nobody is signed in. `"all"` asks for the whole collection.
+- **Everything else is for the business, so it stands under `site.system.access`.** Check first who is asking, because Pakshi doesn't ask which visitor started it.
+- `system.access.has("articles", id, { accountId })` is about somebody else. Handlers use it too, because they have no visitor.
 - `give` opens one ID, a list of IDs, or `"all"`, which includes entries that staff add later. Without `until` it never ends.
 - `end` takes back what `give` or staff gave. It leaves paid access alone. For that, [refund the payment](./payments.mdx#give-money-back).
 - `holders("articles")` lists everybody who may open something, with the reasons. Use it for a report or a job.
@@ -182,7 +184,7 @@ site.job("ends-soon", {
   cron: "0 10 * * *",
   async run() {
     const soon = site.at(site.today({ days: 14 }), "00:00");
-    for await (const { account, grants } of site.access.holders("articles")) {
+    for await (const { account, grants } of site.system.access.holders("articles")) {
       const lasts = grants.some(({ until }) => !until || until > soon);
       if (!lasts)
         await site.email.send({

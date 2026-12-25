@@ -4,19 +4,18 @@ import type { SiteDefinition } from "@repo/definition";
 import { Email } from "@repo/email";
 import { Files } from "@repo/files";
 import { filesLayer, filesModule } from "@repo/files/runtime";
+import type { OperationsOf } from "@repo/module/contract";
 import type { JobMessage } from "@repo/module/host";
-import { Database, Refusal, type Staff } from "@repo/module/runtime";
+import { Database, Refusal, type Staff, WorkersAi } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
-import type * as RpcGroup from "effect/rpc/RpcGroup";
 import { expect } from "vitest";
 
-import type { TranscriptStaffCalls } from "../src/contract/index.ts";
-import { ListeningFailed } from "../src/listening/listening.ts";
-import { Listening, transcriptsLayer, transcriptsModule } from "../src/runtime.ts";
+import type { transcripts } from "../src/contract/index.ts";
+import { transcriptsModule } from "../src/runtime.ts";
 
 declare global {
   namespace Cloudflare {
@@ -105,38 +104,41 @@ interface Model {
  */
 export function pretendModel({ hoursADay = null, room = 30 }: Model = {}) {
   let failures = 0;
+  const ai = {
+    async run(_: string, { audio }: { audio: { body: ReadableStream; contentType: string } }) {
+      const sound = await new Response(audio.body).bytes();
+      if (failures > 0) {
+        failures -= 1;
+        throw new Error("Try later.");
+      }
+      const seconds = secondsOf(sound, audio.contentType);
+      const segments = Array.from({ length: Math.ceil(seconds / 10) }, (__, index) => ({
+        words: [0, 1, 2, 3].flatMap((place) => {
+          const start = index * 10 + place * 2.5;
+          const isLastHeard = start % 30 < room && start % 30 >= room - 2.5;
+          const end = isLastHeard ? start - (start % 30) + 30 : start + 2.5;
+          return start + 0.5 < seconds && start % 30 < room
+            ? [{ word: " row", start, end: Math.min(end, seconds) }]
+            : [];
+        }),
+      }));
+      return { segments: segments.filter(({ words }) => words.length) };
+    },
+  };
   return {
     /** The next so many calls get no answer. */
     fail: (times: number) => (failures = times),
-    layer: Listening.layer({
-      hoursADay,
-      listen: ({ sound: parts, type }) =>
-        Effect.gen(function* () {
-          const sound = yield* Effect.promise(() => new Blob([...parts]).bytes());
-          if (failures > 0) {
-            failures -= 1;
-            return yield* new ListeningFailed({ cause: new Error("Try later.") });
-          }
-          const seconds = secondsOf(sound, type);
-          const phrases = Array.from({ length: Math.ceil(seconds / 10) }, (_, index) =>
-            [0, 1, 2, 3].flatMap((place) => {
-              const start = index * 10 + place * 2.5;
-              const isLastHeard = start % 30 < room && start % 30 >= room - 2.5;
-              const end = isLastHeard ? start - (start % 30) + 30 : start + 2.5;
-              return start + 0.5 < seconds && start % 30 < room
-                ? [{ text: " row", start, end: Math.min(end, seconds) }]
-                : [];
-            }),
-          );
-          return phrases.filter((phrase) => phrase.length);
-        }),
-    }),
+    // SAFETY: Nothing else is asked of Workers AI here.
+    layer: Layer.succeed(WorkersAi, { ai: ai as Ai, hoursHeardADay: hoursADay }),
   };
 }
 
+/** A computer without Cloudflare's models. */
+export const noModel = Layer.succeed(WorkersAi, null);
+
 /** A site with the real files and data modules, and staff who ask for transcripts. */
 export async function openSite(
-  listening: Layer.Layer<Listening>,
+  listening: Layer.Layer<WorkersAi>,
   clock: { now: number } = { now: Date.parse("2027-05-01T10:00:00Z") },
 ) {
   const failed: JobMessage[] = [];
@@ -144,8 +146,7 @@ export async function openSite(
     definition,
     clock,
     modules: [filesModule, dataModule, transcriptsModule],
-    layer: transcriptsLayer.pipe(
-      Layer.provideMerge(dataLayer),
+    layer: dataLayer.pipe(
       Layer.provideMerge(Layer.mergeAll(nobody, listening)),
       Layer.provideMerge(
         filesLayer({ bucket: env.FILES, images: env.IMAGES, secret: Redacted.make("secret") }),
@@ -155,7 +156,7 @@ export async function openSite(
     twice: true,
     onFailedJob: (message) => failed.push(message),
   });
-  const ask = site.asking<RpcGroup.Rpcs<typeof TranscriptStaffCalls>>();
+  const ask = site.asking<OperationsOf<typeof transcripts>>();
   return {
     settle: site.settle,
     advanceTo: site.advanceTo,

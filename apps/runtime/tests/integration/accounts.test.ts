@@ -46,11 +46,19 @@ async function visit(path: string, form?: Record<string, string>) {
   return answer;
 }
 
-/** What the site's own code asks for, as the visitor who signed in. */
-async function ask(call: string, input: Json) {
+/** What the site's own code asks for the visitor who signed in, or for the business. */
+async function ask(call: string, input: Json, actor = "business") {
   const session = cookies.get("__Host-pakshi-session") ?? null;
   const visitor = { session, guest: null, preview: null, address: null };
-  const message = { call, input, visitor, extension: null, run: null, pressedBy: null };
+  const message = {
+    call,
+    input,
+    visitor,
+    extension: null,
+    run: null,
+    pressedBy: null,
+    actor,
+  };
   const answer = await exports
     .default({ props: { door: "site", release: 1 } })
     .fetch(new Request("https://runtime/call", { method: "POST", body: JSON.stringify(message) }));
@@ -78,17 +86,21 @@ it("carries an account from its first code to its last event", async () => {
   const { ok: account } = await ask("accounts.current", {});
   expect(account).toMatchObject({ email: asha });
 
-  const yoga = { collection: "courses", id: "yoga", accountId: null };
-  expect(await ask("access.has", yoga)).toEqual({ ok: false });
+  const yoga = { collection: "courses", id: "yoga" };
+  expect(await ask("access.has", yoga, "visitor")).toEqual({ ok: false });
   const until = { $date: new Date(Date.now() + 86_400_000).toISOString() };
-  await ask("access.give", { accountId: account.id, opens: { courses: "yoga" }, until });
-  expect(await ask("access.has", yoga)).toEqual({ ok: true });
+  const gift = { accountId: account.id, opens: { courses: "yoga" }, until };
+  expect(await ask("access.give", gift, "visitor")).toMatchObject({ refused: { code: "invalid" } });
+  const other = { ...yoga, accountId: "somebody-else" };
+  expect(await ask("access.has", other, "visitor")).toMatchObject({ refused: { code: "invalid" } });
+  await ask("access.give", gift);
+  expect(await ask("access.has", yoga, "visitor")).toEqual({ ok: true });
   await vi.waitFor(async () => {
     await settle();
     expect(await heard()).toEqual(["event:account.created", "event:access.started"]);
   });
   await deployer.post("/simulation/advance", JSON.stringify({ to: Date.now() + 2 * 86_400_000 }));
-  expect(await ask("access.has", yoga)).toEqual({ ok: false });
+  expect(await ask("access.has", yoga, "visitor")).toEqual({ ok: false });
   expect((await heard()).slice(2)).toEqual(["event:access.ended"]);
 
   await ask("access.give", { accountId: account.id, opens: { courses: "all" }, until: null });

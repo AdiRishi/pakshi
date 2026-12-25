@@ -35,6 +35,7 @@ type Own<D extends Collections, E extends Record<string, Fields>, N extends Need
   | "job"
   | "action"
   | "report"
+  | "system"
 > & {
   /** Without `add`, because only the site knows which fields its accounts must have. */
   readonly accounts: "accounts" extends N

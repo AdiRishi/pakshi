@@ -87,13 +87,15 @@ staff ─> Studio ─> Runtime
 
 ### Inside a module
 
-| Path in `src`     | What is there                                                                  |
-| ----------------- | ------------------------------------------------------------------------------ |
-| `contract/`       | The calls that the module answers, with their types. Exported as `./contract`. |
-| `module.ts`       | Joins the parts: migrations, calls, jobs and layers.                           |
-| `runtime.ts`      | What `apps/runtime` needs to run the module. Exported as `./runtime`.          |
-| `index.ts`        | What other modules use, if they use any of it. Exported as `.`.                |
-| The other folders | One for each thing that the module does, such as `refunding/`.                 |
+| Path in `src`     | What is there                                                                                                           |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `contract/`       | What the module does: one `operation` for each thing that can be asked, joined by `contract`. Exported as `./contract`. |
+| `module.ts`       | `defineModule` joins the parts: a handler for each operation, migrations, jobs and layers.                              |
+| `runtime.ts`      | What `apps/runtime` needs to run the module. Exported as `./runtime`.                                                   |
+| `index.ts`        | What other modules use, if they use any of it. Exported as `.`.                                                         |
+| The other folders | One for each thing that the module does, such as `refunding/`.                                                          |
+
+An operation says what goes in and out, who may ask for it and whether it only reads. The Runtime's list in `apps/runtime/src/modules.ts` names each module once, and so does the list of types in `packages/staff-client/src/contracts.ts`. `modules/access` and `modules/transcripts` have this form. The other modules still describe their calls with `Rpc` from `@repo/module/contract`, until each one moves.
 
 Stripe, Razorpay and mIPS answer no calls, so they export only `.`. They implement `@repo/payments/provider`.
 

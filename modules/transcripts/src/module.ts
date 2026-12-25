@@ -1,26 +1,12 @@
-import type { Collections } from "@repo/data";
-import type { Files } from "@repo/files";
-import { calls } from "@repo/module/contract";
-import {
-  type Database,
-  type ExplainJob,
-  inModule,
-  type Jobs,
-  type Module,
-} from "@repo/module/runtime";
+import { defineModule, doing, type ExplainJob } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { TranscriptStaffCalls } from "./contract/index.ts";
-import type { Listening } from "./listening/listening.ts";
+import { transcripts } from "./contract/index.ts";
 import { migrations } from "./tables.ts";
 import { ask, look } from "./writing/ask.ts";
-import { type Work, write, writeJob } from "./writing/write.ts";
-
-const TranscriptJobs = calls(writeJob);
-type Services = Collections | Database | Files | Jobs | Listening;
+import { write, writeJob } from "./writing/write.ts";
 
 const readWork = Schema.decodeUnknownOption(writeJob.payloadSchema);
 const explainJob: ExplainJob = (_, payload) => {
@@ -35,27 +21,9 @@ const explainJob: ExplainJob = (_, payload) => {
 };
 
 /** Writes down what is said in a recording that staff uploaded. */
-export const transcriptsModule: Module = {
-  id: "transcripts",
+export const transcriptsModule = defineModule(transcripts, {
   migrations,
-  staff: TranscriptStaffCalls,
-  jobs: TranscriptJobs,
+  handlers: { look, write: ask },
+  jobs: [doing(writeJob, (work) => Effect.catchTag(write(work), "ListeningFailed", Effect.die))],
   explainJob,
-};
-
-const CallsLayer = TranscriptStaffCalls.toLayer(
-  Effect.map(inModule<Services>(), (handle) => ({
-    "transcripts.look": handle(look),
-    "transcripts.write": handle(ask),
-  })),
-);
-
-const JobsLayer = TranscriptJobs.toLayer(
-  Effect.map(inModule<Services>(), (handle) => ({
-    "transcripts.write_piece": handle((work: Work) =>
-      Effect.catchTag(write(work), "ListeningFailed", Effect.die),
-    ),
-  })),
-);
-
-export const transcriptsLayer = Layer.mergeAll(CallsLayer, JobsLayer);
+});

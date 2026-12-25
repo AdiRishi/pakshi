@@ -1,30 +1,45 @@
 import { Accounts, CurrentAccount } from "@repo/accounts";
-import { call, calls } from "@repo/module/contract";
-import { Call, Database, inModule, Jobs, Refusal, type Events } from "@repo/module/runtime";
+import { Call, Database, Refusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
-import { AccessCalls, AccessStaffCalls, type Opens } from "./contract/index.ts";
+import type { Opens } from "./contract/index.ts";
 import { insertGrants, withNews } from "./grants.ts";
-import { listHolders } from "./holders.ts";
 import { all, itemsOf } from "./opens.ts";
-import { compare, compareExpired, compareJob, openAt } from "./union.ts";
-
-export const expiredJob = call("access.compare_expired", { input: {}, output: Schema.Void });
-export const AccessJobs = calls(compareJob, expiredJob);
+import { openAt } from "./union.ts";
 
 interface Asked {
   readonly collection: string;
   readonly id: string;
-  readonly accountId: string | null;
+  readonly accountId?: string;
 }
 
+const whose = Effect.fnUntraced(function* (accountId: string | undefined) {
+  const { actor } = yield* Call;
+  if (actor === "visitor" && accountId === undefined)
+    return (yield* Database).sql`(${yield* (yield* CurrentAccount).query})`;
+  if (actor !== "visitor" && accountId !== undefined) return accountId;
+  return yield* new Refusal(
+    actor === "visitor"
+      ? {
+          code: "invalid",
+          message: "A visitor can only ask about themselves.",
+          fix: "Ask about another account with site.system.access.has, as in { accountId }.",
+        }
+      : {
+          code: "invalid",
+          message: "There is no visitor here, so say whose access you mean.",
+          fix: "Pass { accountId }.",
+        },
+  );
+});
+
 /** One query, also for the visitor, because the site asks on most pages. */
-const has = Effect.fnUntraced(function* ({ collection, id, accountId }: Asked) {
+export const has = Effect.fnUntraced(function* ({ collection, id, accountId }: Asked) {
   const { sql } = yield* Database;
-  const account = accountId ?? sql`(${yield* (yield* CurrentAccount).query})`;
+  const account = yield* whose(accountId);
   const now = yield* Clock.currentTimeMillis;
   const [found] = yield* sql`SELECT 1 FROM access_grants
     WHERE account_id = ${account} AND collection = ${collection} AND entry IN (${id}, ${all})
@@ -44,7 +59,7 @@ const checkAccount = Effect.fnUntraced(function* (id: string) {
   if (!found) return yield* noAccount(id);
 });
 
-const give = Effect.fnUntraced(function* (gift: {
+export const give = Effect.fnUntraced(function* (gift: {
   readonly accountId: string;
   readonly opens: Opens;
   readonly until: { readonly $date: string } | null;
@@ -69,7 +84,7 @@ const give = Effect.fnUntraced(function* (gift: {
   yield* (yield* Database).batch(yield* withNews(accountId, change));
 });
 
-const end = Effect.fnUntraced(function* ({
+export const end = Effect.fnUntraced(function* ({
   accountId,
   opens,
 }: {
@@ -87,22 +102,6 @@ const end = Effect.fnUntraced(function* ({
   yield* batch(yield* withNews(accountId, change));
 });
 
-type Services = Database | Jobs | Accounts | CurrentAccount;
-
-const needsAccounts = Effect.gen(function* () {
-  if ((yield* Call).release.definition.accounts) return;
-  return yield* new Refusal({
-    code: "invalid",
-    message: "Nobody can have access on a site without accounts.",
-    fix: 'Add accounts: { join: "anyone" } to defineSite in src/site.ts.',
-  });
-});
-
-const withAccounts =
-  <Input, Output, E, R>(run: (input: Input) => Effect.Effect<Output, E, R>) =>
-  (input: Input) =>
-    Effect.andThen(needsAccounts, run(input));
-
 const Grant = Schema.Struct({
   collection: Schema.String,
   opens: Schema.String,
@@ -111,7 +110,7 @@ const Grant = Schema.Struct({
   until: Schema.NullOr(Schema.Int),
 });
 
-const list = Effect.fnUntraced(function* ({ accountId }: { readonly accountId: string }) {
+export const list = Effect.fnUntraced(function* ({ accountId }: { readonly accountId: string }) {
   const { sql } = yield* Database;
   const now = yield* Clock.currentTimeMillis;
   const read = SqlSchema.findAll({
@@ -123,31 +122,3 @@ const list = Effect.fnUntraced(function* ({ accountId }: { readonly accountId: s
   });
   return yield* read();
 });
-
-export const accessCallsLayer = AccessCalls.toLayer(
-  Effect.map(inModule<Services>(), (handle) => ({
-    "access.has": handle(withAccounts(has)),
-    "access.holders": handle(
-      withAccounts(({ collection, cursor }) => listHolders(collection, cursor)),
-    ),
-    "access.give": handle(withAccounts(give)),
-    "access.end": handle(withAccounts(end)),
-  })),
-);
-
-export const accessStaffLayer = AccessStaffCalls.toLayer(
-  Effect.map(inModule<Services>(), (handle) => ({
-    "access.list": handle(withAccounts(list)),
-    "access.give": handle(withAccounts(give)),
-    "access.end": handle(withAccounts(end)),
-  })),
-);
-
-export const accessJobsLayer = AccessJobs.toLayer(
-  Effect.map(Effect.context<Database | Jobs | Accounts | Events>(), (services) => ({
-    "access.compare": ({ accountId }) =>
-      compare(accountId).pipe(Effect.orDie, Effect.provideContext(services)),
-    "access.compare_expired": () =>
-      compareExpired.pipe(Effect.orDie, Effect.provideContext(services)),
-  })),
-);

@@ -118,7 +118,15 @@ async function call(
   who: { readonly session?: string; readonly guest?: string } = {},
 ): Promise<Json> {
   const visitor = { session: null, guest: null, preview: null, address: null, ...who };
-  const message = { call, input, visitor, extension: null, run: null, pressedBy: null };
+  const message = {
+    call,
+    input,
+    visitor,
+    extension: null,
+    run: null,
+    pressedBy: null,
+    actor: "business",
+  };
   const response = await runtime.ask(
     new Request("https://runtime/call", { method: "POST", body: JSON.stringify(message) }),
   );

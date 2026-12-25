@@ -1,7 +1,13 @@
 import { onlyLooks } from "@repo/data/runtime";
 import { StaffRightsSchema } from "@repo/definition/schema";
 import type { CallAnswer } from "@repo/definition/wire";
-import { dispatcherOf, isReading, messageReader, staffNeedsOf } from "@repo/module/host";
+import {
+  dispatcherOf,
+  isReading,
+  messageReader,
+  staffNeedsIn,
+  staffNeedsOf,
+} from "@repo/module/host";
 import { Call, checkRights, Refusal, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -13,7 +19,7 @@ import { modules } from "../modules.ts";
 
 /**
  * After a rollback an older site asks a newer Runtime, so a key that comes later must be optional.
- * One that guards something, as `pressedBy` does, is required all the same: a site that doesn't send
+ * One that guards something, as `pressedBy` and `actor` do, is required all the same: a site that doesn't send
  * it is refused, and never taken for one where nobody pressed a button.
  */
 const Message = Schema.Struct({
@@ -30,13 +36,30 @@ const Message = Schema.Struct({
   extension: Schema.NullOr(Schema.String),
   run: Schema.NullOr(Schema.String),
   pressedBy: Schema.NullOr(StaffRightsSchema),
+  actor: Schema.Literals(["visitor", "business"]),
 });
 const readMessage = messageReader(Message);
 
 const groups = modules.flatMap(({ calls }) => calls ?? []);
-const { answer } = dispatcherOf(groups);
-const known = new Map(groups.flatMap(({ requests }) => [...requests]));
-const reads = new Set([...known].flatMap(([name, call]) => (isReading(call) ? [name] : [])));
+const operations = modules.flatMap((one) => one.operations ?? []);
+const { answer } = dispatcherOf(groups, operations);
+const known = new Map(operations.map(({ name, operation }) => [name, operation]));
+const calls = new Map(groups.flatMap(({ requests }) => [...requests]));
+const reads = new Set([
+  ...[...calls].flatMap(([name, call]) => (isReading(call) ? [name] : [])),
+  ...[...known].flatMap(([name, { reads: only }]) => (only ? [name] : [])),
+]);
+
+/** The types of `site` don't have it either, and this holds without them. */
+const refuseVisitor = Effect.fnUntraced(function* (name: string) {
+  const operation = known.get(name);
+  if ((yield* Call).actor !== "visitor" || !operation || operation.who.includes("visitor")) return;
+  return yield* new Refusal({
+    code: "invalid",
+    message: `A visitor can't ask for ${name}.`,
+    fix: `Use site.system.${name}, once you know that this visitor may have it.`,
+  });
+});
 
 /** Whoever only looks at a draft or a build must not book, pay or send anything by accident. */
 const refuseInPreview = Effect.fnUntraced(function* (call: string) {
@@ -47,17 +70,19 @@ const refuseInPreview = Effect.fnUntraced(function* (call: string) {
   });
 });
 
-/** The code of a button can do only what whoever pressed it may do in Studio itself. */
+/**
+ * The code of a button has the rights of the business. What asks for a second step, such as giving
+ * money back, also needs that whoever pressed may do it.
+ */
 const refuseForStaff = Effect.fnUntraced(function* (name: string) {
   const { pressedBy } = yield* Call;
-  const call = known.get(name);
-  const needs = call && staffNeedsOf(call);
-  if (!pressedBy || !needs) return;
+  const [call, operation] = [calls.get(name), known.get(name)];
+  const needs = operation ? staffNeedsIn(operation) : call && staffNeedsOf(call);
+  if (!pressedBy || !needs?.secondStep) return;
   yield* checkRights(pressedBy, needs).pipe(
     Effect.mapError((refusal) => {
       const { code, words } = refusal;
-      // Only money that goes back asks for a second step.
-      if (!needs.secondStep || !words) return refusal;
+      if (!words) return refusal;
       return staffRefusal(code, {
         en: `${words.en} Somebody who may give money back can do it under Payments.`,
         fr: `${words.fr} Quelqu'un qui peut rembourser peut le faire sous « Paiements ».`,
@@ -80,7 +105,7 @@ export const siteRoutes = HttpRouter.add(
     const body = yield* calling(
       { ...caller, files, rememberGuest },
       Effect.andThen(
-        Effect.all([refuseInPreview(call), refuseForStaff(call)]),
+        Effect.all([refuseVisitor(call), refuseInPreview(call), refuseForStaff(call)]),
         answer(call, input),
       ).pipe(
         Effect.catchTag("Refusal", (refusal) =>

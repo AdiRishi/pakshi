@@ -1,5 +1,5 @@
 import { Files } from "@repo/files";
-import { call } from "@repo/module/contract";
+import { job } from "@repo/module/contract";
 import { Database, Jobs, type Words } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -7,7 +7,8 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
-import { Listening, ListeningFailed, UsedUp } from "../listening/listening.ts";
+import { listening } from "../listening/cloudflare.ts";
+import { ListeningFailed, UsedUp } from "../listening/listening.ts";
 import { cut } from "../sound/cut.ts";
 import type { Piece } from "../sound/piece.ts";
 import { openRecording } from "../sound/recording.ts";
@@ -16,15 +17,12 @@ import { linesUntil, readUntil, toMilliseconds } from "./lines.ts";
 import { readProgress } from "./progress.ts";
 
 /** Writes down the piece that starts at the second `at`, and leaves the rest to the next one. */
-export const writeJob = call("transcripts.write_piece", {
-  input: {
-    recording: Schema.String,
-    /** What staff call the file, and the part of Studio where they see it. */
-    name: Schema.String,
-    area: Schema.Literals(["content", "records"]),
-    at: Schema.Finite,
-  },
-  output: Schema.Void,
+export const writeJob = job("transcripts.write_piece", {
+  recording: Schema.String,
+  /** What staff call the file, and the part of Studio where they see it. */
+  name: Schema.String,
+  area: Schema.Literals(["content", "records"]),
+  at: Schema.Finite,
 });
 export type Work = typeof writeJob.payloadSchema.Type;
 
@@ -55,7 +53,7 @@ const mayHear = Effect.fnUntraced(function* (seconds: number, hoursADay: number)
 });
 
 const listen = Effect.fnUntraced(function* (piece: Piece, milliseconds: number) {
-  const ear = yield* Listening;
+  const ear = yield* listening;
   if (!ear) return yield* Effect.die(new Error("This Runtime has no Workers AI."));
   if (piece.seconds === 0) return [];
   if (ear.hoursADay !== null && !(yield* mayHear(piece.seconds, ear.hoursADay)))

@@ -22,6 +22,8 @@ export class Host extends Context.Service<
 >()("@repo/runtime/Host") {}
 
 interface Caller {
+  /** Without it, whoever is on the staff, and else the business. */
+  readonly actor?: Call["Service"]["actor"];
   readonly visitor?: Visitor | null;
   readonly staff?: Staff | null;
   readonly pressedBy?: StaffRights | null;
@@ -53,6 +55,7 @@ export const calling = <A, E, R>(
   {
     visitor = null,
     staff = null,
+    actor = staff ? "staff" : "business",
     pressedBy = null,
     extension = null,
     files = [],
@@ -67,6 +70,7 @@ export const calling = <A, E, R>(
     const later: Effect.Effect<void>[] = [];
     const call = {
       release,
+      actor,
       // Nobody is signed in to a preview, whatever cookies somebody sends there.
       visitor: visitor && onlyReads ? { ...visitor, session: null, preview: null } : visitor,
       staff,
