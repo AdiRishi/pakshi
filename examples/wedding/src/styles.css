@@ -1,0 +1,91 @@
+@import "tailwindcss";
+@import "@fontsource-variable/fraunces/soft.css";
+@import "@fontsource-variable/atkinson-hyperlegible-next/wght.css";
+
+@theme {
+  --color-*: initial;
+  --color-white: #fff;
+  --color-sun: #ffbe2e;
+  --color-pollen: #ffe7a0;
+  --color-marigold: #f2651b;
+  --color-ember: #c93a12;
+  --color-dusk: #9c2458;
+  --color-heather: #8d4b8a;
+  --color-plum: #3c1a4f;
+  --color-loch: #1d4a45;
+  --color-mist: #d3e6df;
+
+  --font-display: "Fraunces Variable", Georgia, serif;
+  --font-sans: "Atkinson Hyperlegible Next Variable", system-ui, sans-serif;
+}
+
+@layer base {
+  html {
+    background: var(--color-sun);
+    color: var(--color-plum);
+    font-size: 112.5%;
+    line-height: 1.55;
+  }
+
+  h1,
+  h2,
+  h3,
+  legend,
+  .font-display {
+    font-family: var(--font-display);
+    font-variation-settings: "SOFT" 100;
+    font-weight: 900;
+    line-height: 1.08;
+    text-wrap: balance;
+  }
+
+  a {
+    text-decoration-line: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.2em;
+  }
+
+  :focus-visible {
+    outline: 3px solid currentColor;
+    outline-offset: 3px;
+  }
+}
+
+/* What staff write in Studio, which has no classes. */
+@layer components {
+  .prose {
+    max-width: 62ch;
+
+    & > * + * {
+      margin-top: 0.8em;
+    }
+
+    & h2,
+    & h3 {
+      margin-top: 1.4em;
+      font-size: 1.25rem;
+    }
+
+    & ul {
+      list-style: disc;
+      padding-left: 1.2em;
+    }
+
+    & ol {
+      list-style: decimal;
+      padding-left: 1.2em;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .petals {
+    animation: open 1.4s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+
+  @keyframes open {
+    from {
+      transform: scale(0.35) rotate(-40deg);
+    }
+  }
+}
