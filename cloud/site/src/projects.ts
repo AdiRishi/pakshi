@@ -14,7 +14,7 @@ const isTaken = (name: string) =>
   });
 
 /** The caller has checked that this person is an admin of the organization. */
-export async function makeProject(organizationId: string, name: string) {
+export async function addProject(organizationId: string, name: string) {
   const reason = refuseProjectName(name);
   if (reason !== null) throw new Refused({ reason });
   // After a restore of this site, Cloudflare knows names that aren't in its records.
@@ -55,7 +55,7 @@ export async function readStatus({ id, name }: Project): Promise<ProjectStatus> 
       limit: shownBuilds + 1,
     }),
   ]);
-  if (!project) throw new NoProject({ name });
+  if (!project) throw new NoProject({ project: name });
   const { liveBuild: live, refusedBuild } = project;
   const earlier = items.filter((build) => build.id !== live?.id).slice(0, shownBuilds);
   const people = new Map(

@@ -36,9 +36,15 @@ const answer = <A, const Refusals extends readonly AnyError[]>(
 ) => {
   const isRefusal = (error: unknown): error is InstanceType<Refusals[number]> =>
     refusals.some((refusal) => error instanceof refusal);
-  return Effect.tryPromise({ try: work, catch: (error) => error }).pipe(
-    Effect.catch((error) => (isRefusal(error) ? Effect.fail(error) : Effect.die(error))),
-  );
+  return Effect.promise(() =>
+    work().then(
+      (found) => Effect.succeed(found),
+      (error) => {
+        if (isRefusal(error)) return Effect.fail(error);
+        throw error;
+      },
+    ),
+  ).pipe(Effect.flatten);
 };
 
 const withLogin = Layer.succeed(

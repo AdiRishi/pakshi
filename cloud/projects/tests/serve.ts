@@ -1,7 +1,8 @@
-import { createServer } from "node:http";
+import { createServer, type IncomingMessage } from "node:http";
 import { buffer } from "node:stream/consumers";
 
 import { accountId } from "@repo/deploy/testing";
+import * as Predicate from "effect/Predicate";
 
 import { openCloud } from "../src/index.ts";
 import { fakeCloud } from "./fake-cloud.ts";
@@ -30,25 +31,30 @@ export async function serveFakeCloud() {
     runtime,
   );
 
+  const answer = async (request: IncomingMessage) => {
+    const { "pakshi-try-url": url, host: _, ...headers } = request.headersDistinct;
+    const { method = "GET" } = request;
+    const body = new Uint8Array(await buffer(request));
+    return account.fetch(url?.[0] ?? "", {
+      method,
+      headers: Object.entries(headers).flatMap(([name, values = []]) =>
+        values.map((value): [string, string] => [name, value]),
+      ),
+      ...(method !== "GET" && method !== "HEAD" && { body }),
+    });
+  };
   const server = createServer((request, response) => {
-    void (async () => {
-      const { "pakshi-try-url": url, host: _, ...headers } = request.headersDistinct;
-      const { method = "GET" } = request;
-      const body = await buffer(request);
-      const answer = await account.fetch(url?.[0] ?? "", {
-        method,
-        headers: Object.entries(headers).flatMap(([name, values = []]) =>
-          values.map((value): [string, string] => [name, value]),
-        ),
-        ...(method !== "GET" && method !== "HEAD" && { body: new Uint8Array(body) }),
-      });
-      response.writeHead(answer.status, [...answer.headers].flat());
-      response.end(Buffer.from(await answer.arrayBuffer()));
-    })();
+    answer(request).then(
+      async (found) => {
+        response.writeHead(found.status, [...found.headers].flat());
+        response.end(Buffer.from(await found.arrayBuffer()));
+      },
+      (error: Error) => response.destroy(error),
+    );
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
-  if (address === null || typeof address === "string") throw new Error("It has no port.");
+  if (address === null || Predicate.isString(address)) throw new Error("It has no port.");
   return {
     account,
     address: `http://127.0.0.1:${address.port}/`,

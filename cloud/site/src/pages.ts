@@ -7,7 +7,7 @@ import { connection } from "./connection";
 import { allowComputer, disconnect, listComputers } from "./logins";
 import { listOrganizations, openProjectFor } from "./people";
 import { addressesOf } from "./platform";
-import { listProjects, makeProject, readStatus } from "./projects";
+import { listProjects, addProject, readStatus } from "./projects";
 import { site } from "./site";
 
 const moment = new Intl.DateTimeFormat("en-GB", {
@@ -60,7 +60,7 @@ export const createProject = createServerFn({ method: "POST" })
     const own = (await listOrganizations(id)).find(({ role }) => role === "admin");
     if (!own) return "Only an admin of an organization can make a project.";
     try {
-      await makeProject(own.id, data.name);
+      await addProject(own.id, data.name);
     } catch (error) {
       if (error instanceof Refused) return error.reason;
       throw error;

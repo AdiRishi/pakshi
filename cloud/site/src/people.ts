@@ -12,7 +12,7 @@ async function findRole(accountId: string, organizationId: string) {
 export async function openProjectFor(accountId: string, name: string, needed: Role) {
   const project = await site.data.projects.get({ name });
   const role = project && (await findRole(accountId, project.organizationId));
-  if (!project || !role) throw new NoProject({ name });
+  if (!project || !role) throw new NoProject({ project: name });
   if (!isAllowed(role, needed)) throw new AdminNeeded();
   return project;
 }
@@ -30,7 +30,7 @@ export async function listOrganizations(accountId: string) {
 }
 
 /** Everybody who was invited gets one, with themselves as its admin. It is safe to repeat. */
-export async function makeOrganization({
+export async function addOrganization({
   id: accountId,
   email,
   name,

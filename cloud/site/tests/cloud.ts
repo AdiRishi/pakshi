@@ -5,11 +5,14 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Redacted from "effect/Redacted";
 import { startTestSite, type TestVisitor } from "pakshi/testing";
 import { afterAll, inject } from "vitest";
+import { z } from "zod";
 
 import { allowComputer } from "../src/logins";
 import { listOrganizations } from "../src/people";
-import { makeProject } from "../src/projects";
+import { addProject } from "../src/projects";
 import { site } from "../src/site";
+
+const Page = z.object({ page: z.string() });
 
 const { address, domains, secrets } = inject("cloud");
 passOn({ to: address, domains });
@@ -41,7 +44,7 @@ export async function invite(name: string) {
   const { organizationId, projectId } = await visitor.run(async () => {
     const [organization] = await listOrganizations(accountId);
     const organizationId = organization?.id ?? "";
-    const { id: projectId } = await makeProject(organizationId, `${name}-site`);
+    const { id: projectId } = await addProject(organizationId, `${name}-site`);
     return { organizationId, projectId };
   });
   const secret = crypto.randomUUID();
@@ -72,7 +75,7 @@ export async function invite(name: string) {
     /** What visitors of the project read. */
     async page() {
       const response = await fetch(`https://${name}-site.sites.example/`);
-      return response.ok ? ((await response.json()) as { readonly page: string }).page : null;
+      return response.ok ? Page.parse(await response.json()).page : null;
     },
   };
 }

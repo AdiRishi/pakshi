@@ -1,4 +1,4 @@
-import { makeOrganization } from "../people";
+import { addOrganization } from "../people";
 import { site } from "../site";
 
-site.on("account.created", ({ account }) => makeOrganization(account));
+site.on("account.created", ({ account }) => addOrganization(account));

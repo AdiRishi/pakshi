@@ -29,4 +29,5 @@ export function passOn({ to, domains, headers = {} }: PassedOn) {
 }
 
 /** The same as code, to put in front of a program that is built or runs by itself. */
-export const passOnCode = (options: PassedOn) => `(${passOn})(${JSON.stringify(options)});\n`;
+export const passOnCode = (options: PassedOn) =>
+  `(${passOn.toString()})(${JSON.stringify(options)});\n`;

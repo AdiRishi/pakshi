@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 
-import { Action, State } from "../components";
+import { Action, State, useTask } from "../components";
 import { createProject, openProjects } from "../pages";
 
 export const Route = createFileRoute("/projects/")({
@@ -56,17 +56,14 @@ function Projects() {
 function NewProject({ ending, isFirst }: { readonly ending: string; readonly isFirst: boolean }) {
   const create = useServerFn(createProject);
   const [name, setName] = useState("");
-  const [problem, setProblem] = useState<string>();
-  const [isBusy, setBusy] = useState(false);
+  const { run, isBusy, problem } = useTask();
   return (
     <form
       className={isFirst ? "mt-4 max-w-md" : "mt-12 max-w-md"}
       onSubmit={(event) => {
         event.preventDefault();
-        setBusy(true);
-        void create({ data: new FormData(event.currentTarget) })
-          .then(setProblem)
-          .finally(() => setBusy(false));
+        const data = new FormData(event.currentTarget);
+        run(() => create({ data }));
       }}
     >
       {!isFirst && <h2>New project</h2>}

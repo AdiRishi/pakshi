@@ -1,6 +1,7 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 
+import { useTask } from "../components";
 import { disconnectComputer, openAccount } from "../pages";
 
 export const Route = createFileRoute("/account")({
@@ -13,6 +14,7 @@ function AccountPage() {
   const computers = Route.useLoaderData();
   const router = useRouter();
   const disconnect = useServerFn(disconnectComputer);
+  const { run, isBusy, problem } = useTask();
   return (
     <main className="page py-8 sm:py-12">
       <h1>Account</h1>
@@ -28,8 +30,12 @@ function AccountPage() {
                 </span>
                 <button
                   className="link text-danger min-h-11 shrink-0"
+                  disabled={isBusy}
                   onClick={() =>
-                    void disconnect({ data: { id } }).then(() => router.invalidate({ sync: true }))
+                    run(async () => {
+                      await disconnect({ data: { id } });
+                      await router.invalidate({ sync: true });
+                    })
                   }
                 >
                   Disconnect
@@ -41,6 +47,11 @@ function AccountPage() {
           <p className="text-muted mt-2">
             None. <code className="font-mono text-[0.95em]">npx pakshi login</code> connects the
             computer that you run it on.
+          </p>
+        )}
+        {problem && (
+          <p role="alert" className="text-danger mt-3">
+            {problem}
           </p>
         )}
         <p className="text-muted mt-3">

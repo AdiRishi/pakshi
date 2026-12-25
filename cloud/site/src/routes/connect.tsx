@@ -2,12 +2,12 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 
-import { Action } from "../components";
-import { readConnection } from "../connection";
+import { Action, useTask } from "../components";
+import { connection } from "../connection";
 import { connect, openConnection } from "../pages";
 
 export const Route = createFileRoute("/connect")({
-  validateSearch: readConnection,
+  validateSearch: connection.catch({ request: "", computer: "" }),
   loader: () => openConnection(),
   head: () => ({ meta: [{ title: "Connect a computer | Pakshi Cloud" }] }),
   component: Connect,
@@ -23,8 +23,8 @@ function Connect() {
   const search = Route.useSearch();
   const { email } = Route.useLoaderData();
   const allow = useServerFn(connect);
-  const [answer, setAnswer] = useState<Awaited<ReturnType<typeof connect>>>();
-  const [isBusy, setBusy] = useState(false);
+  const [code, setCode] = useState<string>();
+  const { run, isBusy, problem } = useTask();
 
   if (!search.request)
     return (
@@ -33,12 +33,12 @@ function Connect() {
         <p className="mt-4">Copy the whole link that the command printed.</p>
       </main>
     );
-  if (answer && "code" in answer)
+  if (code)
     return (
       <main className="page py-10 sm:py-14">
         <h1>Type this code on {search.computer}</h1>
         <p className="mt-8 font-mono text-4xl font-bold tracking-widest sm:text-6xl">
-          <output>{answer.code}</output>
+          <output>{code}</output>
         </p>
         <p className="mt-8 max-w-lg">
           It works for ten minutes, and only in the terminal where you ran{" "}
@@ -67,20 +67,21 @@ function Connect() {
         Go on only if you ran <code className="font-mono text-[0.95em]">npx pakshi login</code>{" "}
         yourself, a moment ago.
       </p>
-      {answer && (
+      {problem && (
         <p role="alert" className="text-danger mt-5">
-          {answer.problem}
+          {problem}
         </p>
       )}
       <div className="mt-7 flex flex-wrap items-center gap-6">
         <Action
           isBusy={isBusy}
-          onClick={() => {
-            setBusy(true);
-            void allow({ data: search })
-              .then(setAnswer)
-              .finally(() => setBusy(false));
-          }}
+          onClick={() =>
+            run(async () => {
+              const answer = await allow({ data: search });
+              if ("problem" in answer) return answer.problem;
+              setCode(answer.code);
+            })
+          }
         >
           Let it in and show the code
         </Action>

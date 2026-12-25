@@ -29,9 +29,9 @@ export class LoginNeeded extends Schema.TaggedError<LoginNeeded, { readonly bran
 /** It sounds the same for a project that belongs to others, so that nobody learns that it exists. */
 export class NoProject extends Schema.TaggedError<NoProject, { readonly brand: unique symbol }>(
   "@repo/cloud-contract/NoProject",
-)("NoProject", { name: Schema.String }, { httpApiStatus: 404 }) {
+)("NoProject", { project: Schema.String }, { httpApiStatus: 404 }) {
   override get message() {
-    return `You have no project "${this.name}" on Pakshi Cloud. Make it on the website first, or correct the name in pakshi.json.`;
+    return `You have no project "${this.project}" on Pakshi Cloud. Make it on the website first, or correct the name in pakshi.json.`;
   }
 }
 

@@ -15,7 +15,7 @@ function useFreshStatus(isWorking: boolean) {
   const router = useRouter();
   useEffect(() => {
     const look = () => {
-      if (document.visibilityState === "visible") void router.invalidate();
+      if (document.visibilityState === "visible") router.invalidate().catch(() => {});
     };
     const timer = setInterval(look, isWorking ? 1500 : 5000);
     document.addEventListener("visibilitychange", look);
