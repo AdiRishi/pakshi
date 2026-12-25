@@ -1,4 +1,3 @@
-import { momentText } from "@repo/definition";
 import {
   Timeline as BaseTimeline,
   TimelineConnector,
@@ -10,7 +9,7 @@ import {
 } from "@ui-sdk/react/timeline";
 import type { ReactNode } from "react";
 
-import { useUi } from "../app/context.ts";
+import { useFormat } from "../app/use-format.ts";
 import type { Tone } from "./mark.tsx";
 
 export interface Happening {
@@ -25,19 +24,17 @@ export interface Happening {
 
 /** What happened, the newest first. */
 export function Timeline({ label, items }: { label: string; items: readonly Happening[] }) {
-  const { language, timeZone } = useUi();
+  const { moment } = useFormat();
   return (
     <BaseTimeline aria-label={label}>
       {items
         .toSorted((one, other) => other.at - one.at)
         .map(({ id, at, title, detail, tone = "neutral" }) => (
-          <TimelineItem key={id} value={id}>
+          <TimelineItem key={id} value={id} data-line>
             <TimelineMarker data-tone={tone} />
             <TimelineConnector />
             <TimelineTitle>{title}</TimelineTitle>
-            <TimelineTime dateTime={new Date(at).toISOString()}>
-              {momentText(at, { locale: language, timeZone })}
-            </TimelineTime>
+            <TimelineTime dateTime={new Date(at).toISOString()}>{moment(at)}</TimelineTime>
             {detail !== undefined && <TimelineDescription>{detail}</TimelineDescription>}
           </TimelineItem>
         ))}

@@ -3,6 +3,7 @@ export { toast } from "@ui-sdk/react/toast";
 export { pageAgent } from "./app/agent.ts";
 export { useColorScheme } from "./app/color-scheme.ts";
 export { useUi, type UiSettings } from "./app/context.ts";
+export { useFormat } from "./app/use-format.ts";
 export { CommandPalette, type PaletteGroup, type PaletteItem } from "./app/palette.tsx";
 export { UiProvider } from "./app/provider.tsx";
 export { Shell, type Place } from "./app/shell.tsx";

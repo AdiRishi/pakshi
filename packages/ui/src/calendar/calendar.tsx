@@ -5,6 +5,7 @@ import type { ReactElement } from "react";
 
 import { Button } from "../actions/button.tsx";
 import { useUi } from "../app/context.ts";
+import { useNow } from "../app/use-now.ts";
 import { useWidth } from "../app/use-width.ts";
 import { SelectField } from "../form/choice-field.tsx";
 import type { Day } from "../form/date-field.tsx";
@@ -12,7 +13,6 @@ import type { Tone } from "../page/mark.tsx";
 import { Agenda } from "./agenda.tsx";
 import { daysAround, momentOf } from "./days.ts";
 import { Month } from "./month.tsx";
-import { useNow } from "./use-now.ts";
 import { Week } from "./week.tsx";
 
 export interface CalendarEvent {
