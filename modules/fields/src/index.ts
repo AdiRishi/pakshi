@@ -22,6 +22,7 @@ export {
   adviceForMissing,
   describeValue,
   fallbackOf,
+  fromScalar,
   isOptional,
   needsValue,
   textOf,
