@@ -806,9 +806,15 @@ importers:
 
   packages/staff-client:
     dependencies:
+      '@repo/data':
+        specifier: workspace:*
+        version: link:../../modules/data
       '@repo/definition':
         specifier: workspace:*
         version: link:../definition
+      '@repo/files':
+        specifier: workspace:*
+        version: link:../../modules/files
       '@repo/runtime':
         specifier: workspace:*
         version: link:../runtime

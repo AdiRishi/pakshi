@@ -1,0 +1,221 @@
+import { call } from "@repo/runtime/contract";
+import * as Schema from "effect/Schema";
+
+import { acting, choosing, listing, nextCursor, Time, Titles, Values } from "./shared.ts";
+
+const staff = { area: "content" } as const;
+
+const entry = {
+  collection: Schema.String,
+  /** The collection's name for a single. For a new entry, `crypto.randomUUID()`. */
+  id: Schema.String,
+};
+
+/**
+ * The one that you last got for this entry. If somebody has changed it since, the call is refused
+ * with `condition` and nothing is saved. Open the entry again then, and compare.
+ */
+const revision = Schema.String;
+
+/** Where an entry stands. Every call that changes one answers with it. */
+export const EntryState = Schema.Struct({
+  revision,
+  /** Where visitors see it now. It is empty for a draft. */
+  published: Schema.Array(
+    Schema.Struct({
+      language: Schema.String,
+      /** A full address, or `null` if the collection has no pages. */
+      page: Schema.NullOr(Schema.String),
+    }),
+  ),
+  /** The published languages whose draft says something else than what visitors see. */
+  changed: Schema.Array(Schema.String),
+  scheduled: Schema.NullOr(Schema.Struct({ at: Time, languages: Schema.Array(Schema.String) })),
+  /** Why Pakshi couldn't publish it when its time came. It stays until somebody publishes it. */
+  problem: Schema.NullOr(Schema.String),
+  updatedAt: Time,
+  /** The name of a colleague. */
+  updatedBy: Schema.NullOr(Schema.String),
+});
+
+/** `null` where staff wrote nothing. */
+const Seo = Schema.Struct({
+  title: Schema.NullOr(Schema.String),
+  description: Schema.NullOr(Schema.String),
+  /** `{ $image }`, as in `values`. */
+  image: Schema.NullOr(Schema.Json),
+});
+
+export const contentCalls = [
+  /** Entries as their drafts are, also those that were never published. */
+  call("content.list", {
+    input: {
+      collection: Schema.String,
+      /** The language of the titles, the values and the filters. */
+      language: Schema.String,
+      /** `changed` has changes that visitors don't see yet. A scheduled one can also be published. */
+      show: Schema.Literals(["all", "draft", "published", "changed", "scheduled"]),
+      ...listing,
+    },
+    output: Schema.Struct({
+      items: Schema.Array(
+        Schema.Struct({
+          id: Schema.String,
+          /** Empty if nobody has written one yet. */
+          title: Schema.String,
+          /** Only the fields in `columns` of the collection. */
+          values: Values,
+          ...EntryState.fields,
+        }),
+      ),
+      nextCursor,
+      titles: Titles,
+    }),
+    staff,
+  }),
+  call("content.open", {
+    input: entry,
+    output: Schema.Struct({
+      /** `null` for a single that nobody has saved yet. Save it with the revision `null`. */
+      state: Schema.NullOr(EntryState),
+      /** Every language of the site. */
+      languages: Schema.Array(
+        Schema.Struct({
+          language: Schema.String,
+          /**
+           * All fields. One that isn't `translated` has the same value in every language, and saving
+           * it in one language changes it in all.
+           */
+          values: Values,
+          seo: Seo,
+          /** What search engines get where staff wrote nothing. */
+          seoFromEntry: Seo,
+        }),
+      ),
+      /** Every address that it has or had, the newest first. An old one still leads to its page. */
+      addresses: Schema.Array(
+        Schema.Struct({
+          field: Schema.String,
+          /** `null` for an address that all languages share. */
+          language: Schema.NullOr(Schema.String),
+          slug: Schema.String,
+          isCurrent: Schema.Boolean,
+        }),
+      ),
+      /** The names of the actions that fit it as it is published. */
+      actions: Schema.Array(Schema.String),
+      titles: Titles,
+    }),
+    staff,
+  }),
+  /**
+   * Saves what somebody wrote in one language, finished or not. Nobody else sees it before it is
+   * published. An empty slug follows the title until the first time that it is published.
+   */
+  call("content.save_draft", {
+    input: {
+      ...entry,
+      language: Schema.String,
+      /** Only the fields that they changed. */
+      values: Values,
+      /** All of it, or `null` if they didn't change it. */
+      seo: Schema.NullOr(Seo),
+      /** `null` for a new entry. */
+      revision: Schema.NullOr(revision),
+    },
+    output: EntryState,
+    staff,
+  }),
+  /**
+   * Shows the draft to visitors, in all of these languages or in none. What isn't finished is
+   * refused with `problems`. `full` names the entries that are in the way, and `duplicate` the entry
+   * that has the address.
+   */
+  call("content.publish", {
+    input: { ...entry, languages: Schema.Array(Schema.String), revision },
+    output: EntryState,
+    staff,
+  }),
+  /** Takes it off the site in these languages. The draft stays. */
+  call("content.unpublish", {
+    input: { ...entry, languages: Schema.Array(Schema.String) },
+    output: EntryState,
+    staff,
+  }),
+  /**
+   * Publishes the draft as it is at that time. It must be finished now. Scheduling again replaces
+   * the time.
+   */
+  call("content.schedule", {
+    input: { ...entry, languages: Schema.Array(Schema.String), at: Time, revision },
+    output: EntryState,
+    staff,
+  }),
+  call("content.unschedule", { input: entry, output: EntryState, staff }),
+  /**
+   * An address that shows the draft on the site's own page, in one browser. Open it in a new tab.
+   * It works once and within 10 minutes. That browser then sees the draft for an hour, also after
+   * later changes, once they are finished. A draft that isn't finished in this language is refused
+   * with `problems`. Only a collection with a `path` has this.
+   */
+  call("content.preview", {
+    input: { ...entry, language: Schema.String },
+    output: Schema.Struct({ url: Schema.String }),
+    staff,
+  }),
+  /** Each time that it was published, the newest first. */
+  call("content.versions", {
+    input: entry,
+    output: Schema.Array(
+      Schema.Struct({
+        number: Schema.Int,
+        languages: Schema.Array(Schema.String),
+        publishedAt: Time,
+        publishedBy: Schema.NullOr(Schema.String),
+      }),
+    ),
+    staff,
+  }),
+  /** Makes the draft what it was in that version. Visitors see it once somebody publishes it. */
+  call("content.restore_version", {
+    input: { ...entry, number: Schema.Int, revision },
+    output: EntryState,
+    staff,
+  }),
+  /**
+   * Lets other entries have an address that this one had before. Links to it then no longer lead
+   * here. The address that it has now is refused.
+   */
+  call("content.free_address", {
+    input: {
+      ...entry,
+      field: Schema.String,
+      language: Schema.NullOr(Schema.String),
+      slug: Schema.String,
+    },
+    output: Schema.Null,
+    staff,
+  }),
+  /** Takes it away from the site and the list. It is kept for 30 days. `in_use` names what needs it. */
+  call("content.delete", { input: { ...entry, revision }, output: Schema.Null, staff }),
+  /** The deleted ones of the last 30 days, the newest first. */
+  call("content.list_deleted", {
+    input: {
+      collection: Schema.String,
+      language: Schema.String,
+      cursor: Schema.NullOr(Schema.String),
+    },
+    output: Schema.Struct({
+      items: Schema.Array(
+        Schema.Struct({ id: Schema.String, title: Schema.String, deletedAt: Time }),
+      ),
+      nextCursor,
+    }),
+    staff,
+  }),
+  /** It comes back as a draft. */
+  call("content.bring_back", { input: entry, output: EntryState, staff }),
+  call("content.choices", { ...choosing, staff }),
+  /** It gets the entry as it is published in this language. */
+  call("content.run_action", { ...acting, staff }),
+] as const;

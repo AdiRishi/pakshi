@@ -1,0 +1,76 @@
+import { FieldsSchema } from "@repo/definition/schema";
+import { call } from "@repo/runtime/contract";
+import * as Schema from "effect/Schema";
+
+import { Filter } from "./shared.ts";
+
+const Collection = Schema.Struct({
+  /** Its name in every call. That of an extension's collection is `<extension>/<name>`. */
+  name: Schema.String,
+  label: Schema.String,
+  /**
+   * `content` and `single` have drafts and languages, and use the calls `content.*`. A single has
+   * one entry, whose ID is the collection's name. `records` and `form` use the calls `records.*`.
+   */
+  made: Schema.Literals(["content", "single", "records", "form"]),
+  /**
+   * In the order of the site. `labelOf(name, field)` from `@repo/definition` is what to call one. A
+   * form with questions from staff has one more field, `answers`, with the question beside each
+   * answer.
+   */
+  fields: FieldsSchema,
+  /** The page of an entry, such as "/$language/news/$slug". Without one there is no preview. */
+  path: Schema.NullOr(Schema.String),
+  /** Shows a field only while others have these values. What was typed in it stays. */
+  showIf: Schema.Record(Schema.String, Filter),
+  /** The fields that fit into a list, the most useful first. */
+  columns: Schema.Array(Schema.String),
+  /** What `where` and `orderBy` can use, also `createdAt`, `updatedAt` and `publishedAt`. */
+  filters: Schema.Array(Schema.String),
+  /** What this person may do. Publishing and saving drafts are always allowed for content. */
+  can: Schema.Struct({
+    create: Schema.Boolean,
+    change: Schema.Boolean,
+    delete: Schema.Boolean,
+    /** Staff can ask questions of their own in this form. */
+    changeQuestions: Schema.Boolean,
+  }),
+  actions: Schema.Array(
+    Schema.Struct({
+      name: Schema.String,
+      label: Schema.String,
+      /** What they must agree to first. */
+      confirm: Schema.NullOr(Schema.String),
+      /** What they fill in first. */
+      input: FieldsSchema,
+    }),
+  ),
+});
+
+export const siteCalls = [
+  /**
+   * What the site has for this person, once when Studio opens. What isn't theirs, or is hidden from
+   * staff, isn't there. It only changes when the site is deployed.
+   */
+  call("studio.open", {
+    input: {},
+    output: Schema.Struct({
+      name: Schema.String,
+      /** Where visitors open the site, such as "https://millstreet.example". */
+      address: Schema.String,
+      timeZone: Schema.String,
+      /** The first is the one that everything falls back to. */
+      languages: Schema.NonEmptyArray(Schema.String),
+      collections: Schema.Array(Collection),
+      reports: Schema.Array(
+        Schema.Struct({
+          name: Schema.String,
+          label: Schema.String,
+          help: Schema.NullOr(Schema.String),
+          columns: FieldsSchema,
+        }),
+      ),
+    }),
+    staff: { area: "own" },
+  }),
+] as const;

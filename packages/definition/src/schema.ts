@@ -20,7 +20,7 @@ const common = {
 };
 const translated = { translated: optional(Schema.Boolean) };
 
-const FieldsSchema: Schema.Codec<Fields> = Schema.Record(
+export const FieldsSchema: Schema.Codec<Fields> = Schema.Record(
   Name,
   Schema.suspend((): Schema.Codec<FieldDefinition> => Field),
 );
