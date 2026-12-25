@@ -1,8 +1,8 @@
 import { Call, Database, Events, hash, Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
-import { fillIn } from "../actions/fill-in.ts";
-import type { DataInput } from "../contract/index.ts";
+import { fillIn } from "./actions/fill-in.ts";
+import type { DataInput } from "./contract/index.ts";
 
 /** Tells the site about something that one of its extensions did. */
 export const emit = Effect.fn("events.emit")(function* ({
