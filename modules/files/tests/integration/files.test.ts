@@ -1,0 +1,155 @@
+import { env } from "cloudflare:workers";
+import { afterEach, assert, beforeEach, expect, it, vi } from "vitest";
+
+import { openSite } from "../site.ts";
+
+const image = { image: true };
+const document = { image: false };
+const owner = (id: string) => ({ collection: "sightings", id });
+
+let site: Awaited<ReturnType<typeof openSite>>;
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-05-01T10:00:00Z") });
+  site = await openSite();
+});
+afterEach(() => vi.useRealTimers());
+
+const decode = (base64: string) => Uint8Array.fromBase64(base64);
+const png = () =>
+  new File(
+    [
+      decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAACAQAAAACx+ouKAAAADElEQVQI12NoYGgAAAIEAQEcETK/AAAAAElFTkSuQmCC",
+      ),
+    ],
+    "owl.png",
+    { type: "image/png" },
+  );
+
+async function scaled(width: number, height: number, format: "image/jpeg" | "image/png") {
+  const larger = await env.IMAGES.input(png().stream())
+    .transform({ width, height, fit: "cover" })
+    .output({ format });
+  return larger.response().bytes();
+}
+
+/** A photo that lies on its side, with the words `place` where a phone puts the location. */
+async function phonePhoto(place: string) {
+  const jpeg = await scaled(1000, 800, "image/jpeg");
+  const list = [0, 42, 0, 0, 0, 8, 0, 1];
+  const orientation = [0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0];
+  const end = [0, 0, 0, 0];
+  const text = new TextEncoder();
+  const header = text.encode("Exif\0\0MM");
+  const exif = [...header, ...list, ...orientation, ...end, ...text.encode(place)];
+  const segment = Uint8Array.of(0xff, 0xe1, 0, exif.length + 2, ...exif);
+  return new File([jpeg.slice(0, 2), segment, jpeg.slice(2)], "IMG_1.jpg", { type: "image/jpeg" });
+}
+
+it("opens a private file for an hour, and only in the browser that asked", async () => {
+  const asha = site.browser({ guest: "asha" });
+  const id = await asha.save(png(), image);
+  const file = await asha.describe(id, "private");
+  assert(file);
+  expect((await asha.open(file.url)).status).toBe(200);
+  // She keeps her page open while she signs in.
+  expect((await site.browser({ guest: "asha", session: "new" }).open(file.url)).status).toBe(200);
+
+  expect((await site.browser({ guest: "ravi" }).open(file.url)).status).toBe(403);
+  expect((await site.browser({}).open(file.url)).status).toBe(403);
+  expect((await asha.open(new URL(file.url, "https://x").pathname)).status).toBe(403);
+
+  vi.setSystemTime(new Date("2027-05-01T10:59:59Z"));
+  expect((await asha.open(file.url)).status).toBe(200);
+  vi.setSystemTime(new Date("2027-05-01T11:00:00Z"));
+  expect((await asha.open(file.url)).status).toBe(403);
+});
+
+it("opens a private file for the member of staff who asked", async () => {
+  const mira = site.browser({ staff: { id: "1", name: "Mira", email: "mira@birds.example" } });
+  const jon = site.browser({ staff: { id: "2", name: "Jon", email: "jon@birds.example" } });
+  const file = await mira.describe(await mira.save(png(), image), "private");
+  assert(file);
+  expect((await mira.open(file.url)).status).toBe(200);
+  expect((await jon.open(file.url)).status).toBe(403);
+});
+
+it("refuses a page that is called a picture", async () => {
+  const visitor = site.browser({ guest: "asha" });
+  const page = new File(["<html><script>alert(1)</script></html>"], "owl.png", {
+    type: "image/png",
+  });
+  await expect(visitor.save(page, image)).rejects.toMatchObject({ code: "invalid" });
+});
+
+it("sends an uploaded page as a download that can't run", async () => {
+  const visitor = site.browser({ guest: "asha" });
+  const page = new File(["<script>alert(1)</script>"], "réponse.html", { type: "text/html" });
+  const file = await visitor.describe(await visitor.save(page, document), "public");
+  assert(file);
+  const { headers } = await visitor.open(file.url);
+  expect(headers.get("Content-Type")).toBe("application/octet-stream");
+  expect(headers.get("Content-Disposition")).toBe("attachment; filename*=UTF-8''r%C3%A9ponse.html");
+  expect(headers.get("Content-Security-Policy")).toMatch(/^sandbox;/u);
+  expect(headers.get("X-Content-Type-Options")).toBe("nosniff");
+});
+
+it("keeps a shared file until its last owner is gone, and an unused one for a day", async () => {
+  const visitor = site.browser({ guest: "asha" });
+  const shared = await visitor.save(png(), image);
+  const unused = await visitor.save(png(), image);
+  await site.use(owner("first"), [shared]);
+  await site.use(owner("second"), [shared]);
+  await site.cleanUp();
+  expect(await visitor.describe(unused, "public")).toBeDefined();
+
+  vi.setSystemTime(new Date("2027-05-02T10:00:00Z"));
+  await site.use(owner("first"), []);
+  await site.cleanUp();
+  expect(await visitor.describe(unused, "public")).toBeUndefined();
+  const file = await visitor.describe(shared, "public");
+  assert(file);
+  expect((await visitor.open(file.url)).status).toBe(200);
+
+  await site.use(owner("second"), []);
+  await site.cleanUp();
+  vi.setSystemTime(new Date("2027-05-03T10:00:00Z"));
+  await site.cleanUp();
+  expect((await visitor.open(file.url)).status).toBe(404);
+  expect((await env.FILES.list()).objects).toEqual([]);
+});
+
+it("sends the part of a video that a player asks for", async () => {
+  const visitor = site.browser({ guest: "asha" });
+  const video = new File(["0123456789"], "owl.mp4", { type: "video/mp4" });
+  const file = await visitor.describe(await visitor.save(video, document), "private");
+  assert(file);
+  const part = async (range: string) => {
+    const response = await visitor.open(file.url, { Range: range });
+    const text = new TextDecoder().decode(await response.bytes());
+    return [response.status, response.headers.get("Content-Range"), text];
+  };
+  expect(await part("bytes=2-4")).toEqual([206, "bytes 2-4/10", "234"]);
+  expect(await part("bytes=7-")).toEqual([206, "bytes 7-9/10", "789"]);
+  expect(await part("bytes=-2")).toEqual([206, "bytes 8-9/10", "89"]);
+  expect(await part("bytes=10-")).toEqual([416, "bytes */10", ""]);
+});
+
+it("removes the place from a phone's photo and sends it upright in a smaller width", async () => {
+  const visitor = site.browser({ guest: "asha" });
+  const id = await visitor.save(await phonePhoto("nest at 51.4778, -0.0014"), image);
+  const file = await visitor.describe(id, "public");
+  assert(file);
+  expect(file).toMatchObject({ type: "image/jpeg", width: 800, height: 1000 });
+  const original = await (await visitor.open(file.url)).bytes();
+  expect(new TextDecoder("latin1").decode(original)).not.toContain("51.4778");
+
+  const small = await visitor.open(`${file.url}?width=320`);
+  assert(small.body);
+  expect(await env.IMAGES.info(small.body)).toMatchObject({
+    format: "image/webp",
+    width: 320,
+    height: 400,
+  });
+  expect((await visitor.open(`${file.url}?width=321`)).status).toBe(400);
+});

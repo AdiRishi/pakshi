@@ -1,0 +1,137 @@
+import { Call, Database } from "@repo/runtime";
+import * as Effect from "effect/Effect";
+import * as HttpRouter from "effect/http/HttpRouter";
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import * as SqlSchema from "effect/sql/SqlSchema";
+
+import { imageWidths } from "../widths.ts";
+import { Addresses, Proof } from "./addresses.ts";
+import { Stored } from "./library.ts";
+import { readRange } from "./range.ts";
+import { Storage } from "./storage.ts";
+
+/**
+ * Whatever somebody uploaded, it can't run as a page of this site. The three sources let a browser
+ * show a picture or a video that is opened by itself.
+ */
+const harmless = {
+  "Content-Security-Policy":
+    "sandbox; default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'",
+  "X-Content-Type-Options": "nosniff",
+};
+
+const Width = Schema.Struct({
+  width: Schema.optionalKey(
+    Schema.FiniteFromString.pipe(Schema.decodeTo(Schema.Literals(imageWidths))),
+  ),
+});
+
+const say = (status: number, message: string) =>
+  HttpServerResponse.text(message, { status, headers: { "Cache-Control": "no-store" } });
+
+/** RFC 8187, so that every alphabet arrives. */
+const encodeName = (name: string) =>
+  encodeURIComponent(name).replaceAll(/['()*]/gu, (sign) => `%${sign.charCodeAt(0).toString(16)}`);
+
+/** A file that isn't shown is a download without a type, so nothing can use it as a script. */
+function presentation({ name, type, width }: typeof Stored.Type) {
+  const shown = width > 0 || /^(?:audio|video)\//u.test(type);
+  return {
+    "Content-Type": shown ? type : "application/octet-stream",
+    "Content-Disposition": `${shown ? "inline" : "attachment"}; filename*=UTF-8''${encodeName(name)}`,
+  };
+}
+
+/** It needs the `Call` of each request, because a private file opens only for whoever got it. */
+export const fileRoutes = HttpRouter.use(
+  Effect.fnUntraced(function* (router) {
+    const { sql } = yield* Database;
+    const storage = yield* Storage;
+    const addresses = yield* Addresses;
+
+    const find = SqlSchema.findOneOption({
+      Request: Schema.String,
+      Result: Stored,
+      execute: (id) => sql`SELECT id, public_id, name, type, bytes, width, height FROM files
+      WHERE id = ${id} OR public_id = ${id}`,
+    });
+
+    const serve = Effect.gen(function* () {
+      const { headers } = yield* HttpServerRequest.HttpServerRequest;
+      const { id = "" } = yield* HttpRouter.params;
+      const found = yield* find(id).pipe(Effect.orDie);
+      if (Option.isNone(found)) return say(404, "There is no such file.");
+      const file = found.value;
+
+      const isPublic = file.public_id === id;
+      if (!isPublic) {
+        const proof = yield* Effect.option(HttpServerRequest.schemaSearchParams(Proof));
+        const call = yield* Call;
+        if (Option.isNone(proof) || !(yield* addresses.allows(file.id, proof.value, call)))
+          return say(
+            403,
+            "This address works for one hour, and only in one browser. Open the page with the file again.",
+          );
+      }
+      const asked = yield* Effect.option(HttpServerRequest.schemaSearchParams(Width));
+      if (Option.isNone(asked))
+        return say(400, `Use one of these widths: ${imageWidths.join(", ")}.`);
+      const { width } = asked.value;
+
+      const lasting = isPublic ? "public, max-age=31536000, immutable" : "private, no-cache";
+      const respond = (body: ReadableStream | null, status: number, more: Record<string, string>) =>
+        HttpServerResponse.raw(
+          new Response(body, {
+            status,
+            headers: { ...harmless, ...presentation(file), "Cache-Control": lasting, ...more },
+          }),
+        );
+
+      // A small image isn't made larger, and a copy of a GIF could lose its movement.
+      const smaller = width !== undefined && width < file.width && file.type !== "image/gif";
+      // The bytes of a file never change, so its ID and the width say everything.
+      const tag = `"${file.id}${smaller ? `-${width}` : ""}"`;
+      if (headers["if-none-match"]?.includes(tag)) return respond(null, 304, { ETag: tag });
+
+      if (smaller) {
+        const copy = yield* storage.readCopy(file.id, width);
+        if (copy)
+          return respond(copy.body, 200, {
+            "Content-Type": "image/webp",
+            "Content-Length": String(copy.size),
+            ETag: tag,
+          });
+      }
+
+      const fresh = headers["if-range"] === undefined || headers["if-range"] === tag;
+      const part = smaller || !fresh ? null : readRange(headers["range"], file.bytes);
+      if (part === "outside")
+        return respond(null, 416, {
+          "Cache-Control": "no-store",
+          "Content-Range": `bytes */${file.bytes}`,
+        });
+      const object = yield* storage.read(file.id, part ?? undefined);
+      if (!object)
+        return yield* Effect.die(new Error(`The bucket doesn't have the file ${file.id}.`));
+      // The copy failed. The next visitor may get one, so nobody may keep this answer.
+      if (smaller)
+        return respond(object.body, 200, {
+          "Cache-Control": "no-store",
+          "Content-Length": String(file.bytes),
+        });
+      return respond(object.body, part ? 206 : 200, {
+        "Accept-Ranges": "bytes",
+        "Content-Length": String(part?.length ?? file.bytes),
+        ETag: tag,
+        ...(part && {
+          "Content-Range": `bytes ${part.offset}-${part.offset + part.length - 1}/${file.bytes}`,
+        }),
+      });
+    });
+
+    yield* router.add("GET", "/pakshi/files/:id/:name", serve);
+  }),
+);
