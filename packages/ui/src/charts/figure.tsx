@@ -27,7 +27,7 @@ export function Figure({ label, value, change, children }: FigureProps) {
   const isBetter = by !== null && by !== 0 && by > 0 !== (change?.isLessBetter ?? false);
   const Arrow = by !== null && by > 0 ? ArrowUp : ArrowDown;
   return (
-    <div className="grid content-start gap-0.5">
+    <div data-line className="grid content-start gap-0.5">
       <p className="text-muted-foreground">{label}</p>
       <p className="text-2xl font-semibold tracking-tight">{value}</p>
       {change && (

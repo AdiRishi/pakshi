@@ -1,4 +1,3 @@
-import { momentText, moneyText } from "@repo/definition/values";
 import {
   AddressField,
   CopyButton,
@@ -17,7 +16,7 @@ import {
   TextLink,
   toast,
   useForm,
-  useUi,
+  useFormat,
 } from "@repo/ui";
 import { Printer } from "lucide-react";
 import { useState } from "react";
@@ -33,9 +32,9 @@ export function OrderPage({ id }: { id: string }) {
 }
 
 function Shown({ order, onChange }: { order: Order; onChange: () => void }) {
-  const { language, timeZone } = useUi();
+  const { money, moment } = useFormat();
   const [open, setOpen] = useState<"refund" | "address" | null>(null);
-  const money = (amount: number) => moneyText(amount, "INR", language);
+  const rupees = (amount: number) => money(amount, "INR");
   const change = async (update: (order: Order) => Order) => {
     await changeOrders([order.id], update);
     onChange();
@@ -46,7 +45,7 @@ function Shown({ order, onChange }: { order: Order; onChange: () => void }) {
       title={`Order ${order.number}`}
       back={{ label: "Orders", link: <PageLink to="/orders" /> }}
       state={<Mark tone={stateTones[order.state]}>{stateNames[order.state]}</Mark>}
-      facts={`${order.buyer}, ${money(order.total)}, ${momentText(order.paidAt, { locale: language, timeZone })}`}
+      facts={`${order.buyer}, ${rupees(order.total)}, ${moment(order.paidAt)}`}
       beside={{
         previous:
           Number(order.id) < 1240
@@ -75,7 +74,7 @@ function Shown({ order, onChange }: { order: Order; onChange: () => void }) {
             asks: {
               kind: "refund",
               question: `Cancel ${order.number}?`,
-              consequence: `${order.buyer} gets ${money(order.total)} back, and everything goes back into stock.`,
+              consequence: `${order.buyer} gets ${rupees(order.total)} back, and everything goes back into stock.`,
               confirm: "Refund and cancel",
             },
           },
@@ -102,8 +101,8 @@ function Shown({ order, onChange }: { order: Order; onChange: () => void }) {
             <Facts
               items={[
                 ["Paid with", order.method],
-                ["Total", money(order.total)],
-                ["Refunded", order.refunded ? money(order.refunded) : null],
+                ["Total", rupees(order.total)],
+                ["Refunded", order.refunded ? rupees(order.refunded) : null],
               ]}
             />
           </Section>
@@ -156,7 +155,7 @@ function Shown({ order, onChange }: { order: Order; onChange: () => void }) {
               <tr key={at}>
                 <td>{name}</td>
                 <td>{count}</td>
-                <td>{money(price * count)}</td>
+                <td>{rupees(price * count)}</td>
               </tr>
             ))}
           </tbody>
@@ -175,7 +174,7 @@ function Shown({ order, onChange }: { order: Order; onChange: () => void }) {
             refunded: one.refunded + amount,
             history: [
               ...one.history,
-              { id: `refund-${one.refunded}`, at: now, title: `You refunded ${money(amount)}` },
+              { id: `refund-${one.refunded}`, at: now, title: `You refunded ${rupees(amount)}` },
             ],
           }))
         }
@@ -202,7 +201,7 @@ function Refund({
   onRefund,
   ...popup
 }: PopupProps & { onRefund: (amount: number) => Promise<void> }) {
-  const { language } = useUi();
+  const { money } = useFormat();
   const most = order.total - order.refunded;
   const form = useForm<{ amount: number | null; reason: string | null; note: string }>({
     saved: { amount: most, reason: null, note: "" },
@@ -211,7 +210,7 @@ function Refund({
       if (amount) await onRefund(amount);
     },
   });
-  const amount = moneyText(form.values.amount ?? 0, "INR", language);
+  const amount = money(form.values.amount ?? 0, "INR");
   return (
     <FormDialog
       {...popup}
@@ -228,7 +227,7 @@ function Refund({
         label="Amount"
         currency="INR"
         max={most}
-        hint={`At most ${moneyText(most, "INR", language)}.`}
+        hint={`At most ${money(most, "INR")}.`}
         {...form.field("amount")}
       />
       <SelectField

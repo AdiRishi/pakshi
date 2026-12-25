@@ -1,5 +1,7 @@
 import { createChange, createSelection, definePrimitive, elements } from "@ui-sdk/core";
 
+import { readLines } from "../page/readable.tsx";
+
 interface TableState {
   selected: string[];
 }
@@ -58,7 +60,11 @@ export const dataTable = definePrimitive({
         rows().map(({ key, el }) => ({
           value: key,
           label: [...el.querySelectorAll("[data-column]")]
-            .map(({ textContent }) => textContent)
+            .map((cell) => {
+              const [text] = readLines(cell);
+              const name = cell.getAttribute("data-label");
+              return text === undefined || name === null ? text : `${name}: ${text}`;
+            })
             .filter(Boolean)
             .join(", "),
         })),

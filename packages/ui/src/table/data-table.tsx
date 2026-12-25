@@ -15,6 +15,7 @@ import type { Pages } from "./use-cursor-pages.ts";
 import {
   countSelected,
   isSelected,
+  isViewChanged,
   nothingSelected,
   showsSameRows,
   type Filter,
@@ -68,6 +69,7 @@ export function DataTable<Row extends { readonly id: string }>(props: DataTableP
   const sorts = [props.title, ...columns]
     .filter(({ isSortable }) => isSortable)
     .map((column) => ({ value: column.name, label: column.label }));
+  const saved = props.views.find(({ id }) => id === view.id);
   const isNarrowed = view.search !== "" || Object.keys(view.filters).length > 0;
   const matching = total ?? rows?.length ?? 0;
   const count = countSelected(selection, matching);
@@ -90,7 +92,13 @@ export function DataTable<Row extends { readonly id: string }>(props: DataTableP
           />
         )}
         {(filters.length > 0 || sorts.length > 0) && (
-          <Filters filters={filters} sorts={sorts} view={view} onView={onView} />
+          <Filters
+            filters={filters}
+            sorts={sorts}
+            known={saved?.view.filters ?? {}}
+            view={view}
+            onView={onView}
+          />
         )}
         <div className="ms-auto @max-2xl:hidden">
           <Columns
@@ -157,11 +165,20 @@ interface RowsProps<Row> extends DataTableProps<Row> {
 
 function Rows<Row extends { readonly id: string }>(props: RowsProps<Row>) {
   const { texts } = useUi();
-  const { rows, error, onRetry, empty, isNarrowed, view, onView, isLoading = false } = props;
+  const { rows, error, onRetry, empty, isNarrowed, view, views, onView, isLoading = false } = props;
   if (error && !rows) return <Failed error={error} onRetry={onRetry} />;
   if (!rows) return <Loading lines={8} />;
-  if (rows.length) return <Grid {...props} rows={rows} />;
+  if (rows.length) {
+    return (
+      <div className="relative overflow-x-auto">
+        <Grid {...props} rows={rows} />
+      </div>
+    );
+  }
   if (isLoading) return <Loading lines={8} />;
+  const saved = views.find(({ id }) => id === view.id);
+  const done = isViewChanged(view, saved) ? undefined : saved?.empty;
+  if (done) return <Empty title={done.title}>{done.text}</Empty>;
   if (!isNarrowed) {
     return (
       <Empty title={empty.title} action={empty.action}>

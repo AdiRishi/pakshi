@@ -236,3 +236,64 @@ a[data-slot="button"] {
   grid-column: 2 / -1;
   color: var(--ui-muted-foreground);
 }
+
+/* Lines that each lead somewhere. The link reaches over the whole line. */
+.ui-link-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-block-start: 1px solid var(--ui-border);
+
+  li {
+    position: relative;
+    display: flex;
+    align-items: baseline;
+    gap: 0.25rem 1rem;
+    min-height: 2.75rem;
+    padding: 0.6875rem 0.25rem;
+    border-block-end: 1px solid var(--ui-border);
+
+    &:hover {
+      background: var(--ui-muted);
+    }
+  }
+  a[data-slot="button"][data-variant="plain"] {
+    color: inherit;
+    font-weight: 600;
+    text-decoration: none;
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+    }
+    &:focus-visible {
+      outline: none;
+
+      &::after {
+        outline: 2px solid var(--ui-ring);
+        outline-offset: -2px;
+      }
+    }
+  }
+  [data-detail] {
+    display: block;
+    color: var(--ui-muted-foreground);
+    text-wrap: pretty;
+
+    span {
+      white-space: normal;
+    }
+  }
+  [data-end] {
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+  }
+  [data-lead] {
+    min-width: 2.25rem;
+    font-size: 1.125rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+  }
+}

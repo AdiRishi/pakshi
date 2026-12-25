@@ -46,6 +46,8 @@ export interface SavedView {
   readonly view: Partial<KeptView>;
   /** How many there are, if that is worth knowing before somebody opens it. */
   readonly count?: number | undefined;
+  /** What it says when it has nothing, such as "Everything is sent". */
+  readonly empty?: { readonly title: string; readonly text?: string };
   /** Whether the reader may change it. The views that belong to the list itself stay as they are. */
   readonly canChange?: boolean;
 }

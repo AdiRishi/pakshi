@@ -53,6 +53,36 @@ const places = [
   { path: "/states", label: "States", icon: <PanelsTopLeft aria-hidden />, Page: StatesPage },
 ] as const;
 
+const school = places.slice(3, 5);
+
+/** As in Studio: what is below an entry shows while somebody is in it. */
+function menu(path: string) {
+  const isIn = (place: (typeof places)[number]) => path.startsWith(place.path);
+  const [home, orders, product, , , fields, states] = places.map((place) => ({
+    ...place,
+    link: <PageLink to={place.path} isOpen={isIn(place)} />,
+  }));
+  const [lessons] = school;
+  return [
+    home,
+    orders && { ...orders, count: countStates()["toSend"] ?? 0 },
+    product,
+    lessons && {
+      label: "School",
+      icon: lessons.icon,
+      link: <PageLink to={lessons.path} />,
+      places: school.some(isIn)
+        ? school.map((place) => ({
+            label: place.label,
+            link: <PageLink to={place.path} isOpen={isIn(place)} />,
+          }))
+        : undefined,
+    },
+    fields,
+    states,
+  ].filter((place) => place !== undefined);
+}
+
 function App() {
   const path = usePath();
   const [language, setLanguage] = useState<keyof typeof languages>("en");
@@ -69,29 +99,7 @@ function App() {
       <Shell
         brand="Rangrez"
         search={<Palette />}
-        menu={[
-          {
-            places: places.slice(0, 3).map((place) => ({
-              ...place,
-              link: <PageLink to={place.path} isOpen={path.startsWith(place.path)} />,
-              ...(place.path === "/orders" && { count: countStates()["toSend"] ?? 0 }),
-            })),
-          },
-          {
-            title: "School",
-            places: places.slice(3, 5).map((place) => ({
-              ...place,
-              link: <PageLink to={place.path} isOpen={path.startsWith(place.path)} />,
-            })),
-          },
-          {
-            title: "Components",
-            places: places.slice(5).map((place) => ({
-              ...place,
-              link: <PageLink to={place.path} isOpen={path.startsWith(place.path)} />,
-            })),
-          },
-        ]}
+        menu={[{ places: menu(path) }]}
         account={
           <div className="flex gap-1">
             <SchemeButton />

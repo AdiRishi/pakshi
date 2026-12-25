@@ -56,7 +56,7 @@ export function Grid<Row extends { readonly id: string }>({
     onClear: () => onSelect?.(nothingSelected),
   });
   const { api } = table;
-  const heading = (column: ColumnBase & { readonly isNumber?: boolean }) => (
+  const heading = (column: ColumnBase & HeadingLook) => (
     <Heading
       key={column.name}
       column={column}
@@ -122,10 +122,11 @@ export function Grid<Row extends { readonly id: string }>({
                   <th scope="row" data-column={title.name}>
                     <Title title={title} row={row} />
                   </th>
-                  {columns.map(({ name: column, cell, isNumber, isText, onPhone }) => (
+                  {columns.map(({ name: column, label, cell, isNumber, isText, onPhone }) => (
                     <td
                       key={column}
                       data-column={column}
+                      data-label={label}
                       data-number={isNumber || undefined}
                       data-text={isText || undefined}
                       data-phone={onPhone ?? "below"}
@@ -172,18 +173,24 @@ function Title<Row>({ title, row }: { title: TitleColumn<Row>; row: Row }) {
 const TableRow = ({ value, children }: { value: string; children: ReactNode }) =>
   usePart(dataTable, "row", { value }, { children }, "tr");
 
+type HeadingLook = Pick<Column<never>, "isNumber" | "onPhone">;
+
 interface HeadingProps {
-  column: ColumnBase & { readonly isNumber?: boolean };
+  column: ColumnBase & HeadingLook;
   sort: Sort | null;
   onSort: (sort: Sort) => void;
 }
 
-function Heading({ column: { name, label, isNumber, isSortable }, sort, onSort }: HeadingProps) {
+function Heading({
+  column: { name, label, isNumber, isSortable, onPhone },
+  sort,
+  onSort,
+}: HeadingProps) {
   const isSorted = sort?.by === name;
   const direction = isSorted ? (sort.isDescending ? "descending" : "ascending") : undefined;
   const Arrow = direction === "ascending" ? ArrowUp : ArrowDown;
   return (
-    <th scope="col" aria-sort={direction} data-number={isNumber || undefined}>
+    <th scope="col" aria-sort={direction} data-number={isNumber || undefined} data-phone={onPhone}>
       {isSortable ? (
         <BaseButton
           type="button"

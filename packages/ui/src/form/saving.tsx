@@ -34,8 +34,12 @@ export function useSaving() {
 
 /** How a page saves its forms. A page without this saves them too. */
 export interface SavingOptions {
+  /** What the button does, if that is more than saving, such as "Publish" or "Send 12 emails". */
+  submit?: string | undefined;
   /** Says that everything is stored, such as "Product saved". */
   done?: string;
+  /** What happens then, if somebody couldn't know, such as "Meera is asked to publish it." */
+  note?: string | undefined;
   /** For something new, which can be saved before anybody changed anything. */
   isNew?: boolean;
   /** For a page whose changes everybody sees at once. */
@@ -52,6 +56,8 @@ export interface SavingOptions {
  * sends anything. Then it sends them in their order, and stops at the first that is refused.
  */
 export function Saving({
+  submit,
+  note,
   done,
   isNew = false,
   needsPerson,
@@ -138,7 +144,7 @@ export function Saving({
             role={problem === undefined ? "status" : "alert"}
             className={problem === undefined ? "me-auto" : "text-destructive me-auto"}
           >
-            {problem ?? needsPerson?.consequence ?? (hasChanges && texts.form.hasChanges)}
+            {problem ?? needsPerson?.consequence ?? note ?? (hasChanges && texts.form.hasChanges)}
           </p>
           {hasChanges && (
             <Button
@@ -150,7 +156,11 @@ export function Saving({
               }}
             />
           )}
-          <SubmitButton label={texts.form.save} isBusy={isBusy} needsPerson={needsPerson} />
+          <SubmitButton
+            label={submit ?? texts.form.save}
+            isBusy={isBusy}
+            needsPerson={needsPerson}
+          />
         </form>
       )}
     </SavingContext>
