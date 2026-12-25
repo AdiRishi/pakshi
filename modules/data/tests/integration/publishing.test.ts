@@ -191,6 +191,24 @@ const textOf = (...content: readonly Row[]) => ({
 });
 const image = { $image: { id: "port", alt: "The port" } };
 
+it("publishes nothing whose required authors, topics or sections are empty", async () => {
+  const studio = await openStudio(
+    siteOf({
+      people: collection("content", { name: text }),
+      posts: collection("content", {
+        authorIds: { kind: "reference", to: "people", many: true },
+        topics: { kind: "select", options: ["Sea", "Land"], many: true },
+        sections: { kind: "blocks", types: { words: { words: text } } },
+      }),
+    }),
+  );
+  const post = studio.entry("posts", "one");
+  await post.save({ authorIds: [], sections: [] });
+  await expect(post.publish()).rejects.toMatchObject({
+    fields: ["authorIds", "topics", "sections"],
+  });
+});
+
 it("publishes no part of a page or a text without what it needs", async () => {
   const studio = await openStudio(stories);
   const story = studio.entry("stories", "one");

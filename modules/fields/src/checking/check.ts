@@ -45,11 +45,17 @@ export function problemsIn(fields: Fields, stored: Stored): Problem[] {
   };
 
   const checkCount = (
-    { min = 0, max = Infinity }: { readonly min?: number; readonly max?: number },
+    {
+      optional,
+      min = 0,
+      max = Infinity,
+    }: { readonly optional?: boolean; readonly min?: number; readonly max?: number },
     items: readonly Json[],
     report: (reason: Reason) => void,
   ) => {
-    if (items.length < min) report({ is: "too few", least: min, has: items.length });
+    // Somebody who takes every item out of an optional list leaves it empty.
+    const least = optional && !items.length ? 0 : Math.max(min, 1);
+    if (items.length < least) report({ is: "too few", least, has: items.length });
     if (items.length > max) report({ is: "too many", most: max, has: items.length });
   };
 
@@ -89,7 +95,7 @@ export function problemsIn(fields: Fields, stored: Stored): Problem[] {
       case "list":
       case "blocks": {
         const items = readItems(value) ?? [];
-        if (field.kind === "list") checkCount(field, items, report);
+        checkCount(field, items, report);
         for (const [index, item] of items.entries()) {
           const itemFields = field.kind === "list" ? field.fields : field.types[textOf(item.type)];
           visit(itemFields ?? {}, item, itemOf(place, index));

@@ -1,6 +1,6 @@
 import type { FieldDefinition, Fields, SiteDefinition } from "@repo/definition";
 import { SiteDefinitionSchema } from "@repo/definition/schema";
-import { adviceForMissing, keyOf, needsValue } from "@repo/fields";
+import { adviceForMissing, isNothingInSql, keyOf, needsValue } from "@repo/fields";
 import { Database, Refusal, releasesThatWereLive } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -86,7 +86,12 @@ function missingValues(collection: Collection): Obstacle[] {
       const place = `${path}.${key}`;
       return [
         ...(needsValue(field)
-          ? [missing(place, field, source, [...tests, `${item} ->> ${stored} IS NULL`])]
+          ? [
+              missing(place, field, source, [
+                ...tests,
+                isNothingInSql(field, `(${item} ->> ${stored})`),
+              ]),
+            ]
           : []),
         ...itemsOf(field, place, source, [item, stored], tests),
       ];
@@ -134,7 +139,7 @@ function missingValues(collection: Collection): Obstacle[] {
 
   return [...collection.fields.values()].flatMap(({ name: field, field: options, key }) => [
     ...(needsValue(options) && !definition.showIf?.[field]
-      ? [missing(field, options, from, [`${valueOf(collection, field, "e")} IS NULL`])]
+      ? [missing(field, options, from, [isNothingInSql(options, valueOf(collection, field, "e"))])]
       : []),
     ...itemsOf(options, field, from, ["e.more", literal(`$."${key}"`)], []),
   ]);

@@ -1,6 +1,6 @@
 import type { SiteDefinition } from "@repo/definition";
 import { FieldsSchema } from "@repo/definition/schema";
-import { adviceForMissing, keyOf, needsValue } from "@repo/fields";
+import { adviceForMissing, isNothingInSql, keyOf, needsValue } from "@repo/fields";
 import { Database, Refusal, releasesThatWereLive } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -24,9 +24,11 @@ export const prepareAccounts = Effect.fn("accounts.prepare")(
       WHERE definition -> '$.accounts.fields' = json(${fields}) LIMIT 1`;
     if (known) return;
     const counts = yield* batch(
-      needed.map(
-        ([name, field]) => sql<{ accounts: number }>`SELECT count(*) AS accounts FROM accounts
-          WHERE fields ->> ${`$."${keyOf(name, field)}"`} IS NULL`,
+      needed.map(([name, field]) =>
+        sql.unsafe<{ accounts: number }>(
+          `SELECT count(*) AS accounts FROM accounts WHERE ${isNothingInSql(field, "(fields ->> ?)")}`,
+          [`$."${keyOf(name, field)}"`],
+        ),
       ),
     );
     const problems = needed.flatMap(([name, field], index) => {

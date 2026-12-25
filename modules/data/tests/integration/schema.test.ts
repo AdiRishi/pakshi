@@ -308,7 +308,8 @@ it("keeps values in a table that has no room for another column", async () => {
 });
 
 it("says what to do before anything changes", async () => {
-  const fields: Fields = { name: text, guests: { kind: "list", fields: { name: text } } };
+  const guests = (fields: Fields): FieldDefinition => ({ kind: "list", optional, fields });
+  const fields: Fields = { name: text, guests: guests({ name: text }) };
   const site = await openSite(siteOf({ parties: collection("records", fields) }));
   await site.create("parties", { name: "a", guests: [{ name: "Asha" }] });
   await site.create("parties", { name: "a", guests: [] });
@@ -322,9 +323,13 @@ it("says what to do before anything changes", async () => {
   expect(await refusalOf(collection("records", { ...fields, age }))).toBe(
     "parties.age is required, but 2 entries of parties have no value for it. Give it a default, or make it optional: true.",
   );
-  const older: Fields = { ...fields, guests: { kind: "list", fields: { name: text, age } } };
+  const older: Fields = { ...fields, guests: guests({ name: text, age }) };
   expect(await refusalOf(collection("records", older))).toMatch(
     /^parties\.guests\.age is required, but 1 entry of parties has no value/u,
+  );
+  const needed: Fields = { ...fields, guests: { kind: "list", fields: { name: text } } };
+  expect(await refusalOf(collection("records", needed))).toBe(
+    "parties.guests is required, but 1 entry of parties has no value for it. Make it optional: true, at least until everything has one.",
   );
   expect(await refusalOf(collection("records", fields, { unique: [["name"]] }))).toMatch(
     /^parties can't have unique: \["name"\], because 2 entries share/u,

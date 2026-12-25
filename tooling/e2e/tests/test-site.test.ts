@@ -113,7 +113,10 @@ it("sends a form as a visitor, tells staff, and says what is wrong with one", as
     .submit("tips", { message: "", kinds: [] })
     .catch((cause: Error) => cause);
   if (!refused(error, "invalid")) throw error;
-  expect(error.fields).toEqual({ message: "Remplissez ce champ." });
+  expect(error.fields).toEqual({
+    message: "Remplissez ce champ.",
+    kinds: "Ajoutez-en au moins 1. Il n'y en a pas encore.",
+  });
 });
 
 it("keeps staff signed in when the clock moves past the end of their session", async () => {

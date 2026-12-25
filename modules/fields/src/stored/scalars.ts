@@ -133,11 +133,20 @@ export const isOptional = (field: FieldDefinition) =>
   "optional" in field && field.optional === true;
 
 /** Whether somebody has to give a value. Pakshi makes slugs and private links itself. */
-export const needsValue = (field: FieldDefinition) =>
-  !isOptional(field) &&
-  field.kind !== "privateLink" &&
-  field.kind !== "slug" &&
-  fallbackOf(field) === undefined;
+export function needsValue(field: FieldDefinition) {
+  if (isOptional(field) || field.kind === "privateLink" || field.kind === "slug") return false;
+  return isNothing(fallbackOf(field) ?? null);
+}
+
+/** An empty list stands in for a missing one when somebody reads it, and is still nothing. */
+export const isNothing = (value: Json) =>
+  value === null || (Array.isArray(value) && value.length === 0);
+
+/** The same about a stored value, as SQL. A text may read "[]" and is something. */
+export const isNothingInSql = (field: FieldDefinition, value: string) =>
+  field.kind === "list" || field.kind === "blocks" || holdsMany(field)
+    ? `coalesce(${value}, '[]') = '[]'`
+    : `${value} IS NULL`;
 
 /** What a developer can do about a field that is required while something has no value for it. */
 export const adviceForMissing = ({ kind }: FieldDefinition) =>
