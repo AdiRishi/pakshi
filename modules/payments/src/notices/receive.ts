@@ -8,7 +8,7 @@ import * as Schema from "effect/Schema";
 
 import { Books } from "../books/books.ts";
 import { together } from "../books/change.ts";
-import { isOurs } from "../books/names.ts";
+import { names } from "../books/names.ts";
 import type { Attempt, Refund } from "../books/rows.ts";
 import { actAt, compareJob } from "../jobs.ts";
 import { NoticeForged, type Notice } from "../provider/index.ts";
@@ -75,7 +75,7 @@ const lookBecause = Effect.fnUntraced(function* (provider: string, notice: Notic
   const [refund] = yield* refunds.find(sql`name = ${notice.id}`);
   if (refund) return yield* save(yield* lookAtRefund(refund));
   // The database is older than this.
-  if (yield* isOurs(notice.id))
+  if ((yield* names).isOurs(notice.id))
     yield* save(together(yield* (yield* Jobs).save(compareJob, {}, { key: "soon" })));
 });
 
