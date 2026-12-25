@@ -11,7 +11,7 @@ import type { Bindings, SiteWorker } from "./bindings.ts";
 import { openWorkflows, workflowsAMinute } from "./limits.ts";
 import { directory, type ProjectProps } from "./names.ts";
 import { siteOf } from "./project-workers.ts";
-import { usageOf } from "./usage.ts";
+import { type Counting, usageOf } from "./usage.ts";
 
 export interface ProjectRun {
   readonly project: string;
@@ -23,16 +23,29 @@ export interface ProjectRun {
 /** No name of a project has an underscore, so a site can't name a run of another project. */
 const idOf = (project: string, id: string) => `${project}_${id}`;
 
+/** Refuses to start runs, also again, if the project has too many. `ids` are those of the edge. */
+async function countStarts(env: Counting, project: string, ids: readonly string[]) {
+  const usage = usageOf(env, project);
+  const limit = { most: workflowsAMinute, seconds: 60 };
+  if (!(await usage.take("workflows", ids.length, limit)))
+    throw new Error(`${project} has started its ${workflowsAMinute} runs for this minute.`);
+  if (!(await usage.openRuns(ids)))
+    throw new Error(`${project} has ${openWorkflows} runs of workflows that haven't ended.`);
+}
+
 class Run extends RpcTarget {
   readonly #run: WorkflowInstance;
+  readonly #count: () => Promise<void>;
 
-  constructor(run: WorkflowInstance) {
+  constructor(run: WorkflowInstance, count: () => Promise<void>) {
     super();
     this.#run = run;
+    this.#count = count;
   }
 
-  restart(options: WorkflowInstanceRestartOptions) {
-    return this.#run.restart(options);
+  async restart(options: WorkflowInstanceRestartOptions) {
+    await this.#count();
+    await this.#run.restart(options);
   }
 }
 
@@ -44,12 +57,11 @@ export class Workflows extends WorkerEntrypoint<Bindings, ProjectProps> {
     readonly instances: readonly { readonly id: string; readonly params: Json }[];
   }) {
     const { project } = this.ctx.props;
-    const usage = usageOf(this.env, project);
-    const limit = { most: workflowsAMinute, seconds: 60 };
-    if (!(await usage.take("workflows", instances.length, limit)))
-      throw new Error(`${project} has started its ${workflowsAMinute} runs for this minute.`);
-    if (!(await usage.openRuns(instances.map(({ id }) => idOf(project, id)))))
-      throw new Error(`${project} has ${openWorkflows} runs of workflows that haven't ended.`);
+    await countStarts(
+      this.env,
+      project,
+      instances.map(({ id }) => idOf(project, id)),
+    );
     const { errors } = await this.env.WORKFLOWS.createBatch({
       instances: instances.map(({ id, params }) => ({
         id: idOf(project, id),
@@ -60,7 +72,9 @@ export class Workflows extends WorkerEntrypoint<Bindings, ProjectProps> {
   }
 
   async get(id: string) {
-    return new Run(await this.env.WORKFLOWS.get(idOf(this.ctx.props.project, id)));
+    const { project } = this.ctx.props;
+    const run = await this.env.WORKFLOWS.get(idOf(project, id));
+    return new Run(run, () => countStarts(this.env, project, [run.id]));
   }
 }
 

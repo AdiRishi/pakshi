@@ -57,8 +57,10 @@ export class Usage extends DurableObject<Bindings> {
 
   /** Counts runs of workflows as open, or gives `false` if the project has too many. */
   async openRuns(ids: readonly string[]) {
-    if (this.#count("runs") + ids.length > openWorkflows) await this.#forgetEndedRuns();
-    if (this.#count("runs") + ids.length > openWorkflows) return false;
+    // One that is started again while it is open is already counted.
+    const after = () => this.#count("runs") + ids.filter((id) => !this.#isOpen(id)).length;
+    if (after() > openWorkflows) await this.#forgetEndedRuns();
+    if (after() > openWorkflows) return false;
     for (const id of ids) this.keepRun(id);
     await this.#tidyLater();
     return true;
@@ -71,6 +73,9 @@ export class Usage extends DurableObject<Bindings> {
     this.#sql.exec("DELETE FROM runs WHERE id = ?", id);
   }
 
+  #isOpen(id: string) {
+    return this.#sql.exec("SELECT 1 FROM runs WHERE id = ?", id).toArray().length > 0;
+  }
   #count(table: "runs" | "jobs") {
     return this.#sql.exec<{ count: number }>(`SELECT count(*) AS count FROM ${table}`).one().count;
   }

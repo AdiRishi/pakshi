@@ -1,4 +1,4 @@
-import { env } from "cloudflare:workers";
+import { env, exports } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
 import { runForProject } from "../../src/workflows.ts";
@@ -37,4 +37,13 @@ it("waits while a site is offline, and goes on when it comes back", async () => 
 it("ends without running anything once the project is deleted", async () => {
   const isDeleted = () => DIRECTORY.put("gone:songs", "1");
   expect(await run("songs", isDeleted)).toEqual({ ran: 0, sleeps: 1 });
+});
+
+it("counts a run that a site starts again", async () => {
+  const workflows = exports.Workflows({ props: { project: "walks" } });
+  await workflows.createBatch({ instances: [{ id: "1", params: {} }] });
+  const run = await workflows.get("1");
+  // The rest of the 300 for this minute.
+  await env.USAGE.getByName("walks").take("workflows", 299, { most: 300, seconds: 60 });
+  expect(await run.restart({}).catch(String)).toContain("has started its 300 runs for this minute");
 });
