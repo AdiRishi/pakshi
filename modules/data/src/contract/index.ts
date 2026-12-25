@@ -1,4 +1,6 @@
 import { call, calls } from "@repo/runtime/contract";
+import type * as Rpc from "effect/rpc/Rpc";
+import type * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 
 /** An entry or a record with its values in wire form, and what `include` added. */
@@ -96,3 +98,7 @@ export const DataCalls = calls(
     output: Schema.Array(Schema.NullOr(Row)),
   }),
 );
+
+type DataCall = RpcGroup.Rpcs<typeof DataCalls>;
+/** What a call brings, as in `DataInput<"data.list">`. */
+export type DataInput<Name extends DataCall["_tag"]> = Rpc.Payload<Rpc.ExtractTag<DataCall, Name>>;

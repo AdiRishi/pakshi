@@ -1,0 +1,70 @@
+import type { CapacityRule } from "@repo/definition";
+
+import { valueOf } from "../conditions/sql.ts";
+import { holdsMany, isContent, type Collection } from "./layout.ts";
+import { identifier } from "./text.ts";
+
+export interface Index {
+  /** It says what the index holds, so the same name is always the same index. */
+  readonly name: string;
+  readonly table: string;
+  readonly sql: string;
+}
+
+/** The fields that a rule of `capacity` compares, which say which places are meant. */
+export const placeFields = ({ max, per = [] }: CapacityRule) => [
+  ...(Number.isFinite(max) ? [] : Object.keys(max)),
+  ...per,
+];
+
+/**
+ * What this release looks entries up by. None of them is unique, although `unique` rules are among
+ * them: the live release may have other rules, and both write to the same table. A guard in each
+ * batch keeps the rules.
+ */
+export function indexesOf(collection: Collection): readonly Index[] {
+  const { table, definition } = collection;
+  const { indexes = [], unique = [], capacity = [], owned } = definition;
+  const content = isContent(definition);
+  const newest = content ? ["published_at", "id"] : ["created_at", "id"];
+  const value = (name: string) => valueOf(collection, name, identifier(table));
+  const make = (columns: readonly string[], where = ""): Index => {
+    // SQLite wants plain column names here.
+    const list = [...new Set(columns)].join(", ").replaceAll(`${identifier(table)}.`, "");
+    const name = `${table} (${list})${where}`;
+    return {
+      name,
+      table,
+      sql: `CREATE INDEX IF NOT EXISTS ${identifier(name)} ON ${identifier(table)} (${list})${where}`,
+    };
+  };
+  const references = [...collection.fields.values()].filter(
+    ({ field }) => field.kind === "reference" && !holdsMany(field),
+  );
+  const found = [...collection.fields.values()].filter(
+    ({ field }) => field.kind === "privateLink" || field.kind === "slug",
+  );
+  const places = capacity.map((rule) => [
+    ...placeFields(rule),
+    ...(rule.during ? [rule.during[0]] : []),
+  ]);
+  const wanted = [
+    make(content ? ["language", ...newest] : newest),
+    ...indexes.map((names) =>
+      make([...(content ? ["language"] : []), ...names.map(value), ...newest]),
+    ),
+    ...[...references, ...(content ? [] : found)].map(({ name }) => make([value(name)])),
+    ...[...unique, ...places]
+      .filter((names) => names.length)
+      .map((names) => make(names.map(value))),
+    ...(owned ? [make(["account_id", ...newest])] : []),
+    ...(content
+      ? []
+      : [
+          make(["payment_id"], " WHERE payment_id IS NOT NULL"),
+          make(["held_until"], " WHERE held_until IS NOT NULL"),
+          make(["deleted_at"], " WHERE deleted_at IS NOT NULL"),
+        ]),
+  ];
+  return [...new Map(wanted.map((index) => [index.name, index])).values()];
+}
