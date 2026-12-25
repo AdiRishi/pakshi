@@ -1,0 +1,64 @@
+import type { Ai, Vectorize } from "@cloudflare/workers-types";
+import { embedding } from "@repo/definition";
+import * as Arr from "effect/Array";
+import * as Effect from "effect/Effect";
+
+import { closestAtOnce, MeaningFailed, type Meaning } from "./meaning.ts";
+
+const removedAtOnce = 100;
+
+const ask = <A>(doing: string, request: () => Promise<A>) =>
+  Effect.tryPromise({ try: request, catch: (cause) => new MeaningFailed({ doing, cause }) });
+
+/** Workers AI turns texts into vectors, and Vectorize keeps those of the passages. */
+export function cloudflareMeaning(ai: Ai, index: Vectorize): Meaning {
+  const vectorsOf = Effect.fnUntraced(function* (
+    input: { readonly queries: string[] } | { readonly documents: string[] },
+  ) {
+    const doing = "read what a text means";
+    const { data } = yield* ask(doing, () => ai.run(embedding.model, input));
+    return data ?? (yield* new MeaningFailed({ doing, cause: new Error("There are no vectors.") }));
+  });
+
+  return {
+    vectorOf: Effect.fnUntraced(function* (text, as) {
+      const [vector = []] = yield* vectorsOf(
+        as === "question" ? { queries: [text] } : { documents: [text] },
+      );
+      return vector;
+    }),
+    save: Effect.fnUntraced(function* (passages) {
+      const vectors = yield* vectorsOf({ documents: passages.map(({ text }) => text) });
+      const saved = Arr.zipWith(
+        passages,
+        vectors,
+        ({ id, collection, entry, language }, values) => ({
+          id,
+          values,
+          namespace: language,
+          metadata: { collection, entry },
+        }),
+      );
+      yield* ask("save what passages mean", () => index.upsert(saved));
+    }),
+    remove: (ids) =>
+      Effect.forEach(
+        Arr.chunksOf(ids, removedAtOnce),
+        (some) => ask("remove passages", () => index.deleteByIds([...some])),
+        { discard: true },
+      ),
+    closest: Effect.fnUntraced(function* (vector, { language, collections, besides }) {
+      const { matches } = yield* ask("compare a question with the passages", () =>
+        index.query([...vector], {
+          topK: closestAtOnce,
+          namespace: language,
+          filter: {
+            collection: { $in: [...collections] },
+            ...(besides.length ? { entry: { $nin: [...besides] } } : undefined),
+          },
+        }),
+      );
+      return matches.map(({ id, score }) => ({ id, closeness: score }));
+    }),
+  };
+}

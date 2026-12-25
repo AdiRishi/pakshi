@@ -1,0 +1,48 @@
+import { Refusal } from "@repo/runtime";
+import * as Effect from "effect/Effect";
+
+import { openIndex } from "../index/search-index.ts";
+import { wordsOf } from "../text/words.ts";
+import { among, type Asked } from "./among.ts";
+import { matchMeaning } from "./by-meaning.ts";
+import { matchWords } from "./by-words.ts";
+import { rank } from "./rank.ts";
+import { inReserve, show } from "./show.ts";
+
+/** Ten passages from all over a long talk say what it is about. */
+const mostPassages = 10;
+/** Two texts about the same thing still have few words in common. */
+const leastShare = 0.1;
+
+const spread = <A>(items: readonly A[], most: number) => {
+  const step = Math.max(items.length / most, 1);
+  return items.filter((_, index) => index % step < 1);
+};
+
+/** The entries that are closest to one, without itself. */
+export const like = Effect.fnUntraced(function* (
+  asked: Asked & { readonly entry: { readonly [collection: string]: string } },
+) {
+  const all = yield* among(asked);
+  const [named, another] = Object.entries(asked.entry);
+  if (!named || another)
+    return yield* new Refusal({
+      code: "invalid",
+      message: "like needs one entry, as in like({ articles: article.id }).",
+    });
+  const [collection, id] = named;
+  const { passages } = yield* openIndex;
+  const own = yield* passages.sql<{ text: string }>`SELECT text FROM passages
+    WHERE collection = ${collection} AND entry = ${id} AND language = ${all.language}
+    ORDER BY number`;
+  if (!own.length) return [];
+  const text = spread(own, mostPassages)
+    .map((passage) => passage.text)
+    .join("\n");
+  const others = { ...all, besides: [id] };
+  const byMeaning = yield* matchMeaning(text, "passage", asked.limit + inReserve, others);
+  const byWords = byMeaning.length
+    ? []
+    : yield* matchWords(wordsOf(text, all.language), leastShare, others);
+  return yield* show(rank(byMeaning, byWords), asked);
+});
