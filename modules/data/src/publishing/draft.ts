@@ -5,6 +5,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
+import type { Statement } from "effect/sql/Statement";
 
 import type { Row } from "../contract/index.ts";
 import { Seo } from "../reading/pages.ts";
@@ -148,6 +149,8 @@ export const storeDraft = Effect.fnUntraced(function* (
   draft: Draft,
   revision: string | null,
   live: Live = {},
+  /** What else has to happen, or nothing does. */
+  also: readonly Statement<object>[] = [],
 ) {
   const { sql, batch } = yield* Database;
   const files = yield* Files;
@@ -159,7 +162,7 @@ export const storeDraft = Effect.fnUntraced(function* (
   const text = writeDraft(draft);
   const by = staff?.name ?? null;
   const summary = yield* summaryOf(collection, draft);
-  const { changed } = yield* compareWithLive(draft, live);
+  const { changed, rewritten } = yield* compareWithLive(draft, live);
   const save =
     revision === null
       ? [
@@ -170,10 +173,11 @@ export const storeDraft = Effect.fnUntraced(function* (
       : [
           isUnchanged({ collection: name, id }, revision),
           sql`UPDATE pakshi_entries SET draft = ${text}, summary = ${summary},
-            changed = ${changed}, revision = ${next}, updated_at = ${now}, updated_by = ${by}
+            changed = ${changed}, rewritten = ${rewritten}, revision = ${next},
+            updated_at = ${now}, updated_by = ${by}
             WHERE collection = ${name} AND id = ${id}`,
         ];
-  yield* batch([...save, ...files.use(draftOwner(name, id), filesOfDraft(draft))]).pipe(
+  yield* batch([...save, ...also, ...files.use(draftOwner(name, id), filesOfDraft(draft))]).pipe(
     Effect.catchTag("RuleBroken", (broken) =>
       broken.kind === "unique"
         ? Effect.fail(

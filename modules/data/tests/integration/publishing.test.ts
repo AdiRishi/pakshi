@@ -269,7 +269,7 @@ it("restores a version as a draft, and lets nobody overwrite the change of anoth
   const twice = await Promise.allSettled([event.publish(), event.publish()]);
   expect(twice.map(({ status }) => status).toSorted()).toEqual(["fulfilled", "rejected"]);
   expect(await event.versions()).toMatchObject([
-    { number: 2, published_by: "Asha" },
+    { number: 2, made_by: "Asha" },
     { number: 1, languages: ["en"] },
   ]);
   await event.restore(1);

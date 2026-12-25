@@ -15,6 +15,7 @@ const readRow = Schema.decodeUnknownSync(
   Schema.Struct({
     revision: Schema.String,
     changed: Languages,
+    rewritten: Languages,
     publish_at: Schema.NullOr(Schema.Int),
     publish_languages: Schema.NullOr(Languages),
     publish_problem: Schema.NullOr(Schema.String),
@@ -30,7 +31,14 @@ const readRow = Schema.decodeUnknownSync(
 /** What `stateIn` needs. `alias` is a row of `pakshi_entries`. */
 export function stateColumns(collection: Collection, alias: string) {
   const slugs = slugsInPath(collection).map((name) => `, ${valueOf(collection, name, "l")}`);
-  const own = ["revision", "changed", "publish_at", "publish_languages", "publish_problem"];
+  const own = [
+    "revision",
+    "changed",
+    "rewritten",
+    "publish_at",
+    "publish_languages",
+    "publish_problem",
+  ];
   return `${[...own, "updated_at", "updated_by"].map((column) => `${alias}.${column}`).join(", ")},
     (SELECT json_group_array(json_array(l.language${slugs.join("")}))
       FROM ${identifier(collection.table)} l WHERE l.id = ${alias}.id) AS live`;
@@ -40,7 +48,7 @@ export function stateColumns(collection: Collection, alias: string) {
 export const stateIn = Effect.fnUntraced(function* (collection: Collection, row: SavedRow) {
   const { address } = yield* Site;
   const { languages } = (yield* Call).release.definition;
-  const { live, changed, publish_at, publish_languages, ...rest } = readRow(row);
+  const { live, changed, rewritten, publish_at, publish_languages, ...rest } = readRow(row);
   const published = languages.flatMap((language) => {
     const found = live.find(([one]) => one === language);
     if (!found) return [];
@@ -54,6 +62,9 @@ export const stateIn = Effect.fnUntraced(function* (collection: Collection, row:
     revision: rest.revision,
     published,
     changed: published.flatMap(({ language }) => (changed.includes(language) ? [language] : [])),
+    rewritten: published.flatMap(({ language }) =>
+      rewritten.includes(language) ? [language] : [],
+    ),
     scheduled:
       publish_at === null ? null : { at: publish_at, languages: publish_languages ?? languages },
     problem: rest.publish_problem,
