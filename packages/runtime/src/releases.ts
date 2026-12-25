@@ -3,6 +3,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
+import type { Statement } from "effect/sql/Statement";
 
 import type { Release } from "./calls/call.ts";
 import { Database } from "./database/database.ts";
@@ -63,12 +64,26 @@ export const addRelease = Effect.fn("addRelease")(function* (definition: Release
   return added.number;
 });
 
-/** Jobs, Studio and events follow this release from now on. A rollback makes an older one live. */
-export const activateRelease = Effect.fn("activateRelease")(function* (number: number) {
-  const { sql } = yield* Database;
+/**
+ * Jobs, Studio and events follow this release from now on. A rollback makes an older one live. What
+ * `follow` saves is saved with it.
+ */
+export const activateRelease = Effect.fn("activateRelease")(function* (
+  number: number,
+  follow: readonly Statement<object>[] = [],
+) {
+  const { sql, batch, guard } = yield* Database;
   const now = yield* Clock.currentTimeMillis;
-  const [changed] = yield* sql`UPDATE pakshi_releases SET live_at = ${now}
-    WHERE number = ${number} RETURNING number`;
-  if (!changed)
-    return yield* new Refusal({ code: "not_found", message: `There is no release ${number}.` });
+  yield* batch([
+    sql`UPDATE pakshi_releases SET live_at = ${now} WHERE number = ${number}`,
+    guard(
+      "no release",
+      sql`SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM pakshi_releases WHERE number = ${number})`,
+    ),
+    ...follow,
+  ]).pipe(
+    Effect.catchTag("RuleBroken", () =>
+      Effect.fail(new Refusal({ code: "not_found", message: `There is no release ${number}.` })),
+    ),
+  );
 });
