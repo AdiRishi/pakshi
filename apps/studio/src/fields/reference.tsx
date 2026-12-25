@@ -89,7 +89,10 @@ function Choose({ label, to, action, chosen, onPick }: ChooseProps) {
   const input = { collection, to, language, search };
   const { data, error, isFetching } = useQuery({
     queryKey: [`${area}.choices`, input],
-    queryFn: () => api.call(`${area}.choices`, input),
+    queryFn: () =>
+      area === "accounts"
+        ? api.call("entries.find", { collection: to, search })
+        : api.call(`${area}.choices`, input),
     placeholderData: keepPreviousData,
     enabled: open,
   });

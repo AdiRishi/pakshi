@@ -67,7 +67,12 @@ export const siteCalls = [
       /** `null` without accounts, or if this person's role doesn't see people. */
       accounts: Schema.NullOr(
         Schema.Struct({
-          /** What the site keeps about each person besides a name and an email address. */
+          /** `invited` lets nobody in whom staff or the site's code didn't add. */
+          join: Schema.Literals(["anyone", "invited"]),
+          /**
+           * What the site keeps about each person besides a name and an email address. The person
+           * can't change a field with `readOnly`, and staff can.
+           */
           fields: FieldsSchema,
           /** The collections that `access.give` can open something in. */
           opens: Schema.Array(Schema.Struct({ collection: Schema.String, label: Schema.String })),

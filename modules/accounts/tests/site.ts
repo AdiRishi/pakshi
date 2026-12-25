@@ -9,7 +9,7 @@ import {
 } from "@repo/email/runtime";
 import { filesLayer, filesModule } from "@repo/files/runtime";
 import { Colours, html, pagesModule } from "@repo/pages";
-import { Call, Database, Events, Jobs, Limits, Settings, type Visitor } from "@repo/runtime";
+import { Call, Database, Events, Jobs, Limits, Settings, Site, type Visitor } from "@repo/runtime";
 import {
   addRelease,
   deliver,
@@ -30,7 +30,7 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
-import { AccountsCalls } from "../src/contract/index.ts";
+import { AccountsCalls, AccountsStaffCalls } from "../src/contract/index.ts";
 import { AccountDeletion, AccountSections, CurrentAccount, GuestMoves } from "../src/index.ts";
 import {
   accountPages,
@@ -119,6 +119,11 @@ export async function openSite({ accounts, timeZone = "Asia/Kolkata", google }: 
         ),
         filesLayer({ bucket: env.FILES, images: env.IMAGES, secret: Redacted.make("secret") }),
         FetchHttpClient.layer,
+        Site.layer({
+          send: () => Promise.reject(new Error("No handler runs here.")),
+          secret: "secret",
+          address: "https://school.example",
+        }),
         Settings.layer({ GOOGLE_CLIENT_ID: "client", GOOGLE_CLIENT_SECRET: "hidden" }),
       ),
     ),
@@ -175,7 +180,7 @@ export async function openSite({ accounts, timeZone = "Asia/Kolkata", google }: 
 
   await during(addRelease(definition));
 
-  const calls = dispatcherOf([AccountsCalls]);
+  const calls = dispatcherOf([AccountsCalls, AccountsStaffCalls]);
   const jobs = dispatcherOf(own.flatMap((module) => module.jobs ?? []));
   const pages = HttpRouter.toWebHandler(
     accountPages.pipe(Layer.provideMerge(Layer.succeedContext(context))),

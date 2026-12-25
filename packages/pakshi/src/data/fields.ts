@@ -91,7 +91,11 @@ interface Common<O extends boolean, P extends boolean, R extends boolean> {
   help?: string;
   /** Every field is required unless you say `optional: true`. An empty one reads as `null`. */
   optional?: O;
-  /** Staff see it in Studio, but only your code changes it. For records(). It needs a default or `optional: true` if staff can add records. */
+  /**
+   * Not for whoever fills in the rest. In records(), staff see it and only your code changes it. In
+   * accounts, the person is never asked for it, and staff and your code change it. It needs a default
+   * or `optional: true` where somebody can add a record or an account without it.
+   */
   readOnly?: R;
   /**
    * For what visitors may not see until your code says so, such as a paid video. Reads leave the

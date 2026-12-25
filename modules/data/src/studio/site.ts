@@ -48,6 +48,7 @@ export const openStudio = Effect.fn("studio.open")(function* () {
     accounts:
       has("records") && accounts
         ? {
+            join: accounts.join,
             fields: accounts.fields,
             opens: [...all.values()]
               .filter((one) => !["single", "form"].includes(one.definition.made))

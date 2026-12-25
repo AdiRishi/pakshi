@@ -1,4 +1,4 @@
-import { Call, Database, Refusal } from "@repo/runtime";
+import { Call, Database, hash, Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
@@ -25,6 +25,10 @@ const SignedInRow = Schema.Struct({
   expires_at: Schema.Int,
 });
 export type SignedInRow = typeof SignedInRow.Type;
+
+/** Another one after every change, so that staff can't save over what they haven't seen. */
+export const versionOf = ({ name, fields }: Pick<AccountRow, "name" | "fields">) =>
+  hash(JSON.stringify([name, fields]));
 
 /** The first column of an address book: one spelling for each address. */
 export const cleanEmail = (email: string) => email.trim().toLowerCase();

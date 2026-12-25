@@ -347,8 +347,19 @@ export const pages: typeof english = {
   },
   people: {
     none: "Personne n'a encore de compte",
-    noneHelp: "Les personnes qui s'inscrivent sur votre site s'affichent ici.",
+    noneHelp:
+      "Les personnes qui s'inscrivent sur votre site s'affichent ici. Vous pouvez aussi en ajouter vous-même.",
+    noneHelpInvited:
+      "Seules les personnes que vous ajoutez ici peuvent se connecter sur votre site.",
+    add: "Ajouter quelqu'un",
+    tellThem: "Prévenir la personne par e-mail",
+    tellThemHelp: "Elle reçoit un lien vers la page où elle se connecte.",
+    invite: "Envoyer une invitation",
+    inviteTitle: "Inviter {{name}} ?",
+    inviteHelp: "{{email}} reçoit un lien vers la page de connexion de votre site.",
+    send: "Envoyer",
     email: "E-mail",
+    emailFixed: "Cette adresse sert à se connecter. Elle ne peut pas être modifiée.",
     since: "Inscription",
     sinceWhen: "Inscription : {{when}}",
     details: "Détails",

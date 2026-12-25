@@ -3,29 +3,19 @@ import { createHmac } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 import { it } from "vitest";
 
-import { addPerson, openBrowser, openStudio, sell, settle, staff, startSale } from "./school";
+import {
+  addClub,
+  addPerson,
+  openBrowser,
+  openStudio,
+  sell,
+  settle,
+  staff,
+  startSale,
+} from "./school";
 
 const phone = { width: 390, height: 844 };
 const nora = { name: "Nora Lind", email: "nora@example.com" };
-
-async function addClub() {
-  const id = crypto.randomUUID();
-  const { revision } = await staff.call("content.save_draft", {
-    collection: "clubs",
-    id,
-    language: "en-GB",
-    values: { name: "Pottery", day: "Tuesday", teacher: "Mira", places: 20 },
-    seo: null,
-    revision: null,
-  });
-  await staff.call("content.publish", {
-    collection: "clubs",
-    id,
-    languages: ["en-GB", "fr"],
-    revision,
-  });
-  return id;
-}
 
 /** The six digits that an authenticator app shows now. */
 function codeFor(key: string) {

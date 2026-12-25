@@ -1,15 +1,7 @@
 import type { Accounts, CurrentAccount } from "@repo/accounts";
-import { plainWords } from "@repo/fields";
+import { inPlainWords } from "@repo/fields";
 import type { Files } from "@repo/files";
-import {
-  inModule,
-  staffRefusal,
-  type Database,
-  type Events,
-  type Jobs,
-  type Refusal,
-  type Site,
-} from "@repo/runtime";
+import { inModule, type Database, type Events, type Jobs, type Site } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
 import { runReport } from "../actions/report.ts";
@@ -49,16 +41,6 @@ import {
 import { openStudio } from "./site.ts";
 
 type Services = Database | Files | Accounts | CurrentAccount | Collections | Events | Jobs | Site;
-
-/** The same refusal in the words of whoever clicked, without what the site's developer can do. */
-const inPlainWords = (refusal: Refusal) => {
-  const { code, collection, fields, problems } = refusal;
-  return staffRefusal(code, plainWords(refusal), {
-    ...(collection !== undefined && { collection }),
-    ...(fields && { fields }),
-    ...(problems && { problems }),
-  });
-};
 
 export const staffHandlers = DataStaffCalls.toLayer(
   Effect.gen(function* () {
