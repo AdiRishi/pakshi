@@ -1,4 +1,4 @@
-import { infiniteQueryOptions } from "@tanstack/react-query";
+import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
 import { api, ask, type Answer, type Question } from "../api.ts";
 
@@ -33,5 +33,12 @@ export function membershipsQuery(input: Omit<Question<"money.memberships">, "cur
 
 export const alertsQuery = { ...ask("money.alerts", {}), refetchInterval: 60_000 };
 
-/** Each question goes to the providers, and their answer rarely changes. */
-export const providersQuery = { ...ask("money.providers", {}), staleTime: 5 * 60_000 };
+/** Nobody can pay with it until somebody puts in the right keys. */
+export const isBroken = ({ state }: Answer<"money.providers">[number]) =>
+  state === "missing" || state === "refused";
+
+/** Each question goes to the providers, and only the answer of a broken one is likely to change. */
+export const providersQuery = queryOptions({
+  ...ask("money.providers", {}),
+  staleTime: ({ state }) => (state.data?.some(isBroken) ? 0 : 5 * 60_000),
+});
