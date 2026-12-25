@@ -169,13 +169,94 @@ async function swapDays(first: string, second: string) {
 | Three a day | `{ max: 3, per: ["day"] }` |
 | By the night, and by the number of people | `{ max: { roomId: "beds" }, during: ["arrives", "leaves"], counts: "people" }` |
 | One at a time for each teacher, and two in the hall | `[{ max: 1, per: ["teacherId"], during: ["starts", "ends"] }, { max: 2, during: ["starts", "ends"] }]` |
-| Only some of them need a place | add `when: { where: "Hall" }` |
+| Two free ones a month for each member | `{ max: 2, per: ["accountId", "month"] }`, in a collection with `owned: true` |
+| Two baskets for each hour, chosen from a list | `{ max: 2, per: ["hour"] }`, where `hour` is a `field.select` |
+| Only some of them need a place | add `when: { where: "Hall" }`, or `{ status: { not: "waiting" } }`, or `{ how: { in: ["Van", "Bike"] } }` |
 
 - The end of `during` is free for the next one. Somebody can arrive on the day when another leaves.
 - `left()` takes the fields that say which place, such as `{ classId }` or `{ roomId, arrives, leaves }`.
+- A `batch` is checked once, at its end. So two people can swap their places in it while everything is full.
 - To cancel, `delete` or [`refund`](./payments.mdx#give-money-back) the record. A field `status: "cancelled"` keeps its place.
 - When staff lower the number, the records that are there stay.
 - To hold a place while somebody pays, pass the record to [`payments.start`](./payments.mdx) instead of `create`.
+
+### Several limits with names
+
+Give each rule a `name` when you have several. A refusal then says which one is full in `error.rule`, and `left` can ask about one of them:
+
+```ts
+const party = defineSite({
+  name: "Meera and Tom",
+  timeZone: "Europe/Warsaw",
+  languages: ["en"],
+  data: {
+    tables: content({ fields: { name: field.text() } }),
+    guests: records({
+      fields: {
+        name: field.text(),
+        byBus: field.boolean(),
+        tableId: field.reference({ to: "tables", optional: true }),
+      },
+      capacity: [
+        { name: "barn", max: 120 },
+        { name: "bus", max: 48, when: { byBus: true } },
+        { name: "table", max: 10, per: ["tableId"] },
+      ],
+    }),
+  },
+});
+
+const seatsInTheBus = () => party.data.guests.left("bus");
+const seatsAt = (tableId: string) => party.data.guests.left("table", { tableId });
+
+async function addGuest(name: string, byBus: boolean) {
+  try {
+    await party.data.guests.create({ name, byBus });
+    return "See you there!";
+  } catch (error) {
+    if (!refused(error, "full")) throw error;
+    return error.rule === "bus" ? "The bus is full. Can you drive?" : "The barn is full.";
+  }
+}
+```
+
+Without a name, `left()` answers for all rules together: 0 if any of them is full.
+
+### Something that comes back every week
+
+Make one entry for the class, and not one for each week. The booking says which day it is for, and `per` counts each day on its own:
+
+```ts
+const school = defineSite({
+  name: "Saanjh",
+  timeZone: "Asia/Kolkata",
+  languages: ["en"],
+  data: {
+    classes: content({
+      fields: {
+        title: field.text(),
+        weekday: field.select({ options: ["Tuesday", "Thursday"] }),
+        starts: field.time(),
+        places: field.number({ min: 1 }),
+      },
+    }),
+    bookings: records({
+      fields: {
+        classId: field.reference({ to: "classes" }),
+        day: field.date(),
+        email: field.text({ format: "email" }),
+      },
+      capacity: { max: { classId: "places" }, per: ["day"] },
+    }),
+  },
+});
+
+const placesOn = (classId: string, day: string) => school.data.bookings.left({ classId, day });
+```
+
+Your code works out the days on which the class takes place, and `site.at(day, starts)` gives the moment when it starts.
+
+### One of each
 
 `unique` stops two records with the same values, as in `unique: [["accountId", "classId"]]` for one booking per person and class.
 
@@ -206,7 +287,7 @@ A refusal is an error that a visitor or a colleague caused. Nothing was saved. C
 | `in_use` | Another record points at it | Delete that one first, or set `whenDeleted`. |
 | `too_many` | `site.rateLimit`, or a batch with more than 100 changes | Ask the visitor to wait, or split the batch. |
 
-`error.message` and `error.fix` are for you and for staff. Write your own sentence for visitors.
+`error.message` is a sentence for staff, with the labels that you wrote. `error.fix` is for you, with the names in your code. Write your own sentence for visitors.
 
 ```ts
 const email = new URL("https://example.com").searchParams.get("email") ?? undefined;
