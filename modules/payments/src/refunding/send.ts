@@ -79,6 +79,8 @@ const byHand = Effect.fnUntraced(function* (
   account: string | null = null,
 ) {
   const { save, refunds, alertStaff } = yield* Books;
+  // It went back already, and staff would give it back a second time.
+  if (row.state === "done") return yield* save(refunds.change(row, { lookAt: null }));
   yield* save(
     together(
       refunds.change(row, { state: "by_hand", lookAt: null }),

@@ -92,10 +92,11 @@ const lookAtMoney = Effect.fnUntraced(function* (attempt: Attempt) {
         }),
       yield* actAt("attempt", attempt.id),
     );
-  const asked = yield* refunds.find(sql`attempt_id = ${attempt.id}
-    AND kind IN ('asked', 'undelivered') AND state <> 'by_hand'`);
+  // One that failed waits for its next try, which a notice must not bring forward.
+  const sent = yield* refunds.find(sql`attempt_id = ${attempt.id}
+    AND kind IN ('asked', 'undelivered') AND state IN ('processing', 'done')`);
   return together(
-    yield* Effect.forEach(asked, lookAtRefund),
+    yield* Effect.forEach(sent, lookAtRefund),
     yield* actAt("taken_back", attempt.id),
   );
 });
