@@ -79,7 +79,7 @@ function Entries({ collection, view }: { collection: Collection; view: ListView 
           onChange={(next) => onView({ show: next === "all" ? undefined : next })}
         />
       }
-      filters={<MoreFilters hasMain collection={collection} view={view} onView={onView} />}
+      filters={<MoreFilters collection={collection} view={view} onView={onView} />}
       view={view}
       onView={onView}
       query={query}

@@ -1,22 +1,23 @@
 import { createRoute } from "@tanstack/react-router";
-import { Table2 } from "lucide-react";
+import { ClipboardList, Table2 } from "lucide-react";
 
-import { readView } from "../listing/view.ts";
 import { lazyPage } from "../shell/part.ts";
 import { shellRoute } from "../shell/route.ts";
 import { useWaitingIn } from "./data.ts";
+import { readAddress } from "./view.ts";
 
+/** Records and forms. Visitors fill in a form, and staff only read what they sent. */
 const root = createRoute({
   getParentRoute: () => shellRoute,
   path: "/records/$collection",
   staticData: {
     menu: ({ site }) =>
       site.collections
-        .filter(({ made }) => made === "records")
-        .map(({ name, label, waiting }) => ({
+        .filter(({ made }) => made === "records" || made === "form")
+        .map(({ name, label, made, waiting }) => ({
           part: "records",
           label,
-          icon: Table2,
+          icon: made === "form" ? ClipboardList : Table2,
           link: { to: "/records/$collection", params: { collection: name } },
           ...(waiting && { useWaiting: () => useWaitingIn(name) }),
         })),
@@ -26,14 +27,20 @@ const root = createRoute({
 const list = createRoute({
   getParentRoute: () => root,
   path: "/",
-  validateSearch: readView,
+  validateSearch: readAddress,
   component: lazyPage(() => import("./list-page.tsx"), "RecordsPage"),
 });
 
 const create = createRoute({
   getParentRoute: () => root,
   path: "new",
-  component: lazyPage(() => import("./record-form.tsx"), "NewRecordPage"),
+  component: lazyPage(() => import("./record-page.tsx"), "NewRecordPage"),
+});
+
+const settings = createRoute({
+  getParentRoute: () => root,
+  path: "settings",
+  component: lazyPage(() => import("./settings-page.tsx"), "FormSettings"),
 });
 
 const one = createRoute({
@@ -42,4 +49,4 @@ const one = createRoute({
   component: lazyPage(() => import("./record-page.tsx"), "RecordPage"),
 });
 
-export const recordsRoute = root.addChildren([list, create, one]);
+export const recordsRoute = root.addChildren([list, create, settings, one]);

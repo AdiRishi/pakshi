@@ -17,7 +17,7 @@ import { readText, readTexts } from "../fields/values.ts";
 import { formatMoment } from "../format/dates.ts";
 import { Page, Section } from "../layout/page.tsx";
 import { MoneyAbout } from "../money/about.tsx";
-import { RecordsWhere } from "../records/related.tsx";
+import { RecordsOf } from "../records/related.tsx";
 import { NotFound } from "../shell/not-found.tsx";
 import { useClock, useSite, type Site } from "../shell/site.ts";
 import { Access } from "./access.tsx";
@@ -125,10 +125,10 @@ function OnePerson({ person, accounts, back }: PersonProps) {
       <Access accountId={person.id} name={nameOfPerson(person)} />
       <MoneyAbout about={{ accountId: person.id }} email={person.email} />
       {owned.map((collection) => (
-        <RecordsWhere
+        <RecordsOf
           key={collection.name}
           collection={collection}
-          where={{ accountId: person.id }}
+          by={{ field: "accountId", id: person.id, title: nameOfPerson(person) }}
         />
       ))}
       {asks === "invite" && <InvitePerson person={person} onClose={close} />}

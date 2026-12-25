@@ -1,13 +1,14 @@
 import type { FieldDefinition, Fields } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
+import { CopyButton, Facts, TextLink } from "@repo/ui";
 import { Link } from "@tanstack/react-router";
 import { ExternalLink, FileText } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import { CopyIcon } from "../components/copy-button.tsx";
+import { Anchor } from "../components/anchor.tsx";
 import { formatBytes } from "../format/bytes.ts";
-import { Detail, Details } from "../layout/details.tsx";
+import { linkToRecord } from "../records/link.ts";
 import { useClock, useCollection, useSite } from "../shell/site.ts";
 import { nameOf, titleIn, useDescribe, type Titles } from "./describe.ts";
 import { isRecording, Player } from "./player.tsx";
@@ -46,13 +47,16 @@ export function Show({ field, value, titles }: ShowProps): ReactNode {
       const opens = { email: `mailto:${text}`, phone: `tel:${text}`, url: text };
       if (!field.format) return <span className="wrap-anywhere whitespace-pre-line">{text}</span>;
       return (
-        <a
-          href={opens[field.format]}
-          className={linkClass}
-          {...(field.format === "url" && { target: "_blank", rel: "noreferrer" })}
+        <TextLink
+          link={
+            <Anchor
+              href={opens[field.format]}
+              target={field.format === "url" ? "_blank" : undefined}
+            />
+          }
         >
           {text}
-        </a>
+        </TextLink>
       );
     }
     case "reference": {
@@ -90,11 +94,11 @@ export function Show({ field, value, titles }: ShowProps): ReactNode {
         file && (
           <span className="grid justify-items-start gap-1.5">
             {isRecording(file) && <Player key={file.id} file={file} label={file.name} />}
-            <a href={file.url} target="_blank" rel="noreferrer" className={linkClass}>
+            <TextLink link={<Anchor href={file.url} target="_blank" />}>
               <FileText aria-hidden className="mr-1.5 inline size-4 align-[-0.15em]" />
               {file.name}
               <span className="text-muted-foreground"> {formatBytes(file.bytes, locale)}</span>
-            </a>
+            </TextLink>
           </span>
         )
       );
@@ -105,11 +109,11 @@ export function Show({ field, value, titles }: ShowProps): ReactNode {
       return (
         link && (
           <span className="flex items-center gap-1">
-            <a href={url} target="_blank" rel="noreferrer" className={`${linkClass} min-w-0`}>
+            <TextLink link={<Anchor href={url} target="_blank" />}>
               {url.replace(/^https?:\/\//u, "")}
               <ExternalLink aria-hidden className="ml-1.5 inline size-3.5" />
-            </a>
-            <CopyIcon text={url} label={t("fields.copyLink")} />
+            </TextLink>
+            <CopyButton text={url} label={t("fields.copyLink")} />
           </span>
         )
       );
@@ -170,19 +174,17 @@ export function Reference({
   const text = title || t("common.untitled");
   if (!known) return <span>{text}</span>;
   return (
-    <Link
-      to={
-        known.made === "content" || known.made === "single"
-          ? "/content/$collection/$id"
-          : known.made === "form"
-            ? "/messages/$form/$id"
-            : "/records/$collection/$id"
+    <TextLink
+      link={
+        known.made === "content" || known.made === "single" ? (
+          <Link to="/content/$collection/$id" params={{ collection, id }} />
+        ) : (
+          <Link {...linkToRecord(known, id)} />
+        )
       }
-      params={{ collection, form: collection, id }}
-      className={linkClass}
     >
       {text}
-    </Link>
+    </TextLink>
   );
 }
 
@@ -196,12 +198,11 @@ export function ShowAll({
   titles: Titles;
 }) {
   return (
-    <Details>
-      {Object.entries(fields).map(([name, field]) => (
-        <Detail key={name} label={nameOf(name, field)}>
-          <Show field={field} value={values[name]} titles={titles} />
-        </Detail>
-      ))}
-    </Details>
+    <Facts
+      items={Object.entries(fields).map(([name, field]) => [
+        nameOf(name, field),
+        <Show key={name} field={field} value={values[name]} titles={titles} />,
+      ])}
+    />
   );
 }
