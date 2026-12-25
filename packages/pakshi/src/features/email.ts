@@ -9,7 +9,7 @@ export interface Email {
       | "staff"
       | (string & {});
     subject: string;
-    /** Plain paragraphs. Pakshi adds the site's name and look. */ text: string;
+    /** Plain paragraphs. An empty line starts a new one. Pakshi adds the site's name and turns web addresses into links. */ text: string;
     replyTo?: string;
     once?: string;
   }): Promise<void>;
