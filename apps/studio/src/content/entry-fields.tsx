@@ -1,17 +1,13 @@
-import { hiddenFields, productsCollection } from "@repo/definition";
-import { lazy, Suspense } from "react";
+import { hiddenFields } from "@repo/definition";
+import { Suspense } from "react";
 
 import type { Titles } from "../fields/describe.ts";
 import { FieldList } from "../fields/edit.tsx";
 import type { Values } from "../fields/values.ts";
-import { loadPart } from "../shell/part.ts";
 import type { Collection } from "../shell/site.ts";
+import { additionsTo } from "../shop/products/additions.tsx";
 import { keyFor, shared, type Draft, type Opened } from "./draft.ts";
 import { OtherLanguage } from "./other-language.tsx";
-
-const ProductVariants = lazy(async () => ({
-  default: (await loadPart(() => import("../shop/products/product-variants.tsx"))).ProductVariants,
-}));
 
 /** What an entry says in one language, by the names of its fields. */
 export const valuesIn = (fields: Collection["fields"], all: Values, language: string): Values =>
@@ -60,25 +56,23 @@ export function EntryFields({
         // Another language is another text, so nothing of a field may stay. What all languages share
         // stays as it is, with a file that is on its way.
         const key = keyFor(fields, name, language);
-        const input =
-          collection === productsCollection && name === "variants" && field.kind === "list" ? (
-            <Suspense>
-              <ProductVariants
-                product={id}
-                pictures={values.images}
-                {...{ name, field }}
-                path={name}
-                value={values[name]}
-                onChange={(change) => draft.change(key, change)}
-              />
-            </Suspense>
-          ) : (
-            <FieldList
-              fields={{ [name]: field }}
-              values={{ ...values, ...current }}
-              onChange={(_name, change) => draft.change(key, change)}
+        const Special = additionsTo(collection).fields[name];
+        const input = Special ? (
+          <Suspense>
+            <Special
+              {...{ id, values, name, field }}
+              path={name}
+              value={values[name]}
+              onChange={(change) => draft.change(key, change)}
             />
-          );
+          </Suspense>
+        ) : (
+          <FieldList
+            fields={{ [name]: field }}
+            values={{ ...values, ...current }}
+            onChange={(_name, change) => draft.change(key, change)}
+          />
+        );
         return compared && compared !== language && !key.startsWith(`${shared}/`) ? (
           <OtherLanguage
             key={key}

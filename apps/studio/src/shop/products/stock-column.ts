@@ -1,27 +1,16 @@
-import { productsCollection } from "@repo/definition";
-import { useQueries } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
-import { ask } from "../../api.ts";
 import type { Column } from "../../listing/table.tsx";
-import { pageSize } from "../../listing/view.ts";
+import { useStock } from "../stock/use-stock.ts";
 
-/** What is left of each product in a list of products. Another collection has no such column. */
+/** What is left of each product in a list of products. */
 export function useStockColumn<Row extends { readonly id: string }>(
-  collection: string,
   rows: readonly Row[],
-): readonly Column<Row>[] {
+): Column<Row> {
   const { t } = useTranslation();
-  const isProducts = collection === productsCollection;
-  const pages = isProducts
-    ? [...Map.groupBy(rows, (_, index) => Math.floor(index / pageSize)).values()]
-    : [];
-  const answers = useQueries({
-    queries: pages.map((page) => ask("shop.stock", { products: page.map(({ id }) => id) })),
-  });
-  if (!isProducts) return [];
+  const { stocks } = useStock(rows.map(({ id }) => id));
   const byProduct = Map.groupBy(
-    answers.flatMap(({ data }) => data?.filter(({ isOnSale }) => isOnSale) ?? []),
+    stocks.filter(({ isOnSale }) => isOnSale),
     ({ product }) => product,
   );
   const cell = ({ id }: Row) => {
@@ -32,5 +21,5 @@ export function useStockColumn<Row extends { readonly id: string }>(
     const left = variants.reduce((sum, { stock }) => sum + (stock ?? 0), 0);
     return left ? t("stock.left", { count: left }) : t("stock.soldOut");
   };
-  return [{ name: "stock", label: t("menu.stock"), isSortable: false, cell }];
+  return { name: "stock", label: t("menu.stock"), isSortable: false, cell };
 }
