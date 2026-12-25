@@ -21,6 +21,8 @@ interface Options {
   readonly site: (request: Request) => Promise<Response>;
   /** Where visitors open the site. */
   readonly address: string;
+  /** Without it, any port that is free. */
+  readonly port?: number;
   /** What the site and the Runtime share. */
   readonly secret?: string;
   /** Lets a site in another process find it under this name, as the one that Vite runs. */
@@ -71,7 +73,7 @@ export const nothingLeaves = () =>
 
 /** Runs Pakshi's Runtime on this computer. It simulates payments and emails, and nothing leaves. */
 export async function startLocalRuntime(options: Options): Promise<LocalRuntime> {
-  const { worker, studioFiles, storage, site, address, sharedAs } = options;
+  const { worker, studioFiles, storage, site, address, port = 0, sharedAs } = options;
   const name = sharedAs ?? "pakshi-runtime";
   const secret = options.secret ?? randomBytes(32).toString("hex");
   const runtime: MiniflareWorkerConfig = {
@@ -100,7 +102,7 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
   };
   const miniflare = new Miniflare({
     host: "127.0.0.1",
-    port: 0,
+    port,
     cf: false,
     enableDevRegistry: sharedAs !== undefined,
     // Otherwise Miniflare refuses the forms of a site that isn't on localhost, as in tests.

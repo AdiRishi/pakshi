@@ -119,7 +119,7 @@ it("opens a course when it is paid, and closes it after a refund", async () => {
 
 ## Rules that cost people time
 
-- **Test functions, not server functions with `redirect`.** Keep the rule in a plain function, as `startCourse` above. The server function calls it and redirects.
+- **Test functions, not server functions with `redirect`.** Keep the rule in a plain function, as `startCourse` above. The server function calls it and redirects. Put the two into different files, because a page takes the file with the server function to the browser.
 - **A test file has one site, and its tests share it.** Use other days and other people in each test, or start another site in another file.
 - **`site` only works inside `visitor.run`,** because it needs to know who is asking.
 - **Code that uses `new Date()` doesn't notice `advance`.** Use `site.now()` and `site.today()`.
