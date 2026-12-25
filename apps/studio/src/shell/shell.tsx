@@ -6,12 +6,13 @@ import { useTranslation } from "react-i18next";
 import { meQuery, type Me } from "../api.ts";
 import { LoadFailed } from "../components/states.tsx";
 import { MeProvider } from "./me.ts";
+import { loadPart } from "./part.ts";
 import { Rail } from "./rail.tsx";
 import { SiteProvider, siteQuery } from "./site.ts";
 import { TabBar } from "./tab-bar.tsx";
 
 // Most days, somebody who opens Studio has signed in already.
-const signIn = () => import("../sign-in/sign-in.tsx");
+const signIn = () => loadPart(() => import("../sign-in/sign-in.tsx"));
 const SignIn = lazy(async () => ({ default: (await signIn()).SignIn }));
 const SignInAgain = lazy(async () => ({ default: (await signIn()).SignInAgain }));
 

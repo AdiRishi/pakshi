@@ -7,12 +7,6 @@ import { applyTheme, readTheme } from "./theme.ts";
 
 import "./styles.css";
 
-// A new version of Studio has other files, and this page still asks for the old ones.
-window.addEventListener("vite:preloadError", (event) => {
-  event.preventDefault();
-  location.reload();
-});
-
 const root = document.getElementById("root");
 if (!root) throw new Error("index.html has no #root element.");
 

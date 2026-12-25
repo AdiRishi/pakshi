@@ -1,14 +1,15 @@
-import { createRoute, getRouteApi, lazyRouteComponent } from "@tanstack/react-router";
+import { createRoute, getRouteApi } from "@tanstack/react-router";
 import { FileText, PanelTop } from "lucide-react";
 import * as z from "zod/mini";
 
 import { readView } from "../listing/view.ts";
 import { NotFound } from "../shell/not-found.tsx";
+import { lazyPage } from "../shell/part.ts";
 import { shellRoute } from "../shell/route.ts";
 import { useCollection } from "../shell/site.ts";
 
-const EntriesPage = lazyRouteComponent(() => import("./list-page.tsx"), "EntriesPage");
-const EntryPage = lazyRouteComponent(() => import("./entry-page.tsx"), "EntryPage");
+const EntriesPage = lazyPage(() => import("./list-page.tsx"), "EntriesPage");
+const EntryPage = lazyPage(() => import("./entry-page.tsx"), "EntryPage");
 
 const root = createRoute({
   getParentRoute: () => shellRoute,
@@ -52,7 +53,7 @@ const one = createRoute({
 function OneEntry() {
   const { collection, id } = one.useParams();
   const { isNew = false } = one.useSearch();
-  return <EntryPage key={`${collection} ${id}`} collection={collection} id={id} isNew={isNew} />;
+  return <EntryPage collection={collection} id={id} isNew={isNew} />;
 }
 
 export const contentRoute = root.addChildren([list, one]);

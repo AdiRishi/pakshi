@@ -1,12 +1,13 @@
-import { createRoute, lazyRouteComponent } from "@tanstack/react-router";
+import { createRoute } from "@tanstack/react-router";
 import { Users } from "lucide-react";
 
+import { lazyPage } from "../shell/part.ts";
 import { shellRoute } from "../shell/route.ts";
 
 export const teamRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: "/team",
-  component: lazyRouteComponent(() => import("./team-page.tsx"), "TeamPage"),
+  component: lazyPage(() => import("./team-page.tsx"), "TeamPage"),
   staticData: {
     menu: ({ areas, t }) =>
       areas.includes("team")

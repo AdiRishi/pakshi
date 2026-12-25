@@ -18,7 +18,13 @@ export const Empty = ({ title, help, children }: EmptyProps) => (
   </div>
 );
 
-export function LoadFailed({ error, retry }: { error: Error; retry: () => Promise<object> }) {
+export function LoadFailed({
+  error,
+  retry,
+}: {
+  error: Error;
+  retry: () => Promise<object> | Promise<void>;
+}) {
   const { t } = useTranslation();
   const explain = useExplain();
   return (

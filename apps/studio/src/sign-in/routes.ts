@@ -1,15 +1,16 @@
-import { createRoute, lazyRouteComponent } from "@tanstack/react-router";
+import { createRoute } from "@tanstack/react-router";
 
+import { lazyPage } from "../shell/part.ts";
 import { rootRoute } from "../shell/route.ts";
 
 export const invitationRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/invitation",
-  component: lazyRouteComponent(() => import("./new-account.tsx"), "AcceptInvitation"),
+  component: lazyPage(() => import("./new-account.tsx"), "AcceptInvitation"),
 });
 
 export const newPasswordRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/new-password",
-  component: lazyRouteComponent(() => import("./new-account.tsx"), "NewPassword"),
+  component: lazyPage(() => import("./new-account.tsx"), "NewPassword"),
 });

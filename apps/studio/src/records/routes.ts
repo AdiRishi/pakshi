@@ -1,7 +1,8 @@
-import { createRoute, lazyRouteComponent } from "@tanstack/react-router";
+import { createRoute } from "@tanstack/react-router";
 import { Table2 } from "lucide-react";
 
 import { readView } from "../listing/view.ts";
+import { lazyPage } from "../shell/part.ts";
 import { shellRoute } from "../shell/route.ts";
 
 const root = createRoute({
@@ -24,19 +25,19 @@ const list = createRoute({
   getParentRoute: () => root,
   path: "/",
   validateSearch: readView,
-  component: lazyRouteComponent(() => import("./list-page.tsx"), "RecordsPage"),
+  component: lazyPage(() => import("./list-page.tsx"), "RecordsPage"),
 });
 
 const create = createRoute({
   getParentRoute: () => root,
   path: "new",
-  component: lazyRouteComponent(() => import("./record-form.tsx"), "NewRecordPage"),
+  component: lazyPage(() => import("./record-form.tsx"), "NewRecordPage"),
 });
 
 const one = createRoute({
   getParentRoute: () => root,
   path: "$id",
-  component: lazyRouteComponent(() => import("./record-page.tsx"), "RecordPage"),
+  component: lazyPage(() => import("./record-page.tsx"), "RecordPage"),
 });
 
 export const recordsRoute = root.addChildren([list, create, one]);
