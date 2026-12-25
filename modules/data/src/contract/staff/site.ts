@@ -33,7 +33,7 @@ const Collection = Schema.Struct({
   /** What `where` and `orderBy` can use, also `createdAt`, `updatedAt` and `publishedAt`. */
   filters: Schema.Array(Schema.String),
   /** The records that wait for staff, as the site describes them. `null` if it doesn't. */
-  waiting: Schema.NullOr(Filter),
+  todo: Schema.NullOr(Filter),
   /** What this person may do with it. */
   can: Schema.Struct({
     create: Schema.Boolean,

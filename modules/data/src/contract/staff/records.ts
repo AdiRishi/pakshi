@@ -133,7 +133,7 @@ export const recordCalls = [
   /** It is refused if its place has been taken in the meantime. */
   call("records.bring_back", { input: record, output: SavedRecord, staff: editing }),
   /**
-   * How many records fit the `waiting` of each collection that this person may change, if any do.
+   * How many records fit the `todo` of each collection that this person may change, if any do.
    * Cheap enough to ask every minute, because it counts to 100 and
    * no further.
    */

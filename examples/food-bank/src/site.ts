@@ -183,7 +183,7 @@ export const site = defineSite({
         packedBy: field.text({ label: "Packed by", optional: true, readOnly: true }),
         answer: field.text({ label: "What we told the partner", optional: true, readOnly: true }),
       },
-      waiting: { status: waiting },
+      todo: { status: waiting },
       unique: [["partnerId", "phone", "day"]],
       capacity: {
         max: parcelsPerVan,

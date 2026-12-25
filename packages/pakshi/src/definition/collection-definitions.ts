@@ -20,7 +20,7 @@ export const collectionDefinitions = (data: Collections, extension: string | nul
 
 function collectionDefinition(
   name: string,
-  { fields, showIf, capacity, unique, indexes, waiting, ...options }: CollectionOptions,
+  { fields, showIf, capacity, unique, indexes, todo, ...options }: CollectionOptions,
   extension: string | null,
 ): CollectionDefinition {
   return {
@@ -34,7 +34,7 @@ function collectionDefinition(
         ...(where && where !== "all" && { where: encodeFilter(name, where) }),
       })),
     }),
-    ...(waiting && { waiting: encodeFilter(name, waiting) }),
+    ...(todo && { todo: encodeFilter(name, todo) }),
     ...(unique && { unique: unique.map((rule) => [rule].flat()) }),
     ...(indexes && { indexes: indexes.map((index) => [index].flat()) }),
   };

@@ -53,7 +53,7 @@ export interface CollectionOptions {
   readonly owned?: boolean;
   readonly whenAccountDeleted?: "refuse" | "refuseIfUsed";
   readonly staff?: "edit" | "read" | "hidden";
-  readonly waiting?: ValueObject;
+  readonly todo?: ValueObject;
   readonly staffQuestions?: boolean;
   readonly notify?: "staff" | readonly string[];
 }
@@ -271,7 +271,7 @@ export function records<
    * `{ packed: false }`. Studio counts them on its first page and in the menu, and its list has the
    * options of that field as tabs. Change the field when it's done, and the record leaves the count.
    */
-  waiting?: Where<NoInfer<F>> &
+  todo?: Where<NoInfer<F>> &
     (V extends "hidden"
       ? Problem<'staff: "hidden" keeps staff from seeing these records, so nobody would find what waits. Remove one of the two.'>
       : unknown);

@@ -32,8 +32,8 @@ export interface CollectionDefinition {
   /** For one with `owned`: an account stays while it has such a record, or one that is still used. */
   readonly whenAccountDeleted?: "refuse" | "refuseIfUsed";
   readonly staff?: "edit" | "read" | "hidden";
-  /** Which records wait for staff to do something. */
-  readonly waiting?: Where;
+  /** Which records staff still have to do something with. */
+  readonly todo?: Where;
   readonly staffQuestions?: boolean;
   /** "staff", or the addresses that hear about each new entry of a form. */
   readonly notify?: "staff" | readonly string[];

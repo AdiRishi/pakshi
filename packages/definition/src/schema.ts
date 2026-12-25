@@ -151,7 +151,7 @@ const Collection: Schema.Codec<CollectionDefinition> = Schema.Struct({
   owned: optional(Schema.Boolean),
   whenAccountDeleted: optional(Schema.Literals(["refuse", "refuseIfUsed"])),
   staff: optional(Schema.Literals(["edit", "read", "hidden"])),
-  waiting: optional(Where),
+  todo: optional(Where),
   staffQuestions: optional(Schema.Boolean),
   notify: optional(Schema.Union([Schema.Literal("staff"), Names])),
 });

@@ -182,7 +182,7 @@ export const site = defineSite({
         "skippedRuntime",
         "previewUntil",
       ],
-      waiting: { trouble: { not: null } },
+      todo: { trouble: { not: null } },
     }),
     builds: records({
       label: "Builds",
@@ -259,7 +259,7 @@ export const site = defineSite({
         newestFormat: field.number({ label: "Newest format of a build that it takes" }),
       },
       unique: ["name"],
-      waiting: { problem: { not: null } },
+      todo: { problem: { not: null } },
     }),
     /** Each time that this site itself was brought back from a backup, or its records taken back. */
     restores: records({
@@ -273,7 +273,7 @@ export const site = defineSite({
         }),
         toldAt: field.datetime({ optional: true, label: "The admins were told" }),
       },
-      waiting: { toldAt: null },
+      todo: { toldAt: null },
     }),
     /** One record, which `restores.ts` compares with the time in the bucket. */
     lastTime: records({ staff: "hidden", fields: { time: field.datetime() } }),

@@ -886,21 +886,21 @@ field.richText({
   // @ts-expect-error
   blocks: { clip: { label: "Film", fields: { url: field.text({ private: true }) } } },
 });
-// 161. Staff wait for an option that isn't there
+// 161. Something to do with an option that isn't there
 const request = {
   status: field.select({ options: ["Needs a yes", "Yes"], default: "Needs a yes" }),
 };
 // @ts-expect-error
-records({ fields: request, waiting: { status: "Needs a yess" } });
+records({ fields: request, todo: { status: "Needs a yess" } });
 // 162. Staff wait for a field that isn't there
 // @ts-expect-error
-records({ fields: request, waiting: { state: "Yes" } });
+records({ fields: request, todo: { state: "Yes" } });
 // 163. Something waits for staff where they can't see it
 // @ts-expect-error
-records({ fields: request, waiting: { status: "Needs a yes" }, staff: "hidden" });
+records({ fields: request, todo: { status: "Needs a yes" }, staff: "hidden" });
 // 164. Something waits in a form, where every new entry does
 // @ts-expect-error
-form({ fields: request, waiting: { status: "Needs a yes" } });
+form({ fields: request, todo: { status: "Needs a yes" } });
 // 165. The cart without a language, on a site with several
 const boutique = defineSite({
   ...basics,

@@ -52,7 +52,7 @@ export const openStudio = Effect.fn("studio.open")(function* () {
         title: titleOf(all, collection)?.own.name ?? null,
         columns: columnsFor(all, collection),
         filters: filtersFor(collection, seesAmounts(call)),
-        waiting: definition.waiting ?? null,
+        todo: definition.todo ?? null,
         can: canDo(collection, has),
         actions: actionsOn(collection, handlers).flatMap(
           ({ name, label, confirm = null, needs, input }) =>

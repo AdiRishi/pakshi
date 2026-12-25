@@ -20,7 +20,7 @@ const most = 10;
 /** The records that the site says staff have to look at. */
 const waiting = Effect.map(countWaiting(), (all) =>
   all.map(({ collection: { name, definition }, count, newest }): Noticed => {
-    const { waiting: where = {} } = definition;
+    const { todo: where = {} } = definition;
     const reason = optionIn(definition.fields, where);
     return {
       needs: permissionOn(name, "edit"),

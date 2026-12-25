@@ -43,7 +43,7 @@ export function useColumns({ collection, titles, playing, isDeleted }: Options) 
   const text = useWords(words);
   const describe = useDescribe();
   const { moment } = useFormat();
-  const { made, title, fields, columns, waiting, owned } = collection;
+  const { made, title, fields, columns, todo, owned } = collection;
   const isForm = made === "form";
   const isSortable = (name: string) => !isDeleted && canSort(collection, name);
 
@@ -71,7 +71,7 @@ export function useColumns({ collection, titles, playing, isDeleted }: Options) 
     }
     const said = describe(field, value, titles);
     if (name !== main || !said) return said;
-    return <Mark tone={waiting?.[name] === value ? "waiting" : "neutral"}>{said}</Mark>;
+    return <Mark tone={todo?.[name] === value ? "waiting" : "neutral"}>{said}</Mark>;
   };
 
   const shown = order.flatMap((name, at): Column<Row>[] => {

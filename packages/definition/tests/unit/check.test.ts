@@ -104,8 +104,8 @@ it.each<[string, SiteDefinition, string]>([
   ],
   [
     "records that all wait for staff",
-    siteOf({ parcels: { ...records({ name: text }), waiting: {} } }),
-    `The waiting of parcels is empty, so every record would wait for staff forever. Name what is still to be done, as in waiting: { status: "New" }.`,
+    siteOf({ parcels: { ...records({ name: text }), todo: {} } }),
+    `The todo of parcels is empty, so staff would have something to do with every record forever. Name what is still to be done, as in todo: { status: "New" }.`,
   ],
   [
     "a reference to nothing",

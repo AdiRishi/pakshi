@@ -41,7 +41,7 @@ const desk: SiteDefinition = siteOf({
           default: "Needs a yes",
         },
       },
-      waiting: { status: "Needs a yes" },
+      todo: { status: "Needs a yes" },
     },
     votes: { made: "records", fields: { vote: { kind: "text" } }, staff: "read" },
     secrets: { made: "records", fields: { token: { kind: "text" } }, staff: "hidden" },

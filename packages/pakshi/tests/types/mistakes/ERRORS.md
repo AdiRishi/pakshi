@@ -1573,10 +1573,10 @@ blocks: { clip: { label: "Film", fields: { url: field.text({ private: true }) } 
 Type 'Field<"text", string, string, false, false, true, false> & InLanguages<false, never>' is not assignable to type 'Field<"text", string, string, false, false, true, false> & InLanguages<false, never> & Problem<"A block in a text can't have a private field, because the text goes to the page as a whole. Make a private field beside it.">'.
 ```
 
-## 161. Staff wait for an option that isn't there
+## 161. Something to do with an option that isn't there
 
 ```ts
-records({ fields: request, waiting: { status: "Needs a yess" } });
+records({ fields: request, todo: { status: "Needs a yess" } });
 ```
 
 ```text
@@ -1586,7 +1586,7 @@ Type '"Needs a yess"' is not assignable to type 'Test<"Needs a yes" | "Yes"> | u
 ## 162. Staff wait for a field that isn't there
 
 ```ts
-records({ fields: request, waiting: { state: "Yes" } });
+records({ fields: request, todo: { state: "Yes" } });
 ```
 
 ```text
@@ -1596,7 +1596,7 @@ Object literal may only specify known properties, and 'state' does not exist in 
 ## 163. Something waits for staff where they can't see it
 
 ```ts
-records({ fields: request, waiting: { status: "Needs a yes" }, staff: "hidden" });
+records({ fields: request, todo: { status: "Needs a yes" }, staff: "hidden" });
 ```
 
 ```text
@@ -1606,11 +1606,11 @@ Type '{ status: "Needs a yes"; }' is not assignable to type 'Where<NoInfer<{ sta
 ## 164. Something waits in a form, where every new entry does
 
 ```ts
-form({ fields: request, waiting: { status: "Needs a yes" } });
+form({ fields: request, todo: { status: "Needs a yes" } });
 ```
 
 ```text
-Object literal may only specify known properties, and 'waiting' does not exist in type '{ label?: string | undefined; fields: FieldsOf<"form", { status: Field<"select", "Needs a yes" | "Yes", "Needs a yes" | "Yes", false, true, false, false>; }, fa…'.
+Object literal may only specify known properties, and 'todo' does not exist in type '{ label?: string | undefined; fields: FieldsOf<"form", { status: Field<"select", "Needs a yes" | "Yes", "Needs a yes" | "Yes", false, true, false, false>; }, fa…'.
 ```
 
 ## 165. The cart without a language, on a site with several
