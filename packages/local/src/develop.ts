@@ -1,9 +1,10 @@
 import { readFile, writeFile } from "node:fs/promises";
+import type { ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 
 import type { OutgoingEmail, SiteDefinition } from "@repo/definition";
-import type { Connect, ViteDevServer } from "vite";
+import type { Connect, EnvironmentModuleNode, HotPayload, ViteDevServer } from "vite";
 
 import { studioFiles } from "./bundled-runtime.ts";
 import { localKeyFile } from "./key-file.ts";
@@ -63,6 +64,12 @@ async function start({ worker, secret, name }: Options, address: string): Promis
   });
   return { runtime, address, definition: "", emailsSeen: 0 };
 }
+
+/**
+ * A request can load files. If it did that during a reload, a file of the old load would register its
+ * handlers with the site of the new one. After a second it's only a stream that stays open.
+ */
+const longestWait = () => delay(1000);
 
 let keyBefore = "";
 /** Lets a command in another process reach the Runtime, such as `pakshi import --local`. */
@@ -171,6 +178,10 @@ export async function develop(server: ViteDevServer, options: Options) {
     development.emailsSeen += emails.length;
   }
 
+  /** Requests that the site is working on, until the browser has the whole answer. */
+  const answering = new Set<Promise<void>>();
+
+  const changedModules = new Set<EnvironmentModuleNode>();
   let changes = 0;
   /** Until the last change of the site has loaded, and the Runtime knows its definition. */
   let loaded = Promise.resolve();
@@ -180,21 +191,45 @@ export async function develop(server: ViteDevServer, options: Options) {
     await delay(100);
     await before;
     if (change !== changes) return;
+    await Promise.race([Promise.all(answering), longestWait()]);
+    // Vite doesn't hear of a file that is saved twice within 50 milliseconds, and may have read the first.
+    for (const module of changedModules) ssr.moduleGraph.invalidateModule(module);
+    changedModules.clear();
     // Every file of the site runs again, because a handler registers with the site when it runs.
-    ssr.hot.send({ type: "full-reload" });
+    send({ type: "full-reload" });
     await useDefinition();
   }
-  const siteChanged = () => {
+  const siteChanged = (modules: readonly EnvironmentModuleNode[]) => {
+    for (const module of modules) changedModules.add(module);
     loaded = load(loaded);
   };
 
-  /** While files are being saved, some of them are new and some are old, and the site can't run. */
-  async function waitForSite({ url }: Connect.IncomingMessage) {
+  const send = ssr.hot.send.bind(ssr.hot);
+  /** Vite asks for a reload itself when it finds a new package, and that has to wait as well. */
+  ssr.hot.send = (message: HotPayload | string, data?: Parameters<typeof send>[1]) => {
+    if (!(message instanceof Object)) send(message, data);
+    else if (message.type === "full-reload") siteChanged([]);
+    else send(message);
+  };
+
+  async function waitForChanges() {
     let seen;
-    while (url !== "/pakshi/definition" && seen !== loaded) {
+    while (seen !== loaded) {
       seen = loaded;
       await seen;
     }
+  }
+  /** While files are being saved, some of them are new and some are old, and the site can't run. */
+  async function waitForSite({ url }: Connect.IncomingMessage, response: ServerResponse) {
+    if (url !== "/pakshi/definition") await waitForChanges();
+    // A browser can give up while it waits.
+    if (response.destroyed) return;
+    const { promise, resolve } = Promise.withResolvers<void>();
+    answering.add(promise);
+    response.once("close", () => {
+      answering.delete(promise);
+      resolve();
+    });
   }
 
   let settling: Promise<unknown> | undefined;
@@ -211,7 +246,8 @@ export async function develop(server: ViteDevServer, options: Options) {
     const { port } = httpServer.address() as AddressInfo;
     development = await startAt(options, `http://localhost:${port}`);
     await writeKey(development.runtime);
-    await useDefinition();
+    loaded = useDefinition();
+    await waitForChanges();
     clock = setInterval(() => {
       settling ??= attempt(settle).finally(() => {
         settling = undefined;
