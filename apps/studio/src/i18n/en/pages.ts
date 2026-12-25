@@ -145,6 +145,7 @@ export const pages = {
     optional: "Optional",
     required: "Please fill this in.",
     fixed: "Your site fills this in itself.",
+    notYourRole: "Your role can't change this. An owner can.",
     left_one: "{{count}} character left",
     left_other: "{{count}} characters left",
     tooLong_one: "{{count}} character too long",

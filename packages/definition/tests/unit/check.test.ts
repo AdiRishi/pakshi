@@ -56,6 +56,11 @@ const records = (fields: CollectionDefinition["fields"]): CollectionDefinition =
 });
 it.each<[string, SiteDefinition, string]>([
   [
+    "a rule for accounts on a record",
+    siteOf({ shirts: records({ size: { kind: "text", changeNeeds: "team" } }) }),
+    "shirts.size has changeNeeds, and only a field of accounts can. Remove it.",
+  ],
+  [
     "a choice that is there twice",
     siteOf({ shirts: records({ size: { kind: "select", options: ["S", "M", "S"] } }) }),
     'shirts.size has the option "S" twice. Remove one of them.',

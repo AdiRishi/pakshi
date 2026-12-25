@@ -28,6 +28,7 @@ const common = {
   optional: optional(Schema.Boolean),
   private: optional(Schema.Boolean),
   readOnly: optional(Schema.Boolean),
+  changeNeeds: optional(AreaSchema),
 };
 const translated = { translated: optional(Schema.Boolean) };
 
@@ -130,8 +131,8 @@ const HandlersSchema: Schema.Codec<Handlers> = Schema.Struct({
       confirm: optional(Schema.String),
       when: optional(Where),
       dealsWithIt: optional(Schema.Boolean),
-      input: FieldsSchema,
       needs: optional(Schema.Literals(permissions)),
+      input: FieldsSchema,
     }),
   ),
   reports: Schema.Array(
@@ -139,8 +140,8 @@ const HandlersSchema: Schema.Codec<Handlers> = Schema.Struct({
       name: Name,
       label: Schema.String,
       help: optional(Schema.String),
-      columns: FieldsSchema,
       needs: optional(AreaSchema),
+      columns: FieldsSchema,
     }),
   ),
   workflows: Schema.Array(Schema.Struct({ name: Name, input: FieldsSchema })),

@@ -150,6 +150,7 @@ export const pages: typeof english = {
     optional: "Facultatif",
     required: "Remplissez ce champ.",
     fixed: "Votre site remplit ceci lui-même.",
+    notYourRole: "Votre rôle ne permet pas de changer ceci. Un propriétaire le peut.",
     left_one: "Encore {{count}} caractère",
     left_other: "Encore {{count}} caractères",
     tooLong_one: "{{count}} caractère en trop",

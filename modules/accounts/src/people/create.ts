@@ -20,6 +20,7 @@ import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 
 import { accountFields } from "../fields/kinds.ts";
+import { checkLocked } from "../fields/locked.ts";
 import { StoredFields } from "../fields/values.ts";
 import { emailInvitation } from "./invitation.ts";
 import { cleanEmail, describeRow, findByEmail, type AccountRow } from "./rows.ts";
@@ -84,7 +85,9 @@ const readPerson = Effect.fnUntraced(function* (person: Values, email: string) {
     ...(wrong ? [problemAt(inside([], "email", {}), wrong)] : []),
     ...problems,
   ]);
-  return { email, ...splitName(stored) };
+  const { name, fields } = splitName(stored);
+  yield* checkLocked({}, fields);
+  return { email, name, fields };
 });
 
 /** The account with this email, made now unless there is one. */

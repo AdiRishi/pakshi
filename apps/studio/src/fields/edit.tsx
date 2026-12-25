@@ -92,7 +92,10 @@ function Edit({ beside, ...props }: EditPropsBeside) {
   const { name, field, value } = props;
   if (field.kind === "privateLink" || ("readOnly" in field && field.readOnly))
     return (
-      <Fixed label={nameOf(name, field)} why={t("fields.fixed")}>
+      <Fixed
+        label={nameOf(name, field)}
+        why={t("changeNeeds" in field && field.changeNeeds ? "fields.notYourRole" : "fields.fixed")}
+      >
         <Show field={field} value={value} titles={titles} />
       </Fixed>
     );

@@ -6,6 +6,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { accountFields, type AccountFields } from "../fields/kinds.ts";
+import { checkLocked } from "../fields/locked.ts";
 import { StoredFields } from "../fields/values.ts";
 import { nameField, splitName, useFiles } from "./create.ts";
 import { describeRow, findById, noAccount, versionOf, type AccountRow } from "./rows.ts";
@@ -96,10 +97,9 @@ export const updateAccount = Effect.fnUntraced(function* (
       const sums = yield* readGiven(fields, addTo(fields, before.fields, added));
       yield* refuseProblems("accounts", sums.problems);
       const given = splitName(stored);
-      return {
-        name: "name" in changes ? given.name : before.name,
-        fields: { ...before.fields, ...given.fields, ...sums.stored },
-      };
+      const next = { ...before.fields, ...given.fields, ...sums.stored };
+      yield* checkLocked(before.fields, next);
+      return { name: "name" in changes ? given.name : before.name, fields: next };
     }),
   );
   return yield* describeRow(after);
