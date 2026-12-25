@@ -223,13 +223,13 @@ const plain = { ...basics, payments: { currencies: { GBP: "stripe" } } } as cons
 defineSite({
   ...basics,
   // @ts-expect-error
-  data: { classes: records({ fields: { left: field.number({ readOnly: true }) } }) },
+  data: { classes: records({ fields: { left: field.number({ staff: "read" }) } }) },
 });
 // 47. A read-only field on content
 defineSite({
   ...basics,
   // @ts-expect-error
-  data: { articles: content({ fields: { views: field.number({ readOnly: true, default: 0 }) } }) },
+  data: { articles: content({ fields: { views: field.number({ staff: "read", default: 0 }) } }) },
 });
 // 48. `owned` without accounts
 defineSite({
@@ -421,7 +421,7 @@ defineSite({
   data: {
     menus: records({
       // @ts-expect-error
-      fields: { dishes: field.list({ fields: { sold: field.number({ readOnly: true }) } }) },
+      fields: { dishes: field.list({ fields: { sold: field.number({ staff: "read" }) } }) },
     }),
   },
 });
@@ -478,7 +478,7 @@ defineSite({
   data: {
     pages: content({
       // @ts-expect-error
-      fields: { tags: field.list({ readOnly: true, fields: { name: field.text() } }) },
+      fields: { tags: field.list({ staff: "read", fields: { name: field.text() } }) },
     }),
   },
 });
@@ -489,7 +489,7 @@ defineSite({
     pages: content({
       fields: {
         // @ts-expect-error
-        body: field.blocks({ types: { hero: { views: field.number({ readOnly: true }) } } }),
+        body: field.blocks({ types: { hero: { views: field.number({ staff: "read" }) } } }),
       },
     }),
   },
@@ -835,7 +835,7 @@ defineSite({
   accounts: {
     join: "anyone",
     // @ts-expect-error
-    fields: { role: field.select({ options: ["member", "coach"], readOnly: true }) },
+    fields: { role: field.select({ options: ["member", "coach"], visitor: "hidden" }) },
   },
   data: {},
 });
@@ -1059,3 +1059,22 @@ records({
 // 198. Records of an account, and nothing about a deleted account
 // @ts-expect-error
 records({ owned: true, fields: { title: field.text() } });
+
+// 199 to 201: who may do what with a field
+// 199. What a person may do with a field, on a record
+// @ts-expect-error
+records({ fields: { note: field.text({ optional: true, visitor: "read" }) } });
+// 200. A value that staff would lose with the list around it
+records({
+  fields: {
+    // @ts-expect-error
+    lines: field.list({ fields: { cost: field.number({ optional: true, staff: "hidden" }) } }),
+  },
+});
+// 201. A field of accounts that staff couldn't change
+defineSite({
+  ...basics,
+  data: {},
+  // @ts-expect-error
+  accounts: { join: "invited", fields: { number: field.text({ optional: true, staff: "read" }) } },
+});

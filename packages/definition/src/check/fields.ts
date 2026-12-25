@@ -30,6 +30,7 @@ export function checkFields(
         ...("changeNeeds" in field && !(name === "accounts" && made === null)
           ? [`${place} has changeNeeds, and only a field of accounts can. Remove it.`]
           : []),
+        ...checkWhoMay(place, field, name === "accounts" && made === null, where),
         ...(field.kind === "list" ? visit(field.fields, place, "inside a list") : []),
         ...(field.kind === "blocks" ? visitEach(field.types, "inside a list") : []),
         ...(field.kind === "richText" ? visitEach(field.blocks ?? {}, "inside a text") : []),
@@ -101,6 +102,30 @@ function checkField(
     default:
   }
   return problems;
+}
+
+/** `staff` is for a field of a collection, and `visitor` for what a person keeps about themselves. */
+function checkWhoMay(
+  place: string,
+  field: FieldDefinition,
+  isOfAccount: boolean,
+  where: Where | null,
+) {
+  const staff = "staff" in field ? field.staff : undefined;
+  const visitor = "visitor" in field ? field.visitor : undefined;
+  if (isOfAccount)
+    return staff === undefined || staff === "edit"
+      ? []
+      : [
+          `${place} has staff: "${staff}", and staff change what the site keeps about a person. Remove it. To leave a field to some of them, use changeNeeds.`,
+        ];
+  if (visitor !== undefined)
+    return [`${place} has visitor, and only a field of accounts can. Remove it.`];
+  return staff === "hidden" && where === "inside a list"
+    ? [
+        `${place} is hidden from staff inside a list, and staff save a list as a whole, so its value would be lost. Put the field beside the list.`,
+      ]
+    : [];
 }
 
 function checkRenamed(

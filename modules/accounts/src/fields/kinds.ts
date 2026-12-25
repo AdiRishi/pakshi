@@ -27,9 +27,11 @@ export const accountFields = ({ accounts }: SiteDefinition): AccountFields =>
     ),
   );
 
-/** Whether the person fills it in. `readOnly` and `changeNeeds` leave it to staff and the site's code. */
-export const isAsked = ({ readOnly, changeNeeds }: AccountField) =>
-  readOnly !== true && changeNeeds === undefined;
+/** Whether the person fills it in. `visitor` and `changeNeeds` can leave it to staff and the site's code. */
+export const isAsked = ({ visitor = "edit", changeNeeds }: AccountField) =>
+  visitor === "edit" && changeNeeds === undefined;
+/** Whether the person sees it on their account page without filling it in. */
+export const isShown = ({ visitor }: AccountField) => visitor === "read";
 
 const refused = (message: string, fix: string) => new Refusal({ code: "invalid", message, fix });
 
@@ -54,7 +56,7 @@ export const checkFields = Effect.fnUntraced(function* (site: SiteDefinition) {
     if (field.kind === "reference" && isAsked(field))
       return yield* refused(
         `${place} points at ${field.to}, and the account page has no list of these to choose from.`,
-        `Add readOnly: true to ${name}. Staff choose it in Studio, or your code sets it.`,
+        `Add visitor: "read" to ${name}. Staff choose it in Studio, or your code sets it.`,
       );
     if (field.changeNeeds && needsValue(field))
       return yield* refused(

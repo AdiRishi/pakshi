@@ -1,4 +1,4 @@
-import type { SiteDefinition } from "@repo/definition";
+import type { FieldDefinition, SiteDefinition } from "@repo/definition";
 import { Call, Database, Refusal } from "@repo/module/runtime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -28,10 +28,36 @@ export const openCollections = (
     ]),
   );
 
-/** The collections of the release that the caller sees. */
+const isForStaff = (field: FieldDefinition) => !("staff" in field && field.staff === "hidden");
+
+/** A collection as Studio may know it: without the fields that the site hides from staff. */
+function withoutHidden(collection: Collection): Collection {
+  const { definition, fields } = collection;
+  const shown = Object.entries(definition.fields).filter(([, field]) => isForStaff(field));
+  if (shown.length === Object.keys(definition.fields).length) return collection;
+  return {
+    ...collection,
+    definition: { ...definition, fields: Object.fromEntries(shown) },
+    fields: new Map([...fields].filter(([, { field }]) => isForStaff(field))),
+  };
+}
+
+/**
+ * The collections of the release that the caller sees.
+ *
+ * @effect-expect-leaking Call
+ */
 export class Collections extends Context.Service<
   Collections,
-  { readonly all: Effect.Effect<SiteCollections, SqlError, Call> }
+  {
+    readonly all: Effect.Effect<SiteCollections, SqlError, Call>;
+    /**
+     * The same for whatever answers Studio. A field with `staff: "hidden"` isn't in them, so no
+     * list, title, filter, search or download can bring its values. Writing and the site's own
+     * filters need `all`.
+     */
+    readonly forStaff: Effect.Effect<SiteCollections, SqlError, Call>;
+  }
 >()("@repo/data/Collections") {
   static readonly layer = Layer.effect(
     Collections,
@@ -39,20 +65,32 @@ export class Collections extends Context.Service<
       const database = yield* Database;
       // A release never changes, and its values stay where they are while it is stored.
       const known = new Map<number, SiteCollections>();
+      const shown = new Map<number, SiteCollections>();
+      const all = Effect.gen(function* () {
+        const { release } = yield* Call;
+        const opened = known.get(release.number);
+        if (opened) return opened;
+        const places = yield* readPlaces;
+        const collections = openCollections(release.definition, (table, key) => {
+          const place = places.get(`${table} ${key}`);
+          if (!place) throw new Error(`Release ${release.number} was never prepared: ${key}`);
+          return place;
+        });
+        known.set(release.number, collections);
+        return collections;
+      }).pipe(Effect.provideService(Database, database));
       return Collections.of({
-        all: Effect.gen(function* () {
+        all,
+        forStaff: Effect.gen(function* () {
           const { release } = yield* Call;
-          const opened = known.get(release.number);
+          const opened = shown.get(release.number);
           if (opened) return opened;
-          const places = yield* readPlaces;
-          const collections = openCollections(release.definition, (table, key) => {
-            const place = places.get(`${table} ${key}`);
-            if (!place) throw new Error(`Release ${release.number} was never prepared: ${key}`);
-            return place;
-          });
-          known.set(release.number, collections);
+          const collections = new Map(
+            [...(yield* all)].map(([name, collection]) => [name, withoutHidden(collection)]),
+          );
+          shown.set(release.number, collections);
           return collections;
-        }).pipe(Effect.provideService(Database, database)),
+        }),
       });
     }),
   );

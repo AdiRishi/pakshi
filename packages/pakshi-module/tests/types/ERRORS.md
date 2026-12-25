@@ -34,8 +34,8 @@ notes: records({ owned: true, whenAccountDeleted: "delete", fields: { text: fiel
 ```
 
 ```text
-Type 'Collection<"records", { text: Field<"text", string, string, false, false, false, false> & InLanguages<false, never>; }, [], true, {}, "edit", boolean, false>' is not assignable to type 'Collection<"records", { text: Field<"text", string, string, false, false, false, false> & InLanguages<false, never>; }, [], true, {}, "edit", boolean, false> & …'.
-Property '"owned needs accounts. Add accounts to the site, or needs: [\"accounts\"] to the extension."' is missing in type 'Collection<"records", { text: Field<"text", string, string, false, false, false, false> & InLanguages<false, never>; }, [], true, {}, "edit", boolean, false>' but required in type 'Problem<"owned needs accounts. Add accounts to the site, or needs: [\"accounts\"] to the extension.">'.
+Type 'Collection<"records", { text: Field<"text", string, string, false, false, false, "edit", "edit"> & InLanguages<false, never>; }, [], true, {}, "edit", boolean, …' is not assignable to type 'Collection<"records", { text: Field<"text", string, string, false, false, false, "edit", "edit"> & InLanguages<false, never>; }, [], true, {}, "edit", boolean, …'.
+Property '"owned needs accounts. Add accounts to the site, or needs: [\"accounts\"] to the extension."' is missing in type 'Collection<"records", { text: Field<"text", string, string, false, false, false, "edit", "edit"> & InLanguages<false, never>; }, [], true, {}, "edit", boolean, …' but required in type 'Problem<"owned needs accounts. Add accounts to the site, or needs: [\"accounts\"] to the extension.">'.
 ```
 
 ```ts
@@ -43,7 +43,7 @@ setup: (_own, _options: {}) => ({}),
 ```
 
 ```text
-Type '(_own: Own<{ readonly notes: Collection<"records", { text: Field<"text", string, string, false, false, false, false> & InLanguages<false, never>; }, [], true, {…' is not assignable to type '(own: Own<{ readonly notes: Collection<"records", { text: Field<"text", string, string, false, false, false, false> & InLanguages<false, never>; }, [], true, {}…'.
+Type '(_own: Own<{ readonly notes: Collection<"records", { text: Field<"text", string, string, false, false, false, "edit", "edit"> & InLanguages<false, never>; }, []…' is not assignable to type '(own: Own<{ readonly notes: Collection<"records", { text: Field<"text", string, string, false, false, false, "edit", "edit"> & InLanguages<false, never>; }, [],…'.
 ```
 
 ## 84. An event that an extension doesn't have

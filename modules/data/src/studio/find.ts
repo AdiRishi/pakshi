@@ -8,7 +8,7 @@ import { forStaff } from "../texts/staff/index.ts";
 /** Finds a collection for a call. One that the site hides from staff isn't there for them. */
 const find = (belongs: (collection: Collection) => boolean) =>
   Effect.fnUntraced(function* (name: string) {
-    const collection = (yield* (yield* Collections).all).get(name);
+    const collection = (yield* (yield* Collections).forStaff).get(name);
     if (collection && belongs(collection)) return collection;
     return yield* staffRefusal("not_found", forStaff.said("collectionGone"), { collection: name });
   });

@@ -15,22 +15,25 @@ import { write } from "../../writing/write.ts";
 import { findForRecords, mayDo } from "../find.ts";
 import { recordAfter } from "./open.ts";
 
-/** Fields with `readOnly` belong to the site's code. */
-const refuseReadOnly = ({ name, fields }: Collection, values: Row) =>
-  refuseProblems(
+/** Fields that staff only read, or never see, belong to the site's code. */
+const refuseTheSites = Effect.fnUntraced(function* ({ name }: Collection, values: Row) {
+  // As the site wrote it, because the collection that staff get has no hidden field to find here.
+  const fields = (yield* (yield* Collections).all).get(name)?.fields;
+  return yield* refuseProblems(
     name,
     Object.keys(values).flatMap((given) => {
-      const field = fields.get(given)?.field;
-      return field && "readOnly" in field && field.readOnly
+      const field = fields?.get(given)?.field;
+      return field && "staff" in field && (field.staff === "read" || field.staff === "hidden")
         ? [problemAt(inside([], given, field), { is: "other", what: "is set by the site itself." })]
         : [];
     }),
   );
+});
 
 export const createRecord = Effect.fnUntraced(function* (input: StaffInput<"records.create">) {
   const collection = yield* findForRecords(input.collection);
   yield* mayDo(collection, "create");
-  yield* refuseReadOnly(collection, input.values);
+  yield* refuseTheSites(collection, input.values);
   yield* write({ changes: [{ change: "create", mine: false, ...input }] });
   return yield* recordAfter(input);
 });
@@ -41,7 +44,7 @@ export const changeRecord = Effect.fnUntraced(function* ({
 }: StaffInput<"records.change">) {
   const collection = yield* findForRecords(input.collection);
   yield* mayDo(collection, "change");
-  yield* refuseReadOnly(collection, input.values);
+  yield* refuseTheSites(collection, input.values);
   yield* write({ changes: [{ change: "update", mine: false, ...input, if: { version } }] }).pipe(
     Effect.catchTag("Refusal", (refusal) =>
       Effect.fail(

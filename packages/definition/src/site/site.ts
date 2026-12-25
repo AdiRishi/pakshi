@@ -1,4 +1,4 @@
-import type { Fields } from "../fields/fields.ts";
+import type { Fields, May } from "../fields/fields.ts";
 import type { SiteTexts } from "../texts/said.ts";
 import type { SitePaymentProvider } from "../wire/payment-provider.ts";
 import type { Json } from "../wire/wire.ts";
@@ -35,7 +35,7 @@ export interface CollectionDefinition {
    * "refuseIfUsed": the records go, and the account stays only while something still needs one.
    */
   readonly whenAccountDeleted?: "delete" | "keep" | "refuse" | "refuseIfUsed";
-  readonly staff?: "edit" | "read" | "hidden";
+  readonly staff?: May;
   /** Which records staff still have to do something with. */
   readonly todo?: Where;
   readonly staffQuestions?: boolean;

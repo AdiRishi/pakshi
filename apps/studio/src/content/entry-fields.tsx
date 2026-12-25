@@ -56,7 +56,7 @@ export function EntryFields({
         // Another language is another text, so nothing of a field may stay. What all languages share
         // stays as it is, with a file that is on its way.
         const key = keyFor(fields, name, language);
-        const isLocked = "readOnly" in field && field.readOnly === true;
+        const isLocked = "staff" in field && field.staff === "read";
         const Special = isLocked ? undefined : additionsTo(collection).fields[name];
         const input = Special ? (
           <Suspense>

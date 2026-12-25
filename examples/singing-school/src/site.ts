@@ -29,7 +29,7 @@ export const site = defineSite({
       paysIn: field.select({
         options: ["INR", "GBP"],
         optional: true,
-        readOnly: true,
+        visitor: "hidden",
         label: "Pays in",
         help: "Set by the country of their first purchase. Change it when somebody moves.",
       }),
@@ -236,7 +236,7 @@ export const site = defineSite({
       fields: {
         subject: field.text({ maxLength: 120 }),
         text: field.text({ multiline: true, help: "An empty line starts a new paragraph." }),
-        sentAt: field.datetime({ optional: true, readOnly: true }),
+        sentAt: field.datetime({ optional: true, staff: "read" }),
       },
       indexes: ["createdAt"],
     }),
@@ -246,7 +246,7 @@ export const site = defineSite({
         concertId: field.reference({ to: "concerts" }),
         name: field.text({ maxLength: 80 }),
         email: field.text({ format: "email" }),
-        arrived: field.boolean({ readOnly: true }),
+        arrived: field.boolean({ staff: "read" }),
         link: field.privateLink({ path: "/tickets/$token" }),
       },
       capacity: { max: { concertId: "seats" } },

@@ -92,13 +92,13 @@ const hall = defineSite({
         people: field.number({ min: 1, default: 1 }),
         status: field.select({ options: ["new", "agreed", "done"], default: "new" }),
         photos: field.list({ fields: { image: field.image(), caption: field.text() } }),
-        code: field.text({ readOnly: true, optional: true }),
+        code: field.text({ staff: "read", optional: true }),
       },
       unique: ["code", ["roomId", "day"]],
       capacity: { max: { roomId: "desks" }, per: ["day"], counts: "people", where: "all" },
     }),
     visits: records({
-      fields: { day: field.date(), secret: field.number({ readOnly: true }) },
+      fields: { day: field.date(), secret: field.number({ staff: "read" }) },
       staff: "read",
       capacity: { max: 3, per: ["day"] },
     }),
@@ -228,7 +228,7 @@ const listed = defineSite({
     menus: records({
       fields: {
         dishes: field.list({
-          fields: { name: field.text(), sold: field.number({ readOnly: true, default: 0 }) },
+          fields: { name: field.text(), sold: field.number({ staff: "read", default: 0 }) },
         }),
       },
     }),

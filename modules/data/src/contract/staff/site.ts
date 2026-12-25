@@ -14,7 +14,7 @@ const Collection = Schema.Struct({
    */
   made: Schema.Literals(["content", "single", "records", "form"]),
   /**
-   * In the order of the site. One that this person can't change has `readOnly`, and `changeNeeds` says
+   * In the order of the site. One that this person can't change has `staff: "read"`, and `changeNeeds` says
    * what it would take. `labelOf(name, field)` from `@repo/definition` is what to call one. A
    * form with questions from staff has one more field, `answers`, with the question beside each
    * answer.
@@ -81,7 +81,7 @@ export const siteCalls = [
           join: Schema.Literals(["anyone", "invited"]),
           /**
            * What the site keeps about each person besides a name and an email address. The person
-           * can't change a field with `readOnly`, and staff can.
+           * can't change a field with `visitor: "read"`, and staff can.
            */
           fields: FieldsSchema,
           /** The collections that `access.give` can open something in. */

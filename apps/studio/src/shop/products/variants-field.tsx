@@ -110,7 +110,7 @@ interface VariantTableProps extends Omit<VariantsFieldProps, "pictures"> {
 }
 
 const isLocked = (field: FieldDefinition | undefined) =>
-  field !== undefined && "readOnly" in field && field.readOnly === true;
+  field !== undefined && "staff" in field && field.staff === "read";
 const currencyOf = (field: FieldDefinition | undefined) =>
   field?.kind === "money" ? field.currency : "";
 const rowClasses = {

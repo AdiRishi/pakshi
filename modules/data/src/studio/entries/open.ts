@@ -73,7 +73,7 @@ export const openEntry = Effect.fn("content.open")(function* ({ collection: name
     }),
     addresses: yield* listAddresses(collection, id),
     actions: yield* fittingActions(collection, id),
-    titles: yield* titlesOf(yield* (yield* Collections).all, references, known[0]),
+    titles: yield* titlesOf(yield* (yield* Collections).forStaff, references, known[0]),
   };
 });
 

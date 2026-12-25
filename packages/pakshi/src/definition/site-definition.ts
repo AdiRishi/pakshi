@@ -57,7 +57,7 @@ export interface SiteDefinition {
     join: "anyone" | "invited";
     /** The default is ["email"], a code by email. */
     signInWith?: readonly ("email" | "google")[];
-    /** What else you keep about each account. The sign-in page asks for the required ones, unless they are `readOnly`. Only your code and staff set those. Give one that opens doors, such as a role, `changeNeeds: "staff.edit"`, so that only owners set it in Studio. */
+    /** What else you keep about each account. The sign-in page asks for the required ones, unless they say `visitor: "read"` or `"hidden"`. Only your code and staff set those. Give one that opens doors, such as a role, `changeNeeds: "staff.edit"`, so that only owners set it in Studio. */
     fields?: Fields;
   };
   /** The site takes money. Adds `site.payments`. */

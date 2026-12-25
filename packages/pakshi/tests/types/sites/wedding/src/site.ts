@@ -36,7 +36,7 @@ export const site = defineSite({
             }),
           },
         }),
-        repliedAt: field.datetime({ optional: true, readOnly: true }),
+        repliedAt: field.datetime({ optional: true, staff: "read" }),
       },
       indexes: ["repliedAt"],
     }),

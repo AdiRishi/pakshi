@@ -5,6 +5,7 @@ export {
   type FieldDefinition,
   type FieldKind,
   type Fields,
+  type May,
 } from "./fields/fields.ts";
 export { acceptedFormats, type FormatRange, refuseFormat, siteFormat } from "./site/format.ts";
 export { isGallery } from "./fields/gallery.ts";

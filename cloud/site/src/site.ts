@@ -14,7 +14,7 @@ export const site = defineSite({
     join: "invited",
     fields: {
       guest: field.boolean({
-        readOnly: true,
+        visitor: "hidden",
         label: "Guest",
         help: "Somebody else invited them to a project or an organization. Take it away, and they get an organization of their own the next time that they open the website.",
       }),

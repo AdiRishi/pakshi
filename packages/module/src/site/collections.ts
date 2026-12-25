@@ -91,21 +91,35 @@ export type PerName<F extends Fields> = {
 
 type Made = CollectionOptions["made"];
 /** Why nobody could give a field its value. `never` if somebody can. */
-type NobodyFills<M extends Made, K, X, Staff> = X extends { readOnly: true }
+type NobodyFills<M extends Made, K, X, Staff> = X extends { staff: "read" | "hidden" }
   ? M extends "content" | "single"
     ? `Only staff write content, so nobody could fill in ${K & string}. Keep it in a collection made with records().`
     : Staff extends "read" | "hidden"
       ? never
       : X extends { optional: true } | { hasDefault: true }
         ? never
-        : `Staff can't fill in ${K & string} when they add a record. Give it a default, optional: true, or set staff: "read".`
+        : `Staff can't fill in ${K & string} when they add a record. Give it a default, optional: true, or set staff: "read" on the collection.`
+  : never;
+/** `visitor` is for what a person may do with their own account. */
+type ForAccounts<K, X> = X extends { visitor: "read" | "hidden" }
+  ? `visitor belongs to a field of accounts. Remove it from ${K & string}: owned says whose a record is, and staff what staff may do.`
+  : never;
+/** Staff save a list as a whole, so what they don't get would be lost. */
+type LostInList<K, X> = X extends { staff: "hidden" }
+  ? `${K & string} is hidden from staff inside a list, and staff save a list as a whole, so its value would be lost. Put the field beside the list.`
   : never;
 /** The fields that have a name which Pakshi fills in itself, each with its sentence. */
 export type Taken<F, Names> = {
   [K in keyof F]: K extends Names ? `Pakshi already keeps ${K & string} here. Remove it.` : never;
 }[keyof F];
 type InItems<M extends Made, G, Staff, Names> =
-  | { [K in keyof G]: NobodyFills<M, K, G[K], Staff> | Inside<M, G[K], Staff> }[keyof G]
+  | {
+      [K in keyof G]:
+        | LostInList<K, G[K]>
+        | ForAccounts<K, G[K]>
+        | NobodyFills<M, K, G[K], Staff>
+        | Inside<M, G[K], Staff>;
+    }[keyof G]
   | Taken<G, Names>;
 /** The same for what is inside a list, a block or a text. */
 type Inside<M extends Made, X, Staff> = X extends { fields: infer G extends Fields }
@@ -139,11 +153,15 @@ type OneProblem<M extends Made, F, K extends keyof F, HasPage, Staff, StaffAsk> 
       ? "Pakshi keeps the answers to staff's questions here. Choose another name."
       : OtherProblem<M, F, K, Staff>;
 type OtherProblem<M extends Made, F, K extends keyof F, Staff> =
-  F[K] extends ReferenceField<any, any, any>
-    ? K extends `${string}Id` | `${string}Ids`
-      ? never
-      : `Call this field ${K & string}Id. It holds an ID, and include adds ${K & string}.`
-    : FromWrong<F, K> | NobodyFills<M, K, F[K], Staff> | Inside<M, F[K], Staff>;
+  | (F[K] extends ReferenceField<any, any, any>
+      ? K extends `${string}Id` | `${string}Ids`
+        ? never
+        : `Call this field ${K & string}Id. It holds an ID, and include adds ${K & string}.`
+      : never)
+  | FromWrong<F, K>
+  | ForAccounts<K, F[K]>
+  | NobodyFills<M, K, F[K], Staff>
+  | Inside<M, F[K], Staff>;
 /**
  * Checks each field by itself, so that the compiler points at the field and starts with the sentence.
  * What needs the rest of the site, such as the collection that a reference points at, `defineSite`

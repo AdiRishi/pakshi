@@ -105,7 +105,7 @@ export const site = defineSite({
         classId: field.reference({ to: "classes", label: "Class" }),
         name: field.text(),
         email: field.text({ format: "email" }),
-        came: field.boolean({ readOnly: true }),
+        came: field.boolean({ staff: "read" }),
       },
       capacity: { max: { classId: "places" } },
     }),
@@ -227,7 +227,7 @@ It shows up to 1,000 rows. **Download** gives all of them as a file for Excel, w
 ## Rules that cost people time
 
 - **Write `label` and `help` for people who never see the code.** Without a `label`, Studio makes one out of the name.
-- **Staff can edit records directly,** and no code of yours runs then. Set `readOnly: true` on a field that only a button may change, or `staff: "read"` on the whole collection. The page of such a record then leaves out what is empty.
+- **Staff can edit records directly,** and no code of yours runs then. Set `staff: "read"` on a field that only a button may change, or on the whole collection. The page of such a record then leaves out what is empty.
 - **Work that can fail halfway goes in the right order.** Do first what may be repeated, and save last, so that the button is still there.
 - **`record` has the private fields too.** It is for staff.
 
@@ -240,4 +240,4 @@ It shows up to 1,000 rows. **Download** gives all of them as a file for Excel, w
 | `needs of the button move has "booking.edit", and this site has no such permission` | Use the name of the collection, as in `"bookings.edit"`. |
 | `"orders" is the name of a part of Pakshi` | A collection can't have the name of one of Pakshi's parts, because their permissions would be the same. Choose another one. |
 | `There is no "date" to filter by` | `when` uses the fields of the collection. |
-| `Staff can't fill in came when they add a record` | A `readOnly` field needs a default, `optional: true`, or `staff: "read"` on the collection. |
+| `Staff can't fill in came when they add a record` | A field with `staff: "read"` or `"hidden"` needs a default, `optional: true`, or `staff: "read"` on the collection. |

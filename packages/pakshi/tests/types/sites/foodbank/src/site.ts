@@ -16,7 +16,7 @@ export const site = defineSite({
         status: field.select({
           options: ["waiting", "packed", "collected"],
           default: "waiting",
-          readOnly: true,
+          staff: "read",
         }),
       },
       indexes: [["accountId", "createdAt"], "status"],
@@ -32,7 +32,7 @@ export const site = defineSite({
         items: field.list({
           fields: { stockId: field.reference({ to: "lots" }), quantity: field.number({ min: 1 }) },
         }),
-        packed: field.boolean({ readOnly: true }),
+        packed: field.boolean({ staff: "read" }),
       },
       unique: ["referralId"],
       todo: { packed: false },

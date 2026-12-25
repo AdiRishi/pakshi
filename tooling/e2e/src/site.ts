@@ -15,7 +15,7 @@ export const site = defineSite({
         to: "clubs",
         label: "Runs the club",
         optional: true,
-        readOnly: true,
+        visitor: "hidden",
       }),
     },
   },

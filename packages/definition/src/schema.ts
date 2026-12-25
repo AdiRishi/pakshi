@@ -57,13 +57,15 @@ export const StaffRightsSchema = Schema.Struct({
   passedSecondStep: Schema.Boolean,
 });
 
+const May = Schema.Literals(["edit", "read", "hidden"]);
 const named = { label: optional(Schema.String), renamedFrom: optional(Name) };
 const common = {
   ...named,
   help: optional(Schema.String),
   optional: optional(Schema.Boolean),
   private: optional(Schema.Boolean),
-  readOnly: optional(Schema.Boolean),
+  staff: optional(May),
+  visitor: optional(May),
   changeNeeds: optional(PermissionSchema),
 };
 const translated = { translated: optional(Schema.Boolean) };
@@ -150,7 +152,7 @@ const Collection: Schema.Codec<CollectionDefinition> = Schema.Struct({
   indexes: optional(Schema.Array(Names)),
   owned: optional(Schema.Boolean),
   whenAccountDeleted: optional(Schema.Literals(["delete", "keep", "refuse", "refuseIfUsed"])),
-  staff: optional(Schema.Literals(["edit", "read", "hidden"])),
+  staff: optional(May),
   todo: optional(Where),
   staffQuestions: optional(Schema.Boolean),
   notify: optional(Schema.Union([Schema.Literal("staff"), Names])),

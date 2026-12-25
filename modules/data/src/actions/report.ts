@@ -47,7 +47,7 @@ export const runReport = Effect.fn("reports.run")(function* ({ name }: StaffInpu
   return {
     rows: yield* showFields(report.columns, rows),
     isCut,
-    titles: yield* titlesOf(yield* (yield* Collections).all, references, languages[0]),
+    titles: yield* titlesOf(yield* (yield* Collections).forStaff, references, languages[0]),
   };
 });
 

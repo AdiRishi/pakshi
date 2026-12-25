@@ -71,7 +71,7 @@ export const narrow = Effect.fnUntraced(function* (
 ) {
   yield* checkAmounts(collection, asked);
   const { search, where } = asked;
-  const found = searchFor(yield* (yield* Collections).all, collection, language, search);
+  const found = searchFor(yield* (yield* Collections).forStaff, collection, language, search);
   const tests = yield* Effect.fromResult(readWhere(collection, where));
   const filter = filterOf(collection, tests, "e");
   return {

@@ -24,7 +24,7 @@ export interface SheetColumn {
 export const wordsIn = Effect.fnUntraced(function* (fields: Fields, all: readonly Stored[]) {
   const { timeZone, languages } = (yield* Call).release.definition;
   const references = all.flatMap((stored) => referencesIn(fields, stored));
-  const titles = yield* titlesOf(yield* (yield* Collections).all, references, languages[0]);
+  const titles = yield* titlesOf(yield* (yield* Collections).forStaff, references, languages[0]);
   const fileIds = all.flatMap((stored) => filesIn(fields, stored, true).map(({ id }) => id));
   const files = yield* (yield* Files).describe([...new Set(fileIds)], { private: true });
   const names = new Map([
