@@ -1,0 +1,61 @@
+import type { Json } from "@repo/definition";
+
+import { covers, type Opens } from "./opens.ts";
+import type { Every } from "./periods.ts";
+import type { RecordName } from "./plans.ts";
+
+/** What somebody buys, and what it costs. */
+export interface Sale {
+  readonly title: string;
+  readonly amount: { readonly minor: number; readonly currency: string };
+  /** Records to save once it is paid. */
+  readonly creates: readonly (RecordName & {
+    readonly values: { readonly [field: string]: Json };
+  })[];
+  readonly opens: Opens | null;
+  /** When access that was bought once ends. */
+  readonly until: number | null;
+  readonly every: Every | null;
+  /** The record that it pays for, which is there already. */
+  readonly for: RecordName | null;
+  /** The name of a bill for that record. */
+  readonly once: string | null;
+}
+
+/** Somebody who buys, as well as this module can tell. */
+export type Purchaser =
+  | { readonly account: string }
+  | { readonly guest: string }
+  | { readonly email: string };
+
+/**
+ * Names a purchase, so that starting it again finds the payment that is still open. `null` if nobody
+ * can say who buys. A record has one open subscription, and one open bill for each name, whoever
+ * pays. For a gift the title and the amount are part of the thing.
+ */
+export function purchaseName(sale: Sale, purchaser: Purchaser | null, extension: string | null) {
+  const { title, amount, creates, opens, until, every } = sale;
+  if (sale.for) {
+    const { collection, id } = sale.for;
+    return JSON.stringify([
+      extension,
+      collection,
+      id,
+      every === null ? { once: sale.once } : "every",
+    ]);
+  }
+  if (!purchaser) return null;
+  const isGift = !creates.length && !opens;
+  const thing = isGift
+    ? [title, amount.minor, amount.currency]
+    : [creates.map(({ collection, values }) => [collection, values]), opens, until];
+  return JSON.stringify([extension, purchaser, every, thing]);
+}
+
+/** Whether a sale that is paid once costs nothing, or opens only what they have for good. */
+export function nothingToPay(sale: Sale, owns: Opens): "free" | "owned" | null {
+  if (sale.every !== null) return null;
+  if (sale.amount.minor === 0) return "free";
+  const onlyOpens = !sale.creates.length && !sale.for && sale.opens !== null;
+  return onlyOpens && covers(owns, sale.opens) ? "owned" : null;
+}

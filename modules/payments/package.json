@@ -3,21 +3,30 @@
   "private": true,
   "type": "module",
   "exports": {
+    ".": "./dist/index.js",
+    "./contract": "./dist/contract/index.js",
+    "./runtime": "./dist/runtime.js",
+    "./pretend": "./dist/pretend/index.js",
     "./provider": "./dist/provider/index.js",
     "./provider-tools": "./dist/provider-tools/index.js",
     "./provider-cases": "./dist/provider-cases/provider-cases.js"
   },
   "scripts": {
     "compile": "rm -rf dist && tsc",
-    "typecheck": "tsc --noEmit"
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit && tsc -p tests"
   },
   "dependencies": {
     "@cloudflare/workers-types": "catalog:",
+    "@repo/data": "workspace:*",
     "@repo/definition": "workspace:*",
+    "@repo/email": "workspace:*",
     "@repo/runtime": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {
+    "@cloudflare/vitest-plugin": "catalog:",
+    "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "typescript": "catalog:",
     "vitest": "catalog:"
