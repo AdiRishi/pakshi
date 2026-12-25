@@ -1,14 +1,14 @@
 import { randomBytes } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { cloudflare } from "@cloudflare/vite-plugin";
 import type { EnvironmentModuleNode, Plugin, PluginOption } from "vite";
 
+import { runtimeWorker } from "./bundled-runtime.ts";
 import { describeBuild } from "./describe.ts";
 import { develop } from "./develop.ts";
 import { localRuntimeName } from "./runtime.ts";
+import { testPlugin } from "./vite-test.ts";
 
 const entry = "virtual:pakshi/worker";
 const entryCode = `
@@ -33,6 +33,8 @@ const text = (value: string) => ({ type: "text" as const, value });
  * ```
  */
 export function pakshi(): PluginOption {
+  if (process.env["VITEST"]) return testPlugin();
+
   // A site in development and its Runtime share it. A deployment gives both another one.
   const secret = randomBytes(32).toString("hex");
   let isBuild = false;
@@ -64,7 +66,7 @@ export function pakshi(): PluginOption {
       return [...modules, ...(site ?? new Set<EnvironmentModuleNode>())];
     },
     async configureServer(server) {
-      await develop(server, await readFile(runtimeWorker, "utf8"), secret);
+      await develop(server, await runtimeWorker(), secret);
     },
     buildApp: {
       order: "post",
@@ -96,6 +98,3 @@ export function pakshi(): PluginOption {
     }),
   ];
 }
-
-/** The build puts the Runtime Worker beside this file. */
-const runtimeWorker = fileURLToPath(new URL("./runtime-worker.js", import.meta.url));

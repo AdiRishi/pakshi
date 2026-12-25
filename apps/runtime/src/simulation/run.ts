@@ -49,6 +49,9 @@ export const settle = atSimulatedTime(Effect.andThen(runClock, drain));
 
 const Due = Schema.Struct({ at: Schema.NullOr(Schema.Int) });
 
+/** A year with a job every minute would take an hour. A daily job still runs on each day of it. */
+const mostStops = 1000;
+
 /** Moves the clock to a time, and stops on the way wherever something falls due. */
 export const advanceTo = Effect.fn("advanceTo")(function* (time: number) {
   const { sql } = yield* Database;
@@ -61,10 +64,14 @@ export const advanceTo = Effect.fn("advanceTo")(function* (time: number) {
       UNION ALL SELECT due_at FROM simulated_queue)`,
   });
   yield* settle;
+  let reached = yield* atSimulatedTime(Clock.currentTimeMillis);
+  const step = (time - reached) / mostStops;
   for (;;) {
     const { at } = yield* readNextDue();
-    if (at === null || at >= time) break;
-    yield* moveClockTo(at);
+    if (at === null) break;
+    reached = Math.max(at, Math.ceil(reached + step));
+    if (reached >= time) break;
+    yield* moveClockTo(reached);
     yield* settle;
   }
   yield* moveClockTo(time);

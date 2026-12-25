@@ -45,7 +45,7 @@ await build({
   fixedExtension: false,
   clean: true,
   dts: { entry: typed },
-  deps: { alwaysBundle: [/^@repo\//u], neverBundle: [/^node:/u, /^#/u] },
+  deps: { alwaysBundle: [/^@repo\/(?!local$)/u], neverBundle: [/^node:/u, /^#/u, "@repo/local"] },
 });
 
 /** The package is published from `dist`, so its files are beside the manifest. */

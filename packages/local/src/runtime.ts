@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 
-import type { SiteDefinition } from "@repo/definition";
+import type { OutgoingEmail, SiteDefinition } from "@repo/definition";
 import {
   Miniflare,
   Response as WorkerResponse,
@@ -34,6 +34,8 @@ export interface LocalRuntime {
   readonly ask: (request: Request) => Promise<Response>;
   /** Makes this definition live. It throws with the reason if it can't work. */
   readonly use: (definition: SiteDefinition) => Promise<void>;
+  /** What the site has sent, the oldest first. */
+  readonly emails: () => Promise<readonly OutgoingEmail[]>;
   /** Runs the jobs that are due. */
   readonly settle: () => Promise<void>;
   /** Moves the clock, and runs what falls due on the way. */
@@ -122,9 +124,9 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
   const { href: url } = await miniflare.ready;
   const sitesDoor = await miniflare.getWorker(door);
 
-  const post = async (path: string, body?: string) => {
+  const send = async (method: "GET" | "POST", path: string, body?: string) => {
     const response = await fetch(new URL(path, url), {
-      method: "POST",
+      method,
       headers: { Authorization: `Bearer ${token}` },
       ...(body !== undefined && { body }),
     });
@@ -133,6 +135,7 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
     if (!response.ok) throw new Error(`The local Runtime failed at ${path}. ${answer}`);
     return answer;
   };
+  const post = (path: string, body?: string) => send("POST", path, body);
 
   return {
     url,
@@ -153,6 +156,7 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
       const prepared = await post("/deploy/prepare", JSON.stringify(definition));
       await post("/deploy/activate", prepared);
     },
+    emails: async () => JSON.parse(await send("GET", "/simulation/emails")),
     async settle() {
       await post("/simulation/settle");
     },

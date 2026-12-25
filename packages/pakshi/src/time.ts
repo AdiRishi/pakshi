@@ -1,7 +1,13 @@
 import { RefusalError } from "./refusal.ts";
 
+let ahead = 0;
+/** For `pakshi/testing`, which moves the time of the site and of the Runtime together. */
+export const moveClock = (milliseconds: number) => {
+  ahead = milliseconds;
+};
+
 /** The time that a site sees. */
-export const now = () => new Date();
+export const now = () => new Date(Date.now() + ahead);
 
 const zoned = (timeZone: string) =>
   Temporal.Instant.fromEpochMilliseconds(now().getTime()).toZonedDateTimeISO(timeZone);
