@@ -66,10 +66,10 @@ function chargeStandingOf(charge: Bank.Charge, now: number): ChargeStanding {
   };
 }
 
-const refundStandingOf = ({ at, fails }: Bank.Refund): RefundStanding =>
+const refundStandingOf = ({ minor, currency, at, fails }: Bank.Refund): RefundStanding =>
   fails
     ? { state: "failed", reason: { because: "refund_returned", said: null } }
-    : { state: "done", at: new Date(at) };
+    : { state: "done", amount: { minor, currency }, at: new Date(at) };
 
 interface PretendOptions {
   /** Answers without leaving this computer. */

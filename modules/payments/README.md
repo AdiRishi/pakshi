@@ -10,7 +10,7 @@ Collects money for the site: one-off sales, paid bookings, bills, memberships th
 - **Names instead of memory.** `src/books/names.ts` makes the name of each checkout, charge and refund from what it is for. The same question after a crash or a restore gets the same answer.
 - **The books.** `payments_holdings` says which payment has which money, and whose card it came from. Credit from an older plan moves there, so a refund finds its way back to the right card. For each paid attempt, what the provider keeps equals its holdings and the refunds that are still on their way.
 - **Orders of the shop.** `sell` opens a payment for an order, with a line for each thing. The shop gives its statements for the engine's batches through `Goods` (`src/goods.ts`): to keep the goods, deliver them, release them or cancel the order. Goods have their price for as long as they are kept. After that, the payment page leads back to the shop's own page.
-- **The hourly comparison.** `src/notices/compare.ts` asks each provider what was paid since the last comparison. After a restore that time is as old as the backup, so it finds everything that the database forgot. Before a card is charged or a payment page opens, Pakshi makes this comparison if the database was put back since the last one, by the mark in `pakshi_restores`. One run settles ten payments that the database forgot and leaves the rest to the next one, because Cloudflare limits the queries of a Worker.
+- **The hourly comparison.** `src/notices/compare.ts` asks each provider what was paid since the last comparison. After a restore that time is as old as the backup, so it finds everything that the database forgot. Before a card is charged, a payment page opens or a refund is worked out, Pakshi makes this comparison if the database was put back since the last one, by the mark in `pakshi_restores`. One run settles ten payments that the database forgot and leaves the rest to the next one, because Cloudflare limits the queries of a Worker.
 
 ## States
 
@@ -60,7 +60,7 @@ Collects money for the site: one-off sales, paid bookings, bills, memberships th
 
 ## Good to know
 
-- An amount or a currency that differs from what was asked is never accepted. A provider says what it has, and `settle` compares. Staff see it.
+- An amount or a currency that differs from what was asked is never accepted. A provider says what it has and what it gave back. `settle` compares the first with what was asked, and `sendRefund` the second. Staff see it.
 - `first_price` counts only for somebody who has no plan that the new one takes over from. The credit for unused time is never more than the usual price, so a fee for joining stays paid.
 - Test keys count as an account of their own, `test:<ID>`. Studio marks what was paid with them, and the bookkeeper's file leaves it out.
 - A dispute about a part of a payment ends nothing. Staff see it and decide.
@@ -75,5 +75,5 @@ Collects money for the site: one-off sales, paid bookings, bills, memberships th
 - mIPS can't say what was paid since a backup, and it can't refund. Staff are told what to do there.
 - Staff see what a refund would do before they agree. `money.refund` takes back the `seen` of `money.prepare_refund`, and refuses if anything it was worked out from has changed.
 - The lists for staff have an index for each filter. A page of 50 reads about 250 rows with 100,000 payments. Only a search reads more, at most each payment once.
-- `payments.currencies` takes `stripe`, `razorpay`, `mips` and a provider by another author. The author's functions run in the site, as `provider:payments.<id>`. `site-provider` asks them and keeps the rules that an author can't be trusted to know: it compares each amount, looks again before it believes a no, and finds out whether the key is wrong.
+- `payments.currencies` takes `stripe`, `razorpay`, `mips` and a provider by another author. The author's functions run in the site, as `provider:payments.<id>`. `site-provider` asks them and keeps the rules that an author can't be trusted to know: it looks again before it believes a no, and finds out whether the key is wrong.
 - The Runtime keeps the keys of such a provider and sends them with each question. Their names begin with its `id`, so that it can't ask for the key of another company.

@@ -1,3 +1,4 @@
+import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
 
 import { browserOf, checkBooks, createRecord, listOf, notify, sorted } from "../people.ts";
@@ -224,6 +225,21 @@ it("tries again when a bank refuses, and tells staff", async () => {
   ]);
   expect(await site.staff("money.alerts", {})).toEqual([]);
   await booksAgree(site);
+});
+
+it("doesn't believe that a refund is done if the provider gave back another amount", async () => {
+  const site = await openSite({
+    bankIs: {
+      refund: () =>
+        Effect.succeed({ state: "done", amount: { minor: 300, currency: "GBP" }, at: new Date(0) }),
+    },
+  });
+  const id = await browserOf(site, null, "guest-1").buy({ title: "A gift", email });
+  await refund(site, id);
+  expect(await site.staff("money.alerts", {})).toMatchObject([
+    { payment: id, words: expect.stringContaining("gave back £3.00, and not £10.00") },
+  ]);
+  expect(await site.staff("money.payment", { id })).toMatchObject({ isBack: false });
 });
 
 it("finds what went back while the provider didn't answer, also before the first comparison", async () => {

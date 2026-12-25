@@ -14,6 +14,7 @@ import type { ReturnFacts } from "../rules/returns.ts";
 import type { RecordName } from "../rules/taking-over.ts";
 import { freePlaces } from "../settling/places.ts";
 import { invalid, nameOf } from "../starting/sale.ts";
+import { askFirst, wentBackBefore } from "./ask-first.ts";
 import { carryOut, planOrRefuse } from "./carry-out.ts";
 import { readFacts } from "./facts.ts";
 
@@ -125,16 +126,19 @@ const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
     subject = { payment };
   }
 
+  yield* askFirst(yield* readFacts(subject));
   const facts = yield* readFacts(subject);
   if (seen !== undefined && seen !== (yield* stateOf(facts)))
     return yield* staffRefusal("condition", {
       en: "Something changed while you were looking, for example a colleague gave money back. Look at the amounts again.",
       fr: "Quelque chose a changé entre-temps, par exemple un collègue a déjà remboursé. Vérifiez à nouveau les montants.",
     });
+  const isRepeated = once !== null && (yield* wentBackBefore(facts, name, once));
+  if (isRepeated && keep) return;
   const plan = yield* planOrRefuse(
     {
       target,
-      amount: amount?.minor ?? null,
+      amount: isRepeated && amount ? 0 : (amount?.minor ?? null),
       currency: amount?.currency ?? null,
       keep,
       anyway: false,

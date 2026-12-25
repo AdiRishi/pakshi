@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
 import { together, type Change } from "../books/change.ts";
-import { nameFor } from "../books/names.ts";
+import { nameFor, nameOfOnce } from "../books/names.ts";
 import { newRefund, type Cause, type Subscription } from "../books/rows.ts";
 import { Goods, soldBy } from "../goods.ts";
 import { actAt } from "../jobs.ts";
@@ -192,7 +192,9 @@ const writeRefunds = Effect.fnUntraced(function* (
     if (!first || !source?.paidBy) continue;
     const amount = amountOf(same, source.id);
     const before = yield* refunds.find(sql`attempt_id = ${source.paidBy}`);
-    const id = yield* nameFor("refund", source.paidBy, before.length + changes.length);
+    const id = yield* once === null
+      ? nameFor("refund", source.paidBy, before.length + changes.length)
+      : nameOfOnce(source.paidBy, first.payment, target, once);
     changes.push(
       together(
         sql`UPDATE payments_holdings SET amount = amount - ${amount}

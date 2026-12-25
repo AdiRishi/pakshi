@@ -1,6 +1,5 @@
 import {
   wireDate,
-  type Amount,
   type ChargeAnswer,
   type MoneyAnswer,
   type Json,
@@ -12,7 +11,6 @@ import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
-import { moneyText } from "../money-text.ts";
 import { patience } from "../provider-tools/ask.ts";
 import { forStaff } from "../provider-tools/for-staff.ts";
 import {
@@ -50,7 +48,7 @@ interface Options {
 /**
  * Lets the engine work with a provider by another author. The author only says what the company
  * says. What our own providers have to think of is here: that a no is believed only if the company
- * doesn't have the payment, that a refund is as large as it should be, and whether it's the key.
+ * doesn't have the payment, and whether it's the key.
  */
 export function siteProvider({
   about,
@@ -162,26 +160,14 @@ export function siteProvider({
     },
   );
 
-  const refundStandingOf = (
-    asked: Amount,
-    answer: RefundAnswer,
-  ): Effect.Effect<RefundStanding, ProviderUnclear> => {
-    if (answer.state === "processing") return Effect.succeed(answer);
-    if (answer.state === "done") {
-      const { amount, at } = answer;
-      return amount.minor === asked.minor && amount.currency === asked.currency
-        ? Effect.succeed({ state: "done", at })
-        : unclear(`It gave back ${moneyText(amount, "en")}, and not ${moneyText(asked, "en")}.`);
-    }
-    return Effect.succeed({
-      state: "failed",
-      reason: reasonOf("refund_returned", answer.because),
-    });
-  };
+  const refundStandingOf = (answer: RefundAnswer): RefundStanding =>
+    answer.state === "failed"
+      ? { state: "failed", reason: reasonOf("refund_returned", answer.because) }
+      : answer;
   const lookRefund: PaymentProvider["lookRefund"] = Effect.fn("SiteProvider.lookRefund")(
     function* (refund) {
       const answer = yield* ask({ ask: "lookRefund", about: refund }, Answers.KnownRefund);
-      return answer && (yield* refundStandingOf(refund.amount, answer));
+      return answer && refundStandingOf(answer);
     },
   );
 
@@ -241,7 +227,7 @@ export function siteProvider({
       const earlier = yield* lookRefund(refund);
       if (earlier) return earlier;
       const answer = yield* ask({ ask: "refund", about: refund }, Answers.AskedRefund);
-      if (!("refused" in answer)) return yield* refundStandingOf(refund.amount, answer);
+      if (!("refused" in answer)) return refundStandingOf(answer);
       return (yield* lookRefund(refund)) ?? (yield* refused(answer.refused));
     }),
     lookRefund,

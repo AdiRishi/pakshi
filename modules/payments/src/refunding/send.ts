@@ -6,7 +6,8 @@ import { together } from "../books/change.ts";
 import { nameFor } from "../books/names.ts";
 import type { Refund } from "../books/rows.ts";
 import { actAt } from "../jobs.ts";
-import type { RefundStanding } from "../provider/index.ts";
+import { moneyText } from "../money-text.ts";
+import type { Reason, RefundStanding } from "../provider/index.ts";
 import { Providers } from "../providers.ts";
 
 const hour = 3_600_000;
@@ -41,28 +42,26 @@ export const sendRefund = (id: string) =>
       ).pipe(Effect.result);
       if (standing._tag === "Success")
         return yield* standing.success
-          ? record(row, standing.success)
+          ? record(row, standing.success, provider.success.name)
           : save(refunds.change(row, { lookAt: null }));
       return yield* standing.failure._tag === "ProviderUnclear"
         ? later(row, standing.failure.message)
-        : record(row, {
-            state: "failed",
-            reason: { because: "refused", said: standing.failure.message },
-          });
+        : fail(row, { because: "refused", said: standing.failure.message });
     }),
   );
 
 const about = (row: Refund) => `refund:${row.id}`;
 const sumOf = ({ amount: minor, currency }: Refund) => ({ minor, currency });
 
-const later = Effect.fnUntraced(function* (row: Refund, said: string) {
+/** Nobody knows yet. Staff hear of it once that goes on, or at once if waiting can't help. */
+const later = Effect.fnUntraced(function* (row: Refund, said: string, tellNow = false) {
   const { save, refunds, alertStaff } = yield* Books;
   const lookAt = (yield* Clock.currentTimeMillis) + lookAfter(row.tries);
   yield* save(
     together(
       refunds.change(row, { tries: row.tries + 1, lookAt }),
       yield* actAt("refund", row.id, lookAt),
-      row.tries >= 3 &&
+      (tellNow || row.tries >= 3) &&
         (yield* alertStaff(
           about(row),
           { payment: row.source },
@@ -93,10 +92,21 @@ const byHand = Effect.fnUntraced(function* (
   );
 });
 
-const record = Effect.fnUntraced(function* (row: Refund, standing: RefundStanding) {
-  const { save, refunds, alertStaff, solved, note } = yield* Books;
-  const now = yield* Clock.currentTimeMillis;
-  if (standing.state === "done")
+const record = Effect.fnUntraced(function* (
+  row: Refund,
+  standing: RefundStanding,
+  provider: string,
+) {
+  const { save, refunds, solved, note } = yield* Books;
+  if (standing.state === "failed") return yield* fail(row, standing.reason);
+  if (standing.state === "done") {
+    const [gone, asked] = [standing.amount, sumOf(row)];
+    if (gone.minor !== asked.minor || gone.currency !== asked.currency)
+      return yield* later(
+        row,
+        `${provider} gave back ${moneyText(gone, "en")}, and not ${moneyText(asked, "en")}.`,
+        true,
+      );
     return yield* save(
       together(
         refunds.change(row, {
@@ -106,18 +116,22 @@ const record = Effect.fnUntraced(function* (row: Refund, standing: RefundStandin
         }),
         yield* solved(about(row)),
         row.state !== "done" &&
-          (yield* note({ payment: row.source }, { _tag: "went_back", amount: sumOf(row) })),
-      ),
-    );
-  if (standing.state === "processing") {
-    const lookAt = now + lookAfter(row.tries);
-    return yield* save(
-      together(
-        refunds.change(row, { state: "processing", tries: row.tries + 1, lookAt }),
-        yield* actAt("refund", row.id, lookAt),
+          (yield* note({ payment: row.source }, { _tag: "went_back", amount: asked })),
       ),
     );
   }
+  const lookAt = (yield* Clock.currentTimeMillis) + lookAfter(row.tries);
+  yield* save(
+    together(
+      refunds.change(row, { state: "processing", tries: row.tries + 1, lookAt }),
+      yield* actAt("refund", row.id, lookAt),
+    ),
+  );
+});
+
+const fail = Effect.fnUntraced(function* (row: Refund, reason: Reason) {
+  const { save, refunds, alertStaff } = yield* Books;
+  const now = yield* Clock.currentTimeMillis;
   const failures = row.state === "failed" ? row.tries + 1 : 1;
   const wait = againAfter[failures - 1];
   const lookAt = wait === undefined ? null : now + wait;
@@ -138,7 +152,7 @@ const record = Effect.fnUntraced(function* (row: Refund, standing: RefundStandin
           _tag: "refund_failed",
           refund: row.id,
           amount: sumOf(row),
-          reason: standing.reason,
+          reason,
           triesAgain: lookAt !== null,
         },
       ),
