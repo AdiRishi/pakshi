@@ -212,7 +212,7 @@ All projects share the limits of one Cloudflare account, so the edge counts for 
 | Emails              | `EMAILS_A_DAY`                                  | They come again, and staff read why                          |
 | Recordings heard    | 10 hours a day                                  | The rest goes on the next day, and staff read why            |
 
-The Runtime itself counts the recordings that Workers AI writes down, because only Pakshi's code can ask for it. The number is in `cloud/projects/src/deploy/runtime-script.ts`. An hour costs the platform about $0.03. The account takes 720 requests a minute for speech. Ten hours are about 420 requests, and up to 1,200 in a language such as Hindi.
+The Runtime itself counts the recordings that Workers AI writes down, because only Pakshi's code can ask for it. It counts before it asks, so a failure counts too, and so does a recording that is deleted afterwards. A file that can't be cut into pieces counts by its size, as if it had 16,000 bits for each second. The number is in `cloud/projects/src/deploy/runtime-script.ts`. An hour costs the platform about $0.03. The account takes 720 requests a minute for speech. Ten hours are about 420 requests, and up to 1,200 in a language such as Hindi.
 
 A workflow that wakes up while its site is offline waits and goes on when the site is back. It ends once the project is deleted.
 

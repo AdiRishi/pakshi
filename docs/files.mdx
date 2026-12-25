@@ -90,10 +90,11 @@ Name the field with the video or the sound in `from`, as `words` does above. Not
 
 1. Staff press it. Cloudflare's Workers AI listens to the recording, a minute and a half at a time. Studio shows how far it is, and staff can close the page.
 2. When it is done, staff press "Use it". Only then is the transcript in the entry, as a draft like everything else that they write. If there is a transcript already, Studio asks before it replaces it.
-3. Staff read each line with its time and correct it. Then they publish.
+3. Staff read each line with its time and correct it. Then they publish. They can correct a subtitle file that they uploaded in the same way. The file then keeps its words and times, but no italics, no line breaks and no names of speakers.
 
 - **Time and money.** An hour takes about ten minutes. It costs the owner about $0.03, and Cloudflare gives three and a half hours a day for free. A Cloudflare account without the Workers Paid plan stops there, and Pakshi goes on the next day. On Pakshi Cloud, a site has ten hours a day.
-- **Any length:** MP4, MOV and M4A with AAC sound, which is what phones and cameras make, and MP3 and WAV. Anything else, such as WebM or Ogg, can have 5 MB and a few minutes. Studio says so if a recording doesn't fit.
+- **Any length up to a day:** MP3, WAV, and MP4, MOV and M4A with AAC sound, which is what phones write.
+- **5 MB and a few minutes:** everything else. That is WebM and Ogg, films from cameras that write PCM sound, lossless recordings, and MP4s that a browser or a screen recorder wrote in fragments. For a larger one, Studio says why it can't be written, and that staff can export it again as MP4 with AAC sound.
 - **Languages.** It writes in the language that people speak, and finds out by itself which one that is. English and French work well. Hindi has more mistakes, and takes about three times as long. It doesn't know Mauritian Creole, and writes French words that sound similar, so upload a subtitle file for that.
 - **It doesn't translate.** With `translated: true`, use it for the language of the recording, and upload subtitles for the others.
 - **It doesn't say who speaks,** and it gets names wrong. So somebody has to read it.
