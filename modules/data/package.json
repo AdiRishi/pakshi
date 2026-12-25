@@ -8,7 +8,8 @@
   },
   "scripts": {
     "compile": "rm -rf dist && tsc",
-    "typecheck": "tsc --noEmit"
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit && tsc -p tests"
   },
   "dependencies": {
     "@cloudflare/workers-types": "catalog:",
@@ -18,7 +19,10 @@
     "effect": "catalog:"
   },
   "devDependencies": {
+    "@cloudflare/vitest-plugin": "catalog:",
+    "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }

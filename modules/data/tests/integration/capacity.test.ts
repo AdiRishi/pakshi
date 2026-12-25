@@ -1,0 +1,314 @@
+import type { CapacityRule, FieldDefinition } from "@repo/definition";
+import { Database, Refusal } from "@repo/runtime";
+import * as Effect from "effect/Effect";
+import { expect, it } from "vitest";
+
+import { Records, refusalOf } from "../../src/index.ts";
+import { randomFrom } from "../random.ts";
+import { collection, creating, openSite, siteOf, text } from "../site.ts";
+
+const day = (number: number) => new Date(Date.UTC(2027, 0, 1 + number)).toISOString().slice(0, 10);
+
+interface Stay {
+  readonly roomId: string | null;
+  readonly teacher: string;
+  readonly from: string;
+  readonly until: string;
+  readonly people: number;
+  readonly where: "here" | "online";
+}
+
+const room: FieldDefinition = { kind: "reference", to: "rooms", optional: true };
+const during = ["from", "until"] as const;
+
+const nights = ({ from, until }: Stay) => {
+  const all = [];
+  for (let number = 0; day(number) < until; number += 1)
+    if (day(number) >= from) all.push(day(number));
+  return all;
+};
+interface Wanted {
+  readonly rule: CapacityRule;
+  /** The places that a stay takes, in the words of a person. */
+  readonly places: (stay: Stay) => string[];
+  readonly amount: (stay: Stay) => number;
+  readonly most: number;
+}
+const rules = {
+  "as many as the room says": {
+    rule: { max: { roomId: "beds" } },
+    places: ({ roomId }) => [roomId ?? ""],
+    amount: () => 1,
+    most: 4,
+  },
+  "a number for each teacher and day": {
+    rule: { max: 2, per: ["teacher", "from"] },
+    places: ({ teacher, from }) => [`${teacher} ${from}`],
+    amount: () => 1,
+    most: 2,
+  },
+  "beds by the night, by head": {
+    rule: { max: { roomId: "beds" }, during, counts: "people" },
+    places: (stay) => nights(stay).map((night) => `${stay.roomId} ${night}`),
+    amount: ({ people }) => people,
+    most: 4,
+  },
+  "one at a time, if it is here": {
+    rule: { max: 1, during, when: { where: "here" } },
+    places: (stay) => (stay.where === "here" ? nights(stay) : []),
+    amount: () => 1,
+    most: 1,
+  },
+  "one in a room, if it has a room": {
+    rule: { max: 1, per: ["roomId"], during },
+    places: (stay) => (stay.roomId ? nights(stay).map((night) => `${stay.roomId} ${night}`) : []),
+    amount: () => 1,
+    most: 1,
+  },
+} satisfies Record<string, Wanted>;
+const alone = Object.entries(rules).map(([name, rule]): [string, Wanted[]] => [name, [rule]]);
+const together: [string, Wanted[]][] = [
+  [
+    "a teacher and a hall",
+    [rules["a number for each teacher and day"], rules["one at a time, if it is here"]],
+  ],
+  [
+    "beds and rooms",
+    [rules["beds by the night, by head"], rules["one in a room, if it has a room"]],
+  ],
+];
+it.each([...alone, ...together])(
+  "never sells a place twice, and never refuses a free one: %s",
+  async (name, wanted) => {
+    const site = await openSite(
+      siteOf({
+        rooms: collection("records", { beds: { kind: "number" } }),
+        stays: collection(
+          "records",
+          {
+            roomId: room,
+            teacher: text,
+            from: { kind: "date" },
+            until: { kind: "date" },
+            people: { kind: "number", min: 1 },
+            where: { kind: "select", options: ["here", "online"] },
+          },
+          { capacity: wanted.map(({ rule }) => rule) },
+        ),
+      }),
+    );
+    const random = randomFrom(name.length);
+    const rooms: string[] = [];
+    for (let number = 0; number < 2; number += 1)
+      rooms.push((await site.create("rooms", { beds: 4 })).id);
+    const needsRoom = wanted.some(({ rule }) => !Number.isFinite(rule.max));
+    const anyStay = (): Stay => {
+      const from = random.below(8);
+      return {
+        roomId: needsRoom || random.chance(0.7) ? random.pick(rooms) : null,
+        teacher: random.pick(["Asha", "Tom"]),
+        from: day(from),
+        until: day(from + 1 + random.below(4)),
+        people: 1 + random.below(3),
+        where: random.pick(["here", "online"]),
+      };
+    };
+
+    /** The same rules, counted in the simplest way. */
+    const fits = (stays: readonly Stay[]) =>
+      wanted.every(({ places, amount, most }) => {
+        const taken = new Map<string, number>();
+        for (const stay of stays)
+          for (const place of places(stay))
+            taken.set(place, (taken.get(place) ?? 0) + amount(stay));
+        return [...taken.values()].every((sum) => sum <= most);
+      });
+    const saved = new Map<string, Stay>();
+    const isFull = (error: Error) => {
+      if (error instanceof Refusal && error.code === "full") return false;
+      throw error;
+    };
+
+    const placeNames = new Set(
+      wanted.flatMap(({ rule }) => [
+        ...(Number.isFinite(rule.max) ? [] : Object.keys(rule.max)),
+        ...(rule.per ?? []),
+        ...(rule.during ?? []),
+      ]),
+    );
+    const byHead = wanted.some(({ rule }) => rule.counts !== undefined);
+    const newStays = () =>
+      Array.from({ length: 10 }, () => ({ id: crypto.randomUUID(), stay: anyStay() }));
+    const book = async (all: ReturnType<typeof newStays>) => {
+      const isIn = await Promise.all(
+        all.map(({ id, stay }) =>
+          site.write([creating("stays", { ...stay }, false, id)]).then(() => true, isFull),
+        ),
+      );
+      return {
+        saved: all.filter((_, index) => isIn[index]),
+        full: all.filter((_, index) => !isIn[index]),
+      };
+    };
+
+    for (let round = 0; round < 6; round += 1) {
+      const moving = [...saved.keys()]
+        .filter(() => random.chance(0.4))
+        .map((id) => ({ id, stay: anyStay() }));
+      const [mixed, moved] = await Promise.all([
+        book(newStays()),
+        Promise.all(
+          moving.map(({ id, stay }) =>
+            site.update("stays", id, { ...stay }).then(() => true, isFull),
+          ),
+        ),
+      ]);
+      for (const { id, stay } of [...mixed.saved, ...moving.filter((_, index) => moved[index])])
+        saved.set(id, stay);
+      expect(fits([...saved.values()])).toBe(true);
+
+      // Nobody moves or leaves now, so whoever is refused doesn't fit at the end either.
+      const { saved: booked, full } = await book(newStays());
+      for (const { id, stay } of booked) saved.set(id, stay);
+      expect(fits([...saved.values()])).toBe(true);
+      expect(full.filter(({ stay }) => fits([...saved.values(), stay]))).toEqual([]);
+
+      const asked = anyStay();
+      const place = Object.entries(asked).filter(([field]) => placeNames.has(field));
+      const free = Number(await site.left("stays", Object.fromEntries(place)));
+      const hasRoom = (people: number) =>
+        fits([...saved.values(), { ...asked, people, where: "here" }]);
+      const most = byHead ? [1, 2, 3, 4].filter(hasRoom).length : Number(hasRoom(1));
+      expect(byHead ? free : Math.min(free, 1)).toBe(most);
+
+      for (const id of [...saved.keys()].filter(() => random.chance(0.2))) {
+        await site.delete("stays", id);
+        saved.delete(id);
+      }
+    }
+    const { items } = await site.list("stays");
+    expect(new Map(items.map(({ id, from }) => [id, from]))).toEqual(
+      new Map([...saved].map(([id, { from }]) => [id, from])),
+    );
+  },
+);
+
+it("lets two people exchange places, and keeps bookings when staff lower the number", async () => {
+  const site = await openSite(
+    siteOf({
+      classes: collection("records", { places: { kind: "number" } }),
+      bookings: collection(
+        "records",
+        { classId: { kind: "reference", to: "classes" }, people: { kind: "number", min: 1 } },
+        { capacity: [{ max: { classId: "places" }, counts: "people" }] },
+      ),
+    }),
+  );
+  const make = async (collection: string, values: Record<string, string | number>) =>
+    (await site.create(collection, values)).id;
+  const morning = await make("classes", { places: 3 });
+  const evening = await make("classes", { places: 3 });
+  const asha = await make("bookings", { classId: morning, people: 3 });
+  const tom = await make("bookings", { classId: evening, people: 3 });
+  const move = (id: string, classId: string) =>
+    ({
+      change: "update",
+      collection: "bookings",
+      mine: false,
+      id,
+      values: { classId },
+      if: null,
+    }) as const;
+
+  await expect(site.write([move(asha, evening)])).rejects.toMatchObject({
+    code: "full",
+    collection: "bookings",
+    fields: ["classId"],
+    fix: expect.stringContaining("classes.places"),
+  });
+  await site.write([move(asha, evening), move(tom, morning)]);
+
+  await site.update("classes", morning, { places: 1 });
+  await site.update("classes", evening, { places: 1 });
+  expect(await site.left("bookings", { classId: morning })).toBe(0);
+  await site.update("bookings", tom, { people: 2 });
+  await site.write([
+    move(asha, morning),
+    move(tom, evening),
+    { ...move(asha, morning), values: { people: 2 } },
+  ]);
+  await expect(site.update("bookings", tom, { people: 3 })).rejects.toMatchObject({ code: "full" });
+  await expect(site.update("bookings", tom, { people: 0 })).rejects.toMatchObject({
+    code: "out_of_range",
+  });
+  // A class that doesn't exist has no places.
+  await expect(site.create("bookings", { classId: "gone", people: 1 })).rejects.toMatchObject({
+    code: "full",
+  });
+});
+
+it("holds a place while somebody pays, and tells nobody but left", async () => {
+  const site = await openSite(
+    siteOf({
+      bookings: collection(
+        "records",
+        { day: { kind: "date" }, email: text, link: { kind: "privateLink", path: "/b/$token" } },
+        { capacity: [{ max: 2, per: ["day"] }], unique: [["email"]] },
+      ),
+    }),
+  );
+  const place = { day: "2027-01-01" };
+  const booking = (id: string, email: string) => ({
+    collection: "bookings",
+    id,
+    values: { ...place, email },
+    accountId: null,
+    paymentId: `payment of ${id}`,
+  });
+  const inBatch = (
+    work: (records: Records["Service"]) => ReturnType<Records["Service"]["create"]>,
+  ) =>
+    site.during(
+      Effect.gen(function* () {
+        const { batch } = yield* Database;
+        yield* batch(yield* work(yield* Records));
+      }).pipe(Effect.catchTag("RuleBroken", (broken) => Effect.fail(refusalOf(broken) ?? broken))),
+    );
+  const soon = (minutes: number) => new Date(Date.now() + minutes * 60_000);
+  const guest = (name: string) => ({ visitor: { session: null, guest: name, address: null } });
+
+  await inBatch(({ hold }) => hold([booking("one", "a@x.com")], { until: soon(30), by: "a" }));
+  expect((await site.list("bookings")).items).toEqual([]);
+  expect(await site.get("bookings", "one")).toBeNull();
+  expect(await site.left("bookings", place)).toBe(1);
+  expect(await site.left("bookings", place, guest("a"))).toBe(2);
+  await expect(site.create("bookings", { ...place, email: "a@x.com" })).rejects.toMatchObject({
+    code: "duplicate",
+  });
+
+  await site.create("bookings", { ...place, email: "b@x.com" });
+  await expect(
+    inBatch(({ hold }) => hold([booking("two", "c@x.com")], { until: soon(30), by: "c" })),
+  ).rejects.toMatchObject({ code: "full", collection: "bookings", fields: ["day"] });
+
+  // The money arrives, and the hold becomes the booking.
+  await site.during(
+    Effect.gen(function* () {
+      const { batch } = yield* Database;
+      const records = yield* Records;
+      const paid = [booking("one", "a@x.com")];
+      yield* batch([...(yield* records.release(paid)), ...(yield* records.create(paid))]);
+    }),
+  );
+  expect(await site.get("bookings", "one", { withPrivate: true })).toMatchObject({
+    email: "a@x.com",
+    paymentId: "payment of one",
+    link: { $link: { url: expect.stringMatching(/^\/b\/[0-9a-f]{40}$/u) } },
+  });
+
+  await inBatch((records) => records.delete([booking("one", "")]));
+  await inBatch(({ hold }) => hold([booking("three", "c@x.com")], { until: soon(-1), by: "c" }));
+  // That one ran out at once, so both the place and the address are free.
+  expect(await site.left("bookings", place)).toBe(1);
+  await site.create("bookings", { ...place, email: "c@x.com" });
+});
