@@ -154,6 +154,11 @@ it("treats a dispute as a refund whose money is gone already", async () => {
   expect(await guest.payment(deposit)).toMatchObject({ status: "refunded" });
   // What else was paid for the stay goes back to the buyer.
   expect(sorted(await wentBack(site))).toEqual([5000, 15_000]);
+  const { emails } = site;
+  expect(emails.filter(({ text }) => text.includes("Your bank took back £50.00"))).toHaveLength(1);
+  expect(emails.filter(({ text }) => /giving you back £\d+/u.test(text))).toMatchObject([
+    { text: expect.stringContaining("£150.00") },
+  ]);
   expect(await site.staff("money.alerts", {})).toMatchObject([
     { payment: deposit, words: expect.stringContaining("£50.00") },
   ]);

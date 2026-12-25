@@ -114,7 +114,7 @@ To rename a field and keep its values, add the new field, copy the values with a
 
 [Recover a site](./recover-a-site.mdx) says how to take the records back to an earlier time, make a backup and bring a whole site back.
 
-`npx pakshi destroy` deletes the site with all its data and files, for good.
+`npx pakshi destroy` deletes the site with all its data and files, for good. Payments, saved cards and the address for notices stay with the payment provider. Delete the address there, in Stripe under Developers, then Webhooks. Otherwise Stripe goes on sending notices to a site that is gone.
 
 ## Look for problems
 

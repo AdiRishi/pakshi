@@ -9,9 +9,7 @@ export const Route = createFileRoute("/you/details")({
         <Link to="/you">Back to your room</Link>
       </p>
       <h1 className="mt-3 mb-8">Your details</h1>
-      <div className="from-pakshi">
-        <Account />
-      </div>
+      <Account />
     </main>
   ),
 });

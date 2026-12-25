@@ -133,7 +133,7 @@ const cancelSale = Effect.fnUntraced(function* ({ rows }: ReadFacts, id: string)
 /** One event and one email for each payment that the buyer made. */
 const tellWhatWentBack = Effect.fnUntraced(function* (
   { parts, removes }: ReturnPlan,
-  { alreadyBack, request }: Asked,
+  { alreadyBack, request, cause }: Asked,
   emptied: readonly string[],
 ) {
   const sources = new Set([
@@ -141,18 +141,20 @@ const tellWhatWentBack = Effect.fnUntraced(function* (
     ...parts.map(({ source }) => source),
     ...emptied,
   ]);
-  return yield* Effect.forEach(sources, (source, index) =>
-    announce(
+  return yield* Effect.forEach(sources, (source, index) => {
+    const taken = alreadyBack?.source === source ? alreadyBack.amount : 0;
+    return announce(
       "refunded",
       [request, source],
       { payment: source },
       {
         // The records come with the first event of a refund.
         removed: index === 0 ? removes.map((name) => ({ ...name })) : [],
-        amount: amountOf(parts, source) + (alreadyBack?.source === source ? alreadyBack.amount : 0),
+        amount: amountOf(parts, source) + taken,
+        disputed: taken > 0 && cause._tag === "dispute",
       },
-    ),
-  );
+    );
+  });
 });
 
 const amountOf = (parts: readonly ReturnPart[], source: string) =>

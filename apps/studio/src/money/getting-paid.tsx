@@ -4,13 +4,13 @@ import { useTranslation } from "react-i18next";
 
 import { buttonClass } from "../components/button.tsx";
 import { Notice } from "../components/states.tsx";
-import { providersQuery } from "./data.ts";
+import { isBroken, providersQuery } from "./data.ts";
 
 /** Above the payments, when nobody can really pay. */
 export function CannotPay() {
   const { t, i18n } = useTranslation();
   const { data = [] } = useQuery(providersQuery);
-  const broken = data.filter(({ state }) => state === "missing" || state === "refused");
+  const broken = data.filter(isBroken);
   const isTest = data.length > 0 && data.every(({ state }) => state === "test");
   if (!broken.length && !isTest) return null;
   const provider = new Intl.ListFormat(i18n.language).format(broken.map(({ title }) => title));

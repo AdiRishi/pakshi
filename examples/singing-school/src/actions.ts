@@ -1,5 +1,6 @@
 import { redirect } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
+import { refused } from "pakshi";
 import { z } from "zod";
 
 import type { Sale } from "./buyers";
@@ -11,10 +12,19 @@ import { startMembership } from "./membership";
 import { bookLesson, bookPlace, cancelLesson, cancelPlace } from "./timetable";
 import { isTimeZone } from "./when";
 
-const goAndPay = (sale: Sale) => {
+/** Leads to the payment, or returns what stopped it, for the visitor. */
+async function goAndPay(start: () => Promise<Sale>) {
+  let sale;
+  try {
+    sale = await start();
+  } catch (error) {
+    if (refused(error, "cannot_pay"))
+      return "I can’t take your money here yet. Write to me, and we find another way.";
+    throw error;
+  }
   if ("problem" in sale) return sale.problem;
   throw redirect({ href: sale.url });
-};
+}
 
 const visit = z.object({
   starts: z.coerce.date(),
@@ -26,11 +36,11 @@ export const book = createServerFn({ method: "POST" })
   .validator((form: FormData) =>
     visit.extend({ classId: z.string() }).parse(Object.fromEntries(form)),
   )
-  .handler(async ({ data }) => goAndPay(await bookPlace(data)));
+  .handler(({ data }) => goAndPay(() => bookPlace(data)));
 
 export const bookAlone = createServerFn({ method: "POST" })
   .validator((form: FormData) => visit.parse(Object.fromEntries(form)))
-  .handler(async ({ data }) => goAndPay(await bookLesson(data)));
+  .handler(({ data }) => goAndPay(() => bookLesson(data)));
 
 export const cancelVisit = createServerFn({ method: "POST" })
   .validator(z.object({ kind: z.enum(["class", "lesson"]), id: z.string() }))
@@ -38,15 +48,11 @@ export const cancelVisit = createServerFn({ method: "POST" })
 
 export const buy = createServerFn({ method: "POST" })
   .validator(z.object({ slug: z.string() }))
-  .handler(async ({ data }) => {
-    throw redirect({ href: (await buyCourse(data.slug)).url });
-  });
+  .handler(({ data }) => goAndPay(() => buyCourse(data.slug)));
 
 export const join = createServerFn({ method: "POST" })
   .validator(z.object({ every: z.enum(["month", "year"]) }))
-  .handler(async ({ data }) => {
-    throw redirect({ href: (await startMembership(data.every)).url });
-  });
+  .handler(({ data }) => goAndPay(() => startMembership(data.every)));
 
 const seats = z.object({
   slug: z.string(),
@@ -58,7 +64,7 @@ export const buySeats = createServerFn({ method: "POST" })
   .validator((form: FormData) =>
     seats.parse({ ...Object.fromEntries(form), names: form.getAll("name") }),
   )
-  .handler(async ({ data }) => goAndPay(await buyTickets(data)));
+  .handler(({ data }) => goAndPay(() => buyTickets(data)));
 
 export const practise = createServerFn({ method: "POST" })
   .validator(
