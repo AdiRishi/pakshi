@@ -19,6 +19,10 @@ export function formatDay(day: string, locale: string, style: "short" | "long" =
 export const formatTime = (time: number, { locale, timeZone }: Clock) =>
   new Date(time).toLocaleTimeString(locale, { timeStyle: "short", timeZone });
 
+/** A time of day, which no time zone changes. */
+export const formatTimeOfDay = (time: string, locale: string) =>
+  formatTime(Date.parse(`1970-01-01T${time}Z`), { locale, timeZone: "UTC" });
+
 /** How many days from now, on the site's clock. Yesterday is -1. */
 export const daysAway = (time: number, { timeZone }: Clock) =>
   (Date.parse(dayOf(time, timeZone)) - Date.parse(dayOf(Date.now(), timeZone))) / 86_400_000;

@@ -137,6 +137,21 @@ it("keeps a shared file until its last owner is gone, and an unused one for a da
   expect((await env.FILES.list()).objects).toEqual([]);
 });
 
+it("takes the files of an erased record away at once, and leaves those of others", async () => {
+  const visitor = site.browser({ guest: "asha" });
+  const [own, shared] = [await visitor.save(png(), image), await visitor.save(png(), image)];
+  await site.use(owner("first/photo"), [own]);
+  await site.use(owner("first/other"), [shared]);
+  await site.use(owner("second/photo"), [shared]);
+  const file = await visitor.describe(own, "public");
+  assert(file);
+
+  await site.erase("sightings", "first");
+  expect((await visitor.open(file.url)).status).toBe(404);
+  await site.cleanUp();
+  expect((await env.FILES.list()).objects.map(({ key }) => key)).toEqual([`files/${shared}`]);
+});
+
 it("sends the part of a video that a player asks for", async () => {
   const visitor = site.browser({ guest: "asha" });
   const video = new File(["0123456789"], "owl.mp4", { type: "video/mp4" });

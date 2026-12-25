@@ -79,10 +79,12 @@ export const importEntries = Effect.fnUntraced(function* ({
   const sentences = [
     `${dryRun ? "Nothing was changed. This would come into" : "Imported into"} ${collection}: ${known.join(", ") || "nothing"}.`,
   ];
+  const isTable = done.made === "records";
   if (done.left.length)
     sentences.push(
-      `Staff have changed, planned, withdrawn or deleted these since the last import, so they stay as they are: ${list(done.left)}.`,
+      `${isTable ? "Staff or the site have changed or deleted" : "Staff have changed, planned, withdrawn or deleted"} these since the last import, so they stay as they are: ${list(done.left)}.`,
     );
+  if (isTable) return { text: sentences.join("\n"), data: { ...done, dryRun } } satisfies Answer;
   if (publish)
     sentences.push(`${dryRun ? "This would publish" : "Published"} ${done.published.length}.`);
   else if (done.new.length)

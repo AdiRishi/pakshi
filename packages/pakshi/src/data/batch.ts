@@ -44,7 +44,7 @@ function batchCollection(scope: Scope, name: string, changes: Change[], files: F
       upsert(key: ValueObject, values: ValueObject) {
         changes.push(prepare.upsert(key, values, files));
       },
-      delete(id: string, options?: Condition) {
+      delete(id: string, options?: Parameters<typeof prepare.delete>[1]) {
         changes.push(prepare.delete(id, options));
       },
     };

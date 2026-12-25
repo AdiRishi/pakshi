@@ -397,3 +397,114 @@ for (const found of await koz.search.find("shoes")) {
 is<Same<NonNullable<Awaited<ReturnType<typeof koz.shop.products.get>>>["url"], string>>();
 look((await koz.data.talks.get("id", { withPrivate: true }))!.words.lines);
 look((await koz.data.links.get("id"))!.url);
+
+// Only what is translated needs a language.
+const wedding = defineSite({
+  name: "x",
+  timeZone: "Europe/Warsaw",
+  languages: ["en", "pl"],
+  data: {
+    settings: single({ fields: { replyUntil: field.date() } }),
+    home: single({
+      fields: {
+        title: field.text({ translated: true, default: { en: "Welcome", pl: "Witamy" } }),
+      },
+    }),
+  },
+});
+is<Same<Awaited<ReturnType<typeof wedding.data.settings.get>>["replyUntil"], string>>();
+look(await wedding.data.settings.get());
+is<Same<RecordOf<typeof wedding.data.home>["title"], string>>();
+look(await wedding.data.home.get({ language: "pl" }));
+// @ts-expect-error The title is another one in each language.
+look(await wedding.data.home.get());
+
+// A rule with a name can be asked about alone, with its own fields only.
+const reception = defineSite({
+  name: "x",
+  timeZone: "Europe/Warsaw",
+  languages: ["en"],
+  email: { from: "x@example.com" },
+  accounts: { join: "anyone" },
+  data: {
+    tables: content({ fields: { name: field.text(), seats: field.number() } }),
+    guests: records({
+      fields: {
+        tableId: field.reference({ to: "tables", optional: true }),
+        byBus: field.boolean(),
+        bags: field.number(),
+      },
+      capacity: [
+        { name: "barn", max: 120 },
+        { name: "bus", max: 48, when: { byBus: true }, counts: "bags" },
+        { name: "tables", max: 10, per: ["tableId"] },
+      ],
+    }),
+    free: records({
+      owned: true,
+      fields: { month: field.text() },
+      capacity: { max: 2, per: ["accountId", "month"] },
+    }),
+  },
+});
+is<Same<Awaited<ReturnType<typeof reception.data.guests.left>>, number>>();
+look(await reception.data.guests.left("bus"));
+look(await reception.data.guests.left("tables", { tableId: "x" }));
+look(await reception.data.guests.left({ tableId: "x" }));
+look(await reception.data.free.left({ accountId: "a", month: "2027-01" }));
+
+// A time of day compares like a date, and two of them are a period.
+const weekly = defineSite({
+  name: "x",
+  timeZone: "Europe/London",
+  languages: ["en"],
+  data: {
+    classes: records({
+      fields: {
+        weekday: field.select({ options: ["Tuesday", "Thursday"] }),
+        starts: field.time({ default: "09:00" }),
+        ends: field.time(),
+      },
+      capacity: { max: 1, per: ["weekday"], during: ["starts", "ends"] },
+    }),
+  },
+});
+await weekly.data.classes.create({ weekday: "Tuesday", ends: "10:30" });
+const evening = await weekly.data.classes.list({ where: { starts: { gte: "18:00" } } });
+look(evening.items.map(({ starts }) => weekly.at("2027-06-01", starts)));
+
+// A block with a label for staff has the same type as one without.
+const magazine = defineSite({
+  name: "x",
+  timeZone: "Indian/Mauritius",
+  languages: ["fr"],
+  data: {
+    stories: content({
+      fields: {
+        body: field.richText({
+          blocks: {
+            quote: {
+              label: "Citation",
+              fields: { words: field.text(), who: field.text({ optional: true }) },
+            },
+            film: { label: field.text(), url: field.text() },
+          },
+        }),
+        parts: field.blocks({
+          types: {
+            fact: { label: "Fait", fields: { text: field.text() } },
+            photo: { image: field.image() },
+          },
+        }),
+      },
+    }),
+  },
+});
+const tale = (await magazine.data.stories.get("id"))!;
+look(
+  RichText({
+    value: tale.body,
+    blocks: { quote: ({ words, who }) => who ?? words, film: ({ label, url }) => label + url },
+  }),
+);
+look(tale.parts.map((part) => (part.type === "fact" ? part.text : part.image.url)));

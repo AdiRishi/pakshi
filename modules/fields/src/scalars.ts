@@ -1,4 +1,10 @@
-import { wireDate, wireMoney, type FieldDefinition, type Json } from "@repo/definition";
+import {
+  isTimeOfDay,
+  wireDate,
+  wireMoney,
+  type FieldDefinition,
+  type Json,
+} from "@repo/definition";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
@@ -39,6 +45,8 @@ export function toScalar(field: FieldDefinition, value: Json): Scalar | undefine
     }
     case "date":
       return Predicate.isString(value) && isDay(value) ? value : undefined;
+    case "time":
+      return Predicate.isString(value) && isTimeOfDay(value) ? value : undefined;
     case "text":
     case "slug":
     case "select":
@@ -77,6 +85,8 @@ export function describeValue(field: FieldDefinition): string {
       return "a Date";
     case "date":
       return 'a day, as in "2027-02-14"';
+    case "time":
+      return 'a time of day, as in "18:30"';
     case "reference":
       return `an ID from ${field.to}`;
     case "image":
@@ -101,6 +111,7 @@ export function fallbackOf(field: FieldDefinition): Json | undefined {
       return Number(field.default ?? false);
     case "text":
     case "number":
+    case "time":
       return field.default;
     case "money":
       return field.default?.$money[0];
@@ -116,6 +127,10 @@ export function fallbackOf(field: FieldDefinition): Json | undefined {
   }
 }
 
+/** Whether it holds a list of IDs or options, which is kept as JSON. */
+export const holdsMany = (field: FieldDefinition) =>
+  (field.kind === "select" || field.kind === "reference") && field.many === true;
+
 /** Fields without `optional` in their options can never be empty. */
 export const isOptional = (field: FieldDefinition) =>
   "optional" in field && field.optional === true;
@@ -129,6 +144,6 @@ export const needsValue = (field: FieldDefinition) =>
 
 /** What a developer can do about a field that is required while something has no value for it. */
 export const adviceForMissing = ({ kind }: FieldDefinition) =>
-  kind === "text" || kind === "number" || kind === "select"
+  ["text", "number", "time", "select"].includes(kind)
     ? "Give it a default, or make it optional: true."
     : "Make it optional: true, at least until everything has one.";

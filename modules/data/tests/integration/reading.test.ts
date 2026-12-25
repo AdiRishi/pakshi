@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 
 import { publish, saveDraft, type Row } from "../../src/index.ts";
 import { randomFrom } from "../random.ts";
-import { collection, openSite, signedInAs, siteOf, text } from "../site.ts";
+import { collection, creating, openSite, signedInAs, siteOf, text } from "../site.ts";
 
 it("leaves private fields out of every answer until somebody asks", async () => {
   const secret = { kind: "text", private: true, optional: true } as const;
@@ -275,4 +275,22 @@ it("brings transcripts only in get, and pictures wherever they are in a text", a
   });
   expect(await site.get("talks", { slug: "ete-a-lile-2" })).toMatchObject({ title: "Ete a l’ile" });
   expect((await site.list("talks")).items[0]).not.toHaveProperty("transcript");
+});
+
+it("refuses a cursor that isn't one", async () => {
+  const site = await openSite(siteOf({ items: collection("records", { name: text }) }));
+  for (const cursor of ["garbage", "page 2", "é"])
+    await expect(site.list("items", { cursor })).rejects.toMatchObject({ code: "invalid" });
+});
+
+it("brings the records of one batch back in the order in which they were made", async () => {
+  const site = await openSite(siteOf({ guests: collection("records", { name: text }) }));
+  const names = Array.from({ length: 20 }, (_, index) => `Guest ${index}`);
+  await site.write(names.map((name) => creating("guests", { name })));
+  const read = async (direction: "asc" | "desc") => {
+    const { items } = await site.list("guests", { orderBy: [["createdAt", direction]] });
+    return items.map(({ name }) => name);
+  };
+  expect(await read("asc")).toEqual(names);
+  expect(await read("desc")).toEqual(names.toReversed());
 });

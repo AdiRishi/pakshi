@@ -66,7 +66,7 @@ it("goes on from yesterday's database without charging anybody twice", async () 
   // Nobody can know what this was for, so staff decide.
   expect(await fay.payment(lost)).toBeNull();
   expect(await fay.plans()).toMatchObject([{ title: "The club", renewal: "by_link" }]);
-  expect(await site.staff("money.attention", {})).toMatchObject([
+  expect(await site.staff("money.alerts", {})).toMatchObject([
     { words: expect.stringContaining("fay@home.example paid £30.00") },
   ]);
   const { bank, ours } = await checkBooks(site);
@@ -104,12 +104,12 @@ it("doesn't charge while it is cut off from the bank, and catches up afterwards"
   await site.bank.feel({ answers: false });
   await site.advance(day);
   expect(await site.has("asha", "videos")).toBe(true);
-  expect(await site.staff("money.attention", {})).toMatchObject([
+  expect(await site.staff("money.alerts", {})).toMatchObject([
     { words: expect.stringContaining("can't find out whether this was paid") },
   ]);
   await site.bank.feel({ answers: true });
   await site.advance(5 * 60 * minute);
   expect(await site.bank.charges()).toHaveLength(1);
   expect(await asha.plans()).toMatchObject([{ paidUntil: { $date: "2027-05-10T08:00:00.000Z" } }]);
-  expect(await site.staff("money.attention", {})).toEqual([]);
+  expect(await site.staff("money.alerts", {})).toEqual([]);
 });

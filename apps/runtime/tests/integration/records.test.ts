@@ -1,4 +1,5 @@
 import type { SiteDefinition } from "@repo/definition";
+import { createStaffClient } from "@repo/staff-client";
 import { expect, it } from "vitest";
 
 import {
@@ -261,11 +262,11 @@ it("lets staff change what the site allows, and nothing that changed under their
   ).rejects.toMatchObject({ problems: [{ field: "source" }] });
 
   // Somebody else takes the place of the deleted one, and then there is no way back.
-  await olga.call("records.delete", { collection: "bookings", id: ravi.id });
+  await olga.call("records.delete", { collection: "bookings", id: ravi.id, forever: false });
   const mira = await book(olga, "Mira");
   const back = () => olga.call("records.bring_back", { collection: "bookings", id: ravi.id });
   await expect(back()).rejects.toMatchObject({ code: "full" });
-  await olga.call("records.delete", { collection: "bookings", id: mira.id });
+  await olga.call("records.delete", { collection: "bookings", id: mira.id, forever: false });
   expect(await back()).toMatchObject({ title: "Ravi", deletedAt: null });
   const deleted = await olga.call("records.list", {
     collection: "bookings",
@@ -273,13 +274,17 @@ it("lets staff change what the site allows, and nothing that changed under their
     ...listing,
   });
   expect(deleted.items.map(({ title }) => title)).toEqual(["Mira"]);
+  await olga.call("records.delete", { collection: "bookings", id: mira.id, forever: true });
+  await expect(
+    olga.call("records.open", { collection: "bookings", id: mira.id }),
+  ).rejects.toMatchObject({ code: "not_found" });
 });
 
 it("runs the site's own buttons and reports", async () => {
   await openSite(desk);
   const olga = await openAsOwner();
-  const confirm = (id: string, input: Record<string, string>) =>
-    olga.call("records.run_action", {
+  const confirm = (id: string, input: Record<string, string>, staff: Pick<Studio, "call"> = olga) =>
+    staff.call("records.run_action", {
       collection: "bookings",
       id,
       action: "confirm",
@@ -297,7 +302,11 @@ it("runs the site's own buttons and reports", async () => {
   const nobody = await book(olga, "Nobody");
   await expect(confirm(nobody.id, { day: "2027-03-02" })).rejects.toMatchObject({
     code: "condition",
-    message: "Nobody can't come.",
+    message: "There's no place left in Bookings.",
+  });
+  const french = createStaffClient({ send: olga.send, language: () => "fr" });
+  await expect(confirm(nobody.id, { day: "2027-03-02" }, french)).rejects.toMatchObject({
+    message: "Il n'y a plus de place dans Réservations.",
   });
   const old = await book(olga, "Old", "2026-01-01");
   expect(old.actions).toEqual([]);

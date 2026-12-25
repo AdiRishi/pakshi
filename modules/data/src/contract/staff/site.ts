@@ -73,6 +73,8 @@ export const siteCalls = [
           opens: Schema.Array(Schema.Struct({ collection: Schema.String, label: Schema.String })),
         }),
       ),
+      /** The site takes money, and this person's role handles it. */
+      payments: Schema.Boolean,
       reports: Schema.Array(
         Schema.Struct({
           name: Schema.String,

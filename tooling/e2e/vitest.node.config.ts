@@ -10,6 +10,8 @@ export default defineConfig({
     include: ["tests/node/**/*.test.ts"],
     testTimeout: 30_000,
     hookTimeout: 30_000,
+    // While other suites run, a server needs more than a second to load a changed site.
+    expect: { poll: { timeout: 10_000 } },
     // TanStack Start only knows the server functions that it has compiled itself in this run.
     fsModuleCache: false,
   },

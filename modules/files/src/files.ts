@@ -43,6 +43,14 @@ export class Files extends Context.Service<
     readonly use: (owner: FileOwner, ids: readonly string[]) => readonly Statement<object>[];
     /** These are gone, with all of their parts: owners whose ID starts with theirs and a `/`. */
     readonly forget: (collection: string, ids: readonly string[]) => Statement<object>;
+    /**
+     * The same for the owners that `ids` selects in this batch, and their files are gone with it,
+     * unless something else uses them. The bucket follows a moment later.
+     */
+    readonly erase: (
+      collection: string,
+      ids: Statement<{ id: string }>,
+    ) => Effect.Effect<readonly Statement<object>[], never, Call>;
     /** What uses these files now. */
     readonly usersOf: (
       ids: readonly string[],

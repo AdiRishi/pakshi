@@ -13,6 +13,7 @@ export const deliverJob = call("email.deliver", {
     id: Schema.String,
     to: Schema.String,
     replyTo: Schema.NullOr(Schema.String),
+    unsubscribe: Schema.NullOr(Schema.String),
     subject: Schema.String,
     text: Schema.String,
   },
@@ -48,13 +49,17 @@ export const emailJobs = EmailJobs.toLayer(
             return yield* new Refusal({
               code: "invalid",
               message: "The site stopped sending emails before this one went out.",
+              words: {
+                en: "The site stopped sending emails before this one went out.",
+                fr: "Le site a cessé d'envoyer des e-mails avant le départ de celui-ci.",
+              },
             });
           const [sent] = yield* sql`SELECT id FROM email_sent WHERE id = ${email.id}`;
           if (sent) return;
           yield* deliver(composeEmail(email, definition, definition.email.from)).pipe(
             // The queue doesn't bring back a job that ends with a refusal.
-            Effect.catchTag("DeliveryRefused", ({ message }) =>
-              Effect.fail(new Refusal({ code: "invalid", message })),
+            Effect.catchTag("DeliveryRefused", ({ message, words }) =>
+              Effect.fail(new Refusal({ code: "invalid", message, words })),
             ),
           );
           yield* markSent(email.id);

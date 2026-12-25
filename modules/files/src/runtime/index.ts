@@ -1,15 +1,14 @@
 import type { Call, Database, Module, Refusal } from "@repo/runtime";
-import { call, calls } from "@repo/runtime/contract";
+import { calls } from "@repo/runtime/contract";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type * as Redacted from "effect/Redacted";
-import * as Schema from "effect/Schema";
 import type { SqlError } from "effect/sql/SqlError";
 
 import { FileStaffCalls } from "../contract/index.ts";
 import { Files } from "../files.ts";
 import { Addresses } from "./addresses.ts";
-import { cleanUp } from "./clean-up.ts";
+import { cleanUp, cleanUpJob } from "./clean-up.ts";
 import { libraryLayer } from "./library.ts";
 import { Storage } from "./storage.ts";
 import { migrations } from "./tables.ts";
@@ -19,7 +18,7 @@ import { startUpload } from "./uploads/send.ts";
 export { fileRoutes } from "./routes.ts";
 export { receivePart, uploadPath } from "./uploads/routes.ts";
 
-const FileJobs = calls(call("files.clean_up", { input: {}, output: Schema.Void }));
+const FileJobs = calls(cleanUpJob);
 
 export const filesModule: Module = {
   id: "files",
@@ -34,7 +33,7 @@ export const filesModule: Module = {
   schedules: () => [
     {
       name: "files.clean_up",
-      job: "files.clean_up",
+      job: cleanUpJob._tag,
       payload: {},
       cron: "17 * * * *",
       timeZone: "UTC",

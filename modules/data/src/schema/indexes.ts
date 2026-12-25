@@ -1,7 +1,8 @@
 import type { CapacityRule } from "@repo/definition";
+import { holdsMany } from "@repo/fields";
 
 import { valueOf } from "../conditions/sql.ts";
-import { holdsMany, isContent, type Collection } from "./layout.ts";
+import { isContent, type Collection } from "./layout.ts";
 import { identifier } from "./text.ts";
 
 export interface Index {
@@ -26,7 +27,8 @@ export function indexesOf(collection: Collection): readonly Index[] {
   const { table, definition } = collection;
   const { indexes = [], unique = [], capacity = [], owned } = definition;
   const content = isContent(definition);
-  const newest = content ? ["published_at", "id"] : ["created_at", "id"];
+  // Every index of SQLite ends with the row's own number, which says who was first in one batch.
+  const newest = content ? ["published_at", "id"] : ["created_at"];
   const value = (name: string) => valueOf(collection, name, identifier(table));
   const make = (columns: readonly string[], where = ""): Index => {
     // SQLite wants plain column names here.

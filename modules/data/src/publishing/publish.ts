@@ -1,3 +1,4 @@
+import { isTranslated } from "@repo/definition";
 import { problemsIn, refuseProblems, type Stored } from "@repo/fields";
 import { Call, Database, Refusal } from "@repo/runtime";
 import * as Clock from "effect/Clock";
@@ -30,7 +31,7 @@ import {
 import { withoutDeleted } from "./existing.ts";
 import { inTheWay } from "./in-the-way.ts";
 import { tellSite } from "./tell-site.ts";
-import { isTranslated, valuesIn } from "./values-in.ts";
+import { valuesIn } from "./values-in.ts";
 import { keepVersion } from "./versions.ts";
 import { whoHasIt } from "./who-has-it.ts";
 
@@ -70,7 +71,7 @@ export const finished = Effect.fnUntraced(function* (
     new Map(chosen.map((language) => [language, valuesIn(collection, draft, language, known[0])])),
   );
   const problems = [...values].flatMap(([language, stored]) =>
-    problemsIn(fieldsOf(definition), withoutHidden(collection, stored)).map((problem) =>
+    problemsIn(fieldsOf(definition), withoutHidden(collection, stored, language)).map((problem) =>
       known.length > 1 ? { ...problem, language } : problem,
     ),
   );

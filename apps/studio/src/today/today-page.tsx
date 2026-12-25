@@ -19,7 +19,11 @@ type Item = Answer<"attention.list">[number];
 
 /** Where an item leads, or nothing if this person doesn't see that part. */
 function linkOf({ opens }: Item, { collections }: Site): LinkProps | undefined {
-  if (!opens || !("collection" in opens)) return undefined;
+  if (!opens) return undefined;
+  if (opens.place === "payments") return { to: "/payments" };
+  if (opens.place === "payment") return { to: "/payments/$id", params: { id: opens.id } };
+  if (opens.place === "subscription")
+    return { to: "/payments/memberships/$id", params: { id: opens.id } };
   const collection = collections.find(({ name }) => name === opens.collection);
   if (!collection) return undefined;
   const { name, made } = collection;
@@ -114,8 +118,8 @@ function Row({
   );
 }
 
-const keyOf = ({ section, title, opens, at, failedJob }: Item) =>
-  failedJob ?? [section, title, JSON.stringify(opens), at].join(" ");
+const keyOf = ({ section, title, opens, at, failedJobs }: Item) =>
+  failedJobs?.[0] ?? [section, title, JSON.stringify(opens), at].join(" ");
 
 /** What somebody has to do. How many there are is what they look for, so it comes first. */
 function Waiting({ items }: { items: readonly Item[] }) {
@@ -125,7 +129,7 @@ function Waiting({ items }: { items: readonly Item[] }) {
     <section aria-label={t("today.waitingLabel")}>
       <ul className="border-line divide-line divide-y border-y">
         {items.map((item) => {
-          const { section, title, detail, count, failedJob } = item;
+          const { section, title, detail, count, failedJobs } = item;
           return (
             <li key={keyOf(item)}>
               <Row
@@ -154,7 +158,7 @@ function Waiting({ items }: { items: readonly Item[] }) {
                   <ChevronRight aria-hidden className="text-control size-5 shrink-0" />
                 )}
               </Row>
-              {failedJob !== undefined && <FailedWork id={failedJob} title={title} />}
+              {failedJobs && <FailedWork ids={failedJobs} title={title} />}
             </li>
           );
         })}

@@ -18,7 +18,7 @@ Collects money for the site: one-off sales, paid bookings, bills, memberships th
 | Payment      | `open` until somebody pays. `waiting` is the first payment of a plan that starts later. Then `processing`, and `paid` or `closed`. A payment that failed is `open` again with `failed_at`, or `closed` if it held a place. |
 | Subscription | `waiting` for an older plan to end, `active`, and `ended` or `replaced`. `renews` says whether it was stopped.                                                                                                             |
 | Attempt      | What was asked of a provider. `src/rules/attempts.ts` says what each state means, and which ones can still bring money. `look_at` only says when Pakshi looks next.                                                        |
-| Refund       | Its `kind` says who gave the money back, and `why` says it in a sentence for staff.                                                                                                                                        |
+| Refund       | Its `kind` says who gave the money back, and `cause` says why.                                                                                                                                                             |
 
 `src/books/rows.ts` lists every reason why something closed or ended, and the tables check them. `src/books/tables.ts` says what each table is for.
 
@@ -27,6 +27,8 @@ Collects money for the site: one-off sales, paid bookings, bills, memberships th
 - An **agreement** is what a buyer allows their bank to pay later. A **deal** is what they said yes to for a plan: which time it pays for, and which older plans stop.
 - A **refund** is money that Pakshi gives back. What a provider reports, such as a dispute, was **taken back**.
 - A **note** goes into the story that staff read. **News** goes to the site's code and the buyer. An **alert** stays in front of staff until somebody solves it.
+- The books keep a note, an alert, a cause and a reason as values, never as a sentence. `src/books/story.ts` lists them, and `src/sentences.ts` says each of them in English and French when somebody reads it. Only a bank's or a provider's own words stay as they came.
+- A **bill** is a payment that somebody owes: for a record that exists, or for the next period of a plan.
 
 ## Folders
 
@@ -42,7 +44,7 @@ Collects money for the site: one-off sales, paid bookings, bills, memberships th
 | `refunding`                                    | Refunds, disputes, records that go                                |
 | `receipts`                                     | Events for the site and emails for the buyer                      |
 | `notices`                                      | Webhooks, the comparison with providers, what a crash left behind |
-| `staff`                                        | Lists, changes and the bookkeeper's file                          |
+| `staff`                                        | What Studio shows and changes, and the bookkeeper's file          |
 | `pretend`                                      | A bank for development and tests                                  |
 | `provider`, `provider-tools`, `provider-cases` | What a provider is, and the tests that each one must pass         |
 
@@ -57,12 +59,17 @@ Collects money for the site: one-off sales, paid bookings, bills, memberships th
 ## Good to know
 
 - An amount or a currency that differs from what was asked is never accepted. Staff see it.
+- `first_price` counts only for somebody who has no plan that the new one takes over from. The credit for unused time is never more than the usual price, so a fee for joining stays paid.
 - Test keys count as an account of their own, `test:<ID>`. Studio marks what was paid with them, and the bookkeeper's file leaves it out.
 - A dispute about a part of a payment ends nothing. Staff see it and decide.
-- A buyer who stops a plan before the next period begins gets the money for it back, also when the bank was asked already.
+- A buyer who stops a plan before the next period begins gets the money for it back, also when the bank was asked already. If they keep the plan after all, money that is still on its way counts again.
+- One charge fails once, whoever says so first. A notice about a charge that failed already only makes Pakshi look whether the money came after all.
+- Somebody who is signed in is known by their account only. The guest cookie of a browser says who somebody is until they sign in.
 - The secret that Stripe signs its notices with stays out of backups. Pakshi makes a new one when a release goes live, and when it compares the books after a restore.
 - If the keys of a provider belong to another merchant account, sales that were opened on the old one wait, and staff are told to set the old keys again. Cards that the old account keeps aren't charged, and those buyers get a link.
 - After a restore, somebody's money can be for a sale that the database never heard of. Staff see it with the buyer's address, and nothing is charged to that buyer without their approval.
 - A cancellation that a restore forgot can't be found again, because no provider knows of it.
 - mIPS can't say what was paid since a backup, and it can't refund. Staff are told what to do there.
+- Staff see what a refund would do before they agree. `money.refund` takes back the `seen` of `money.prepare_refund`, and refuses if anything it was worked out from has changed.
+- The lists for staff have an index for each filter. A page of 50 reads about 250 rows with 100,000 payments. Only a search reads more, at most each payment once.
 - A provider by another author isn't supported yet. `payments.currencies` takes `stripe`, `razorpay` and `mips`.

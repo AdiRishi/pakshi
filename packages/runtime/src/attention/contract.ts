@@ -35,10 +35,12 @@ export const AttentionItem = Schema.Struct({
       }),
       Schema.Struct({ place: Schema.Literal("payment"), id: Schema.String }),
       Schema.Struct({ place: Schema.Literal("subscription"), id: Schema.String }),
+      /** All payments, for a problem that isn't about one of them. */
+      Schema.Struct({ place: Schema.Literal("payments") }),
     ]),
   ),
-  /** Only for work that Pakshi has given up. `jobs.run_again` and `jobs.dismiss` take this ID. */
-  failedJob: Schema.optionalKey(Schema.String),
+  /** Only for work that Pakshi has given up, for `jobs.run_again` and `jobs.dismiss`. */
+  failedJobs: Schema.optionalKey(Schema.NonEmptyArray(Schema.String)),
 });
 export type AttentionItem = typeof AttentionItem.Type;
 
@@ -54,13 +56,13 @@ export const AttentionCalls = calls(
    * the problem in `attention.list` can do it.
    */
   call("jobs.run_again", {
-    input: { id: Schema.String },
+    input: { ids: Schema.NonEmptyArray(Schema.String) },
     output: Schema.Void,
     staff: { area: "own" },
   }),
   /** Takes it off the list, and it is never done. */
   call("jobs.dismiss", {
-    input: { id: Schema.String },
+    input: { ids: Schema.NonEmptyArray(Schema.String) },
     output: Schema.Void,
     staff: { area: "own" },
   }),

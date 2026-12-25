@@ -13,6 +13,7 @@ export default defineMeta({
     "forms",
     "files",
     "email",
+    "letters",
     "accounts",
     "access",
     "payments",

@@ -95,6 +95,8 @@ function filesInMemory() {
             if (ids.includes(owner.split("/")[0] ?? "")) uses.delete(owner);
           return sql<object>`SELECT 1`;
         },
+        // The tests of the files themselves are in their own module.
+        erase: () => Effect.succeed([]),
         usersOf: (ids) =>
           Effect.succeed(
             [...uses].flatMap(([id, used]) =>
@@ -140,6 +142,7 @@ const accountsInMemory = Layer.effectContext(
       Context.add(Accounts, {
         describe: (ids) =>
           Effect.succeed(new Map(ids.map((one) => [one, { id: one, name: `Name of ${one}` }]))),
+        findByEmail: () => Effect.succeed(null),
         exists: (one) => sql`SELECT 1 WHERE ${one} <> 'nobody'`,
       }),
     );
@@ -271,8 +274,8 @@ export async function openSite(first: SiteDefinition) {
       one(creating(collection, values, asker?.visitor != null), asker),
     update: (collection: string, id: string, values: Row, condition: Row | null = null) =>
       one({ change: "update", collection, mine: false, id, values, if: condition }),
-    delete: (collection: string, id: string) =>
-      write([{ change: "delete", collection, mine: false, id, if: null }]),
+    delete: (collection: string, id: string, forever = false) =>
+      write([{ change: "delete", collection, mine: false, id, if: null, forever }]),
     get: async (collection: string, by: Row | string, options: Listing = {}, asker?: Asker) =>
       readRow(
         await call(
@@ -299,6 +302,8 @@ export async function openSite(first: SiteDefinition) {
       ),
     left: (collection: string, place: Row, asker?: Asker) =>
       call("data.left", { collection, place }, asker),
+    leftOf: (collection: string, rule: string, place: Row = {}) =>
+      call("data.left", { collection, rule, place }),
     runJob: (name: string, payload: Row) => during(jobs.run(name, payload)),
     /** Brings the jobs that are due, as the queue would. */
     settle: async () => {

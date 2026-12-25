@@ -21,18 +21,18 @@ it("lets staff try again what Pakshi has given up, or dismiss it", async () => {
   await advanceTo(start.getTime());
   const problem = async () =>
     (await owner.call("attention.list", {})).find(({ section }) => section === "problem");
-  expect((await problem())?.failedJob).toBeUndefined();
+  expect((await problem())?.failedJobs).toBeUndefined();
   await advanceTo(start.getTime() + 7 * 3_600_000);
-  const id = (await problem())?.failedJob ?? "";
+  const ids = (await problem())?.failedJobs ?? [""];
 
   const editor = await openAsColleague(owner, "Edda", "editor");
-  await expect(editor.call("jobs.run_again", { id })).rejects.toMatchObject({ code: "not_found" });
+  await expect(editor.call("jobs.run_again", { ids })).rejects.toMatchObject({ code: "not_found" });
   const before = await handlersSeen();
-  await owner.call("jobs.run_again", { id });
+  await owner.call("jobs.run_again", { ids });
   await settle();
   expect(await handlersSeen()).toEqual([...before, "job:broken"]);
 
   await advanceTo(start.getTime() + 14 * 3_600_000);
-  await owner.call("jobs.dismiss", { id });
+  await owner.call("jobs.dismiss", { ids });
   expect(await problem()).toBeUndefined();
 });

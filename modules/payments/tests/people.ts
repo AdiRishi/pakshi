@@ -66,6 +66,7 @@ export function browserOf(site: TestSite, account: string | null, guest: string 
         opens: null,
         until: null,
         every: null,
+        first: null,
         for: null,
         once: null,
         ...sale,
@@ -73,11 +74,11 @@ export function browserOf(site: TestSite, account: string | null, guest: string 
       visitor,
     );
 
-  /** Opens the page of a payment and presses its button. */
-  const agree = async (url: string, answers: Paying["answers"] = {}) => {
-    const page = await get(url);
-    return send(url, [...hiddenIn(page.html), ...Object.entries(answers)]);
-  };
+  /** Presses the button of a payment's page as it was when they opened it. */
+  const press = (url: string, { html }: SeenPage, answers: Paying["answers"] = {}) =>
+    send(url, [...hiddenIn(html), ...Object.entries(answers)]);
+  const agree = async (url: string, answers?: Paying["answers"]) =>
+    press(url, await get(url), answers);
   /** The page of the bank that a page leads to, or `null`. */
   const checkoutIn = ({ html }: SeenPage) =>
     /\/pakshi\/pretend\/([0-9a-f-]{36})/u.exec(html)?.[1] ?? null;
@@ -100,6 +101,8 @@ export function browserOf(site: TestSite, account: string | null, guest: string 
     get,
     send,
     start,
+    press,
+    /** Opens the page of a payment and presses its button. */
     agree,
     checkoutIn,
     payAt,
