@@ -1,0 +1,45 @@
+import { type PaymentProvider, ProviderRefused } from "@repo/payments/provider";
+import * as Effect from "effect/Effect";
+import * as Redacted from "effect/Redacted";
+
+import { stripeApi } from "./api.ts";
+import { charges } from "./charge.ts";
+import { checkouts } from "./checkout.ts";
+import { currencies, least } from "./currencies.ts";
+import { readNotice } from "./notices.ts";
+import { Account } from "./objects.ts";
+import { refunds } from "./refund.ts";
+import type { StripeSettings } from "./settings.ts";
+
+export function make(settings: StripeSettings): PaymentProvider {
+  const account = Redacted.value(settings.STRIPE_ACCOUNT).trim();
+  const api = stripeApi(settings.STRIPE_SECRET_KEY);
+  return {
+    name: "Stripe",
+    account,
+    currencies,
+    least,
+    renewals: {
+      kind: "automatic",
+      /**
+       * An Indian bank refuses a later charge without a mandate, and Stripe's page can't ask for one:
+       * https://docs.stripe.com/india-recurring-payments
+       */
+      most: (currency) => (currency === "INR" ? 0 : null),
+      takesHours: () => 0,
+    },
+    refunds: true,
+    ...checkouts(api),
+    ...charges(api),
+    ...refunds(api),
+    readNotice: (request) => readNotice(settings.STRIPE_WEBHOOK_SECRET, request),
+    thanks: "",
+    check: Effect.gen(function* () {
+      const { id } = yield* api.get("account", Account);
+      if (id !== account)
+        return yield* new ProviderRefused({
+          message: `STRIPE_SECRET_KEY belongs to ${id}, and STRIPE_ACCOUNT says ${account}.`,
+        });
+    }),
+  };
+}

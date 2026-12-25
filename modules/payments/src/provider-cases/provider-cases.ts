@@ -1,0 +1,142 @@
+import { expect, it } from "vitest";
+
+import type { Checkout, PaymentProvider } from "../provider/provider.ts";
+import { Connection, now, type PretendCompany } from "./pretend.ts";
+
+export { Connection, now, type PretendCompany };
+
+/** A map and postage, for 20 of the currency. */
+export const checkoutOf = (currency: string, change: Partial<Checkout> = {}): Checkout => ({
+  id: crypto.randomUUID(),
+  amount: { minor: 2000, currency },
+  lines: [
+    { title: "Printed map", amount: { minor: 1750, currency } },
+    { title: "Postage", amount: { minor: 250, currency } },
+  ],
+  buyer: { email: "asha@home.example", name: "Asha Rao" },
+  returnUrl: "https://walks.example/pakshi/pay/1",
+  expiresAt: new Date(now.getTime() + 35 * 60_000),
+  language: "en-GB",
+  agreement: null,
+  ...change,
+});
+
+interface Subject {
+  readonly provider: PaymentProvider;
+  /** The same provider with a key that the company doesn't know. */
+  readonly withWrongKey: PaymentProvider;
+  readonly company: PretendCompany;
+}
+
+/** What Pakshi relies on, whoever collects the money. */
+export function providerCases(
+  open: () => Subject,
+  {
+    currency,
+    amounts,
+  }: {
+    readonly currency: string;
+    /** What people say, and what this company wants to read. */
+    readonly amounts: readonly {
+      readonly currency: string;
+      readonly minor: number;
+      readonly asked: string;
+    }[];
+  },
+) {
+  const start = () => {
+    const subject = open();
+    return { ...subject, connection: new Connection(subject.company) };
+  };
+
+  it("makes one payment, however often it is opened", async () => {
+    const { provider, company, connection } = start();
+    const checkout = checkoutOf(currency);
+    const [first, second] = await Promise.all([
+      connection.run(provider.open(checkout)),
+      connection.run(provider.open(checkout)),
+    ]);
+    expect(second).toEqual(first);
+    expect(await connection.run(provider.open(checkout))).toEqual(first);
+    expect(company.payments(checkout.id)).toBe(1);
+    expect(await connection.run(provider.look(checkout))).toEqual({ state: "open" });
+  });
+
+  it("doesn't guess after a timeout, and then finds out what happened", async () => {
+    const { provider, company, connection } = start();
+    const checkout = checkoutOf(currency);
+    connection.line = "unreachable";
+    const error = await connection.fail(provider.open(checkout));
+    expect(error).toMatchObject({ _tag: "ProviderUnclear", keyRefused: false });
+    connection.line = "fine";
+    expect(await connection.run(provider.look(checkout))).toBeNull();
+
+    connection.line = "lost";
+    const another = await connection.fail(provider.open(checkout));
+    expect(another).toMatchObject({ _tag: "ProviderUnclear", keyRefused: false });
+    connection.line = "fine";
+    expect(await connection.run(provider.look(checkout))).toEqual({ state: "open" });
+    await connection.run(provider.open(checkout));
+    expect(company.payments(checkout.id)).toBe(1);
+  });
+
+  it("says that the key is refused, and never repeats it", async () => {
+    const { withWrongKey, connection } = start();
+    const checkout = checkoutOf(currency);
+    for (const attempt of [
+      withWrongKey.open(checkout),
+      withWrongKey.look(checkout),
+      withWrongKey.check,
+    ]) {
+      const error = await connection.fail(attempt);
+      expect(error).toMatchObject({ _tag: "ProviderUnclear", keyRefused: true });
+      expect(JSON.stringify(error)).not.toMatch(/wrong-/u);
+    }
+  });
+
+  it("closes a checkout, unless the buyer pays at that moment", async () => {
+    let asked = Infinity;
+    // The buyer pays just before each of the questions that closing takes, and once after them.
+    for (let question = 1; question <= asked + 1; question += 1) {
+      const { provider, company, connection } = start();
+      const checkout = checkoutOf(currency);
+      await connection.run(provider.open(checkout));
+      let paid = false;
+      connection.questions = 0;
+      connection.before = { question, run: () => void (paid = company.pay(checkout.id)) };
+      const standing = await connection.run(provider.close(checkout));
+      asked = connection.questions;
+      expect(paid ? ["paid"] : ["failed", "abandoned"]).toContain(standing.state);
+    }
+  });
+
+  it("believes a notice only if the company sent it", async () => {
+    const { provider, company, connection } = start();
+    const checkout = checkoutOf(currency);
+    await connection.run(provider.open(checkout));
+    company.pay(checkout.id);
+    const { headers, body } = await company.notice(checkout.id);
+    expect(await connection.run(provider.readNotice({ headers, body }))).toEqual({
+      about: "checkout",
+      id: checkout.id,
+    });
+    const changed = body.replace(/[a-z0-9](?=[^a-z0-9]*$)/iu, (sign) => (sign === "0" ? "1" : "0"));
+    for (const forgery of [
+      { headers, body: changed },
+      { headers: new Headers(), body: "{}" },
+    ]) {
+      const error = await connection.fail(provider.readNotice(forgery));
+      expect(error._tag).toBe("NoticeForged");
+    }
+  });
+
+  it.each(amounts)("asks for $asked when somebody owes $minor $currency", async (example) => {
+    const { provider, company, connection } = start();
+    const amount = { minor: example.minor, currency: example.currency };
+    const checkout = checkoutOf(currency, { amount, lines: [{ title: "Printed map", amount }] });
+    await connection.run(provider.open(checkout));
+    expect(company.amountOf(checkout.id)).toBe(example.asked);
+    company.pay(checkout.id);
+    expect(await connection.run(provider.look(checkout))).toMatchObject({ state: "paid" });
+  });
+}

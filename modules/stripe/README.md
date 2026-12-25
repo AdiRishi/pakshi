@@ -1,0 +1,25 @@
+# Stripe
+
+Takes payments through Stripe's own page, saves the card, and charges it later without the buyer.
+
+This provider has run against Stripe's test mode. `pnpm --filter @repo/stripe test:real` runs the whole life of a payment there in about 15 seconds. It needs a test key in `~/.config/pakshi-test/stripe.env`. No live payment has been made.
+
+## What it needs
+
+`settings` in [src/settings.ts](src/settings.ts) names each value and says where to find it.
+
+`sendNoticesTo({ url, secretKey, secret })` makes the webhook endpoint, or updates it, and returns the signing secret to keep as `STRIPE_WEBHOOK_SECRET`. A deployment can call it each time. Stripe shows a secret only once, so if the old one is lost, the function makes a new endpoint and removes the old one. `noticeEvents` lists the events for somebody who makes the endpoint by hand. An endpoint made by hand must use the API version in [src/api.ts](src/api.ts).
+
+## What to know
+
+- **Time to pay.** Stripe's page stays open for 30 minutes to 24 hours. Stripe refuses an `expiresAt` outside that.
+- **Finding a checkout.** Stripe can't search for our name at once. `look` reads the sessions of the 24 hours before `expiresAt`, 100 in each request. A shop with thousands of checkouts a day needs more requests for each look.
+- **Agreements.** With one, Stripe's page offers cards only, which includes Apple Pay and Google Pay.
+- **Indian cards.** They need a mandate for later charges, and Stripe's page can't ask for one. So `renewals.most` is 0 for INR, and the buyer pays each renewal.
+- **Discounts.** Stripe has no line below zero. A basket with one becomes a single line with the names of the first three things and the right total.
+- **Small amounts.** `least` comes from Stripe's list for a bank account in the same currency. For other currencies Stripe converts first and can still refuse.
+- **Decimals.** Pakshi counts in the smallest unit that people use. Stripe counts ISK, UGX, HUF, IDR and others in hundredths. [src/currencies.ts](src/currencies.ts) follows Stripe's page.
+
+## Before live payments
+
+Make one real payment and refund it. Check that the notice arrives, that the page has the right language, and that the bank statement names the shop.

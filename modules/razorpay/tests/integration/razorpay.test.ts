@@ -1,0 +1,233 @@
+import type { Charge, SavedMethod } from "@repo/payments/provider";
+import { checkoutOf, Connection, now, providerCases } from "@repo/payments/provider-cases";
+import * as Redacted from "effect/Redacted";
+import { expect, it } from "vitest";
+
+import { make } from "../../src/index.ts";
+import {
+  keyId,
+  keySecret,
+  type Payload,
+  PretendRazorpay,
+  signed,
+  webhookSecret,
+} from "../pretend-razorpay.ts";
+
+const withSecret = (secret: string) =>
+  make({
+    RAZORPAY_ACCOUNT: Redacted.make("acc_1Walks"),
+    RAZORPAY_KEY_ID: Redacted.make(keyId),
+    RAZORPAY_KEY_SECRET: Redacted.make(secret),
+    RAZORPAY_WEBHOOK_SECRET: Redacted.make(webhookSecret),
+  });
+const provider = withSecret(keySecret);
+
+providerCases(
+  () => ({ provider, withWrongKey: withSecret("wrong-secret"), company: new PretendRazorpay() }),
+  {
+    currency: "INR",
+    // From https://razorpay.com/docs/payments/international-payments#supported-currencies
+    amounts: [
+      { currency: "INR", minor: 1999, asked: "1999" },
+      { currency: "JPY", minor: 500, asked: "500" },
+      { currency: "ISK", minor: 500, asked: "500" },
+      { currency: "HUF", minor: 500, asked: "50000" },
+      { currency: "KWD", minor: 1230, asked: "1230" },
+    ],
+  },
+);
+
+const rupees = (amount: number) => ({ minor: amount * 100, currency: "INR" });
+const agreement = {
+  every: "month",
+  amount: rupees(499),
+  most: rupees(600),
+  description: "Choir membership: ₹499 a month",
+} as const;
+const chargeOf = (method: SavedMethod): Charge => ({
+  id: crypto.randomUUID(),
+  amount: agreement.amount,
+  description: "Choir membership",
+  method,
+  buyer: { email: null, name: null },
+});
+
+/** A buyer who has paid once and allowed more. */
+async function member() {
+  const razorpay = new PretendRazorpay();
+  const { run, fail } = new Connection(razorpay);
+  const checkout = checkoutOf("INR", { amount: rupees(499), agreement });
+  const entrance = await run(provider.open(checkout));
+  razorpay.pay(checkout.id);
+  const standing = await run(provider.look(checkout));
+  if (standing?.state !== "paid" || !standing.method) throw new Error("There is no mandate.");
+  const { method, reference: payment } = standing;
+  return { razorpay, run, fail, checkout, entrance, method, payment };
+}
+
+it("asks for a mandate that lets Pakshi decide when to charge", async () => {
+  const { razorpay, checkout, entrance, method } = await member();
+  expect(razorpay.orderOf(checkout.id)?.body).toMatchObject({
+    customer_id: "cust_1",
+    token: { max_amount: 600_00, frequency: "as_presented" },
+    description: "Choir membership 499 a month",
+  });
+  expect(entrance).toMatchObject({
+    kind: "script",
+    options: {
+      key: keyId,
+      customer_id: "cust_1",
+      recurring: true,
+      timeout: 35 * 60,
+      prefill: { email: "asha@home.example" },
+    },
+  });
+  expect(method.label).toBe("UPI");
+  expect(method.reference).not.toContain("98765");
+});
+
+it("finds the first order if Razorpay refuses the same receipt", async () => {
+  const razorpay = new PretendRazorpay();
+  razorpay.refusesRepeatedReceipts = true;
+  const { run } = new Connection(razorpay);
+  const checkout = checkoutOf("INR");
+  const first = await run(provider.open(checkout));
+  expect(await run(provider.open(checkout))).toEqual(first);
+});
+
+it("charges once, and waits while the bank warns the buyer", async () => {
+  const { razorpay, run, method } = await member();
+  const charge = chargeOf(method);
+  expect(await run(provider.lookCharge(charge))).toBeNull();
+  expect(await run(provider.charge(charge))).toEqual({ state: "processing" });
+  expect(await run(provider.charge(charge))).toEqual({ state: "processing" });
+  expect(razorpay.paid).toHaveLength(2);
+  const debit = razorpay.paid[1]!;
+  Object.assign(debit, { status: "captured", captured: true });
+  expect(await run(provider.lookCharge(charge))).toEqual({
+    state: "paid",
+    at: now,
+    reference: debit.id,
+    method,
+  });
+});
+
+it("asks the bank for nothing above 15,000 rupees, because it wants the buyer then", async () => {
+  const { razorpay, run, method } = await member();
+  const charge = { ...chargeOf(method), amount: rupees(15_001) };
+  expect(await run(provider.charge(charge))).toEqual({ state: "needs_buyer" });
+  expect(razorpay.orders).toHaveLength(1);
+});
+
+it.each([
+  ["insufficient_funds", "confirmed", "failed"],
+  ["mandate_cancelled", "confirmed", "revoked"],
+  ["payment_failed", "cancelled", "revoked"],
+  ["mandate_paused", "paused", "needs_buyer"],
+])(
+  "tells a debit that failed (%s, mandate %s) from an agreement that is over",
+  async (reason, status, state) => {
+    const { razorpay, run, method } = await member();
+    const charge = chargeOf(method);
+    await run(provider.charge(charge));
+    Object.assign(razorpay.paid[1]!, { status: "failed", error_reason: reason });
+    razorpay.mandate!.status = status;
+    expect(await run(provider.lookCharge(charge))).toMatchObject({ state });
+    // The same charge never tries a second time.
+    expect(await run(provider.charge(charge))).toMatchObject({ state });
+    expect(razorpay.paid).toHaveLength(2);
+  },
+);
+
+it("sends the buyer a link while their mandate is paused", async () => {
+  const { razorpay, run, method } = await member();
+  razorpay.mandate!.status = "paused";
+  expect(await run(provider.charge(chargeOf(method)))).toEqual({ state: "needs_buyer" });
+});
+
+it("ends the mandate at the bank, and then charges nothing", async () => {
+  const { razorpay, run, method } = await member();
+  await run(provider.forget(method));
+  expect(razorpay.mandate?.status).toBe("cancellation_initiated");
+  expect(await run(provider.charge(chargeOf(method)))).toMatchObject({ state: "revoked" });
+
+  razorpay.mandate = { method: "card", status: "confirmed" };
+  await run(provider.forget(method));
+  expect(razorpay.mandate).toBeNull();
+  expect(await run(provider.charge(chargeOf(method)))).toMatchObject({ state: "revoked" });
+  expect(razorpay.paid).toHaveLength(1);
+});
+
+it("still takes money for five days after it stops offering an order", async () => {
+  const razorpay = new PretendRazorpay();
+  const { run } = new Connection(razorpay);
+  const checkout = checkoutOf("INR", { expiresAt: new Date("2026-12-25T10:35:00Z") });
+  await run(provider.open(checkout));
+  expect(await run(provider.close(checkout))).toEqual({
+    state: "abandoned",
+    lateUntil: new Date("2026-12-30T10:35:00Z"),
+  });
+  razorpay.pay(checkout.id);
+  expect(await run(provider.look(checkout))).toMatchObject({ state: "paid", method: null });
+});
+
+it("refunds once, and counts a lost dispute once", async () => {
+  const { razorpay, run, fail, payment } = await member();
+  const refund = { id: crypto.randomUUID(), payment, amount: rupees(100) };
+  expect(await run(provider.refund(refund))).toEqual({ state: "processing" });
+  expect(await run(provider.refund(refund))).toEqual({ state: "done", at: now });
+  expect(razorpay.refunds).toHaveLength(1);
+  const tooMuch = { ...refund, id: "another", amount: rupees(5000) };
+  expect(await fail(provider.refund(tooMuch))).toMatchObject({ _tag: "ProviderRefused" });
+
+  const created_at = now.getTime() / 1000;
+  const more = { currency: "INR", created_at };
+  // Razorpay lists the disputes of everybody.
+  for (let other = 0; other < 100; other += 1)
+    razorpay.disputes.push({ ...more, id: "o", payment_id: "pay_o", amount: 100, status: "lost" });
+  razorpay.disputes.push(
+    { ...more, id: "disp_lost", payment_id: payment, amount: 20_000, status: "lost" },
+    { ...more, id: "disp_open", payment_id: payment, amount: 7000, status: "open" },
+    {
+      ...more,
+      id: "disp_taken",
+      payment_id: payment,
+      amount: 3000,
+      amount_deducted: 3000,
+      status: "open",
+    },
+  );
+  const written = { ...more, id: "rfnd_lost", amount: 20_000, status: "processed", notes: [] };
+  razorpay.refunds.push(written);
+  const taken = await run(provider.takenBack(payment));
+  expect(new Set(taken.map(({ id, why, amount }) => [id, why, amount.minor]))).toEqual(
+    new Set([
+      [refund.id, "refund", 10_000],
+      ["rfnd_lost", "refund", 20_000],
+      ["disp_taken", "dispute", 3000],
+    ]),
+  );
+});
+
+it("reads who a notice is about", async () => {
+  const { run } = new Connection(new PretendRazorpay());
+  const about = async (payload: Payload) => run(provider.readNotice(await signed(payload)));
+  const payment = { entity: { id: "pay_1", notes: { pakshi_charge: "c1" } } };
+  expect(await about({ payment })).toEqual({ about: "charge", id: "c1" });
+  const refund = (notes: Record<string, string> | never[]) => ({
+    entity: { id: "rfnd_1", payment_id: "pay_1", notes },
+  });
+  expect(await about({ payment, refund: refund({ pakshi_refund: "r1" }) })).toEqual({
+    about: "refund",
+    id: "r1",
+  });
+  expect(await about({ payment, refund: refund([]) })).toEqual({
+    about: "payment",
+    reference: "pay_1",
+  });
+  expect(await about({ payment, dispute: { entity: { payment_id: "pay_1" } } })).toEqual({
+    about: "payment",
+    reference: "pay_1",
+  });
+  expect(await about({ order: { entity: { id: "order_1", notes: [] } } })).toBeNull();
+});
