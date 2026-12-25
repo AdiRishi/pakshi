@@ -42,6 +42,7 @@ Leave `pnpm dev` running while you import. Then open Studio, add a few **Hours f
 - A workflow for each booking that sends the link the day before and an hour before
 - A letter to every account that wants one, with the stop button of Gmail and others
 - Buttons in Studio to call off a class, answer homework, repeat opening hours and send a letter
+- `waiting`, so that Studio counts the homework that nobody has answered
 - Private links for concert tickets and to stop the letters
 - Pakshi’s sign-in, payment and account pages inside the pages of the site
 - `pakshi import` for the courses, classes, prices and the concert

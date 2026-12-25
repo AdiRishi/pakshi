@@ -214,7 +214,8 @@ export const site = defineSite({
         answerRecording: field.file({ optional: true, types: recordings, maxMb: 100 }),
         answered: field.boolean(),
       },
-      indexes: [["accountId", "createdAt"], "createdAt", "answered"],
+      waiting: { answered: false },
+      indexes: [["accountId", "createdAt"], "createdAt"],
     }),
     letters: records({
       label: "Letters",
