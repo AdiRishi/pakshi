@@ -60,6 +60,33 @@ it("sells the last place once, and frees it again with a refund", async () => {
   });
 });
 
+it("sells the first month for less, and lists both payments with what went back", async () => {
+  const mira = await local.visitor({ email: "mira@choir.example" });
+  const { id, url } = await mira.run(async () =>
+    site.payments.start({
+      title: "Membership",
+      amount: money(8, "GBP"),
+      first: money(1, "GBP"),
+      every: "month",
+      opens: { songs: "all" },
+      returnTo: "/songs",
+    }),
+  );
+  await local.pay(url);
+  await local.advance("40 days");
+  await local.refund(id);
+  const payments = await mira.run(async () => Array.fromAsync(site.payments.all()));
+  expect(payments).toMatchObject([
+    { id, amount: { minor: 100 }, refunds: [{ amount: { minor: 100 }, at: expect.any(Date) }] },
+    {
+      amount: { minor: 800 },
+      renewal: true,
+      refunds: [],
+      subscription: { opens: { songs: ["all"] } },
+    },
+  ]);
+});
+
 it("renews a membership, and ends it a week after the card fails", async () => {
   const ravi = await local.visitor({ email: "ravi@choir.example" });
   const { url } = await ravi.run(async () =>

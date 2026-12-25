@@ -1,3 +1,5 @@
+import { Files } from "@repo/files";
+import { Database } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
 import { rememberPlace } from "../capacity/guards.ts";
@@ -9,7 +11,14 @@ import type { SiteCollections } from "../schema/collections.ts";
 import type { Collection } from "../schema/layout.ts";
 import { AfterDeleting } from "./after-deleting.ts";
 import type { Change } from "./changes.ts";
-import { cascade, deleteRecords, expireHolds, releaseHold } from "./deleting.ts";
+import {
+  cascade,
+  deleteRecords,
+  eraseRecords,
+  erasedOf,
+  expireHolds,
+  releaseHold,
+} from "./deleting.ts";
 import { deletingRules, savingRules } from "./rules.ts";
 import { bringBackRecord, createRecord, keepRecord, updateRecord, upsertRecord } from "./saving.ts";
 import { held, targeted, toStatement, type Step } from "./steps.ts";
@@ -47,12 +56,28 @@ export const statementsFor = Effect.fnUntraced(function* (
     ),
     ...(canBeStopped ? deletingRules(collections, followed) : []),
   ];
+  const erase = Effect.gen(function* () {
+    if (!deletions.some((change) => "forever" in change && change.forever)) return [];
+    const { sql } = yield* Database;
+    const files = yield* Files;
+    const erased = eraseRecords(collections, followed.names);
+    const uses = yield* Effect.forEach(erased, ({ name }) =>
+      files.erase(name, sql.unsafe<{ id: string }>(`SELECT id FROM ${erasedOf(name)}`)),
+    );
+    return [
+      ...erased.flatMap(({ steps }) => steps.map(run)),
+      ...uses.flat(),
+      ...erased.map(({ last }) => run(last)),
+      run({ text: "DELETE FROM pakshi_erased" }),
+    ];
+  });
   return [
     ...accountsIn(changes).map(withoutAccount),
     ...before.map(run),
     ...(deletions.length ? yield* yield* AfterDeleting : []),
     ...after.map(run),
     ...(yield* deletedEntries(collections, followed.names)),
+    ...(yield* erase),
     run({ text: "DELETE FROM pakshi_touched" }),
     run({ text: "DELETE FROM pakshi_places_before" }),
   ];

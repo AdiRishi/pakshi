@@ -17,6 +17,6 @@ export { dropUnused } from "./schema/drop-unused.ts";
 export { AfterDeleting, deletedRecords } from "./writing/after-deleting.ts";
 export { type FoundRecord, type RecordName } from "./writing/looking.ts";
 export { Records, type RecordToMake } from "./writing/records.ts";
-export { toCsv, type Cell } from "./studio/records/csv.ts";
+export { toCsv, type Cell } from "./studio/sheets/csv.ts";
 export { sitemapRoutes } from "./sitemap/routes.ts";
 export { Collections } from "./schema/collections.ts";

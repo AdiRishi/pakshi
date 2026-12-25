@@ -66,7 +66,7 @@ export const cancelOrder = Effect.fn("shop.cancelOrder")(function* ({
     amount: null,
     keep: false,
     once: null,
-    why: `${staff?.name ?? "A colleague"} cancelled the order in Studio.`,
+    cause: { _tag: "staff", name: staff?.name ?? "" },
   });
   return null;
 });

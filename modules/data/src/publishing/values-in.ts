@@ -1,11 +1,8 @@
-import type { FieldDefinition, Json } from "@repo/definition";
+import { fieldIn, isTranslated, type Json } from "@repo/definition";
 import { keyOf, type Stored, storedOr } from "@repo/fields";
 
 import { fieldsOf, type Collection } from "../schema/layout.ts";
 import type { Draft } from "./draft.ts";
-
-export const isTranslated = (field: FieldDefinition) =>
-  "translated" in field && field.translated === true;
 
 /**
  * The values of an entry in one language. A field that became translated has its old value in the
@@ -28,7 +25,7 @@ export function valuesIn(
       : key in shared
         ? shared
         : own;
-    return [key, known[key] ?? storedOr(name, field, {})];
+    return [key, known[key] ?? storedOr(name, fieldIn(field, language), {})];
   });
   return Object.fromEntries(values);
 }

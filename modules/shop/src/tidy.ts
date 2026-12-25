@@ -41,7 +41,7 @@ export const tidy = Effect.fn("shop.tidy")(function* () {
           amount: null,
           keep: false,
           once: null,
-          why: "Nobody came back for the order.",
+          cause: { _tag: "site" },
         });
     const ids = old.map(({ id }) => id);
     yield* forgetUnpaid(ids);

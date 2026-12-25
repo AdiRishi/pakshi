@@ -61,7 +61,7 @@ function Sightings() {
   const add = useServerFn(addSighting);
   return (
     <main>
-      <form action={(data) => add({ data }).then(() => router.invalidate())}>
+      <form action={(data) => add({ data }).then(() => router.invalidate({ sync: true }))}>
         <input type="file" name="photo" accept="image/*" required aria-label="Photo" />
         <input name="species" required aria-label="Species" />
         <button>Send</button>

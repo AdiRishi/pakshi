@@ -20,11 +20,21 @@ If nobody can answer questions, write `pakshi.json` first: `{ "account": "<accou
 
 The live site starts empty. What you wrote in Studio on your computer stays there. To bring in the articles of an old website, [import them](./import.mdx).
 
+## Try the live site as a visitor
+
+```sh
+npx pakshi sign-in asha@example.com
+```
+
+It prints a link that signs you in on the website with the account of this address, without a code by email. So you can try a site with accounts before its email domain works. The link works once, for an hour. Where anyone can join, it can also make a new account. With `join: "invited"`, staff [add the person in Studio](./accounts.mdx#only-people-who-were-invited) first.
+
+This is for visitors. For Studio, use `pakshi owner`.
+
 ## What the account needs
 
 - **R2 turned on.** The owner opens **R2** once in the Cloudflare dashboard and accepts its terms.
 - **The Workers Paid plan,** if the site sends email to visitors, also for sign-in codes.
-- **The domain of `email.from`** set up in [Cloudflare Email Service](https://developers.cloudflare.com/email-service/). Until then no email arrives, so nobody can sign in. `pakshi deploy` says when it is missing and where to add it, and puts the site online all the same.
+- **The domain of `email.from`** set up in [Cloudflare Email Service](https://developers.cloudflare.com/email-service/). Until then no email arrives, so nobody can sign in with a code. `pakshi deploy` says when it is missing and where to add it, and puts the site online all the same.
 - **An API token,** if you use one, with these permissions for the account: Workers Scripts, D1, Workers R2 Storage and Queues to edit, and Account Settings to read. A domain also needs Zone to read, and so does the check of `email.from`, with Email Sending to read. A site with `search` needs Vectorize to edit.
 
 ## Secrets

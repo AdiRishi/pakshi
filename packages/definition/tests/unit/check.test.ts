@@ -47,6 +47,11 @@ const records = (fields: CollectionDefinition["fields"]): CollectionDefinition =
 });
 it.each<[string, SiteDefinition, string]>([
   [
+    "records that all wait for staff",
+    siteOf({ parcels: { ...records({ name: text }), waiting: {} } }),
+    `The waiting of parcels is empty, so every record would wait for staff forever. Name what is still to be done, as in waiting: { status: "New" }.`,
+  ],
+  [
     "a reference to nothing",
     siteOf({
       bookings: records({
@@ -54,6 +59,34 @@ it.each<[string, SiteDefinition, string]>([
       }),
     }),
     `bookings.parts.roomId points at "rooms", but there is no collection "rooms". The site has bookings.`,
+  ],
+  [
+    "a default that forgets a language",
+    siteOf(
+      {
+        front: {
+          made: "single",
+          fields: { title: { ...text, translated: true, default: { en: "Hi" } } },
+        },
+      },
+      { languages: ["en", "fr"] },
+    ),
+    "The default of front.title has no text for fr. Add it.",
+  ],
+  [
+    "a default that no clock shows",
+    siteOf({ hours: { made: "single", fields: { opens: { kind: "time", default: "9:00" } } } }),
+    `The default of hours.opens is "9:00", which isn't a time of day. Write it as in "09:00" or "18:30".`,
+  ],
+  [
+    "a translated text inside a list",
+    siteOf({
+      front: {
+        made: "single",
+        fields: { rows: { kind: "list", fields: { title: { ...text, translated: true } } } },
+      },
+    }),
+    "front.rows.title is translated inside a list, and a list is the same in every language. Remove translated, or use a translated field.richText with blocks instead of the list.",
   ],
   [
     "a path without its slug",

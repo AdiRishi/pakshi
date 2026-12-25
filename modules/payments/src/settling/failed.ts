@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import { Books } from "../books/books.ts";
 import { together } from "../books/change.ts";
 import { recordFor, type Attempt, type Payment, type Subscription } from "../books/rows.ts";
+import type { Reason } from "../provider/index.ts";
 import { announce } from "../receipts/announce.ts";
 import { changeAccess } from "../renewing/access.ts";
 import { periodOf } from "../renewing/calendar.ts";
@@ -15,7 +16,7 @@ import { siteTimeZone } from "../site.ts";
 import { freePlaces } from "./places.ts";
 
 export interface Failure {
-  readonly reason: string;
+  readonly reason: Reason;
   /** The bank wants the buyer to approve this one. */
   readonly needsBuyer?: true;
   /** The buyer or the bank ended it, so nobody can use the card again. */
@@ -31,21 +32,29 @@ export const giveUp = Effect.fnUntraced(function* (
   const { sql, payments, subscriptions, attempts, note } = yield* Books;
   const { reason } = failure;
   const failed = together(
-    attempts.change(attempt, { state: "failed", reason, lookAt: null }),
+    attempts.change(attempt, {
+      state: "failed",
+      failedAt: yield* Clock.currentTimeMillis,
+      lookAt: null,
+    }),
     sql`UPDATE payments_subscriptions SET changing = NULL, version = version + 1
       WHERE changing = ${attempt.id}`,
   );
   if (!payment || payment.state === "paid" || payment.state === "closed") return failed;
+  // It was given up before, so this is the same failure once more.
+  if (attempt.state === "late") return failed;
   const about = { payment: payment.id, subscription: payment.subscriptionId };
-  if (!wasTried(attempt)) return together(failed, yield* note(about, `Nobody paid. ${reason}`));
+  const noted = yield* note(about, { _tag: "not_paid", reason });
+  if (!wasTried(attempt)) return together(failed, noted);
 
   const one = yield* subscriptions.one(payment.subscriptionId);
   return together(
     failed,
-    yield* note(about, reason),
+    noted,
     payments.unchanged(payment),
     one && one.nextPayment === payment.id
-      ? yield* periodUnpaid(one, payment, failure)
+      ? // A bank can try again by itself, and that is still the same charge.
+        yield* periodUnpaid(one, payment, failure, attempt.failedAt !== null)
       : yield* saleUnpaid(attempt, payment),
   );
 });
@@ -71,10 +80,11 @@ const periodUnpaid = Effect.fnUntraced(function* (
   one: Subscription,
   payment: Payment,
   { needsBuyer, revoked }: Failure,
+  isCounted: boolean,
 ) {
   const { payments, subscriptions } = yield* Books;
   const now = yield* Clock.currentTimeMillis;
-  const failures = one.failures + 1;
+  const failures = isCounted ? one.failures : one.failures + 1;
   const about = { payment: payment.id, subscription: one.id };
   // A plan that waits for the time that this charge would have paid can start at once.
   const next = yield* subscriptions.one(one.replacedBy);

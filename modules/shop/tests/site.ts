@@ -72,6 +72,7 @@ declare global {
 export const minute = 60_000;
 export const day = 24 * 60 * minute;
 const address = "https://loom.example";
+const about = (title: string) => ({ title, settings: {}, learnsAddress: true });
 
 const shop: NonNullable<SiteDefinition["shop"]> = {
   path: "/$language/products/$slug",
@@ -128,7 +129,13 @@ export async function openShop() {
         id,
         require: Effect.die(new Error("Nothing in a shop needs an account.")),
         query: Effect.map(id, (one) => sql<object>`SELECT ${one}`),
-      }).pipe(Context.add(Accounts, { describe, exists: () => sql<object>`SELECT 1` }));
+      }).pipe(
+        Context.add(Accounts, {
+          describe,
+          findByEmail: () => Effect.succeed(null),
+          exists: () => sql<object>`SELECT 1`,
+        }),
+      );
     }),
   );
   const outside = Layer.mergeAll(
@@ -137,6 +144,7 @@ export async function openShop() {
       readBytes: () => Effect.undefined,
       use: () => [],
       forget: () => Effect.runSync(Effect.die(new Error("Nothing is deleted for good here."))),
+      erase: () => Effect.succeed([]),
       usersOf: () => Effect.succeed([]),
       describe: () => Effect.succeed(new Map()),
     }),
@@ -159,6 +167,8 @@ export async function openShop() {
     Providers,
     Effect.map(inDatabase, (store) =>
       Providers.of({
+        about,
+        missing: () => Effect.succeed([]),
         get: () => Effect.succeed(pretendProvider({ bank: pretendBank(store) })),
         connect: () => Effect.void,
       }),
@@ -178,7 +188,7 @@ export async function openShop() {
   const runtime = <A, E>(work: Effect.Effect<A, E, Services>) =>
     Effect.runPromise(atTime(() => now, Effect.provideContext(work, context)));
 
-  const modules = [dataModule, pagesModule, accessModule, paymentsModule(() => []), shopModule];
+  const modules = [dataModule, pagesModule, accessModule, paymentsModule(about), shopModule];
   await runtime(
     migrate([
       { module: "releases", migrations: releaseMigrations },

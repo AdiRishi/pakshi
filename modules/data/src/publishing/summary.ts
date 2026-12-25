@@ -44,7 +44,7 @@ export function draftsOf(collection: Collection, language: string, isDeleted = f
   const { name, table, fields } = collection;
   return {
     ...collection,
-    source: `(SELECT n.id, n.revision, n.changed, n.rewritten, n.publish_at, n.publish_languages,
+    source: `(SELECT n.id, ${literal(language)} AS language, n.revision, n.changed, n.rewritten, n.publish_at, n.publish_languages,
         n.publish_problem, n.updated_at, n.updated_by, n.deleted_at,
         (SELECT min(l.published_at) FROM ${identifier(table)} l WHERE l.id = n.id) AS published_at,
         coalesce(n.summary -> ${literal(`$."${language}"`)}, '{}') AS more, n.summary AS anywhere

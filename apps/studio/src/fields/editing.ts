@@ -9,7 +9,7 @@ export type Problem = StaffRefusal["problems"][number];
 export interface Editing {
   /** The collection that has these fields. An action's input has the one it belongs to. */
   readonly collection: string;
-  readonly area: "content" | "records";
+  readonly area: "content" | "records" | "accounts";
   /** The language that somebody writes in, or the first one of the site. */
   readonly language: string;
   readonly titles: Titles;

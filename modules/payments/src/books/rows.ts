@@ -56,8 +56,37 @@ const closedReasons = [
 ] as const;
 
 /** Why a subscription is over. A site gets the same words with `subscription.ended`. */
-const endedReasons = ["refunded", "not_renewed", "payment_failed", "removed"] as const;
+export const endedReasons = ["refunded", "not_renewed", "payment_failed", "removed"] as const;
 export type EndedReason = (typeof endedReasons)[number];
+
+/** Why money that arrived pays for nothing, so that all of it goes back. */
+export const unusableReasons = [
+  "paid_already",
+  "cancelled",
+  /** The price or the thing changed after the buyer agreed. */
+  "terms_changed",
+  "owned",
+  "same_plan",
+  "other_plan",
+  /** The older plan ended, or the credit from it went back. */
+  "older_plan_changed",
+  "plan_over",
+  "place_gone",
+  "undeliverable",
+] as const;
+export type UnusableReason = (typeof unusableReasons)[number];
+
+export const Amount = Schema.Struct({ minor: Schema.Int, currency: Schema.String });
+
+/** Who or what sent money back. */
+export const Cause = Schema.TaggedUnion({
+  site: {},
+  staff: { name: Schema.String },
+  unusable: { because: Schema.Literals(unusableReasons) },
+  dispute: { amount: Amount },
+  dashboard: { amount: Amount, provider: Schema.String },
+});
+export type Cause = typeof Cause.Type;
 
 const refundKinds = [
   /** Pakshi gives it back, because the site or staff said so. */
@@ -77,6 +106,8 @@ export const Payment = Schema.Struct({
   secret: Schema.String,
   title: Schema.String,
   price: Schema.Int,
+  /** What a plan costs the first time, if that is another amount. */
+  firstPrice: Maybe,
   amount: Schema.Int,
   currency: Schema.String,
   credit: Schema.Int,
@@ -192,13 +223,14 @@ export const Attempt = Schema.Struct({
   state: Schema.Literals(attemptStates),
   theirs: Text,
   reference: Text,
-  reason: Text,
   expiresAt: Maybe,
   /** When Pakshi asks how it stands. It says nothing else. */
   lookAt: Maybe,
   looks: Schema.Int,
   createdAt: Time,
   paidAt: Maybe,
+  /** When it last failed. Money can still come after that. */
+  failedAt: Maybe,
 });
 export type Attempt = typeof Attempt.Type;
 
@@ -213,8 +245,7 @@ export const Refund = Schema.Struct({
   amount: Schema.Int,
   currency: Schema.String,
   kind: Schema.Literals(refundKinds),
-  /** For staff, in a sentence. */
-  why: Schema.String,
+  cause: json(Cause),
   target: Text,
   once: Text,
   asked: Maybe,
@@ -222,7 +253,6 @@ export const Refund = Schema.Struct({
   /** Our name for it at the provider. A new try after a bank refused has a new one. */
   name: Schema.String,
   tries: Schema.Int,
-  reason: Text,
   lookAt: Maybe,
   createdAt: Time,
   doneAt: Maybe,
@@ -235,25 +265,22 @@ type Given<Row, Defaults extends keyof Row> = Omit<Row, Defaults> & Partial<Pick
 export const newAttempt = (
   attempt: Given<
     Attempt,
-    "state" | "theirs" | "reference" | "reason" | "expiresAt" | "looks" | "paidAt"
+    "state" | "theirs" | "reference" | "expiresAt" | "looks" | "paidAt" | "failedAt"
   >,
 ): Attempt => ({
   state: "asked",
   theirs: null,
   reference: null,
-  reason: null,
   expiresAt: null,
   looks: 0,
   paidAt: null,
+  failedAt: null,
   ...attempt,
 });
 
 /** Money that Pakshi gives back, and that it hasn't asked the provider for. */
 export const newRefund = (
-  refund: Given<
-    Omit<Refund, "name">,
-    "target" | "once" | "asked" | "state" | "tries" | "reason" | "doneAt"
-  >,
+  refund: Given<Omit<Refund, "name">, "target" | "once" | "asked" | "state" | "tries" | "doneAt">,
 ): Refund => ({
   name: refund.id,
   target: null,
@@ -261,7 +288,6 @@ export const newRefund = (
   asked: null,
   state: "asked",
   tries: 0,
-  reason: null,
   doneAt: null,
   ...refund,
 });

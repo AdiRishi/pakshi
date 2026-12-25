@@ -7,6 +7,7 @@ import { checkPath } from "./check/path.ts";
 import { checkSchedule } from "./check/schedule.ts";
 import { checkShop } from "./check/shop.ts";
 import { checkShowIf } from "./check/show-if.ts";
+import { checkWaiting } from "./check/waiting.ts";
 import { isOfShop } from "./shop.ts";
 import type { CollectionDefinition, SiteDefinition } from "./site.ts";
 
@@ -33,6 +34,7 @@ export function checkDefinition(site: Checked): readonly string[] {
       ...checkPath(name, collection),
       ...checkCapacity(name, collection, site),
       ...checkShowIf(name, collection),
+      ...checkWaiting(name, collection),
     ]),
     ...checkDeleting(site),
     ...checkFields("accounts", site.accounts?.fields ?? {}, site, null),

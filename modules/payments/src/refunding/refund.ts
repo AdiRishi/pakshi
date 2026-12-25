@@ -1,15 +1,16 @@
 import { Records, refusalOf } from "@repo/data";
-import { Call, Refusal } from "@repo/runtime";
+import { Call, hash, Refusal, staffRefusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
 import { again, Books } from "../books/books.ts";
 import { together } from "../books/change.ts";
-import type { Payment } from "../books/rows.ts";
+import type { Cause, Payment } from "../books/rows.ts";
 import type { PaymentsInput } from "../contract/index.ts";
 import { actAt } from "../jobs.ts";
 import { endNow } from "../renewing/over.ts";
 import { closeNextPayment, stopRenewing } from "../renewing/stop.ts";
+import type { ReturnFacts } from "../rules/returns.ts";
 import type { RecordName } from "../rules/taking-over.ts";
 import { freePlaces } from "../settling/places.ts";
 import { invalid, nameOf } from "../starting/sale.ts";
@@ -22,11 +23,16 @@ export interface RefundRequest {
   readonly amount: { readonly minor: number; readonly currency: string } | null;
   readonly keep: boolean;
   readonly once: string | null;
-  /** For the story of the payment. */
-  readonly why: string;
+  readonly cause: Cause;
+  /** What `stateOf` said when staff looked. Something else since then stops the refund. */
+  readonly seen?: string;
   /** What another module saves in the same batch, such as the things that came back. */
   readonly also?: readonly Statement<object>[];
 }
+
+/** Names everything that a refund is worked out from, so that staff agree to what they saw. */
+export const stateOf = ({ goes, payments, subscriptions }: ReturnFacts) =>
+  hash(JSON.stringify([goes, payments, subscriptions]));
 
 export const refund = Effect.fn("payments.refund")(function* (
   input: PaymentsInput<"payments.refund">,
@@ -48,7 +54,7 @@ export const refund = Effect.fn("payments.refund")(function* (
     amount: amount && { minor: amount.$money[0], currency: amount.$money[1] },
     keep,
     once,
-    why: "The site asked for it.",
+    cause: { _tag: "site" },
   });
 });
 
@@ -62,7 +68,7 @@ export const startRefund = (request: RefundRequest) =>
   );
 
 const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
-  const { target, amount, keep, once, why, also = [] } = request;
+  const { target, amount, keep, once, cause, seen, also = [] } = request;
   const { sql, save, payments, refunds } = yield* Books;
   const records = yield* Records;
   const name =
@@ -71,10 +77,15 @@ const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
     const [before] = yield* refunds.find(sql`target = ${name} AND once = ${once}`);
     if (before && before.asked === (amount?.minor ?? null)) return;
     if (before)
-      return yield* invalid(
-        `"${once}" went back already, with another amount.`,
-        "Choose another name in once if this is a second refund.",
-      );
+      return yield* new Refusal({
+        code: "invalid",
+        message: `"${once}" went back already, with another amount.`,
+        fix: "Choose another name in once if this is a second refund.",
+        words: {
+          en: "Your first try worked, with another amount. Close this to see what went back.",
+          fr: "Votre premier essai a réussi, avec un autre montant. Fermez cette fenêtre pour voir ce qui a été remboursé.",
+        },
+      });
   }
 
   let subject: Parameters<typeof readFacts>[0];
@@ -105,6 +116,11 @@ const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
   }
 
   const facts = yield* readFacts(subject);
+  if (seen !== undefined && seen !== (yield* stateOf(facts)))
+    return yield* staffRefusal("condition", {
+      en: "Something changed while you were looking, for example a colleague gave money back. Look at the amounts again.",
+      fr: "Quelque chose a changé entre-temps, par exemple un collègue a déjà remboursé. Vérifiez à nouveau les montants.",
+    });
   const plan = yield* planOrRefuse(
     {
       target,
@@ -117,7 +133,7 @@ const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
   );
   const change = yield* carryOut(facts, plan, {
     request: crypto.randomUUID(),
-    why,
+    cause,
     target: name,
     once,
     asked: amount?.minor ?? null,
@@ -140,7 +156,7 @@ const stopPayment = Effect.fnUntraced(function* (payment: Payment, isPart: boole
       payments.change(payment, { state: "closed", closedBecause: "cancelled", heldUntil: null }),
       yield* freePlaces(payment),
       yield* Effect.forEach(waiting, ({ id }) => actAt("attempt", id)),
-      yield* note({ payment: payment.id }, "It was cancelled before it was paid."),
+      yield* note({ payment: payment.id }, { _tag: "cancelled_unpaid" }),
     ),
   );
 });

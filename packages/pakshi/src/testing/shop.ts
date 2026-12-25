@@ -6,7 +6,6 @@ import {
 } from "@repo/definition";
 import type { createStaffClient } from "@repo/staff-client";
 
-import { encodeFields } from "../data/encode.ts";
 import type { New } from "../data/field-values.ts";
 import type { Money } from "../data/money.ts";
 import type { ValueObject } from "../data/value.ts";
@@ -69,46 +68,24 @@ const wire = ({ minor, currency }: Money) => wireMoney(minor, currency);
 
 interface Studio {
   readonly definition: Definition;
+  /** Publishes an entry in the first language of the site. */
+  readonly publish: (collection: string, values: ValueObject) => Promise<{ readonly id: string }>;
   readonly staff: ReturnType<typeof createStaffClient>;
   /** Waits until everything that follows from a change is done. */
   readonly settle: () => Promise<void>;
 }
 
 /** Does in Studio what staff do with a shop. */
-export function shopAsStaff({ definition, staff, settle }: Studio) {
+export function shopAsStaff({ definition, publish, staff, settle }: Studio) {
   const [language] = definition.languages;
   /** The product of each variant that a test made. */
   const products = new Map<string, string>();
   const categories = new Map<string, string>();
 
-  const publish = async (
-    collection: string,
-    id: string,
-    values: ValueObject,
-    before: string | null = null,
-  ) => {
-    const files: File[] = [];
-    const entry = { collection, id };
-    const { fields = {} } = definition.collections[collection] ?? {};
-    const { revision } = await staff.call(
-      "content.save_draft",
-      {
-        ...entry,
-        language,
-        values: encodeFields(fields, values, { name: collection, files }),
-        seo: null,
-        revision: before,
-      },
-      files,
-    );
-    await staff.call("content.publish", { ...entry, languages: [language], revision });
-    await settle();
-  };
   const categoryOf = async (title: string) => {
     const known = categories.get(title);
     if (known !== undefined) return known;
-    const id = crypto.randomUUID();
-    await publish(categoriesCollection, id, { title });
+    const { id } = await publish(categoriesCollection, { title });
     categories.set(title, id);
     return id;
   };
@@ -141,7 +118,6 @@ export function shopAsStaff({ definition, staff, settle }: Studio) {
       images = [],
       ...values
     }: NewProduct & ValueObject) {
-      const id = crypto.randomUUID();
       const categoryIds: string[] = [];
       for (const title of titles) categoryIds.push(await categoryOf(title));
       const made = variants.map(({ options = {}, price, was, stock = null }) => ({
@@ -153,7 +129,7 @@ export function shopAsStaff({ definition, staff, settle }: Studio) {
           was: was ?? null,
         },
       }));
-      await publish(productsCollection, id, {
+      const { id } = await publish(productsCollection, {
         ...values,
         images: images.map((image) => ({ image })),
         categoryIds,

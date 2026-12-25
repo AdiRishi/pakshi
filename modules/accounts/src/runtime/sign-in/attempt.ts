@@ -48,8 +48,24 @@ export const startAttempt = Effect.fnUntraced(function* (email: string | null, r
   const save = sql`INSERT INTO accounts_sign_ins (id, email, code, return_to, expires_at)
     VALUES (${yield* hash(secret)}, ${email}, ${email === null ? null : yield* hash(secret, code)},
       ${returnTo}, ${expires})`;
-  const cookie: NewCookie = { kept: "sign-in", value: secret, seconds: detailsMinutes * 60 };
-  return { secret, code, save, cookie };
+  return { secret, code, save, cookie: keepAttempt(secret) };
+});
+
+/** Starts one that needs no code, for the browser that brings the secret. */
+export const startProven = Effect.fnUntraced(function* (email: string, returnTo: string) {
+  const { sql } = yield* Database;
+  const secret = newSecret();
+  const expiresAt = (yield* Clock.currentTimeMillis) + detailsMinutes * 60_000;
+  yield* sql`INSERT INTO accounts_sign_ins (id, email, proven, return_to, expires_at)
+    VALUES (${yield* hash(secret)}, ${email}, 1, ${returnTo}, ${expiresAt})`;
+  return { secret, expiresAt };
+});
+
+/** From then on, the browser goes on with this attempt. */
+export const keepAttempt = (secret: string): NewCookie => ({
+  kept: "sign-in",
+  value: secret,
+  seconds: detailsMinutes * 60,
 });
 
 const columns = "id, email, code, tries, proven, return_to";
@@ -57,9 +73,13 @@ const columns = "id, email, code, tries, proven, return_to";
 const secretIn = ({ headers, url }: Visit) => readVisitorCookie(headers, "sign-in", url);
 
 /** The attempt of this browser, if it still has time. */
-export const findAttempt = Effect.fnUntraced(function* (visit: Visit) {
+export const findAttempt = (visit: Visit) => {
   const secret = secretIn(visit);
-  if (secret === null) return null;
+  return secret === null ? Effect.succeed(null) : findBySecret(secret);
+};
+
+/** The attempt behind a secret, if it still has time. */
+export const findBySecret = Effect.fnUntraced(function* (secret: string) {
   const { sql } = yield* Database;
   const now = yield* Clock.currentTimeMillis;
   const find = SqlSchema.findOneOption({

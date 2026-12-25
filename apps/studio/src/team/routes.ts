@@ -11,7 +11,7 @@ export const teamRoute = createRoute({
   staticData: {
     menu: ({ areas, t }) =>
       areas.includes("team")
-        ? [{ group: "manage", label: t("team.title"), icon: Users, link: { to: "/team" } }]
+        ? [{ group: "manage", label: t("menu.team"), icon: Users, link: { to: "/team" } }]
         : [],
   },
 });

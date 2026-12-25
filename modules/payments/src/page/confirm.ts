@@ -226,14 +226,14 @@ const refusedBy = Effect.fnUntraced(function* (
   const { sql, save, alertStaff } = yield* Books;
   yield* save(
     together(
-      sql`UPDATE payments_attempts SET state = 'failed', reason = ${message}, look_at = NULL
+      sql`UPDATE payments_attempts SET state = 'failed', look_at = NULL
         WHERE id = ${attempt.id} AND state IN ('asked', 'open')`,
       sql`UPDATE payments_subscriptions SET changing = NULL, version = version + 1
         WHERE changing = ${attempt.id}`,
       yield* alertStaff(
         `refused:${attempt.provider}`,
         { payment: attempt.paymentId, subscription: attempt.subscriptionId },
-        `${provider.name} refused to open a payment page, so nobody can pay. ${message}`,
+        { _tag: "page_refused", provider: provider.name, said: message },
       ),
     ),
   );

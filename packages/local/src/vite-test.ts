@@ -12,10 +12,11 @@ const setup = "virtual:pakshi/test-setup";
 /** `pakshi/testing` finds the site's pages here, because only Vite can load them. */
 const setupCode = `
 import { env } from "cloudflare:workers";
-import handler from "@tanstack/react-start/server-entry";
+import { createServerEntry } from "@tanstack/react-start/server-entry";
+import handler from "virtual:tanstack-start-server-entry";
 
 import.meta.glob("/src/handlers/**/*.{ts,tsx}", { eager: true });
-globalThis[Symbol.for("pakshi/testing")] = { handler, bindings: env };
+globalThis[Symbol.for("pakshi/testing")] = { handler, createServerEntry, bindings: env };
 `;
 
 const runtime = "pakshi-runtime";

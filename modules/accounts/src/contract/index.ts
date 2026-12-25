@@ -21,6 +21,19 @@ export const AccountsCalls = calls(
     output: Schema.NullOr(Account),
     reads: true,
   }),
+  /** One page of all accounts, the newest first. */
+  call("accounts.page", {
+    input: {
+      where: Values,
+      limit: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 })),
+      cursor: Schema.NullOr(Schema.String),
+    },
+    output: Schema.Struct({
+      items: Schema.Array(Account),
+      nextCursor: Schema.NullOr(Schema.String),
+    }),
+    reads: true,
+  }),
   /** If there is an account with this email, it comes back unchanged. */
   call("accounts.add", {
     /** `email`, perhaps `name`, and the site's own fields. */
@@ -57,6 +70,13 @@ const Person = Schema.Struct({
   /** Milliseconds since 1970. */
   createdAt: Schema.Int,
 });
+const OpenedPerson = Schema.Struct({
+  ...Person.fields,
+  /** Goes back with a change. If the account has changed since, that is refused with `condition`. */
+  version: Schema.String,
+  /** The site's own fields, also the private ones. */
+  values: Values,
+});
 const staff = { area: "records" } as const;
 
 /** What staff ask for in Studio. */
@@ -71,12 +91,31 @@ export const AccountsStaffCalls = calls(
     }),
     staff,
   }),
-  /** One of them with the site's own fields, also the private ones. */
-  call("accounts.open", {
-    input: { id: Schema.String },
-    output: Schema.Struct({ ...Person.fields, values: Values }),
+  call("accounts.open", { input: { id: Schema.String }, output: OpenedPerson, staff }),
+  /** For somebody who hasn't signed in yet. An email that has an account is a `duplicate`. */
+  call("accounts.create", {
+    input: {
+      /** `email`, perhaps `name`, and the site's own fields. */
+      person: Values,
+      /** Tells them by email how to sign in. */
+      invite: Schema.Boolean,
+    },
+    output: OpenedPerson,
     staff,
   }),
+  /** Also what the person can't change, which are the fields with `readOnly`. */
+  call("accounts.change", {
+    input: {
+      id: Schema.String,
+      version: Schema.String,
+      /** Only what they changed: `name` and the site's own fields. */
+      values: Values,
+    },
+    output: OpenedPerson,
+    staff,
+  }),
+  /** Sends the email from `accounts.create`, also a second time. */
+  call("accounts.invite", { input: { id: Schema.String }, output: Schema.Void, staff }),
   /** Deletes an account with everything that belongs to it. */
   call("accounts.delete", {
     input: { id: Schema.String },

@@ -7,14 +7,14 @@ import * as Effect from "effect/Effect";
 import { Books } from "../books/books.ts";
 import { together, type Change } from "../books/change.ts";
 import { nameFor } from "../books/names.ts";
-import { newRefund, type Subscription } from "../books/rows.ts";
+import { newRefund, type Cause, type Subscription } from "../books/rows.ts";
 import { Goods, soldBy } from "../goods.ts";
 import { actAt } from "../jobs.ts";
-import { moneyText } from "../money-text.ts";
 import { announce } from "../receipts/announce.ts";
 import { endAccess } from "../renewing/access.ts";
 import { endNow } from "../renewing/over.ts";
 import { closeNextPayment } from "../renewing/stop.ts";
+import { totalOf } from "../rules/money.ts";
 import {
   planReturn,
   type ReturnPart,
@@ -45,14 +45,21 @@ const refusals = {
 
 const refusalOfReturn = (why: ReturnRefusal) => {
   const [message, fix] = refusals[why];
-  return new Refusal({ code: "invalid", message, fix });
+  return new Refusal({
+    code: "invalid",
+    message,
+    fix,
+    ...(why === "too_much" && {
+      words: { en: "This is more than is left.", fr: "C'est plus que ce qui reste." },
+    }),
+  });
 };
 
 /** Who asked, and what for. */
 export interface Asked {
   /** The same for all parts of one decision. */
   readonly request: string;
-  readonly why: string;
+  readonly cause: Cause;
   readonly target: string;
   readonly once: string | null;
   readonly asked: number | null;
@@ -97,12 +104,18 @@ export const carryOut = Effect.fnUntraced(function* (
         sql`UPDATE payments SET cancelled_at = ${now}, version = version + 1 WHERE id = ${id}`,
     ),
     yield* tellWhatWentBack(plan, asked, emptied),
-    yield* Effect.forEach(new Set(plan.parts.map(({ payment }) => payment)), (payment) =>
-      note({ payment }, describe(facts, plan.parts, payment, asked.why)),
+    yield* Effect.forEach(
+      Map.groupBy(plan.parts, ({ payment }) => payment),
+      ([payment, parts]) => {
+        const minor = totalOf(parts);
+        const currency = rows.payments.get(payment)?.currency ?? "GBP";
+        const amount = { minor, currency };
+        return note({ payment }, { _tag: "going_back", amount, cause: asked.cause });
+      },
     ),
     !plan.parts.length &&
       (yield* Effect.forEach(plan.closes, (payment) =>
-        note({ payment }, `It was cancelled. ${asked.why}`),
+        note({ payment }, { _tag: "cancelled", cause: asked.cause }),
       )),
   );
 });
@@ -152,21 +165,10 @@ const emptiedBy = ({ rows }: ReadFacts, { closes }: ReturnPlan) =>
     return payment !== undefined && payment.amount === 0 && payment.cancelledAt === null;
   });
 
-const describe = (
-  { rows }: ReadFacts,
-  parts: readonly ReturnPart[],
-  payment: string,
-  why: string,
-) => {
-  const minor = parts.reduce((sum, part) => sum + (part.payment === payment ? part.amount : 0), 0);
-  const currency = rows.payments.get(payment)?.currency ?? "GBP";
-  return `${moneyText({ minor, currency }, "en")} goes back. ${why}`;
-};
-
 /** Takes the money out of the books, and makes a job for each card that gets some of it. */
 const writeRefunds = Effect.fnUntraced(function* (
   parts: readonly ReturnPart[],
-  { request, why, target, once, asked }: Asked,
+  { request, cause, target, once, asked }: Asked,
 ) {
   const { sql, payments, refunds } = yield* Books;
   const now = yield* Clock.currentTimeMillis;
@@ -198,7 +200,7 @@ const writeRefunds = Effect.fnUntraced(function* (
             amount,
             currency: source.currency,
             kind: "asked",
-            why,
+            cause,
             target,
             once,
             asked,

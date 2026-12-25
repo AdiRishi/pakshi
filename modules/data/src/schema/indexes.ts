@@ -1,7 +1,9 @@
 import type { CapacityRule } from "@repo/definition";
+import { holdsMany } from "@repo/fields";
 
 import { valueOf } from "../conditions/sql.ts";
-import { holdsMany, isContent, type Collection } from "./layout.ts";
+import { waitingIn } from "../conditions/waiting.ts";
+import { isContent, type Collection } from "./layout.ts";
 import { identifier } from "./text.ts";
 
 export interface Index {
@@ -26,16 +28,19 @@ export function indexesOf(collection: Collection): readonly Index[] {
   const { table, definition } = collection;
   const { indexes = [], unique = [], capacity = [], owned } = definition;
   const content = isContent(definition);
-  const newest = content ? ["published_at", "id"] : ["created_at", "id"];
+  // Every index of SQLite ends with the row's own number, which says who was first in one batch.
+  const newest = content ? ["published_at", "id"] : ["created_at"];
+  const waiting = waitingIn(collection, identifier(table));
   const value = (name: string) => valueOf(collection, name, identifier(table));
-  const make = (columns: readonly string[], where = ""): Index => {
+  const make = (columns: readonly string[], where?: string): Index => {
+    const rows = `(${[...new Set(columns)].join(", ")})${where === undefined ? "" : ` WHERE ${where}`}`;
     // SQLite wants plain column names here.
-    const list = [...new Set(columns)].join(", ").replaceAll(`${identifier(table)}.`, "");
-    const name = `${table} (${list})${where}`;
+    const text = rows.replaceAll(`${identifier(table)}.`, "");
+    const name = `${table} ${text}`;
     return {
       name,
       table,
-      sql: `CREATE INDEX IF NOT EXISTS ${identifier(name)} ON ${identifier(table)} (${list})${where}`,
+      sql: `CREATE INDEX IF NOT EXISTS ${identifier(name)} ON ${identifier(table)} ${text}`,
     };
   };
   const references = [...collection.fields.values()].filter(
@@ -61,13 +66,11 @@ export function indexesOf(collection: Collection): readonly Index[] {
     ...(content
       ? []
       : [
-          make(["payment_id"], " WHERE payment_id IS NOT NULL"),
-          make(["held_until"], " WHERE held_until IS NOT NULL"),
-          make(["deleted_at"], " WHERE deleted_at IS NOT NULL"),
+          make(["payment_id"], "payment_id IS NOT NULL"),
+          make(["held_until"], "held_until IS NOT NULL"),
+          make(["deleted_at"], "deleted_at IS NOT NULL"),
         ]),
-    ...(definition.made === "form"
-      ? [make(newest, " WHERE handled_at IS NULL AND deleted_at IS NULL")]
-      : []),
+    ...(waiting === undefined ? [] : [make(newest, waiting)]),
   ];
   return [...new Map(wanted.map((index) => [index.name, index])).values()];
 }

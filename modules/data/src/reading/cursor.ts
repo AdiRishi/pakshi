@@ -32,7 +32,8 @@ export const readCursor = (cursor: string, query: string, order: readonly Order[
       onFailure: () =>
         new Refusal({
           code: "invalid",
-          message: "The cursor belongs to another list. Use it with the same filters and orderBy.",
+          message: "This isn't a cursor of this list.",
+          fix: "Pass the nextCursor of the page before, with the same filters and orderBy.",
         }),
     }),
   );
@@ -69,7 +70,7 @@ export function partsAfter(order: readonly Order[], keys: readonly Key[]): reado
       else add(`${value} > ?`, [key], index);
     else if (key !== null) {
       add(`${value} < ?`, [key], index);
-      // The last one is the ID, which is never empty.
+      // The last one is the ID or the row number, which is never empty.
       if (index < order.length - 1) add(`${value} IS NULL`, [], index + 1);
     }
   }

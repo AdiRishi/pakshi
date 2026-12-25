@@ -19,7 +19,7 @@ import { useSite, type Action, type Collection } from "../shell/site.ts";
 
 interface ActionsProps {
   collection: Collection;
-  area: Editing["area"];
+  area: Exclude<Editing["area"], "accounts">;
   id: string;
   /** What it holds, so that a question can offer a day that is in there. */
   values: Values;

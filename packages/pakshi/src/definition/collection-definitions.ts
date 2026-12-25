@@ -21,7 +21,7 @@ export const collectionDefinitions = (data: Collections, extension: string | nul
 
 function collectionDefinition(
   name: string,
-  { fields, showIf, capacity, unique, indexes, ...options }: CollectionOptions,
+  { fields, showIf, capacity, unique, indexes, waiting, ...options }: CollectionOptions,
   extension: string | null,
 ): CollectionDefinition {
   return {
@@ -33,6 +33,7 @@ function collectionDefinition(
         .flat()
         .map(({ when, ...rule }) => ({ ...rule, ...(when && { when: encodeFilter(name, when) }) })),
     }),
+    ...(waiting && { waiting: encodeFilter(name, waiting) }),
     ...(unique && { unique: unique.map((rule) => [rule].flat()) }),
     ...(indexes && { indexes: indexes.map((index) => [index].flat()) }),
   };

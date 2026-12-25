@@ -9,6 +9,6 @@ export const todayRoute = createRoute({
   path: "/",
   component: TodayPage,
   staticData: {
-    menu: ({ t }) => [{ group: "start", label: t("today.title"), icon: Sun, link: { to: "/" } }],
+    menu: ({ t }) => [{ group: "start", label: t("menu.today"), icon: Sun, link: { to: "/" } }],
   },
 });

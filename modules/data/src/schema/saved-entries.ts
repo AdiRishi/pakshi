@@ -99,7 +99,9 @@ function missingValues(collection: Collection): Obstacle[] {
     const depth = path.split(".").length;
     const from = `${source} i${depth}`;
     const item = `i${depth}.value`;
-    if (field.kind === "list") return inside(field.fields, path, from, item, tests);
+    // SQLite gives one row without a value for a list that is `null`.
+    if (field.kind === "list")
+      return inside(field.fields, path, from, item, [...tests, `${item} IS NOT NULL`]);
     if (field.kind !== "blocks") return [];
     return Object.entries(field.types).flatMap(([type, fields]) =>
       inside(fields, `${path}.${type}`, from, item, [

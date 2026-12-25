@@ -109,7 +109,7 @@ export const takeBackAndRefund = Effect.fn("shop.takeBackAndRefund")(function* (
     amount: { minor, currency },
     keep: true,
     once: `shop:${once}`,
-    why: `${staff?.name ?? "A colleague"} took back a part of the order in Studio.`,
+    cause: { _tag: "staff", name: staff?.name ?? "" },
     also: yield* takeIn(order, once, things, minor),
   });
   return null;

@@ -8,6 +8,7 @@ import { checkAll, refuseMistakes } from "./check.ts";
 import { convertEntry, type Converted, type Target } from "./convert.ts";
 import { type ImportFile, lookAtFile, openFile } from "./files.ts";
 import { type NamedEntry, readFolder } from "./read-folder.ts";
+import { readTable } from "./read-table.ts";
 import type { FileField } from "./values.ts";
 
 export interface ImportOptions {
@@ -112,7 +113,17 @@ const uploader = (staff: StaffClient, files: Found) => {
 
 const count = (entries: number) => (entries === 1 ? "1 entry" : `${entries} entries`);
 
-/** Imports a folder into a collection of `content()`. Nothing changes before all of it is right. */
+/** What the folder has for this collection: one file for each entry, or a spreadsheet of records. */
+const readEntries = Effect.fnUntraced(function* (folder: string, target: Target) {
+  if (target.made === "records") return yield* readTable(folder, target);
+  const { entries, mistakes } = yield* readFolder(folder);
+  const [, second] = entries;
+  if (target.made !== "single" || !second) return { entries, mistakes };
+  const text = `${target.collection} is a single, which has only one entry. Leave one file in the folder.`;
+  return { entries, mistakes: [...mistakes, { file: second.file, text }] };
+});
+
+/** Imports a folder into a collection. Nothing changes before all of it is right. */
 export const importFolder = Effect.fn("importFolder")(function* (
   { collection, folder, publish, dryRun }: ImportOptions,
   send: (path: string, init: RequestInit) => Promise<Response>,
@@ -121,7 +132,7 @@ export const importFolder = Effect.fn("importFolder")(function* (
   const staff = createStaffClient({ send });
   const opened = yield* ask(() => staff.call("import.open", { collection }));
   const target: Target = { ...opened, collection };
-  const { entries, mistakes } = yield* readFolder(folder);
+  const { entries, mistakes } = yield* readEntries(folder, target);
   yield* report(`Checking ${count(entries.length)}`);
   const files = yield* lookAtFiles(folder, target, entries);
   const all = findOut(target, entries, files);
@@ -137,21 +148,22 @@ export const importFolder = Effect.fn("importFolder")(function* (
   ]);
   const toSave = all.filter(({ plan }) => plan === "new" || plan === "changed");
   const toPublish = all.filter(
-    ({ plan, isPublished }) => publish && plan !== "left" && !(plan === "same" && isPublished),
+    ({ plan, isPublished }) =>
+      publish && target.made !== "records" && plan !== "left" && !(plan === "same" && isPublished),
   );
   const left = new Set(all.flatMap((one) => (one.plan === "left" ? [one.converted.name] : [])));
 
   if (!dryRun) {
     const upload = uploader(staff, files);
     /** Somebody can open Studio while this runs, and what they save there stays. */
-    const unlessStaffs = ({ converted: { name } }: ToImport, call: () => Promise<null>) =>
+    const unlessStaffs = ({ converted: { name, file } }: ToImport, call: () => Promise<null>) =>
       left.has(name)
         ? Effect.void
         : ask(call).pipe(
             Effect.catchTag("ImportRefused", ({ isStaffs, message }) =>
               isStaffs
                 ? Effect.sync(() => void left.add(name))
-                : new ImportStopped({ reason: `${name}.json can't be imported. ${message}` }),
+                : new ImportStopped({ reason: `${file} can't be imported. ${message}` }),
             ),
           );
     const step = Effect.fnUntraced(function* (doing: string, done: number, of: number) {
@@ -194,6 +206,7 @@ export const importFolder = Effect.fn("importFolder")(function* (
   const namesOf = (some: readonly ToImport[]) =>
     some.map(({ converted }) => converted.name).filter((name) => !left.has(name));
   return {
+    made: target.made,
     new: namesOf(all.filter(({ plan }) => plan === "new")),
     changed: namesOf(all.filter(({ plan }) => plan === "changed")),
     same: namesOf(all.filter(({ plan }) => plan === "same")),

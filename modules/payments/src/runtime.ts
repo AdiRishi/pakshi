@@ -5,7 +5,7 @@ export { Goods, type GoodsKeeper, type Sold } from "./goods.ts";
 export { paymentsLayer, paymentsModule, type PaymentsServices } from "./module.ts";
 export { noticeRoute } from "./notices/receive.ts";
 export { paymentRoutes } from "./page/routes.ts";
-export { Providers } from "./providers.ts";
+export { type AboutProvider, Providers } from "./providers.ts";
 export { afterDeletingLayer } from "./refunding/after-deleting.ts";
 export { startRefund } from "./refunding/refund.ts";
 export { sell, type GoodsSale } from "./starting/start.ts";

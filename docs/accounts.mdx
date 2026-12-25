@@ -3,7 +3,7 @@ title: "Accounts for visitors"
 description: "Let visitors sign in, keep what belongs to them, and invite people."
 ---
 
-Visitors sign in with a code by email, or with Google. Accounts are for people on the website. Staff use Studio and are never accounts.
+Visitors sign in with a code by email, or with Google. Accounts are for people on the website. Staff sign in to Studio, which has nothing to do with accounts.
 
 On this site, members note when they can't come to choir.
 
@@ -101,6 +101,7 @@ function Mine() {
 - `site.accounts.current()` is the visitor's account, or `null`.
 - `site.accounts.require()` sends anyone else to the sign-in page. They come back to the page that they were on.
 - `site.accounts.get(id)` and `get({ email })` find any account.
+- `site.accounts.list({ where: { voice: "Alto" } })` brings a page of them, the newest first, and `all({ where })` every one in a `for await` loop. `where` takes your own fields, `email` and `name`, [as for records](./records.mdx#read). Neither checks who asks. To write to everybody, see [Letters to everybody](./letters.mdx).
 
 ## The pages that Pakshi serves
 
@@ -112,6 +113,8 @@ function Mine() {
 
 They have the name of the site and the colours that staff chose in Studio. Link to them with `<a href>`, because the router doesn't know them. To show one inside a page of your own, name that page in the definition, as in `pages: { signIn: "/welcome", account: "/you" }`, and put `<SignIn />` or `<Account />` from `pakshi/react` on it.
 
+Both are a frame with Pakshi's own page in it. So your styles don't reach them: they keep their font, and take the colours from Studio, under **Settings**. Staff choose those, so tell them which ones fit your design. The frame grows with its content and keeps a minimum height, so there can be empty space below a short page.
+
 ## Records that belong to an account
 
 `owned: true` gives each record an `accountId`, and gives the collection `mine`.
@@ -119,11 +122,50 @@ They have the name of the site and the colours that staff chose in Studio. Link 
 - **`site.data.absences.mine` has the same methods, for the visitor's own records only.** Another person's record is `null`, whatever ID is in the address. Someone who isn't signed in goes to the sign-in page.
 - **`site.data.absences` without `mine` finds everybody's.** Use it in handlers, or after you checked who is asking.
 - `include: { account: true }` adds the owner.
-- When an account is deleted, Pakshi deletes its records.
+- **When an account is deleted, Pakshi deletes its records, and visitors can delete their own account** at `/pakshi/account`. So don't use `owned` for what the business has to keep, such as orders for tomorrow. Use a plain field such as `field.text()` for the account's ID there.
+
+## Accounts that belong to a family, a school or a company
+
+An account is one person. Make a collection for what they belong to, and let each account point at it. This food bank has partners, and several people work at each one:
+
+```ts
+const foodBank = defineSite({
+  name: "Harbour Food Bank",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  email: { from: "hello@harbourfood.example" },
+  accounts: {
+    join: "invited",
+    fields: { partnerId: field.reference({ to: "partners", readOnly: true, optional: true }) },
+  },
+  data: {
+    partners: records({ fields: { name: field.text() } }),
+    parcels: records({
+      fields: { partnerId: field.reference({ to: "partners" }), day: field.date() },
+      indexes: [["partnerId", "day"]],
+    }),
+  },
+});
+
+/** What the visitor's partner has ordered. */
+async function listParcels() {
+  const { partnerId } = await foodBank.accounts.require();
+  if (!partnerId) return [];
+  return (await foodBank.data.parcels.list({ where: { partnerId } })).items;
+}
+```
+
+The parcels belong to the partner, so they stay when one of its people deletes their account. A reference needs `readOnly: true`, because visitors must not choose it. `foodBank.accounts.all({ where: { partnerId } })` finds the people of a partner.
+
+## Helpers who may see only a part
+
+Staff in Studio see [everything that their role opens](./studio.mdx#what-staff-have-already). For thirty volunteers who may see only today, don't make them staff. Give them accounts with a `readOnly` flag, like `leader` above, and build a page for them. Check the flag in each server function, and return only what they need.
 
 ## Only people who were invited
 
-With `join: "invited"`, only people who have an account can sign in. Staff add them in Studio, and your code can too:
+With `join: "invited"`, only people who have an account can sign in. Staff add them in Studio under **People**, where they fill in the account fields and can send an invitation by email. The invitation has a link to the sign-in page. It is in English or French, whichever the site has first in `languages`. `account.created` runs for these people too, so don't send a second welcome from there.
+
+Your code can add people too:
 
 ```ts
 async function invite(email: string) {
@@ -141,7 +183,8 @@ If the person has an account already, `add` returns it unchanged. It also works 
 ## Rules that cost people time
 
 - **The sign-in page asks for every required account field** that isn't `readOnly`. Ask for little, because each question loses people.
-- **Use `readOnly` for what a visitor must not decide,** such as a role. Change it with `site.accounts.update(id, { leader: true })` or in Studio. It needs a default or `optional: true` if anyone can join.
+- **Use `readOnly` for what a visitor must not decide,** such as a role. Staff change it in Studio, and your code with `site.accounts.update(id, { leader: true })`. Every member of staff who sees records can do that, [also a Helper](./studio.mdx#what-staff-have-already). It needs a default or `optional: true` if anyone can join.
+- **Nobody can change the email address of an account,** because whoever reads that inbox can sign in. If it has a mistake, staff delete the account and add the person again.
 - **There are no passwords.** A code by email works for ten minutes. Somebody who comes back within 90 days is still signed in.
 - **`npm run dev` prints the email with the code** in the terminal. In a [test](./testing.mdx), `local.visitor({ email })` is signed in already.
 - **Handlers have no visitor.** `current()` is `null` there, and `require()` and `mine` throw. Use the `accountId` that the event or the record brings.

@@ -32,16 +32,24 @@ export type Read<F extends Fields, P extends boolean, Whole extends boolean = tr
   ]: ValueOf<F[K], P> | (F[K] extends { optional: true } ? null : never);
 }>;
 
-type InputOf<X> =
+type InputOf<X, InTest extends boolean = false> =
   X extends ListField<infer F, any, any>
-    ? readonly Simplify<{ readonly id?: string } & New<F>>[]
+    ? readonly Simplify<{ readonly id?: string } & New<F, InTest>>[]
     : X extends BlocksField<infer B, any, any>
-      ? readonly {
-          [K in keyof B]: Simplify<{ readonly id?: string; readonly type: K } & New<B[K]>>;
-        }[keyof B][]
+      ? readonly BlockInput<B, InTest>[]
       : X extends Field<any, any, infer V, any, any, any>
-        ? V
+        ? V | (InTest extends true ? TextInTest<X> : never)
         : never;
+type BlockInput<B extends Record<string, Fields>, InTest extends boolean> = {
+  [K in keyof B]: Simplify<{ readonly id?: string; readonly type: K } & New<B[K], InTest>>;
+}[keyof B];
+/** Only Studio makes formatted text. A test writes its paragraphs, with blocks between them. */
+type TextInTest<X> = X extends {
+  kind: "richText";
+  blocks: infer B extends Record<string, Fields>;
+}
+  ? string | readonly (string | BlockInput<B, true>)[]
+  : never;
 
 type Needed<F extends Fields> = {
   [K in keyof F]: F[K] extends { optional: true }
@@ -51,11 +59,11 @@ type Needed<F extends Fields> = {
       : K;
 }[keyof F];
 
-/** What your code writes. */
-export type New<F extends Fields> = Simplify<
-  { readonly [K in Needed<F>]: InputOf<F[K]> } & {
+/** What your code writes. A test can also write formatted text. */
+export type New<F extends Fields, InTest extends boolean = false> = Simplify<
+  { readonly [K in Needed<F>]: InputOf<F[K], InTest> } & {
     readonly [K in Exclude<keyof F, Needed<F>>]?:
-      | InputOf<F[K]>
+      | InputOf<F[K], InTest>
       | (F[K] extends { optional: true } ? null : never);
   }
 >;
@@ -80,6 +88,7 @@ type Test<V> = V | { readonly not: V } | { readonly in: readonly V[] };
 export type Filter<X> =
   X extends Field<infer K, infer V, any, infer O, any, any>
     ? | (K extends "text" | "slug" | "date" ? Test<string> | Ordered<string> | Contains : never)
+      | (K extends "time" ? Test<string> | Ordered<string> : never)
       | (K extends "number" ? Test<number> | Ordered<number> : never)
       | (K extends "datetime" ? Ordered<Date> : never)
       | (K extends "money" ? Ordered<V> : never)
@@ -101,6 +110,7 @@ type Filterable =
   | "text"
   | "slug"
   | "date"
+  | "time"
   | "number"
   | "datetime"
   | "boolean"

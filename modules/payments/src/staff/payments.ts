@@ -1,0 +1,103 @@
+import { decimalsOf, readDecimal, wireMoney } from "@repo/definition";
+import { Call, staffRefusal } from "@repo/runtime";
+import * as Effect from "effect/Effect";
+
+import { Books } from "../books/books.ts";
+import { recordFor } from "../books/rows.ts";
+import type { StaffInput } from "../contract/staff.ts";
+import { providerTitle } from "../providers.ts";
+import { totalOf } from "../rules/money.ts";
+import { causeWords } from "../sentences.ts";
+import { alertsAbout } from "./alerts.ts";
+import {
+  accountOfBuyer,
+  contains,
+  isBill,
+  pageSize,
+  paymentLines,
+  storyOf,
+  theirLanguage,
+} from "./lines.ts";
+
+export const missing = () =>
+  staffRefusal("not_found", {
+    en: "This isn't here any more.",
+    fr: "Cela n'existe plus.",
+  });
+
+/** Finds "£12.50" and "12,50 EUR" in the currencies of the site. */
+const costs = Effect.fnUntraced(function* (typed: string) {
+  const { sql } = yield* Books;
+  const { payments } = (yield* Call).release.definition;
+  const number = typed.replaceAll(/\p{Sc}|\p{L}/gu, "").trim();
+  return Object.keys(payments?.currencies ?? {}).flatMap((currency) => {
+    const amount = readDecimal(number, decimalsOf(currency))?.units;
+    return amount === undefined ? [] : [sql`(currency = ${currency} AND amount = ${amount})`];
+  });
+});
+
+const matching = Effect.fnUntraced(function* (search: string) {
+  const { sql } = yield* Books;
+  const typed = search.trim();
+  if (typed === "") return sql`1`;
+  return sql.or([
+    sql`id = ${typed}`,
+    ...(yield* contains(typed, ["title", "buyer_name", "buyer_email"])),
+    ...(yield* costs(typed)),
+  ]);
+});
+
+export const searchPayments = Effect.fnUntraced(function* ({
+  search,
+  show,
+  cursor,
+}: StaffInput<"money.payments">) {
+  const { sql, payments } = yield* Books;
+  // Each of them but the first has an index of its own, so these are the words of that index.
+  const shown = {
+    all: sql`1`,
+    bills: yield* isBill,
+    failed: sql`failed_at IS NOT NULL`,
+    refunded: sql`refunded > 0`,
+  };
+  const { items, nextCursor } = yield* payments.page(
+    sql`${shown[show]} AND ${yield* matching(search)}`,
+    pageSize,
+    cursor,
+  );
+  return { items: yield* paymentLines(items), nextCursor };
+});
+
+export const showPayment = Effect.fnUntraced(function* ({ id }: StaffInput<"money.payment">) {
+  const { sql, payments, attempts, refunds: allRefunds, holdings } = yield* Books;
+  const payment = yield* payments.one(id);
+  if (!payment) return yield* missing();
+  const { currency, credit, creates, opens, metadata, paidBy } = payment;
+  const [line] = yield* paymentLines([payment]);
+  if (!line) return yield* missing();
+  const language = yield* theirLanguage;
+  const left = (yield* holdings([id])).get(id) ?? [];
+  const attempt = yield* attempts.one(paidBy);
+  const refunds = yield* allRefunds.find(sql`source = ${id} OR payment_id = ${id}`);
+  return {
+    ...line,
+    accountId: yield* accountOfBuyer(payment),
+    left: wireMoney(totalOf(left), currency),
+    credit: wireMoney(credit, currency),
+    creates,
+    for: recordFor(payment),
+    opens,
+    metadata,
+    provider: attempt && (yield* providerTitle(attempt.provider)),
+    reference: attempt?.reference ?? null,
+    refunds: refunds.map((one) => ({
+      id: one.id,
+      amount: wireMoney(one.amount, one.currency),
+      state: one.state,
+      why: causeWords(one.cause)[language],
+      at: one.createdAt,
+    })),
+    alerts: yield* alertsAbout(sql`a.payment_id = ${id}`),
+    story: yield* storyOf(sql`payment_id = ${id}`),
+  };
+});

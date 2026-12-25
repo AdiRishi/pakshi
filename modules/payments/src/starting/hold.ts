@@ -9,7 +9,7 @@ import { Books } from "../books/books.ts";
 import { together } from "../books/change.ts";
 import type { Payment } from "../books/rows.ts";
 import { Providers } from "../providers.ts";
-import type { Sale } from "../rules/purchase.ts";
+import { isTheirs, type Sale } from "../rules/purchase.ts";
 import { holderOf } from "../settling/places.ts";
 import { close } from "../settling/settle.ts";
 import type { KnownBuyer } from "./buyer.ts";
@@ -68,18 +68,17 @@ export const hold = Effect.fnUntraced(function* (
 });
 
 /** Closes other payments of this buyer that hold places in the same collections. */
-export const releaseOthers = Effect.fnUntraced(function* (
-  payment: Payment,
-  { accountId, guest }: KnownBuyer,
-) {
+export const releaseOthers = Effect.fnUntraced(function* (payment: Payment, buyer: KnownBuyer) {
   const { sql, save, payments } = yield* Books;
   const records = yield* Records;
   const others = (yield* payments.find(sql`state = 'open' AND id <> ${payment.id}
-    AND (account_id = ${accountId} OR guest = ${guest})
-    AND held_until > ${yield* Clock.currentTimeMillis}`)).filter(({ creates }) =>
-    creates.some(({ collection }) =>
-      payment.creates.some((record) => record.collection === collection),
-    ),
+    AND (account_id = ${buyer.accountId} OR guest = ${buyer.guest})
+    AND held_until > ${yield* Clock.currentTimeMillis}`)).filter(
+    (other) =>
+      isTheirs(other, buyer) &&
+      other.creates.some(({ collection }) =>
+        payment.creates.some((record) => record.collection === collection),
+      ),
   );
   for (const other of others) {
     if (yield* closePages(other)) continue;

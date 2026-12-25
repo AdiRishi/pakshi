@@ -1,3 +1,4 @@
+import { isTranslated } from "@repo/definition";
 import { needsValue, toScalar } from "@repo/fields";
 import { Database, Refusal } from "@repo/runtime";
 import * as Clock from "effect/Clock";
@@ -7,10 +8,10 @@ import { valueOf } from "../conditions/sql.ts";
 import { showIfOf } from "../conditions/tests.ts";
 import type { DataInput, Row } from "../contract/index.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
-import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
+import { isContent, type Collection } from "../schema/layout.ts";
 import { include } from "./include.ts";
 import { present } from "./present.ts";
-import { columnsOf, type SavedRow } from "./rows.ts";
+import { columnsOf, parseMore, type SavedRow } from "./rows.ts";
 import { chooseLanguage, scopeOf, type Condition } from "./scope.ts";
 
 /** Finds one by its ID or by something that no two share. `null` if there is none. */
@@ -18,23 +19,19 @@ export const get = Effect.fnUntraced(function* (input: DataInput<"data.get">) {
   const { sql } = yield* Database;
   const collection = yield* findCollection(input.collection);
   const scope = yield* scopeOf(collection, input);
-  const { made } = collection.definition;
   const by: Condition =
-    made === "single"
-      ? { text: "e.id = ?", values: [collection.name] }
-      : "id" in input.by
-        ? { text: "e.id = ?", values: [input.by.id] }
-        : yield* keyCondition(collection, input.by.key, input);
-  const rows = yield* sql.unsafe<SavedRow>(
-    `SELECT ${columnsOf(collection, "e", true)} FROM ${collection.source} e
-      WHERE ${scope.text} AND ${by.text} LIMIT 1`,
-    [...scope.values, ...by.values],
-  );
-  const shown = { withPrivate: input.withPrivate, whole: true };
-  const found =
-    made === "single" && !rows.length
-      ? [yield* neverPublished(collection, input.language, input.withPrivate)]
-      : yield* present(collection, rows, shown);
+    "id" in input.by
+      ? { text: "e.id = ?", values: [input.by.id] }
+      : yield* keyCondition(collection, input.by.key, input);
+  const rows =
+    collection.definition.made === "single"
+      ? [yield* readSingle(collection, input.language)]
+      : yield* sql.unsafe<SavedRow>(
+          `SELECT ${columnsOf(collection, "e", true)} FROM ${collection.source} e
+            WHERE ${scope.text} AND ${by.text} LIMIT 1`,
+          [...scope.values, ...by.values],
+        );
+  const found = yield* present(collection, rows, { withPrivate: input.withPrivate, whole: true });
   const collections = yield* (yield* Collections).all;
   const all = yield* include(collections, collection, found, input.include, input.language);
   return all[0] ?? null;
@@ -108,32 +105,43 @@ export const keyCondition = Effect.fnUntraced(function* (
   } satisfies Condition;
 });
 
-/** A single that staff haven't published has its defaults, and a required value must have one. */
-const neverPublished = Effect.fnUntraced(function* (
-  collection: Collection,
-  asked: string | null,
-  withPrivate: boolean,
-) {
-  const { name, definition } = collection;
+/**
+ * The only entry of a single, which exists in every language. Where staff haven't published it, a
+ * translated field has its default, and the others have what is published in another language.
+ */
+const readSingle = Effect.fnUntraced(function* (collection: Collection, asked: string | null) {
+  const { sql } = yield* Database;
+  const { name, fields } = collection;
   const language = yield* chooseLanguage(asked);
-  const row: SavedRow = {
-    id: name,
-    language,
-    published_at: yield* Clock.currentTimeMillis,
-    languages: JSON.stringify([[language]]),
-  };
-  const fields = Object.entries(fieldsOf(definition));
-  const missing = fields.find(
-    ([field, options]) => needsValue(options) && !showIfOf(collection, field),
-  )?.[0];
-  if (missing !== undefined)
+  const [row] = yield* sql.unsafe<SavedRow>(
+    `SELECT ${columnsOf(collection, "e", true)} FROM ${collection.source} e
+      WHERE e.id = ? ORDER BY e.language = ? DESC LIMIT 1`,
+    [name, language],
+  );
+  if (row?.language === language) return row;
+
+  const unknown = [...fields.values()].filter(({ field }) => !row || isTranslated(field));
+  const missing = unknown.find(
+    ({ name: field, field: options }) => needsValue(options) && !showIfOf(collection, field),
+  );
+  if (missing)
     return yield* new Refusal({
       code: "not_found",
-      message: `Nobody has published ${name} yet, and ${missing} has no default.`,
+      message: `Nobody has published ${name}${row ? ` in ${language}` : ""} yet, and ${missing.name} has no default.`,
       fix: "Publish it in Studio.",
       collection: name,
-      fields: [missing],
+      fields: [missing.name],
     });
-  const [found] = yield* present(collection, [row], { withPrivate, whole: true });
-  return found ?? {};
+  const keys = new Set(unknown.map(({ key }) => key));
+  const more = Object.entries(parseMore(row?.more ?? "{}")).filter(([key]) => !keys.has(key));
+  return {
+    published_at: yield* Clock.currentTimeMillis,
+    languages: JSON.stringify([[language]]),
+    ...row,
+    ...Object.fromEntries([...keys].map((key) => [key, null])),
+    id: name,
+    language,
+    seo: "{}",
+    more: JSON.stringify(Object.fromEntries(more)),
+  } satisfies SavedRow;
 });

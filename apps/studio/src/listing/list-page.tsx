@@ -13,6 +13,8 @@ interface ListPageProps<Data> {
   title: string;
   note?: ReactNode;
   actions?: ReactNode;
+  /** What stands above the search, such as ways to other lists. */
+  intro?: ReactNode;
   /** The choices above the list, such as its states. */
   tabs?: ReactNode;
   filters?: ReactNode;
@@ -30,6 +32,7 @@ export function ListPage<Data>({
   title,
   note,
   actions,
+  intro,
   tabs,
   filters,
   view,
@@ -45,6 +48,7 @@ export function ListPage<Data>({
   const hasTools = isNarrowed || !isEmpty || query.isPending;
   return (
     <Page title={title} note={note} actions={actions}>
+      {intro}
       {hasTools && (
         <div className="mb-4 grid gap-3">
           {tabs}

@@ -143,7 +143,7 @@ export function checkouts(
       checkout: Checkout,
     ): Effect.fn.Return<Standing, ProviderUnclear> {
       const standing = yield* look(checkout);
-      if (!standing) return { state: "failed", reason: "Razorpay never made an order for it." };
+      if (!standing) return { state: "failed", reason: { because: "nobody_paid", said: null } };
       if (standing.state !== "open") return standing;
       const lateUntil = new Date(checkout.expiresAt.getTime() + lateDays * 24 * 60 * 60 * 1000);
       return { state: "abandoned", lateUntil };

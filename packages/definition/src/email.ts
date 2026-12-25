@@ -8,6 +8,11 @@ export interface OutgoingEmail {
   readonly from: { readonly name: string; readonly address: string };
   readonly to: string;
   readonly replyTo: string | null;
+  /**
+   * Where the reader stops these emails, or `null`. Send it as `List-Unsubscribe: <address>` with
+   * `List-Unsubscribe-Post: List-Unsubscribe=One-Click`.
+   */
+  readonly unsubscribe: string | null;
   readonly subject: string;
   readonly text: string;
   readonly html: string;

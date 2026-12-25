@@ -1,10 +1,12 @@
-import { execFile, spawn } from "node:child_process";
+import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 
-import { afterAll, beforeAll, expect, it, onTestFinished } from "vitest";
+import { afterAll, beforeAll, expect, it } from "vitest";
+
+import { siteEnv as env, startDev } from "./dev-server";
 
 const run = promisify(execFile);
 const packages = {
@@ -12,8 +14,6 @@ const packages = {
   "@pakshi/module": "packages/module",
   "@pakshi/cli": "apps/cli",
 };
-/** Without this, Vite would take the site for one that is being tested. */
-const env = { ...process.env, VITEST: "", NO_COLOR: "1" };
 const workspace = resolve(import.meta.dirname, "../../../..");
 
 const siteCode = `
@@ -95,20 +95,9 @@ it("shows emails and missing secrets during development, and takes an import", a
   const entry = { fields: { title: "Storm", body: "<p>Rain.</p>" }, oldAddresses: ["/7.html"] };
   await writeFile(join(site, "old/storm.json"), JSON.stringify(entry));
 
-  let terminal = "";
-  const vite = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "dev"], {
-    cwd: site,
-    env,
-  });
-  onTestFinished(() => void vite.kill());
-  vite.stdout.on("data", (text) => (terminal += text));
-  vite.stderr.on("data", (text) => (terminal += text));
-  const see = (text: RegExp | string) =>
-    expect.poll(() => terminal, { timeout: 20_000 }).toMatch(text);
-
+  const { address, see, printed } = await startDev(site);
   await see(/SMS_KEY=\.\.\./u);
-  expect(terminal).not.toContain("WEATHER_KEY=");
-  const address = /Local:\s+(http:\S+)\//u.exec(terminal)?.[1] ?? "";
+  expect(printed()).not.toContain("WEATHER_KEY=");
   expect(await (await fetch(`${address}/weather`)).text()).toBe("sunny");
 
   await fetch(`${address}/pakshi/sign-in`, {

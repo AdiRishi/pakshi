@@ -50,7 +50,7 @@ const standingOf = Effect.fnUntraced(function* (
       };
     case "expired":
     case "cancelled":
-      return { state: "failed", reason: `The order at mIPS is ${order.order_status}.` };
+      return { state: "failed", reason: { because: "nobody_paid", said: order.order_status } };
     // After a declined card the buyer can try again.
     case "waiting":
     case "fail":
@@ -79,7 +79,7 @@ export function checkouts(api: MipsApi, currencies: readonly string[]) {
     if (!order) return yield* new ProviderRefused({ message: refusal });
     const standing = yield* standingOf(order);
     if (standing.state === "failed")
-      return yield* new ProviderRefused({ message: standing.reason });
+      return yield* new ProviderRefused({ message: "Nobody can pay this order any more." });
     const url = order.order_link ? pageOfMips(order.order_link) : null;
     if (standing.state === "open" && url !== null) return framed(url);
     return yield* new ProviderUnclear({
@@ -134,7 +134,7 @@ export function checkouts(api: MipsApi, currencies: readonly string[]) {
       const reference = referenceOf(checkout.id);
       if (reference !== null) yield* cancel(reference, checkout.amount);
       const standing = yield* look(checkout);
-      if (!standing) return { state: "failed", reason: "mIPS never made an order for it." };
+      if (!standing) return { state: "failed", reason: { because: "nobody_paid", said: null } };
       if (standing.state !== "open") return standing;
       return {
         state: "abandoned",

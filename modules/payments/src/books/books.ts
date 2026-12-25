@@ -11,6 +11,7 @@ import * as Struct from "effect/Struct";
 import { payableStates, watchedStates } from "../rules/attempts.ts";
 import { together, type Change } from "./change.ts";
 import { Attempt, Payment, Refund, Subscription } from "./rows.ts";
+import { Alert, Note } from "./story.ts";
 
 /** The rule that stops a batch when something changed after it was read. */
 const changed = "payments.changed";
@@ -24,7 +25,10 @@ export const again = <A, E, R>(work: Effect.Effect<A, E, R>) =>
       (error.rule === changed || (error.kind === "unique" && error.rule.startsWith("payments"))),
   });
 
-/** What a sentence for staff is about. */
+const writeNote = Schema.encodeSync(Schema.fromJsonString(Note));
+const writeAlert = Schema.encodeSync(Schema.fromJsonString(Alert));
+
+/** What a note or an alert is about. */
 export interface About {
   readonly payment?: string | null;
   readonly subscription?: string | null;
@@ -44,12 +48,23 @@ export class Books extends Context.Service<Books>()("@repo/payments/Books", {
     /** Stops the batch if this finds something, so that everything is decided again. */
     const changedIf = (found: Statement<object>) => guard(changed, found);
 
-    const tableOf = <Row extends { readonly id: string }>(
+    const tableOf = <Row extends { readonly id: string; readonly createdAt: number }>(
       name: string,
       row: Schema.Codec<Row, Columns>,
       some: Schema.Codec<Partial<Row>, Columns>,
-      /** What is different once somebody has changed the row. */
-      { isSame, counts }: { isSame: (row: Row) => Statement<object>; counts: boolean },
+      {
+        isSame,
+        counts,
+        when = sql`created_at`,
+        timeOf = ({ createdAt }) => createdAt,
+      }: {
+        /** What is different once somebody has changed the row. */
+        isSame: (row: Row) => Statement<object>;
+        counts: boolean;
+        /** What lists are ordered by, in SQL and in a row. */
+        when?: Statement<object>;
+        timeOf?: (row: Row) => number;
+      },
     ) => {
       const table = sql(name);
       const decode = Schema.decodeUnknownEffect(Schema.Array(row));
@@ -82,10 +97,23 @@ export class Books extends Context.Service<Books>()("@repo/payments/Books", {
           id === null
             ? Effect.succeed(null)
             : Effect.map(find(sql`id = ${id}`), ([found]) => found ?? null),
-        /** For lists that staff page through. */
-        newest: (where: Statement<object>, limit: number) =>
-          read(sql<Columns>`SELECT * FROM ${table} WHERE ${where}
-            ORDER BY created_at DESC, id DESC LIMIT ${limit}`),
+        /** A page of a list, the latest first. The cursor names the last row of the page before. */
+        page: Effect.fnUntraced(function* (
+          where: Statement<object>,
+          size: number,
+          cursor: string | null = null,
+        ) {
+          const [time, id] = cursor?.split(" ") ?? [];
+          // The first half says the same as a part of the second, and lets SQLite use the index.
+          const after = sql`${when} <= ${Number(time)} AND (${when}, id) < (${Number(time)}, ${id})`;
+          const rows = yield* read(sql<Columns>`SELECT * FROM ${table} WHERE ${where}
+            AND ${cursor === null ? sql`1` : after}
+            ORDER BY ${when} DESC, id DESC LIMIT ${size + 1}`);
+          const items = rows.slice(0, size);
+          const last = items.at(-1);
+          const hasMore = last !== undefined && rows.length > size;
+          return { items, nextCursor: hasMore ? `${timeOf(last)} ${last.id}` : null };
+        }),
         insert: (one: Row) =>
           sql<object>`INSERT INTO ${table} ${sql.insert(renamed(encode(one), String.camelToSnake))}`,
         update,
@@ -107,12 +135,11 @@ export class Books extends Context.Service<Books>()("@repo/payments/Books", {
       save: ({ checks, writes }: Change) =>
         writes.length ? Effect.asVoid(batch([...checks, ...writes])) : Effect.void,
       changedIf,
-      payments: tableOf(
-        "payments",
-        Payment,
-        Payment.mapFields(Struct.map(Schema.optionalKey)),
-        byVersion,
-      ),
+      payments: tableOf("payments", Payment, Payment.mapFields(Struct.map(Schema.optionalKey)), {
+        ...byVersion,
+        when: sql`coalesce(paid_at, created_at)`,
+        timeOf: ({ paidAt, createdAt }) => paidAt ?? createdAt,
+      }),
       subscriptions: tableOf(
         "payments_subscriptions",
         Subscription,
@@ -150,21 +177,21 @@ export class Books extends Context.Service<Books>()("@repo/payments/Books", {
         return Map.groupBy(rows, (row) => row.payment_id);
       }),
 
-      /** Adds a sentence to the story that staff read. */
-      note: ({ payment = null, subscription = null }: About, words: string) =>
+      /** Adds something to the story that staff read. */
+      note: ({ payment = null, subscription = null }: About, note: Note) =>
         Effect.map(
           Clock.currentTimeMillis,
-          (now) => sql<object>`INSERT INTO payments_story (payment_id, subscription_id, at, words)
-            VALUES (${payment}, ${subscription}, ${now}, ${words})`,
+          (now) => sql<object>`INSERT INTO payments_story (payment_id, subscription_id, at, note)
+            VALUES (${payment}, ${subscription}, ${now}, ${writeNote(note)})`,
         ),
       /** Puts something in front of staff until it is solved. `about` names it, so it is there once. */
-      alertStaff: (about: string, { payment = null, subscription = null }: About, words: string) =>
+      alertStaff: (about: string, { payment = null, subscription = null }: About, alert: Alert) =>
         Effect.map(
           Clock.currentTimeMillis,
           (now) => sql<object>`INSERT INTO payments_attention
-              (about, payment_id, subscription_id, words, at, solved_at)
-            VALUES (${about}, ${payment}, ${subscription}, ${words}, ${now}, NULL)
-            ON CONFLICT (about) DO UPDATE SET words = excluded.words, solved_at = NULL,
+              (about, payment_id, subscription_id, alert, at, solved_at)
+            VALUES (${about}, ${payment}, ${subscription}, ${writeAlert(alert)}, ${now}, NULL)
+            ON CONFLICT (about) DO UPDATE SET alert = excluded.alert, solved_at = NULL,
               at = CASE WHEN solved_at IS NULL THEN at ELSE excluded.at END`,
         ),
       solved: (about: string) =>

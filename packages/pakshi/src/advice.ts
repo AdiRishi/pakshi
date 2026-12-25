@@ -30,7 +30,8 @@ export const advice = {
   deleteContent: "Only staff remove content, in Studio.",
   noCapacity:
     'Add capacity to this collection in src/site.ts, as in capacity: { max: { classId: "places" } }.',
-  mixedCounts: "The rules of this capacity count different fields, so there isn't one number.",
+  mixedCounts:
+    'The rules of this capacity count different fields, so there isn\'t one number. Give each rule a name, as in { name: "bus", max: 48 }, and ask about one with left("bus").',
   notOwned:
     "Add owned: true to this collection in src/site.ts, so that each record belongs to an account.",
   asyncBatch:

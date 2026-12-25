@@ -27,6 +27,7 @@ export const AttentionItem = Schema.Struct({
         collection: Schema.String,
         /** As in `records.list` and `content.list`. */
         show: Schema.String,
+        where: Schema.optionalKey(Schema.Record(Schema.String, Schema.Json)),
       }),
       Schema.Struct({
         place: Schema.Literal("entry"),
@@ -35,12 +36,16 @@ export const AttentionItem = Schema.Struct({
       }),
       Schema.Struct({ place: Schema.Literal("payment"), id: Schema.String }),
       Schema.Struct({ place: Schema.Literal("subscription"), id: Schema.String }),
-      /** The orders of the shop that wait to be sent, and its prices for delivery. */
-      Schema.Struct({ place: Schema.Literals(["orders", "deliveries"]) }),
+      /** The orders of the shop that wait to be sent. */
+      Schema.Struct({ place: Schema.Literal("orders") }),
+      /** What the shop asks for the delivery. */
+      Schema.Struct({ place: Schema.Literal("deliveries") }),
+      /** All payments, for a problem that isn't about one of them. */
+      Schema.Struct({ place: Schema.Literal("payments") }),
     ]),
   ),
-  /** Only for work that Pakshi has given up. `jobs.run_again` and `jobs.dismiss` take this ID. */
-  failedJob: Schema.optionalKey(Schema.String),
+  /** Only for work that Pakshi has given up, for `jobs.run_again` and `jobs.dismiss`. */
+  failedJobs: Schema.optionalKey(Schema.NonEmptyArray(Schema.String)),
 });
 export type AttentionItem = typeof AttentionItem.Type;
 
@@ -56,13 +61,13 @@ export const AttentionCalls = calls(
    * the problem in `attention.list` can do it.
    */
   call("jobs.run_again", {
-    input: { id: Schema.String },
+    input: { ids: Schema.NonEmptyArray(Schema.String) },
     output: Schema.Void,
     staff: { area: "own" },
   }),
   /** Takes it off the list, and it is never done. */
   call("jobs.dismiss", {
-    input: { id: Schema.String },
+    input: { ids: Schema.NonEmptyArray(Schema.String) },
     output: Schema.Void,
     staff: { area: "own" },
   }),

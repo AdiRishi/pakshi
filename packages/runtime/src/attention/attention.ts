@@ -33,7 +33,7 @@ export interface FailedWork {
   readonly area: Area;
   /** What didn't happen, such as "Olga didn't get an email". */
   readonly title: Words;
-  /** What they can do about it. */
+  /** What they can do about it. If the job said why it failed, staff read that instead. */
   readonly advice?: Words;
 }
 export type ExplainJob = (name: string, payload: Json) => FailedWork;
@@ -69,13 +69,13 @@ export const attentionLayer = <Services>(modules: readonly Module<Services>[]) =
               : [],
           );
         }),
-        "jobs.run_again": ({ id }) =>
-          runAgain(modules, id).pipe(
+        "jobs.run_again": ({ ids }) =>
+          runAgain(modules, ids).pipe(
             Effect.provideContext(services),
             Effect.catchTags({ SqlError: Effect.die, RuleBroken: Effect.die }),
           ),
-        "jobs.dismiss": ({ id }) =>
-          dismiss(modules, id).pipe(
+        "jobs.dismiss": ({ ids }) =>
+          dismiss(modules, ids).pipe(
             Effect.provideContext(services),
             Effect.catchTag("SqlError", Effect.die),
           ),

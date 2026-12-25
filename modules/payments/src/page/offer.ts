@@ -2,7 +2,7 @@ import { Access } from "@repo/access";
 import * as Effect from "effect/Effect";
 
 import type { Deal, Payment } from "../books/rows.ts";
-import { runningPlansOf } from "../books/running-plans.ts";
+import { newPlanOf, runningPlansOf } from "../books/running-plans.ts";
 import { chargesAlone, providerNameFor, Providers } from "../providers.ts";
 import { opensOf } from "../rules/opens.ts";
 import { nothingToPay } from "../rules/purchase.ts";
@@ -72,10 +72,11 @@ export const offerFor = Effect.fnUntraced(function* (payment: Payment, at: numbe
       ? ({ kind: "done" } as const)
       : ({ kind: "offer", offer: once } as const);
   }
-  // The next period of a plan that they have.
+  // The next period of a plan that they have, or the first one of a plan that they agreed to.
   if (payment.subscriptionId !== null) {
-    const { deal } = payment;
-    if (!deal) return yield* Effect.die(new Error(`Payment ${payment.id} has no deal.`));
+    if (!payment.deal) return yield* Effect.die(new Error(`Payment ${payment.id} has no deal.`));
+    // Whoever pays it here pays now, also if the plan starts later.
+    const deal = { ...payment.deal, waits: false };
     const after = { at: deal.until, amount: payment.price };
     return { kind: "offer", offer: { ...once, deal, after } } as const;
   }
@@ -83,20 +84,14 @@ export const offerFor = Effect.fnUntraced(function* (payment: Payment, at: numbe
   const { plans, subscriptions } = yield* runningPlansOf(
     { accountId, email: buyerEmail },
     sale.for,
+    at,
   );
-  const decision = decide(
-    {
-      opens: payment.opens,
-      record: sale.for,
-      amount: payment.price,
-      currency: payment.currency,
-      every,
-      creates: payment.creates.length > 0,
-      buyer: { accountId, email: buyerEmail },
-    },
-    plans,
-    { now: at, timeZone: yield* siteTimeZone, owns, least: provider.least(payment.currency) },
-  );
+  const decision = decide(newPlanOf(payment, every), plans, {
+    now: at,
+    timeZone: yield* siteTimeZone,
+    owns,
+    least: provider.least(payment.currency),
+  });
   const named = (id: string): Named => {
     const one = subscriptions.get(id);
     const older = plans.filter(({ renewsAs }) => renewsAs === id);
@@ -123,6 +118,8 @@ export const offerFor = Effect.fnUntraced(function* (payment: Payment, at: numbe
     beside: beside.map(named),
     asksToStop,
     after: { at: until, amount: payment.price },
+    // With nothing to pay now, some providers can't keep a card, and the next payment needs a link.
+    isAutomatic: alone !== null && ((due > 0 && !waits) || alone.savesForNothing),
   };
   return { kind: "offer", offer } as const;
 });

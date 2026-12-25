@@ -5,8 +5,15 @@ import * as Effect from "effect/Effect";
 import { Books } from "../books/books.ts";
 import { nameFor } from "../books/names.ts";
 import { recordOf, type Payment, type Subscription } from "../books/rows.ts";
-import { comingPeriod } from "../rules/renewals.ts";
+import { comingPeriod, hasBegun } from "../rules/renewals.ts";
 import { siteTimeZone } from "../site.ts";
+
+/** When a plan ends if it doesn't renew. Money on its way pays for a period that has begun. */
+export const endOfPlan = Effect.fnUntraced(function* (one: Subscription) {
+  const payment = yield* (yield* Books).payments.one(one.nextPayment);
+  const counts = payment?.state === "processing" && hasBegun(one, yield* Clock.currentTimeMillis);
+  return counts && payment.deal ? payment.deal.until : one.paidUntil;
+});
 
 /** The payment for the period that comes next. Its name says which one, also after a restore. */
 export const nextPaymentOf = Effect.fnUntraced(function* (one: Subscription) {
@@ -26,6 +33,7 @@ export const nextPaymentOf = Effect.fnUntraced(function* (one: Subscription) {
     secret: newSecret(20),
     title: one.title,
     price: one.price,
+    firstPrice: null,
     amount: one.price,
     currency: one.currency,
     credit: 0,

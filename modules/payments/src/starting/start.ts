@@ -16,6 +16,7 @@ import { providerNameFor, Providers } from "../providers.ts";
 import { opensOf } from "../rules/opens.ts";
 import { answersAgain, nothingToPay, purchaseName, type Sale } from "../rules/purchase.ts";
 import { decide } from "../rules/taking-over.ts";
+import { unusableWords } from "../sentences.ts";
 import { deliver } from "../settling/arrive.ts";
 import { siteTimeZone } from "../site.ts";
 import { payUrl, returnUrl } from "./addresses.ts";
@@ -60,6 +61,7 @@ export const sell = Effect.fn("payments.sell")(function* ({ save, ...sold }: Goo
   const sale: Sale = {
     title,
     amount,
+    first: null,
     lines,
     goods,
     creates: [],
@@ -79,7 +81,9 @@ const startSale = Effect.fnUntraced(function* (
   sale: Sale,
   saveGoods: SaveGoods | null,
 ) {
-  yield* checkLeast(yield* providerNameFor(sale.amount.currency), sale.amount);
+  const provider = yield* providerNameFor(sale.amount.currency);
+  yield* checkLeast(provider, sale.amount);
+  if (sale.first !== null) yield* checkLeast(provider, { ...sale.amount, minor: sale.first });
   const buyer = yield* readBuyer(sale, input.buyer);
   if (sale.creates.length && sale.amount.minor === 0 && buyer.email === null)
     return yield* invalid(
@@ -120,7 +124,8 @@ const hasNothingToPay = Effect.fnUntraced(function* (sale: Sale, buyer: KnownBuy
   const owns = accountId === null ? {} : opensOf(yield* access.forGood(accountId));
   if (nothingToPay(sale, owns) === "owned") return { payment: crypto.randomUUID() };
   if (sale.every === null) return null;
-  const { plans, subscriptions } = yield* runningPlansOf(buyer, sale.for);
+  const now = yield* Clock.currentTimeMillis;
+  const { plans, subscriptions } = yield* runningPlansOf(buyer, sale.for, now);
   const decision = decide(
     {
       opens: sale.opens,
@@ -128,11 +133,12 @@ const hasNothingToPay = Effect.fnUntraced(function* (sale: Sale, buyer: KnownBuy
       amount: sale.amount.minor,
       currency: sale.amount.currency,
       every: sale.every,
+      first: sale.first,
       buyer,
       creates: sale.creates.length > 0,
     },
     plans,
-    { now: yield* Clock.currentTimeMillis, timeZone: yield* siteTimeZone, owns, least: 0 },
+    { now, timeZone: yield* siteTimeZone, owns, least: 0 },
   );
   if (decision.kind === "owned" && !decision.stops.length) return { payment: crypto.randomUUID() };
   if (decision.kind !== "same") return null;
@@ -152,23 +158,28 @@ const open = Effect.fnUntraced(function* (
   const names = (sale.for || sale.goods !== null ? [null] : purchasersOf(buyer)).flatMap(
     (purchaser) => purchaseName(sale, purchaser, extension) ?? [],
   );
-  const known = names.length
+  const found = names.length
     ? yield* payments.find(sql`${sql.in("purchase", names)}
         AND state IN ('open', 'processing', 'waiting', 'paid')`)
     : [];
+  // What their browser started before is theirs only if it moved to their account.
+  const known =
+    sale.for === null && buyer.accountId !== null
+      ? found.filter((payment) => payment.accountId === buyer.accountId)
+      : found;
   const settled = known.find((payment) => answersAgain(payment, sale));
   if (settled) return { id: settled.id, url: yield* returnUrl(input.returnTo, settled) };
 
-  const found = known.find(({ state }) => state === "open") ?? null;
+  const opened = known.find(({ state }) => state === "open") ?? null;
   const isSameBuyer =
     !buyer.emailIsGiven ||
-    found?.buyerEmail == null ||
-    found.buyerEmail.toLowerCase() === buyer.email?.toLowerCase();
-  const kept = found && isSameBuyer ? found : null;
-  if (found) {
-    const isChanged = !isSameBuyer || !hasSameTerms(found, sale) || (yield* Call).files.length > 0;
-    if (isChanged && (yield* closePages(found)))
-      return { id: found.id, url: yield* returnUrl(input.returnTo, found) };
+    opened?.buyerEmail == null ||
+    opened.buyerEmail.toLowerCase() === buyer.email?.toLowerCase();
+  const kept = opened && isSameBuyer ? opened : null;
+  if (opened) {
+    const isChanged = !isSameBuyer || !hasSameTerms(opened, sale) || (yield* Call).files.length > 0;
+    if (isChanged && (yield* closePages(opened)))
+      return { id: opened.id, url: yield* returnUrl(input.returnTo, opened) };
   }
 
   const latest = kept ? yield* payments.one(kept.id) : null;
@@ -183,12 +194,12 @@ const open = Effect.fnUntraced(function* (
       });
   const { version: _, ...terms } = row;
   const change = together(
-    found && !latest && payments.change(found, { state: "closed", closedBecause: "other_buyer" }),
+    opened && !latest && payments.change(opened, { state: "closed", closedBecause: "other_buyer" }),
     latest
       ? payments.change(latest, terms)
       : [
           payments.insert(row),
-          yield* note({ payment: row.id }, `Somebody wants to buy "${row.title}".`),
+          yield* note({ payment: row.id }, { _tag: "started", title: row.title }),
         ],
     yield* hold(row, sale, latest, saveGoods),
   );
@@ -214,7 +225,9 @@ const saveForNothing = Effect.fnUntraced(function* (id: string) {
   const payment = yield* payments.one(id);
   if (!payment) return;
   const change = yield* deliver(payment, null, null).pipe(
-    Effect.catchTag("NotAsAgreed", ({ why }) => Effect.fail(invalid(`It wasn't saved: ${why}.`))),
+    Effect.catchTag("NotAsAgreed", ({ because }) =>
+      Effect.fail(invalid(`It wasn't saved: ${unusableWords[because].en}.`)),
+    ),
   );
   yield* save(change);
 });
@@ -236,9 +249,13 @@ const checkCurrency = Effect.fnUntraced(function* (sale: Sale) {
     );
 });
 
-const hasSameTerms = (payment: Payment, { title, amount, lines, opens, until, every }: Sale) =>
+const hasSameTerms = (
+  payment: Payment,
+  { title, amount, first, lines, opens, until, every }: Sale,
+) =>
   payment.title === title &&
   payment.price === amount.minor &&
+  payment.firstPrice === first &&
   payment.currency === amount.currency &&
   payment.every === every &&
   payment.opensUntil === until &&
@@ -254,7 +271,8 @@ const nextTerms = (
   ...known,
   title: sale.title,
   price: sale.amount.minor,
-  amount: sale.amount.minor,
+  firstPrice: sale.first,
+  amount: sale.first ?? sale.amount.minor,
   currency: sale.amount.currency,
   terms: hasSameTerms(known, sale) ? known.terms : known.terms + 1,
   lines: sale.lines,
@@ -264,7 +282,7 @@ const nextTerms = (
   buyerName: buyer.name ?? known.buyerName,
   buyerEmail: (buyer.emailIsGiven ? null : known.buyerEmail) ?? buyer.email,
   accountId: buyer.accountId ?? known.accountId,
-  guest: known.guest ?? buyer.guest,
+  guest: known.guest ?? (buyer.accountId === null ? buyer.guest : null),
   metadata,
   returnTo,
   cameFrom,
@@ -281,7 +299,8 @@ const newPayment = (
   secret: newSecret(20),
   title: sale.title,
   price: sale.amount.minor,
-  amount: sale.amount.minor,
+  firstPrice: sale.first,
+  amount: sale.first ?? sale.amount.minor,
   currency: sale.amount.currency,
   credit: 0,
   terms: 0,

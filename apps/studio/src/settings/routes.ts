@@ -14,7 +14,7 @@ export const settingsRoute = createRoute({
         ? [
             {
               group: "manage",
-              label: t("settings.title"),
+              label: t("menu.settings"),
               icon: Settings2,
               link: { to: "/settings" },
             },

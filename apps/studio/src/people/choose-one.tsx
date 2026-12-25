@@ -40,7 +40,7 @@ export function ChooseOne({
     <Group label={label} error={error}>
       <div className="flex flex-wrap items-center gap-3">
         {chosen && (
-          <span className="font-medium wrap-anywhere">{chosen.title || t("fields.untitled")}</span>
+          <span className="font-medium wrap-anywhere">{chosen.title || t("common.untitled")}</span>
         )}
         <Picker
           label={label}
