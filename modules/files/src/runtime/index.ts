@@ -14,6 +14,7 @@ import { Storage } from "./storage.ts";
 import { migrations } from "./tables.ts";
 import { cancelUpload, finishUpload } from "./uploads/finish.ts";
 import { startUpload } from "./uploads/send.ts";
+import { uploadWhole } from "./uploads/whole.ts";
 
 export { fileRoutes } from "./routes.ts";
 export { receivePart, uploadPath } from "./uploads/routes.ts";
@@ -60,6 +61,7 @@ const StaffLayer = FileStaffCalls.toLayer(
       (input: Input) =>
         run(input).pipe(Effect.catchTag("SqlError", Effect.die), Effect.provideContext(services));
     return {
+      "files.upload": handle(uploadWhole),
       "files.start_upload": handle(startUpload),
       "files.finish_upload": handle(finishUpload),
       "files.cancel_upload": handle(cancelUpload),
