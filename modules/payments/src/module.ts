@@ -26,7 +26,7 @@ import { PaymentsStaffCalls } from "./contract/staff.ts";
 import { compareAll } from "./notices/compare.ts";
 import { readAgain } from "./notices/receive.ts";
 import { sweep } from "./notices/sweep.ts";
-import { Providers, siteAddress } from "./providers.ts";
+import { connectProvider, type Providers } from "./providers.ts";
 import { cancel, getPayment, listBills, listPayments, listSubscriptions } from "./reading/calls.ts";
 import { tellNews } from "./receipts/tell.ts";
 import { refund } from "./refunding/refund.ts";
@@ -71,14 +71,9 @@ const checkRenewals = Effect.fnUntraced(function* ({ payments }: SiteDefinition)
     });
 });
 
-/** Where a provider sends its notices. */
-const noticesPath = (provider: string) => `/pakshi/webhooks/${provider}`;
-
 const connectProviders = Effect.fn("payments.connect")(function* (site: SiteDefinition) {
-  const { connect } = yield* Providers;
-  const address = yield* siteAddress;
   for (const name of namesIn(site))
-    yield* connect(name, new URL(noticesPath(name), address)).pipe(
+    yield* connectProvider(name).pipe(
       Effect.catchTags({
         ProviderRefused: ({ message }) => Effect.fail(new Refusal({ code: "invalid", message })),
         // The job tries again.
@@ -101,6 +96,8 @@ export const paymentsModule = (
 ): Module<Database | Providers | Site> => ({
   id: "payments",
   migrations,
+  // Pakshi makes these secrets again when a release goes live.
+  backup: { without: ["payments_webhooks"] },
   calls: PaymentsCalls,
   staff: PaymentsStaffCalls,
   jobs: PaymentsJobs,

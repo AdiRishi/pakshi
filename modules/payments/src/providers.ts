@@ -30,6 +30,12 @@ export class Providers extends Context.Service<
 /** Where the site is, such as "https://millstreet.example". Its payment pages are there too. */
 export const siteAddress = Effect.map(Site, ({ address }) => new URL(address));
 
+/** Checks the keys of a provider, and tells it where this site wants its notices. */
+export const connectProvider = Effect.fnUntraced(function* (name: string) {
+  const { connect } = yield* Providers;
+  yield* connect(name, new URL(`/pakshi/webhooks/${name}`, yield* siteAddress));
+});
+
 /** The name of the provider for a currency, in the release that asks. */
 export const providerNameFor = Effect.fnUntraced(function* (currency: string) {
   const { definition } = (yield* Call).release;

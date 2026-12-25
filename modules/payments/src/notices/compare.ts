@@ -8,7 +8,7 @@ import type { Attempt, Payment } from "../books/rows.ts";
 import { moneyText } from "../money-text.ts";
 import { offerFor } from "../page/offer.ts";
 import type { History, PaymentProvider } from "../provider/index.ts";
-import { Providers, siteAddress } from "../providers.ts";
+import { connectProvider, Providers, siteAddress } from "../providers.ts";
 import { compareTakenBack } from "../refunding/taken-back.ts";
 import { nextPaymentOf } from "../renewing/next-payment.ts";
 import { saveSubscription } from "../settling/plan.ts";
@@ -66,6 +66,13 @@ const compare = Effect.fnUntraced(function* (name: string) {
     WHERE provider = ${name} AND account = ${account}`;
   const [restore] = yield* sql<{ from: number | null }>`SELECT min(taken_at) AS "from"
     FROM pakshi_restores WHERE restored_at > ${last?.until ?? 0}`;
+  // An older database has lost the secret that the provider signs its notices with.
+  if (restore?.from != null)
+    yield* connectProvider(name).pipe(
+      Effect.catchTag(["ProviderRefused", "ProviderUnclear"], (error) =>
+        Effect.logWarning("A provider may not send its notices", error),
+      ),
+    );
   if (provider.history) {
     const since = last?.until ?? restore?.from ?? now;
     const { paid, takenBack } = yield* provider.history(new Date(since - overlap));
