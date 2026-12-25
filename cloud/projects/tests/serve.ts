@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage } from "node:http";
 import { buffer } from "node:stream/consumers";
 
-import { accountId } from "@repo/deploy/testing";
+import { accountId } from "@repo/testing/cloudflare";
 import * as Predicate from "effect/Predicate";
 
 import { openCloud } from "../src/index.ts";
