@@ -1,0 +1,28 @@
+{
+  "name": "@repo/cloud-projects",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "scripts": {
+    "compile": "rm -rf dist && tsc",
+    "test": "vitest run && vitest run -c vitest.worker.config.ts",
+    "typecheck": "tsc --noEmit && tsc -p tests"
+  },
+  "dependencies": {
+    "@repo/cloud-contract": "workspace:*",
+    "@repo/cloud-edge": "workspace:*",
+    "@repo/definition": "workspace:*",
+    "@repo/deploy": "workspace:*",
+    "aws4fetch": "catalog:",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@repo/testing": "workspace:*",
+    "@repo/typescript-config": "workspace:*",
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

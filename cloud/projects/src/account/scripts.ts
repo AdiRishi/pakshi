@@ -1,0 +1,148 @@
+import { Account, call, Cloudflare, type NewBinding, orNull } from "@repo/deploy/shared";
+import * as Effect from "effect/Effect";
+import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
+
+const permission = "Workers Scripts: Edit";
+
+/** A Worker in a dispatch namespace. */
+export interface Script {
+  readonly namespace: string;
+  readonly name: string;
+}
+export const pathOf = ({ namespace, name }: Script) =>
+  `/workers/dispatch/namespaces/${namespace}/scripts/${name}`;
+
+export interface NewModule {
+  readonly name: string;
+  readonly type: string;
+  readonly bytes: Uint8Array;
+}
+
+export interface NewScript {
+  readonly main: string;
+  readonly modules: readonly NewModule[];
+  readonly compatibility: { readonly date: string; readonly flags: readonly string[] };
+  readonly bindings: readonly Exclude<NewBinding, { readonly type: "inherit" }>[];
+  readonly assets?: {
+    /** What `uploadAssets` gave for the files. */
+    readonly proof: Redacted.Redacted;
+    /** The site's `_headers` and `_redirects`. */
+    readonly rules: { readonly [file: string]: string };
+  };
+  readonly tags: readonly string[];
+}
+
+const Found = Schema.Struct({
+  id: Schema.String,
+  tags: Schema.NullishOr(Schema.Array(Schema.String)),
+});
+
+/** The tags of a script, or `null` if there is none. */
+export const findTags = Effect.fn("findTags")(function* (script: Script) {
+  const { id } = yield* Account;
+  const found = yield* call({
+    doing: `look for ${script.name}`,
+    permission,
+    method: "GET",
+    path: `/accounts/${id}${pathOf(script)}`,
+    answer: Schema.Struct({ script: Schema.NullOr(Found) }),
+  });
+  return found.script && (found.script.tags ?? []);
+});
+
+/**
+ * Uploads a script in place of the one with its name. For some seconds a few of
+ * Cloudflare's servers still answer with the old one, and no request fails. Secrets that somebody set before stay.
+ */
+export const uploadScript = Effect.fn("uploadScript")(function* (
+  script: Script,
+  { main, modules, compatibility, bindings, assets, tags }: NewScript,
+) {
+  const { id } = yield* Account;
+  const metadata = {
+    main_module: main,
+    compatibility_date: compatibility.date,
+    compatibility_flags: compatibility.flags,
+    keep_bindings: ["secret_text"],
+    bindings: bindings.map((binding) =>
+      binding.type === "secret_text" ? { ...binding, text: Redacted.value(binding.text) } : binding,
+    ),
+    observability: { enabled: true },
+    tags,
+    ...(assets && { assets: { jwt: Redacted.value(assets.proof), config: assets.rules } }),
+  };
+  const body = new FormData();
+  for (const { name, type, bytes } of modules)
+    body.set(name, new File([new Uint8Array(bytes)], name, { type }));
+  // Last, so that no file of a site can take its place and choose its own bindings.
+  body.set("metadata", new Blob([JSON.stringify(metadata)], { type: "application/json" }));
+  yield* call({
+    doing: `accept a new version of ${script.name}`,
+    permission,
+    method: "PUT",
+    path: `/accounts/${id}${pathOf(script)}`,
+    body,
+    answer: Schema.Unknown,
+  });
+});
+
+export const deleteScript = Effect.fn("deleteScript")(function* (script: Script) {
+  const { id } = yield* Account;
+  yield* orNull(
+    call({
+      doing: `delete ${script.name}`,
+      permission,
+      method: "DELETE",
+      path: `/accounts/${id}${pathOf(script)}`,
+      query: { force: "true" },
+      answer: Schema.Unknown,
+    }),
+  );
+});
+
+/** The names of a script's secrets. Cloudflare never shows their values. */
+export const listSecretNames = Effect.fn("listSecretNames")(function* (script: Script) {
+  const { id } = yield* Account;
+  const found = yield* orNull(
+    call({
+      doing: `list the secrets of ${script.name}`,
+      permission,
+      method: "GET",
+      path: `/accounts/${id}${pathOf(script)}/secrets`,
+      answer: Schema.Array(Schema.Struct({ name: Schema.String })),
+    }),
+  );
+  return found?.map(({ name }) => name) ?? [];
+});
+
+/** The script has it at once, and an upload keeps it. */
+export const putSecret = Effect.fn("putSecret")(function* (
+  script: Script,
+  name: string,
+  value: Redacted.Redacted,
+) {
+  const { id } = yield* Account;
+  yield* call({
+    doing: `keep the secret ${name} of ${script.name}`,
+    permission,
+    method: "PUT",
+    path: `/accounts/${id}${pathOf(script)}/secrets`,
+    body: { name, text: Redacted.value(value), type: "secret_text" },
+    answer: Schema.Unknown,
+  });
+});
+
+/** All scripts of a namespace, with their tags. */
+export const listScripts = Effect.fn("listScripts")(function* (namespace: string) {
+  const { id } = yield* Account;
+  const { list } = yield* Cloudflare;
+  const found = yield* list({
+    doing: `list the Workers in ${namespace}`,
+    permission,
+    method: "GET",
+    path: `/accounts/${id}/workers/dispatch/namespaces/${namespace}/scripts`,
+    answer: Schema.Array(Found),
+  });
+  return found.map(({ id: name, tags }) => ({ name, tags: tags ?? [] }));
+});
