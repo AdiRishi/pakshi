@@ -73,7 +73,7 @@ site.job("remind-helpers", {
 
 - **`send` returns when the email is queued.** Pakshi tries again if the mail service doesn't answer, and shows staff what failed.
 - **`text` is plain paragraphs.** An empty line starts a new one. Pakshi adds the name of the site, and web addresses become links. There is no HTML.
-- **`to: "staff"`** reaches everybody who wants these emails. Each member of staff chooses that in Studio.
+- **`to: "staff"`** reaches everybody who wants these emails. Each member of staff chooses that in Studio. It goes to every role, so don't put into it what only some may see. The email of [`notify`](./forms.mdx) leaves out who may not read messages.
 - **In an event or a job, a repeated run doesn't send the same email twice.** Use `once` to keep it to one across different runs.
 - **Never let a visitor choose both the address and the words.** Somebody would use your site to send adverts.
 - **Pakshi already sends some emails:** sign-in codes, receipts, failed renewals, bills that need approval, sent orders, and notices of a [form](./forms.mdx). Don't write these again.

@@ -16,7 +16,7 @@ import { referencesIn } from "../titles/references.ts";
 import { titleColumn, titleFrom, titlesOf } from "../titles/title.ts";
 import { answersIn } from "./answers.ts";
 
-/** Tells the people in `notify` about one entry of a form. */
+/** Tells the people in `notify` about one entry of a form. Staff only hear about it if they may read it. */
 export const notifyJob = call("data.notify", {
   input: { collection: Schema.String, id: Schema.String },
   output: Schema.Void,
@@ -88,7 +88,9 @@ export const notify = Effect.fn("data.notify")(function* ({
   const { send } = yield* Email;
   // One wrong address must not keep the others from hearing about it.
   const results = yield* Effect.forEach(to === "staff" ? ["staff"] : to, (address) =>
-    Effect.exit(send({ ...email, to: address, once: `data:notify:${id}:${address}` })),
+    Effect.exit(
+      send({ ...email, to: address, area: "records", once: `data:notify:${id}:${address}` }),
+    ),
   );
   const failed = results.find(Exit.isFailure);
   if (failed) yield* failed;

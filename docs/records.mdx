@@ -141,7 +141,7 @@ async function giveBack(id: string) {
 - `{ count: { add: 1 } }` changes a number in one step, so two people at once both count. `min` and `max` hold.
 - `upsert` needs a `unique` rule, and finds the record by it. Prefer it in handlers and jobs, which can run twice.
 - A `field.list` changes as a whole. Read the record, change its items, and pass all of them with their `id`. An item without an `id` is a new one.
-- `delete` frees the place of the record. Staff find it in Studio for 30 days.
+- `delete` frees the place of the record. Staff find it in Studio for 30 days. With `forever: true` [nothing of it is kept](#forget-personal-data).
 
 ## Change several things together
 
@@ -159,6 +159,38 @@ async function swapDays(first: string, second: string) {
 ```
 
 `create` in a batch returns the ID that the record will have, so a later line can point at it. Sorted by `createdAt`, the records of one batch are in the order in which you created them. A batch holds up to 100 changes.
+
+## Forget personal data
+
+`delete` keeps a record in Studio for 30 days, so that staff can undo a mistake. When you promised to forget somebody, delete the record with `forever: true`. It is gone at once, with its files, and with the records that `whenDeleted: "delete"` deletes with it. It also works for a record that was deleted before.
+
+```ts title="src/handlers/forget.ts"
+import { site } from "../site";
+
+site.job("forget-old-loans", {
+  cron: "0 4 * * *",
+  run: async () => {
+    const old = { until: { lt: site.today({ days: -365 }) } };
+    for await (const { id } of site.data.loans.all({ where: old }))
+      await site.data.loans.delete(id, { forever: true });
+  },
+});
+```
+
+Staff do the same in Studio: they delete the record, open it under "Deleted", and press "Delete for good".
+
+What is left, and for how long:
+
+| What | How long |
+| --- | --- |
+| A record after `delete` | 30 days in Studio, and then Pakshi deletes it for good. Its files follow a day later |
+| A record that is gone for good, in the history that Cloudflare keeps of the database | 30 more days, or 7 on Cloudflare's free plan. Only [`pakshi rewind`](./recover-a-site.mdx#rewind-the-records) reads it, and it takes the whole site back |
+| Files of a record that is gone for good | Nothing. No command brings them back |
+| A [backup](./recover-a-site.mdx#make-a-backup) that somebody made | Until they delete it |
+| Payments, with the name and the email address of the buyer | They stay, because the owner needs them for the books |
+| Emails that the site sent | In the inbox of whoever got them |
+
+So details that must be gone after a year need `forever: true` after 335 days. The records of an account with [`owned: true`](./accounts.mdx#records-that-belong-to-an-account) are deleted with the account, and then stay in Studio for 30 days like after any `delete`.
 
 ## Limits
 

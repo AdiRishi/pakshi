@@ -5,6 +5,7 @@ import { expect, it } from "vitest";
 import {
   listing,
   onSite,
+  openAsColleague,
   openAsOwner,
   openSite,
   readEmails,
@@ -278,6 +279,23 @@ it("lets staff change what the site allows, and nothing that changed under their
   await expect(
     olga.call("records.open", { collection: "bookings", id: mira.id }),
   ).rejects.toMatchObject({ code: "not_found" });
+});
+
+it("emails the answers of a form only to staff who may read them", async () => {
+  await openSite(
+    siteOf({
+      collections: {
+        enquiries: { made: "form", fields: { name: { kind: "text" } }, notify: "staff" },
+      },
+    }),
+  );
+  const olga = await openAsOwner();
+  await openAsColleague(olga, "Edith", "editor");
+  await openAsColleague(olga, "Hal", "helper");
+  await submit({ name: "Asha" });
+  await settle();
+  const told = (await readEmails()).filter(({ subject }) => subject === "Enquiries: Asha");
+  expect(told.map(({ to }) => to)).toEqual(["hal@site.example", "olga@site.example"]);
 });
 
 it("runs the site's own buttons and reports", async () => {
