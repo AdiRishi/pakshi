@@ -2,7 +2,9 @@ import { expect, it } from "vitest";
 
 import { collection, openSite, siteOf } from "../site.ts";
 
-const linesOf = async (words: File | { readonly at: number; readonly text: string }[]) => {
+const linesOf = async (
+  words: File | { readonly at: number; readonly end: number; readonly text: string }[],
+) => {
   const site = await openSite(
     siteOf({ talks: collection("records", { words: { kind: "transcript" } }) }),
   );
@@ -49,17 +51,32 @@ it("reads the accents of a file from an old Windows program", async () => {
   });
 });
 
-it("makes subtitles of the lines that staff corrected", async () => {
-  const lines = [
-    { at: 0.5, text: "Tom & Asha: 3 < 4" },
-    { at: 3723.25, text: "Good\n\nnight" },
-    { at: 3730, text: "  " },
-  ];
-  expect(await linesOf(lines)).toMatchObject({
+it("keeps the times of a subtitle file whose lines staff corrected", async () => {
+  const srt = `1
+00:00:00,500 --> 00:00:03,250
+Tom &amp; <i>Asah</i>
+
+2
+01:02:03,250 --> 01:02:05,000
+Bye`;
+  expect(await linesOf(new File([srt], "talk.srt"))).toMatchObject({
     $transcript: {
       lines: [
-        { at: 0.5, text: "Tom & Asha: 3 < 4" },
-        { at: 3723.25, text: "Good night" },
+        { at: 0.5, end: 3.25, text: "Tom & Asah" },
+        { at: 3723.25, end: 3725, text: "Bye" },
+      ],
+    },
+  });
+  const corrected = [
+    { at: 0.5, end: 3.25, text: "Tom & Asha: 3 < 4" },
+    { at: 3723.25, end: 3725, text: "Good\n\nnight" },
+    { at: 3730, end: 3731, text: "  " },
+  ];
+  expect(await linesOf(corrected)).toMatchObject({
+    $transcript: {
+      lines: [
+        { at: 0.5, end: 3.25, text: "Tom & Asha: 3 < 4" },
+        { at: 3723.25, end: 3725, text: "Good night" },
       ],
     },
   });

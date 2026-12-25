@@ -13,7 +13,9 @@ const orNothing = <A>(schema: Schema.Codec<A, unknown>) => {
 };
 const readImage = orNothing(Schema.Tuple([Schema.String, Schema.String]));
 export const readText = orNothing(Schema.Tuple([Schema.Json, Schema.String]));
-const readLines = Schema.Array(Schema.Struct({ at: Schema.Finite, text: Schema.String }));
+const readLines = Schema.Array(
+  Schema.Struct({ at: Schema.Finite, end: Schema.Finite, text: Schema.String }),
+);
 export const readTranscript = orNothing(Schema.Tuple([Schema.String, readLines, Schema.String]));
 export const readItems = orNothing(Schema.Array(Schema.JsonObject));
 

@@ -7,7 +7,7 @@ export const Time = Schema.Int;
  * Values by the name of their field, in wire form. A picture that was uploaded with `files.*` goes in
  * as `{ $image: { id, alt } }`, where `alt` belongs to this place and not to the file, and any other
  * file as `{ $stored: { id } }`. A transcript goes in as a subtitle file, or as
- * `{ $lines: [{ at, text }] }` with the second at which each line starts. What comes out can go in
+ * `{ $lines: [{ at, end, text }] }` with the seconds from which until which each line is said. What comes out can go in
  * again, except for a private link, `{ $link }`. That one belongs to Pakshi, and its `url` is a path
  * on the site.
  */

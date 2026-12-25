@@ -31,18 +31,19 @@ const readImage = Schema.decodeUnknownOption(
 const readFile = Schema.decodeUnknownOption(
   Schema.Struct({ $stored: Schema.Struct({ id: Schema.String }) }),
 );
+const Line = Schema.Struct({ at: Schema.Finite, end: Schema.Finite, text: Schema.String });
 const readTranscript = Schema.decodeUnknownOption(
   Schema.Struct({
     $transcript: Schema.Struct({
       id: Schema.String,
-      lines: Schema.Array(Schema.Struct({ at: Schema.Finite, text: Schema.String })),
+      lines: Schema.Array(Line),
       plain: Schema.String,
     }),
   }),
 );
 const readLines = Schema.decodeUnknownOption(
   Schema.Struct({
-    $lines: Schema.Array(Schema.Struct({ at: Schema.Finite, text: Schema.String })),
+    $lines: Schema.Array(Line),
   }),
 );
 const readText = Schema.decodeUnknownOption(
