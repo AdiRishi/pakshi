@@ -1,3 +1,4 @@
+import { refuseProjectName } from "@repo/cloud-contract/project-name";
 import { AccountId, listAccounts, SiteName } from "@repo/deploy";
 import { Prompt } from "effect/cli";
 import * as Console from "effect/Console";
@@ -7,6 +8,8 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stdio from "effect/Stdio";
 
+import { loginFile } from "./cloud/login-file.ts";
+import { openWithLogin, talkingToCloud } from "./cloud/site.ts";
 import { AsJson } from "./output.ts";
 
 const file = "pakshi.json";
@@ -24,12 +27,20 @@ export class ProjectIncomplete extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >("@pakshi/cli/ProjectIncomplete")("ProjectIncomplete", { reason: Schema.String }) {
   override get message() {
-    return `${this.reason} Write ${file} as {"account": "<account ID>", "name": "my-shop"}.`;
+    return `${this.reason} Write ${file} as {"account": "<account ID>", "name": "my-shop"}, or for Pakshi Cloud as {"cloud": "my-shop"}.`;
   }
 }
 
-const Project = Schema.Struct({ account: AccountId, name: SiteName });
-export type Project = typeof Project.Type;
+const OwnSite = Schema.Struct({ account: AccountId, name: SiteName });
+/** A site in its owner's Cloudflare account. */
+export type OwnSite = typeof OwnSite.Type;
+
+const ProjectName = Schema.String.check(
+  Schema.makeFilter((name) => refuseProjectName(name) ?? true),
+);
+const OnCloud = Schema.Struct({ cloud: ProjectName });
+/** What pakshi.json says: a site in its owner's account, or the name of a project on Pakshi Cloud. */
+type Project = OwnSite | typeof OnCloud.Type;
 
 const Manifest = Schema.Struct({
   name: Schema.optionalKey(Schema.String),
@@ -42,11 +53,13 @@ const readJson = <A>(name: string, schema: Schema.Codec<A, unknown>) =>
     Effect.flatMap(Schema.decodeEffect(Schema.fromJsonString(schema))),
   );
 
-/** Asks which account and which name, and keeps the answers in the project. */
-const askForProject = Effect.fnUntraced(function* (packageName: string) {
+const canAsk = Effect.gen(function* () {
+  return !(yield* AsJson) && (yield* (yield* Stdio.Stdio).stdinIsTerminal);
+});
+
+const askForOwnSite = Effect.fnUntraced(function* (packageName: string) {
   const accounts = yield* listAccounts;
-  const stdio = yield* Stdio.Stdio;
-  if ((yield* AsJson) || !(yield* stdio.stdinIsTerminal))
+  if (!(yield* canAsk))
     return yield* new ProjectIncomplete({
       reason: `This site has no ${file} yet. Your sign-in can use ${accounts.map(({ id, name }) => `${id} (${name})`).join(", ")}.`,
     });
@@ -65,7 +78,45 @@ const askForProject = Effect.fnUntraced(function* (packageName: string) {
         Schema.decodeEffect(SiteName)(answer).pipe(Effect.mapError(({ message }) => message)),
     }),
   );
-  const project: Project = { account, name };
+  return { account, name };
+});
+
+const askForCloudProject = Effect.gen(function* () {
+  const { site, cloud } = yield* openWithLogin;
+  const projects = yield* talkingToCloud(cloud.account.projects());
+  if (!projects.length)
+    return yield* new ProjectIncomplete({
+      reason: `You have no project on Pakshi Cloud yet. Make one at ${new URL("/projects", site).href}.`,
+    });
+  if (!(yield* canAsk))
+    return yield* new ProjectIncomplete({
+      reason: `This site has no ${file} yet. On Pakshi Cloud you have ${projects.map(({ name }) => name).join(", ")}.`,
+    });
+  const name = yield* Prompt.run(
+    Prompt.Select({
+      message: "Which project is this site?",
+      choices: projects.map(({ name }) => ({ title: name, value: name })),
+    }),
+  );
+  return { cloud: name };
+});
+
+/** Asks where the site goes, and keeps the answer in the project. */
+const askForProject = Effect.fnUntraced(function* (packageName: string) {
+  const isOnCloud = (yield* canAsk)
+    ? yield* Prompt.run(
+        Prompt.Select({
+          message: "Where should the site run?",
+          choices: [
+            { title: "In a Cloudflare account of its owner", value: false },
+            { title: "On Pakshi Cloud", value: true },
+          ],
+        }),
+      )
+    : yield* Effect.isSuccess(loginFile.read);
+  const project: Project = isOnCloud
+    ? yield* askForCloudProject
+    : yield* askForOwnSite(packageName);
   const fs = yield* FileSystem.FileSystem;
   yield* fs.writeFileString(file, `${JSON.stringify(project, null, 2)}\n`);
   yield* Console.error(`Saved in ${file}. Commit it, so that others deploy the same site.`);
@@ -79,7 +130,11 @@ export const readProject = Effect.gen(function* () {
   );
   if (!manifest.dependencies?.["pakshi"] && !manifest.devDependencies?.["pakshi"])
     return yield* new NoSiteHere();
-  return yield* readJson(file, Project).pipe(
+  return yield* readJson(file, Schema.Record(Schema.String, Schema.Json)).pipe(
+    // Not a union, whose error would name the mistakes for both.
+    Effect.flatMap((written): Effect.Effect<Project, Schema.SchemaError> =>
+      Schema.decodeUnknownEffect("cloud" in written ? OnCloud : OwnSite)(written),
+    ),
     Effect.catchTags({
       PlatformError: () => askForProject(manifest.name ?? ""),
       SchemaError: ({ message }) =>

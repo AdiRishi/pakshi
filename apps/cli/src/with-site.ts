@@ -4,8 +4,11 @@ import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import type { HttpClient } from "effect/http/HttpClient";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 
-import { type Project, readProject } from "./project.ts";
+import { type CloudProject, openWithLogin, talkingToCloud } from "./cloud/site.ts";
+import type { KnownError } from "./output.ts";
+import { type OwnSite, readProject } from "./project.ts";
 import { SignInLayer } from "./sign-in.ts";
 
 const CloudflareLayer = Cloudflare.layer.pipe(
@@ -13,15 +16,51 @@ const CloudflareLayer = Cloudflare.layer.pipe(
   Layer.provideMerge(FetchHttpClient.layer),
 );
 
-/** Runs something for the site in this folder, in its owner's account. */
-export const withSite = <A, E, R>(
-  work: (project: Project) => Effect.Effect<A, E, R | Account | Cloudflare | HttpClient>,
+export class NotOnCloud extends Schema.TaggedError<NotOnCloud, { readonly brand: unique symbol }>(
+  "@pakshi/cli/NotOnCloud",
+)("NotOnCloud", {}) {
+  override get message() {
+    return "Pakshi Cloud can't do this yet. It works for a site in its owner's Cloudflare account. Nothing was changed.";
+  }
+}
+
+type Work<A, E, R> = (site: OwnSite) => Effect.Effect<A, E, R | Account | Cloudflare | HttpClient>;
+
+const inAccount = <A, E, R>(work: Work<A, E, R>, site: OwnSite) =>
+  Effect.provideService(work(site), Account, { id: site.account });
+
+const forCommand = <A, E, R>(work: Effect.Effect<A, E, R>) =>
+  work.pipe(
+    // Standard output is for the answer alone.
+    Effect.provideService(Progress, (step) => Console.error(`${step} ...`)),
+    Effect.provide(CloudflareLayer),
+  );
+
+/**
+ * Runs something for the site in this folder: `own` for one in its owner's Cloudflare account, and
+ * `onCloud` for a project on Pakshi Cloud.
+ */
+export const withSiteOrProject = <A, E, R, A2, E2 extends KnownError, R2>(
+  own: Work<A, E, R>,
+  onCloud: (project: CloudProject) => Effect.Effect<A2, E2, R2 | HttpClient>,
 ) =>
-  Effect.gen(function* () {
-    const project = yield* readProject;
-    return yield* work(project).pipe(
-      Effect.provideService(Account, { id: project.account }),
-      // Standard output is for the answer alone.
-      Effect.provideService(Progress, (step) => Console.error(`${step} ...`)),
-    );
-  }).pipe(Effect.provide(CloudflareLayer));
+  forCommand(
+    Effect.gen(function* () {
+      const site = yield* readProject;
+      if ("account" in site) return yield* inAccount(own, site);
+      const project = { name: site.cloud, params: { project: site.cloud } };
+      return yield* openWithLogin.pipe(
+        Effect.flatMap(({ cloud }) => onCloud({ ...project, cloud })),
+        talkingToCloud,
+      );
+    }),
+  );
+
+/** For a command that Pakshi Cloud can't do yet. */
+export const withSite = <A, E, R>(own: Work<A, E, R>) =>
+  forCommand(
+    Effect.gen(function* () {
+      const site = yield* readProject;
+      return yield* "account" in site ? inAccount(own, site) : new NotOnCloud();
+    }),
+  );

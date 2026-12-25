@@ -49,6 +49,30 @@ const status = Command.make(
   ),
 ).pipe(Command.withDescription("Show what is live, and where"));
 
+const login = Command.make(
+  "login",
+  {
+    code: Argument.String("code").pipe(
+      Argument.optional,
+      Argument.map(Option.getOrNull),
+      Argument.withDescription("From the page that the link opens. Without it, you get the link"),
+    ),
+  },
+  answerWith(() => import("./commands/login.ts").then(({ login }) => login)),
+).pipe(Command.withDescription("Let this computer deploy to Pakshi Cloud"));
+
+const logout = Command.make(
+  "logout",
+  {},
+  answerWith(() =>
+    import("./commands/login.ts").then(
+      ({ logout }) =>
+        () =>
+          logout,
+    ),
+  ),
+).pipe(Command.withDescription("End the login for Pakshi Cloud on this computer"));
+
 const owner = Command.make(
   "owner",
   {
@@ -219,7 +243,9 @@ const destroy = Command.make(
 ).pipe(Command.withDescription("Delete the site with all of its data and files"));
 
 Command.make("pakshi").pipe(
-  Command.withDescription("Puts a Pakshi site into your own Cloudflare account"),
+  Command.withDescription(
+    "Puts a Pakshi site online, in its owner's Cloudflare account or on Pakshi Cloud",
+  ),
   Command.withSubcommands([
     deploy,
     rollback,
@@ -233,6 +259,8 @@ Command.make("pakshi").pipe(
     restore,
     rewind,
     destroy,
+    login,
+    logout,
   ]),
   Command.withGlobalFlags([AsJson]),
   Command.run({ version }),

@@ -4,10 +4,11 @@ import * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
 
 import { buildSite } from "../build.ts";
+import { deployOnCloud } from "../cloud/deploy.ts";
 import type { Answer } from "../output.ts";
 import { readRuntime } from "../runtime.ts";
 import { isSpreading } from "../spreading.ts";
-import { withSite } from "../with-site.ts";
+import { NotOnCloud, withSiteOrProject } from "../with-site.ts";
 
 export const deploy = ({
   dryRun,
@@ -16,7 +17,7 @@ export const deploy = ({
   readonly dryRun: boolean;
   readonly prebuilt: boolean;
 }) =>
-  withSite(
+  withSiteOrProject(
     Effect.fnUntraced(function* ({ name }) {
       const runtime = yield* readRuntime;
       const build = yield* buildSite({ again: !prebuilt });
@@ -42,5 +43,9 @@ export const deploy = ({
         ? `Release ${release} is live at ${address} after ${seconds.toFixed(1)} seconds.${isEverywhere ? "" : ` ${isSpreading}`}`
         : `Nothing has changed. Release ${release} is live at ${address}.`;
       return answer(text, { release, address, changed, isEverywhere, seconds });
+    }),
+    Effect.fnUntraced(function* (project) {
+      if (dryRun) return yield* new NotOnCloud();
+      return yield* deployOnCloud(project, yield* buildSite({ again: !prebuilt }));
     }),
   );

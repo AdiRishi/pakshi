@@ -1,20 +1,65 @@
+import type { ProjectStatus } from "@repo/cloud-contract";
 import { readStatus } from "@repo/deploy";
 import * as Effect from "effect/Effect";
 
-import { withSite } from "../with-site.ts";
+import { withSiteOrProject } from "../with-site.ts";
 
-export const status = withSite(({ name }) =>
-  readStatus(name).pipe(
-    Effect.map((data) => ({
-      text: [
-        `Release ${data.release} of ${name} is live at ${data.main}.`,
-        `Its addresses are ${data.addresses.join(", ")}.`,
-        `Studio and the Runtime (${data.runtime}) are at ${data.studio}.`,
-        ...(data.unfinished
-          ? ["The last deployment didn't finish. Run `pakshi deploy` again."]
-          : []),
-      ].join("\n"),
-      data,
+const day = (date: Date) => date.toISOString().slice(0, 16).replace("T", " ");
+
+function describe({
+  name,
+  live,
+  working,
+  refused,
+  suspended,
+  address,
+  studio,
+  earlier,
+}: ProjectStatus) {
+  if (!live && !working && !refused) return `${name} isn't online yet. Run \`npx pakshi deploy\`.`;
+  return [
+    suspended
+      ? `Pakshi Cloud has suspended ${name}, so visitors find no site. Its data is still there.`
+      : live
+        ? `Release ${live.release} of ${name} is live at ${address}, since ${day(live.since)} UTC.`
+        : `${name} isn't online yet.`,
+    ...(live ? [`Studio is at ${studio}.`] : []),
+    ...(working ? [`Something is happening now: ${working}.`] : []),
+    ...(refused ? [`The last deployment was refused: ${refused.reason}`] : []),
+    ...(earlier.length
+      ? [
+          "`npx pakshi rollback <release>` brings one of these back:",
+          ...earlier.map(
+            ({ release, since, by }) =>
+              `  ${release}  went live ${day(since)} UTC${by === null ? "" : `, by ${by}`}`,
+          ),
+        ]
+      : []),
+  ].join("\n");
+}
+
+export const status = withSiteOrProject(
+  ({ name }) =>
+    readStatus(name).pipe(
+      Effect.map((data) => ({
+        text: [
+          `Release ${data.release} of ${name} is live at ${data.main}.`,
+          `Its addresses are ${data.addresses.join(", ")}.`,
+          `Studio and the Runtime (${data.runtime}) are at ${data.studio}.`,
+          ...(data.unfinished
+            ? ["The last deployment didn't finish. Run `pakshi deploy` again."]
+            : []),
+        ].join("\n"),
+        data,
+      })),
+    ),
+  ({ cloud, params }) =>
+    Effect.map(cloud.project.status({ params }), (found) => ({
+      text: describe(found),
+      data: {
+        ...found,
+        live: found.live && { ...found.live, since: found.live.since.toISOString() },
+        earlier: found.earlier.map((one) => ({ ...one, since: one.since.toISOString() })),
+      },
     })),
-  ),
 );

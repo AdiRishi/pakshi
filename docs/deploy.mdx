@@ -20,6 +20,24 @@ If nobody can answer questions, write `pakshi.json` first: `{ "account": "<accou
 
 The live site starts empty. What you wrote in Studio on your computer stays there. To bring in the articles of an old website, [import them](./import.mdx).
 
+## On Pakshi Cloud
+
+Pakshi Cloud runs a site for somebody without a Cloudflare account. For now, only people who were invited can use it. Make a project on [its website](https://cloud.arishi.dev) first, and then run this in the site's folder:
+
+```sh
+npx pakshi login
+npx pakshi deploy
+```
+
+1. `pakshi login` prints a link. Open it and let the computer in, and the page shows a code. Type it when the command asks. If nobody can answer questions there, run `npx pakshi login <code>`. You need this once for each computer.
+2. `pakshi deploy` asks where the site should run and which project it is, and keeps the answer in `pakshi.json`: `{ "cloud": "marlow-dental" }`. It shows each step, and ends with the address. The first time, it also prints a link with which you become the owner of the live Studio.
+
+`pakshi status`, `pakshi rollback` and `pakshi owner` work as below. The project's page on the website shows the same as `status`. After a rollback, the site has a new release number, because Pakshi Cloud tests the earlier version again before visitors get it.
+
+`npx pakshi logout` ends the login of this computer. To end that of another one, open **Account** on the website.
+
+These don't work on Pakshi Cloud yet: `secret`, `domain`, `import`, `sign-in`, `backup`, `restore`, `rewind`, `destroy` and `deploy --dry-run`. So a site with names in `secrets` can't go there, and one that sells can't take payments there.
+
 ## Try the site as a visitor
 
 ```sh
@@ -139,6 +157,9 @@ Records, settings and accounts stay. The guides in `node_modules/pakshi/docs` th
 | `Your Cloudflare sign-in isn't allowed to ...` | Give the token the permission that the message names. |
 | `This account already has ..., and Pakshi didn't make it` | Choose another name in `pakshi.json`. |
 | `The site needs WEATHER_KEY, and Pakshi has no value for it` | Run the command in the message. |
+| `This computer has no login for Pakshi Cloud` | Run `npx pakshi login`. |
+| `You have no project "..." on Pakshi Cloud` | Make it on the website, or correct the name in `pakshi.json`. |
+| `Pakshi Cloud can't do this yet` | It works only for a site in its owner's account. |
 | `Release 7 can't show its pages` | The site fails as soon as it answers. Its logs say why. |
 | `... is required, but 3 entries ... have no value for it` | Follow the table under [Change a live site](#change-a-live-site). |
 | `Something else changed ... while this command ran` | Somebody deployed at the same time. Run it again. |
