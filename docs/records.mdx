@@ -103,6 +103,7 @@ for await (const { email } of site.data.loans.all({ where: { returned: false } }
 - `get` takes an ID, or an object with what finds exactly one: `{ slug }`, `{ link: token }` for a private link, or the fields of a `unique` rule. It returns `null` if there is nothing.
 - Every line of `where` must match. A value alone means "is equal to". The operators are `not`, `in`, `gt`, `gte`, `lt`, `lte`, `contains` for text, and `has` for a field with `many: true`. `null` finds what is empty.
 - `list` brings 25 records unless you pass a `limit` of up to 100. Follow `nextCursor` for the next page, or use `all()`.
+- A `cursor` that comes out of an address can be anything. One that isn't a cursor of this list is refused as `"invalid"`, so catch that and show the first page.
 - Every record has `id`, `version`, `createdAt`, `updatedAt` and `paymentId`.
 
 ## Give somebody without an account a link
@@ -157,7 +158,7 @@ async function swapDays(first: string, second: string) {
 }
 ```
 
-`create` in a batch returns the ID that the record will have, so a later line can point at it. A batch holds up to 100 changes.
+`create` in a batch returns the ID that the record will have, so a later line can point at it. Sorted by `createdAt`, the records of one batch are in the order in which you created them. A batch holds up to 100 changes.
 
 ## Limits
 
