@@ -53,7 +53,7 @@ export const site = defineSite({
         }),
       },
     }),
-    settings: single({
+    details: single({
       label: "Dates and Meera's number",
       fields: {
         meeraPhone: field.text({

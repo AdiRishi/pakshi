@@ -7,7 +7,7 @@ export class StaffRefusal extends Error {
   override readonly name = "StaffRefusal";
   /**
    * `signed_out`: show the sign-in page. `not_allowed`: their role doesn't have it. `second_step`:
-   * they need an authenticator app, or to sign in with a code.
+   * they need an authenticator app, or a code from it if `fields` has "code".
    */
   readonly code: Refused["code"];
   /** The inputs that are wrong. */

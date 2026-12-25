@@ -1,7 +1,6 @@
 import type { SiteDefinition } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import { createStaffClient } from "@repo/staff-client";
-import type { Role } from "@repo/staff/contract";
 import { env, exports } from "cloudflare:workers";
 
 import { openDeployer } from "../integration/deployer.ts";
@@ -29,7 +28,7 @@ export async function readEmails() {
 }
 
 export const siteOf = (options: Partial<SiteDefinition>): SiteDefinition => ({
-  format: 1,
+  format: 2,
   name: "A site",
   timeZone: "Europe/London",
   languages: ["en"],
@@ -100,7 +99,7 @@ export async function openAsOwner(name = "Olga") {
 }
 
 /** Opens Studio as a colleague with this role, in a browser of their own. */
-export async function openAsColleague(owner: Studio, name: string, role: Role) {
+export async function openAsColleague(owner: Studio, name: string, role: string) {
   const email = `${name.toLowerCase()}@site.example`;
   const { url } = await owner.call("staff.invite", { email, role });
   return join(url, name);

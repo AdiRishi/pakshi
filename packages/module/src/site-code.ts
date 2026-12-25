@@ -41,7 +41,7 @@ export class Site extends Context.Service<
         const { run } = yield* Call;
         const rights = yield* rightsBehind;
         const pressedBy = rights && {
-          areas: rights.areas,
+          permissions: rights.permissions,
           hasAuthenticator: rights.hasAuthenticator,
           passedSecondStep: rights.passedSecondStep,
         };

@@ -19,7 +19,11 @@ export function columnsFor(collections: SiteCollections, collection: Collection)
 }
 
 /** What a list can be filtered and sorted by. */
-export const filtersFor = (collection: Collection) => [
-  ...[...collection.fields.keys()].filter((name) => comparable(collection, name)),
+export const filtersFor = (collection: Collection, seesMoney: boolean) => [
+  ...[...collection.fields.values()]
+    .filter(
+      ({ name, field }) => comparable(collection, name) && (seesMoney || field.kind !== "money"),
+    )
+    .map(({ name }) => name),
   ...(isContent(collection.definition) ? ["updatedAt", "publishedAt"] : ["createdAt", "updatedAt"]),
 ];

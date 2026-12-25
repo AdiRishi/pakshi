@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 
-import { openStudio, tokenOf } from "../studio.ts";
+import { connectApp, openStudio, tokenOf } from "../studio.ts";
 
 const refused = (code: string) => ({ refused: expect.objectContaining({ code }) });
 
@@ -11,7 +11,7 @@ it("ends everything that a removed colleague had", async () => {
   const { browser, email, id } = await hire("owner", "Jon");
   const friend = await browser.get<{ url: string }>("staff.invite", {
     email: "friend@else.example",
-    role: "owner",
+    role: "manager",
   });
   await owner.get("staff.remove", { id });
   expect(await browser.call("staff.me")).toEqual(refused("signed_out"));
@@ -35,7 +35,7 @@ it("opens an invitation again after a reload, and accepts it once", async () => 
   const page = openBrowser();
   for (let load = 0; load < 2; load++)
     expect(await page.signIn("sign_in.read_invitation", { token: tokenOf(url) })).toEqual({
-      ok: { email: "mira@birds.example", role: "editor" },
+      ok: { email: "mira@birds.example", role: { id: "editor", label: "Editor" } },
     });
   const answers = await Promise.all([openBrowser().accept(url), openBrowser().accept(url)]);
   expect(answers).toHaveLength(2);
@@ -71,28 +71,79 @@ it("forgets an invitation after seven days", async () => {
 });
 
 it("always keeps an owner, also when two owners give up at the same moment", async () => {
-  const { owner, hire } = await openStudio();
+  const { owner, hire, ownersCode } = await openStudio();
   const { id } = await owner.get<{ id: string }>("staff.me");
+  const giveUp = { id, role: "editor" };
   expect(await owner.call("staff.remove", { id })).toEqual(refused("condition"));
-  expect(await owner.call("staff.change_role", { id, role: "editor" })).toEqual(
+  expect(await owner.call("staff.change_role", giveUp, await ownersCode())).toEqual(
     refused("condition"),
   );
   const jon = await hire("owner", "Jon");
+  const jonsApp = await connectApp(jon.browser);
+  const [code, jonsCode] = [await ownersCode(), await jonsApp()];
   await Promise.all([
-    owner.call("staff.change_role", { id, role: "editor" }),
-    jon.browser.call("staff.change_role", { id: jon.id, role: "editor" }),
+    owner.call("staff.change_role", giveUp, code),
+    jon.browser.call("staff.change_role", { id: jon.id, role: "editor" }, jonsCode),
   ]);
   const people = [
-    await owner.get<{ role: string }>("staff.me"),
-    await jon.browser.get<{ role: string }>("staff.me"),
+    await owner.get<{ role: { id: string } }>("staff.me"),
+    await jon.browser.get<{ role: { id: string } }>("staff.me"),
   ];
-  expect(people.filter(({ role }) => role === "owner")).toHaveLength(1);
+  expect(people.filter(({ role }) => role.id === "owner")).toHaveLength(1);
+});
+
+it("lets an owner compose a role, which counts at once for everybody who has it", async () => {
+  const { owner, hire, ownersCode } = await openStudio();
+  const role = { id: "weekend", label: "Weekend help", can: ["orders.fulfil"] };
+  expect(await owner.call("staff.save_role", role)).toEqual(refused("second_step"));
+  await owner.get("staff.save_role", role, await ownersCode());
+  const { browser, id } = await hire("weekend", "Ravi");
+  // To pack an order they have to see it.
+  expect(await browser.get("staff.me")).toMatchObject({
+    role: { id: "weekend", label: "Weekend help" },
+    permissions: ["orders.fulfil", "orders.read"],
+  });
+  expect(await browser.call("shop.pack")).toEqual({ ok: null });
+
+  await owner.get("staff.save_role", { ...role, can: ["orders.read"] }, await ownersCode());
+  expect(await browser.call("shop.pack")).toEqual(refused("not_allowed"));
+
+  expect(await owner.call("staff.delete_role", { id: role.id }, await ownersCode())).toEqual(
+    refused("in_use"),
+  );
+  await owner.get("staff.change_role", { id, role: "packer" }, await ownersCode());
+  await owner.get("staff.delete_role", { id: role.id }, await ownersCode());
+  const { roles } = await owner.get<{ roles: { id: string }[] }>("staff.roles");
+  expect(roles.map((one) => one.id)).toEqual([
+    "owner",
+    "manager",
+    "packer",
+    "editor",
+    "writer",
+    "bookkeeper",
+  ]);
+});
+
+it("gives nobody the team through a role, and changes nothing about an owner", async () => {
+  const { owner, ownersCode } = await openStudio();
+  const save = async (role: { id: string; can: string[] }) =>
+    owner.call("staff.save_role", { label: "Helper", ...role }, await ownersCode());
+  expect(await save({ id: "helper", can: ["staff.edit"] })).toEqual(refused("invalid"));
+  expect(await save({ id: "helper", can: [] })).toEqual(refused("invalid"));
+  expect(await save({ id: "owner", can: ["orders.read"] })).toEqual(refused("invalid"));
+  expect(await owner.call("staff.delete_role", { id: "owner" }, await ownersCode())).toEqual(
+    refused("invalid"),
+  );
 });
 
 it("lets an owner help a colleague on a site that sends no emails", async () => {
-  const { owner, hire, openBrowser } = await openStudio({ sendsEmails: false });
-  const { browser, email, id } = await hire("helper", "Ravi");
-  const { url } = await owner.get<{ url: string }>("staff.make_password_link", { id });
+  const { owner, hire, openBrowser, ownersCode } = await openStudio({ sendsEmails: false });
+  const { browser, email, id } = await hire("packer", "Ravi");
+  const { url } = await owner.get<{ url: string }>(
+    "staff.make_password_link",
+    { id },
+    await ownersCode(),
+  );
   const token = tokenOf(url);
   const next = "a new and longer password";
   const fresh = openBrowser();

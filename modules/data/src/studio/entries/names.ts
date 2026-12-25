@@ -1,3 +1,4 @@
+import { type Permission, permissionOn } from "@repo/definition";
 import { Call } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
@@ -10,8 +11,13 @@ import { findForStaff } from "../find.ts";
 export const titlesOfEntries = Effect.fn("entries.titles")(function* ({
   entries,
 }: StaffInput<"entries.titles">) {
-  const { languages } = (yield* Call).release.definition;
-  const references = entries.map(({ collection, id }) => ({ to: collection, id }));
+  const { release, staff } = yield* Call;
+  const has = (permission: Permission) => staff?.permissions.includes(permission) === true;
+  const seesAll = has("people.read") || has("payments.read");
+  const references = entries
+    .filter(({ collection }) => seesAll || has(permissionOn(collection, "read")))
+    .map(({ collection, id }) => ({ to: collection, id }));
+  const { languages } = release.definition;
   return yield* titlesOf(yield* (yield* Collections).all, references, languages[0]);
 });
 

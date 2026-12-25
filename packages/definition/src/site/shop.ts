@@ -20,6 +20,8 @@ const productFields = (currency: string): Fields => ({
   images: { kind: "list", label: "Pictures", optional: true, fields: { image: { kind: "image" } } },
   variants: {
     kind: "list",
+    // The prices are in here.
+    changeNeeds: "prices.edit",
     fields: {
       options: {
         kind: "list",

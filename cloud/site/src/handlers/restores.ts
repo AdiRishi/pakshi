@@ -7,6 +7,7 @@ import { site } from "../site";
 
 site.report("cloudflare", {
   label: "Compare with Cloudflare",
+  needs: "restores.read",
   help: "What the records and Cloudflare don't agree about. It changes nothing.",
   columns: {
     what: field.text({ label: "What" }),
@@ -24,6 +25,7 @@ site.job("compare-with-cloudflare", { cron: "17 4 * * *", run: markDifferences }
 
 site.action("restores", "write-down-all", {
   label: "Write down what visitors get, for all projects",
+  needs: "restores.edit",
   confirm: "Each record says then what Cloudflare has now. Nothing changes for visitors.",
   run: () =>
     answerFor(async () => {
@@ -34,6 +36,7 @@ site.action("restores", "write-down-all", {
 
 site.action("restores", "tell-admins", {
   label: "Tell the admins",
+  needs: "restores.edit",
   when: { toldAt: null },
   confirm:
     "Every admin gets one email. It says from when the records are, and asks them to look at their people and deploy keys.",

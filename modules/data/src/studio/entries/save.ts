@@ -1,5 +1,6 @@
-import type { Fields } from "@repo/definition";
+import { type Fields, labelOf, permissionOn } from "@repo/definition";
 import { encode, refuseProblems } from "@repo/fields";
+import { Call, checkRights, fieldIsLocked } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -13,6 +14,7 @@ import { schedule, unschedule } from "../../publishing/schedule.ts";
 import { stateAfter } from "../../publishing/state.ts";
 import { unpublish } from "../../publishing/unpublish.ts";
 import { listVersions, restoreVersion } from "../../publishing/versions.ts";
+import type { Collection } from "../../schema/layout.ts";
 import { findForContent } from "../find.ts";
 
 type Seo = NonNullable<StaffInput<"content.save_draft">["seo"]>;
@@ -32,8 +34,22 @@ const readSeo = Effect.fnUntraced(function* ({ title, description, image }: Seo)
   };
 });
 
+/** Refuses fields with `changeNeeds` from whoever lacks that, such as the prices of a product. */
+const checkLocked = Effect.fnUntraced(function* (
+  { definition }: Collection,
+  changed: readonly string[],
+) {
+  const { staff } = yield* Call;
+  for (const name of changed) {
+    const field = definition.fields[name];
+    if (field && "changeNeeds" in field && field.changeNeeds !== undefined)
+      if (staff && !staff.permissions.includes(field.changeNeeds))
+        return yield* fieldIsLocked(name, labelOf(name, field));
+  }
+});
+
 export const saveEntry = Effect.fnUntraced(function* (input: StaffInput<"content.save_draft">) {
-  yield* findForContent(input.collection);
+  yield* checkLocked(yield* findForContent(input.collection), Object.keys(input.values));
   const { seo, ...draft } = input;
   yield* saveDraft(seo ? { ...draft, seo: yield* readSeo(seo) } : draft);
   return yield* stateAfter(input);
@@ -51,14 +67,26 @@ const changing =
 export const publishEntry = changing(publish);
 export const unpublishEntry = changing(unpublish);
 export const unscheduleEntry = changing(unschedule);
-export const restoreEntry = changing(restoreVersion);
+/** A version has every field as it was then, so it can bring back an old price. */
+export const restoreEntry = changing((input: StaffInput<"content.restore_version">) =>
+  findForContent(input.collection).pipe(
+    Effect.andThen((collection) =>
+      checkLocked(collection, Object.keys(collection.definition.fields)),
+    ),
+    Effect.andThen(restoreVersion(input)),
+  ),
+);
 export const undeleteEntry = changing(bringBackEntry);
 export const scheduleEntry = changing((input: StaffInput<"content.schedule">) =>
   schedule({ ...input, at: new Date(input.at) }),
 );
 
+/** Whoever can't publish can't take something off the website by deleting it either. */
 export const removeEntry = Effect.fnUntraced(function* (input: StaffInput<"content.delete">) {
-  yield* findForContent(input.collection);
+  const { staff } = yield* Call;
+  const { published, scheduled } = yield* stateAfter(input);
+  if (staff && (published.length || scheduled))
+    yield* checkRights(staff, permissionOn(input.collection, "publish"));
   yield* deleteEntry(input);
   return null;
 });

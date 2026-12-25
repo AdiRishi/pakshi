@@ -14,7 +14,8 @@ const Collection = Schema.Struct({
    */
   made: Schema.Literals(["content", "single", "records", "form"]),
   /**
-   * In the order of the site. `labelOf(name, field)` from `@repo/definition` is what to call one. A
+   * In the order of the site. One that this person can't change has `readOnly`, and `changeNeeds` says
+   * what it would take. `labelOf(name, field)` from `@repo/definition` is what to call one. A
    * form with questions from staff has one more field, `answers`, with the question beside each
    * answer.
    */
@@ -33,13 +34,15 @@ const Collection = Schema.Struct({
   filters: Schema.Array(Schema.String),
   /** The records that wait for staff, as the site describes them. `null` if it doesn't. */
   waiting: Schema.NullOr(Filter),
-  /** What staff may do with it. */
+  /** What this person may do with it. */
   can: Schema.Struct({
     create: Schema.Boolean,
     change: Schema.Boolean,
     delete: Schema.Boolean,
     /** Staff can ask questions of their own in this form. */
     changeQuestions: Schema.Boolean,
+    /** Put it on the website, change it there and take it off. */
+    publish: Schema.Boolean,
   }),
   /** Those that this person may press. */
   actions: Schema.Array(
@@ -48,7 +51,7 @@ const Collection = Schema.Struct({
       label: Schema.String,
       /** What they must agree to first. */
       confirm: Schema.NullOr(Schema.String),
-      /** It gives money back, so they must have signed in with a code. */
+      /** It gives money back, so it asks for a code from their authenticator app. */
       needsCode: Schema.Boolean,
       /** What they fill in first. */
       input: FieldsSchema,
@@ -71,7 +74,7 @@ export const siteCalls = [
       /** The first is the one that everything falls back to. */
       languages: Schema.NonEmptyArray(Schema.String),
       collections: Schema.Array(Collection),
-      /** `null` without accounts, or if this person's role doesn't see people. */
+      /** `null` without accounts, or if this person can't see people. */
       accounts: Schema.NullOr(
         Schema.Struct({
           /** `invited` lets nobody in whom staff or the site's code didn't add. */
@@ -85,7 +88,7 @@ export const siteCalls = [
           opens: Schema.Array(Schema.Struct({ collection: Schema.String, label: Schema.String })),
         }),
       ),
-      /** The site takes money, and this person's role handles it. */
+      /** The site takes money, and this person sees amounts. */
       payments: Schema.Boolean,
       /** `null` without a shop. The currency and the countries are the only ones that it has. */
       shop: Schema.NullOr(
@@ -101,6 +104,6 @@ export const siteCalls = [
         }),
       ),
     }),
-    staff: { area: "own" },
+    staff: { can: "any staff" },
   }),
 ] as const;

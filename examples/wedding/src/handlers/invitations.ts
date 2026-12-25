@@ -6,6 +6,7 @@ import { ages } from "../wedding";
 
 site.action("households", "add-guests", {
   label: "Add the people",
+  needs: "households.edit",
   input: {
     people: field.list({
       label: "People",
@@ -28,6 +29,7 @@ site.action("households", "add-guests", {
 
 site.action("households", "send-link", {
   label: "Send them their link",
+  needs: "households.edit",
   when: { email: { not: null } },
   confirm: "They get the invitation email, also if they had it before.",
   async run({ record }) {
@@ -38,6 +40,7 @@ site.action("households", "send-link", {
 
 site.action("households", "seat", {
   label: "Put them at a table",
+  needs: "households.edit",
   input: { tableId: field.reference({ to: "tables", label: "Which table?" }) },
   async run({ record, input }) {
     const coming = (await readGuests(record.id)).filter(({ wedding }) => wedding === "Yes");
@@ -50,6 +53,7 @@ site.action("households", "seat", {
 
 site.action("home", "send-invitations", {
   label: "Send the invitations",
+  needs: "home.edit",
   confirm: "Every household that has an email address and no invitation yet gets its link.",
   async run() {
     let sent = 0;
@@ -73,7 +77,7 @@ site.action("home", "send-invitations", {
 site.job("remind-once", {
   cron: "0 10 * * *",
   async run() {
-    const { replyUntil } = await site.data.settings.get();
+    const { replyUntil } = await site.data.details.get();
     if (site.today({ days: 7 }) !== replyUntil) return;
     for (const { household } of await listSilent())
       if (household.invitedAt) await sendLink("reminder", household.id, `reminder:${household.id}`);

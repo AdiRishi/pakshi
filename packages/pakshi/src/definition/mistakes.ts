@@ -11,6 +11,7 @@ import type {
 
 import type { Account } from "../features/accounts.ts";
 import type { ProductBase } from "../features/shop.ts";
+import type { RoleCheck } from "./permissions.ts";
 import type { Extension, PaymentProvider, SiteDefinition } from "./site-definition.ts";
 
 /*
@@ -175,7 +176,9 @@ type Part<S, K extends keyof S & keyof SiteDefinition> = K extends "data"
       ? SearchProblems<S extends { data: infer D } ? D : {}, S[K]>
       : K extends "extensions"
         ? Extensions<S, S[K]>
-        : S[K];
+        : K extends "roles"
+          ? RoleCheck<Whole<S>, S[K]>
+          : S[K];
 /** A definition while it is written: any of its keys may still be missing. */
 export type Written = { readonly [K in keyof SiteDefinition]?: SiteDefinition[K] };
 /**

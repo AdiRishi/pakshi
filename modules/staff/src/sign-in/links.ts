@@ -1,4 +1,5 @@
-import { staffRefusal } from "@repo/module/runtime";
+import { staffRefusal, Studio } from "@repo/module/runtime";
+import * as Effect from "effect/Effect";
 
 const minute = 60_000;
 export const invitationLasts = 7 * 24 * 60 * minute;
@@ -11,8 +12,8 @@ export const copiedPasswordLinkLasts = 24 * 60 * minute;
  * The secret comes after `#`, which a browser sends to no server. So it isn't in any log or
  * `Referer` header, and the page still has it after a reload.
  */
-export const linkTo = (origin: string, page: "invitation" | "new-password", token: string) =>
-  `${origin}/studio/${page}#${token}`;
+export const linkTo = (page: "invitation" | "new-password", token: string) =>
+  Effect.map(Studio, (studio) => studio.linkTo(`/${page}#${token}`));
 
 export const linkIsOver = () =>
   staffRefusal("not_found", {

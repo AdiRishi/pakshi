@@ -29,7 +29,7 @@ const action = (name: string) => `
 import { site } from "../site";
 import { word } from "../word";
 
-site.action("home", "${name}", { label: word, run: () => word });
+site.action("home", "${name}", { label: word, needs: "home.edit", run: () => word });
 `;
 const wordRoute = `
 import { createFileRoute } from "@tanstack/react-router";
@@ -93,7 +93,7 @@ export const site = defineSite({
   languages: ["en-GB"],
   data: {
     home: single({ path: "/", fields: { headline: field.text({ default: "Welcome" }) } }),
-    orders: records({ fields: { ${field}: field.text() } }),
+    visits: records({ fields: { ${field}: field.text() } }),
   },
 });
 `;
@@ -121,7 +121,7 @@ it("works again after each mistake, also one that was there when it started", as
   });
   const { address, see, printed } = await startDev(site);
   const open = async () => (await fetch(`${address}/type`)).text();
-  await see("orders.accountId has a name that Pakshi uses itself");
+  await see("visits.accountId has a name that Pakshi uses itself");
   await save("site.ts", siteCode("buyer"));
   await expect.poll(open).toBe("function");
 

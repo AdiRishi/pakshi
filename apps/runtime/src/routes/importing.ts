@@ -16,7 +16,8 @@ const staff: Staff = {
   id: "import",
   name: "Import",
   email: "",
-  areas: ["content"],
+  // The key of whoever deploys lets them in, and these calls ask for nothing else.
+  permissions: [],
   hasAuthenticator: false,
   passedSecondStep: false,
   language: "en",

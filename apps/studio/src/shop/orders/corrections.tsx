@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import type { Question } from "../../api.ts";
 import { Button, buttonClass } from "../../components/button.tsx";
 import { toasts } from "../../components/toasts.tsx";
-import { useMe } from "../../shell/me.ts";
+import { useCan } from "../../shell/me.ts";
 import type { Order } from "../data.ts";
 import { useShopCall } from "../use-shop-call.ts";
 import { CancelOrder } from "./cancel-order.tsx";
@@ -15,20 +15,21 @@ import { TakeBack } from "./take-back.tsx";
 /** What seldom happens, and then somebody has to find it. */
 export function Corrections({ order }: { order: Order }) {
   const { t } = useTranslation();
-  const { areas } = useMe();
+  const can = useCan();
   const [open, setOpen] = useState<"take back" | "cancel">();
   const close = () => setOpen(undefined);
   const { status, payment, canComeBack } = order;
-  const hasMoney = areas.includes("money");
   return (
     <div className="border-line grid justify-items-start gap-1 border-t pt-4">
-      {status !== "paid" && status !== "cancelled" && <StepBack id={order.id} from={status} />}
-      {canComeBack !== "none" && (
+      {status !== "paid" && status !== "cancelled" && can("orders.fulfil") && (
+        <StepBack id={order.id} from={status} />
+      )}
+      {canComeBack !== "none" && can("orders.edit") && (
         <Button variant="quiet" icon={<Undo2 aria-hidden />} onClick={() => setOpen("take back")}>
           {t("takeBack.action")}
         </Button>
       )}
-      {hasMoney && (
+      {can("payments.read") && (
         <Link
           to="/payments/$id"
           params={{ id: payment }}
@@ -38,7 +39,7 @@ export function Corrections({ order }: { order: Order }) {
           {t("orders.seePayment")}
         </Link>
       )}
-      {hasMoney && status !== "cancelled" && (
+      {can("payments.refund") && status !== "cancelled" && (
         <Button variant="quiet" icon={<CircleX aria-hidden />} onClick={() => setOpen("cancel")}>
           {t("orders.cancel")}
         </Button>

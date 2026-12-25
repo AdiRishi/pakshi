@@ -1,4 +1,4 @@
-import type { Area } from "@repo/definition";
+import type { Permission } from "@repo/definition";
 import type { Call, Refusal, TextLanguage } from "@repo/module/runtime";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
@@ -35,8 +35,8 @@ export interface NewEmail extends Sending, EmailText {
 /** An email in Pakshi's own words to people who work in Studio. */
 export interface StaffEmail extends Sending {
   readonly texts: Readonly<Record<TextLanguage, EmailText>>;
-  /** For an email to "staff" that says what only some of them may see: the area that their role needs. */
-  readonly area?: Area;
+  /** For an email to "staff" that says what only some of them may see: the permission that they need. */
+  readonly needs?: Permission;
   /** For somebody who has chosen none yet. Without it, it is the main language of the site. */
   readonly otherwise?: TextLanguage;
 }

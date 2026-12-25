@@ -7,7 +7,7 @@ import { backupRules } from "../../src/modules.ts";
 import { openDeployer, withKey } from "./deployer.ts";
 
 const definition: SiteDefinition = {
-  format: 1,
+  format: 2,
   name: "A site",
   timeZone: "Europe/London",
   languages: ["en"],

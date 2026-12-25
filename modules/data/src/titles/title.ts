@@ -46,8 +46,9 @@ export function titleOf(
 
   const known = single.find(
     ({ field }) =>
+      // Some of the staff may not see amounts, and everybody reads a title.
       columnTypeOf(field) !== null &&
-      !["reference", "privateLink", "slug", "boolean"].includes(field.kind),
+      !["reference", "privateLink", "slug", "boolean", "money"].includes(field.kind),
   );
   const own = plain[0] ?? texts[0] ?? known;
   return own && { own };
@@ -87,7 +88,7 @@ function selectTitle(
     WHERE ${next}.id = ${value})`;
 }
 
-/** How a member of staff reads a title that is a date or an amount. */
+/** How a member of staff reads a title that is a date. */
 export const clockOf = (language: string, { languages, timeZone }: SiteDefinition): Clock => ({
   locale: localeFor(language, languages),
   timeZone,

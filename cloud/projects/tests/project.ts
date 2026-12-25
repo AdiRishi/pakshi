@@ -10,7 +10,7 @@ import { fakeCloud, type FakeCloud } from "./fake-cloud.ts";
 import { installation } from "./installation.ts";
 
 const definition: SiteDefinition = {
-  format: 1,
+  format: 2,
   name: "Walks",
   timeZone: "Asia/Kolkata",
   languages: ["en"],

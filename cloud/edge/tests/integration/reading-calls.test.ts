@@ -12,12 +12,16 @@ interface Contracts {
 const contracts = import.meta.glob<Contracts>("../../../../modules/*/src/contract/**/*.ts", {
   eager: true,
 });
+/** Only the doors of Studio answer these. */
+const onlyForStudio = ["sign_in", "staff"];
 const all = [SiteCalls, ...Object.values(contracts).flatMap((one) => Object.values(one))];
 const readingCalls = all.flatMap((one) => {
   if (one instanceof Object && "operations" in one)
-    return Object.entries(one.operations).flatMap(([name, { reads }]) =>
-      reads ? [`${one.id}.${name}`] : [],
-    );
+    return onlyForStudio.includes(one.id)
+      ? []
+      : Object.entries(one.operations).flatMap(([name, { reads }]) =>
+          reads ? [`${one.id}.${name}`] : [],
+        );
   if (one instanceof Object && "requests" in one)
     return [...one.requests].flatMap(([name, call]) => (isReading(call) ? [name] : []));
   return [];

@@ -2,11 +2,11 @@ import * as Schema from "effect/Schema";
 
 import type { FieldDefinition, Fields } from "./fields/fields.ts";
 import { acceptedFormats, refuseFormat } from "./site/format.ts";
-import { areas, permissions } from "./site/permissions.ts";
+import type { Needs, Permission } from "./site/permissions.ts";
 import type { CollectionDefinition, Handlers, SiteDefinition } from "./site/site.ts";
 import type { OutgoingEmail } from "./wire/email.ts";
 import type { SitePaymentProvider } from "./wire/payment-provider.ts";
-import { WireDate, WireImage, WireMoney, WireText } from "./wire/wire-schema.ts";
+import { StaffMoney, WireDate, WireImage, WireMoney, WireText } from "./wire/wire-schema.ts";
 
 const optional = Schema.optionalKey;
 const Name = Schema.NonEmptyString;
@@ -14,9 +14,18 @@ const Names = Schema.Array(Name);
 const Path = Schema.String.check(Schema.isStartingWith("/"));
 const Where = Schema.Record(Schema.String, Schema.Json);
 
-export const AreaSchema = Schema.Literals(areas);
+export const PermissionSchema: Schema.Codec<Permission> = Schema.TemplateLiteral([
+  Schema.String,
+  ".",
+  Schema.String,
+]);
+const NeedsSchema: Schema.Codec<Needs> = Schema.Union([
+  Schema.Literal("any staff"),
+  PermissionSchema,
+  Schema.Array(PermissionSchema),
+]);
 export const StaffRightsSchema = Schema.Struct({
-  areas: Schema.Array(AreaSchema),
+  permissions: Schema.Array(PermissionSchema),
   hasAuthenticator: Schema.Boolean,
   passedSecondStep: Schema.Boolean,
 });
@@ -28,7 +37,7 @@ const common = {
   optional: optional(Schema.Boolean),
   private: optional(Schema.Boolean),
   readOnly: optional(Schema.Boolean),
-  changeNeeds: optional(AreaSchema),
+  changeNeeds: optional(PermissionSchema),
 };
 const translated = { translated: optional(Schema.Boolean) };
 
@@ -130,7 +139,7 @@ const HandlersSchema: Schema.Codec<Handlers> = Schema.Struct({
       label: Schema.String,
       confirm: optional(Schema.String),
       when: optional(Where),
-      needs: optional(Schema.Literals(permissions)),
+      needs: NeedsSchema,
       input: FieldsSchema,
     }),
   ),
@@ -139,7 +148,7 @@ const HandlersSchema: Schema.Codec<Handlers> = Schema.Struct({
       name: Name,
       label: Schema.String,
       help: optional(Schema.String),
-      needs: optional(AreaSchema),
+      needs: NeedsSchema,
       columns: FieldsSchema,
     }),
   ),
@@ -167,7 +176,7 @@ const PaymentProvider: Schema.Codec<SitePaymentProvider> = Schema.Struct({
 });
 
 export { describeIssue, strictly } from "./strictly.ts";
-export { WireDate, WireImage, WireMoney, WireText };
+export { StaffMoney, WireDate, WireImage, WireMoney, WireText };
 
 export const OutgoingEmailSchema: Schema.Codec<OutgoingEmail> = Schema.Struct({
   id: Schema.String,
@@ -234,6 +243,10 @@ export const SiteDefinitionSchema: Schema.Codec<SiteDefinition> = Schema.Struct(
     ),
   }),
   secrets: Names,
+  permissions: optional(Schema.Record(Name, Name)),
+  roles: optional(
+    Schema.Record(Name, Schema.Struct({ label: Name, can: Schema.Array(PermissionSchema) })),
+  ),
   extensionEvents: optional(
     Schema.Record(Name, Schema.Struct({ extension: Name, fields: FieldsSchema })),
   ),

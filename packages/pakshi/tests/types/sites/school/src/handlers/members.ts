@@ -18,6 +18,7 @@ const day = 24 * 60 * 60 * 1000;
 
 site.report("quiet-learners", {
   label: "Learners who stopped",
+  needs: "any staff",
   help: "They can open a course, but haven't finished a lesson for three weeks.",
   columns: { name: field.text({ optional: true }), email: field.text(), joined: field.datetime() },
   async rows() {

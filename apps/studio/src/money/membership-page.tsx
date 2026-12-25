@@ -14,6 +14,7 @@ import { nameDay } from "../format/dates.ts";
 import { useNow } from "../format/now.ts";
 import { Detail, Details } from "../layout/details.tsx";
 import { Page, Section } from "../layout/page.tsx";
+import { useCan } from "../shell/me.ts";
 import { NotFound } from "../shell/not-found.tsx";
 import { useClock, useSite } from "../shell/site.ts";
 import { OwnAlerts } from "./alerts.tsx";
@@ -54,6 +55,7 @@ function OneMembership({ membership }: { membership: Membership }) {
   const { title, buyer, amount, every, state, accountId, card, record, replacedBy } = membership;
   const name = useBuyerName()(buyer);
   const { titles, opened } = useNames(record ? [record] : [], membership.opens);
+  const can = useCan();
   const [isStopping, setIsStopping] = useState(false);
   const price = t(`memberships.every.${every}`, { amount: money(amount) });
   return (
@@ -63,7 +65,8 @@ function OneMembership({ membership }: { membership: Membership }) {
       note={`${name}, ${price}`}
       width="text"
       actions={
-        state !== "over" && (
+        state !== "over" &&
+        can("payments.record") && (
           <Button icon={<CircleStop aria-hidden />} onClick={() => setIsStopping(true)}>
             {t("memberships.stop")}
           </Button>
@@ -95,7 +98,7 @@ function OneMembership({ membership }: { membership: Membership }) {
             </Link>
           </Detail>
         )}
-        {state !== "over" && (
+        {state !== "over" && can("payments.record") && (
           <Detail label={t("memberships.card")}>{card ?? t("memberships.noCard")}</Detail>
         )}
         {record && (

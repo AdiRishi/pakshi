@@ -1,5 +1,5 @@
-import { WireMoney } from "@repo/definition/schema";
-import { call, calls, givesMoneyBack } from "@repo/module/contract";
+import { StaffMoney, WireMoney } from "@repo/definition/schema";
+import { call, calls } from "@repo/module/contract";
 import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
@@ -7,18 +7,10 @@ import * as Schema from "effect/Schema";
 import { Options, Order } from "./index.ts";
 
 /*
- * What staff do with the shop, and the area that each part of it needs:
- *
- * - `content`: products, categories and stock. Products and categories are the collections
- *   `shop/products` and `shop/categories`, with all the calls `content.*`. The ID of an item in the
- *   field `variants` is the ID of the variant. Publishing refuses a variant of another product.
- * - `records`: orders, sending them, taking things back without money, and the export.
- * - `money`: discount codes, the prices of delivery, and everything that gives money back. The last
- *   needs the second step too.
+ * Products and categories are the collections `shop/products` and `shop/categories`, with all the calls
+ * `content.*`. The ID of an item in the field `variants` is the ID of the variant. Publishing refuses a
+ * variant of another product.
  */
-const content = { area: "content" } as const;
-const records = { area: "records" } as const;
-const money = { area: "money" } as const;
 
 const Text = Schema.NullOr(Schema.String);
 /** Milliseconds since 1970. */
@@ -92,9 +84,9 @@ const ListedOrder = Schema.Struct({
   buyer: Order.fields.buyer,
   /** What is in it, without what came back. */
   things: Schema.Array(Named),
-  total: WireMoney,
+  total: StaffMoney,
   /** What Pakshi or the bank gave back, or is about to. */
-  refunded: Schema.NullOr(WireMoney),
+  refunded: Schema.NullOr(StaffMoney),
   /** What the way of delivery was called. */
   delivery: Schema.String,
   collects: Schema.Boolean,
@@ -121,7 +113,7 @@ export const ShopStaffCalls = calls(
   call("shop.stock", {
     input: { products: Schema.Array(Schema.String).check(Schema.isMaxLength(100)) },
     output: Schema.Array(Stock),
-    staff: content,
+    staff: { can: "stock.edit" },
   }),
   /**
    * Corrects the stock. `from` is the number that the person saw, and only the difference counts, so
@@ -141,7 +133,7 @@ export const ShopStaffCalls = calls(
       ).check(Schema.isMinLength(1), Schema.isMaxLength(100)),
     },
     output: Schema.Null,
-    staff: content,
+    staff: { can: "stock.edit" },
   }),
   /**
    * What nobody can buy, or soon can't: the variants on sale that staff haven't counted yet, and then
@@ -158,7 +150,7 @@ export const ShopStaffCalls = calls(
       ),
       nextCursor: Cursor,
     }),
-    staff: content,
+    staff: { can: "stock.edit" },
   }),
   /**
    * Makes a draft of another product with the same texts, pictures and prices. Its variants are new,
@@ -167,7 +159,7 @@ export const ShopStaffCalls = calls(
   call("shop.copy_product", {
     input: { product: Schema.String, copy: Schema.NonEmptyString },
     output: Schema.Null,
-    staff: content,
+    staff: { can: "products.edit" },
   }),
   /** Who corrected the stock of a variant, the newest first and at most 50. */
   call("shop.stock_changes", {
@@ -175,17 +167,25 @@ export const ShopStaffCalls = calls(
     output: Schema.Array(
       Schema.Struct({ from: Stock.fields.stock, to: Stock.fields.stock, at: Time, by: Text }),
     ),
-    staff: content,
+    staff: { can: "stock.edit" },
   }),
 
   /** All ways of delivery, the cheapest first. */
-  call("shop.deliveries", { input: {}, output: Schema.Array(Delivery), staff: money }),
+  call("shop.deliveries", {
+    input: {},
+    output: Schema.Array(Delivery),
+    staff: { can: "settings.edit" },
+  }),
   /** Orders that are there keep the price that their buyer paid. */
-  call("shop.save_delivery", { input: Delivery.fields, output: Schema.Null, staff: money }),
+  call("shop.save_delivery", {
+    input: Delivery.fields,
+    output: Schema.Null,
+    staff: { can: "settings.edit" },
+  }),
   call("shop.delete_delivery", {
     input: { id: Schema.String },
     output: Schema.Null,
-    staff: money,
+    staff: { can: "settings.edit" },
   }),
 
   /** The newest first. `search` is the start of a code. Empty for all. */
@@ -202,7 +202,7 @@ export const ShopStaffCalls = calls(
       ),
       nextCursor: Cursor,
     }),
-    staff: money,
+    staff: { can: "prices.edit" },
   }),
   call("shop.save_code", {
     input: {
@@ -214,12 +214,12 @@ export const ShopStaffCalls = calls(
       isNew: Schema.Boolean,
     },
     output: Schema.Null,
-    staff: money,
+    staff: { can: "prices.edit" },
   }),
   call("shop.delete_code", {
     input: { code: Schema.String },
     output: Schema.Null,
-    staff: money,
+    staff: { can: "prices.edit" },
   }),
 
   /** Orders that somebody paid, the newest first. Those that wait come with the oldest first. */
@@ -231,7 +231,7 @@ export const ShopStaffCalls = calls(
       cursor: Cursor,
     },
     output: Schema.Struct({ items: Schema.Array(ListedOrder), nextCursor: Cursor }),
-    staff: records,
+    staff: { can: "orders.read" },
   }),
   /** How many orders there are in each state. 100 means that many or more. */
   call("shop.count_orders", {
@@ -245,7 +245,7 @@ export const ShopStaffCalls = calls(
       collected: Schema.Int,
       cancelled: Schema.Int,
     }),
-    staff: records,
+    staff: { can: "orders.read" },
   }),
   /**
    * Orders whose money is on its way from the bank, the oldest first and at most 100. Their things are
@@ -258,7 +258,7 @@ export const ShopStaffCalls = calls(
         id: Schema.String,
         number: Schema.String,
         buyer: Order.fields.buyer,
-        total: WireMoney,
+        total: StaffMoney,
         /** When the buyer went on to pay. */
         at: Time,
         payment: Schema.String,
@@ -267,7 +267,7 @@ export const ShopStaffCalls = calls(
         ),
       }),
     ),
-    staff: records,
+    staff: { can: "orders.read" },
   }),
   call("shop.order", {
     input: { id: Schema.String },
@@ -294,15 +294,15 @@ export const ShopStaffCalls = calls(
           /** How many the buyer still has, or waits for. */
           left: Schema.Int,
           /** For one of them, before a discount. */
-          price: WireMoney,
+          price: StaffMoney,
           /** What the buyer paid for all of them. */
-          total: WireMoney,
+          total: StaffMoney,
         }),
       ),
-      discount: Order.fields.discount,
-      deliveryPrice: WireMoney,
+      discount: Schema.NullOr(Schema.Struct({ code: Schema.String, amount: StaffMoney })),
+      deliveryPrice: StaffMoney,
       /** What `total` includes, or `null` if the site has no tax. */
-      tax: Schema.NullOr(WireMoney),
+      tax: Schema.NullOr(StaffMoney),
       /** Also of an order that waits again, because it wasn't sent after all. */
       trackingUrl: Text,
       /** When the buyer last got an email that it is ready or was sent. The next one is another. */
@@ -326,11 +326,11 @@ export const ShopStaffCalls = calls(
           by: Text,
           things: Things,
           /** What went back for it, or `null`. */
-          amount: Schema.NullOr(WireMoney),
+          amount: Schema.NullOr(StaffMoney),
         }),
       ),
     }),
-    staff: records,
+    staff: { can: "orders.read" },
   }),
   /** What goes into some parcels, and to whom, in the order that you ask for them. */
   call("shop.slips", {
@@ -348,7 +348,7 @@ export const ShopStaffCalls = calls(
         things: Schema.Array(Schema.Struct({ ...Named.fields, sku: Text, note: Text })),
       }),
     ),
-    staff: records,
+    staff: { can: "orders.read" },
   }),
   /**
    * The buyer gets an email. All steps of an order are refused with `condition` if a colleague was
@@ -357,13 +357,13 @@ export const ShopStaffCalls = calls(
   call("shop.mark_sent", {
     input: { id: Schema.String, trackingUrl: Text },
     output: Schema.Null,
-    staff: records,
+    staff: { can: "orders.fulfil" },
   }),
   /** Another tracking address, or none. With `tellBuyer` the buyer gets the email again. */
   call("shop.correct_sent", {
     input: { id: Schema.String, trackingUrl: Text, tellBuyer: Schema.Boolean },
     output: Schema.Null,
-    staff: records,
+    staff: { can: "orders.fulfil" },
   }),
   /**
    * It isn't ready, or wasn't sent or collected after all, so it is where it was before that. The
@@ -376,7 +376,7 @@ export const ShopStaffCalls = calls(
       from: Schema.Literals(["ready", "sent", "collected"]),
     },
     output: Schema.Null,
-    staff: records,
+    staff: { can: "orders.fulfil" },
   }),
   /**
    * Corrects who gets an order that waits, and where. The country stays, because the delivery is paid
@@ -391,25 +391,25 @@ export const ShopStaffCalls = calls(
       address: Order.fields.address,
     },
     output: Schema.Null,
-    staff: records,
+    staff: { can: "orders.edit" },
   }),
   /** For an order that the buyer comes for. They get an email that says where and when. */
   call("shop.mark_ready", {
     input: { id: Schema.String },
     output: Schema.Null,
-    staff: records,
+    staff: { can: "orders.fulfil" },
   }),
   /** The buyer came for it. It doesn't have to be marked as ready first. */
   call("shop.mark_collected", {
     input: { id: Schema.String },
     output: Schema.Null,
-    staff: records,
+    staff: { can: "orders.fulfil" },
   }),
   /** What the buyer paid for these things, to suggest it before somebody gives money back. */
   call("shop.price_things", {
     input: { id: Schema.String, things: Things },
     output: WireMoney,
-    staff: records,
+    staff: { can: "orders.edit" },
   }),
   /**
    * Things came back, or were never sent, and no money goes back. Also for the parcel of an order that
@@ -418,13 +418,13 @@ export const ShopStaffCalls = calls(
   call("shop.take_back", {
     input: { id: Schema.String, once, things: Things },
     output: Schema.Null,
-    staff: records,
+    staff: { can: "orders.edit" },
   }),
   /** The same, and this much money goes back. `invalid` if it is more than is left of the payment. */
   call("shop.take_back_and_refund", {
     input: { id: Schema.String, once, things: Things, amount: WireMoney },
     output: Schema.Null,
-    staff: givesMoneyBack,
+    staff: { can: "payments.refund" },
   }),
   /**
    * Cancels the whole order and gives back all that is left of the money. What wasn't sent goes back
@@ -433,7 +433,7 @@ export const ShopStaffCalls = calls(
   call("shop.cancel_order", {
     input: { id: Schema.String },
     output: Schema.Null,
-    staff: givesMoneyBack,
+    staff: { can: "payments.refund" },
   }),
   /**
    * What an owner asks each week, about the orders that were paid in a time. Cancelled ones don't
@@ -453,7 +453,7 @@ export const ShopStaffCalls = calls(
         Schema.Struct({ variant: Schema.String, ...Named.fields, total: WireMoney }),
       ),
     }),
-    staff: records,
+    staff: { can: "payments.read" },
   }),
   /**
    * A file for Excel with the orders that were paid in a time, up to 10,000. More are refused with
@@ -462,7 +462,7 @@ export const ShopStaffCalls = calls(
   call("shop.export_orders", {
     input: { from: Time, until: Time },
     output: Schema.Struct({ name: Schema.String, csv: Schema.String }),
-    staff: records,
+    staff: { can: "payments.read" },
   }),
 );
 

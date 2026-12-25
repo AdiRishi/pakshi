@@ -1,4 +1,3 @@
-import { type Area, type Permission } from "@repo/definition";
 import { checkSchedule } from "@repo/definition/check";
 import { sha256 } from "@repo/definition/values";
 import { type Json, nameWithOwner } from "@repo/definition/wire";
@@ -14,6 +13,7 @@ import { collectionOf, type Scope } from "../scope.ts";
 import { now } from "../time.ts";
 import { eventForOwner, type EventValues } from "./events.ts";
 import { type HandlerRegistry, type RunWorkflow } from "./registry.ts";
+import { needsIn, type StaffMember, staffMemberOf } from "./staff.ts";
 
 type Awaitable<T> = T | Promise<T>;
 
@@ -25,14 +25,14 @@ export interface WrittenAction {
   readonly label: string;
   readonly when?: ValueObject;
   readonly confirm?: string;
-  readonly needs?: Permission;
+  readonly needs: string | readonly string[];
   readonly input?: Fields;
-  readonly run: (call: ValueObject) => Awaitable<string | void>;
+  readonly run: (call: { readonly staff: StaffMember }) => Awaitable<string | void>;
 }
 export interface WrittenReport {
   readonly label: string;
   readonly help?: string;
-  readonly needs?: Area;
+  readonly needs: string | readonly string[];
   readonly columns: Fields;
   readonly rows: () => Awaitable<readonly ValueObject[]>;
 }
@@ -73,7 +73,9 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
       const { fullName } = collectionOf(scope, collection);
       registry.add("action", `${collection}.${name}`, extension, async (call): Promise<Json> => {
         try {
-          return { message: (await run(call)) ?? null };
+          // SAFETY: The Runtime sends whoever pressed with each button.
+          const staff = staffMemberOf(scope, call.staff as Parameters<typeof staffMemberOf>[1]);
+          return { message: (await run({ ...call, staff })) ?? null };
         } catch (error) {
           if (isRefusal(error)) return { refused: { ...error.cause } };
           throw error;
@@ -85,7 +87,7 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
         label,
         input: fieldDefinitions(input, extension),
         ...(confirm !== undefined && { confirm }),
-        ...(needs && { needs }),
+        needs: needsIn(scope, needs),
         ...(when && { when: encodeFilter(collection, when) }),
       });
     },
@@ -100,7 +102,7 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
         label,
         columns: fields,
         ...(help !== undefined && { help }),
-        ...(needs && { needs }),
+        needs: needsIn(scope, needs),
       });
     },
 

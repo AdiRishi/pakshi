@@ -5,6 +5,7 @@ import { hoursAfter } from "../when";
 
 site.action("homework", "answer", {
   label: "Answer",
+  needs: "homework.edit",
   input: {
     answer: field.text({ multiline: true, optional: true, label: "What I want to say" }),
     answerRecording: field.file({

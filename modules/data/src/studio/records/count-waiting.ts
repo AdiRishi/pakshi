@@ -1,4 +1,5 @@
-import { Database } from "@repo/module/runtime";
+import { permissionOn } from "@repo/definition";
+import { Call, Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { waitingIn } from "../../conditions/waiting.ts";
@@ -9,12 +10,15 @@ import { isForRecords } from "../find.ts";
 /** Studio asks every minute, and an office that never changes a state has thousands. */
 const most = 100;
 
-/** The records in which something waits for staff. */
+/** The records in which something waits for whoever asks. */
 export const countWaiting = Effect.fn("records.count_waiting")(function* () {
   const { sql, batch } = yield* Database;
+  const { staff } = yield* Call;
   const all = [...(yield* (yield* Collections).all).values()].flatMap((collection) => {
     const table = identifier(collection.table);
-    const condition = isForRecords(collection) ? waitingIn(collection, table) : undefined;
+    const isTheirs = staff?.permissions.includes(permissionOn(collection.name, "edit"));
+    const condition =
+      isTheirs && isForRecords(collection) ? waitingIn(collection, table) : undefined;
     return condition === undefined ? [] : [{ collection, table, condition }];
   });
   if (!all.length) return [];

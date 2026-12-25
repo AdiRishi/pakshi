@@ -6,6 +6,7 @@ import {
   productsCollection,
   shopCollections,
   type Fields,
+  permissionsIn,
   type SiteDefinition,
 } from "@repo/definition";
 import { type Json, type WireMoney } from "@repo/definition/wire";
@@ -66,7 +67,7 @@ const shop: NonNullable<SiteDefinition["shop"]> = {
   fields: { maker: { kind: "text", optional: true } },
 };
 const definition: SiteDefinition = {
-  format: 1,
+  format: 2,
   name: "Moor & Loom",
   timeZone: "Europe/London",
   languages: ["en-GB", "fr"],
@@ -173,7 +174,7 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
         id: "mira",
         name: "Mira",
         email: "mira@loom.example",
-        areas: ["content", "records", "money"],
+        permissions: [...permissionsIn(definition).keys()],
         hasAuthenticator: false,
         passedSecondStep: false,
         language: "en",

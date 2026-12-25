@@ -20,7 +20,7 @@ export const findAttention: FindAttention<Database> = Effect.gen(function* () {
     ...(uncounted?.count
       ? [
           {
-            area: "content",
+            needs: "stock.edit",
             section: "waiting",
             title: { en: "Stock to count", fr: "Stock à compter" },
             detail: {
@@ -37,7 +37,7 @@ export const findAttention: FindAttention<Database> = Effect.gen(function* () {
     ...(waiting?.count
       ? [
           {
-            area: "records",
+            needs: "orders.fulfil",
             section: "waiting",
             title: { en: "Orders to pack", fr: "Commandes à préparer" },
             count: waiting.count,
@@ -50,7 +50,7 @@ export const findAttention: FindAttention<Database> = Effect.gen(function* () {
     ...(prices?.missing
       ? [
           {
-            area: "money",
+            needs: "settings.edit",
             section: "problem",
             title: { en: "Nobody can buy yet", fr: "Personne ne peut encore acheter" },
             detail: {

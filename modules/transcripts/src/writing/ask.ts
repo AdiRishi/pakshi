@@ -1,4 +1,4 @@
-import { areaOf, Collections } from "@repo/data";
+import { permissionOn } from "@repo/definition";
 import { Files } from "@repo/files";
 import { Call, Database, Jobs, staffRefusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -26,24 +26,18 @@ const stopped = {
 
 /**
  * Finds a recording for somebody on the staff who can see an entry that has it, or who has just
- * uploaded it, and the part of Studio where that entry is. The business sees all of them.
+ * uploaded it. `needs` is what lets them see it. The business sees all of them.
  */
 const findRecording = Effect.fnUntraced(function* (id: string) {
   const files = yield* Files;
   const { actor, staff } = yield* Call;
-  const users = yield* files.usersOf([id]);
-  const collections = yield* (yield* Collections).all;
-  const places = users.length
-    ? users.map(({ owner }) => {
-        const collection = collections.get(owner.collection);
-        return collection ? areaOf(collection) : null;
-      })
-    : (["content", "records"] as const);
-  const area = places.find(
-    (place) => place !== null && (actor === "business" || staff?.areas.includes(place)),
+  const places = (yield* files.usersOf([id])).map(({ owner }) =>
+    permissionOn(owner.collection, "read"),
   );
-  const file = area && (yield* files.describe([id], { private: true })).get(id);
-  return file ? { name: file.name, area } : yield* gone();
+  const needs = places.find((one) => actor === "business" || staff?.permissions.includes(one));
+  const isTheirs = needs !== undefined || !places.length;
+  const file = isTheirs && (yield* files.describe([id], { private: true })).get(id);
+  return file ? { name: file.name, needs: needs ?? "settings.edit" } : yield* gone();
 });
 
 const show = Effect.fnUntraced(function* (recording: string) {
@@ -73,7 +67,7 @@ export const look = Effect.fn("transcripts.look")(function* ({ recording }: Aske
 export const ask = Effect.fn("transcripts.ask")(function* ({ recording }: Asked) {
   const { sql, batch } = yield* Database;
   const jobs = yield* Jobs;
-  const { name, area } = yield* findRecording(recording);
+  const { name, needs } = yield* findRecording(recording);
   if (!(yield* listening)) return yield* staffRefusal("condition", noEar);
   const before = yield* show(recording);
   if (before.state === "done" || (before.state === "writing" && before.why === null)) return before;
@@ -86,7 +80,7 @@ export const ask = Effect.fn("transcripts.ask")(function* ({ recording }: Asked)
         expected_at = excluded.expected_at`,
     yield* stillWaits({ recording, at }),
     jobs.forgetFailure(writeJob, { key: recording }),
-    yield* jobs.save(writeJob, { recording, name, area, at }, { key: recording }),
+    yield* jobs.save(writeJob, { recording, name, needs, at }, { key: recording }),
   ]).pipe(
     // It went on by itself in this moment.
     Effect.catchTag("RuleBroken", () => Effect.void),

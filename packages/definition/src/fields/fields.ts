@@ -1,4 +1,4 @@
-import type { Area } from "../site/permissions.ts";
+import type { Permission } from "../site/permissions.ts";
 import type { WireMoney } from "../wire/wire.ts";
 
 interface Named {
@@ -13,7 +13,7 @@ interface Common extends Named {
   readonly private?: boolean;
   readonly readOnly?: boolean;
   /** For a field of an account: only staff with this may change it, and the person never does. */
-  readonly changeNeeds?: Area;
+  readonly changeNeeds?: Permission;
 }
 
 /** What staff read for each block. One that isn't here is called after its name. */

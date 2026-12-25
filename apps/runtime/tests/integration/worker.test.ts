@@ -5,7 +5,7 @@ import { expect, it, vi } from "vitest";
 import { openDeployer } from "./deployer.ts";
 
 const definition = (jobs: SiteDefinition["handlers"]["jobs"]): SiteDefinition => ({
-  format: 1,
+  format: 2,
   name: "A site",
   timeZone: "Europe/London",
   languages: ["en"],

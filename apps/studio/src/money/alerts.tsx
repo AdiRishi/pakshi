@@ -10,6 +10,7 @@ import { FormDialog } from "../components/dialog.tsx";
 import { Notice } from "../components/states.tsx";
 import { toasts } from "../components/toasts.tsx";
 import { useExplain } from "../errors.ts";
+import { useCan } from "../shell/me.ts";
 import { alertsQuery, type Alert, type Payment } from "./data.ts";
 import { Refund } from "./refund.tsx";
 import { SecondStep } from "./second-step.tsx";
@@ -114,6 +115,7 @@ function Decide({ about, payment }: { about: string; payment: Payment }) {
 }
 
 function Solve({ about, label }: { about: string; label?: string }) {
+  const can = useCan();
   const { t } = useTranslation();
   const client = useQueryClient();
   const explain = useExplain();
@@ -125,6 +127,7 @@ function Solve({ about, label }: { about: string; label?: string }) {
     },
     onError: (error) => toasts.add({ type: "error", title: explain(error) }),
   });
+  if (!can("payments.record")) return null;
   return (
     <Button pending={solve.isPending} onClick={() => solve.mutate()}>
       {label ?? t("payments.solve")}
@@ -140,8 +143,10 @@ const ways = {
 
 /** For money that should go back and didn't. */
 function SettleRefund({ refund }: { refund: string }) {
+  const can = useCan();
   const { t } = useTranslation();
   const [way, setWay] = useState<"isDone" | "again">();
+  if (!can("payments.refund")) return null;
   return (
     <>
       <Button onClick={() => setWay("isDone")}>{t("refund.isDone")}</Button>
@@ -163,8 +168,10 @@ function SettleRefund({ refund }: { refund: string }) {
 
 /** Two refunds have the amount that the provider gave back, and one was marked as given back. */
 function SayWhichRefund({ about }: { about: string }) {
+  const can = useCan();
   const { t } = useTranslation();
   const [isAsked, setIsAsked] = useState(false);
+  if (!can("payments.refund")) return null;
   return (
     <>
       <Button onClick={() => setIsAsked(true)}>{t("refund.wasMarked")}</Button>

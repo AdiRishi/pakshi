@@ -117,7 +117,7 @@ export const paymentsModule = (find: FindProvider): Module<Database | Providers 
   whenLive: connectProviders,
   attention: findAttention,
   explainJob: () => ({
-    area: "money",
+    needs: "payments.record",
     title: {
       en: "Something about a payment isn't finished",
       fr: "Un paiement n'est pas terminé",

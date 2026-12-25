@@ -3,7 +3,8 @@ import * as Schema from "effect/Schema";
 
 import { acting, choosing, listing, nextCursor, Time, Titles, Values } from "./shared.ts";
 
-const staff = { area: "records" } as const;
+const reading = { can: { collection: "read" } } as const;
+const editing = { can: { collection: "edit" } } as const;
 
 const record = { collection: Schema.String, id: Schema.String };
 
@@ -91,13 +92,13 @@ export const recordCalls = [
       nextCursor,
       titles: Titles,
     }),
-    staff,
+    staff: reading,
   }),
   /** Also a deleted one. */
   call("records.open", {
     input: record,
     output: Schema.Struct({ record: SavedRecord, titles: Titles }),
-    staff,
+    staff: reading,
   }),
   /** Only where `can.create` says so. */
   call("records.create", {
@@ -108,7 +109,7 @@ export const recordCalls = [
       values: Values,
     },
     output: SavedRecord,
-    staff,
+    staff: editing,
   }),
   call("records.change", {
     input: {
@@ -118,7 +119,7 @@ export const recordCalls = [
       values: Values,
     },
     output: SavedRecord,
-    staff,
+    staff: editing,
   }),
   /**
    * It is kept for 30 days, unless it goes `forever`, which also works for a deleted one. It gives no
@@ -127,18 +128,19 @@ export const recordCalls = [
   call("records.delete", {
     input: { ...record, forever: Schema.Boolean },
     output: Schema.Null,
-    staff,
+    staff: editing,
   }),
   /** It is refused if its place has been taken in the meantime. */
-  call("records.bring_back", { input: record, output: SavedRecord, staff }),
+  call("records.bring_back", { input: record, output: SavedRecord, staff: editing }),
   /**
-   * How many records fit the `waiting` of each collection that has any. Cheap enough to ask every minute, because it counts to 100 and
+   * How many records fit the `waiting` of each collection that this person may change, if any do.
+   * Cheap enough to ask every minute, because it counts to 100 and
    * no further.
    */
   call("records.count_waiting", {
     input: {},
     output: Schema.Array(Schema.Struct({ collection: Schema.String, count: Schema.Int })),
-    staff,
+    staff: { can: "any staff" },
   }),
   /**
    * A file for Excel with every record that the list has, up to 10,000. More are refused with
@@ -153,20 +155,20 @@ export const recordCalls = [
       orderBy: listing.orderBy,
     },
     output: Sheet,
-    staff,
+    staff: reading,
   }),
-  call("records.choices", { ...choosing, staff }),
-  call("records.run_action", { ...acting, staff }),
+  call("records.choices", { ...choosing, staff: reading }),
+  call("records.run_action", { ...acting, staff: reading }),
 
   /** What staff ask in a form, below the questions that the site has. */
   call("records.questions", {
-    input: { form: Schema.String },
+    input: { collection: Schema.String },
     output: Schema.Struct({
       questions: Schema.Array(Question),
       /** `null` if nobody has asked anything yet. */
       revision: Schema.NullOr(Schema.String),
     }),
-    staff,
+    staff: reading,
   }),
   /**
    * Replaces all of them, in this order. Visitors see it at once. An answer keeps the question as it
@@ -174,12 +176,12 @@ export const recordCalls = [
    */
   call("records.save_questions", {
     input: {
-      form: Schema.String,
+      collection: Schema.String,
       questions: Schema.Array(Question),
       revision: Schema.NullOr(Schema.String),
     },
     output: Schema.Struct({ revision: Schema.String }),
-    staff,
+    staff: editing,
   }),
 
   /** The site works the rows out each time. Each report says who may see it. */
@@ -192,12 +194,12 @@ export const recordCalls = [
       isCut: Schema.Boolean,
       titles: Titles,
     }),
-    staff: { area: "own" },
+    staff: { can: "any staff" },
   }),
   /** All of them as a file for Excel. The site works them out for it again. */
   call("reports.export", {
     input: { name: Schema.String },
     output: Sheet,
-    staff: { area: "own" },
+    staff: { can: "any staff" },
   }),
 ] as const;

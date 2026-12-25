@@ -1,5 +1,6 @@
 import { storedName } from "../fields/fields.ts";
 import { ownNamesOf } from "../site/own-names.ts";
+import { partNames } from "../site/permissions.ts";
 import type { CollectionDefinition } from "../site/site.ts";
 import { ownerOf } from "../wire/wire.ts";
 import { includedName } from "./included-name.ts";
@@ -13,6 +14,10 @@ export function checkNames(collection: string, definition: CollectionDefinition)
   const { extension, name: ownName } = ownerOf(collection);
   if (!isName(ownName) || (extension !== null && !/^[\w.-]+$/u.test(extension)))
     problems.push(`"${collection}" can't be the name of a collection. Use letters and numbers.`);
+  if (extension === null && partNames.has(ownName))
+    problems.push(
+      `"${collection}" is the name of a part of Pakshi, and its permissions would be taken for that part's. Choose another name for this collection.`,
+    );
   const stored = Object.entries(fields).map(([name, field]) => storedName(name, field));
   if (made === "form" && staffQuestions && ("answers" in fields || stored.includes("answers")))
     problems.push(

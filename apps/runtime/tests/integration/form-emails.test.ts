@@ -12,6 +12,10 @@ import {
 } from "../support/studio.ts";
 
 const site = siteOf({
+  roles: {
+    helper: { label: "Helper", can: ["enquiries.read"] },
+    guide: { label: "Guide", can: ["people.read"] },
+  },
   collections: {
     enquiries: {
       made: "form",
@@ -37,7 +41,7 @@ const site = siteOf({
 it("emails the answers of a form to staff who may read them, each in their own language", async () => {
   await openSite(site);
   const olga = await openAsOwner();
-  await openAsColleague(olga, "Edith", "editor");
+  await openAsColleague(olga, "Edith", "guide");
   const hal = await openAsColleague(olga, "Hal", "helper");
   await hal.call("staff.choose_language", { language: "fr" });
   const body = new FormData();

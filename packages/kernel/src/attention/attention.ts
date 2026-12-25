@@ -25,8 +25,8 @@ export const attentionLayer = <Services>(modules: readonly Module<Services>[]) =
             Effect.provideContext(services),
             Effect.orDie,
           );
-          return found.flat().flatMap(({ area, title, detail, ...item }): AttentionItem[] =>
-            staff?.areas.includes(area)
+          return found.flat().flatMap(({ needs, title, detail, ...item }): AttentionItem[] =>
+            staff?.permissions.includes(needs)
               ? [
                   {
                     ...item,

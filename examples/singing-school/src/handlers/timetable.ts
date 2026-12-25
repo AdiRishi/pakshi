@@ -45,7 +45,7 @@ export const sendCallLinks = site.workflow("call-links", {
 
 site.action("classes", "call-off", {
   label: "Call off one day",
-  needs: "refunds",
+  needs: "payments.refund",
   confirm: "Everybody who booked gets an email, and the money or the free place back.",
   input: {
     day: field.date({ label: "Which day?" }),
@@ -77,7 +77,7 @@ site.action("classes", "call-off", {
 
 site.action("lessons", "cancel", {
   label: "Cancel and give the money back",
-  needs: "refunds",
+  needs: "payments.refund",
   input: { why: field.text({ multiline: true, label: "What should I tell them?" }) },
   async run({ record: { id, starts, timeZone, accountId, paymentId }, input: { why } }) {
     const account = await site.accounts.get(accountId);
@@ -95,6 +95,7 @@ site.action("lessons", "cancel", {
 
 site.action("openHours", "repeat", {
   label: "Repeat every week",
+  needs: "openHours.edit",
   input: { weeks: field.number({ min: 1, max: 12, default: 4, label: "For how many weeks?" }) },
   async run({ record: { starts, ends }, input: { weeks } }) {
     const inWeeks = (at: Date, week: number) => hoursAfter(at, week * 7 * 24);

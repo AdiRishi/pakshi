@@ -12,7 +12,6 @@ import { linkForOwner } from "@repo/staff/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
-import * as HttpServerRequest from "effect/http/HttpServerRequest";
 
 import { bindings } from "../bindings.ts";
 import { calling, Host } from "../calling.ts";
@@ -82,14 +81,6 @@ const activate = Effect.fnUntraced(function* (release: number) {
   return { live: release };
 }, orRefuse);
 
-const ownerLink = Effect.fnUntraced(function* (
-  email: string,
-  request: HttpServerRequest.HttpServerRequest,
-) {
-  const { origin } = new URL((yield* HttpServerRequest.toWeb(request)).url);
-  return yield* calling({ actor: "business" }, linkForOwner(origin, email));
-}, orRefuse);
-
 export const deploymentCalls = HttpApiBuilder.group(DeploymentApi, "deployment", (calls) =>
   calls
     .handle("status", () => status)
@@ -104,7 +95,9 @@ export const deploymentCalls = HttpApiBuilder.group(DeploymentApi, "deployment",
         orRefuse,
       ),
     )
-    .handle("linkForOwner", ({ payload, request }) => ownerLink(payload.email, request))
+    .handle("linkForOwner", ({ payload }) =>
+      orRefuse(calling({ actor: "business" }, linkForOwner(payload.email))),
+    )
     .handle("linkForAccount", ({ payload }) =>
       orRefuse(calling({ actor: "business" }, linkForAccount(payload.email))),
     )

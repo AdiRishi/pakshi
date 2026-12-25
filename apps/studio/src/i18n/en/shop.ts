@@ -83,6 +83,7 @@ export const shop = {
     withCode: "Discount {{code}}",
     tax: "Tax in the total",
     story: {
+      ordered: "{{name}} ordered this.",
       paid: "{{name}} paid {{amount}}.",
       ready: "It was ready to be collected.",
       sent: "It was sent.",

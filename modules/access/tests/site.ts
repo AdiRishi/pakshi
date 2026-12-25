@@ -31,7 +31,7 @@ declare global {
 
 const content: CollectionDefinition = { made: "content", fields: {} };
 const definition: SiteDefinition = {
-  format: 1,
+  format: 2,
   name: "A school",
   timeZone: "Asia/Kolkata",
   languages: ["en"],

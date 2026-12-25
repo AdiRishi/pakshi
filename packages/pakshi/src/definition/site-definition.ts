@@ -57,7 +57,7 @@ export interface SiteDefinition {
     join: "anyone" | "invited";
     /** The default is ["email"], a code by email. */
     signInWith?: readonly ("email" | "google")[];
-    /** What else you keep about each account. The sign-in page asks for the required ones, unless they are `readOnly`. Only your code and staff set those. Give one that opens doors, such as a role, `changeNeeds: "team"`, so that only owners set it in Studio. */
+    /** What else you keep about each account. The sign-in page asks for the required ones, unless they are `readOnly`. Only your code and staff set those. Give one that opens doors, such as a role, `changeNeeds: "staff.edit"`, so that only owners set it in Studio. */
     fields?: Fields;
   };
   /** The site takes money. Adds `site.payments`. */
@@ -110,6 +110,16 @@ export interface SiteDefinition {
     /** Another service than Cloudflare, from `defineEmailProvider` in `@pakshi/module` or a package that uses it. */
     provider?: EmailProvider;
   };
+  /**
+   * What staff may do beyond Pakshi's own permissions, each with the sentence that an owner reads when
+   * they compose a role, as in `{ "results.read": "See the results of clients" }`.
+   */
+  permissions?: { readonly [name: string]: string };
+  /**
+   * Roles of your own to start with, beside those of Pakshi, as in
+   * `{ teacher: { label: "Teacher", can: ["lessons.edit"] } }`. An owner changes them in Studio.
+   */
+  roles?: { readonly [name: string]: { readonly label: string; readonly can: readonly string[] } };
   /** Names of keys for other services, such as ["SMS_KEY"]. `pakshi secret set SMS_KEY` stores the value. */
   secrets?: readonly string[];
   /** Features by other authors. */

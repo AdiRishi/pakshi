@@ -17,11 +17,13 @@ const site = defineSite({
 });
 site.action("riders", "greet", {
   label: "Greet",
+  needs: "riders.edit",
   input: { on: field.date() },
   run: ({ record, input, staff }) => `${staff.name} greets ${record.name} on ${input.on}.`,
 });
 site.report("full", {
   label: "Lessons",
+  needs: "lessons.read",
   columns: { lesson: field.reference({ to: "lessons" }), riders: field.number() },
   rows: async () => {
     const { items } = await site.data.lessons.list({ language: "fr" });

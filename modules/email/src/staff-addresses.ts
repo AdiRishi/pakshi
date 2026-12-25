@@ -1,7 +1,8 @@
-import type { Area } from "@repo/definition";
-import type { TextLanguage } from "@repo/module/runtime";
+import type { Permission } from "@repo/definition";
+import type { Call, TextLanguage } from "@repo/module/runtime";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
+import type * as Schema from "effect/Schema";
 import type { SqlError } from "effect/sql/SqlError";
 
 /** A member of staff, as somebody who reads emails. */
@@ -15,9 +16,11 @@ export interface StaffReader {
 export class StaffAddresses extends Context.Service<
   StaffAddresses,
   {
-    /** Everybody who gets what is sent to "staff", or those of them whose role has an area. */
-    readonly list: (area?: Area) => Effect.Effect<readonly StaffReader[], SqlError>;
+    /** Everybody who gets what is sent to "staff", or those of them who have a permission. */
+    readonly list: (
+      permission?: Permission,
+    ) => Effect.Effect<readonly StaffReader[], SqlError | Schema.SchemaError, Call>;
     /** Whoever has this address. Somebody who isn't on the staff has no language either. */
-    readonly find: (email: string) => Effect.Effect<StaffReader, SqlError>;
+    readonly find: (email: string) => Effect.Effect<StaffReader, SqlError | Schema.SchemaError>;
   }
 >()("@repo/email/StaffAddresses") {}

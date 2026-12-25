@@ -11,7 +11,7 @@ import type { Titles } from "../fields/describe.ts";
 import { Fixed } from "../fields/edit.tsx";
 import { Page } from "../layout/page.tsx";
 import { SavedForm } from "../saving/saved-form.tsx";
-import { useMe } from "../shell/me.ts";
+import { useCan } from "../shell/me.ts";
 import { NotFound } from "../shell/not-found.tsx";
 import { useSite, type Site } from "../shell/site.ts";
 import { personQuery, refreshPeople, type Person } from "./data.ts";
@@ -24,13 +24,13 @@ type Accounts = NonNullable<Site["accounts"]>;
  */
 function useFields({ fields }: Accounts): Fields {
   const { t } = useTranslation();
-  const { areas } = useMe();
+  const can = useCan();
   return {
     name: { kind: "text", label: t("listing.name"), optional: true, maxLength: 200 },
     ...Object.fromEntries(
       Object.entries(fields).map(([name, field]) => {
         const needed = "changeNeeds" in field ? field.changeNeeds : undefined;
-        return [name, { ...field, readOnly: needed !== undefined && !areas.includes(needed) }];
+        return [name, { ...field, readOnly: needed !== undefined && !can(needed) }];
       }),
     ),
   };

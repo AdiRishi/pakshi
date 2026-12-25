@@ -14,6 +14,7 @@ site.job("give-out-runtimes", {
 
 site.action("runtimes", "try", {
   label: "Try it on a project",
+  needs: "runtimes.edit",
   input: { projectId: field.reference({ to: "projects", label: "Project" }) },
   confirm: "The project keeps the version before if this one doesn't work.",
   run: ({ record, input }) => tryRuntime(record, input.projectId),
@@ -21,6 +22,7 @@ site.action("runtimes", "try", {
 
 site.action("runtimes", "release", {
   label: "Give it to all projects",
+  needs: "runtimes.edit",
   when: { isOlder: false },
   confirm:
     "Four projects at a time get it, and each new deployment brings it. If it fails for too many, the others keep what they have.",
@@ -32,6 +34,7 @@ site.action("runtimes", "release", {
 
 site.action("runtimes", "go-back", {
   label: "Go back to it",
+  needs: "runtimes.edit",
   when: { isOlder: true },
   confirm:
     "This version is older than the one that all projects get now. Four projects at a time go back to it, and each new deployment brings it.",

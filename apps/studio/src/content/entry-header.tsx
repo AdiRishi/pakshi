@@ -71,7 +71,7 @@ export function EntryHeader({
   const [open, setOpen] = useState<"versions" | "delete" | "offline" | "schedule" | "repeat">();
   const close = () => setOpen(undefined);
   const { repeat } = useWords(words);
-  const { name, label, made, path } = collection;
+  const { name, label, made, path, can } = collection;
 
   const preview = usePreview(draft, entry, language);
   const { Actions } = additionsTo(name);
@@ -152,22 +152,25 @@ export function EntryHeader({
                   {t("preview.open")}
                 </Button>
               ))}
-            <div className="@max-2xl:hidden">
-              <PublishPanel
-                {...panel}
-                kind="schedule"
-                trigger={
-                  <Button icon={<CalendarClock aria-hidden />} disabled={clash !== null}>
-                    {t("content.later")}
-                  </Button>
-                }
-              />
-            </div>
-            {ready ? (
-              publishButton
-            ) : (
-              <PublishPanel {...panel} kind="publish" trigger={publishButton} />
+            {can.publish && (
+              <div className="@max-2xl:hidden">
+                <PublishPanel
+                  {...panel}
+                  kind="schedule"
+                  trigger={
+                    <Button icon={<CalendarClock aria-hidden />} disabled={clash !== null}>
+                      {t("content.later")}
+                    </Button>
+                  }
+                />
+              </div>
             )}
+            {can.publish &&
+              (ready ? (
+                publishButton
+              ) : (
+                <PublishPanel {...panel} kind="publish" trigger={publishButton} />
+              ))}
             <div className={state ? undefined : "@2xl:hidden"}>
               <Menu
                 align="end"
@@ -177,12 +180,14 @@ export function EntryHeader({
                   </IconButton>
                 }
               >
-                <div className="@2xl:hidden">
-                  <MenuItem disabled={clash !== null} onClick={() => setOpen("schedule")}>
-                    <CalendarClock aria-hidden />
-                    {t("content.later")}
-                  </MenuItem>
-                </div>
+                {can.publish && (
+                  <div className="@2xl:hidden">
+                    <MenuItem disabled={clash !== null} onClick={() => setOpen("schedule")}>
+                      <CalendarClock aria-hidden />
+                      {t("content.later")}
+                    </MenuItem>
+                  </div>
+                )}
                 {state && path !== null && hasPreviewRoom && (
                   <MenuItem onClick={() => preview.mutate(openTab())}>
                     <ExternalLink aria-hidden />
@@ -210,13 +215,13 @@ export function EntryHeader({
                     {repeat}
                   </MenuItem>
                 )}
-                {isOnline && (
+                {isOnline && can.publish && (
                   <MenuItem onClick={() => setOpen("offline")}>
                     <EyeOff aria-hidden />
                     {t("content.takeOffline")}
                   </MenuItem>
                 )}
-                {state && collection.can.delete && made === "content" && (
+                {state && can.delete && (can.publish || !isOnline) && made === "content" && (
                   <>
                     <MenuSeparator />
                     <MenuItem onClick={() => setOpen("delete")}>

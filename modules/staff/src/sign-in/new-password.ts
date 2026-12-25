@@ -1,5 +1,6 @@
 import { newSecret } from "@repo/definition/values";
 import { Email } from "@repo/email";
+import type { InputOf } from "@repo/module/contract";
 import {
   Call,
   Database,
@@ -17,60 +18,47 @@ import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
 import { Browser } from "../browser/browser.ts";
+import type { signIn, team } from "../contract/index.ts";
 import { copiedPasswordLinkLasts, emailedPasswordLinkLasts, linkIsOver, linkTo } from "./links.ts";
+import { passwordEmail } from "./password-email.ts";
 import { checkNewPassword, replacePassword } from "./password.ts";
 import { signInWithPassword } from "./sign-in.ts";
 
 /** Makes a link with which somebody chooses a new password. Earlier links go on working. */
-export const addPasswordLink = Effect.fnUntraced(function* (
-  origin: string,
-  userId: string,
-  lasts: number,
-) {
+export const addPasswordLink = Effect.fnUntraced(function* (userId: string, lasts: number) {
   const { sql } = yield* Database;
   const token = newSecret();
   const expiresAt = (yield* Clock.currentTimeMillis) + lasts;
   yield* sql`INSERT INTO staff_password_links (token_hash, user_id, expires_at)
     VALUES (${yield* hash(token)}, ${userId}, ${expiresAt})`;
-  return { url: linkTo(origin, "new-password", token), expiresAt };
+  return { url: yield* linkTo("new-password", token), expiresAt };
 });
 
 const mayAsk = Effect.fnUntraced(function* (limit: Limit) {
   return yield* (yield* Limits).take([limit]);
-}, Effect.orDie);
+});
 
-const findMember = SqlSchema.findOneOption({
+const readMembers = SqlSchema.findAll({
   Request: Schema.String,
   Result: Schema.Struct({ id: Schema.String }),
   execute: (email) =>
     Effect.flatMap(Database, ({ sql }) => sql`SELECT id FROM staff_users WHERE email = ${email}`),
 });
+/** Whoever on the staff has this address. */
+export const findMember = (email: string) => Effect.map(readMembers(email), ([found]) => found);
 
 const sendPasswordLink = Effect.fnUntraced(function* (email: string) {
-  const { origin, language } = yield* Browser;
+  const { language } = yield* Browser;
   const { definition } = (yield* Call).release;
   const member = yield* findMember(email);
-  if (Option.isNone(member)) return;
+  if (!member) return;
   // Three an hour. Somebody who asks for more already has a link that works, so this keeps nobody
   // out, and it keeps a stranger from filling their inbox.
   if (!(yield* mayAsk({ name: ["staff", "password link", email], most: 3, minutes: 60 }))) return;
-  const { url, expiresAt } = yield* addPasswordLink(
-    origin,
-    member.value.id,
-    emailedPasswordLinkLasts,
-  );
+  const { url, expiresAt } = yield* addPasswordLink(member.id, emailedPasswordLinkLasts);
   yield* (yield* Email).sendToStaff({
     to: email,
-    texts: {
-      en: {
-        subject: `Choose a new password for ${definition.name}`,
-        text: `Somebody asked for a new password for your account at ${definition.name}. If it was you, choose one here within an hour:\n\n${url}\n\nIf it wasn't you, you can ignore this email. Your password stays as it is.`,
-      },
-      fr: {
-        subject: `Choisissez un nouveau mot de passe pour ${definition.name}`,
-        text: `Quelqu'un a demandé un nouveau mot de passe pour votre compte chez ${definition.name}. Si c'était vous, choisissez-en un ici dans l'heure :\n\n${url}\n\nSi ce n'était pas vous, vous pouvez ignorer cet e-mail. Votre mot de passe ne change pas.`,
-      },
-    },
+    texts: passwordEmail(definition.name, url),
     otherwise: language,
     secret: { until: expiresAt },
   });
@@ -80,9 +68,9 @@ const sendPasswordLink = Effect.fnUntraced(function* (email: string) {
  * Everything that depends on the address happens after the answer. So neither the answer nor the
  * time that it takes says whether the address belongs to anybody.
  */
-export const forgotPassword = Effect.fn("sign_in.forgot_password")(function* (input: {
-  readonly email: string;
-}) {
+export const forgotPassword = Effect.fnUntraced(function* (
+  input: InputOf<typeof signIn, "forgot_password">,
+) {
   const call = yield* Call;
   if (!call.release.definition.email)
     return yield* staffRefusal("invalid", {
@@ -103,7 +91,6 @@ export const forgotPassword = Effect.fn("sign_in.forgot_password")(function* (in
       Effect.provide(services),
     ),
   );
-  return null;
 });
 
 const findLink = SqlSchema.findOneOption({
@@ -120,30 +107,23 @@ const findLink = SqlSchema.findOneOption({
 
 const openLink = Effect.fnUntraced(function* (token: string) {
   const tokenHash = yield* hash(token);
-  const found = yield* findLink({ tokenHash, now: yield* Clock.currentTimeMillis }).pipe(
-    Effect.orDie,
-  );
+  const found = yield* findLink({ tokenHash, now: yield* Clock.currentTimeMillis });
   if (Option.isNone(found)) return yield* linkIsOver();
   return { tokenHash, ...found.value };
 });
 
 export const readPasswordLink = Effect.fnUntraced(function* ({
   token,
-}: {
-  readonly token: string;
-}) {
+}: InputOf<typeof signIn, "read_password_link">) {
   const { email } = yield* openLink(token);
   return { email };
 });
 
 /** Uses the link up, and signs in with the new password. Whoever has an app still needs a code. */
-export const setPassword = Effect.fn("sign_in.set_password")(function* ({
+export const setPassword = Effect.fnUntraced(function* ({
   token,
   password,
-}: {
-  readonly token: string;
-  readonly password: string;
-}) {
+}: InputOf<typeof signIn, "set_password">) {
   const { sql, batch, guard } = yield* Database;
   yield* checkNewPassword(password);
   const { tokenHash, id, email } = yield* openLink(token);
@@ -159,16 +139,14 @@ export const setPassword = Effect.fn("sign_in.set_password")(function* ({
       sql`SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM staff_password_links WHERE token_hash = ${tokenHash})`,
     ),
     ...statements,
-  ]).pipe(Effect.catchTags({ RuleBroken: linkIsOver, SqlError: Effect.die }));
+  ]).pipe(Effect.catchTag("RuleBroken", linkIsOver));
   return yield* signInWithPassword(email, password);
 });
 
 /** For an owner, on a site that can't send the link itself. */
-export const linkForColleague = Effect.fn("staff.make_password_link")(function* ({
+export const linkForColleague = Effect.fnUntraced(function* ({
   id,
-}: {
-  readonly id: string;
-}) {
+}: InputOf<typeof team, "make_password_link">) {
   const { release, staff } = yield* Call;
   const { sql } = yield* Database;
   if (release.definition.email)
@@ -182,12 +160,11 @@ export const linkForColleague = Effect.fn("staff.make_password_link")(function* 
       en: "Change your own password in your settings.",
       fr: "Changez votre propre mot de passe dans vos réglages.",
     });
-  const [found] = yield* sql`SELECT id FROM staff_users WHERE id = ${id}`.pipe(Effect.orDie);
+  const [found] = yield* sql`SELECT id FROM staff_users WHERE id = ${id}`;
   if (!found)
     return yield* staffRefusal("not_found", {
       en: "This person isn't on the team any more.",
       fr: "Cette personne ne fait plus partie de l'équipe.",
     });
-  const { origin } = yield* Browser;
-  return yield* addPasswordLink(origin, id, copiedPasswordLinkLasts).pipe(Effect.orDie);
+  return yield* addPasswordLink(id, copiedPasswordLinkLasts);
 });

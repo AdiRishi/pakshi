@@ -21,7 +21,18 @@ export function onRefusal(listener: (refusal: StaffRefusal) => void) {
   };
 }
 
+type AskForCode = (refusal: StaffRefusal) => Promise<string | null>;
+let askForCode: AskForCode | undefined;
+/** Says who asks for the code of the authenticator app. */
+export function answerForCode(ask: AskForCode) {
+  askForCode = ask;
+  return () => {
+    askForCode = undefined;
+  };
+}
+
 export const api = createStaffClient({
+  askForCode: async (refusal) => (await askForCode?.(refusal)) ?? null,
   language: () => i18next.language,
   onRefusal: (refusal) => {
     for (const listener of listeners) listener(refusal);

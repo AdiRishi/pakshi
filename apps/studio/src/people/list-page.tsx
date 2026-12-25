@@ -9,6 +9,7 @@ import { formatRecent } from "../format/dates.ts";
 import { ListPage } from "../listing/list-page.tsx";
 import { Table } from "../listing/table.tsx";
 import type { ListView } from "../listing/view.ts";
+import { useCan } from "../shell/me.ts";
 import { NotFound } from "../shell/not-found.tsx";
 import { useClock, useSite, type Site } from "../shell/site.ts";
 import { nameOfPerson, peopleQuery } from "./data.ts";
@@ -27,6 +28,7 @@ function People({ join }: Pick<NonNullable<Site["accounts"]>, "join">) {
   const navigate = useNavigate();
   const view = route.useSearch();
   const query = useInfiniteQuery(peopleQuery(view.q?.trim() || null));
+  const can = useCan();
   const people = query.data ?? [];
   const onView = (change: Partial<ListView>) => {
     navigate({ to: "/people", search: { ...view, ...change }, replace: true }).catch(reportError);
@@ -35,10 +37,12 @@ function People({ join }: Pick<NonNullable<Site["accounts"]>, "join">) {
     <ListPage
       title={t("menu.people")}
       actions={
-        <Link to="/people/new" className={buttonClass({ variant: "primary" })}>
-          <Plus aria-hidden />
-          {t("people.add")}
-        </Link>
+        can("people.edit") && (
+          <Link to="/people/new" className={buttonClass({ variant: "primary" })}>
+            <Plus aria-hidden />
+            {t("people.add")}
+          </Link>
+        )
       }
       view={view}
       onView={onView}

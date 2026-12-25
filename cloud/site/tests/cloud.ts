@@ -1,5 +1,6 @@
 import { hashOf, openCloudSite, type CloudSite } from "@repo/cloud-contract";
 import { passOn } from "@repo/cloud-projects/testing/pass-on";
+import { siteFormat } from "@repo/definition";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Redacted from "effect/Redacted";
@@ -31,8 +32,8 @@ await operator.run(() =>
     name: runtime,
     storedAt: site.now(),
     releasedAt: site.now(),
-    oldestFormat: 1,
-    newestFormat: 1,
+    oldestFormat: siteFormat,
+    newestFormat: siteFormat,
   }),
 );
 
@@ -177,11 +178,11 @@ export async function upload(
 
 export type Invited = Awaited<ReturnType<typeof invite>>;
 
-/** Publishes a version as the operator's script does. Every build here has the format 1. */
+/** Publishes a version as the operator's script does. Every build here has the format of today. */
 export const publish = (
   { visitor }: Invited,
   version: string,
-  accepts = { oldest: 1, newest: 1 },
+  accepts = { oldest: siteFormat, newest: siteFormat },
 ) =>
   visitor.run(async () => {
     const code = `export default class Runtime { fetch() {} queue() {} } // ${version}`;

@@ -1,9 +1,9 @@
 import { StaffRefusal } from "@repo/staff-client";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { api, ask, type Answer, type Me, type Question } from "../api.ts";
+import { api, ask, type Answer, type Question } from "../api.ts";
 import { Button } from "../components/button.tsx";
 import { Choices } from "../components/choices.tsx";
 import { CopyButton } from "../components/copy-button.tsx";
@@ -14,22 +14,27 @@ import { useExplain } from "../errors.ts";
 import { nameDay } from "../format/dates.ts";
 import { useClock } from "../shell/site.ts";
 
-export type Role = Me["role"];
 export type Link = Answer<"staff.make_password_link">;
 
-const roles = ["owner", "manager", "editor", "helper"] as const satisfies readonly Role[];
-
-export function RoleChoices({ value, onChange }: { value: Role; onChange: (role: Role) => void }) {
+/** One of the roles, by its ID. */
+export function RoleChoices({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (role: string) => void;
+}) {
   const { t } = useTranslation();
+  const { data } = useQuery(ask("staff.roles", {}));
   return (
     <Choices
       label={t("team.whatCanTheyDo")}
       value={value}
       onChange={onChange}
-      options={roles.map((role) => ({
-        value: role,
-        label: t(`roles.${role}.name`),
-        help: t(`roles.${role}.help`),
+      options={(data?.roles ?? []).map(({ id, label, help }) => ({
+        value: id,
+        label,
+        ...(help !== null && { help }),
       }))}
     />
   );
@@ -46,7 +51,7 @@ export function InviteDialog({ again, onClose }: InviteDialogProps) {
   const explain = useExplain();
   const client = useQueryClient();
   const [email, setEmail] = useState(again?.email ?? "");
-  const [role, setRole] = useState<Role>(again?.role ?? "helper");
+  const [role, setRole] = useState(again?.role ?? "manager");
   const [tried, setTried] = useState(false);
   const invite = useMutation({
     mutationFn: () => api.call("staff.invite", { email, role }),

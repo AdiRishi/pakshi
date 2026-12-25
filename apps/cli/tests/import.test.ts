@@ -9,7 +9,7 @@ import { afterAll, beforeEach, expect, it } from "vitest";
 import { openFolder } from "./run-command.ts";
 
 const definition: SiteDefinition = {
-  format: 1,
+  format: 2,
   name: "Le Phare",
   timeZone: "Indian/Mauritius",
   languages: ["en", "fr"],
@@ -30,7 +30,7 @@ const definition: SiteDefinition = {
       made: "single",
       fields: { headline: { kind: "text", translated: true }, opens: { kind: "time" } },
     },
-    stock: {
+    supplies: {
       made: "records",
       unique: [["name"]],
       fields: {
@@ -333,20 +333,20 @@ it("fills in a single in all of its languages, until staff have changed it", asy
 });
 
 const listStock = async () =>
-  (await staff.call("records.list", { collection: "stock", show: "all", ...listing })).items;
+  (await staff.call("records.list", { collection: "supplies", show: "all", ...listing })).items;
 
 it("brings a spreadsheet in once, however often it is imported", async () => {
   await run("authors", "authors", "--publish");
   const table = (...rows: string[]) =>
-    folder.write("sheets/stock.csv", `\uFEFF${rows.join("\r\n")}\r\n`);
+    folder.write("sheets/supplies.csv", `\uFEFF${rows.join("\r\n")}\r\n`);
   await table(
     "name;left;price;fresh;writerId",
     '"Beans; ""red""";12;1,50;oui;maria',
     "Rice;3;;non;",
     "Milk;7;2 EUR;yes;",
   );
-  expect(await run("stock", "sheets")).toMatchObject({ new: ['Beans; "red"', "Rice", "Milk"] });
-  expect(await run("stock", "sheets")).toMatchObject({ new: [], same: { length: 3 } });
+  expect(await run("supplies", "sheets")).toMatchObject({ new: ['Beans; "red"', "Rice", "Milk"] });
+  expect(await run("supplies", "sheets")).toMatchObject({ new: [], same: { length: 3 } });
   const known = new Map((await listStock()).map((record) => [record.title, record]));
   expect(known.get('Beans; "red"')?.values).toMatchObject({
     left: 12,
@@ -358,13 +358,13 @@ it("brings a spreadsheet in once, however often it is imported", async () => {
   const rice = known.get("Rice");
   if (!rice) throw new Error("There is no rice.");
   await staff.call("records.change", {
-    collection: "stock",
+    collection: "supplies",
     id: rice.id,
     version: rice.version,
     values: { left: 1 },
   });
   await table("name;left;fresh", "Rice;5;non", "Milk;8;oui");
-  expect(await run("stock", "sheets")).toMatchObject({ changed: ["Milk"], left: ["Rice"] });
+  expect(await run("supplies", "sheets")).toMatchObject({ changed: ["Milk"], left: ["Rice"] });
   const after = (await listStock()).map(({ title, values }) => [title, values["left"]]);
   expect(Object.fromEntries(after)).toEqual({ 'Beans; "red"': 12, Rice: 1, Milk: 8 });
 });
@@ -372,16 +372,16 @@ it("brings a spreadsheet in once, however often it is imported", async () => {
 it("names the line of every mistake in a spreadsheet, and saves nothing", async () => {
   const before = await listStock();
   await folder.write(
-    "wrong/stock.csv",
+    "wrong/supplies.csv",
     "name,left,colour,writerId\nPlums,many,,\nPears,-1,,\nFigs,2,,nobody\nPlums,3,,\n",
   );
-  const { stderr } = await folder.pakshi("import", "stock", "wrong", "--local");
+  const { stderr } = await folder.pakshi("import", "supplies", "wrong", "--local");
   for (const mistake of [
-    'stock.csv: has a column "colour"',
-    "stock.csv line 2: left needs a number",
-    "stock.csv line 3: left can't be below 0",
-    'stock.csv line 4: writerId names "nobody", which isn\'t in authors',
-    'stock.csv line 5: has the same name as line 2: "Plums"',
+    'supplies.csv: has a column "colour"',
+    "supplies.csv line 2: left needs a number",
+    "supplies.csv line 3: left can't be below 0",
+    'supplies.csv line 4: writerId names "nobody", which isn\'t in authors',
+    'supplies.csv line 5: has the same name as line 2: "Plums"',
   ])
     expect(stderr).toContain(mistake);
   expect(await listStock()).toEqual(before);

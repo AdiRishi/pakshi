@@ -58,14 +58,14 @@ export const shopModule: Module<Database | Jobs | Published> = {
   explainJob: (name) =>
     name === tellBuyerJob._tag
       ? {
-          area: "records",
+          needs: "orders.read",
           title: {
             en: "A buyer didn't get the email about their order",
             fr: "Un acheteur n'a pas reçu l'e-mail au sujet de sa commande",
           },
         }
       : {
-          area: "content",
+          needs: "products.publish",
           title: {
             en: "A product may be missing from its categories and from the search",
             fr: "Un article peut manquer dans ses catégories et dans la recherche",

@@ -11,6 +11,7 @@ const site = defineSite({
   languages: ["en-GB"],
   email: { from: "hello@choir.example" },
   payments: { currencies: { GBP: "stripe" } },
+  roles: { helper: { label: "Helper", can: ["bookings.edit"] } },
   data: { bookings: records({ fields: { name: field.text() } }) },
 });
 const giveBackLater = site.workflow("give-back", {
@@ -20,6 +21,7 @@ const giveBackLater = site.workflow("give-back", {
 });
 site.action("bookings", "cancel", {
   label: "Cancel and give the money back",
+  needs: "bookings.edit",
   async run({ record }) {
     await site.payments.refund({ bookings: record.id });
     return "Cancelled.";
@@ -27,6 +29,7 @@ site.action("bookings", "cancel", {
 });
 site.action("bookings", "cancel-later", {
   label: "Cancel tonight",
+  needs: "bookings.edit",
   run: ({ record }) => giveBackLater.start({ bookingId: record.id }, { id: record.id }),
 });
 

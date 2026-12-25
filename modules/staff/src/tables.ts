@@ -7,14 +7,14 @@ export const migrations: Migrations = [
     `CREATE TABLE staff_users (
       id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE,
       emailVerified INTEGER NOT NULL, image TEXT, createdAt DATE NOT NULL, updatedAt DATE NOT NULL,
-      role TEXT NOT NULL CHECK (role IN ('owner', 'manager', 'editor', 'helper')),
+      role TEXT NOT NULL,
       getsEmails INTEGER NOT NULL, language TEXT CHECK (language IN ('en', 'fr')),
       twoFactorEnabled INTEGER)`,
     `CREATE TABLE staff_sessions (
       id TEXT NOT NULL PRIMARY KEY, expiresAt DATE NOT NULL, token TEXT NOT NULL UNIQUE,
       createdAt DATE NOT NULL, updatedAt DATE NOT NULL, ipAddress TEXT, userAgent TEXT,
       userId TEXT NOT NULL REFERENCES staff_users (id) ON DELETE CASCADE,
-      secondStep INTEGER NOT NULL)`,
+      forDeveloper INTEGER NOT NULL)`,
     `CREATE INDEX staff_sessions_userId_idx ON staff_sessions (userId)`,
     `CREATE TABLE staff_accounts (
       id TEXT NOT NULL PRIMARY KEY, accountId TEXT NOT NULL, providerId TEXT NOT NULL,
@@ -45,5 +45,9 @@ export const migrations: Migrations = [
       user_id TEXT NOT NULL REFERENCES staff_users (id) ON DELETE CASCADE,
       expires_at INTEGER NOT NULL) STRICT, WITHOUT ROWID`,
     `CREATE INDEX staff_password_links_for ON staff_password_links (user_id)`,
+
+    /* Only the roles that an owner made, changed or deleted. The others are in code. */
+    `CREATE TABLE staff_roles (id TEXT PRIMARY KEY, label TEXT NOT NULL, can TEXT)
+      STRICT, WITHOUT ROWID`,
   ],
 ];

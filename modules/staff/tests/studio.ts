@@ -15,7 +15,6 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 
-import type { Role } from "../src/contract/roles.ts";
 import {
   answerSignIn,
   answerStaff,
@@ -24,17 +23,23 @@ import {
   staffLayer,
   staffModule,
 } from "../src/runtime.ts";
-import { shopLayer, shopModule } from "./shop.ts";
+import { codeFrom } from "./authenticator.ts";
+import { shopModule } from "./shop.ts";
 
 export const password = "correct horse battery";
 
 const origin = "https://studio.example";
 const site: SiteDefinition = {
-  format: 1,
+  format: 2,
   name: "Rare birds",
   timeZone: "Europe/London",
   languages: ["en"],
-  collections: {},
+  payments: { currencies: { GBP: "stripe" } },
+  shop: { deliverTo: ["GB"], fields: {} },
+  collections: {
+    walks: { made: "content", fields: { title: { kind: "text" } } },
+    sightings: { made: "records", fields: { bird: { kind: "text" } } },
+  },
   pages: {},
   secrets: [],
   handlers: { events: [], jobs: [], actions: [], reports: [], workflows: [] },
@@ -67,13 +72,13 @@ function browserAt(address: string, answer: (request: Request) => Promise<Respon
     }
     return response;
   }
-  const ask = async (path: string, call: string, input: Json) =>
-    (await send(path, JSON.stringify({ call, input }))).json<Answer>();
+  const ask = async (path: string, call: string, input: Json, code?: string) =>
+    (await send(path, JSON.stringify({ call, input, code }))).json<Answer>();
 
   const browser = {
     send,
     /** Asks as whoever is signed in. */
-    call: (call: string, input: Json = {}) => ask("/staff/call", call, input),
+    call: (call: string, input: Json = {}, code?: string) => ask("/staff/call", call, input, code),
     signIn: (call: string, input: Json) => ask("/staff/sign-in", call, input),
     start: (email: string, secret = password) =>
       ask("/staff/sign-in", "sign_in.start", { email, password: secret }),
@@ -85,14 +90,25 @@ function browserAt(address: string, answer: (request: Request) => Promise<Respon
         getsEmails: false,
       }),
     /** The value, for a call that has to work. */
-    get: async <Value>(call: string, input: Json = {}) => {
-      const answer = await browser.call(call, input);
+    get: async <Value>(call: string, input: Json = {}, code?: string) => {
+      const answer = await browser.call(call, input, code);
       if (!("ok" in answer)) throw new Error(JSON.stringify(answer));
       // SAFETY: The contract's own schema has just encoded it, and the test says which one it is.
       return answer.ok as Value;
     },
   };
   return browser;
+}
+
+type Browser = ReturnType<typeof browserAt>;
+
+/** Connects an authenticator app, and gives a function that reads the newest code from it. */
+export async function connectApp(browser: Browser) {
+  const { address } = await browser.get<{ address: string }>("staff.connect_authenticator", {
+    password,
+  });
+  await browser.get("staff.confirm_authenticator", { code: await codeFrom(address) });
+  return () => codeFrom(address);
 }
 
 export const tokenOf = (url: string) => new URL(url).hash.slice(1);
@@ -111,10 +127,10 @@ export async function openStudio({ sendsEmails = true, losesEmails = false } = {
       staffModule,
       shopModule,
     ],
-    layer: Layer.mergeAll(
-      shopLayer,
-      staffLayer({ db: env.DB, secret: Redacted.make("a secret that the site and Pakshi share") }),
-    ).pipe(
+    layer: staffLayer({
+      db: env.DB,
+      secret: Redacted.make("a secret that the site and Pakshi share"),
+    }).pipe(
       Layer.provideMerge(emailLayer),
       Layer.provideMerge(
         Layer.merge(
@@ -131,7 +147,7 @@ export async function openStudio({ sendsEmails = true, losesEmails = false } = {
       HttpRouter.add(
         "POST",
         "/staff/call",
-        answerStaff([staffModule.staff!, shopModule.staff!], []),
+        answerStaff([], [...staffModule.operations, ...shopModule.operations]),
       ),
     ).pipe(Layer.provideMerge(Layer.succeedContext(context))),
     { disableLogger: true },
@@ -141,10 +157,14 @@ export async function openStudio({ sendsEmails = true, losesEmails = false } = {
 
   const owner = openBrowser();
   /** What `pakshi owner` prints. */
-  const linkFor = async (email: string) => (await during(linkForOwner(origin, email))).url;
+  const linkFor = async (email: string) => (await during(linkForOwner(email))).url;
   await owner.accept(await linkFor("owner@birds.example"), "Olga");
+  let app: Promise<() => Promise<string>> | undefined;
+  /** What the owner's authenticator app shows now. */
+  const ownersCode = async () => (await (app ??= connectApp(owner)))();
   return {
     owner,
+    ownersCode,
     linkFor,
     openBrowser,
     settle,
@@ -154,9 +174,13 @@ export async function openStudio({ sendsEmails = true, losesEmails = false } = {
       return run(simulatedEmails(0));
     },
     /** Invites somebody, who accepts in a browser of their own. */
-    hire: async (role: Role, name: string) => {
+    hire: async (role: string, name: string) => {
       const email = `${name.toLowerCase()}@birds.example`;
-      const link = await owner.get<{ url: string }>("staff.invite", { email, role });
+      const link = await owner.get<{ url: string }>(
+        "staff.invite",
+        { email, role },
+        role === "owner" ? await ownersCode() : undefined,
+      );
       const browser = openBrowser();
       await browser.accept(link.url, name);
       const { id } = await browser.get<{ id: string }>("staff.me");

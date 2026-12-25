@@ -32,7 +32,7 @@ site.job("first-of-the-month", {
 site.report("months", {
   label: "Month by month",
   help: "Members who came and went, and the money, for the last twelve months.",
-  needs: "money",
+  needs: "payments.read",
   columns: {
     month: field.text(),
     came: field.number({ label: "Members came" }),
@@ -53,6 +53,7 @@ site.report("months", {
 
 site.report("quiet-students", {
   label: "Not practised for three weeks",
+  needs: "progress.read",
   help: "People with a course who opened no lesson and sent no homework.",
   columns: {
     name: field.text(),

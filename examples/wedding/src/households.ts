@@ -41,7 +41,7 @@ export async function sendLink(
   const language = languageOf[household.language];
   const [{ invitation }, { replyUntil }] = await Promise.all([
     site.data.home.get({ language }),
-    site.data.settings.get(),
+    site.data.details.get(),
   ]);
   const { dear, email } = words[language];
   const day = longDay(replyUntil, language);

@@ -5,6 +5,7 @@ import { site } from "../site";
 
 site.action("letters", "try", {
   label: "Send it to me first",
+  needs: "letters.edit",
   async run({ record: { subject, text }, staff }) {
     await site.email.send({ to: staff.email, subject, text });
     return `Sent to ${staff.email}.`;
@@ -26,6 +27,7 @@ const sendLetter = site.workflow("letter", {
 
 site.action("letters", "send", {
   label: "Send to my students",
+  needs: "letters.edit",
   when: { sentAt: null },
   confirm: "It goes out now, to everybody who wants my letters.",
   async run({ record: { id } }) {

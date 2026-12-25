@@ -85,6 +85,7 @@ export const shop: typeof english = {
     withCode: "Réduction {{code}}",
     tax: "Taxe dans le total",
     story: {
+      ordered: "{{name}} a passé cette commande.",
       paid: "{{name}} a payé {{amount}}.",
       ready: "Elle était prête à être retirée.",
       sent: "Elle a été envoyée.",

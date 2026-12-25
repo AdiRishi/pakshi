@@ -16,7 +16,7 @@ site.on("payment.paid", async ({ payment, created }) => {
 
 site.action("bookings", "cancel", {
   label: "Cancel and give the money back",
-  needs: "refunds",
+  needs: "payments.refund",
   confirm: "Their place goes to someone else.",
   async run({ record }) {
     await site.payments.refund({ bookings: record.id });
@@ -26,6 +26,7 @@ site.action("bookings", "cancel", {
 
 site.action("bookings", "move", {
   label: "Move to another class",
+  needs: "bookings.edit",
   input: { classId: field.reference({ to: "classes" }) },
   async run({ record, input }) {
     await site.data.bookings.update(record.id, input);
@@ -35,6 +36,7 @@ site.action("bookings", "move", {
 
 site.action("classes", "send-recipe", {
   label: "Email the recipe to everyone who came",
+  needs: "classes.edit",
   async run({ record }) {
     const recipe = await site.data.recipes.get(record.recipeId, { withPrivate: true });
     if (!recipe) return "Publish the recipe first.";
@@ -56,6 +58,7 @@ site.action("classes", "send-recipe", {
 
 site.report("club-years-ending", {
   label: "Club years that end in the next 30 days",
+  needs: "any staff",
   columns: { name: field.text({ optional: true }), email: field.text(), ends: field.datetime() },
   async rows() {
     const soon = new Date(site.now().getTime() + 30 * 24 * 60 * 60 * 1000);

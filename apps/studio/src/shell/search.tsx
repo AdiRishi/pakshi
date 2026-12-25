@@ -9,7 +9,7 @@ import { useWords } from "../i18n/words.ts";
 import { nameOfPerson } from "../people/data.ts";
 import { linkToRecord } from "../records/link.ts";
 import { useSettingsPages } from "../settings/pages.ts";
-import { useMe } from "./me.ts";
+import { useCan } from "./me.ts";
 import { linkTo, useMenuItems, type MenuItem } from "./menu.tsx";
 import { useSite, type Collection } from "./site.ts";
 import { words } from "./words.ts";
@@ -43,7 +43,7 @@ export function Search() {
   const items = useMenuItems();
   const settings = useSettingsPages();
   const { collections, accounts, payments, shop, languages, timeZone } = useSite();
-  const { areas } = useMe();
+  const can = useCan();
   const navigate = useNavigate();
   const [language] = languages;
 
@@ -54,7 +54,7 @@ export function Search() {
   async function search(text: string, { signal }: Options): Promise<PaletteGroup[]> {
     const parts: readonly Part[] = [
       ...(accounts ? [{ label: t("menu.people"), find: findPeople }] : []),
-      ...(shop && areas.includes("records")
+      ...(shop && can("orders.read")
         ? [{ label: t("menu.orders"), find: findOrders(dayOfTime) }]
         : []),
       ...collections

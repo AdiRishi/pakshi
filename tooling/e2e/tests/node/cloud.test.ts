@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { type Browser, type BrowserContext, chromium, expect } from "@playwright/test";
 import { serveFakeCloud } from "@repo/cloud-projects/testing";
 import { passOnCode } from "@repo/cloud-projects/testing/pass-on";
-import type { SiteDefinition } from "@repo/definition";
+import { type SiteDefinition, siteFormat } from "@repo/definition";
 import { contentOf, doBusiness, fillShop } from "@repo/testing/cloudflare/shop-data";
 import { it, onTestFinished } from "vitest";
 
@@ -41,7 +41,7 @@ export default { ...config, plugins: [...config.plugins, redirect] };
 }
 
 const definition: SiteDefinition = {
-  format: 1,
+  format: siteFormat,
   name: "Walks",
   timeZone: "UTC",
   languages: ["en"],

@@ -12,7 +12,7 @@ import { ListPage } from "../../listing/list-page.tsx";
 import { Table, type Column } from "../../listing/table.tsx";
 import type { ListView } from "../../listing/view.ts";
 import { useMoney } from "../../money/words.ts";
-import { useMe } from "../../shell/me.ts";
+import { useCan } from "../../shell/me.ts";
 import { useClock } from "../../shell/site.ts";
 import { ordersQuery, useOrderCounts, type ListedOrder } from "../data.ts";
 import { useThings } from "../things.ts";
@@ -27,6 +27,7 @@ const Show = z.catch(z.optional(z.enum(shows)), undefined);
 export function OrdersPage() {
   const { t } = useTranslation();
   const clock = useClock();
+  const can = useCan();
   const money = useMoney();
   const describe = useThings();
   const navigate = useNavigate();
@@ -113,13 +114,17 @@ export function OrdersPage() {
               <span className="text-muted-foreground">{formatRecent(paidAt, clock)}</span>
             ),
           },
-          {
-            name: "total",
-            label: t("orders.total"),
-            isSortable: false,
-            isNumber: true,
-            cell: ({ total }) => money(total),
-          },
+          ...(can("payments.read")
+            ? [
+                {
+                  name: "total",
+                  label: t("orders.total"),
+                  isSortable: false,
+                  isNumber: true,
+                  cell: ({ total }: ListedOrder) => money(total),
+                },
+              ]
+            : []),
         ]}
         view={view}
         onView={onView}
@@ -140,13 +145,13 @@ function Nothing({ show }: { show: (typeof shows)[number] }) {
 /** Orders whose bank takes its time. Nobody packs them yet, and people ask about them. */
 function OnTheirWay() {
   const { t, i18n } = useTranslation();
-  const { areas } = useMe();
+  const can = useCan();
   const processing = useOrderCounts()?.processing ?? 0;
   const { data } = useQuery({ ...ask("shop.awaited_orders", {}), enabled: processing > 0 });
   if (!processing || !data?.length) return null;
   const names = data.map(({ id, number, buyer, payment }) => {
     const name = `${number} ${buyer.name}`;
-    return areas.includes("money") ? (
+    return can("payments.read") ? (
       <Link key={id} to="/payments/$id" params={{ id: payment }} className={linkClass}>
         {name}
       </Link>

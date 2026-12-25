@@ -23,7 +23,7 @@ export async function readInvitation(token: string, chosen?: Language) {
   const language = chosen ?? languageOf[household.language];
   const [guests, settings, plan, busSeatsLeft] = await Promise.all([
     readGuests(household.id),
-    site.data.settings.get(),
+    site.data.details.get(),
     readPlan(language, invitedTo),
     site.data.guests.left("bus"),
   ]);
@@ -58,7 +58,7 @@ export type Invitation = Awaited<ReturnType<typeof readInvitation>>;
 export async function saveAnswers(token: string, { song, guests: given }: Answers) {
   const household = await findHousehold(token);
   const [{ replyUntil }, guests] = await Promise.all([
-    site.data.settings.get(),
+    site.data.details.get(),
     readGuests(household.id),
   ]);
   if (site.today() > replyUntil) return "closed";

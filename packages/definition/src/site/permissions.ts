@@ -1,18 +1,141 @@
-/** The parts of Studio's work. A role is a list of them. */
-export const areas = ["content", "records", "money", "team", "settings"] as const;
-export type Area = (typeof areas)[number];
+import { isOfShop } from "./shop.ts";
+import type { SiteDefinition } from "./site.ts";
+
+/** What staff can be allowed to do in the parts of Pakshi itself. */
+export const partPermissions = [
+  "website.read",
+  "website.edit",
+  "website.publish",
+  "people.read",
+  "people.edit",
+  "payments.read",
+  "payments.record",
+  "payments.refund",
+  "orders.read",
+  "orders.fulfil",
+  "orders.edit",
+  "products.read",
+  "products.edit",
+  "products.publish",
+  "prices.edit",
+  "stock.edit",
+  "settings.edit",
+  /** The team and its roles. Only an owner has it, and no role can. */
+  "staff.edit",
+] as const;
+export type PartPermission = (typeof partPermissions)[number];
+
+export const verbs = ["read", "edit", "publish"] as const;
+export type Verb = (typeof verbs)[number];
+
+/** One of Pakshi's, `<collection>.<verb>`, or one that the site brings in `permissions`. */
+export type Permission = PartPermission | `${string}.${string}`;
+
+/** What a button or a report asks of staff: one permission, or several that they must all have. */
+export type Needs = "any staff" | Permission | readonly Permission[];
 
 /**
- * What a button of the site can ask of whoever presses it. "refunds" is what Pakshi's own refund
- * asks: "money", and a code from their authenticator app.
+ * No collection can have one of these names, because its permissions would be taken for Pakshi's. The
+ * last three are here because agents and people expect a part of that name.
  */
-export const permissions = [...areas, "refunds"] as const;
-export type Permission = (typeof permissions)[number];
+export const partNames: ReadonlySet<string> = new Set([
+  ...partPermissions.map((name) => name.slice(0, name.indexOf("."))),
+  "activity",
+  "accounts",
+  "customers",
+]);
 
 /** What one member of staff may do at this moment. */
 export interface StaffRights {
-  readonly areas: readonly Area[];
+  /** Every permission that they have, also those that come with another one. */
+  readonly permissions: readonly Permission[];
   readonly hasAuthenticator: boolean;
-  /** They signed in with a code from it, and not only with a password. */
+  /** This time they sent a code from it, too. */
   readonly passedSecondStep: boolean;
+}
+
+/** These ask for a code from the authenticator app each time that somebody uses them. */
+export const asksForCode = (permission: Permission) => permission === "payments.refund";
+
+export const permissionOn = (collection: string, verb: Verb): Permission =>
+  isOfShop(collection) ? `products.${verb}` : `${collection}.${verb}`;
+
+const isContent = ({ made }: SiteDefinition["collections"][string]) =>
+  made === "content" || made === "single";
+
+type Described = Pick<SiteDefinition, "collections" | "payments" | "shop" | "permissions">;
+
+/**
+ * Everything that a role on this site can have, with what comes with each. Whoever edits the whole
+ * website edits each of its collections, also one that the site gets later.
+ */
+export function permissionsIn({
+  collections,
+  payments,
+  shop,
+  permissions = {},
+}: Described): ReadonlyMap<Permission, readonly Permission[]> {
+  const theirs = Object.entries(collections).filter(
+    ([name, { staff }]) => !isOfShop(name) && staff !== "hidden",
+  );
+  const website = theirs.filter(([, collection]) => isContent(collection)).map(([name]) => name);
+  const all: [Permission, readonly Permission[]][] = [
+    ["people.read", []],
+    ["people.edit", ["people.read"]],
+    ["settings.edit", []],
+  ];
+  if (website.length)
+    all.push(
+      ["website.read", website.map((name) => permissionOn(name, "read"))],
+      ["website.edit", ["website.read", ...website.map((name) => permissionOn(name, "edit"))]],
+      [
+        "website.publish",
+        ["website.edit", ...website.map((name) => permissionOn(name, "publish"))],
+      ],
+    );
+  if (payments)
+    all.push(
+      ["payments.read", []],
+      ["payments.record", ["payments.read"]],
+      ["payments.refund", ["payments.read"]],
+    );
+  if (shop)
+    all.push(
+      ["orders.read", []],
+      ["orders.fulfil", ["orders.read"]],
+      ["orders.edit", ["orders.read", "payments.read"]],
+      ["products.read", []],
+      ["products.edit", ["products.read"]],
+      ["products.publish", ["products.edit"]],
+      ["prices.edit", ["products.read", "payments.read"]],
+      ["stock.edit", []],
+    );
+  for (const [name, collection] of theirs) {
+    all.push(
+      [permissionOn(name, "read"), []],
+      [permissionOn(name, "edit"), [permissionOn(name, "read")]],
+    );
+    if (isContent(collection))
+      all.push([permissionOn(name, "publish"), [permissionOn(name, "edit")]]);
+  }
+  for (const name of Object.keys(permissions)) if (isPermissionName(name)) all.push([name, []]);
+  return new Map(all);
+}
+
+/** Two words with a dot between them, such as "results.read". */
+export const isPermissionName = (name: string): name is `${string}.${string}` =>
+  /^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/iu.test(name);
+
+/** These, with everything that comes with them. What the site doesn't have any more is left out. */
+export function withWhatComes(site: Described, chosen: readonly Permission[]) {
+  const known = permissionsIn(site);
+  const all = new Set<Permission>();
+  const add = (permission: Permission) => {
+    const others = known.get(permission);
+    if (!others || all.has(permission)) return;
+    all.add(permission);
+    others.forEach(add);
+  };
+  chosen.forEach(add);
+  return [...all];
 }

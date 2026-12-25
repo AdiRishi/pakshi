@@ -51,12 +51,18 @@ interface Options {
   readonly language?: () => string;
   /** Hears about each refusal of a call by somebody who has signed in, such as `signed_out`. */
   readonly onRefusal?: (refusal: StaffRefusal) => void;
+  /**
+   * Asks for the code that their authenticator app shows, for a call that needs one each time. It
+   * hears why the last code was refused, and gives `null` if they go back. The call then runs again.
+   */
+  readonly askForCode?: (refusal: StaffRefusal) => Promise<string | null>;
 }
 
 export function createStaffClient({
   send = (path, init) => fetch(path, init),
   language = () => "en",
   onRefusal,
+  askForCode,
 }: Options = {}): StaffClient {
   async function ask<Value>(path: string, init: RequestInit) {
     let answer: Answer<Value>;
@@ -85,8 +91,21 @@ export function createStaffClient({
     signal?: AbortSignal,
   ) =>
     ask<Value>(path, { method: "POST", body: bodyOf(message, files), ...(signal && { signal }) });
-  const call: StaffClient["call"] = (call, input, { files, signal } = {}) =>
-    post(staffCallPath, JSON.stringify({ call, input }), files, signal);
+  const call: StaffClient["call"] = async (call, input, { files, signal } = {}) => {
+    let code: string | null | undefined;
+    for (;;)
+      try {
+        // Without `await`, a refusal would pass by the `catch`.
+        return await post(staffCallPath, JSON.stringify({ call, input, code }), files, signal);
+      } catch (error) {
+        const takesCode =
+          error instanceof StaffRefusal &&
+          error.code === "second_step" &&
+          error.fields.includes("code");
+        code = takesCode ? await askForCode?.(error) : null;
+        if (code === null || code === undefined) throw error;
+      }
+  };
 
   return {
     call,

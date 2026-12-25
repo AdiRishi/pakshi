@@ -52,10 +52,10 @@ school.on("access.ended", ({ reason, account }) => {
   look(reason);
 });
 // An unowned collection doesn't ask for an owner, and `upsert` knows the unique rules.
-await food.data.stock.create({ name: "Beans", left: 3 });
-await food.data.stock.upsert({ name: "Beans" }, { left: 3 });
+await food.data.lots.create({ name: "Beans", left: 3 });
+await food.data.lots.upsert({ name: "Beans" }, { left: 3 });
 // @ts-expect-error `left` isn't unique
-await food.data.stock.get({ left: 3 });
+await food.data.lots.get({ left: 3 });
 // @ts-expect-error `lesson` is only unique together with the account
 await school.data.finishedLessons.get({ lesson: "x" });
 await school.data.finishedLessons.get({ accountId: "a", lesson: "x" });
@@ -65,7 +65,7 @@ await school.data.finishedLessons.mine.upsert({ lesson: "x" }, { courseId: "c" }
 const family = Math.random() > 0.5 ? "Okafor" : null;
 await food.data.referrals.list({ where: { status: "waiting", ...(family && { family }) } });
 // A batch returns what its callback returns.
-const newId = await food.batch((data) => data.stock.create({ name: "Rice", left: 1 }));
+const newId = await food.batch((data) => data.lots.create({ name: "Rice", left: 1 }));
 is<Same<typeof newId, string>>();
 
 // Draft 3
@@ -410,7 +410,7 @@ const wedding = defineSite({
   timeZone: "Europe/Warsaw",
   languages: ["en", "pl"],
   data: {
-    settings: single({ fields: { replyUntil: field.date() } }),
+    details: single({ fields: { replyUntil: field.date() } }),
     home: single({
       fields: {
         title: field.text({ translated: true, default: { en: "Welcome", pl: "Witamy" } }),
@@ -418,8 +418,8 @@ const wedding = defineSite({
     }),
   },
 });
-is<Same<Awaited<ReturnType<typeof wedding.data.settings.get>>["replyUntil"], string>>();
-look(await wedding.data.settings.get());
+is<Same<Awaited<ReturnType<typeof wedding.data.details.get>>["replyUntil"], string>>();
+look(await wedding.data.details.get());
 is<Same<RecordOf<typeof wedding.data.home>["title"], string>>();
 look(await wedding.data.home.get({ language: "pl" }));
 // @ts-expect-error The title is another one in each language.

@@ -1,6 +1,6 @@
 import { Accounts, CurrentAccount } from "@repo/accounts";
 import { dataLayer, dataModule } from "@repo/data/runtime";
-import type { SiteDefinition } from "@repo/definition";
+import { type SiteDefinition, withWhatComes } from "@repo/definition";
 import { Email } from "@repo/email";
 import { Files } from "@repo/files";
 import { filesLayer, filesModule } from "@repo/files/runtime";
@@ -27,7 +27,7 @@ declare global {
 }
 
 const definition: SiteDefinition = {
-  format: 1,
+  format: 2,
   name: "A teacher's archive",
   timeZone: "Asia/Kolkata",
   languages: ["en"],
@@ -49,7 +49,7 @@ const editor: Staff = {
   id: "mira",
   name: "Mira",
   email: "mira@archive.example",
-  areas: ["content"],
+  permissions: withWhatComes(definition, ["website.read"]),
   hasAuthenticator: false,
   passedSecondStep: false,
   language: "en",

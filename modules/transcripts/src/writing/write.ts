@@ -1,3 +1,4 @@
+import { PermissionSchema } from "@repo/definition/schema";
 import { Files } from "@repo/files";
 import { job } from "@repo/module/contract";
 import { Database, Jobs, type Words } from "@repo/module/runtime";
@@ -21,7 +22,8 @@ export const writeJob = job("transcripts.write_piece", {
   recording: Schema.String,
   /** What staff call the file, and the part of Studio where they see it. */
   name: Schema.String,
-  area: Schema.Literals(["content", "records"]),
+  /** Of whoever sees that it failed. */
+  needs: PermissionSchema,
   at: Schema.Finite,
 });
 export type Work = typeof writeJob.payloadSchema.Type;

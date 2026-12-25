@@ -1,6 +1,5 @@
 import { handlerName, ownerOf } from "@repo/definition/wire";
 import { plainWords } from "@repo/fields";
-import { needsOf } from "@repo/module/contract";
 import {
   Call,
   checkRights,
@@ -47,7 +46,7 @@ const run = Effect.fnUntraced(function* (
       fr: "Ce bouton n'existe plus.",
     });
 
-  if (action.needs) yield* checkRights(staff, needsOf(action.needs));
+  yield* checkRights(staff, action.needs);
 
   const language = yield* chooseLanguage(asked);
   const inLanguage = isContent(collection.definition) ? "e.language = ?" : "1";
@@ -80,7 +79,12 @@ const run = Effect.fnUntraced(function* (
     .run(handlerName("action", `${ownName}.${ownerOf(name).name}`, extension), {
       record,
       input: filledIn,
-      staff: { id: staff.id, name: staff.name, email: staff.email },
+      staff: {
+        id: staff.id,
+        name: staff.name,
+        email: staff.email,
+        permissions: staff.permissions,
+      },
       language,
     })
     .pipe(Effect.flatMap(readAnswer), Effect.orDie);

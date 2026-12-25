@@ -26,7 +26,7 @@ const Listed = Schema.Struct({
 
 /** For a job that only whoever built the site can make sense of. */
 const unknown: FailedWork = {
-  area: "settings",
+  needs: "settings.edit",
   title: {
     en: "Something that Pakshi does by itself failed",
     fr: "Quelque chose que Pakshi fait tout seul n'a pas marché",
@@ -81,12 +81,12 @@ export const failedJobs = Effect.fnUntraced(function* <Services>(
   const rows = yield* read().pipe(Effect.catchTag("SchemaError", Effect.die));
   return rows.map(
     ({ ids, can_run_again: canRunAgain, status, words, failed_at, ...job }): Noticed => {
-      const { area, title, advice } = explain(modules, job);
+      const { needs, title, advice } = explain(modules, job);
       const isOver = status === "failed";
       const next = isOver ? over : goesOn;
       const why = words ?? advice;
       return {
-        area,
+        needs,
         section: "problem",
         title: ids.length > 1 ? (many.get(job.name)?.(ids.length) ?? title) : title,
         detail: why === undefined ? next : together(next, why),
@@ -119,7 +119,7 @@ const givenUp = Effect.fnUntraced(function* <Services>(
           AND ${toRun ? sql`can_run_again = 1` : sql`1`}`,
   });
   const jobs = yield* read().pipe(Effect.catchTag("SchemaError", Effect.die));
-  const theirs = jobs.filter((job) => staff?.areas.includes(explain(modules, job).area));
+  const theirs = jobs.filter((job) => staff?.permissions.includes(explain(modules, job).needs));
   if (theirs.length) return theirs.map(({ id }) => id);
   return yield* staffRefusal("not_found", {
     en: "This isn't there any more. Somebody else may have tried it again.",

@@ -12,9 +12,8 @@ import { ChartNoAxesColumn, FileText, Package, Table2, type LucideIcon } from "l
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { Me } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
-import { useMe } from "./me.ts";
+import { useCan } from "./me.ts";
 import { useSite, type Site } from "./site.ts";
 import { words } from "./words.ts";
 
@@ -46,8 +45,8 @@ export interface MenuItem {
 
 export interface PageContext {
   readonly site: Site;
-  /** What this person's role includes. */
-  readonly areas: Me["areas"];
+  /** What this person may do. */
+  readonly can: ReturnType<typeof useCan>;
 }
 
 export interface MenuContext extends PageContext {
@@ -67,27 +66,27 @@ declare module "@tanstack/react-router" {
 export function useMenuItems(): readonly MenuItem[] {
   const { t } = useTranslation("start");
   const site = useSite();
-  const { areas } = useMe();
+  const can = useCan();
   const { routesById } = useRouter();
   return useMemo(() => {
     const items = Object.values(routesById).flatMap(({ options: { staticData } }) =>
-      staticData?.isHere?.({ site, areas }) === false
+      staticData?.isHere?.({ site, can }) === false
         ? []
-        : (staticData?.menu?.({ site, areas, t }) ?? []),
+        : (staticData?.menu?.({ site, can, t }) ?? []),
     );
     return parts.flatMap((part) => items.filter((item) => item.part === part));
-  }, [routesById, site, areas, t]);
+  }, [routesById, site, can, t]);
 }
 
 /** Gives a function that says whether a page of Studio is there for this person. */
 export function useMayOpen() {
   const site = useSite();
-  const { areas } = useMe();
+  const can = useCan();
   const { routesByPath } = useRouter();
   return (to: keyof typeof routesByPath) => {
     let route: AnyRoute | undefined = routesByPath[to];
     for (; route; route = route.parentRoute) {
-      if (route.options.staticData?.isHere?.({ site, areas }) === false) return false;
+      if (route.options.staticData?.isHere?.({ site, can }) === false) return false;
     }
     return true;
   };
@@ -96,10 +95,10 @@ export function useMayOpen() {
 /** Whether the page that is open is there for this person. The server refuses its data anyway. */
 export function useIsHere() {
   const site = useSite();
-  const { areas } = useMe();
+  const can = useCan();
   return useMatches({
     select: (matches) =>
-      matches.every(({ staticData }) => staticData.isHere?.({ site, areas }) !== false),
+      matches.every(({ staticData }) => staticData.isHere?.({ site, can }) !== false),
   });
 }
 

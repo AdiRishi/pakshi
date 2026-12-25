@@ -1,21 +1,22 @@
-import { call, calls } from "@repo/module/contract";
-import type { Module } from "@repo/module/runtime";
-import * as Effect from "effect/Effect";
+import { job } from "@repo/module/contract";
+import { defineModule, doing } from "@repo/module/runtime";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
-import * as Schema from "effect/Schema";
 
 import { Browsers } from "./browser/browser.ts";
-import { callHandlers } from "./calls.ts";
 import { cleanUp } from "./clean-up.ts";
-import { StaffCalls } from "./contract/index.ts";
+import { team } from "./contract/index.ts";
+import { linkForColleague } from "./sign-in/new-password.ts";
 import { Signatures } from "./signatures.ts";
 import { migrations } from "./tables.ts";
+import { deleteRole, listRoles, saveRole } from "./team/change-roles.ts";
+import { cancelInvitation, invite } from "./team/invitations.ts";
+import { changeRole, list, remove } from "./team/team.ts";
 
-const StaffJobs = calls(call("staff.clean_up", { input: {}, output: Schema.Void }));
+const cleanUpJob = job("staff.clean_up", {});
 
-export const staffModule: Module = {
-  id: "staff",
+/** The people who work in Studio, and what each of them may do. */
+export const staffModule = defineModule(team, {
   migrations,
   backup: {
     without: ["staff_sessions", "staff_verifications", "staff_password_links"],
@@ -25,18 +26,28 @@ export const staffModule: Module = {
       `UPDATE staff_users SET twoFactorEnabled = 0 WHERE twoFactorEnabled = 1`,
     ],
   },
-  staff: StaffCalls,
-  jobs: StaffJobs,
+  handlers: {
+    list: () => list,
+    invite,
+    cancel_invitation: cancelInvitation,
+    change_role: changeRole,
+    remove,
+    make_password_link: linkForColleague,
+    roles: () => listRoles,
+    save_role: saveRole,
+    delete_role: deleteRole,
+  },
+  jobs: [doing(cleanUpJob, () => cleanUp)],
   schedules: () => [
     {
-      name: "staff.clean_up",
-      job: "staff.clean_up",
+      name: cleanUpJob._tag,
+      job: cleanUpJob._tag,
       payload: {},
       cron: "41 * * * *",
       timeZone: "UTC",
     },
   ],
-};
+});
 
 export interface StaffOptions {
   readonly db: D1Database;
@@ -44,18 +55,10 @@ export interface StaffOptions {
   readonly secret: Redacted.Redacted;
 }
 
-/**
- * Needs `Email`. `staffAddressesServiceLayer` is apart from it, because the email module needs that
- * one.
- */
+/** What the two doors of Studio need to know a browser. */
 export const staffLayer = ({ db, secret: shared }: StaffOptions) => {
   // The files module has the same key. Another text makes another key, so nothing signed there is
   // valid here.
   const secret = `pakshi staff ${Redacted.value(shared)}`;
-  return Layer.mergeAll(
-    callHandlers,
-    StaffJobs.toLayer({ "staff.clean_up": () => Effect.orDie(cleanUp) }),
-  ).pipe(
-    Layer.provideMerge(Layer.mergeAll(Browsers.layer({ db, secret }), Signatures.layer(secret))),
-  );
+  return Layer.mergeAll(Browsers.layer({ db, secret }), Signatures.layer(secret));
 };

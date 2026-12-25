@@ -1,10 +1,18 @@
-import type { Area, Permission } from "@repo/definition";
+import {
+  asksForCode,
+  type Needs,
+  type PartPermission,
+  permissionOn,
+  type Verb,
+} from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 import * as Context from "effect/Context";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as RpcMiddleware from "effect/rpc/RpcMiddleware";
-import type * as Schema from "effect/Schema";
+import * as Schema from "effect/Schema";
 
 import { Refusal } from "../refusal.ts";
 import type { Call } from "./call.ts";
@@ -16,17 +24,31 @@ export class InCall extends RpcMiddleware.Service<InCall, { provides: Call }>()(
 
 /** What a member of staff needs before a call runs for them. */
 export interface StaffNeeds {
-  /** `own` is for what only concerns the person who asks, and every role has it. */
-  readonly area: Area | "own";
-  /** They must have signed in with a code as well. */
+  /**
+   * `{ collection: "edit" }` is the permission for the collection that the input names. "any staff" is
+   * for what only concerns the person who asks, and for a call that looks at their permissions itself.
+   */
+  readonly can: "any staff" | PartPermission | { readonly collection: Verb };
+  /** They must send a code from their authenticator app, also if no permission of theirs asks. */
   readonly secondStep?: true;
 }
 
-/** For every call that gives money back, and for a button of the site that does. */
-export const givesMoneyBack = { area: "money", secondStep: true } as const;
+const readCollection = Schema.decodeUnknownOption(Schema.Struct({ collection: Schema.String }));
 
-export const needsOf = (permission: Permission): StaffNeeds =>
-  permission === "refunds" ? givesMoneyBack : { area: permission };
+/** What this input needs. It doesn't say whether there is such a collection. */
+export function neededFor({ can }: StaffNeeds, input: Json): Needs {
+  if (Predicate.isString(can)) return can;
+  const { collection } = Option.getOrElse(readCollection(input), () => ({ collection: "" }));
+  return permissionOn(collection, can.collection);
+}
+
+/** The permissions behind what somebody needs, who must have all of them. */
+export const permissionsOf = (needs: Needs) =>
+  needs === "any staff" ? [] : Predicate.isString(needs) ? [needs] : needs;
+
+/** Whether it asks for a code from their app each time. */
+export const needsCode = ({ can, secondStep }: StaffNeeds) =>
+  secondStep === true || (Predicate.isString(can) && can !== "any staff" && asksForCode(can));
 
 const Needs = Context.Service<StaffNeeds>("@repo/module/StaffNeeds");
 

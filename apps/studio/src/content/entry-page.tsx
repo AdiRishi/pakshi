@@ -195,12 +195,14 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
             {state?.scheduled && (
               <Notice
                 action={
-                  <Button
-                    pending={steps.isPending && steps.variables.kind === "unschedule"}
-                    onClick={() => start({ kind: "unschedule" })}
-                  >
-                    {t("content.dontPublish")}
-                  </Button>
+                  collection.can.publish && (
+                    <Button
+                      pending={steps.isPending && steps.variables.kind === "unschedule"}
+                      onClick={() => start({ kind: "unschedule" })}
+                    >
+                      {t("content.dontPublish")}
+                    </Button>
+                  )
                 }
               >
                 {t("content.goesOnline", {
@@ -292,7 +294,7 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
                 fallback={
                   opened?.languages.find((one) => one.language === language)?.seoFromEntry ?? noSeo
                 }
-                readOnly={false}
+                readOnly={!collection.can.change}
                 onChange={(change) => draft.change(seoKey(language), (one) => change(seoOf(one)))}
               />
               <Addresses entry={entry} addresses={opened?.addresses ?? []} />

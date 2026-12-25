@@ -1,8 +1,9 @@
 import { onlyLooks } from "@repo/data/runtime";
 import { StaffRightsSchema } from "@repo/definition/schema";
-import type { CallAnswer } from "@repo/definition/wire";
+import type { CallAnswer, Json } from "@repo/definition/wire";
+import { needsCode } from "@repo/module/contract";
 import { dispatcherOf, isReading, messageReader, staffNeedsOf } from "@repo/module/host";
-import { Call, checkRights, Refusal, staffRefusal } from "@repo/module/runtime";
+import { Call, checkNeeds, Refusal, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
@@ -47,7 +48,13 @@ const reads = new Set([
 /** The types of `site` don't have it either, and this holds without them. */
 const refuseVisitor = Effect.fnUntraced(function* (name: string) {
   const operation = known.get(name);
-  if ((yield* Call).actor !== "visitor" || !operation || operation.who.visitor) return;
+  if (
+    (yield* Call).actor !== "visitor" ||
+    !operation ||
+    operation.who.visitor ||
+    operation.who.public
+  )
+    return;
   return yield* new Refusal({
     code: "invalid",
     message: `A visitor can't ask for ${name}.`,
@@ -68,12 +75,12 @@ const refuseInPreview = Effect.fnUntraced(function* (call: string) {
  * The code of a button has the rights of the business. What asks for a second step, such as giving
  * money back, also needs that whoever pressed may do it.
  */
-const refuseForStaff = Effect.fnUntraced(function* (name: string) {
+const refuseForStaff = Effect.fnUntraced(function* (name: string, input: Json) {
   const { pressedBy } = yield* Call;
   const [call, operation] = [calls.get(name), known.get(name)];
   const needs = operation ? operation.who.staff : call && staffNeedsOf(call);
-  if (!pressedBy || !needs?.secondStep) return;
-  yield* checkRights(pressedBy, needs).pipe(
+  if (!pressedBy || !needs || !needsCode(needs)) return;
+  yield* checkNeeds(pressedBy, needs, input).pipe(
     Effect.mapError((refusal) => {
       const { code, words } = refusal;
       if (!words) return refusal;
@@ -99,7 +106,7 @@ export const siteRoutes = HttpRouter.add(
     const body = yield* calling(
       { ...caller, files, rememberGuest },
       Effect.andThen(
-        Effect.all([refuseVisitor(call), refuseInPreview(call), refuseForStaff(call)]),
+        Effect.all([refuseVisitor(call), refuseInPreview(call), refuseForStaff(call, input)]),
         answer(call, input),
       ).pipe(
         Effect.catchTag("Refusal", (refusal) =>
