@@ -3,11 +3,11 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
-import { keyOf } from "../schema/layout.ts";
-import type { Stored } from "./encode.ts";
+import { keyOf } from "./keys.ts";
 import { inside, itemOf, problemAt, type Place, type Problem } from "./problems.ts";
 import type { Reason } from "./reasons.ts";
 import { isOptional, textOf } from "./scalars.ts";
+import type { Stored } from "./values.ts";
 
 const readItems = Schema.decodeUnknownOption(Schema.Array(Schema.JsonObject));
 const formats = {

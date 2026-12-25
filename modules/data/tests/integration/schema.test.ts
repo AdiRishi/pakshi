@@ -331,6 +331,6 @@ it("says what to do before anything changes", async () => {
     await refusalOf(
       collection("records", { ...fields, hostId: { kind: "reference", to: "hosts" } }),
     ),
-  ).toMatch(/^parties\.hostId points at "hosts", which isn't in data/u);
+  ).toMatch(/^parties\.hostId points at "hosts", but there is no collection/u);
   expect(await site.rows("SELECT name, sql FROM sqlite_schema ORDER BY name")).toEqual(before);
 });

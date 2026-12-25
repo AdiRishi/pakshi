@@ -1,9 +1,9 @@
+import { type Scalar } from "@repo/fields";
 import { Call, Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
 import { Accounts } from "../accounts.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
-import type { Scalar } from "../values/scalars.ts";
 import { visible } from "./rows.ts";
 
 /** A part of a WHERE. `values` belong to the question marks in `text`. */

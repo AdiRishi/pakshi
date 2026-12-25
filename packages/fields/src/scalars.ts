@@ -126,3 +126,9 @@ export const needsValue = (field: FieldDefinition) =>
   field.kind !== "privateLink" &&
   field.kind !== "slug" &&
   fallbackOf(field) === undefined;
+
+/** What a developer can do about a field that is required while something has no value for it. */
+export const adviceForMissing = ({ kind }: FieldDefinition) =>
+  kind === "text" || kind === "number" || kind === "select"
+    ? "Give it a default, or make it optional: true."
+    : "Make it optional: true, at least until everything has one.";

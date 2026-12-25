@@ -1,3 +1,4 @@
+import { problemsIn, refuseProblems, type Stored } from "@repo/fields";
 import { Files } from "@repo/files";
 import { Call, Database, Refusal } from "@repo/runtime";
 import * as Clock from "effect/Clock";
@@ -13,9 +14,6 @@ import { orRefuse, refuseIf } from "../refusals.ts";
 import { Collections } from "../schema/collections.ts";
 import { fieldsOf, type Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
-import { problemsIn } from "../values/check.ts";
-import type { Stored } from "../values/encode.ts";
-import { refuseProblems } from "../values/problems.ts";
 import { savingRules } from "../writing/rules.ts";
 import { divide } from "../writing/saving.ts";
 import { chooseAddresses, takeAddresses, withSlugs } from "./addresses.ts";

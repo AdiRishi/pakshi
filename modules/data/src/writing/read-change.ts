@@ -1,3 +1,4 @@
+import { filesIn } from "@repo/fields";
 import { Database, Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -10,7 +11,6 @@ import { keyCondition } from "../reading/get.ts";
 import { signedIn, type Condition } from "../reading/scope.ts";
 import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
-import { filesIn } from "../values/decode.ts";
 import type { Change, NewRecord, Target } from "./changes.ts";
 import { useFiles } from "./files.ts";
 import { editOf, readEdit, readNew } from "./read-values.ts";

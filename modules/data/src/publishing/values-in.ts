@@ -1,8 +1,7 @@
 import type { FieldDefinition, Json } from "@repo/definition";
+import { keyOf, type Stored, storedOr } from "@repo/fields";
 
-import { fieldsOf, keyOf, type Collection } from "../schema/layout.ts";
-import { storedOr } from "../values/decode.ts";
-import type { Stored } from "../values/encode.ts";
+import { fieldsOf, type Collection } from "../schema/layout.ts";
 import type { Draft } from "./draft.ts";
 
 export const isTranslated = (field: FieldDefinition) =>

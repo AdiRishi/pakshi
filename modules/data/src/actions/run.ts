@@ -1,4 +1,5 @@
-import { handlerName } from "@repo/definition";
+import { handlerName, ownerOf } from "@repo/definition";
+import { refuseProblems } from "@repo/fields";
 import { Call, Database, Refusal, Site } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -7,10 +8,9 @@ import type { StaffInput } from "../contract/staff.ts";
 import { present } from "../reading/present.ts";
 import { columnsOf, visible, type SavedRow } from "../reading/rows.ts";
 import { chooseLanguage } from "../reading/scope.ts";
-import { isContent, ownerOf, type Collection } from "../schema/layout.ts";
+import { isContent, type Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 import { findForContent, findForRecords } from "../studio/find.ts";
-import { refuseProblems } from "../values/problems.ts";
 import { actionsOn, fittingColumn, fittingIn, plainName } from "./actions.ts";
 import { readFields, showFields } from "./fill-in.ts";
 
@@ -56,7 +56,7 @@ const run = Effect.fnUntraced(function* (
   yield* refuseProblems(collection.name, problems);
   const [record = null] = yield* present(collection, [row], { withPrivate: true, whole: true });
   const [filledIn = {}] = yield* showFields(action.input, [stored]);
-  const { extension, name: ownName } = ownerOf(collection);
+  const { extension, name: ownName } = ownerOf(collection.name);
   const answer = yield* (yield* Site)
     .run(handlerName("action", `${ownName}.${plainName(name)}`, extension), {
       record,

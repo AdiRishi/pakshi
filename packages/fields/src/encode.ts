@@ -6,20 +6,13 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
-import type { Row } from "../contract/index.ts";
-import { keyOf } from "../schema/layout.ts";
+import { keyOf } from "./keys.ts";
 import { inside, itemOf, problemAt, type Place, type Problem } from "./problems.ts";
 import { plainText } from "./rich-text.ts";
 import { toScalar } from "./scalars.ts";
 import { toSlug } from "./slugs.ts";
 import { readSubtitles, toWebVtt } from "./subtitles.ts";
-
-/**
- * Values as they are stored, by their key. Lists hold objects of the same kind. A picture is
- * `[id, alt]`, a formatted text `[document, words]` and a transcript `[file, lines, words]`: they
- * aren't objects, because SQLite's `json_patch` would mix the old one with the new one.
- */
-export type Stored = { readonly [key: string]: Json };
+import type { Stored, Values } from "./values.ts";
 
 const readObject = Schema.decodeUnknownOption(Schema.JsonObject);
 const readList = Schema.decodeUnknownOption(Schema.Array(Schema.JsonObject));
@@ -63,10 +56,6 @@ const uploaded = Effect.fnUntraced(function* (place: number) {
   return yield* new Refusal({ code: "invalid", message: `File ${place} didn't arrive.` });
 });
 
-const saveUpload = Effect.fnUntraced(function* (place: number, accepted: Accepts) {
-  return yield* (yield* Files).save(yield* uploaded(place), accepted);
-});
-
 /** A file that was uploaded before, for a field that may not take it. */
 interface NamedFile {
   readonly id: string;
@@ -89,45 +78,54 @@ const wrongFiles = Effect.fnUntraced(function* (named: readonly NamedFile[]) {
   });
 });
 
-/** The pictures in a formatted text can be anywhere in it, also inside the site's own blocks. */
-const encodeDocument = Effect.fnUntraced(function* (
-  value: Json,
-): Effect.fn.Return<Json, Refusal, Files | Call> {
-  if (Array.isArray(value)) return yield* Effect.forEach(value, encodeDocument);
-  const object = Option.getOrUndefined(readObject(value));
-  if (!object) return value;
-  const upload = Option.getOrUndefined(readUpload(value));
-  if (upload) return { $image: [yield* saveUpload(upload.$file, anImage), ""] };
-  const image = Option.getOrUndefined(readImage(value));
-  if (image) return { $image: [image.$image.id, image.$image.alt ?? ""] };
-  const file = Option.getOrUndefined(readFile(value));
-  if (file) return { $stored: file.$stored.id };
-  const entries = yield* Effect.forEach(Object.entries(object), ([key, inside]) =>
-    Effect.map(encodeDocument(inside), (encoded) => [key, encoded] as const),
-  );
-  return Object.fromEntries(entries);
-});
-
 /**
  * Turns values of the wire into what is stored. It only looks at the kind of each value, and
- * `problemsIn` looks at the rest, so that staff can save a draft that isn't finished.
+ * `problemsIn` looks at the rest, so that staff can save a draft that isn't finished. `uploads` are
+ * the files that came with these values. Whatever else they name was there before.
  */
-export const encode = Effect.fnUntraced(function* (fields: Fields, values: Row) {
+export const encode = Effect.fnUntraced(function* (fields: Fields, values: Values) {
   const problems: Problem[] = [];
   const named: NamedFile[] = [];
+  const uploads = new Set<string>();
+
+  const save = Effect.fnUntraced(function* (file: File, accepted: Accepts) {
+    const id = yield* (yield* Files).save(file, accepted);
+    uploads.add(id);
+    return id;
+  });
 
   /** The ID of the new file. If it was refused, the caller hears about it with the other mistakes. */
   const saveAt = (place: Place, upload: number, accepted: Accepts) =>
-    saveUpload(upload, accepted).pipe(
+    uploaded(upload).pipe(
+      Effect.flatMap((file) => save(file, accepted)),
       Effect.catchTag("Refusal", ({ message: why, fix }) => {
         problems.push(problemAt(place, { is: "refused file", why, fix }));
         return Effect.succeed("");
       }),
     );
 
+  /** The pictures in a formatted text can be anywhere in it, also inside the site's own blocks. */
+  const encodeDocument = Effect.fnUntraced(function* (
+    value: Json,
+  ): Effect.fn.Return<Json, Refusal, Files | Call> {
+    if (Array.isArray(value)) return yield* Effect.forEach(value, encodeDocument);
+    const object = Option.getOrUndefined(readObject(value));
+    if (!object) return value;
+    const upload = Option.getOrUndefined(readUpload(value));
+    if (upload) return { $image: [yield* save(yield* uploaded(upload.$file), anImage), ""] };
+    const image = Option.getOrUndefined(readImage(value));
+    if (image) return { $image: [image.$image.id, image.$image.alt ?? ""] };
+    const file = Option.getOrUndefined(readFile(value));
+    if (file) return { $stored: file.$stored.id };
+    const entries = yield* Effect.forEach(Object.entries(object), ([key, part]) =>
+      Effect.map(encodeDocument(part), (encoded) => [key, encoded] as const),
+    );
+    return Object.fromEntries(entries);
+  });
+
   const encodeFields = Effect.fnUntraced(function* (
     fields: Fields,
-    values: Row,
+    values: Values,
     place: Place,
   ): Effect.fn.Return<Stored, Refusal, Files | Call> {
     const stored: [string, Json][] = [];
@@ -215,7 +213,7 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Row) 
         const lines = readSubtitles(text);
         if (!lines.length) return undefined;
         const file = new File([toWebVtt(text)], "subtitles.vtt", { type: "text/vtt" });
-        const id = yield* (yield* Files).save(file, { ...anyFile, types: ["text/vtt"] });
+        const id = yield* save(file, { ...anyFile, types: ["text/vtt"] });
         return [id, lines, lines.map(({ text: words }) => words).join(" ")];
       }
       case "richText": {
@@ -236,5 +234,5 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Row) 
   });
 
   const stored = yield* encodeFields(fields, values, []);
-  return { stored, problems: [...problems, ...(yield* wrongFiles(named))] };
+  return { stored, uploads, problems: [...problems, ...(yield* wrongFiles(named))] };
 });

@@ -1,6 +1,7 @@
+import { type Stored } from "@repo/fields";
+
 import type { Condition } from "../reading/scope.ts";
 import type { Collection } from "../schema/layout.ts";
-import type { Stored } from "../values/encode.ts";
 
 /** A record that doesn't exist yet, with every value that it will have. */
 export interface NewRecord {

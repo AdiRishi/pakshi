@@ -1,3 +1,4 @@
+import { encode, filesIn, keyOf, refuseProblems, type Stored } from "@repo/fields";
 import { Files } from "@repo/files";
 import { Call, Database, Refusal } from "@repo/runtime";
 import * as Clock from "effect/Clock";
@@ -10,10 +11,7 @@ import { Seo } from "../reading/pages.ts";
 import { chooseLanguage } from "../reading/scope.ts";
 import { orRefuse, refuseIf } from "../refusals.ts";
 import { findCollection } from "../schema/collections.ts";
-import { fieldsOf, isContent, keyOf, type Collection } from "../schema/layout.ts";
-import { filesIn } from "../values/decode.ts";
-import { encode, type Stored } from "../values/encode.ts";
-import { refuseProblems } from "../values/problems.ts";
+import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
 import { compareWithLive, Live } from "./changed.ts";
 import { summaryOf } from "./summary.ts";
 import { isTranslated } from "./values-in.ts";

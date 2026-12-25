@@ -1,12 +1,17 @@
 import type { Fields, Json } from "@repo/definition";
+import {
+  decode,
+  encode,
+  filesIn,
+  findFiles,
+  keyOf,
+  problemsIn,
+  type Stored,
+  storedOr,
+} from "@repo/fields";
 import * as Effect from "effect/Effect";
 
 import type { Row } from "../contract/index.ts";
-import { findFiles } from "../reading/present.ts";
-import { keyOf } from "../schema/layout.ts";
-import { problemsIn } from "../values/check.ts";
-import { decode, filesIn, storedOr } from "../values/decode.ts";
-import { encode, type Stored } from "../values/encode.ts";
 
 /** Reads values that belong to no collection, with the defaults of what is left out. */
 export const readFields = Effect.fnUntraced(function* (fields: Fields, given: Row) {

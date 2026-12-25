@@ -1,11 +1,11 @@
 import type { Json } from "@repo/definition";
+import { type Stored } from "@repo/fields";
 import * as Predicate from "effect/Predicate";
 
 import { valueOf } from "../conditions/sql.ts";
 import type { Condition } from "../reading/scope.ts";
 import { assignment, type Collection, type StoredField } from "../schema/layout.ts";
 import { identifier, literal } from "../schema/text.ts";
-import type { Stored } from "../values/encode.ts";
 import type { Edit, NewRecord, Target } from "./changes.ts";
 
 export type Bound = string | number | null;

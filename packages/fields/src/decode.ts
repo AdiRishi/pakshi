@@ -3,10 +3,10 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
-import type { Row } from "../contract/index.ts";
-import { keyOf } from "../schema/layout.ts";
-import type { Stored } from "./encode.ts";
+import { keyOf } from "./keys.ts";
+import { filesInDocument } from "./named-files.ts";
 import { fallbackOf, fromScalar, isOptional, textOf } from "./scalars.ts";
+import type { Stored, Values } from "./values.ts";
 
 const orNothing = <A>(schema: Schema.Codec<A, unknown>) => {
   const decode = Schema.decodeUnknownOption(schema);
@@ -61,15 +61,10 @@ const insideOf = (
   item: Stored,
 ): Fields => (field.kind === "list" ? field.fields : (field.types[textOf(item.type)] ?? {}));
 
-function filesInDocument(value: Json): readonly string[] {
-  if (Array.isArray(value)) return value.flatMap(filesInDocument);
-  const object = readObject(value);
-  if (!object) return [];
-  const image = object.$image === undefined ? undefined : readImage(object.$image);
-  if (image) return [image[0]];
-  if (Predicate.isString(object.$stored)) return [object.$stored];
-  return Object.values(object).flatMap(filesInDocument);
-}
+/** A picture in wire form. */
+export const describeImage = ({ id, url, width, height }: FoundFile, alt: string): Json => ({
+  $image: { id, url, alt, width, height },
+});
 
 interface Decoding {
   readonly withPrivate: boolean;
@@ -79,15 +74,18 @@ interface Decoding {
 }
 
 /** Turns stored values into those of the wire. It never fails, whatever an old release saved. */
-export function decode(fields: Fields, stored: Stored, options: Decoding, isPrivate = false): Row {
+export function decode(
+  fields: Fields,
+  stored: Stored,
+  options: Decoding,
+  isPrivate = false,
+): Values {
   const { withPrivate, whole, fileOf } = options;
 
   const decodeImage = (value: Json, hidden: boolean): Json => {
     const [id = "", alt = ""] = readImage(value) ?? [];
     const file = fileOf({ id, private: hidden });
-    if (!file) return null;
-    const { url, width, height } = file;
-    return { $image: { id, url, alt, width, height } };
+    return file ? describeImage(file, alt) : null;
   };
   const decodeFile = (id: string, hidden: boolean): Json => {
     const file = fileOf({ id, private: hidden });

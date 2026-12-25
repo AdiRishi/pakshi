@@ -1,7 +1,7 @@
 import type { Json } from "@repo/definition";
+import { type Scalar } from "@repo/fields";
 import * as Predicate from "effect/Predicate";
 
-import type { Scalar } from "../values/scalars.ts";
 import type { Test } from "./tests.ts";
 
 /** What `testsToSql` asks the database, for values that aren't saved yet, such as a draft. */

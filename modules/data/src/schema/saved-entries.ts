@@ -1,13 +1,13 @@
 import type { FieldDefinition, Fields, SiteDefinition } from "@repo/definition";
 import { SiteDefinitionSchema } from "@repo/definition/schema";
+import { keyOf, needsValue } from "@repo/fields";
 import { Database, Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { valueOf } from "../conditions/sql.ts";
-import { needsValue } from "../values/scalars.ts";
 import type { SiteCollections } from "./collections.ts";
-import { isContent, keyOf, type Collection } from "./layout.ts";
+import { isContent, type Collection } from "./layout.ts";
 import { allOf, identifier, literal } from "./text.ts";
 
 /** Counts the entries that stand in the way of a definition. */

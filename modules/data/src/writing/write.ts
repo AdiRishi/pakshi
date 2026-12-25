@@ -1,3 +1,4 @@
+import { ownerOf } from "@repo/definition";
 import { Files } from "@repo/files";
 import { Database, Events, Refusal, type RuleBroken } from "@repo/runtime";
 import * as Clock from "effect/Clock";
@@ -10,7 +11,7 @@ import { present } from "../reading/present.ts";
 import { columnsOf, type SavedRow } from "../reading/rows.ts";
 import { orRefuse } from "../refusals.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
-import { ownerOf, type Collection } from "../schema/layout.ts";
+import type { Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 import type { NewRecord } from "./changes.ts";
 import { readChange } from "./read-change.ts";
@@ -128,7 +129,7 @@ const submitted = Effect.fnUntraced(function* (
     more: more ?? "{}",
   };
   const [shown] = yield* present(collection, [row], { withPrivate: true, whole: true });
-  const { extension, name } = ownerOf(collection);
+  const { extension, name } = ownerOf(collection.name);
   const events = yield* (yield* Events).save(
     "form.submitted",
     { collection: name, record: shown ?? {} },

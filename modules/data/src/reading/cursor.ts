@@ -1,8 +1,7 @@
+import { type Scalar } from "@repo/fields";
 import { Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-
-import type { Scalar } from "../values/scalars.ts";
 
 export interface Order {
   /** The value to sort by, as SQL. */

@@ -1,3 +1,4 @@
+import { inside, problemAt, refuseProblems } from "@repo/fields";
 import { Call, Database, Refusal } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -8,7 +9,6 @@ import { orRefuse } from "../../refusals.ts";
 import { Collections } from "../../schema/collections.ts";
 import type { Collection } from "../../schema/layout.ts";
 import { identifier } from "../../schema/text.ts";
-import { inside, problemAt, refuseProblems } from "../../values/problems.ts";
 import type { RecordName } from "../../writing/records.ts";
 import { statementsFor } from "../../writing/statements.ts";
 import { write } from "../../writing/write.ts";

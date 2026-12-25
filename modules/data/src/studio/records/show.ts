@@ -1,3 +1,4 @@
+import { decode, filesIn, findFiles } from "@repo/fields";
 import { Call } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -6,13 +7,11 @@ import * as Schema from "effect/Schema";
 import { Accounts } from "../../accounts.ts";
 import { fittingColumn, fittingIn } from "../../actions/actions.ts";
 import type { SavedRecord } from "../../contract/staff/records.ts";
-import { findFiles } from "../../reading/present.ts";
 import { columnsOf, storedIn, type SavedRow } from "../../reading/rows.ts";
 import { Collections } from "../../schema/collections.ts";
 import { fieldsOf, type Collection } from "../../schema/layout.ts";
 import { referencesIn } from "../../titles/references.ts";
 import { titleColumn, titleFrom, titlesOf } from "../../titles/title.ts";
-import { decode, filesIn } from "../../values/decode.ts";
 
 /** What `showRecords` needs of a row `e`. */
 export const recordColumns = Effect.fnUntraced(function* (collection: Collection, whole: boolean) {

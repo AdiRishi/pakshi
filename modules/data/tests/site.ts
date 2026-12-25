@@ -72,6 +72,7 @@ export const siteOf = (
 function filesInMemory() {
   const saved = new Map<string, File>();
   const uses = new Map<string, readonly string[]>();
+  const collections = new Map<string, string>();
   const layer = Layer.effect(
     Files,
     Effect.map(Database, ({ sql }) =>
@@ -84,8 +85,22 @@ function filesInMemory() {
           }),
         use: (owner, ids) => {
           uses.set(owner.id, ids);
+          collections.set(owner.id, owner.collection);
           return [sql<object>`SELECT 1`];
         },
+        forget: (_, ids) => {
+          for (const owner of uses.keys())
+            if (ids.includes(owner.split("/")[0] ?? "")) uses.delete(owner);
+          return sql<object>`SELECT 1`;
+        },
+        usersOf: (ids) =>
+          Effect.succeed(
+            [...uses].flatMap(([id, used]) =>
+              used
+                .filter((file) => ids.includes(file))
+                .map((file) => ({ file, owner: { collection: collections.get(id) ?? "", id } })),
+            ),
+          ),
         describe: (ids, { private: isPrivate }) =>
           Effect.succeed(
             new Map(
@@ -171,6 +186,7 @@ export async function openSite(first: SiteDefinition) {
           email: "asha@example.com",
           areas: ["content", "records"],
         },
+        rememberGuest: () => undefined,
         after: (work) => void later.push(work),
       }),
     );

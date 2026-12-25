@@ -1,3 +1,4 @@
+import { describeValue, type Scalar, toScalar } from "@repo/fields";
 import { Call, Database, Refusal } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -6,7 +7,6 @@ import { Accounts } from "../accounts.ts";
 import type { DataInput } from "../contract/index.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
 import { isContent } from "../schema/layout.ts";
-import { describeValue, toScalar, type Scalar } from "../values/scalars.ts";
 import { capacitiesOf, mostAt } from "./rules.ts";
 
 /** How much one more record may take. */

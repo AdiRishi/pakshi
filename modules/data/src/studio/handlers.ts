@@ -1,3 +1,4 @@
+import { plainMessage } from "@repo/fields";
 import type { Files } from "@repo/files";
 import {
   Refusal,
@@ -18,7 +19,6 @@ import { openQuestions, saveQuestions } from "../forms/questions.ts";
 import { startPreview } from "../previews/previews.ts";
 import { freeAddress } from "../publishing/free-address.ts";
 import type { Collections } from "../schema/collections.ts";
-import { plainMessage } from "../values/plain-words.ts";
 import { choicesForContent, choicesForRecords } from "./choices.ts";
 import { listDeleted } from "./entries/deleted.ts";
 import { listEntries } from "./entries/list.ts";

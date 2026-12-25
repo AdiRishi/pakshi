@@ -1,16 +1,21 @@
 import type { Fields, Json } from "@repo/definition";
+import {
+  encode,
+  keyOf,
+  type Problem,
+  problemsIn,
+  refuseProblems,
+  type Stored,
+  storedOr,
+  textOf,
+  toSlug,
+} from "@repo/fields";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import type { Row } from "../contract/index.ts";
-import { fieldsOf, keyOf, type Collection } from "../schema/layout.ts";
-import { problemsIn } from "../values/check.ts";
-import { storedOr } from "../values/decode.ts";
-import { encode, type Stored } from "../values/encode.ts";
-import { refuseProblems, type Problem } from "../values/problems.ts";
-import { textOf } from "../values/scalars.ts";
-import { toSlug } from "../values/slugs.ts";
+import { fieldsOf, type Collection } from "../schema/layout.ts";
 import type { Edit, NewRecord } from "./changes.ts";
 
 const newToken = () => crypto.getRandomValues(new Uint8Array(20)).toHex();

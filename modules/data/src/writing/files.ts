@@ -1,10 +1,9 @@
+import { filesIn, keyOf, type Stored } from "@repo/fields";
 import { Files } from "@repo/files";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
-import { fieldsOf, keyOf, type Collection } from "../schema/layout.ts";
-import { filesIn } from "../values/decode.ts";
-import type { Stored } from "../values/encode.ts";
+import { fieldsOf, type Collection } from "../schema/layout.ts";
 
 /** Says which files each field of a record uses, so that nobody deletes them. */
 export const useFiles = Effect.fnUntraced(function* (
