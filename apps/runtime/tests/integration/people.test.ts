@@ -20,7 +20,7 @@ async function addPerson(person: { email: string; name: string; level: number })
   const visitor = { session: null, guest: null, preview: null, address: null };
   const message = { call: "accounts.add", input: { person }, visitor, extension: null, run: null };
   const answer = await exports
-    .SiteApi({ props: { release: 1 } })
+    .default({ props: { door: "site", release: 1 } })
     .fetch(new Request("https://runtime/call", { method: "POST", body: JSON.stringify(message) }));
   return (await answer.json<{ ok: { id: string } }>()).ok.id;
 }

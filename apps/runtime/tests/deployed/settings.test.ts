@@ -4,6 +4,7 @@ import { expect, it } from "vitest";
 import { openDeployer } from "../integration/deployer.ts";
 
 const definition = (currencies: { readonly [currency: string]: string }): SiteDefinition => ({
+  format: 1,
   name: "A site",
   timeZone: "Europe/London",
   languages: ["en"],
