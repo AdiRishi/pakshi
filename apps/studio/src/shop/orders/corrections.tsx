@@ -3,6 +3,7 @@ import { Banknote, CircleX, Undo2, RotateCcw } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import type { Question } from "../../api.ts";
 import { Button, buttonClass } from "../../components/button.tsx";
 import { toasts } from "../../components/toasts.tsx";
 import { useExplain } from "../../errors.ts";
@@ -25,7 +26,7 @@ export function Corrections({ order }: { order: Order }) {
   const canComeBack = leftIn(order).length > 0 && (status !== "cancelled" || sentAt !== null);
   return (
     <div className="border-line grid justify-items-start gap-1 border-t pt-4">
-      {status !== "paid" && status !== "cancelled" && <NotYet order={order} status={status} />}
+      {status !== "paid" && status !== "cancelled" && <StepBack id={order.id} from={status} />}
       {canComeBack && (
         <Button variant="quiet" icon={<Undo2 aria-hidden />} onClick={() => setOpen("take back")}>
           {t("takeBack.action")}
@@ -53,16 +54,10 @@ export function Corrections({ order }: { order: Order }) {
 }
 
 /** Takes the last step back. The buyer hears nothing, so nothing is asked before. */
-function NotYet({
-  order: { id },
-  status,
-}: {
-  order: Order;
-  status: "ready" | "sent" | "collected";
-}) {
+function StepBack({ id, from }: Question<"shop.step_back">) {
   const { t } = useTranslation();
   const explain = useExplain();
-  const undo = useStep("shop.mark_not_sent", () => toasts.add({ title: t("orders.waitsAgain") }));
+  const undo = useStep("shop.step_back", () => toasts.add({ title: t("orders.waitsAgain") }));
   return (
     <Button
       variant="quiet"
@@ -70,12 +65,12 @@ function NotYet({
       pending={undo.isPending}
       onClick={() =>
         undo.mutate(
-          { id },
+          { id, from },
           { onError: (error) => toasts.add({ type: "error", title: explain(error) }) },
         )
       }
     >
-      {t(`orders.not.${status}`)}
+      {t(`orders.not.${from}`)}
     </Button>
   );
 }

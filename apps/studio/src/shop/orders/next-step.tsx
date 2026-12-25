@@ -9,6 +9,8 @@ import { Alert } from "../../components/states.tsx";
 import { toasts } from "../../components/toasts.tsx";
 import { useExplain } from "../../errors.ts";
 import { linkClass } from "../../fields/show.tsx";
+import { formatMoment } from "../../format/dates.ts";
+import { useClock } from "../../shell/site.ts";
 import type { Order } from "../data.ts";
 import { CorrectTracking } from "./correct-tracking.tsx";
 import { useStep } from "./use-step.ts";
@@ -54,7 +56,7 @@ function useGoOn({ order: { id }, next }: StepProps) {
 function SendIt({ order, next }: StepProps) {
   const { t } = useTranslation();
   const explain = useExplain();
-  const [link, setLink] = useState("");
+  const [link, setLink] = useState(order.trackingUrl ?? "");
   const { id, number, buyer } = order;
   const goOn = useGoOn({ order, next });
   const send = useStep("shop.mark_sent", () =>
@@ -84,7 +86,7 @@ function SendIt({ order, next }: StepProps) {
         {t("orders.markSent")}
       </Button>
       <p className="text-muted -mt-1 text-sm text-pretty">
-        {t("orders.sendHelp", { name: buyer.name })}
+        <WhatBuyerHears order={order} first="orders.sendHelp" />
       </p>
     </form>
   );
@@ -112,7 +114,7 @@ function Ready({ order, next }: StepProps) {
         {t("orders.markReady")}
       </Button>
       <p className="text-muted text-sm text-pretty">
-        {t("orders.readyHelp", { name: buyer.name })}
+        <WhatBuyerHears order={order} first="orders.readyHelp" />
       </p>
       <Button
         icon={<HandHelping aria-hidden />}
@@ -123,6 +125,20 @@ function Ready({ order, next }: StepProps) {
       </Button>
     </div>
   );
+}
+
+interface WhatBuyerHearsProps {
+  order: Order;
+  /** What it says while they haven't heard anything about it. */
+  first: "orders.sendHelp" | "orders.readyHelp";
+}
+
+function WhatBuyerHears({ order: { buyer, toldAt }, first }: WhatBuyerHearsProps) {
+  const { t } = useTranslation();
+  const clock = useClock();
+  return toldAt === null
+    ? t(first, { name: buyer.name })
+    : t("orders.toldAgain", { name: buyer.name, when: formatMoment(toldAt, clock) });
 }
 
 function Collected({ order: { id, number } }: { order: Order }) {

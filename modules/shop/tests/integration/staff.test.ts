@@ -83,9 +83,14 @@ it("lets staff correct what they sent, and send it again", async () => {
   expect(shop.emails.at(-1)?.text).toContain("https://post.example/AB1");
 
   expect(await toSend()).toBe(0);
-  await shop.staff("shop.mark_not_sent", { id });
+  await shop.staff("shop.step_back", { id, from: "sent" });
   expect(await toSend()).toBe(1);
+  // Staff find the link again, and the buyer doesn't see it before it is true.
   expect(await asha.order(id)).toMatchObject({ status: "paid", trackingUrl: null });
+  expect(await shop.staff("shop.order", { id })).toMatchObject({
+    trackingUrl: "https://post.example/AB1",
+    toldAt: expect.any(Number),
+  });
   await expect(
     shop.staff("shop.correct_sent", { id, trackingUrl: null, tellBuyer: true }),
   ).rejects.toMatchObject({ code: "condition" });
@@ -165,16 +170,20 @@ it("tells a buyer when and where to collect their order, and takes it off the li
     );
   expect(await numbers("paid")).toEqual(["1001", "1002"]);
   await shop.staff("shop.mark_ready", { id });
+  await expect(shop.staff("shop.mark_ready", { id })).rejects.toMatchObject({ code: "condition" });
   expect([await numbers("paid"), await numbers("ready")]).toEqual([["1001"], ["1002"]]);
-  expect((await subjects()).at(-1)).toBe("asha@home.example: Your order 1002 is ready");
+  expect((await subjects()).slice(2)).toEqual(["asha@home.example: Your order 1002 is ready"]);
   expect(shop.emails.at(-1)?.text).toContain("Collect it in Hebden\nTwo to three days.");
   // The site only knows that it is paid.
   expect(await asha.order(id)).toMatchObject({ status: "paid" });
 
   await shop.staff("shop.mark_collected", { id });
-  await shop.staff("shop.mark_not_sent", { id });
+  const stepBack = (from: "collected" | "ready") => shop.staff("shop.step_back", { id, from });
+  await stepBack("collected");
+  // A second click on the same button doesn't go back one step more.
+  await expect(stepBack("collected")).rejects.toMatchObject({ code: "condition" });
   expect(await numbers("ready")).toEqual(["1002"]);
-  await shop.staff("shop.mark_not_sent", { id });
+  await stepBack("ready");
   expect(await numbers("paid")).toEqual(["1001", "1002"]);
 });
 

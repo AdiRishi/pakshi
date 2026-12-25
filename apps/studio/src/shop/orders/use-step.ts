@@ -7,7 +7,7 @@ type Step =
   | "shop.mark_sent"
   | "shop.mark_ready"
   | "shop.mark_collected"
-  | "shop.mark_not_sent"
+  | "shop.step_back"
   | "shop.correct_sent"
   | "shop.change_buyer"
   | "shop.take_back"

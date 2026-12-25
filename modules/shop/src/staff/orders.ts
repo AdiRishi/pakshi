@@ -14,13 +14,12 @@ import {
   findOrders,
   isPlaced,
   linesOf,
-  orderById,
   stillTheirs,
   type LineRow,
   type OrderRow,
   type PlacedOrder,
 } from "../orders/rows.ts";
-import { missingOrder } from "./refuse.ts";
+import { placedOrder } from "./refuse.ts";
 
 /** What went back of the payments of these orders, by the ID of the order. */
 export const refundedOf = Effect.fnUntraced(function* (orders: readonly OrderRow[]) {
@@ -56,9 +55,8 @@ const termsIn = (typed: string): readonly Term[] => {
   return wordsOf(text, "en").map((word) => ({ text: word, isStart: !/^\d+$/u.test(word) }));
 };
 
-/** Finds the orders that staff call this. `null` is all of them. */
-const having = (sql: SqlClient, status: OrderLine["status"] | null) => {
-  if (status === null) return sql`paid_at IS NOT NULL`;
+/** What is true of the orders that staff call this. */
+export const hasStatus = (sql: SqlClient, status: OrderLine["status"]) => {
   if (status === "paid") return sql`state = 'paid' AND ready_at IS NULL`;
   if (status === "ready") return sql`state = 'paid' AND ready_at IS NOT NULL`;
   return sql`state = ${status}`;
@@ -78,7 +76,8 @@ export const listOrders = Effect.fn("shop.orders")(function* ({
   // Whoever has waited longest is next.
   const waits = status === "paid" || status === "ready";
   const from = sql.literal(isShort ? "+" : "");
-  const orders = yield* findOrders(sql`${having(sql, status)}
+  const orders =
+    yield* findOrders(sql`${status === null ? sql`paid_at IS NOT NULL` : hasStatus(sql, status)}
       AND ${(waits ? newer : older)(sql, cursor, { time: "paid_at", id: "id" })}
       AND ${where}
     ORDER BY ${waits ? sql`${from}paid_at, id` : sql`${from}paid_at DESC, id DESC`}
@@ -102,9 +101,9 @@ export const countOrders = Effect.fnUntraced(function* () {
     sql`(SELECT count(*) FROM (SELECT 1 FROM shop_orders WHERE ${found} LIMIT ${mostCounted}))`;
   const [counts] = yield* sql<StaffOutput<"shop.count_orders">>`SELECT
     ${count(sql`state = 'processing'`)} AS processing,
-    ${count(having(sql, "paid"))} AS paid, ${count(having(sql, "ready"))} AS ready,
-    ${count(having(sql, "sent"))} AS sent, ${count(having(sql, "collected"))} AS collected,
-    ${count(having(sql, "cancelled"))} AS cancelled`;
+    ${count(hasStatus(sql, "paid"))} AS paid, ${count(hasStatus(sql, "ready"))} AS ready,
+    ${count(hasStatus(sql, "sent"))} AS sent, ${count(hasStatus(sql, "collected"))} AS collected,
+    ${count(hasStatus(sql, "cancelled"))} AS cancelled`;
   return counts ?? (yield* Effect.die(new Error("D1 counted nothing.")));
 });
 
@@ -129,11 +128,6 @@ export const listAwaited = Effect.fnUntraced(function* () {
       quantity,
     })),
   }));
-});
-
-export const placedOrder = Effect.fnUntraced(function* (id: string) {
-  const order = yield* orderById(id);
-  return order && isPlaced(order) ? order : yield* missingOrder;
 });
 
 const Things = Schema.fromJsonString(
@@ -181,6 +175,7 @@ export const showOrder = Effect.fn("shop.order")(function* ({ id }: StaffInput<"
     deliveryPrice: money(order.delivery),
     tax: order.tax === null ? null : money(order.tax),
     trackingUrl: order.tracking_url,
+    toldAt: order.told_at,
     readyAt: order.ready_at,
     sentAt: order.sent_at,
     cancelledAt: order.cancelled_at,

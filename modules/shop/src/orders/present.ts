@@ -36,7 +36,7 @@ export const presentOrder = (
   address: order.address,
   buyer: { name: order.name ?? "", email: order.email ?? "" },
   accountId: order.account_id,
-  trackingUrl: order.tracking_url,
+  trackingUrl: order.sent_at === null ? null : order.tracking_url,
   createdAt: wireDate(new Date(order.paid_at ?? order.updated_at)),
 });
 

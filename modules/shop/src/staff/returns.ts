@@ -8,8 +8,7 @@ import type { StaffInput } from "../contract/staff.ts";
 import { linesOf, type OrderRow } from "../orders/rows.ts";
 import { countToSend } from "../orders/to-send.ts";
 import { paidFor } from "../rules/totals.ts";
-import { placedOrder } from "./orders.ts";
-import { refuseWith, saveOnce } from "./refuse.ts";
+import { placedOrder, refuseWith, saveOnce } from "./refuse.ts";
 
 type Things = StaffInput<"shop.take_back">["things"];
 
@@ -84,27 +83,25 @@ const takeIn = Effect.fnUntraced(function* (
         en: "The order doesn't have that many of these any more.",
         fr: "La commande n'en a plus autant.",
       },
-      `SELECT 1 FROM json_each(?) thing LEFT JOIN shop_order_lines l
-          ON l.id = thing.value ->> 'line' AND l.order_id = ?
+      sql`SELECT 1 FROM json_each(${list}) thing LEFT JOIN shop_order_lines l
+          ON l.id = thing.value ->> 'line' AND l.order_id = ${id}
         WHERE l.id IS NULL OR l.returned > l.quantity`,
-      [list, id],
     ),
     refuse(
       {
         en: "Nothing would be left of this order. Cancel it instead, so that the buyer gets everything back.",
         fr: "Il ne resterait rien de cette commande. Annulez-la, pour que l'acheteur récupère tout.",
       },
-      `SELECT 1 FROM shop_orders o WHERE o.id = ? AND o.state = 'paid' AND NOT EXISTS
+      sql`SELECT 1 FROM shop_orders o WHERE o.id = ${id} AND o.state = 'paid' AND NOT EXISTS
         (SELECT 1 FROM shop_order_lines l WHERE l.order_id = o.id AND l.returned < l.quantity)`,
-      [id],
     ),
     refuse(
       {
         en: "This order was cancelled before it was sent, so its things are back in the stock already.",
         fr: "Cette commande a été annulée avant son envoi, ses articles sont donc déjà de retour dans le stock.",
       },
-      `SELECT 1 FROM shop_orders WHERE id = ? AND state = 'cancelled' AND sent_at IS NULL`,
-      [id],
+      sql`SELECT 1 FROM shop_orders
+        WHERE id = ${id} AND state = 'cancelled' AND sent_at IS NULL`,
     ),
   ];
 });

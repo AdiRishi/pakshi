@@ -67,6 +67,7 @@ export const shop: typeof english = {
     isSent: "La commande {{number}} est envoyée. {{name}} reçoit un e-mail.",
     markReady: "Prête à être retirée",
     readyHelp: "{{name}} reçoit un e-mail qui dit où et quand venir la chercher.",
+    toldAgain: "{{when}} : {{name}} a reçu un e-mail à ce sujet. Un autre part maintenant.",
     isReady: "La commande {{number}} est prête. {{name}} reçoit un e-mail.",
     markCollected: "Elle a été retirée",
     isCollected: "La commande {{number}} est marquée comme retirée",

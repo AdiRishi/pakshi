@@ -65,6 +65,7 @@ export const shop = {
     isSent: "Order {{number}} is marked as sent. {{name}} gets an email.",
     markReady: "Ready to collect",
     readyHelp: "{{name}} gets an email that says where and when to come for it.",
+    toldAgain: "{{when}}: {{name}} got an email about it. Now they get another one.",
     isReady: "Order {{number}} is ready. {{name}} gets an email.",
     markCollected: "It was collected",
     isCollected: "Order {{number}} is marked as collected",

@@ -295,7 +295,10 @@ export const ShopStaffCalls = calls(
       deliveryPrice: WireMoney,
       /** What `total` includes, or `null` if the site has no tax. */
       tax: Schema.NullOr(WireMoney),
+      /** Also of an order that waits again, because it wasn't sent after all. */
       trackingUrl: Text,
+      /** When the buyer last got an email that it is ready or was sent. The next one is another. */
+      toldAt: Schema.NullOr(Time),
       readyAt: Schema.NullOr(Time),
       /** Or when the buyer collected it. */
       sentAt: Schema.NullOr(Time),
@@ -315,7 +318,10 @@ export const ShopStaffCalls = calls(
     }),
     staff: records,
   }),
-  /** The buyer gets an email. `condition` if the order doesn't wait to be sent any more. */
+  /**
+   * The buyer gets an email. All steps of an order are refused with `condition` if a colleague was
+   * faster, so that the step doesn't fit any more.
+   */
   call("shop.mark_sent", {
     input: { id: Schema.String, trackingUrl: Text },
     output: Schema.Null,
@@ -328,11 +334,15 @@ export const ShopStaffCalls = calls(
     staff: records,
   }),
   /**
-   * It wasn't sent, collected or ready after all, so it is where it was before that. The buyer hears
-   * nothing.
+   * It isn't ready, or wasn't sent or collected after all, so it is where it was before that. The
+   * buyer hears nothing, and the tracking link stays for the next time.
    */
-  call("shop.mark_not_sent", {
-    input: { id: Schema.String },
+  call("shop.step_back", {
+    input: {
+      id: Schema.String,
+      /** The status that the person saw. */
+      from: Schema.Literals(["ready", "sent", "collected"]),
+    },
     output: Schema.Null,
     staff: records,
   }),

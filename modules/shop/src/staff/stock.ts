@@ -104,8 +104,7 @@ export const changeStock = Effect.fnUntraced(function* ({
               en: "Somebody bought some of these in the meantime, so fewer than none would be left. Look at the number again.",
               fr: "Quelqu'un en a acheté entre-temps, il en resterait donc moins que zéro. Vérifiez à nouveau le nombre.",
             },
-            `SELECT 1 FROM shop_variants WHERE id = ? AND stock + ? < 0`,
-            [variant, to - from],
+            sql`SELECT 1 FROM shop_variants WHERE id = ${variant} AND stock + ${to - from} < 0`,
           ),
           // It is empty if a colleague stopped counting these, and stays so.
           sql<object>`UPDATE shop_variants SET stock = stock + ${to - from}, counted = 1

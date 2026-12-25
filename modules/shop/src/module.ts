@@ -35,9 +35,9 @@ import {
   changeBuyer,
   correctSent,
   markCollected,
-  markNotSent,
   markReady,
   markSent,
+  stepBack,
 } from "./staff/send.ts";
 import { changeStock, listLowStock, listStockChanges, showStock } from "./staff/stock.ts";
 import { migrations } from "./tables.ts";
@@ -121,7 +121,7 @@ const StaffLayer = ShopStaffCalls.toLayer(
     "shop.order": handle(showOrder),
     "shop.mark_sent": handle(markSent),
     "shop.correct_sent": handle(correctSent),
-    "shop.mark_not_sent": handle(markNotSent),
+    "shop.step_back": handle(stepBack),
     "shop.change_buyer": handle(changeBuyer),
     "shop.mark_ready": handle(markReady),
     "shop.mark_collected": handle(markCollected),
