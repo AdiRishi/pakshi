@@ -1,10 +1,10 @@
-import type { Charge, SavedMethod } from "@repo/payments/provider";
+import type { Charge, SavedMethod, Webhook } from "@repo/payments/provider";
 import { checkoutOf, Connection, now, providerCases } from "@repo/payments/provider-cases";
 import * as Redacted from "effect/Redacted";
 import { expect, it } from "vitest";
 
 import { currencies, theirs } from "../../src/currencies.ts";
-import { make, sendNoticesTo, stopNotices } from "../../src/index.ts";
+import { make } from "../../src/index.ts";
 import {
   account,
   key,
@@ -14,11 +14,11 @@ import {
   webhookSecret,
 } from "../pretend-stripe.ts";
 
-const withKey = (secretKey: string) =>
+const withKey = (secretKey: string, webhook: string | null = webhookSecret) =>
   make({
     STRIPE_ACCOUNT: Redacted.make(account),
     STRIPE_SECRET_KEY: Redacted.make(secretKey),
-    STRIPE_WEBHOOK_SECRET: Redacted.make(webhookSecret),
+    STRIPE_WEBHOOK_SECRET: webhook === null ? null : Redacted.make(webhook),
   });
 
 providerCases(
@@ -176,24 +176,27 @@ it("reads who a notice is about, and doesn't take an old one again", async () =>
 it("has one webhook for a site, also after its address changed, and takes it away again", async () => {
   const stripe = new PretendStripe();
   const { run } = new Connection(stripe);
-  const secretKey = Redacted.make(key);
+  const { webhooks } = withKey(key, null);
+  const connect = async (to: string, last: Webhook | null) => {
+    const made = await run(webhooks.connect(to, last));
+    if (!made) throw new Error("Pakshi didn't tell Stripe where to send its notices.");
+    return made;
+  };
   const urls = () => [...stripe.webhooks.values()].map(({ url }) => url);
   const theirs = "https://other.example/pakshi/webhooks/stripe";
-  await run(sendNoticesTo({ url: theirs, secretKey, webhook: null }));
+  await connect(theirs, null);
 
-  const first = await run(
-    sendNoticesTo({ url: "https://walks.workers.dev/notices", secretKey, webhook: null }),
-  );
+  const first = await connect("https://walks.workers.dev/notices", null);
   const url = "https://walks.example/notices";
-  const moved = await run(sendNoticesTo({ url, secretKey, webhook: first }));
+  const moved = await connect(url, first);
   expect(urls()).toEqual([theirs, url]);
   // Stripe never tells the secret again, so losing it here would lose every notice.
   expect(Redacted.value(moved.secret)).toBe(Redacted.value(first.secret));
 
   // An older database has forgotten it.
-  const { id } = await run(sendNoticesTo({ url, secretKey, webhook: null }));
+  const { id } = await connect(url, null);
   expect(urls()).toEqual([theirs, url]);
-  await run(stopNotices({ id, secretKey }));
-  await run(stopNotices({ id, secretKey }));
+  await run(webhooks.disconnect(id));
+  await run(webhooks.disconnect(id));
   expect(urls()).toEqual([theirs]);
 });

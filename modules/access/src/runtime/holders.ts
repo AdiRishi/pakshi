@@ -1,4 +1,4 @@
-import { Accounts, type Account } from "@repo/accounts";
+import { Accounts } from "@repo/accounts";
 import { wireDate } from "@repo/definition";
 import { Database } from "@repo/runtime";
 import * as Clock from "effect/Clock";
@@ -37,16 +37,13 @@ export const listHolders = Effect.fnUntraced(function* (collection: string, curs
   const ids = [...rows.keys()];
   const accounts = yield* (yield* Accounts).describe(ids);
   const items = [...rows].flatMap(([id, grants]) => {
-    const account: Account | undefined = accounts.get(id);
-    if (!account) return [];
-    return {
-      account,
-      grants: grants.map(({ entry, since, until }) => ({
-        opens: entry,
-        since: wireDate(new Date(since)),
-        until: until === null ? null : wireDate(new Date(until)),
-      })),
-    };
+    const account = accounts.get(id);
+    const [first, ...others] = grants.map(({ entry, since, until }) => ({
+      opens: entry,
+      since: wireDate(new Date(since)),
+      until: until === null ? null : wireDate(new Date(until)),
+    }));
+    return account && first ? { account, grants: [first, ...others] as const } : [];
   });
   return { items, nextCursor: ids.length < pageSize ? null : (ids.at(-1) ?? null) };
 });

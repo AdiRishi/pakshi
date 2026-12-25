@@ -16,5 +16,7 @@ export type {
   ScriptOptions,
   Standing,
   TakenBack,
+  Webhook,
+  Webhooks,
 } from "./provider.ts";
 export type { Reason } from "./reason.ts";

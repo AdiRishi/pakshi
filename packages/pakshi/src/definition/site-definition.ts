@@ -8,10 +8,6 @@ export interface Extension<Methods, Events = {}, Needs extends string = string> 
   readonly [parts]?: { readonly methods: Methods; readonly events: Events };
   readonly needs: readonly Needs[];
 }
-/** A payment provider by another author. */
-export interface PaymentProvider {
-  readonly paymentProvider: string;
-}
 
 /** A service that sends the emails, by another author. */
 export interface EmailProvider {
@@ -56,7 +52,7 @@ export interface SiteDefinition {
   /** The site takes money. Adds `site.payments`. */
   payments?: {
     /** Who collects each currency, as in `{ INR: "razorpay", GBP: "stripe" }`. */
-    currencies: { readonly [C in Currency]?: "stripe" | "razorpay" | "mips" | PaymentProvider };
+    currencies: { readonly [C in Currency]?: "stripe" | "razorpay" | "mips" };
     /** Prices include it. Receipts show it. */
     tax?: { name: string; percent: number; number: string };
   };

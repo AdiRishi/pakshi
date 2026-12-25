@@ -1,3 +1,5 @@
+import { createHmac } from "node:crypto";
+
 import type { PretendCompany } from "@repo/payments/provider-cases";
 import { now } from "@repo/payments/provider-cases";
 import * as Schema from "effect/Schema";
@@ -198,17 +200,9 @@ export interface Payload {
 
 export async function signed(payload: Payload) {
   const body = JSON.stringify({ entity: "event", account_id: "acc_1", payload });
-  const encoder = new TextEncoder();
-  const secret = await crypto.subtle.importKey(
-    "raw",
-    encoder.encode(webhookSecret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  const bytes = await crypto.subtle.sign("HMAC", secret, encoder.encode(body));
+  const signature = createHmac("sha256", webhookSecret).update(body).digest("hex");
   return {
-    headers: new Headers({ "x-razorpay-signature": new Uint8Array(bytes).toHex() }),
+    headers: new Headers({ "x-razorpay-signature": signature }),
     body,
   };
 }

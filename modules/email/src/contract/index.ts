@@ -14,6 +14,6 @@ export const EmailCalls = calls(
       unsubscribe: Schema.NullOr(Schema.String),
       once: Schema.NullOr(Schema.NonEmptyString),
     },
-    output: Schema.Null,
+    output: Schema.Void,
   }),
 );

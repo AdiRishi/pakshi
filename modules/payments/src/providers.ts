@@ -2,15 +2,9 @@ import type { SiteDefinition } from "@repo/definition";
 import { Call, Refusal } from "@repo/runtime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import type { SqlError } from "effect/sql/SqlError";
 
 import type { ProviderSettings } from "./provider-tools/settings.ts";
-import type {
-  Amount,
-  PaymentProvider,
-  ProviderRefused,
-  ProviderUnclear,
-} from "./provider/index.ts";
+import type { Amount, PaymentProvider, ProviderUnclear } from "./provider/index.ts";
 import { siteAddress } from "./site.ts";
 
 /** What staff read about a company before anybody has its keys. */
@@ -23,14 +17,6 @@ export interface AboutProvider {
   readonly learnsAddress: boolean;
 }
 
-/** A webhook that Pakshi made at a company, and that is still there. */
-export interface LeftWebhook {
-  /** Such as "Stripe". */
-  readonly provider: string;
-  readonly account: string;
-  readonly url: string;
-}
-
 /** The companies that collect money, by the name that `payments.currencies` gives them. */
 export class Providers extends Context.Service<
   Providers,
@@ -41,19 +27,6 @@ export class Providers extends Context.Service<
     readonly missing: (name: string) => Effect.Effect<readonly string[]>;
     /** Fails if the owner didn't give Pakshi the keys, or if there is no such provider. */
     readonly get: (name: string) => Effect.Effect<PaymentProvider, ProviderUnclear>;
-    /**
-     * Checks the keys, and tells the company to send its notices to this address if it lets us.
-     * A site does this each time a release goes live.
-     */
-    readonly connect: (
-      name: string,
-      notices: URL,
-    ) => Effect.Effect<void, ProviderRefused | ProviderUnclear | SqlError>;
-    /**
-     * Takes away what `connect` made, before the site goes. Answers with what stays, because the
-     * keys are gone or for another account now, or because the company can't be asked.
-     */
-    readonly disconnect: Effect.Effect<readonly LeftWebhook[], SqlError>;
   }
 >()("@repo/payments/Providers") {}
 
@@ -83,12 +56,6 @@ export const providerTitle = (name: string) =>
 /** Where a provider sends its notices to. */
 export const noticesTo = (name: string) =>
   Effect.map(siteAddress, (site) => new URL(`/pakshi/webhooks/${name}`, site));
-
-/** Checks the keys of a provider, and tells it where this site wants its notices. */
-export const connectProvider = Effect.fnUntraced(function* (name: string) {
-  const { connect } = yield* Providers;
-  yield* connect(name, yield* noticesTo(name));
-});
 
 /** The name of the provider for a currency, in the release that asks. */
 export const providerNameFor = Effect.fnUntraced(function* (currency: string) {

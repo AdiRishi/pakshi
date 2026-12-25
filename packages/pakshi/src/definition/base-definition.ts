@@ -14,11 +14,7 @@ export function baseDefinition(
   site: SiteDefinition,
   extensions: readonly (readonly [key: string, ExtensionParts])[],
 ): Omit<Definition, "handlers"> {
-  const { name, timeZone, languages, data, email, accounts, search } = site;
-  const payments = site.payments && {
-    currencies: providerNames(site.payments.currencies),
-    ...(site.payments.tax && { tax: site.payments.tax }),
-  };
+  const { name, timeZone, languages, data, email, accounts, payments, search } = site;
   const shop = site.shop && { ...site.shop, fields: fieldDefinitions(site.shop.fields) };
   const currency = shopCurrency(payments);
   return {
@@ -58,13 +54,3 @@ export function baseDefinition(
     ...(search && { search }),
   };
 }
-
-type Currencies = NonNullable<SiteDefinition["payments"]>["currencies"];
-
-const providerNames = (currencies: Currencies) =>
-  Object.fromEntries(
-    Object.entries(currencies).map(([currency, provider]) => [
-      currency,
-      provider instanceof Object ? `site:${provider.paymentProvider}` : provider,
-    ]),
-  );

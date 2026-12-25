@@ -1,16 +1,41 @@
-import type { CallAnswer, CallMessage, Json, WireRefusal } from "@repo/definition";
+import type { AccessCalls } from "@repo/access/contract";
+import type { AccountsCalls, LimitCalls } from "@repo/accounts/contract";
+import type { DataCalls } from "@repo/data/contract";
+import type { CallAnswer, CallMessage, WireRefusal } from "@repo/definition";
+import type { EmailCalls } from "@repo/email/contract";
+import type { PaymentsCalls } from "@repo/payments/contract";
+import type { CallsOf, Input, Output, SiteCalls, Tag } from "@repo/runtime/contract";
+import type { SearchCalls } from "@repo/search/contract";
+import type { ShopCalls } from "@repo/shop/contract";
 
-import { decode } from "../data/decode.ts";
+import { decode, type Decoded } from "../data/decode.ts";
 import { RefusalError, type RefusalCode } from "../refusal.ts";
 import { currentContext, type Context } from "./context.ts";
 import { signInRedirect } from "./redirect.ts";
 
-/** Asks the Runtime for something, by the names in CALLS.md. */
-export type Ask = <Output>(call: string, input: Json, files?: readonly File[]) => Promise<Output>;
+type SiteCall =
+  | CallsOf<typeof AccessCalls>
+  | CallsOf<typeof AccountsCalls>
+  | CallsOf<typeof DataCalls>
+  | CallsOf<typeof EmailCalls>
+  | CallsOf<typeof LimitCalls>
+  | CallsOf<typeof PaymentsCalls>
+  | CallsOf<typeof SearchCalls>
+  | CallsOf<typeof ShopCalls>
+  | CallsOf<typeof SiteCalls>;
+
+export type Answer<Name extends Tag<SiteCall>> = Decoded<Output<SiteCall, Name>>;
+
+/** Asks the Runtime for something that a module's contract describes. */
+export type Ask = <const Name extends Tag<SiteCall>>(
+  call: Name,
+  input: Input<SiteCall, Name>,
+  files?: readonly File[],
+) => Promise<Answer<Name>>;
 
 /** `extension` is the one that asks, by its ID, or `null` for the site itself. */
 export function callerOf(extension: string | null, signInPath: string): Ask {
-  return async <Output>(call: string, input: Json, files: readonly File[] = []) => {
+  return async (call, input, files = []) => {
     const context = currentContext();
     const answer = await send(
       context,
@@ -22,8 +47,8 @@ export function callerOf(extension: string | null, signInPath: string): Ask {
       throw refusalOf(answer.refused);
     }
     if ("failed" in answer) throw new Error(answer.failed);
-    // SAFETY: Pakshi's own Runtime answers, in the form that CALLS.md gives for this call.
-    return decode(answer.ok) as Output;
+    // SAFETY: Pakshi's own Runtime answers, in the form that the contract gives for this call.
+    return decode(answer.ok) as Answer<typeof call>;
   };
 }
 

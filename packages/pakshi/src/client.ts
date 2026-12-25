@@ -48,7 +48,10 @@ export function clientOf(scope: Scope, collections: readonly string[], registry:
     today: (shift?: { readonly days: number }) => today(timeZone, shift),
     at: (day: string, time: string) => at(timeZone, day, time),
     url: (path: string) => currentContext().origin + path,
-    async rateLimit(name: string, { times, per }: { times: number; per: string }) {
+    async rateLimit(
+      name: string,
+      { times, per }: { times: number; per: "minute" | "hour" | "day" },
+    ) {
       requireVisitor("site.rateLimit counts what a visitor does, and a handler has none.");
       await ask("limits.take", { name, times, per });
     },

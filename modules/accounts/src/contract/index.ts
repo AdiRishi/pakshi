@@ -1,11 +1,14 @@
 import { call, calls } from "@repo/runtime/contract";
 import * as Schema from "effect/Schema";
 
-/** `id`, `email`, `name` and the site's own fields, in wire form. Private fields are left out. */
-const Account = Schema.Record(Schema.String, Schema.Json);
-export type Account = typeof Account.Type;
-
 const Values = Schema.Record(Schema.String, Schema.Json);
+
+/** What every account has, with the site's own fields in wire form. Private fields are left out. */
+export const Account = Schema.StructWithRest(
+  Schema.Struct({ id: Schema.String, email: Schema.String, name: Schema.NullOr(Schema.String) }),
+  [Values],
+);
+export type Account = typeof Account.Type;
 
 /** What `site.accounts` asks the Runtime for. */
 export const AccountsCalls = calls(

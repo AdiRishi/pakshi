@@ -135,8 +135,6 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
         about,
         missing: () => Effect.succeed(missingKeys),
         get: () => Effect.succeed(pretendProvider({ bank: pretendBank(store) })),
-        connect: () => Effect.void,
-        disconnect: Effect.succeed([]),
       }),
     ),
   );

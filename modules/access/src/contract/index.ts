@@ -1,7 +1,7 @@
+import { Account } from "@repo/accounts/contract";
+import { WireDate } from "@repo/definition/schema";
 import { call, calls } from "@repo/runtime/contract";
 import * as Schema from "effect/Schema";
-
-const WireDate = Schema.Struct({ $date: Schema.String });
 
 /** Each collection with an ID, several, or "all" for everything in it, now and later. */
 const Opens = Schema.Record(
@@ -11,9 +11,9 @@ const Opens = Schema.Record(
 export type Opens = typeof Opens.Type;
 
 const Holder = Schema.Struct({
-  account: Schema.Record(Schema.String, Schema.Json),
+  account: Account,
   /** One for each payment, subscription or gift, the oldest first. */
-  grants: Schema.Array(
+  grants: Schema.NonEmptyArray(
     Schema.Struct({
       /** An ID, or "all". */
       opens: Schema.String,

@@ -120,7 +120,14 @@ const accountsInMemory = Layer.effectContext(
       }),
       Context.add(Accounts, {
         describe: (ids) =>
-          Effect.succeed(new Map(ids.map((one) => [one, { id: one, name: `Name of ${one}` }]))),
+          Effect.succeed(
+            new Map(
+              ids.map((one) => [
+                one,
+                { id: one, email: `${one}@home.example`, name: `Name of ${one}` },
+              ]),
+            ),
+          ),
         findByEmail: () => Effect.succeed(null),
         exists: (one) => sql`SELECT 1 WHERE ${one} <> 'nobody'`,
       }),

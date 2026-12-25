@@ -1,4 +1,5 @@
 import type * as Effect from "effect/Effect";
+import type * as Redacted from "effect/Redacted";
 
 import type { NoticeForged, ProviderRefused, ProviderUnclear } from "./errors.ts";
 import type { Reason } from "./reason.ts";
@@ -152,6 +153,28 @@ export type Notice =
   /** By the provider's own reference, when the message has nothing else. */
   | { readonly about: "payment"; readonly reference: string };
 
+/** Where a provider sends its notices, as Pakshi told it. */
+export interface Webhook {
+  readonly id: string;
+  readonly url: string;
+  /** Signs the notices. */
+  readonly secret: Redacted.Redacted;
+}
+
+/** For a provider that Pakshi can tell where to send its notices. */
+export interface Webhooks {
+  /**
+   * Has the notices sent to `url`, which only this site uses, and answers with the webhook to keep.
+   * `last` is the one from the last time. `null` if the owner has made one themselves.
+   */
+  readonly connect: (
+    url: string,
+    last: Webhook | null,
+  ) => Effect.Effect<Webhook | null, ProviderRefused | ProviderUnclear>;
+  /** Forgets a webhook. One that is gone already is fine. */
+  readonly disconnect: (id: string) => Effect.Effect<void, ProviderUnclear>;
+}
+
 /**
  * A company that collects money. Everything here asks the provider or tells it to do something, and
  * decides nothing. `ProviderRefused` means that nothing happened. `ProviderUnclear` means that nobody
@@ -208,15 +231,18 @@ export interface PaymentProvider {
    * Checks who sent a message, with the bytes as they came. `null` is a genuine one that is about
    * nothing of ours. The provider waits, so this asks for nothing if it can. Only mIPS can open its
    * own messages, and when it doesn't answer that is `ProviderUnclear`: read the message again later.
+   * `webhook` is the one that `connect` made.
    */
-  readonly readNotice: (request: {
-    readonly headers: Headers;
-    readonly body: string;
-  }) => Effect.Effect<Notice | null, NoticeForged | ProviderUnclear>;
+  readonly readNotice: (
+    request: { readonly headers: Headers; readonly body: string },
+    webhook?: Webhook | null,
+  ) => Effect.Effect<Notice | null, NoticeForged | ProviderUnclear>;
   /** Whether `readNotice` asks the provider each time, so that Pakshi limits how often. */
   readonly asksToReadNotices: boolean;
   /** What the provider wants to read as an answer. */
   readonly thanks: string;
+  /** Without it, the owner tells the provider where to send its notices. */
+  readonly webhooks?: Webhooks;
 
   /** Fails with the reason if the keys don't work or belong to another account. */
   readonly check: Effect.Effect<void, ProviderRefused | ProviderUnclear>;

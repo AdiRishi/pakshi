@@ -1,4 +1,5 @@
 import type { Fields, Json } from "@repo/definition";
+import { WireText } from "@repo/definition/schema";
 import { type Stored, textOf } from "@repo/fields";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
@@ -28,9 +29,7 @@ export function pathOf(collection: Collection, [language, ...slugs]: PublishedIn
 }
 
 const readImage = Schema.decodeUnknownOption(Schema.Struct({ $image: Schema.JsonObject }));
-const readText = Schema.decodeUnknownOption(
-  Schema.Struct({ $text: Schema.Struct({ document: Schema.Json, plain: Schema.String }) }),
-);
+const readText = Schema.decodeUnknownOption(WireText);
 const readRows = Schema.decodeUnknownOption(Schema.Array(Schema.JsonObject));
 const readObject = Schema.decodeUnknownOption(Schema.JsonObject);
 

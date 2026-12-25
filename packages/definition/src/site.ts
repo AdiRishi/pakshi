@@ -80,7 +80,7 @@ export interface SiteDefinition {
     readonly fields: Fields;
   };
   readonly payments?: {
-    /** A provider's name for each currency. One by another author starts with `site:`. */
+    /** Who collects each currency, by a name in `paymentCompanies`. */
     readonly currencies: { readonly [currency: string]: string };
     readonly tax?: { readonly name: string; readonly percent: number; readonly number: string };
   };

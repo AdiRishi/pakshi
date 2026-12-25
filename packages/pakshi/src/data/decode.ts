@@ -1,10 +1,26 @@
-import type { Json, WireValue } from "@repo/definition";
+import type { Json, WireDate, WireMoney, WireValue } from "@repo/definition";
 
 import { currentContext } from "../runtime/context.ts";
-import { fromMinor, type Currency } from "./money.ts";
+import { fromMinor, type Currency, type Money } from "./money.ts";
 import { refuseText } from "./refuse-text.ts";
 import type { RichTextDocument } from "./rich-text.ts";
 import type { JsonObject, Value } from "./value.ts";
+import type { ImageValue, RichTextValue } from "./values.ts";
+
+/** What `decode` makes of an answer that a contract describes. */
+export type Decoded<Wire> = [Json] extends [Wire]
+  ? Value
+  : Wire extends WireDate
+    ? Date
+    : Wire extends WireMoney
+      ? Money
+      : Wire extends { readonly $image: unknown }
+        ? ImageValue
+        : Wire extends { readonly $text: unknown }
+          ? RichTextValue
+          : Wire extends object
+            ? { readonly [Key in keyof Wire]: Decoded<Wire[Key]> }
+            : Wire;
 
 /** Turns what the Runtime sent into what the site's code reads. */
 export function decode(value: Json): Value {

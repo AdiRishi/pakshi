@@ -26,7 +26,7 @@ const Known = Schema.Struct({
 });
 
 /** When a schedule runs next. It fails with a sentence if nobody can say. */
-const nextRun = Effect.fnUntraced(function* (
+export const nextRun = Effect.fnUntraced(function* (
   { cron, timeZone }: Pick<Schedule, "cron" | "timeZone">,
   after: number,
 ) {

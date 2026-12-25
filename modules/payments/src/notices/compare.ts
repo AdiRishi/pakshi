@@ -9,12 +9,13 @@ import { newAttempt, type Payment } from "../books/rows.ts";
 import { checkoutFor } from "../page/checkout.ts";
 import { offerFor } from "../page/offer.ts";
 import type { History, PaymentProvider } from "../provider/index.ts";
-import { connectProvider, Providers, providersIn, providerTitle } from "../providers.ts";
+import { Providers, providersIn, providerTitle } from "../providers.ts";
 import { compareTakenBack } from "../refunding/taken-back.ts";
 import { nextPaymentOf } from "../renewing/next-payment.ts";
 import { saveSubscription } from "../renewing/saving.ts";
 import { isWatched } from "../rules/attempts.ts";
 import { settle } from "../settling/settle.ts";
+import { connectProvider } from "./webhooks.ts";
 
 const hour = 3_600_000;
 /** Something that began before the last comparison can have been paid after it. */

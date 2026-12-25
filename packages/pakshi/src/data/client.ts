@@ -4,7 +4,6 @@ import type { CollectionDefinition } from "@repo/definition";
 import { refuseToRun } from "../advice.ts";
 import { requireVisitor } from "../runtime/context.ts";
 import { collectionOf, languageOf, type Scope } from "../scope.ts";
-import type { DataInput } from "./calls.ts";
 import { changesOf, type Condition } from "./changes.ts";
 import { encodeFilter, encodeRecord } from "./encode.ts";
 import { leaveOldAddress } from "./old-address.ts";
@@ -74,8 +73,8 @@ const shaping = ({ include = {}, withPrivate = false }: ReadOptions) => ({
 function readsOf(scope: Scope, name: string, mine: boolean) {
   const { fields } = collectionOf(scope, name);
 
-  const list = async (options: ListOptions = {}) =>
-    scope.ask<Page>("data.list", {
+  const list = async (options: ListOptions = {}): Promise<Page> =>
+    scope.ask("data.list", {
       ...reading(scope, name, mine, options),
       ...shaping(options),
       where: encodeFilter(name, options.where ?? {}),
@@ -84,16 +83,16 @@ function readsOf(scope: Scope, name: string, mine: boolean) {
       ),
       limit: options.limit ?? pageSize,
       cursor: options.cursor ?? null,
-    } satisfies DataInput<"data.list">);
+    });
 
   return {
     async get(idOrKey: string | ValueObject, options: ReadOptions = {}) {
       const isKey = idOrKey instanceof Object;
-      const entry = await scope.ask<ValueObject | null>("data.get", {
+      const entry = await scope.ask("data.get", {
         ...reading(scope, name, mine, options),
         ...shaping(options),
         by: isKey ? { key: encodeRecord(fields, idOrKey, { name, files: [] }) } : { id: idOrKey },
-      } satisfies DataInput<"data.get">);
+      });
       if (isKey) leaveOldAddress(scope, name, idOrKey, entry, options);
       return entry;
     },
@@ -106,11 +105,11 @@ function readsOf(scope: Scope, name: string, mine: boolean) {
         cursor = page.nextCursor;
       } while (cursor !== null);
     },
-    count: async (options: ListOptions = {}) =>
-      scope.ask<number>("data.count", {
+    count: async (options: ListOptions = {}): Promise<number> =>
+      scope.ask("data.count", {
         ...reading(scope, name, mine, options),
         where: encodeFilter(name, options.where ?? {}),
-      } satisfies DataInput<"data.count">),
+      }),
   };
 }
 
@@ -118,11 +117,11 @@ function singleClient(scope: Scope, name: string) {
   const { fields, fullName } = collectionOf(scope, name);
   return {
     async get(options: ReadOptions = {}) {
-      const entry = await scope.ask<ValueObject | null>("data.get", {
+      const entry = await scope.ask("data.get", {
         ...reading(scope, name, false, options),
         ...shaping(options),
         by: { id: fullName },
-      } satisfies DataInput<"data.get">);
+      });
       if (entry) return entry;
       const missing = Object.keys(fields).find((field) => !readsWithoutStaff(fields[field]));
       throw new Error(
@@ -142,12 +141,12 @@ const readsWithoutStaff = (field: CollectionDefinition["fields"][string] | undef
 function leftOf(scope: Scope, name: string) {
   const { capacity, fields, fullName } = collectionOf(scope, name);
   if (!capacity) return () => refuseToRun("noCapacity");
-  const ask = async (which: ValueObject, rule?: string) =>
-    scope.ask<number>("data.left", {
+  const ask = async (which: ValueObject, rule?: string): Promise<number> =>
+    scope.ask("data.left", {
       collection: fullName,
       place: encodeRecord(fields, which, { name, files: [] }),
       ...(rule !== undefined && { rule }),
-    } satisfies DataInput<"data.left">);
+    });
   const isMixed = new Set(capacity.flatMap(({ counts }) => counts ?? [])).size > 1;
   return (first: string | ValueObject = {}, which: ValueObject = {}) => {
     if (!(first instanceof Object)) return ask(which, first);
@@ -157,11 +156,7 @@ function leftOf(scope: Scope, name: string) {
 
 /** Saves changes together, and returns the records as they are now. */
 const save = (scope: Scope, changes: readonly Change[], files: readonly File[]) =>
-  scope.ask<readonly (ValueObject | null)[]>(
-    "data.write",
-    { changes } satisfies DataInput<"data.write">,
-    files,
-  );
+  scope.ask("data.write", { changes }, files);
 
 function writesOf(scope: Scope, name: string, mine: boolean) {
   const changes = changesOf(scope, name, mine);

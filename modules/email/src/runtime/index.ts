@@ -58,7 +58,6 @@ const siteCalls = EmailCalls.toLayer(
           // Two extensions can choose the same name, and so can a module of Pakshi.
           once: once === null ? undefined : `site:${extension ?? ""}:${once}`,
         });
-        return null;
       }),
     };
   }),

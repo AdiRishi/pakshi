@@ -17,7 +17,7 @@ import { runIn, type Context } from "./runtime/context.ts";
 import { rememberGuest, visitorOf } from "./runtime/cookies.ts";
 import { withoutScripts } from "./worker/no-scripts.ts";
 import { pageOf } from "./worker/page.ts";
-import { asPreview, type Preview } from "./worker/preview.ts";
+import { asPreview } from "./worker/preview.ts";
 import { questionsFor } from "./worker/questions.ts";
 import { leadToOwnPages } from "./worker/redirects.ts";
 import { runWorkflow } from "./worker/run-workflow.ts";
@@ -100,9 +100,7 @@ export function createSiteWorker({ site, handler }: SiteWorker) {
       const preview =
         known.preview === null
           ? null
-          : await runIn({ ...context, visitor: known }, () =>
-              ask<Preview | null>("data.preview", {}),
-            );
+          : await runIn({ ...context, visitor: known }, () => ask("data.preview", {}));
       const visitor = { ...known, preview: preview && known.preview };
       const questions = await runIn({ ...context, visitor }, () =>
         questionsFor(request, definition, ask),
@@ -114,9 +112,7 @@ export function createSiteWorker({ site, handler }: SiteWorker) {
       const sameWithoutSlash = isRead ? slashRedirect(request, response) : null;
       if (isRead && (response.status === 404 || sameWithoutSlash)) {
         const { search } = new URL(request.url);
-        const moved = await runIn(visit, () =>
-          ask<string | null>("data.find_moved", { path: pathname + search }),
-        );
+        const moved = await runIn(visit, () => ask("data.find_moved", { path: pathname + search }));
         if (moved !== null) return movedTo(new URL(moved, origin));
       }
       if (sameWithoutSlash) return movedTo(sameWithoutSlash);

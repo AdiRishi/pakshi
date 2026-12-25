@@ -14,6 +14,6 @@ export const settings = {
 } satisfies SettingsOf<"stripe">;
 
 export type StripeSettings = SettingValues<typeof settings> & {
-  /** Signs what Stripe sends. Pakshi gets it when it makes the endpoint, or the owner has one. */
-  readonly STRIPE_WEBHOOK_SECRET: Redacted.Redacted;
+  /** Of the webhook that the owner made by hand. Without it, Pakshi makes one. */
+  readonly STRIPE_WEBHOOK_SECRET: Redacted.Redacted | null;
 };
