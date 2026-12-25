@@ -60,7 +60,7 @@ export const status = withSiteOrProject(
           `Its addresses are ${data.addresses.join(", ")}.`,
           `Studio and the Runtime (${data.runtime}) are at ${data.studio}.`,
           ...(data.unfinished
-            ? ["The last deployment didn't finish. Run `pakshi deploy` again."]
+            ? ["The last deployment didn't finish. Run `npx pakshi deploy` again."]
             : []),
         ].join("\n"),
         data,

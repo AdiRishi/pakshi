@@ -103,7 +103,7 @@ export const listSecrets = withSiteOrProject(
       [
         ...secrets.site.map((secret) => `${secret} (the site's own code)`),
         ...secrets.runtime.map((secret) => `${secret} (Pakshi)`),
-      ].join("\n") || `${name} has no secrets. Save one with \`pakshi secret set <name>\`.`,
+      ].join("\n") || `${name} has no secrets. Save one with \`npx pakshi secret set <name>\`.`,
     data: secrets,
   })),
 );
@@ -114,7 +114,7 @@ export const deleteSecret = Effect.fnUntraced(function* ({ name }: Named) {
     Effect.fnUntraced(function* (site) {
       if (!(yield* Site.deleteSecret(site.name, name)))
         return yield* new SecretRefused({
-          message: `${site.name} has no secret called ${name}. See them with \`pakshi secret list\`.`,
+          message: `${site.name} has no secret called ${name}. See them with \`npx pakshi secret list\`.`,
         });
     }),
     Effect.fnUntraced(function* (project) {

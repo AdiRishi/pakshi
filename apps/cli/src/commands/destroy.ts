@@ -12,7 +12,7 @@ export const destroy = ({ confirm }: { readonly confirm: string | null }) =>
       const what = owned.words.join(", ");
       yield* confirmWith(confirm, {
         site: name,
-        command: "pakshi destroy",
+        command: "npx pakshi destroy",
         what: `delete ${what} for good`,
       });
       const { webhooks, address } = yield* destroySite(owned);

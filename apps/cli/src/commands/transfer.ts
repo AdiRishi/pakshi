@@ -22,7 +22,7 @@ export const transfer = ({
   readonly confirm: string | null;
 }) =>
   withProject(
-    "This hands over a project on Pakshi Cloud. This site is in its owner's Cloudflare account. `pakshi backup` and `pakshi restore` bring it into another one.",
+    "This hands over a project on Pakshi Cloud. This site is in its owner's Cloudflare account. `npx pakshi backup` and `npx pakshi restore` bring it into another one.",
     Effect.fnUntraced(function* ({ cloud, name, params }) {
       if (cancel) {
         yield* cloud.transfer.cancel({ params });

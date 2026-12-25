@@ -32,7 +32,7 @@ const readTime = Effect.fnUntraced(function* ({
   if (!(at.getTime() < (yield* Clock.currentTimeMillis))) return yield* new TimeRefused({ time });
   yield* confirmWith(confirm, {
     site: name,
-    command: `pakshi rewind ${time}`,
+    command: `npx pakshi rewind ${time}`,
     what: `take away everything that visitors and staff of ${name} saved after ${at.toISOString()}, also bookings and payments. It can go back some minutes further, because Cloudflare notes the time only every two minutes`,
   });
   return at;

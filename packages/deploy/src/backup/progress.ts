@@ -28,7 +28,7 @@ export const readProgress = Effect.fnUntraced(function* <E, R>(
     if (row?.[0] === backup) return Number(row[1]);
     return yield* new RestoreRefused({
       reason:
-        "A restore of another backup into this site didn't finish. Run that one again, or delete what is there with `pakshi destroy`.",
+        "A restore of another backup into this site didn't finish. Run that one again, or delete what is there with `npx pakshi destroy`.",
     });
   }
   if (tables.includes("pakshi_restores")) {
@@ -39,6 +39,6 @@ export const readProgress = Effect.fnUntraced(function* <E, R>(
   }
   return yield* new RestoreRefused({
     reason:
-      "This site already has a database, and a restore never overwrites one. Choose another name in pakshi.json, or delete the site and its data with `pakshi destroy`.",
+      "This site already has a database, and a restore never overwrites one. Choose another name in pakshi.json, or delete the site and its data with `npx pakshi destroy`.",
   });
 });

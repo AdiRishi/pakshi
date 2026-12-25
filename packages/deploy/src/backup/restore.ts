@@ -105,7 +105,7 @@ const loadDatabase = Effect.fnUntraced(function* <E, R>(
   );
   if (!local.prepare("SELECT 1 FROM pakshi_restores WHERE id = ?").get(id))
     return yield* new RestoreRefused({
-      reason: `${at.folder} has parts of two backups, because the last one stopped. Make it again with \`pakshi backup\`.`,
+      reason: `${at.folder} has parts of two backups, because the last one stopped. Make it again with \`npx pakshi backup\`.`,
     });
   const schema = readSchema(local);
   if (progress === null) yield* ask(createTables(schema, id));

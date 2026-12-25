@@ -27,7 +27,7 @@ export class DomainNotFound extends Schema.TaggedError<
   hostname: Schema.String,
 }) {
   override get message() {
-    return `${this.hostname} isn't connected to ${this.site}. See what is with \`pakshi domain list\`.`;
+    return `${this.hostname} isn't connected to ${this.site}. See what is with \`npx pakshi domain list\`.`;
   }
 }
 

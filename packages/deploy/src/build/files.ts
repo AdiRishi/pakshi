@@ -15,7 +15,7 @@ export class BuildUnreadable extends Schema.TaggedError<
   detail: Schema.String,
 }) {
   override get message() {
-    return `There is no usable build in ${this.directory}. ${this.detail} Build the site again with \`vite build\`, or run \`pakshi deploy\` without --prebuilt.`;
+    return `There is no usable build in ${this.directory}. ${this.detail} Build the site again with \`vite build\`, or run \`npx pakshi deploy\` without --prebuilt.`;
   }
 }
 

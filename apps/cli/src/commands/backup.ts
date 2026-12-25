@@ -30,7 +30,7 @@ const copy = Effect.fnUntraced(function* <E extends KnownError, R>(
   if (showsErrors)
     yield* confirmWith(confirm, {
       site: name,
-      command: `pakshi backup ${folder}`,
+      command: `npx pakshi backup ${folder}`,
       what: `stop ${name} for about ${seconds} seconds, while Cloudflare exports its database of ${size}. Visitors and staff will see errors, so choose a quiet hour`,
     });
   else
