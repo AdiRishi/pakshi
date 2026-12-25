@@ -81,6 +81,7 @@ export const PaymentsStaffCalls = calls(
           id: Schema.String,
           amount: WireMoney,
           state: Schema.Literals(["asked", "processing", "done", "failed", "by_hand"]),
+          kind: Schema.Literals(["asked", "undelivered", "dispute", "dashboard"]),
           why: Schema.String,
           reason: Text,
           at: Time,

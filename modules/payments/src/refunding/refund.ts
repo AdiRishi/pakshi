@@ -133,7 +133,7 @@ const stopPayment = Effect.fnUntraced(function* (books: Books, payment: Payment,
       books.batch([...(yield* stopRenewing(books, one)), ...(yield* closeNextPayment(books, one))]),
     );
   const attempts = yield* books.attempts(
-    books.sql`payment_id = ${payment.id} AND look_at IS NOT NULL`,
+    books.sql`payment_id = ${payment.id} AND ${books.watched}`,
   );
   yield* books.batch([
     books.unchanged("payments", payment),

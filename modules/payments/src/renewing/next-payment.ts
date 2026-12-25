@@ -48,6 +48,7 @@ export const nextPaymentOf = Effect.fnUntraced(function* (books: Books, one: Sub
     state: "open",
     failedAt: null,
     closedBecause: null,
+    cancelledAt: null,
     subscriptionId: one.id,
     renewal: true,
     deal: {

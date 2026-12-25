@@ -54,7 +54,7 @@ const closeForgotten = Effect.gen(function* () {
   const old = yield* books.payments(sql`state = 'open' AND for_id IS NULL
     AND subscription_id IS NULL AND created_at < ${now - forgetOpenAfter}
     AND id NOT IN (SELECT payment_id FROM payments_attempts
-      WHERE look_at IS NOT NULL AND payment_id IS NOT NULL)`);
+      WHERE ${books.watched} AND payment_id IS NOT NULL)`);
   const records = yield* Records;
   for (const payment of old.slice(0, atOnce))
     yield* again(

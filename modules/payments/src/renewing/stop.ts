@@ -10,12 +10,12 @@ import { reasonFor, saveSubscription } from "./saving.ts";
 
 /** Nobody pays for the next period any more. What is on its way already goes back when it arrives. */
 export const closeNextPayment = Effect.fnUntraced(function* (
-  { sql }: Books,
+  { sql, watched }: Books,
   { nextPayment }: Pick<Subscription, "nextPayment">,
 ) {
   if (nextPayment === null) return [];
   const attempts = yield* sql<{ id: string }>`SELECT id FROM payments_attempts
-    WHERE payment_id = ${nextPayment} AND look_at IS NOT NULL`;
+    WHERE payment_id = ${nextPayment} AND ${watched}`;
   return [
     sql<object>`UPDATE payments SET state = 'closed', closed_because = 'not_needed',
       version = version + 1

@@ -86,7 +86,7 @@ const matching = (
 /** How `statusOf` reads in SQL. */
 const hasStatus = ({ sql }: Books, status: PaymentLine["status"]): Statement<object> => {
   const isBack = sql`((amount > 0 AND refunded >= amount)
-    OR (amount = 0 AND closed_because = 'refunded'))`;
+    OR (amount = 0 AND cancelled_at IS NOT NULL))`;
   switch (status) {
     case "paid":
       return sql`state = 'paid' AND NOT coalesce(${isBack}, 0)`;
@@ -165,6 +165,7 @@ export const showPayment = Effect.fnUntraced(function* ({ id }: StaffInput<"mone
       id: one.id,
       amount: wireMoney(one.amount, one.currency),
       state: one.state,
+      kind: one.kind,
       why: one.why,
       reason: one.reason,
       at: one.createdAt,

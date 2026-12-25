@@ -172,7 +172,7 @@ const stopOwned = Effect.fnUntraced(function* (
 const look = Effect.fnUntraced(function* (payment: Payment) {
   const books = yield* Books;
   const attempts = yield* books.attempts(
-    books.sql`payment_id = ${payment.id} AND look_at IS NOT NULL`,
+    books.sql`payment_id = ${payment.id} AND ${books.watched}`,
   );
   const outcomes: Outcome[] = [];
   for (const { id } of attempts) outcomes.push(yield* settle(id));
@@ -184,6 +184,13 @@ const look = Effect.fnUntraced(function* (payment: Payment) {
   };
 });
 
+/** Whether nothing could be delivered for the money, so that all of it went back. */
+const wentBackAtOnce = Effect.fnUntraced(function* ({ paidBy }: Payment) {
+  const books = yield* Books;
+  const refunds = yield* books.refunds(books.sql`attempt_id = ${paidBy} AND kind = 'undelivered'`);
+  return refunds.length > 0;
+});
+
 /** Where the buyer comes back to, paid or not. It asks the provider, and believes nothing else. */
 export const comeBack = Effect.fnUntraced(function* (visit: Visit) {
   const payment = yield* findPayment(visit);
@@ -191,8 +198,7 @@ export const comeBack = Effect.fnUntraced(function* (visit: Visit) {
   if (!payment) return yield* nowhere(visit);
   const { latest, outcomes, waitsFor } = yield* look(payment);
   if (!latest) return yield* nowhere(visit);
-  if (latest.closedBecause === "came_too_late")
-    return yield* message(visit, say.tooLate, say.tooLateWhy);
+  if (yield* wentBackAtOnce(latest)) return yield* message(visit, say.tooLate, say.tooLateWhy);
   if (latest.state === "paid" || latest.state === "waiting" || latest.state === "processing")
     return yield* toReturn(visit, latest);
   if (latest.state === "closed") return yield* instead(visit, latest);

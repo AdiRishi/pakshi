@@ -18,9 +18,7 @@ const holdFor = 40 * 60_000;
  */
 export const closePages = Effect.fnUntraced(function* ({ id }: Payment) {
   const books = yield* Books;
-  const attempts = yield* books.attempts(
-    books.sql`payment_id = ${id} AND look_at IS NOT NULL AND state <> 'late'`,
-  );
+  const attempts = yield* books.attempts(books.sql`payment_id = ${id} AND ${books.payable}`);
   let isPaid = false;
   for (const attempt of attempts) {
     const outcome = yield* (yield* Providers).get(attempt.provider).pipe(

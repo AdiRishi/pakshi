@@ -25,9 +25,13 @@ export const migrations: Migrations = [
       metadata TEXT NOT NULL, return_to TEXT NOT NULL, came_from TEXT NOT NULL,
       language TEXT NOT NULL,
       state TEXT NOT NULL CHECK (state IN ('open', 'waiting', 'processing', 'paid', 'closed')),
-      failed_at INTEGER, closed_because TEXT, subscription_id TEXT,
+      failed_at INTEGER, closed_because TEXT CHECK (closed_because IN ('other_buyer',
+        'started_another', 'not_needed', 'cancelled', 'failed', 'record_deleted',
+        'account_deleted', 'forgotten')),
+      cancelled_at INTEGER, subscription_id TEXT,
       renewal INTEGER NOT NULL DEFAULT 0, deal TEXT, paid_by TEXT,
-      created_at INTEGER NOT NULL, paid_at INTEGER, version INTEGER NOT NULL DEFAULT 0) STRICT`,
+      created_at INTEGER NOT NULL, paid_at INTEGER, version INTEGER NOT NULL DEFAULT 0,
+      CHECK ((state = 'closed') = (closed_because IS NOT NULL))) STRICT`,
     `CREATE UNIQUE INDEX payments_open_once ON payments (purchase) WHERE state = 'open'`,
     `CREATE INDEX payments_of_purchase ON payments (purchase) WHERE purchase IS NOT NULL`,
     `CREATE INDEX payments_of_account ON payments (account_id, created_at)`,
@@ -50,7 +54,8 @@ export const migrations: Migrations = [
       PRIMARY KEY (payment_id, source)) STRICT, WITHOUT ROWID`,
     `CREATE INDEX payments_holdings_source ON payments_holdings (source)`,
 
-    /* What was asked of a provider. `id` is our name for it, and `asked` the question as it was. */
+    /* What was asked of a provider. `id` is our name for it, and `asked` the question as it was.
+       Pakshi looks at each one until it is paid or failed. */
     `CREATE TABLE payments_attempts (
       id TEXT PRIMARY KEY, payment_id TEXT, subscription_id TEXT,
       kind TEXT NOT NULL CHECK (kind IN ('checkout', 'charge', 'card')), number INTEGER NOT NULL,
@@ -61,7 +66,8 @@ export const migrations: Migrations = [
         CHECK (state IN ('asked', 'open', 'processing', 'paid', 'failed', 'late')),
       theirs TEXT, reference TEXT, reason TEXT,
       expires_at INTEGER, look_at INTEGER, looks INTEGER NOT NULL DEFAULT 0,
-      created_at INTEGER NOT NULL, paid_at INTEGER) STRICT`,
+      created_at INTEGER NOT NULL, paid_at INTEGER,
+      CHECK ((state IN ('paid', 'failed')) = (look_at IS NULL))) STRICT`,
     `CREATE INDEX payments_attempts_of ON payments_attempts (payment_id)`,
     `CREATE INDEX payments_attempts_due ON payments_attempts (look_at) WHERE look_at IS NOT NULL`,
     `CREATE INDEX payments_attempts_reference ON payments_attempts (reference)
@@ -83,8 +89,12 @@ export const migrations: Migrations = [
       last_payment TEXT, next_payment TEXT, provider TEXT, account TEXT, method TEXT,
       failed_at INTEGER, failures INTEGER NOT NULL DEFAULT 0, reminders INTEGER NOT NULL DEFAULT 0,
       needs_buyer INTEGER NOT NULL DEFAULT 0,
-      replaced_by TEXT, changing TEXT, ended_because TEXT, ended_at INTEGER, removed TEXT,
-      next_at INTEGER, created_at INTEGER NOT NULL, version INTEGER NOT NULL DEFAULT 0) STRICT`,
+      replaced_by TEXT, changing TEXT,
+      ended_because TEXT CHECK (ended_because IN ('refunded', 'not_renewed', 'payment_failed',
+        'removed')),
+      ended_at INTEGER, removed TEXT,
+      next_at INTEGER, created_at INTEGER NOT NULL, version INTEGER NOT NULL DEFAULT 0,
+      CHECK ((state = 'ended') = (ended_because IS NOT NULL))) STRICT`,
     `CREATE INDEX payments_subscriptions_account ON payments_subscriptions (account_id)`,
     `CREATE INDEX payments_subscriptions_email ON payments_subscriptions (buyer_email)`,
     `CREATE INDEX payments_subscriptions_record
@@ -106,6 +116,7 @@ export const migrations: Migrations = [
     `CREATE TABLE payments_refunds (
       id TEXT PRIMARY KEY, request TEXT NOT NULL, payment_id TEXT NOT NULL, source TEXT NOT NULL,
       attempt_id TEXT NOT NULL, amount INTEGER NOT NULL, currency TEXT NOT NULL,
+      kind TEXT NOT NULL CHECK (kind IN ('asked', 'undelivered', 'dispute', 'dashboard')),
       why TEXT NOT NULL, target TEXT, once TEXT, asked INTEGER,
       state TEXT NOT NULL CHECK (state IN ('asked', 'processing', 'done', 'failed', 'by_hand')),
       name TEXT NOT NULL, tries INTEGER NOT NULL DEFAULT 0, reason TEXT,

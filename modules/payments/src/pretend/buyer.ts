@@ -66,7 +66,7 @@ const agree = Effect.fnUntraced(function* (payment: Payment, outcome: Outcome) {
   if (next !== "provider" || !("entrance" in way)) return;
   const bank = pretendBank(yield* inDatabase);
   const [attempt] = (yield* (yield* Books).attempts(
-    (yield* Books).sql`payment_id = ${payment.id} AND look_at IS NOT NULL`,
+    (yield* Books).sql`payment_id = ${payment.id} AND ${(yield* Books).payable}`,
   )).toReversed();
   if (!attempt) return;
   if (outcome === "paid") yield* bank.pay(attempt.id);

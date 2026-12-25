@@ -12,10 +12,10 @@ const oneRecord = (record: RecordName | null) => record && { [record.collection]
 
 /** A payment in one word, for the site. */
 export function statusOf(payment: Payment): Contract.Payment["status"] {
-  const { state, amount, refunded, failedAt, closedBecause } = payment;
+  const { state, amount, refunded, failedAt, cancelledAt } = payment;
   switch (state) {
     case "paid": {
-      const isBack = amount > 0 ? refunded >= amount : closedBecause === "refunded";
+      const isBack = amount > 0 ? refunded >= amount : cancelledAt !== null;
       return isBack ? "refunded" : "paid";
     }
     case "processing":

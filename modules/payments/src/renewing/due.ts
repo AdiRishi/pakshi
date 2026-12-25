@@ -9,6 +9,7 @@ import { actAt } from "../jobs.ts";
 import { compareAfterRestore } from "../notices/compare.ts";
 import type { Charge } from "../provider/index.ts";
 import { Providers } from "../providers.ts";
+import { canBePaid } from "../rules/attempts.ts";
 import { afterReminder } from "../rules/renewals.ts";
 import { deliver } from "../settling/arrive.ts";
 import { close, settle } from "../settling/settle.ts";
@@ -61,14 +62,14 @@ const postpone = Effect.fnUntraced(function* (books: Books, one: Subscription, a
 const isChanging = Effect.fnUntraced(function* (books: Books, one: Subscription) {
   if (one.changing === null) return false;
   const attempt = yield* books.attempt(one.changing);
-  return attempt !== null && attempt.lookAt !== null && attempt.state !== "late";
+  return attempt !== null && canBePaid(attempt);
 });
 
 const charge = Effect.fnUntraced(function* (books: Books, one: Subscription) {
   const { batch, now, insert, update, unchanged, attempts, sql, note } = books;
   const { payment, isNew } = yield* nextPaymentOf(books, one);
   const before = isNew ? [] : yield* attempts(sql`payment_id = ${payment.id}`);
-  const running = before.find(({ lookAt, state }) => lookAt !== null && state !== "late");
+  const running = before.find(canBePaid);
   if (running) {
     // The buyer opened the page to pay it themselves, or the last charge isn't finished.
     const provider = yield* (yield* Providers).get(running.provider);
@@ -98,7 +99,10 @@ const charge = Effect.fnUntraced(function* (books: Books, one: Subscription) {
     unchanged("payments_subscriptions", one),
     ...(isNew
       ? [insert("payments", { ...payment, state: "processing" })]
-      : [unchanged("payments", payment), update("payments", payment.id, { state: "processing" })]),
+      : [
+          unchanged("payments", payment),
+          update("payments", payment.id, { state: "processing", closedBecause: null }),
+        ]),
     update("payments_subscriptions", one.id, {
       nextPayment: payment.id,
       nextAt: now + untilAnswered,
@@ -148,7 +152,10 @@ const remind = Effect.fnUntraced(function* (books: Books, one: Subscription) {
     unchanged("payments_subscriptions", one),
     ...(isNew
       ? [insert("payments", payment)]
-      : [unchanged("payments", payment), update("payments", payment.id, { state: "open" })]),
+      : [
+          unchanged("payments", payment),
+          update("payments", payment.id, { state: "open", closedBecause: null }),
+        ]),
     ...(yield* saveSubscription(books, one, { nextPayment: payment.id, reminders })),
     news(id, "to_pay", about, { first: reminders === 1 }),
     yield* actAt("news", id),

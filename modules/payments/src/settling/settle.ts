@@ -15,6 +15,7 @@ import {
 import { Providers } from "../providers.ts";
 import { periodWhileCharging } from "../renewing/calendar.ts";
 import { reasonFor, saveSubscription } from "../renewing/saving.ts";
+import { isWatched } from "../rules/attempts.ts";
 import { deliver, refundAtOnce, type Arrived } from "./arrive.ts";
 import { chargeOf, checkoutOf } from "./asked.ts";
 import { giveUp } from "./failed.ts";
@@ -52,7 +53,7 @@ export const settle = (id: string, { scheduled = false }: { readonly scheduled?:
     Effect.gen(function* () {
       const books = yield* Books;
       const attempt = yield* books.attempt(id);
-      if (!attempt || attempt.lookAt === null) return outcomeOf(attempt);
+      if (!attempt || !isWatched(attempt)) return outcomeOf(attempt);
       const provider = yield* (yield* Providers).get(attempt.provider).pipe(Effect.result);
       if (provider._tag === "Failure") return yield* postpone(books, attempt, provider.failure);
       if (provider.success.account !== attempt.account)

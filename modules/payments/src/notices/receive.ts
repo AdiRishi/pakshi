@@ -10,6 +10,7 @@ import { isOurs } from "../books/names.ts";
 import { actAt, compareJob } from "../jobs.ts";
 import { NoticeForged, type Notice } from "../provider/index.ts";
 import { Providers } from "../providers.ts";
+import { isWatched } from "../rules/attempts.ts";
 
 /** Real ones are a few kilobytes. */
 const mostBytes = 256_000;
@@ -82,7 +83,7 @@ const lookBecause = Effect.fnUntraced(function* (notice: Notice) {
   if (attempt)
     yield* batch([
       // The provider can know more than Pakshi did when it gave this one up.
-      ...(attempt.state === "failed"
+      ...(!isWatched(attempt) && attempt.state !== "paid"
         ? [books.update("payments_attempts", attempt.id, { state: "late", lookAt: books.now })]
         : []),
       yield* actAt("attempt", attempt.id),

@@ -2,6 +2,8 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
 
+import { attemptKinds, attemptStates } from "../rules/attempts.ts";
+
 const Bit = Schema.BooleanFromBit;
 const Text = Schema.NullOr(Schema.String);
 const Time = Schema.Int;
@@ -37,6 +39,36 @@ export const Deal = Schema.Struct({
 });
 export type Deal = typeof Deal.Type;
 
+/** Why nobody can pay a payment any more. */
+const closedReasons = [
+  "other_buyer",
+  "started_another",
+  /** The plan stopped, or another one took its place. */
+  "not_needed",
+  "cancelled",
+  /** The bank didn't pay, and what was held is free again. */
+  "failed",
+  "record_deleted",
+  "account_deleted",
+  /** Nobody came back for months. */
+  "forgotten",
+] as const;
+
+/** Why a subscription is over. A site gets the same words with `subscription.ended`. */
+const endedReasons = ["refunded", "not_renewed", "payment_failed", "removed"] as const;
+export type EndedReason = (typeof endedReasons)[number];
+
+const refundKinds = [
+  /** Pakshi gives it back, because the site or staff said so. */
+  "asked",
+  /** Pakshi gives it back, because nothing could be delivered for it. */
+  "undelivered",
+  /** The buyer's bank took it. */
+  "dispute",
+  /** Somebody gave it back in the provider's dashboard. */
+  "dashboard",
+] as const;
+
 export const Payment = Schema.Struct({
   id: Schema.String,
   purchase: Text,
@@ -71,7 +103,9 @@ export const Payment = Schema.Struct({
   state: Schema.Literals(["open", "waiting", "processing", "paid", "closed"]),
   /** The last try failed, and the buyer can try again. */
   failedAt: Maybe,
-  closedBecause: Text,
+  closedBecause: Schema.NullOr(Schema.Literals(closedReasons)),
+  /** When something for nothing was cancelled. A payment with money has its refunds for that. */
+  cancelledAt: Maybe,
   subscriptionId: Text,
   renewal: Bit,
   deal: Schema.NullOr(json(Deal)),
@@ -127,7 +161,7 @@ export const Subscription = Schema.Struct({
   replacedBy: Text,
   /** The attempt that pays for a plan that would replace this one. */
   changing: Text,
-  endedBecause: Text,
+  endedBecause: Schema.NullOr(Schema.Literals(endedReasons)),
   endedAt: Maybe,
   /** The records that went with it. */
   removed: Schema.NullOr(json(Schema.Array(RecordName))),
@@ -141,7 +175,7 @@ export const Attempt = Schema.Struct({
   id: Schema.String,
   paymentId: Text,
   subscriptionId: Text,
-  kind: Schema.Literals(["checkout", "charge", "card"]),
+  kind: Schema.Literals(attemptKinds),
   number: Schema.Int,
   provider: Schema.String,
   account: Schema.String,
@@ -150,11 +184,12 @@ export const Attempt = Schema.Struct({
   asked: Schema.String,
   terms: Schema.Int,
   deal: Schema.NullOr(json(Deal)),
-  state: Schema.Literals(["asked", "open", "processing", "paid", "failed", "late"]),
+  state: Schema.Literals(attemptStates),
   theirs: Text,
   reference: Text,
   reason: Text,
   expiresAt: Maybe,
+  /** When Pakshi asks how it stands. It says nothing else. */
   lookAt: Maybe,
   looks: Schema.Int,
   createdAt: Time,
@@ -172,6 +207,8 @@ export const Refund = Schema.Struct({
   attemptId: Schema.String,
   amount: Schema.Int,
   currency: Schema.String,
+  kind: Schema.Literals(refundKinds),
+  /** For staff, in a sentence. */
   why: Schema.String,
   target: Text,
   once: Text,

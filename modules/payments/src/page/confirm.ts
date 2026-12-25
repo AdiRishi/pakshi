@@ -11,6 +11,7 @@ import { moneyText } from "../money-text.ts";
 import { compareAfterRestore } from "../notices/compare.ts";
 import type { Checkout, Entrance, PaymentProvider } from "../provider/index.ts";
 import { chargesAlone, providerNameFor, Providers, siteAddress } from "../providers.ts";
+import { canBePaid } from "../rules/attempts.ts";
 import { deliver } from "../settling/arrive.ts";
 import { checkoutOf } from "../settling/asked.ts";
 import { close, holdLonger, settle } from "../settling/settle.ts";
@@ -112,7 +113,7 @@ const prepare = Effect.fnUntraced(function* (
   const keepsCard = payment.every !== null && alone !== null;
 
   const before = yield* books.attempts(books.sql`payment_id = ${payment.id}`);
-  for (const attempt of before.filter(({ lookAt, state }) => lookAt !== null && state !== "late")) {
+  for (const attempt of before.filter(canBePaid)) {
     const isHere = attempt.provider === name && attempt.account === provider.account;
     if (isHere && isTheSame(attempt, payment, deal, amount, books.now))
       return yield* enter(provider, attempt);

@@ -34,6 +34,10 @@ const writeDown = Effect.fnUntraced(function* (attempt: Attempt, taken: TakenBac
   const isCounted = payment.paidBy === attempt.id && payment.state === "paid";
   const { minor, currency } = taken.amount;
   const text = moneyText({ minor, currency }, "en");
+  const words =
+    taken.why === "dispute"
+      ? `The buyer asked their bank for ${text}, and the bank took it.`
+      : `${text} went back in ${attempt.provider}'s dashboard.`;
   const row = insert("payments_refunds", {
     id: taken.id,
     request: taken.id,
@@ -42,7 +46,8 @@ const writeDown = Effect.fnUntraced(function* (attempt: Attempt, taken: TakenBac
     attemptId: attempt.id,
     amount: minor,
     currency,
-    why: taken.why,
+    kind: taken.why === "dispute" ? "dispute" : "dashboard",
+    why: words,
     target: null,
     once: null,
     asked: null,
@@ -61,10 +66,6 @@ const writeDown = Effect.fnUntraced(function* (attempt: Attempt, taken: TakenBac
     WHERE source = ${payment.id} AND amount > 0 ORDER BY payment_id`;
   const { lost, isOver } = planTaken(payment.id, holders, minor);
   const total = lost.reduce((sum, one) => sum + one.amount, 0);
-  const words =
-    taken.why === "dispute"
-      ? `The buyer asked their bank for ${text}, and the bank took it.`
-      : `${text} went back in ${attempt.provider}'s dashboard.`;
   const statements: Statement<object>[] = [
     row,
     ...lost.map(

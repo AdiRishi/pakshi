@@ -12,6 +12,7 @@ import { connectProvider, Providers, siteAddress } from "../providers.ts";
 import { compareTakenBack } from "../refunding/taken-back.ts";
 import { nextPaymentOf } from "../renewing/next-payment.ts";
 import { saveSubscription } from "../renewing/saving.ts";
+import { isWatched } from "../rules/attempts.ts";
 import { settle } from "../settling/settle.ts";
 
 const hour = 3_600_000;
@@ -144,7 +145,7 @@ const recognize = Effect.fnUntraced(function* (
   if (known) {
     if (known.state === "paid") return true;
     // It counted as unpaid, and the provider knows better.
-    if (known.lookAt === null)
+    if (!isWatched(known))
       yield* books.batch([
         books.attemptUnchanged(known),
         books.update("payments_attempts", known.id, { state: "late", lookAt: books.now }),

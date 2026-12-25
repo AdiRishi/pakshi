@@ -236,7 +236,6 @@ export const refundAtOnce = Effect.fnUntraced(function* (
             refunded: attempt.amount,
             paidAt: at,
             paidBy: attempt.id,
-            closedBecause: "came_too_late",
             heldUntil: null,
           }),
           ...(yield* records.release(payment.creates).pipe(
@@ -255,7 +254,8 @@ export const refundAtOnce = Effect.fnUntraced(function* (
             attemptId: attempt.id,
             amount: attempt.amount,
             currency: attempt.currency,
-            why,
+            kind: "undelivered",
+            why: `The money arrived, but ${why}.`,
             target: null,
             once: null,
             asked: null,

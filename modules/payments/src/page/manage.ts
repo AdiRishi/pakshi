@@ -145,7 +145,7 @@ export const cardGiven = Effect.fnUntraced(function* (visit: Visit) {
   if (!one) return yield* goOn(visit, path);
   const books = yield* Books;
   const attempts = yield* books.attempts(books.sql`subscription_id = ${one.id}
-    AND kind = 'card' AND look_at IS NOT NULL`);
+    AND kind = 'card' AND ${books.watched}`);
   let isSaved = false;
   for (const { id } of attempts) isSaved = (yield* settle(id)) === "paid" || isSaved;
   return yield* goOn(visit, isSaved ? `${path}?done=cardSaved` : path);

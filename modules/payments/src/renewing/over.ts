@@ -5,7 +5,7 @@ import type { Statement } from "effect/sql/Statement";
 
 import type { Books } from "../books/books.ts";
 import { nameFor } from "../books/names.ts";
-import { recordOf, type Subscription } from "../books/rows.ts";
+import { recordOf, type EndedReason, type Subscription } from "../books/rows.ts";
 import { actAt } from "../jobs.ts";
 import { reasonFor, saveSubscription } from "./saving.ts";
 import { closeNextPayment } from "./stop.ts";
@@ -14,7 +14,7 @@ import { closeNextPayment } from "./stop.ts";
 export const endNow = Effect.fnUntraced(function* (
   books: Books,
   one: Subscription,
-  because: string,
+  because: EndedReason,
   removed: readonly RecordName[] | null = null,
 ) {
   const { now, unchanged, update } = books;
@@ -59,7 +59,7 @@ export const finish = Effect.fnUntraced(function* (books: Books, one: Subscripti
     update("payments_subscriptions", one.id, { nextAt: null }),
     ...(yield* releaseOlder(books, one)),
     ...(one.accountId !== null && one.opens
-      ? yield* access.end(reasonFor(one.accountId, one.id), endingOf(because))
+      ? yield* access.end(reasonFor(one.accountId, one.id), because)
       : []),
     ...(goes.length && record ? yield* records.delete([record]).pipe(Effect.orDie) : []),
     news(id, "ended", { subscription: one.id }, { removed: removed.map((name) => ({ ...name })) }),
@@ -67,9 +67,6 @@ export const finish = Effect.fnUntraced(function* (books: Books, one: Subscripti
     note({ subscription: one.id }, `It is over (${because}).`),
   ]);
 });
-
-const endings = ["refunded", "not_renewed", "payment_failed", "removed"] as const;
-const endingOf = (because: string) => endings.find((ending) => ending === because) ?? "removed";
 
 /** Plans that would have ended for this one keep their time, and don't renew. */
 const releaseOlder = Effect.fnUntraced(function* (books: Books, one: Subscription) {

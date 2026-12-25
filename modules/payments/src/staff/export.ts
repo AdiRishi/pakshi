@@ -54,7 +54,7 @@ export const exportPayments = Effect.fnUntraced(function* ({
       FROM payments_attempts a JOIN payments p ON p.id = a.payment_id
       WHERE a.state = 'paid' AND a.amount > 0 AND a.account NOT LIKE 'test:%'
       UNION ALL
-      SELECT r.created_at, CASE r.why WHEN 'dispute' THEN 'dispute' ELSE 'refund' END,
+      SELECT r.created_at, CASE r.kind WHEN 'dispute' THEN 'dispute' ELSE 'refund' END,
         -r.amount, r.currency, p.title, p.buyer_name, p.buyer_email, a.provider, a.reference, p.id
       FROM payments_refunds r JOIN payments p ON p.id = r.source
         JOIN payments_attempts a ON a.id = r.attempt_id

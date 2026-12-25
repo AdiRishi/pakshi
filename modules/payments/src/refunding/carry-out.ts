@@ -73,7 +73,7 @@ export const carryOut = Effect.fnUntraced(function* (
   plan: ReturnPlan,
   asked: Asked,
 ) {
-  const { sql, unchanged, note } = books;
+  const { sql, now, unchanged, note } = books;
   const access = yield* Access;
   const records = yield* Records;
   const { rows, goes } = facts;
@@ -101,7 +101,7 @@ export const carryOut = Effect.fnUntraced(function* (
 
   for (const id of emptied(facts, plan))
     statements.push(
-      sql`UPDATE payments SET closed_because = 'refunded', version = version + 1 WHERE id = ${id}`,
+      sql`UPDATE payments SET cancelled_at = ${now}, version = version + 1 WHERE id = ${id}`,
     );
   const { alreadyBack } = asked;
   const sources = [
@@ -143,7 +143,7 @@ const amountOf = (parts: readonly ReturnPart[], source: string) =>
 const emptied = ({ rows }: ReadFacts, { closes }: ReturnPlan) =>
   closes.filter((id) => {
     const payment = rows.payments.get(id);
-    return payment !== undefined && payment.amount === 0 && payment.closedBecause === null;
+    return payment !== undefined && payment.amount === 0 && payment.cancelledAt === null;
   });
 
 const describe = (
@@ -190,6 +190,7 @@ const writeRefunds = Effect.fnUntraced(function* (
         attemptId: source.paidBy,
         amount,
         currency: source.currency,
+        kind: "asked",
         why,
         target,
         once,

@@ -7,6 +7,7 @@ import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 import * as String from "effect/String";
 
+import { payableStates, watchedStates } from "../rules/attempts.ts";
 import {
   Attempt,
   Payment,
@@ -189,6 +190,9 @@ export const Books = Effect.gen(function* () {
     batch,
     now,
     timeZone,
+    /** For attempts, as `canBePaid` and `isWatched` say it. */
+    payable: sql`${sql.in("state", payableStates)}`,
+    watched: sql`${sql.in("state", watchedStates)}`,
     insert,
     update,
     unchanged,

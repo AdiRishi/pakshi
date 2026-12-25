@@ -252,6 +252,7 @@ const newPayment = (
   state: "open",
   failedAt: null,
   closedBecause: null,
+  cancelledAt: null,
   subscriptionId: null,
   renewal: false,
   deal: null,
