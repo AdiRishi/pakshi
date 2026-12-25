@@ -1,0 +1,61 @@
+import { refused } from "pakshi";
+
+import { site } from "../site";
+
+const startOfToday = () => site.at(site.today(), "00:00");
+
+export async function listArrivals() {
+  const [foods, { items }] = await Promise.all([
+    Array.fromAsync(site.data.foods.all({ orderBy: { name: "asc" } })),
+    site.data.lots.list({ orderBy: { createdAt: "desc" }, include: { food: true }, limit: 100 }),
+  ]);
+  const start = startOfToday();
+  return {
+    today: site.today(),
+    foods: foods.map(({ id, name, shelf }) => ({ id, name, shelf })),
+    donors: [...new Set(items.flatMap(({ donor }) => donor ?? []))].sort(),
+    arrivals: items
+      .filter(({ createdAt }) => createdAt >= start)
+      .map(({ id, arrived, left, useBy, donor, food }) => ({
+        id,
+        arrived,
+        useBy,
+        donor,
+        food: food?.name,
+        shelf: food?.shelf,
+        untouched: left === arrived,
+      })),
+  };
+}
+
+interface Arrival {
+  donor: string;
+  foodId: string;
+  quantity: number;
+  useBy: string | null;
+}
+
+export async function receive({ donor, foodId, quantity, useBy }: Arrival, receivedBy: string) {
+  if (useBy && useBy < site.today()) return "That date is past. Don't put it on a shelf.";
+  await site.data.lots.create({
+    foodId,
+    arrived: quantity,
+    left: quantity,
+    useBy,
+    donor: donor || null,
+    receivedBy,
+  });
+}
+
+/** Undoes a line that was typed wrong today. Nothing older, and nothing that went into a parcel. */
+export async function takeBack(id: string) {
+  const lot = await site.data.lots.get(id);
+  if (!lot || lot.createdAt < startOfToday()) return "Only a member of staff can change this.";
+  try {
+    await site.data.lots.delete(id, { if: { left: lot.arrived } });
+  } catch (error) {
+    if (refused(error, "condition", "in_use"))
+      return "Some of it is in a parcel already. Tell a member of staff.";
+    throw error;
+  }
+}
