@@ -15,11 +15,12 @@ import {
   DrawerTitle,
 } from "@ui-sdk/react/drawer";
 import { X } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 
 import { askToLeave } from "../actions/question.tsx";
 import { useUi } from "../app/context.ts";
 import { inBackground } from "../app/in-background.ts";
+import { focusPageIfLost } from "./focus.ts";
 
 interface Closing {
   onOpenChange: (isOpen: boolean) => void;
@@ -70,11 +71,16 @@ const rootProps = ({ isOpen, onClosed, ...closing }: Omit<OverlayProps, "title" 
   },
 });
 
+function useFocusAfter(isOpen: boolean) {
+  useEffect(() => (isOpen ? focusPageIfLost : undefined), [isOpen]);
+}
+
 const closeClass = "absolute end-3 top-3";
 
 /** Something to do before going on, in the middle of the page. */
 export function Dialog({ title, description, isWide, children, ...overlay }: OverlayProps) {
   const { texts } = useUi();
+  useFocusAfter(overlay.isOpen);
   return (
     <BaseDialog {...rootProps(overlay)}>
       <DialogBackdrop />
@@ -101,6 +107,7 @@ export function Dialog({ title, description, isWide, children, ...overlay }: Ove
 /** Something to look at or change beside the page, which stays in view. */
 export function SidePanel({ title, description, isWide, children, ...overlay }: OverlayProps) {
   const { texts } = useUi();
+  useFocusAfter(overlay.isOpen);
   return (
     <Drawer side="end" {...rootProps(overlay)}>
       <DrawerBackdrop />

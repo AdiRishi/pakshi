@@ -106,6 +106,13 @@ export function Saving({
     inBackground(send());
   }, [all, isNew, isBusy, done, texts, onSaved, goBackToForm]);
 
+  // What publishes, sends or moves money needs a press on its button, and not only a key.
+  const isSerious = needsPerson !== undefined;
+  const saveFromField = useCallback(() => {
+    if (!isSerious) saveAll();
+    else bar.current?.querySelector<HTMLElement>("[type=submit]")?.focus();
+  }, [isSerious, saveAll]);
+
   function saveFromKeyboard() {
     // A field for a date reads what somebody typed when they leave it.
     const { activeElement } = document;
@@ -113,8 +120,9 @@ export function Saving({
       activeElement.blur();
       activeElement.focus();
     }
-    setTimeout(() => bar.current?.requestSubmit());
+    setTimeout(saveFromField);
   }
+
   const hasBar = hasChanges || (isNew && all.length > 0);
   useShortcut(hasBar ? "mod+s" : null, saveFromKeyboard, { allowInInput: true });
   useEffect(() => onHasChanges?.(hasChanges), [onHasChanges, hasChanges]);
@@ -125,7 +133,10 @@ export function Saving({
     return () => removeEventListener("beforeunload", stay);
   }, [hasChanges]);
 
-  const scope = useMemo(() => ({ report, forget, saveAll }), [report, forget, saveAll]);
+  const scope = useMemo(
+    () => ({ report, forget, saveAll: saveFromField }),
+    [report, forget, saveFromField],
+  );
   return (
     <SavingContext value={scope}>
       {children}
