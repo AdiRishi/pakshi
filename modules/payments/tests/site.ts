@@ -148,6 +148,7 @@ export async function openSite({ definition: site = definition, bankIs }: Option
   const noFiles = Layer.succeed(Files, {
     save: () => Effect.die(new Error("Nobody uploads here.")),
     readBytes: () => Effect.undefined,
+    readPart: () => Effect.undefined,
     use: () => [],
     forget: () => Effect.runSync(Effect.die(new Error("Nothing is deleted for good here."))),
     erase: () => Effect.succeed([]),

@@ -1,0 +1,177 @@
+import { Accounts, CurrentAccount } from "@repo/accounts";
+import { dataLayer, dataModule } from "@repo/data/runtime";
+import type { SiteDefinition } from "@repo/definition";
+import { Email } from "@repo/email";
+import { Files } from "@repo/files";
+import { filesLayer, filesModule } from "@repo/files/runtime";
+import { Database, Refusal, type Staff } from "@repo/runtime";
+import type { JobMessage } from "@repo/runtime/host";
+import { openModules } from "@repo/testing/modules";
+import { env } from "cloudflare:workers";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Redacted from "effect/Redacted";
+import type * as RpcGroup from "effect/rpc/RpcGroup";
+
+import type { TranscriptStaffCalls } from "../src/contract/index.ts";
+import { ListeningFailed } from "../src/listening/listening.ts";
+import { Listening, transcriptsLayer, transcriptsModule } from "../src/runtime.ts";
+
+declare global {
+  namespace Cloudflare {
+    interface Env {
+      FILES: R2Bucket;
+      IMAGES: ImagesBinding;
+    }
+  }
+}
+
+const definition: SiteDefinition = {
+  format: 1,
+  name: "A teacher's archive",
+  timeZone: "Asia/Kolkata",
+  languages: ["en"],
+  collections: {
+    talks: {
+      made: "content",
+      fields: {
+        recording: { kind: "file" },
+        words: { kind: "transcript", from: "recording", optional: true },
+      },
+    },
+  },
+  pages: {},
+  secrets: [],
+  handlers: { events: [], jobs: [], actions: [], reports: [], workflows: [] },
+};
+
+const editor: Staff = {
+  id: "mira",
+  name: "Mira",
+  email: "mira@archive.example",
+  areas: ["content"],
+  language: "en",
+};
+
+/** Nobody signs in on this site, and it sends no emails. */
+const nobody = Layer.mergeAll(
+  Layer.effect(
+    CurrentAccount,
+    Effect.map(Database, ({ sql }) => ({
+      id: Effect.succeed(null),
+      require: Effect.fail(new Refusal({ code: "signed_out", message: "Nobody is signed in." })),
+      query: Effect.succeed(sql<object>`SELECT NULL AS account_id`),
+    })),
+  ),
+  Layer.effect(
+    Accounts,
+    Effect.map(Database, ({ sql }) => ({
+      describe: () => Effect.succeed(new Map()),
+      findByEmail: () => Effect.succeed(null),
+      exists: () => sql<object>`SELECT 1`,
+    })),
+  ),
+  Layer.succeed(Email, {
+    send: () => Effect.die(new Error("This site sends no emails.")),
+    sendToStaff: () => Effect.die(new Error("This site sends no emails.")),
+  }),
+);
+
+/** How long the sound is that the model gets, without the code that cut it. */
+function secondsOf(sound: Uint8Array, type: string) {
+  if (type === "audio/wav") return (sound.length - 44) / 8000;
+  if (type === "audio/mpeg") return sound.length / 1000;
+  let frames = 0;
+  for (let at = 0; at < sound.length; frames += 1) {
+    const [, , , high = 0, middle = 0, low = 0] = sound.subarray(at, at + 6);
+    at += ((high & 3) << 11) | (middle << 3) | (low >> 5);
+  }
+  return (frames * 1024) / 8000;
+}
+
+interface Model {
+  readonly hoursADay?: number | null;
+  /** How much the model has room for in each half minute, as Whisper with Hindi. */
+  readonly room?: number;
+}
+
+/**
+ * Stands in for Workers AI. Somebody says "row" every 2.5 seconds, also across a cut, and four of them
+ * are a phrase. When the model has no room left, its last word lasts until the half minute ends.
+ */
+export function pretendModel({ hoursADay = null, room = 30 }: Model = {}) {
+  let failures = 0;
+  return {
+    /** The next so many calls get no answer. */
+    fail: (times: number) => (failures = times),
+    layer: Listening.layer({
+      hoursADay,
+      listen: ({ sound, type }) =>
+        Effect.suspend(() => {
+          if (failures > 0) {
+            failures -= 1;
+            return Effect.fail(new ListeningFailed({ cause: new Error("Try later.") }));
+          }
+          const seconds = secondsOf(sound, type);
+          const phrases = Array.from({ length: Math.ceil(seconds / 10) }, (_, index) =>
+            [0, 1, 2, 3].flatMap((place) => {
+              const start = index * 10 + place * 2.5;
+              const isLastHeard = start % 30 < room && start % 30 >= room - 2.5;
+              const end = isLastHeard ? start - (start % 30) + 30 : start + 2.5;
+              return start + 0.5 < seconds && start % 30 < room
+                ? [{ text: " row", start, end: Math.min(end, seconds) }]
+                : [];
+            }),
+          );
+          return Effect.succeed(phrases.filter((phrase) => phrase.length));
+        }),
+    }),
+  };
+}
+
+/** A site with the real files and data modules, and staff who ask for transcripts. */
+export async function openSite(
+  listening: Layer.Layer<Listening>,
+  clock: { now: number } = { now: Date.parse("2027-05-01T10:00:00Z") },
+) {
+  const failed: JobMessage[] = [];
+  const site = await openModules({
+    definition,
+    clock,
+    modules: [filesModule, dataModule, transcriptsModule],
+    layer: transcriptsLayer.pipe(
+      Layer.provideMerge(dataLayer),
+      Layer.provideMerge(Layer.mergeAll(nobody, listening)),
+      Layer.provideMerge(
+        filesLayer({ bucket: env.FILES, images: env.IMAGES, secret: Redacted.make("secret") }),
+      ),
+    ),
+    caller: { staff: editor },
+    twice: true,
+    onFailedJob: (message) => failed.push(message),
+  });
+  const ask = site.asking<RpcGroup.Rpcs<typeof TranscriptStaffCalls>>();
+  return {
+    settle: site.settle,
+    advanceTo: site.advanceTo,
+    /** Uploads a recording for a talk, and gives its ID. */
+    upload: (file: File) =>
+      site.during(
+        Effect.gen(function* () {
+          const files = yield* Files;
+          const { batch } = yield* Database;
+          const id = yield* files.save(file, { image: false });
+          yield* batch(files.use({ collection: "talks", id: "first/draft" }, [id]));
+          return id;
+        }),
+      ),
+    look: (recording: string, staff: Partial<Staff> = {}) =>
+      ask("transcripts.look", { recording }, { staff: { ...editor, ...staff } }),
+    write: (recording: string) => ask("transcripts.write", { recording }),
+    /** The queue brings the jobs again that failed. */
+    async tryAgain() {
+      for (const message of failed.splice(0)) await site.deliver(message, 2);
+      await site.settle();
+    },
+  };
+}

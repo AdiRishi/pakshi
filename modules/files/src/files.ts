@@ -36,6 +36,14 @@ export class Files extends Context.Service<
      */
     readonly readBytes: (id: string) => Effect.Effect<ArrayBuffer | undefined>;
     /**
+     * A part of a file, for work on one that doesn't fit into memory, such as a video of hours.
+     * `undefined` if it is gone. The caller has checked who may read it.
+     */
+    readonly readPart: (
+      id: string,
+      part: { readonly offset: number; readonly length: number },
+    ) => Effect.Effect<ReadableStream<Uint8Array> | undefined>;
+    /**
      * Says which files an owner uses from now on, for the batch that saves it. A file that nothing
      * uses any more is deleted a day later. An unknown ID stops the batch with `RuleBroken` of the
      * kind "foreign".

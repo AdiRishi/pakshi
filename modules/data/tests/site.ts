@@ -58,6 +58,13 @@ function filesInMemory() {
             return id;
           }),
         readBytes: (id) => Effect.promise(async () => saved.get(id)?.arrayBuffer()),
+        readPart: (id, { offset, length }) =>
+          Effect.sync(() =>
+            saved
+              .get(id)
+              ?.slice(offset, offset + length)
+              .stream(),
+          ),
         use: (owner, ids) => {
           uses.set(owner.id, ids);
           collections.set(owner.id, owner.collection);

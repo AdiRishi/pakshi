@@ -1,0 +1,32 @@
+{
+  "name": "@repo/transcripts",
+  "private": true,
+  "description": "Writes down what is said in a recording that staff uploaded.",
+  "type": "module",
+  "exports": {
+    "./contract": "./dist/contract/index.js",
+    "./runtime": "./dist/runtime.js"
+  },
+  "scripts": {
+    "compile": "rm -rf dist && tsc",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit && tsc -p tests"
+  },
+  "dependencies": {
+    "@cloudflare/workers-types": "catalog:",
+    "@repo/data": "workspace:*",
+    "@repo/files": "workspace:*",
+    "@repo/runtime": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "catalog:",
+    "@repo/accounts": "workspace:*",
+    "@repo/definition": "workspace:*",
+    "@repo/email": "workspace:*",
+    "@repo/testing": "workspace:*",
+    "@repo/typescript-config": "workspace:*",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}
