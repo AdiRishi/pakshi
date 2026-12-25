@@ -335,6 +335,37 @@ it("says what to do before anything changes", async () => {
   expect(await site.rows("SELECT name, sql FROM sqlite_schema ORDER BY name")).toEqual(before);
 });
 
+it("counts nothing as missing in a list, a block or a list inside one that nobody filled in", async () => {
+  const at: FieldDefinition = { kind: "datetime" };
+  const steps: FieldDefinition = { kind: "list", optional, fields: { at } };
+  const fields: Fields = {
+    name: text,
+    corrections: { kind: "list", optional, fields: { at, steps } },
+    sections: { kind: "blocks", optional, types: { talk: { at, steps } } },
+  };
+  const site = await openSite(siteOf({ stories: collection("records", fields) }));
+  const time = { $date: "2027-01-01T00:00:00.000Z" };
+  await site.create("stories", { name: "Without anything" });
+  await site.create("stories", {
+    name: "With empty lists inside",
+    corrections: [{ at: time, steps: null }],
+    sections: [{ type: "talk", at: time }],
+  });
+  const next = (inside: FieldDefinition) =>
+    site.prepareRelease(
+      siteOf({
+        stories: collection("records", {
+          ...fields,
+          corrections: { kind: "list", optional, fields: { at, steps, by: inside } },
+        }),
+      }),
+    );
+  await next({ kind: "text", optional });
+  await expect(next(text)).rejects.toThrow(
+    "stories.corrections.by is required, but 1 entry of stories has no value for it.",
+  );
+});
+
 it("keeps a release and its values for 30 days after visitors last saw it", async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T00:00:00Z") });
   const note: Fields = { note: { kind: "text", optional } };
