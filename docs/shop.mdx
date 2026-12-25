@@ -190,6 +190,22 @@ export const Route = createFileRoute("/order")({
 
 Pakshi's own pages ask for the address and the delivery, and take the payment. Pakshi keeps the stock right, sends the receipt, and tells the buyer when staff mark the order as sent.
 
+To show the address and the delivery inside a page of your own, add `pages: { checkout: "/checkout" }` to `defineSite`:
+
+```tsx title="src/routes/checkout.tsx"
+import { createFileRoute } from "@tanstack/react-router";
+import { Checkout } from "pakshi/react";
+
+export const Route = createFileRoute("/checkout")({
+  component: () => (
+    <main>
+      <h1>Nearly there</h1>
+      <Checkout />
+    </main>
+  ),
+});
+```
+
 ## Do something when an order is paid
 
 ```ts title="src/handlers/orders.ts"
@@ -211,18 +227,26 @@ site.on("order.paid", async ({ order }) => {
 ## Rules that cost people time
 
 - **Products aren't in `data`.** They are in `site.shop.products`, and `fields` adds details of your own to each.
+- **Nobody can buy before staff have done two things in Studio:** count the stock, or say that nobody counts it, and add a way of delivery with its price.
+- **A shop has one currency,** the first one in `payments.currencies`.
 - **A buyer chooses a variant,** such as the size S. A product without sizes has one variant with no `options`.
 - **Cart methods don't throw** when something is sold out. They return the cart with a `problem` on the line, or a `codeProblem`. Show both.
-- **Stock is held at the checkout,** not when something goes into the basket.
-- **Prices include the tax.** Delivery is added at the checkout.
+- **Stock is held at the checkout,** not when something goes into the basket. It is held for about 40 minutes, and longer while the buyer pays.
+- **Prices include the tax.** Delivery is added at the checkout. A discount code takes something off the things, and never off the delivery.
+- **The basket has the language of the page.** On `/fr/panier` it is in French, if `fr` is one of the site's `languages`.
+- **A guest's basket stays when they sign in.** Pakshi deletes a basket that nobody changed for 30 days.
 - **A shop order sends `order.paid`,** and never `payment.paid`.
-- **`orders.get` finds only the visitor's own order,** also for a guest who comes back from the payment. `orders.mine()` lists those of an account.
-- **`products.list({ category, search })`** filters. It brings 25 products unless you pass a `limit`.
+- **An order is there once it is paid.** If the bank takes days, the buyer sees a page of Pakshi's that says so, and not your `returnTo`.
+- **`orders.get` finds only the visitor's own order,** also for a guest who comes back from the payment. `orders.mine()` lists the newest 100 of an account.
+- **`products.list({ category, search })`** filters, and brings 25 products unless you pass a `limit`. `category` is a title as in `product.categories`. `search` looks at the title and at your own short text fields that aren't private. A new product is found by these two a few seconds after it is published.
 
 ## What Pakshi refuses
 
 | Message | What to do |
 | --- | --- |
+| `The cart is empty` (`condition`) | Show the button for the checkout only if `cart.count` is above 0. |
+| `No product has a variant with this ID` (`not_found`) | Pass the ID of one of `product.variants`, and not that of the product. |
+| `A cart belongs to a visitor` | Use `site.shop.cart` and `site.shop.checkout` in a server function, and not in `src/handlers`. |
 | `shop needs payments` | Add `payments: { currencies: { GBP: "stripe" } }`. |
 | `Add shop: { deliverTo: ["GB"] } to defineSite` | The shop is off. |
 | `The path of shop needs $slug` | Write it as in `"/products/$slug"`. |

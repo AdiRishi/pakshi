@@ -50,7 +50,6 @@ export async function writeProject(page: Page, folder: string): Promise<Project>
     await writeFile(join(folder, path), text);
   };
   for (const file of known) await cp(join(starter, file), join(folder, file));
-  await cp("scripts/samples/not-yet-merged.d.ts", join(folder, "src/not-yet-merged.d.ts"));
 
   const lines = new Map<string, Sample>();
   for (const sample of page.samples) {
