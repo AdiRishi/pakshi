@@ -1,5 +1,6 @@
 import { Published, PublishedChanges, shownItems, type Row } from "@repo/data";
 import { productsCollection, type Fields } from "@repo/definition";
+import { WireDate } from "@repo/definition/schema";
 import { textOf } from "@repo/fields";
 import { Call, Database, Jobs } from "@repo/runtime";
 import { call } from "@repo/runtime/contract";
@@ -53,7 +54,7 @@ export const followProducts = Layer.effect(
 
 const Found = Schema.Struct({
   id: Schema.String,
-  publishedAt: Schema.Struct({ $date: Schema.String }),
+  publishedAt: WireDate,
   categoryIds: Schema.NullOr(Schema.Array(Schema.String)),
 });
 const readFound = Schema.decodeUnknownEffect(Found);

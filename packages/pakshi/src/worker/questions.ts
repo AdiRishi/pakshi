@@ -18,5 +18,5 @@ export function questionsFor(
 ): Promise<QuestionsByForm> | QuestionsByForm {
   const forms = Object.keys(collections).filter((name) => collections[name]?.staffQuestions);
   const isPage = method === "GET" && headers.get("Accept")?.includes("text/html");
-  return forms.length && isPage ? ask<QuestionsByForm>("forms.questions", { forms }) : {};
+  return forms.length && isPage ? ask("forms.questions", { forms }) : {};
 }

@@ -29,9 +29,10 @@ const tolerance = 5 * 60;
 const forged = (message: string) => new NoticeForged({ message });
 
 export const readNotice = Effect.fnUntraced(function* (
-  secret: Redacted.Redacted,
+  secret: Redacted.Redacted | null,
   { headers, body }: { readonly headers: Headers; readonly body: string },
 ): Effect.fn.Return<Notice | null, NoticeForged> {
+  if (!secret) return yield* forged("Pakshi has no webhook at Stripe yet.");
   // While a secret changes, Stripe signs with both, so there can be several.
   const parts = (headers.get("stripe-signature") ?? "")
     .split(",")

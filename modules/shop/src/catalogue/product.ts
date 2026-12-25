@@ -1,6 +1,6 @@
 import { Published, type Row } from "@repo/data";
 import { categoriesCollection, productsCollection, wireMoney } from "@repo/definition";
-import { WireMoney } from "@repo/definition/schema";
+import { WireImage, WireMoney, WireText } from "@repo/definition/schema";
 import { Call } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -17,8 +17,8 @@ const ProductRow = Schema.Struct({
   id: Schema.String,
   slug: Schema.String,
   title: Schema.String,
-  description: Schema.Json,
-  images: Schema.Array(Schema.Struct({ image: Schema.Json })),
+  description: Schema.NullOr(WireText),
+  images: Schema.Array(Schema.Struct({ image: Schema.NullOr(WireImage) })),
   categoryIds: Schema.NullOr(Schema.Array(Schema.String)),
   variants: Schema.Array(
     Schema.Struct({
@@ -27,7 +27,7 @@ const ProductRow = Schema.Struct({
       price: WireMoney,
       was: Schema.NullOr(WireMoney),
       sku: Text,
-      image: Schema.Json,
+      image: Schema.NullOr(WireImage),
     }),
   ),
 });
@@ -78,7 +78,7 @@ export const presentProducts = Effect.fnUntraced(function* (
         slug,
         title,
         description: description ?? noText,
-        images: images.map(({ image }) => image),
+        images: images.flatMap(({ image }) => image ?? []),
         categories: yield* Effect.forEach(theirs, presentCategory),
         from: wireMoney(Math.min(...variants.map(({ price }) => price.$money[0])), currency),
         options: choicesOf(variants),
@@ -101,7 +101,7 @@ export interface Offered {
   readonly variant: string;
   readonly title: string;
   readonly options: { readonly [name: string]: string };
-  readonly image: Schema.Json;
+  readonly image: typeof WireImage.Type | null;
   readonly sku: string | null;
   /** For one, in the smallest unit. */
   readonly price: number;

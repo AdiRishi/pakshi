@@ -8,12 +8,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 
-import type { Charge, Checkout, SavedMethod } from "@repo/payments/provider";
+import type { Charge, Checkout, SavedMethod, Webhook } from "@repo/payments/provider";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
-import { make, sendNoticesTo, stopNotices } from "../../dist/index.js";
+import { make } from "../../dist/index.js";
 
 const file = readFileSync(`${homedir()}/.config/pakshi-test/stripe.env`, "utf8");
 const key = /(?:sk|rk)_test_\w+/u.exec(file)?.[0];
@@ -48,7 +48,7 @@ const { id: account } = One(await stripe("GET", "account"));
 const settings = (secretKey: string) => ({
   STRIPE_ACCOUNT: Redacted.make(account),
   STRIPE_SECRET_KEY: Redacted.make(secretKey),
-  STRIPE_WEBHOOK_SECRET: Redacted.make("whsec_unused"),
+  STRIPE_WEBHOOK_SECRET: null,
 });
 const provider = make(settings(key));
 const run = Effect.runPromise;
@@ -278,8 +278,6 @@ async function currencies() {
   say("10 pence", refusal.message);
 }
 
-const secretKey = Redacted.make(key);
-
 async function keys() {
   await run(provider.check);
   const refusal = await run(Effect.flip(make(settings("sk_test_wrong")).check));
@@ -290,16 +288,21 @@ async function keys() {
 async function notices() {
   const url = `https://walks.example/pakshi/payments/${crypto.randomUUID()}`;
   const before = `${url}/before`;
-  const first = await run(sendNoticesTo({ url: before, secretKey, webhook: null }));
-  assert.deepEqual(await run(sendNoticesTo({ url, secretKey, webhook: first })), { ...first, url });
-  const { id } = await run(sendNoticesTo({ url, secretKey, webhook: null }));
+  const connect = async (to: string, last: Webhook | null) => {
+    const made = await run(provider.webhooks.connect(to, last));
+    assert.ok(made);
+    return made;
+  };
+  const first = await connect(before, null);
+  assert.deepEqual(await connect(url, first), { ...first, url });
+  const { id } = await connect(url, null);
   const ours = async () => {
     const { data } = Many(await stripe("GET", "webhook_endpoints?limit=100"));
     return data.filter((endpoint) => endpoint.url?.startsWith(url)).map((endpoint) => endpoint.url);
   };
   assert.deepEqual(await ours(), [url]);
-  await run(stopNotices({ id, secretKey }));
-  await run(stopNotices({ id, secretKey }));
+  await run(provider.webhooks.disconnect(id));
+  await run(provider.webhooks.disconnect(id));
   assert.deepEqual(await ours(), []);
   say("three deployments and a new address", "one webhook, and none at the end");
 }

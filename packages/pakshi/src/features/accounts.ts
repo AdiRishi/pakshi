@@ -71,12 +71,15 @@ export interface Accounts<S extends SiteDefinition> {
   ): Promise<AccountOf<S>>;
 }
 
+/** An account with the fields of any site. */
+type FoundAccount = Account & ValueObject;
+
 /** Pakshi's own page, unless the site has one. */
 export const signInPath = ({ pages }: Scope["definition"]) => pages.signIn ?? "/pakshi/sign-in";
 
 export function accountsClient({ ask, definition }: Scope) {
-  const current = async () =>
-    currentContext().visitor ? ask<ValueObject | null>("accounts.current", {}) : null;
+  const current = async (): Promise<FoundAccount | null> =>
+    currentContext().visitor ? ask("accounts.current", {}) : null;
   /** The site's own fields, and the name and email that every account has. */
   const encode = (values: ValueObject) => {
     const files: File[] = [];
@@ -89,8 +92,8 @@ export function accountsClient({ ask, definition }: Scope) {
     where = {},
     limit = pageSize,
     cursor = null,
-  }: Pick<ListOptions, "where" | "limit" | "cursor"> = {}) =>
-    ask<Page<ValueObject>>("accounts.page", {
+  }: Pick<ListOptions, "where" | "limit" | "cursor"> = {}): Promise<Page<FoundAccount>> =>
+    ask("accounts.page", {
       where: encodeFilter("accounts", where),
       limit,
       cursor,
@@ -104,8 +107,8 @@ export function accountsClient({ ask, definition }: Scope) {
       if (!account) throw signInRedirect(currentContext(), signInPath(definition));
       return account;
     },
-    get: async (who: string | { readonly email: string }) =>
-      ask<ValueObject | null>("accounts.get", {
+    get: async (who: string | { readonly email: string }): Promise<FoundAccount | null> =>
+      ask("accounts.get", {
         by: who instanceof Object ? { email: who.email } : { id: who },
       }),
     list,
@@ -117,17 +120,16 @@ export function accountsClient({ ask, definition }: Scope) {
         cursor = page.nextCursor;
       } while (cursor !== null);
     },
-    async add(person: ValueObject, { invite = false }: { readonly invite?: boolean } = {}) {
+    async add(
+      person: ValueObject,
+      { invite = false }: { readonly invite?: boolean } = {},
+    ): Promise<FoundAccount> {
       const { values, files } = encode(person);
-      return ask<ValueObject & Pick<Account, "id">>(
-        "accounts.add",
-        { person: values, invite },
-        files,
-      );
+      return ask("accounts.add", { person: values, invite }, files);
     },
-    async update(id: string, changes: ValueObject) {
+    async update(id: string, changes: ValueObject): Promise<FoundAccount> {
       const { values, files } = encode(changes);
-      return ask<ValueObject>("accounts.update", { id, changes: values }, files);
+      return ask("accounts.update", { id, changes: values }, files);
     },
   };
 }

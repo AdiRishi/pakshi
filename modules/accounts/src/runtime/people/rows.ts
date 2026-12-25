@@ -1,3 +1,4 @@
+import type { Values } from "@repo/fields";
 import { Call, Database, hash, Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -78,20 +79,25 @@ export const findSignedIn = Effect.gen(function* () {
   return row;
 });
 
-/** Accounts as the site sees them. */
-export const describeRows = Effect.fnUntraced(function* (rows: readonly AccountRow[]) {
+const valuesIn = Effect.fnUntraced(function* (rows: readonly AccountRow[]) {
   const fields = accountFields((yield* Call).release.definition);
-  const values = yield* showValues(
+  return yield* showValues(
     fields,
     rows.map((row) => row.fields),
   );
-  return rows.map(({ id, email, name }, place): Account => ({ ...values[place], id, email, name }));
+});
+const accountOf = ({ id, email, name }: AccountRow, values: Values = {}): Account => ({
+  ...values,
+  id,
+  email,
+  name,
 });
 
-export const describeRow = Effect.fnUntraced(function* (row: AccountRow) {
-  const [account] = yield* describeRows([row]);
-  return account ?? {};
-});
+/** Accounts as the site sees them. */
+export const describeRows = (rows: readonly AccountRow[]) =>
+  Effect.map(valuesIn(rows), (all) => rows.map((row, place) => accountOf(row, all[place])));
+export const describeRow = (row: AccountRow) =>
+  Effect.map(valuesIn([row]), ([values]) => accountOf(row, values));
 
 export const noAccount = (id: string) =>
   new Refusal({

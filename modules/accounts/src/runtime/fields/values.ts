@@ -12,7 +12,6 @@ import { Call } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import type { Account } from "../../contract/index.ts";
 import type { AccountFields } from "./kinds.ts";
 
 /** The site's own fields as an account keeps them, also those that only another release knows. */
@@ -48,5 +47,5 @@ export const showValues = Effect.fnUntraced(function* (
   );
   const fileOf = yield* findFiles(all.flatMap((stored) => filesIn(open, stored)));
   const shown = { withPrivate: false, whole: true, fileOf };
-  return all.map((stored): Account => decode(open, stored, shown));
+  return all.map((stored) => decode(open, stored, shown));
 });

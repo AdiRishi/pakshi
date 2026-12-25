@@ -2,7 +2,6 @@ import type { Change } from "@repo/data/contract";
 
 import { advice, refuseToRun } from "../advice.ts";
 import { collectionOf, type Scope } from "../scope.ts";
-import type { DataInput } from "./calls.ts";
 import { changesOf, type Condition } from "./changes.ts";
 import { requireOwner } from "./client.ts";
 import type { ValueObject } from "./value.ts";
@@ -20,8 +19,7 @@ export async function runBatch<Result>(
   );
   const result = write(data);
   if (result instanceof Promise) throw new Error(advice.asyncBatch);
-  if (changes.length)
-    await scope.ask<object>("data.write", { changes } satisfies DataInput<"data.write">, files);
+  if (changes.length) await scope.ask("data.write", { changes }, files);
   return result;
 }
 

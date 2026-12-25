@@ -68,3 +68,20 @@ export const call = <
 /** The calls of one module. Its handlers are a layer: `group.toLayer(...)`. */
 export const calls = <const Calls extends readonly Rpc.Any[]>(...all: Calls) =>
   RpcGroup.make(...all).middleware(InCall);
+
+/** The calls that a contract describes, for whoever asks them. */
+export type CallsOf<Group extends { readonly requests: ReadonlyMap<string, unknown> }> =
+  Group["requests"] extends ReadonlyMap<string, infer One> ? One : never;
+
+interface Described {
+  readonly _tag: string;
+  readonly payloadSchema: { readonly Encoded: unknown };
+  readonly successSchema: { readonly Encoded: unknown };
+}
+type Named<Calls, Tag> = Extract<Calls, { readonly _tag: Tag }>;
+
+export type Tag<Calls> = Calls extends Described ? Calls["_tag"] : never;
+export type Input<Calls, Name> =
+  Named<Calls, Name> extends Described ? Named<Calls, Name>["payloadSchema"]["Encoded"] : never;
+export type Output<Calls, Name> =
+  Named<Calls, Name> extends Described ? Named<Calls, Name>["successSchema"]["Encoded"] : never;

@@ -1,4 +1,4 @@
-import type { Json } from "@repo/definition";
+import { sha256, type Json } from "@repo/definition";
 import { checkSchedule } from "@repo/definition/check";
 
 import { encodeFilter, encodeInput } from "../data/encode.ts";
@@ -40,12 +40,6 @@ export interface WrittenWorkflow {
 
 /** Cloudflare's code for an ID that another run has. */
 const idIsKnown = 10405;
-
-/** The SHA-256 of a text, for an ID that Cloudflare accepts whatever the text is. */
-async function hash(text: string) {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return new Uint8Array(digest).toHex();
-}
 
 /** The refusal that stopped a button. One of the Runtime goes back whole, with its words for staff. */
 const refusedAs = ({ cause, code, message }: RefusalError<RefusalCode>): Json => ({
@@ -140,8 +134,8 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
             input: encodeInput(name, fields, values, { fillIn: true }),
             origin: context.origin,
           };
-          // All workflows of a site share one list of IDs.
-          const run = await hash(JSON.stringify([workflow, id]));
+          // All workflows of a site share one list of IDs, and Cloudflare refuses some texts.
+          const run = await sha256(JSON.stringify([workflow, id]));
           const { errors } = await workflowsOf(context).createBatch({
             instances: [{ id: run, params }],
           });

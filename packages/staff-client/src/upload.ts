@@ -1,6 +1,7 @@
 import { mostInOneGo } from "@repo/files/sizes";
+import type { Input, Output } from "@repo/runtime/contract";
 
-import type { Input, Output, StaffCall } from "./contracts.ts";
+import type { StaffCall } from "./contracts.ts";
 import { StaffCallFailed } from "./errors.ts";
 
 type Uploaded = Output<StaffCall, "files.finish_upload">;

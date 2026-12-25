@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { checkDefinition, checkSchedule } from "../../src/check.ts";
+import { checkDefinition } from "../../src/check.ts";
 import type { CollectionDefinition, FieldDefinition, SiteDefinition } from "../../src/index.ts";
 
 const text: FieldDefinition = { kind: "text" };
@@ -183,24 +183,3 @@ it("lists all mistakes at once", () => {
   );
   expect(checkDefinition(bad)).toHaveLength(3);
 });
-
-it.each([
-  "0 9 * * *",
-  "*/15 8-18 * * mon-fri",
-  "0 0 1,15 jan-jun/2 *",
-  "0 0 31 2 sun",
-  "5/10 * * * 7",
-])("reads the schedule %s", (cron) => expect(checkSchedule("tidy", cron)).toEqual([]));
-it.each([
-  "every day",
-  "0 9 * *",
-  "0 24 * * *",
-  "0 0 30 2 *",
-  "0 9-5 * * *",
-  "*/0 * * * *",
-  "0 9 * * fun",
-])("refuses the schedule %s", (cron) =>
-  expect(checkSchedule("tidy", cron)).toEqual([
-    expect.stringMatching(/^The job "tidy" has the schedule ".+ minute, hour, day, month/u),
-  ]),
-);

@@ -1,6 +1,6 @@
-import type { Refusal } from "@repo/runtime/contract";
+import type { Input, Output, Refusal, Tag } from "@repo/runtime/contract";
 
-import type { Input, Output, SignInCall, StaffCall, Tag } from "./contracts.ts";
+import type { SignInCall, StaffCall } from "./contracts.ts";
 import { StaffCallFailed, StaffRefusal } from "./errors.ts";
 import { uploadFile, type UploadOptions } from "./upload.ts";
 

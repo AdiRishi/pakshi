@@ -3,7 +3,7 @@ import { acceptedFormats, type SiteDefinition } from "@repo/definition";
 import { SiteDefinitionSchema } from "@repo/definition/schema";
 import { simulatedEmailMigrations } from "@repo/email/runtime";
 import { pretendMigrations } from "@repo/payments/pretend";
-import { Providers } from "@repo/payments/runtime";
+import { disconnectProviders } from "@repo/payments/runtime";
 import { Refusal } from "@repo/runtime";
 import {
   activateRelease,
@@ -110,9 +110,7 @@ const disconnect = HttpRouter.add(
   "POST",
   "/deploy/disconnect",
   onlyDeployer(
-    Providers.use(({ disconnect }) => disconnect).pipe(
-      Effect.map((webhooks) => HttpServerResponse.jsonUnsafe({ webhooks })),
-    ),
+    disconnectProviders.pipe(Effect.map((webhooks) => HttpServerResponse.jsonUnsafe({ webhooks }))),
   ),
 );
 

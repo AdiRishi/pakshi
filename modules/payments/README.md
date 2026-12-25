@@ -74,4 +74,4 @@ Collects money for the site: one-off sales, paid bookings, bills, memberships th
 - mIPS can't say what was paid since a backup, and it can't refund. Staff are told what to do there.
 - Staff see what a refund would do before they agree. `money.refund` takes back the `seen` of `money.prepare_refund`, and refuses if anything it was worked out from has changed.
 - The lists for staff have an index for each filter. A page of 50 reads about 250 rows with 100,000 payments. Only a search reads more, at most each payment once.
-- A provider by another author isn't supported yet. `payments.currencies` takes `stripe`, `razorpay` and `mips`.
+- `payments.currencies` takes `stripe`, `razorpay` and `mips`.

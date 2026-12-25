@@ -12,6 +12,7 @@ import { isOurs } from "../books/names.ts";
 import { actAt, compareJob } from "../jobs.ts";
 import { NoticeForged, type Notice } from "../provider/index.ts";
 import { Providers } from "../providers.ts";
+import { findWebhook } from "./webhooks.ts";
 
 /** Real ones are a few kilobytes. */
 const mostBytes = 256_000;
@@ -44,7 +45,7 @@ export const noticeRoute = HttpRouter.add(
     const provider = yield* (yield* Providers).get(name);
     if (provider.asksToReadNotices && !(yield* mayRead(name))) return answer(429);
     const notice = yield* provider
-      .readNotice({ headers: request.headers, body })
+      .readNotice({ headers: request.headers, body }, yield* findWebhook(name, provider))
       .pipe(Effect.result);
     if (notice._tag === "Success") {
       if (notice.success) yield* lookBecause(notice.success);
@@ -128,7 +129,9 @@ export const readAgain = Effect.fnUntraced(function* (id: string) {
   if (!kept) return;
   const provider = yield* (yield* Providers).get(kept.provider);
   const headers = new Headers(kept.headers.map(([name, value]): [string, string] => [name, value]));
-  const notice = yield* provider.readNotice({ headers, body: kept.body }).pipe(Effect.result);
+  const notice = yield* provider
+    .readNotice({ headers, body: kept.body }, yield* findWebhook(kept.provider, provider))
+    .pipe(Effect.result);
   if (notice._tag === "Success" && notice.success) yield* lookBecause(notice.success);
   const isDone =
     notice._tag === "Success" || Schema.is(NoticeForged)(notice.failure) || kept.tries >= mostTries;

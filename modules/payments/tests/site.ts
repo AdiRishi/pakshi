@@ -225,8 +225,6 @@ export async function openSite({ definition: site = definition, bankIs }: Option
         about: (name) => ({ title: name, settings: {}, learnsAddress: true }),
         missing: () => Effect.succeed([]),
         get: (name) => Effect.sync(() => ({ ...provider(name === "by_link"), ...bankIs, account })),
-        connect: () => Effect.void,
-        disconnect: Effect.succeed([]),
       });
     }),
   );
@@ -417,6 +415,8 @@ export async function openSite({ definition: site = definition, bankIs }: Option
     useAccount: (name: string) => {
       account = name;
     },
+    /** What a deployment does once the release is live. */
+    goLive: () => during(module.whenLive?.(site) ?? Effect.void),
     /** Runs one job, as the queue does. It can bring the same one twice. */
     job: (name: string, payload: Json) => during(jobs.run(name, payload)),
     /** What people do at the bank, and what the bank does. */

@@ -1,11 +1,11 @@
 import { wireDate } from "@repo/definition";
 
 import type { Collection } from "../data/collections.ts";
-import type { ValueObject } from "../data/value.ts";
 import type { SiteDefinition } from "../definition/site-definition.ts";
+import type { Answer } from "../runtime/calls.ts";
 import { requireVisitor } from "../runtime/context.ts";
 import { collectionOf, withFullNames, type Scope } from "../scope.ts";
-import type { AccountOf } from "./accounts.ts";
+import type { Account, AccountOf } from "./accounts.ts";
 
 export type Opens<S extends SiteDefinition> = {
   /** One ID, several, or "all" for everything in this collection, now and later. */
@@ -46,26 +46,26 @@ export type NonEmpty<T> = { [K in keyof T]-?: Required<Pick<T, K>> & T }[keyof T
 export interface WrittenOpens {
   readonly [collection: string]: string | readonly string[] | undefined;
 }
-interface HolderPage {
-  readonly items: readonly Holder<ValueObject>[];
-  readonly nextCursor: string | null;
-}
 
 export function accessClient(scope: Scope) {
   const { ask } = scope;
   return {
-    async has(collection: string, id: string, options?: { readonly accountId: string }) {
+    async has(
+      collection: string,
+      id: string,
+      options?: { readonly accountId: string },
+    ): Promise<boolean> {
       if (!options) requireVisitor("A job has no visitor. Pass { accountId }.");
-      return ask<boolean>("access.has", {
+      return ask("access.has", {
         collection: collectionOf(scope, collection).fullName,
         id,
         accountId: options?.accountId ?? null,
       });
     },
-    async *holders(collection: string) {
+    async *holders(collection: string): AsyncGenerator<Holder<Account>, void> {
       let cursor: string | null = null;
       do {
-        const page: HolderPage = await ask("access.holders", {
+        const page: Answer<"access.holders"> = await ask("access.holders", {
           collection: collectionOf(scope, collection).fullName,
           cursor,
         });
@@ -82,12 +82,12 @@ export function accessClient(scope: Scope) {
       opens: WrittenOpens;
       until?: Date;
     }) =>
-      ask<void>("access.give", {
+      ask("access.give", {
         accountId,
         opens: withFullNames(scope, opens),
         until: until ? wireDate(until) : null,
       }),
     end: async ({ accountId, opens }: { accountId: string; opens: WrittenOpens }) =>
-      ask<void>("access.end", { accountId, opens: withFullNames(scope, opens) }),
+      ask("access.end", { accountId, opens: withFullNames(scope, opens) }),
   };
 }

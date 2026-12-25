@@ -1,3 +1,5 @@
+import { createHmac } from "node:crypto";
+
 import type { PretendCompany } from "@repo/payments/provider-cases";
 import { now } from "@repo/payments/provider-cases";
 
@@ -257,16 +259,7 @@ export interface Notified {
 
 export async function signed(object: Notified, at = seconds) {
   const body = JSON.stringify({ object: "event", data: { object } });
-  const encoder = new TextEncoder();
-  const secret = await crypto.subtle.importKey(
-    "raw",
-    encoder.encode(webhookSecret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  const bytes = await crypto.subtle.sign("HMAC", secret, encoder.encode(`${at}.${body}`));
-  const signature = new Uint8Array(bytes).toHex();
+  const signature = createHmac("sha256", webhookSecret).update(`${at}.${body}`).digest("hex");
   const headers = new Headers({
     "stripe-signature": `t=${at},v1=${"0".repeat(64)},v1=${signature}`,
   });
