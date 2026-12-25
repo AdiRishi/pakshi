@@ -1,5 +1,6 @@
 import type {
   Unavailable,
+  Wrong,
   Say,
   Left,
   Collection,
@@ -90,10 +91,10 @@ type LeftOf<C> = C extends Collection<any, infer F, any, infer O, infer Q> ? Lef
 interface ContentClient<C, All, L, Needs> extends Reads<C, All, L, Needs> {
   /** How much more staff can plan, by the collection's `capacity`. */
   readonly left: LeftOf<C>;
-  readonly create: Unavailable<Say<"createContent">>;
-  readonly update: Unavailable<Say<"changeContent">>;
-  readonly upsert: Unavailable<Say<"changeContent">>;
-  readonly delete: Unavailable<Say<"deleteContent">>;
+  readonly create: Wrong<Say<"createContent">>;
+  readonly update: Wrong<Say<"changeContent">>;
+  readonly upsert: Wrong<Say<"changeContent">>;
+  readonly delete: Wrong<Say<"deleteContent">>;
 }
 
 interface SingleClient<C, All, L, Needs> {
@@ -194,10 +195,10 @@ interface BatchWrites<C, F extends Fields, O, Mine = false> {
   delete<const W extends WhereOf<C>>(id: string, options?: Condition<C, W> & Forever): void;
 }
 interface ContentInBatch {
-  readonly create: Unavailable<Say<"changeContent">>;
-  readonly update: Unavailable<Say<"changeContent">>;
-  readonly upsert: Unavailable<Say<"changeContent">>;
-  readonly delete: Unavailable<Say<"changeContent">>;
+  readonly create: Wrong<Say<"changeContent">>;
+  readonly update: Wrong<Say<"changeContent">>;
+  readonly upsert: Wrong<Say<"changeContent">>;
+  readonly delete: Wrong<Say<"changeContent">>;
 }
 export type BatchClient<D extends Collections> = {
   readonly [N in keyof D]: D[N] extends Collection<infer M, infer F, any, infer O>

@@ -4,6 +4,7 @@ export {
   type Problem,
   type Unavailable,
   type TurnedOff,
+  type Wrong,
   type Say,
 } from "./site/advice.ts";
 export type { CapacityRule, CapacityProblems, IsUnion, PlaceOf, Left } from "./site/capacity.ts";
@@ -16,6 +17,7 @@ export {
   type Collection,
   type Collections,
   type CollectionOptions,
+  type Taken,
   type Scalar,
   type OwnedName,
   type NumberName,

@@ -12,7 +12,7 @@ import type {
 } from "@repo/module/site";
 
 import type { BatchClient, DataClient } from "./data/client-types.ts";
-import type { FieldProblems } from "./definition/mistakes.ts";
+import type { FieldsBeside } from "./definition/mistakes.ts";
 import type { Extension, Language, Several, SiteDefinition } from "./definition/site-definition.ts";
 import type { Access } from "./features/access.ts";
 import type { AccountOf, Accounts } from "./features/accounts.ts";
@@ -123,7 +123,7 @@ export interface Site<S extends SiteDefinition> {
        */
       needs?: Permission;
       /** What staff fill in first. */
-      input?: I & FieldProblems<S["data"], I>;
+      input?: FieldsBeside<S["data"], I>;
       run: (call: {
         readonly record: ReadOne<S["data"][N], true, Language<S>>;
         readonly input: Read<I, true>;

@@ -63,7 +63,9 @@ export function checkMistakes(asked: Asked) {
   const elsewhere: string[] = [];
   const byMistake = new Map<number, Said[]>();
   let last: { said: Said[]; index: number } | null = null;
-  for (const line of output) {
+  for (const written of output) {
+    // A type from another file is named with the folder of whoever compiles.
+    const line = written.replaceAll(/import\("[^"]+"\)\./gu, "");
     const at = /^(.+)\((\d+),\d+\): error TS\d+: (.*)$/u.exec(line);
     if (!at) {
       const one = last?.said[last.index];

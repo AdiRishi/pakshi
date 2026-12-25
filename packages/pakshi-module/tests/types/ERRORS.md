@@ -3,8 +3,8 @@
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer, as an agent reads it. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A line longer than 420 characters is cut.
 
 - 8 mistakes.
-- 3 answer with a sentence of Pakshi's in the first line.
-- 2 have the sentence in a later line.
+- 4 answer with a sentence of Pakshi's in the first line.
+- 1 have the sentence in a later line.
 - 3 are TypeScript's own message.
 
 ## 23. A wrong argument of an outside feature
@@ -24,8 +24,7 @@ extensions: { seats: seatPackage({ rows: 1, perRow: 1 }) },
 ```
 
 ```text
-Type 'Extension<{ buy(seat: { event: string; row: number; place: number; title: string; amount: Money; returnTo: `/${string}`; }): Promise<{ readonly url: string; }>; sold(event: string): Promise<...>; }, ..., "accounts" | "payments">' is not assignable to type 'Extension<{ buy(seat: { event: string; row: number; place: number; title: string; amount: Money; returnTo: `/${string}`; }): Promise<{ readonly url: string;  […]
-[…] Problem<"seats needs payments. Add it to defineSite.">'.
+Property '"seats needs payments. Add it to defineSite."' is missing in type 'Extension<{ buy(seat: { event: string; row: number; place: number; title: string; amount: Money; returnTo: `/${string}`; }): Promise<{ readonly url: string; }>; sold(event: string): Promise<...>; }, ..., "accounts" | "payments">' but required in type 'Problem<"seats needs payments. Add it to defineSite.">'.
 ```
 
 ## 83. An extension with owned records that doesn't ask for accounts
@@ -35,8 +34,8 @@ data: { notes: records({ owned: true, fields: { text: field.text() } }) },
 ```
 
 ```text
-Type 'Collection<"records", { readonly text: Field<"text", string, string, false, false, false, false> & InLanguages<false, never>; }, [], true, CapacityRule | ..., "edit", boolean>' is not assignable to type 'Collection<"records", { readonly text: Field<"text", string, string, false, false, false, false> & InLanguages<false, never>; }, [], true, CapacityRule | ..., "edit", boolean> & ... & ...'.
-[…] Problem<"owned needs accounts. Add accounts to the site, or needs: [\"accounts\"] to the extension.">; }'.
+Type 'Collection<"records", { text: Field<"text", string, string, false, false, false, false> & InLanguages<false, never>; }, [], true, {}, "edit", boolean>' is not assignable to type 'Collection<"records", { text: Field<"text", string, string, false, false, false, false> & InLanguages<false, never>; }, [], true, {}, "edit", boolean> & Problem<...>'.
+Property '"owned needs accounts. Add accounts to the site, or needs: [\"accounts\"] to the extension."' is missing in type 'Collection<"records", { text: Field<"text", string, string, false, false, false, false> & InLanguages<false, never>; }, [], true, {}, "edit", boolean>' but required in type 'Problem<"owned needs accounts. Add accounts to the site, or needs: [\"accounts\"] to the extension.">'.
 ```
 
 ```ts
@@ -44,7 +43,7 @@ setup: (_own, _options: {}) => ({}),
 ```
 
 ```text
-Type '(_own: Own<{ readonly notes: Collection<"records", { readonly text: Field<"text", string, string, false, false, false, false> & InLanguages<false, never>; }, [], true, CapacityRule | ..., "edit", boolean>; }, ..., never>, _options: ...) => ...' is not assignable to type '(own: Own<{ readonly notes: Collection<"records", { readonly text: Field<"text", string, string, false, false, false, false> & InLanguages<fal […]
+Type '(_own: Own<{ readonly notes: Collection<"records", { text: Field<"text", string, string, false, false, false, false> & InLanguages<false, never>; }, [], true, {}, "edit", boolean>; }, ..., never>, _options: ...) => ...' is not assignable to type '(own: Own<{ readonly notes: Collection<"records", { text: Field<"text", string, string, false, false, false, false> & InLanguages<false, never>; }, [], true, {}, "edit […]
 ```
 
 ## 84. An event that an extension doesn't have
@@ -84,7 +83,7 @@ defineSite({ ...basics, data: {}, payments: { currencies: { GBP: kitepay } } });
 ```
 
 ```text
-Type 'PaymentProvider<"MUR">' is not assignable to type 'PaymentProvider<"MUR"> & Problem<"This provider doesn't collect GBP.">'.
+Property '"This provider doesn't collect GBP."' is missing in type 'PaymentProvider<"MUR">' but required in type 'Problem<"This provider doesn't collect GBP.">'.
 ```
 
 ## 171. An answer without the amount that the company has

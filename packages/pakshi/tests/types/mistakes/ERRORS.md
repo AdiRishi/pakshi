@@ -2,9 +2,9 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer, as an agent reads it. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A line longer than 420 characters is cut.
 
-- 164 mistakes.
-- 51 answer with a sentence of Pakshi's in the first line.
-- 37 have the sentence in a later line.
+- 166 mistakes.
+- 82 answer with a sentence of Pakshi's in the first line.
+- 8 have the sentence in a later line.
 - 76 are TypeScript's own message.
 
 ## 1. Code writes content
@@ -14,8 +14,7 @@ school.data.courses.create({ title: "Raag Yaman" });
 ```
 
 ```text
-This expression is not callable.
-Type 'Unavailable<"Only staff write content, in Studio. If your code writes this, make the collection with records().">' has no call signatures.
+Object literal may only specify known properties, and 'title' does not exist in type 'Problem<"Only staff write content, in Studio. If your code writes this, make the collection with records().">'.
 ```
 
 ## 2. Code changes content
@@ -25,8 +24,7 @@ school.data.courses.update("id", { title: "Raag Yaman" });
 ```
 
 ```text
-This expression is not callable.
-Type 'Unavailable<"Only staff change content. Keep what your code changes in a collection made with records().">' has no call signatures.
+Argument of type 'string' is not assignable to parameter of type 'Problem<"Only staff change content. Keep what your code changes in a collection made with records().">'.
 ```
 
 ## 3. A private field without asking for it
@@ -116,7 +114,7 @@ await paper.data.articles.list({ limit: 10 });
 ```
 
 ```text
-Argument of type '{ limit: number; }' is not assignable to parameter of type 'Filtered<Where<{ readonly title: Field<"text", string, string, false, false, false, false> & InLanguages<true, never>; readonly slug: Field<"slug", string, string, false, true, false, boolean> & InLanguages<...>; ... 6 more ...; readonly body: Field<...> & ... 1 more ... & InLanguages<...>; }> & ..., Where<...> & .....'.
+Argument of type '{ limit: number; }' is not assignable to parameter of type 'Filtered<Where<{ title: Field<"text", string, string, false, false, false, false> & InLanguages<true, never>; slug: Field<"slug", string, string, false, true, false, boolean> & InLanguages<...>; ... 6 more ...; body: Field<...> & ... 1 more ... & InLanguages<...>; }> & ..., Where<...> & ...> & Sorted<...> & Paged & ...'.
 ```
 
 ## 12. A reference by its short name
@@ -126,7 +124,7 @@ await paper.data.articles.list({ language: "en", where: { section: "id" } });
 ```
 
 ```text
-Object literal may only specify known properties, but 'section' does not exist in type 'Where<{ readonly title: Field<"text", string, string, false, false, false, false> & InLanguages<true, never>; readonly slug: Field<"slug", string, string, false, true, false, boolean> & InLanguages<...>; ... 6 more ...; readonly body: Field<...> & ... 1 more ... & InLanguages<...>; }> & ... & Checked<...>'. Did you mean to write ' […]
+Object literal may only specify known properties, but 'section' does not exist in type 'Where<{ title: Field<"text", string, string, false, false, false, false> & InLanguages<true, never>; slug: Field<"slug", string, string, false, true, false, boolean> & InLanguages<...>; ... 6 more ...; body: Field<...> & ... 1 more ... & InLanguages<...>; }> & ... & Checked<...>'. Did you mean to write 'sectionId'?
 ```
 
 ## 13. A read inside a batch
@@ -136,7 +134,7 @@ data.stock.get("id");
 ```
 
 ```text
-Property 'get' does not exist on type 'BatchWrites<Collection<"records", { readonly name: Field<"text", string, string, false, false, false, false> & InLanguages<false, never>; readonly left: Field<"number", number, number, false, false, false, false> & ...; }, ... 4 more ..., boolean>, ..., false, false>'.
+Property 'get' does not exist on type 'BatchWrites<Collection<"records", { name: Field<"text", string, string, false, false, false, false> & InLanguages<false, never>; left: Field<"number", number, number, false, false, false, false> & ...; }, ... 4 more ..., boolean>, { ...; }, false, false>'.
 ```
 
 ## 14. An async batch
@@ -146,8 +144,8 @@ await food.batch(async (data) => {
 ```
 
 ```text
-Argument of type '(data: BatchClient<{ readonly referrals: import("/home/arishi/.t3/worktrees/pakshi/t3-8775b7ad-bfad7f224e84b4f1/packages/pakshi/dist/capacity-77775ea2").Collection<"records", { readonly family: import("/home/arishi/.t3/worktrees/pakshi/t3-8775b7ad-bfad7f224e84b4f1/packages/pakshi/dist/capacity-77775ea2").Field<"text...' is not assignable to parameter of type '(data: BatchClient<{ readonly referrals: […]
-Property '[problem]' is missing in type 'Promise<void>' but required in type 'Problem<"The changes in a batch can't be async. Read and wait before site.batch, and only write in it.">'.
+Argument of type '(data: BatchClient<{ readonly referrals: Collection<"records", { family: Field<"text", string...' is not assignable to parameter of type '(data: BatchClient<{ readonly referrals: Collection<"records", { family: Field<"text", string...'.
+Property '"The changes in a batch can't be async. Read and wait before site.batch, and only write in it."' is missing in type 'Promise<void>' but required in type 'Problem<"The changes in a batch can't be async. Read and wait before site.batch, and only write in it.">'.
 ```
 
 ## 15. An option of a select that doesn't exist
@@ -177,7 +175,7 @@ defineSite({ ...basics, data: {}, acounts: { join: "anyone" } });
 ```
 
 ```text
-Type '{ join: "anyone"; }' is not assignable to type '{ readonly join: "anyone"; } & Problem<"Pakshi has no \"acounts\". Put another author's feature in extensions.">'.
+Object literal may only specify known properties, and 'join' does not exist in type 'Problem<"Pakshi has no \"acounts\". Put another author's feature in extensions.">'.
 ```
 
 ## 18. A shop without payments
@@ -187,8 +185,7 @@ defineSite({ ...basics, data: {}, shop: { deliverTo: ["GB"] } });
 ```
 
 ```text
-Argument of type '{ name: "x"; timeZone: "Europe/London"; languages: readonly ["en"]; email: { readonly from: "x@example.com"; }; data: {}; shop: { deliverTo: ["GB"]; }; }' is not assignable to parameter of type '{ readonly name: "x"; readonly timeZone: "Europe/London"; readonly languages: readonly ["en"]; readonly email: { readonly from: "x@example.com"; }; readonly data: {}; readonly shop: { readonly deliverTo: rea […]
-[…] Problem<"shop needs payments. Add payments: { currencies: { GBP: \"stripe\" } }.">; }'.
+Object literal may only specify known properties, and 'deliverTo' does not exist in type 'Problem<"shop needs payments. Add payments: { currencies: { GBP: \"stripe\" } } to defineSite.">'.
 ```
 
 ## 19. A reference to a missing collection
@@ -198,8 +195,7 @@ data: { books: records({ fields: { authorId: field.reference({ to: "authors" }) 
 ```
 
 ```text
-Type 'Collection<"records", { readonly authorId: ReferenceField<"authors", false, false, false>; }, [], false, {}, "edit", boolean>' is not assignable to type 'Collection<"records", { readonly authorId: ReferenceField<"authors", false, false, false>; }, [], false, {}, "edit", boolean> & { fields: FieldProblems<..., ...> & NameProblems<...> & FromProblems<...> & DefaultProblems<...> & ReadOnlyProblems<...>; capacity:  […]
-Property '[problem]' is missing in type 'ReferenceField<"authors", false, false, false>' but required in type 'Problem<"There is no collection \"authors\" in data.">'.
+Property '"authorId points at \"authors\", and data has no collection of that name."' is missing in type 'Collection<"records", { authorId: ReferenceField<"authors", false, false, false>; }, [], false, {}, "edit", boolean>' but required in type 'Problem<"authorId points at \"authors\", and data has no collection of that name.">'.
 ```
 
 ## 20. A reference that isn't called ...Id
@@ -209,8 +205,7 @@ books: records({ fields: { author: field.reference({ to: "authors" }) } }),
 ```
 
 ```text
-Type 'Collection<"records", { readonly author: ReferenceField<"authors", false, false, false>; }, [], false, {}, "edit", boolean>' is not assignable to type 'Collection<"records", { readonly author: ReferenceField<"authors", false, false, false>; }, [], false, {}, "edit", boolean> & { fields: FieldProblems<{ readonly authors: Collection<...>; readonly books: Collection<...>; }, ...> & NameProblems<...> & FromProblems […]
-Property '[problem]' is missing in type 'ReferenceField<"authors", false, false, false>' but required in type 'Problem<"Call this field authorId. It holds an ID, and include adds author.">'.
+Property '"Call this field authorId. It holds an ID, and include adds author."' is missing in type 'ReferenceField<"authors", false, false, false>' but required in type 'Problem<"Call this field authorId. It holds an ID, and include adds author.">'.
 ```
 
 ## 21. A typo in a unique rule
@@ -280,7 +275,7 @@ await wedding.data.wedding.list();
 ```
 
 ```text
-Property 'list' does not exist on type 'SingleClient<Collection<"single", { readonly headline: Field<"text", string, string, false, true, false, false> & InLanguages<false, "Asha & Tom">; readonly story: Field<"richText", ... 5 more ..., false> & ... & InLanguages<...>; readonly photo: Field<...>; readonly replyBy: Field<...>; readonly places: ListField<....'.
+Property 'list' does not exist on type 'SingleClient<Collection<"single", { headline: Field<"text", string, string, false, true, false, false> & InLanguages<false, "Asha & Tom">; story: Field<"richText", RichTextValue<BlockValues<FieldsOfBlocks<...>>>, ... 4 more ..., false> & ... & InLanguages<...>; photo: Field<...>; replyBy: Field<...>; places: ListFie...'.
 ```
 
 ## 31. A filter with a value that may be missing
@@ -350,7 +345,7 @@ defineSite({ ...basics, data: {}, accounts: { join: "anyone", signinPage: "/in" 
 ```
 
 ```text
-Type '"/in"' is not assignable to type '"/in" & Problem<"accounts has no option \"signinPage\".">'.
+Type 'string' is not assignable to type 'Problem<"accounts has no option \"signinPage\".">'.
 ```
 
 ## 30. A payment that nobody collects
@@ -370,8 +365,7 @@ bookings: records({
 ```
 
 ```text
-Type 'Collection<"records", { readonly classId: ReferenceField<"classes", false, false, false>; }, [], false, { readonly max: { readonly classId: "seats"; }; }, "edit", boolean>' is not assignable to type 'Collection<"records", { readonly classId: ReferenceField<"classes", false, false, false>; }, [], false, { readonly max: { readonly classId: "seats"; }; }, "edit", boolean> & ...'.
-Type 'string' is not assignable to type 'Problem<"\"classes\" has no field \"seats\".">'.
+Property '"The capacity counts \"seats\", and \"classes\" has no such field."' is missing in type 'Collection<"records", { classId: ReferenceField<"classes", false, false, false>; }, [], false, { readonly max: { readonly classId: "seats"; }; }, "edit", boolean>' but required in type 'Problem<"The capacity counts \"seats\", and \"classes\" has no such field.">'.
 ```
 
 ## 38. A capacity that isn't a number
@@ -381,8 +375,7 @@ bookings: records({
 ```
 
 ```text
-Type 'Collection<"records", { readonly classId: ReferenceField<"classes", false, false, false>; }, [], false, { readonly max: { readonly classId: "title"; }; }, "edit", boolean>' is not assignable to type 'Collection<"records", { readonly classId: ReferenceField<"classes", false, false, false>; }, [], false, { readonly max: { readonly classId: "title"; }; }, "edit", boolean> & ...'.
-Type 'string' is not assignable to type 'Problem<"\"title\" in \"classes\" isn't a required whole number.">'.
+Property '"The capacity counts \"title\" in \"classes\", which isn't a required whole number."' is missing in type 'Collection<"records", { classId: ReferenceField<"classes", false, false, false>; }, [], false, { readonly max: { readonly classId: "title"; }; }, "edit", boolean>' but required in type 'Problem<"The capacity counts \"title\" in \"classes\", which isn't a required whole number.">'.
 ```
 
 ## 39. A capacity on something that isn't a reference
@@ -402,19 +395,17 @@ data.classes.update("id", { places: { add: -1 } });
 ```
 
 ```text
-This expression is not callable.
-Type 'Unavailable<"Only staff change content. Keep what your code changes in a collection made with records().">' has no call signatures.
+Argument of type 'string' is not assignable to parameter of type 'Problem<"Only staff change content. Keep what your code changes in a collection made with records().">'.
 ```
 
 ## 41. `left` without a capacity
 
 ```ts
-await food.data.stock.left({ classId: "id" });
+food.data.stock.left({ classId: "id" });
 ```
 
 ```text
-This expression is not callable.
-Type 'Unavailable<"Add capacity to this collection in src/site.ts, as in capacity: { max: { classId: \"places\" } }.">' has no call signatures.
+Object literal may only specify known properties, and 'classId' does not exist in type 'Problem<"Add capacity to this collection in src/site.ts, as in capacity: { max: { classId: \"places\" } }.">'.
 ```
 
 ## 42. A payment that creates content
@@ -424,7 +415,7 @@ creates: { classes: { title: "x" } },
 ```
 
 ```text
-Object literal may only specify known properties, and 'classes' does not exist in type 'Problem<"for is a record that exists. Start another payment to create one."> | (Required<Pick<NewRecords<{ readonly home: Collection<"single", { readonly headline: Field<"text", string, string, false, true, false, false> & InLanguages<...>; }, ... 4 more ..., true>; readonly recipes: Collection<...>; readonly classe...'.
+Object literal may only specify known properties, and 'classes' does not exist in type 'Problem<"for is a record that exists. Start another payment to create one."> | (Required<Pick<NewRecords<{ readonly home: Collection<"single", { headline: Field<"text", string, string, false, true, false, false> & InLanguages<...>; }, ... 4 more ..., true>; readonly recipes: Collection<...>; readonly classes: Collec...'.
 ```
 
 ## 43. A payment that creates a record with a field missing
@@ -444,7 +435,7 @@ await cookery.payments.start({ title: "x", amount: money(1, "GBP"), returnTo: "/
 ```
 
 ```text
-Type '{}' is not assignable to type 'Problem<"for is a record that exists. Start another payment to create one."> | (Required<Pick<NewRecords<{ readonly home: Collection<"single", { readonly headline: Field<"text", string, string, false, true, false, false> & InLanguages<...>; }, ... 4 more ..., true>; readonly recipes: Collection<...>; readonly classe...'.
+Type '{}' is not assignable to type 'Problem<"for is a record that exists. Start another payment to create one."> | (Required<Pick<NewRecords<{ readonly home: Collection<"single", { headline: Field<"text", string, string, false, true, false, false> & InLanguages<...>; }, ... 4 more ..., true>; readonly recipes: Collection<...>; readonly classes: Collec...'.
 ```
 
 ## 45. An event for an unpaid payment
@@ -464,8 +455,7 @@ data: { classes: records({ fields: { left: field.number({ readOnly: true }) } })
 ```
 
 ```text
-Type 'Collection<"records", { readonly left: Field<"number", number, number, false, false, false, true> & { readonly whole: true; }; }, [], false, {}, "edit", boolean>' is not assignable to type 'Collection<"records", { readonly left: Field<"number", number, number, false, false, false, true> & { readonly whole: true; }; }, [], false, {}, "edit", boolean> & ...'.
-Property '[problem]' is missing in type 'Field<"number", number, number, false, false, false, true> & { readonly whole: true; }' but required in type 'Problem<"Staff can't fill in left when they add a record. Give it a default, optional: true, or set staff: \"read\".">'.
+Property '"Staff can't fill in left when they add a record. Give it a default, optional: true, or set staff: \"read\"."' is missing in type 'Field<"number", number, number, false, false, false, true> & { readonly whole: true; }' but required in type 'Problem<"Staff can't fill in left when they add a record. Give it a default, optional: true, or set staff: \"read\".">'.
 ```
 
 ## 47. A read-only field on content
@@ -475,8 +465,7 @@ data: { articles: content({ fields: { views: field.number({ readOnly: true, defa
 ```
 
 ```text
-Type 'Collection<"content", { readonly views: Field<"number", number, number, false, true, false, true> & { readonly whole: true; }; }, [], false, {}, string, false>' is not assignable to type 'Collection<"content", { readonly views: Field<"number", number, number, false, true, false, true> & { readonly whole: true; }; }, [], false, {}, string, false> & ...'.
-Property '[problem]' is missing in type 'Field<"number", number, number, false, true, false, true> & { readonly whole: true; }' but required in type 'Problem<"Only staff write content, so nobody could fill in views. Keep it in a collection made with records().">'.
+Property '"Only staff write content, so nobody could fill in views. Keep it in a collection made with records()."' is missing in type 'Field<"number", number, number, false, true, false, true> & { readonly whole: true; }' but required in type 'Problem<"Only staff write content, so nobody could fill in views. Keep it in a collection made with records().">'.
 ```
 
 ## 48. `owned` without accounts
@@ -486,8 +475,7 @@ data: { notes: records({ owned: true, fields: { text: field.text() } }) },
 ```
 
 ```text
-Type 'Collection<"records", { readonly text: Field<"text", string, string, false, false, false, false> & InLanguages<false, never>; }, [], true, {}, "edit", boolean>' is not assignable to type 'Collection<"records", { readonly text: Field<"text", string, string, false, false, false, false> & InLanguages<false, never>; }, [], true, {}, "edit", boolean> & ... & ...'.
-Type 'Collection<"records", { readonly text: Field<"text", string, string, false, false, false, false> & InLanguages<false, never>; }, [], true, {}, "edit", boolean>' is not assignable to type '{ owned: Problem<"owned needs accounts. Add accounts to the site, or needs: [\"accounts\"] to the extension.">; }'.
+Property '"owned needs accounts. Add accounts to the site, or needs: [\"accounts\"] to the extension."' is missing in type 'Collection<"records", { text: Field<"text", string, string, false, false, false, false> & InLanguages<false, never>; }, [], true, {}, "edit", boolean>' but required in type 'Problem<"owned needs accounts. Add accounts to the site, or needs: [\"accounts\"] to the extension.">'.
 ```
 
 ## 49. Clearing a required reference
@@ -537,8 +525,7 @@ bookings: records({
 ```
 
 ```text
-Type 'Collection<"records", { readonly classId: ReferenceField<"classes", false, false, false>; }, [], false, { readonly max: { readonly classId: "places"; }; }, "edit", boolean>' is not assignable to type 'Collection<"records", { readonly classId: ReferenceField<"classes", false, false, false>; }, [], false, { readonly max: { readonly classId: "places"; }; }, "edit", boolean> & ...'.
-Type 'string' is not assignable to type 'Problem<"\"places\" in \"classes\" isn't a required whole number.">'.
+Property '"The capacity counts \"places\" in \"classes\", which isn't a required whole number."' is missing in type 'Collection<"records", { classId: ReferenceField<"classes", false, false, false>; }, [], false, { readonly max: { readonly classId: "places"; }; }, "edit", boolean>' but required in type 'Problem<"The capacity counts \"places\" in \"classes\", which isn't a required whole number.">'.
 ```
 
 ## 54. Asking what is left without the day
@@ -618,8 +605,7 @@ data: { stays: records({ fields: { paymentId: field.text({ optional: true }) } }
 ```
 
 ```text
-Type 'Collection<"records", { readonly paymentId: Field<"text", string, string, true, false, false, false> & InLanguages<false, never>; }, [], false, {}, "edit", boolean>' is not assignable to type 'Collection<"records", { readonly paymentId: Field<"text", string, string, true, false, false, false> & InLanguages<false, never>; }, [], false, {}, "edit", boolean> & ...'.
-Property '[problem]' is missing in type 'Field<"text", string, string, true, false, false, false> & InLanguages<false, never>' but required in type 'Problem<"Pakshi uses the name paymentId itself. Remove the field, or choose another name.">'.
+Property '"Pakshi uses the name paymentId itself. Remove the field, or choose another name."' is missing in type 'Field<"text", string, string, true, false, false, false> & InLanguages<false, never>' but required in type 'Problem<"Pakshi uses the name paymentId itself. Remove the field, or choose another name.">'.
 ```
 
 ## 63. A refund of nothing
@@ -679,7 +665,7 @@ records({ fields: { day: field.date() }, capacity: { max: {} } });
 ```
 
 ```text
-Property '[problem]' is missing in type '{}' but required in type 'Problem<"max needs a number, or a reference and a number there, as in { classId: \"places\" }.">'.
+Property '"max needs a number, or a reference and a number there, as in { classId: \"places\" }."' is missing in type '{}' but required in type 'Problem<"max needs a number, or a reference and a number there, as in { classId: \"places\" }.">'.
 ```
 
 ## 69. A capacity for each of a day that may be empty
@@ -729,8 +715,8 @@ await cookery.payments.start({
 ```
 
 ```text
-Argument of type '{ title: string; amount: Amount<"GBP">; returnTo: "/"; every: "year"; opens: { recipes: string; }; until: Date; }' is not assignable to parameter of type 'Sale<{ readonly name: "Mill Street Cookery School"; readonly timeZone: "Europe/London"; readonly languages: readonly ["en-GB"]; readonly email: { readonly from: "hello@millstreet.example"; }; readonly data: ...; readonly accounts: ...; readonly pa […]
-Property '[problem]' is missing in type 'Date' but required in type 'Problem<"A payment that renews has no end date. Leave every out, or cancel it later.">'.
+Argument of type '{ title: string; amount: Amount<"GBP">; returnTo: "/"; every: "year"; opens: { recipes: string; }; until: Date; }' is not assignable to parameter of type 'Sale<{ name: "Mill Street Cookery School"; timeZone: "Europe/London"; languages: readonly ["en-GB"]; email: { readonly from: "hello@millstreet.example"; }; data: { readonly home: Collection<"single", { headline: Field<...> & InLanguages<...>; }, . […]
+Property '"A payment that renews has no end date. Leave every out, or cancel it later."' is missing in type 'Date' but required in type 'Problem<"A payment that renews has no end date. Leave every out, or cancel it later.">'.
 ```
 
 ## 74. A renewing payment for a list
@@ -740,7 +726,7 @@ await cookery.payments.start({
 ```
 
 ```text
-Argument of type '{ title: string; amount: Amount<"GBP">; returnTo: "/"; every: "year"; creates: { bookings: { classId: string; }[]; }; }' is not assignable to parameter of type 'Sale<{ readonly name: "Mill Street Cookery School"; readonly timeZone: "Europe/London"; readonly languages: readonly ["en-GB"]; readonly email: { readonly from: "hello@millstreet.example"; }; readonly data: ...; readonly accounts: ...; reado […]
+Argument of type '{ title: string; amount: Amount<"GBP">; returnTo: "/"; every: "year"; creates: { bookings: { classId: string; }[]; }; }' is not assignable to parameter of type 'Sale<{ name: "Mill Street Cookery School"; timeZone: "Europe/London"; languages: readonly ["en-GB"]; email: { readonly from: "hello@millstreet.example"; }; data: { readonly home: Collection<"single", { headline: Field<...> & InLanguages<...> […]
 ```
 
 ## 75. `once` without a record
@@ -750,7 +736,7 @@ await cookery.payments.start({
 ```
 
 ```text
-Argument of type '{ title: string; amount: Amount<"GBP">; returnTo: "/"; opens: { recipes: string; }; once: string; }' is not assignable to parameter of type 'Sale<{ readonly name: "Mill Street Cookery School"; readonly timeZone: "Europe/London"; readonly languages: readonly ["en-GB"]; readonly email: { readonly from: "hello@millstreet.example"; }; readonly data: ...; readonly accounts: ...; readonly payments: ...; } […]
+Argument of type '{ title: string; amount: Amount<"GBP">; returnTo: "/"; opens: { recipes: string; }; once: string; }' is not assignable to parameter of type 'Sale<{ name: "Mill Street Cookery School"; timeZone: "Europe/London"; languages: readonly ["en-GB"]; email: { readonly from: "hello@millstreet.example"; }; data: { readonly home: Collection<"single", { headline: Field<...> & InLanguages<...>; }, ... 4 more ..., […]
 Type 'string' is not assignable to type 'Problem<"A subscription has no name: a new one for the same record takes over from the old one."> | Problem<"once names a bill: pass for, with the record that it is for."> | undefined'.
 ```
 
@@ -781,7 +767,7 @@ await cookery.data.bookings.mine.list({ where: { accountId: "x" } });
 ```
 
 ```text
-Object literal may only specify known properties, and 'accountId' does not exist in type 'Omit<Where<{ readonly classId: ReferenceField<"classes", false, false, false>; }> & { readonly id?: OneOf | undefined; readonly version?: string | undefined; readonly createdAt?: Range<...> | undefined; readonly updatedAt?: Range<...> | undefined; } & ... & ..., "accountId"> & Checked<...>'.
+Object literal may only specify known properties, and 'accountId' does not exist in type 'Omit<Where<{ classId: ReferenceField<"classes", false, false, false>; }> & { readonly id?: OneOf | undefined; readonly version?: string | undefined; readonly createdAt?: Range<...> | undefined; readonly updatedAt?: Range<...> | undefined; } & ... & ..., "accountId"> & Checked<...>'.
 ```
 
 ## 79. A private link without asking for it
@@ -811,18 +797,17 @@ defineSite({ ...basics, data: {}, accounts: { join: "anyone", fields: { email: f
 ```
 
 ```text
-Type 'Field<"text", string, string, false, false, false, false> & InLanguages<false, never>' is not assignable to type 'Field<"text", string, string, false, false, false, false> & InLanguages<false, never> & Problem<"Pakshi already keeps email here. Remove it.">'.
+Property '"Pakshi already keeps email here. Remove it."' is missing in type 'Field<"text", string, string, false, false, false, false> & InLanguages<false, never>' but required in type 'Problem<"Pakshi already keeps email here. Remove it.">'.
 ```
 
 ## 82. A read-only field in a list, which staff can't fill in
 
 ```ts
-menus: records({
+fields: { dishes: field.list({ fields: { sold: field.number({ readOnly: true }) } }) },
 ```
 
 ```text
-Type 'Collection<"records", { readonly dishes: ListField<{ readonly sold: Field<"number", number, number, false, false, false, true> & { readonly whole: true; }; }, false, false, false>; }, ... 4 more ..., boolean>' is not assignable to type 'Collection<"records", { readonly dishes: ListField<{ readonly sold: Field<"number", number, number, false, false, false, true> & { readonly whole: true; }; }, false, false, fals […]
-Property '[problem]' is missing in type 'Field<"number", number, number, false, false, false, true> & { readonly whole: true; }' but required in type 'Problem<"Staff can't fill in sold when they add a record. Give it a default, optional: true, or set staff: \"read\".">'.
+Property '"Staff can't fill in sold when they add a record. Give it a default, optional: true, or set staff: \"read\"."' is missing in type 'ListField<{ readonly sold: Field<"number", number, number, false, false, false, true> & { readonly whole: true; }; }, false, false, false>' but required in type 'Problem<"Staff can't fill in sold when they add a record. Give it a default, optional: true, or set staff: \"read\"." […]
 ```
 
 ## 85. A bill without a name
@@ -832,7 +817,7 @@ await bunkhouse.payments.start({ ...tidy, for: { stays: "id" } });
 ```
 
 ```text
-Argument of type '{ title: "x"; amount: Amount<"GBP">; returnTo: "/"; for: { stays: string; }; }' is not assignable to parameter of type 'Sale<{ readonly name: "Cwm Glas Bunkhouse"; readonly timeZone: "Europe/London"; readonly languages: readonly ["en-GB"]; readonly email: { readonly from: "stay@cwmglas.example"; }; readonly data: { readonly home: Collection<...>; ... 4 more ...; readonly lockers: Collection<...>; }; […]
+Argument of type '{ title: "x"; amount: Amount<"GBP">; returnTo: "/"; for: { stays: string; }; }' is not assignable to parameter of type 'Sale<{ name: "Cwm Glas Bunkhouse"; timeZone: "Europe/London"; languages: readonly ["en-GB"]; email: { readonly from: "stay@cwmglas.example"; }; data: { readonly home: Collection<"single", { headline: Field<"text", string, ... 4 more ..., false> & InLanguages<...>; }, ... 4 more ... […]
 Property 'every' is missing in type '{ title: "x"; amount: Amount<"GBP">; returnTo: "/"; for: { stays: string; }; }' but required in type '{ every: "month" | "year"; opens?: TurnedOff<"Access belongs to accounts. Add accounts: { join: \"anyone\" } to defineSite in src/site.ts."> | undefined; once?: Problem<...> | undefined; }'.
 ```
 
@@ -843,7 +828,7 @@ await bunkhouse.payments.start({ ...tidy, for: { lockers: "id" }, every: "month"
 ```
 
 ```text
-Argument of type '{ title: "x"; amount: Amount<"GBP">; returnTo: "/"; for: { lockers: string; }; every: "month"; once: string; }' is not assignable to parameter of type 'Sale<{ readonly name: "Cwm Glas Bunkhouse"; readonly timeZone: "Europe/London"; readonly languages: readonly ["en-GB"]; readonly email: { readonly from: "stay@cwmglas.example"; }; readonly data: { readonly home: Collection<...>; ... 4 more ...; reado […]
+Argument of type '{ title: "x"; amount: Amount<"GBP">; returnTo: "/"; for: { lockers: string; }; every: "month"; once: string; }' is not assignable to parameter of type 'Sale<{ name: "Cwm Glas Bunkhouse"; timeZone: "Europe/London"; languages: readonly ["en-GB"]; email: { readonly from: "stay@cwmglas.example"; }; data: { readonly home: Collection<"single", { headline: Field<"text", string, ... 4 more ..., false> & InL […]
 Type 'string' is not assignable to type 'Problem<"A subscription has no name: a new one for the same record takes over from the old one.">'.
 ```
 
@@ -864,7 +849,7 @@ await bunkhouse.payments.start({ ...tidy, until: new Date() });
 ```
 
 ```text
-Argument of type '{ title: "x"; amount: Amount<"GBP">; returnTo: "/"; until: Date; }' is not assignable to parameter of type 'Sale<{ readonly name: "Cwm Glas Bunkhouse"; readonly timeZone: "Europe/London"; readonly languages: readonly ["en-GB"]; readonly email: { readonly from: "stay@cwmglas.example"; }; readonly data: { readonly home: Collection<...>; ... 4 more ...; readonly lockers: Collection<...>; }; readonly pa […]
+Argument of type '{ title: "x"; amount: Amount<"GBP">; returnTo: "/"; until: Date; }' is not assignable to parameter of type 'Sale<{ name: "Cwm Glas Bunkhouse"; timeZone: "Europe/London"; languages: readonly ["en-GB"]; email: { readonly from: "stay@cwmglas.example"; }; data: { readonly home: Collection<"single", { headline: Field<"text", string, ... 4 more ..., false> & InLanguages<...>; }, ... 4 more ..., true>; ... […]
 Property 'opens' is missing in type '{ title: "x"; amount: Amount<"GBP">; returnTo: "/"; until: Date; }' but required in type '{ opens: TurnedOff<"Access belongs to accounts. Add accounts: { join: \"anyone\" } to defineSite in src/site.ts.">; until?: Date | undefined; }'.
 ```
 
@@ -931,34 +916,31 @@ Argument of type '{ link: string; }' is not assignable to parameter of type 'nev
 ## 95. A read-only list on content
 
 ```ts
-pages: content({
+fields: { tags: field.list({ readOnly: true, fields: { name: field.text() } }) },
 ```
 
 ```text
-Type 'Collection<"content", { readonly tags: ListField<{ readonly name: Field<"text", string, string, false, false, false, false> & InLanguages<false, never>; }, false, false, true>; }, ... 4 more ..., false>' is not assignable to type 'Collection<"content", { readonly tags: ListField<{ readonly name: Field<"text", string, string, false, false, false, false> & InLanguages<false, never>; }, false, false, true>; }, ... […]
-Property '[problem]' is missing in type 'ListField<{ readonly name: Field<"text", string, string, false, false, false, false> & InLanguages<false, never>; }, false, false, true>' but required in type 'Problem<"Only staff write content, so nobody could fill in tags. Keep it in a collection made with records().">'.
+Property '"Only staff write content, so nobody could fill in tags. Keep it in a collection made with records()."' is missing in type 'ListField<{ readonly name: Field<"text", string, string, false, false, false, false> & InLanguages<false, never>; }, false, false, true>' but required in type 'Problem<"Only staff write content, so nobody could fill in tags. Keep it in a collection made with records().">'.
 ```
 
 ## 96. A read-only field in a block
 
 ```ts
-pages: content({
+body: field.blocks({ types: { hero: { views: field.number({ readOnly: true }) } } }),
 ```
 
 ```text
-Type 'Collection<"content", { readonly body: BlocksField<FieldsOfBlocks<{ readonly hero: { readonly views: Field<"number", number, number, false, false, false, true> & { readonly whole: true; }; }; }>, false, false, false>; }, ... 4 more ..., false>' is not assignable to type 'Collection<"content", { readonly body: BlocksField<FieldsOfBlocks<{ readonly hero: { readonly views: Field<"number", number, number, false, fa […]
-Property '[problem]' is missing in type 'Field<"number", number, number, false, false, false, true> & { readonly whole: true; }' but required in type 'Problem<"Only staff write content, so nobody could fill in views. Keep it in a collection made with records().">'.
+Property '"Only staff write content, so nobody could fill in views. Keep it in a collection made with records()."' is missing in type 'BlocksField<FieldsOfBlocks<{ readonly hero: { readonly views: Field<"number", number, number, false, false, false, true> & { readonly whole: true; }; }; }>, false, false, false>' but required in type 'Problem<"Only staff write content, so nobody could fill in views. Keep it in a colle […]
 ```
 
 ## 97. A block with a field called `type`
 
 ```ts
-pages: content({
+fields: { body: field.blocks({ types: { banner: { type: field.number() } } }) },
 ```
 
 ```text
-Type 'Collection<"content", { readonly body: BlocksField<FieldsOfBlocks<{ readonly banner: { readonly type: Field<"number", number, number, false, false, false, false> & { readonly whole: true; }; }; }>, false, false, false>; }, ... 4 more ..., false>' is not assignable to type 'Collection<"content", { readonly body: BlocksField<FieldsOfBlocks<{ readonly banner: { readonly type: Field<"number", number, number, false, […]
-Property '[problem]' is missing in type 'Field<"number", number, number, false, false, false, false> & { readonly whole: true; }' but required in type 'Problem<"Pakshi already keeps type here. Remove it.">'.
+Property '"Pakshi already keeps type here. Remove it."' is missing in type 'BlocksField<FieldsOfBlocks<{ readonly banner: { readonly type: Field<"number", number, number, false, false, false, false> & { readonly whole: true; }; }; }>, false, false, false>' but required in type 'Problem<"Pakshi already keeps type here. Remove it.">'.
 ```
 
 ## 99. A buyer who may be somebody else
@@ -978,7 +960,7 @@ await bunkhouse.payments.start({ ...tidy, every: "month", for: { dorms: "id" } }
 ```
 
 ```text
-Object literal may only specify known properties, and 'dorms' does not exist in type 'OneRecord<{ readonly name: "Cwm Glas Bunkhouse"; readonly timeZone: "Europe/London"; readonly languages: readonly ["en-GB"]; readonly email: { readonly from: "stay@cwmglas.example"; }; readonly data: { readonly home: Collection<"single", ... 5 more ..., true>; ... 4 more ...; readonly lockers: Collection<...>; }; re...'.
+Object literal may only specify known properties, and 'dorms' does not exist in type 'OneRecord<{ name: "Cwm Glas Bunkhouse"; timeZone: "Europe/London"; languages: readonly ["en-GB"]; email: { readonly from: "stay@cwmglas.example"; }; data: { readonly home: Collection<"single", { headline: Field<"text", string, ... 4 more ..., false> & InLanguages<...>; }, ... 4 more ..., true>; ... 4 more ...; reado...'.
 ```
 
 ## 101. A mistake in the second of two capacities
@@ -998,8 +980,7 @@ lessons: records({
 ```
 
 ```text
-Type 'Collection<"records", { teacherId: ReferenceField<"teachers", false, false, false>; starts: Field<"datetime", Date, Date, false, false, false, false>; ends: Field<...>; }, ... 4 more ..., boolean>' is not assignable to type 'Collection<"records", { teacherId: ReferenceField<"teachers", false, false, false>; starts: Field<"datetime", Date, Date, false, false, false, false>; ends: Field<...>; }, ... 4 more ..., b […]
-[…] Problem<"\"teachers\" has no field \"places\".">; }; }]'.
+Property '"The capacity counts \"places\", and \"teachers\" has no such field."' is missing in type 'Collection<"records", { teacherId: ReferenceField<"teachers", false, false, false>; starts: Field<"datetime", Date, Date, false, false, false, false>; ends: Field<...>; }, ... 4 more ..., boolean>' but required in type 'Problem<"The capacity counts \"places\", and \"teachers\" has no such field.">'.
 ```
 
 ## 103. Access for a box that may be ticked
@@ -1009,7 +990,7 @@ await cookery.payments.start({
 ```
 
 ```text
-Argument of type '{ title: "x"; amount: Amount<"GBP">; returnTo: "/"; opens: { recipes: string; }; every?: "year" | undefined; }' is not assignable to parameter of type 'Sale<{ readonly name: "Mill Street Cookery School"; readonly timeZone: "Europe/London"; readonly languages: readonly ["en-GB"]; readonly email: { readonly from: "hello@millstreet.example"; }; readonly data: ...; readonly accounts: ...; readonly payme […]
+Argument of type '{ title: "x"; amount: Amount<"GBP">; returnTo: "/"; opens: { recipes: string; }; every?: "year" | undefined; }' is not assignable to parameter of type 'Sale<{ name: "Mill Street Cookery School"; timeZone: "Europe/London"; languages: readonly ["en-GB"]; email: { readonly from: "hello@millstreet.example"; }; data: { readonly home: Collection<"single", { headline: Field<...> & InLanguages<...>; }, ...  […]
 […] Problem<"for is a record that exists. Start another payment to create one."> | undefined; until?: undefined; }'.
 ```
 
@@ -1020,7 +1001,7 @@ await bunkhouse.payments.start({
 ```
 
 ```text
-Argument of type '{ title: "x"; amount: Amount<"GBP">; returnTo: "/"; creates: { lockers: { name: string; }; }; every?: "month" | undefined; }' is not assignable to parameter of type 'Sale<{ readonly name: "Cwm Glas Bunkhouse"; readonly timeZone: "Europe/London"; readonly languages: readonly ["en-GB"]; readonly email: { readonly from: "stay@cwmglas.example"; }; readonly data: { readonly home: Collection<...>; ... 4 m […]
+Argument of type '{ title: "x"; amount: Amount<"GBP">; returnTo: "/"; creates: { lockers: { name: string; }; }; every?: "month" | undefined; }' is not assignable to parameter of type 'Sale<{ name: "Cwm Glas Bunkhouse"; timeZone: "Europe/London"; languages: readonly ["en-GB"]; email: { readonly from: "stay@cwmglas.example"; }; data: { readonly home: Collection<"single", { headline: Field<"text", string, ... 4 more ... […]
 ```
 
 ## 105. The notes of somebody else's payment
@@ -1030,7 +1011,7 @@ Argument of type '{ title: "x"; amount: Amount<"GBP">; returnTo: "/"; creates: {
 ```
 
 ```text
-Property 'metadata' does not exist on type 'PaidFor<{ readonly name: "Cwm Glas Bunkhouse"; readonly timeZone: "Europe/London"; readonly languages: readonly ["en-GB"]; readonly email: { readonly from: "stay@cwmglas.example"; }; readonly data: { readonly home: Collection<"single", ... 5 more ..., true>; ... 4 more ...; readonly lockers: Collection<...>; }; read...'.
+Property 'metadata' does not exist on type 'PaidFor<{ name: "Cwm Glas Bunkhouse"; timeZone: "Europe/London"; languages: readonly ["en-GB"]; email: { readonly from: "stay@cwmglas.example"; }; data: { readonly home: Collection<"single", { headline: Field<"text", string, ... 4 more ..., false> & InLanguages<...>; }, ... 4 more ..., true>; ... 4 more ...; readonl...'.
 ```
 
 ## 106. Two records without fields for one subscription
@@ -1040,7 +1021,7 @@ await permits.payments.start({ ...tidy, every: "year", creates: { permits: [{}, 
 ```
 
 ```text
-Argument of type '{ title: "x"; amount: Amount<"GBP">; returnTo: "/"; every: "year"; creates: { permits: {}[]; }; }' is not assignable to parameter of type 'Sale<{ readonly name: "x"; readonly timeZone: "Europe/London"; readonly languages: readonly ["en"]; readonly email: { readonly from: "x@example.com"; }; readonly payments: { readonly currencies: { readonly GBP: "stripe"; }; }; readonly accounts: ...; readonly dat […]
+Argument of type '{ title: "x"; amount: Amount<"GBP">; returnTo: "/"; every: "year"; creates: { permits: {}[]; }; }' is not assignable to parameter of type 'Sale<{ name: "x"; timeZone: "Europe/London"; languages: readonly ["en"]; email: { readonly from: "x@example.com"; }; payments: { readonly currencies: { readonly GBP: "stripe"; }; }; accounts: { readonly join: "anyone"; }; data: ...; }> & (ForRecord<...> | ... 1 m […]
 ```
 
 ## 107. A private link as the key of one's own record
@@ -1070,7 +1051,7 @@ data: { enquiries: form({ staffQuestions: true, fields: { answers: field.text() 
 ```
 
 ```text
-Type 'Field<"text", string, string, false, false, false, false> & InLanguages<false, never>' is not assignable to type 'Field<"text", string, string, false, false, false, false> & InLanguages<false, never> & Problem<"Pakshi keeps the answers to staff's questions here. Choose another name.">'.
+Property '"Pakshi keeps the answers to staff's questions here. Choose another name."' is missing in type 'Field<"text", string, string, false, false, false, false> & InLanguages<false, never>' but required in type 'Problem<"Pakshi keeps the answers to staff's questions here. Choose another name.">'.
 ```
 
 ## 110. Asking what is left without the teacher
@@ -1090,19 +1071,18 @@ records({ fields: { day: field.date() }, capacity: [] });
 ```
 
 ```text
-Type '[]' is not assignable to type '((CapacityRule | readonly [CapacityRule, ...CapacityRule[]]) & (readonly [RuleProblems<{ readonly day: Field<"date", string, string, false, false, false, false>; }, CapacityRule, false>, ...RuleProblems<...>[]] | RuleProblems<...>)) | undefined'.
+Type '[]' is not assignable to type '((CapacityRule | readonly [CapacityRule, ...CapacityRule[]]) & (readonly [RuleProblems<NoInfer<{ day: Field<"date", string, string, false, false, false, false>; }>, CapacityRule, false>, ...RuleProblems<...>[]] | RuleProblems<...>)) | undefined'.
 Type '[]' is not assignable to type 'readonly [CapacityRule, ...CapacityRule[]] & { readonly name?: string | undefined; readonly max: Problem<"max needs a number, or a reference and a number there, as in { classId: \"places\" }.">; readonly per?: ... | undefined; readonly during?: unknown; readonly counts?: Problem<...> | undefined; readonly when?: Whe...'.
 ```
 
 ## 112. What is left, when the rules count different things
 
 ```ts
-await pool.data.swims.left({ starts: new Date(), ends: new Date() });
+pool.data.swims.left({ starts: new Date(), ends: new Date() });
 ```
 
 ```text
-This expression is not callable.
-Type 'Unavailable<"The rules of this capacity count different fields, so there isn't one number. Give each rule a name, as in { name: \"bus\", max: 48 }, and ask about one with left(\"bus\").">' has no call signatures.
+Object literal may only specify known properties, and 'starts' does not exist in type 'Problem<"The rules of this capacity count different fields, so there isn't one number. Give each rule a name, as in { name: \"bus\", max: 48 }, and ask about one with left(\"bus\").">'.
 ```
 
 ## 113. Looking up one's own record by something that isn't a key
@@ -1132,7 +1112,7 @@ Argument of type 'Date' is not assignable to parameter of type 'Date & { readonl
 ```
 
 ```text
-Property 'subscription' does not exist on type 'PaidFor<{ readonly name: "Cwm Glas Bunkhouse"; readonly timeZone: "Europe/London"; readonly languages: readonly ["en-GB"]; readonly email: { readonly from: "stay@cwmglas.example"; }; readonly data: { readonly home: Collection<"single", ... 5 more ..., true>; ... 4 more ...; readonly lockers: Collection<...>; }; read...'.
+Property 'subscription' does not exist on type 'PaidFor<{ name: "Cwm Glas Bunkhouse"; timeZone: "Europe/London"; languages: readonly ["en-GB"]; email: { readonly from: "stay@cwmglas.example"; }; data: { readonly home: Collection<"single", { headline: Field<"text", string, ... 4 more ..., false> & InLanguages<...>; }, ... 4 more ..., true>; ... 4 more ...; readonl...'.
 ```
 
 ## 116. A typo beside a good key
@@ -1162,8 +1142,7 @@ defineSite({ ...silent, data: {}, accounts: { join: "anyone" } });
 ```
 
 ```text
-Argument of type '{ name: "x"; timeZone: "Europe/London"; languages: readonly ["en"]; data: {}; accounts: { join: "anyone"; }; }' is not assignable to parameter of type '{ readonly name: "x"; readonly timeZone: "Europe/London"; readonly languages: readonly ["en"]; readonly data: {}; readonly accounts: { readonly join: "anyone"; }; } & UnknownKeys<{ readonly name: "x"; readonly timeZone: "Europe/London"; readonly lang […]
-Property 'email' is missing in type '{ name: "x"; timeZone: "Europe/London"; languages: readonly ["en"]; data: {}; accounts: { join: "anyone"; }; }' but required in type '{ email: Problem<"accounts needs email, for sign-in codes. Add email: { from: \"hello@your-domain.example\" }.">; }'.
+Object literal may only specify known properties, and 'join' does not exist in type 'Problem<"accounts needs email, for sign-in codes. Add email: { from: \"hello@your-domain.example\" } to defineSite.">'.
 ```
 
 ## 119. Payments without an address for the receipts
@@ -1173,8 +1152,7 @@ defineSite({ ...silent, data: {}, payments: { currencies: { GBP: "stripe" } } })
 ```
 
 ```text
-Argument of type '{ name: "x"; timeZone: "Europe/London"; languages: readonly ["en"]; data: {}; payments: { currencies: { GBP: "stripe"; }; }; }' is not assignable to parameter of type '{ readonly name: "x"; readonly timeZone: "Europe/London"; readonly languages: readonly ["en"]; readonly data: {}; readonly payments: { readonly currencies: { readonly GBP: "stripe"; }; }; } & UnknownKeys<...> & ... & ... & UnknownOpti […]
-Property 'email' is missing in type '{ name: "x"; timeZone: "Europe/London"; languages: readonly ["en"]; data: {}; payments: { currencies: { GBP: "stripe"; }; }; }' but required in type '{ email: Problem<"payments needs email, for receipts. Add email: { from: \"hello@your-domain.example\" }.">; }'.
+Object literal may only specify known properties, and 'currencies' does not exist in type 'Problem<"payments needs email, for receipts. Add email: { from: \"hello@your-domain.example\" } to defineSite.">'.
 ```
 
 ## 120. An email from a site that sends none
@@ -1254,8 +1232,7 @@ data: { pages: content({ path: "/$slug", fields: { seo: field.text() } }) },
 ```
 
 ```text
-Type 'Collection<"content", { readonly seo: Field<"text", string, string, false, false, false, false> & InLanguages<false, never>; }, [], false, {}, string, true>' is not assignable to type 'Collection<"content", { readonly seo: Field<"text", string, string, false, false, false, false> & InLanguages<false, never>; }, [], false, {}, string, true> & ...'.
-Property '[problem]' is missing in type 'Field<"text", string, string, false, false, false, false> & InLanguages<false, never>' but required in type 'Problem<"Pakshi uses the name seo itself. Remove the field, or choose another name.">'.
+Property '"Pakshi uses the name seo itself. Remove the field, or choose another name."' is missing in type 'Field<"text", string, string, false, false, false, false> & InLanguages<false, never>' but required in type 'Problem<"Pakshi uses the name seo itself. Remove the field, or choose another name.">'.
 ```
 
 ## 128. The time of the last change, by which Studio sorts what staff write
@@ -1265,8 +1242,7 @@ data: { notes: content({ fields: { updatedAt: field.datetime() } }) },
 ```
 
 ```text
-Type 'Collection<"content", { readonly updatedAt: Field<"datetime", Date, Date, false, false, false, false>; }, [], false, {}, string, false>' is not assignable to type 'Collection<"content", { readonly updatedAt: Field<"datetime", Date, Date, false, false, false, false>; }, [], false, {}, string, false> & ...'.
-Property '[problem]' is missing in type 'Field<"datetime", Date, Date, false, false, false, false>' but required in type 'Problem<"Pakshi uses the name updatedAt itself. Remove the field, or choose another name.">'.
+Property '"Pakshi uses the name updatedAt itself. Remove the field, or choose another name."' is missing in type 'Field<"datetime", Date, Date, false, false, false, false>' but required in type 'Problem<"Pakshi uses the name updatedAt itself. Remove the field, or choose another name.">'.
 ```
 
 ## 129. Searching without the feature
@@ -1286,7 +1262,7 @@ defineSite({ ...basics, data: library, search: { books: ["titel"] } });
 ```
 
 ```text
-Type '"titel"' is not assignable to type '"titel" & Problem<"\"books\" has no field \"titel\".">'.
+Type 'string' is not assignable to type 'Problem<"\"books\" has no field \"titel\".">'.
 ```
 
 ## 131. Showing words that may be private, without checking
@@ -1306,7 +1282,7 @@ defineSite({ ...basics, data: library, search: { books: ["pages"] } });
 ```
 
 ```text
-Type '"pages"' is not assignable to type '"pages" & Problem<"Search needs words, and \"pages\" has none.">'.
+Type 'string' is not assignable to type 'Problem<"Search needs words, and \"pages\" has none.">'.
 ```
 
 ## 133. Records, which nobody published
@@ -1316,7 +1292,7 @@ defineSite({ ...basics, data: library, search: { loans: ["name"] } });
 ```
 
 ```text
-Type '["name"]' is not assignable to type 'readonly ["name"] & Problem<"Search looks in what staff publish. \"loans\" isn't content(), or a single() with a path.">'.
+Property '"Search looks in what staff publish. \"loans\" isn't content(), or a single() with a path."' is missing in type 'string[]' but required in type 'Problem<"Search looks in what staff publish. \"loans\" isn't content(), or a single() with a path.">'.
 ```
 
 ## 134. A collection that isn't searched
@@ -1326,7 +1302,7 @@ await archive.search.find("silence", { in: ["films"] });
 ```
 
 ```text
-Type '"films"' is not assignable to type 'SearchNames<{ readonly name: "A teacher's archive"; readonly timeZone: "Asia/Kolkata"; readonly languages: readonly ["en-IN"]; readonly data: { readonly talks: Collection<"content", { readonly title: Field<"text", string, string, false, false, false, false> & InLanguages<...>; readonly slug: Field<...> & InLanguages...'.
+Type '"films"' is not assignable to type 'SearchNames<{ name: "A teacher's archive"; timeZone: "Asia/Kolkata"; languages: readonly ["en-IN"]; data: { readonly talks: Collection<"content", { title: Field<"text", string, string, false, false, false, false> & InLanguages<...>; slug: Field<...> & InLanguages<...>; video: Field<...>; transcript: Field<...> & ......'.
 ```
 
 ## 135. A title on a quote, which has none
@@ -1362,12 +1338,11 @@ Type '["starts", "end"]' is not assignable to type 'readonly ["starts", "end"] &
 ## 138. A public transcript of a private video
 
 ```ts
-talks: content({
+fields: { video: field.file({ private: true }), words: field.transcript({ from: "video" }) },
 ```
 
 ```text
-Type 'Collection<"content", { readonly video: Field<"file", FileValue, File | FileValue, false, false, true, false>; readonly words: Field<"transcript", TranscriptValue, ... 4 more ..., false> & ... & InLanguages<...>; }, ... 4 more ..., false>' is not assignable to type 'Collection<"content", { readonly video: Field<"file", FileValue, File | FileValue, false, false, true, false>; readonly words: Field<"transcript",  […]
-Property '[problem]' is missing in type 'Field<"transcript", TranscriptValue, File | TranscriptValue, false, false, false, false> & { readonly from: "video"; } & InLanguages<...>' but required in type 'Problem<"video is private, and this would show every word of it. Add private: true.">'.
+Property '"video is private, and this would show every word of it. Add private: true."' is missing in type 'Field<"transcript", TranscriptValue, File | TranscriptValue, false, false, false, false> & { readonly from: "video"; } & InLanguages<...>' but required in type 'Problem<"video is private, and this would show every word of it. Add private: true.">'.
 ```
 
 ## 139. A transcript of something that isn't there
@@ -1377,8 +1352,7 @@ talks: content({ fields: { video: field.file(), words: field.transcript({ from: 
 ```
 
 ```text
-Type 'Collection<"content", { readonly video: Field<"file", FileValue, File | FileValue, false, false, false, false>; readonly words: Field<"transcript", TranscriptValue, ... 4 more ..., false> & ... & InLanguages<...>; }, ... 4 more ..., false>' is not assignable to type 'Collection<"content", { readonly video: Field<"file", FileValue, File | FileValue, false, false, false, false>; readonly words: Field<"transcript" […]
-Property '[problem]' is missing in type 'Field<"transcript", TranscriptValue, File | TranscriptValue, false, false, false, false> & { readonly from: "film"; } & InLanguages<...>' but required in type 'Problem<"There is no field \"film\" beside this one.">'.
+Property '"There is no field \"film\" beside this one."' is missing in type 'Field<"transcript", TranscriptValue, File | TranscriptValue, false, false, false, false> & { readonly from: "film"; } & InLanguages<...>' but required in type 'Problem<"There is no field \"film\" beside this one.">'.
 ```
 
 ## 140. The whole transcript of every talk in a list
@@ -1394,12 +1368,11 @@ Property 'transcript' does not exist on type '{ readonly id: string; readonly pu
 ## 141. A contact form that emails staff, on a site without a sender
 
 ```ts
-defineSite({
+data: { enquiries: form({ fields: { message: field.text() }, notify: "staff" }) },
 ```
 
 ```text
-Argument of type '{ name: "x"; timeZone: "Europe/London"; languages: readonly ["en"]; data: { enquiries: Collection<"form", { readonly message: Field<"text", string, string, false, false, false, false> & InLanguages<false, never>; }, ... 4 more ..., boolean> & ...; }; }' is not assignable to parameter of type '{ readonly name: "x"; readonly timeZone: "Europe/London"; readonly languages: readonly ["en"]; readonly data […]
-[…] Problem<"notify sends an email. Add email: { from: \"hello@your-domain.example\" }.">; }'.
+Property '"notify sends an email. Add email: { from: \"hello@your-domain.example\" } to defineSite."' is missing in type 'Collection<"form", { message: Field<"text", string, string, false, false, false, false> & InLanguages<false, never>; }, [], false, {}, string, boolean> & ...' but required in type 'Problem<"notify sends an email. Add email: { from: \"hello@your-domain.example\" } to defineSite.">'.
 ```
 
 ## 142. A private part inside a text
@@ -1419,7 +1392,7 @@ await archive.search.like({});
 ```
 
 ```text
-Argument of type '{}' is not assignable to parameter of type 'OneEntry<SearchNames<{ readonly name: "A teacher's archive"; readonly timeZone: "Asia/Kolkata"; readonly languages: readonly ["en-IN"]; readonly data: { readonly talks: Collection<"content", { readonly title: Field<"text", string, string, false, false, false, false> & InLanguages<...>; readonly slug: Field<...> & In...'.
+Argument of type '{}' is not assignable to parameter of type 'OneEntry<SearchNames<{ name: "A teacher's archive"; timeZone: "Asia/Kolkata"; languages: readonly ["en-IN"]; data: { readonly talks: Collection<"content", { title: Field<"text", string, string, false, false, false, false> & InLanguages<...>; slug: Field<...> & InLanguages<...>; video: Field<...>; transcript: Field<....'.
 ```
 
 ## 144. The address of a product without a page
@@ -1445,12 +1418,11 @@ Type 'RichTextValue<BlockValues<FieldsOfBlocks<{ readonly photo: { readonly phot
 ## 146. A name that Pakshi keeps, inside a text
 
 ```ts
-posts: content({
+fields: { body: field.richText({ blocks: { part: { id: field.text() } } }) },
 ```
 
 ```text
-Type 'Collection<"content", { readonly body: Field<"richText", RichTextValue<BlockValues<FieldsOfBlocks<{ readonly part: { readonly id: Field<"text", string, string, false, false, false, false> & InLanguages<false, never>; }; }>>>, ... 4 more ..., false> & ... & InLanguages<...>; }, ... 4 more ..., false>' is not assignable to type 'Collection<"content", { readonly body: Field<"richText", RichTextValue<BlockValues<Fi […]
-Property '[problem]' is missing in type 'Field<"text", string, string, false, false, false, false> & InLanguages<false, never>' but required in type 'Problem<"Pakshi already keeps id here. Remove it.">'.
+Property '"Pakshi already keeps id here. Remove it."' is missing in type 'Field<"richText", RichTextValue<BlockValues<FieldsOfBlocks<{ readonly part: { readonly id: Field<"text", string, string, false, false, false, false> & InLanguages<false, never>; }; }>>>, ... 4 more ..., false> & ... & InLanguages<...>' but required in type 'Problem<"Pakshi already keeps id here. Remove it.">'.
 ```
 
 ## 147. Search in nothing
@@ -1460,7 +1432,7 @@ search: { posts: [] },
 ```
 
 ```text
-Type '[]' is not assignable to type 'readonly [] & Problem<"Name the fields to look in.">'.
+Property '"Name the fields to look in."' is missing in type 'never[]' but required in type 'Problem<"Name the fields to look in.">'.
 ```
 
 ## 148. A question for staff about a collection that isn't there
@@ -1470,7 +1442,7 @@ input: { roomId: field.reference({ to: "rooms" }) },
 ```
 
 ```text
-Type 'ReferenceField<"rooms", false, false, false>' is not assignable to type 'ReferenceField<"rooms", false, false, false> & Problem<"There is no collection \"rooms\" in data.">'.
+Property '"roomId points at \"rooms\", and data has no collection of that name."' is missing in type 'ReferenceField<"rooms", false, false, false>' but required in type 'Problem<"roomId points at \"rooms\", and data has no collection of that name.">'.
 ```
 
 ## 149. A field that shows only when it has a value itself
@@ -1480,7 +1452,7 @@ content({ fields: event, showIf: { venue: { venue: "Hall" } } });
 ```
 
 ```text
-Object literal may only specify known properties, and 'venue' does not exist in type 'Where<Omit<{ kind: Field<"select", "In person" | "Online", "In person" | "Online", false, false, false, false>; venue: Field<"text", string, string, true, false, false, false> & InLanguages<...>; title: Field<...> & InLanguages<...>; }, "venue">>'.
+Object literal may only specify known properties, and 'venue' does not exist in type 'Where<Omit<NoInfer<{ kind: Field<"select", "In person" | "Online", "In person" | "Online", false, false, false, false>; venue: Field<"text", string, string, true, false, false, false> & InLanguages<...>; title: Field<...> & InLanguages<...>; }>, "venue">>'.
 ```
 
 ## 150. Hiding a field that every entry must have
@@ -1510,7 +1482,7 @@ fields: { role: field.select({ options: ["member", "coach"], readOnly: true }) }
 ```
 
 ```text
-Type 'Field<"select", "coach" | "member", "coach" | "member", false, false, false, true>' is not assignable to type 'Field<"select", "coach" | "member", "coach" | "member", false, false, false, true> & Problem<"A new account has no role yet, and visitors can't set it. Give it a default or optional: true.">'.
+Property '"A new account has no role yet, and visitors can't set it. Give it a default or optional: true."' is missing in type 'Field<"select", "coach" | "member", "coach" | "member", false, false, false, true>' but required in type 'Problem<"A new account has no role yet, and visitors can't set it. Give it a default or optional: true.">'.
 ```
 
 ## 153. Search in a single without a page
@@ -1520,7 +1492,7 @@ search: { prices: ["note"] },
 ```
 
 ```text
-Type '["note"]' is not assignable to type 'readonly ["note"] & Problem<"Search looks in what staff publish. \"prices\" isn't content(), or a single() with a path.">'.
+Property '"Search looks in what staff publish. \"prices\" isn't content(), or a single() with a path."' is missing in type 'string[]' but required in type 'Problem<"Search looks in what staff publish. \"prices\" isn't content(), or a single() with a path.">'.
 ```
 
 ## 154. A default that forgets a language
@@ -1530,8 +1502,7 @@ home: single({ fields: { title: field.text({ translated: true, default: { en: "H
 ```
 
 ```text
-Type 'Collection<"single", { readonly title: Field<"text", string, string, false, true, false, false> & InLanguages<true, { readonly en: "Hello"; }>; }, [], false, {}, string, false>' is not assignable to type 'Collection<"single", { readonly title: Field<"text", string, string, false, true, false, false> & InLanguages<true, { readonly en: "Hello"; }>; }, [], false, ..., string, false> & ...'.
-Property '[problem]' is missing in type 'Field<"text", string, string, false, true, false, false> & InLanguages<true, { readonly en: "Hello"; }>' but required in type 'Problem<"The default of title has no text for pl. Add it.">'.
+Property '"The default of title has no text for pl. Add it."' is missing in type 'Collection<"single", { title: Field<"text", string, string, false, true, false, false> & InLanguages<true, { readonly en: "Hello"; }>; }, [], false, {}, string, false>' but required in type 'Problem<"The default of title has no text for pl. Add it.">'.
 ```
 
 ## 155. A default for each language, on a field that is the same in all of them
@@ -1611,7 +1582,7 @@ records({ fields: request, waiting: { state: "Yes" } });
 ```
 
 ```text
-Object literal may only specify known properties, and 'state' does not exist in type 'Where<{ status: Field<"select", "Needs a yes" | "Yes", "Needs a yes" | "Yes", false, true, false, false>; }>'.
+Object literal may only specify known properties, and 'state' does not exist in type 'Where<NoInfer<{ status: Field<"select", "Needs a yes" | "Yes", "Needs a yes" | "Yes", false, true, false, false>; }>>'.
 ```
 
 ## 163. Something waits for staff where they can't see it
@@ -1621,7 +1592,7 @@ records({ fields: request, waiting: { status: "Needs a yes" }, staff: "hidden" }
 ```
 
 ```text
-Type '{ status: "Needs a yes"; }' is not assignable to type 'Where<{ status: Field<"select", "Needs a yes" | "Yes", "Needs a yes" | "Yes", false, true, false, false>; }> & Problem<"staff: \"hidden\" keeps staff from seeing these records, so nobody would find what waits. Remove one of the two.">'.
+Type '{ status: "Needs a yes"; }' is not assignable to type 'Where<NoInfer<{ status: Field<"select", "Needs a yes" | "Yes", "Needs a yes" | "Yes", false, true, false, false>; }>> & Problem<"staff: \"hidden\" keeps staff from seeing these records, so nobody would find what waits. Remove one of the two.">'.
 ```
 
 ## 164. Something waits in a form, where every new entry does
@@ -1631,7 +1602,7 @@ form({ fields: request, waiting: { status: "Needs a yes" } });
 ```
 
 ```text
-Object literal may only specify known properties, and 'waiting' does not exist in type '{ label?: string | undefined; fields: { status: Field<"select", "Needs a yes" | "Yes", "Needs a yes" | "Yes", false, true, false, false>; }; staffQuestions?: false | undefined; notify?: undefined; }'.
+Object literal may only specify known properties, and 'waiting' does not exist in type '{ label?: string | undefined; fields: FieldsOf<"form", { status: Field<"select", "Needs a yes" | "Yes", "Needs a yes" | "Yes", false, true, false, false>; }, false, "edit", false>; staffQuestions?: false | undefined; notify?: undefined; }'.
 ```
 
 ## 165. The cart without a language, on a site with several
@@ -1698,4 +1669,24 @@ whenAccountDeleted: "refuse",
 
 ```text
 Type 'string' is not assignable to type 'Problem<"These records belong to no account. Add owned: true.">'.
+```
+
+## 172. A key of the definition with a letter wrong
+
+```ts
+timezone: "Europe/London",
+```
+
+```text
+Type 'string' is not assignable to type 'Problem<"Pakshi has no \"timezone\". Put another author's feature in extensions.">'.
+```
+
+## 173. A definition without its languages
+
+```ts
+defineSite({ name: "x", timeZone: "Europe/London", data: {} });
+```
+
+```text
+Argument of type '{ name: "x"; timeZone: "Europe/London"; data: {}; }' is not assignable to parameter of type 'Check<{ name: "x"; timeZone: "Europe/London"; data: {}; }> & { readonly languages: Problem<"Say which languages the site is in, as in languages: [\"en-GB\"]. The first is the main one.">; }'.
 ```

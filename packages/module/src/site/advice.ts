@@ -1,13 +1,22 @@
-/** Something is wrong, and the text says what to do. */
-export interface Problem<_Message extends string> {
-  readonly [problem]: never;
-}
-declare const problem: unique symbol;
+/**
+ * Something is wrong, and the text says what to do. The text is the name of a property that nothing
+ * has, so the compiler prints it at the start of its answer: Property "…" is missing.
+ */
+export type Problem<Message extends string> = { readonly [K in Message]: never };
 
 /** Calling this is a mistake. The text says what to do. */
 export interface Unavailable<_Message extends string> {
   readonly unavailable: never;
 }
+
+/**
+ * Something that can't be called here. Whatever is passed to it is the mistake, so the compiler
+ * answers there with the text.
+ */
+export type Wrong<Message extends string> = (
+  use?: Problem<Message>,
+  ...rest: unknown[]
+) => Unavailable<Message>;
 
 export interface TurnedOff<_Message extends string> {
   readonly turnedOff: never;
