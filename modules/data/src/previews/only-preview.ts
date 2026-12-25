@@ -1,5 +1,11 @@
 import { onlyPreviewPath } from "@repo/definition";
 import { cameFrom, html, returnAddress, show, type PageRoute, type Visit } from "@repo/pages";
+import type { Database } from "@repo/runtime";
+import * as Effect from "effect/Effect";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
+
+import type { Collections } from "../schema/collections.ts";
+import { onlyLooks } from "./previews.ts";
 
 const words = {
   en: {
@@ -14,17 +20,22 @@ const words = {
   },
 };
 
-const answer = (visit: Visit) => {
+const answer = Effect.fnUntraced(function* (visit: Visit) {
+  if (!(yield* onlyLooks)) return HttpServerResponse.text("Not found", { status: 404 });
   const { title, why, back } = words[visit.language.texts];
   const page = returnAddress(visit, cameFrom(visit));
-  return show(visit, {
+  return yield* show(visit, {
     title,
     status: 403,
     // In a frame, the page is still there around it.
     body: html`<p class="lead">${why}</p>
       ${!visit.framed && html`<p><a href="${page.href}">${back}</a></p>`}`,
   });
-};
+});
 
 /** What a visitor sees who presses a button that would change something, in any kind of preview. */
-export const onlyPreview: PageRoute<never> = { method: "GET", path: onlyPreviewPath, answer };
+export const onlyPreview: PageRoute<Database | Collections> = {
+  method: "GET",
+  path: onlyPreviewPath,
+  answer: (visit) => Effect.orDie(answer(visit)),
+};

@@ -47,4 +47,4 @@ export const previewRoutes = pageRoutes<Database | Collections>([
 ]);
 
 /** For a build that visitors don't get. It has no other page of Pakshi. */
-export const onlyPreviewRoute = pageRoutes<never>([onlyPreview]);
+export const onlyPreviewRoute = pageRoutes([onlyPreview]);
