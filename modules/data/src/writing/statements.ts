@@ -42,8 +42,7 @@ export const statementsFor = Effect.fnUntraced(function* (
     deletions.map(({ collection }) => collection.name),
     now,
   );
-  // A deletion that goes on anyway looks at nobody who still needs what it deletes.
-  const canBeStopped = deletions.some((change) => "anyway" in change && !change.anyway);
+  const stoppable = deletions.filter((change) => "evenIfUsed" in change && !change.evenIfUsed);
   const before: readonly Step[] = [
     ...collectionsOf(changes).map((collection) => expireHolds(collection, now)),
     ...changes.flatMap((change) => rememberPlaces(collections, change)),
@@ -54,7 +53,14 @@ export const statementsFor = Effect.fnUntraced(function* (
     ...collectionsOf(changes.filter(isSaving)).flatMap((collection) =>
       savingRules(collections, collection, addedTo(collection, changes)),
     ),
-    ...(canBeStopped ? deletingRules(collections, followed) : []),
+    ...deletingRules(
+      collections,
+      cascade(
+        collections,
+        stoppable.map(({ collection }) => collection.name),
+        now,
+      ),
+    ),
   ];
   const erase = Effect.gen(function* () {
     if (!deletions.some((change) => "forever" in change && change.forever)) return [];

@@ -102,7 +102,7 @@ const Collection: Schema.Codec<CollectionDefinition> = Schema.Struct({
   unique: optional(Schema.Array(Names)),
   indexes: optional(Schema.Array(Names)),
   owned: optional(Schema.Boolean),
-  whenAccountDeleted: optional(Schema.Literal("refuse")),
+  whenAccountDeleted: optional(Schema.Literals(["refuse", "refuseIfUsed"])),
   staff: optional(Schema.Literals(["edit", "read", "hidden"])),
   waiting: optional(Where),
   staffQuestions: optional(Schema.Boolean),
