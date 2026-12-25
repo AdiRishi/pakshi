@@ -3,20 +3,10 @@ import { z } from "zod";
 
 import { confirmLetter, stopLetter } from "../letter";
 
-const actions = {
-  confirmer: {
-    run: confirmLetter,
-    fr: "Confirmer la lettre du matin",
-    en: "Confirm the morning letter",
-  },
-  arreter: { run: stopLetter, fr: "Ne plus recevoir la lettre", en: "Stop the letter" },
-} as const;
-
-/**
- * Mail programs open the links of an email to check them, so opening the page changes nothing. A
- * browser presses the button by itself, and the reader's click in the email is the only one.
- */
-const pressButton = "document.addEventListener('DOMContentLoaded',()=>document.forms[0].submit())";
+const buttons = {
+  confirmer: { fr: "Confirmer la lettre du matin", en: "Confirm the morning letter" },
+  arreter: { fr: "Ne plus recevoir la lettre", en: "Stop the letter" },
+};
 
 export const Route = createFileRoute("/lettre/$action/$token")({
   params: {
@@ -32,12 +22,14 @@ export const Route = createFileRoute("/lettre/$action/$token")({
       { name: "robots", content: "noindex" },
       { name: "referrer", content: "no-referrer" },
     ],
-    scripts: [{ children: pressButton }],
   }),
   server: {
     handlers: {
-      async POST({ params: { action, token } }) {
-        const { language, state } = await actions[action].run(token);
+      async POST({ request, params: { action, token } }) {
+        const change = action === "confirmer" ? confirmLetter : stopLetter;
+        const { language, state } = await change(token);
+        // Gmail and others send this for their own button. They don't follow a redirect.
+        if ((await request.formData()).has("List-Unsubscribe")) return new Response(state);
         return new Response(null, {
           status: 303,
           headers: { Location: `/${language}/lettre?etat=${state}` },
@@ -45,11 +37,12 @@ export const Route = createFileRoute("/lettre/$action/$token")({
       },
     },
   },
-  component: PressOnce,
+  component: LetterLink,
 });
 
-function PressOnce() {
-  const { fr, en } = actions[Route.useParams().action];
+/** Mail programs open the links of an email to check them, so opening the page changes nothing. */
+function LetterLink() {
+  const { fr, en } = buttons[Route.useParams().action];
   return (
     <main className="notice">
       <h1>La Vigie</h1>

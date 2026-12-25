@@ -64,25 +64,38 @@ async function writeLetter(language: Language) {
     const url = site.url(`/${language}/articles/${story.slug}`);
     return [`${story.title}${note}`, story.standfirst, url].filter(Boolean).join("\n");
   });
-  return { subject: `La Vigie, ${formatWeekday(site.now(), language)}`, stories };
+  return {
+    subject: `La Vigie, ${formatWeekday(site.now(), language)}`,
+    text: stories.join("\n\n"),
+  };
 }
 
-export async function sendLetter() {
-  const letters = { fr: await writeLetter("fr"), en: await writeLetter("en") };
-  for await (const reader of site.data.readers.all({
+export const writeLetters = async () => ({
+  fr: await writeLetter("fr"),
+  en: await writeLetter("en"),
+});
+
+/** Sends the letters of a day to fifty readers, and returns where the next fifty start. */
+export async function sendSome(
+  letters: Awaited<ReturnType<typeof writeLetters>>,
+  day: string,
+  cursor: string | null,
+) {
+  const { items, nextCursor } = await site.data.readers.list({
     where: { confirmed: true },
     withPrivate: true,
-  })) {
-    const letter = letters[reader.language];
-    if (letter.stories.length === 0) return;
+    limit: 50,
+    cursor,
+  });
+  for (const { id, email, language, stop } of items) {
+    const { subject, text } = letters[language];
     await site.email.send({
-      to: reader.email,
-      subject: letter.subject,
-      text: [
-        ...letter.stories,
-        `${reader.language === "fr" ? "Ne plus recevoir cette lettre" : "Stop this letter"}: ${reader.stop.url}`,
-      ].join("\n\n"),
-      once: `letter:${site.today()}:${reader.id}`,
+      to: email,
+      subject,
+      text: `${text}\n\n${words[language].letterStop} ${stop.url}`,
+      unsubscribe: stop.url,
+      once: `letter:${day}:${id}`,
     });
   }
+  return nextCursor;
 }
