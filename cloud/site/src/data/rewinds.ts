@@ -59,15 +59,17 @@ export async function readLastRewind(projectId: string) {
 const exactly = (time: Date) => ({ gte: time, lte: time });
 
 /**
- * What D1 calls the records of an earlier time. For the moment before a rewind it is written down, and
- * that also works at once.
+ * What D1 calls the records of an earlier time, and the moment that they are from. For the moment
+ * before a rewind both are written down, and that also works at once.
  */
-export async function findBookmark(project: Project, to: Date) {
+export async function findMoment(project: Project, to: Date) {
   const {
     items: [undone],
   } = await site.data.rewinds.list({
     where: { projectId: project.id, startedAt: exactly(to) },
     limit: 1,
   });
-  return undone?.wayBack ?? foundIn(await openPlatform().findMoment(project, to)).bookmark;
+  if (undone?.wayBack) return { bookmark: undone.wayBack, to };
+  const { bookmark, at } = foundIn(await openPlatform().findMoment(project, to));
+  return { bookmark, to: at };
 }

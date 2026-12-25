@@ -43,7 +43,7 @@ export const rewindDatabase = Effect.fn("rewindDatabase")(function* <
     openRuntime,
   }: {
     readonly at: Date;
-    /** The state of the database at that time, from `findBookmark`. */
+    /** The state of the database at that time, from `findState`. */
     readonly bookmark: string;
     /** Its state now, from `currentBookmark`. */
     readonly wayBack: string;

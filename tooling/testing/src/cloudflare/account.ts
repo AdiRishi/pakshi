@@ -368,8 +368,11 @@ export function fakeAccount() {
             return answer({
               bookmark: String(past.push({ at: Infinity, content: sql.serialize() }) - 1),
             });
-          const at = Date.parse(time);
-          return answer({ bookmark: String(past.findLastIndex((state) => state.at <= at)) });
+          // D1 notes the time of a state every two minutes, and gives the last one before.
+          const noted = past.findLastIndex(({ at }) => at <= Date.parse(time));
+          return noted < 0
+            ? refuse(500, 7500, "internal error")
+            : answer({ bookmark: String(noted) });
         }
         const state = past[Number(url.searchParams.get("bookmark"))];
         if (!state) return refuse(400, 7500, "There is no such bookmark.");

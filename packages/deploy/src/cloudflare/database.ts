@@ -93,6 +93,8 @@ const askForBookmark = Effect.fnUntraced(function* (database: string, at: Date |
     path: `/accounts/${id}/d1/database/${database}/time_travel/bookmark`,
     query: { ...(at && { timestamp: at.toISOString() }) },
     answer: Schema.Struct({ bookmark: Schema.String }),
+    // Before the history of a database starts, D1 has an "internal error".
+    ...(at && { once: true }),
   });
   return bookmark;
 });
@@ -100,18 +102,40 @@ const askForBookmark = Effect.fnUntraced(function* (database: string, at: Date |
 /** The name of the state that the database has now. */
 export const currentBookmark = (database: string) => askForBookmark(database, null);
 
-/** The name of the database's state at a time, or at the last moment before it that D1 kept. */
-export const findBookmark = Effect.fn("findBookmark")((database: string, at: Date) =>
-  askForBookmark(database, at).pipe(
-    Effect.catchIf(
-      // D1 says "too old" as a 400, and has an "internal error" for a time before its history starts.
-      (error) => error._tag === "CloudflareError" && [400, 500].includes(error.status),
-      () => Effect.fail(new NoHistory({ at })),
-    ),
-  ),
-);
+/** How often D1 notes the time of a state, as long as records change. */
+const noteEvery = 2 * 60 * 1000;
 
-/** Takes the whole database back, or forward again, to a state that `findBookmark` has named. */
+/**
+ * The state that D1 gives for a time, with the moment that it is from. D1 can go back to each state,
+ * but it only notes the time of one every two minutes, and gives the last one before. It doesn't say
+ * when that was, so this asks for earlier times until another state comes.
+ */
+export const findState = Effect.fn("findState")(function* (database: string, at: Date) {
+  const find = (time: number) =>
+    askForBookmark(database, new Date(time)).pipe(
+      Effect.catchIf(
+        // "Too old" is a 400, and a time before the history starts a 500.
+        (error) => error._tag === "CloudflareError" && [400, 500].includes(error.status),
+        () => Effect.succeed(null),
+      ),
+    );
+  let from = at.getTime();
+  const bookmark = yield* find(from);
+  if (bookmark === null) return yield* new NoHistory({ at });
+  let before = from - noteEvery;
+  while ((yield* find(before)) === bookmark) {
+    from = before;
+    before -= at.getTime() - before;
+  }
+  while (from - before > 1000) {
+    const middle = Math.floor((from + before) / 2);
+    if ((yield* find(middle)) === bookmark) from = middle;
+    else before = middle;
+  }
+  return { bookmark, at: new Date(from) };
+});
+
+/** Takes the whole database back, or forward again, to a state that `findState` has named. */
 export const travelTo = Effect.fn("travelTo")(function* (database: string, bookmark: string) {
   const { id } = yield* Account;
   yield* call({

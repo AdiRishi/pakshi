@@ -13,7 +13,7 @@ export class NotDeployed extends Schema.TaggedError<NotDeployed, { readonly bran
   "@repo/deploy/NotDeployed",
 )("NotDeployed", { site: Schema.String }) {
   override get message() {
-    return `This account has no live Pakshi site called "${this.site}". Put it online with \`pakshi deploy\`, or check the name and the account in pakshi.json.`;
+    return `This account has no live Pakshi site called "${this.site}". Put it online with \`npx pakshi deploy\`, or check the name and the account in pakshi.json.`;
   }
 }
 
@@ -102,7 +102,7 @@ export class NotActivated extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >("@repo/deploy/NotActivated")("NotActivated", { release: Schema.Int, reason: Schema.String }) {
   override get message() {
-    return `Visitors already get release ${this.release}, but Studio and background jobs still follow the one before. Run \`pakshi deploy\` again to finish. ${this.reason}`;
+    return `Visitors already get release ${this.release}, but Studio and background jobs still follow the one before. Run \`npx pakshi deploy\` again to finish. ${this.reason}`;
   }
 }
 

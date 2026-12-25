@@ -1,7 +1,7 @@
 import { NotNow, Refused } from "@repo/cloud-contract";
 import { type BatchOf, type ChangesOf, refused } from "pakshi";
 
-import { findBookmark } from "../data/rewinds";
+import { findMoment } from "../data/rewinds";
 import { bringAbout } from "../handlers/bring-about";
 import { runtimeFor } from "../operator/runtimes";
 import { lookAndWriteDown } from "../operator/write-down";
@@ -264,11 +264,9 @@ export async function rewind(
   if (to >= site.now()) throw new Refused({ reason: "This time isn't in the past." });
   await limitTo(2, "rewind", asked.id, "minute");
   await limitTo(10, "rewind", asked.id);
-  const bookmark = await findBookmark(asked, to);
   const values = {
     projectId: asked.id,
-    to,
-    bookmark,
+    ...(await findMoment(asked, to)),
     askedBy: accountId,
     askedAt: site.now(),
   };

@@ -151,6 +151,19 @@ const restoreEverything = async ({ visitor }: Invited) => {
   await local.advance("5 minutes");
 };
 
+it("notices that its records are from some minutes ago", async () => {
+  const operator = await local.visitor();
+  const readTime = () =>
+    operator.run(async () => (await site.data.lastTime.get("only"))?.time ?? site.now());
+  const countRestores = () => operator.run(() => site.data.restores.count());
+  await local.advance("6 minutes");
+  const [earlier, before] = [await readTime(), await countRestores()];
+  await local.advance("2 minutes");
+  await operator.run(() => site.data.lastTime.update("only", { time: earlier }));
+  await local.advance("2 minutes");
+  expect(await countRestores()).toBe(before + 1);
+});
+
 it("ends the previews and offers that an old record has wrong, and finds the source", async () => {
   const hugo = await invite("hugo");
   const { params, ask, visitor, projectId } = hugo;

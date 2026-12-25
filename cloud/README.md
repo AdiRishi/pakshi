@@ -189,7 +189,7 @@ Show the records first, and call `setDomain` once they are set. A resolver can r
 - `findLive` gives `live`: the `build` with its `format`, the `runtime` and the `release` that visitors get now, or `null` for a site that isn't online. `known` and `goesAt` are what the record should have. Ask it after a refusal, because an earlier run can have switched visitors without anybody writing it down.
 - `openDoor` gives the address of the project's Runtime, and the headers with which it takes orders for one purpose: `import`, `backup` or `restore`.
 - `planBackup`, `listBackupFiles` and `exportDatabase` are the parts of a backup that need the project's D1 database, and `fillDatabase` is that part of a restore. `apps/cli/src/cloud` puts them together with the code that also works in an owner's account.
-- `findMoment` finds the state of the database at a time, and `rewind` takes the project back there. Right before it begins, it tells `note` the state from before, for whoever wants to undo it. It is `done` once the records fit the site, and `problem` says why they are today's again. With the `id` of a rewind that is over, it changes nothing.
+- `findMoment` finds the state of the database at a time. D1 notes the time of a state only every two minutes, so `at` says from when the state really is. `rewind` takes the project back there. Right before it begins, it tells `note` the state from before, for whoever wants to undo it. It is `done` once the records fit the site, and `problem` says why they are today's again. With the `id` of a rewind that is over, it changes nothing.
 - `planDeployment` says what a deployment would do.
 - `listRuntimes` gives the versions that `publishRuntime` has stored, and `findFormats` the formats of a build with which one works. `refuseUpgrade` says why a live release can't get it.
 - `noteTime` and `lastTime` keep a time in the bucket. The Cloud site writes the same time into its records first, and finds out that it was restored if those have an earlier one.
@@ -263,7 +263,7 @@ A run that the platform keeps failing at waits longer each time, up to four minu
 | `listBackupFiles`                                  | 7                                    |
 | `exportDatabase`                                   | 7, and 1 a second until it is ready  |
 | `fillDatabase`                                     | 1, and 1 more the first time         |
-| `findMoment`                                       | 6                                    |
+| `findMoment`                                       | about 14                             |
 | `rewind`                                           | 22                                   |
 | `isNameTaken`, `findLive`                          | 4                                    |
 | `listSecrets`                                      | 2                                    |
@@ -304,7 +304,7 @@ A new installation starts its clock up to 15 minutes later, because Cloudflare t
 It is a site like any other, in its operator's own account. Its secrets have what it needs to reach the projects, which can be in another account.
 
 1. Write `cloud/site/pakshi.json` with the account and the name, as [the guide for deploying](../docs/deploy.mdx) says. In the account of the projects, its name can't start with `CLOUD_NAME`, or `reconcile` takes its data for that of a project.
-2. Set these secrets with `npx pakshi secret set <name>`. The first is what the stack printed, as JSON on one line. In Cloudflare's dashboard, the token needs these permissions for the account of the projects, each to edit: Workers Scripts, D1, Workers R2 Storage, Workers KV Storage, Vectorize and Artifacts.
+2. Set these secrets with `npx pakshi secret set <name>`. The first is what the stack printed. It prints a JavaScript object, so write it as JSON on one line. In Cloudflare's dashboard, the token needs these permissions for the account of the projects, each to edit: Workers Scripts, D1, Workers R2 Storage, Workers KV Storage, Vectorize and Artifacts.
 
 | Secret                                   | Value                                                                                               |
 | ---------------------------------------- | --------------------------------------------------------------------------------------------------- |
@@ -344,7 +344,7 @@ After a mistake in its records, use `npx pakshi rewind`, and go on with step 3 b
 
 1. Set the secrets of [Put the Cloud site online](#put-the-cloud-site-online) for the new name, with the same `MASTER_SECRET`.
 2. Run `npx pakshi restore <folder>`, and move the domain.
-3. Within five minutes, the site finds out that its records are from before, and puts "Restores of Pakshi Cloud" on Studio's first page. Each project whose record says something else than Cloudflare is there too. Nothing happens to those projects until you decide. A customer who deploys one reads that we look at it. Offers to hand a project over end at once, because one can have been taken back or accepted since.
+3. The site finds out by itself that its records are from before. That takes a minute, or up to 15 under a new name, because Cloudflare starts the clock of a new site late. It then puts "Restores of Pakshi Cloud" on Studio's first page. "Compare with Cloudflare" works before that. Each project whose record says something else than Cloudflare is there too. Nothing happens to those projects until you decide. A customer who deploys one reads that we look at it. Offers to hand a project over end at once, because one can have been taken back or accepted since.
 4. Open "Compare with Cloudflare" under "Reports". It changes nothing, and lists the differences:
 
 | It says                        | What happened, and what to do                                                                                                                                                                                                                                                                                                                                           |

@@ -45,6 +45,8 @@ interface ApiRequest {
   readonly body?: Schema.Json | FormData | Uint8Array;
   /** Uploads of assets have a token of their own. */
   readonly token?: Redacted.Redacted;
+  /** An error of Cloudflare's own is its answer here, and asking again gives the same. */
+  readonly once?: true;
 }
 export interface ApiCall<A> extends ApiRequest {
   readonly answer: Schema.Codec<A, unknown>;
@@ -132,13 +134,14 @@ export class Cloudflare extends Context.Service<
     Cloudflare,
     Effect.gen(function* () {
       const credentials = yield* Credentials;
-      const client = patient(yield* HttpClient.HttpClient);
+      const impatient = yield* HttpClient.HttpClient;
+      const client = patient(impatient);
 
       const forOthers = yield* RequestsForOthers;
       const limits = new Map<string, { readonly left: number; readonly until: number }>();
 
       const send = Effect.fnUntraced(function* (request: ApiRequest) {
-        const { doing, method, path, query, body } = request;
+        const { doing, method, path, query, body, once } = request;
         const now = yield* Clock.currentTimeMillis;
         if ([...limits.values()].some(({ left, until }) => left < forOthers && now < until))
           return yield* new CloudflareError({
@@ -158,7 +161,7 @@ export class Cloudflare extends Context.Service<
           if (body instanceof Uint8Array) return HttpClientRequest.bodyUint8Array(base, body);
           return HttpClientRequest.bodyJsonUnsafe(base, body);
         };
-        const response = yield* client.execute(withBody());
+        const response = yield* (once ? impatient : client).execute(withBody());
         const [, limit, left, seconds] = rateLimit.exec(response.headers["ratelimit"] ?? "") ?? [];
         if (limit !== undefined)
           limits.set(limit, { left: Number(left), until: now + Number(seconds) * 1000 });

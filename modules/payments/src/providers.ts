@@ -110,6 +110,6 @@ export const checkKeys = Effect.fnUntraced(function* (currency: string) {
   return yield* new Refusal({
     code: "cannot_pay",
     message: `Nobody can pay in ${currency} yet, because Pakshi has no keys for ${title}.`,
-    fix: `Set ${missing.join(", ")} with \`pakshi secret set\`. Until then, say on the page that people can't pay yet: refused(error, "cannot_pay").`,
+    fix: `Set ${missing.join(", ")} with \`npx pakshi secret set\`. Until then, say on the page that people can't pay yet: refused(error, "cannot_pay").`,
   });
 });
