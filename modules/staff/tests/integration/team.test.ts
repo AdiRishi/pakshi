@@ -1,0 +1,96 @@
+import { afterEach, expect, it, vi } from "vitest";
+
+import { openBrowser, openStudio, tokenOf } from "../studio.ts";
+import { originWithoutEmail } from "../worker.ts";
+
+const refused = (code: string) => ({ refused: expect.objectContaining({ code }) });
+
+afterEach(() => vi.useRealTimers());
+
+it("ends everything that a removed colleague had", async () => {
+  const { owner, hire } = await openStudio();
+  const { browser, email, id } = await hire("owner", "Jon");
+  const friend = await browser.get<{ url: string }>("staff.invite", {
+    email: "friend@else.example",
+    role: "owner",
+  });
+  await owner.get("staff.remove", { id });
+  expect(await browser.call("staff.me")).toEqual(refused("signed_out"));
+  expect(await openBrowser().start(email)).toEqual(refused("invalid"));
+  expect(await openBrowser().accept(friend.url)).toEqual(refused("not_found"));
+});
+
+it("opens an invitation again after a reload, and accepts it once", async () => {
+  const { owner, emails } = await openStudio();
+  const invited = { email: "Mira@birds.example ", role: "editor" };
+  const first = await owner.get<{ url: string }>("staff.invite", invited);
+  const { url } = await owner.get<{ url: string }>("staff.invite", invited);
+  expect((await emails()).at(-1)).toMatchObject({
+    to: "mira@birds.example",
+    text: expect.stringContaining(url),
+  });
+  // Nothing after `#` leaves the browser, so no log and no other site gets the secret.
+  expect(url).toMatch(/^https:\/\/studio\.example\/studio\/invitation#[\w-]{43}$/u);
+
+  expect(await openBrowser().accept(first.url)).toEqual(refused("not_found"));
+  const page = openBrowser();
+  for (let load = 0; load < 2; load++)
+    expect(await page.signIn("sign_in.read_invitation", { token: tokenOf(url) })).toEqual({
+      ok: { site: "Rare birds", email: "mira@birds.example", role: "editor" },
+    });
+  const answers = await Promise.all([openBrowser().accept(url), openBrowser().accept(url)]);
+  expect(answers).toHaveLength(2);
+  expect(answers).toContainEqual({ ok: null });
+  expect(answers).toContainEqual(refused("not_found"));
+});
+
+it("forgets an invitation after seven days", async () => {
+  const { owner } = await openStudio();
+  const { url } = await owner.get<{ url: string }>("staff.invite", {
+    email: "mira@birds.example",
+    role: "editor",
+  });
+  const day = 86_400_000;
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 7 * day - 60_000 });
+  const read = () => openBrowser().signIn("sign_in.read_invitation", { token: tokenOf(url) });
+  expect(await read()).toHaveProperty("ok");
+  vi.setSystemTime(Date.now() + 120_000);
+  expect(await read()).toEqual(refused("not_found"));
+  expect(await openBrowser().accept(url)).toEqual(refused("not_found"));
+});
+
+it("always keeps an owner, also when two owners give up at the same moment", async () => {
+  const { owner, hire } = await openStudio();
+  const { id } = await owner.get<{ id: string }>("staff.me");
+  expect(await owner.call("staff.remove", { id })).toEqual(refused("condition"));
+  expect(await owner.call("staff.change_role", { id, role: "editor" })).toEqual(
+    refused("condition"),
+  );
+  const jon = await hire("owner", "Jon");
+  await Promise.all([
+    owner.call("staff.change_role", { id, role: "editor" }),
+    jon.browser.call("staff.change_role", { id: jon.id, role: "editor" }),
+  ]);
+  const people = [
+    await owner.get<{ role: string }>("staff.me"),
+    await jon.browser.get<{ role: string }>("staff.me"),
+  ];
+  expect(people.filter(({ role }) => role === "owner")).toHaveLength(1);
+});
+
+it("lets an owner help a colleague on a site that sends no emails", async () => {
+  const { owner, hire } = await openStudio({ origin: originWithoutEmail });
+  const { browser, email, id } = await hire("helper", "Ravi");
+  const { url } = await owner.get<{ url: string }>("staff.make_password_link", { id });
+  const token = tokenOf(url);
+  const next = "a new and longer password";
+  const fresh = openBrowser({ origin: originWithoutEmail });
+  expect(await fresh.signIn("sign_in.set_password", { token, password: next })).toEqual({
+    ok: { needsCode: false },
+  });
+  expect(await fresh.get("staff.me")).toMatchObject({ email });
+  expect(await browser.call("staff.me")).toEqual(refused("signed_out"));
+  expect(await fresh.signIn("sign_in.set_password", { token, password: next })).toEqual(
+    refused("not_found"),
+  );
+});
