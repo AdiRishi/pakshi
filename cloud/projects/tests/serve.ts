@@ -50,8 +50,9 @@ export async function serveFakeCloud() {
   const account = fakeCloud();
   const keys = { account: accountId, token: account.token, masterSecret: "master" };
   const bucketKeys = { id: "key", secret: "secret" };
+  const runtime = runtimeOf("first");
   await openCloud({ installation, ...keys, bucketKeys, fetch: account.fetch }).publishRuntime(
-    runtimeOf("first"),
+    runtime,
   );
 
   const answer = async (request: IncomingMessage) => {
@@ -103,6 +104,8 @@ export async function serveFakeCloud() {
     account,
     address: `http://127.0.0.1:${address.port}/`,
     domains: outside,
+    /** The version of the Runtime that is there from the start. */
+    runtime: runtime.version,
     /** The secrets of the Cloud site. */
     secrets: {
       INSTALLATION: JSON.stringify(installation),

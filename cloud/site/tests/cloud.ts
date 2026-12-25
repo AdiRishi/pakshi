@@ -15,11 +15,17 @@ import { site } from "../src/site";
 const Answer = z.object({ page: z.string() });
 type Page = "one" | "two" | "broken" | "shop";
 
-const { address, domains, secrets } = inject("cloud");
+const { address, domains, runtime, secrets } = inject("cloud");
 passOn({ to: address, domains });
 
 export const local = await startTestSite(site, { secrets });
 afterAll(() => local.stop());
+
+// All test files share one account, and one of them publishes a version that doesn't work.
+const operator = await local.visitor();
+await operator.run(() =>
+  site.data.runtimes.create({ name: runtime, storedAt: site.now(), releasedAt: site.now() }),
+);
 
 /** Does something else right before the next request to an address with these letters. */
 export function before(address: string, work: () => Promise<void>) {

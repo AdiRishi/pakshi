@@ -33,43 +33,43 @@ const openRuntime = async ({ visitor }: Invited, name: string) => {
 };
 
 it("gives a new Runtime to a project to try, and to all once the operator says so", async () => {
-  const [ana, ben] = [await invite("ana"), await invite("ben")];
-  await ana.deploy("one");
-  await ben.deploy("one");
-  const first = (await ana.record())?.liveRuntime;
+  const [noor, milo] = [await invite("noor"), await invite("milo")];
+  await noor.deploy("one");
+  await milo.deploy("one");
+  const first = (await noor.record())?.liveRuntime;
   expect(first).toMatch(/^1\.0\.0-/u);
 
-  await publish(ana, "2.0.0-good", { works: true });
+  await publish(noor, "2.0.0-good", { works: true });
   await local.advance("2 minutes");
-  await ana.deploy("two");
-  expect((await ana.record())?.liveRuntime).toBe(first);
+  await noor.deploy("two");
+  expect((await noor.record())?.liveRuntime).toBe(first);
 
-  const { id } = await openRuntime(ana, "2.0.0-good");
-  await local.press("runtimes", "try", id, { projectId: ana.projectId });
-  expect((await ana.record())?.liveRuntime).toBe("2.0.0-good");
+  const { id } = await openRuntime(noor, "2.0.0-good");
+  await local.press("runtimes", "try", id, { projectId: noor.projectId });
+  expect((await noor.record())?.liveRuntime).toBe("2.0.0-good");
   await local.advance("2 minutes");
-  expect((await ana.record())?.liveRuntime).toBe("2.0.0-good");
-  expect(await ana.page()).toBe("two");
-  expect((await ben.record())?.liveRuntime).toBe(first);
+  expect((await noor.record())?.liveRuntime).toBe("2.0.0-good");
+  expect(await noor.page()).toBe("two");
+  expect((await milo.record())?.liveRuntime).toBe(first);
   // It keeps what it tries, also when somebody deploys it.
-  await ana.deploy("one");
-  expect((await ana.record())?.liveRuntime).toBe("2.0.0-good");
+  await noor.deploy("one");
+  expect((await noor.record())?.liveRuntime).toBe("2.0.0-good");
 
   await local.press("runtimes", "release", id);
   await local.advance("2 minutes");
-  expect((await ben.record())?.liveRuntime).toBe("2.0.0-good");
-  expect(await ben.page()).toBe("one");
+  expect((await milo.record())?.liveRuntime).toBe("2.0.0-good");
+  expect(await milo.page()).toBe("one");
 }, 60_000);
 
 it("leaves a project as it was if a Runtime doesn't work, and stops after three", async () => {
-  const people = await Promise.all(["cleo", "dan", "eva", "finn", "gus"].map(invite));
-  const [cleo] = people;
-  if (!cleo) throw new Error("Nobody came.");
+  const people = await Promise.all(["luca", "kofi", "jana", "ines", "hiro"].map(invite));
+  const [luca] = people;
+  if (!luca) throw new Error("Nobody came.");
   for (const person of people) await person.deploy("one");
-  const before = (await cleo.record())?.liveRuntime;
-  await publish(cleo, "3.0.0-bad", { works: false });
+  const before = (await luca.record())?.liveRuntime;
+  await publish(luca, "3.0.0-bad", { works: false });
   await local.advance("2 minutes");
-  const { id } = await openRuntime(cleo, "3.0.0-bad");
+  const { id } = await openRuntime(luca, "3.0.0-bad");
   await local.press("runtimes", "release", id);
   await local.advance("5 minutes");
 
@@ -78,34 +78,34 @@ it("leaves a project as it was if a Runtime doesn't work, and stops after three"
   expect(records.every((record) => record?.run === null && record.wantedRuntime === before)).toBe(
     true,
   );
-  expect(await openRuntime(cleo, "3.0.0-bad")).toMatchObject({
+  expect(await openRuntime(luca, "3.0.0-bad")).toMatchObject({
     stopped: true,
     problem: expect.stringContaining("kept the version before"),
   });
-  expect(await cleo.status()).toMatchObject({ refused: null, working: null });
+  expect(await luca.status()).toMatchObject({ refused: null, working: null });
   // Whoever deploys now isn't stopped by it.
-  await cleo.deploy("two");
-  expect(await cleo.page()).toBe("two");
+  await luca.deploy("two");
+  expect(await luca.page()).toBe("two");
 }, 90_000);
 
 it("gives no new Runtime to a project that is offline, and to it once it comes back", async () => {
-  const hugo = await invite("hugo");
-  await hugo.deploy("one");
-  const before = (await hugo.record())?.liveRuntime;
-  await publish(hugo, "4.0.0-good", { works: true });
+  const greta = await invite("greta");
+  await greta.deploy("one");
+  const before = (await greta.record())?.liveRuntime;
+  await publish(greta, "4.0.0-good", { works: true });
   await local.advance("1 minutes");
-  await local.press("projects", "suspend", hugo.projectId);
-  await local.press("runtimes", "release", (await openRuntime(hugo, "4.0.0-good")).id);
+  await local.press("projects", "suspend", greta.projectId);
+  await local.press("runtimes", "release", (await openRuntime(greta, "4.0.0-good")).id);
   await local.advance("3 minutes");
-  expect(await hugo.record()).toMatchObject({
+  expect(await greta.record()).toMatchObject({
     run: null,
     liveRuntime: before,
     refusedRuntime: null,
   });
-  expect(await hugo.page()).toBeNull();
+  expect(await greta.page()).toBeNull();
 
-  await local.press("projects", "bring-back", hugo.projectId);
+  await local.press("projects", "bring-back", greta.projectId);
   await local.advance("3 minutes");
-  expect((await hugo.record())?.liveRuntime).toBe("4.0.0-good");
-  expect(await hugo.page()).toBe("one");
+  expect((await greta.record())?.liveRuntime).toBe("4.0.0-good");
+  expect(await greta.page()).toBe("one");
 });
