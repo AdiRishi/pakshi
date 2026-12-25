@@ -99,6 +99,7 @@ export async function openSite() {
     }),
     forget: (collection: string, ids: readonly string[]) =>
       run(Effect.flatMap(Files, (files) => files.forget(collection, ids))),
+    readText: (id: string) => run(Effect.flatMap(Files, (files) => files.readText(id))),
     usersOf: (id: string) => run(Effect.flatMap(Files, (files) => files.usersOf([id]))),
     use: (owner: FileOwner, ids: readonly string[]) =>
       run(

@@ -21,6 +21,9 @@ export const Stored = Schema.Struct({
   height: Schema.Int,
 });
 
+/** The subtitles of a day-long film are smaller than this. */
+const mostTextBytes = 5 * megabyte;
+
 const make = Effect.gen(function* () {
   const { sql } = yield* Database;
   const storage = yield* Storage;
@@ -60,6 +63,13 @@ const make = Effect.gen(function* () {
       })}`.pipe(Effect.orDie);
       yield* storage.put(id, body);
       return id;
+    }),
+
+    readText: Effect.fn("Files.readText")(function* (id) {
+      const [found] = yield* sql`SELECT id FROM files WHERE id = ${id} AND bytes < ${mostTextBytes}
+        AND NOT EXISTS (SELECT 1 FROM files_used WHERE file_id = files.id)`.pipe(Effect.orDie);
+      const object = found && (yield* storage.read(id));
+      return object ? yield* Effect.promise(() => object.text()) : undefined;
     }),
 
     use: ({ collection, id: owner }, ids) => {

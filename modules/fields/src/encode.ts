@@ -146,6 +146,17 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
     return Object.fromEntries(stored);
   });
 
+  /** A subtitle file that came along, or that somebody uploaded a moment ago. */
+  const subtitlesIn = Effect.fnUntraced(function* (value: Json) {
+    const upload = Option.getOrUndefined(readUpload(value));
+    if (upload) {
+      const file = yield* uploaded(upload.$file);
+      return yield* Effect.promise(() => file.text());
+    }
+    const file = Option.getOrUndefined(readFile(value))?.$stored;
+    return file && (yield* (yield* Files).readText(file.id));
+  });
+
   const encodeItems = Effect.fnUntraced(function* (
     field: FieldDefinition,
     value: Json,
@@ -205,12 +216,10 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
         return file.id;
       }
       case "transcript": {
-        if (!upload) {
-          const known = Option.getOrUndefined(readTranscript(value))?.$transcript;
-          return known && [known.id, known.lines, known.plain];
-        }
-        const given = yield* uploaded(upload.$file);
-        const text = yield* Effect.promise(() => given.text());
+        const known = Option.getOrUndefined(readTranscript(value))?.$transcript;
+        if (known) return [known.id, known.lines, known.plain];
+        const text = yield* subtitlesIn(value);
+        if (text === undefined) return undefined;
         const lines = readSubtitles(text);
         if (!lines.length) return undefined;
         const file = new File([toWebVtt(text)], "subtitles.vtt", { type: "text/vtt" });
