@@ -1,7 +1,8 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
+import { Account } from "pakshi/react";
 
-import { useTask } from "../components";
+import { Quiet, useTask } from "../components";
 import { disconnectComputer, openAccount } from "../pages";
 
 export const Route = createFileRoute("/account")({
@@ -28,8 +29,8 @@ function AccountPage() {
                   <span className="block truncate font-semibold">{computer}</span>
                   <span className="text-muted block">Last used {used}</span>
                 </span>
-                <button
-                  className="link text-danger min-h-11 shrink-0"
+                <Quiet
+                  isDanger
                   disabled={isBusy}
                   onClick={() =>
                     run(async () => {
@@ -39,7 +40,7 @@ function AccountPage() {
                   }
                 >
                   Disconnect
-                </button>
+                </Quiet>
               </li>
             ))}
           </ul>
@@ -58,14 +59,9 @@ function AccountPage() {
           A computer that nobody has used for {loginDays} days is disconnected by itself.
         </p>
       </section>
-      <section className="mt-12 max-w-xl">
-        <h2>Your details</h2>
-        <p className="mt-2">
-          <a href="/pakshi/account" className="link">
-            Change your name, sign out, or delete your account
-          </a>
-        </p>
-      </section>
+      <div className="mt-12 max-w-xl">
+        <Account />
+      </div>
     </main>
   );
 }

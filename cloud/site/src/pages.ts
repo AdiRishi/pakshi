@@ -1,30 +1,29 @@
-import { NoProject, NotNow, Refused } from "@repo/cloud-contract";
 import { notFound, redirect } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
+import { answerOf, openForVisitor, orNotFound, problemOf } from "./answers";
 import { connection } from "./connection";
 import { allowComputer, disconnect, listComputers, LOGIN_DAYS } from "./logins";
-import { listOrganizations, openProjectFor } from "./people";
+import { addOrganization, listOrganizations, openOrganizationFor } from "./people";
 import { sitesDomain } from "./platform";
 import { listProjects, addProject, readStatus } from "./projects";
 import { site } from "./site";
-
-const moment = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  hour: "2-digit",
-  minute: "2-digit",
-  timeZone: "UTC",
-});
-const say = (date: Date) => `${moment.format(date)} UTC`;
+import { say } from "./words";
 
 /** For a list, where one word has to do. */
 function stateOf({
   run,
   suspended,
+  dataGoesAt,
   liveBuildId,
-}: Awaited<ReturnType<typeof listProjects>>[number]): "suspended" | "working" | "online" | "new" {
+}: Awaited<ReturnType<typeof listProjects>>[number]):
+  | "deleted"
+  | "suspended"
+  | "working"
+  | "online"
+  | "new" {
+  if (dataGoesAt) return "deleted";
   if (suspended) return "suspended";
   if (run !== null) return "working";
   return liveBuildId === null ? "new" : "online";
@@ -35,49 +34,66 @@ export const openDoor = createServerFn().handler(async () => ({
 }));
 
 export const openProjects = createServerFn().handler(async () => {
-  const { id } = await site.accounts.require();
-  const [organizations, projects] = await Promise.all([listOrganizations(id), listProjects(id)]);
-  const own = organizations.find(({ role }) => role === "admin");
+  const account = await site.accounts.require();
+  await addOrganization(account);
+  const [organizations, projects] = await Promise.all([
+    listOrganizations(account.id),
+    listProjects(account.id),
+  ]);
+  const describe = (project: (typeof projects)[number]) => ({
+    name: project.name,
+    state: stateOf(project),
+  });
+  const own = new Set(organizations.map(({ id }) => id));
   return {
-    projects: projects.map((project) => ({ name: project.name, state: stateOf(project) })),
+    organizations: await Promise.all(
+      organizations.map(async ({ id, name, role }) => ({
+        id,
+        name,
+        isAdmin: role === "admin",
+        isFull: !(await site.data.projects.left({ organizationId: id })),
+        projects: projects.filter(({ organizationId }) => organizationId === id).map(describe),
+      })),
+    ),
+    /** Those to which this person was invited alone. */
+    alone: projects.filter(({ organizationId }) => !own.has(organizationId)).map(describe),
     sitesDomain: sitesDomain(),
-    canMake: own !== undefined && (await site.data.projects.left({ organizationId: own.id })) > 0,
   };
 });
 
 /** Returns why there is no new project, or goes to its page. */
 export const createProject = createServerFn({ method: "POST" })
   .validator((form: FormData) =>
-    z.object({ name: z.string().trim().toLowerCase().max(100) }).parse(Object.fromEntries(form)),
+    z
+      .object({
+        name: z.string().trim().toLowerCase().max(100),
+        organization: z.string(),
+      })
+      .parse(Object.fromEntries(form)),
   )
-  .handler(async ({ data }) => {
+  .handler(async ({ data: { name, organization } }) => {
     const { id } = await site.accounts.require();
-    const own = (await listOrganizations(id)).find(({ role }) => role === "admin");
-    if (!own) return "Only an admin of an organization can make a project.";
-    try {
-      await addProject(own.id, data.name);
-    } catch (error) {
-      if (error instanceof Refused || error instanceof NotNow) return error.reason;
-      throw error;
-    }
-    throw redirect({ to: "/projects/$name", params: data });
+    const problem = await problemOf(async () => {
+      const own = await openOrganizationFor(id, organization, "admin");
+      if (!own) throw notFound();
+      await addProject(own.id, name);
+    });
+    if (problem !== undefined) return problem;
+    throw redirect({ to: "/projects/$name", params: { name } });
   });
 
 export const openProject = createServerFn()
   .validator(z.object({ name: z.string() }))
   .handler(async ({ data }) => {
-    const { id } = await site.accounts.require();
-    try {
-      const status = await readStatus(await openProjectFor(id, data.name, "developer"));
-      return {
-        ...status,
-        live: status.live && { ...status.live, since: say(status.live.since) },
-        earlier: status.earlier.map((one) => ({ ...one, since: say(one.since) })),
-      };
-    } catch (error) {
-      if (error instanceof NoProject) throw notFound();
-      throw error;
-    }
+    const { project } = await orNotFound(openForVisitor(data.name));
+    const status = await readStatus(project);
+    return {
+      ...status,
+      isAdmin: project.role === "admin",
+      dataGoesAt: status.dataGoesAt && say(status.dataGoesAt),
+      live: status.live && { ...status.live, since: say(status.live.since) },
+      earlier: status.earlier.map((one) => ({ ...one, since: say(one.since) })),
+    };
   });
 
 export const openConnection = createServerFn().handler(async () => {
@@ -87,14 +103,7 @@ export const openConnection = createServerFn().handler(async () => {
 
 export const connect = createServerFn({ method: "POST" })
   .validator(connection)
-  .handler(async ({ data }) => {
-    try {
-      return { code: await allowComputer(data) };
-    } catch (error) {
-      if (error instanceof Refused) return { problem: error.reason };
-      throw error;
-    }
-  });
+  .handler(({ data }) => answerOf(async () => ({ code: await allowComputer(data) })));
 
 export const openAccount = createServerFn().handler(async () => {
   await site.accounts.require();

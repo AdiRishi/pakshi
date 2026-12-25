@@ -1,10 +1,12 @@
-import { useHydrated } from "@tanstack/react-router";
+import { useHydrated, useRouter } from "@tanstack/react-router";
 import { type ComponentProps, type ReactNode, useState, useTransition } from "react";
+import { z } from "zod";
 
 const tones = {
   online: "bg-accent",
   working: "bg-beak motion-safe:animate-pulse",
   suspended: "bg-danger",
+  deleted: "bg-danger",
   new: "ring-control ring-[1.5px] ring-inset",
 };
 
@@ -75,3 +77,129 @@ export function useTask() {
     });
   return { run, isBusy, problem };
 }
+
+/** The same for what changes the page, which is loaded again afterwards. */
+export function useChange() {
+  const router = useRouter();
+  const { run, ...task } = useTask();
+  const change = (work: () => Promise<string | undefined>) =>
+    run(async () => {
+      const problem = await work();
+      await router.invalidate({ sync: true });
+      return problem;
+    });
+  return { change, ...task };
+}
+
+export const Problem = ({ children }: { readonly children: string | undefined }) =>
+  children === undefined ? null : (
+    <p role="alert" className="text-danger mt-3 break-words whitespace-pre-wrap">
+      {children}
+    </p>
+  );
+
+export const Code = ({ children }: { readonly children: string }) => (
+  <code className="font-mono text-[0.95em] break-words">{children}</code>
+);
+
+/** For what is less important than the main button of a page. It waits for React in the same way. */
+export const Quiet = ({
+  isDanger = false,
+  disabled = false,
+  ...button
+}: ComponentProps<"button"> & { readonly isDanger?: boolean }) => (
+  <button
+    type="button"
+    {...button}
+    disabled={!useHydrated() || disabled}
+    className={`link min-h-11 shrink-0 ${isDanger ? "text-danger" : ""}`}
+  />
+);
+
+/** The button that somebody pressed is gone, and the keyboard goes on from here. */
+const focus = (button: HTMLButtonElement | null) => button?.focus();
+
+/** Says first what a button does, and does it after a second press. */
+export function Sure({
+  label,
+  children,
+  yes,
+  isBusy,
+  onYes,
+}: {
+  readonly label: string;
+  /** What happens then. */
+  readonly children: ReactNode;
+  readonly yes: string;
+  readonly isBusy: boolean;
+  readonly onYes: () => void;
+}) {
+  const [isAsking, setIsAsking] = useState(false);
+  if (!isAsking)
+    return (
+      <Quiet isDanger disabled={isBusy} onClick={() => setIsAsking(true)}>
+        {label}
+      </Quiet>
+    );
+  return (
+    <fieldset className="border-danger my-2 w-full border-l-4 py-1 pl-4">
+      <p className="max-w-lg">{children}</p>
+      <div className="flex flex-wrap gap-x-6">
+        <Quiet
+          isDanger
+          disabled={isBusy}
+          onClick={() => {
+            onYes();
+            setIsAsking(false);
+          }}
+        >
+          {yes}
+        </Quiet>
+        <Quiet ref={focus} onClick={() => setIsAsking(false)}>
+          No
+        </Quiet>
+      </div>
+    </fieldset>
+  );
+}
+
+const Typed = z.record(z.string(), z.string());
+
+/**
+ * What somebody typed into a form. State would miss what they typed before React ran, which takes a
+ * moment on a slow phone.
+ */
+export const typedIn = (form: HTMLFormElement) =>
+  Typed.parse(Object.fromEntries(new FormData(form)));
+
+/** A field with its label above. */
+export const Field = ({
+  label,
+  help,
+  ...input
+}: ComponentProps<"input"> & {
+  readonly id: string;
+  readonly label: string;
+  readonly help?: string | undefined;
+}) => (
+  <div>
+    <label htmlFor={input.id} className="block font-semibold">
+      {label}
+    </label>
+    <input
+      required
+      autoCapitalize="none"
+      autoComplete="off"
+      spellCheck={false}
+      aria-describedby={help === undefined ? undefined : `${input.id}-help`}
+      name={input.id}
+      {...input}
+      className="input mt-1.5"
+    />
+    {help !== undefined && (
+      <p id={`${input.id}-help`} className="text-muted mt-1.5">
+        {help}
+      </p>
+    )}
+  </div>
+);

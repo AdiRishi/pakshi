@@ -14,8 +14,15 @@ import { Route as AccountRouteImport } from './routes/account'
 import { Route as ConnectRouteImport } from './routes/connect'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as ApiSplatRouteImport } from './routes/api.$'
+import { Route as OrganizationsIdRouteImport } from './routes/organizations.$id'
 import { Route as ProjectsIndexRouteImport } from './routes/projects.index'
 import { Route as ProjectsNameRouteImport } from './routes/projects.$name'
+import { Route as ProjectsNameIndexRouteImport } from './routes/projects.$name.index'
+import { Route as ProjectsNameDeleteRouteImport } from './routes/projects.$name.delete'
+import { Route as ProjectsNameDomainsRouteImport } from './routes/projects.$name.domains'
+import { Route as ProjectsNameKeysRouteImport } from './routes/projects.$name.keys'
+import { Route as ProjectsNamePeopleRouteImport } from './routes/projects.$name.people'
+import { Route as ProjectsNameSecretsRouteImport } from './routes/projects.$name.secrets'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -42,6 +49,11 @@ const ApiSplatRoute = ApiSplatRouteImport.update({
   path: '/api/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OrganizationsIdRoute = OrganizationsIdRouteImport.update({
+  id: '/organizations/$id',
+  path: '/organizations/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ProjectsIndexRoute = ProjectsIndexRouteImport.update({
   id: '/projects/',
   path: '/projects/',
@@ -52,6 +64,36 @@ const ProjectsNameRoute = ProjectsNameRouteImport.update({
   path: '/projects/$name',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ProjectsNameIndexRoute = ProjectsNameIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => ProjectsNameRoute,
+} as any)
+const ProjectsNameDeleteRoute = ProjectsNameDeleteRouteImport.update({
+  id: '/delete',
+  path: '/delete',
+  getParentRoute: () => ProjectsNameRoute,
+} as any)
+const ProjectsNameDomainsRoute = ProjectsNameDomainsRouteImport.update({
+  id: '/domains',
+  path: '/domains',
+  getParentRoute: () => ProjectsNameRoute,
+} as any)
+const ProjectsNameKeysRoute = ProjectsNameKeysRouteImport.update({
+  id: '/keys',
+  path: '/keys',
+  getParentRoute: () => ProjectsNameRoute,
+} as any)
+const ProjectsNamePeopleRoute = ProjectsNamePeopleRouteImport.update({
+  id: '/people',
+  path: '/people',
+  getParentRoute: () => ProjectsNameRoute,
+} as any)
+const ProjectsNameSecretsRoute = ProjectsNameSecretsRouteImport.update({
+  id: '/secrets',
+  path: '/secrets',
+  getParentRoute: () => ProjectsNameRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -59,8 +101,15 @@ export interface FileRoutesByFullPath {
   '/connect': typeof ConnectRoute
   '/sign-in': typeof SignInRoute
   '/api/$': typeof ApiSplatRoute
-  '/projects/$name': typeof ProjectsNameRoute
+  '/organizations/$id': typeof OrganizationsIdRoute
+  '/projects/$name': typeof ProjectsNameRouteWithChildren
   '/projects/': typeof ProjectsIndexRoute
+  '/projects/$name/delete': typeof ProjectsNameDeleteRoute
+  '/projects/$name/domains': typeof ProjectsNameDomainsRoute
+  '/projects/$name/keys': typeof ProjectsNameKeysRoute
+  '/projects/$name/people': typeof ProjectsNamePeopleRoute
+  '/projects/$name/secrets': typeof ProjectsNameSecretsRoute
+  '/projects/$name/': typeof ProjectsNameIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -68,8 +117,14 @@ export interface FileRoutesByTo {
   '/connect': typeof ConnectRoute
   '/sign-in': typeof SignInRoute
   '/api/$': typeof ApiSplatRoute
-  '/projects/$name': typeof ProjectsNameRoute
+  '/organizations/$id': typeof OrganizationsIdRoute
   '/projects': typeof ProjectsIndexRoute
+  '/projects/$name/delete': typeof ProjectsNameDeleteRoute
+  '/projects/$name/domains': typeof ProjectsNameDomainsRoute
+  '/projects/$name/keys': typeof ProjectsNameKeysRoute
+  '/projects/$name/people': typeof ProjectsNamePeopleRoute
+  '/projects/$name/secrets': typeof ProjectsNameSecretsRoute
+  '/projects/$name': typeof ProjectsNameIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -78,8 +133,15 @@ export interface FileRoutesById {
   '/connect': typeof ConnectRoute
   '/sign-in': typeof SignInRoute
   '/api/$': typeof ApiSplatRoute
-  '/projects/$name': typeof ProjectsNameRoute
+  '/organizations/$id': typeof OrganizationsIdRoute
+  '/projects/$name': typeof ProjectsNameRouteWithChildren
   '/projects/': typeof ProjectsIndexRoute
+  '/projects/$name/delete': typeof ProjectsNameDeleteRoute
+  '/projects/$name/domains': typeof ProjectsNameDomainsRoute
+  '/projects/$name/keys': typeof ProjectsNameKeysRoute
+  '/projects/$name/people': typeof ProjectsNamePeopleRoute
+  '/projects/$name/secrets': typeof ProjectsNameSecretsRoute
+  '/projects/$name/': typeof ProjectsNameIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -89,8 +151,15 @@ export interface FileRouteTypes {
     | '/connect'
     | '/sign-in'
     | '/api/$'
+    | '/organizations/$id'
     | '/projects/$name'
     | '/projects/'
+    | '/projects/$name/delete'
+    | '/projects/$name/domains'
+    | '/projects/$name/keys'
+    | '/projects/$name/people'
+    | '/projects/$name/secrets'
+    | '/projects/$name/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -98,8 +167,14 @@ export interface FileRouteTypes {
     | '/connect'
     | '/sign-in'
     | '/api/$'
-    | '/projects/$name'
+    | '/organizations/$id'
     | '/projects'
+    | '/projects/$name/delete'
+    | '/projects/$name/domains'
+    | '/projects/$name/keys'
+    | '/projects/$name/people'
+    | '/projects/$name/secrets'
+    | '/projects/$name'
   id:
     | '__root__'
     | '/'
@@ -107,8 +182,15 @@ export interface FileRouteTypes {
     | '/connect'
     | '/sign-in'
     | '/api/$'
+    | '/organizations/$id'
     | '/projects/$name'
     | '/projects/'
+    | '/projects/$name/delete'
+    | '/projects/$name/domains'
+    | '/projects/$name/keys'
+    | '/projects/$name/people'
+    | '/projects/$name/secrets'
+    | '/projects/$name/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -117,7 +199,8 @@ export interface RootRouteChildren {
   ConnectRoute: typeof ConnectRoute
   SignInRoute: typeof SignInRoute
   ApiSplatRoute: typeof ApiSplatRoute
-  ProjectsNameRoute: typeof ProjectsNameRoute
+  OrganizationsIdRoute: typeof OrganizationsIdRoute
+  ProjectsNameRoute: typeof ProjectsNameRouteWithChildren
   ProjectsIndexRoute: typeof ProjectsIndexRoute
 }
 
@@ -158,6 +241,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/organizations/$id': {
+      id: '/organizations/$id'
+      path: '/organizations/$id'
+      fullPath: '/organizations/$id'
+      preLoaderRoute: typeof OrganizationsIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/projects/': {
       id: '/projects/'
       path: '/projects'
@@ -172,8 +262,72 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProjectsNameRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/projects/$name/': {
+      id: '/projects/$name/'
+      path: '/'
+      fullPath: '/projects/$name/'
+      preLoaderRoute: typeof ProjectsNameIndexRouteImport
+      parentRoute: typeof ProjectsNameRoute
+    }
+    '/projects/$name/delete': {
+      id: '/projects/$name/delete'
+      path: '/delete'
+      fullPath: '/projects/$name/delete'
+      preLoaderRoute: typeof ProjectsNameDeleteRouteImport
+      parentRoute: typeof ProjectsNameRoute
+    }
+    '/projects/$name/domains': {
+      id: '/projects/$name/domains'
+      path: '/domains'
+      fullPath: '/projects/$name/domains'
+      preLoaderRoute: typeof ProjectsNameDomainsRouteImport
+      parentRoute: typeof ProjectsNameRoute
+    }
+    '/projects/$name/keys': {
+      id: '/projects/$name/keys'
+      path: '/keys'
+      fullPath: '/projects/$name/keys'
+      preLoaderRoute: typeof ProjectsNameKeysRouteImport
+      parentRoute: typeof ProjectsNameRoute
+    }
+    '/projects/$name/people': {
+      id: '/projects/$name/people'
+      path: '/people'
+      fullPath: '/projects/$name/people'
+      preLoaderRoute: typeof ProjectsNamePeopleRouteImport
+      parentRoute: typeof ProjectsNameRoute
+    }
+    '/projects/$name/secrets': {
+      id: '/projects/$name/secrets'
+      path: '/secrets'
+      fullPath: '/projects/$name/secrets'
+      preLoaderRoute: typeof ProjectsNameSecretsRouteImport
+      parentRoute: typeof ProjectsNameRoute
+    }
   }
 }
+
+interface ProjectsNameRouteChildren {
+  ProjectsNameDeleteRoute: typeof ProjectsNameDeleteRoute
+  ProjectsNameDomainsRoute: typeof ProjectsNameDomainsRoute
+  ProjectsNameKeysRoute: typeof ProjectsNameKeysRoute
+  ProjectsNamePeopleRoute: typeof ProjectsNamePeopleRoute
+  ProjectsNameSecretsRoute: typeof ProjectsNameSecretsRoute
+  ProjectsNameIndexRoute: typeof ProjectsNameIndexRoute
+}
+
+const ProjectsNameRouteChildren: ProjectsNameRouteChildren = {
+  ProjectsNameDeleteRoute: ProjectsNameDeleteRoute,
+  ProjectsNameDomainsRoute: ProjectsNameDomainsRoute,
+  ProjectsNameKeysRoute: ProjectsNameKeysRoute,
+  ProjectsNamePeopleRoute: ProjectsNamePeopleRoute,
+  ProjectsNameSecretsRoute: ProjectsNameSecretsRoute,
+  ProjectsNameIndexRoute: ProjectsNameIndexRoute,
+}
+
+const ProjectsNameRouteWithChildren = ProjectsNameRoute._addFileChildren(
+  ProjectsNameRouteChildren,
+)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
@@ -181,7 +335,8 @@ const rootRouteChildren: RootRouteChildren = {
   ConnectRoute: ConnectRoute,
   SignInRoute: SignInRoute,
   ApiSplatRoute: ApiSplatRoute,
-  ProjectsNameRoute: ProjectsNameRoute,
+  OrganizationsIdRoute: OrganizationsIdRoute,
+  ProjectsNameRoute: ProjectsNameRouteWithChildren,
   ProjectsIndexRoute: ProjectsIndexRoute,
 }
 export const routeTree = rootRouteImport
