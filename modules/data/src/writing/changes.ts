@@ -1,0 +1,56 @@
+import type { Condition } from "../reading/scope.ts";
+import type { Collection } from "../schema/layout.ts";
+import type { Stored } from "../values/encode.ts";
+
+/** A record that doesn't exist yet, with every value that it will have. */
+export interface NewRecord {
+  readonly id: string;
+  readonly version: string;
+  readonly values: Stored;
+  /** By field. Another record can have the same, and then Pakshi adds a number. */
+  readonly generatedSlugs: ReadonlyMap<string, string>;
+  readonly accountId: string | null;
+  readonly paymentId: string | null;
+  /** Somebody is paying for it, and it takes its place until then. */
+  readonly hold: { readonly until: number; readonly by: string } | null;
+}
+
+/** What changes in a record that exists. */
+export interface Edit {
+  readonly version: string;
+  readonly values: Stored;
+  /** Added to what is stored, by the name of a number field. */
+  readonly add: ReadonlyMap<string, number>;
+  readonly fields: readonly string[];
+}
+
+/** Which record a change is about. Without `account` it can belong to anybody. */
+export interface Target {
+  readonly where: Condition;
+  readonly account: string | null;
+}
+
+/** One change, checked and ready to become statements. */
+export type Change = { readonly collection: Collection } & (
+  | { readonly change: "create"; readonly record: NewRecord }
+  | {
+      readonly change: "update";
+      readonly target: Target;
+      readonly condition: Condition | null;
+      readonly edit: Edit;
+    }
+  | {
+      readonly change: "upsert";
+      readonly target: Target;
+      readonly record: NewRecord;
+      readonly edit: Edit;
+    }
+  | {
+      readonly change: "delete";
+      readonly target: Target;
+      readonly condition: Condition | null;
+      /** Goes on when something points at it that would stop anybody else. */
+      readonly anyway: boolean;
+    }
+  | { readonly change: "release"; readonly target: Target }
+);
