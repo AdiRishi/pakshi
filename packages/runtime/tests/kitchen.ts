@@ -109,6 +109,7 @@ export async function openKitchen() {
           files: [],
           visitor: null,
           staff: null,
+          run: null,
           after: (work) => void later.push(work),
         }),
         Effect.provide(context),
