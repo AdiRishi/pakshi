@@ -7,7 +7,7 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 
 import { Files } from "../files.ts";
 import { Addresses } from "./addresses.ts";
-import { checkFile, cleanName, mostImageMb } from "./checks.ts";
+import { checkFile, cleanName, megabyte, mostImageMb } from "./checks.ts";
 import { cleanPicture, readPicture } from "./image.ts";
 import { Storage } from "./storage.ts";
 

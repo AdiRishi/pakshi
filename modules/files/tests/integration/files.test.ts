@@ -67,10 +67,16 @@ it("opens a private file for an hour, and only in the browser that asked", async
 
 it("opens a private file for the member of staff who asked", async () => {
   const mira = site.browser({
-    staff: { id: "1", name: "Mira", email: "mira@birds.example", areas: ["content"] },
+    staff: {
+      id: "1",
+      name: "Mira",
+      email: "mira@birds.example",
+      areas: ["content"],
+      language: "en",
+    },
   });
   const jon = site.browser({
-    staff: { id: "2", name: "Jon", email: "jon@birds.example", areas: ["content"] },
+    staff: { id: "2", name: "Jon", email: "jon@birds.example", areas: ["content"], language: "en" },
   });
   const file = await mira.describe(await mira.save(png(), image), "private");
   assert(file);

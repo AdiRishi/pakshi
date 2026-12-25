@@ -1,5 +1,5 @@
 import { Files } from "@repo/files";
-import { Call, Database, Refusal } from "@repo/runtime";
+import { Call, Database, staffRefusal } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -94,11 +94,11 @@ export const restoreVersion = Effect.fn("data.restoreVersion")(function* (
   });
   const [version] = yield* read().pipe(Effect.catchTag("SchemaError", Effect.die));
   if (!version)
-    return yield* new Refusal({
-      code: "not_found",
-      message: `This entry has no version ${input.number}.`,
-      collection: input.collection,
-    });
+    return yield* staffRefusal(
+      "not_found",
+      { en: "This version isn't there any more.", fr: "Cette version n'est plus là." },
+      { collection: input.collection },
+    );
   const keep = version.isKept
     ? []
     : yield* keepVersion(collection, input.id, draft, {

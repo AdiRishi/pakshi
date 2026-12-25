@@ -1,4 +1,4 @@
-import { Call, Database, Refusal } from "@repo/runtime";
+import { Call, Database, staffRefusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
 import { Browser } from "../browser/browser.ts";
@@ -12,9 +12,9 @@ export const connect = Effect.fn("staff.connect_authenticator")(function* (input
   const { ask } = yield* Browser;
   const { name } = (yield* Call).release.definition;
   if ((yield* Member).hasAuthenticator)
-    return yield* new Refusal({
-      code: "duplicate",
-      message: "An authenticator app is already connected. Disconnect it first.",
+    return yield* staffRefusal("duplicate", {
+      en: "An authenticator app is already connected. Disconnect it first.",
+      fr: "Une application d'authentification est déjà reliée. Dissociez-la d'abord.",
     });
   yield* checkOwnPassword(input.password, "password");
   const answer = yield* ask((api, headers) =>

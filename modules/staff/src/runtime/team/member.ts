@@ -1,4 +1,4 @@
-import { Refusal, type Staff } from "@repo/runtime";
+import { staffRefusal, type Staff, type TextLanguage } from "@repo/runtime";
 import type { StaffNeeds } from "@repo/runtime/contract";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -50,31 +50,41 @@ export const checkAccess = (
   { area, secondStep }: StaffNeeds,
 ) => {
   if (area !== "own" && !areasOf[role].includes(area))
-    return new Refusal({
-      code: "not_allowed",
-      message: "Your role doesn't include this. An owner of the site can change it.",
+    return staffRefusal("not_allowed", {
+      en: "Your role doesn't include this. An owner of the site can change it.",
+      fr: "Votre rôle ne le permet pas. Un propriétaire du site peut le changer.",
     });
   if (secondStep && !passedSecondStep)
-    return new Refusal({
-      code: "second_step",
-      message: hasAuthenticator
-        ? "Sign in again with a code from your authenticator app."
-        : "Connect an authenticator app in your settings first.",
-    });
+    return staffRefusal(
+      "second_step",
+      hasAuthenticator
+        ? {
+            en: "Sign in again with a code from your authenticator app.",
+            fr: "Reconnectez-vous avec un code de votre application d'authentification.",
+          }
+        : {
+            en: "Connect an authenticator app in your settings first.",
+            fr: "Reliez d'abord une application d'authentification dans vos réglages.",
+          },
+    );
   return Effect.void;
 };
 
 /** The same person, as the other modules know them. */
-export const staffOf = ({ id, name, email, role }: Member["Service"]): Staff => ({
+export const staffOf = (
+  { id, name, email, role }: Member["Service"],
+  language: TextLanguage,
+): Staff => ({
   id,
   name,
   email,
   areas: areasOf[role],
+  language,
 });
 
 /** Who is signed in, for a request that isn't a call, such as one for a photo. */
 export const readStaff = Effect.fnUntraced(function* (request: Request) {
   const browser = (yield* Browsers).open(request);
   const member = yield* readMember.pipe(Effect.provideService(Browser, browser));
-  return member && staffOf(member);
+  return member && staffOf(member, browser.language);
 });

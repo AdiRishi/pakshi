@@ -1,4 +1,4 @@
-import { Database, Refusal } from "@repo/runtime";
+import { Database, staffRefusal } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -57,15 +57,18 @@ const change = Effect.fnUntraced(function* (
   ]).pipe(
     Effect.catchTags({
       RuleBroken: () =>
-        new Refusal({
-          code: "condition",
-          message: "A site needs an owner. Make somebody else an owner first.",
+        staffRefusal("condition", {
+          en: "A site needs an owner. Make somebody else an owner first.",
+          fr: "Un site a besoin d'un propriétaire. Donnez d'abord ce rôle à quelqu'un d'autre.",
         }),
       SqlError: Effect.die,
     }),
   );
   if (!found?.length)
-    return yield* new Refusal({ code: "not_found", message: "This person isn't on the staff." });
+    return yield* staffRefusal("not_found", {
+      en: "This person isn't on the team any more.",
+      fr: "Cette personne ne fait plus partie de l'équipe.",
+    });
   return null;
 });
 

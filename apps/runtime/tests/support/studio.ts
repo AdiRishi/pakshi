@@ -67,11 +67,15 @@ export function openStudio() {
       await exports.default.fetch(
         new Request(studioAddress + path, {
           ...init,
-          headers: { Origin: studioAddress, Cookie: cookies.join("; ") },
+          headers: {
+            ...Object.fromEntries(new Headers(init.headers)),
+            Origin: studioAddress,
+            Cookie: cookies.join("; "),
+          },
         }),
       ),
     );
-  return { ...createStaffClient(send), get, keep, send };
+  return { ...createStaffClient({ send }), get, keep, send };
 }
 export type Studio = ReturnType<typeof openStudio>;
 

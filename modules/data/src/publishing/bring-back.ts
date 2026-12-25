@@ -1,4 +1,4 @@
-import { Database, Refusal } from "@repo/runtime";
+import { Database, staffRefusal } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -14,9 +14,12 @@ export const bringBackEntry = Effect.fn("data.bringBackEntry")(function* (entry:
       updated_at = ${now}
     WHERE collection = ${name} AND id = ${entry.id} AND deleted_at IS NOT NULL RETURNING id`;
   if (!found)
-    return yield* new Refusal({
-      code: "not_found",
-      message: "This entry was deleted more than 30 days ago, or it is back already.",
-      collection: name,
-    });
+    return yield* staffRefusal(
+      "not_found",
+      {
+        en: "This was deleted more than 30 days ago, or it is back already.",
+        fr: "La suppression date de plus de 30 jours, ou c'est déjà rétabli.",
+      },
+      { collection: name },
+    );
 });

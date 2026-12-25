@@ -76,7 +76,7 @@ afterAll(async () => {
   pages.stop();
 });
 
-export const staff = createStaffClient(runtime.askAsStaff);
+export const staff = createStaffClient({ send: runtime.askAsStaff });
 export const { emails, settle, advanceTo } = runtime;
 
 /** What a visitor reads on a page of the site. */

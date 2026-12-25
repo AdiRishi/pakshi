@@ -6,7 +6,8 @@ import { Call } from "../calls/call.ts";
 import { Database } from "../database/database.ts";
 import { Jobs } from "../jobs/jobs.ts";
 import type { Module } from "../module.ts";
-import { Refusal } from "../refusal.ts";
+import { staffRefusal } from "../refusal.ts";
+import type { Words } from "../words.ts";
 import type { FailedWork, Noticed } from "./attention.ts";
 
 const Failed = Schema.Struct({
@@ -20,9 +21,28 @@ const Failed = Schema.Struct({
 /** For a job that only whoever built the site can make sense of. */
 const unknown: FailedWork = {
   area: "settings",
-  title: "Something that Pakshi does by itself failed",
-  advice: "If it stays here, tell whoever looks after the site.",
+  title: {
+    en: "Something that Pakshi does by itself failed",
+    fr: "Quelque chose que Pakshi fait tout seul n'a pas marché",
+  },
+  advice: {
+    en: "If it stays here, tell whoever looks after the site.",
+    fr: "Si cela reste ici, prévenez la personne qui s'occupe du site.",
+  },
 };
+
+const over: Words = {
+  en: "Pakshi has stopped trying.",
+  fr: "Pakshi a arrêté d'essayer.",
+};
+const goesOn: Words = {
+  en: "Pakshi is still trying.",
+  fr: "Pakshi essaie encore.",
+};
+const together = (one: Words, other: Words): Words => ({
+  en: `${one.en} ${other.en}`,
+  fr: `${one.fr} ${other.fr}`,
+});
 
 const explain = <Services>(
   modules: readonly Module<Services>[],
@@ -43,12 +63,12 @@ export const failedJobs = <Services>(modules: readonly Module<Services>[]) =>
     return rows.map((row): Noticed => {
       const { area, title, advice } = explain(modules, row);
       const isOver = row.status === "failed";
-      const next = isOver ? "Pakshi has stopped trying." : "Pakshi is still trying.";
+      const next = isOver ? over : goesOn;
       return {
         area,
         section: "problem",
         title,
-        detail: advice === undefined ? next : `${next} ${advice}`,
+        detail: advice === undefined ? next : together(next, advice),
         count: null,
         at: row.failed_at,
         by: null,
@@ -71,9 +91,9 @@ const checkGivenUp = <Services>(modules: readonly Module<Services>[], id: string
     });
     const [job] = yield* read().pipe(Effect.catchTag("SchemaError", Effect.die));
     if (job && staff?.areas.includes(explain(modules, job).area)) return;
-    return yield* new Refusal({
-      code: "not_found",
-      message: "This isn't there any more. Somebody else may have tried it again.",
+    return yield* staffRefusal("not_found", {
+      en: "This isn't there any more. Somebody else may have tried it again.",
+      fr: "Ce n'est plus là. Quelqu'un d'autre l'a peut-être relancé.",
     });
   });
 

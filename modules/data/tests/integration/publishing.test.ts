@@ -247,7 +247,10 @@ it("publishes at its time, and leaves a draft with the reason if the hall is tak
   expect(
     await studio.rows("SELECT publish_at, publish_problem FROM pakshi_entries WHERE id = 'quiz'"),
   ).toEqual([
-    { publish_at: null, publish_problem: expect.stringContaining('It is taken by "Film".') },
+    {
+      publish_at: null,
+      publish_problem: expect.stringContaining("La place est prise par « Film »."),
+    },
   ]);
 
   await film.save({ ends: at(19) });

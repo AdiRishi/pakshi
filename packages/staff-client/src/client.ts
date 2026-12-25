@@ -43,12 +43,21 @@ export interface StaffClient {
   ) => Promise<Output<SignInCall, Name>>;
 }
 
-/** `send` is `fetch`, unless something other than a browser asks. */
-export function createStaffClient(send: Fetch = (path, init) => fetch(path, init)): StaffClient {
+interface Options {
+  /** `fetch`, unless something other than a browser asks. */
+  readonly send?: Fetch;
+  /** The one for sentences of the Runtime: "en" or "fr". */
+  readonly language?: () => string;
+}
+
+export function createStaffClient({
+  send = (path, init) => fetch(path, init),
+  language = () => "en",
+}: Options = {}): StaffClient {
   async function ask<Value>(path: string, init: RequestInit) {
     let answer: Answer<Value>;
     try {
-      const response = await send(path, init);
+      const response = await send(path, { ...init, headers: { "Pakshi-Language": language() } });
       answer = await response.json();
     } catch (cause) {
       if (init.signal?.aborted) throw cause;

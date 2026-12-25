@@ -95,8 +95,14 @@ export const siteModule: Module = {
   jobs: SiteJobs,
   explainJob: () => ({
     area: "records",
-    title: "Something that the site does by itself failed",
-    advice: "If it stays here, tell whoever built the site.",
+    title: {
+      en: "Something that the site does by itself failed",
+      fr: "Quelque chose que le site fait tout seul n'a pas marché",
+    },
+    advice: {
+      en: "If it stays here, tell whoever built the site.",
+      fr: "Si cela reste ici, prévenez la personne qui a créé le site.",
+    },
   }),
   /** The first of all modules, so the others can trust what a definition says. */
   prepare: (site) => {

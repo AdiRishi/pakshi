@@ -52,7 +52,7 @@ const definition = await worker.fetch(
   bindings,
 );
 await runtime.use(await definition.json());
-const staff = createStaffClient(runtime.askAsStaff);
+const staff = createStaffClient({ send: runtime.askAsStaff });
 
 /** A browser that keeps its cookies. */
 function openBrowser() {

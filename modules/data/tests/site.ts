@@ -210,6 +210,7 @@ export async function openSite(first: SiteDefinition) {
           name: "Asha",
           email: "asha@example.com",
           areas: ["content", "records"],
+          language: "en",
         },
         rememberGuest: () => undefined,
         after: (work) => void later.push(work),

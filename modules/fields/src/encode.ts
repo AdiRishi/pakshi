@@ -70,7 +70,7 @@ const wrongFiles = Effect.fnUntraced(function* (named: readonly NamedFile[]) {
   return named.flatMap(({ id, place, accepts: { image, types, maxMb = Infinity } }) => {
     const file = found.get(id);
     const problem = (what: string) => [problemAt(place, { is: "other", what })];
-    if (!file) return problem("needs a file that is still there. Upload it again.");
+    if (!file) return [problemAt(place, { is: "file gone" })];
     if (image && !file.width) return problem("needs a picture.");
     if (types && !types.includes(file.type))
       return problem(`needs a file of the type ${types.join(" or ")}.`);
@@ -98,7 +98,8 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
   const saveAt = (place: Place, upload: number, accepted: Accepts) =>
     uploaded(upload).pipe(
       Effect.flatMap((file) => save(file, accepted)),
-      Effect.catchTag("Refusal", ({ message: why, fix }) => {
+      Effect.catchTag("Refusal", ({ message, words, fix }) => {
+        const why = words ?? { en: message, fr: message };
         problems.push(problemAt(place, { is: "refused file", why, fix }));
         return Effect.succeed("");
       }),

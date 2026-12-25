@@ -1,4 +1,4 @@
-import { Call, Database, Refusal } from "@repo/runtime";
+import { Call, Database, staffRefusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
@@ -28,9 +28,9 @@ export const findUpload = Effect.fnUntraced(function* (id: string) {
 });
 
 export const noUpload = () =>
-  new Refusal({
-    code: "not_found",
-    message: "This upload was cancelled or took too long. Choose the file again.",
+  staffRefusal("not_found", {
+    en: "This upload was cancelled or took too long. Choose the file again.",
+    fr: "Cet envoi a été annulé ou a duré trop longtemps. Choisissez le fichier à nouveau.",
   });
 
 export const partsOf = Effect.fnUntraced(function* (id: string) {

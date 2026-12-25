@@ -1,4 +1,4 @@
-import { Call, Database, Refusal } from "@repo/runtime";
+import { Call, Database, staffRefusal, type Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
 import { Collections } from "../schema/collections.ts";
@@ -29,12 +29,17 @@ export const whoHasIt = Effect.fnUntraced(function* (
   const all = yield* (yield* Collections).all;
   const [found] = yield* titlesOf(all, [{ to: collection, id: owner.entry }], languages[0]);
   const { code, fields = [] } = refusal;
-  return new Refusal({
+  return staffRefusal(
     code,
-    collection,
-    fields,
-    message: found
-      ? `"${found.title}" has the address "${owner.slug}", or had it before. Choose another one, or free it there.`
-      : `Something that was deleted had the address "${owner.slug}". Choose another one.`,
-  });
+    found
+      ? {
+          en: `"${found.title}" has the address "${owner.slug}", or had it before. Choose another one, or free it there.`,
+          fr: `« ${found.title} » a l'adresse « ${owner.slug} », ou l'a eue avant. Choisissez-en une autre, ou libérez-la là-bas.`,
+        }
+      : {
+          en: `Something that was deleted had the address "${owner.slug}". Choose another one.`,
+          fr: `Quelque chose de supprimé avait l'adresse « ${owner.slug} ». Choisissez-en une autre.`,
+        },
+    { collection, fields },
+  );
 });

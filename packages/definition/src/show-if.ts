@@ -46,7 +46,8 @@ function passes(operator: string, value: Json | undefined, bound: Json) {
   }
 }
 
-const isWrapped = (value: { readonly [key: string]: Json }) => "$date" in value || "$money" in value;
+const isWrapped = (value: { readonly [key: string]: Json }) =>
+  "$date" in value || "$money" in value;
 
 /** Whether some values fit a condition, as the database would say for what is saved. */
 const fits = (where: Where, read: (name: string) => Json | undefined) =>

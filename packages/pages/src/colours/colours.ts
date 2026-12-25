@@ -1,4 +1,4 @@
-import { Database, Refusal, type Module } from "@repo/runtime";
+import { Database, staffRefusal, type Module, type Refusal } from "@repo/runtime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -35,9 +35,9 @@ export class Colours extends Context.Service<
         ),
         save: Effect.fn("Colours.save")(function* ({ accent, background }) {
           if (!isColour(accent) || !isColour(background))
-            return yield* new Refusal({
-              code: "invalid",
-              message: 'Write a colour as in "#1d4ed8".',
+            return yield* staffRefusal("invalid", {
+              en: 'Write a colour as in "#1d4ed8".',
+              fr: "Écrivez une couleur comme « #1d4ed8 ».",
             });
           yield* sql`INSERT INTO pages_colours (only_row, accent, background)
             VALUES (1, ${accent}, ${background}) ON CONFLICT (only_row) DO UPDATE

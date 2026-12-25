@@ -102,6 +102,10 @@ export const needsPage = Effect.fnUntraced(function* ({ name, definition }: Coll
     code: "invalid",
     message: "These entries have no page of their own, so there is nothing to preview.",
     fix: `Add path to ${name}.`,
+    words: {
+      en: "This has no page of its own, so there is nothing to show.",
+      fr: "Ceci n'a pas de page à soi, il n'y a donc rien à montrer.",
+    },
     collection: name,
   });
 });

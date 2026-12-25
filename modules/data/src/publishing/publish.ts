@@ -54,6 +54,7 @@ export const finished = Effect.fnUntraced(function* (
     return yield* new Refusal({
       code: "invalid",
       message: `Choose the languages to publish from ${known.join(", ")}.`,
+      words: { en: "Choose a language.", fr: "Choisissez une langue." },
       collection: name,
     });
   // In the order of the site, so that a slug for all languages comes from the first.
