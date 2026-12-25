@@ -43,6 +43,17 @@ site.action("projects", "bring-back", {
   },
 });
 
+site.action("projects", "make-as-recorded", {
+  label: "Make Cloudflare as the record says",
+  when: { run: null },
+  confirm:
+    "This brings back what is missing there. If visitors have a newer release than the record knows, they get the earlier one.",
+  async run({ record }) {
+    await start(record.id);
+    return `${record.name} is compared and mended now.`;
+  },
+});
+
 site.action("organizations", "limit", {
   label: "Set how many projects it can have",
   confirm: "Projects that are there already stay, also if this is less.",

@@ -5,6 +5,7 @@ import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as Schema from "effect/Schema";
 
 import { FromCommand, OnlyPeople, OnProject, params, projectPath, WithLogin } from "./access.ts";
+import { data } from "./data.ts";
 import { NotNow, Refused } from "./errors.ts";
 import { NeedsRole } from "./roles.ts";
 import { deletion, domains, secrets } from "./settings.ts";
@@ -27,6 +28,18 @@ export const ProjectStatus = Schema.Struct({
   working: Schema.NullOr(Schema.String),
   /** Why the last deployment didn't work. A newer one takes it away. */
   refused: Schema.NullOr(Schema.Struct({ build: Schema.String, reason: Schema.String })),
+  /** Not all data of a backup is there yet, so nothing can be deployed. */
+  restoring: Schema.Boolean,
+  /** The last time that somebody took the records back, or tried to. `null` if D1 can't undo it any more. */
+  rewind: Schema.NullOr(
+    Schema.Struct({
+      to: Schema.Date,
+      /** Taking them back to this moment brings today's records again. `null` if nothing was changed. */
+      undo: Schema.NullOr(Schema.Date),
+      /** Why the records are as they were before. */
+      problem: Schema.NullOr(Schema.String),
+    }),
+  ),
   /** Nobody can pay with these companies before the keys are there. The site is online all the same. */
   missingKeys: Schema.Array(Schema.Struct({ company: Schema.String, name: Schema.String })),
   /** Builds that were live before, the last one first. */
@@ -78,6 +91,24 @@ const project = HttpApiGroup.make("project")
       }),
       error: [Refused, NotNow],
     }).annotate(NeedsRole, "deployer"),
+    /** What a deployment of this build would do. Nothing is changed or kept. */
+    HttpApiEndpoint.post("plan", "/plan", {
+      params,
+      payload: Schema.Struct({ manifest: BuildManifest }),
+      success: Schema.Struct({
+        /** The release that visitors get now. */
+        live: Schema.NullOr(Schema.Int),
+        /** In words for a person, and none if it would change nothing. */
+        steps: Schema.Array(Schema.String),
+        /** Secrets without which it would be refused. */
+        required: Schema.Array(Schema.String),
+        /** Companies with which nobody could pay yet, each with the names of the missing keys. */
+        payments: Schema.Array(
+          Schema.Struct({ title: Schema.String, keys: Schema.Array(Schema.String) }),
+        ),
+      }),
+      error: [Refused, NotNow],
+    }).annotate(NeedsRole, "deployer"),
     /** Takes a build of which `offer` missed nothing. It returns at once, and `status` says how far it is. */
     HttpApiEndpoint.post("deploy", "/deploy", {
       params,
@@ -106,6 +137,6 @@ const project = HttpApiGroup.make("project")
 
 /** Everything that the `pakshi` command asks the Cloud site. */
 export const CloudApi = HttpApi.make("pakshi-cloud")
-  .add(login, account, project, secrets, domains, deletion)
+  .add(login, account, project, secrets, domains, deletion, data)
   .middleware(FromCommand)
   .prefix("/api");

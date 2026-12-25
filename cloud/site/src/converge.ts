@@ -3,6 +3,8 @@ import { type ChangesOf, type RecordOf, refused } from "pakshi";
 
 import { forget } from "./deletion";
 import { openPlatform } from "./platform";
+import { takeBack } from "./rewinds";
+import { noteFailure } from "./runtimes";
 import { site } from "./site";
 
 interface Run {
@@ -13,25 +15,34 @@ interface Run {
 /** The project, as long as its record names this run. */
 async function openRun({ projectId, run }: Run) {
   const project = await site.data.projects.get(projectId, {
-    include: { wantedBuild: true, mainDomain: true },
+    include: { wantedBuild: true, mainDomain: true, rewind: true },
   });
   return project?.run === run ? project : null;
 }
 type OpenProject = NonNullable<Awaited<ReturnType<typeof openRun>>>;
 
-const isOffline = ({ suspended, dataGoesAt }: OpenProject) => suspended || dataGoesAt !== null;
+const isOffline = ({ suspended, dataGoesAt }: Pick<OpenProject, "suspended" | "dataGoesAt">) =>
+  suspended || dataGoesAt !== null;
 
-function wantedOf(project: OpenProject): Wanted {
-  const { dataGoesAt, wantedBuild, wantedRuntime, mainDomain } = project;
+/** What a project's record wants, in the words of the platform. */
+export function wantedOf(project: Omit<OpenProject, "rewind">): Wanted {
+  const { dataGoesAt, wantedBuild, wantedRuntime, restoring, mainDomain } = project;
   if (dataGoesAt && dataGoesAt <= site.now()) return { state: "deleted" };
   if (isOffline(project) || !wantedBuild || wantedRuntime === null) return { state: "offline" };
-  return {
-    state: "online",
-    build: wantedBuild.hash,
-    runtime: wantedRuntime,
-    domain: mainDomain?.hostname ?? null,
-  };
+  const wanted = { build: wantedBuild.hash, runtime: wantedRuntime };
+  if (restoring !== null) return { state: "restoring", ...wanted, backup: restoring };
+  return { state: "online", ...wanted, domain: mainDomain?.hostname ?? null };
 }
+
+/** The operator gives it another Runtime. Visitors have the same build already, and nobody deployed. */
+const isUpgrade = ({ wantedBuild, wantedRuntime, liveBuildId, liveRuntime }: OpenProject) =>
+  wantedBuild !== null && wantedBuild.id === liveBuildId && wantedRuntime !== liveRuntime;
+
+/** A rewind waits while the project is offline, unless it stopped in the middle of the database. */
+const hasToRewind = (project: OpenProject) =>
+  project.rewind !== null &&
+  wantedOf(project).state !== "deleted" &&
+  (project.rewind.wayBack !== null || !isOffline(project));
 
 /** Saves something only while the record names this run. Otherwise another run knows better. */
 async function save({ projectId, run }: Run, changes: ChangesOf<typeof site.data.projects>) {
@@ -45,7 +56,7 @@ async function save({ projectId, run }: Run, changes: ChangesOf<typeof site.data
 /** One that has to wait means nothing. After so many, some ten minutes, something is wrong that doesn't pass. */
 const patience = 5;
 
-/** How often a site that goes offline is tried again within seconds. */
+/** How often a site that goes offline, or a rewind, is tried again within seconds. */
 const shortWaits = 3;
 
 /** For a site that was live and can't come back. Nothing is, until somebody deploys again. */
@@ -83,16 +94,21 @@ async function goBack(run: Run, project: OpenProject, reason: string) {
   if (found.status === "later") return found;
   const online = found.status === "done" ? found.live : null;
   const live = online ? await noteLive(project.id, online) : { liveBuildId, liveRuntime };
+  const wasLive = live.liveBuildId === wantedBuild.id && live.liveRuntime === wantedRuntime;
+  const isOfRuntime = isUpgrade(project) && !wasLive;
+  if (isOfRuntime && wantedRuntime !== null) await noteFailure(wantedRuntime, project.name, reason);
   // Only the first refusal is about what somebody asked for.
-  if (project.refusedBuildId === null)
+  else if (project.refusedBuildId === null)
     await site.data.builds.update(wantedBuild.id, { problem: reason });
   const changes = {
     ...live,
     wantedBuildId: live.liveBuildId,
     wantedRuntime: live.liveRuntime,
-    refusedBuildId: project.refusedBuildId ?? wantedBuild.id,
+    restoring: null,
+    ...(isOfRuntime
+      ? { triedRuntime: null, refusedRuntime: wantedRuntime, refusedRuntimeWhy: reason }
+      : { refusedBuildId: project.refusedBuildId ?? wantedBuild.id }),
   };
-  const wasLive = live.liveBuildId === wantedBuild.id && live.liveRuntime === wantedRuntime;
   if (live.liveBuildId === null || wasLive) {
     await save(run, {
       ...changes,
@@ -105,6 +121,35 @@ async function goBack(run: Run, project: OpenProject, reason: string) {
   return { status: "more" } as const;
 }
 
+/** Asks the platform for what is wanted. For an upgrade, any failure is a refusal: the site has to go on. */
+async function bringAbout(
+  run: Run,
+  project: OpenProject,
+  round: number,
+  report: (step: string) => Promise<void>,
+) {
+  const ask = () =>
+    openPlatform().converge(project, {
+      wanted: async () => {
+        const now = await openRun(run);
+        return now && wantedOf(now);
+      },
+      report,
+    });
+  if (!isUpgrade(project) || isOffline(project)) return ask();
+  try {
+    const outcome = await ask();
+    if (outcome.status !== "later" || round < patience) return outcome;
+    return { status: "refused", reason: outcome.reason } as const;
+  } catch (error) {
+    console.error(`An upgrade of project ${project.name} failed.`, error);
+    return {
+      status: "refused",
+      reason: error instanceof Error ? error.message : String(error),
+    } as const;
+  }
+}
+
 /**
  * Brings a project to what its record wants. It is `done`, there is `more` to do now, or the next
  * `round` has to come `soon` or `later`.
@@ -115,14 +160,13 @@ export async function converge(
 ): Promise<"done" | "more" | "soon" | "later"> {
   const project = await openRun(run);
   if (!project) return "done";
+  const report = (step: string) => save(run, { step, progressAt: site.now() });
   try {
-    const outcome = await openPlatform().converge(project, {
-      wanted: async () => {
-        const now = await openRun(run);
-        return now && wantedOf(now);
-      },
-      report: (step) => save(run, { step, progressAt: site.now() }),
-    });
+    const waits =
+      project.rewind && hasToRewind(project)
+        ? await takeBack(project, project.rewind, report)
+        : null;
+    const outcome = waits ?? (await bringAbout(run, project, round, report));
     if (outcome.status === "done") {
       if (outcome.state === "deleted") {
         await forget(project.id, outcome.webhooks);
@@ -150,8 +194,9 @@ export async function converge(
       progressAt: site.now(),
       ...(round >= patience && { trouble: next.reason }),
     });
-    // The run before this one stops at its next step, and visitors shouldn't get the site any more.
-    return round <= shortWaits && isOffline(project) ? "soon" : "later";
+    // The run before this one stops at its next step. Visitors shouldn't get the site any more, or
+    // somebody waits for the records.
+    return round <= shortWaits && (isOffline(project) || project.rewind) ? "soon" : "later";
   } catch (error) {
     console.error(`The platform failed at project ${project.name}.`, error);
     await save(run, {

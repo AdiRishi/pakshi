@@ -10,6 +10,7 @@ export const Route = createFileRoute("/projects/$name")({
 
 const parts = [
   { to: "/projects/$name", words: "Status" },
+  { to: "/projects/$name/data", words: "Data" },
   { to: "/projects/$name/domains", words: "Domains" },
   { to: "/projects/$name/secrets", words: "Secrets" },
   { to: "/projects/$name/people", words: "People" },

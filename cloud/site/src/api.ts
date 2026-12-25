@@ -30,13 +30,29 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Scheduler from "effect/Scheduler";
 
+import {
+  exportDatabase,
+  fillDatabase,
+  finishRestore,
+  listFiles,
+  openRuntime,
+  planBackup,
+  startRestore,
+} from "./backups";
 import { connectDomain, listDomains, removeDomain } from "./domains";
 import { accountIdOf, noteUse, openCaller } from "./keys";
 import { endLogin, finishLogin } from "./logins";
 import { openProjectFor } from "./people";
-import { linkForOwner, listProjects, offerBuild, readStatus } from "./projects";
+import {
+  linkForAccount,
+  linkForOwner,
+  listProjects,
+  offerBuild,
+  planDeployment,
+  readStatus,
+} from "./projects";
 import { deleteSecret, listSecrets, saveSecrets } from "./secrets";
-import { deleteProject, deploy, rollBack } from "./wanted";
+import { deleteProject, deploy, rewind, rollBack } from "./wanted";
 
 // What the `pakshi` command asks. All that it does is plain code, which the pages use as well.
 
@@ -149,6 +165,9 @@ const project = HttpApiBuilder.group(CloudApi, "project", (calls) =>
     .handle("offer", ({ payload }) =>
       forProject((project) => offerBuild(project, payload.manifest), Refused, NotNow),
     )
+    .handle("plan", ({ payload }) =>
+      forProject((project) => planDeployment(project, payload.manifest), Refused, NotNow),
+    )
     .handle("deploy", ({ payload }) =>
       forProject(
         (project, caller) =>
@@ -204,6 +223,43 @@ const deletion = HttpApiBuilder.group(CloudApi, "deletion", (calls) =>
   ),
 );
 
+const data = HttpApiBuilder.group(CloudApi, "data", (calls) =>
+  calls
+    .handle("openImport", () =>
+      forProject((project) => openRuntime(project, "import"), Refused, NotNow),
+    )
+    .handle("signInLink", ({ payload }) =>
+      forProject((project) => linkForAccount(project, payload.email), Refused, NotNow),
+    )
+    .handle("planBackup", () => forProject(planBackup, Refused, NotNow))
+    .handle("openBackup", () =>
+      forProject((project) => openRuntime(project, "backup"), Refused, NotNow),
+    )
+    .handle("listFiles", () => forProject(listFiles, Refused, NotNow))
+    .handle("exportDatabase", () => forProject(exportDatabase, Refused, NotNow))
+    .handle("startRestore", ({ payload }) =>
+      forProject(
+        (project, caller) => startRestore(project, payload, accountIdOf(caller)),
+        Refused,
+        NotNow,
+      ),
+    )
+    .handle("openRestore", () =>
+      forProject((project) => openRuntime(project, "restore"), Refused, NotNow),
+    )
+    .handle("fillDatabase", ({ payload }) =>
+      forProject((project) => fillDatabase(project, payload.statements), Refused, NotNow),
+    )
+    .handle("finishRestore", () => forProject(finishRestore, Refused, NotNow))
+    .handle("rewind", ({ payload }) =>
+      forProject(
+        (project, caller) => rewind(project, payload.to, accountIdOf(caller)),
+        Refused,
+        NotNow,
+      ),
+    ),
+);
+
 /** Cloudflare logs every request itself, but not why one failed. */
 const logFailures = HttpRouter.middleware(
   Effect.tapCauseIf(Cause.hasDies, (cause) => Effect.logError("A call failed", cause)),
@@ -212,7 +268,7 @@ const logFailures = HttpRouter.middleware(
 
 export const { handler: answerCall } = HttpRouter.toWebHandler(
   HttpApiBuilder.layer(CloudApi).pipe(
-    Layer.provide([login, account, project, secrets, domains, deletion]),
+    Layer.provide([login, account, project, secrets, domains, deletion, data]),
     Layer.provide([fromCommand, withLogin, onlyPeople, onProject]),
     Layer.provideMerge(logFailures),
     Layer.provide(HttpServer.layerServices),

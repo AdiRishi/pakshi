@@ -43,8 +43,6 @@ export const site = defineSite({
     "MASTER_SECRET",
     "BUILDS_KEY_ID",
     "BUILDS_KEY_SECRET",
-    // The version of Pakshi's Runtime that a deployment gives to a project.
-    "RUNTIME_VERSION",
   ],
   data: {
     organizations: records({
@@ -120,6 +118,19 @@ export const site = defineSite({
         // What Cloudflare had online when it was asked last. A suspension leaves it as it is.
         liveBuildId: field.reference({ to: "builds", optional: true }),
         liveRuntime: field.text({ optional: true, label: "Live version of the Runtime" }),
+        triedRuntime: field.text({
+          optional: true,
+          label: "Version of the Runtime that it tries",
+          help: "It keeps this one until the operator gives another version to all projects.",
+        }),
+        refusedRuntime: field.text({ optional: true, label: "Version that didn't work for it" }),
+        refusedRuntimeWhy: field.text({ optional: true, label: "Why it didn't work" }),
+        restoring: field.text({
+          optional: true,
+          label: "Backup that is being restored",
+          help: "Its ID. Nothing can be deployed until all of the data is there.",
+        }),
+        rewindId: field.reference({ to: "rewinds", optional: true, label: "Open rewind" }),
         run: field.text({
           optional: true,
           help: "The one run that brings the project to what is wanted. Empty once it is there.",
@@ -159,6 +170,47 @@ export const site = defineSite({
       },
       unique: [["projectId", "hash"]],
       indexes: [["projectId", "deployedAt"]],
+    }),
+    /** Each time that somebody took the records of a project back. */
+    rewinds: records({
+      label: "Rewinds",
+      staff: "read",
+      fields: {
+        projectId: field.reference({ to: "projects", whenDeleted: "delete" }),
+        to: field.datetime(),
+        // Not a reference, so that it stays when somebody leaves.
+        askedBy: field.text({ label: "Account of who asked for it" }),
+        askedAt: field.datetime(),
+        /** What D1 calls the state at that time. */
+        bookmark: field.text(),
+        /** What D1 calls the state from before, once the database is touched. */
+        wayBack: field.text({ optional: true }),
+        startedAt: field.datetime({ optional: true }),
+        doneAt: field.datetime({ optional: true }),
+        problem: field.text({ optional: true, label: "Why nothing was changed" }),
+      },
+      indexes: [["projectId", "askedAt"]],
+    }),
+    /** Versions of Pakshi's Runtime. A deployment gives a project the last one that all get. */
+    runtimes: records({
+      label: "Versions of the Runtime",
+      staff: "read",
+      fields: {
+        name: field.text({ label: "Version" }),
+        storedAt: field.datetime({ label: "Published" }),
+        releasedAt: field.datetime({ optional: true, label: "For all projects since" }),
+        stopped: field.boolean({
+          label: "Stopped",
+          help: "It didn't work for several projects, so the others keep what they have.",
+        }),
+        problem: field.text({ optional: true, label: "What went wrong last" }),
+        failuresBefore: field.number({
+          default: 0,
+          label: "Projects that didn't take it before it was given to all",
+        }),
+      },
+      unique: ["name"],
+      waiting: { problem: { not: null } },
     }),
     domains: records({
       label: "Domains",

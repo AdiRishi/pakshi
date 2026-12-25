@@ -5,6 +5,8 @@ import { type RecordOf, refused } from "pakshi";
 
 import { listOrganizations } from "./people";
 import { addressesOf, foundIn, limitTo, mainAddressOf, openPlatform } from "./platform";
+import { readLastRewind } from "./rewinds";
+import { runtimeFor } from "./runtimes";
 import { site } from "./site";
 
 export type Project = Pick<RecordOf<typeof site.data.projects>, "id" | "name" | "organizationId">;
@@ -58,10 +60,11 @@ export async function listProjects(accountId: string) {
 const shownBuilds = 10;
 
 export async function readStatus({ id, name }: Project): Promise<ProjectStatus> {
-  const [project, { items }] = await Promise.all([
+  const [project, rewind, { items }] = await Promise.all([
     site.data.projects.get(id, {
       include: { liveBuild: true, refusedBuild: true, mainDomain: true },
     }),
+    readLastRewind(id),
     site.data.builds.list({
       where: { projectId: id, release: { not: null } },
       orderBy: { deployedAt: "desc" },
@@ -92,6 +95,8 @@ export async function readStatus({ id, name }: Project): Promise<ProjectStatus> 
     refused: refusedBuild?.problem
       ? { build: refusedBuild.hash, reason: refusedBuild.problem }
       : null,
+    restoring: project.restoring !== null,
+    rewind,
     missingKeys: (project.missingKeys ?? []).map(({ company, name }) => ({ company, name })),
     earlier: earlier.flatMap(({ release, liveAt, deployedBy, deployKey }) => {
       const by =
@@ -131,9 +136,29 @@ export async function offerBuild(project: Project, manifest: BuildManifest) {
   return { build, missing };
 }
 
+/** What a deployment of a build would do. `manifest` is that of `packBuild`. */
+export async function planDeployment(asked: Project, manifest: BuildManifest) {
+  const project = await openToChange(asked);
+  await limitTo(5, "plan", asked.id, "minute");
+  await limitTo(60, "plan", asked.id);
+  const { live, steps, required, payments } = foundIn(
+    await openPlatform().planDeployment(asked, manifest, await runtimeFor(project)),
+  );
+  return { live, steps, required, payments };
+}
+
 /** For whoever becomes an owner in the project's Studio. */
 export async function linkForOwner(project: Project, email: string) {
   await limitTo(20, "owner-link", project.id);
   const { url, expiresAt } = foundIn(await openPlatform().linkForOwner(project, email));
+  return { url, expiresAt: new Date(expiresAt) };
+}
+
+/** For somebody who tries the project's site with an account, before its emails can bring a code. */
+export async function linkForAccount(project: Project, email: string) {
+  await openToChange(project);
+  await limitTo(10, "sign-in-link", project.id, "minute");
+  await limitTo(60, "sign-in-link", project.id);
+  const { url, expiresAt } = foundIn(await openPlatform().linkForAccount(project, email));
   return { url, expiresAt: new Date(expiresAt) };
 }

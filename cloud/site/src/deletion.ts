@@ -29,11 +29,12 @@ export async function forget(projectId: string, webhooks: LeftWebhooks) {
         once: `deleted:${projectId}:${email}`,
       });
   await site.batch((data) => {
-    // Its builds go with it, and nothing may point at them then.
+    // Its builds and rewinds go with it, and nothing may point at them then.
     data.projects.update(projectId, {
       wantedBuildId: null,
       liveBuildId: null,
       refusedBuildId: null,
+      rewindId: null,
       run: null,
     });
     data.projects.delete(projectId);

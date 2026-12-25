@@ -45,7 +45,8 @@ export async function saveSecrets(
     readonly reader: SecretReader;
   }[],
 ) {
-  const { liveBuildId, refusedBuild } = await openToChange(project);
+  const opened = await openToChange(project);
+  const { liveBuildId, refusedBuild } = opened;
   await limitChanges(project);
   const required = refusedBuild ? await requiredFor(project, refusedBuild.hash) : [];
   const saved = new Set<string>();
@@ -61,8 +62,7 @@ export async function saveSecrets(
     throw error;
   }
   const missing = required.filter((name) => !saved.has(name));
-  if (refusedBuild && required.length && !missing.length)
-    await wantBuild(project.id, refusedBuild.id);
+  if (refusedBuild && required.length && !missing.length) await wantBuild(opened, refusedBuild.id);
   else if (isForRuntime) await startRuntimeAgain(project.id, liveBuildId !== null);
   return { missing };
 }

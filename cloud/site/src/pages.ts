@@ -90,6 +90,11 @@ export const openProject = createServerFn()
     return {
       ...status,
       isAdmin: project.role === "admin",
+      rewind: status.rewind && {
+        ...status.rewind,
+        to: say(status.rewind.to),
+        undo: status.rewind.undo?.toISOString() ?? null,
+      },
       dataGoesAt: status.dataGoesAt && say(status.dataGoesAt),
       deletedBy:
         project.deletedBy === null

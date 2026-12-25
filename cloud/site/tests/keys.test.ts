@@ -23,6 +23,8 @@ it("lets a deploy key deploy its own project and read the status, and nothing el
 
   await expect(ci((cloud) => cloud.secrets.list({ params }))).rejects.toThrow("can only deploy");
   await expect(ci((cloud) => cloud.deletion.start({ params }))).rejects.toThrow("can only deploy");
+  for (const call of ["openImport", "planBackup", "openRestore"] as const)
+    await expect(ci((cloud) => cloud.data[call]({ params }))).rejects.toThrow("can only deploy");
   await expect(ci((cloud) => cloud.account.projects())).rejects.toThrow("can only deploy");
   await expect(ci((cloud) => cloud.project.status({ params: lou.params }))).rejects.toThrow(
     NoProject,

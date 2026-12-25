@@ -3,6 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useEffect } from "react";
 
 import { Command, Problem, Quiet, State, useChange } from "../components";
+import { DataNotices } from "../data-notices";
 import { undoDeletion } from "../settings-pages";
 
 export const Route = createFileRoute("/projects/$name/")({ component: Status });
@@ -31,6 +32,7 @@ function useFreshStatus(isWorking: boolean) {
 }
 
 function Status() {
+  const status = project.useLoaderData();
   const {
     name,
     isAdmin,
@@ -43,11 +45,12 @@ function Status() {
     working,
     refused,
     missingKeys,
+    restoring,
     earlier,
-  } = project.useLoaderData();
+  } = status;
   useFreshStatus(working !== null);
   const isOffline = suspended || dataGoesAt !== null;
-  const isNew = !live && !working && !refused && !isOffline;
+  const isNew = !live && !working && !refused && !isOffline && !restoring;
   return (
     <>
       <p className="mt-6 text-lg">
@@ -92,6 +95,7 @@ function Status() {
             <p className="mt-2 break-words whitespace-pre-wrap">{refused.reason}</p>
           </section>
         )}
+        {!isOffline && <DataNotices {...status} />}
       </div>
 
       {missingKeys.length > 0 && !isOffline && (
@@ -186,6 +190,13 @@ const FirstDeployment = ({ name }: { readonly name: string }) => (
     </ol>
     <p className="text-muted mt-6">
       The last command ends with a link with which you become the owner of the site’s Studio.
+    </p>
+    <p className="text-muted mt-3">
+      A site that has data already can{" "}
+      <Link to="/projects/$name/data" params={{ name }} className="link">
+        bring it along
+      </Link>
+      .
     </p>
   </section>
 );

@@ -55,6 +55,7 @@ export const outside = (happens: {
   readonly records?: readonly { readonly name: string; readonly value: string }[];
   readonly hostnames?: "active" | "pending" | "renewing";
   readonly webhooks?: readonly { provider: string; account: string; url: string }[];
+  readonly history?: Date;
 }) => fetch(new URL("/outside", address), { method: "POST", body: JSON.stringify(happens) });
 
 /** Lets the visitor's computer in, as `pakshi login` does, and gives its command. */
@@ -90,6 +91,8 @@ export async function invite(name: string) {
     token,
     params,
     ask,
+    /** What the operator sees. */
+    record: () => visitor.run(async () => site.data.projects.get(projectId)),
     status: () => ask((cloud) => cloud.project.status({ params })),
     upload: (page: Page) => upload(ask, params, page),
     want,
