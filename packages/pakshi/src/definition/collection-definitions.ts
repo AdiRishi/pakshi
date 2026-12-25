@@ -28,9 +28,11 @@ function collectionDefinition(
     fields: withFullNames(fields, extension),
     ...(showIf && { showIf: mapValues(showIf, (when) => encodeFilter(name, when)) }),
     ...(capacity && {
-      capacity: [capacity]
-        .flat()
-        .map(({ when, ...rule }) => ({ ...rule, ...(when && { when: encodeFilter(name, when) }) })),
+      capacity: [capacity].flat().map(({ where, ...rule }) => ({
+        ...rule,
+        // "all" is what a rule without a filter means.
+        ...(where && where !== "all" && { where: encodeFilter(name, where) }),
+      })),
     }),
     ...(waiting && { waiting: encodeFilter(name, waiting) }),
     ...(unique && { unique: unique.map((rule) => [rule].flat()) }),

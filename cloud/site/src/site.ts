@@ -76,7 +76,7 @@ export const site = defineSite({
         role,
       },
       unique: [["accountId", "organizationId"]],
-      capacity: { max: mostPeople, per: ["organizationId"] },
+      capacity: { max: mostPeople, per: ["organizationId"], where: "all" },
       indexes: ["organizationId"],
     }),
     /** For people who work on one project, and don't see the others of the organization. */
@@ -91,7 +91,7 @@ export const site = defineSite({
         role,
       },
       unique: [["accountId", "projectId", "organizationId"]],
-      capacity: { max: mostPeople, per: ["projectId", "organizationId"] },
+      capacity: { max: mostPeople, per: ["projectId", "organizationId"], where: "all" },
       indexes: ["projectId", ["accountId", "organizationId"]],
     }),
     projects: records({
@@ -171,7 +171,7 @@ export const site = defineSite({
         }),
       },
       unique: ["name"],
-      capacity: { max: { organizationId: "projectLimit" }, when: { dataGoesAt: null } },
+      capacity: { max: { organizationId: "projectLimit" }, where: { dataGoesAt: null } },
       indexes: [
         ["organizationId", "name"],
         "progressAt",
@@ -287,7 +287,7 @@ export const site = defineSite({
         problem: field.text({ optional: true, label: "What Cloudflare says" }),
       },
       unique: [["projectId", "hostname"]],
-      capacity: { max: 10, per: ["projectId"] },
+      capacity: { max: 10, per: ["projectId"], where: "all" },
     }),
     deployKeys: records({
       staff: "hidden",

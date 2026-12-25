@@ -188,7 +188,7 @@ export const site = defineSite({
       capacity: {
         max: parcelsPerVan,
         per: ["by", "day"],
-        when: { by: { in: [...vans] }, status: { not: "Cancelled" } },
+        where: { by: { in: [...vans] }, status: { not: "Cancelled" } },
       },
       indexes: ["day", ["phone", "day"], ["partnerId", "day"], "status"],
     }),

@@ -2,8 +2,8 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 187 mistakes.
-- 100 answer with a sentence of Pakshi's in the first line.
+- 189 mistakes.
+- 102 answer with a sentence of Pakshi's in the first line.
 - 8 have the sentence in a later line.
 - 79 are TypeScript's own message.
 
@@ -645,7 +645,7 @@ capacity: { max: 3, per: ["day"], count: "dogs" },
 ```
 
 ```text
-Type '"dogs"' is not assignable to type '"dogs" & Problem<"capacity has no option \"count\". It has name, max, per, during, counts and when.">'.
+Type '"dogs"' is not assignable to type '"dogs" & Problem<"capacity has no option \"count\". It has name, max, per, during, counts and where.">'.
 ```
 
 ## 67. Counting a number that may be empty
@@ -1318,14 +1318,22 @@ Property 'title' does not exist on type '{ readonly id: string; readonly publish
 ## 136. A capacity for an option that doesn't exist
 
 ```ts
-capacity: { max: 1, during: ["starts", "ends"], when: { format: "Hall" } },
+capacity: { max: 1, during: ["starts", "ends"], where: { format: "Hall" } },
 ```
 
 ```text
-Type '"Hall"' is not assignable to type '"Hall" & (Test<"In the hall" | "Online"> | undefined)'.
+Object literal may only specify known properties, and 'format' does not exist in type 'never'.
 ```
 
 ## 137. A capacity on content with a missing field
+
+```ts
+content({ fields: evening, capacity: { max: 1, during: ["starts", "end"] } });
+```
+
+```text
+Type '1' is not assignable to type '1 & Problem<"This collection has a field with options. Say which ones take a place, as in where: { status: \"booked\" }, so that a cancelled one frees its place. where: \"all\" means every one.">'.
+```
 
 ```ts
 content({ fields: evening, capacity: { max: 1, during: ["starts", "end"] } });
@@ -1923,4 +1931,24 @@ needs: "bookkeeper",
 
 ```text
 Type '"bookkeeper"' is not assignable to type '"bookkeeper" & Problem<"\"bookkeeper\" isn't a permission of this site. A permission is \"<collection or part>.<verb>\", as in \"bookings.edit\" or \"payments.read\". \"any staff\" is for everybody in Studio.">'.
+```
+
+## 196. A capacity beside a status, without saying which records take a place
+
+```ts
+capacity: { max: 12, per: ["classId"] },
+```
+
+```text
+Type '12' is not assignable to type '12 & Problem<"This collection has a field with options. Say which ones take a place, as in where: { status: \"booked\" }, so that a cancelled one frees its place. where: \"all\" means every one.">'.
+```
+
+## 197. A filter of a capacity by its old name
+
+```ts
+capacity: { max: 12, per: ["classId"], when: { paid: true } },
+```
+
+```text
+Type '{ paid: true; }' is not assignable to type '{ readonly paid: true; } & Problem<"A filter is called where, here too: where: { status: \"booked\" }.">'.
 ```

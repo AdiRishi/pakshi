@@ -207,12 +207,13 @@ So details that must be gone after a year need `forever: true` after 335 days. T
 | One at a time for each teacher, and two in the hall | `[{ max: 1, per: ["teacherId"], during: ["starts", "ends"] }, { max: 2, during: ["starts", "ends"] }]` |
 | Two free ones a month for each member | `{ max: 2, per: ["accountId", "month"] }`, in a collection with `owned: true`. If a late cancellation uses one up, [keep them on their own](#free-ones-that-a-late-cancellation-uses-up) |
 | Two baskets for each hour, chosen from a list | `{ max: 2, per: ["hour"] }`, where `hour` is a `field.select` |
-| Only some of them need a place | add `when: { where: "Hall" }`, or `{ status: { not: "waiting" } }`, or `{ how: { in: ["Van", "Bike"] } }` |
+| Only some of them need a place | add `where: { place: "Hall" }`, or `{ status: { not: "waiting" } }`, or `{ how: { in: ["Van", "Bike"] } }` |
 
 - The end of `during` is free for the next one. Somebody can arrive on the day when another leaves.
 - `left()` takes the fields that say which place, such as `{ classId }` or `{ roomId, arrives, leaves }`.
 - A `batch` is checked once, at its end. So two people can swap their places in it while everything is full.
-- To cancel, `delete` or [`refund`](./payments.mdx#give-money-back) the record. A field `status: "cancelled"` keeps its place.
+- To cancel, `delete` or [`refund`](./payments.mdx#give-money-back) the record. Or keep it with another status, and let `where` say which ones take a place: `where: { status: "booked" }`.
+- A collection that has a `field.select` must say `where`, so that a cancelled record can't keep its place by accident. `where: "all"` means that every record takes one.
 - When staff lower the number, the records that are there stay.
 - To hold a place while somebody pays, pass the record to [`payments.start`](./payments.mdx) instead of `create`.
 
@@ -235,7 +236,7 @@ const party = defineSite({
       },
       capacity: [
         { name: "barn", max: 120 },
-        { name: "bus", max: 48, when: { byBus: true } },
+        { name: "bus", max: 48, where: { byBus: true } },
         { name: "table", max: 10, per: ["tableId"] },
       ],
     }),

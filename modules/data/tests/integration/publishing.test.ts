@@ -300,7 +300,7 @@ const hall = {
 const events = siteOf({
   events: collection("content", hall, {
     showIf: { callUrl: { format: "Online" } },
-    capacity: [{ max: 1, during: ["starts", "ends"], when: { format: "Hall" } }],
+    capacity: [{ max: 1, during: ["starts", "ends"], where: { format: "Hall" } }],
   }),
 });
 const at = (hour: number) => ({ $date: `2027-01-05T${String(hour).padStart(2, "0")}:00:00.000Z` });

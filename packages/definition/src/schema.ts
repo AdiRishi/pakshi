@@ -136,7 +136,7 @@ const Capacity = Schema.Struct({
   per: optional(Names),
   during: optional(Schema.Tuple([Name, Name])),
   counts: optional(Name),
-  when: optional(Where),
+  where: optional(Where),
 });
 
 const Collection: Schema.Codec<CollectionDefinition> = Schema.Struct({

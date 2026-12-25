@@ -741,7 +741,7 @@ const evening = {
 content({
   fields: evening,
   // @ts-expect-error
-  capacity: { max: 1, during: ["starts", "ends"], when: { format: "Hall" } },
+  capacity: { max: 1, during: ["starts", "ends"], where: { format: "Hall" } },
 });
 // 137. A capacity on content with a missing field
 // @ts-expect-error
@@ -860,7 +860,7 @@ const reception = defineSite({
     guests: records({
       fields: { table: field.text(), byBus: field.boolean() },
       capacity: [
-        { name: "bus", max: 48, when: { byBus: true } },
+        { name: "bus", max: 48, where: { byBus: true } },
         { name: "tables", max: 10, per: ["table"] },
       ],
     }),
@@ -1034,4 +1034,21 @@ school.report("totals", {
   needs: "bookkeeper",
   columns: { name: field.text() },
   rows: () => [],
+});
+
+// 196 to 197: which records take a place
+// 196. A capacity beside a status, without saying which records take a place
+records({
+  fields: {
+    classId: field.reference({ to: "classes" }),
+    status: field.select({ options: ["booked", "cancelled"], default: "booked" }),
+  },
+  // @ts-expect-error
+  capacity: { max: 12, per: ["classId"] },
+});
+// 197. A filter of a capacity by its old name
+records({
+  fields: { classId: field.reference({ to: "classes" }), paid: field.boolean() },
+  // @ts-expect-error
+  capacity: { max: 12, per: ["classId"], when: { paid: true } },
 });

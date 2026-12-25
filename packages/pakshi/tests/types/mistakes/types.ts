@@ -95,7 +95,7 @@ const hall = defineSite({
         code: field.text({ readOnly: true, optional: true }),
       },
       unique: ["code", ["roomId", "day"]],
-      capacity: { max: { roomId: "desks" }, per: ["day"], counts: "people" },
+      capacity: { max: { roomId: "desks" }, per: ["day"], counts: "people", where: "all" },
     }),
     visits: records({
       fields: { day: field.date(), secret: field.number({ readOnly: true }) },
@@ -375,7 +375,7 @@ const koz = defineSite({
         starts: field.datetime(),
         ends: field.datetime(),
       },
-      capacity: { max: 1, during: ["starts", "ends"], when: { format: "In the hall" } },
+      capacity: { max: 1, during: ["starts", "ends"], where: { format: "In the hall" } },
     }),
     talks: content({
       path: "/talks/$slug",
@@ -442,7 +442,7 @@ const reception = defineSite({
       },
       capacity: [
         { name: "barn", max: 120 },
-        { name: "bus", max: 48, when: { byBus: true }, counts: "bags" },
+        { name: "bus", max: 48, where: { byBus: true }, counts: "bags" },
         { name: "tables", max: 10, per: ["tableId"] },
       ],
     }),
@@ -471,7 +471,7 @@ const weekly = defineSite({
         starts: field.time({ default: "09:00" }),
         ends: field.time(),
       },
-      capacity: { max: 1, per: ["weekday"], during: ["starts", "ends"] },
+      capacity: { max: 1, per: ["weekday"], during: ["starts", "ends"], where: "all" },
     }),
   },
 });

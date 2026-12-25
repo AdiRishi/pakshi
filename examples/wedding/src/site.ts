@@ -174,9 +174,9 @@ export const site = defineSite({
         }),
       },
       capacity: [
-        { name: "barn", max: barnHolds, when: { wedding: "Yes" } },
-        { name: "bus", max: seatsOnBus, when: { bus: true } },
-        { name: "table", max: seatsAtTable, per: ["tableId"] },
+        { name: "barn", max: barnHolds, where: { wedding: "Yes" } },
+        { name: "bus", max: seatsOnBus, where: { bus: true } },
+        { name: "table", max: seatsAtTable, per: ["tableId"], where: "all" },
       ],
       indexes: ["householdId", "wedding", "bus", "tableId"],
     }),

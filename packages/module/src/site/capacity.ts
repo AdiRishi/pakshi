@@ -13,7 +13,7 @@ export interface CapacityRule {
   readonly per?: readonly string[];
   readonly during?: readonly [from: string, until: string];
   readonly counts?: string;
-  readonly when?: object;
+  readonly where?: object | "all";
 }
 /** What is wrong with one rule, or with each one in a list. */
 export type CapacityProblems<F extends Fields, Q, O> = Q extends readonly CapacityRule[]
@@ -21,19 +21,27 @@ export type CapacityProblems<F extends Fields, Q, O> = Q extends readonly Capaci
   : Q extends CapacityRule
     ? RuleProblems<F, Q, O>
     : never;
+/** A record with a status takes its place for ever, unless the rule says which ones count. */
+type SaysWhich<F extends Fields, Q> = Q extends { where: object | "all" }
+  ? true
+  : true extends { [K in keyof F]: F[K] extends { kind: "select" } ? true : false }[keyof F]
+    ? false
+    : true;
 type RuleProblems<F extends Fields, Q extends CapacityRule, O> = {
   readonly name?: string;
-  readonly max: Q["max"] extends number
-    ? unknown
-    : [keyof Q["max"]] extends [never]
-      ? Problem<'max needs a number, or a reference and a number there, as in { classId: "places" }.'>
-      : IsUnion<keyof Q["max"]> extends true
-        ? Problem<"Name one reference in max.">
-        : {
-            readonly [K in keyof Q["max"]]: K extends OneReference<F>
-              ? unknown
-              : Problem<`"${K & string}" isn't a required reference in this collection.`>;
-          };
+  readonly max: SaysWhich<F, Q> extends false
+    ? Problem<'This collection has a field with options. Say which ones take a place, as in where: { status: "booked" }, so that a cancelled one frees its place. where: "all" means every one.'>
+    : Q["max"] extends number
+      ? unknown
+      : [keyof Q["max"]] extends [never]
+        ? Problem<'max needs a number, or a reference and a number there, as in { classId: "places" }.'>
+        : IsUnion<keyof Q["max"]> extends true
+          ? Problem<"Name one reference in max.">
+          : {
+              readonly [K in keyof Q["max"]]: K extends OneReference<F>
+                ? unknown
+                : Problem<`"${K & string}" isn't a required reference in this collection.`>;
+            };
   readonly per?: readonly (PerName<F> | OwnedName<O>)[];
   readonly during?: Q["during"] extends readonly [infer A, infer B]
     ? [A] extends [B]
@@ -45,11 +53,13 @@ type RuleProblems<F extends Fields, Q extends CapacityRule, O> = {
   readonly counts?: [Q["counts"]] extends [NumberName<F> | undefined]
     ? unknown
     : Problem<`"${Q["counts"] & string}" isn't a required whole number in this collection.`>;
-  readonly when?: Where<F>;
+  readonly where?: Where<F> | "all";
 } & {
-  readonly [
-    K in Exclude<keyof Q, keyof CapacityRule>
-  ]: Problem<`capacity has no option "${K & string}". It has name, max, per, during, counts and when.`>;
+  readonly [K in Exclude<keyof Q, keyof CapacityRule>]: Problem<
+    K extends "when"
+      ? 'A filter is called where, here too: where: { status: "booked" }.'
+      : `capacity has no option "${K & string}". It has name, max, per, during, counts and where.`
+  >;
 };
 type Moment<F extends Fields, Kind extends string> = {
   [K in keyof F]: F[K] extends { kind: Kind; optional: false } ? K : never;

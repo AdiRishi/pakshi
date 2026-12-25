@@ -12,7 +12,8 @@ export interface CapacityRule {
   readonly per?: readonly string[];
   readonly during?: readonly [from: string, until: string];
   readonly counts?: string;
-  readonly when?: Where;
+  /** Which ones take a place. Without it, every one does. */
+  readonly where?: Where;
 }
 
 /** A filter as the site wrote it, with its dates and amounts in wire form. */

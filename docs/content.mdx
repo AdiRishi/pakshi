@@ -249,7 +249,7 @@ content({
     ends: field.datetime(),
     place: field.select({ options: ["Hall", "Online"] }),
   },
-  capacity: { max: 1, during: ["starts", "ends"], when: { place: "Hall" } },
+  capacity: { max: 1, during: ["starts", "ends"], where: { place: "Hall" } },
 });
 ```
 

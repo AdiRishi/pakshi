@@ -38,7 +38,7 @@ export type Collections = {
   };
 };
 
-type WrittenRule = Omit<RuleDefinition, "when"> & { readonly when?: ValueObject };
+type WrittenRule = Omit<RuleDefinition, "where"> & { readonly where?: ValueObject | "all" };
 
 /** A collection as the functions below keep it. The type of each one says which options it takes. */
 export interface CollectionOptions {
@@ -234,7 +234,7 @@ export function records<
   unique?: U;
   /**
    * The most that fits, such as the places in a class. It holds when many people save at once. Every
-   * record takes its place until it is deleted, unless `when` leaves it out.
+   * record takes its place until it is deleted, unless `where` leaves it out.
    *
    * - `{ max: { classId: "places" } }`: for each class, the number that staff put in its `places`.
    * - `{ max: 3, per: ["day"] }`: three on each day.
@@ -248,8 +248,9 @@ export function records<
    * is a teacher who can't be in two places, and a hall that fits two lessons. Give them a `name`, as in
    * `{ name: "bus", max: 48 }`, and a refusal has it as `rule`, and `left("bus")` asks about one.
    *
-   * `when` says which ones take a place, as in `{ max: 1, during, when: { format: "In the hall" } }`. The
-   * others take none.
+   * `where` says which ones take a place, as in `{ max: 12, where: { status: "booked" } }`. The others
+   * take none, so a cancelled booking frees its place. A collection that has a field with options
+   * must say it, and `where: "all"` means every record.
    *
    * A record always takes something: a period that ends when it starts, or a count below 1, is
    * refused as "invalid". A day's hire is `from: "2027-06-05", until: "2027-06-06"`.
