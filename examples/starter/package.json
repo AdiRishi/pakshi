@@ -1,6 +1,7 @@
 {
   "name": "@example/starter",
   "private": true,
+  "description": "The site that `npm create pakshi` makes.",
   "type": "module",
   "scripts": {
     "build": "vite build",

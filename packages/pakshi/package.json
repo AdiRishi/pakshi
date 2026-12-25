@@ -1,6 +1,7 @@
 {
   "name": "pakshi",
   "version": "0.0.0",
+  "description": "What a site imports: `defineSite`, the client for its data, components for React, and helpers for its tests.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,

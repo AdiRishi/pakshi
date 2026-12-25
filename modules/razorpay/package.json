@@ -1,6 +1,7 @@
 {
   "name": "@repo/razorpay",
   "private": true,
+  "description": "Collects money for `modules/payments` with Razorpay.",
   "type": "module",
   "exports": {
     ".": "./dist/index.js"

@@ -1,6 +1,7 @@
 {
   "name": "@repo/search",
   "private": true,
+  "description": "Finds what staff have published, by its meaning and by its words.",
   "type": "module",
   "exports": {
     ".": "./dist/index.js",

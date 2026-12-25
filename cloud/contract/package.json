@@ -1,6 +1,7 @@
 {
   "name": "@repo/cloud-contract",
   "private": true,
+  "description": "What the `pakshi` command asks the Cloud site, and the rule for project names.",
   "type": "module",
   "exports": {
     ".": "./dist/index.js",

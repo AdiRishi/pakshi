@@ -1,6 +1,7 @@
 {
   "name": "@repo/e2e",
   "private": true,
+  "description": "Tests that run whole sites, in a browser and from Node.",
   "type": "module",
   "scripts": {
     "test": "playwright install chromium --only-shell && vitest run",

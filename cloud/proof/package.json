@@ -1,6 +1,7 @@
 {
   "name": "@repo/cloud-proof",
   "private": true,
+  "description": "A site and scripts that prove an installation of Pakshi Cloud on a real account.",
   "type": "module",
   "scripts": {
     "build": "vite build",

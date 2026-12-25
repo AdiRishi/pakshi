@@ -1,6 +1,7 @@
 {
   "name": "@repo/typescript-config",
   "private": true,
+  "description": "The TypeScript settings that all workspaces extend.",
   "exports": {
     "./base.json": "./base.json",
     "./library.json": "./library.json",

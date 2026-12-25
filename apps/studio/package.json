@@ -1,6 +1,7 @@
 {
   "name": "@repo/studio",
   "private": true,
+  "description": "Studio, where the owner's staff run the site. The Runtime Worker serves its files.",
   "type": "module",
   "scripts": {
     "compile": "rm -rf dist && vite build",

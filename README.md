@@ -2,8 +2,100 @@
 
 Pakshi is a TypeScript framework for websites on Cloudflare Workers. You give a coding agent a brief, and it builds the site. The owner's staff then run it in Studio.
 
-**Pakshi is being rebuilt.** The old version is at the tag [`pre-rebuild`](https://github.com/AdiRishi/pakshi/tree/pre-rebuild). `main` gets its features back one at a time, so for now it can do less.
+[The guides](docs/index.mdx) are for whoever builds a site. This page is for whoever works on Pakshi itself.
+
+## How a site runs
+
+A site is two Workers. The **site's Worker** has the pages and the owner's own code. The **Runtime** has everything that Pakshi does. It is the same program for every site, and it reads the site's definition from its database.
+
+```text
+visitor ─> site's Worker ─> Runtime ─> D1, R2, Queues, Vectorize, Workers AI
+                ^              │
+                └── handlers ──┘
+staff ─> Studio ─> Runtime
+```
+
+## Where things are
+
+| Workspace                   | What it is for                                                                                                                 |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `packages/pakshi`           | What a site imports: `defineSite`, the client for its data, components for React, and helpers for its tests.                   |
+| `packages/module`           | What the authors of extensions and email providers for Pakshi import.                                                          |
+| `packages/definition`       | A site's definition as data, the checks for it, and everything else that the site, the Runtime and the commands must agree on. |
+| `packages/runtime`          | What every module of the Runtime stands on: the database, calls, jobs, events, limits, releases and settings.                  |
+| `packages/pages`            | What the pages that Pakshi serves itself have in common, such as sign-in and payment: HTML, forms, colours and languages.      |
+| `packages/staff-client`     | Asks the Runtime for what staff can do, with the types of every module's calls.                                                |
+| `packages/deploy`           | Puts a build into a Cloudflare account, and backs up, restores and deletes what is there.                                      |
+| `packages/local`            | Runs a site with its Runtime on a developer's computer, for `vite dev`, `vite build` and tests.                                |
+| `modules/data`              | Content, singles, records and forms: everything in `data` of a site.                                                           |
+| `modules/fields`            | What the value of a field may be and how it is stored, for collections, accounts and products.                                 |
+| `modules/files`             | Photos and documents that staff and visitors upload.                                                                           |
+| `modules/email`             | Emails from the site to visitors and staff.                                                                                    |
+| `modules/accounts`          | The people who sign in on the website, and the pages where they do it.                                                         |
+| `modules/access`            | What each account may open, and why.                                                                                           |
+| `modules/payments`          | Collects money: single sales, bills, memberships that renew, and refunds.                                                      |
+| `modules/stripe`            | Collects money for `modules/payments` with Stripe.                                                                             |
+| `modules/razorpay`          | Collects money for `modules/payments` with Razorpay.                                                                           |
+| `modules/mips`              | Collects money for `modules/payments` with mIPS.                                                                               |
+| `modules/shop`              | Sells goods with stock, delivery and discount codes, and keeps the orders.                                                     |
+| `modules/search`            | Finds what staff have published, by its meaning and by its words.                                                              |
+| `modules/staff`             | The people who work in Studio: how they sign in, their roles and their settings.                                               |
+| `apps/runtime`              | The Runtime Worker: joins the modules and answers requests, queues and the clock.                                              |
+| `apps/studio`               | Studio, where the owner's staff run the site. The Runtime Worker serves its files.                                             |
+| `apps/cli`                  | The `pakshi` command: runs a Pakshi site on your computer and puts it into its owner's Cloudflare account.                     |
+| `apps/create-pakshi`        | Makes a new website that runs on Pakshi.                                                                                       |
+| `apps/docs`                 | The website with the guides from `docs`.                                                                                       |
+| `cloud/site`                | Where people sign in, make projects and look after them on Pakshi Cloud. It is a Pakshi site.                                  |
+| `cloud/edge`                | The Worker between visitors and projects, and between the two Workers of a project.                                            |
+| `cloud/projects`            | Brings a project in Cloudflare to what is wanted, and stores its builds.                                                       |
+| `cloud/contract`            | What the `pakshi` command asks the Cloud site, and the rule for project names.                                                 |
+| `cloud/infra`               | The Alchemy stack: namespaces, edge, queue, KV, bucket and routes.                                                             |
+| `cloud/proof`               | A site and scripts that prove an installation of Pakshi Cloud on a real account.                                               |
+| `examples/starter`          | The site that `npm create pakshi` makes.                                                                                       |
+| `examples/food-bank`        | A food bank's website, and the back office for its staff and volunteers.                                                       |
+| `examples/newspaper`        | A newspaper in French and English, with an archive that was imported.                                                          |
+| `examples/singing-school`   | A singing school with courses, bookings and memberships in two currencies.                                                     |
+| `examples/wedding`          | A wedding in two languages, where each household answers through its own link.                                                 |
+| `tooling/e2e`               | Tests that run whole sites, in a browser and from Node.                                                                        |
+| `tooling/testing`           | What the tests of several workspaces share: a Runtime with chosen modules, a clock and a pretend Cloudflare.                   |
+| `tooling/packaging`         | Builds the packages for npm, and updates the copy of Effect in `.repos`.                                                       |
+| `tooling/typescript-config` | The TypeScript settings that all workspaces extend.                                                                            |
+
+[Payments](modules/payments/README.md), [the shop](modules/shop/README.md), each payment provider and [Pakshi Cloud](cloud/README.md) have a README about how they work.
+
+### Which one may use which
+
+- In the Runtime, dependencies go one way: `packages/definition` <- `packages/runtime` <- `modules/*` <- `apps/runtime`. A module may use another one. If two need each other, one of them says what it needs and `apps/runtime` provides it, as with `hooks.ts` in `modules/accounts`.
+- `packages/pakshi` and `packages/staff-client` know the calls of the modules only by their types, so neither a site nor Studio loads the Runtime's code.
+- `packages/deploy` depends only on `packages/definition`, and `cloud/*` uses it too.
+
+### Inside a module
+
+| Path in `src`     | What is there                                                                  |
+| ----------------- | ------------------------------------------------------------------------------ |
+| `contract/`       | The calls that the module answers, with their types. Exported as `./contract`. |
+| `module.ts`       | Joins the parts: migrations, calls, jobs and layers.                           |
+| `runtime.ts`      | What `apps/runtime` needs to run the module. Exported as `./runtime`.          |
+| `index.ts`        | What other modules use, if they use any of it. Exported as `.`.                |
+| The other folders | One for each thing that the module does, such as `refunding/`.                 |
+
+`modules/fields` answers no calls, so it exports only `.`. The same is true of Stripe, Razorpay and mIPS, which implement `@repo/payments/provider`.
+
+## Rules for code
+
+- The Runtime, `packages/deploy`, `apps/cli` and the Workers of Pakshi Cloud are written with Effect. Nothing that a site imports has Effect in its types.
+- Pakshi's own code checks data with Effect Schema. Zod is only for Studio, site code and Better Auth, which asks for it.
+- Writes that belong together go to the database in one `batch`. A module gives its statements to another one, which adds them to its own batch. D1 has no transactions.
+- A failure that a caller can expect is a `Refusal` that says what to do. Anything else is a defect: it goes to the log.
+- No `any`, and no type assertion without a comment that says why it is safe. Let TypeScript infer.
+- A rule lives in one place. Fix the cause and not one caller.
+- A comment gives a reason that the code can't show.
+- A file is named after what it does. Files that belong together get a folder. Only the entry points of a package re-export.
+- Tests are few. Each one protects something that a caller relies on, and goes through a public interface.
+- Every text in Studio is in English and French.
+- A change in behaviour changes its guide in `docs` too. The checks compile the samples there.
+- Nothing is released yet. Change a name everywhere and keep no old one.
 
 ## Work on Pakshi
 
-Read [AGENTS.md](AGENTS.md) first. Use the Node version in `.node-version` and the pnpm version in `package.json`. `pnpm lint`, `pnpm typecheck`, `pnpm check:boundaries` and `pnpm test` check a change.
+Read [AGENTS.md](AGENTS.md) first. Use the Node version in `.node-version` and the pnpm version in `package.json`. `pnpm lint`, `pnpm typecheck`, `pnpm check:boundaries`, `pnpm check:exports` and `pnpm test` check a change.

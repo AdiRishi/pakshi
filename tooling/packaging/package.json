@@ -1,6 +1,7 @@
 {
   "name": "@repo/packaging",
   "private": true,
+  "description": "Builds the packages for npm, and updates the copy of Effect in `.repos`.",
   "bin": {
     "build-package": "./src/build-package.ts"
   },

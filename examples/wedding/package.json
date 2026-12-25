@@ -1,6 +1,7 @@
 {
   "name": "@example/wedding",
   "private": true,
+  "description": "A wedding in two languages, where each household answers through its own link.",
   "type": "module",
   "scripts": {
     "build": "vite build",

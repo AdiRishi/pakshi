@@ -1,6 +1,7 @@
 {
   "name": "@repo/payments",
   "private": true,
+  "description": "Collects money: single sales, bills, memberships that renew, and refunds.",
   "type": "module",
   "exports": {
     ".": "./dist/index.js",

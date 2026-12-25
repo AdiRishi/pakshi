@@ -1,6 +1,7 @@
 {
   "name": "@repo/staff-client",
   "private": true,
+  "description": "Asks the Runtime for what staff can do, with the types of every module's calls.",
   "type": "module",
   "exports": {
     ".": "./dist/index.js"

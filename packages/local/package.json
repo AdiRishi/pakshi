@@ -1,6 +1,7 @@
 {
   "name": "@repo/local",
   "private": true,
+  "description": "Runs a site with its Runtime on a developer's computer, for `vite dev`, `vite build` and tests.",
   "type": "module",
   "exports": {
     ".": "./dist/index.js",

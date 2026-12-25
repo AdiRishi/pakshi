@@ -1,6 +1,7 @@
 {
   "name": "@example/singing-school",
   "private": true,
+  "description": "A singing school with courses, bookings and memberships in two currencies.",
   "type": "module",
   "scripts": {
     "build": "vite build",

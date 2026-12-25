@@ -1,6 +1,7 @@
 {
   "name": "@example/food-bank",
   "private": true,
+  "description": "A food bank's website, and the back office for its staff and volunteers.",
   "type": "module",
   "scripts": {
     "build": "vite build",

@@ -1,6 +1,7 @@
 {
   "name": "@repo/shop",
   "private": true,
+  "description": "Sells goods with stock, delivery and discount codes, and keeps the orders.",
   "type": "module",
   "exports": {
     "./contract": "./dist/contract/index.js",

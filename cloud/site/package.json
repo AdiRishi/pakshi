@@ -1,6 +1,7 @@
 {
   "name": "@repo/cloud-site",
   "private": true,
+  "description": "Where people sign in, make projects and look after them on Pakshi Cloud. It is a Pakshi site.",
   "type": "module",
   "scripts": {
     "build": "vite build",
