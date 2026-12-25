@@ -19,6 +19,8 @@ export interface AboutProvider {
   readonly title: string;
   /** What the owner has to give to Pakshi. */
   readonly settings: ProviderSettings;
+  /** Pakshi tells it itself where to send its notices. */
+  readonly learnsAddress: boolean;
 }
 
 /** The companies that collect money, by the name that `payments.currencies` gives them. */

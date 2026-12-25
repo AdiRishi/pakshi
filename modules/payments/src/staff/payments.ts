@@ -9,7 +9,15 @@ import { providerTitle } from "../providers.ts";
 import { totalOf } from "../rules/money.ts";
 import { causeWords } from "../sentences.ts";
 import { alertsAbout } from "./alerts.ts";
-import { contains, isBill, pageSize, paymentLines, storyOf, theirLanguage } from "./lines.ts";
+import {
+  accountOfBuyer,
+  contains,
+  isBill,
+  pageSize,
+  paymentLines,
+  storyOf,
+  theirLanguage,
+} from "./lines.ts";
 
 export const missing = () =>
   staffRefusal("not_found", {
@@ -64,7 +72,7 @@ export const showPayment = Effect.fnUntraced(function* ({ id }: StaffInput<"mone
   const { sql, payments, attempts, refunds: allRefunds, holdings } = yield* Books;
   const payment = yield* payments.one(id);
   if (!payment) return yield* missing();
-  const { currency, credit, creates, opens, metadata, paidBy, accountId } = payment;
+  const { currency, credit, creates, opens, metadata, paidBy } = payment;
   const [line] = yield* paymentLines([payment]);
   if (!line) return yield* missing();
   const language = yield* theirLanguage;
@@ -73,7 +81,7 @@ export const showPayment = Effect.fnUntraced(function* ({ id }: StaffInput<"mone
   const refunds = yield* allRefunds.find(sql`source = ${id} OR payment_id = ${id}`);
   return {
     ...line,
-    accountId,
+    accountId: yield* accountOfBuyer(payment),
     left: wireMoney(totalOf(left), currency),
     credit: wireMoney(credit, currency),
     creates,

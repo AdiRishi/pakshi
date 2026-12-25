@@ -1,3 +1,4 @@
+import { Accounts } from "@repo/accounts";
 import { wireMoney } from "@repo/definition";
 import { Call } from "@repo/runtime";
 import * as Effect from "effect/Effect";
@@ -50,6 +51,9 @@ export const paymentLines = Effect.fnUntraced(function* (payments: readonly Paym
   const tests = yield* sql<{ id: string }>`SELECT id FROM payments
     WHERE ${sql.in("id", [...payments.map(({ id }) => id), ""])} AND ${yield* isTestPayment}`;
   const isTest = new Set(tests.map(({ id }) => id));
+  const unfinished = yield* sql<{ source: string }>`SELECT source FROM payments_refunds
+    WHERE ${sql.in("source", [...payments.map(({ id }) => id), ""])} AND state <> 'done'`;
+  const isOnItsWay = new Set(unfinished.map(({ source }) => source));
   return yield* Effect.forEach(payments, (payment) =>
     Effect.gen(function* () {
       const { id, title, amount, currency, refunded, buyerName, buyerEmail, state } = payment;
@@ -58,6 +62,7 @@ export const paymentLines = Effect.fnUntraced(function* (payments: readonly Paym
         title,
         amount: wireMoney(amount, currency),
         refunded: refunded > 0 ? wireMoney(refunded, currency) : null,
+        isBack: refunded > 0 && !isOnItsWay.has(id),
         standing: standingOf(payment),
         buyer: { name: buyerName, email: buyerEmail },
         at: payment.paidAt ?? payment.createdAt,
@@ -96,6 +101,15 @@ export function membershipLine(one: Subscription): MembershipLine {
     isTest: one.account !== null && isTestAccount(one.account),
   };
 }
+
+/** Their account, also if they paid without signing in to it. */
+export const accountOfBuyer = Effect.fnUntraced(function* ({
+  accountId,
+  buyerEmail,
+}: Pick<Payment, "accountId" | "buyerEmail">) {
+  if (accountId !== null || buyerEmail === null) return accountId;
+  return yield* (yield* Accounts).findByEmail(buyerEmail);
+});
 
 /** The language of the member of staff who asks. */
 export const theirLanguage = Effect.map(Call, ({ staff }) => staff?.language ?? "en");

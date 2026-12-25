@@ -20,11 +20,11 @@ const { STRIPE_WEBHOOK_SECRET: _, ...stripeSettings } = stripe.settings;
 export function aboutProvider(name: string): AboutProvider | null {
   switch (name) {
     case "stripe":
-      return { title: "Stripe", settings: stripeSettings };
+      return { title: "Stripe", settings: stripeSettings, learnsAddress: true };
     case "razorpay":
-      return { title: "Razorpay", settings: razorpay.settings };
+      return { title: "Razorpay", settings: razorpay.settings, learnsAddress: false };
     case "mips":
-      return { title: "mIPS", settings: mips.settings };
+      return { title: "mIPS", settings: mips.settings, learnsAddress: false };
     default:
       return null;
   }
@@ -111,7 +111,11 @@ const pretendProviders = Layer.effect(
     return Providers.of({
       about: aboutProvider,
       missing: () => Effect.succeed([]),
-      get: (name) => Effect.succeed(name === "mips" ? byLink : automatic),
+      get: (name) =>
+        Effect.succeed({
+          ...(name === "mips" ? byLink : automatic),
+          name: aboutProvider(name)?.title ?? name,
+        }),
       connect: () => Effect.void,
     });
   }),

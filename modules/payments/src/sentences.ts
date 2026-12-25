@@ -91,15 +91,15 @@ const endings = {
 export const causeWords = Cause.match({
   site: () => ({ en: "The website asked for it.", fr: "Le site l'a demandé." }),
   staff: ({ name }) => ({
-    en: `${name} gave it back in Studio.`,
-    fr: `Remboursé par ${name} dans Studio.`,
+    en: `${name} asked for it in Studio.`,
+    fr: `Demandé par ${name} dans Studio.`,
   }),
   unusable: ({ because }) => arrivedBut(because),
   dispute: ({ amount }) => {
     const { en, fr } = sum(amount);
     return {
       en: `The buyer asked their bank for ${en}, and the bank took it.`,
-      fr: `L'acheteur a réclamé ${fr} à sa banque, et la banque les a repris.`,
+      fr: `L'acheteur a réclamé ${fr} à sa banque, et la banque a repris l'argent.`,
     };
   },
   dashboard: ({ amount, provider }) => {
@@ -147,7 +147,12 @@ export const noteWords = Note.match({
     fr: `Remboursé à la main par ${staff}.`,
   }),
   taken_back: ({ cause }) => causeWords(cause),
-  cancelled: ({ cause }) => together({ en: "It was cancelled.", fr: "Annulé." }, causeWords(cause)),
+  cancelled: ({ cause }) =>
+    together(
+      { en: "It was cancelled.", fr: "Annulé." },
+      // What a bank or a dashboard took back is in the story already.
+      cause._tag === "site" || cause._tag === "staff" ? causeWords(cause) : null,
+    ),
 
   starts_later: () => ({
     en: "They chose a plan that starts later.",

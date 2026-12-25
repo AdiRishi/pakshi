@@ -111,7 +111,7 @@ it("tells the story of a payment in both languages", async () => {
   expect(await told("en")).toEqual([
     "Somebody wants to pay for “Deposit”.",
     "The money arrived.",
-    "£7.00 goes back. Mira gave it back in Studio.",
+    "£7.00 goes back. Mira asked for it in Studio.",
     "£7.00 went back.",
   ]);
   expect((await told("fr")).slice(0, 2)).toEqual([

@@ -169,7 +169,13 @@ export async function openSite({ definition: site = definition, bankIs }: Option
           () => signedOut,
         ),
         query: Effect.map(id, (name) => sql<object>`SELECT ${name}`),
-      }).pipe(Context.add(Accounts, { describe, exists: () => sql<object>`SELECT 1` }));
+      }).pipe(
+        Context.add(Accounts, {
+          describe,
+          findByEmail: (email) => Effect.succeed(email.split("@")[0] ?? null),
+          exists: () => sql<object>`SELECT 1`,
+        }),
+      );
     }),
   );
   const noFiles = Layer.succeed(Files, {
@@ -213,7 +219,7 @@ export async function openSite({ definition: site = definition, bankIs }: Option
           },
         });
       return Providers.of({
-        about: (name) => ({ title: name, settings: {} }),
+        about: (name) => ({ title: name, settings: {}, learnsAddress: true }),
         missing: () => Effect.succeed([]),
         get: (name) => Effect.sync(() => ({ ...provider(name === "by_link"), ...bankIs, account })),
         connect: () => Effect.void,
@@ -248,7 +254,7 @@ export async function openSite({ definition: site = definition, bankIs }: Option
   const runtime = <A, E>(work: Effect.Effect<A, E, Services>) =>
     Effect.runPromise(atTime(() => now, Effect.provideContext(work, context)));
 
-  const module = paymentsModule((title) => ({ title, settings: {} }));
+  const module = paymentsModule((title) => ({ title, settings: {}, learnsAddress: true }));
   await runtime(
     migrate([
       { module: "releases", migrations: releaseMigrations },

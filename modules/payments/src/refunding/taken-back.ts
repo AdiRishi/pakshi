@@ -78,6 +78,7 @@ const writeDown = Effect.fnUntraced(function* (
   if ("refused" in plan) return yield* Effect.die(new Error(`Nothing refuses it: ${plan.refused}`));
   yield* save(
     together(
+      yield* note({ payment: payment.id }, { _tag: "taken_back", cause }),
       yield* carryOut(facts, plan, {
         request: taken.id,
         cause,
@@ -93,7 +94,6 @@ const writeDown = Effect.fnUntraced(function* (
         (one) => sql`UPDATE payments_holdings SET amount = amount - ${one.amount}
           WHERE payment_id = ${one.payment} AND source = ${payment.id}`,
       ),
-      yield* note({ payment: payment.id }, { _tag: "taken_back", cause }),
       isDispute &&
         (yield* alertStaff(
           `dispute:${taken.id}`,

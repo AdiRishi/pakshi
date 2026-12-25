@@ -16,6 +16,7 @@ const Row = Schema.Struct({
   payment: Schema.NullOr(Schema.String),
   subscription: Schema.NullOr(Schema.String),
   title: Schema.NullOr(Schema.String),
+  buyer: Schema.NullOr(Schema.String),
   alert: Schema.fromJsonString(Alert),
   at: Schema.Int,
 });
@@ -25,11 +26,16 @@ const read = Schema.decodeUnknownEffect(Schema.Array(Row));
 const openAlerts = Effect.fnUntraced(function* (limit: number, about?: Statement<object>) {
   const { sql } = yield* Database;
   const rows = yield* sql<object>`SELECT a.about, a.payment_id AS payment,
-      a.subscription_id AS subscription, coalesce(p.title, s.title) AS title, a.alert, a.at
+      a.subscription_id AS subscription, coalesce(p.title, s.title) AS title,
+      coalesce(p.buyer_name, p.buyer_email, s.buyer_name, s.buyer_email) AS buyer, a.alert, a.at
     FROM payments_attention a LEFT JOIN payments p ON p.id = a.payment_id
       LEFT JOIN payments_subscriptions s ON s.id = a.subscription_id
     WHERE a.solved_at IS NULL AND ${about ?? sql`1`} ORDER BY a.at DESC LIMIT ${limit}`;
-  return yield* Effect.orDie(read(rows));
+  const alerts = yield* Effect.orDie(read(rows));
+  return alerts.map(({ title, buyer, ...alert }) => ({
+    ...alert,
+    title: title && buyer ? `${title}, ${buyer}` : title,
+  }));
 });
 
 export const alertsAbout = Effect.fnUntraced(function* (about?: Statement<object>) {

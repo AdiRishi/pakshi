@@ -7,7 +7,14 @@ import type { StaffInput } from "../contract/staff.ts";
 import { hoursToCharge, stepOf } from "../renewing/calendar.ts";
 import { cancelRenewal, endAtOnce } from "../renewing/cancel.ts";
 import { alertsAbout } from "./alerts.ts";
-import { contains, membershipLine, pageSize, paymentLines, storyOf } from "./lines.ts";
+import {
+  accountOfBuyer,
+  contains,
+  membershipLine,
+  pageSize,
+  paymentLines,
+  storyOf,
+} from "./lines.ts";
 import { missing } from "./payments.ts";
 
 export const searchMemberships = Effect.fnUntraced(function* ({
@@ -41,12 +48,12 @@ export const showMembership = Effect.fnUntraced(function* ({ id }: StaffInput<"m
   const one = yield* subscriptions.one(id);
   if (!one) return yield* missing();
   const isOver = one.state === "ended" || one.state === "replaced";
-  const { accountId, madeRecord, opens, replacedBy } = one;
+  const { madeRecord, opens, replacedBy } = one;
   // Without the keys of the provider nobody is charged, and the clock looks again.
   const hours = yield* hoursToCharge(one).pipe(Effect.orElseSucceed(() => null));
   return {
     ...membershipLine(one),
-    accountId,
+    accountId: yield* accountOfBuyer(one),
     card: hours === null ? null : (one.method?.label ?? null),
     record: recordOf(one),
     madeRecord,

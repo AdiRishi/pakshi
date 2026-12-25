@@ -21,7 +21,9 @@ const PaymentLine = Schema.Struct({
   id: Schema.String,
   title: Schema.String,
   amount: WireMoney,
+  /** What goes back, and whether all of that has arrived. */
   refunded: Schema.NullOr(WireMoney),
+  isBack: Schema.Boolean,
   standing: Schema.Literals([
     /** A bill that waits for the buyer. */
     "open",
@@ -31,7 +33,7 @@ const PaymentLine = Schema.Struct({
     "later",
     "processing",
     "paid",
-    /** All of it went back. */
+    /** Nothing of it is left. */
     "refunded",
     "failed",
     "cancelled",
@@ -70,7 +72,7 @@ const Alerts = Schema.Array(
     about: Schema.String,
     words: Schema.String,
     at: Time,
-    /** What it is called, or `null` if it is about no payment that Pakshi knows. */
+    /** What was bought and by whom, or `null` if it is about no payment that Pakshi knows. */
     title: Text,
     payment: Text,
     subscription: Text,
@@ -254,8 +256,8 @@ export const PaymentsStaffCalls = calls(
         missing: Schema.Array(Schema.Struct({ name: Schema.String, help: Schema.String })),
         /** What the provider answered, if it refused. */
         said: Text,
-        /** Where the provider sends its notices. */
-        noticesTo: Schema.String,
+        /** Where the provider sends its notices, if the owner has to say so there. */
+        noticesTo: Text,
       }),
     ),
     staff: money,
