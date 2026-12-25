@@ -32,7 +32,7 @@ export class DefinitionRefused extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >("@repo/deploy/DefinitionRefused")("DefinitionRefused", { reason: Schema.String }) {
   override get message() {
-    return `${this.reason} Nothing was changed for visitors.`;
+    return `Nothing was changed for visitors. ${this.reason}`;
   }
 }
 
