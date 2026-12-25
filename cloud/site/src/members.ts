@@ -51,8 +51,12 @@ export async function listMembers(organizationId: string) {
 }
 
 /** Those who are only in this project. */
-export async function listProjectMembers(projectId: string) {
-  const { items } = await site.data.projectMemberships.list({ ...everybody, where: { projectId } });
+export async function listProjectMembers({
+  id: projectId,
+  organizationId,
+}: Pick<Project, "id" | "organizationId">) {
+  const where = { projectId, organizationId };
+  const { items } = await site.data.projectMemberships.list({ ...everybody, where });
   return items.flatMap(describe);
 }
 
@@ -187,8 +191,8 @@ export async function removeMember(organizationId: string, id: string) {
 }
 
 /** Everybody who can change something about a project. */
-export async function listAdmins({ id, organizationId }: Pick<Project, "id" | "organizationId">) {
-  const all = await Promise.all([listMembers(organizationId), listProjectMembers(id)]);
+export async function listAdmins(project: Pick<Project, "id" | "organizationId">) {
+  const all = await Promise.all([listMembers(project.organizationId), listProjectMembers(project)]);
   return [...new Set(all.flat().flatMap(({ role, email }) => (role === "admin" ? [email] : [])))];
 }
 

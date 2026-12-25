@@ -39,6 +39,7 @@ import { openProjectFor } from "./people";
 import { linkForOwner, listProjects, offerBuild, readStatus } from "./projects";
 import { deleteSecret, listSecrets, saveSecrets } from "./secrets";
 import { askGit, findSource, openSource } from "./source";
+import { cancelOffer, offerProject } from "./transfer";
 import { deleteProject, deploy, rollBack } from "./wanted";
 
 // What the `pakshi` command asks. All that it does is plain code, which the pages use as well.
@@ -218,6 +219,17 @@ const domains = HttpApiBuilder.group(CloudApi, "domains", (calls) =>
     ),
 );
 
+const transfer = HttpApiBuilder.group(CloudApi, "transfer", (calls) =>
+  calls
+    .handle("offer", ({ payload }) =>
+      forProject(
+        (project, caller) => offerProject(project, payload.email, accountIdOf(caller)),
+        Refused,
+      ),
+    )
+    .handle("cancel", () => forProject(cancelOffer)),
+);
+
 const deletion = HttpApiBuilder.group(CloudApi, "deletion", (calls) =>
   calls.handle("start", () =>
     forProject(
@@ -237,7 +249,7 @@ const logFailures = HttpRouter.middleware(
 
 export const { handler: answerCall } = HttpRouter.toWebHandler(
   HttpApiBuilder.layer(CloudApi).pipe(
-    Layer.provide([login, account, project, source, secrets, domains, deletion]),
+    Layer.provide([login, account, project, source, secrets, domains, transfer, deletion]),
     Layer.provide([fromCommand, withLogin, onlyPeople, onProject]),
     Layer.provideMerge(logFailures),
     Layer.provide(HttpServer.layerServices),

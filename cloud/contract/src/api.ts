@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema";
 import { FromCommand, OnlyPeople, OnProject, params, projectPath, WithLogin } from "./access.ts";
 import { NotNow, Refused } from "./errors.ts";
 import { NeedsRole } from "./roles.ts";
-import { deletion, domains, secrets } from "./settings.ts";
+import { deletion, domains, secrets, transfer } from "./settings.ts";
 import { Commit, source } from "./source.ts";
 
 export const ProjectStatus = Schema.Struct({
@@ -122,6 +122,6 @@ const project = HttpApiGroup.make("project")
 
 /** Everything that the `pakshi` command asks the Cloud site. */
 export const CloudApi = HttpApi.make("pakshi-cloud")
-  .add(login, account, project, source, secrets, domains, deletion)
+  .add(login, account, project, source, secrets, domains, transfer, deletion)
   .middleware(FromCommand)
   .prefix("/api");

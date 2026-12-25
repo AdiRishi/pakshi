@@ -93,6 +93,21 @@ export const domains = HttpApiGroup.make("domains")
   .middleware(OnProject)
   .middleware(WithLogin);
 
+export const transfer = HttpApiGroup.make("transfer")
+  .add(
+    /** One person can take the project over until then, at this address. It replaces an earlier offer. */
+    HttpApiEndpoint.put("offer", "/transfer", {
+      params,
+      payload: Schema.Struct({ email: Schema.String }),
+      success: Schema.Struct({ email: Schema.String, url: Schema.String, until: Schema.Date }),
+      error: Refused,
+    }).annotate(NeedsRole, "admin"),
+    HttpApiEndpoint.delete("cancel", "/transfer", { params }).annotate(NeedsRole, "admin"),
+  )
+  .prefix(projectPath)
+  .middleware(OnProject)
+  .middleware(WithLogin);
+
 export const deletion = HttpApiGroup.make("deletion")
   .add(
     /** Takes the project offline now. Its data goes at `dataGoesAt`, unless an admin brings it back. */

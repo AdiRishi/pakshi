@@ -49,8 +49,9 @@ export async function listProjects(accountId: string) {
     where: { accountId },
     include: { project: true },
   });
-  for await (const { project } of alone)
-    if (project && !known.has(project.id)) projects.push(project);
+  for await (const { project, organizationId } of alone)
+    if (project?.organizationId === organizationId && !known.has(project.id))
+      projects.push(project);
   return projects;
 }
 

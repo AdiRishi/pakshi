@@ -10,6 +10,7 @@ import { addOrganization, listOrganizations, openOrganizationFor } from "./peopl
 import { sitesDomain } from "./platform";
 import { listProjects, addProject, readStatus } from "./projects";
 import { site } from "./site";
+import { findOffer, takeAddress } from "./transfer";
 import { say } from "./words";
 
 /** For a list, where one word has to do. */
@@ -86,10 +87,20 @@ export const openProject = createServerFn()
   .validator(z.object({ name: z.string() }))
   .handler(async ({ data }) => {
     const { project } = await orNotFound(openForVisitor(data.name));
-    const status = await readStatus(project);
+    const isAdmin = project.role === "admin";
+    const [status, offer] = await Promise.all([
+      readStatus(project),
+      isAdmin ? findOffer(project) : null,
+    ]);
     return {
       ...status,
-      isAdmin: project.role === "admin",
+      isAdmin,
+      /** Who can take the project over now. */
+      offer: offer && {
+        to: offer.to.email,
+        until: say(offer.until),
+        url: takeAddress(project.name),
+      },
       dataGoesAt: status.dataGoesAt && say(status.dataGoesAt),
       deletedBy:
         project.deletedBy === null
