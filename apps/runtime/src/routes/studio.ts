@@ -1,22 +1,66 @@
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import * as Layer from "effect/Layer";
 
-/** For every file of Studio, whoever serves it. */
+import { bindings } from "../bindings.ts";
+
+const site = new URL(bindings.SITE_ADDRESS).origin;
+
+/** For every file of Studio. */
 const protection = {
-  // No other page can show Studio inside itself and guide somebody's click.
-  "Content-Security-Policy": "frame-ancestors 'none'",
+  "Content-Security-Policy": [
+    "default-src 'self'",
+    // A photo that is about to be uploaded, and the QR code for an authenticator app.
+    "img-src 'self' blob: data:",
+    // TipTap and dnd-kit move things with inline styles.
+    "style-src 'self' 'unsafe-inline'",
+    // The page of the site beside the editor.
+    `frame-src ${site}`,
+    "base-uri 'none'",
+    "form-action 'self'",
+    // No other page can show Studio inside itself and guide somebody's click.
+    "frame-ancestors 'none'",
+  ].join("; "),
   // The addresses of these pages can hold the secret of a link.
   "Referrer-Policy": "no-referrer",
   "X-Content-Type-Options": "nosniff",
 };
 
-/** Studio's own files will answer here. `/studio/invitation` and `/studio/new-password` are pages. */
-const serveStudio = Effect.succeed(
-  HttpServerResponse.text("This Runtime was built without Studio.", {
-    status: 404,
-    headers: protection,
-  }),
-);
+const answer = (response: Response, caching: string) => {
+  const headers = new Headers(response.headers);
+  for (const [name, value] of Object.entries(protection)) headers.set(name, value);
+  headers.set("Cache-Control", caching);
+  return HttpServerResponse.raw(new Response(response.body, { status: response.status, headers }));
+};
 
-export const studioRoutes = HttpRouter.add("GET", "/studio/*", serveStudio);
+const missing = (text: string) => answer(new Response(text, { status: 404 }), "no-store");
+
+/**
+ * Vite puts a hash of the content into the names under `assets`, so a browser can keep those. Every
+ * other address is a page that Studio shows itself, and all of them are the same file.
+ */
+const serveStudio = Effect.gen(function* () {
+  const request = yield* HttpServerRequest.toWeb(yield* HttpServerRequest.HttpServerRequest);
+  const files = bindings.STUDIO;
+  if (!files) return missing("This Runtime was built without Studio.");
+  const { origin, pathname } = new URL(request.url);
+  const isFile = pathname.startsWith("/studio/assets/");
+  const response = yield* Effect.promise(() =>
+    files.fetch(new URL(isFile ? pathname : "/studio/", origin).href, {
+      headers: [...request.headers],
+    }),
+  );
+  if (response.status === 404) return missing("Not found");
+  return answer(response, isFile ? "public, max-age=31536000, immutable" : "no-cache");
+});
+
+const toStudio = Effect.succeed(HttpServerResponse.redirect("/studio/", { status: 302 }));
+
+export const studioRoutes = Layer.mergeAll(
+  HttpRouter.add("GET", "/studio/*", serveStudio),
+  // What people type when they remember only the address.
+  HttpRouter.add("GET", "/studio", toStudio),
+  HttpRouter.add("GET", "/", toStudio),
+);

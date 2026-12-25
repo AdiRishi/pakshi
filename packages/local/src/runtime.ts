@@ -14,6 +14,8 @@ export const localRuntimeName = "pakshi-runtime";
 interface Options {
   /** The Runtime Worker, built into one file. */
   readonly worker: string;
+  /** The folder with Studio's files. Without it, nobody can open Studio. */
+  readonly studioFiles?: string;
   /** Keeps the data in this folder. Without it, everything is gone at the end. */
   readonly storage?: string;
   /** Runs the site's handlers. */
@@ -69,7 +71,7 @@ const oneFile = (contents: string) => ({
 
 /** Runs Pakshi's Runtime on this computer. It simulates payments and emails, and nothing leaves. */
 export async function startLocalRuntime(options: Options): Promise<LocalRuntime> {
-  const { worker, storage, site, address, shared = false } = options;
+  const { worker, studioFiles, storage, site, address, shared = false } = options;
   const secret = options.secret ?? randomBytes(32).toString("hex");
   const token = randomBytes(32).toString("hex");
   const runtime: MiniflareWorkerConfig = {
@@ -91,7 +93,11 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
       DEPLOY_TOKEN: text(token),
       PAKSHI_VERSION: text("local"),
       SIMULATED: text("true"),
+      ...(studioFiles !== undefined && { STUDIO: { type: "assets" as const } }),
     },
+    ...(studioFiles !== undefined && {
+      assets: { directory: studioFiles, hasUserWorker: true, runWorkerFirst: true },
+    }),
   };
   const miniflare = new Miniflare({
     host: "127.0.0.1",

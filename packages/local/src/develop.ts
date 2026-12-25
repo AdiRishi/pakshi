@@ -3,6 +3,7 @@ import type { AddressInfo } from "node:net";
 import type { SiteDefinition } from "@repo/definition";
 import type { ViteDevServer } from "vite";
 
+import { studioFiles } from "./bundled-runtime.ts";
 import { startLocalRuntime, type LocalRuntime } from "./runtime.ts";
 
 interface Development {
@@ -19,6 +20,7 @@ let current: Promise<Development> | undefined;
 async function start(worker: string, secret: string, address: string): Promise<Development> {
   const runtime = await startLocalRuntime({
     worker,
+    studioFiles: studioFiles(),
     secret,
     address,
     storage: ".pakshi/data",

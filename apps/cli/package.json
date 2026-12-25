@@ -24,7 +24,7 @@
     "access": "public"
   },
   "scripts": {
-    "compile": "tsdown && cp node_modules/@repo/runtime-worker/dist/worker.js dist/runtime-worker.js",
+    "compile": "tsdown && cp node_modules/@repo/runtime-worker/dist/worker.js dist/runtime-worker.js && cp -r node_modules/@repo/studio/dist dist/studio-files",
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc -p tests"
   },
@@ -37,6 +37,7 @@
     "@repo/deploy": "workspace:*",
     "@repo/local": "workspace:*",
     "@repo/runtime-worker": "workspace:*",
+    "@repo/studio": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "catalog:",
     "effect": "catalog:",
