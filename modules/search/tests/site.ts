@@ -11,27 +11,14 @@ import {
 import type { FieldDefinition, Fields, Json, SiteDefinition } from "@repo/definition";
 import { Email } from "@repo/email";
 import { filesLayer, filesModule } from "@repo/files/runtime";
-import { Call, Database, Events, Jobs, type Module, Refusal, Site, Studio } from "@repo/runtime";
-import {
-  activateRelease,
-  addRelease,
-  deliver,
-  dispatcherOf,
-  findRelease,
-  jobMigrations,
-  migrate,
-  releaseMigrations,
-  tick,
-  type JobMessage,
-} from "@repo/runtime/host";
+import { Database, Refusal } from "@repo/runtime";
+import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
-import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
-import { SearchCalls } from "../src/contract/index.ts";
 import {
   followChanges,
   SearchIndex,
@@ -43,7 +30,6 @@ import {
 declare global {
   namespace Cloudflare {
     interface Env {
-      DB: D1Database;
       SEARCH: D1Database;
       FILES: R2Bucket;
       IMAGES: ImagesBinding;
@@ -92,7 +78,7 @@ interface Asked {
   readonly languages?: readonly string[];
 }
 
-/** Nobody signs in on this site, and it sends no emails and has no handlers. */
+/** Nobody signs in on this site, and it sends no emails. */
 const nobody = Layer.mergeAll(
   Layer.effect(
     CurrentAccount,
@@ -114,98 +100,42 @@ const nobody = Layer.mergeAll(
     send: () => Effect.die(new Error("This site sends no emails.")),
     sendToStaff: () => Effect.die(new Error("This site sends no emails.")),
   }),
-  Studio.layer("https://studio.example"),
-  Layer.succeed(Site, {
-    address: "https://archive.example",
-    run: () => Effect.die(new Error("This site has no handlers.")),
-  }),
 );
 
-/** A site with the real data and files modules, and a queue that a test empties. */
+/** A site with the real data and files modules, which finds what its content says. */
 export async function openSite(first: SiteDefinition, meaning: Meaning) {
-  const queue: JobMessage[] = [];
-  const app = searchLayer.pipe(
-    Layer.provideMerge(dataLayer),
-    Layer.provideMerge(Layer.mergeAll(followChanges, nobody)),
-    Layer.provideMerge(SearchIndex.layer(env.SEARCH, meaning)),
-    Layer.provideMerge(
-      filesLayer({ bucket: env.FILES, images: env.IMAGES, secret: Redacted.make("secret") }),
+  const site = await openModules({
+    definition: first,
+    modules: [filesModule, dataModule, searchModule],
+    layer: searchLayer.pipe(
+      Layer.provideMerge(dataLayer),
+      Layer.provideMerge(Layer.mergeAll(followChanges, nobody)),
+      Layer.provideMerge(SearchIndex.layer(env.SEARCH, meaning)),
+      Layer.provideMerge(
+        filesLayer({ bucket: env.FILES, images: env.IMAGES, secret: Redacted.make("secret") }),
+      ),
     ),
-    Layer.provideMerge(Events.layer),
-    Layer.provideMerge(
-      Jobs.layer({
-        sendBatch: async (messages) => {
-          queue.push(...messages.map(({ body }) => body));
-        },
-      }),
-    ),
-    Layer.provideMerge(Database.layer(env.DB)),
-  );
-  type Services = Layer.Success<typeof app>;
-  const context: Context.Context<Services> = await Effect.runPromise(
-    Effect.scoped(Layer.build(app)),
-  );
-  const during = async <A, E>(
-    effect: Effect.Effect<A, E, Call | Services>,
-    files: readonly File[] = [],
-  ) => {
-    const later: Effect.Effect<void>[] = [];
-    const asked = Effect.flatMap(findRelease("live"), (release) =>
-      Effect.provideService(effect, Call, {
-        release,
-        extension: null,
-        files,
-        visitor: null,
-        staff: null,
-        run: null,
-        rememberGuest: () => undefined,
-        after: (work) => void later.push(work),
-      }),
-    );
-    const result = await Effect.runPromise(Effect.provideContext(asked, context));
-    for (const work of later) await Effect.runPromise(work);
-    return result;
-  };
+    twice: true,
+    // The queue gives it up. The index finds out every hour what it missed.
+    onFailedJob: () => undefined,
+  });
+  const { during, work, settle } = site;
 
-  const own: readonly Module<Services>[] = [filesModule, dataModule, searchModule];
-  const jobs = dispatcherOf(own.flatMap((module) => module.jobs ?? []));
-  const { answer } = dispatcherOf([SearchCalls]);
-  await Effect.runPromise(
-    migrate([
-      { module: "releases", migrations: releaseMigrations },
-      { module: "jobs", migrations: jobMigrations },
-      ...own.map(({ id, migrations }) => ({ module: id, migrations })),
-    ]).pipe(Effect.provideContext(context)),
-  );
-
-  const release = async (site: SiteDefinition) => {
-    const prepare = Effect.forEach(own, (module) => module.prepare?.(site) ?? Effect.void);
-    const number = await Effect.runPromise(
-      prepare.pipe(Effect.andThen(addRelease(site)), Effect.provideContext(context)),
-    );
-    await Effect.runPromise(Effect.provideContext(activateRelease(number), context));
-    await during(searchModule.whenLive?.(site) ?? Effect.void);
-  };
-  await release(first);
+  const follow = (definition: SiteDefinition) =>
+    during(searchModule.whenLive?.(definition) ?? Effect.void);
+  await follow(first);
 
   const ask = async (call: string, input: { readonly [name: string]: Json }, asked: Asked) => {
     const { in: collections = null, limit = 10 } = asked;
-    const all = { ...input, in: collections, limit };
-    return readFound(await during(answer(call, all))).ok;
-  };
-
-  /** Runs the next job. It arrives twice, because it can. */
-  const work = async () => {
-    const message = queue.shift();
-    if (!message) return false;
-    const delivery = deliver({ message, attempts: 1, dead: false }, jobs.run);
-    await Promise.all([during(delivery), during(delivery)]);
-    return true;
+    return readFound(await site.ask(call, { ...input, in: collections, limit })).ok;
   };
 
   let entries = 0;
   return {
-    release,
+    release: async (definition: SiteDefinition) => {
+      await site.release(definition);
+      await follow(definition);
+    },
     /** Writes an entry and publishes it. A `File` stands for an upload. */
     async publish(
       collection: string,
@@ -221,7 +151,9 @@ export async function openSite(first: SiteDefinition, meaning: Meaning) {
       );
       const name = { collection, id };
       const revision = await during(currentRevision(id));
-      const saved = await during(saveDraft({ ...name, language, values: row, revision }), files);
+      const saved = await during(saveDraft({ ...name, language, values: row, revision }), {
+        files,
+      });
       await during(publish({ ...name, languages: [language], revision: saved.revision }));
       return id;
     },
@@ -233,19 +165,12 @@ export async function openSite(first: SiteDefinition, meaning: Meaning) {
           deleteEntry({ collection, id, revision: revision ?? "" }),
         ),
       ),
-    /** Lets the clock and the queue do what is waiting. */
-    async settle() {
-      await during(tick([]));
-      while (await work());
-    },
+    settle,
     work,
     /** What the clock starts every hour. */
     async checkHourly() {
-      const { definition } = await Effect.runPromise(
-        Effect.provideContext(findRelease("live"), context),
-      );
-      for (const { job, payload } of searchModule.schedules?.(definition) ?? [])
-        await during(jobs.run(job, { ...payload }));
+      for (const { job, payload } of searchModule.schedules?.(first) ?? [])
+        await site.runJob(job, { ...payload });
     },
     find: (words: string, asked: Asked = {}) =>
       ask("search.find", { words, languages: asked.languages ?? null }, asked),

@@ -212,7 +212,7 @@ it("treats the payment of an order as any other, for staff and for the site", as
   );
 
   const range = { from: null, until: null, accountId: null, cursor: null };
-  expect((await shop.call("payments.all", range, null)).items).toMatchObject([
+  expect((await shop.call("payments.all", range)).items).toMatchObject([
     {
       id: payment,
       title: "Order 1001",
@@ -220,7 +220,7 @@ it("treats the payment of an order as any other, for staff and for the site", as
       refunds: [{ amount: pounds(445) }, { amount: pounds(4900) }],
     },
   ]);
-  expect((await shop.call("payments.all", range, asha.visitor)).items).toHaveLength(1);
+  expect((await shop.call("payments.all", range, { visitor: asha.visitor })).items).toHaveLength(1);
 });
 
 it("lets staff find an order and take all of them away in a file", async () => {

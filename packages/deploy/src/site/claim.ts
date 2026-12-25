@@ -1,3 +1,4 @@
+import { workerCompatibility } from "@repo/definition";
 import * as Effect from "effect/Effect";
 
 import { textModule } from "../build/files.ts";
@@ -34,7 +35,7 @@ const claimWorker = Effect.fnUntraced(function* (
         content_type: "application/javascript+module",
       },
     ],
-    compatibility: { date: "2026-12-01", flags: [] },
+    compatibility: { date: workerCompatibility.compatibilityDate, flags: [] },
     bindings: [],
     assets: null,
     tag: "placeholder",

@@ -1,10 +1,3 @@
 import { workerTests } from "@repo/testing/workers";
 
-export default workerTests({
-  main: "./tests/worker.ts",
-  miniflare: {
-    compatibilityDate: "2026-12-01",
-    compatibilityFlags: ["nodejs_compat"],
-    d1Databases: ["DB"],
-  },
-});
+export default workerTests({ miniflare: { d1Databases: ["DB"] } });

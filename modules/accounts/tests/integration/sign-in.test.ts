@@ -19,14 +19,16 @@ it("signs somebody in with a code, and brings them and their cart back", async (
 
   const done = await signIn(site, browser, " Asha@Home.example ", "/courses?page=2");
   expect(done.url.href).toBe("https://school.example/courses?page=2");
-  const account = accountIn(await site.ask("accounts.current", {}, visitorOf(browser)));
+  const account = accountIn(
+    await site.ask("accounts.current", {}, { visitor: visitorOf(browser) }),
+  );
   expect(account).toMatchObject({ email: asha, name: null });
   expect(
     await site.currentId({ session: "planted", guest: null, preview: null, address: null }),
   ).toBeNull();
   expect(await site.rows("SELECT owner FROM carts")).toEqual([{ owner: account.id }]);
   expect(await site.events()).toMatchObject([
-    { handler: "event:account.created", input: { account: { email: asha } } },
+    { name: "account.created", event: { account: { email: asha } } },
   ]);
 
   const page = await browser.open("/pakshi/account");
@@ -149,7 +151,7 @@ it("signs in with a link from the command line, once, and after the site's own q
     "field.school": "Hill Road",
   });
   expect(done.url.href).toBe("https://school.example/");
-  expect(await site.ask("accounts.current", {}, visitorOf(browser))).toMatchObject({
+  expect(await site.ask("accounts.current", {}, { visitor: visitorOf(browser) })).toMatchObject({
     ok: { email: asha, school: "Hill Road" },
   });
 
@@ -251,7 +253,7 @@ it("signs in with Google, and asks for a code if Google can't be sure of the add
   expect(asked).toEqual([]);
 
   expect((await comeBack(browser, sent.get("state"))).url.pathname).toBe("/courses");
-  expect(await site.ask("accounts.current", {}, visitorOf(browser))).toMatchObject({
+  expect(await site.ask("accounts.current", {}, { visitor: visitorOf(browser) })).toMatchObject({
     ok: { email: "asha@gmail.com" },
   });
   const challenge = new Uint8Array(

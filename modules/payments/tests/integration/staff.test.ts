@@ -1,20 +1,14 @@
-import type { Json } from "@repo/definition";
-import * as Schema from "effect/Schema";
 import { expect, it } from "vitest";
 
 import { browserOf, listOf } from "../people.ts";
-import { day, money, openSite, type TestSite } from "../site.ts";
+import { day, mira, money, openSite, type TestSite } from "../site.ts";
 
 const email = "asha@home.example";
-const all = { search: "", show: "all", cursor: null };
-const readPrepared = Schema.decodeUnknownSync(Schema.Struct({ seen: Schema.String }));
-const readFile = Schema.decodeUnknownSync(
-  Schema.Struct({ name: Schema.String, csv: Schema.String }),
-);
+const all = { search: "", show: "all", cursor: null } as const;
 
 /** What somebody has on their screen when they press the button. */
 async function lookAtRefund(site: TestSite, payment: string) {
-  const { seen } = readPrepared(await site.staff("money.prepare_refund", { payment }));
+  const { seen } = await site.staff("money.prepare_refund", { payment });
   return (amount: number, keep: boolean, once: string) =>
     site.staff("money.refund", { payment, amount: money(amount), keep, seen, once });
 }
@@ -103,9 +97,11 @@ it("tells the story of a payment in both languages", async () => {
   )(700, true, "click");
   await site.settleDown();
   const told = async (language: "en" | "fr") => {
-    const { story } = Schema.decodeUnknownSync(
-      Schema.Struct({ story: Schema.Array(Schema.Struct({ words: Schema.String })) }),
-    )(await site.staff("money.payment", { id: deposit }, language));
+    const { story } = await site.staff(
+      "money.payment",
+      { id: deposit },
+      { staff: { ...mira, language } },
+    );
     return story.map(({ words }) => words);
   };
   expect(await told("en")).toEqual([
@@ -130,7 +126,7 @@ it("finds a payment by a name, a title or an amount, page by page", async () => 
     title: "Sauna",
     email,
   });
-  const find = async (search: string, show = "all") =>
+  const find = (search: string, show: "all" | "bills" | "refunded" = "all") =>
     site.staff("money.payments", { ...all, search, show });
   for (const search of ["DEPOSIT", "£50", "50,00 GBP", deposit])
     expect(await find(search)).toMatchObject({ items: [{ id: deposit, standing: "paid" }] });
@@ -213,10 +209,8 @@ it("keeps payments with test keys out of sums and the bookkeeper's file", async 
   await (
     await lookAtRefund(site, sale)
   )(200, true, "click");
-  const time: Json = { from: 0, until: site.now() + day };
-  const lines = readFile(await site.staff("money.export", time))
-    .csv.trim()
-    .split("\r\n");
+  const time = { from: 0, until: site.now() + day };
+  const lines = (await site.staff("money.export", time)).csv.trim().split("\r\n");
   expect(lines).toHaveLength(3);
   // A spreadsheet must not run what a buyer wrote.
   expect(lines[1]).toContain("2027-03-11,payment,7.00,GBP,'=1+1,,asha@home.example,pretend,");

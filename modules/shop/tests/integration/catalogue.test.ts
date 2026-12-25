@@ -39,7 +39,7 @@ const listOf = async (
       await shop.call(
         "shop.products.list",
         { category, search, limit, cursor, language: "en-GB" },
-        visitor,
+        { visitor },
       );
     titles.push(...page.items.map(({ title }) => title));
     cursor = page.nextCursor;
@@ -55,7 +55,7 @@ it("gives a product with its choices, its page and the site's own fields", async
     more: { categoryIds: ["knits"], maker: "Olga" },
   });
   const get = (by: { id: string } | { slug: string }) =>
-    shop.call("shop.products.get", { by, language: "en-GB" }, visitor);
+    shop.call("shop.products.get", { by, language: "en-GB" }, { visitor });
   const product = await get({ slug: "moor-jumper" });
   expect(product).toMatchObject({
     id,
@@ -86,7 +86,7 @@ it("reads a few products for a page, also if all of them have the word", async (
       SELECT value FROM n) n`);
   const page = { category: null, limit: 25, cursor: null, language: "en-GB" };
   const read = (search: string) =>
-    shop.rowsReadBy(() => shop.call("shop.products.list", { ...page, search }, visitor));
+    shop.rowsReadBy(() => shop.call("shop.products.list", { ...page, search }, { visitor }));
   expect(await read("ju")).toBeLessThan(1500);
   expect(await read("jumper zebra")).toBeLessThan(1500);
 });
@@ -122,7 +122,7 @@ it("lists the categories for a menu, in the language of the page", async () => {
   const shop = await openShop();
   await addCategory(shop, "knits", "Knitwear", "Tricots");
   await addCategory(shop, "cloth", "Cloth", "Étoffes");
-  const menu = (language: string | null) => shop.call("shop.categories", { language }, visitor);
+  const menu = (language: string | null) => shop.call("shop.categories", { language }, { visitor });
   expect(await menu("en-GB")).toEqual([
     { slug: "cloth", title: "Cloth" },
     { slug: "knitwear", title: "Knitwear" },

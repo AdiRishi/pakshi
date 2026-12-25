@@ -55,7 +55,7 @@ it("copies a product as a draft whose variants have a stock of their own", async
     await shop.call(
       "shop.products.list",
       { category: null, search: null, limit: 25, cursor: null, language: "en-GB" },
-      visitor,
+      { visitor },
     )
   ).items;
   expect(first).toMatchObject({

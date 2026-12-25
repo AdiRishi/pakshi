@@ -301,7 +301,7 @@ it("speaks French to somebody who reads it", async () => {
   const { url } = await guest.start({ ...place, email, amount: 2500 });
   const response = await site.fetchPage(
     new Request(url, { headers: { "Accept-Language": "fr" } }),
-    guest.visitor,
+    { visitor: guest.visitor },
   );
   expect(await response.text()).toContain("Payer 25,00");
   expect(definition.languages).toContain("fr");

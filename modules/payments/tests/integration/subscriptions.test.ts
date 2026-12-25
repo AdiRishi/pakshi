@@ -482,7 +482,7 @@ it("hands a record from one buyer to another at the end of what is paid", async 
     { buyer: { email: "ben@home.example" } },
   ]);
   expect(
-    await site.call("payments.list", { record: { lockers: locker } }, ben.visitor),
+    await site.call("payments.list", { record: { lockers: locker } }, { visitor: ben.visitor }),
   ).toMatchObject([{ buyer: null }, { buyer: { email: "ben@home.example" } }]);
   // The record was there before anybody paid for it.
   expect(await listOf(site, "lockers")).toHaveLength(1);
@@ -851,7 +851,7 @@ it("gives back a renewal that was asked for before the buyer stopped the plan", 
   await site.advanceTo(at("2027-04-09T02:00"));
   expect(await site.bank.charges()).toHaveLength(1);
   const [plan] = await asha.plans();
-  await site.call("payments.cancel", { id: plan?.id ?? "" }, asha.visitor);
+  await site.call("payments.cancel", { id: plan?.id ?? "" }, { visitor: asha.visitor });
   await site.advanceTo(at("2027-04-12T09:00"));
   expect(await asha.plans()).toEqual([]);
   expect(await site.has("asha", "videos")).toBe(false);
@@ -1015,7 +1015,7 @@ it("makes no charge that the bank never heard of once the buyer has stopped the 
   await site.bank.feel({ answers: false });
   await site.advanceTo(at("2027-04-08T20:00"));
   const [plan] = await asha.plans();
-  await site.call("payments.cancel", { id: plan?.id ?? "" }, asha.visitor);
+  await site.call("payments.cancel", { id: plan?.id ?? "" }, { visitor: asha.visitor });
   await site.bank.feel({ answers: true });
   await site.advanceTo(at("2027-04-12T09:00"));
   expect(await site.bank.charges()).toEqual([]);

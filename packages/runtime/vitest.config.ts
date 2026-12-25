@@ -1,10 +1,9 @@
-import { workerTests } from "@repo/testing/workers";
+import { cloudflareTest } from "@cloudflare/vitest-plugin";
+import { workerCompatibility } from "@repo/definition";
+import { defineConfig } from "vitest/config";
 
-export default workerTests({
-  main: "./tests/worker.ts",
-  miniflare: {
-    compatibilityDate: "2026-12-01",
-    compatibilityFlags: ["nodejs_compat"],
-    d1Databases: ["DB"],
-  },
+/** `@repo/testing` stands on this package, so it can't help here. */
+export default defineConfig({
+  plugins: [cloudflareTest({ miniflare: { ...workerCompatibility, d1Databases: ["DB"] } })],
+  test: { setupFiles: ["./tests/reset-storage.ts"], testTimeout: 30_000 },
 });

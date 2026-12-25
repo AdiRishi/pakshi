@@ -1,46 +1,22 @@
+import type { AccessCalls } from "@repo/access/contract";
 import { accessLayer, accessModule } from "@repo/access/runtime";
 import { Accounts, CurrentAccount } from "@repo/accounts";
-import { dataLayer, dataModule } from "@repo/data";
-import type { CollectionDefinition, Json, SiteDefinition, WireMoney } from "@repo/definition";
+import { dataLayer, dataModule, type DataCalls } from "@repo/data";
+import type { CollectionDefinition, SiteDefinition, WireMoney } from "@repo/definition";
 import { Email, type NewEmail } from "@repo/email";
 import { Files } from "@repo/files";
-import {
-  Call,
-  Database,
-  Events,
-  Jobs,
-  Limits,
-  Refusal,
-  Site,
-  Studio,
-  type TextLanguage,
-  type Visitor,
-} from "@repo/runtime";
-import {
-  activateRelease,
-  addRelease,
-  deliver,
-  dispatcherOf,
-  findRelease,
-  jobMigrations,
-  limitsModule,
-  migrate,
-  releaseMigrations,
-  type JobMessage,
-} from "@repo/runtime/host";
+import { Call, Database, Refusal, type Staff } from "@repo/runtime";
+import type { JobMessage } from "@repo/runtime/host";
+import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
-import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
-import * as Redacted from "effect/Redacted";
-import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
-import * as Schema from "effect/Schema";
 
-import type { PaymentsInput } from "../src/contract/index.ts";
-import { PaymentsCalls } from "../src/contract/index.ts";
+import type { PaymentsCalls, PaymentsInput } from "../src/contract/index.ts";
+import type { PaymentsStaffCalls } from "../src/contract/staff.ts";
 import {
   type Mood,
   inDatabase,
@@ -58,16 +34,7 @@ import {
   paymentsModule,
   Providers,
 } from "../src/runtime.ts";
-import { atTime } from "./clock.ts";
 import { fragile, Life } from "./fragile-database.ts";
-
-declare global {
-  namespace Cloudflare {
-    interface Env {
-      DB: D1Database;
-    }
-  }
-}
 
 export const minute = 60_000;
 export const day = 24 * 60 * minute;
@@ -118,12 +85,6 @@ export const definition: SiteDefinition = {
   },
 };
 
-const Heard = Schema.Struct({
-  handler: Schema.String,
-  input: Schema.Record(Schema.String, Schema.Json),
-});
-const readHeard = Schema.decodeUnknownSync(Heard);
-
 type StartInput = PaymentsInput<"payments.start">;
 export type Sale = Partial<Omit<StartInput, "amount" | "buyer">> & {
   readonly amount?: number;
@@ -133,6 +94,14 @@ export type Sale = Partial<Omit<StartInput, "amount" | "buyer">> & {
 export const money = (minor: number, currency = "GBP"): WireMoney => ({
   $money: [minor, currency],
 });
+
+export const mira: Staff = {
+  id: "mira",
+  name: "Mira",
+  email: "mira@school.example",
+  areas: ["money"],
+  language: "en",
+};
 
 /** Somebody's address and account, from their first name. */
 const emailOf = (name: string) => `${name}@home.example`;
@@ -145,12 +114,9 @@ interface Options {
 
 /** A site with real records, access and pages, a pretend bank, and a clock that the test moves. */
 export async function openSite({ definition: site = definition, bankIs }: Options = {}) {
-  let now = Date.parse("2027-03-10T09:00:00Z");
+  const clock = { now: Date.parse("2027-03-10T09:00:00Z") };
   const life = new Life();
   let account = "first";
-  const queue: JobMessage[] = [];
-  const later: Effect.Effect<void>[] = [];
-  const events: { readonly name: string; readonly event: (typeof Heard.Type)["input"] }[] = [];
   const emails: NewEmail[] = [];
   const sent = new Set<string>();
 
@@ -187,10 +153,6 @@ export async function openSite({ definition: site = definition, bankIs }: Option
     erase: () => Effect.succeed([]),
     usersOf: () => Effect.succeed([]),
     describe: () => Effect.succeed(new Map()),
-  });
-  const noSite = Layer.succeed(Site, {
-    address,
-    run: () => Effect.die(new Error("A test reads what the site would hear.")),
   });
   const inbox = Layer.succeed(Email, {
     send: (email) =>
@@ -230,145 +192,52 @@ export async function openSite({ definition: site = definition, bankIs }: Option
       });
     }),
   );
-  const kernel = Events.layer.pipe(
-    Layer.provideMerge(
-      Jobs.layer({
-        sendBatch: async (messages) => {
-          life.check();
-          queue.push(...messages.map(({ body }) => body));
-        },
-      }),
-    ),
-    Layer.provideMerge(
-      Layer.mergeAll(
-        noFiles,
-        inbox,
-        noSite,
-        Studio.layer(address),
-        Limits.layer(Redacted.make("key")),
-      ),
-    ),
-    Layer.provideMerge(people),
-    Layer.provideMerge(Database.layer(fragile(env.DB, life))),
-  );
-  const app = paymentsLayer.pipe(
-    Layer.provideMerge(accessLayer),
-    Layer.provideMerge(dataLayer),
-    Layer.provideMerge(afterDeletingLayer),
-    Layer.provideMerge(providers),
-    Layer.provideMerge(Books.layer),
-    Layer.provideMerge(kernel),
-  );
-  type Services = Layer.Success<typeof app>;
-  const context: Context.Context<Services> = await Effect.runPromise(
-    Effect.scoped(Layer.build(app)),
-  );
-  const runtime = <A, E>(work: Effect.Effect<A, E, Services>) =>
-    Effect.runPromise(atTime(() => now, Effect.provideContext(work, context)));
-
   const module = paymentsModule((title) => ({ title, settings: {}, learnsAddress: true }));
-  await runtime(
-    migrate([
-      { module: "releases", migrations: releaseMigrations },
-      { module: "jobs", migrations: jobMigrations },
-      { module: "limits", migrations: limitsModule.migrations },
-      { module: "pretend", migrations: pretendMigrations },
-      ...[dataModule, accessModule, module].map(({ id, migrations }) => ({
-        module: id,
-        migrations,
-      })),
-    ]),
-  );
-  await runtime(
-    Effect.gen(function* () {
-      yield* dataModule.prepare?.(site) ?? Effect.void;
-      yield* activateRelease(yield* addRelease(site), []);
-    }),
-  );
-  const release = await runtime(findRelease("live"));
-
-  /** Runs something for one caller, and then what it left for later. */
-  const during = async <A, E>(
-    work: Effect.Effect<A, E, Services | Call>,
-    visitor: Visitor | null = null,
-    language: TextLanguage = "en",
-  ) => {
-    const call = Call.of({
-      release,
-      visitor,
-      staff: {
-        id: "mira",
-        name: "Mira",
-        email: "mira@school.example",
-        areas: ["money"],
-        language,
-      },
-      extension: null,
-      files: [],
-      run: null,
-      rememberGuest: () => undefined,
-      after: (next) => void later.push(next),
-    });
-    const result = await runtime(Effect.provideService(work, Call, call));
-    for (const next of later.splice(0)) await runtime(next);
-    return result;
-  };
-
-  const jobs = dispatcherOf([dataModule, accessModule, module].flatMap((one) => one.jobs ?? []));
-  const siteCalls = dispatcherOf(
-    [dataModule, accessModule, module].flatMap((one) => one.calls ?? []),
-  );
-  const staffCalls = dispatcherOf(module.staff ? [module.staff] : []);
-
   /** Jobs that ended with something nobody expected. */
   const failures: string[] = [];
   /** The queue brings these again. */
   const unfinished: JobMessage[] = [];
-  /** Runs everything that the queue has, and what that adds. */
-  const drain = async () => {
-    queue.push(...unfinished.splice(0));
-    for (let message = queue.shift(); message; message = queue.shift()) {
-      if (message.name === "site.run") {
-        const { handler, input } = readHeard(message.payload);
-        events.push({ name: handler.replace("event:", ""), event: input });
-        continue;
-      }
-      const finished = await during(deliver({ message, attempts: 1, dead: false }, jobs.run)).catch(
-        () => false,
-      );
-      if (finished) continue;
+  const opened = await openModules({
+    definition: site,
+    address,
+    clock,
+    db: fragile(env.DB, life),
+    beforeSending: life.check,
+    onFailedJob: (message) => {
       unfinished.push(message);
-      if (life.isOver) return;
-      failures.push(message.name);
-    }
-  };
-  const sendDue = async () => {
-    await during(Effect.flatMap(Jobs, ({ sweep }) => sweep));
-    await drain();
+      if (!life.isOver) failures.push(message.name);
+    },
+    modules: [{ id: "pretend", migrations: pretendMigrations }, dataModule, accessModule, module],
+    layer: paymentsLayer.pipe(
+      Layer.provideMerge(accessLayer),
+      Layer.provideMerge(dataLayer),
+      Layer.provideMerge(afterDeletingLayer),
+      Layer.provideMerge(providers),
+      Layer.provideMerge(Books.layer),
+      Layer.provideMerge(Layer.mergeAll(noFiles, inbox, people)),
+    ),
+    caller: { staff: mira },
+  });
+  const { context, queue, events, run, during, runJob, rows } = opened;
+  const has = opened.asking<RpcGroup.Rpcs<typeof AccessCalls>>();
+
+  /** Runs everything that the queue has, and what that adds. */
+  const settle = async () => {
+    queue.push(...unfinished.splice(0));
+    await opened.settle();
   };
   /** What the clock starts every hour. */
   const hourly = async () => {
-    for (const { job } of module.schedules?.(site) ?? []) {
-      await during(jobs.run(job, {}));
-      await drain();
-    }
-    await sendDue();
+    for (const { job } of module.schedules?.(site) ?? []) await runJob(job, {});
+    await settle();
   };
   const advanceTo = async (time: number) => {
-    await sendDue();
-    for (;;) {
-      const next = await env.DB.prepare("SELECT min(due_at) AS at FROM pakshi_jobs_saved").first<
-        number | null
-      >("at");
-      if (next === null || next > time) break;
-      now = Math.max(now, next);
-      await sendDue();
-    }
-    now = time;
+    queue.push(...unfinished.splice(0));
+    await opened.advanceTo(time);
     await hourly();
   };
 
-  const bank = await runtime(Effect.map(inDatabase, pretendBank));
+  const bank = await run(Effect.map(inDatabase, pretendBank));
 
   const pages = HttpRouter.toWebHandler(
     Layer.mergeAll(paymentRoutes, noticeRoute).pipe(
@@ -376,74 +245,53 @@ export async function openSite({ definition: site = definition, bankIs }: Option
     ),
     { disableLogger: true },
   );
-  const fetchPage = (request: Request, visitor: Visitor) =>
-    during(
-      Effect.gen(function* () {
-        const call = yield* Call;
-        const clock = yield* Clock.Clock;
-        return yield* Effect.promise(() =>
-          pages.handler(request, Context.make(Call, call).pipe(Context.add(Clock.Clock, clock))),
-        );
-      }),
-      visitor,
-    );
-
-  const call = <Name extends PaymentsCall["_tag"]>(
-    name: Name,
-    input: PaymentsInput<Name>,
-    visitor: Visitor | null = null,
-  ) =>
-    during(
-      // SAFETY: Every input and answer of these calls is JSON already, and `run` checks both.
-      Effect.map(siteCalls.run(name, input as Json), (answer) => answer as Answer<Name>),
-      visitor,
-    );
+  const fetchPage = opened.serve(pages.handler);
 
   return {
-    now: () => now,
+    now: () => clock.now,
     events,
     emails,
     failures,
     life,
     during,
-    call,
+    call: opened.asking<RpcGroup.Rpcs<typeof PaymentsCalls>>(),
     /** Reads and writes records as the site does. */
-    data: (name: string, input: Json) => during(siteCalls.run(name, input)),
-    has: (account: string, collection: string, id = "all") =>
-      during(siteCalls.run("access.has", { collection, id, accountId: account })),
-    staff: (name: string, input: Json, language?: TextLanguage) =>
-      during(staffCalls.run(name, input), null, language),
+    data: opened.asking<RpcGroup.Rpcs<typeof DataCalls>>(),
+    has: (accountId: string, collection: string, id = "all") =>
+      has("access.has", { collection, id, accountId }),
+    /** Asks as Mira, unless it is somebody else. */
+    staff: opened.asking<RpcGroup.Rpcs<typeof PaymentsStaffCalls>>(),
     /** The owner sets the keys of another merchant account. */
     useAccount: (name: string) => {
       account = name;
     },
     /** Runs one job, as the queue does. It can bring the same one twice. */
-    job: (name: string, payload: Json) => during(jobs.run(name, payload)),
+    job: runJob,
     /** What people do at the bank, and what the bank does. */
     bank: {
-      pay: (id: string, how?: { days?: number; bounces?: boolean }) => runtime(bank.pay(id, how)),
-      feel: (mood: Partial<Mood>) => runtime(bank.feel(mood)),
+      pay: (id: string, how?: { days?: number; bounces?: boolean }) => run(bank.pay(id, how)),
+      feel: (mood: Partial<Mood>) => run(bank.feel(mood)),
       takeBack: (payment: string, why: "refund" | "dispute", minor: number, currency = "GBP") =>
-        runtime(bank.takeBack(payment, why, minor, currency)),
-      returnRefund: (id: string) => runtime(bank.returnRefund(id)),
-      decide: (id: string, decided: "won" | "lost") => runtime(bank.decide(id, decided)),
-      payments: () => runtime(bank.paymentsMade),
-      refunds: () => runtime(bank.refundsMade),
-      checkouts: () => runtime(bank.checkoutsMade),
-      charges: () => runtime(bank.chargesMade),
+        run(bank.takeBack(payment, why, minor, currency)),
+      returnRefund: (id: string) => run(bank.returnRefund(id)),
+      decide: (id: string, decided: "won" | "lost") => run(bank.decide(id, decided)),
+      payments: () => run(bank.paymentsMade),
+      refunds: () => run(bank.refundsMade),
+      checkouts: () => run(bank.checkoutsMade),
+      charges: () => run(bank.chargesMade),
     },
     advanceTo,
     /** Time passes, and Pakshi doesn't run. */
     sleepUntil: (time: number) => {
-      now = time;
+      clock.now = time;
     },
-    advance: (time: number) => advanceTo(now + time),
+    advance: (time: number) => advanceTo(clock.now + time),
     hourly,
-    settleDown: sendDue,
+    settleDown: settle,
     fetchPage,
     /** Copies the site's database, and gives back what puts the copy in its place. */
     backUp: async () => {
-      const takenAt = now;
+      const takenAt = clock.now;
       const { results: tables } = await env.DB.prepare(
         `SELECT name FROM sqlite_master WHERE type = 'table'
           AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '\\_cf%' ESCAPE '\\'
@@ -471,12 +319,10 @@ export async function openSite({ definition: site = definition, bankIs }: Option
           ),
         ]);
         const mark = env.DB.prepare("INSERT INTO pakshi_restores VALUES (?, ?, ?)");
-        await env.DB.batch([...statements, mark.bind(crypto.randomUUID(), takenAt, now)]);
+        await env.DB.batch([...statements, mark.bind(crypto.randomUUID(), takenAt, clock.now)]);
       };
     },
-    rows: async (statement: string) => (await env.DB.prepare(statement).all()).results,
+    rows,
   };
 }
 export type TestSite = Awaited<ReturnType<typeof openSite>>;
-type PaymentsCall = RpcGroup.Rpcs<typeof PaymentsCalls>;
-type Answer<Name extends PaymentsCall["_tag"]> = Rpc.Success<Rpc.ExtractTag<PaymentsCall, Name>>;

@@ -3,5 +3,5 @@
   "compilerOptions": {
     "types": ["@cloudflare/workers-types", "@cloudflare/vitest-plugin/types"]
   },
-  "include": ["**/*.ts", "../src/reset-storage.ts"]
+  "include": ["**/*.ts", "../src/modules.ts", "../src/reset-storage.ts"]
 }

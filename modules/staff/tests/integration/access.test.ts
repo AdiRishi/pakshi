@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 
 import { roles } from "../../src/contract/roles.ts";
 import { codeFrom } from "../authenticator.ts";
-import { openBrowser, openStudio } from "../studio.ts";
+import { openStudio } from "../studio.ts";
 
 const refused = (code: string) => ({ refused: expect.objectContaining({ code }) });
 
@@ -46,7 +46,7 @@ it("tells the call who asks, and brings the files", async () => {
 });
 
 it("gives money back only for somebody who signed in with a code", async () => {
-  const { hire } = await openStudio();
+  const { hire, openBrowser } = await openStudio();
   const { browser, email } = await hire("manager", "Mira");
   expect(await browser.call("shop.refund")).toEqual(refused("second_step"));
 

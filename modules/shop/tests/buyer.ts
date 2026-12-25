@@ -53,25 +53,25 @@ export function browserOf(
 ) {
   const visitor: Visitor = { session: account, guest, address: "192.0.2.1", preview: null };
   const get = async (url: string) =>
-    pageOf(await shop.fetchPage(new Request(new URL(url, "https://loom.example")), visitor));
+    pageOf(await shop.fetchPage(new Request(new URL(url, "https://loom.example")), { visitor }));
   const send = async (url: string, form: Form) => {
     const body = new FormData();
     for (const [name, value] of Object.entries(form)) body.append(name, value);
     const address = new URL(url, "https://loom.example");
     const headers = { Origin: "https://loom.example" };
     return pageOf(
-      await shop.fetchPage(new Request(address, { method: "POST", body, headers }), visitor),
+      await shop.fetchPage(new Request(address, { method: "POST", body, headers }), { visitor }),
     );
   };
 
   const add = (variantId: string, quantity = 1, note: string | null = null) =>
-    shop.call("shop.cart.add", { language, variantId, quantity, note }, visitor);
+    shop.call("shop.cart.add", { language, variantId, quantity, note }, { visitor });
   const checkout = async () =>
     (
       await shop.call(
         "shop.checkout",
         { language, returnTo: "/order", cameFrom: "/basket" },
-        visitor,
+        { visitor },
       )
     ).url;
   /** Types an address, and goes on with what the page has seen. */
@@ -100,12 +100,12 @@ export function browserOf(
     fill,
     agree,
     comeBack,
-    cart: () => shop.call("shop.cart.get", { language }, visitor),
+    cart: () => shop.call("shop.cart.get", { language }, { visitor }),
     set: (lineId: string, quantity: number) =>
-      shop.call("shop.cart.set", { language, lineId, quantity }, visitor),
-    useCode: (code: string) => shop.call("shop.cart.applyCode", { language, code }, visitor),
-    order: (id: string) => shop.call("shop.orders.get", { id }, visitor),
-    orders: () => shop.call("shop.orders.mine", {}, visitor),
+      shop.call("shop.cart.set", { language, lineId, quantity }, { visitor }),
+    useCode: (code: string) => shop.call("shop.cart.applyCode", { language, code }, { visitor }),
+    order: (id: string) => shop.call("shop.orders.get", { id }, { visitor }),
+    orders: () => shop.call("shop.orders.mine", {}, { visitor }),
     /** From the cart to the payment page, whose address it gives. */
     goToPay: async (form: Form) => {
       const url = await checkout();

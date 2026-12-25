@@ -39,7 +39,7 @@ it("keeps what a guest bought from whoever signs in next on that computer", asyn
   expect(await ben.payment(id)).toBeNull();
   expect(await ben.plans()).toEqual([]);
   await expect(
-    site.call("payments.cancel", { id: plan?.id ?? "" }, ben.visitor),
+    site.call("payments.cancel", { id: plan?.id ?? "" }, { visitor: ben.visitor }),
   ).rejects.toMatchObject({ code: "not_found" });
   // The browser itself still finds it, as before anybody signed in.
   expect(await anna.payment(id)).toMatchObject({ status: "paid" });
