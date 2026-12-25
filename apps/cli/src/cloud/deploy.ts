@@ -1,10 +1,11 @@
-import { NotNow } from "@repo/cloud-contract";
-import { packBuild, Progress, type SiteBuild } from "@repo/deploy";
+import { NotNow, Refused } from "@repo/cloud-contract";
+import { BuildManifest, packBuild, Progress, type SiteBuild } from "@repo/deploy";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import * as Schema from "effect/Schema";
 
 import type { Answer } from "../output.ts";
 import type { CloudProject } from "./site.ts";
@@ -12,10 +13,12 @@ import { waitUntilLive } from "./wait.ts";
 
 /** Sends the files that the platform doesn't have yet, and gives the ID of the build. */
 const upload = Effect.fnUntraced(function* ({ cloud, params }: CloudProject, site: SiteBuild) {
-  const { manifest, files } = packBuild(site);
-  // The Cloud site takes it as any JSON and checks it, so that it can say what is wrong.
-  const payload = { manifest: JSON.parse(JSON.stringify(manifest)) };
-  const offer = cloud.project.offer({ params, payload });
+  const { manifest: packed, files } = packBuild(site);
+  // Something that is wrong here is wrong in the site, and not in an answer of Pakshi Cloud.
+  const manifest = yield* Schema.decodeEffect(BuildManifest)(packed).pipe(
+    Effect.mapError(({ message }) => new Refused({ reason: message })),
+  );
+  const offer = cloud.project.offer({ params, payload: { manifest } });
   const { build, missing } = yield* offer;
   if (!missing.length) return build;
   yield* (yield* Progress)(

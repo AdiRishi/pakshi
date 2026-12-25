@@ -57,6 +57,20 @@ it("brings a site back after a suspension, also if what was wanted is refused", 
   });
 });
 
+it("deploys only what was uploaded for the same project", async () => {
+  const [olga, petr] = [await invite("olga"), await invite("petr")];
+  const build = await olga.deploy("one");
+  await expect(petr.want(build)).rejects.toThrow("has no build");
+  // The command wouldn't send this, but its login works without the command.
+  const outside = await petr.visitor.fetch("/api/projects/petr-site/deploy", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${petr.token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ build: `../../${olga.projectId}/builds/${build}` }),
+  });
+  expect(outside.status).toBe(409);
+  expect(await petr.status()).toMatchObject({ working: null, refused: null });
+});
+
 it("starts a run again that died, and tells the operator what the platform failed at", async () => {
   const nina = await invite("nina");
   const build = await nina.deploy("one");

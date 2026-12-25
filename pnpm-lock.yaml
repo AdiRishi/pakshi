@@ -736,6 +736,12 @@ importers:
 
   cloud/contract:
     dependencies:
+      '@repo/definition':
+        specifier: workspace:*
+        version: link:../../packages/definition
+      '@repo/deploy':
+        specifier: workspace:*
+        version: link:../../packages/deploy
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -915,6 +921,9 @@ importers:
       '@repo/cloud-projects':
         specifier: workspace:*
         version: link:../projects
+      '@repo/deploy':
+        specifier: workspace:*
+        version: link:../../packages/deploy
       '@tanstack/react-router':
         specifier: 'catalog:'
         version: 1.171.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -946,9 +955,6 @@ importers:
       '@pakshi/cli':
         specifier: workspace:*
         version: link:../../apps/cli
-      '@repo/deploy':
-        specifier: workspace:*
-        version: link:../../packages/deploy
       '@tailwindcss/vite':
         specifier: 'catalog:'
         version: 4.3.5(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))

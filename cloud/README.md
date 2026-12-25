@@ -84,7 +84,7 @@ const offer = await cloud.offerBuild(project, manifest);
 1. The CLI makes the manifest and the files with `packBuild(await readBuild(folder))` from `@repo/deploy`.
 2. `offerBuild` gives `build` and `missing`. Each missing file has a `url` and `headers`.
 3. The CLI sends each missing file with `PUT`. The hash and the size are signed into the address. `converge` also checks the hash of each file that it reads, and refuses the build if one is wrong.
-4. The CLI offers the build again. When nothing is missing, `build` can be wanted.
+4. The CLI offers the build again. When nothing is missing, `build` can be wanted. The Cloud site then writes the build into its records, and `deploy` takes only what it finds there.
 
 A build has at most 1,000 files, 10 MB in one file, 20 MB of code and 500 MB together. A project keeps the live build and the ten that were offered last, as long as they have less than 2 GB. `offerBuild` deletes the others, and `converge` refuses a build that is gone.
 

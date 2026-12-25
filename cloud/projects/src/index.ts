@@ -1,5 +1,6 @@
 import {
   Account,
+  type BuildManifest,
   Cloudflare,
   Credentials,
   Progress,
@@ -13,7 +14,6 @@ import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Redacted from "effect/Redacted";
 import * as Scheduler from "effect/Scheduler";
-import type * as Schema from "effect/Schema";
 
 import { BucketKeys } from "./account/bucket.ts";
 import { offerBuild } from "./builds/offer.ts";
@@ -110,7 +110,7 @@ export function openCloud(settings: CloudSettings) {
     /** What visitors get now, whatever was wanted. */
     findLive: (project: Project) => answer(Effect.map(findLive(project), (live) => ({ live }))),
     /** See `offer.ts`. */
-    offerBuild: (project: Project, manifest: Schema.Json) => answer(offerBuild(project, manifest)),
+    offerBuild: (project: Project, manifest: BuildManifest) => answer(offerBuild(project, manifest)),
     isNameTaken: (name: string) =>
       answer(Effect.map(isNameTaken(name), (isTaken) => ({ isTaken }))),
     setSecret: (

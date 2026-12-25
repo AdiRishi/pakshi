@@ -3,7 +3,7 @@ import type { ChangesOf } from "pakshi";
 
 import { bringAbout } from "./handlers/bring-about";
 import { limitTo } from "./platform";
-import type { Project } from "./projects";
+import { openToChange, type Project } from "./projects";
 import { site } from "./site";
 
 /**
@@ -40,30 +40,31 @@ const want = (
 export const suspend = (projectId: string) => want(projectId, { suspended: true });
 export const bringBack = (projectId: string) => want(projectId, { suspended: false });
 
-async function openToChange({ id, name }: Project) {
-  await limitTo(30, "deploy", id);
-  const project = await site.data.projects.get(id, { include: { liveBuild: true } });
-  if (project?.suspended !== false)
-    throw new Refused({
-      reason: `Pakshi Cloud has suspended ${name}, so nothing can be deployed. Its data is still there. Write to us.`,
-    });
-  return project;
-}
-
 /** Puts a build online that `offerBuild` has taken. */
 export async function deploy(project: Project, hash: string, accountId: string) {
-  await openToChange(project);
-  const { id } = await site.data.builds.upsert(
-    { projectId: project.id, hash },
-    { deployedBy: accountId, deployedAt: site.now(), problem: null },
-  );
+  const { liveBuildId } = await openToChange(project);
+  await limitTo(30, "deploy", project.id);
+  const build = await site.data.builds.get({ projectId: project.id, hash });
+  if (!build)
+    throw new Refused({
+      reason: `${project.name} has no build ${hash}. \`npx pakshi deploy\` uploads one.`,
+    });
+  await site.data.builds.update(build.id, {
+    problem: null,
+    // Whoever deploys the live build again changes nothing about it.
+    ...(build.id !== liveBuildId && { deployedBy: accountId, deployedAt: site.now() }),
+  });
   // As in an owner's account, a deployment brings the newest Runtime along.
-  await want(project.id, { wantedBuildId: id, wantedRuntime: site.secrets.RUNTIME_VERSION });
+  await want(project.id, {
+    wantedBuildId: build.id,
+    wantedRuntime: site.secrets.RUNTIME_VERSION,
+  });
 }
 
 /** Puts an earlier build online again: that of a release, or for `null` the one before the live one. */
 export async function rollBack(project: Project, release: number | null) {
   const { liveBuild: live, liveRuntime } = await openToChange(project);
+  await limitTo(30, "deploy", project.id);
   if (!live || liveRuntime === null)
     throw new Refused({
       reason: `${project.name} isn't online yet, so there is nothing to go back to.`,

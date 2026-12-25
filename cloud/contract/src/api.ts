@@ -1,3 +1,4 @@
+import { BuildId, BuildManifest } from "@repo/deploy/shared";
 import * as Context from "effect/Context";
 import * as HttpApi from "effect/http-api/HttpApi";
 import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
@@ -8,6 +9,12 @@ import * as Schema from "effect/Schema";
 
 import { AdminNeeded, LoginNeeded, NoProject, NotNow, Refused } from "./errors.ts";
 import { NeedsRole } from "./roles.ts";
+
+/** Every call. A request that doesn't fit the contract is refused with what is wrong in it. */
+export class FromCommand extends HttpApiMiddleware.Service<FromCommand>()(
+  "@repo/cloud-contract/FromCommand",
+  { error: Refused },
+) {}
 
 /** Whose login came with a call. */
 export class CurrentLogin extends Context.Service<
@@ -83,12 +90,12 @@ const project = HttpApiGroup.make("project")
       NeedsRole,
       "developer",
     ),
-    /** `offerBuild` in `cloud/projects`, which also checks the manifest and says what is wrong. */
+    /** `offerBuild` in `cloud/projects`. */
     HttpApiEndpoint.post("offer", "/builds", {
       params,
-      payload: Schema.Struct({ manifest: Schema.Json }),
+      payload: Schema.Struct({ manifest: BuildManifest }),
       success: Schema.Struct({
-        build: Schema.String,
+        build: BuildId,
         missing: Schema.Array(
           Schema.Struct({
             hash: Schema.String,
@@ -99,10 +106,10 @@ const project = HttpApiGroup.make("project")
       }),
       error: [Refused, NotNow],
     }).annotate(NeedsRole, "developer"),
-    /** It returns at once, and `status` says how far it is. */
+    /** Takes a build of which `offer` missed nothing. It returns at once, and `status` says how far it is. */
     HttpApiEndpoint.post("deploy", "/deploy", {
       params,
-      payload: Schema.Struct({ build: Schema.String }),
+      payload: Schema.Struct({ build: BuildId }),
       error: Refused,
     }).annotate(NeedsRole, "developer"),
     /** The same for an earlier build: that of a release, or the one before the live one. */
@@ -125,4 +132,7 @@ const project = HttpApiGroup.make("project")
   .middleware(WithLogin);
 
 /** Everything that the `pakshi` command asks the Cloud site. */
-export const CloudApi = HttpApi.make("pakshi-cloud").add(login, account, project).prefix("/api");
+export const CloudApi = HttpApi.make("pakshi-cloud")
+  .add(login, account, project)
+  .middleware(FromCommand)
+  .prefix("/api");

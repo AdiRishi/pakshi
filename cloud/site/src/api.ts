@@ -3,6 +3,7 @@ import {
   CloudApi,
   CurrentLogin,
   CurrentProject,
+  FromCommand,
   LoginNeeded,
   NeedsRole,
   NoProject,
@@ -15,6 +16,7 @@ import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
+import { HttpApiSchemaError } from "effect/http-api/HttpApiError";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServer from "effect/http/HttpServer";
 import * as Layer from "effect/Layer";
@@ -47,6 +49,17 @@ const answer = <A, const Refusals extends readonly AnyError[]>(
     ),
   ).pipe(Effect.flatten);
 };
+
+const fromCommand = Layer.succeed(
+  FromCommand,
+  FromCommand.of((call) =>
+    Effect.mapError(call, (error) =>
+      HttpApiSchemaError.is(error) && error.kind === "Payload"
+        ? new Refused({ reason: error.cause.message })
+        : error,
+    ),
+  ),
+);
 
 const withLogin = Layer.succeed(
   WithLogin,
@@ -128,7 +141,7 @@ const logFailures = HttpRouter.middleware(
 export const { handler: answerCall } = HttpRouter.toWebHandler(
   HttpApiBuilder.layer(CloudApi).pipe(
     Layer.provide([login, account, project]),
-    Layer.provide([withLogin, onProject]),
+    Layer.provide([fromCommand, withLogin, onProject]),
     Layer.provideMerge(logFailures),
     Layer.provide(HttpServer.layerServices),
     // One isolate answers many requests, and work for one must never wait in the queue of another.

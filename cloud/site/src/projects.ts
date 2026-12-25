@@ -1,5 +1,6 @@
 import { NoProject, type ProjectStatus, Refused } from "@repo/cloud-contract";
 import { refuseProjectName } from "@repo/cloud-contract/project-name";
+import type { BuildManifest } from "@repo/deploy/shared";
 import { type RecordOf, refused } from "pakshi";
 
 import { listOrganizations } from "./people";
@@ -86,13 +87,26 @@ export async function readStatus({ id, name }: Project): Promise<ProjectStatus> 
   };
 }
 
-/** Which files of a build the platform doesn't have yet. `manifest` is that of `packBuild`. */
-export async function offerBuild(
-  project: Project,
-  manifest: Parameters<ReturnType<typeof openPlatform>["offerBuild"]>[1],
-) {
+/** Refuses while the project is suspended, and gives its record otherwise. */
+export async function openToChange({ id, name }: Project) {
+  const project = await site.data.projects.get(id, { include: { liveBuild: true } });
+  if (project?.suspended !== false)
+    throw new Refused({
+      reason: `Pakshi Cloud has suspended ${name}, so nothing can be deployed. Its data is still there. Write to us.`,
+    });
+  return project;
+}
+
+/**
+ * Which files of a build the platform doesn't have yet. `manifest` is that of `packBuild`. Once
+ * nothing is missing, the project has the build, and `deploy` takes it.
+ */
+export async function offerBuild(project: Project, manifest: BuildManifest) {
+  // The platform makes room for new builds, and can't tell that one of a suspended site has to stay.
+  await openToChange(project);
   await limitTo(120, "offer", project.id);
   const { build, missing } = foundIn(await openPlatform().offerBuild(project, manifest));
+  if (!missing.length) await site.data.builds.upsert({ projectId: project.id, hash: build }, {});
   return { build, missing };
 }
 

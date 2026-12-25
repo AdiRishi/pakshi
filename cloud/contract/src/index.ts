@@ -2,6 +2,7 @@ export {
   CloudApi,
   CurrentLogin,
   CurrentProject,
+  FromCommand,
   OnProject,
   type ProjectStatus,
   WithLogin,

@@ -36,6 +36,9 @@ export const BuildManifest = Schema.Struct({
 });
 export type BuildManifest = typeof BuildManifest.Type;
 
+/** Names a stored build. It is the `fingerprint` of its manifest. */
+export const BuildId = Schema.String.check(Schema.isPattern(/^[0-9a-f]{32}$/u));
+
 /** Each file of a build once. */
 export const filesOf = ({ modules, assets }: BuildManifest) =>
   new Map([...modules, ...assets].map(({ hash, size }) => [hash, { hash, size }]));
