@@ -19,7 +19,7 @@ it("lets a developer import into a project, and only an admin copy or replace it
     release: 1,
     secrets: { site: [], runtime: [] },
   });
-  const { headers } = await yusuf.ask((cloud) => cloud.data.openImport({ params }));
+  const { headers } = await yusuf.ask((cloud) => cloud.data.openImportDoor({ params }));
   // It opens nothing else, and least of all Studio.
   expect(headers["Authorization"]).toMatch(/^Bearer import\./u);
   const payload = { email: "me@example.com" };
@@ -28,7 +28,7 @@ it("lets a developer import into a project, and only an admin copy or replace it
   );
   const forAdmins = [
     yusuf.ask((cloud) => cloud.data.planBackup({ params })),
-    yusuf.ask((cloud) => cloud.data.openBackup({ params })),
+    yusuf.ask((cloud) => cloud.data.openBackupDoor({ params })),
     yusuf.ask((cloud) => cloud.data.listFiles({ params })),
     // It has the sign-ins and passwords of staff.
     yusuf.ask((cloud) => cloud.data.exportDatabase({ params })),
@@ -52,7 +52,7 @@ it("keeps a project offline until all data of a backup is there", async () => {
   await local.advance("0 minutes");
   expect(await xenia.status()).toMatchObject({ restoring: true, working: null, live: null });
   expect(await fill("SELECT 1, 'two'")).toEqual([[[1, "two"]]]);
-  const { headers } = await ask((cloud) => cloud.data.openRestore({ params }));
+  const { headers } = await ask((cloud) => cloud.data.openRestoreDoor({ params }));
   expect(headers["Pakshi-Candidate"]).toBe("1");
 
   await local.press("projects", "suspend", xenia.projectId);
@@ -68,7 +68,7 @@ it("keeps a project offline until all data of a backup is there", async () => {
   await expect(fill("DROP TABLE x")).rejects.toThrow("Run the restore again");
   await expect(start()).rejects.toThrow("never overwrites data");
   // It could replace files that visitors see.
-  await expect(ask((cloud) => cloud.data.openRestore({ params }))).rejects.toThrow(
+  await expect(ask((cloud) => cloud.data.openRestoreDoor({ params }))).rejects.toThrow(
     "Nobody restores this project",
   );
 });
@@ -206,7 +206,7 @@ it("leaves the data of a project alone while it is deleted or suspended", async 
     quinn.ask((cloud) => cloud.data.planBackup({ params: quinn.params })),
   ).rejects.toThrow("is deleted");
   await expect(
-    quinn.ask((cloud) => cloud.data.openImport({ params: quinn.params })),
+    quinn.ask((cloud) => cloud.data.openImportDoor({ params: quinn.params })),
   ).rejects.toThrow("is deleted");
 });
 

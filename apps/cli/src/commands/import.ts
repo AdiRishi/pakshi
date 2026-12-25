@@ -54,7 +54,7 @@ export const importEntries = Effect.fnUntraced(function* ({
             ),
           ),
         ({ cloud, params }) =>
-          Effect.flatMap(renewed(cloud.data.openImport({ params })), (door) =>
+          Effect.flatMap(renewed(cloud.data.openImportDoor({ params })), (door) =>
             importThrough(options, door),
           ),
       );

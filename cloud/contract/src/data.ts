@@ -26,10 +26,11 @@ const SecretNames = Schema.Struct({
  */
 export const data = HttpApiGroup.make("data")
   .add(
-    HttpApiEndpoint.post("openImport", "/import", { params, success: Door, error }).annotate(
-      NeedsRole,
-      "developer",
-    ),
+    HttpApiEndpoint.post("openImportDoor", "/import/door", {
+      params,
+      success: Door,
+      error,
+    }).annotate(NeedsRole, "developer"),
     /** A link with which somebody signs in on the project's site without a code. */
     HttpApiEndpoint.post("signInLink", "/sign-in", {
       params,
@@ -48,7 +49,7 @@ export const data = HttpApiGroup.make("data")
       }),
       error,
     }).annotate(NeedsRole, "admin"),
-    HttpApiEndpoint.post("openBackup", "/backup/door", {
+    HttpApiEndpoint.post("openBackupDoor", "/backup/door", {
       params,
       success: Door,
       error,
@@ -76,7 +77,7 @@ export const data = HttpApiGroup.make("data")
       success: SecretNames,
       error,
     }).annotate(NeedsRole, "admin"),
-    HttpApiEndpoint.post("openRestore", "/restore/door", {
+    HttpApiEndpoint.post("openRestoreDoor", "/restore/door", {
       params,
       success: Door,
       error,

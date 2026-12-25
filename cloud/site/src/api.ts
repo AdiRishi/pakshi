@@ -225,14 +225,14 @@ const deletion = HttpApiBuilder.group(CloudApi, "deletion", (calls) =>
 
 const data = HttpApiBuilder.group(CloudApi, "data", (calls) =>
   calls
-    .handle("openImport", () =>
+    .handle("openImportDoor", () =>
       forProject((project) => openDoor(project, "import"), Refused, NotNow),
     )
     .handle("signInLink", ({ payload }) =>
       forProject((project) => linkForAccount(project, payload.email), Refused, NotNow),
     )
     .handle("planBackup", () => forProject(planBackup, Refused, NotNow))
-    .handle("openBackup", () =>
+    .handle("openBackupDoor", () =>
       forProject((project) => openDoor(project, "backup"), Refused, NotNow),
     )
     .handle("listFiles", () => forProject(listFiles, Refused, NotNow))
@@ -244,7 +244,7 @@ const data = HttpApiBuilder.group(CloudApi, "data", (calls) =>
         NotNow,
       ),
     )
-    .handle("openRestore", () =>
+    .handle("openRestoreDoor", () =>
       forProject((project) => openDoor(project, "restore"), Refused, NotNow),
     )
     .handle("fillDatabase", ({ payload }) =>
