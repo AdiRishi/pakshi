@@ -30,6 +30,8 @@ const mostTries = 12;
 const mostAtOnce = 10;
 /** A bank can change its mind about a dispute that the owner has won. */
 const appealsWithin = 120 * 24 * hour;
+/** The buyer's bank sends a refund back within some weeks, for example if the card is closed. */
+const returnedWithin = 45 * 24 * hour;
 
 type Paid = History["paid"][number];
 
@@ -109,6 +111,10 @@ const compare = Effect.fnUntraced(function* (name: string) {
         Effect.logWarning("A provider may not send its notices", error),
       ),
     );
+    // It also forgot which refunds a bank has sent back since, and no provider lists those.
+    yield* sql`UPDATE payments_refunds SET look_at = ${now}
+      WHERE state = 'done' AND counts_at IS NOT NULL AND done_at > ${restore.from - returnedWithin}
+        AND attempt_id IN (SELECT id FROM payments_attempts WHERE provider = ${name})`;
   }
   if (provider.history) {
     // The first comparison can fail, so the next one begins with the first payment.
