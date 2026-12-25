@@ -34,6 +34,8 @@ export interface LocalRuntime {
   readonly use: (definition: SiteDefinition) => Promise<void>;
   /** What the site has sent, the oldest first. */
   readonly emails: () => Promise<readonly OutgoingEmail[]>;
+  /** Signs in to the site's own account, and gives the value of the session's cookie. */
+  readonly signIn: (accountId: string) => Promise<string>;
   /** Runs the jobs that are due. */
   readonly settle: () => Promise<void>;
   /** Moves the clock, and runs what falls due on the way. */
@@ -96,6 +98,8 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
     port: 0,
     cf: false,
     enableDevRegistry: sharedAs !== undefined,
+    // Otherwise Miniflare refuses the forms of a site that isn't on localhost, as in tests.
+    unsafeCdnCgiAllowedHosts: [new URL(address).hostname],
     ...(storage && { resourcePersistencePath: storage }),
     workers: [
       {
@@ -157,6 +161,7 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
       await post("/deploy/activate", prepared);
     },
     emails: async () => JSON.parse(await send("GET", "/simulation/emails")),
+    signIn: (accountId) => post("/simulation/sign-in", JSON.stringify({ account: accountId })),
     async settle() {
       await post("/simulation/settle");
     },

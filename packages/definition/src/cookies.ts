@@ -1,5 +1,5 @@
-/** What a visitor's browser keeps: who signed in, or an ID for somebody who hasn't. */
-export type VisitorCookie = "session" | "guest";
+/** `session` is who signed in, `guest` a browser, and `sign-in` somebody who is signing in now. */
+export type VisitorCookie = "session" | "guest" | "sign-in";
 
 /** Browsers only accept the `__Host-` prefix and `Secure` with HTTPS, which localhost doesn't have. */
 export const isPlainLocalhost = ({ protocol, hostname }: URL) =>
@@ -12,8 +12,8 @@ export const visitorCookieName = (cookie: VisitorCookie, address: URL) =>
  * Reads one of them. The site and the Runtime both use it, because a name that one of them accepts
  * and the other doesn't would let another address set who a visitor is.
  */
-export function readVisitorCookie({ headers, url }: Request, cookie: VisitorCookie) {
-  const start = `${visitorCookieName(cookie, new URL(url))}=`;
+export function readVisitorCookie(headers: Headers, cookie: VisitorCookie, address: URL) {
+  const start = `${visitorCookieName(cookie, address)}=`;
   const cookies = (headers.get("Cookie") ?? "").split(";").map((one) => one.trim());
   return cookies.find((one) => one.startsWith(start))?.slice(start.length) || null;
 }

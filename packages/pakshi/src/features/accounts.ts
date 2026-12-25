@@ -64,7 +64,7 @@ export function accountsClient({ ask, definition }: Scope) {
       }),
     async add(person: ValueObject) {
       const { values, files } = encode(person);
-      return ask<ValueObject>("accounts.add", { person: values }, files);
+      return ask<ValueObject & Pick<Account, "id">>("accounts.add", { person: values }, files);
     },
     async update(id: string, changes: ValueObject) {
       const { values, files } = encode(changes);

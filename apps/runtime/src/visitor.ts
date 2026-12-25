@@ -2,11 +2,14 @@ import { readVisitorCookie } from "@repo/definition";
 import type { Visitor } from "@repo/runtime";
 
 /** Who asks for something under `/pakshi/`, from the cookies that the site passes on. */
-export const readVisitor = (request: Request): Visitor => ({
-  session: readVisitorCookie(request, "session"),
-  guest: readVisitorCookie(request, "guest"),
-  address: request.headers.get("CF-Connecting-IP"),
-});
+export function readVisitor({ headers, url }: Request): Visitor {
+  const address = new URL(url);
+  return {
+    session: readVisitorCookie(headers, "session", address),
+    guest: readVisitorCookie(headers, "guest", address),
+    address: headers.get("CF-Connecting-IP"),
+  };
+}
 
 /**
  * The site offers a new ID for a browser that has none. Only an ID that something used is worth a

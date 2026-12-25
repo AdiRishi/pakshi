@@ -8,6 +8,8 @@ import type { Row } from "./contract/index.ts";
 /**
  * What this module asks about the people who sign in. The accounts module answers. It is here
  * because that module uses this one, to delete the records of an account.
+ *
+ * @effect-expect-leaking Call
  */
 export class Accounts extends Context.Service<
   Accounts,
@@ -17,6 +19,6 @@ export class Accounts extends Context.Service<
     /** The accounts with these IDs, as `include: { account: true }` shows them. */
     readonly describe: (
       ids: readonly string[],
-    ) => Effect.Effect<ReadonlyMap<string, Row>, SqlError>;
+    ) => Effect.Effect<ReadonlyMap<string, Row>, SqlError, Call>;
   }
 >()("@repo/data/Accounts") {}
