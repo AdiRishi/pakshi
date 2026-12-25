@@ -108,7 +108,7 @@ export const Route = createFileRoute("/thanks")({ component: () => <p>Thank you!
 
 ## Titles, addresses and search engines
 
-An entry with a `path` has `seo` and `url`. `seoHead(entry.seo)` in `head` gives the page its title, description, share picture and languages. Staff can write each of them in Studio, and what they leave empty comes from the entry. Pakshi serves `/sitemap.xml`.
+An entry with a `path` has `seo` and `url`. `seoHead(entry.seo)` in `head` gives the page its title, description, share picture and languages. Staff can write each of them in Studio, and what they leave empty comes from the entry. An entry without any text has the site's name as its title. Pakshi serves `/sitemap.xml`.
 
 An address with a slash at the end, such as `/tools/`, redirects to `/tools` for good.
 
