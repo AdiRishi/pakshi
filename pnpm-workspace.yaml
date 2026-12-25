@@ -1,17 +1,6 @@
 packages:
   - apps/*
-  - cloud/*
-  - examples/*
-  - infra
-  - modules/*/*
-  - packages/*
-  - scripts
   - tooling/*
-
-# Node gives each address 250 ms to connect before trying the next. Cloudflare's
-# API can take longer on some networks, so every attempt times out and Alchemy
-# reports its state store as missing.
-nodeOptions: "${NODE_OPTIONS:- } --network-family-autoselection-attempt-timeout=2000"
 
 catalog:
   image-size: 2.4.0
@@ -31,16 +20,13 @@ catalog:
   "@better-auth/utils": 0.5.3
   "better-auth": 1.7.31
   "clsx": 2.1.1
-  "@cloudflare/dynamic-workflows": 0.1.1
   "@cloudflare/vite-plugin": 2.2.2
   "@fontsource-variable/dm-sans": 5.3.1
   "@fontsource-variable/instrument-sans": 5.3.1
   "@fontsource-variable/schibsted-grotesk": 5.3.1
   cf: 1.3.0
-  drizzle-orm: 0.45.4
   esbuild: 0.28.2
   zod: 4.6.6
-  "@alchemy.run/cloudflare": 2.0.0-beta.88
   "@changesets/cli": 3.2.0
   "@cloudflare/vitest-plugin": 1.13.0
   "@cloudflare/workers-types": 5.20261217.1
@@ -60,7 +46,6 @@ catalog:
   "@types/react": 19.3.4
   "@types/react-dom": 19.3.0
   "@vitejs/plugin-react": 6.1.1
-  alchemy: 2.0.0-beta.88
   blume: 2.1.1
   effect: 4.2.1
   miniflare: 5.20261217.1
@@ -76,9 +61,6 @@ catalog:
   tldts: 7.6.10
   turbo: 2.11.17
   typescript: 7.1.2
-  # The Cloudflare preset in Alchemy requires this exact release. @pakshi/cli does not import it or
-  # @effect/sql-d1. It depends on both, so that a site installs the releases Alchemy works with.
-  unenv: 2.0.0-rc.24
   uqr: 0.1.3
   vite: 8.4.4
   vite-plugin-singlefile: 2.3.4
@@ -94,9 +76,8 @@ allowBuilds:
 
 minimumReleaseAge: 1440
 
-# Effect's HTTP, RPC and SQL modules can change in a minor release, and Alchemy
-# depends on Effect packages with caret ranges. Hold every Effect package, direct
-# or transitive, to the catalog's version.
+# Effect's HTTP, RPC and SQL modules can change in a minor release. Hold every
+# Effect package, direct or transitive, to the catalog's version.
 overrides:
   "@effect/platform-bun": "catalog:"
   "@effect/platform-node": "catalog:"
@@ -104,19 +85,3 @@ overrides:
   "@effect/sql-d1": "catalog:"
   "@effect/vitest": "catalog:"
   effect: "catalog:"
-
-  "@alchemy.run/cloudflare-runtime>unenv": "catalog:"
-  # Deployment tests run sites in Alchemy's workerd, which must support their
-  # compatibility date.
-  "@alchemy.run/cloudflare-runtime>workerd": "catalog:"
-  "capnp-es@0.0.17>typescript:peer": "^5.7.3 || ^6.0.0 || 7"
-
-patchedDependencies:
-  # Destroying a local stage left its Durable Objects' storage in
-  # .alchemy/local, keyed by worker name and class, so redeploying the same
-  # worker brought the old objects back. Alchemy now passes the deleted
-  # resource's output to a local provider's stop hook, and the local Worker
-  # provider removes each namespace's storage there. Remove both patches when
-  # Alchemy ships the fix.
-  "@alchemy.run/cloudflare@2.0.0-beta.88": patches/@alchemy.run__cloudflare@2.0.0-beta.88.patch
-  alchemy@2.0.0-beta.88: patches/alchemy@2.0.0-beta.88.patch

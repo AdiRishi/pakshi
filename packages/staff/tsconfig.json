@@ -1,7 +1,0 @@
-{
-  "extends": "@repo/typescript-config/web.json",
-  "include": ["src", "tests"],
-  "compilerOptions": {
-    "noEmit": true
-  }
-}
