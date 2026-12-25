@@ -15,12 +15,13 @@ const mostEntries = 50;
 /** How much each word says. One that most passages have says little, in any language. */
 const weigh = Effect.fnUntraced(function* (words: readonly string[]) {
   const { sql } = (yield* openIndex).passages;
-  const [total] = yield* sql<{ passages: number }>`SELECT count(*) AS passages FROM passages`;
+  // Close enough to how many there are, and it reads one row instead of all.
+  const [last] = yield* sql<{ number: number | null }>`SELECT max(number) AS number FROM passages`;
   const counts = yield* sql<{ term: string; doc: number }>`SELECT term, doc
     FROM passage_word_counts WHERE term IN (SELECT value FROM json_each(${JSON.stringify(words)}))`;
   const known = new Map(counts.map(({ term, doc }) => [term, doc]));
   return new Map(
-    words.map((word) => [word, Math.log(1 + (total?.passages ?? 0) / (known.get(word) ?? 1))]),
+    words.map((word) => [word, Math.log(1 + (last?.number ?? 0) / (known.get(word) ?? 1))]),
   );
 });
 
@@ -46,14 +47,16 @@ export const matchWords = Effect.fnUntraced(function* (
   if (!telling.length) return [];
 
   const rows = yield* sql.unsafe<Passage & { words: string }>(
+    // SQLite would walk through all passages first. CROSS JOIN keeps the order that is written here.
     `WITH found AS MATERIALIZED (SELECT rowid, rank FROM passage_words WHERE passage_words MATCH ?),
       best AS (SELECT p.number, min(found.rank) AS rank FROM found
-        JOIN passages p ON p.number = found.rowid
+        CROSS JOIN passages p ON p.number = found.rowid
         WHERE p.language = ? AND p.collection IN (SELECT value FROM json_each(?))
           AND p.entry NOT IN (SELECT value FROM json_each(?))
         GROUP BY p.collection, p.entry ORDER BY rank LIMIT ${mostEntries})
       SELECT ${passageColumns}, w.words FROM best
-        JOIN passages p USING (number) JOIN passage_words w ON w.rowid = number ORDER BY best.rank`,
+        CROSS JOIN passages p USING (number)
+        CROSS JOIN passage_words w ON w.rowid = number ORDER BY best.rank`,
     [
       telling.map(([word]) => `"${word.replaceAll('"', "")}"`).join(" OR "),
       language,
