@@ -137,4 +137,4 @@ const make = Effect.gen(function* () {
   });
 });
 
-export const libraryLayer = Layer.effect(Files, make);
+export const filesServiceLayer = Layer.effect(Files, make);

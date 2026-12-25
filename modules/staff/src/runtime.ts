@@ -3,4 +3,4 @@ export { answerSignedIn, answerSignIn, answerStaff } from "./requests.ts";
 export { signInDeveloper } from "./sign-in/developer.ts";
 export { linkForOwner } from "./team/link-for-owner.ts";
 export { readStaff } from "./team/member.ts";
-export { staffAddresses } from "./team/staff-addresses.ts";
+export { staffAddressesServiceLayer } from "./team/staff-addresses.ts";

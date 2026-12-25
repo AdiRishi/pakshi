@@ -84,6 +84,7 @@ staff ─> Studio ─> Runtime
 ## Rules for code
 
 - The Runtime, `packages/deploy`, `apps/cli`, `cloud/projects` and `cloud/contract` are written with Effect. Nothing that a site imports has Effect in its types.
+- A service of the Runtime has its layer as `static readonly layer`. If the implementation is in another file, because it imports the service, that file exports `<service>ServiceLayer`, such as `emailServiceLayer`. `<module>Layer`, in `module.ts`, joins the parts of a module.
 - Pakshi's own code checks data with Effect Schema. Zod is only for Studio, site code and Better Auth, which asks for it.
 - Writes that belong together go to the database in one `batch`. A module gives its statements to another one, which adds them to its own batch. D1 has no transactions.
 - A failure that a caller can expect is a `Refusal` that says what to do. Anything else is a defect: it goes to the log.

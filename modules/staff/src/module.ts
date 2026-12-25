@@ -44,7 +44,10 @@ export interface StaffOptions {
   readonly secret: Redacted.Redacted;
 }
 
-/** Needs `Email`. `staffAddresses` is apart from it, because the email module needs that one. */
+/**
+ * Needs `Email`. `staffAddressesServiceLayer` is apart from it, because the email module needs that
+ * one.
+ */
 export const staffLayer = ({ db, secret: shared }: StaffOptions) => {
   // The files module has the same key. Another text makes another key, so nothing signed there is
   // valid here.
