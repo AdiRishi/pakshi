@@ -12,7 +12,7 @@ import {
   type Values,
 } from "@repo/fields";
 import { Files } from "@repo/files";
-import { Call, Database, Events } from "@repo/kernel";
+import { Call, Database, Events } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";

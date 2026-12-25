@@ -6,7 +6,7 @@ import type { BackupRules } from "./backup.ts";
 import type { Call } from "./calls/call.ts";
 import type { AnyCalls } from "./calls/dispatch.ts";
 import type { Migrations } from "./database/migrations.ts";
-import type { Schedule } from "./jobs/schedules.ts";
+import type { Schedule } from "./jobs/schedule.ts";
 import type { Refusal } from "./refusal.ts";
 import type { Words } from "./words.ts";
 

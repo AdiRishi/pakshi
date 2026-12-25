@@ -1,4 +1,4 @@
-import { calls } from "@repo/kernel/contract";
+import { calls } from "@repo/module/contract";
 import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 

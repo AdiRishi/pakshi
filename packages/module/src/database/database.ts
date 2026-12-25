@@ -10,7 +10,7 @@ import type { Statement } from "effect/sql/Statement";
 
 /** A rule of the database stopped a write. Nothing of its batch was saved. */
 export class RuleBroken extends Schema.TaggedError<RuleBroken, { readonly brand: unique symbol }>(
-  "@repo/kernel/RuleBroken",
+  "@repo/module/RuleBroken",
 )("RuleBroken", {
   /** The name that `guard` was given, or the columns of a unique index as `table.column`. */
   rule: Schema.String,
@@ -41,7 +41,7 @@ export class Database extends Context.Service<
      */
     readonly guard: (rule: string, broken: Statement<object>) => Statement<object>;
   }
->()("@repo/kernel/Database") {
+>()("@repo/module/Database") {
   static readonly layer = (db: D1Database) =>
     Layer.effect(
       Database,

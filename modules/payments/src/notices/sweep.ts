@@ -1,4 +1,4 @@
-import { Call } from "@repo/kernel";
+import { Call } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

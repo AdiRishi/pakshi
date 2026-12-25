@@ -5,7 +5,7 @@ import type {
   Json,
   SiteDefinition,
 } from "@repo/definition";
-import { Refusal } from "@repo/kernel";
+import { Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import { afterEach, expect, it, vi } from "vitest";
 

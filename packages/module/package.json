@@ -4,6 +4,9 @@
   "description": "Everything that the author of a module imports: its part of a site, its contract, and what it can use in the Runtime.",
   "type": "module",
   "exports": {
+    "./contract": "./dist/contract.js",
+    "./host": "./dist/host.js",
+    "./runtime": "./dist/runtime.js",
     "./site": "./dist/site.js"
   },
   "scripts": {
@@ -12,7 +15,9 @@
   },
   "dependencies": {
     "@cloudflare/workers-types": "catalog:",
-    "@repo/definition": "workspace:*"
+    "@effect/sql-d1": "catalog:",
+    "@repo/definition": "workspace:*",
+    "effect": "catalog:"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",

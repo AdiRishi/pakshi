@@ -12,7 +12,7 @@ import {
 } from "@repo/definition";
 import { Email, type NewEmail } from "@repo/email";
 import { Files } from "@repo/files";
-import { Call, Database } from "@repo/kernel";
+import { Call, Database } from "@repo/module/runtime";
 import { Books, Providers } from "@repo/payments";
 import type { PaymentsCalls } from "@repo/payments/contract";
 import type { PaymentsStaffCalls } from "@repo/payments/contract/staff";

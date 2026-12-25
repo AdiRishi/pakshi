@@ -1,5 +1,5 @@
 import { FieldsSchema } from "@repo/definition/schema";
-import { call } from "@repo/kernel/contract";
+import { call } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
 import { Filter } from "./shared.ts";

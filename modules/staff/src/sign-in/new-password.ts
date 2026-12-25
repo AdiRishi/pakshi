@@ -1,6 +1,14 @@
 import { newSecret } from "@repo/definition";
 import { Email } from "@repo/email";
-import { Call, Database, hash, Limits, networkOf, staffRefusal, type Limit } from "@repo/kernel";
+import {
+  Call,
+  Database,
+  hash,
+  Limits,
+  networkOf,
+  staffRefusal,
+  type Limit,
+} from "@repo/module/runtime";
 import { hashPassword } from "better-auth/crypto";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";

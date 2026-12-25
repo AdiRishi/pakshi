@@ -1,5 +1,5 @@
 import { wireMoney } from "@repo/definition";
-import { Call, Database, staffRefusal } from "@repo/kernel";
+import { Call, Database, staffRefusal } from "@repo/module/runtime";
 import { startRefund } from "@repo/payments";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";

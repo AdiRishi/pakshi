@@ -6,7 +6,7 @@ import {
   type SiteDefinition,
 } from "@repo/definition";
 import { asText, holdsMany, isOptional, textOf, type Stored } from "@repo/fields";
-import { Call, Database } from "@repo/kernel";
+import { Call, Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { valueOf } from "../conditions/sql.ts";

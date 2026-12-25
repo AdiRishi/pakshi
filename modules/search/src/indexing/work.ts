@@ -1,7 +1,7 @@
 import { Published } from "@repo/data";
 import type { SiteDefinition } from "@repo/definition";
-import { Call, Database, hash, Jobs, storedDefinitions } from "@repo/kernel";
-import { call } from "@repo/kernel/contract";
+import { call } from "@repo/module/contract";
+import { Call, Database, hash, Jobs, storedDefinitions } from "@repo/module/runtime";
 import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

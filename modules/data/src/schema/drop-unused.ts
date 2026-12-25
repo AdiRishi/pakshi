@@ -1,4 +1,4 @@
-import { Database, storedDefinitions } from "@repo/kernel";
+import { Database, storedDefinitions } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 

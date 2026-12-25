@@ -1,6 +1,6 @@
 import type { Json } from "@repo/definition";
 import type { Stored } from "@repo/fields";
-import { Database } from "@repo/kernel";
+import { Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 

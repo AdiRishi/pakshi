@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema";
 export class SettingMissing extends Schema.TaggedError<
   SettingMissing,
   { readonly brand: unique symbol }
->("@repo/kernel/SettingMissing")("SettingMissing", { setting: Schema.String }) {
+>("@repo/module/SettingMissing")("SettingMissing", { setting: Schema.String }) {
   override get message() {
     return `${this.setting} has no value. Set it with: pakshi secret set ${this.setting}`;
   }
@@ -17,7 +17,7 @@ export class SettingMissing extends Schema.TaggedError<
 export class Settings extends Context.Service<
   Settings,
   { readonly get: (name: string) => Effect.Effect<Redacted.Redacted, SettingMissing> }
->()("@repo/kernel/Settings") {
+>()("@repo/module/Settings") {
   static readonly layer = (values: Readonly<Record<string, string | undefined>>) =>
     Layer.succeed(Settings, {
       get: (name) => {

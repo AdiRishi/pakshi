@@ -1,5 +1,5 @@
 import { PublishedChanges } from "@repo/data";
-import { Call, Database, Jobs } from "@repo/kernel";
+import { Call, Database, Jobs } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 

@@ -1,6 +1,6 @@
 import type { FieldDefinition, Fields, Json } from "@repo/definition";
 import { Files, type Accepts } from "@repo/files";
-import { Call, Refusal } from "@repo/kernel";
+import { Call, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";

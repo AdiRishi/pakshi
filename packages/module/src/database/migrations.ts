@@ -23,7 +23,7 @@ export interface MigrationsOf {
 export class MigrationFailed extends Schema.TaggedError<
   MigrationFailed,
   { readonly brand: unique symbol }
->("@repo/kernel/MigrationFailed")("MigrationFailed", {
+>("@repo/module/MigrationFailed")("MigrationFailed", {
   message: Schema.String,
   cause: Schema.optionalKey(Schema.Defect()),
 }) {}

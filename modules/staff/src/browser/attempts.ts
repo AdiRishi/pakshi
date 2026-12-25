@@ -1,4 +1,4 @@
-import { Database, Limits, networkOf, staffRefusal, type Limit } from "@repo/kernel";
+import { Database, Limits, networkOf, staffRefusal, type Limit } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { Browser } from "./browser.ts";

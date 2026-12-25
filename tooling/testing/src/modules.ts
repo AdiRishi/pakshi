@@ -1,5 +1,17 @@
 import type { Json, SiteDefinition } from "@repo/definition";
 import {
+  activateRelease,
+  addRelease,
+  deliver,
+  findRelease,
+  jobsModule,
+  limitsModule,
+  releasesModule,
+  siteModule,
+  tick,
+} from "@repo/kernel";
+import { dispatcherOf, migrate, type JobMessage } from "@repo/module/host";
+import {
   Call,
   Database,
   Events,
@@ -9,21 +21,7 @@ import {
   Studio,
   type Module,
   type Release,
-} from "@repo/kernel";
-import {
-  activateRelease,
-  addRelease,
-  deliver,
-  dispatcherOf,
-  findRelease,
-  jobsModule,
-  limitsModule,
-  migrate,
-  releasesModule,
-  siteModule,
-  tick,
-  type JobMessage,
-} from "@repo/kernel/host";
+} from "@repo/module/runtime";
 import { env } from "cloudflare:workers";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";

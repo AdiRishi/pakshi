@@ -7,7 +7,7 @@ import {
   simulatedEmailMigrations,
   simulatedEmails,
 } from "@repo/email/runtime";
-import type { Answer } from "@repo/kernel/host";
+import type { Answer } from "@repo/module/host";
 import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
 import * as HttpRouter from "effect/http/HttpRouter";

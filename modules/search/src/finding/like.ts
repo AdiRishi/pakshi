@@ -1,4 +1,4 @@
-import { Refusal } from "@repo/kernel";
+import { Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { openIndex } from "../indexing/search-index.ts";

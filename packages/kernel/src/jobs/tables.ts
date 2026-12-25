@@ -1,6 +1,5 @@
-import type { Migrations } from "../database/migrations.ts";
-import type { Module } from "../module.ts";
-import { sweepAfter } from "./jobs.ts";
+import { sweepAfter } from "@repo/module/host";
+import type { Migrations, Module } from "@repo/module/runtime";
 
 export const jobMigrations: Migrations = [
   [

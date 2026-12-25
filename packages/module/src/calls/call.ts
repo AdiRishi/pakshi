@@ -60,4 +60,4 @@ export class Call extends Context.Service<
     /** Runs after the answer has gone out, so it can't change the answer any more. */
     readonly after: (work: Effect.Effect<void>) => void;
   }
->()("@repo/kernel/Call") {}
+>()("@repo/module/Call") {}

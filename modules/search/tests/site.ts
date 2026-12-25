@@ -5,7 +5,7 @@ import { dataLayer, dataModule } from "@repo/data/runtime";
 import type { FieldDefinition, Fields, Json, SiteDefinition } from "@repo/definition";
 import { Email } from "@repo/email";
 import { filesLayer, filesModule } from "@repo/files/runtime";
-import { Database, Refusal } from "@repo/kernel";
+import { Database, Refusal } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";

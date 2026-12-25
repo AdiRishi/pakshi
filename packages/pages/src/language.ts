@@ -1,4 +1,4 @@
-import type { TextLanguage } from "@repo/kernel";
+import type { TextLanguage } from "@repo/module/runtime";
 
 /** The same texts in every language, so that the compiler finds one that is missing. */
 export type Texts<Words> = { readonly [Name in TextLanguage]: Words };

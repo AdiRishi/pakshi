@@ -1,5 +1,5 @@
 import { CurrentAccount } from "@repo/accounts";
-import { Call, Refusal } from "@repo/kernel";
+import { Call, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 /** Whoever asks: the ID of their account, or of their browser as long as they aren't signed in. */

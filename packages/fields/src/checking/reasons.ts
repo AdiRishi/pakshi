@@ -1,5 +1,5 @@
 import type { FieldDefinition } from "@repo/definition";
-import type { Words } from "@repo/kernel";
+import type { Words } from "@repo/module/runtime";
 
 import { describeValue } from "../stored/scalars.ts";
 

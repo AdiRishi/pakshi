@@ -1,4 +1,4 @@
-import type { TextLanguage } from "@repo/kernel";
+import type { TextLanguage } from "@repo/module/runtime";
 
 import { attributes, Html, html, type Part } from "../html.ts";
 

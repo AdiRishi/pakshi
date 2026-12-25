@@ -1,4 +1,4 @@
-import { staffRefusal, type Refusal, type TextLanguage, type Words } from "@repo/kernel";
+import { staffRefusal, type Refusal, type TextLanguage, type Words } from "@repo/module/runtime";
 
 /** What a refusal says to staff. Its own message is for whoever wrote the site's code. */
 export const plainWords = (refusal: Refusal): Words => ({

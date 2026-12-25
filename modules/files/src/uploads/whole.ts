@@ -1,4 +1,4 @@
-import { Call, staffRefusal } from "@repo/kernel";
+import { Call, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";

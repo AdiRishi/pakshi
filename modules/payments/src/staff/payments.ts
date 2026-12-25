@@ -1,5 +1,5 @@
 import { decimalsOf, readDecimal, wireMoney } from "@repo/definition";
-import { Call, staffRefusal } from "@repo/kernel";
+import { Call, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";

@@ -1,4 +1,4 @@
-import { Words } from "@repo/kernel";
+import { Words } from "@repo/module/runtime";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

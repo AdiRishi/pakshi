@@ -1,4 +1,4 @@
-import { call, calls } from "@repo/kernel/contract";
+import { call, calls } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
 /** The ID of an uploaded file. Whoever asks must be able to see an entry that has it. */

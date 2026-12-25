@@ -1,4 +1,4 @@
-import { Call, Database, type FindAttention, type Noticed } from "@repo/kernel";
+import { Call, Database, type FindAttention, type Noticed } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 /** Nobody counts further than this at a glance. */

@@ -6,22 +6,6 @@ import * as Redacted from "effect/Redacted";
 import type { SqlError } from "effect/sql/SqlError";
 
 import { Database } from "../database/database.ts";
-import type { Migrations } from "../database/migrations.ts";
-import type { Module } from "../module.ts";
-
-const migrations: Migrations = [
-  [
-    /* What is counted is stored as a keyed hash, because it names people and their networks. */
-    `CREATE TABLE pakshi_limits (
-      key TEXT PRIMARY KEY, count INTEGER NOT NULL, until INTEGER NOT NULL) STRICT, WITHOUT ROWID`,
-    `CREATE INDEX pakshi_limits_until ON pakshi_limits (until)`,
-  ],
-];
-export const limitsModule: Module = {
-  id: "limits",
-  migrations,
-  backup: { without: ["pakshi_limits"] },
-};
 
 export interface Limit {
   /** What is counted, and whose it is. */
@@ -44,7 +28,7 @@ export class Limits extends Context.Service<
     /** Takes one off each count again, where only what fails should count. */
     readonly giveBack: (limits: readonly Limit[]) => Effect.Effect<void, SqlError>;
   }
->()("@repo/kernel/Limits") {
+>()("@repo/module/Limits") {
   static readonly layer = (secret: Redacted.Redacted) =>
     Layer.effect(
       Limits,

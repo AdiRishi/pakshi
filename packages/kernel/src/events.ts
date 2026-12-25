@@ -1,76 +1,15 @@
 import { handlerName, type SiteDefinition } from "@repo/definition";
 import { checkDefinition } from "@repo/definition/check";
-import * as Context from "effect/Context";
+import { calls } from "@repo/module/contract";
+import { runHandler } from "@repo/module/host";
+import { Jobs, type Module, Refusal, type Schedule, Site, type Words } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
-import type { Statement } from "effect/sql/Statement";
 
-import { Call } from "./calls/call.ts";
-import { call, calls } from "./calls/contract.ts";
 import { SiteCalls } from "./calls/from-site.ts";
-import { Jobs } from "./jobs/jobs.ts";
-import type { Schedule } from "./jobs/schedules.ts";
-import type { Module } from "./module.ts";
-import { Refusal } from "./refusal.ts";
-import { Site } from "./site.ts";
-import type { Words } from "./words.ts";
 
-const runHandler = call("site.run", {
-  input: { handler: Schema.String, input: Schema.Json },
-  output: Schema.Void,
-});
 /** The site's own code, as jobs. A handler that fails runs again. */
 const SiteJobs = calls(runHandler);
-
-export type EventPayload = { readonly [name: string]: Schema.Json };
-
-/** Tells the site's handlers, and those of extensions, that something happened. */
-export class Events extends Context.Service<
-  Events,
-  {
-    /**
-     * Gives you the statements for the batch that makes it happen. There are none if nobody
-     * listens. `extension` is the owner of what it is about, and hears it instead of the site.
-     * `eventId` is for an event that can be saved again, so that it stays the same one.
-     */
-    readonly save: (
-      event: string,
-      payload: EventPayload,
-      extension?: string | null,
-      eventId?: string,
-    ) => Effect.Effect<readonly Statement<object>[], never, Call>;
-  }
->()("@repo/kernel/Events") {
-  static readonly layer = Layer.effect(
-    Events,
-    Effect.gen(function* () {
-      const jobs = yield* Jobs;
-      return Events.of({
-        save: Effect.fnUntraced(function* (
-          event,
-          payload,
-          extension = null,
-          eventId = crypto.randomUUID(),
-        ) {
-          const { release } = yield* Call;
-          const listed = extension === null ? event : `${extension}|${event}`;
-          if (!release.definition.handlers.events.includes(listed)) return [];
-          return [
-            yield* jobs.save(
-              runHandler,
-              {
-                handler: handlerName("event", event, extension),
-                input: { ...payload, eventId },
-              },
-              { key: eventId },
-            ),
-          ];
-        }),
-      });
-    }),
-  );
-}
 
 const separate = (listed: string) => {
   const [first = "", second] = listed.split("|");

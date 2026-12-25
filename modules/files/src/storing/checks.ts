@@ -1,4 +1,4 @@
-import { staffRefusal, type Words } from "@repo/kernel";
+import { staffRefusal, type Words } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import type { Accepts } from "../files.ts";

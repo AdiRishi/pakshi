@@ -1,4 +1,4 @@
-import { call, calls } from "@repo/kernel/contract";
+import { call, calls } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
 const where = {

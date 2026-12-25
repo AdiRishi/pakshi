@@ -1,14 +1,16 @@
+import type { FailedWork } from "@repo/module/host";
+import {
+  Call,
+  Database,
+  Jobs,
+  type Module,
+  staffRefusal,
+  Words,
+  type Noticed,
+} from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
-
-import { Call } from "../calls/call.ts";
-import { Database } from "../database/database.ts";
-import { Jobs } from "../jobs/jobs.ts";
-import type { Module } from "../module.ts";
-import { staffRefusal } from "../refusal.ts";
-import { Words } from "../words.ts";
-import type { FailedWork, Noticed } from "./attention.ts";
 
 const job = { name: Schema.String, payload: Schema.fromJsonString(Schema.Json) };
 const Failed = Schema.Struct({ ...job, id: Schema.String });

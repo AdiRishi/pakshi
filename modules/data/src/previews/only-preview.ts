@@ -1,5 +1,5 @@
 import { onlyPreviewPath } from "@repo/definition";
-import type { Database } from "@repo/kernel";
+import type { Database } from "@repo/module/runtime";
 import { cameFrom, html, returnAddress, show, type PageRoute, type Visit } from "@repo/pages";
 import * as Effect from "effect/Effect";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";

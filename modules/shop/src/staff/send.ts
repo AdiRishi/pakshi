@@ -1,5 +1,5 @@
 import { isAddress } from "@repo/email";
-import { Call, Database, Jobs, staffRefusal } from "@repo/kernel";
+import { Call, Database, Jobs, staffRefusal } from "@repo/module/runtime";
 import { Books, startRefund } from "@repo/payments";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";

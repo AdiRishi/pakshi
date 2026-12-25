@@ -11,7 +11,7 @@ import type { Call } from "./call.ts";
 
 /** Says that a handler can use `Call`. The dispatcher provides it. */
 export class InCall extends RpcMiddleware.Service<InCall, { provides: Call }>()(
-  "@repo/kernel/InCall",
+  "@repo/module/InCall",
 ) {}
 
 /** What a member of staff needs before a call runs for them. */
@@ -28,14 +28,14 @@ export const givesMoneyBack = { area: "money", secondStep: true } as const;
 export const needsOf = (permission: Permission): StaffNeeds =>
   permission === "refunds" ? givesMoneyBack : { area: permission };
 
-const Needs = Context.Service<StaffNeeds>("@repo/kernel/StaffNeeds");
+const Needs = Context.Service<StaffNeeds>("@repo/module/StaffNeeds");
 
 /** `undefined` for a call that isn't for staff. */
 export const staffNeedsOf = ({ annotations }: Pick<Rpc.Any, "annotations">) =>
   Option.getOrUndefined(Context.getOption(annotations, Needs));
 
 /** Which calls change nothing. The others don't run while staff preview a draft. */
-const Reads = Context.Service<boolean>("@repo/kernel/Reads");
+const Reads = Context.Service<boolean>("@repo/module/Reads");
 
 export const isReading = ({ annotations }: Pick<Rpc.Any, "annotations">) =>
   Option.getOrElse(Context.getOption(annotations, Reads), () => false);

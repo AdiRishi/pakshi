@@ -1,5 +1,5 @@
 import { readVisitorCookie } from "@repo/definition";
-import type { Visitor } from "@repo/kernel";
+import type { Visitor } from "@repo/module/runtime";
 
 const origin = "https://school.example";
 

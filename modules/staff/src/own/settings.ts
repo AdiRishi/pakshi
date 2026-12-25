@@ -1,4 +1,4 @@
-import { Database, staffRefusal, type TextLanguage } from "@repo/kernel";
+import { Database, staffRefusal, type TextLanguage } from "@repo/module/runtime";
 import { hashPassword } from "better-auth/crypto";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";

@@ -1,5 +1,5 @@
 import { WireMoney } from "@repo/definition/schema";
-import { call, calls, givesMoneyBack } from "@repo/kernel/contract";
+import { call, calls, givesMoneyBack } from "@repo/module/contract";
 import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";

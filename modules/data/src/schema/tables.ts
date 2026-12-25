@@ -1,4 +1,4 @@
-import type { Migrations } from "@repo/kernel";
+import type { Migrations } from "@repo/module/runtime";
 
 /** Pakshi's own tables of this module. `prepare` makes those of a site's collections. */
 export const dataMigrations: Migrations = [

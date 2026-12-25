@@ -442,12 +442,12 @@ importers:
       '@repo/files':
         specifier: workspace:*
         version: link:../../modules/files
-      '@repo/kernel':
-        specifier: workspace:*
-        version: link:../../packages/kernel
       '@repo/local':
         specifier: workspace:*
         version: link:../../packages/local
+      '@repo/module':
+        specifier: workspace:*
+        version: link:../../packages/module
       '@repo/packaging':
         specifier: workspace:*
         version: link:../../tooling/packaging
@@ -599,6 +599,9 @@ importers:
       '@repo/mips':
         specifier: workspace:*
         version: link:../../modules/mips
+      '@repo/module':
+        specifier: workspace:*
+        version: link:../../packages/module
       '@repo/pages':
         specifier: workspace:*
         version: link:../../packages/pages
@@ -786,6 +789,9 @@ importers:
       '@repo/kernel':
         specifier: workspace:*
         version: link:../../packages/kernel
+      '@repo/module':
+        specifier: workspace:*
+        version: link:../../packages/module
       '@repo/runtime-worker':
         specifier: workspace:*
         version: link:../../apps/runtime
@@ -1305,9 +1311,9 @@ importers:
       '@repo/definition':
         specifier: workspace:*
         version: link:../../packages/definition
-      '@repo/kernel':
+      '@repo/module':
         specifier: workspace:*
-        version: link:../../packages/kernel
+        version: link:../../packages/module
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -1351,9 +1357,9 @@ importers:
       '@repo/files':
         specifier: workspace:*
         version: link:../files
-      '@repo/kernel':
+      '@repo/module':
         specifier: workspace:*
-        version: link:../../packages/kernel
+        version: link:../../packages/module
       '@repo/pages':
         specifier: workspace:*
         version: link:../../packages/pages
@@ -1397,9 +1403,9 @@ importers:
       '@repo/files':
         specifier: workspace:*
         version: link:../files
-      '@repo/kernel':
+      '@repo/module':
         specifier: workspace:*
-        version: link:../../packages/kernel
+        version: link:../../packages/module
       '@repo/pages':
         specifier: workspace:*
         version: link:../../packages/pages
@@ -1431,9 +1437,9 @@ importers:
       '@repo/definition':
         specifier: workspace:*
         version: link:../../packages/definition
-      '@repo/kernel':
+      '@repo/module':
         specifier: workspace:*
-        version: link:../../packages/kernel
+        version: link:../../packages/module
       '@repo/pages':
         specifier: workspace:*
         version: link:../../packages/pages
@@ -1444,6 +1450,9 @@ importers:
       '@cloudflare/vitest-plugin':
         specifier: 'catalog:'
         version: 1.13.2(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@2.5.1))(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      '@repo/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
       '@repo/testing':
         specifier: workspace:*
         version: link:../../tooling/testing
@@ -1465,9 +1474,9 @@ importers:
       '@repo/definition':
         specifier: workspace:*
         version: link:../../packages/definition
-      '@repo/kernel':
+      '@repo/module':
         specifier: workspace:*
-        version: link:../../packages/kernel
+        version: link:../../packages/module
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -1539,9 +1548,9 @@ importers:
       '@repo/email':
         specifier: workspace:*
         version: link:../email
-      '@repo/kernel':
+      '@repo/module':
         specifier: workspace:*
-        version: link:../../packages/kernel
+        version: link:../../packages/module
       '@repo/pages':
         specifier: workspace:*
         version: link:../../packages/pages
@@ -1607,9 +1616,9 @@ importers:
       '@repo/definition':
         specifier: workspace:*
         version: link:../../packages/definition
-      '@repo/kernel':
+      '@repo/module':
         specifier: workspace:*
-        version: link:../../packages/kernel
+        version: link:../../packages/module
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -1665,9 +1674,9 @@ importers:
       '@repo/files':
         specifier: workspace:*
         version: link:../files
-      '@repo/kernel':
+      '@repo/module':
         specifier: workspace:*
-        version: link:../../packages/kernel
+        version: link:../../packages/module
       '@repo/pages':
         specifier: workspace:*
         version: link:../../packages/pages
@@ -1708,9 +1717,9 @@ importers:
       '@repo/email':
         specifier: workspace:*
         version: link:../email
-      '@repo/kernel':
+      '@repo/module':
         specifier: workspace:*
-        version: link:../../packages/kernel
+        version: link:../../packages/module
       better-auth:
         specifier: 'catalog:'
         version: 1.7.31(@tanstack/react-start@1.170.1(@types/react@19.3.4)(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.5.1)(supports-color@10.2.2)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@2.5.1))(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
@@ -1779,9 +1788,9 @@ importers:
       '@repo/files':
         specifier: workspace:*
         version: link:../files
-      '@repo/kernel':
+      '@repo/module':
         specifier: workspace:*
-        version: link:../../packages/kernel
+        version: link:../../packages/module
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -1866,9 +1875,9 @@ importers:
       '@repo/files':
         specifier: workspace:*
         version: link:../../modules/files
-      '@repo/kernel':
+      '@repo/module':
         specifier: workspace:*
-        version: link:../kernel
+        version: link:../module
       '@repo/pages':
         specifier: workspace:*
         version: link:../pages
@@ -1894,6 +1903,9 @@ importers:
       '@repo/definition':
         specifier: workspace:*
         version: link:../definition
+      '@repo/module':
+        specifier: workspace:*
+        version: link:../module
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -1956,9 +1968,15 @@ importers:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20261217.1
+      '@effect/sql-d1':
+        specifier: 4.2.1
+        version: 4.2.1(effect@4.2.1)
       '@repo/definition':
         specifier: workspace:*
         version: link:../definition
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
     devDependencies:
       '@repo/typescript-config':
         specifier: workspace:*
@@ -1975,9 +1993,9 @@ importers:
       '@repo/definition':
         specifier: workspace:*
         version: link:../definition
-      '@repo/kernel':
+      '@repo/module':
         specifier: workspace:*
-        version: link:../kernel
+        version: link:../module
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -2105,9 +2123,9 @@ importers:
       '@repo/files':
         specifier: workspace:*
         version: link:../../modules/files
-      '@repo/kernel':
+      '@repo/module':
         specifier: workspace:*
-        version: link:../kernel
+        version: link:../module
       '@repo/packaging':
         specifier: workspace:*
         version: link:../../tooling/packaging
@@ -2176,6 +2194,9 @@ importers:
       '@repo/kernel':
         specifier: workspace:*
         version: link:../kernel
+      '@repo/module':
+        specifier: workspace:*
+        version: link:../module
       '@repo/payments':
         specifier: workspace:*
         version: link:../../modules/payments
@@ -2362,6 +2383,9 @@ importers:
       '@repo/kernel':
         specifier: workspace:*
         version: link:../../packages/kernel
+      '@repo/module':
+        specifier: workspace:*
+        version: link:../../packages/module
       effect:
         specifier: 4.2.1
         version: 4.2.1

@@ -1,6 +1,6 @@
 import { labelOf } from "@repo/definition";
 import { storedOr, type Stored } from "@repo/fields";
-import { Call, rightsBehind, staffRefusal } from "@repo/kernel";
+import { Call, rightsBehind, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { accountFields } from "./kinds.ts";

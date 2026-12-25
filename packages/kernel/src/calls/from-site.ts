@@ -1,7 +1,6 @@
+import { call, calls } from "@repo/module/contract";
+import { Words } from "@repo/module/runtime";
 import * as Schema from "effect/Schema";
-
-import { Words } from "../words.ts";
-import { call, calls } from "./contract.ts";
 
 /** What the site tells about its own work. */
 export const SiteCalls = calls(

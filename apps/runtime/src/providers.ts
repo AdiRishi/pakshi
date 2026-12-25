@@ -1,6 +1,6 @@
 import { isPaymentCompany, paymentCompanies } from "@repo/definition";
-import { type Call, Settings, type Site } from "@repo/kernel";
 import * as mips from "@repo/mips";
+import { type Call, Settings, type Site } from "@repo/module/runtime";
 import { Providers } from "@repo/payments";
 import { inDatabase, pretendBank, pretendProvider } from "@repo/payments/pretend";
 import { type PaymentProvider, ProviderUnclear } from "@repo/payments/provider";

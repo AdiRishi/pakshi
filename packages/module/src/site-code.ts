@@ -9,7 +9,7 @@ import { rightsBehind } from "./calls/rights.ts";
 
 /** The site's own code failed, or couldn't be reached. */
 export class SiteFailed extends Schema.TaggedError<SiteFailed, { readonly brand: unique symbol }>(
-  "@repo/kernel/SiteFailed",
+  "@repo/module/SiteFailed",
 )("SiteFailed", { handler: Schema.String, message: Schema.String }) {}
 
 const Answer = Schema.Union([
@@ -33,7 +33,7 @@ export class Site extends Context.Service<
     readonly address: string;
     readonly run: (handler: string, input: Json) => Effect.Effect<Json, SiteFailed, Call>;
   }
->()("@repo/kernel/Site") {
+>()("@repo/module/Site") {
   static readonly layer = ({ send, secret, address }: SiteOptions) =>
     Layer.succeed(Site, {
       address,

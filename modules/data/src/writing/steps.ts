@@ -1,4 +1,4 @@
-import { Database, Refusal } from "@repo/kernel";
+import { Database, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 

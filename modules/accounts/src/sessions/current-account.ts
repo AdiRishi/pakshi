@@ -1,4 +1,4 @@
-import { Database, Refusal } from "@repo/kernel";
+import { Database, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Predicate from "effect/Predicate";

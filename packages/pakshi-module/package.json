@@ -32,7 +32,7 @@
     "@repo/definition": "workspace:*",
     "@repo/email": "workspace:*",
     "@repo/files": "workspace:*",
-    "@repo/kernel": "workspace:*",
+    "@repo/module": "workspace:*",
     "@repo/packaging": "workspace:*",
     "@repo/payments": "workspace:*",
     "@repo/testing": "workspace:*",

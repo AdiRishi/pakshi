@@ -1,5 +1,5 @@
 import type { FieldDefinition, Json, Where } from "@repo/definition";
-import { Refusal } from "@repo/kernel";
+import { Refusal } from "@repo/module/runtime";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";

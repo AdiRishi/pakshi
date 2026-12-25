@@ -1,5 +1,7 @@
 import type { JobOutcome } from "@repo/definition";
-import { decodeInput, JobMessage, retryDelay } from "@repo/kernel/host";
+import { retryDelay } from "@repo/kernel";
+import { decodeInput } from "@repo/module/contract";
+import { JobMessage } from "@repo/module/host";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";

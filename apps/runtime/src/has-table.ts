@@ -1,4 +1,4 @@
-import { Database } from "@repo/kernel";
+import { Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 /** For what is asked before the first deployment has made the tables. */

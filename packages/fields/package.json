@@ -14,7 +14,7 @@
     "@cloudflare/workers-types": "catalog:",
     "@repo/definition": "workspace:*",
     "@repo/files": "workspace:*",
-    "@repo/kernel": "workspace:*",
+    "@repo/module": "workspace:*",
     "@repo/pages": "workspace:*",
     "effect": "catalog:"
   },

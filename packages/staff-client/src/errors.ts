@@ -1,4 +1,4 @@
-import type { Refusal } from "@repo/kernel/contract";
+import type { Refusal } from "@repo/module/contract";
 
 type Refused = typeof Refusal.Encoded;
 

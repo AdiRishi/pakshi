@@ -1,5 +1,5 @@
 import type { SiteDefinition } from "@repo/definition";
-import { Call, Refusal } from "@repo/kernel";
+import { Call, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 /** Which passages a question is about. */

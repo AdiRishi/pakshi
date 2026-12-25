@@ -1,4 +1,4 @@
-import { Site, type Call, type Database } from "@repo/kernel";
+import { Site, type Call, type Database } from "@repo/module/runtime";
 import { html, type Html } from "@repo/pages";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";

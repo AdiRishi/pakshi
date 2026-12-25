@@ -22,7 +22,7 @@
     "@repo/email": "workspace:*",
     "@repo/fields": "workspace:*",
     "@repo/files": "workspace:*",
-    "@repo/kernel": "workspace:*",
+    "@repo/module": "workspace:*",
     "@repo/pages": "workspace:*",
     "effect": "catalog:"
   },

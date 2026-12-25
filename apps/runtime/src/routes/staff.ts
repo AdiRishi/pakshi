@@ -1,6 +1,6 @@
 import { staffCallPath, staffUploadPath } from "@repo/definition";
 import { receivePart } from "@repo/files/runtime";
-import type { Refusal } from "@repo/kernel";
+import type { Refusal } from "@repo/module/runtime";
 import { answerSignedIn, answerSignIn, answerStaff } from "@repo/staff/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";

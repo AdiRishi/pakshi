@@ -1,9 +1,9 @@
+import { Database } from "@repo/module/runtime";
 import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { waitForExport } from "../../src/host.ts";
-import { Database } from "../../src/index.ts";
+import { waitForExport } from "../../src/index.ts";
 
 beforeEach(async () => {
   await env.DB.prepare("CREATE TABLE seats (id INTEGER) STRICT").run();

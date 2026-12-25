@@ -1,5 +1,5 @@
 import { readVisitorCookie } from "@repo/definition";
-import type { Visitor } from "@repo/kernel";
+import type { Visitor } from "@repo/module/runtime";
 
 /** Who asks for something under `/pakshi/`, from the cookies that the site passes on. */
 export function readVisitor({ headers, url }: Request): Visitor {

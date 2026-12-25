@@ -1,6 +1,6 @@
 import { isTranslated, type Fields } from "@repo/definition";
 import { keyOf, type Stored, textOf, toSlug } from "@repo/fields";
-import { Call, Database, Refusal } from "@repo/kernel";
+import { Call, Database, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 

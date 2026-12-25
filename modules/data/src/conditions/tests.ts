@@ -1,6 +1,6 @@
 import type { FieldDefinition, Where } from "@repo/definition";
 import { isComparable, readTests, type Test } from "@repo/fields";
-import type { Refusal } from "@repo/kernel";
+import type { Refusal } from "@repo/module/runtime";
 import * as Result from "effect/Result";
 
 import { isContent, type Collection } from "../schema/layout.ts";

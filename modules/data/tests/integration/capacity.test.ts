@@ -1,5 +1,5 @@
 import type { CapacityRule, FieldDefinition } from "@repo/definition";
-import { Database, Refusal } from "@repo/kernel";
+import { Database, Refusal } from "@repo/module/runtime";
 import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
 import { expect, it, vi } from "vitest";

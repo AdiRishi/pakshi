@@ -21,6 +21,7 @@
     "@repo/files": "workspace:*",
     "@repo/kernel": "workspace:*",
     "@repo/mips": "workspace:*",
+    "@repo/module": "workspace:*",
     "@repo/pages": "workspace:*",
     "@repo/payments": "workspace:*",
     "@repo/razorpay": "workspace:*",

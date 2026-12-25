@@ -8,7 +8,7 @@ import {
   wordsFor,
   type Stored,
 } from "@repo/fields";
-import type { TextLanguage } from "@repo/kernel";
+import type { TextLanguage } from "@repo/module/runtime";
 import { html, type formParts, type Part } from "@repo/pages";
 import * as Predicate from "effect/Predicate";
 

@@ -1,4 +1,4 @@
-import { Call, Database } from "@repo/kernel";
+import { Call, Database } from "@repo/module/runtime";
 import { leave } from "@repo/pages";
 import * as Effect from "effect/Effect";
 

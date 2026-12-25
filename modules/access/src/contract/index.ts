@@ -1,6 +1,6 @@
 import { Account } from "@repo/accounts/contract";
 import { WireDate } from "@repo/definition/schema";
-import { call, calls } from "@repo/kernel/contract";
+import { call, calls } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
 /** Each collection with an ID, several, or "all" for everything in it, now and later. */

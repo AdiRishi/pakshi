@@ -1,5 +1,5 @@
 import { Published } from "@repo/data";
-import { Call } from "@repo/kernel";
+import { Call } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import type { Found } from "../contract/index.ts";

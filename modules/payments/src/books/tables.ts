@@ -1,4 +1,4 @@
-import type { Migrations } from "@repo/kernel";
+import type { Migrations } from "@repo/module/runtime";
 
 /** Money is whole smallest units with the currency beside it. Times are milliseconds since 1970. */
 export const migrations: Migrations = [

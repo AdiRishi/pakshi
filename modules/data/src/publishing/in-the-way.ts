@@ -1,6 +1,12 @@
 import type { Json } from "@repo/definition";
 import { type Stored, storedOr } from "@repo/fields";
-import { Call, Database, staffRefusal, type Refusal, type TextLanguage } from "@repo/kernel";
+import {
+  Call,
+  Database,
+  staffRefusal,
+  type Refusal,
+  type TextLanguage,
+} from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { capacitiesOf } from "../capacity/rules.ts";

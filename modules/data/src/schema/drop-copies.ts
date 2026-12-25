@@ -1,6 +1,6 @@
 import { canNameFiles } from "@repo/fields";
 import { Files } from "@repo/files";
-import { Database } from "@repo/kernel";
+import { Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { collectionOf } from "./layout.ts";

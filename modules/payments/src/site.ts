@@ -1,4 +1,4 @@
-import { Call, Site } from "@repo/kernel";
+import { Call, Site } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 /** Where the site is, such as "https://millstreet.example". Its payment pages are there too. */

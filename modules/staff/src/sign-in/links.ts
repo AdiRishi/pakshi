@@ -1,4 +1,4 @@
-import { staffRefusal } from "@repo/kernel";
+import { staffRefusal } from "@repo/module/runtime";
 
 const minute = 60_000;
 export const invitationLasts = 7 * 24 * 60 * minute;

@@ -1,5 +1,5 @@
 import { moneyText } from "@repo/definition";
-import { Call } from "@repo/kernel";
+import { Call } from "@repo/module/runtime";
 import type { Language } from "@repo/pages";
 import * as Effect from "effect/Effect";
 

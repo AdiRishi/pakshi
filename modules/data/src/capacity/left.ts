@@ -1,6 +1,6 @@
 import { CurrentAccount } from "@repo/accounts";
 import { describeValue, type Scalar, toScalar } from "@repo/fields";
-import { Call, Database, Refusal } from "@repo/kernel";
+import { Call, Database, Refusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 

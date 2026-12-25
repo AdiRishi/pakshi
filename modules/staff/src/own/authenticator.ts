@@ -1,4 +1,4 @@
-import { Call, Database, staffRefusal } from "@repo/kernel";
+import { Call, Database, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { Browser } from "../browser/browser.ts";

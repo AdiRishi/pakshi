@@ -1,5 +1,4 @@
-import type { OutgoingEmail } from "@repo/definition";
-import type { SiteDefinition } from "@repo/definition";
+import type { OutgoingEmail, SiteDefinition } from "@repo/definition";
 
 const entities = new Map([
   ["&", "&amp;"],

@@ -1,5 +1,5 @@
 import { isGallery, type FieldDefinition, type Json } from "@repo/definition";
-import { Call } from "@repo/kernel";
+import { Call } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { columnTypeOf, type Collection } from "../schema/layout.ts";
