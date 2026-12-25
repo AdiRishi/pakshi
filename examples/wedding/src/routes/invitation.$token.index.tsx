@@ -56,7 +56,7 @@ function InvitationPage() {
             </Link>
           </p>
           <h1 className="mt-6 text-5xl sm:text-7xl">{say.dear(name)}</h1>
-          <p className="mt-5 max-w-[45ch] text-xl">{say.hello}</p>
+          {mayAnswer && <p className="mt-5 max-w-[45ch] text-xl">{say.hello}</p>}
           {mayAddPhotos && (
             <Link
               to="/invitation/$token/photos"
