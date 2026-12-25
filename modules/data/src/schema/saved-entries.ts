@@ -20,8 +20,8 @@ const encodeSite = Schema.encodeEffect(Schema.fromJsonString(SiteDefinitionSchem
 
 /**
  * Refuses a definition that promises something about saved entries that isn't true. A collection
- * that a stored release has word for word keeps its values: going back to it is how somebody repairs
- * a site, and that can't wait for old entries to be corrected.
+ * that a release had word for word while visitors saw it keeps its values: going back to it is how
+ * somebody repairs a site, and that can't wait for old entries to be corrected.
  */
 export const refuseBrokenPromises = Effect.fnUntraced(function* (
   site: SiteDefinition,
@@ -32,7 +32,7 @@ export const refuseBrokenPromises = Effect.fnUntraced(function* (
   const known = yield* sql<{ name: string }>`
     SELECT mine.key AS name FROM json_each(${text}, '$.collections') mine WHERE EXISTS (
       SELECT 1 FROM pakshi_releases, json_each(pakshi_releases.definition, '$.collections') theirs
-      WHERE theirs.key = mine.key AND theirs.value = mine.value)`;
+      WHERE live_at IS NOT NULL AND theirs.key = mine.key AND theirs.value = mine.value)`;
   const settled = new Set(known.map(({ name }) => name));
   const obstacles = [...collections.values()].flatMap((collection) => [
     ...missingLanguage(collection, site),

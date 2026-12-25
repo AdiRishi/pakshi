@@ -33,6 +33,7 @@ export const SearchCalls = calls(
       languages: Schema.NullOr(Schema.NonEmptyArray(Schema.String)),
     },
     output: Schema.Array(Found),
+    reads: true,
   }),
   call("search.like", {
     /** One collection with the ID of an entry. */
@@ -43,5 +44,6 @@ export const SearchCalls = calls(
       language: Schema.NullOr(Schema.String),
     },
     output: Schema.Array(Found),
+    reads: true,
   }),
 );
