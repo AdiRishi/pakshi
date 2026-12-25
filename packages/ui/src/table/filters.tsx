@@ -7,6 +7,7 @@ import { useUi, type UiSettings } from "../app/context.ts";
 import { ChecksField, SelectField, type Choice } from "../form/choice-field.tsx";
 import { DateRangeField } from "../form/date-field.tsx";
 import { FieldRow } from "../form/form.tsx";
+import { isSame } from "../form/is-same.ts";
 import { MoneyField, NumberField } from "../form/number-field.tsx";
 import type { Filter, FilterValue, ListView, Sort } from "./view.ts";
 
@@ -97,11 +98,13 @@ interface FiltersProps {
   filters: readonly Filter[];
   /** What the list can be sorted by. A phone shows no heads of columns to press. */
   sorts: readonly Choice[];
+  /** What the saved view narrows by itself. Its name says that already. */
+  known: ListView["filters"];
   view: ListView;
   onView: (view: ListView) => void;
 }
 
-export function Filters({ filters, sorts, view, onView }: FiltersProps) {
+export function Filters({ filters, sorts, known, view, onView }: FiltersProps) {
   const settings = useUi();
   const { texts } = settings;
   const change = (name: string, value: FilterValue | undefined) => {
@@ -151,7 +154,7 @@ export function Filters({ filters, sorts, view, onView }: FiltersProps) {
       </Popover>
       {filters.map((filter) => {
         const value = view.filters[filter.name];
-        if (!value) return null;
+        if (!value || isSame(value, known[filter.name])) return null;
         const what = `${filter.label}: ${describe(filter, value, settings)}`;
         return (
           <BaseButton
