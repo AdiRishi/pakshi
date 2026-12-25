@@ -4,6 +4,15 @@ Pakshi is a TypeScript framework for websites on Cloudflare Workers. You give a 
 
 [The guides](docs/index.mdx) are for whoever builds a site. This page is for whoever works on Pakshi itself.
 
+To see a site and its Studio, start an example. The command prints both addresses:
+
+```sh
+pnpm install
+pnpm compile
+cd examples/singing-school
+pnpm dev
+```
+
 ## How a site runs
 
 A site is two Workers. The **site's Worker** has the pages and the owner's own code. The **Runtime** has everything that Pakshi does. It is the same program for every site, and it reads the site's definition from its database.
