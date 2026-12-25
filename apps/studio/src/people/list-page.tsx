@@ -69,7 +69,7 @@ function People({ join }: Pick<NonNullable<Site["accounts"]>, "join">) {
             label: t("people.since"),
             isSortable: false,
             cell: ({ createdAt }) => (
-              <span className="text-muted">{formatRecent(createdAt, clock)}</span>
+              <span className="text-muted-foreground">{formatRecent(createdAt, clock)}</span>
             ),
           },
         ]}

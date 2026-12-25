@@ -116,7 +116,7 @@ function SendBill({ payment, link }: { payment: Payment; link: string }) {
           {t("payments.writeEmail")}
         </a>
       )}
-      <p className="text-muted text-sm text-pretty">{t("payments.bill")}</p>
+      <p className="text-muted-foreground text-sm text-pretty">{t("payments.bill")}</p>
     </>
   );
 }
@@ -143,12 +143,14 @@ function PaymentDetails({ payment }: { payment: Payment }) {
             {nameOfBuyer}
           </Link>
         )}
-        {name && email && <span className="text-muted block wrap-anywhere">{email}</span>}
+        {name && email && (
+          <span className="text-muted-foreground block wrap-anywhere">{email}</span>
+        )}
         {person && (
           <Link
             to="/payments"
             search={{ q: email ?? person }}
-            className="text-muted hover:text-ink block text-sm underline underline-offset-4"
+            className="text-muted-foreground hover:text-ink block text-sm underline underline-offset-4"
           >
             {t("payments.allOf", { name: person })}
           </Link>
@@ -236,11 +238,11 @@ function Refunds({ refunds }: Pick<Payment, "refunds">) {
         {refunds.map(({ id, amount, state, why, at }) => (
           <li key={id} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 px-2 py-3">
             <span className="font-medium">{money(amount)}</span>
-            <span className="text-muted">
+            <span className="text-muted-foreground">
               <Mark tone={refundTones[state]}>{t(`payments.refundState.${state}`)}</Mark>
             </span>
             <span className="min-w-0 flex-1 basis-48 text-pretty">{why}</span>
-            <span className="text-muted text-sm">{formatMoment(at, clock)}</span>
+            <span className="text-muted-foreground text-sm">{formatMoment(at, clock)}</span>
           </li>
         ))}
       </ul>

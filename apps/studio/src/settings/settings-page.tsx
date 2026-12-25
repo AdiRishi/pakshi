@@ -40,9 +40,12 @@ function WhoGetsEmails() {
       {people.map(({ id, name, email }) => (
         <li key={id} className="flex flex-wrap justify-between gap-x-4 py-3">
           <span className="font-medium">
-            {name} {id === me.id && <span className="text-muted font-normal">{t("team.you")}</span>}
+            {name}{" "}
+            {id === me.id && (
+              <span className="text-muted-foreground font-normal">{t("team.you")}</span>
+            )}
           </span>
-          <span className="text-muted">{email}</span>
+          <span className="text-muted-foreground">{email}</span>
         </li>
       ))}
     </ul>

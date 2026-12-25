@@ -51,21 +51,21 @@ export function CountRow({ name, stock, counting }: CountRowProps) {
           {name}
         </label>
         {hasNote && (
-          <p id={`${id}-note`} className="text-muted text-sm text-pretty">
+          <p id={`${id}-note`} className="text-muted-foreground text-sm text-pretty">
             {problem && <span className="text-danger block">{problem}</span>}
             {notes.join(" ")}
           </p>
         )}
       </div>
       {isChanged && isCounted && (
-        <span className="text-muted flex shrink-0 items-center gap-1.5 text-sm">
+        <span className="text-muted-foreground flex shrink-0 items-center gap-1.5 text-sm">
           <span className="sr-only">{t("stock.was")} </span>
           {from ?? <Endless aria-label={t("stock.endless")} className="size-4" />}
           <ArrowRight aria-hidden className="size-3.5" />
         </span>
       )}
       {isEndless ? (
-        <span className="text-muted flex h-11 shrink-0 items-center text-sm lg:h-9">
+        <span className="text-muted-foreground flex h-11 shrink-0 items-center text-sm lg:h-9">
           {t("stock.endless")}
         </span>
       ) : (
@@ -145,7 +145,7 @@ function StockHistory({
             <span className="font-medium">
               {say(from)} → {say(to)}
             </span>
-            <span className="text-muted">
+            <span className="text-muted-foreground">
               {[by, formatMoment(at, clock)].filter(Boolean).join(", ")}
             </span>
           </li>

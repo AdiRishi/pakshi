@@ -2,7 +2,7 @@ import clsx from "clsx";
 import type { ReactNode } from "react";
 
 const tones = {
-  good: "bg-accent",
+  good: "bg-success",
   attention: "bg-beak",
   bad: "bg-danger",
   waiting: "ring-2 ring-accent ring-inset",

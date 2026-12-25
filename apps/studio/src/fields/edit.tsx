@@ -84,7 +84,7 @@ export const Fixed = ({ label, why, children }: FixedProps) => (
   <div className="grid gap-1.5">
     <p className="font-medium">{label}</p>
     <div className="bg-wash rounded-lg px-3 py-2">{children}</div>
-    <p className="text-muted text-sm text-pretty">{why}</p>
+    <p className="text-muted-foreground text-sm text-pretty">{why}</p>
   </div>
 );
 
@@ -221,7 +221,9 @@ function SlugEdit(props: EditProps<"slug">) {
       {(control) => (
         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
           {path && (
-            <span className="text-muted wrap-anywhere">{new URL(address).host + before}</span>
+            <span className="text-muted-foreground wrap-anywhere">
+              {new URL(address).host + before}
+            </span>
           )}
           <input
             {...control}
@@ -394,7 +396,9 @@ function SelectEdit(props: EditProps<"select">) {
       <fieldset aria-describedby={frame.error ? id : undefined} className="grid gap-2.5">
         <legend className="mb-2 flex w-full justify-between gap-3 font-medium">
           {frame.label}
-          {frame.tag && <span className="text-muted text-sm font-normal">{frame.tag}</span>}
+          {frame.tag && (
+            <span className="text-muted-foreground text-sm font-normal">{frame.tag}</span>
+          )}
         </legend>
         {field.options.map((option) => (
           <Checkbox
@@ -413,7 +417,10 @@ function SelectEdit(props: EditProps<"select">) {
           />
         ))}
         {(frame.error ?? frame.help) && (
-          <p id={id} className={clsx("text-sm", frame.error ? "text-danger" : "text-muted")}>
+          <p
+            id={id}
+            className={clsx("text-sm", frame.error ? "text-danger" : "text-muted-foreground")}
+          >
             {frame.error ?? frame.help}
           </p>
         )}

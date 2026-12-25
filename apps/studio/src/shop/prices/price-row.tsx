@@ -20,11 +20,11 @@ export const PriceRow = ({ title, help, end, below, onOpen }: PriceRowProps) => 
     >
       <span className="min-w-0 flex-1">
         <span className="block font-semibold wrap-anywhere">{title}</span>
-        <span className="text-muted block text-pretty">{help}</span>
+        <span className="text-muted-foreground block text-pretty">{help}</span>
       </span>
       <span className="shrink-0 text-right">
         {end}
-        {below && <span className="text-muted block text-sm">{below}</span>}
+        {below && <span className="text-muted-foreground block text-sm">{below}</span>}
       </span>
       <ChevronRight aria-hidden className="text-control size-4.5 shrink-0" />
     </button>

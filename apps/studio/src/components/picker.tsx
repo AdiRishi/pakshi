@@ -88,18 +88,18 @@ export function Picker({
             <div className="border-line relative border-b">
               <Search
                 aria-hidden
-                className="text-muted pointer-events-none absolute inset-y-0 left-3.5 my-auto size-4"
+                className="text-muted-foreground pointer-events-none absolute inset-y-0 left-3.5 my-auto size-4"
               />
               <Combobox.Input
                 aria-label={t("common.searchIn", { what: label })}
                 placeholder={t("common.search")}
-                className="placeholder:text-muted h-11 w-full bg-transparent pr-3 pl-10 text-base outline-none"
+                className="placeholder:text-muted-foreground h-11 w-full bg-transparent pr-3 pl-10 text-base outline-none"
               />
             </div>
-            <Combobox.Status className="text-muted px-3.5 not-empty:py-3">
+            <Combobox.Status className="text-muted-foreground px-3.5 not-empty:py-3">
               {error ? explain(error) : null}
             </Combobox.Status>
-            <Combobox.Empty className="text-muted px-3.5 not-empty:py-3">
+            <Combobox.Empty className="text-muted-foreground px-3.5 not-empty:py-3">
               {error || busy ? null : t("common.nothingFound")}
             </Combobox.Empty>
             <Combobox.List className="max-h-[min(18rem,var(--available-height))] overflow-y-auto overscroll-contain p-1.5 data-empty:hidden">

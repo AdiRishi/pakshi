@@ -157,7 +157,7 @@ function Heading({ column, view, onView }: HeadingProps) {
         direction === undefined ? undefined : direction === "up" ? "ascending" : "descending"
       }
       className={clsx(
-        "text-muted py-1.5 pr-5 text-sm font-normal whitespace-nowrap first:pl-2 last:pr-2",
+        "text-muted-foreground py-1.5 pr-5 text-sm font-normal whitespace-nowrap first:pl-2 last:pr-2",
         isNumber ? "text-right" : "text-left",
       )}
     >
@@ -221,7 +221,7 @@ function Narrow<Row extends { readonly id: string }>({
                 >
                   {titleOf(row) || t("common.untitled")}
                 </span>
-                <span className="text-muted mt-0.5 flex flex-wrap gap-x-4 gap-y-0.5 text-sm">
+                <span className="text-muted-foreground mt-0.5 flex flex-wrap gap-x-4 gap-y-0.5 text-sm">
                   {columns
                     .filter(({ name }) => own.every(({ column }) => column !== name))
                     .slice(0, 3)

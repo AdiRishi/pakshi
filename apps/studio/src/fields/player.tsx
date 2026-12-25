@@ -17,7 +17,8 @@ export function Player({ file: { url, type }, label, autoPlay = false }: PlayerP
   // The address changes whenever Studio reads the page again, and that would stop it in the middle.
   const [source, setSource] = useState(url);
   const [failed, setFailed] = useState<string>();
-  if (failed === url) return <p className="text-muted text-pretty">{t("files.cantPlay")}</p>;
+  if (failed === url)
+    return <p className="text-muted-foreground text-pretty">{t("files.cantPlay")}</p>;
   const isVideo = type.startsWith("video/");
   const Media = isVideo ? "video" : "audio";
   return (

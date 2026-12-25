@@ -37,7 +37,7 @@ export function Languages({ value, standingOf, problems, onChange, compare }: La
               type="button"
               aria-pressed={language === value}
               onClick={() => onChange(language)}
-              className="text-muted hover:text-ink aria-pressed:border-accent aria-pressed:text-ink -mb-px inline-flex min-h-11 items-center gap-2 border-b-2 border-transparent aria-pressed:font-semibold"
+              className="text-muted-foreground hover:text-ink aria-pressed:border-accent aria-pressed:text-ink -mb-px inline-flex min-h-11 items-center gap-2 border-b-2 border-transparent aria-pressed:font-semibold"
             >
               <span
                 aria-hidden

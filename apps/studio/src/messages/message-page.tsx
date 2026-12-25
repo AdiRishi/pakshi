@@ -168,7 +168,9 @@ function Message({ collection, opened: { record, titles }, back }: MessageProps)
               </Button>
             </div>
             {to && !handled && (
-              <p className="text-muted text-sm text-pretty">{t("messages.answerHelp")}</p>
+              <p className="text-muted-foreground text-sm text-pretty">
+                {t("messages.answerHelp")}
+              </p>
             )}
             <Actions
               collection={collection}
@@ -207,7 +209,7 @@ function StaffAnswers({ collection, values }: { collection: Collection; values: 
     <dl className="mt-3 grid gap-x-8 gap-y-3 sm:grid-cols-[minmax(7rem,11rem)_minmax(0,1fr)]">
       {answers.map((item) => (
         <div key={item.id} className="grid gap-0.5 sm:contents">
-          <dt className="text-muted">{readText(item.question)}</dt>
+          <dt className="text-muted-foreground">{readText(item.question)}</dt>
           <dd className="min-w-0 whitespace-pre-line">{readText(item.answer)}</dd>
         </div>
       ))}

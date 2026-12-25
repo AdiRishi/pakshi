@@ -1,0 +1,137 @@
+/* The names that the pages of before use, with the colours of the theme. */
+@theme inline {
+  --color-white: #fff;
+  --color-paper: var(--ui-background);
+  --color-raised: var(--ui-background);
+  --color-wash: var(--ui-muted);
+  --color-line: var(--ui-border);
+  --color-ink: var(--ui-foreground);
+  --color-accent: var(--ui-foreground);
+  --color-accent-wash: var(--ui-muted);
+  --color-action: var(--ui-primary);
+  --color-action-hover: color-mix(in oklab, var(--ui-primary) 85%, var(--ui-background));
+  --color-action-ink: var(--ui-primary-foreground);
+  --color-beak: var(--ui-warning);
+  --color-beak-ink: var(--ui-warning);
+  --color-beak-wash: var(--ui-muted);
+  --color-danger: var(--ui-destructive);
+  --color-danger-wash: color-mix(in oklab, var(--ui-destructive) 10%, var(--ui-background));
+  --color-danger-action: var(--ui-destructive);
+  --color-danger-action-ink: var(--ui-background);
+  --color-veil: color-mix(in oklab, var(--ui-background) 70%, transparent);
+
+  --text-3xl: 1.75rem;
+  --text-3xl--line-height: 2.125rem;
+
+  --shadow-pop: var(--ui-shadow), 0 0 0 1px var(--ui-border);
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  --animate-late: late 200ms ease-out 250ms backwards;
+  @keyframes late {
+    from {
+      opacity: 0;
+    }
+  }
+}
+
+@layer base {
+  button:not(:disabled),
+  summary,
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ui-ring);
+    outline-offset: 2px;
+  }
+
+  /* Phones zoom into a field with smaller text than 1rem. */
+  @media (pointer: coarse) {
+    input,
+    select,
+    textarea {
+      font-size: 1rem;
+    }
+  }
+}
+
+@layer components {
+  /* The theme underlines every link, and here most of them are lines of a list or buttons. */
+  a:not([data-slot]) {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  /* A sheet of paper has only what was made for it, in the colours of ink. */
+  .only-printed {
+    display: none;
+  }
+  @media print {
+    :root:has(.only-printed) {
+      color-scheme: light;
+      body > :not(.only-printed) {
+        display: none;
+      }
+    }
+    .only-printed {
+      display: block;
+    }
+  }
+
+  .rich-text {
+    overflow-wrap: break-word;
+    white-space: break-spaces;
+    font-variant-ligatures: none;
+
+    > * + * {
+      margin-top: 0.75em;
+    }
+    h2 {
+      @apply text-lg;
+    }
+    h3 {
+      @apply text-base;
+    }
+    ul,
+    ol {
+      padding-left: 1.5em;
+    }
+    ul {
+      list-style: disc;
+    }
+    ol {
+      list-style: decimal;
+    }
+    li + li {
+      margin-top: 0.25em;
+    }
+    a {
+      @apply text-accent decoration-accent/40 underline underline-offset-4;
+    }
+    blockquote {
+      @apply text-muted-foreground border-line border-l-2 pl-4;
+    }
+    hr {
+      @apply border-line my-5;
+    }
+    .ProseMirror-selectednode {
+      outline: 2px solid var(--color-accent);
+      outline-offset: 2px;
+    }
+    .ProseMirror-separator {
+      display: inline;
+      width: 0;
+      height: 0;
+    }
+    .ProseMirror-gapcursor {
+      display: none;
+      position: absolute;
+    }
+    &.ProseMirror-focused .ProseMirror-gapcursor {
+      display: block;
+      width: 1.25rem;
+      border-top: 1px solid var(--color-ink);
+    }
+  }
+}

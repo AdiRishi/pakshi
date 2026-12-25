@@ -118,7 +118,7 @@ export function LinkDialog({ link, title, help, onClose }: LinkDialogProps) {
         onFocus={({ target }) => target.select()}
         className={`${controlClass} mt-5`}
       />
-      <p className="text-muted mt-2 text-sm">
+      <p className="text-muted-foreground mt-2 text-sm">
         {t("team.linkUntil", { day: nameDay(link.expiresAt, clock) })}
       </p>
       <DialogActions>

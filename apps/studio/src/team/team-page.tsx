@@ -84,10 +84,10 @@ function Members({ team, onOpen }: { team: Team; onOpen: (open: Open) => void })
             <p className="truncate font-medium">
               {member.name}
               {member.id === me.id && (
-                <span className="text-muted font-normal"> {t("team.you")}</span>
+                <span className="text-muted-foreground font-normal"> {t("team.you")}</span>
               )}
             </p>
-            <p className="text-muted truncate text-sm">{member.email}</p>
+            <p className="text-muted-foreground truncate text-sm">{member.email}</p>
           </div>
           <p>{t(`roles.${member.role}.name`)}</p>
           {member.id === me.id ? (
@@ -122,7 +122,7 @@ function Members({ team, onOpen }: { team: Team; onOpen: (open: Open) => void })
         <li key={invitation.id} className="flex items-center gap-3 py-3.5">
           <div className="min-w-0 flex-1">
             <p className="truncate font-medium">{invitation.email}</p>
-            <p className="text-muted text-sm">
+            <p className="text-muted-foreground text-sm">
               {t("team.invited", { day: nameDay(invitation.expiresAt, clock) })}
             </p>
           </div>

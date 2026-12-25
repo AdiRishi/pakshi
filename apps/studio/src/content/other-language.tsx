@@ -33,7 +33,7 @@ export function OtherLanguage({
   return (
     <div className="bg-wash -mx-3 grid gap-4 rounded-xl p-3 sm:grid-cols-2">
       <div lang={language} dir="auto" className="max-h-96 min-w-0 overflow-y-auto">
-        <p lang="" className="text-muted mb-1.5 text-sm">
+        <p lang="" className="text-muted-foreground mb-1.5 text-sm">
           {nameOf(language)}
         </p>
         <Show field={field} value={value} titles={titles} />

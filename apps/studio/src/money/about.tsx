@@ -43,13 +43,13 @@ function Money({ about, email }: MoneyAboutProps) {
       <div className="grid gap-6">
         {open.length > 0 && (
           <div>
-            <h3 className="text-muted mb-1.5 font-normal">{t("payments.aboutOpen")}</h3>
+            <h3 className="text-muted-foreground mb-1.5 font-normal">{t("payments.aboutOpen")}</h3>
             <PaymentLines payments={open} />
           </div>
         )}
         {memberships.length > 0 && (
           <div>
-            <h3 className="text-muted mb-1.5 font-normal">{t("payments.aboutNext")}</h3>
+            <h3 className="text-muted-foreground mb-1.5 font-normal">{t("payments.aboutNext")}</h3>
             <MembershipLines memberships={memberships} />
           </div>
         )}

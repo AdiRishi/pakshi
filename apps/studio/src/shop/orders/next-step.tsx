@@ -87,7 +87,7 @@ function SendIt({ order, next }: StepProps) {
       <Button type="submit" variant="primary" icon={<Send aria-hidden />} pending={send.isPending}>
         {t("orders.markSent")}
       </Button>
-      <p className="text-muted -mt-1 text-sm text-pretty">
+      <p className="text-muted-foreground -mt-1 text-sm text-pretty">
         <WhatBuyerHears order={order} first="orders.sendHelp" />
       </p>
     </form>
@@ -113,7 +113,7 @@ function Ready({ order, next }: StepProps) {
       >
         {t("orders.markReady")}
       </Button>
-      <p className="text-muted text-sm text-pretty">
+      <p className="text-muted-foreground text-sm text-pretty">
         <WhatBuyerHears order={order} first="orders.readyHelp" />
       </p>
       <Collected order={order} onDone={goOn} />
@@ -171,7 +171,7 @@ function Tracking({ order }: { order: Order }) {
           {trackingUrl}
         </a>
       ) : (
-        <p className="text-muted">{t("orders.noTracking")}</p>
+        <p className="text-muted-foreground">{t("orders.noTracking")}</p>
       )}
       <Button onClick={() => setIsOpen(true)}>
         {t(trackingUrl ? "orders.correctTracking" : "orders.addTracking")}

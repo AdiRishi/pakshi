@@ -28,7 +28,7 @@ export const Page = ({ title, back, note, actions, width = "wide", children }: P
       <div className="min-w-0">
         {back && <BackLink {...back} />}
         <h1 className="text-2xl wrap-anywhere lg:text-3xl">{title}</h1>
-        {note && <div className="text-muted mt-1.5 text-pretty">{note}</div>}
+        {note && <div className="text-muted-foreground mt-1.5 text-pretty">{note}</div>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </header>
@@ -39,7 +39,7 @@ export const Page = ({ title, back, note, actions, width = "wide", children }: P
 export const BackLink = ({ to, label }: { to: LinkProps; label: string }) => (
   <Link
     {...to}
-    className="text-muted hover:text-ink mb-1 -ml-1 inline-flex min-h-11 items-center gap-1.5 rounded-md px-1 lg:min-h-8"
+    className="text-muted-foreground hover:text-ink mb-1 -ml-1 inline-flex min-h-11 items-center gap-1.5 rounded-md px-1 lg:min-h-8"
   >
     <ArrowLeft aria-hidden className="size-4" />
     {label}
@@ -62,7 +62,7 @@ export const Section = ({
     <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
       <div>
         <h2 className="text-lg">{title}</h2>
-        {help && <p className="text-muted mt-1 max-w-[60ch] text-pretty">{help}</p>}
+        {help && <p className="text-muted-foreground mt-1 max-w-[60ch] text-pretty">{help}</p>}
       </div>
       {actions}
     </div>

@@ -75,7 +75,7 @@ export function PageBeside({ entry, language, state, path, onClose }: PageBeside
           <p className="font-medium text-pretty">
             {t(unfinished.isShown ? "preview.leavesOut" : "preview.isOlder")}
           </p>
-          <ul className="text-muted mt-1 grid gap-0.5">
+          <ul className="text-muted-foreground mt-1 grid gap-0.5">
             {unfinished.missing.map((line) => (
               <li key={line}>{line}</li>
             ))}
@@ -90,7 +90,7 @@ export function PageBeside({ entry, language, state, path, onClose }: PageBeside
           className="w-full flex-1 bg-white"
         />
       ) : (
-        <p className="text-muted px-5 text-pretty whitespace-pre-line">
+        <p className="text-muted-foreground px-5 text-pretty whitespace-pre-line">
           {preview.error ? explain(preview.error) : state === null && t("preview.empty")}
         </p>
       )}

@@ -74,13 +74,13 @@ export function PlayingNow({
   return (
     <section
       aria-label={t("files.playing")}
-      className="bg-raised shadow-pop sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 mt-4 grid gap-x-6 gap-y-2 rounded-xl p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,28rem)_auto] sm:items-center lg:bottom-5"
+      className="bg-raised shadow-pop sticky bottom-2 z-20 mt-4 grid gap-x-6 gap-y-2 rounded-xl p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,28rem)_auto] sm:items-center lg:bottom-5"
     >
       <p className="min-w-0 pr-12 pl-1 sm:pr-0">
         <Link {...now.opens} className={`${linkClass} line-clamp-1 font-semibold`}>
           {now.title}
         </Link>
-        <span className="text-muted block text-sm">{now.label}</span>
+        <span className="text-muted-foreground block text-sm">{now.label}</span>
       </p>
       <Player
         key={`${now.row} ${now.file.id}`}

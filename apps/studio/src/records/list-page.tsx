@@ -103,7 +103,9 @@ function Records({ collection }: { collection: Collection }) {
             label: t(show === "deleted" ? "records.deletedAt" : "records.added"),
             isSortable: show === "all" && collection.filters.includes("createdAt"),
             cell: ({ createdAt, deletedAt }) => (
-              <span className="text-muted">{formatRecent(deletedAt ?? createdAt, clock)}</span>
+              <span className="text-muted-foreground">
+                {formatRecent(deletedAt ?? createdAt, clock)}
+              </span>
             ),
           },
         ]}

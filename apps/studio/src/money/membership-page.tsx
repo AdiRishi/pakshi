@@ -84,7 +84,7 @@ function OneMembership({ membership }: { membership: Membership }) {
             </Link>
           )}
           {buyer.name && buyer.email && (
-            <span className="text-muted block wrap-anywhere">{buyer.email}</span>
+            <span className="text-muted-foreground block wrap-anywhere">{buyer.email}</span>
           )}
         </Detail>
         <Next membership={membership} />
@@ -118,7 +118,7 @@ function OneMembership({ membership }: { membership: Membership }) {
           {membership.payments.length ? (
             <PaymentLines payments={membership.payments} />
           ) : (
-            <p className="text-muted">{t("memberships.noPayments")}</p>
+            <p className="text-muted-foreground">{t("memberships.noPayments")}</p>
           )}
         </Section>
         <Story story={membership.story} />

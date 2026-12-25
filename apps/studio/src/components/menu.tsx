@@ -5,7 +5,7 @@ export const popupClass =
   "text-ink bg-raised shadow-pop origin-(--transform-origin) rounded-xl transition duration-150 ease-out outline-none data-ending-style:scale-97 data-ending-style:opacity-0 data-starting-style:scale-97 data-starting-style:opacity-0";
 
 export const optionClass =
-  "flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-1.5 outline-none select-none data-disabled:text-muted data-highlighted:bg-wash lg:min-h-9 [&_svg]:size-4.5 [&_svg]:shrink-0 [&_svg]:text-muted";
+  "flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-1.5 outline-none select-none data-disabled:text-muted-foreground data-highlighted:bg-wash lg:min-h-9 [&_svg]:size-4.5 [&_svg]:shrink-0 [&_svg]:text-muted-foreground";
 
 type MenuProps = Pick<ComponentProps<typeof BaseMenu.Positioner>, "side" | "align"> & {
   trigger: ComponentProps<typeof BaseMenu.Trigger>["render"];

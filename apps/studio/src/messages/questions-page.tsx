@@ -160,7 +160,7 @@ function Questions({ collection, saved }: { collection: Collection; saved: Saved
     <>
       <p className="mb-6 max-w-[60ch] text-pretty">{t("questions.help")}</p>
       <h2 className="mb-2 text-lg">{t("questions.fromSite")}</h2>
-      <p className="text-muted mb-8 text-pretty">
+      <p className="text-muted-foreground mb-8 text-pretty">
         {Object.entries(collection.fields)
           .filter(([name]) => name !== "answers")
           .map(([name, field]) => nameOf(name, field))
@@ -211,7 +211,7 @@ function Questions({ collection, saved }: { collection: Collection; saved: Saved
                 <span className="truncate font-medium">
                   {question.field.label || t("questions.new")}
                 </span>
-                <span className="text-muted shrink-0 text-sm">
+                <span className="text-muted-foreground shrink-0 text-sm">
                   {t(`questions.kinds.${kindOf(question)}`)}
                 </span>
               </span>

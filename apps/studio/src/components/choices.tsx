@@ -41,7 +41,9 @@ export function Choices<Value extends string>({
             <span>
               <span className="font-medium">{option.label}</span>
               {option.help && (
-                <span className="text-muted block text-sm text-pretty">{option.help}</span>
+                <span className="text-muted-foreground block text-sm text-pretty">
+                  {option.help}
+                </span>
               )}
             </span>
           </Radio.Root>
@@ -79,7 +81,7 @@ export function Segments<Value extends string>({
         <Radio.Root
           key={option.value}
           value={option.value}
-          className="text-muted hover:text-ink hover:bg-wash data-checked:bg-accent-wash data-checked:text-accent flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3 font-medium whitespace-nowrap transition-colors duration-150 select-none lg:h-8"
+          className="text-muted-foreground hover:text-ink hover:bg-wash data-checked:bg-accent-wash data-checked:text-accent flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3 font-medium whitespace-nowrap transition-colors duration-150 select-none lg:h-8"
         >
           {option.label}
           {option.count !== undefined && <span className="">{option.count}</span>}

@@ -14,7 +14,7 @@ export function Story({ story }: Pick<Payment, "story">) {
       <ol className="grid gap-3">
         {story.map(({ at, words }, index) => (
           <li key={index} className="grid gap-x-8 sm:grid-cols-[minmax(7rem,11rem)_minmax(0,1fr)]">
-            <span className="text-muted">{formatMoment(at, clock)}</span>
+            <span className="text-muted-foreground">{formatMoment(at, clock)}</span>
             <span className="text-pretty wrap-anywhere">{words}</span>
           </li>
         ))}

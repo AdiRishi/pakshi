@@ -124,7 +124,11 @@ export function ItemsField(props: EditProps<"list" | "blocks">) {
                 {field.kind === "blocks" && (
                   <span className="shrink-0 font-medium">{blockLabelOf(field, typeOf(item))}</span>
                 )}
-                <span className={field.kind === "blocks" ? "text-muted truncate" : "truncate"}>
+                <span
+                  className={
+                    field.kind === "blocks" ? "text-muted-foreground truncate" : "truncate"
+                  }
+                >
                   {summaryOf(item) || (field.kind === "list" && t("fields.newItem"))}
                 </span>
                 {problemsBelow(problems, `${path}.${index + 1}`) && (

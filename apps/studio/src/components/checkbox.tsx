@@ -39,7 +39,7 @@ export function Checkbox({
           <Check aria-hidden strokeWidth={3} className="size-3.5" />
         </BaseCheckbox.Indicator>
       </BaseCheckbox.Root>
-      <div className={disabled ? "text-muted" : undefined}>
+      <div className={disabled ? "text-muted-foreground" : undefined}>
         <label
           htmlFor={id}
           className={clsx(isRow && "cursor-pointer after:absolute after:inset-0")}
@@ -47,7 +47,7 @@ export function Checkbox({
           {label}
         </label>
         {help && (
-          <p id={`${id}-help`} className="text-muted text-sm text-pretty">
+          <p id={`${id}-help`} className="text-muted-foreground text-sm text-pretty">
             {help}
           </p>
         )}
