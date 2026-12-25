@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
 import type { FieldDefinition, Fields } from "./fields.ts";
 import { acceptedFormats, refuseFormat } from "./format.ts";
 import type { CollectionDefinition, Handlers, SiteDefinition } from "./site.ts";
-import { WireMoney } from "./wire-schema.ts";
+import { WireDate, WireImage, WireMoney, WireText } from "./wire-schema.ts";
 
 const optional = Schema.optionalKey;
 const Name = Schema.NonEmptyString;
@@ -133,7 +133,7 @@ const HandlersSchema: Schema.Codec<Handlers> = Schema.Struct({
   workflows: Schema.Array(Schema.Struct({ name: Name, input: FieldsSchema })),
 });
 
-export { WireMoney };
+export { WireDate, WireImage, WireMoney, WireText };
 
 /**
  * A new Runtime also reads the releases that an older version of Pakshi stored, so a key that comes

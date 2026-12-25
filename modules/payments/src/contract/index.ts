@@ -1,11 +1,10 @@
-import { WireMoney } from "@repo/definition/schema";
+import { WireDate, WireMoney } from "@repo/definition/schema";
 import { call, calls } from "@repo/runtime/contract";
 import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 
 const Text = Schema.NullOr(Schema.String);
-const WireDate = Schema.Struct({ $date: Schema.String });
 const Every = Schema.Literals(["month", "year"]);
 
 /** Each collection with an ID, several, or "all" for everything in it, now and later. */

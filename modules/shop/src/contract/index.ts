@@ -1,11 +1,10 @@
-import { WireMoney } from "@repo/definition/schema";
+import { WireDate, WireImage, WireMoney, WireText } from "@repo/definition/schema";
 import { call, calls } from "@repo/runtime/contract";
 import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 
 const Text = Schema.NullOr(Schema.String);
-const WireDate = Schema.Struct({ $date: Schema.String });
 /** Such as `{ Size: "S" }`. */
 export const Options = Schema.Record(Schema.String, Schema.String);
 
@@ -18,8 +17,7 @@ export const Cart = Schema.Struct({
       variantId: Schema.String,
       title: Schema.String,
       options: Options,
-      /** `{ $image }`, or `null`. */
-      image: Schema.Json,
+      image: Schema.NullOr(WireImage),
       quantity: Schema.Int,
       total: WireMoney,
       problem: Text,
@@ -72,14 +70,39 @@ export const Order = Schema.Struct({
 });
 export type Order = typeof Order.Type;
 
-/** A product with the site's own fields, and `url` and `seo` if the shop has a `path`. */
-const Product = Schema.Record(Schema.String, Schema.Json);
+const Category = Schema.Struct({ slug: Schema.String, title: Schema.String });
+export type Category = typeof Category.Type;
+
+/** What every product has, with the site's own fields, and `url` and `seo` if the shop has a `path`. */
+const Product = Schema.StructWithRest(
+  Schema.Struct({
+    id: Schema.String,
+    slug: Schema.String,
+    title: Schema.String,
+    description: WireText,
+    images: Schema.Array(WireImage),
+    categories: Schema.Array(Category),
+    from: WireMoney,
+    options: Schema.Array(
+      Schema.Struct({ name: Schema.String, values: Schema.Array(Schema.String) }),
+    ),
+    variants: Schema.Array(
+      Schema.Struct({
+        id: Schema.String,
+        options: Options,
+        price: WireMoney,
+        was: Schema.NullOr(WireMoney),
+        image: Schema.NullOr(WireImage),
+        inStock: Schema.Boolean,
+      }),
+    ),
+  }),
+  [Schema.Record(Schema.String, Schema.Json)],
+);
 export type Product = typeof Product.Type;
 
 /** `null` on a site with one language. */
 const language = Text;
-const Category = Schema.Struct({ slug: Schema.String, title: Schema.String });
-export type Category = typeof Category.Type;
 
 /** What `site.shop` asks the Runtime for. */
 export const ShopCalls = calls(

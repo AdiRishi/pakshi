@@ -6,6 +6,7 @@ import {
   type FieldDefinition,
   type Json,
 } from "@repo/definition";
+import { WireDate } from "@repo/definition/schema";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
@@ -18,7 +19,7 @@ const readMoney = Schema.decodeUnknownOption(
     $money: Schema.Tuple([Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)), Schema.String]),
   }),
 );
-const readDate = Schema.decodeUnknownOption(Schema.Struct({ $date: Schema.String }));
+const readDate = Schema.decodeUnknownOption(WireDate);
 
 /** A stored text. Anything else is empty, because an old release may have saved it. */
 export const textOf = (value: Json | undefined) => (Predicate.isString(value) ? value : "");
