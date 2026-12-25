@@ -2,7 +2,7 @@ import { linkForAccount } from "@repo/accounts/runtime";
 import { acceptedFormats, restoringTable, type SiteDefinition } from "@repo/definition";
 import { DeploymentApi } from "@repo/definition/deployment-api";
 import { simulatedEmailMigrations } from "@repo/email/runtime";
-import { Database, Refusal } from "@repo/kernel";
+import { Refusal } from "@repo/kernel";
 import { activateRelease, addRelease, findRelease, migrate } from "@repo/kernel/host";
 import { pretendMigrations } from "@repo/payments/pretend";
 import { disconnectProviders } from "@repo/payments/runtime";
@@ -13,6 +13,7 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest";
 
 import { bindings } from "../bindings.ts";
 import { calling, Host } from "../calling.ts";
+import { hasTable } from "../has-table.ts";
 import { modules, whenLive } from "../modules.ts";
 import { simulationMigrations } from "../simulation/queue.ts";
 import { openCandidate } from "./candidate.ts";
@@ -23,22 +24,22 @@ const prepareModules = (definition: SiteDefinition) =>
     discard: true,
   });
 
-const status = findRelease("live").pipe(
-  Effect.map(({ number }) => number),
-  // A new database has no releases yet, or not even their table.
-  Effect.catchTags({
-    Refusal: () => Effect.succeed(null),
-    SqlError: () => Effect.succeed(null),
-  }),
+const liveRelease = Effect.gen(function* () {
+  if (!(yield* hasTable("pakshi_releases"))) return null;
+  return yield* findRelease("live").pipe(
+    Effect.map(({ number }) => number),
+    Effect.catchTag("Refusal", () => Effect.succeed(null)),
+  );
+});
+
+const status = liveRelease.pipe(
   Effect.map((live) => ({ version: bindings.PAKSHI_VERSION, accepts: acceptedFormats, live })),
   orRefuse,
 );
 
 /** Half of a site's data looks like all of it, so nothing goes online with that. */
 const refuseHalfRestored = Effect.gen(function* () {
-  const { sql } = yield* Database;
-  const found = yield* sql`SELECT 1 FROM sqlite_schema WHERE name = ${restoringTable}`;
-  if (found.length)
+  if (yield* hasTable(restoringTable))
     return yield* new Refusal({
       code: "invalid",
       message: "A restore into this site hasn't finished, so not all of its data is there.",

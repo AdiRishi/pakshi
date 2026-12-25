@@ -33,6 +33,20 @@ it("keeps the live release until the next one is activated", async () => {
   expect(await live()).toMatchObject({ version: "test", live: 2 });
 });
 
+it("says that nothing is live only when it knows that", async () => {
+  const { get } = await openDeployer();
+  expect(await (await get("/deploy/status")).json()).toMatchObject({ live: null });
+  await deploy();
+  await env.DB.exec("ALTER TABLE pakshi_releases RENAME COLUMN live_at TO was_live_at");
+  expect((await get("/deploy/status")).status).toBe(500);
+});
+
+it("doesn't call a key wrong when it can't look it up", async () => {
+  const { get } = await openDeployer();
+  await env.DB.exec("ALTER TABLE pakshi_deployers RENAME COLUMN ends_at TO ended_at");
+  expect((await get("/deploy/status")).status).toBe(503);
+});
+
 const asSite = (request: Request) =>
   exports.default({ props: { door: "site", release: 1 } }).fetch(request);
 const asPlatform = (request: Request) =>
