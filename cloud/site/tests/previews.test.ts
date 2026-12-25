@@ -150,6 +150,7 @@ it("keeps a preview through a deployment and a new Runtime, if that takes its bu
   expect((await uma.status()).preview).toMatchObject({ address });
 
   // As a build from long ago that somebody looks at again.
+  expect((await show(uma, "one")).address).toBe(address);
   await uma.visitor.run(async () => {
     const id = (await site.data.projects.get(uma.projectId))?.previewBuildId ?? "";
     await site.data.builds.update(id, { format: 0 });
