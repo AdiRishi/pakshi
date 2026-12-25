@@ -40,7 +40,7 @@ const nameOfCountry = (country: string, { tag }: Language) =>
 
 /** What is in the order and what it costs, before the delivery. */
 const sums = (
-  { things, code, goods, discount }: Quote,
+  { things, code, subtotal, discount }: Quote,
   say: Say,
   money: (minor: number) => string,
 ) =>
@@ -61,7 +61,7 @@ const sums = (
     }
     <div class="total">
       <dt>${say.beforeDelivery}</dt>
-      <dd>${money(goods - discount)}</dd>
+      <dd>${money(subtotal - discount)}</dd>
     </div>
   </dl>`;
 

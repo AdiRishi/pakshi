@@ -4,8 +4,9 @@ import * as Effect from "effect/Effect";
 import type { SqlError } from "effect/sql/SqlError";
 import type { Statement } from "effect/sql/Statement";
 
-/** What a payment pays for, as the module that sells it knows it, such as the ID of an order. */
+/** An order of the shop and the payment for it. */
 export interface Sold {
+  /** The ID of the order. */
   readonly goods: string;
   readonly payment: string;
 }
@@ -13,9 +14,9 @@ export interface Sold {
 type Statements = Effect.Effect<readonly Statement<object>[], SqlError, Call>;
 
 /**
- * What another module of Pakshi sells through this engine, with `sell`. It keeps its goods and
- * hands them over, and the engine does everything about the money. Each of these gives statements
- * for the batch that changes the payment.
+ * What the shop does with its goods when something happens to their payment, which `sell` opens. The
+ * shop keeps them and hands them over, and the engine does everything about the money. Each of these
+ * gives statements for the batch that changes the payment.
  */
 export interface GoodsKeeper {
   /**
@@ -29,8 +30,8 @@ export interface GoodsKeeper {
   readonly deliver: (sold: Sold, paidAt: number) => Statements;
   /** Nobody pays for them any more. */
   readonly release: (sold: Sold) => Statements;
-  /** The sale is cancelled after it was paid. The engine gives the money back. */
-  readonly takeBack: (sold: Sold) => Statements;
+  /** The whole sale is cancelled after it was paid. The engine gives the money back. */
+  readonly cancel: (sold: Sold) => Statements;
 }
 
 const nothing = () => Effect.succeed([]);
@@ -41,10 +42,10 @@ export const Goods = Context.Reference<GoodsKeeper>("@repo/payments/Goods", {
     expect: nothing,
     deliver: nothing,
     release: nothing,
-    takeBack: nothing,
+    cancel: nothing,
   }),
 });
 
-/** The goods of a payment, or `null` if the engine delivers what it pays for itself. */
+/** What the shop sells with a payment, or `null` if the engine delivers what it pays for itself. */
 export const soldBy = ({ id, goods }: { readonly id: string; readonly goods: string | null }) =>
   goods === null ? null : { goods, payment: id };

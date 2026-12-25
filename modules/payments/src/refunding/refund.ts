@@ -26,7 +26,7 @@ export interface RefundRequest {
   readonly cause: Cause;
   /** What `stateOf` said when staff looked. Something else since then stops the refund. */
   readonly seen?: string;
-  /** What another module saves in the same batch, such as the things that came back. */
+  /** What the shop saves in the same batch, such as the things that came back. */
   readonly also?: readonly Statement<object>[];
 }
 

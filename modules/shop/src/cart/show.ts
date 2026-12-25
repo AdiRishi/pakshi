@@ -51,7 +51,7 @@ export const showCart = Effect.fnUntraced(function* (cart: CartNow, language: st
   const writing = yield* writingIn(language);
   const things = buyable(cart);
   const { name, takes, problem } = yield* codeOf(cart, things);
-  const { goods, discount } = totalsOf(things, takes, null);
+  const { subtotal, discount } = totalsOf(things, takes, null);
   return {
     lines: lines.map((line) => ({
       id: line.id,
@@ -67,6 +67,6 @@ export const showCart = Effect.fnUntraced(function* (cart: CartNow, language: st
     count: lines.reduce((sum, { quantity }) => sum + quantity, 0),
     discount: takes && { code: name, amount: wireMoney(discount, currency) },
     codeProblem: problem && lines.length ? yield* explainCode(problem, currency, writing) : null,
-    total: wireMoney(goods - discount, currency),
+    total: wireMoney(subtotal - discount, currency),
   } satisfies Cart;
 });

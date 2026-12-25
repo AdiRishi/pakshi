@@ -35,18 +35,18 @@ export const start = Effect.fn("payments.start")(function* (
   return yield* startSale(input, yield* readSale(input), null);
 });
 
-/** Goods that another module of Pakshi sells once, such as an order of a shop. */
+/** An order of the shop, which is sold once. */
 export interface GoodsSale {
-  /** Its own name for them. `Goods` hears it again when something happens to the payment. */
+  /** The ID of the order. `Goods` hears it again when something happens to the payment. */
   readonly goods: string;
   readonly title: string;
   readonly currency: string;
   /** At least one. They add up to what the buyer pays, and none is below zero. */
   readonly lines: Sale["lines"];
   readonly buyer: { readonly name: string | null; readonly email: string };
-  /** Where they go when they have paid, with the name of the goods in it. */
+  /** Where they go when they have paid, with the ID of the order in it. */
   readonly returnTo: string;
-  /** The page of that module. The buyer goes back there once nobody keeps the goods for them. */
+  /** The page of the shop for the address and the delivery. The buyer goes back there once nobody keeps the goods for them. */
   readonly cameFrom: string;
   readonly save: SaveGoods;
 }

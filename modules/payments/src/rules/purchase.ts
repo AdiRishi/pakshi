@@ -10,7 +10,7 @@ export interface Sale {
   readonly amount: { readonly minor: number; readonly currency: string };
   /** What it is made of, which adds up to the amount. Empty if the title says everything. */
   readonly lines: readonly { readonly title: string; readonly minor: number }[];
-  /** What another module sells, by its ID there. */
+  /** The ID of an order of the shop. */
   readonly goods: string | null;
   /** Records to save once it is paid. */
   readonly creates: readonly (RecordName & {
@@ -46,7 +46,7 @@ export const isTheirs = (
 /**
  * Names a purchase, so that starting it again finds the payment that is still open. `null` if nobody
  * can say who buys. A record has one open subscription, and one open bill for each name, whoever
- * pays. So does what another module sells. For a gift the title and the amount are part of the thing.
+ * pays. So does an order of the shop. For a gift the title and the amount are part of the thing.
  */
 export function purchaseName(sale: Sale, purchaser: Purchaser | null, extension: string | null) {
   const { title, amount, goods, creates, opens, until, every } = sale;
@@ -78,7 +78,7 @@ export function nothingToPay(sale: Sale, owns: Opens): "free" | "owned" | null {
 
 /**
  * Whether an older payment for the same purchase answers a new start, so that nobody pays twice. A
- * bill has one name for good, unless all of its money went back. Goods of another module are sold
+ * bill has one name for good, unless all of its money went back. An order of the shop is sold
  * once. Anybody can give a gift again.
  */
 export function answersAgain(

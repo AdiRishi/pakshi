@@ -29,11 +29,11 @@ export const priceOfThings = (things: readonly Thing[]) =>
   things.reduce((sum, { price, quantity }) => sum + price * quantity, 0);
 
 /** Never more than there is to take it off. */
-const discountOn = (goods: number, discount: Discount | null) => {
+const discountOn = (subtotal: number, discount: Discount | null) => {
   if (!discount) return 0;
   return "percent" in discount
-    ? Math.round((goods * discount.percent) / 100)
-    : Math.min(goods, discount.amount);
+    ? Math.round((subtotal * discount.percent) / 100)
+    : Math.min(subtotal, discount.amount);
 };
 
 /** The part of `whole` that belongs to the first `some` of `all`. The parts of all add up to it. */
@@ -46,23 +46,23 @@ export function totalsOf(
   discount: Discount | null,
   delivery: DeliveryPrice | null,
 ) {
-  const goods = priceOfThings(things);
-  const taken = discountOn(goods, discount);
+  const subtotal = priceOfThings(things);
+  const taken = discountOn(subtotal, discount);
   let before = 0;
   const lines = things.map(({ price, quantity }) => {
     const whole = price * quantity;
-    const share = partOf(taken, before + whole, goods) - partOf(taken, before, goods);
+    const share = partOf(taken, before + whole, subtotal) - partOf(taken, before, subtotal);
     before += whole;
     return whole - share;
   });
-  const isFree = delivery?.freeFrom != null && goods - taken >= delivery.freeFrom;
+  const isFree = delivery?.freeFrom != null && subtotal - taken >= delivery.freeFrom;
   const deliveryPrice = delivery && !isFree ? delivery.price : 0;
   return {
-    goods,
+    subtotal,
     discount: taken,
     lines,
     delivery: deliveryPrice,
-    total: goods - taken + deliveryPrice,
+    total: subtotal - taken + deliveryPrice,
   };
 }
 

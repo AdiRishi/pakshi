@@ -57,10 +57,10 @@ export const goToPay = Effect.fn("shop.goToPay")(function* (
   const database = yield* Database;
   const { sql } = database;
   const { tax } = yield* shopOfSite;
-  const { currency, things, lines, code, goods, discount, country } = quote;
+  const { currency, things, lines, code, subtotal, discount, country } = quote;
   const say = checkoutWords[(yield* writingIn(order.language)).texts];
   const number = yield* numberOf(order);
-  const total = goods - discount + delivery.price;
+  const total = subtotal - discount + delivery.price;
 
   const save = Effect.fnUntraced(
     function* (held: { payment: string; until: number }) {
@@ -83,7 +83,7 @@ export const goToPay = Effect.fn("shop.goToPay")(function* (
           delivery_name: delivery.name,
           collects: Number(delivery.collects),
           currency,
-          goods,
+          subtotal,
           code: usedCode,
           discount,
           delivery: delivery.price,

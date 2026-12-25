@@ -47,7 +47,7 @@ export const OrderRow = Schema.Struct({
   delivery_name: Text,
   collects: Schema.BooleanFromBit,
   currency: Schema.String,
-  goods: Schema.Int,
+  subtotal: Schema.Int,
   code: Text,
   discount: Schema.Int,
   delivery: Schema.Int,

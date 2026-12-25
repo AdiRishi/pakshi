@@ -81,7 +81,7 @@ export const orderGoods = Layer.effect(
         ];
       }, Effect.provideContext(services)),
 
-      takeBack: Effect.fnUntraced(function* (sold) {
+      cancel: Effect.fnUntraced(function* (sold) {
         const { goods } = sold;
         const { order, lines } = yield* describe(sold);
         if (order.state === "cancelled") return [];

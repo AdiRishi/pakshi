@@ -21,12 +21,12 @@ export type CodeProblem =
   | { readonly is: "too_little"; readonly least: number };
 
 /** Why a code takes nothing off an order, or `null` if it does. */
-export function problemOf(code: Code | null, goods: number, now: number): CodeProblem | null {
+export function problemOf(code: Code | null, subtotal: number, now: number): CodeProblem | null {
   if (!code) return { is: "unknown" };
   if (code.from !== null && now < code.from) return { is: "not_yet", from: code.from };
   if (code.until !== null && now >= code.until) return { is: "over" };
   if (code.most !== null && code.used >= code.most) return { is: "used_up" };
-  if (goods < code.least) return { is: "too_little", least: code.least };
+  if (subtotal < code.least) return { is: "too_little", least: code.least };
   return null;
 }
 

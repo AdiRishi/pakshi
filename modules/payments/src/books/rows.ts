@@ -117,7 +117,7 @@ export const Payment = Schema.Struct({
   refunded: Schema.Int,
   /** What it is made of, which adds up to `price`. Empty if the title says everything. */
   lines: json(Schema.Array(Line)),
-  /** What another module sells with it, which it knows by this ID. */
+  /** The ID of the order of the shop that it pays for. */
   goods: Text,
   /** The values are kept with the records that are held for it. */
   creates: json(Schema.Array(RecordName)),

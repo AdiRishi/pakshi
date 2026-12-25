@@ -96,7 +96,7 @@ export const exportOrders = Effect.fn("shop.exportOrders")(function* ({
       order.delivery_name ?? "",
       (lines.get(order.id) ?? []).map(nameOfThing).join("; "),
       order.code ?? "",
-      amount(order.goods),
+      amount(order.subtotal),
       amount(order.discount),
       amount(order.delivery),
       amount(order.total),

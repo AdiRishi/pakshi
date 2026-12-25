@@ -120,11 +120,11 @@ export const carryOut = Effect.fnUntraced(function* (
   );
 });
 
-/** What was bought once goes back: the access that it opened, or the goods of another module. */
+/** What was bought once goes back: the access that it opened, or the order of the shop. */
 const cancelSale = Effect.fnUntraced(function* ({ rows }: ReadFacts, id: string) {
   const payment = rows.payments.get(id);
   const sold = payment ? soldBy(payment) : null;
-  if (sold) return yield* (yield* Goods).takeBack(sold);
+  if (sold) return yield* (yield* Goods).cancel(sold);
   if (payment?.accountId == null || payment.subscriptionId !== null) return [];
   const access = yield* Access;
   return yield* access.end({ accountId: payment.accountId, kind: "payment", id }, "refunded");

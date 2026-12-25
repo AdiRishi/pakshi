@@ -13,7 +13,7 @@ it("takes a code off the things, shares it between them, and adds the delivery",
     { price: 395, freeFrom: null },
   );
   expect(order).toEqual({
-    goods: 4599,
+    subtotal: 4599,
     discount: 460,
     lines: [3240, 899],
     delivery: 395,
@@ -28,7 +28,7 @@ it("shares what doesn't come out even without losing a penny", () => {
   });
   // Nothing costs less than nothing, however much a code is worth.
   expect(totalsOf([thing(5), thing(1)], { amount: 500 }, { price: 300, freeFrom: null })).toEqual({
-    goods: 6,
+    subtotal: 6,
     discount: 6,
     lines: [0, 0],
     delivery: 300,

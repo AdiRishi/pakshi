@@ -67,7 +67,7 @@ export const migrations: Migrations = [
       return_to TEXT NOT NULL, came_from TEXT NOT NULL,
       email TEXT, name TEXT, phone TEXT, address TEXT, country TEXT,
       delivery_id TEXT, delivery_name TEXT, collects INTEGER NOT NULL DEFAULT 0,
-      currency TEXT NOT NULL, goods INTEGER NOT NULL DEFAULT 0, code TEXT,
+      currency TEXT NOT NULL, subtotal INTEGER NOT NULL DEFAULT 0, code TEXT,
       discount INTEGER NOT NULL DEFAULT 0, delivery INTEGER NOT NULL DEFAULT 0,
       total INTEGER NOT NULL DEFAULT 0, tax INTEGER,
       payment_id TEXT, pays_until INTEGER, tracking_url TEXT,

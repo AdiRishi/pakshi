@@ -24,8 +24,8 @@ export const onSite = (path: string, site: URL) => {
 };
 
 /**
- * The page of the site for people who paid. It isn't a proof that they did. What another module
- * sells has its own name in the path already.
+ * The page of the site for people who paid. It isn't a proof that they did. An order of the
+ * shop has its ID in the path already.
  */
 export const returnUrl = Effect.fnUntraced(function* (
   path: string,
