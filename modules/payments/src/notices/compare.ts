@@ -108,7 +108,10 @@ const compare = Effect.fnUntraced(function* (name: string) {
       ),
     );
   if (provider.history) {
-    const since = last?.until ?? restore?.from ?? now;
+    // The first comparison can fail, so the next one begins with the first payment.
+    const [first] = yield* sql<{ at: number | null }>`SELECT min(created_at) AS at
+      FROM payments_attempts WHERE provider = ${name} AND account = ${account}`;
+    const since = last?.until ?? restore?.from ?? first?.at ?? now;
     const { paid, takenBack } = yield* provider.history(new Date(since - overlap));
     if (!(yield* findPaid(name, provider, paid))) {
       const { save: saveJob } = yield* Jobs;

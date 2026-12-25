@@ -226,6 +226,19 @@ it("tries again when a bank refuses, and tells staff", async () => {
   await booksAgree(site);
 });
 
+it("finds what went back while the provider didn't answer, also before the first comparison", async () => {
+  const site = await openSite();
+  const guest = browserOf(site, null, "guest-1");
+  const id = await guest.buy({ title: "A gift", email });
+  const [paid] = await site.bank.payments();
+  await site.bank.feel({ answers: false });
+  await site.bank.takeBack(paid?.reference ?? "", "refund", 1000);
+  await site.advance(3 * day);
+  await site.bank.feel({ answers: true });
+  await site.advance(day / 12);
+  expect(await guest.payment(id)).toMatchObject({ status: "refunded" });
+});
+
 it("gives money back again after the buyer's bank returned it", async () => {
   const site = await openSite();
   const id = await browserOf(site, null, "guest-1").buy({ title: "A gift", email });
