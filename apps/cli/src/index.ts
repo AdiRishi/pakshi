@@ -133,7 +133,9 @@ const importEntries = Command.make(
   "import",
   {
     collection: Argument.String("collection").pipe(
-      Argument.withDescription("The name of a content() collection in src/site.ts"),
+      Argument.withDescription(
+        "The name of what it goes into in src/site.ts: a content(), a single() or records()",
+      ),
     ),
     folder: Argument.String("folder").pipe(
       Argument.withDescription("Has a .json file for each entry, and its pictures"),
@@ -152,7 +154,9 @@ const importEntries = Command.make(
     ),
   },
   answerWith(() => import("./commands/import.ts").then(({ importEntries }) => importEntries)),
-).pipe(Command.withDescription("Bring articles from another website into the site"));
+).pipe(
+  Command.withDescription("Bring content from files and records from a spreadsheet into the site"),
+);
 
 const confirm = Flag.String("confirm").pipe(
   Flag.optional,

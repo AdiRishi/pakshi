@@ -99,6 +99,8 @@ function Edit(props: EditProps) {
       return <BooleanEdit {...props} field={field} />;
     case "date":
       return <DateEdit {...props} field={field} />;
+    case "time":
+      return <TimeEdit {...props} field={field} />;
     case "datetime":
       return <MomentEdit {...props} field={field} />;
     case "select":
@@ -361,6 +363,24 @@ function DateEdit(props: EditProps<"date">) {
             className={clsx(controlClass, "max-w-56")}
           />
         </div>
+      )}
+    </Field>
+  );
+}
+
+function TimeEdit(props: EditProps<"time">) {
+  const { readOnly } = useEditing();
+  return (
+    <Field {...useFrame(props)}>
+      {(control) => (
+        <input
+          {...control}
+          type="time"
+          value={readText(props.value) ?? ""}
+          readOnly={readOnly}
+          onChange={({ target }) => props.onChange(target.value || null)}
+          className={clsx(controlClass, "max-w-40")}
+        />
       )}
     </Field>
   );

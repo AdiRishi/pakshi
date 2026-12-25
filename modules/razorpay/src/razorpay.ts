@@ -1,0 +1,48 @@
+import type { PaymentProvider } from "@repo/payments/provider";
+import { accountOf } from "@repo/payments/provider-tools";
+import * as Effect from "effect/Effect";
+
+import { razorpayApi } from "./api.ts";
+import { charges } from "./charge.ts";
+import { checkouts } from "./checkout.ts";
+import { currencies, least, mostWithoutBuyer } from "./currencies.ts";
+import { history } from "./history.ts";
+import { mandates } from "./mandates.ts";
+import { readNotice } from "./notices.ts";
+import { Orders } from "./objects.ts";
+import { orders } from "./orders.ts";
+import { refunds } from "./refund.ts";
+import type { RazorpaySettings } from "./settings.ts";
+
+export function make(settings: RazorpaySettings): PaymentProvider {
+  const api = razorpayApi(settings.RAZORPAY_KEY_ID, settings.RAZORPAY_KEY_SECRET);
+  const order = orders(api);
+  const mandate = mandates(api);
+  return {
+    name: "Razorpay",
+    account: accountOf(settings.RAZORPAY_ACCOUNT, settings.RAZORPAY_KEY_ID).replace("acc_", ""),
+    currencies,
+    least,
+    renewals: {
+      kind: "automatic",
+      most: mostWithoutBuyer,
+      // The first payment of a mandate is at least ₹1.
+      savesForNothing: false,
+      /**
+       * 36 hours and 5 minutes for a card and 25 hours for UPI, after the bank has told the buyer:
+       * https://razorpay.com/docs/api/payments/recurring-payments/cards/create-subsequent-payments
+       */
+      takesHours: () => 37,
+    },
+    refunds: true,
+    ...checkouts(api, settings.RAZORPAY_KEY_ID, order, mandate),
+    ...charges(api, order, mandate),
+    ...refunds(api),
+    history: history(api),
+    readNotice: (request) => readNotice(settings.RAZORPAY_WEBHOOK_SECRET, request),
+    asksToReadNotices: false,
+    thanks: "",
+    // Razorpay doesn't say whose key it is, so this can't compare the account.
+    check: Effect.asVoid(api.get("orders", Orders, { count: 1 })),
+  };
+}

@@ -1,0 +1,43 @@
+/** What was asked of a provider: a page to pay on, a charge without the buyer, or another card. */
+export const attemptKinds = ["checkout", "charge", "card"] as const;
+
+/**
+ * How that stands. `asked`: the provider may not have heard it. `processing`: the money is on its
+ * way. `late`: Pakshi gave it up already, and money can still come. `paid` and `failed` are final,
+ * unless the provider says that it knows better, which makes a failed one `late`.
+ */
+export const attemptStates = ["asked", "open", "processing", "late", "paid", "failed"] as const;
+
+export interface AttemptState {
+  readonly kind: (typeof attemptKinds)[number];
+  readonly state: (typeof attemptStates)[number];
+  /** The version of the price and the thing that it was for. */
+  readonly terms: number;
+}
+
+/** Somebody can pay it, or has. Nothing else is charged for the same thing meanwhile. */
+export const payableStates = ["asked", "open", "processing"] as const;
+/** Money can still come from it, so Pakshi looks at it from time to time. */
+export const watchedStates = [...payableStates, "late"] as const;
+
+const isIn = (states: readonly AttemptState["state"][]) => (attempt: Pick<AttemptState, "state">) =>
+  states.includes(attempt.state);
+export const canBePaid = isIn(payableStates);
+export const isWatched = isIn(watchedStates);
+
+/** Whether a bank was asked for the money. Leaving a page is no failure, and it can be opened again. */
+export const wasTried = ({ kind, state }: Pick<AttemptState, "kind" | "state">) =>
+  kind === "charge" || state === "processing";
+
+/** Whether money can arrive without the buyer doing anything more. */
+export const isOnItsWay = ({ kind, state }: Pick<AttemptState, "kind" | "state">) =>
+  state === "processing" || (kind === "charge" && state === "asked");
+
+/**
+ * Whether money that arrived is what a payment waits for. Otherwise it was paid a second time, or
+ * after it was over, or for a price that has changed since.
+ */
+export const isExpected = (
+  payment: { readonly state: string; readonly terms: number },
+  attempt: Pick<AttemptState, "terms">,
+) => payment.state !== "paid" && payment.state !== "closed" && payment.terms === attempt.terms;

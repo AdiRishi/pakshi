@@ -34,17 +34,17 @@ export const missingFields = (fields: AccountFields, stored: Stored): AccountFie
 /** Signs in with everything that belongs to it: a new account, and what the guest had before. */
 const enter = Effect.fnUntraced(function* (
   attemptId: string,
-  accountId: string,
+  account: Pick<AccountRow, "id" | "email">,
   makeAccount: readonly Statement<object>[],
 ) {
   const { batch } = yield* Database;
   const guest = (yield* Call).visitor?.guest ?? null;
-  const session = yield* startSession(accountId);
+  const session = yield* startSession(account.id);
   yield* batch([
     ...(yield* useAttempt(attemptId)),
     ...makeAccount,
     ...session.statements,
-    ...(guest === null ? [] : yield* (yield* GuestMoves).move(guest, accountId)),
+    ...(guest === null ? [] : yield* (yield* GuestMoves).move(guest, account)),
   ]);
   const next: Next = { is: "signed_in", cookies: [session.cookie, noAttempt] };
   return next;
@@ -56,9 +56,9 @@ const enterAs = Effect.fnUntraced(function* (
   account: AccountRow | null,
   given: Stored,
 ) {
-  if (account) return yield* enter(attemptId, account.id, []);
+  if (account) return yield* enter(attemptId, account, []);
   const { row, statements } = yield* newAccount({ email, name: null, fields: given });
-  return yield* enter(attemptId, row.id, statements);
+  return yield* enter(attemptId, row, statements);
 });
 
 /**

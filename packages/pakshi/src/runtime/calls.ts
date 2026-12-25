@@ -51,7 +51,8 @@ function bodyOf(message: CallMessage, files: readonly File[]) {
   return { body };
 }
 
-function refusalOf({ code, fields = [], problems = [], message, fix, collection }: WireRefusal) {
+function refusalOf(refused: WireRefusal) {
+  const { code, fields = [], problems = [], message, fix, collection, rule } = refused;
   // SAFETY: The Runtime has these codes. One from a newer version is still text that code can compare.
   const known = code as RefusalCode;
   const reasons = Object.fromEntries([
@@ -66,8 +67,10 @@ function refusalOf({ code, fields = [], problems = [], message, fix, collection 
   return new RefusalError({
     code: known,
     message,
+    cause: refused,
     fields: reasons,
     ...(fix !== undefined && { fix }),
     ...(collection !== undefined && { collection }),
+    ...(rule !== undefined && { rule }),
   });
 }

@@ -1,0 +1,236 @@
+import { refusalOf } from "@repo/data";
+import type { Language } from "@repo/pages";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+
+import { again, Books } from "../books/books.ts";
+import { together } from "../books/change.ts";
+import { nameFor } from "../books/names.ts";
+import { newAttempt, type Attempt, type Deal, type Payment } from "../books/rows.ts";
+import { actAt } from "../jobs.ts";
+import { compareAfterRestore } from "../notices/compare.ts";
+import type { Entrance, PaymentProvider } from "../provider/index.ts";
+import { chargesAlone, providerNameFor, Providers } from "../providers.ts";
+import { canBePaid } from "../rules/attempts.ts";
+import { deliver } from "../settling/arrive.ts";
+import { checkoutOf } from "../settling/asked.ts";
+import { holdLonger } from "../settling/places.ts";
+import { close, settle } from "../settling/settle.ts";
+import { checkoutFor, pageStaysFor } from "./checkout.ts";
+import { offerFor, textOf, type Offer } from "./offer.ts";
+
+const minute = 60_000;
+const holdAfter = 5 * minute;
+/** An amount holds for as long as the page that shows it can reasonably be open. */
+const offerHolds = 60 * minute;
+
+export interface Confirmation {
+  readonly at: number;
+  /** The offer that the buyer saw, from `textOf`. */
+  readonly seen: string;
+  /** Who pays. The page has checked that they may. */
+  readonly accountId: string | null;
+  readonly email: string | null;
+  readonly name: string | null;
+  /** What they answered about the plans beside this one. */
+  readonly beside: "stop" | "keep" | null;
+  readonly language: Language;
+}
+
+export type Confirmed =
+  | { readonly next: "provider"; readonly entrance: Entrance }
+  /** The money is there or on its way, or there was nothing to charge. */
+  | { readonly next: "wait" }
+  /** The numbers aren't those that the buyer saw. */
+  | { readonly next: "look_again" }
+  | { readonly next: "missing"; readonly what: "beside" }
+  /** The place is taken, or the site no longer sells it. */
+  | { readonly next: "gone" }
+  | { readonly next: "try_later" };
+
+/** The buyer says yes to what the page shows. It works everything out again before anybody pays. */
+export const confirm = Effect.fnUntraced(function* (
+  { id, currency }: Payment,
+  answer: Confirmation,
+) {
+  return yield* providerNameFor(currency).pipe(
+    Effect.andThen(compareAfterRestore),
+    Effect.andThen(again(agree(id, answer))),
+    Effect.catchTags({
+      ProviderUnclear: (error) =>
+        Effect.as(Effect.logWarning("Nobody can pay at the moment", error), {
+          next: "try_later",
+        } as const),
+      RuleBroken: (error) =>
+        refusalOf(error) ? Effect.succeed<Confirmed>({ next: "gone" }) : Effect.die(error),
+    }),
+  );
+});
+
+const agree = Effect.fnUntraced(function* (
+  id: string,
+  { at, seen, accountId, email, name, beside, language }: Confirmation,
+) {
+  const now = yield* Clock.currentTimeMillis;
+  const found = yield* (yield* Books).payments.one(id);
+  if (!found || found.state === "closed") return { next: "gone" } as const;
+  if (found.state !== "open") return { next: "wait" } as const;
+  const payment = {
+    ...found,
+    accountId: accountId ?? found.accountId,
+    buyerEmail: email ?? found.buyerEmail,
+    buyerName: name ?? found.buyerName,
+  };
+  if (at > now || at < now - offerHolds) return { next: "look_again" } as const;
+  const shown = yield* offerFor(payment, at);
+  if (shown.kind === "done") return { next: "wait" } as const;
+  if (shown.kind === "owned" || textOf(shown.offer) !== seen)
+    return { next: "look_again" } as const;
+  const { offer } = shown;
+  if (offer.beside.length && beside === null) return { next: "missing", what: "beside" } as const;
+  const deal = offer.deal && {
+    ...offer.deal,
+    cancels: beside === "stop" ? offer.beside.map((one) => one.id) : [],
+  };
+  return yield* prepare(found, payment, offer, deal, language);
+});
+
+/** Opens a page of the provider, or saves it at once if the provider has nothing to do. */
+const prepare = Effect.fnUntraced(function* (
+  found: Payment,
+  payment: Payment,
+  offer: Offer,
+  deal: Deal | null,
+  language: Language,
+) {
+  const { sql, save, payments, subscriptions, attempts } = yield* Books;
+  const now = yield* Clock.currentTimeMillis;
+  const name = yield* providerNameFor(payment.currency);
+  const provider = yield* (yield* Providers).get(name);
+  const alone = chargesAlone(provider, { minor: payment.price, currency: payment.currency });
+  const amount = deal?.waits ? 0 : offer.due;
+  const keepsCard = payment.every !== null && alone !== null;
+
+  const before = yield* attempts.find(sql`payment_id = ${payment.id}`);
+  for (const attempt of before.filter(canBePaid)) {
+    const isHere = attempt.provider === name && attempt.account === provider.account;
+    if (isHere && isTheSame(attempt, payment, deal, amount, now))
+      return yield* enter(provider, attempt);
+    // Nobody can start a second payment while the first one could still be paid.
+    const outcome =
+      attempt.kind === "charge" || !isHere || attempt.state === "processing"
+        ? yield* settle(attempt.id)
+        : yield* close(provider, attempt);
+    if (outcome === "failed") return { next: "look_again" } as const;
+    return { next: outcome === "unknown" ? "try_later" : "wait" } as const;
+  }
+
+  const who = {
+    accountId: payment.accountId,
+    buyerEmail: payment.buyerEmail,
+    buyerName: payment.buyerName,
+    language: language.tag,
+  };
+  if (amount === 0 && !(keepsCard && alone.savesForNothing)) {
+    const change = yield* deliver({ ...found, ...who }, null, deal).pipe(
+      Effect.catchTag("NotAsAgreed", () => Effect.succeed(null)),
+    );
+    if (!change) return { next: "look_again" } as const;
+    yield* save(together(change, payments.update(payment.id, who)));
+    return { next: "wait" } as const;
+  }
+
+  const number = before.filter(({ kind }) => kind === "checkout").length;
+  const id = yield* nameFor("checkout", payment.id, number);
+  const { currency } = payment;
+  const expiresAt = now + pageStaysFor;
+  const asked = yield* checkoutFor(payment, {
+    id,
+    amount: { minor: amount, currency },
+    expiresAt,
+    keepsCard,
+    language: language.tag,
+  });
+  const attempt = newAttempt({
+    id,
+    paymentId: payment.id,
+    subscriptionId: payment.subscriptionId,
+    kind: "checkout",
+    number,
+    provider: name,
+    account: provider.account,
+    amount,
+    currency,
+    asked: JSON.stringify(asked),
+    terms: payment.terms,
+    deal,
+    expiresAt,
+    lookAt: now + minute,
+    createdAt: now,
+  });
+  const changing = new Set((deal?.stops ?? []).flatMap((stop) => [stop.id, stop.renewsAs]));
+  yield* save(
+    together(
+      payments.change(found, who),
+      yield* holdLonger({ ...found, ...who }, expiresAt + holdAfter),
+      attempts.insert(attempt),
+      yield* actAt("attempt", id, attempt.lookAt),
+      [...changing].map((one) => subscriptions.update(one, { changing: id })),
+    ),
+  );
+  return yield* enter(provider, attempt);
+});
+
+const isTheSame = (
+  attempt: Attempt,
+  { terms, buyerEmail }: Payment,
+  deal: Deal | null,
+  amount: number,
+  now: number,
+) =>
+  attempt.kind === "checkout" &&
+  (attempt.state === "asked" || attempt.state === "open") &&
+  attempt.terms === terms &&
+  attempt.amount === amount &&
+  JSON.stringify(attempt.deal) === JSON.stringify(deal) &&
+  checkoutOf(attempt).buyer.email === buyerEmail &&
+  (attempt.expiresAt ?? 0) > now + holdAfter;
+
+/** Asks the provider for its page. Asking again for the same attempt gives the same page. */
+export const enter = Effect.fnUntraced(function* (provider: PaymentProvider, attempt: Attempt) {
+  const opened = yield* provider.open(checkoutOf(attempt)).pipe(Effect.result);
+  if (opened._tag === "Success") {
+    const { sql } = yield* Books;
+    // Only this attempt's own lines change, and a notice that was faster keeps what it wrote.
+    yield* sql`UPDATE payments_attempts SET theirs = ${opened.success.reference},
+      state = CASE state WHEN 'asked' THEN 'open' ELSE state END WHERE id = ${attempt.id}`;
+    return { next: "provider", entrance: opened.success.entrance } as const;
+  }
+  if (opened.failure._tag === "ProviderRefused")
+    return yield* refusedBy(provider, attempt, opened.failure.message);
+  yield* Effect.logWarning("A provider didn't open its page", opened.failure);
+  const outcome = yield* settle(attempt.id);
+  return { next: outcome === "paid" || outcome === "processing" ? "wait" : "try_later" } as const;
+});
+
+const refusedBy = Effect.fnUntraced(function* (
+  provider: PaymentProvider,
+  attempt: Attempt,
+  message: string,
+) {
+  const { sql, save, alertStaff } = yield* Books;
+  yield* save(
+    together(
+      sql`UPDATE payments_attempts SET state = 'failed', look_at = NULL
+        WHERE id = ${attempt.id} AND state IN ('asked', 'open')`,
+      sql`UPDATE payments_subscriptions SET changing = NULL, version = version + 1
+        WHERE changing = ${attempt.id}`,
+      yield* alertStaff(
+        `refused:${attempt.provider}`,
+        { payment: attempt.paymentId, subscription: attempt.subscriptionId },
+        { _tag: "page_refused", provider: provider.name, said: message },
+      ),
+    ),
+  );
+  return { next: "try_later" } as const satisfies Confirmed;
+});

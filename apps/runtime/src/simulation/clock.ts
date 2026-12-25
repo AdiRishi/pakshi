@@ -2,7 +2,7 @@ import { Database } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
-/** Runs something at the simulated time, which a test can move ahead of the real one. */
+/** Runs something at the simulated time, which a test can choose and move. */
 export const atSimulatedTime = <A, E, R>(work: Effect.Effect<A, E, R>) =>
   Effect.gen(function* () {
     const { sql } = yield* Database;
@@ -28,5 +28,5 @@ export const atSimulatedTime = <A, E, R>(work: Effect.Effect<A, E, R>) =>
 
 export const moveClockTo = Effect.fnUntraced(function* (time: number) {
   const { sql } = yield* Database;
-  yield* sql`UPDATE simulated_clock SET ahead = ${Math.max(0, time - Date.now())}`;
+  yield* sql`UPDATE simulated_clock SET ahead = ${time - Date.now()}`;
 });

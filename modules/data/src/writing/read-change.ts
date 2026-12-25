@@ -114,7 +114,14 @@ export const readChange = Effect.fnUntraced(function* (collection: Collection, a
     case "delete": {
       const condition = yield* readCondition(collection, asked.if);
       return {
-        change: { change: "delete", collection, target, condition, anyway: false } satisfies Change,
+        change: {
+          change: "delete",
+          collection,
+          target,
+          condition,
+          anyway: false,
+          forever: asked.forever === true,
+        } satisfies Change,
         saved: null,
         files: [],
       };

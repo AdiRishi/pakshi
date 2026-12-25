@@ -1,10 +1,11 @@
 import { createHash, randomBytes } from "node:crypto";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 
 import { cloudflare } from "@cloudflare/vite-plugin";
 import { workerCompatibility } from "@repo/definition";
 import type { EnvironmentModuleNode, Plugin, PluginOption } from "vite";
 
+import { guardBrowser } from "./browser-guard.ts";
 import { runtimeWorker } from "./bundled-runtime.ts";
 import { describeBuild } from "./describe.ts";
 import { develop } from "./develop.ts";
@@ -14,7 +15,7 @@ const entry = "virtual:pakshi/worker";
 const entryCode = `
 import { WorkerEntrypoint, WorkflowEntrypoint } from "cloudflare:workers";
 import { createSiteWorker } from "pakshi/worker";
-import handler from "@tanstack/react-start/server-entry";
+import handler from "virtual:tanstack-start-server-entry";
 import { site } from "/src/site.ts";
 
 import.meta.glob("/src/handlers/**/*.{ts,tsx}", { eager: true });
@@ -57,6 +58,7 @@ export function pakshi(): PluginOption {
   if (process.env.VITEST) return import("./vite-test.ts").then(({ testPlugins }) => testPlugins());
 
   let isBuild = false;
+  let siteChanged = () => {};
   let root = process.cwd();
   // Two projects that run at the same time must not find each other's Runtime.
   const project = createHash("sha256").update(root).digest("hex").slice(0, 8);
@@ -85,19 +87,31 @@ export function pakshi(): PluginOption {
         map: null,
       }),
     },
-    /** A handler registers with the site once, so the site has to start again with it. */
-    hotUpdate({ file, modules }) {
-      if (!file.startsWith(join(root, "src/handlers"))) return;
-      const site = this.environment.moduleGraph.getModulesByFile(join(root, "src/site.ts"));
-      return [...modules, ...(site ?? new Set<EnvironmentModuleNode>())];
+    hotUpdate: {
+      order: "post",
+      /** The site loads again as a whole, and once for all files that are saved together. */
+      handler({ modules, timestamp }) {
+        if (this.environment.name !== "ssr" || !modules.length) return;
+        const invalidated = new Set<EnvironmentModuleNode>();
+        for (const module of modules)
+          this.environment.moduleGraph.invalidateModule(module, invalidated, timestamp);
+        siteChanged();
+        return [];
+      },
     },
     async configureServer(server) {
-      await develop(server, {
+      const development = await develop(server, {
         worker: await runtimeWorker(),
         secret,
         name: runtimeName,
         secrets: new Set(secrets.keys()),
       });
+      siteChanged = development.siteChanged;
+      return () => {
+        server.middlewares.use((request, _, goOn) => {
+          development.waitForSite(request).then(goOn, goOn);
+        });
+      };
     },
     buildApp: {
       order: "post",
@@ -107,6 +121,7 @@ export function pakshi(): PluginOption {
 
   return [
     joinSite,
+    guardBrowser(),
     cloudflare({
       inspectorPort: false,
       persistState: { path: ".pakshi/site" },

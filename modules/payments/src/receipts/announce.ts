@@ -1,0 +1,43 @@
+import type { Json } from "@repo/definition";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+
+import { Books, type About } from "../books/books.ts";
+import { together } from "../books/change.ts";
+import { nameFor } from "../books/names.ts";
+import { actAt } from "../jobs.ts";
+
+export const newsKinds = [
+  /** Money arrived, or a sale for nothing was saved. */
+  "paid",
+  /** They took a plan that starts when an older one ends. */
+  "starts_later",
+  "refunded",
+  "payment_failed",
+  /** The buyer has to pay this one through a link. */
+  "to_pay",
+  "cancelled",
+  "ended",
+  /** The money came for something that is gone, and all of it goes back. */
+  "came_too_late",
+] as const;
+
+/**
+ * Saves that the site or the buyer has something to hear, and the job that tells them. `once` names
+ * the occasion, so that they hear of it a single time.
+ */
+export const announce = Effect.fnUntraced(function* (
+  what: (typeof newsKinds)[number],
+  once: readonly (string | number)[],
+  { payment = null, subscription = null }: About,
+  details: Json = {},
+) {
+  const { sql } = yield* Books;
+  const id = yield* nameFor("news", what, ...once);
+  return together(
+    sql`INSERT INTO payments_news (id, what, payment_id, subscription_id, details, created_at)
+      VALUES (${id}, ${what}, ${payment}, ${subscription}, ${JSON.stringify(details)},
+        ${yield* Clock.currentTimeMillis}) ON CONFLICT DO NOTHING`,
+    yield* actAt("news", id),
+  );
+});

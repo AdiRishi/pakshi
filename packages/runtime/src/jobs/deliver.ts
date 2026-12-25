@@ -7,6 +7,7 @@ import * as Exit from "effect/Exit";
 import type { Call } from "../calls/call.ts";
 import { Database } from "../database/database.ts";
 import { Refusal } from "../refusal.ts";
+import type { Words } from "../words.ts";
 import type { JobMessage } from "./jobs.ts";
 
 const firstRetrySeconds = 20;
@@ -30,13 +31,18 @@ export const deliver = Effect.fn("deliver")(
   ) {
     const { sql } = yield* Database;
     const { id, name, payload } = message;
-    const record = Effect.fnUntraced(function* (status: "retrying" | "failed", error: string) {
+    const record = Effect.fnUntraced(function* (
+      status: "retrying" | "failed",
+      error: string,
+      reason: Words | null,
+    ) {
+      const words = reason && JSON.stringify(reason);
       const now = yield* Clock.currentTimeMillis;
       // A job with a key can be saved again with newer data, so only a first attempt replaces it.
-      yield* sql`INSERT INTO pakshi_jobs_failed (id, name, payload, status, attempts, error, failed_at)
-        VALUES (${id}, ${name}, ${JSON.stringify(payload)}, ${status}, ${attempts}, ${error}, ${now})
+      yield* sql`INSERT INTO pakshi_jobs_failed (id, name, payload, status, attempts, error, words, failed_at)
+        VALUES (${id}, ${name}, ${JSON.stringify(payload)}, ${status}, ${attempts}, ${error}, ${words}, ${now})
         ON CONFLICT (id) DO UPDATE SET status = excluded.status, attempts = excluded.attempts,
-          error = excluded.error, failed_at = excluded.failed_at,
+          error = excluded.error, words = excluded.words, failed_at = excluded.failed_at,
           payload = CASE WHEN ${attempts} = 1 THEN excluded.payload ELSE payload END`;
     });
     if (dead) {
@@ -55,6 +61,7 @@ export const deliver = Effect.fn("deliver")(
     yield* record(
       hopeless ? "failed" : "retrying",
       error instanceof Error ? error.message : String(error),
+      hopeless ? (error.words ?? null) : null,
     );
     return hopeless;
   },

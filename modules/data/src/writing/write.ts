@@ -4,6 +4,7 @@ import { Database, Events, Refusal, type RuleBroken } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import type { Statement } from "effect/sql/Statement";
 
 import type { DataInput, Row } from "../contract/index.ts";
 import { notifyAbout } from "../forms/notify.ts";
@@ -24,9 +25,12 @@ const mostAtOnce = 100;
 
 /**
  * Saves all changes or none. What it returns was read in the same batch, so nothing can fail
- * between saving a record and telling the site about it.
+ * between saving a record and telling the site about it. `also` has to happen with it.
  */
-export const write = Effect.fnUntraced(function* ({ changes }: DataInput<"data.write">) {
+export const write = Effect.fnUntraced(function* (
+  { changes }: DataInput<"data.write">,
+  also: readonly Statement<object>[] = [],
+) {
   if (changes.length > mostAtOnce)
     return yield* new Refusal({
       code: "too_many",
@@ -66,6 +70,7 @@ export const write = Effect.fnUntraced(function* ({ changes }: DataInput<"data.w
     ...statements,
     ...ready.flatMap(({ files }) => files),
     ...events.flat(),
+    ...also,
     ...results,
   ]).pipe(Effect.catchTag("RuleBroken", explain));
   const found = rows.slice(rows.length - results.length);

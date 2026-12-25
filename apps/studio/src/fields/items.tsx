@@ -1,4 +1,4 @@
-import { labelOf, startOf, type Fields, type Json } from "@repo/definition";
+import { blockLabelOf, startOf, type Fields, type Json } from "@repo/definition";
 import { CircleAlert, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -46,7 +46,7 @@ export function ItemsField(props: EditProps<"list" | "blocks">) {
     return "";
   };
   const nameOf = (item: Item) =>
-    [field.kind === "blocks" && labelOf(typeOf(item), {}), summaryOf(item)]
+    [field.kind === "blocks" && blockLabelOf(field, typeOf(item)), summaryOf(item)]
       .filter(Boolean)
       .join(", ") || t("fields.newItem");
 
@@ -108,7 +108,7 @@ export function ItemsField(props: EditProps<"list" | "blocks">) {
             summary={
               <span className="flex min-w-0 flex-1 items-baseline gap-3">
                 {field.kind === "blocks" && (
-                  <span className="shrink-0 font-medium">{labelOf(typeOf(item), {})}</span>
+                  <span className="shrink-0 font-medium">{blockLabelOf(field, typeOf(item))}</span>
                 )}
                 <span className={field.kind === "blocks" ? "text-muted truncate" : "truncate"}>
                   {summaryOf(item) || (field.kind === "list" && t("fields.newItem"))}
@@ -165,7 +165,7 @@ export function ItemsField(props: EditProps<"list" | "blocks">) {
             <Menu trigger={<Button icon={<Plus aria-hidden />}>{t("fields.addPart")}</Button>}>
               {Object.entries(field.types).map(([type, fields]) => (
                 <MenuItem key={type} onClick={() => add(fields, { type })}>
-                  {labelOf(type, {})}
+                  {blockLabelOf(field, type)}
                 </MenuItem>
               ))}
             </Menu>

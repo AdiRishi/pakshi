@@ -1,3 +1,5 @@
+import type { WireRefusal } from "@repo/definition";
+
 export type RefusalCode =
   /** A value breaks a rule of its field. `fields` says which. */
   | "invalid"
@@ -22,6 +24,8 @@ export interface Refusal<C extends RefusalCode = RefusalCode> extends Error {
   readonly fix: string;
   /** The collection that refused, which is useful after `site.batch`. */
   readonly collection: string | null;
+  /** The `name` of the rule in `capacity` that is full, if you gave it one. */
+  readonly rule: string | null;
   /** What is wrong, by field. Empty when no field is to blame. */
   readonly fields: { readonly [name: string]: string };
 }
@@ -31,6 +35,9 @@ interface Reason<C extends RefusalCode> {
   readonly message: string;
   readonly fix?: string;
   readonly collection?: string | null;
+  readonly rule?: string | null;
+  /** The refusal as the Runtime sent it, with its words for staff. */
+  readonly cause?: WireRefusal;
   readonly fields?: { readonly [name: string]: string };
 }
 
@@ -39,13 +46,18 @@ export class RefusalError<C extends RefusalCode> extends Error implements Refusa
   readonly code: C;
   readonly fix: string;
   readonly collection: string | null;
+  readonly rule: string | null;
   readonly fields: { readonly [name: string]: string };
+  override readonly cause: WireRefusal | undefined;
 
-  constructor({ code, message, fix = "", collection = null, fields = {} }: Reason<C>) {
+  constructor(reason: Reason<C>) {
+    const { code, message, fix = "", collection = null, rule = null, fields = {}, cause } = reason;
     super(message);
+    this.cause = cause;
     this.code = code;
     this.fix = fix;
     this.collection = collection;
+    this.rule = rule;
     this.fields = fields;
   }
 }

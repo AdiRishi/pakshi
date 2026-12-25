@@ -43,7 +43,13 @@ export function changesOf(scope: Scope, name: string, mine: boolean) {
         key: encode(key, files),
         values: encode(values, files),
       }) satisfies Change,
-    delete: (id: string, options: Condition | undefined) =>
-      ({ change: "delete", ...target, id, ...condition(options) }) satisfies Change,
+    delete: (id: string, options: Condition & { readonly forever?: boolean } = {}) =>
+      ({
+        change: "delete",
+        ...target,
+        id,
+        ...condition(options),
+        forever: options.forever ?? false,
+      }) satisfies Change,
   };
 }

@@ -1,0 +1,88 @@
+import { Call, Refusal } from "@repo/runtime";
+import * as Effect from "effect/Effect";
+
+import { recordFor, type Payment } from "../books/rows.ts";
+import type { OneRecord, PaymentsInput } from "../contract/index.ts";
+import { opensOf } from "../rules/opens.ts";
+import type { Sale } from "../rules/purchase.ts";
+import type { RecordName } from "../rules/taking-over.ts";
+
+export const invalid = (message: string, fix?: string) =>
+  new Refusal({ code: "invalid", message, ...(fix !== undefined && { fix }) });
+
+export function nameOf(record: OneRecord): RecordName {
+  const [entry = ["", ""]] = Object.entries(record);
+  return { collection: entry[0], id: entry[1] };
+}
+
+const hasEmptyList = (lists: { readonly [collection: string]: string | readonly unknown[] }) => {
+  const all = Object.values(lists);
+  return !all.length || all.some((list) => !list.length);
+};
+
+/** Checks what the site wants to sell, and writes it in one form. */
+export const readSale = Effect.fnUntraced(function* (input: PaymentsInput<"payments.start">) {
+  const { title, amount, creates, opens, until, every, first, once } = input;
+  const { definition } = (yield* Call).release;
+  const [minor, currency] = amount.$money;
+  if (minor < 0) return yield* invalid("An amount can't be below zero.");
+  if (every !== null && minor === 0)
+    return yield* invalid("A payment that comes back needs an amount above zero.");
+  if (first && every === null)
+    return yield* invalid(
+      "first is the price of the first month or year, so it needs every.",
+      'Pass every: "month" or every: "year", or leave first out.',
+    );
+  if (first && (first.$money[1] !== currency || first.$money[0] < 0))
+    return yield* invalid(`first is an amount in ${currency}, as amount is, and zero at least.`);
+  if (creates && hasEmptyList(creates))
+    return yield* invalid("creates has an empty list.", "Leave creates out, or name a record.");
+  if (opens && hasEmptyList(opens))
+    return yield* invalid("opens has an empty list.", "Leave opens out, or name what it opens.");
+  if (opens && !definition.accounts)
+    return yield* invalid(
+      "A sale can only open something for an account.",
+      'Add accounts: { join: "anyone" } to defineSite in src/site.ts.',
+    );
+  const unknown = Object.keys(opens ?? {}).find((name) => !(name in definition.collections));
+  if (unknown !== undefined)
+    return yield* invalid(`opens names "${unknown}", which isn't in data.`);
+  if (until && (!opens || every !== null))
+    return yield* invalid("until says when access ends, so it needs opens and no every.");
+  if (input.for && (creates || (once === null) === (every === null)))
+    return yield* invalid(
+      "A payment for a record is a bill with a name, or it comes back.",
+      'Pass once, as in once: "rest", or every.',
+    );
+  if (once !== null && !input.for)
+    return yield* invalid("once names a bill, so it needs for, with the record that it is for.");
+  const records = Object.entries(creates ?? {}).flatMap(([collection, list]) =>
+    list.map((values) => ({ collection, id: crypto.randomUUID(), values })),
+  );
+  if (every !== null && records.length > 1)
+    return yield* invalid("A payment that comes back creates one record.");
+  return {
+    title,
+    amount: { minor, currency },
+    creates: records,
+    opens: opens && opensOf(opens),
+    until: until && Date.parse(until.$date),
+    every,
+    first: first && first.$money[0],
+    for: input.for && nameOf(input.for),
+    once,
+  } satisfies Sale;
+});
+
+/** For the page, which shows the same thing that the site started. */
+export const saleOf = (payment: Payment): Omit<Sale, "creates"> & Pick<Payment, "creates"> => ({
+  title: payment.title,
+  amount: { minor: payment.price, currency: payment.currency },
+  creates: payment.creates,
+  opens: payment.opens,
+  until: payment.opensUntil,
+  every: payment.every,
+  first: payment.firstPrice,
+  for: recordFor(payment),
+  once: payment.once,
+});

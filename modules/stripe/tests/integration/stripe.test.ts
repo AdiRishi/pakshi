@@ -1,0 +1,170 @@
+import type { Charge, SavedMethod } from "@repo/payments/provider";
+import { checkoutOf, Connection, now, providerCases } from "@repo/payments/provider-cases";
+import * as Redacted from "effect/Redacted";
+import { expect, it } from "vitest";
+
+import { currencies, theirs } from "../../src/currencies.ts";
+import { make } from "../../src/index.ts";
+import {
+  account,
+  key,
+  type Notified,
+  PretendStripe,
+  signed,
+  webhookSecret,
+} from "../pretend-stripe.ts";
+
+const withKey = (secretKey: string) =>
+  make({
+    STRIPE_ACCOUNT: Redacted.make(account),
+    STRIPE_SECRET_KEY: Redacted.make(secretKey),
+    STRIPE_WEBHOOK_SECRET: Redacted.make(webhookSecret),
+  });
+
+providerCases(
+  () => ({
+    provider: withKey(key),
+    withWrongKey: withKey("wrong-key"),
+    company: new PretendStripe(),
+  }),
+  {
+    currency: "GBP",
+    // From https://docs.stripe.com/currencies#special-cases and the lists around it.
+    amounts: [
+      { currency: "GBP", minor: 1999, asked: "1999" },
+      { currency: "JPY", minor: 500, asked: "500" },
+      { currency: "ISK", minor: 5, asked: "500" },
+      { currency: "UGX", minor: 5, asked: "500" },
+      { currency: "HUF", minor: 50_000, asked: "50000" },
+      { currency: "KWD", minor: 1230, asked: "1230" },
+    ],
+  },
+);
+
+it("counts test keys as an account of their own", () => {
+  expect(withKey("rk_live_x").account).toBe(account);
+  expect(withKey("rk_test_x").account).toBe(`test:${account}`);
+});
+
+it("counts each currency as Pakshi does, or in smaller units", () => {
+  const others = currencies
+    .map((currency) => [currency, theirs({ minor: 1, currency })] as const)
+    .filter(([, units]) => units !== 1);
+  expect(Object.fromEntries(others)).toEqual({ ISK: 100, UGX: 100 });
+});
+
+const agreement = {
+  every: "month",
+  amount: { minor: 1200, currency: "GBP" },
+  most: { minor: 1500, currency: "GBP" },
+  description: "Choir membership, £12 a month",
+} as const;
+
+/** A buyer who has paid once and agreed to more. */
+async function member() {
+  const stripe = new PretendStripe();
+  const provider = withKey(key);
+  const { run, fail } = new Connection(stripe);
+  const checkout = checkoutOf("GBP", { agreement });
+  await run(provider.open(checkout));
+  stripe.pay(checkout.id);
+  const standing = await run(provider.look(checkout));
+  if (standing?.state !== "paid" || !standing.method) throw new Error("The card was not saved.");
+  return { stripe, provider, run, fail, payment: standing.reference, method: standing.method };
+}
+const chargeOf = (method: SavedMethod): Charge => ({
+  id: crypto.randomUUID(),
+  amount: agreement.amount,
+  description: agreement.description,
+  method,
+  buyer: { email: "asha@home.example", name: "Asha Rao" },
+});
+
+it("shows the buyer everything in the basket", async () => {
+  const stripe = new PretendStripe();
+  await new Connection(stripe).run(withKey(key).open(checkoutOf("GBP")));
+  const form = stripe.sessions[0]?.form;
+  expect(form?.get("line_items[0][price_data][product_data][name]")).toBe("Printed map");
+  expect(form?.get("line_items[0][price_data][unit_amount]")).toBe("1750");
+  expect(form?.get("line_items[1][price_data][product_data][name]")).toBe("Postage");
+  expect(form?.get("line_items[1][price_data][unit_amount]")).toBe("250");
+});
+
+it("takes the right sum for a basket with a discount, which Stripe has no line for", async () => {
+  const stripe = new PretendStripe();
+  const checkout = checkoutOf("GBP", {
+    lines: [
+      { title: "Printed map", amount: { minor: 2500, currency: "GBP" } },
+      { title: "Voucher", amount: { minor: -500, currency: "GBP" } },
+    ],
+  });
+  await new Connection(stripe).run(withKey(key).open(checkout));
+  expect(stripe.amountOf(checkout.id)).toBe("2000");
+});
+
+it("charges the saved card once, also when it is asked again after Stripe forgot the name", async () => {
+  const { stripe, provider, run, method } = await member();
+  expect(method.label).toBe("Visa 4242");
+  const charge = chargeOf(method);
+  expect(await run(provider.lookCharge(charge))).toBeNull();
+  const paid = await run(provider.charge(charge));
+  expect(paid).toMatchObject({ state: "paid", method });
+  stripe.answered.clear();
+  expect(await run(provider.charge(charge))).toEqual(paid);
+  expect(await run(provider.lookCharge(charge))).toEqual(paid);
+  expect(stripe.intents.filter(({ amount }) => amount === 1200)).toHaveLength(1);
+});
+
+it.each([
+  ["insufficient_funds", "failed"],
+  ["authentication_required", "needs_buyer"],
+  ["revocation_of_all_authorizations", "revoked"],
+])("tells a declined card (%s) from an agreement that is over", async (code, state) => {
+  const { stripe, provider, run, method } = await member();
+  stripe.decline = code;
+  const charge = chargeOf(method);
+  expect(await run(provider.charge(charge))).toMatchObject({ state });
+  expect(await run(provider.lookCharge(charge))).toMatchObject({ state });
+});
+
+it("refunds once, and lists what went back from the dashboard and through the bank", async () => {
+  const { stripe, provider, run, fail, payment } = await member();
+  const refund = { id: crypto.randomUUID(), payment, amount: { minor: 500, currency: "GBP" } };
+  expect(await run(provider.refund(refund))).toEqual({ state: "done", at: now });
+  stripe.answered.clear();
+  expect(await run(provider.refund(refund))).toEqual({ state: "done", at: now });
+  const tooMuch = { ...refund, id: "another", amount: { minor: 9000, currency: "GBP" } };
+  expect(await fail(provider.refund(tooMuch))).toMatchObject({ _tag: "ProviderRefused" });
+
+  const created = now.getTime() / 1000;
+  const more = { payment_intent: payment, amount: 300, currency: "gbp", created };
+  stripe.refunds.push({ ...more, id: "re_dashboard", status: "succeeded", metadata: {} });
+  for (const status of ["needs_response", "won", "warning_needs_response"])
+    stripe.disputes.push({ ...more, id: `du_${status}`, status });
+  const taken = await run(provider.takenBack(payment));
+  expect(new Set(taken.map(({ id, why, amount }) => [id, why, amount.minor]))).toEqual(
+    new Set([
+      [refund.id, "refund", 500],
+      ["re_dashboard", "refund", 300],
+      ["du_needs_response", "dispute", 300],
+    ]),
+  );
+});
+
+it("reads who a notice is about, and doesn't take an old one again", async () => {
+  const provider = withKey(key);
+  const { run, fail } = new Connection(new PretendStripe());
+  const about = async (object: Notified) => run(provider.readNotice(await signed(object)));
+  expect(await about({ metadata: { pakshi_charge: "c1" } })).toEqual({ about: "charge", id: "c1" });
+  expect(await about({ metadata: { pakshi_refund: "r1" }, payment_intent: "pi_1" })).toEqual({
+    about: "refund",
+    id: "r1",
+  });
+  expect(await about({ metadata: {}, payment_intent: "pi_1" })).toEqual({
+    about: "payment",
+    reference: "pi_1",
+  });
+  expect(await about({ id: "cus_1" })).toBeNull();
+  const old = await signed({}, now.getTime() / 1000 - 600);
+  expect(await fail(provider.readNotice(old))).toMatchObject({ _tag: "NoticeForged" });
+});

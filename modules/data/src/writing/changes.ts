@@ -57,10 +57,18 @@ export type Change = { readonly collection: Collection } & (
       readonly condition: Condition | null;
       /** Goes on when something points at it that would stop anybody else. */
       readonly anyway: boolean;
+      /** Takes it out of the database, also if somebody deleted it before. */
+      readonly forever: boolean;
     }
   /** Makes a deleted one a record again. */
   | { readonly change: "bringBack"; readonly target: Target; readonly version: string }
   | { readonly change: "release"; readonly target: Target }
+  | {
+      /** Makes a record out of its hold, or holds it for longer. It works after the hold ran out. */
+      readonly change: "keep";
+      readonly id: string;
+      readonly hold: NewRecord["hold"];
+    }
 );
 
 export type ChangeOf<Kind extends Change["change"]> = Extract<Change, { readonly change: Kind }>;

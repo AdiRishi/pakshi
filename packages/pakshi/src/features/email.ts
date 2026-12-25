@@ -11,11 +11,17 @@ export interface Email {
     subject: string;
     /** Plain paragraphs. An empty line starts a new one. Pakshi adds the site's name and turns web addresses into links. */ text: string;
     replyTo?: string;
+    /**
+     * For letters to many people: the address of a page where this reader stops them, as in
+     * `reader.link.url`. Gmail and others then show a button of their own, which sends a POST there
+     * without cookies, so that page needs a server route that answers it. Name the address in `text` too.
+     */
+    unsubscribe?: string;
     once?: string;
   }): Promise<void>;
 }
 
 export const emailClient = ({ ask }: Scope): Email => ({
-  send: async ({ to, subject, text, replyTo = null, once = null }) =>
-    ask("email.send", { to, subject, text, replyTo, once }),
+  send: async ({ to, subject, text, replyTo = null, unsubscribe = null, once = null }) =>
+    ask("email.send", { to, subject, text, replyTo, unsubscribe, once }),
 });

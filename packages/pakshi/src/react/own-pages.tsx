@@ -24,3 +24,21 @@ export function Account(): ReactNode {
   // What grows is below the screen, so the page doesn't jump.
   return <PageFrame src="/pakshi/account" title="Your account" room="100svh" />;
 }
+
+/**
+ * Pakshi's payment page, for a page of your own. Give the path of yours in
+ * `pages: { payment: "/pay" }`. The `url` of a payment then leads there, and visitors go on to the
+ * page that the payment names when they have paid.
+ */
+export function Payment(): ReactNode {
+  const payment = useLocation({
+    select: ({ searchStr }) => new URLSearchParams(searchStr).get("pay") ?? "",
+  });
+  return (
+    <PageFrame
+      src={`/pakshi/pay/${encodeURIComponent(payment)}`}
+      title="Your payment"
+      room="32rem"
+    />
+  );
+}

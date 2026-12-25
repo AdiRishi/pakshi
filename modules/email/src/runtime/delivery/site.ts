@@ -30,7 +30,11 @@ export const siteDelivery = Layer.effect(
               }),
           ),
         );
-        if (outcome) return yield* new DeliveryRefused({ message: outcome.refused });
+        if (outcome)
+          return yield* new DeliveryRefused({
+            message: "The email provider refused the email.",
+            words: { en: outcome.refused, fr: outcome.refused },
+          });
       }),
     });
   }),

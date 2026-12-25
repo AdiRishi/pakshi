@@ -1,7 +1,8 @@
 import type { SiteDefinition } from "@repo/definition";
 import { SiteDefinitionSchema } from "@repo/definition/schema";
 import { simulatedEmailMigrations } from "@repo/email/runtime";
-import type { Refusal } from "@repo/runtime";
+import { pretendMigrations } from "@repo/payments/pretend";
+import { Refusal } from "@repo/runtime";
 import {
   activateRelease,
   addRelease,
@@ -18,7 +19,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
-import { bindings } from "../bindings.ts";
+import { bindings, settingValues } from "../bindings.ts";
 import { calling, Host } from "../calling.ts";
 import { modules, whenLive } from "../modules.ts";
 import { simulationMigrations } from "../simulation/queue.ts";
@@ -34,8 +35,26 @@ const prepareModules = (definition: SiteDefinition) =>
     discard: true,
   });
 
-const refused = ({ message }: Refusal | MigrationFailed) =>
-  Effect.succeed(HttpServerResponse.jsonUnsafe({ refused: message }, { status: 422 }));
+/** A simulated Runtime talks to nobody, so it needs no keys. */
+const checkSettings = Effect.fnUntraced(function* (definition: SiteDefinition) {
+  if (bindings.SIMULATED) return;
+  const missing = modules
+    .flatMap(({ settings }) => settings?.(definition) ?? [])
+    .filter((name) => !settingValues[name]);
+  if (missing.length)
+    return yield* new Refusal({
+      code: "invalid",
+      message: `This site needs ${missing.length === 1 ? "a value" : "values"} that only you have. Set ${missing.length === 1 ? "it" : "them"}, and deploy again:`,
+      fix: missing.map((name) => `\n  pakshi secret set ${name}`).join(""),
+    });
+});
+
+const refused = (error: Refusal | MigrationFailed) => {
+  const fix = error._tag === "Refusal" && error.fix !== undefined ? ` ${error.fix}` : "";
+  return Effect.succeed(
+    HttpServerResponse.jsonUnsafe({ refused: error.message + fix }, { status: 422 }),
+  );
+};
 
 const status = HttpRouter.add(
   "GET",
@@ -65,10 +84,11 @@ const prepare = HttpRouter.add(
       const definition = yield* decodeDefinition(yield* request.json);
       const simulation = {
         id: "simulation",
-        migrations: [...simulationMigrations, ...simulatedEmailMigrations],
+        migrations: [...simulationMigrations, ...simulatedEmailMigrations, ...pretendMigrations],
       };
       const all = bindings.SIMULATED ? [...modules, simulation] : modules;
       yield* migrate(all.map(({ id, migrations }) => ({ module: id, migrations })));
+      yield* checkSettings(definition);
       yield* prepareModules(definition);
       return HttpServerResponse.jsonUnsafe({ release: yield* addRelease(definition) });
     }).pipe(Effect.catchTags({ Refusal: refused, MigrationFailed: refused })),

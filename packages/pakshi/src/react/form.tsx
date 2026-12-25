@@ -15,7 +15,7 @@ import { QuestionInput } from "./question-input.tsx";
 import { formPath } from "./questions.ts";
 
 /** What the Runtime answers to a browser with JavaScript. */
-type Answer = { readonly sent: true } | Problems;
+export type FormAnswer = { readonly sent: true } | Problems;
 interface Problems {
   readonly message: string;
   readonly errors: { readonly [field: string]: string };
@@ -23,7 +23,7 @@ interface Problems {
 
 const unreachable: Problems = { message: "This couldn't be sent. Please try again.", errors: {} };
 
-async function send(to: string, body: FormData): Promise<Answer> {
+async function send(to: string, body: FormData): Promise<FormAnswer> {
   try {
     const response = await fetch(formPath(to), {
       method: "POST",
@@ -31,7 +31,7 @@ async function send(to: string, body: FormData): Promise<Answer> {
       headers: { Accept: "application/json" },
     });
     // SAFETY: Only the Runtime answers here, always in this form.
-    return (await response.json()) as Answer;
+    return (await response.json()) as FormAnswer;
   } catch {
     return unreachable;
   }

@@ -3,7 +3,7 @@ title: "Content that staff write"
 description: "Articles, team pages, recipes and the homepage, with drafts, references, page sections and languages."
 ---
 
-Staff write content in Studio. Your code reads what is published. Code can't create, change or publish it. To bring in the articles of an old website, [import them](./import.mdx).
+Staff write content in Studio. Your code reads what is published. Code can't create, change or publish it. To bring in the articles of an old website, or the first texts of a new one, [import them](./import.mdx).
 
 - `content()` is for many entries of one kind: articles, courses, events.
 - `single()` is for something that exists once: the homepage, the opening hours, the prices.
@@ -128,7 +128,7 @@ When staff change the address of a published entry, the old address leads to the
 
 ## Rules that cost people time
 
-- **A new site has no content.** A `single()` gives its defaults until staff publish it. If a required field has no default, `get` throws and names the field. So give every field of a `single()` a `default` or `optional: true`, unless the page can wait for staff. Text, numbers, booleans and selects can have a default. Pictures, dates, money, lists and formatted text can't.
+- **A new site has no content.** Fill it with [`pakshi import`](./import.mdx), or let staff write it. A `single()` gives its defaults until somebody publishes it. If a required field has no default, `get` throws and names the field. So give every field of a `single()` a `default` or `optional: true`, unless the page can wait for staff. Text, numbers, booleans, selects and times of day can have a default. Pictures, dates, money, lists and formatted text can't.
 - **A field is required unless you say `optional: true`.** An empty optional field reads as `null`.
 - **`list()` brings 25 entries.** See [Read](./records.mdx#read) for filters, sorting, pages of a list and `all()`, which work the same here.
 - **A reference is a field that ends in `Id`,** or in `Ids` with `many: true`. `include: { authors: true }` adds the entries. One that isn't published is `null`, or missing from the list.
@@ -143,6 +143,8 @@ When staff change the address of a published entry, the old address leads to the
 | `field.list({ fields })` | Items of one shape that staff add and drag, such as lessons or opening hours. A list can hold another list. |
 | `field.blocks({ types })` | Sections of different shapes, for a page that staff put together. |
 | `field.richText({ blocks })` | A quote or a video between two paragraphs. |
+
+Staff read the name of a section or a block, made from its name in your code. To choose other words, give it a `label` and its `fields`: `{ quote: { label: "Citation", fields: { words: field.text() } } }`. Reading it stays the same.
 
 Each item has an `id` that stays the same when staff move it, so a record can point at it. `type` says which kind of section it is:
 
@@ -172,7 +174,9 @@ export const Sections = ({ sections }: Pick<Page, "sections">) =>
 
 ## Several languages
 
-List them in `languages`, put `$language` in each `path`, and mark the fields that differ with `translated: true`. Every read of content then needs a `language`, and brings what is published in it.
+List them in `languages`, put `$language` in each `path`, and mark the fields that differ with `translated: true`. Every read of `content()` then needs a `language`, and brings what is published in it.
+
+A field without `translated` has one value for all languages. When staff change it in one language, it changes in all of them.
 
 ```ts
 const languages = ["en", "fr"] as const;
@@ -182,6 +186,13 @@ const bilingual = defineSite({
   timeZone: "Indian/Mauritius",
   languages,
   data: {
+    home: single({
+      fields: {
+        welcome: field.text({ translated: true, default: { en: "Welcome", fr: "Bienvenue" } }),
+        photo: field.image({ optional: true }),
+      },
+    }),
+    hours: single({ fields: { opens: field.time({ default: "09:00" }) } }),
     articles: content({
       path: "/$language/news/$slug",
       fields: {
@@ -193,11 +204,37 @@ const bilingual = defineSite({
   },
 });
 
-const readArticle = (language: (typeof languages)[number], slug: string) =>
+type Language = (typeof languages)[number];
+
+const readArticle = (language: Language, slug: string) =>
   bilingual.data.articles.get({ slug }, { language });
+const readHome = (language: Language) => bilingual.data.home.get({ language });
+// Nothing in it is translated, so it needs no language.
+const readHours = () => bilingual.data.hours.get();
+
+/** The French articles, in this language where they are translated. */
+async function listForEveryone(language: Language) {
+  const { items: originals } = await bilingual.data.articles.list({ language: "fr", limit: 20 });
+  const ids = originals.map(({ id }) => id);
+  const { items: translations } = await bilingual.data.articles.list({
+    language,
+    where: { id: { in: ids } },
+  });
+  return originals.map(
+    (original) => translations.find(({ id }) => id === original.id) ?? original,
+  );
+}
 ```
 
 A route is then called `src/routes/$language.news.$slug.tsx`. Check `params.language` with `z.enum(languages)` in the server function. `article.languages` says in which languages an entry is published, and `seoHead` tells search engines.
+
+A `single()` that is published in one language has its untranslated fields in every language. Its translated fields have their defaults in a language that isn't published yet. The `default` of a translated text can be one text, or one for each language.
+
+### Show the original where there is no translation
+
+`list` leaves out what isn't published in the language. To show the French articles to English readers too, read them in French, read their translations by ID, and take the translation where there is one, as `listForEveryone` does above.
+
+Each entry has the `url` of its own language, so the link of an untranslated article leads to the French page.
 
 ## Limit what staff can plan
 

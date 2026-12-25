@@ -62,18 +62,26 @@ export const settle = atSimulatedTime(Effect.andThen(runClock, drain));
 
 const Due = Schema.Struct({ at: Schema.NullOr(Schema.Int) });
 
+const day = 86_400_000;
+
 /** When a schedule, a saved job or a queued one is due next. */
-export const readNextDue = Effect.gen(function* () {
-  const { sql } = yield* Database;
-  return yield* SqlSchema.findOne({
-    Request: Schema.Void,
-    Result: Due,
-    execute: () => sql`SELECT min(at) AS at FROM (
-      SELECT next_at AS at FROM pakshi_schedules
-      UNION ALL SELECT due_at FROM pakshi_jobs_saved
-      UNION ALL SELECT due_at FROM simulated_queue)`,
-  })();
-});
+export const readNextDue = atSimulatedTime(
+  Effect.gen(function* () {
+    const { sql } = yield* Database;
+    const now = yield* Clock.currentTimeMillis;
+    return yield* SqlSchema.findOne({
+      Request: Schema.Void,
+      Result: Due,
+      // Pakshi's own schedules look for what was left behind, and each stop runs those that are due.
+      // So the clock stops for them once a day, and a year passes in seconds.
+      execute: () => sql`SELECT min(at) AS at FROM (
+        SELECT CASE WHEN name LIKE 'site.%' THEN next_at ELSE max(next_at, ${now + day}) END AS at
+          FROM pakshi_schedules
+        UNION ALL SELECT due_at FROM pakshi_jobs_saved
+        UNION ALL SELECT due_at FROM simulated_queue)`,
+    })();
+  }),
+);
 
 /** A year with a job every minute would take an hour. A daily job still runs on each day of it. */
 const mostStops = 1000;

@@ -169,6 +169,8 @@ export function askFor(fields: AccountFields, asking: Asking): readonly Part[] {
         });
       case "date":
         return parts.input({ ...about, value: first, attributes: { type: "date" } });
+      case "time":
+        return parts.input({ ...about, value: first, attributes: { type: "time" } });
       case "datetime":
         return parts.input({ ...about, value: first, attributes: { type: "datetime-local" } });
       case "boolean":

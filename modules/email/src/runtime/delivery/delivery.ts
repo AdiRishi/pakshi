@@ -4,11 +4,17 @@ import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-/** Nobody will get this email, however often it is tried. The message is for staff. */
+/**
+ * Nobody will get this email, however often it is tried. The words tell staff why, and may name the
+ * reader. The message goes to the log, so it never does.
+ */
 export class DeliveryRefused extends Schema.TaggedError<
   DeliveryRefused,
   { readonly brand: unique symbol }
->("@repo/email/DeliveryRefused")("DeliveryRefused", { message: Schema.String }) {}
+>("@repo/email/DeliveryRefused")("DeliveryRefused", {
+  message: Schema.String,
+  words: Schema.Struct({ en: Schema.String, fr: Schema.String }),
+}) {}
 
 /** It may work later. */
 export class DeliveryFailed extends Schema.TaggedError<

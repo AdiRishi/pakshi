@@ -15,14 +15,23 @@ export interface Connection {
 
 /** Asks a Runtime on this computer what only a deployment, a test or a developer may ask. */
 export interface RuntimeClient {
-  /** Makes this definition live. It throws with the reason if it can't work. */
-  readonly use: (definition: SiteDefinition) => Promise<void>;
+  /** Makes this definition live. It throws with the reason if it can't work. `now` sets the clock first. */
+  readonly use: (definition: SiteDefinition, options?: { readonly now?: Date }) => Promise<void>;
   /** With this key, the Runtime takes orders as from a deployment. It is another one after a while. */
   readonly deployerKey: () => Promise<string>;
   /** What the site has sent, the oldest first, after the first `skip` ones. */
   readonly emails: (skip?: number) => Promise<readonly OutgoingEmail[]>;
   /** Signs in to the site's own account, and gives the value of the session's cookie. */
   readonly signIn: (accountId: string) => Promise<string>;
+  /** Does what a buyer does on the payment page, and says where they come back to. */
+  readonly pay: (
+    url: string,
+    outcome: "paid" | "declined" | "cancelled",
+  ) => Promise<{ returnedTo: string }>;
+  /** Gives all of a payment back. */
+  readonly refund: (payment: string) => Promise<void>;
+  /** The simulated bank refuses renewals from now on. */
+  readonly declineRenewals: () => Promise<void>;
   /** Runs the jobs that are due. */
   readonly settle: () => Promise<void>;
   /** When something falls due next, in milliseconds since 1970. */
@@ -73,12 +82,21 @@ export function connectToRuntime({ send, address, write }: Connection): RuntimeC
 
   return {
     deployerKey,
-    use: async (definition) => {
+    use: async (definition, { now } = {}) => {
       const prepared = await post("/deploy/prepare", JSON.stringify(definition));
+      if (now) await post("/simulation/start", JSON.stringify({ to: now.getTime() }));
       await post("/deploy/activate", prepared);
     },
     emails: async (skip = 0) => JSON.parse(await ask("GET", `/simulation/emails?skip=${skip}`)),
     signIn: (accountId) => post("/simulation/sign-in", JSON.stringify({ account: accountId })),
+    pay: async (url, outcome) =>
+      JSON.parse(await post("/simulation/pay", JSON.stringify({ url, outcome }))),
+    async refund(payment) {
+      await post("/simulation/refund", JSON.stringify({ payment }));
+    },
+    async declineRenewals() {
+      await post("/simulation/decline-renewals");
+    },
     async settle() {
       await post("/simulation/settle");
     },

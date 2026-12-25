@@ -1,4 +1,4 @@
-import type { Fields, Json } from "@repo/definition";
+import { isTranslated, type Fields, type Json } from "@repo/definition";
 import { StaffRefusal } from "@repo/staff-client";
 
 import type { api, Answer, Question } from "../api.ts";
@@ -17,8 +17,7 @@ export type Seo = Opened["languages"][number]["seo"];
 export const shared = "shared";
 export const keyFor = (fields: Fields, name: string, language: string) => {
   const field = fields[name];
-  const isTranslated = field !== undefined && "translated" in field && field.translated === true;
-  return `${isTranslated ? language : shared}/${name}`;
+  return `${field && isTranslated(field) ? language : shared}/${name}`;
 };
 export const seoKey = (language: string) => `${language}/`;
 export const partsOf = (key: string) => {

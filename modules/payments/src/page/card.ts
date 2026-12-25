@@ -1,0 +1,87 @@
+import type { Language } from "@repo/pages";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+
+import { Books } from "../books/books.ts";
+import { together } from "../books/change.ts";
+import { nameFor } from "../books/names.ts";
+import { newAttempt, type Subscription } from "../books/rows.ts";
+import { actAt } from "../jobs.ts";
+import type { Checkout } from "../provider/index.ts";
+import { chargesAlone, providerNameFor, Providers } from "../providers.ts";
+import { saveSubscription } from "../renewing/saving.ts";
+import { siteAddress } from "../site.ts";
+import { agreementFor, pageStaysFor } from "./checkout.ts";
+import { enter } from "./confirm.ts";
+
+const minute = 60_000;
+
+/** Whether the provider can take another card now, or only with the next payment. */
+export const canChangeCard = Effect.fnUntraced(function* ({
+  price: minor,
+  currency,
+}: Subscription) {
+  const name = yield* providerNameFor(currency);
+  const provider = yield* (yield* Providers).get(name);
+  const alone = chargesAlone(provider, { minor, currency });
+  return { name, provider, now: alone?.savesForNothing === true };
+});
+
+/** Opens the provider's page for another card. Nothing is charged there. */
+export const changeCard = Effect.fnUntraced(function* (one: Subscription, language: Language) {
+  const { sql, save, subscriptions, attempts, note } = yield* Books;
+  const now = yield* Clock.currentTimeMillis;
+  const { name, provider, now: canNow } = yield* canChangeCard(one);
+  if (!canNow) {
+    // The next payment comes with a link, and the buyer chooses the card there.
+    yield* save(
+      together(
+        yield* saveSubscription(one, { method: null }),
+        yield* note({ subscription: one.id }, { _tag: "card_forgotten" }),
+      ),
+    );
+    return { next: "later" } as const;
+  }
+  const { currency, every, price, title } = one;
+  const before = yield* attempts.find(sql`subscription_id = ${one.id} AND kind = 'card'`);
+  const number = before.length;
+  const id = yield* nameFor("card", one.id, number);
+  const nothing = { minor: 0, currency };
+  const expiresAt = now + pageStaysFor;
+  const asked: Checkout = {
+    id,
+    amount: nothing,
+    lines: [{ title, amount: nothing }],
+    buyer: { email: one.buyerEmail, name: one.buyerName },
+    returnUrl: new URL(`/pakshi/subscriptions/${one.secret}/back`, yield* siteAddress).href,
+    expiresAt: new Date(expiresAt),
+    language: language.tag,
+    agreement: agreementFor(title, every, { minor: price, currency }, language),
+    reference: null,
+  };
+  const attempt = newAttempt({
+    id,
+    paymentId: null,
+    subscriptionId: one.id,
+    kind: "card",
+    number,
+    provider: name,
+    account: provider.account,
+    amount: 0,
+    currency,
+    asked: JSON.stringify(asked),
+    terms: 0,
+    deal: null,
+    expiresAt,
+    lookAt: now + minute,
+    createdAt: now,
+  });
+  yield* save(
+    together(
+      subscriptions.unchanged(one),
+      attempts.insert(attempt),
+      yield* actAt("attempt", id, attempt.lookAt),
+    ),
+  );
+  return yield* enter(provider, attempt);
+});

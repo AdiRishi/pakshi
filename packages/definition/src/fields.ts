@@ -9,12 +9,16 @@ interface Common {
   readonly readOnly?: boolean;
 }
 
+/** What staff read for each block. One that isn't here is called after its name. */
+export type BlockLabels = { readonly [block: string]: string };
+
 export type Fields = { readonly [name: string]: FieldDefinition };
 
 export type FieldDefinition =
   | (Common & {
       readonly kind: "text";
-      readonly default?: string;
+      /** One text, or one for each language of a field that is `translated`. */
+      readonly default?: string | { readonly [language: string]: string };
       readonly multiline?: boolean;
       readonly format?: "email" | "url" | "phone";
       readonly maxLength?: number;
@@ -30,6 +34,7 @@ export type FieldDefinition =
       readonly kind: "richText";
       readonly translated?: boolean;
       readonly blocks?: { readonly [name: string]: Fields };
+      readonly labels?: BlockLabels;
     })
   | (Common & {
       readonly kind: "number";
@@ -46,6 +51,8 @@ export type FieldDefinition =
   | (Common & { readonly kind: "boolean"; readonly default?: boolean })
   | (Common & { readonly kind: "date" })
   | (Common & { readonly kind: "datetime" })
+  /** A time of day, such as "18:30". */
+  | (Common & { readonly kind: "time"; readonly default?: string })
   | (Common & {
       readonly kind: "select";
       readonly options: readonly string[];
@@ -79,6 +86,7 @@ export type FieldDefinition =
   | (Common & {
       readonly kind: "blocks";
       readonly types: { readonly [name: string]: Fields };
+      readonly labels?: BlockLabels;
     });
 
 export type FieldKind = FieldDefinition["kind"];

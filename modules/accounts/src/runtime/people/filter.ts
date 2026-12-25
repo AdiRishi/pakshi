@@ -1,0 +1,50 @@
+import type { FieldDefinition, Where } from "@repo/definition";
+import {
+  boundFilter,
+  fallbackOf,
+  holdsMany,
+  isComparable,
+  isOptional,
+  keyOf,
+  readTests,
+  type Scalar,
+} from "@repo/fields";
+import { Call, Database } from "@repo/runtime";
+import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
+
+import { accountFields } from "../fields/kinds.ts";
+
+/** What every account has, in a column of its own. */
+const columns = new Map<string, FieldDefinition>([
+  ["id", { kind: "text" }],
+  ["email", { kind: "text" }],
+  ["name", { kind: "text", optional: true }],
+]);
+
+/** The value of a field as this release reads it: with the default for an older account. */
+function valueOf(name: string, field: FieldDefinition, bind: (value: Scalar) => string) {
+  const value = `(fields ${holdsMany(field) ? "->" : "->>"} ${bind(`$."${keyOf(name, field)}"`)})`;
+  const fallback = isOptional(field) ? undefined : fallbackOf(field);
+  if (fallback === undefined) return value;
+  const isScalar = Predicate.isString(fallback) || Predicate.isNumber(fallback);
+  return `coalesce(${value}, ${bind(isScalar ? fallback : JSON.stringify(fallback))})`;
+}
+
+/** Reads the `where` of the site as a condition, and refuses what would match by accident. */
+export const filterAccounts = Effect.fnUntraced(function* (where: Where) {
+  const { sql } = yield* Database;
+  const own = new Map(
+    Object.entries(accountFields((yield* Call).release.definition)).filter(([, field]) =>
+      isComparable(field),
+    ),
+  );
+  const fieldOf = (name: string) => columns.get(name) ?? own.get(name);
+  const names = [...own.keys(), ...columns.keys()];
+  const tests = yield* Effect.fromResult(readTests({ name: "accounts", names, fieldOf }, where));
+  const { text, values } = boundFilter(tests, (name, bind) => {
+    const field = own.get(name);
+    return field ? valueOf(name, field, bind) : name;
+  });
+  return sql.unsafe<object>(text, values);
+});

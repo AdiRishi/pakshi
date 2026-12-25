@@ -17,7 +17,7 @@ These rules hold for every table:
 
 The inputs and outputs are in `modules/data/src/contract`. Three things that the types there don't say:
 
-- `data.get` for a `single()` has the collection's name as `id`. Answer the defaults before staff first publish it. Answer `null` only if a required field has no default, and the SDK names that field.
+- `data.get` for a `single()` has the collection's name as `id`. Answer the defaults before staff first publish it, and in a language in which they haven't, what all languages share with the defaults of the rest. Answer `null` only if a required field has no default, and the SDK names that field.
 - `data.write` with an `upsert` has a new `id` for the case that there is no record yet.
 - `mine` with `include: ["account"]` names the owner of a record.
 
@@ -27,6 +27,7 @@ The inputs and outputs are in `modules/data/src/contract`. Three things that the
 | ------------------ | ---------------------------------------------------------------------------- | -------------------------------------------------------- |
 | `accounts.current` | `{}`                                                                         | `Account` with the site's fields, or `null`              |
 | `accounts.get`     | `{ by: { id } }` or `{ by: { email } }`                                      | `Account` or `null`                                      |
+| `accounts.page`    | `{ where, limit, cursor }`                                                   | `{ items: Account[], nextCursor }`, the newest first     |
 | `accounts.add`     | `{ person: { email, name?, ...fields } }`                                    | `Account`. An account that exists comes back unchanged   |
 | `accounts.update`  | `{ id, changes: { name?, ...fields } }`, where a number can be `{ add }`     | `Account`                                                |
 | `access.has`       | `{ collection, id, accountId }`. Without `accountId` it is about the visitor | `boolean`, and `false` for a visitor who isn't signed in |
@@ -36,15 +37,16 @@ The inputs and outputs are in `modules/data/src/contract`. Three things that the
 
 ### Payments
 
-| Call                     | Input                                                                                                                                                            | Output                                                                 |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `payments.start`         | `{ title, amount, returnTo, cameFrom, buyer: { name, email }, metadata, creates: { [collection]: values[] }, opens: Opens, until, every, for: OneRecord, once }` | `{ id, url }`                                                          |
-| `payments.get`           | `{ id }`                                                                                                                                                         | `Payment` or `null`                                                    |
-| `payments.list`          | `{ record: OneRecord }`                                                                                                                                          | `PaidFor[]`, without `opens` and what follows it if somebody else paid |
-| `payments.bills`         | `{ record: OneRecord }`                                                                                                                                          | `OpenBill[]`                                                           |
-| `payments.refund`        | `{ payment, record: OneRecord, amount, keep, once }`. One of `payment` and `record` is `null`                                                                    | nothing                                                                |
-| `payments.subscriptions` | `{ accountId }`. Without it, the visitor's own                                                                                                                   | `Subscription[]`                                                       |
-| `payments.cancel`        | `{ id }`                                                                                                                                                         | `Subscription`                                                         |
+| Call                     | Input                                                                                                                                                                   | Output                                                                 |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `payments.start`         | `{ title, amount, returnTo, cameFrom, buyer: { name, email }, metadata, creates: { [collection]: values[] }, opens: Opens, until, every, first, for: OneRecord, once }` | `{ id, url }`                                                          |
+| `payments.get`           | `{ id }`                                                                                                                                                                | `Payment` or `null`                                                    |
+| `payments.list`          | `{ record: OneRecord }`                                                                                                                                                 | `PaidFor[]`, without `opens` and what follows it if somebody else paid |
+| `payments.all`           | `{ from, until, accountId, cursor }`, for one page                                                                                                                      | `{ items: ArrivedPayment[], nextCursor }`                              |
+| `payments.bills`         | `{ record: OneRecord }`                                                                                                                                                 | `OpenBill[]`                                                           |
+| `payments.refund`        | `{ payment, record: OneRecord, amount, keep, once }`. One of `payment` and `record` is `null`                                                                           | nothing                                                                |
+| `payments.subscriptions` | `{ accountId }`. Without it, the visitor's own                                                                                                                          | `Subscription[]`                                                       |
+| `payments.cancel`        | `{ id }`                                                                                                                                                                | `Subscription`                                                         |
 
 `cameFrom` is the path of the page that the visitor was on. Somebody who doesn't pay goes back there.
 
@@ -92,6 +94,9 @@ The site asks for `forms.questions` before it renders a page, if a form in the d
 | `POST /pakshi/forms/<form>`, multipart. An answer to a question from staff is named `answers.<id>` | With `Accept: application/json`: `{ sent: true }` or `{ message, errors: { [input]: text } }`. Without it: back to the page with `?sent=<form>`, or a page that lists what is wrong |
 | `GET <picture's address>?width=` 320, 640, 1280, 1920 or 2560                                      | The picture in that width                                                                                                                                                           |
 | `GET /pakshi/sign-in?returnTo=<path>`, or the site's own page                                      | The sign-in page                                                                                                                                                                    |
+| `GET /pakshi/pay/<secret>`, or the site's own page with `?pay=<secret>`                            | The payment page. `/back` behind it is where a provider sends the buyer                                                                                                             |
+| `GET /pakshi/subscriptions/<secret>`                                                               | `manageUrl`: stop a subscription, keep it after all, or change the card                                                                                                             |
+| `POST /pakshi/webhooks/<provider>`                                                                 | For the notices of `stripe`, `razorpay` or `mips`                                                                                                                                   |
 
 `<Form>` adds three inputs, whose names are `formInputs` in `packages/definition`. `pakshi.website` is hidden and must stay empty. `pakshi.opened` is when the server made the page, and `pakshi.waited` is how long it was open, from a browser with JavaScript. One of the two must say that at least 2 seconds went by. A form that is written without `<Form>` has to send them too.
 
@@ -101,14 +106,14 @@ A visitor's times, as in an `<input type="datetime-local">`, are times where the
 
 `handler` in the message is from `handlerName`. A thrown error comes back as `{ failed }`.
 
-| Handler                      | Input                                                                                                                                              | Answer                                                                                            |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `event:<event>`              | The event as `EventsOf` in `src/handlers/events.ts` has it, with `eventId`. Collections without records may be left out of `created` and `removed` | `null`                                                                                            |
-| `job:<name>`                 | `{}`                                                                                                                                               | `null`                                                                                            |
-| `action:<collection>.<name>` | `{ record, input, staff: { id, name, email }, language }`                                                                                          | `{ message: text or null }`, or `{ refused: text }` when a refusal stopped it. Show both to staff |
-| `report:<name>`              | `{}`                                                                                                                                               | The rows, as the report's `columns` say                                                           |
-| `workflow:<name>`            | `{ id, from }` from `workflows.failed`, when staff try it again                                                                                    | `null`. Cloudflare goes on with the run                                                           |
-| `provider:email.send`        | `OutgoingEmail` from `@pakshi/module`                                                                                                              | `null` or `{ refused }`                                                                           |
+| Handler                      | Input                                                                                                                                              | Answer                                                                                                   |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `event:<event>`              | The event as `EventsOf` in `src/handlers/events.ts` has it, with `eventId`. Collections without records may be left out of `created` and `removed` | `null`                                                                                                   |
+| `job:<name>`                 | `{}`                                                                                                                                               | `null`                                                                                                   |
+| `action:<collection>.<name>` | `{ record, input, staff: { id, name, email }, language }`                                                                                          | `{ message: text or null }`, or `{ refused }` with the whole refusal that stopped it. Show both to staff |
+| `report:<name>`              | `{}`                                                                                                                                               | The rows, as the report's `columns` say                                                                  |
+| `workflow:<name>`            | `{ id, from }` from `workflows.failed`, when staff try it again                                                                                    | `null`. Cloudflare goes on with the run                                                                  |
+| `provider:email.send`        | `OutgoingEmail` from `@pakshi/module`                                                                                                              | `null` or `{ refused }`                                                                                  |
 
 Cloudflare runs the workflows themselves, without the Runtime: see `runWorkflow` in `src/worker.ts`.
 

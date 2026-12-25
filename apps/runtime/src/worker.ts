@@ -2,11 +2,14 @@ import type { MessageBatch } from "@cloudflare/workers-types";
 import { accountPages } from "@repo/accounts/runtime";
 import { formRoutes, previewRoutes, sitemapRoutes } from "@repo/data";
 import { fileRoutes } from "@repo/files/runtime";
+import { pretendRoutes } from "@repo/payments/pretend";
+import { noticeRoute, paymentRoutes } from "@repo/payments/runtime";
 import { Call } from "@repo/runtime";
 import type { JobMessage } from "@repo/runtime/host";
 import { readStaff } from "@repo/staff/runtime";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import * as Cause from "effect/Cause";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -43,15 +46,20 @@ const logFailures = HttpRouter.middleware(
 const base = Layer.mergeAll(shared, logFailures);
 // Three routers, so that nobody reaches from one address what belongs to another.
 const calls = HttpRouter.toWebHandler(siteRoutes.pipe(Layer.provideMerge(base)), options);
+const visitorRoutes = Layer.mergeAll(
+  fileRoutes,
+  formRoutes,
+  previewRoutes,
+  releaseRoute,
+  sitemapRoutes,
+  accountPages,
+  paymentRoutes,
+  noticeRoute,
+);
 const pages = HttpRouter.toWebHandler(
-  Layer.mergeAll(
-    fileRoutes,
-    formRoutes,
-    previewRoutes,
-    releaseRoute,
-    sitemapRoutes,
-    accountPages,
-  ).pipe(Layer.provideMerge(base)),
+  (bindings.SIMULATED ? Layer.mergeAll(visitorRoutes, pretendRoutes) : visitorRoutes).pipe(
+    Layer.provideMerge(base),
+  ),
   options,
 );
 const always = Layer.mergeAll(deployRoutes, importRoutes, backupRoutes, staffRoutes, studioRoutes);
@@ -63,10 +71,13 @@ const own = HttpRouter.toWebHandler(
 );
 
 /** Answers with a page or a file, for the visitor or the member of staff in `Call`. */
-const showPage = (request: Request, host: Context.Context<Host>) =>
-  Effect.flatMap(Call, (call) =>
-    Effect.promise(() => pages.handler(request, Context.add(host, Call, call))),
+const showPage = Effect.fnUntraced(function* (request: Request, host: Context.Context<Host>) {
+  const context = Context.add(host, Call, yield* Call).pipe(
+    // The router starts anew, and a test may have moved the time.
+    Context.add(Clock.Clock, yield* Clock.Clock),
   );
+  return yield* Effect.promise(() => pages.handler(request, context));
+});
 
 /** Studio shows the site's photos and documents, under the same paths as the site does. */
 const showFileToStaff = Effect.fnUntraced(function* (

@@ -78,7 +78,7 @@ const CallsLayer = DataCalls.toLayer(
     "data.list": handle(reading(list)),
     "data.count": handle(reading(count)),
     "data.left": handle(left),
-    "data.write": handle(write),
+    "data.write": handle((input) => write(input)),
     "data.preview": handle(() => currentPreview),
     "data.find_moved": handle(findMoved),
     "events.emit": handle(emit),

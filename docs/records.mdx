@@ -103,6 +103,7 @@ for await (const { email } of site.data.loans.all({ where: { returned: false } }
 - `get` takes an ID, or an object with what finds exactly one: `{ slug }`, `{ link: token }` for a private link, or the fields of a `unique` rule. It returns `null` if there is nothing.
 - Every line of `where` must match. A value alone means "is equal to". The operators are `not`, `in`, `gt`, `gte`, `lt`, `lte`, `contains` for text, and `has` for a field with `many: true`. `null` finds what is empty.
 - `list` brings 25 records unless you pass a `limit` of up to 100. Follow `nextCursor` for the next page, or use `all()`.
+- A `cursor` that comes out of an address can be anything. One that isn't a cursor of this list is refused as `"invalid"`, so catch that and show the first page.
 - Every record has `id`, `version`, `createdAt`, `updatedAt` and `paymentId`.
 
 ## Give somebody without an account a link
@@ -140,7 +141,7 @@ async function giveBack(id: string) {
 - `{ count: { add: 1 } }` changes a number in one step, so two people at once both count. `min` and `max` hold.
 - `upsert` needs a `unique` rule, and finds the record by it. Prefer it in handlers and jobs, which can run twice.
 - A `field.list` changes as a whole. Read the record, change its items, and pass all of them with their `id`. An item without an `id` is a new one.
-- `delete` frees the place of the record. Staff find it in Studio for 30 days.
+- `delete` frees the place of the record. Staff find it in Studio for 30 days. With `forever: true` [nothing of it is kept](#forget-personal-data).
 
 ## Change several things together
 
@@ -157,7 +158,39 @@ async function swapDays(first: string, second: string) {
 }
 ```
 
-`create` in a batch returns the ID that the record will have, so a later line can point at it. A batch holds up to 100 changes.
+`create` in a batch returns the ID that the record will have, so a later line can point at it. Sorted by `createdAt`, the records of one batch are in the order in which you created them. A batch holds up to 100 changes.
+
+## Forget personal data
+
+`delete` keeps a record in Studio for 30 days, so that staff can undo a mistake. When you promised to forget somebody, delete the record with `forever: true`. It is gone at once, with its files, and with the records that `whenDeleted: "delete"` deletes with it. It also works for a record that was deleted before.
+
+```ts title="src/handlers/forget.ts"
+import { site } from "../site";
+
+site.job("forget-old-loans", {
+  cron: "0 4 * * *",
+  run: async () => {
+    const old = { until: { lt: site.today({ days: -365 }) } };
+    for await (const { id } of site.data.loans.all({ where: old }))
+      await site.data.loans.delete(id, { forever: true });
+  },
+});
+```
+
+Staff do the same in Studio: they delete the record, open it under "Deleted", and press "Delete for good".
+
+What is left, and for how long:
+
+| What | How long |
+| --- | --- |
+| A record after `delete` | 30 days in Studio, and then Pakshi deletes it for good. Its files follow a day later |
+| A record that is gone for good, in the history that Cloudflare keeps of the database | 30 more days, or 7 on Cloudflare's free plan. Only [`pakshi rewind`](./recover-a-site.mdx#rewind-the-records) reads it, and it takes the whole site back |
+| Files of a record that is gone for good | Nothing. No command brings them back |
+| A [backup](./recover-a-site.mdx#make-a-backup) that somebody made | Until they delete it |
+| Payments, with the name and the email address of the buyer | They stay, because the owner needs them for the books |
+| Emails that the site sent | In the inbox of whoever got them |
+
+So details that must be gone after a year need `forever: true` after 335 days. The records of an account with [`owned: true`](./accounts.mdx#records-that-belong-to-an-account) are deleted with the account, and then stay in Studio for 30 days like after any `delete`.
 
 ## Limits
 
@@ -169,13 +202,94 @@ async function swapDays(first: string, second: string) {
 | Three a day | `{ max: 3, per: ["day"] }` |
 | By the night, and by the number of people | `{ max: { roomId: "beds" }, during: ["arrives", "leaves"], counts: "people" }` |
 | One at a time for each teacher, and two in the hall | `[{ max: 1, per: ["teacherId"], during: ["starts", "ends"] }, { max: 2, during: ["starts", "ends"] }]` |
-| Only some of them need a place | add `when: { where: "Hall" }` |
+| Two free ones a month for each member | `{ max: 2, per: ["accountId", "month"] }`, in a collection with `owned: true` |
+| Two baskets for each hour, chosen from a list | `{ max: 2, per: ["hour"] }`, where `hour` is a `field.select` |
+| Only some of them need a place | add `when: { where: "Hall" }`, or `{ status: { not: "waiting" } }`, or `{ how: { in: ["Van", "Bike"] } }` |
 
 - The end of `during` is free for the next one. Somebody can arrive on the day when another leaves.
 - `left()` takes the fields that say which place, such as `{ classId }` or `{ roomId, arrives, leaves }`.
+- A `batch` is checked once, at its end. So two people can swap their places in it while everything is full.
 - To cancel, `delete` or [`refund`](./payments.mdx#give-money-back) the record. A field `status: "cancelled"` keeps its place.
 - When staff lower the number, the records that are there stay.
 - To hold a place while somebody pays, pass the record to [`payments.start`](./payments.mdx) instead of `create`.
+
+### Several limits with names
+
+Give each rule a `name` when you have several. A refusal then says which one is full in `error.rule`, and `left` can ask about one of them:
+
+```ts
+const party = defineSite({
+  name: "Meera and Tom",
+  timeZone: "Europe/Warsaw",
+  languages: ["en"],
+  data: {
+    tables: content({ fields: { name: field.text() } }),
+    guests: records({
+      fields: {
+        name: field.text(),
+        byBus: field.boolean(),
+        tableId: field.reference({ to: "tables", optional: true }),
+      },
+      capacity: [
+        { name: "barn", max: 120 },
+        { name: "bus", max: 48, when: { byBus: true } },
+        { name: "table", max: 10, per: ["tableId"] },
+      ],
+    }),
+  },
+});
+
+const seatsInTheBus = () => party.data.guests.left("bus");
+const seatsAt = (tableId: string) => party.data.guests.left("table", { tableId });
+
+async function addGuest(name: string, byBus: boolean) {
+  try {
+    await party.data.guests.create({ name, byBus });
+    return "See you there!";
+  } catch (error) {
+    if (!refused(error, "full")) throw error;
+    return error.rule === "bus" ? "The bus is full. Can you drive?" : "The barn is full.";
+  }
+}
+```
+
+Without a name, `left()` answers for all rules together: 0 if any of them is full.
+
+### Something that comes back every week
+
+Make one entry for the class, and not one for each week. The booking says which day it is for, and `per` counts each day on its own:
+
+```ts
+const school = defineSite({
+  name: "Saanjh",
+  timeZone: "Asia/Kolkata",
+  languages: ["en"],
+  data: {
+    classes: content({
+      fields: {
+        title: field.text(),
+        weekday: field.select({ options: ["Tuesday", "Thursday"] }),
+        starts: field.time(),
+        places: field.number({ min: 1 }),
+      },
+    }),
+    bookings: records({
+      fields: {
+        classId: field.reference({ to: "classes" }),
+        day: field.date(),
+        email: field.text({ format: "email" }),
+      },
+      capacity: { max: { classId: "places" }, per: ["day"] },
+    }),
+  },
+});
+
+const placesOn = (classId: string, day: string) => school.data.bookings.left({ classId, day });
+```
+
+Your code works out the days on which the class takes place, and `site.at(day, starts)` gives the moment when it starts.
+
+### One of each
 
 `unique` stops two records with the same values, as in `unique: [["accountId", "classId"]]` for one booking per person and class.
 
@@ -199,14 +313,14 @@ A refusal is an error that a visitor or a colleague caused. Nothing was saved. C
 | --- | --- | --- |
 | `invalid` | A value breaks a rule of its field | Check the input with Zod first. `error.fields` names the field. |
 | `duplicate` | A `unique` rule has a record with these values, or somebody is paying for one | Say that they have it already, or use `upsert`. |
-| `full` | The `capacity` is reached | Offer another day or class. |
+| `full` | The `capacity` is reached | Offer another day or class. `error.rule` has the `name` of the rule that is full. |
 | `condition` | `if` didn't match, so somebody was faster | Read again and decide again. |
 | `out_of_range` | `add` would pass `min` or `max` | Say that there isn't enough left. |
 | `not_found` | There is no record with this ID | Show the page for something that doesn't exist. |
 | `in_use` | Another record points at it | Delete that one first, or set `whenDeleted`. |
 | `too_many` | `site.rateLimit`, or a batch with more than 100 changes | Ask the visitor to wait, or split the batch. |
 
-`error.message` and `error.fix` are for you and for staff. Write your own sentence for visitors.
+`error.message` is a sentence for staff, with the labels that you wrote. `error.fix` is for you, with the names in your code. Write your own sentence for visitors.
 
 ```ts
 const email = new URL("https://example.com").searchParams.get("email") ?? undefined;

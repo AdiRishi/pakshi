@@ -28,7 +28,6 @@ const explainJob: ExplainJob = (_, payload) => {
       en: `${email?.to ?? "Somebody"} didn't get the email "${subject}"`,
       fr: `${email?.to ?? "Quelqu'un"} n'a pas reçu l'e-mail « ${subject} »`,
     },
-    advice: { en: "Check the address.", fr: "Vérifiez l'adresse." },
   };
 };
 
@@ -38,17 +37,24 @@ export const emailModule: Module = {
   calls: EmailCalls,
   jobs: EmailJobs,
   explainJob,
+  explainMany: {
+    [deliverJob._tag]: (count) => ({
+      en: `${count} emails weren't sent`,
+      fr: `${count} e-mails n'ont pas été envoyés`,
+    }),
+  },
 };
 
 const siteCalls = EmailCalls.toLayer(
   Effect.gen(function* () {
     const { send } = yield* Email;
     return {
-      "email.send": Effect.fnUntraced(function* ({ replyTo, once, ...email }) {
+      "email.send": Effect.fnUntraced(function* ({ replyTo, unsubscribe, once, ...email }) {
         const { extension } = yield* Call;
         yield* send({
           ...email,
           replyTo: replyTo ?? undefined,
+          unsubscribe: unsubscribe ?? undefined,
           // Two extensions can choose the same name, and so can a module of Pakshi.
           once: once === null ? undefined : `site:${extension ?? ""}:${once}`,
         });

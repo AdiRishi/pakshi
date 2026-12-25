@@ -46,11 +46,17 @@ form+form{margin-top:.75rem}
 .field{margin:0 0 1.25rem;padding:0;border:0;min-width:0}
 .field>label,legend{display:block;margin:0 0 .375rem;padding:0;font-weight:600}
 .field>label span,legend span{font-weight:400;color:var(--muted)}
-input:not([type=checkbox],[type=file]),select,textarea{display:block;width:100%;min-height:3rem;padding:.625rem .75rem;border:1px solid var(--edge);border-radius:.5rem;background:var(--background);color:var(--text);font:inherit}
+input:not([type=checkbox],[type=radio],[type=file]),select,textarea{display:block;width:100%;min-height:3rem;padding:.625rem .75rem;border:1px solid var(--edge);border-radius:.5rem;background:var(--background);color:var(--text);font:inherit}
 select{appearance:none;padding-right:2.5rem;background-image:linear-gradient(45deg,transparent 50%,var(--text) 50%),linear-gradient(135deg,var(--text) 50%,transparent 50%);background-position:calc(100% - 1.25rem) 52%,calc(100% - .875rem) 52%;background-size:.375rem .375rem;background-repeat:no-repeat}
 textarea{min-height:7rem;resize:vertical}
 input[type=file]{display:block;width:100%;font:inherit;font-size:.9375rem}
-input[type=checkbox]{flex:none;width:1.25rem;height:1.25rem;margin:.1875rem 0 0;accent-color:var(--accent)}
+input:is([type=checkbox],[type=radio]){flex:none;width:1.25rem;height:1.25rem;margin:.1875rem 0 0;accent-color:var(--accent)}
+.sums{margin:0 0 1.5rem}
+.sums>div{display:flex;justify-content:space-between;gap:1rem;padding:.625rem 0;border-top:1px solid var(--rule)}
+.sums>div:last-child{border-bottom:1px solid var(--rule)}
+.sums dd{margin:0;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sums .total{font-weight:650}
+iframe.provider{display:block;width:100%;height:40rem;max-height:80vh;border:1px solid var(--rule);border-radius:.5rem}
 .check{display:flex;gap:.625rem;padding:.375rem 0;font-weight:400}
 .field>label.check{display:flex;margin:0;font-weight:400}
 [aria-invalid=true]:is(input,select,textarea){border-color:var(--danger)}
@@ -65,7 +71,7 @@ button:active,.button:active{filter:brightness(.92)}
 .danger:hover{filter:none;background:var(--soft)}
 .plain{display:inline;width:auto;min-height:0;padding:.25rem 0;border:0;background:none;color:var(--accent);font-weight:400;text-decoration:underline;text-underline-offset:.2em}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-input:not([type=checkbox],[type=file]):focus-visible,select:focus-visible,textarea:focus-visible{outline-offset:-1px}
+input:not([type=checkbox],[type=radio],[type=file]):focus-visible,select:focus-visible,textarea:focus-visible{outline-offset:-1px}
 [aria-invalid=true]:focus-visible{outline-color:var(--danger)}
 .or{display:flex;align-items:center;gap:.75rem;margin:1.25rem 0;color:var(--muted);font-size:.9375rem}
 .or::before,.or::after{content:"";flex:1;height:1px;background:var(--rule)}
