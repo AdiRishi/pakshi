@@ -150,6 +150,24 @@ export function insertRecord(
   ];
 }
 
+/** The hold must be there still, also if it ran out, and `mustExist` checks that. */
+export const keepRecord = (
+  collection: Collection,
+  { id, hold }: { readonly id: string; readonly hold: NewRecord["hold"] },
+  now: number,
+): readonly Step[] => [
+  {
+    text: `UPDATE ${identifier(collection.table)}
+      SET deleted_at = NULL, held_until = ?, held_by = ?, created_at = ?, updated_at = ?
+      WHERE id = ? AND held_until IS NOT NULL`,
+    values: [hold?.until ?? null, hold?.by ?? null, now, now, id],
+  },
+  touch(collection, { text: "e.id = ? AND e.deleted_at IS NULL", values: [id] }, [
+    ...collection.fields.keys(),
+    "accountId",
+  ]),
+];
+
 /** Adds -2, -3 and so on to a slug that Pakshi made, if another record has it. */
 function numberSlug(collection: Collection, slug: StoredField, record: NewRecord): readonly Step[] {
   const wanted = record.generatedSlugs.get(slug.name);

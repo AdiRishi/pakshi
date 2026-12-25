@@ -8,10 +8,19 @@ import type { Condition } from "../reading/scope.ts";
 import { refuseIf } from "../refusals.ts";
 import type { SiteCollections } from "../schema/collections.ts";
 import { identifier, literal } from "../schema/text.ts";
+import { AfterDeleting } from "./after-deleting.ts";
 import type { Change, Target } from "./changes.ts";
 import { cascade, remove } from "./deleting.ts";
 import { deletingRules, savingRules, type Rule } from "./rules.ts";
-import { held, insertRecord, targeted, updateRecord, type Bound, type Step } from "./saving.ts";
+import {
+  held,
+  insertRecord,
+  keepRecord,
+  targeted,
+  updateRecord,
+  type Bound,
+  type Step,
+} from "./saving.ts";
 
 /**
  * Turns changes into the statements of one batch. In this order: holds that ran out go, the places
@@ -38,7 +47,11 @@ export const statementsFor = Effect.fnUntraced(function* (
   const remember = changes.flatMap((change) => {
     if (change.change === "create") return [];
     const { text, values } =
-      change.change === "release" ? held(change.target) : targeted(change.target);
+      change.change === "keep"
+        ? held({ where: { text: "e.id = ?", values: [change.id] }, account: null })
+        : change.change === "release"
+          ? held(change.target)
+          : targeted(change.target);
     return capacitiesOf(collections, change.collection).map((capacity) =>
       run(rememberPlace(capacity, text), values),
     );
@@ -108,6 +121,20 @@ export const statementsFor = Effect.fnUntraced(function* (
           ...remove(collection, now).map((one) => run(one)),
         ];
       }
+      case "keep":
+        return [
+          ...keepRecord(collection, change, now).map(step),
+          refuse(
+            new Refusal({
+              code: "not_found",
+              message: `${name} no longer has a place for this record.`,
+              collection: name,
+            }),
+            `SELECT 1 WHERE NOT EXISTS (
+              SELECT 1 FROM ${place} e WHERE e.id = ? AND e.deleted_at IS NULL)`,
+            [change.id],
+          ),
+        ];
       case "release": {
         const { text, values } = held(change.target);
         return [run(`UPDATE ${place} AS e SET deleted_at = ? WHERE ${text}`, [now, ...values])];
@@ -128,6 +155,7 @@ export const statementsFor = Effect.fnUntraced(function* (
     ...remember,
     ...made,
     ...followed.statements.map((text) => run(text)),
+    ...(changes.some(({ change }) => change === "delete") ? yield* yield* AfterDeleting : []),
     ...[...new Set(saves.map(({ collection }) => collection))]
       .flatMap((collection) =>
         savingRules(collections, collection, added.get(collection.name) ?? new Set()),

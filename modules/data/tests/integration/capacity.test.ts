@@ -3,7 +3,7 @@ import { Database, Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
 
-import { Records, refusalOf } from "../../src/index.ts";
+import { AfterDeleting, deletedRecords, Records, refusalOf } from "../../src/index.ts";
 import { randomFrom } from "../random.ts";
 import { collection, creating, openSite, siteOf, text } from "../site.ts";
 
@@ -311,4 +311,82 @@ it("holds a place while somebody pays, and tells nobody but left", async () => {
   // That one ran out at once, so both the place and the address are free.
   expect(await site.left("bookings", place)).toBe(1);
   await site.create("bookings", { ...place, email: "c@x.com" });
+});
+
+it("makes a held record real, also after its time if nobody took the place", async () => {
+  const site = await openSite(
+    siteOf({
+      bookings: collection(
+        "records",
+        { day: { kind: "date" } },
+        { capacity: [{ max: 1, per: ["day"] }] },
+      ),
+    }),
+  );
+  const place = { day: "2027-01-01" };
+  const names = [{ collection: "bookings", id: "one" }];
+  const booking = { ...names[0]!, values: place, accountId: null, paymentId: "payment" };
+  const inBatch = (work: (records: Records["Service"]) => ReturnType<Records["Service"]["keep"]>) =>
+    site.during(
+      Effect.gen(function* () {
+        const { batch } = yield* Database;
+        yield* batch(yield* work(yield* Records));
+      }).pipe(Effect.catchTag("RuleBroken", (broken) => Effect.fail(refusalOf(broken) ?? broken))),
+    );
+  const over = { until: new Date(Date.now() - 60_000), by: "a" };
+
+  await inBatch(({ hold }) => hold([booking], over));
+  const other = (await site.create("bookings", place)).id;
+  await expect(inBatch(({ keep }) => keep(names, null))).rejects.toMatchObject({ code: "full" });
+  await site.delete("bookings", other);
+  await inBatch(({ keep }) => keep(names, null));
+  expect(await site.get("bookings", "one")).toMatchObject({ ...place, paymentId: "payment" });
+  await expect(
+    inBatch(({ keep }) => keep([{ collection: "bookings", id: "never" }], null)),
+  ).rejects.toMatchObject({ code: "not_found" });
+});
+
+it("knows what a deletion takes with it, and tells other modules in the same batch", async () => {
+  const site = await openSite(
+    siteOf({
+      stays: collection("records", { name: text }),
+      meals: collection("records", {
+        stayId: { kind: "reference", to: "stays", whenDeleted: "delete" },
+      }),
+      stars: collection("records", {
+        mealIds: { kind: "reference", to: "meals", many: true, whenDeleted: "delete" },
+      }),
+      notes: collection("records", {
+        stayId: { kind: "reference", to: "stays", whenDeleted: "clear", optional: true },
+      }),
+    }),
+  );
+  const stay = (await site.create("stays", { name: "Asha" })).id;
+  const meal = (await site.create("meals", { stayId: stay })).id;
+  const star = (await site.create("stars", { mealIds: [meal] })).id;
+  await site.create("notes", { stayId: stay });
+  const all = [
+    { collection: "stays", id: stay },
+    { collection: "meals", id: meal },
+    { collection: "stars", id: star },
+  ];
+  await site.during(
+    Effect.gen(function* () {
+      const { sql, batch } = yield* Database;
+      const records = yield* Records;
+      expect(yield* records.goingWith([all[0]!])).toEqual(all);
+      yield* sql`CREATE TABLE heard (collection TEXT, id TEXT)`;
+      const hear = sql.unsafe<object>(
+        `INSERT INTO heard SELECT collection, id FROM ${deletedRecords}`,
+      );
+      yield* batch(
+        yield* records
+          .delete([all[0]!])
+          .pipe(Effect.provideService(AfterDeleting, Effect.succeed([hear]))),
+      );
+      expect(yield* sql`SELECT collection, id FROM heard`).toEqual(expect.arrayContaining(all));
+      expect(yield* records.find(all[1]!)).toMatchObject({ isDeleted: true });
+      expect(yield* records.describe(all)).toMatchObject({ stays: [{ id: stay, name: "Asha" }] });
+    }),
+  );
 });

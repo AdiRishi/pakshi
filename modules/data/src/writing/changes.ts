@@ -53,4 +53,10 @@ export type Change = { readonly collection: Collection } & (
       readonly anyway: boolean;
     }
   | { readonly change: "release"; readonly target: Target }
+  | {
+      /** Makes a record out of its hold, or holds it for longer. It works after the hold ran out. */
+      readonly change: "keep";
+      readonly id: string;
+      readonly hold: NewRecord["hold"];
+    }
 );

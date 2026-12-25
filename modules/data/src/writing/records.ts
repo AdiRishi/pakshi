@@ -11,6 +11,7 @@ import type { Row } from "../contract/index.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
 import type { Change, NewRecord } from "./changes.ts";
 import { useFiles } from "./files.ts";
+import { describe, find, goingWith, type FoundRecord, type RecordName } from "./looking.ts";
 import { readNew } from "./read-values.ts";
 import { statementsFor } from "./statements.ts";
 
@@ -23,11 +24,6 @@ export interface RecordToMake {
   readonly accountId: string | null;
   /** The payment that creates it. */
   readonly paymentId: string;
-}
-
-export interface RecordName {
-  readonly collection: string;
-  readonly id: string;
 }
 
 type Statements = Effect.Effect<readonly Statement<object>[], Refusal | SqlError, Call>;
@@ -52,6 +48,14 @@ export class Records extends Context.Service<
       records: readonly RecordToMake[],
       until: { readonly until: Date; readonly by: string },
     ) => Statements;
+    /**
+     * Makes held ones real, or keeps them held until another time. It also works after a hold ran
+     * out, if their places are still free.
+     */
+    readonly keep: (
+      records: readonly RecordName[],
+      hold: { readonly until: Date; readonly by: string } | null,
+    ) => Statements;
     /** Gives held places back. It does nothing to one that ran out, or that is a record by now. */
     readonly release: (records: readonly RecordName[]) => Statements;
     /**
@@ -59,6 +63,18 @@ export class Records extends Context.Service<
      * site, nothing that points at them stops it.
      */
     readonly delete: (records: readonly RecordName[]) => Statements;
+    /** These and what would go with them if they were deleted now. */
+    readonly goingWith: (
+      records: readonly RecordName[],
+    ) => Effect.Effect<readonly RecordName[], Refusal | SqlError, Call>;
+    /** Whose a record is, and whether somebody deleted it. `null` if there never was one. */
+    readonly find: (
+      record: RecordName,
+    ) => Effect.Effect<FoundRecord | null, Refusal | SqlError, Call>;
+    /** As the site reads them, by collection. Deleted ones are there for 30 days. */
+    readonly describe: (
+      records: readonly RecordName[],
+    ) => Effect.Effect<{ readonly [collection: string]: readonly Row[] }, SqlError, Call>;
   }
 >()("@repo/data/Records") {
   static readonly layer = Layer.effect(
@@ -120,6 +136,20 @@ export class Records extends Context.Service<
           Effect.provideContext(make(records, { until: until.getTime(), by }), services),
         release: (records) => Effect.provideContext(each(records, "release"), services),
         delete: (records) => Effect.provideContext(each(records, "delete"), services),
+        keep: Effect.fnUntraced(function* (records, hold) {
+          const changes = yield* Effect.forEach(records, ({ collection: name, id }) =>
+            Effect.map(findCollection(name), (collection): Change => ({
+              change: "keep",
+              collection,
+              id,
+              hold: hold && { until: hold.until.getTime(), by: hold.by },
+            })),
+          );
+          return yield* build(changes);
+        }, Effect.provideContext(services)),
+        goingWith: (records) => Effect.provideContext(goingWith(records), services),
+        find: (record) => Effect.provideContext(find(record), services),
+        describe: (records) => Effect.provideContext(describe(records), services),
       });
     }),
   );

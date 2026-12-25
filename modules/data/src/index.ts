@@ -9,4 +9,6 @@ export { unpublish } from "./publishing/unpublish.ts";
 export { listVersions, restoreVersion } from "./publishing/versions.ts";
 export { refusalOf } from "./refusals.ts";
 export { dropUnused } from "./schema/drop-unused.ts";
-export { Records, type RecordName, type RecordToMake } from "./writing/records.ts";
+export { AfterDeleting, deletedRecords } from "./writing/after-deleting.ts";
+export { type FoundRecord, type RecordName } from "./writing/looking.ts";
+export { Records, type RecordToMake } from "./writing/records.ts";
