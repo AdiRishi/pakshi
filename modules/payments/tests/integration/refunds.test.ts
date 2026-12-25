@@ -373,6 +373,24 @@ it("tries again when a bank refuses, and tells staff", async () => {
   await booksAgree(site);
 });
 
+it("works a refund out from what the provider still has, before any notice of that", async () => {
+  const site = await openSite();
+  const guest = browserOf(site, null, "guest-1");
+  const id = await guest.buy({ title: "A trip", amount: 30_000, email });
+  const [paid] = await site.bank.payments();
+  const reference = paid?.reference ?? "";
+  await site.bank.takeBack(reference, "refund", 7857);
+  // Staff see it as soon as they want to refund.
+  expect(await site.staff("money.prepare_refund", { payment: id })).toMatchObject({
+    left: money(22_143),
+  });
+  await site.bank.takeBack(reference, "refund", 10_000);
+  await refund(site, id);
+  expect(await wentBack(site)).toEqual([7857, 10_000, 12_143]);
+  expect(await guest.payment(id)).toMatchObject({ status: "refunded" });
+  await booksAgree(site);
+});
+
 it("doesn't believe that a refund is done if the provider gave back another amount", async () => {
   const site = await openSite({
     bankIs: {

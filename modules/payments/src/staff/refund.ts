@@ -9,6 +9,7 @@ import { nameFor } from "../books/names.ts";
 import type { StaffInput } from "../contract/staff.ts";
 import { actAt } from "../jobs.ts";
 import { Providers } from "../providers.ts";
+import { askFirst } from "../refunding/ask-first.ts";
 import { decideTaken } from "../refunding/decide.ts";
 import { readFacts } from "../refunding/facts.ts";
 import { startRefund, stateOf } from "../refunding/refund.ts";
@@ -23,6 +24,7 @@ export const prepareRefund = Effect.fnUntraced(function* ({
 }: StaffInput<"money.prepare_refund">) {
   const payment = yield* (yield* Books).payments.one(id);
   if (!payment) return yield* missing();
+  yield* askFirst(yield* readFacts({ payment }));
   const facts = yield* readFacts({ payment });
   const { currency, opens, subscriptionId, accountId } = payment;
   const money = (minor: number) => wireMoney(minor, currency);

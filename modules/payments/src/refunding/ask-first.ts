@@ -6,6 +6,7 @@ import { nameOfOnce } from "../books/names.ts";
 import { compareAfterRestore } from "../notices/compare.ts";
 import { Providers, providerTitle } from "../providers.ts";
 import type { ReadFacts } from "./facts.ts";
+import { compareTakenBack } from "./taken-back.ts";
 
 /** The payments that brought the money of these, with credit from older ones. */
 const sourcesOf = Effect.fnUntraced(function* ({ payments: all }: ReadFacts) {
@@ -15,8 +16,8 @@ const sourcesOf = Effect.fnUntraced(function* ({ payments: all }: ReadFacts) {
 });
 
 /**
- * Brings the books up to date before a refund is worked out from them. A database that was put back
- * doesn't know what went back since, and would give it back again.
+ * Brings the books up to date before a refund is worked out from them. A notice can be late, and a
+ * database that was put back doesn't know what went back since.
  */
 export const askFirst = Effect.fnUntraced(function* (facts: ReadFacts) {
   const { sql, attempts } = yield* Books;
@@ -46,6 +47,13 @@ export const askFirst = Effect.fnUntraced(function* (facts: ReadFacts) {
       ),
     );
   }
+  for (const attempt of paid)
+    yield* compareTakenBack(attempt).pipe(
+      // The refund waits for the same provider, and asks once more before it goes out.
+      Effect.catchTag("ProviderUnclear", (error) =>
+        Effect.logWarning("Pakshi doesn't know what went back before a refund", error),
+      ),
+    );
 });
 
 /** Whether money went back under this name already, and a database that was put back forgot it. */
