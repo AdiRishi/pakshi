@@ -1,0 +1,27 @@
+import { backUp } from "@repo/deploy";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+
+import { withSite } from "../with-site.ts";
+
+export const backup = ({ folder }: { readonly folder: string }) =>
+  withSite(({ name }) =>
+    backUp(name, folder).pipe(
+      Effect.map(({ takenAt, files, missingFiles, secrets }) => {
+        const at = DateTime.formatIso(DateTime.makeUnsafe(takenAt));
+        const names = [...secrets.site, ...secrets.runtime];
+        return {
+          text: [
+            `${folder} has the records of ${name} as they were at ${at}, and ${files} files.`,
+            "Keep it secret. It has the names, messages and passwords (as hashes) of real people, and it isn't encrypted. Never commit it.",
+            "It doesn't have the site's code, or the values of its secrets.",
+            ...(names.length ? [`Keep these somewhere else: ${names.join(", ")}.`] : []),
+            ...(missingFiles.length
+              ? [`The site itself has lost ${missingFiles.length} files that its records name.`]
+              : []),
+          ].join("\n"),
+          data: { folder, takenAt: at, files, missingFiles, secrets: names },
+        };
+      }),
+    ),
+  );
