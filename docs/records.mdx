@@ -313,7 +313,7 @@ A refusal is an error that a visitor or a colleague caused. Nothing was saved. C
 | --- | --- | --- |
 | `invalid` | A value breaks a rule of its field | Check the input with Zod first. `error.fields` names the field. |
 | `duplicate` | A `unique` rule has a record with these values, or somebody is paying for one | Say that they have it already, or use `upsert`. |
-| `full` | The `capacity` is reached | Offer another day or class. |
+| `full` | The `capacity` is reached | Offer another day or class. `error.rule` has the `name` of the rule that is full. |
 | `condition` | `if` didn't match, so somebody was faster | Read again and decide again. |
 | `out_of_range` | `add` would pass `min` or `max` | Say that there isn't enough left. |
 | `not_found` | There is no record with this ID | Show the page for something that doesn't exist. |
