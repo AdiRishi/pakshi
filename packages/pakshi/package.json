@@ -6,6 +6,7 @@
   "sideEffects": false,
   "imports": {
     "#form-page": {
+      "workerd": "./dist/form-page.server.js",
       "browser": "./dist/form-page.browser.js",
       "default": "./dist/form-page.server.js"
     }
