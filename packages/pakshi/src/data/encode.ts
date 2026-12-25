@@ -1,0 +1,163 @@
+import {
+  wireDate,
+  wireMoney,
+  type FieldDefinition,
+  type FieldKind,
+  type Fields,
+  type Json,
+  type StoredFile,
+  type StoredImage,
+  type Transcript,
+} from "@repo/definition";
+
+import { RefusalError } from "../refusal.ts";
+import type { Money } from "./money.ts";
+import type { RichTextDocument, RichTextNode, StoredRichText } from "./rich-text.ts";
+import type { JsonObject, Value, ValueObject } from "./value.ts";
+
+type Item = ValueObject & { readonly id?: string };
+type Definition<Kind extends FieldKind> = Extract<FieldDefinition, { kind: Kind }>;
+
+/** What each kind of field is on the site's side. The kinds that aren't here are already JSON. */
+interface Written {
+  readonly money: Money;
+  readonly datetime: Date;
+  readonly image: File | StoredImage;
+  readonly file: File | StoredFile;
+  readonly transcript: File | Transcript;
+  readonly richText: StoredRichText;
+  readonly list: readonly Item[];
+  readonly blocks: readonly (Item & { readonly type: string })[];
+}
+
+interface Place {
+  /** Such as "referrals.family", for messages. */
+  readonly name: string;
+  /** Collects the uploads. Each one is named by its place here. */
+  readonly files: File[];
+}
+
+type Encoders = {
+  readonly [Kind in keyof Written]: (
+    value: Written[Kind],
+    field: Definition<Kind>,
+    place: Place,
+  ) => Json;
+};
+
+const attach = (file: File, { files }: Place) => ({ $file: files.push(file) - 1 });
+
+const encoders: Encoders = {
+  money: ({ minor, currency }) => wireMoney(minor, currency),
+  datetime: (date, _field, place) => encodeDate(date, place.name),
+  image: (image, _field, place) =>
+    image instanceof File ? attach(image, place) : { $image: { ...image } },
+  file: (file, _field, place) =>
+    file instanceof File ? attach(file, place) : { $stored: { ...file } },
+  transcript: (transcript, _field, place) =>
+    transcript instanceof File ? attach(transcript, place) : { $transcript: { ...transcript } },
+  richText: ({ document, plain }, { blocks = {} }, place) => ({
+    $text: { document: encodeNode(document, blocks, place), plain },
+  }),
+  list: (items, { fields }, place) =>
+    items.map(({ id, ...values }) => ({
+      ...(id !== undefined && { id }),
+      ...encodeFields(fields, values, place),
+    })),
+  blocks: (items, { types }, place) =>
+    items.map(({ id, type, ...values }) => ({
+      ...(id !== undefined && { id }),
+      type,
+      ...encodeFields(fieldsOf(types, type, place), values, place),
+    })),
+};
+
+function fieldsOf(types: { readonly [name: string]: Fields }, type: string, { name }: Place) {
+  const fields = types[type];
+  if (!fields) throw new Error(`${name} has no block "${type}".`);
+  return fields;
+}
+
+function encodeNode(
+  node: RichTextDocument | RichTextNode,
+  blocks: { readonly [name: string]: Fields },
+  place: Place,
+): Json {
+  if (node.type === "image")
+    return {
+      ...node,
+      attrs: { image: encoders.image(node.attrs.image, { kind: "image" }, place) },
+    };
+  if (node.type === "block") {
+    const { id, block, values } = node.attrs;
+    const encoded = encodeFields(fieldsOf(blocks, block, place), values, place);
+    return { ...node, attrs: { id, block, values: encoded } };
+  }
+  const { content, ...rest } = "content" in node ? node : { ...node, content: undefined };
+  if (!content) return rest;
+  return { ...rest, content: content.map((inner) => encodeNode(inner, blocks, place)) };
+}
+
+function encodeDate(date: Date, name: string) {
+  if (!Number.isNaN(date.getTime())) return wireDate(date);
+  const message = "This isn't a date.";
+  throw new RefusalError({
+    code: "invalid",
+    message,
+    fix: `Check the date for ${name} before you save it.`,
+    fields: { [name.slice(name.lastIndexOf(".") + 1)]: message },
+  });
+}
+
+function encodeValue(field: FieldDefinition, value: Value, place: Place): Json {
+  if (value === undefined || value === null) return null;
+  // SAFETY: The types of `site` only let in what the field's kind takes, and the Runtime checks it again.
+  const encode = encoders[field.kind as keyof Written] as
+    | ((value: Value, field: FieldDefinition, place: Place) => Json)
+    | undefined;
+  // SAFETY: A kind without an encoder holds JSON.
+  return encode ? encode(value, field, place) : (value as Json);
+}
+
+/** Writes values as their fields say. What is `undefined` was left out. */
+export function encodeFields(fields: Fields, values: ValueObject, { name, files }: Place) {
+  const encoded: { [field: string]: Json } = {};
+  for (const [key, value] of Object.entries(values)) {
+    if (value === undefined) continue;
+    const field = fields[key];
+    if (!field) throw new Error(`${name} has no field "${key}".`);
+    encoded[key] = encodeValue(field, value, { name: `${name}.${key}`, files });
+  }
+  return encoded;
+}
+
+/** Writes the values of a whole record, which can say whose it is beside its fields. */
+export const encodeRecord = (
+  fields: Fields,
+  { accountId, ...values }: ValueObject,
+  place: Place,
+) => ({
+  ...encodeFields(fields, values, place),
+  // SAFETY: It is an ID, and the Runtime refuses anything else.
+  ...(accountId !== undefined && { accountId: accountId as string }),
+});
+
+const isMoney = (value: ValueObject): value is ValueObject & Money =>
+  "minor" in value && "currency" in value;
+
+function encodeTest(name: string, value: Value): Json {
+  if (value === undefined)
+    throw new Error(`The filter ${name} is undefined. Leave it out to match all.`);
+  if (value instanceof Date) return encodeDate(value, name);
+  if (Array.isArray(value)) return value.map((one: Value) => encodeTest(name, one));
+  if (!(value instanceof Object)) return value;
+  // SAFETY: Dates and lists are gone, so this is an amount or a test such as `{ gte: 2 }`.
+  const test = value as ValueObject;
+  return isMoney(test) ? wireMoney(test.minor, test.currency) : encodeFilter(name, test);
+}
+
+/** Writes a `where`, an `if` or a `when`. `name` is the collection. */
+export const encodeFilter = (name: string, filter: ValueObject): JsonObject =>
+  Object.fromEntries(
+    Object.entries(filter).map(([field, value]) => [field, encodeTest(`${name}.${field}`, value)]),
+  );

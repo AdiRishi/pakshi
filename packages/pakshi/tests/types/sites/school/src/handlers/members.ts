@@ -1,0 +1,37 @@
+import { field } from "pakshi";
+
+import { site } from "../site";
+
+site.on("access.started", async ({ account, collection, entryId }) => {
+  if (collection !== "courses") return;
+  const course = entryId === "all" ? null : await site.data.courses.get(entryId);
+  await site.email.send({
+    to: account.email,
+    subject: course ? `${course.title} is yours` : "Welcome, member",
+    text: course
+      ? `Start with the first lesson: ${course.url}`
+      : `Every course is open to you: ${site.url("/")}`,
+  });
+});
+
+const day = 24 * 60 * 60 * 1000;
+
+site.report("quiet-learners", {
+  label: "Learners who stopped",
+  help: "They can open a course, but haven't finished a lesson for three weeks.",
+  columns: { name: field.text({ optional: true }), email: field.text(), joined: field.datetime() },
+  async rows() {
+    const threeWeeksAgo = new Date(site.now().getTime() - 21 * day);
+    const busy = new Set<string>();
+    for await (const { accountId } of site.data.finishedLessons.all({
+      where: { createdAt: { gte: threeWeeksAgo } },
+    }))
+      busy.add(accountId);
+
+    const quiet = [];
+    for await (const { account, grants } of site.access.holders("courses"))
+      if (!busy.has(account.id) && grants.every(({ since }) => since < threeWeeksAgo))
+        quiet.push({ name: account.name, email: account.email, joined: grants[0].since });
+    return quiet;
+  },
+});

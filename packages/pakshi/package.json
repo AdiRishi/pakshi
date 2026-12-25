@@ -1,0 +1,49 @@
+{
+  "name": "pakshi",
+  "version": "0.0.0",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "imports": {
+    "#form-page": {
+      "browser": "./dist/form-page.browser.js",
+      "default": "./dist/form-page.server.js"
+    }
+  },
+  "exports": {
+    ".": "./dist/index.js",
+    "./extension": "./dist/extension.js",
+    "./react": "./dist/react.js",
+    "./worker": "./dist/worker.js"
+  },
+  "publishConfig": {
+    "access": "public",
+    "directory": "dist",
+    "linkDirectory": false
+  },
+  "scripts": {
+    "compile": "build-package",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit && tsc -p tests && node tests/types/check.ts"
+  },
+  "devDependencies": {
+    "@repo/data": "workspace:*",
+    "@repo/definition": "workspace:*",
+    "@repo/packaging": "workspace:*",
+    "@repo/typescript-config": "workspace:*",
+    "@tanstack/react-router": "catalog:",
+    "@tanstack/react-start": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "zod": "catalog:"
+  },
+  "peerDependencies": {
+    "@tanstack/react-router": "^1.171.0",
+    "react": "^19.0.0"
+  }
+}

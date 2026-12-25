@@ -1,0 +1,90 @@
+import type { Collections } from "../data/collections.ts";
+import type { Fields } from "../data/fields.ts";
+import type { Currency } from "../data/money.ts";
+
+declare const parts: unique symbol;
+/** A feature by another author. Their package exports a function that makes one. */
+export interface Extension<Methods, Events = {}, Needs extends string = string> {
+  readonly [parts]?: { readonly methods: Methods; readonly events: Events };
+  readonly needs: readonly Needs[];
+}
+/** A payment provider by another author. */
+export interface PaymentProvider {
+  readonly paymentProvider: string;
+}
+
+/** A service that sends the emails, by another author. */
+export interface EmailProvider {
+  /** Names of the keys that it needs. `pakshi secret set` stores their values. */
+  readonly secrets: readonly string[];
+  readonly send: (email: never, secrets: never) => Promise<{ readonly refused: string } | void>;
+}
+
+export interface SiteDefinition {
+  name: string;
+  /** Such as "Asia/Kolkata". Jobs, dates and `site.today()` follow it. */
+  timeZone: string;
+  /** Such as ["en-GB"] or ["en-MU", "fr", "mfe"]. The first is the main one, and sets how money looks. */
+  languages: readonly [string, ...string[]];
+  /** What the site stores. Make each one with content(), single(), records() or form(). */
+  data: Collections;
+  /** Visitors can sign in. Adds `site.accounts` and `site.access`. */
+  accounts?: {
+    /** "anyone" can make an account, or only people whom staff "invited". */
+    join: "anyone" | "invited";
+    /** The default is ["email"], a code by email. */
+    signInWith?: readonly ("email" | "google")[];
+    /** What else you keep about each account. The sign-in page asks for the required ones, unless they are `readOnly`, such as a role. Only your code and staff set those. */
+    fields?: Fields;
+  };
+  /** The site takes money. Adds `site.payments`. */
+  payments?: {
+    /** Who collects each currency, as in `{ INR: "razorpay", GBP: "stripe" }`. */
+    currencies: { readonly [C in Currency]?: "stripe" | "razorpay" | "mips" | PaymentProvider };
+    /** Prices include it. Receipts show it. */
+    tax?: { name: string; percent: number; number: string };
+  };
+  /** A catalogue with stock, a cart, discounts, delivery and orders. Adds `site.shop`. Needs `payments`. */
+  shop?: {
+    /** Countries, such as ["GB", "IE"]. Staff set the prices of delivery in Studio. */
+    deliverTo: readonly string[];
+    /** The page that shows one product, as in "/products/$slug". It gives products `url` and `seo`, a place in the sitemap, and old addresses that lead to new ones. */
+    path?: `/${string}`;
+    /** Details of your own on every product, such as the care instructions. */
+    fields?: Fields;
+  };
+  /**
+   * Visitors can search by meaning, in their own words. Name the collections and the fields to look in,
+   * as in `{ talks: ["title", "transcript"], essays: ["title", "body"] }`. Adds `site.search`. A private
+   * field can be in it: the entry is then found, and its words stay hidden.
+   */
+  search?: { readonly [collection: string]: readonly string[] };
+  /**
+   * Pakshi serves pages for signing in (/pakshi/sign-in), the visitor's payments and details
+   * (/pakshi/account), paying, and the address and delivery of an order. To use a page of your own,
+   * give its path here and show the component on it: `<SignIn />`, `<Account />`, `<Payment />` or
+   * `<Checkout />`.
+   */
+  pages?: {
+    signIn?: `/${string}`;
+    account?: `/${string}`;
+    payment?: `/${string}`;
+    checkout?: `/${string}`;
+  };
+  /** The site sends emails. Adds `site.email`. `accounts` and `payments` need it, for sign-in codes and receipts. */
+  email?: {
+    /** The address that they come from, as in "hello@millstreet.example" or "Mill Street <hello@millstreet.example>". */
+    from: string;
+    /** Another service than Cloudflare, from `defineEmailProvider` in `@pakshi/module` or a package that uses it. */
+    provider?: EmailProvider;
+  };
+  /** Names of keys for other services, such as ["SMS_KEY"]. `pakshi secret set SMS_KEY` stores the value. */
+  secrets?: readonly string[];
+  /** Features by other authors. */
+  extensions?: { readonly [name: string]: Extension<unknown, unknown> };
+}
+
+export type Language<S extends SiteDefinition> = S["languages"][number];
+export type Several<S extends SiteDefinition> = S["languages"] extends readonly [string]
+  ? false
+  : true;

@@ -1,0 +1,109 @@
+# What the site and the Runtime ask each other
+
+This is for the people who build the Runtime's modules. `CallMessage`, `HandleMessage` and the wire form of values are in `packages/definition/src/wire.ts`.
+
+These rules hold for every table:
+
+- Types such as `Payment` are the public ones in `src/`. Inside them, dates, money, pictures, files, private links and formatted text have their wire form, such as `{ "$date": "..." }`.
+- Every property of an input is always there. What the site's code left out is `null`.
+- A collection has the name it has in the definition. For an extension that is `pakshi-seats/tickets`, in inputs and in answers. The SDK removes the first part before the extension's code sees it.
+- `Opens` is `{ [collection]: id | id[] | "all" }`. `OneRecord` is `{ [collection]: id }` with one collection.
+- A call that needs an account refuses with the code `signed_out` when nobody is signed in. The SDK then sends the visitor to the sign-in page and back. `site.data.x.mine` and `payments.start` rely on it.
+- `visitor` is `null` in a handler. The SDK stops calls that need a visitor there, with advice.
+
+## Calls from the site
+
+### Data
+
+The inputs and outputs are in `modules/data/src/contract`. Three things that the types there don't say:
+
+- `data.get` for a `single()` has the collection's name as `id`. Answer the defaults before staff first publish it. Answer `null` only if a required field has no default, and the SDK names that field.
+- `data.write` with an `upsert` has a new `id` for the case that there is no record yet.
+- `mine` with `include: ["account"]` names the owner of a record.
+
+### Accounts and access
+
+| Call               | Input                                                                        | Output                                                   |
+| ------------------ | ---------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `accounts.current` | `{}`                                                                         | `Account` with the site's fields, or `null`              |
+| `accounts.get`     | `{ by: { id } }` or `{ by: { email } }`                                      | `Account` or `null`                                      |
+| `accounts.add`     | `{ person: { email, name?, ...fields } }`                                    | `Account`. An account that exists comes back unchanged   |
+| `accounts.update`  | `{ id, changes: { name?, ...fields } }`, where a number can be `{ add }`     | `Account`                                                |
+| `access.has`       | `{ collection, id, accountId }`. Without `accountId` it is about the visitor | `boolean`, and `false` for a visitor who isn't signed in |
+| `access.holders`   | `{ collection, cursor }`                                                     | `{ items: Holder[], nextCursor }`                        |
+| `access.give`      | `{ accountId, opens: Opens, until }`                                         | nothing                                                  |
+| `access.end`       | `{ accountId, opens: Opens }`                                                | nothing                                                  |
+
+### Payments
+
+| Call                     | Input                                                                                                                                                            | Output                                                                 |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `payments.start`         | `{ title, amount, returnTo, cameFrom, buyer: { name, email }, metadata, creates: { [collection]: values[] }, opens: Opens, until, every, for: OneRecord, once }` | `{ id, url }`                                                          |
+| `payments.get`           | `{ id }`                                                                                                                                                         | `Payment` or `null`                                                    |
+| `payments.list`          | `{ record: OneRecord }`                                                                                                                                          | `PaidFor[]`, without `opens` and what follows it if somebody else paid |
+| `payments.bills`         | `{ record: OneRecord }`                                                                                                                                          | `OpenBill[]`                                                           |
+| `payments.refund`        | `{ payment, record: OneRecord, amount, keep, once }`. One of `payment` and `record` is `null`                                                                    | nothing                                                                |
+| `payments.subscriptions` | `{ accountId }`. Without it, the visitor's own                                                                                                                   | `Subscription[]`                                                       |
+| `payments.cancel`        | `{ id }`                                                                                                                                                         | `Subscription`                                                         |
+
+`cameFrom` is the path of the page that the visitor was on. Somebody who doesn't pay goes back there.
+
+### Shop
+
+| Call                  | Input                                                  | Output                  |
+| --------------------- | ------------------------------------------------------ | ----------------------- |
+| `shop.products.get`   | `{ by: { id } }` or `{ by: { slug } }`, and `language` | product or `null`       |
+| `shop.products.list`  | `{ category, search, limit, cursor, language }`        | `{ items, nextCursor }` |
+| `shop.cart.get`       | `{}`                                                   | `Cart`                  |
+| `shop.cart.add`       | `{ variantId, quantity, note }`                        | `Cart`                  |
+| `shop.cart.set`       | `{ lineId, quantity }`                                 | `Cart`                  |
+| `shop.cart.applyCode` | `{ code }`                                             | `Cart`                  |
+| `shop.checkout`       | `{ returnTo, cameFrom }`                               | `{ url }`               |
+| `shop.orders.get`     | `{ id }`                                               | `Order` or `null`       |
+| `shop.orders.mine`    | `{}`                                                   | `Order[]`, newest first |
+
+A product is `ProductBase`, the shop's own fields, and `url` and `seo` if the shop has a `path`.
+
+### Search, email and the rest
+
+| Call              | Input                                                                                                                                               | Output                                                                                              |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `search.find`     | `{ words, in: collection[], limit, language }`                                                                                                      | `{ collection, entry, passage: { text, field, at } }[]`, best first                                 |
+| `search.like`     | `{ entry: OneRecord, in, limit, language }`                                                                                                         | the same                                                                                            |
+| `email.send`      | `{ to, subject, text, replyTo, once }`                                                                                                              | nothing. In a handler, `run` in the message says which emails are repeats                           |
+| `limits.take`     | `{ name, times, per: "minute" \| "hour" \| "day" }`                                                                                                 | nothing, or the refusal `too_many`                                                                  |
+| `events.emit`     | `{ event, values }`. `event` is what the site listens to, such as `seats.sold`. Its first part is the extension's key in `defineSite`, not its `id` | nothing. It starts the handler `event:seats.sold`                                                   |
+| `workflows.start` | `{ workflow, id, input }`                                                                                                                           | nothing. The same `id` starts it once                                                               |
+| `forms.questions` | `{ forms: name[] }`                                                                                                                                 | `{ [form]: { id, field }[] }`. `field` is a field definition: text, number, date, boolean or select |
+
+The site asks for `forms.questions` before it renders a page, if a form in the definition has `staffQuestions`.
+
+## Addresses that browsers use
+
+| Request                                                                                            | Answer                                                                                                                                                                              |
+| -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /pakshi/forms/<form>`                                                                         | `{ questions: { id, field }[] }`                                                                                                                                                    |
+| `POST /pakshi/forms/<form>`, multipart. An answer to a question from staff is named `answers.<id>` | With `Accept: application/json`: `{ sent: true }` or `{ message, errors: { [input]: text } }`. Without it: back to the page with `?sent=<form>`, or a page that lists what is wrong |
+| `GET <picture's address>?width=` 320, 640, 1280, 1920 or 2560                                      | The picture in that width                                                                                                                                                           |
+| `GET /pakshi/sign-in?returnTo=<path>`, or the site's own page                                      | The sign-in page                                                                                                                                                                    |
+
+## Handlers in the site
+
+`handler` in the message is from `handlerName`. A thrown error comes back as `{ failed }`.
+
+| Handler                      | Input                                                                                                                                              | Answer                                                                                            |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `event:<event>`              | The event as `EventsOf` in `src/handlers/events.ts` has it, with `eventId`. Collections without records may be left out of `created` and `removed` | `null`                                                                                            |
+| `job:<name>`                 | `{}`                                                                                                                                               | `null`                                                                                            |
+| `action:<collection>.<name>` | `{ record, input, staff: { id, name, email }, language }`                                                                                          | `{ message: text or null }`, or `{ refused: text }` when a refusal stopped it. Show both to staff |
+| `report:<name>`              | `{}`                                                                                                                                               | The rows, as the report's `columns` say                                                           |
+| `provider:email.send`        | `OutgoingEmail` from `@pakshi/module`                                                                                                              | `null` or `{ refused }`                                                                           |
+
+An extension's own handlers have its `id` and `|` in front. The `<collection>` in an extension's action is the short name, such as `pakshi-seats|action:tickets.move`.
+
+## Formatted text
+
+`$text.document` is TipTap's JSON with these nodes: `paragraph`, `heading` (level 2 or 3), `bulletList`, `orderedList`, `listItem`, `blockquote`, `horizontalRule`, `hardBreak`, and `text` with the marks `bold`, `italic` and `link`. Pakshi adds two:
+
+- `{ "type": "image", "attrs": { "image": { "$image": ... } } }`
+- `{ "type": "block", "attrs": { "id": "...", "block": "quote", "values": { ... } } }` for one of the field's own `blocks`, with its values in wire form

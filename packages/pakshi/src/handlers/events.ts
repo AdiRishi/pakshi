@@ -1,0 +1,162 @@
+import type { Problem } from "../advice.ts";
+import type { RecordLists } from "../data/client-types.ts";
+import type { Collection } from "../data/collections.ts";
+import type { ReadOne } from "../data/entries.ts";
+import type { Simplify } from "../data/field-values.ts";
+import type { Value, ValueObject } from "../data/value.ts";
+import type { Extension, SiteDefinition, Language } from "../definition/site-definition.ts";
+import type { AccountOf } from "../features/accounts.ts";
+import {
+  paymentForOwner,
+  subscriptionForOwner,
+  type Payment,
+  type PaymentOf,
+  type Subscription,
+  type SubscriptionOf,
+} from "../features/payments.ts";
+import type { Order } from "../features/shop.ts";
+import { ownName, recordCollections, type Scope } from "../scope.ts";
+
+type ContentNames<D> = {
+  [N in keyof D]: D[N] extends Collection<"content" | "single", any, any, any> ? N : never;
+}[keyof D];
+type FormNames<D> = {
+  [N in keyof D]: D[N] extends Collection<"form", any, any, any> ? N : never;
+}[keyof D];
+type AccessChange<S extends SiteDefinition> = {
+  readonly account: AccountOf<S>;
+  readonly collection: keyof S["data"] & string;
+  /** The ID of the entry, or "all". */
+  readonly entryId: string;
+};
+export type EventsOf<S extends SiteDefinition> = Simplify<
+  {
+    /** Staff published an entry, or its time came. */
+    "content.published": {
+      [N in ContentNames<S["data"]>]: {
+        readonly collection: N;
+        readonly entry: ReadOne<S["data"][N], true, Language<S>>;
+        readonly language: Language<S>;
+        readonly first: boolean;
+      };
+    }[ContentNames<S["data"]>];
+    "form.submitted": {
+      [N in FormNames<S["data"]>]: {
+        readonly collection: N;
+        readonly record: ReadOne<S["data"][N], true, Language<S>>;
+      };
+    }[FormNames<S["data"]>];
+  } & (S["accounts"] extends object
+    ? {
+        "account.created": { readonly account: AccountOf<S> };
+        /** Pakshi has already stopped its subscriptions and deleted the records that it owned. */
+        "account.deleted": { readonly accountId: string };
+        /** They could not open this before, and now they can. */
+        "access.started": AccessChange<S>;
+        /** No payment, subscription or gift opens it any more. */
+        "access.ended": AccessChange<S> & {
+          readonly reason: "refunded" | "not_renewed" | "payment_failed" | "removed" | "expired";
+        };
+      }
+    : {}) &
+    (S["payments"] extends object
+      ? {
+          /** Money arrived for something you sold with `payments.start`. Every renewal sends it too. Shop orders send "order.paid" instead, and what an extension sells sends the extension's own event. */
+          "payment.paid": {
+            readonly payment: PaymentOf<S>;
+            /** The records from `creates`. On a renewal, all lists are empty. */ readonly created: RecordLists<
+              S["data"],
+              Language<S>
+            >;
+          };
+          /** Money went back, all of it or a part. */
+          "payment.refunded": {
+            readonly payment: PaymentOf<S>;
+            /** The records as they were. Reads don't find them any more. */ readonly removed: RecordLists<
+              S["data"],
+              Language<S>
+            >;
+          };
+          /** A renewal didn't go through. Pakshi has already emailed the buyer a link to change the card, and tries again for 7 days. */
+          "subscription.payment_failed": {
+            readonly subscription: SubscriptionOf<S>;
+            readonly buyer: Payment["buyer"];
+            readonly accountId: string | null;
+          };
+          /** It won't renew. What is paid for lasts until `paidUntil`. */
+          "subscription.cancelled": {
+            readonly subscription: SubscriptionOf<S>;
+            readonly buyer: Payment["buyer"];
+            readonly accountId: string | null;
+          };
+          /** It is over: cancelled and used up, not paid after 7 days, or at once when it was refunded or its record went. Not sent when another one took over. */
+          "subscription.ended": {
+            readonly subscription: SubscriptionOf<S>;
+            readonly buyer: Payment["buyer"];
+            readonly accountId: string | null;
+            readonly removed: RecordLists<S["data"], Language<S>>;
+          };
+        }
+      : {}) &
+    (S["shop"] extends object
+      ? { "order.paid": { readonly order: Order }; "order.cancelled": { readonly order: Order } }
+      : {}) &
+    ExtensionEvents<S["extensions"]>
+>;
+export type NoSuchEvent<E extends string> = E extends `payment.${string}`
+  ? Problem<`There is no "${E}". There are payment.paid and payment.refunded. If nobody pays, what it would create is gone by itself. A failed renewal sends subscription.payment_failed.`>
+  : Problem<`There is no event "${E}". The README lists them.`>;
+/** The events that a feature brings, for the message when it is off. */
+export interface NeedsFeature {
+  "account.created": "accounts";
+  "account.deleted": "accounts";
+  "access.started": "accounts";
+  "access.ended": "accounts";
+  "payment.paid": "payments";
+  "payment.refunded": "payments";
+  "subscription.payment_failed": "payments";
+  "subscription.cancelled": "payments";
+  "subscription.ended": "payments";
+  "order.paid": "shop";
+  "order.cancelled": "shop";
+}
+type ExtensionEvents<X> = Flatten<{
+  [K in keyof X & string]: X[K] extends Extension<any, infer E>
+    ? { [Name in keyof E & string as `${K}.${Name}`]: E[Name] }
+    : {};
+}>;
+type Flatten<T> = {} extends T
+  ? {}
+  : (T[keyof T] extends infer U ? (U extends unknown ? (x: U) => void : never) : never) extends (
+        x: infer R,
+      ) => void
+    ? R
+    : {};
+
+/** Any event, with what its owner has to see in another way than the Runtime sent it. */
+interface AnyEvent {
+  readonly [name: string]: Value;
+  readonly collection?: string;
+  readonly payment?: Payment;
+  readonly subscription?: Subscription;
+  readonly created?: { readonly [collection: string]: Value };
+  readonly removed?: { readonly [collection: string]: Value };
+}
+
+/** Names the collections as their owner does, and fills in empty lists of records. */
+export function eventForOwner(scope: Scope, event: AnyEvent): ValueObject {
+  const { collection, payment, subscription, created, removed } = event;
+  return {
+    ...event,
+    ...(collection !== undefined && { collection: ownName(scope, collection) }),
+    ...(payment && { payment: paymentForOwner(scope, payment) }),
+    ...(subscription && { subscription: subscriptionForOwner(scope, subscription) }),
+    ...(created && { created: recordLists(scope, created) }),
+    ...(removed && { removed: recordLists(scope, removed) }),
+  };
+}
+
+const recordLists = (scope: Scope, lists: { readonly [collection: string]: Value }) =>
+  Object.fromEntries(
+    recordCollections(scope).map(({ name, fullName }) => [name, lists[fullName] ?? []]),
+  );

@@ -1,0 +1,110 @@
+import { content, defineSite, field, records } from "pakshi";
+import { expect, it } from "vitest";
+
+import { openSite } from "./support/site-worker.ts";
+
+const basics = { name: "x", timeZone: "Europe/London", languages: ["en-GB"] } as const;
+
+it("writes the definition down as data, with the secrets of its email provider", async () => {
+  const site = defineSite({
+    ...basics,
+    email: {
+      from: "hello@saanjh.example",
+      provider: { secrets: ["RESEND_KEY"], send: async () => {} },
+    },
+    secrets: ["SMS_KEY"],
+    data: {
+      classes: content({ fields: { title: field.text(), places: field.number() } }),
+      bookings: records({
+        fields: { classId: field.reference({ to: "classes" }), day: field.date() },
+        unique: ["day", ["classId", "day"]],
+        capacity: { max: { classId: "places" }, when: { day: { gte: "2027-01-01" } } },
+      }),
+    },
+  });
+  site.job("remind", { cron: "0 6 * * *", run: () => {} });
+  site.action("bookings", "move", { label: "Move", run: () => {}, input: { to: field.date() } });
+
+  expect(await openSite(site).readDefinition()).toEqual({
+    ...basics,
+    email: { from: "hello@saanjh.example", provider: "site" },
+    collections: {
+      classes: {
+        made: "content",
+        fields: { title: { kind: "text" }, places: { kind: "number" } },
+      },
+      bookings: {
+        made: "records",
+        fields: { classId: { kind: "reference", to: "classes" }, day: { kind: "date" } },
+        unique: [["day"], ["classId", "day"]],
+        capacity: [{ max: { classId: "places" }, when: { day: { gte: "2027-01-01" } } }],
+      },
+    },
+    pages: {},
+    secrets: ["SMS_KEY", "RESEND_KEY"],
+    handlers: {
+      events: [],
+      jobs: [{ name: "remind", cron: "0 6 * * *" }],
+      actions: [
+        { collection: "bookings", name: "move", label: "Move", input: { to: { kind: "date" } } },
+      ],
+      reports: [],
+      workflows: [],
+    },
+  });
+});
+
+it("gives an email provider the email and its own secrets, and passes on that it refused", async () => {
+  const site = defineSite({
+    ...basics,
+    email: {
+      from: "hello@saanjh.example",
+      provider: {
+        secrets: ["SMS_KEY"],
+        send: async ({ to }: { to: string }, { SMS_KEY }: { SMS_KEY: string }) =>
+          to === "gone@x.example" ? { refused: `No such address for ${SMS_KEY}.` } : undefined,
+      },
+    },
+    data: {},
+  });
+  const { handle } = openSite(site);
+
+  expect(await handle("provider:email.send", { to: "asha@x.example" })).toEqual({ ok: null });
+  expect(await handle("provider:email.send", { to: "gone@x.example" })).toEqual({
+    ok: { refused: "No such address for sms-1." },
+  });
+});
+
+it.each([
+  [
+    "a path without its slug",
+    () => defineSite({ ...basics, data: { talks: content({ path: "/talks/$slug", fields: {} }) } }),
+    'Add slug: field.slug({ from: "title" }) to its fields',
+  ],
+  [
+    "a reference in a list to nothing",
+    () => {
+      const lines = field.list({ fields: { roomId: field.reference({ to: "rooms" }) } });
+      return defineSite({ ...basics, data: { menus: records({ fields: { lines } }) } });
+    },
+    'menus.lines.roomId points at "rooms", but there is no collection "rooms".',
+  ],
+  [
+    "two handlers for one event",
+    () => {
+      const site = defineSite({ ...basics, data: {} });
+      site.on("content.published", () => {});
+      site.on("content.published", () => {});
+    },
+    "content.published already has a handler. Put both in one function.",
+  ],
+])("stops when the site starts, for %s", (_mistake, start, advice) => {
+  expect(start).toThrow(advice);
+});
+
+it("says how to turn on a feature that is off", () => {
+  const site = defineSite({ ...basics, data: {} });
+  expect(() => site.payments).toThrow(
+    'Add payments: { currencies: { GBP: "stripe" } } to defineSite in src/site.ts.',
+  );
+});

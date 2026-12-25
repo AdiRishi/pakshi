@@ -1,0 +1,224 @@
+import type { Unavailable, Say } from "../advice.ts";
+import type { CountsOf, IsUnion, PlaceOf } from "./capacity.ts";
+import type { Collection, Collections } from "./collections.ts";
+import type {
+  Checked,
+  ExactKey,
+  Included,
+  KeyOf,
+  OrderOf,
+  ReadOne,
+  UpsertKey,
+  WhereOf,
+} from "./entries.ts";
+import type { Changes, New, Simplify } from "./field-values.ts";
+import type { Fields } from "./fields.ts";
+
+export type Page<T> = {
+  readonly items: readonly T[];
+  /** Pass it back as `cursor` for the next page. `null` on the last one. */
+  readonly nextCursor: string | null;
+};
+
+export type One<I extends PropertyKey, P> = {
+  /** Brings what a reference points at. It is `null` if that isn't published. */
+  include?: { readonly [K in I]?: true };
+  /** Adds the fields marked `private`. Check that this visitor may see them first. */
+  withPrivate?: P;
+};
+type Filtered<Allowed, W> = {
+  /** As in `{ status: "open", seats: { gte: 2 }, repliedAt: null }`. Every line must match. */
+  where?: W & Checked<W, Allowed>;
+};
+type Sorted<C> = { orderBy?: OrderOf<C> };
+type Paged = {
+  /** Up to 100. The default is 25. */
+  limit?: number;
+  cursor?: string | null;
+};
+
+type With<C, All, I extends keyof All, P extends boolean, L, Whole extends boolean = true> = [
+  I,
+] extends [never]
+  ? ReadOne<C, P, L, Whole>
+  : Simplify<ReadOne<C, P, L, Whole> & Pick<All, I>>;
+
+/** A site with several languages must say which one. */
+type InLanguage<L> = { language: L };
+type Args<Needs, L, O> = Needs extends true
+  ? [options: O & InLanguage<L>]
+  : [
+      options?: O & {
+        /** For the content that `include` brings. The default is the site's first language. */ language?: L;
+      },
+    ];
+
+/** Reads are the same for every collection. */
+declare const reads: unique symbol;
+interface Reads<C, All, L, Needs, Key = KeyOf<C>, Allowed = WhereOf<C>> {
+  /** For the types only. */
+  readonly [reads]?: { readonly of: C; readonly language: L };
+  /** One, by its ID or by something unique, as in `get({ slug })`. `null` if there is none. */
+  get<const K extends string | Key, I extends keyof All = never, P extends boolean = false>(
+    idOrKey: K & (K extends string ? unknown : ExactKey<K, Key>),
+    ...options: Args<Needs, L, One<I, P>>
+  ): Promise<With<C, All, I, P, L> | null>;
+  /** One page of them. */
+  list<const W extends Allowed, I extends keyof All = never, P extends boolean = false>(
+    ...options: Args<Needs, L, Filtered<Allowed, W> & Sorted<C> & Paged & One<I, P>>
+  ): Promise<Page<With<C, All, I, P, L, false>>>;
+  /** Every match, for a `for await` loop in a job. */
+  all<const W extends Allowed, I extends keyof All = never, P extends boolean = false>(
+    ...options: Args<Needs, L, Filtered<Allowed, W> & Sorted<C> & One<I, P>>
+  ): AsyncIterable<With<C, All, I, P, L, false>>;
+  count<const W extends Allowed>(...options: Args<Needs, L, Filtered<Allowed, W>>): Promise<number>;
+}
+
+type Left<C, F extends Fields> =
+  C extends Collection<any, any, any, any, infer Q>
+    ? Q extends { max: any } | readonly { max: any }[]
+      ? IsUnion<CountsOf<Q>> extends true
+        ? Unavailable<Say<"mixedCounts">>
+        : [keyof PlaceOf<F, Q>] extends [never]
+          ? () => Promise<number>
+          : (which: PlaceOf<F, Q>) => Promise<number>
+      : Unavailable<Say<"noCapacity">>
+    : never;
+
+interface ContentClient<C, F extends Fields, All, L, Needs> extends Reads<C, All, L, Needs> {
+  /** How much more staff can plan, by the collection's `capacity`. */
+  readonly left: Left<C, F>;
+  readonly create: Unavailable<Say<"createContent">>;
+  readonly update: Unavailable<Say<"changeContent">>;
+  readonly upsert: Unavailable<Say<"changeContent">>;
+  readonly delete: Unavailable<Say<"deleteContent">>;
+}
+
+interface SingleClient<C, All, L, Needs> {
+  readonly [reads]?: { readonly of: C; readonly language: L };
+  /** Before staff first publish it, you get the defaults. It throws if a required field has none, and names the field. */
+  get<I extends keyof All = never, P extends boolean = false>(
+    ...options: Args<Needs, L, One<I, P>>
+  ): Promise<With<C, All, I, P, L>>;
+}
+
+export type Condition<C, W> = {
+  /** Changes nothing unless the stored record matches, as in `{ if: { status: "open" } }`. */
+  if?: W & Checked<W, WhereOf<C>>;
+};
+type NewOf<F extends Fields, O, Mine> = Simplify<
+  New<F> &
+    (O extends true ? (Mine extends true ? unknown : { readonly accountId: string }) : unknown)
+>;
+export type Without<K, Names extends PropertyKey> = K extends unknown
+  ? Simplify<Omit<K, Names>>
+  : never;
+
+/** Each of these returns the saved record. If nothing was saved, it throws a `Refusal`, so you can't miss it. */
+interface Writes<C, F extends Fields, O, Mine, L> {
+  /** Refusals: "invalid", "out_of_range", "duplicate", "full". */
+  create(values: NewOf<F, O, Mine>): Promise<ReadOne<C, false, L>>;
+  /** Fields that you leave out stay as they are. Refusals: those of `create`, "not_found" and "condition". */
+  update<const W extends WhereOf<C>>(
+    id: string,
+    changes: Changes<F>,
+    options?: Condition<C, W>,
+  ): Promise<ReadOne<C, false, L>>;
+  /** Changes the record that has this key, or creates it. `mine.upsert` never touches anyone else's: that is "duplicate". Safe to repeat. Refusals: "invalid", "out_of_range", "duplicate" on another rule or if someone is paying for this one, "full". */
+  upsert<const K extends UpsertKey<C, Mine>>(
+    key: K & ExactKey<K, UpsertKey<C, Mine>>,
+    values: Omit<NewOf<F, O, Mine>, keyof K>,
+  ): Promise<ReadOne<C, false, L>>;
+  /** Frees its place. Staff still find it in Studio for 30 days. It gives no money back: `site.payments.refund({ bookings: id })` does both. Open bills for it close, and a subscription that pays for it stops. Money that was already on its way goes back. Refusals: "not_found", "condition", "in_use". */
+  delete<const W extends WhereOf<C>>(id: string, options?: Condition<C, W>): Promise<void>;
+}
+
+interface RecordsClient<C, F extends Fields, O, All, L>
+  extends Reads<C, All, L, false>, Writes<C, F, O, false, L> {
+  /** How many places are left, by the collection's `capacity`. With several rules it is what one more record may take: 0 if any of them is full, and otherwise the fewest that `counts` leaves, or the smallest number if none has `counts`. For a period it is the fewest at any moment in it. Places that are held while someone pays are taken, except the visitor's own. Many calls at once are one query. */
+  readonly left: Left<C, F>;
+  /** The same methods, for the visitor's own records only. Someone else's is `null`. */
+  readonly mine: O extends true ? Mine<C, F, O, All, L> : Unavailable<Say<"notOwned">>;
+}
+/** Only the records of the visitor. Anyone who isn't signed in goes to the sign-in page. */
+export interface Mine<C, F extends Fields, O, All, L>
+  extends
+    Reads<C, All, L, false, Without<KeyOf<C>, "accountId">, Omit<WhereOf<C>, "accountId">>,
+    Writes<C, F, O, true, L> {}
+
+export type DataClient<D extends Collections, Account, L, Needs> = {
+  readonly [N in keyof D]: D[N] extends Collection<infer M, infer F, any, infer O>
+    ? M extends "content"
+      ? ContentClient<D[N], F, Included<D, D[N], Account, L>, L, Needs>
+      : M extends "single"
+        ? SingleClient<D[N], Included<D, D[N], Account, L>, L, Needs>
+        : RecordsClient<D[N], F, O, Included<D, D[N], Account, L>, L>
+    : never;
+};
+
+/** Writes inside `site.batch`. Nothing is saved until the end, and there are no reads. */
+interface BatchWrites<C, F extends Fields, O, Mine = false> {
+  /** Returns the ID it will have, so that later writes can point at it. */
+  create(values: NewOf<F, O, Mine>): string;
+  update<const W extends WhereOf<C>>(
+    id: string,
+    changes: Changes<F>,
+    options?: Condition<C, W>,
+  ): void;
+  upsert<const K extends UpsertKey<C, Mine>>(
+    key: K & ExactKey<K, UpsertKey<C, Mine>>,
+    values: Omit<NewOf<F, O, Mine>, keyof K>,
+  ): void;
+  delete<const W extends WhereOf<C>>(id: string, options?: Condition<C, W>): void;
+}
+interface ContentInBatch {
+  readonly create: Unavailable<Say<"changeContent">>;
+  readonly update: Unavailable<Say<"changeContent">>;
+  readonly upsert: Unavailable<Say<"changeContent">>;
+  readonly delete: Unavailable<Say<"changeContent">>;
+}
+export type BatchClient<D extends Collections> = {
+  readonly [N in keyof D]: D[N] extends Collection<infer M, infer F, any, infer O>
+    ? M extends "records" | "form"
+      ? BatchWrites<D[N], F, O> &
+          (O extends true
+            ? {
+                /** The visitor's own records only. */ readonly mine: BatchWrites<D[N], F, O, true>;
+              }
+            : unknown)
+      : ContentInBatch
+    : never;
+};
+
+/** One collection, with one record. */
+export type OneNewRecord<D extends Collections> = {
+  [N in RecordNames<D>]: {
+    readonly [K in N]: D[N] extends Collection<any, infer F, any, infer O>
+      ? NewForBuyer<F, O> & { readonly [Symbol.iterator]?: never }
+      : never;
+  } & { readonly [K in Exclude<RecordNames<D>, N>]?: never };
+}[RecordNames<D>];
+type NewForBuyer<F extends Fields, O> = Simplify<
+  New<F> & (O extends true ? { readonly accountId?: string } : unknown)
+>;
+export type RecordNames<D extends Collections> = {
+  [N in keyof D]: D[N] extends Collection<"records", any, any, any> ? N : never;
+}[keyof D];
+/** New records, by collection. In one with `owned: true` they belong to the visitor, unless you pass `accountId`. */
+export type NewRecords<D extends Collections> = {
+  readonly [N in RecordNames<D>]?: D[N] extends Collection<any, infer F, any, infer O>
+    ? NewForBuyer<F, O> | readonly NewForBuyer<F, O>[]
+    : never;
+};
+
+/** The type of what a collection returns, as in `RecordOf<typeof site.data.bookings>`. */
+export type RecordOf<Client, Options extends { withPrivate?: boolean } = {}> = Client extends {
+  readonly [reads]?: { readonly of: infer C; readonly language: infer L };
+}
+  ? ReadOne<C, Options extends { withPrivate: true } ? true : false, L>
+  : never;
+
+/** Records by collection. The ones without any are empty lists. */
+export type RecordLists<D extends Collections, L> = {
+  readonly [N in RecordNames<D>]: readonly ReadOne<D[N], true, L>[];
+};

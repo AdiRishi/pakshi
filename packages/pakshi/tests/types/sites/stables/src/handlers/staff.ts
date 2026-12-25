@@ -1,0 +1,74 @@
+import { field, money } from "pakshi";
+
+import { site } from "../site";
+
+site.on("payment.paid", async ({ created }) => {
+  for (const { email, link } of created.lessons)
+    await site.email.send({
+      to: email,
+      subject: "Your riding lesson",
+      text: `See or cancel your lesson here: ${link.url}`,
+    });
+});
+
+site.on("subscription.payment_failed", async ({ subscription, buyer }) => {
+  const horse = subscription.for?.horses && (await site.data.horses.get(subscription.for.horses));
+  if (horse)
+    await site.email.send({
+      to: "staff",
+      subject: `The fee for ${horse.name} failed`,
+      text: `Pakshi has told ${buyer.email}.`,
+    });
+});
+
+site.action("horses", "monthly-fee", {
+  label: "Email the link for the monthly fee",
+  async run({ record: { id, name, monthly, ownerName, ownerEmail } }) {
+    const { url } = await site.payments.start({
+      title: `Stable and feed for ${name}`,
+      amount: monthly,
+      every: "month",
+      for: { horses: id },
+      buyer: { name: ownerName, email: ownerEmail },
+      returnTo: "/thank-you",
+    });
+    await site.email.send({
+      to: ownerEmail,
+      subject: `The stable for ${name}`,
+      text: `${monthly.text} a month. Set it up here: ${url}`,
+    });
+    return `Sent to ${ownerEmail}.`;
+  },
+});
+
+site.action("horses", "bill", {
+  label: "Send a bill",
+  input: { what: field.text(), amount: field.money({ currency: "GBP" }) },
+  async run({ record, input: { what, amount } }) {
+    const { url } = await site.payments.start({
+      title: `${what}, ${record.name}`,
+      amount,
+      for: { horses: record.id },
+      once: crypto.randomUUID(), // Every press is a bill of its own.
+      buyer: { name: record.ownerName, email: record.ownerEmail },
+      returnTo: "/thank-you",
+    });
+    await site.email.send({
+      to: record.ownerEmail,
+      subject: `${what} for ${record.name}`,
+      text: `${amount.text}, please pay here: ${url}\n\nYour horse's page: ${record.link.url}`,
+    });
+    return `Sent to ${record.ownerEmail}.`;
+  },
+});
+
+site.action("lessons", "sorry", {
+  label: "Give £10 back",
+  async run({ record }) {
+    await site.payments.refund(
+      { lessons: record.id },
+      { amount: money(10, "GBP"), keep: true, once: "sorry" },
+    );
+    return `${record.name} gets £10 back, and still comes.`;
+  },
+});

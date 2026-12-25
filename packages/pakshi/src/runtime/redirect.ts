@@ -1,0 +1,11 @@
+import { redirect } from "@tanstack/react-router";
+
+import type { Context } from "./context.ts";
+
+/** Goes to the sign-in page, which brings the visitor back to the page that they are on. */
+export function signInRedirect({ origin, page }: Context, signInPath: string) {
+  // A full address, because the router would look for Pakshi's own page among the site's routes.
+  const href = new URL(signInPath, origin);
+  href.searchParams.set("returnTo", page);
+  return redirect({ href: href.href, statusCode: 303 });
+}

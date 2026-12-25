@@ -1,0 +1,39 @@
+import { defineSite, field, records } from "pakshi";
+
+export const site = defineSite({
+  name: "Eastgate Food Bank",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  email: { from: "office@eastgate.example" },
+  data: {
+    referrals: records({
+      owned: true,
+      fields: {
+        family: field.text({ label: "Family name" }),
+        people: field.number({ min: 1, max: 20 }),
+        needs: field.text({ optional: true, multiline: true, label: "Allergies and other needs" }),
+        status: field.select({
+          options: ["waiting", "packed", "collected"],
+          default: "waiting",
+          readOnly: true,
+        }),
+      },
+      indexes: [["accountId", "createdAt"], "status"],
+    }),
+    stock: records({
+      fields: { name: field.text(), left: field.number({ min: 0 }) },
+      unique: ["name"],
+    }),
+    parcels: records({
+      fields: {
+        referralId: field.reference({ to: "referrals", whenDeleted: "delete" }),
+        items: field.list({
+          fields: { stockId: field.reference({ to: "stock" }), quantity: field.number({ min: 1 }) },
+        }),
+        packed: field.boolean({ readOnly: true }),
+      },
+      unique: ["referralId"],
+    }),
+  },
+  accounts: { join: "invited", fields: { school: field.text() } },
+});

@@ -1,0 +1,292 @@
+import type { FieldDefinition } from "@repo/definition";
+
+import type { Problem } from "../advice.ts";
+import type { BlockValues } from "./field-values.ts";
+import type { Currency, Money } from "./money.ts";
+import type {
+  FileValue,
+  ImageValue,
+  PrivateLink,
+  RichTextValue,
+  TranscriptValue,
+} from "./values.ts";
+
+declare const value: unique symbol;
+declare const input: unique symbol;
+
+export interface Field<
+  Kind extends string = string,
+  Value = unknown,
+  Input = Value,
+  Optional extends boolean = boolean,
+  HasDefault extends boolean = boolean,
+  Private extends boolean = boolean,
+  ReadOnly extends boolean = boolean,
+> {
+  readonly kind: Kind;
+  readonly optional: Optional;
+  readonly hasDefault: HasDefault;
+  readonly private: Private;
+  readonly readOnly: ReadOnly;
+  readonly [value]?: Value;
+  readonly [input]?: Input;
+}
+/** Leaves the flags out. With them, TypeScript would infer `boolean` for `optional: true` inside a nested field. */
+export type Fields = { readonly [name: string]: { readonly kind: string } };
+
+export interface ListField<
+  F extends Fields,
+  O extends boolean,
+  P extends boolean,
+  R extends boolean = boolean,
+> extends Field<"list", unknown, unknown, O, false, P, R> {
+  readonly fields: F;
+}
+export interface BlocksField<
+  B extends Record<string, Fields>,
+  O extends boolean,
+  P extends boolean,
+  R extends boolean = boolean,
+> extends Field<"blocks", unknown, unknown, O, false, P, R> {
+  readonly types: B;
+}
+export interface ReferenceField<
+  To extends string,
+  Many extends boolean,
+  O extends boolean,
+  R extends boolean = boolean,
+> extends Field<
+  "reference",
+  Many extends true ? readonly string[] : string,
+  Many extends true ? readonly string[] : string,
+  O,
+  false,
+  false,
+  R
+> {
+  readonly to: To;
+  readonly many: Many;
+}
+
+interface Common<O extends boolean, P extends boolean, R extends boolean> {
+  /** What staff read in Studio. Made from the name if you leave it out. */
+  label?: string;
+  help?: string;
+  /** Every field is required unless you say `optional: true`. An empty one reads as `null`. */
+  optional?: O;
+  /** Staff see it in Studio, but only your code changes it. For records(). It needs a default or `optional: true` if staff can add records. */
+  readOnly?: R;
+  /**
+   * For what visitors may not see until your code says so, such as a paid video. Reads leave the
+   * field out until you pass `withPrivate: true`.
+   */
+  private?: P;
+}
+type Has<D> = [D] extends [never] ? false : true;
+
+interface FieldFunctions {
+  text<
+    O extends boolean = false,
+    P extends boolean = false,
+    R extends boolean = false,
+    D extends string = never,
+  >(
+    options?: Common<O, P, R> & {
+      default?: D;
+      multiline?: boolean;
+      format?: "email" | "url" | "phone";
+      maxLength?: number;
+      /** Each language has its own text. */
+      translated?: boolean;
+    },
+  ): Field<"text", string, string, O, Has<D>, P, R>;
+
+  /** The readable part of an address, such as `raag-yaman`. No two entries can share one. */
+  slug(options: {
+    from: string;
+    label?: string;
+    translated?: boolean;
+  }): Field<"slug", string, string, false, true, false>;
+
+  richText<
+    O extends boolean = false,
+    P extends boolean = false,
+    R extends boolean = false,
+    const B extends Record<string, Fields> = {},
+  >(
+    options?: Common<O, P, R> & {
+      translated?: boolean;
+      /** Parts that staff can put between two paragraphs, such as `{ video: { url: field.text() } }`. `<RichText>` asks how to show each. */
+      blocks?: B & {
+        readonly [K in keyof B]: {
+          readonly [
+            N in keyof B[K] as B[K][N] extends { private: true } | { kind: "reference" } ? N : never
+          ]: B[K][N] extends { private: true }
+            ? Problem<"A block in a text can't have a private field, because the text goes to the page as a whole. Make a private field beside it.">
+            : Problem<"include doesn't reach into a text. Make the reference a field beside it.">;
+        };
+      };
+    },
+  ): Field<
+    "richText",
+    RichTextValue<BlockValues<B>>,
+    RichTextValue<BlockValues<B>>,
+    O,
+    false,
+    P,
+    R
+  > & { readonly blocks: B };
+
+  /** A whole number, unless you set `decimals`. `min` and `max` hold when people save at once, too. */
+  number<
+    O extends boolean = false,
+    P extends boolean = false,
+    R extends boolean = false,
+    D extends number = never,
+    Parts extends number = never,
+  >(
+    options?: Common<O, P, R> & { default?: D; min?: number; max?: number; decimals?: Parts },
+  ): Field<"number", number, number, O, Has<D>, P, R> & {
+    readonly whole: [Parts] extends [never] ? true : false;
+  };
+
+  /** An amount that staff or your code set, in one of the currencies in `payments`. */
+  money<
+    const C extends Currency,
+    O extends boolean = false,
+    P extends boolean = false,
+    R extends boolean = false,
+  >(
+    options: Common<O, P, R> & { currency: C },
+  ): Field<"money", Money<C>, Money<C>, O, false, P, R>;
+
+  boolean<P extends boolean = false, R extends boolean = false>(
+    options?: Omit<Common<false, P, R>, "optional"> & { default?: boolean },
+  ): Field<"boolean", boolean, boolean, false, true, P, R>;
+
+  /** A day without a time, such as "2027-02-14". */
+  date<O extends boolean = false, P extends boolean = false, R extends boolean = false>(
+    options?: Common<O, P, R>,
+  ): Field<"date", string, string, O, false, P, R>;
+
+  datetime<O extends boolean = false, P extends boolean = false, R extends boolean = false>(
+    options?: Common<O, P, R>,
+  ): Field<"datetime", Date, Date, O, false, P, R>;
+
+  /** One of the options, or several with `many: true`. Staff see the options as you write them. */
+  select<
+    const T extends string,
+    O extends boolean = false,
+    P extends boolean = false,
+    R extends boolean = false,
+    M extends boolean = false,
+    const D = never,
+  >(
+    options: Common<O, P, R> & {
+      options: readonly T[];
+      many?: M;
+      default?: D & (M extends true ? readonly NoInfer<T>[] : NoInfer<T>);
+    },
+  ): Field<
+    "select",
+    M extends true ? readonly T[] : T,
+    M extends true ? readonly T[] : T,
+    O,
+    Has<D>,
+    P,
+    R
+  >;
+
+  image<O extends boolean = false, P extends boolean = false, R extends boolean = false>(
+    options?: Common<O, P, R>,
+  ): Field<"image", ImageValue, File | ImageValue, O, false, P, R>;
+
+  file<O extends boolean = false, P extends boolean = false, R extends boolean = false>(
+    options?: Common<O, P, R> & { types?: readonly string[]; maxMb?: number },
+  ): Field<"file", FileValue, File | FileValue, O, false, P, R>;
+
+  /**
+   * What is said in a video or a recording, with times. Staff upload a subtitle file (.srt or .vtt) here.
+   * If `from` names the field with the video, they can also press a button, and Pakshi listens and
+   * writes it. Only `get` brings a transcript, because it is long. Lists leave it out.
+   */
+  transcript<
+    O extends boolean = false,
+    P extends boolean = false,
+    R extends boolean = false,
+    const V extends string = never,
+  >(
+    options?: Common<O, P, R> & {
+      from?: V;
+      /** Each language has its own subtitles. */ translated?: boolean;
+    },
+  ): Field<"transcript", TranscriptValue, TranscriptValue | File, O, false, P, R> & {
+    readonly from: V;
+  };
+
+  /** Points at an entry of another collection. Name it like `courseId`, and `include` adds `course`. */
+  reference<
+    const To extends string,
+    O extends boolean = false,
+    M extends boolean = false,
+    R extends boolean = false,
+  >(
+    options: Omit<Common<O, false, R>, "private"> & {
+      to: To;
+      many?: M;
+      /** What happens here when staff or your code delete the other one. The default is "refuse". */
+      whenDeleted?: "refuse" | "delete" | (O extends true ? "clear" : never);
+    },
+  ): ReferenceField<To, M, O, R>;
+
+  /** An unguessable address that Pakshi makes for each record. Whoever has it may open the page, so reads leave it out until you pass `withPrivate: true`. Studio shows it with a copy button. */
+  privateLink(options: {
+    path: `/${string}`;
+    label?: string;
+  }): Field<"privateLink", PrivateLink, never, false, true, true>;
+
+  /** Items of one shape that staff add and drag. Each has an `id` that stays the same. */
+  list<
+    const F extends Fields,
+    O extends boolean = false,
+    P extends boolean = false,
+    R extends boolean = false,
+  >(
+    options: Common<O, P, R> & { fields: F; min?: number; max?: number },
+  ): ListField<F, O, P, R>;
+
+  /** Items of different shapes that staff add and drag. `type` says which one an item is. */
+  blocks<
+    const B extends Record<string, Fields>,
+    O extends boolean = false,
+    P extends boolean = false,
+    R extends boolean = false,
+  >(
+    options: Common<O, P, R> & { types: B },
+  ): BlocksField<B, O, P, R>;
+}
+
+const kind = (name: FieldDefinition["kind"]) => (options?: Omit<FieldDefinition, "kind">) =>
+  // SAFETY: A field is its definition as data. What else is in its type, such as `hasDefault`, is
+  // only there for the compiler, and nothing reads it when the site runs.
+  ({ ...options, kind: name }) as never;
+
+/** Every kind of field. The same ones describe content, records, forms, actions and workflows. */
+export const field: FieldFunctions = {
+  text: kind("text"),
+  slug: kind("slug"),
+  richText: kind("richText"),
+  number: kind("number"),
+  money: kind("money"),
+  boolean: kind("boolean"),
+  date: kind("date"),
+  datetime: kind("datetime"),
+  select: kind("select"),
+  image: kind("image"),
+  file: kind("file"),
+  transcript: kind("transcript"),
+  reference: kind("reference"),
+  privateLink: kind("privateLink"),
+  list: kind("list"),
+  blocks: kind("blocks"),
+};
