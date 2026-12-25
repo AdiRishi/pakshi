@@ -31,7 +31,10 @@ async function page(request: Request) {
   }
   if (pathname === "/") {
     const { items } = await site.data.articles.list();
-    return say(items.map(({ title }) => title).join(", "));
+    const titles = items.map(({ title }) => title).join(", ");
+    return new Response(`<html lang="fr"><body>${titles}</body></html>`, {
+      headers: { "Content-Type": "text/html" },
+    });
   }
   const article = await site.data.articles.get({ slug: pathname.split("/").at(-1) ?? "" });
   return article ? say(article.title) : say("Not found", 404);
@@ -98,7 +101,9 @@ it("shows a draft to one browser only, and lets nothing be saved from there", as
   expect(preview.text).toContain("Storm kills two");
   expect(preview.text).toContain("This is a preview.");
   expect(preview.response.headers.get("Cache-Control")).toBe("private, no-store");
-  expect((await editor("/")).text).toContain("Storm kills two");
+  const french = await editor("/");
+  expect(french.text).toContain("Storm kills two");
+  expect(french.text).toContain("Ceci est un aperçu.");
 
   // Somebody else gets hold of the link, while the editor still looks at the draft.
   expect((await visitor(url)).response.status).toBe(410);
