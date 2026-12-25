@@ -87,7 +87,7 @@ it("never puts a site online with half of a backup", async () => {
     );
   await start("b1");
   await fill(
-    "CREATE TABLE people (id TEXT)",
+    "CREATE TABLE guests (id TEXT)",
     "CREATE TABLE pakshi_restoring (id TEXT NOT NULL, step INTEGER NOT NULL)",
     "INSERT INTO pakshi_restoring VALUES ('b1', 1)",
   );
