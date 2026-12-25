@@ -1,5 +1,6 @@
 // What components need to know about their page, in the browser.
 import { formPath, saysSent, type Question } from "./react/questions.ts";
+import { wayBack } from "./react/way-back.ts";
 
 const asked = new Map<string, Promise<readonly Question[]>>();
 
@@ -30,3 +31,13 @@ export const leaveScriptsOut = () => {};
 export const openedAt = () => "";
 
 export const wasSent = (form: string) => saysSent(location.search, form);
+
+/**
+ * `before` is the page that the router showed last. The browser itself only knows the one before the
+ * page that the server rendered.
+ */
+export const cameFrom = (before: string | undefined) => {
+  const { href, pathname, search } = location;
+  const isBefore = before !== undefined && before !== pathname + search;
+  return wayBack(isBefore ? before : document.referrer, href);
+};

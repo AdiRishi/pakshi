@@ -195,6 +195,11 @@ it("shows Pakshi's sign-in page, which knows where the visitor was", async () =>
     async () => null,
   );
   const { open } = openSite(site, { pages });
-  const html = await (await open("/?returnTo=%2Fnews%3Fpage%3D2%26q%3Dtea")).text();
-  expect(html).toContain('<iframe src="/pakshi/sign-in?returnTo=%2Fnews%3Fpage%3D2%26q%3Dtea"');
+  const shown = async (path: string, from: string) =>
+    (await open(path, { headers: { Referer: from } })).text();
+  const news = "https://saanjh.example/news?page=2&q=tea";
+  const back = '<iframe src="/pakshi/sign-in?returnTo=%2Fnews%3Fpage%3D2%26q%3Dtea"';
+  expect(await shown("/?returnTo=%2Fnews%3Fpage%3D2%26q%3Dtea", "")).toContain(back);
+  expect(await shown("/", news)).toContain(back);
+  expect(await shown("/", "https://elsewhere.example/news")).toContain('returnTo=%2F"');
 });
