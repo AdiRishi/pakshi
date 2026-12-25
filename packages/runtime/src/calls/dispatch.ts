@@ -57,6 +57,21 @@ export const decodeInput = <Input>(schema: Schema.Codec<Input, unknown>) => {
     );
 };
 
+/** Turns every outcome into something that the other side can read. */
+export const answering = <R>(work: Effect.Effect<Json, Refusal, R>) =>
+  work.pipe(
+    Effect.exit,
+    Effect.flatMap((exit): Effect.Effect<Answer> => {
+      if (Exit.isSuccess(exit)) return Effect.succeed({ ok: exit.value });
+      const error = Cause.squash(exit.cause);
+      if (Schema.is(Refusal)(error))
+        return Effect.succeed({ refused: Schema.encodeSync(Refusal)(error) });
+      return Effect.logError("A call failed", exit.cause).pipe(
+        Effect.as({ failed: "Pakshi could not do this. The reason is in the Runtime's log." }),
+      );
+    }),
+  );
+
 /**
  * Finds calls by name and runs them. Effect's own RpcServer isn't used, because it keeps one fiber
  * alive between requests, and a Worker may only do I/O for a request inside that request.
@@ -89,20 +104,7 @@ export const dispatcherOf = (groups: readonly AnyCalls[]) => {
 
   /** The same, for a caller who needs an answer in any case. */
   const answer = (tag: string, payload: Json) =>
-    run(tag, payload).pipe(
-      Effect.exit,
-      Effect.flatMap((exit): Effect.Effect<Answer> => {
-        if (Exit.isSuccess(exit)) return Effect.succeed({ ok: exit.value });
-        const error = Cause.squash(exit.cause);
-        if (Schema.is(Refusal)(error))
-          return Effect.succeed({ refused: Schema.encodeSync(Refusal)(error) });
-        return Effect.logError("A call failed", exit.cause).pipe(
-          Effect.as({ failed: "Pakshi could not do this. The reason is in the Runtime's log." }),
-        );
-      }),
-      Effect.annotateLogs({ call: tag }),
-      Effect.withSpan(tag),
-    );
+    answering(run(tag, payload)).pipe(Effect.annotateLogs({ call: tag }), Effect.withSpan(tag));
 
   return { run, answer, has: (tag: string) => known.has(tag) };
 };

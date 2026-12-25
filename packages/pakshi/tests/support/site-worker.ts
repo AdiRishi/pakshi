@@ -73,14 +73,18 @@ export function openSite(
   const asRuntime = { Authorization: `Bearer ${secret}` };
 
   /** Runs code while the site answers one request, and gives back what the code returned. */
-  const visit = async <Result>(code: () => Promise<Result>, cookie = "") => {
+  const visit = async <Result>(
+    code: () => Promise<Result>,
+    cookie = "",
+    page = "/courses?page=2",
+  ) => {
     const id = crypto.randomUUID();
     const result = Promise.withResolvers<Result>();
     visits.set(id, async () => {
       await code().then(result.resolve, result.reject);
       return new Response("A page");
     });
-    const response = open("/courses?page=2", { headers: { Cookie: cookie, "X-Visit": id } });
+    const response = open(page, { headers: { Cookie: cookie, "X-Visit": id } });
     return { result: await result.promise, response: await response };
   };
 

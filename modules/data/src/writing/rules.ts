@@ -1,4 +1,3 @@
-import type { Fields } from "@repo/definition";
 import { includedName } from "@repo/definition/check";
 import { Refusal } from "@repo/runtime";
 import * as Predicate from "effect/Predicate";
@@ -9,14 +8,9 @@ import { valueOf } from "../conditions/sql.ts";
 import type { SiteCollections } from "../schema/collections.ts";
 import { holdsMany, isContent, type Collection } from "../schema/layout.ts";
 import { identifier, literal } from "../schema/text.ts";
-import type { cascade } from "./deleting.ts";
-import { usedInside } from "./deleting.ts";
-
-/** A query that must find nothing at the end of a batch, and what to say if it does. */
-export interface Rule {
-  readonly refusal: Refusal;
-  readonly broken: string;
-}
+import { pointsInto } from "../titles/references.ts";
+import { usedInside, type cascade } from "./deleting.ts";
+import type { Step } from "./steps.ts";
 
 /** Joins what the batch saved in a collection with its rows, if one of these fields changed. */
 const saved = ({ name, table, definition }: Collection, fields: readonly string[]) =>
@@ -27,19 +21,19 @@ const saved = ({ name, table, definition }: Collection, fields: readonly string[
 
 const names = (fields: readonly string[]) => fields.join(" and ");
 
-/** What must be true of the records that a batch saved. `added` are numbers changed by `add`. */
+/** What must be true of the records that a batch saved. `added` are the numbers changed by `add`. */
 export const savingRules = (
   collections: SiteCollections,
   collection: Collection,
   added: ReadonlySet<string>,
-): readonly Rule[] => [
+): readonly Step[] => [
   ...rangeRules(collection, added),
   ...uniqueRules(collection),
   ...capacityRules(collections, collection),
   ...referenceRules(collections, collection),
 ];
 
-function rangeRules(collection: Collection, added: ReadonlySet<string>): Rule[] {
+function rangeRules(collection: Collection, added: ReadonlySet<string>): Step[] {
   const { name, fields } = collection;
   return [...fields.values()].flatMap(({ name: field, field: options }) => {
     if (options.kind !== "number" || !added.has(field)) return [];
@@ -57,12 +51,12 @@ function rangeRules(collection: Collection, added: ReadonlySet<string>): Rule[] 
         collection: name,
         fields: [field],
       }),
-      broken: `SELECT 1 FROM ${saved(collection, [field])} WHERE ${test}`,
+      text: `SELECT 1 FROM ${saved(collection, [field])} WHERE ${test}`,
     }));
   });
 }
 
-function uniqueRules(collection: Collection): Rule[] {
+function uniqueRules(collection: Collection): Step[] {
   const { name, table, definition, fields } = collection;
   if (isContent(definition)) return [];
   const slugs = [...fields.values()].filter(({ field }) => field.kind === "slug");
@@ -80,14 +74,14 @@ function uniqueRules(collection: Collection): Rule[] {
         collection: name,
         fields: rule,
       }),
-      broken: `SELECT 1 FROM ${saved(collection, rule)}
+      text: `SELECT 1 FROM ${saved(collection, rule)}
         CROSS JOIN ${identifier(table)} other
         ON ${same} AND other.id <> me.id AND other.deleted_at IS NULL`,
     };
   });
 }
 
-export const capacityRules = (collections: SiteCollections, collection: Collection): Rule[] =>
+export const capacityRules = (collections: SiteCollections, collection: Collection): Step[] =>
   capacitiesOf(collections, collection).flatMap((capacity) => {
     const { name } = collection;
     const { max, during = [], counts } = capacity.rule;
@@ -112,7 +106,7 @@ export const capacityRules = (collections: SiteCollections, collection: Collecti
                 collection: name,
                 fields: [...during, ...(counts === undefined ? [] : [counts])],
               }),
-              broken: nothing,
+              text: nothing,
             },
           ]),
       {
@@ -123,19 +117,22 @@ export const capacityRules = (collections: SiteCollections, collection: Collecti
           collection: name,
           fields,
         }),
-        broken: overfull(capacity, name),
+        text: overfull(capacity, name),
       },
     ];
   });
 
-function referenceRules(collections: SiteCollections, collection: Collection): Rule[] {
+function referenceRules(collections: SiteCollections, collection: Collection): Step[] {
   const { name } = collection;
   return [...collection.fields.values()].flatMap(({ name: field, field: options }) => {
     const target = options.kind === "reference" ? collections.get(options.to) : undefined;
     if (!target) return [];
     const value = valueOf(collection, field, "me");
+    // A visitor may only name what is their own. It sounds as if the other one didn't exist, so
+    // that nobody learns that it does.
+    const own = target.definition.owned ? " AND (t.mine IS NULL OR o.account_id = t.mine)" : "";
     const missing = (id: string) =>
-      `NOT EXISTS (SELECT 1 FROM ${pointable(collection, target)} AND o.id = ${id})`;
+      `NOT EXISTS (SELECT 1 FROM ${pointable(collection, target)} AND o.id = ${id}${own})`;
     return [
       {
         refusal: new Refusal({
@@ -145,7 +142,7 @@ function referenceRules(collections: SiteCollections, collection: Collection): R
           collection: name,
           fields: [field],
         }),
-        broken: holdsMany(options)
+        text: holdsMany(options)
           ? `SELECT 1 FROM ${saved(collection, [field])}, json_each(${value}) one
               WHERE ${missing("one.value")}`
           : `SELECT 1 FROM ${saved(collection, [field])}
@@ -171,7 +168,7 @@ function pointable(from: Collection, target: Collection) {
 export function deletingRules(
   collections: SiteCollections,
   { stillUsed, names: deleted }: ReturnType<typeof cascade>,
-): readonly Rule[] {
+): readonly Step[] {
   const inUse = (from: string, field: string, to: string) =>
     new Refusal({
       code: "in_use",
@@ -190,23 +187,14 @@ export function deletingRules(
             : [];
       return deleted
         .filter((to) => inside.some((fields) => pointsInto(fields, to)))
-        .map((to) => ({ refusal: inUse(from.name, name, to), broken: usedInside(from, to) }));
+        .map((to) => ({ refusal: inUse(from.name, name, to), text: usedInside(from, to) }));
     }),
   );
   return [
-    ...stillUsed.map(({ pointer: { from, field, to }, broken }) => ({
+    ...stillUsed.map(({ pointer: { from, field, to }, text }) => ({
       refusal: inUse(from.name, field.name, to),
-      broken,
+      text,
     })),
     ...inLists,
   ];
 }
-
-const pointsInto = (fields: Fields, to: string): boolean =>
-  Object.values(fields).some(
-    (field) =>
-      (field.kind === "reference" && field.to === to) ||
-      (field.kind === "list" && pointsInto(field.fields, to)) ||
-      (field.kind === "blocks" &&
-        Object.values(field.types).some((inside) => pointsInto(inside, to))),
-  );

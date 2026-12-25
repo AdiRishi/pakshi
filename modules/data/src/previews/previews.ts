@@ -1,0 +1,135 @@
+import { newSecret } from "@repo/definition";
+import { Call, Database, hash, Site } from "@repo/runtime";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import * as SqlSchema from "effect/sql/SqlSchema";
+
+import type { StaffInput } from "../contract/staff.ts";
+import { findEntry } from "../publishing/draft.ts";
+import { finished } from "../publishing/publish.ts";
+import { chooseLanguage } from "../reading/scope.ts";
+import { Collections } from "../schema/collections.ts";
+import { findForContent } from "../studio/find.ts";
+import { needsPage, pathOfRow, PreviewRows, rowsOfDraft, withDraft, writeRows } from "./rows.ts";
+
+const minute = 60_000;
+/** A link travels no further than from Studio to a new tab. */
+const linkWorksFor = 10 * minute;
+export const previewLasts = 60 * minute;
+
+/** Makes a link that shows the draft to the first browser that opens it. */
+export const startPreview = Effect.fn("content.preview")(function* (
+  input: StaffInput<"content.preview">,
+) {
+  const { sql } = yield* Database;
+  const collection = yield* findForContent(input.collection);
+  yield* needsPage(collection);
+  const language = yield* chooseLanguage(input.language);
+  const { draft, revision } = yield* findEntry(input);
+  yield* finished(collection, draft, [language]);
+  const rows = yield* rowsOfDraft(collection, input.id, draft);
+  const row = rows.find((one) => one.language === language);
+  if (!row) return yield* Effect.die(new Error("A finished draft has no row."));
+  const secret = newSecret();
+  yield* sql`INSERT INTO pakshi_previews ${sql.insert({
+    link: yield* hash(secret),
+    ends_at: (yield* Clock.currentTimeMillis) + linkWorksFor,
+    collection: collection.name,
+    entry: input.id,
+    revision,
+    path: pathOfRow(collection, row),
+    rows: writeRows(rows),
+  })}`;
+  return { url: new URL(`/pakshi/preview/${secret}`, (yield* Site).address).href };
+});
+
+/**
+ * Gives the preview to the browser that opens its link. Nobody else can open it after that, also not
+ * somebody who finds the link in the history or a log. The same browser can go back to it.
+ */
+export const openPreview = Effect.fn("openPreview")(function* (secret: string) {
+  const { sql } = yield* Database;
+  const link = yield* hash(secret);
+  const now = yield* Clock.currentTimeMillis;
+  const { visitor } = yield* Call;
+  const browser = newSecret();
+  const [opened] = yield* sql<{ path: string }>`UPDATE pakshi_previews
+    SET browser = ${yield* hash(browser)}, ends_at = ${now + previewLasts}
+    WHERE link = ${link} AND browser IS NULL AND ends_at > ${now} RETURNING path`;
+  if (opened) return { path: opened.path, browser };
+  if (visitor?.preview == null) return null;
+  const [again] = yield* sql<{ path: string }>`SELECT path FROM pakshi_previews
+    WHERE link = ${link} AND browser = ${yield* hash(visitor.preview)} AND ends_at > ${now}`;
+  return again ? { path: again.path, browser: visitor.preview } : null;
+});
+
+const Found = Schema.Struct({
+  browser: Schema.String,
+  ends_at: Schema.Int,
+  collection: Schema.String,
+  entry: Schema.String,
+  revision: Schema.String,
+  rows: PreviewRows,
+});
+
+/** The preview that this visitor is in. */
+const findPreview = Effect.gen(function* () {
+  const { visitor } = yield* Call;
+  if (visitor?.preview == null) return undefined;
+  const { sql } = yield* Database;
+  const browser = yield* hash(visitor.preview);
+  const now = yield* Clock.currentTimeMillis;
+  const [found] = yield* SqlSchema.findAll({
+    Request: Schema.Void,
+    Result: Found,
+    execute: () => sql`SELECT browser, ends_at, collection, entry, revision, rows
+      FROM pakshi_previews WHERE browser = ${browser} AND ends_at > ${now}`,
+  })().pipe(Effect.catchTag("SchemaError", Effect.die));
+  return found;
+});
+
+/** When the visitor's preview ends, or `null` if they aren't in one. */
+export const currentPreview = Effect.map(findPreview, (found) =>
+  found ? { endsAt: found.ends_at } : null,
+);
+
+export const endPreview = Effect.gen(function* () {
+  const { sql } = yield* Database;
+  const { visitor } = yield* Call;
+  if (visitor?.preview == null) return;
+  yield* sql`DELETE FROM pakshi_previews WHERE browser = ${yield* hash(visitor.preview)}`;
+});
+
+/**
+ * The collections as this visitor may read them. In a preview, one of them has the draft of an entry
+ * in it, as it was when it was last finished. Every read is the same query as always, so a page can
+ * filter, sort and link to the draft as if it were published.
+ */
+export const collectionsToRead = Effect.gen(function* () {
+  const collections = yield* Collections;
+  const preview = yield* findPreview;
+  if (!preview) return collections;
+  const all = yield* collections.all;
+  const collection = all.get(preview.collection);
+  if (!collection) return collections;
+
+  const { sql } = yield* Database;
+  const { browser, entry: id } = preview;
+  const entry = yield* findEntry({ collection: collection.name, id }).pipe(
+    // Somebody deleted it.
+    Effect.catchTag("Refusal", () => Effect.undefined),
+  );
+  if (!entry) return collections;
+  if (entry.revision !== preview.revision) {
+    const rows = yield* rowsOfDraft(collection, id, entry.draft);
+    // A language that isn't finished at the moment stays as it was.
+    const before = preview.rows.filter(
+      ({ language }) => !rows.some((row) => row.language === language),
+    );
+    yield* sql`UPDATE pakshi_previews SET revision = ${entry.revision},
+      rows = ${writeRows([...rows, ...before])} WHERE browser = ${browser}`;
+  }
+  const seen = new Map(all).set(collection.name, withDraft(collection, browser));
+  return Collections.of({ all: Effect.succeed(seen) });
+});

@@ -39,5 +39,7 @@ export const isFromThisSite = ({ headers, url }: Visit) => headers.get("Origin")
 export function returnAddress({ url }: Pick<Visit, "url">, asked: string | null): URL {
   const home = new URL("/", url);
   const address = asked === null ? home : (URL.parse(asked, home) ?? home);
-  return address.origin === home.origin ? address : home;
+  // The origin of a `blob:` address is that of the site as well.
+  const isOwn = address.origin === home.origin && address.protocol === home.protocol;
+  return isOwn ? address : home;
 }

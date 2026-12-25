@@ -46,6 +46,7 @@ export const AccessCalls = calls(
       accountId: Schema.NullOr(Schema.String),
     },
     output: Schema.Boolean,
+    reads: true,
   }),
   /** Everyone who may open something in a collection now, page by page. */
   call("access.holders", {
@@ -54,6 +55,7 @@ export const AccessCalls = calls(
       items: Schema.Array(Holder),
       nextCursor: Schema.NullOr(Schema.String),
     }),
+    reads: true,
   }),
   give,
   end,

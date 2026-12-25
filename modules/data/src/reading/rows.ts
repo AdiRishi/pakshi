@@ -1,40 +1,47 @@
+import type { Stored } from "@repo/fields";
 import * as Schema from "effect/Schema";
 
 import { withoutHidden } from "../conditions/hidden.ts";
 import { valueOf } from "../conditions/sql.ts";
 import { holdsMany, isContent, type Collection } from "../schema/layout.ts";
 import { identifier, literal } from "../schema/text.ts";
-import type { Stored } from "../values/encode.ts";
 
 /** A row of a collection's table, as D1 returns it. */
 export interface SavedRow {
   readonly [column: string]: string | number | null;
 }
 
-const parseMore = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.JsonObject));
+export const parseMore = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.JsonObject));
 const parseList = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(Schema.Json)));
 
-const systemColumns = {
-  content: ["id", "language", "published_at", "seo"],
-  records: ["id", "version", "created_at", "updated_at", "account_id", "payment_id"],
-};
-
-/** The slugs in the address of a page, as in "/$language/news/$slug". */
+/** The names in the address of a page besides its language: slugs, or `id`. */
 export const slugsInPath = ({ definition, fields }: Collection) =>
   [...(definition.path ?? "").matchAll(/\$(\w+)/gu)]
     .flatMap(([, name]) => name ?? [])
-    .filter((name) => fields.has(name));
+    .filter((name) => name === "id" || fields.has(name));
+
+/** SQL for the addresses of an entry, as `parseAddresses` reads them. */
+export function addressesOf(collection: Collection, alias: string) {
+  const slugs = slugsInPath(collection).map((name) => `, ${valueOf(collection, name, "l")}`);
+  return `(SELECT json_group_array(json_array(l.language${slugs.join("")}))
+    FROM ${collection.source} l WHERE l.id = ${alias}.id)`;
+}
+export const parseAddresses = Schema.decodeUnknownSync(
+  Schema.fromJsonString(
+    Schema.Array(Schema.TupleWithRest(Schema.Tuple([Schema.String]), [Schema.String])),
+  ),
+);
 
 /** What a read selects. A page needs its address in every language, so those come along. */
 export function columnsOf(collection: Collection, alias: string, whole: boolean) {
-  const { table, definition, fields } = collection;
+  const { definition, fields, system } = collection;
   const long = [...fields.values()].filter(({ field }) => field.kind === "transcript");
   const more =
     whole || !long.length
       ? `${alias}.more`
       : `json_remove(${alias}.more, ${long.map(({ key }) => literal(`$."${key}"`)).join(", ")}) AS more`;
   const columns = [
-    ...systemColumns[isContent(definition) ? "content" : "records"].map(
+    ...[...system.values(), ...(isContent(definition) ? ["language", "seo"] : [])].map(
       (column) => `${alias}.${column}`,
     ),
     ...[...fields.values()].flatMap(({ key, place }) =>
@@ -42,11 +49,7 @@ export function columnsOf(collection: Collection, alias: string, whole: boolean)
     ),
     more,
   ];
-  if (isContent(definition)) {
-    const slugs = slugsInPath(collection).map((name) => `, ${valueOf(collection, name, "l")}`);
-    columns.push(`(SELECT json_group_array(json_array(l.language${slugs.join("")}))
-      FROM ${identifier(table)} l WHERE l.id = ${alias}.id) AS languages`);
-  }
+  if (isContent(definition)) columns.push(`${addressesOf(collection, alias)} AS languages`);
   return columns.join(", ");
 }
 

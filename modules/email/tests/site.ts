@@ -96,6 +96,7 @@ export async function openSite({ binding, answer, staff = [] }: Options = {}) {
           visitor: null,
           staff: null,
           run,
+          rememberGuest: () => undefined,
           after: (work) => void later.push(work),
         }),
         Effect.provide(context),

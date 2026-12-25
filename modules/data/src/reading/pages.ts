@@ -1,12 +1,11 @@
 import type { Fields, Json } from "@repo/definition";
+import { type Stored, textOf } from "@repo/fields";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import type { Row } from "../contract/index.ts";
 import type { Collection } from "../schema/layout.ts";
-import type { Stored } from "../values/encode.ts";
-import { textOf } from "../values/scalars.ts";
 import { slugsInPath } from "./rows.ts";
 
 /** One language in which an entry is published, with its slugs in the order of the path. */
@@ -77,6 +76,19 @@ function shorten(text: string) {
   return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), 1))}…`;
 }
 
+/** What an entry says about itself: its first text, its first longer one and its first picture. */
+export function seoFrom({ definition }: Collection, values: Row) {
+  let title = "";
+  let description = "";
+  let image: Json = null;
+  for (const part of partsOf(definition.fields, values)) {
+    if ("image" in part) image ??= part.image;
+    else if ("long" in part) description ||= shorten(part.long);
+    else title ||= part.short;
+  }
+  return { title, description, image };
+}
+
 /** What `seoHead` puts into a page. What staff left empty comes from the entry itself. */
 export function seoOf(
   collection: Collection,
@@ -86,18 +98,12 @@ export function seoOf(
   address: PublishedIn,
   published: readonly PublishedIn[],
 ): Json {
-  let title = written.title ?? "";
-  let description = written.description ?? "";
-  let image = written.image ?? null;
-  for (const part of partsOf(collection.definition.fields, values)) {
-    if ("image" in part) image ??= part.image;
-    else if ("long" in part) description ||= shorten(part.long);
-    else title ||= part.short;
-  }
+  const own = seoFrom(collection, values);
+  const description = written.description || own.description;
   return {
-    title: title || description,
+    title: written.title || own.title || description,
     description,
-    image,
+    image: written.image ?? own.image,
     url: { $path: pathOf(collection, address) },
     languages: published.map((other) => ({
       language: other[0],

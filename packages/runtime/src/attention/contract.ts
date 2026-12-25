@@ -1,0 +1,65 @@
+import * as Schema from "effect/Schema";
+
+import { call, calls } from "../calls/contract.ts";
+
+/** Something that a member of staff should know about when they open Studio. */
+export const AttentionItem = Schema.Struct({
+  /**
+   * `waiting` for somebody to do it, a `problem` that something went wrong with, what comes `next`,
+   * or what was changed `lately`.
+   */
+  section: Schema.Literals(["waiting", "problem", "next", "lately"]),
+  /** Such as "Enquiries" or the title of an entry. */
+  title: Schema.String,
+  /** A sentence, such as "Goes live in en and fr." It is empty if the title says everything. */
+  detail: Schema.String,
+  /** How many there are, for something that waits. */
+  count: Schema.NullOr(Schema.Int),
+  /** Milliseconds since 1970: when it happened, or when it will. */
+  at: Schema.NullOr(Schema.Int),
+  /** The colleague who did it. */
+  by: Schema.NullOr(Schema.String),
+  /** Where Studio goes from here. Each module adds the places that are its own. */
+  opens: Schema.NullOr(
+    Schema.Union([
+      Schema.Struct({
+        place: Schema.Literal("collection"),
+        collection: Schema.String,
+        /** As in `records.list` and `content.list`. */
+        show: Schema.String,
+      }),
+      Schema.Struct({
+        place: Schema.Literal("entry"),
+        collection: Schema.String,
+        id: Schema.String,
+      }),
+    ]),
+  ),
+  /** Only for work that Pakshi has given up. `jobs.run_again` and `jobs.dismiss` take this ID. */
+  failedJob: Schema.optionalKey(Schema.String),
+});
+export type AttentionItem = typeof AttentionItem.Type;
+
+export const AttentionCalls = calls(
+  /** For Studio's first page. Each person gets what belongs to their areas. */
+  call("attention.list", {
+    input: {},
+    output: Schema.Array(AttentionItem),
+    staff: { area: "own" },
+  }),
+  /**
+   * Tries work again that Pakshi has given up, such as an email or a job of the site. Whoever sees
+   * the problem in `attention.list` can do it.
+   */
+  call("jobs.run_again", {
+    input: { id: Schema.String },
+    output: Schema.Void,
+    staff: { area: "own" },
+  }),
+  /** Takes it off the list, and it is never done. */
+  call("jobs.dismiss", {
+    input: { id: Schema.String },
+    output: Schema.Void,
+    staff: { area: "own" },
+  }),
+);

@@ -2,6 +2,7 @@ import type { Refusal } from "@repo/runtime/contract";
 
 import type { Input, Output, SignInCall, StaffCall, Tag } from "./contracts.ts";
 import { StaffCallFailed, StaffRefusal } from "./errors.ts";
+import { uploadInParts, type UploadOptions } from "./upload.ts";
 
 type Answer<Value> =
   | { readonly ok: Value }
@@ -27,6 +28,14 @@ export interface StaffClient {
     input: Input<StaffCall, Name>,
     files?: readonly File[],
   ) => Promise<Output<StaffCall, Name>>;
+  /**
+   * Uploads a photo, a document or a video of up to 5 GB. If it throws `StaffCallFailed`, the same
+   * call with the same file goes on where it stopped.
+   */
+  readonly upload: (
+    file: File,
+    options: UploadOptions,
+  ) => Promise<Output<StaffCall, "files.finish_upload">>;
   /** Asks before anybody has signed in. */
   readonly signIn: <const Name extends Tag<SignInCall>>(
     call: Name,
@@ -36,12 +45,13 @@ export interface StaffClient {
 
 /** `send` is `fetch`, unless something other than a browser asks. */
 export function createStaffClient(send: Fetch = (path, init) => fetch(path, init)): StaffClient {
-  async function ask<Value>(path: string, message: string, files: readonly File[] = []) {
+  async function ask<Value>(path: string, init: RequestInit) {
     let answer: Answer<Value>;
     try {
-      const response = await send(path, { method: "POST", body: bodyOf(message, files) });
+      const response = await send(path, init);
       answer = await response.json();
     } catch (cause) {
+      if (init.signal?.aborted) throw cause;
       throw new StaffCallFailed("Pakshi didn't answer. Check your connection and try again.", {
         cause,
       });
@@ -51,8 +61,24 @@ export function createStaffClient(send: Fetch = (path, init) => fetch(path, init
     throw new StaffCallFailed(answer.failed);
   }
 
+  const post = <Value>(path: string, message: string, files: readonly File[] = []) =>
+    ask<Value>(path, { method: "POST", body: bodyOf(message, files) });
+  const call: StaffClient["call"] = (call, input, files) =>
+    post("/staff/call", JSON.stringify({ call, input }), files);
+
   return {
-    call: (call, input, files) => ask("/staff/call", JSON.stringify({ call, input }), files),
-    signIn: (call, input) => ask("/staff/sign-in", JSON.stringify({ call, input })),
+    call,
+    upload: (file, options) =>
+      uploadInParts(file, options, {
+        start: (input) => call("files.start_upload", input),
+        sendPart: (id, number, part, signal) =>
+          ask(`/staff/uploads/${id}/${number}`, {
+            method: "PUT",
+            body: part,
+            ...(signal && { signal }),
+          }),
+        finish: (id) => call("files.finish_upload", { id }),
+      }),
+    signIn: (call, input) => post("/staff/sign-in", JSON.stringify({ call, input })),
   };
 }

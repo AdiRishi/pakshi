@@ -1,6 +1,5 @@
 import type { SiteDefinition } from "@repo/definition";
-import { checkDefinition } from "@repo/definition/check";
-import { Database, Refusal, RuleBroken } from "@repo/runtime";
+import { Database, RuleBroken } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
@@ -27,9 +26,6 @@ import { identifier } from "./text.ts";
  */
 export const prepare = Effect.fn("data.prepare")(
   function* (next: SiteDefinition) {
-    const problems = checkDefinition(next);
-    if (problems.length)
-      return yield* new Refusal({ code: "invalid", message: problems.join("\n") });
     yield* fit(next).pipe(
       // Another one ran at the same time, and its columns are there now.
       Effect.retry({ times: 5, while: (error) => error instanceof RuleBroken }),

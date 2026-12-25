@@ -66,6 +66,7 @@ export class Browser {
     const answer = await this.#serve(request, {
       session: readVisitorCookie(headers, "session", url),
       guest: readVisitorCookie(headers, "guest", url),
+      preview: null,
       address: this.#address,
     });
     for (const cookie of answer.headers.getSetCookie()) {
