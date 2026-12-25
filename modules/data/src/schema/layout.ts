@@ -1,5 +1,5 @@
 import type { CollectionDefinition, FieldDefinition, Fields } from "@repo/definition";
-import { keyOf, nameInSql } from "@repo/fields";
+import { holdsMany, keyOf, nameInSql } from "@repo/fields";
 
 import { identifier, literal } from "./text.ts";
 
@@ -55,10 +55,6 @@ export function columnTypeOf(field: FieldDefinition) {
       return null;
   }
 }
-
-/** Whether it holds a list of IDs or options, which is kept as JSON. */
-export const holdsMany = (field: FieldDefinition) =>
-  (field.kind === "select" || field.kind === "reference") && field.many === true;
 
 /** What visitors answered to the questions of staff, each beside the question as it was asked. */
 export const answersField: FieldDefinition = {

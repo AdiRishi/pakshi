@@ -6,7 +6,7 @@ import { Books } from "../books/books.ts";
 import { together, type Change } from "../books/change.ts";
 import { nameFor } from "../books/names.ts";
 import { recordFor, recordOf, type Deal, type Payment, type Subscription } from "../books/rows.ts";
-import { buyerOf, runningPlansOf } from "../books/running-plans.ts";
+import { buyerOf, newPlanOf, runningPlansOf } from "../books/running-plans.ts";
 import type { SavedMethod } from "../provider/index.ts";
 import { giveBack } from "../refunding/give-back.ts";
 import { take, totalOf } from "../rules/money.ts";
@@ -35,7 +35,7 @@ export const moveCredit = Effect.fnUntraced(function* (
   const moves = yield* Effect.forEach(credits, ({ from, amount }) => {
     const there = all.get(from) ?? [];
     return totalOf(there) < amount
-      ? new NotAsAgreed({ why: "the credit went back in the meantime" })
+      ? new NotAsAgreed({ because: "older_plan_changed" })
       : Effect.succeed(take(there, amount).map((part) => ({ ...part, from })));
   });
   return moves.flat().flatMap(({ from, source, amount }) => [
@@ -54,25 +54,16 @@ const stoppedBy = Effect.fnUntraced(function* (
   every: NonNullable<Payment["every"]>,
 ) {
   const now = yield* Clock.currentTimeMillis;
-  const buyer = buyerOf(payment);
-  const { subscriptions, plans } = yield* runningPlansOf(buyer, recordFor(payment), now);
-  const decision = decide(
-    {
-      opens: payment.opens,
-      record: recordFor(payment),
-      amount: payment.price,
-      currency: payment.currency,
-      every,
-      buyer,
-      creates: payment.creates.length > 0,
-    },
-    plans,
-    { now, timeZone: yield* siteTimeZone, owns: {}, least: 0 },
-  );
-  if (decision.kind !== "begins")
-    return yield* new NotAsAgreed({ why: "they have this plan already" });
+  const { subscriptions, plans } = yield* runningPlansOf(buyerOf(payment), recordFor(payment), now);
+  const decision = decide(newPlanOf(payment, every), plans, {
+    now,
+    timeZone: yield* siteTimeZone,
+    owns: {},
+    least: 0,
+  });
+  if (decision.kind !== "begins") return yield* new NotAsAgreed({ because: "same_plan" });
   if (decision.stops.some(({ id }) => !deal.stops.some((stop) => stop.id === id)))
-    return yield* new NotAsAgreed({ why: "another plan for the same thing began in the meantime" });
+    return yield* new NotAsAgreed({ because: "other_plan" });
 
   const found = yield* Effect.forEach(deal.stops, ({ id, renewsAs, at, credit }) => {
     const old = subscriptions.get(id);
@@ -81,8 +72,7 @@ const stoppedBy = Effect.fnUntraced(function* (
     const wasRenewed = credit > 0 && still && old.paidFrom > at;
     if (still && !wasRenewed)
       return Effect.succeed({ old, waiting: subscriptions.get(renewsAs), at, credit });
-    if (credit > 0)
-      return new NotAsAgreed({ why: "the plan that it replaces changed in the meantime" });
+    if (credit > 0) return new NotAsAgreed({ because: "older_plan_changed" });
     return Effect.succeed(null);
   });
   return found.filter((stop) => stop !== null);
@@ -201,7 +191,7 @@ export const beginPlan = Effect.fnUntraced(function* (
         }),
         yield* closeNextPayment(waiting),
         waiting.lastPayment !== null &&
-          (yield* giveBack(waiting.lastPayment, "Another plan took its place before it began.")),
+          (yield* giveBack(waiting.lastPayment, { _tag: "unusable", because: "other_plan" })),
       ),
     );
   const cancelled = yield* subscriptions.find(sql`${sql.in("id", [...deal.cancels, ""])}

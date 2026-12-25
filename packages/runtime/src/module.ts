@@ -8,6 +8,7 @@ import type { AnyCalls } from "./calls/dispatch.ts";
 import type { Migrations } from "./database/migrations.ts";
 import type { Schedule } from "./jobs/schedules.ts";
 import type { Refusal } from "./refusal.ts";
+import type { Words } from "./words.ts";
 
 /**
  * One thing that Pakshi can do. The handlers of its calls and jobs are layers, which `apps/runtime`
@@ -40,6 +41,11 @@ export interface Module<Services = never> {
   readonly attention?: FindAttention<Services>;
   /** Tells staff what one of its jobs didn't do. Without it, only owners see that something failed. */
   readonly explainJob?: ExplainJob;
+  /**
+   * For jobs of which many can fail for one reason, such as emails: the title for so many. Staff see
+   * them as one, and try them again together.
+   */
+  readonly explainMany?: { readonly [job: string]: (count: number) => Words };
   /** What a backup has to know about its tables. Everything else in the database is copied. */
   readonly backup?: BackupRules;
   /** The settings that this site can't run without. */

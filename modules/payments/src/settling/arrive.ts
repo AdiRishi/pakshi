@@ -13,6 +13,7 @@ import {
   type Deal,
   type Payment,
   type Subscription,
+  type UnusableReason,
 } from "../books/rows.ts";
 import { actAt } from "../jobs.ts";
 import type { SavedMethod } from "../provider/index.ts";
@@ -55,11 +56,10 @@ export const deliver = Effect.fnUntraced(function* (
 ) {
   const { sql, payments, note } = yield* Books;
   const records = yield* Records;
-  if (payment.state === "paid") return yield* new NotAsAgreed({ why: "it was paid already" });
-  if (payment.state === "closed")
-    return yield* new NotAsAgreed({ why: "it was cancelled in the meantime" });
+  if (payment.state === "paid") return yield* new NotAsAgreed({ because: "paid_already" });
+  if (payment.state === "closed") return yield* new NotAsAgreed({ because: "cancelled" });
   if (arrived && arrived.attempt.terms !== payment.terms)
-    return yield* new NotAsAgreed({ why: "the price or the thing changed in the meantime" });
+    return yield* new NotAsAgreed({ because: "terms_changed" });
 
   const amount = arrived?.attempt.amount ?? 0;
   const { subscriptionId, change } = yield* deliverPlanOrAccess(payment, arrived, deal);
@@ -81,7 +81,7 @@ export const deliver = Effect.fnUntraced(function* (
     return together(
       saved,
       payments.update(payment.id, { state: "waiting", amount: deal.due, deal, subscriptionId }),
-      yield* note(about, "They took a plan that starts later."),
+      yield* note(about, { _tag: "starts_later" }),
       yield* announce("starts_later", [payment.id], about),
     );
   return together(
@@ -96,7 +96,7 @@ export const deliver = Effect.fnUntraced(function* (
       heldUntil: null,
       subscriptionId,
     }),
-    yield* note(about, arrived ? "The money arrived." : "There was nothing to charge."),
+    yield* note(about, { _tag: arrived ? "arrived" : "nothing_to_pay" }),
     yield* announce("paid", [payment.id], about),
   );
 });
@@ -130,7 +130,7 @@ const openOnce = Effect.fnUntraced(function* (payment: Payment) {
   const access = yield* Access;
   const onlyOpens = !payment.creates.length && !recordFor(payment);
   if (onlyOpens && payment.price > 0 && covers(opensOf(yield* access.forGood(accountId)), opens))
-    return yield* new NotAsAgreed({ why: "they have this for good already" });
+    return yield* new NotAsAgreed({ because: "owned" });
   const until = opensUntil === null ? null : new Date(opensUntil);
   return yield* access.give({ accountId, kind: "payment", id }, opens, { until });
 });
@@ -143,7 +143,7 @@ const renew = Effect.fnUntraced(function* (
   collector: Collector | null,
 ) {
   if (one.state === "ended" || one.state === "replaced" || one.nextPayment !== payment.id)
-    return yield* new NotAsAgreed({ why: "the subscription was over" });
+    return yield* new NotAsAgreed({ because: "plan_over" });
   const { sql, subscriptions } = yield* Books;
   const olds = deal.stops.length
     ? yield* subscriptions.find(sql`replaced_by = ${one.id} AND state = 'active'`)
@@ -191,7 +191,7 @@ const renew = Effect.fnUntraced(function* (
 export const refundAtOnce = Effect.fnUntraced(function* (
   payment: Payment,
   arrived: Arrived,
-  why: string,
+  because: UnusableReason,
 ) {
   const { payments, refunds, note } = yield* Books;
   const { attempt, at } = arrived;
@@ -224,7 +224,7 @@ export const refundAtOnce = Effect.fnUntraced(function* (
           amount,
           currency,
           kind: "undelivered",
-          why: `The money arrived, but ${why}.`,
+          cause: { _tag: "unusable", because },
           lookAt: now,
           createdAt: now,
         }),
@@ -232,6 +232,6 @@ export const refundAtOnce = Effect.fnUntraced(function* (
       yield* actAt("refund", id),
       yield* announce("came_too_late", [attempt.id], about, { amount }),
     ],
-    yield* note(about, `The money arrived, but ${why}. All of it goes back.`),
+    yield* note(about, { _tag: "unusable", because }),
   );
 });

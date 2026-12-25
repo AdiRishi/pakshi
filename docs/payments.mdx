@@ -173,7 +173,7 @@ async function donate(input: z.infer<typeof donation>) {
 }
 ```
 
-Pakshi's page asks for the email address. `metadata` comes back in every event about the payment.
+Pakshi's page asks for the email address. `metadata` comes back in every event about the payment, and staff see it on the payment in Studio.
 
 ## A waiting list
 
@@ -244,6 +244,68 @@ const sorry = (id: string) =>
 ```
 
 `refund(payment.id)` gives back one payment, and ends the access that it gave. To cancel and keep the money, `delete` the record. Staff can refund in Studio too, so a site needs no refund page of its own.
+
+## What came in
+
+Staff see each payment in Studio, and download a file for the bookkeeper there. For numbers of your own, `site.payments.all({ from, until })` brings every payment that arrived in a time, oldest first, with renewals:
+
+```ts title="src/handlers/money.ts"
+import { field, money, type Money } from "pakshi";
+
+import { site } from "../site";
+
+const month = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "Europe/London" });
+const nothing = money(0, "GBP");
+
+site.report("months", {
+  label: "Money by month",
+  columns: {
+    month: field.text(),
+    arrived: field.money({ currency: "GBP" }),
+    givenBack: field.money({ currency: "GBP" }),
+  },
+  async rows() {
+    const months = new Map<string, { month: string; arrived: Money<"GBP">; givenBack: Money<"GBP"> }>();
+    const rowOf = (at: Date) => {
+      const name = month.format(at);
+      const row = months.get(name) ?? { month: name, arrived: nothing, givenBack: nothing };
+      months.set(name, row);
+      return row;
+    };
+    for await (const { amount, paidAt, refunds } of site.payments.all()) {
+      const row = rowOf(paidAt);
+      row.arrived = money.add(row.arrived, amount);
+      for (const { amount: back, at } of refunds) {
+        const then = rowOf(at);
+        then.givenBack = money.add(then.givenBack, back);
+      }
+    }
+    return [...months.values()];
+  },
+});
+```
+
+- **Count a refund in the month when it went back,** as here. A refund in June can be for a payment of May, so with a `from`, start early enough.
+- **Add up each currency by itself.** `amount.currency` says which.
+- **In a page, it finds only what the visitor paid,** for a list of their receipts. In `src/handlers`, `{ accountId }` finds the payments of one account.
+- **Payments with test keys are in it too,** if the live site ever used some. The file in Studio leaves them out.
+
+## Two currencies
+
+Name both in the definition, as in `payments: { currencies: { GBP: "stripe", INR: "razorpay" } }`, and keep a price in each. Cloudflare tells the site from which country a visitor comes:
+
+```ts
+import { getRequestHeader } from "@tanstack/react-start/server";
+
+/** Rupees for India and pounds for everybody else. Call it in a server function. */
+const currencyOfVisitor = () => (getRequestHeader("cf-ipcountry") === "IN" ? "INR" : "GBP");
+```
+
+- **The header has two capital letters,** such as `"IN"`. It is `"XX"` if Cloudflare doesn't know, and `"T1"` for the Tor network. A visitor can't change it.
+- **In development and in tests there is none,** so the example says pounds. To see the other price, write `"IN"` there for a moment. In a test, use `local.visitor({ email }, { headers: { "cf-ipcountry": "IN" } })`.
+- **If it is missing on your own domain,** turn on IP geolocation in Cloudflare, under Network.
+- **The country can be wrong,** for somebody who travels or uses a VPN. Let people choose the other currency, and charge what the page showed them.
+- **One record is paid in one currency.** A bill for a booking has to be in the currency of its deposit.
 
 ## Rules that cost people time
 

@@ -136,7 +136,36 @@ There is no method for it. Start the new plan like the first one, and it takes o
 
 A new plan takes over by itself only if one of the two opens everything that the other opens. So let the bigger level open the smaller one's collections too, as above. If neither covers the other, such as Jazz and Classical, the payment page asks whether to stop the old one.
 
-Starting the same plan again charges nothing, and `url` is `returnTo`.
+Starting the same plan again charges nothing, and `url` is `returnTo`. A plan in another currency starts when the time that they paid for ends, because Pakshi doesn't convert money.
+
+## Another price for the first month
+
+`first` is what the first month or year costs instead of `amount`. It can be less, as an introduction, or more, with a fee for joining, or zero for a free trial:
+
+```ts
+/** £5 for the first month, once for each person. */
+async function joinForLess() {
+  const { id: accountId } = await site.accounts.require();
+  const before = await Array.fromAsync(site.payments.all({ accountId }));
+  const isNew = !before.some(({ subscription }) => subscription);
+  return site.payments.start({
+    title: "Silver member",
+    amount: money(12, "GBP"),
+    ...(isNew && { first: money(5, "GBP") }),
+    every: "month",
+    opens: { articles: "all" },
+    returnTo: "/member",
+  });
+}
+```
+
+The payment page and the receipt say both prices, and the buyer agrees to both.
+
+- **It isn't for somebody who changes a plan.** If the new plan takes over from one that still runs, also one that was cancelled, they pay `amount`. So nobody gets a second free month by cancelling and starting again.
+- **Whoever comes back after the end gets it again.** Look first if you don't want that, as above.
+- **If the first payment fails,** nothing has started, and starting again asks for the first price again.
+- **A fee for joining isn't unused time.** Somebody who moves to a bigger plan gets the rest of the month at the usual price taken off, and none of the fee. A refund of the first payment gives back the fee too. To keep it, refund a part.
+- **After a free month, Razorpay and mIPS email a link for the first payment,** because they can't keep a card without one. Stripe asks for the card at the start and charges it later.
 
 ## Pay for one thing every month
 
@@ -219,7 +248,7 @@ With `every` and neither `creates`, `opens` nor `for`, it is a monthly gift.
 
 | Code or message | What to do |
 | --- | --- |
-| `invalid` for a zero amount | A subscription needs a price. For a free trial, [give access](./access.mdx#ask-and-give) with `until`. |
+| `invalid` for a zero amount | A subscription needs a price in `amount`. For a free trial, pass `first: money(0, "GBP")`, or [give access](./access.mdx#ask-and-give) with `until` and no payment at all. |
 | `not_found` from `cancel` | The subscription belongs to somebody else, or is over. |
 | `A payment that renews has no end date` | Leave `until` out. |
 | `A subscription has no name` | Leave `once` out when you pass `every`. |

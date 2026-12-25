@@ -4,16 +4,18 @@ import * as Effect from "effect/Effect";
 import { again, Books } from "../books/books.ts";
 import { together } from "../books/change.ts";
 import type { Subscription } from "../books/rows.ts";
+import type { Note } from "../books/story.ts";
 import { announce } from "../receipts/announce.ts";
 import { isOnItsWay } from "../rules/attempts.ts";
 import { changeAccess } from "./access.ts";
 import { periodOf, periodWhileCharging } from "./calendar.ts";
 import { nextPaymentOf } from "./next-payment.ts";
+import { endNow } from "./over.ts";
 import { saveSubscription } from "./saving.ts";
 import { stopRenewing } from "./stop.ts";
 
 /** The buyer, the site or staff stop the next renewal. What is paid lasts until its end. */
-export const cancelRenewal = (id: string, why = "The buyer stopped it.") =>
+export const cancelRenewal = (id: string, why: Note = { _tag: "stopped", by: "buyer" }) =>
   again(
     Effect.gen(function* () {
       const { save, subscriptions, note } = yield* Books;
@@ -25,8 +27,21 @@ export const cancelRenewal = (id: string, why = "The buyer stopped it.") =>
         together(
           yield* stopRenewing(one),
           yield* announce("cancelled", [one.id, one.version], about),
-          yield* note(about, `It won't renew. ${why}`),
+          yield* note(about, why),
         ),
+      );
+    }),
+  );
+
+/** It is over now, and no money goes back. The clock does the rest, as for any that is over. */
+export const endAtOnce = (id: string, why: Note) =>
+  again(
+    Effect.gen(function* () {
+      const { save, subscriptions, note } = yield* Books;
+      const one = yield* subscriptions.one(id);
+      if (one?.state !== "active" && one?.state !== "waiting") return;
+      yield* save(
+        together(yield* endNow(one, "removed"), yield* note({ subscription: one.id }, why)),
       );
     }),
   );
@@ -68,7 +83,7 @@ export const renewAfterAll = (id: string) =>
             ...(money && { nextPayment: money.payment }),
           }),
           one.state === "active" && (yield* changeAccess(one, period)),
-          yield* note({ subscription: one.id }, "The buyer keeps it after all."),
+          yield* note({ subscription: one.id }, { _tag: "kept" }),
         ),
       );
     }),

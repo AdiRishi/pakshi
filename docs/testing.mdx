@@ -105,7 +105,7 @@ it("opens a course when it is paid, and closes it after a refund", async () => {
 
 | Call | What it does |
 | --- | --- |
-| `local.visitor()` | Somebody on the website. With `{ email }` they are signed in. |
+| `local.visitor()` | Somebody on the website. With `{ email }` they are signed in. A second argument gives the headers of their requests, as in `local.visitor({ email }, { headers: { "cf-ipcountry": "IN" } })` for somebody in India. |
 | `visitor.run(() => ...)` | Runs your server code as this visitor |
 | `visitor.fetch("/courses/raag-yaman")` | Opens a page, and returns its `Response` |
 | `local.publish(collection, values)` | Publishes an entry as staff would |

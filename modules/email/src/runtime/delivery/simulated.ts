@@ -13,6 +13,7 @@ const Stored = Schema.fromJsonString(
     from: Schema.Struct({ name: Schema.String, address: Schema.String }),
     to: Schema.String,
     replyTo: Schema.NullOr(Schema.String),
+    unsubscribe: Schema.NullOr(Schema.String),
     subject: Schema.String,
     text: Schema.String,
     html: Schema.String,

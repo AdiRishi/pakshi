@@ -33,6 +33,7 @@ export const nextPaymentOf = Effect.fnUntraced(function* (one: Subscription) {
     secret: newSecret(20),
     title: one.title,
     price: one.price,
+    firstPrice: null,
     amount: one.price,
     currency: one.currency,
     credit: 0,

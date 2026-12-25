@@ -70,6 +70,53 @@ it("gives up on an address that is refused, and waits when Cloudflare is busy", 
   ]);
 });
 
+it("tells staff once why many emails failed, and sends all of them again together", async () => {
+  let isSetUp = false;
+  const sent: EmailMessageBuilder[] = [];
+  const site = await openSite({
+    binding: {
+      send: async (email: EmailMessage | EmailMessageBuilder) => {
+        if ("raw" in email) throw new Error("Pakshi sends no raw message.");
+        const code = email.to === "gone@home.example" ? "E_RECIPIENT_SUPPRESSED" : null;
+        if (code || !isSetUp)
+          throw Object.assign(new Error("No."), { code: code ?? "E_SENDER_DOMAIN_NOT_CONFIGURED" });
+        sent.push(email);
+        return { messageId: "1" };
+      },
+    },
+  });
+  const unsubscribe = "https://school.example/letters/1";
+  for (const name of ["asha", "ravi", "mira", "gone"])
+    await site.send({ to: `${name}@home.example`, unsubscribe });
+  await site.deliverAll();
+
+  const problems = await site.problems();
+  expect(problems).toHaveLength(2);
+  expect(problems).toContainEqual(
+    expect.objectContaining({
+      title: "3 emails weren't sent",
+      detail: expect.stringContaining("may not send emails from its address yet"),
+    }),
+  );
+  expect(problems).toContainEqual(
+    expect.objectContaining({
+      title: expect.stringContaining("gone@home.example didn't get"),
+      detail: expect.stringContaining("Check the address."),
+    }),
+  );
+  isSetUp = true;
+  const ids = problems.flatMap(({ failedJobs = [] }) => failedJobs);
+  expect(ids).toHaveLength(4);
+  await site.runAgain(ids);
+  await site.deliverAll();
+  expect(sent.map(({ to }) => to)).toHaveLength(3);
+  expect(sent[0]?.headers).toEqual({
+    "List-Unsubscribe": `<${unsubscribe}>`,
+    "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+  });
+  expect(await site.problems()).toHaveLength(1);
+});
+
 it("sends each member of staff an email of their own", async () => {
   const site = await openSite({ staff: ["mira@school.example", "jon@school.example"] });
   await site.send({ to: "staff", once: "locker:4" });

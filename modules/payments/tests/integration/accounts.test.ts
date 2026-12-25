@@ -22,6 +22,8 @@ it("gives to an account what the same browser bought before", async () => {
   expect(await asha.start({ title: "A gift", email: "asha@home.example" })).toEqual({ id, url });
   await asha.payAt(url);
   expect(await browserOf(site, "asha").payment(id)).toMatchObject({ status: "paid" });
+  // Whoever uses the browser after she signed out sees nothing of hers.
+  expect(await guest.payment(id)).toBeNull();
 });
 
 it("keeps what a guest bought from whoever signs in next on that computer", async () => {

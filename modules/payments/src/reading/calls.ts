@@ -1,4 +1,4 @@
-import { wireMoney } from "@repo/definition";
+import { wireDate, wireMoney } from "@repo/definition";
 import { Call, Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
@@ -10,7 +10,7 @@ import { isTheirs } from "../rules/purchase.ts";
 import { payUrl } from "../starting/addresses.ts";
 import { currentPerson } from "../starting/people.ts";
 import { nameOf } from "../starting/sale.ts";
-import { presentPayment, presentSubscription } from "./present.ts";
+import { presentPayment, presentPayments, presentSubscription } from "./present.ts";
 
 /** Whether a payment or a subscription belongs to whoever asks. A handler may see all of them. */
 const mayAsk = Effect.gen(function* () {
@@ -39,13 +39,61 @@ export const listPayments = Effect.fnUntraced(function* ({
     AND ((for_collection = ${collection} AND for_id = ${id})
       OR id IN (SELECT payment_id FROM payments_created
         WHERE collection = ${collection} AND record_id = ${id}))`);
-  return yield* Effect.forEach(payments, (payment) =>
-    Effect.map(presentPayment(payment), (shown) => {
-      if (visitor === null || mine(payment)) return shown;
-      const { id: name, title, amount, status, refunded, paidAt } = shown;
-      return { id: name, title, amount, status, refunded, paidAt, buyer: null };
-    }),
+  const presented = yield* presentPayments(payments);
+  return presented.map((shown, index) => {
+    const payment = payments[index];
+    if (visitor === null || (payment && mine(payment))) return shown;
+    const { id: name, title, amount, status, refunded, paidAt } = shown;
+    return { id: name, title, amount, status, refunded, paidAt, buyer: null };
+  });
+});
+
+const pageSize = 100;
+
+/** One page of the payments that arrived in a time. A visitor gets only what they paid. */
+export const listArrived = Effect.fnUntraced(function* ({
+  from,
+  until,
+  accountId,
+  cursor,
+}: PaymentsInput<"payments.all">) {
+  const { sql, payments, refunds } = yield* Books;
+  const { visitor, extension } = yield* Call;
+  const own = (yield* currentPerson)?.id ?? null;
+  const theirs = own === null ? sql`guest = ${visitor?.guest ?? null}` : sql`account_id = ${own}`;
+  const [time = "", last = ""] = cursor?.split(" ") ?? [];
+  const found = yield* payments.find(
+    sql`id IN (SELECT id FROM payments WHERE ${sql.and([
+      sql`state = 'paid' AND extension IS ${extension}`,
+      ...(from ? [sql`paid_at >= ${Date.parse(from.$date)}`] : []),
+      ...(until ? [sql`paid_at < ${Date.parse(until.$date)}`] : []),
+      ...(accountId === null ? [] : [sql`account_id = ${accountId}`]),
+      ...(visitor ? [theirs] : []),
+      ...(cursor === null ? [] : [sql`(paid_at, id) > (${Number(time)}, ${last})`]),
+    ])} ORDER BY paid_at, id LIMIT ${pageSize + 1})`,
   );
+  const sorted = found.toSorted(
+    (one, other) => (one.paidAt ?? 0) - (other.paidAt ?? 0) || (one.id < other.id ? -1 : 1),
+  );
+  const page = sorted.slice(0, pageSize);
+  const end = sorted.length > pageSize ? page.at(-1) : undefined;
+  const back = Map.groupBy(
+    // Money for a second payment of the same thing went back too, and was never part of this one.
+    yield* refunds.find(sql`attempt_id IN (SELECT paid_by FROM payments
+      WHERE id IN (SELECT value FROM json_each(${JSON.stringify(page.map(({ id }) => id))})))`),
+    ({ source }) => source,
+  );
+  const shown = yield* presentPayments(page);
+  return {
+    items: shown.map((payment) => ({
+      ...payment,
+      refunds: (back.get(payment.id) ?? []).map(({ amount, currency, createdAt }) => ({
+        amount: wireMoney(amount, currency),
+        at: wireDate(new Date(createdAt)),
+      })),
+    })),
+    nextCursor: end ? `${end.paidAt} ${end.id}` : null,
+  };
 });
 
 export const listBills = Effect.fnUntraced(function* ({ record }: PaymentsInput<"payments.bills">) {
@@ -87,7 +135,7 @@ export const cancel = Effect.fnUntraced(function* ({ id }: PaymentsInput<"paymen
       code: "not_found",
       message: "There is no subscription with this ID.",
     });
-  yield* cancelRenewal(id, "The site stopped it.");
+  yield* cancelRenewal(id, { _tag: "stopped", by: "site" });
   const latest = yield* subscriptions.one(id);
   return yield* presentSubscription(latest ?? one);
 });

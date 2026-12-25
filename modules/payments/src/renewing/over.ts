@@ -60,7 +60,7 @@ export const finish = Effect.fnUntraced(function* (one: Subscription) {
       yield* endAccess(one, because),
       goes.length && record ? yield* records.delete([record]).pipe(Effect.orDie) : [],
       yield* announce("ended", [one.id], about, { removed: removed.map((name) => ({ ...name })) }),
-      yield* note(about, `It is over (${because}).`),
+      yield* note(about, { _tag: "over", because }),
     ),
   );
 });

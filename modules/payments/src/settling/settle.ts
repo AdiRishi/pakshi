@@ -5,7 +5,8 @@ import * as Effect from "effect/Effect";
 
 import { again, Books } from "../books/books.ts";
 import { together } from "../books/change.ts";
-import { dealOf, type Attempt, type Payment } from "../books/rows.ts";
+import { dealOf, type Attempt, type Payment, type UnusableReason } from "../books/rows.ts";
+import type { Alert } from "../books/story.ts";
 import { actAt } from "../jobs.ts";
 import {
   type ChargeStanding,
@@ -43,7 +44,7 @@ const look = Effect.fnUntraced(function* (provider: PaymentProvider, attempt: At
     const payment = yield* (yield* Books).payments.one(attempt.paymentId);
     return payment && isExpected(payment, attempt)
       ? yield* provider.charge(charge)
-      : ({ state: "failed", reason: "It was no longer needed." } as const);
+      : ({ state: "failed", reason: { because: "not_needed", said: null } } as const);
   }
   return yield* new ProviderUnclear({
     message: `${provider.name} no longer finds this charge.`,
@@ -65,17 +66,21 @@ export const settle = (id: string, { scheduled = false }: { readonly scheduled?:
       const attempt = yield* (yield* Books).attempts.one(id);
       if (!attempt || !isWatched(attempt)) return attempt?.state === "paid" ? "paid" : "failed";
       const provider = yield* (yield* Providers).get(attempt.provider).pipe(Effect.result);
-      if (provider._tag === "Failure") return yield* postpone(attempt, provider.failure);
+      if (provider._tag === "Failure") return yield* waitForAnswer(attempt, provider.failure);
       if (provider.success.account !== attempt.account)
         return yield* postpone(attempt, {
-          message: `It was opened with the account ${attempt.account}, and the keys are for ${provider.success.account}. Set the old keys again until it is over.`,
-          keyRefused: true,
+          _tag: "other_account",
+          account: attempt.account,
+          current: provider.success.account,
         });
       const standing = yield* look(provider.success, attempt).pipe(Effect.result);
       if (standing._tag === "Failure") {
         if (standing.failure._tag === "ProviderUnclear")
-          return yield* postpone(attempt, standing.failure);
-        return yield* record(attempt, { state: "failed", reason: standing.failure.message });
+          return yield* waitForAnswer(attempt, standing.failure);
+        return yield* record(attempt, {
+          state: "failed",
+          reason: { because: "refused", said: standing.failure.message },
+        });
       }
       if (standing.success === null || standing.success.state === "open")
         return yield* waitForBuyer(provider.success, attempt, scheduled);
@@ -98,25 +103,28 @@ const lookLater = Effect.fnUntraced(function* (
   );
 });
 
-/** Nobody knows, so nothing changes, and staff hear of it if that goes on. */
-const postpone = Effect.fnUntraced(function* (
-  attempt: Attempt,
-  { message, keyRefused }: { readonly message: string; readonly keyRefused: boolean },
-) {
+/** Nobody knows, so nothing changes, and staff hear of it if there is something to say. */
+const postpone = Effect.fnUntraced(function* (attempt: Attempt, alert: Alert | null) {
   const { save, alertStaff } = yield* Books;
+  const about = { payment: attempt.paymentId, subscription: attempt.subscriptionId };
   yield* save(
     together(
       yield* lookLater(attempt),
-      (keyRefused || attempt.looks + 1 >= patience) &&
-        (yield* alertStaff(
-          `attempt:${attempt.id}`,
-          { payment: attempt.paymentId, subscription: attempt.subscriptionId },
-          `Pakshi can't find out whether this was paid. ${message}`,
-        )),
+      alert && (yield* alertStaff(`attempt:${attempt.id}`, about, alert)),
     ),
   );
   return "unknown" as const;
 });
+
+/** A provider that doesn't answer may do so soon, so staff hear of it only if that goes on. */
+const waitForAnswer = (
+  attempt: Attempt,
+  { message: said, keyRefused }: Pick<ProviderUnclear, "message" | "keyRefused">,
+) =>
+  postpone(
+    attempt,
+    keyRefused || attempt.looks + 1 >= patience ? { _tag: "payment_unclear", said } : null,
+  );
 
 const waitForBuyer = Effect.fnUntraced(function* (
   provider: PaymentProvider,
@@ -135,9 +143,9 @@ const waitForBuyer = Effect.fnUntraced(function* (
 /** Stops the page of a checkout. The buyer can be faster, and then that counts. */
 export const close = Effect.fnUntraced(function* (provider: PaymentProvider, attempt: Attempt) {
   const standing = yield* provider.close(checkoutOf(attempt)).pipe(Effect.result);
-  if (standing._tag === "Failure") return yield* postpone(attempt, standing.failure);
+  if (standing._tag === "Failure") return yield* waitForAnswer(attempt, standing.failure);
   if (standing.success.state === "open")
-    return yield* postpone(attempt, {
+    return yield* waitForAnswer(attempt, {
       message: `${provider.name} didn't close its page.`,
       keyRefused: false,
     });
@@ -178,7 +186,7 @@ const record = Effect.fnUntraced(function* (attempt: Attempt, answer: Answer) {
       const until = answer.lateUntil.getTime();
       const change =
         until <= now
-          ? yield* giveUp(attempt, payment, { reason: "Nobody paid." })
+          ? yield* giveUp(attempt, payment, { reason: { because: "nobody_paid", said: null } })
           : yield* lookLater(attempt, { state: "late", expiresAt: until }, until);
       yield* save(together(known, change));
       return "failed" as const;
@@ -188,7 +196,7 @@ const record = Effect.fnUntraced(function* (attempt: Attempt, answer: Answer) {
     case "revoked": {
       const failure =
         answer.state === "needs_buyer"
-          ? ({ reason: "The bank wants the buyer to approve it.", needsBuyer: true } as const)
+          ? ({ reason: { because: "needs_buyer", said: null }, needsBuyer: true } as const)
           : answer.state === "revoked"
             ? ({ reason: answer.reason, revoked: true } as const)
             : { reason: answer.reason };
@@ -207,19 +215,22 @@ const receive = Effect.fnUntraced(function* (arrived: Arrived, payment: Payment 
   if (!payment) return yield* Effect.die(new Error(`Attempt ${attempt.id} pays nothing.`));
   const { save, solved } = yield* Books;
   const known = yield* solved(`attempt:${attempt.id}`);
-  const refundAll = (why: string) =>
-    Effect.flatMap(refundAtOnce(payment, arrived, why), (all) => save(together(known, all)));
+  const refundAll = (because: UnusableReason) =>
+    Effect.flatMap(refundAtOnce(payment, arrived, because), (all) => save(together(known, all)));
   yield* deliver(payment, arrived, dealOf(payment, attempt)).pipe(
     Effect.flatMap((all) => save(together(known, all))),
     Effect.catchIf(
       (error) => !broken(error) || refusalOf(error) !== undefined,
       (error) => {
         if (error._tag === "SqlError") return Effect.fail(error);
-        if (error._tag === "NotAsAgreed") return refundAll(error.why);
+        if (error._tag === "NotAsAgreed") return refundAll(error.because);
         const refusal: Refusal | undefined = broken(error) ? refusalOf(error) : error;
-        return refusal?.code === "full" || refusal?.code === "duplicate"
-          ? refundAll("the place was gone")
-          : refundAll(`it can't be delivered any more. ${refusal?.message ?? ""}`.trim());
+        if (refusal?.code === "full" || refusal?.code === "duplicate")
+          return refundAll("place_gone");
+        return Effect.andThen(
+          Effect.logWarning("Nothing can be delivered for a payment", refusal),
+          refundAll("undeliverable"),
+        );
       },
     ),
   );
@@ -235,7 +246,7 @@ const onItsWay = Effect.fnUntraced(function* (payment: Payment) {
     // The clock asked for this charge, and that is written down already.
     payment.state !== "processing" && [
       payments.change(payment, { state: "processing" }),
-      yield* note(about, "The money is on its way from the bank."),
+      yield* note(about, { _tag: "on_its_way" }),
     ],
     one?.state === "active" &&
       (yield* changeAccess(one, periodWhileCharging(one, yield* Clock.currentTimeMillis))),
@@ -258,7 +269,7 @@ const saveCard = Effect.fnUntraced(function* ({ attempt, at, method }: Arrived) 
             method,
             needsBuyer: false,
           }),
-          yield* note({ subscription: one.id }, `The buyer changed the card to ${method.label}.`),
+          yield* note({ subscription: one.id }, { _tag: "card_changed", card: method.label }),
         ],
     ),
   );

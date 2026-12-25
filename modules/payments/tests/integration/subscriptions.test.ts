@@ -1,7 +1,12 @@
 import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
 
-import type { ChargeStanding, SavedMethod } from "../../src/provider/index.ts";
+import {
+  ProviderUnclear,
+  type ChargeStanding,
+  type Checkout,
+  type SavedMethod,
+} from "../../src/provider/index.ts";
 import { browserOf, checkBooks, createRecord, listOf, notify, sorted } from "../people.ts";
 import { day, minute, money, openSite, type TestSite } from "../site.ts";
 
@@ -10,7 +15,7 @@ const booksAgree = async (site: TestSite, refunds = 0) => {
   const { bank, ours } = await checkBooks(site);
   expect(ours).toEqual(bank);
   expect(await site.bank.refunds()).toHaveLength(refunds);
-  expect(await site.staff("money.attention", {})).toEqual([]);
+  expect(await site.staff("money.alerts", {})).toEqual([]);
   expect(site.failures).toEqual([]);
 };
 const club = { title: "The club", every: "month", opens: { videos: "all" }, amount: 1200 } as const;
@@ -21,15 +26,15 @@ const gold = {
   opens: { videos: "all", workshops: "all" },
   amount: 3000,
 } as const;
-const at = (text: string) => Date.parse(`${text}Z`);
-const eventsOf = (site: TestSite) => site.events.map(({ name }) => name);
-const charged = async (site: TestSite) =>
-  (await site.bank.payments()).map(({ minor }) => minor).filter(Boolean);
-
 /** Banks in India warn the buyer, so Pakshi asks for the money a day and a half ahead. */
 const warnsFirst = {
   renewals: { kind: "automatic", most: null, savesForNothing: false, takesHours: () => 37 },
 } as const;
+
+const at = (text: string) => Date.parse(`${text}Z`);
+const eventsOf = (site: TestSite) => site.events.map(({ name }) => name);
+const charged = async (site: TestSite) =>
+  (await site.bank.payments()).map(({ minor }) => minor).filter(Boolean);
 
 /** The link to pay in the last email. */
 const linkIn = (site: TestSite) =>
@@ -92,6 +97,70 @@ it("goes on when the buyer changes their mind before the end", async () => {
   await booksAgree(site);
 });
 
+it("charges another first price once, and takes no fee for joining off a bigger plan", async () => {
+  const site = await openSite();
+  const joins = { ...silver, first: money(4200) };
+  const [asha, ravi] = [browserOf(site, "asha"), browserOf(site, "ravi")];
+  const page = await asha.get((await asha.start(joins)).url);
+  expect(page.text).toContain("To pay now £42.00");
+  expect(page.text).toContain("Then £12.00 a month, from 10 April 2027 on");
+  await asha.buy(joins, { days: 2, bounces: true });
+  await site.advance(3 * day);
+  await asha.buy(joins);
+  await ravi.buy(joins);
+  await site.advance(15 * day);
+  // Half of the month is left: 1500 less 600, and none of the 3000 for joining.
+  const upgrade = await ravi.payment(await ravi.buy({ ...gold, first: money(100) }));
+  expect(upgrade?.amount.$money[0]).toBeGreaterThan(850);
+  expect(upgrade?.amount.$money[0]).toBeLessThan(950);
+  await site.advanceTo(at("2027-04-14T09:00"));
+  expect(sorted(await charged(site)).filter((minor) => minor > 1000)).toEqual([
+    1200, 3000, 4200, 4200,
+  ]);
+  await booksAgree(site);
+});
+
+it("asks the bank to allow the usual price when the first one is lower", async () => {
+  const asked: Checkout[] = [];
+  const open = (checkout: Checkout) => {
+    asked.push(checkout);
+    return Effect.fail(new ProviderUnclear({ message: "Try later.", keyRefused: false }));
+  };
+  const site = await openSite({ bankIs: { open } });
+  const asha = browserOf(site, "asha");
+  await asha.agree((await asha.start({ ...club, first: money(100) })).url);
+  expect(asked).toMatchObject([
+    { amount: { minor: 100 }, agreement: { amount: { minor: 1200 }, most: { minor: 1200 } } },
+  ]);
+});
+
+it("gives a free month once, also to somebody who stops and starts again", async () => {
+  const site = await openSite();
+  const trial = { ...club, first: money(0) };
+  const asha = browserOf(site, "asha");
+  await asha.buy(trial);
+  expect(await site.has("asha", "videos")).toBe(true);
+  expect(await charged(site)).toEqual([]);
+  await asha.send((await asha.plans())[0]?.manageUrl ?? "", [["do", "stop"]]);
+  const { url } = await asha.start(trial);
+  expect((await asha.get(url)).text).toContain("To pay on 10 April 2027 £12.00");
+  await asha.payAt(url);
+  await site.advanceTo(at("2027-04-11T09:00"));
+  expect(await charged(site)).toEqual([1200]);
+  await booksAgree(site);
+});
+
+it("emails a link after a free month if the provider can't keep a card for nothing", async () => {
+  const site = await openSite({ bankIs: warnsFirst });
+  const asha = browserOf(site, "asha");
+  const { url } = await asha.start({ ...club, first: money(0) });
+  expect((await asha.get(url)).text).toContain("nothing is charged without you");
+  await asha.payAt(url);
+  await site.advanceTo(at("2027-04-08T09:00"));
+  expect(site.emails.at(-1)?.subject).toBe("Time to pay: The club");
+  await booksAgree(site);
+});
+
 it("tries a card that failed three more times, and ends a week after the paid time", async () => {
   const site = await openSite();
   const asha = browserOf(site, "asha");
@@ -146,7 +215,7 @@ it("counts a declined renewal once when the bank sends its notice about it too",
 });
 
 it("counts a charge once that the bank tries again by itself", async () => {
-  let standing: ChargeStanding = { state: "failed", reason: "The bank did not pay." };
+  let standing: ChargeStanding = { state: "failed", reason: { because: "declined", said: null } };
   // Razorpay tries up to three more times under the same name.
   const site = await openSite({ bankIs: { lookCharge: () => Effect.sync(() => standing) } });
   const asha = browserOf(site, "asha");
@@ -161,7 +230,7 @@ it("counts a charge once that the bank tries again by itself", async () => {
     await site.settleDown();
   };
   await hears({ state: "processing" });
-  await hears({ state: "failed", reason: "The bank did not pay." });
+  await hears({ state: "failed", reason: { because: "declined", said: null } });
   const failed = site.emails.filter(({ subject }) =>
     subject.startsWith("Your payment didn't work"),
   );
