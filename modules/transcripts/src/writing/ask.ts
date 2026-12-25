@@ -6,10 +6,10 @@ import * as Effect from "effect/Effect";
 
 import type { Transcript } from "../contract/index.ts";
 import { Listening } from "../listening/listening.ts";
-import { gone } from "../sound/recording.ts";
+import { gone } from "../sound/refusals.ts";
 import { pieceSeconds } from "./lines.ts";
 import { readLines, readProgress } from "./progress.ts";
-import { writeJob } from "./write.ts";
+import { stillWaits, tooQuiet, writeJob } from "./write.ts";
 
 interface Asked {
   readonly recording: string;
@@ -24,25 +24,24 @@ const stopped = {
   fr: "Cela s'est arrêté en route. Relancez, et cela reprend à cet endroit.",
 };
 
-/** A piece takes less than a minute. After this long without news, nobody is working on it. */
-const tooQuiet = 15 * 60_000;
-
-/** Finds a recording for somebody who can see an entry that has it, or who has just uploaded it. */
+/**
+ * Finds a recording for somebody who can see an entry that has it, or who has just uploaded it, and
+ * the part of Studio where that entry is.
+ */
 const findRecording = Effect.fnUntraced(function* (id: string) {
   const files = yield* Files;
-  const { staff } = yield* Call;
+  const areas = (yield* Call).staff?.areas ?? [];
   const users = yield* files.usersOf([id]);
   const collections = yield* (yield* Collections).all;
-  const isTheirs = users.some(({ owner }) => {
-    const collection = collections.get(owner.collection);
-    const area = collection && areaOf(collection);
-    return area && staff?.areas.includes(area);
-  });
-  const file =
-    isTheirs || !users.length
-      ? (yield* files.describe([id], { private: true })).get(id)
-      : undefined;
-  return file ?? (yield* gone());
+  const places = users.length
+    ? users.map(({ owner }) => {
+        const collection = collections.get(owner.collection);
+        return collection ? areaOf(collection) : null;
+      })
+    : (["content", "records"] as const);
+  const area = places.find((place) => place !== null && areas.includes(place));
+  const file = area && (yield* files.describe([id], { private: true })).get(id);
+  return file ? { name: file.name, area } : yield* gone();
 });
 
 const show = Effect.fnUntraced(function* (recording: string) {
@@ -53,8 +52,8 @@ const show = Effect.fnUntraced(function* (recording: string) {
     const why = (yield* Listening) ? null : noEar[language];
     return { state: "none", share: 0, why, lines: [] } satisfies Transcript;
   }
-  const { status, share, why, changed_at } = progress;
-  if (status === "writing" && !why && changed_at < now - tooQuiet)
+  const { status, share, why, expected_at } = progress;
+  if (status === "writing" && expected_at < now)
     return { state: "failed", share, why: stopped[language], lines: [] } satisfies Transcript;
   return {
     state: status,
@@ -72,19 +71,23 @@ export const look = Effect.fn("transcripts.look")(function* ({ recording }: Aske
 export const ask = Effect.fn("transcripts.ask")(function* ({ recording }: Asked) {
   const { sql, batch } = yield* Database;
   const jobs = yield* Jobs;
-  const { name } = yield* findRecording(recording);
+  const { name, area } = yield* findRecording(recording);
   if (!(yield* Listening)) return yield* staffRefusal("condition", noEar);
   const before = yield* show(recording);
   if (before.state === "done" || (before.state === "writing" && before.why === null)) return before;
   const at = (yield* readProgress(recording))?.at ?? 0;
+  const expected = (yield* Clock.currentTimeMillis) + tooQuiet;
   yield* batch([
-    sql`INSERT INTO transcripts (file_id, status, at, byte, share, piece_seconds, changed_at)
-      VALUES (${recording}, 'writing', 0, 0, 0, ${pieceSeconds}, ${yield* Clock.currentTimeMillis})
+    sql`INSERT INTO transcripts (file_id, status, at, byte, share, piece_seconds, expected_at)
+      VALUES (${recording}, 'writing', 0, 0, 0, ${pieceSeconds}, ${expected})
       ON CONFLICT (file_id) DO UPDATE SET status = excluded.status, why = NULL,
-        changed_at = excluded.changed_at`,
-    yield* jobs.save(writeJob, { recording, name, at }, { key: recording }),
-  ]);
-  // The failure of the last try isn't true any more, so it leaves Studio's first page.
-  yield* jobs.runAgain([`${writeJob._tag}:${recording}`]);
+        expected_at = excluded.expected_at`,
+    yield* stillWaits({ recording, at }),
+    jobs.forgetFailure(writeJob, { key: recording }),
+    yield* jobs.save(writeJob, { recording, name, area, at }, { key: recording }),
+  ]).pipe(
+    // It went on by itself in this moment.
+    Effect.catchTag("RuleBroken", () => Effect.void),
+  );
   return yield* show(recording);
 });

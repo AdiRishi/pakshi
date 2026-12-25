@@ -1,7 +1,7 @@
 import type { Ai } from "@cloudflare/workers-types";
 import * as Effect from "effect/Effect";
 
-import { ListeningFailed, NotSound, type Phrase, UsedUp } from "./listening.ts";
+import { ListeningFailed, NotSound, type Phrase, type Sound, UsedUp } from "./listening.ts";
 
 /** Cloudflare lists these at https://developers.cloudflare.com/workers-ai/platform/errors/. */
 const codes = { usedUp: "3036", cannotDecode: "3030" };
@@ -19,14 +19,23 @@ const explain = (cause: unknown) => {
   return new ListeningFailed({ cause });
 };
 
+/** Sends the parts one after the other. A `Blob` would copy them. */
+const streamOf = (parts: Sound["sound"]) =>
+  new ReadableStream<Uint8Array>({
+    start(stream) {
+      for (const part of parts) stream.enqueue(part);
+      stream.close();
+    },
+  });
+
 /** Whisper finds out by itself which language somebody speaks. */
 export const cloudflareListening =
   (ai: Ai) =>
-  ({ sound, type }: { readonly sound: Uint8Array<ArrayBuffer>; readonly type: string }) =>
+  ({ sound, type }: Sound) =>
     Effect.tryPromise({
       try: () =>
         ai.run("@cf/openai/whisper-large-v3-turbo", {
-          audio: { body: new Blob([sound]).stream(), contentType: type },
+          audio: { body: streamOf(sound), contentType: type },
           // Without these two, it makes up words in a silence and repeats itself.
           vad_filter: true,
           condition_on_previous_text: false,

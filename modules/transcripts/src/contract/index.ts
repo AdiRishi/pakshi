@@ -4,6 +4,13 @@ import * as Schema from "effect/Schema";
 /** The ID of an uploaded file. Whoever asks must be able to see an entry that has it. */
 const input = { recording: Schema.String };
 
+/** The seconds in which somebody starts and ends to say it. */
+export const Line = Schema.Struct({
+  at: Schema.Finite,
+  end: Schema.Finite,
+  text: Schema.String,
+});
+
 const Transcript = Schema.Struct({
   /**
    * `none` until somebody asks for it. `failed` waits for somebody to ask again, and it then goes on
@@ -17,8 +24,8 @@ const Transcript = Schema.Struct({
    * Pakshi tries again by itself.
    */
   why: Schema.NullOr(Schema.String),
-  /** Only with `done`. It is empty if nobody speaks. `at` is the second in which a line starts. */
-  lines: Schema.Array(Schema.Struct({ at: Schema.Finite, text: Schema.String })),
+  /** Only with `done`. It is empty if nobody speaks. */
+  lines: Schema.Array(Line),
 });
 
 /**

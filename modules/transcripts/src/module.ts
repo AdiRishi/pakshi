@@ -11,16 +11,16 @@ import { TranscriptStaffCalls } from "./contract/index.ts";
 import type { Listening } from "./listening/listening.ts";
 import { migrations } from "./tables.ts";
 import { ask, look } from "./writing/ask.ts";
-import { write, writeJob } from "./writing/write.ts";
+import { type Work, write, writeJob } from "./writing/write.ts";
 
 const TranscriptJobs = calls(writeJob);
 type Services = Collections | Database | Files | Jobs | Listening;
 
 const readWork = Schema.decodeUnknownOption(writeJob.payloadSchema);
 const explainJob: ExplainJob = (_, payload) => {
-  const name = Option.getOrUndefined(readWork(payload))?.name ?? "";
+  const { name = "", area = "content" } = Option.getOrUndefined(readWork(payload)) ?? {};
   return {
-    area: "content",
+    area,
     title: {
       en: `The transcript of "${name}" isn't written yet`,
       fr: `La transcription de « ${name} » n'est pas encore écrite`,
@@ -46,7 +46,7 @@ const CallsLayer = TranscriptStaffCalls.toLayer(
 
 const JobsLayer = TranscriptJobs.toLayer(
   Effect.map(inModule<Services>(), (handle) => ({
-    "transcripts.write_piece": handle((work: Parameters<typeof write>[0]) =>
+    "transcripts.write_piece": handle((work: Work) =>
       Effect.catchTag(write(work), "ListeningFailed", Effect.die),
     ),
   })),

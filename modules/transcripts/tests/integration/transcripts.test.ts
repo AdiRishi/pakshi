@@ -1,7 +1,17 @@
 import { expect, it } from "vitest";
 
 import { Listening } from "../../src/runtime.ts";
-import { film, mute, talk, tape } from "../recordings.ts";
+import {
+  camera,
+  film,
+  fragments,
+  half,
+  joinedTalk,
+  mixedUp,
+  mute,
+  talk,
+  tape,
+} from "../recordings.ts";
 import { openSite, pretendModel } from "../site.ts";
 
 /** In every recording here, somebody says a word every 2.5 seconds, for 205 seconds. */
@@ -15,6 +25,7 @@ const lateness = ({ at }: { readonly at: number }) => Math.abs(at - Math.round(a
 it.each([
   ["a film", film],
   ["an MP3", talk],
+  ["an MP3 with a cover in its middle", joinedTalk],
   ["a WAV", tape],
 ])("writes down %s piece by piece, with every word once and at its time", async (_, make) => {
   const site = await openSite(pretendModel().layer);
@@ -53,12 +64,28 @@ it("tells staff that Cloudflare didn't answer, and goes on by itself where it st
   expect(wordsIn(lines)).toBe(everyWord);
 });
 
+it("stops saying that it tries again once nobody does", async () => {
+  const model = pretendModel();
+  const clock = { now: Date.parse("2027-05-01T10:00:00Z") };
+  const site = await openSite(model.layer, clock);
+  const recording = await site.upload(await film());
+  model.fail(1000);
+  await site.write(recording);
+  await site.settle();
+  clock.now += 24 * 3_600_000;
+  expect(await site.look(recording)).toMatchObject({ state: "failed" });
+});
+
 it.each([
   ["a film without sound", mute, "This film has no sound."],
+  ["half of a film", half, "The end of this file is missing"],
+  ["a damaged film", mixedUp, "It may be damaged."],
+  ["a film from a camera", camera, "The sound in this file isn't AAC."],
+  ["what a screen recorder wrote", fragments, "This MP4 was recorded in fragments"],
   [
     "a long recording that it can't cut",
     () => new File([new Uint8Array(6_000_000)], "choir.ogg", { type: "audio/ogg" }),
-    "Save it as MP4, M4A or MP3",
+    "Export it again as MP4 with AAC sound, or as MP3.",
   ],
 ])("says why it can't write down %s", async (_, make, why) => {
   const site = await openSite(pretendModel().layer);
@@ -72,7 +99,7 @@ it.each([
 
 it("waits for the next day when a site has used up its hours", async () => {
   const start = Date.parse("2027-05-01T10:00:00Z");
-  const site = await openSite(pretendModel({ hoursADay: 0.04 }).layer, { now: start });
+  const site = await openSite(pretendModel({ hoursADay: 0.07 }).layer, { now: start });
   const recording = await site.upload(await film());
   await site.write(recording);
   await site.settle();
@@ -81,6 +108,20 @@ it("waits for the next day when a site has used up its hours", async () => {
   expect(waiting.why).toContain("It goes on tomorrow.");
   await site.advanceTo(start + 26 * 3_600_000);
   expect(await site.look(recording)).toMatchObject({ state: "done" });
+});
+
+it("counts what a site has heard, also when its recording is deleted", async () => {
+  const site = await openSite(pretendModel({ hoursADay: 0.04 }).layer);
+  const first = await site.upload(await film());
+  await site.write(first);
+  await site.settle();
+  await site.deleteForever(first);
+  const second = await site.upload(await talk());
+  await site.write(second);
+  await site.settle();
+  const answer = await site.look(second);
+  expect(answer).toMatchObject({ state: "writing", share: 0 });
+  expect(answer.why).toContain("It goes on tomorrow.");
 });
 
 it("shows what is said only to staff who can see the entry", async () => {

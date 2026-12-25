@@ -12,6 +12,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
+import { expect } from "vitest";
 
 import type { TranscriptStaffCalls } from "../src/contract/index.ts";
 import { ListeningFailed } from "../src/listening/listening.ts";
@@ -79,6 +80,7 @@ const nobody = Layer.mergeAll(
 
 /** How long the sound is that the model gets, without the code that cut it. */
 function secondsOf(sound: Uint8Array, type: string) {
+  if (type === "audio/ogg") return 5;
   if (type === "audio/wav") return (sound.length - 44) / 8000;
   if (type === "audio/mpeg") return sound.length / 1000;
   let frames = 0;
@@ -106,11 +108,12 @@ export function pretendModel({ hoursADay = null, room = 30 }: Model = {}) {
     fail: (times: number) => (failures = times),
     layer: Listening.layer({
       hoursADay,
-      listen: ({ sound, type }) =>
-        Effect.suspend(() => {
+      listen: ({ sound: parts, type }) =>
+        Effect.gen(function* () {
+          const sound = yield* Effect.promise(() => new Blob([...parts]).bytes());
           if (failures > 0) {
             failures -= 1;
-            return Effect.fail(new ListeningFailed({ cause: new Error("Try later.") }));
+            return yield* new ListeningFailed({ cause: new Error("Try later.") });
           }
           const seconds = secondsOf(sound, type);
           const phrases = Array.from({ length: Math.ceil(seconds / 10) }, (_, index) =>
@@ -123,7 +126,7 @@ export function pretendModel({ hoursADay = null, room = 30 }: Model = {}) {
                 : [];
             }),
           );
-          return Effect.succeed(phrases.filter((phrase) => phrase.length));
+          return phrases.filter((phrase) => phrase.length);
         }),
     }),
   };
@@ -163,6 +166,16 @@ export async function openSite(
           const id = yield* files.save(file, { image: false });
           yield* batch(files.use({ collection: "talks", id: "first/draft" }, [id]));
           return id;
+        }),
+      ),
+    /** Staff delete the only record with this file for ever. */
+    deleteForever: (recording: string) =>
+      site.during(
+        Effect.gen(function* () {
+          const files = yield* Files;
+          const { sql, batch } = yield* Database;
+          yield* batch(yield* files.erase("talks", sql`SELECT 'first' AS id`));
+          expect((yield* files.describe([recording], { private: true })).size).toBe(0);
         }),
       ),
     look: (recording: string, staff: Partial<Staff> = {}) =>

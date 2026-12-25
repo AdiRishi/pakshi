@@ -2,10 +2,12 @@ import * as Effect from "effect/Effect";
 
 import type { Recording } from "./recording.ts";
 
+type View = DataView<ArrayBuffer>;
+
 /** An MP4 is made of boxes with a name of four letters, and most of them have boxes inside. */
-export interface Box {
+interface Box {
   readonly name: string;
-  readonly view: DataView<ArrayBuffer>;
+  readonly view: View;
 }
 
 const nameAt = (view: DataView, at: number) =>
@@ -18,24 +20,22 @@ function sizeOf(head: DataView, left: number) {
   return { size: size || left, start: 8 };
 }
 
-export function boxesIn(view: DataView<ArrayBuffer>, from = 0): readonly Box[] {
-  const boxes: Box[] = [];
-  for (let at = from; at + 16 <= view.byteLength;) {
+export function* boxesIn(view: View): Generator<Box> {
+  for (let at = 0; at + 16 <= view.byteLength;) {
     const left = view.byteLength - at;
     const { size, start } = sizeOf(new DataView(view.buffer, view.byteOffset + at, left), left);
-    if (size < start || size > left) break;
-    boxes.push({
+    if (size < start || size > left) return;
+    yield {
       name: nameAt(view, at + 4),
       view: new DataView(view.buffer, view.byteOffset + at + start, size - start),
-    });
+    };
     at += size;
   }
-  return boxes;
 }
 
 /** Follows the names down, such as `mdia`, `minf`, `stbl`. */
-export const findBox = (view: DataView<ArrayBuffer>, ...names: readonly string[]) =>
-  names.reduce<DataView<ArrayBuffer> | undefined>(
+export const findBox = (view: View, ...names: readonly string[]) =>
+  names.reduce<View | undefined>(
     (outer, name) => outer && boxesIn(outer).find((box) => box.name === name)?.view,
     view,
   );
