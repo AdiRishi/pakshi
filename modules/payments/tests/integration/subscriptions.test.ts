@@ -757,3 +757,18 @@ it("gives back a renewal that was asked for before the buyer stopped the plan", 
   expect(await site.bank.refunds()).toMatchObject([{ minor: 1200 }]);
   await booksAgree(site, 1);
 });
+
+it("makes no charge that the bank never heard of once the buyer has stopped the plan", async () => {
+  const site = await openSite({ bankIs: warnsFirst });
+  const asha = browserOf(site, "asha");
+  await asha.buy(club);
+  await site.bank.feel({ answers: false });
+  await site.advanceTo(at("2027-04-08T20:00"));
+  const [plan] = await asha.plans();
+  await site.call("payments.cancel", { id: plan?.id ?? "" }, asha.visitor);
+  await site.bank.feel({ answers: true });
+  await site.advanceTo(at("2027-04-12T09:00"));
+  expect(await site.bank.charges()).toEqual([]);
+  expect(await asha.plans()).toEqual([]);
+  await booksAgree(site);
+});
