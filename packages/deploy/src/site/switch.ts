@@ -32,8 +32,12 @@ export const readRelease = Effect.fnUntraced(function* ({
   return release;
 });
 
-/** Cloudflare's servers take turns, and one that is behind answers sooner or later. */
-const enoughInARow = 20;
+/**
+ * For 10 to 15 seconds after a switch, and sometimes for a minute, a few of a hundred requests still
+ * reach the version before. So it counts as gone only after 12 rounds without it, in six seconds.
+ */
+const asksAtOnce = 8;
+const quietRounds = 12;
 
 const askRelease = (url: string, headers: { readonly [name: string]: string } = {}) =>
   Effect.flatMap(askWorker(HttpClientRequest.get(url + releasePath, { headers })), readRelease);
@@ -97,8 +101,8 @@ const checkHomePage = Effect.fnUntraced(function* (
 });
 
 /**
- * Tests a version of the site at its real address, while no visitor gets it. Then every visitor
- * does, and the Runtime follows.
+ * Tests a version of the site at its real address, while no visitor gets it. Then visitors do, and
+ * the Runtime follows. `false` if some of them can still get what was there before.
  */
 export const switchTo = Effect.fn("switchTo")(function* (
   worker: ClaimedWorker,
@@ -124,15 +128,25 @@ export const switchTo = Effect.fn("switchTo")(function* (
   yield* activate(release).pipe(
     Effect.mapError(({ message }) => new NotActivated({ release, reason: message })),
   );
-  if (label) return;
+  // Until the new release is everywhere, visitors get the one before, which is no reason to wait.
+  if (label) return false;
   // Before the first release there is only a placeholder, and nobody should see it from now on.
   yield* report("Waiting until the placeholder is gone everywhere");
-  yield* keepAsking(
+  return yield* keepAsking(
     "The site",
     Effect.gen(function* () {
-      if ((yield* askRelease(url)) !== release)
+      const answers = yield* Effect.all(
+        Array.from({ length: asksAtOnce }, () => askRelease(url)),
+        {
+          concurrency: "unbounded",
+        },
+      );
+      if (answers.some((answered) => answered !== release))
         return yield* new NotYet({ last: "another release" });
-      yield* Effect.sleep("150 millis");
-    }).pipe(Effect.repeat({ times: enoughInARow })),
-  ).pipe(Effect.ignore);
+      yield* Effect.sleep("400 millis");
+    }).pipe(Effect.repeat({ times: quietRounds - 1 })),
+  ).pipe(
+    Effect.as(true),
+    Effect.orElseSucceed(() => false),
+  );
 });

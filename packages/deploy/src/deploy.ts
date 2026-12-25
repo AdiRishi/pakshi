@@ -188,7 +188,7 @@ export const deploySite = Effect.fn("deploySite")(function* <E = never, R = neve
       yield* (yield* openRuntime(runtime, storage.database))(runtime.live).activate(
         unchanged.release,
       );
-    return { release: unchanged.release, address, changed: false };
+    return { release: unchanged.release, address, changed: false, isEverywhere: true };
   }
 
   const pair = pairOf(plan);
@@ -244,6 +244,6 @@ export const deploySite = Effect.fn("deploySite")(function* <E = never, R = neve
       pair: pair.id,
     }),
   });
-  yield* switchTo(site, { version, release }, client, connectWorkflows(plan));
-  return { release, address, changed: true };
+  const isEverywhere = yield* switchTo(site, { version, release }, client, connectWorkflows(plan));
+  return { release, address, changed: true, isEverywhere };
 });

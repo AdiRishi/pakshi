@@ -88,6 +88,7 @@ The domain has to be in the same Cloudflare account. The certificate can take a 
 Change the code, run `npm run check`, and run `npx pakshi deploy` again. `--dry-run` says what it would do, and which secrets have no value yet.
 
 - **Visitors and staff notice nothing.** The new version is tried while the old one still answers. If it can't show its pages, or its definition doesn't fit the stored data, nothing changes and the message says why.
+- **It takes up to a minute to reach everybody.** Until then, some requests still get the version before. So load a page again before you look for a mistake in your change. On the first deployment, the command waits until the site is there for everybody.
 - **What people saved is kept.** A deployment only adds to the database.
 
 | Change | What happens |

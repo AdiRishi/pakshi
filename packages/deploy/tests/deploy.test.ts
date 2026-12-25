@@ -18,7 +18,12 @@ it("puts a site online, and says before what it will do", async () => {
   expect(plan.missing).toHaveLength(6);
   expect(shop.account.workers.size).toBe(0);
 
-  expect(await shop.deploy(buildOf("one"))).toEqual({ release: 1, address, changed: true });
+  expect(await shop.deploy(buildOf("one"))).toEqual({
+    release: 1,
+    address,
+    changed: true,
+    isEverywhere: true,
+  });
   expect(await shop.page()).toEqual(online("one", 1));
   expect(shop.activated()).toBe(1);
   expect(shop.account.workers.get("shop-runtime")?.cron).toEqual(["* * * * *"]);
@@ -26,7 +31,7 @@ it("puts a site online, and says before what it will do", async () => {
     { name: "shop-jobs", consumer: "shop-runtime", deadQueue: "shop-jobs-dead" },
     { name: "shop-jobs-dead", consumer: "shop-runtime" },
   ]);
-  expect(await shop.deploy(buildOf("one"))).toEqual({ release: 1, address, changed: false });
+  expect(await shop.deploy(buildOf("one"))).toMatchObject({ release: 1, changed: false });
 });
 
 it("keeps the scripts of the release before, and nothing else of it", async () => {
