@@ -82,7 +82,23 @@ function Sightings() {
 - **A picture** has `url`, `alt`, `width` and `height`. `<Image>` loads the size that the screen needs: 320, 640, 828, 1280, 1920 or 2560 pixels wide. Set `sizes` to how wide it is on the page, and `priority` on the first large picture.
 - **A file** has `url`, `name`, `type` and `bytes`, as in `<a href={paper.url}>{paper.name}</a>`.
 - **A recording or a video** is a file too. Studio plays it for staff. With `types`, as in `field.file({ types: ["audio/mpeg", "audio/mp4", "audio/webm"] })`, staff can also play it from the list, one after the other.
-- **A transcript** has `lines` with times, `plain`, and a `url` for `<track kind="captions" src={words.url} />`. Only `get` brings it, because it is long. Staff upload subtitles, or let Pakshi write down what is said in the field that `from` names.
+- **A transcript** has `lines` with times, `plain`, and a `url` for `<track kind="captions" src={words.url} />`. Only `get` brings it, because it is long. Staff upload subtitles, or [let Pakshi write it](#transcripts-from-a-recording).
+
+## Transcripts from a recording
+
+Name the field with the video or the sound in `from`, as `words` does above. Nothing else is needed. Beside the transcript, Studio then has the button "Write it from the recording".
+
+1. Staff press it. Cloudflare's Workers AI listens to the recording, a minute and a half at a time. Studio shows how far it is, and staff can close the page.
+2. When it is done, staff press "Use it". Only then is the transcript in the entry, as a draft like everything else that they write. If there is a transcript already, Studio asks before it replaces it.
+3. Staff read each line with its time and correct it. Then they publish.
+
+- **Time and money.** An hour takes about ten minutes. It costs the owner about $0.03, and Cloudflare gives three and a half hours a day for free. A Cloudflare account without the Workers Paid plan stops there, and Pakshi goes on the next day. On Pakshi Cloud, a site has ten hours a day.
+- **Any length:** MP4, MOV and M4A with AAC sound, which is what phones and cameras make, and MP3 and WAV. Anything else, such as WebM or Ogg, can have 5 MB and a few minutes. Studio says so if a recording doesn't fit.
+- **Languages.** It writes in the language that people speak, and finds out by itself which one that is. English and French work well. Hindi has more mistakes, and takes about three times as long. It doesn't know Mauritian Creole, and writes French words that sound similar, so upload a subtitle file for that.
+- **It doesn't translate.** With `translated: true`, use it for the language of the recording, and upload subtitles for the others.
+- **It doesn't say who speaks,** and it gets names wrong. So somebody has to read it.
+- **`npm run dev` can't listen,** and Studio says so. Try it on the live site.
+- **Your code can't start it.** Staff press the button for each recording.
 
 ## Rules that cost people time
 
