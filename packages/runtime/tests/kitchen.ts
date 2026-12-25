@@ -14,6 +14,7 @@ import {
   migrate,
   releaseMigrations,
   tick,
+  whenLiveOf,
   type Delivery,
   type JobMessage,
 } from "../src/host.ts";
@@ -127,6 +128,17 @@ export async function openKitchen() {
     ]),
   );
   await during(Effect.flatMap(addRelease(definition), activateRelease));
+  const whenLive = whenLiveOf([
+    { id: "quiet", migrations: [] },
+    {
+      id: "kitchen",
+      migrations: [],
+      whenLive: ({ name }) =>
+        broken
+          ? Effect.die(new Error("The sign is stuck."))
+          : Effect.sync(() => void cooked.push(`sign for ${name}`)),
+    },
+  ]);
   const site = dispatcherOf([Orders]);
   const work = dispatcherOf([Work]);
   return {
@@ -138,7 +150,16 @@ export async function openKitchen() {
       for (const work of later.splice(0)) await run(work);
       return answer;
     },
-    deliver: (delivery: Delivery) => during(deliver(delivery, work.run)),
+    activate: async (number: number) => {
+      await during(Effect.flatMap(whenLive.save, (jobs) => activateRelease(number, jobs)));
+      for (const next of later.splice(0)) await run(next);
+    },
+    deliver: (delivery: Delivery) =>
+      during(
+        deliver(delivery, (name, payload) =>
+          name === whenLive.job ? whenLive.run(payload) : work.run(name, payload),
+        ),
+      ),
     tick: (...schedules: Parameters<typeof tick>[0]) => during(tick(schedules)),
     rows: async (statement: string) => (await env.DB.prepare(statement).all()).results,
   };

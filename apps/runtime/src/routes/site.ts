@@ -11,6 +11,7 @@ import { calling } from "../calling.ts";
 import { modules } from "../modules.ts";
 import { watchGuest } from "../visitor.ts";
 
+/** After a rollback an older site asks a newer Runtime, so a key that comes later must be optional. */
 const Message = Schema.Struct({
   call: Schema.String,
   input: Schema.Json,

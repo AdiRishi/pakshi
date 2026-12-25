@@ -17,14 +17,22 @@ interface Development {
 /** Vite makes a new server when its configuration changes, and the Runtime goes on. */
 let current: Promise<Development> | undefined;
 
-async function start(worker: string, secret: string, address: string): Promise<Development> {
+interface Options {
+  /** The Runtime Worker, built into one file. */
+  readonly worker: string;
+  readonly secret: string;
+  /** What the site's binding calls the Runtime. */
+  readonly name: string;
+}
+
+async function start({ worker, secret, name }: Options, address: string): Promise<Development> {
   const runtime = await startLocalRuntime({
     worker,
     studioFiles: studioFiles(),
     secret,
     address,
     storage: ".pakshi/data",
-    shared: true,
+    sharedAs: name,
     async site(request) {
       return fetch(request.url, {
         method: request.method,
@@ -37,11 +45,11 @@ async function start(worker: string, secret: string, address: string): Promise<D
 }
 
 /** The Runtime puts the site's address into emails, so it starts again if Vite takes another port. */
-async function startAt(worker: string, secret: string, address: string) {
+async function startAt(options: Options, address: string) {
   const running = await current;
   if (running?.address === address) return running;
   await running?.runtime.stop();
-  current = start(worker, secret, address);
+  current = start(options, address);
   return current;
 }
 
@@ -49,14 +57,14 @@ async function startAt(worker: string, secret: string, address: string) {
  * Runs Pakshi beside Vite's server: the Runtime with its data in `.pakshi`, Studio, and the jobs
  * that are due. The site's definition is read again after every change.
  */
-export async function develop(server: ViteDevServer, worker: string, secret: string) {
+export async function develop(server: ViteDevServer, options: Options) {
   const { port: wanted } = server.config.server;
-  let development = await startAt(worker, secret, `http://localhost:${wanted}`);
+  let development = await startAt(options, `http://localhost:${wanted}`);
   const { logger } = server.config;
 
   async function readDefinition() {
     const response = await fetch(new URL("/pakshi/definition", development.address), {
-      headers: { Authorization: `Bearer ${secret}` },
+      headers: { Authorization: `Bearer ${options.secret}` },
     });
     const text = await response.text();
     // Vite shows the error itself while the site can't start.
@@ -93,7 +101,7 @@ export async function develop(server: ViteDevServer, worker: string, secret: str
     // SAFETY: Vite listens on a port, and only a socket file gives a string here.
     const { port } = httpServer.address() as AddressInfo;
     enqueue(async () => {
-      development = await startAt(worker, secret, `http://localhost:${port}`);
+      development = await startAt(options, `http://localhost:${port}`);
     });
     enqueue(readDefinition);
     clock = setInterval(() => {

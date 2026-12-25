@@ -1,0 +1,148 @@
+import type { Fields, Json } from "@repo/definition";
+import { StaffRefusal } from "@repo/staff-client";
+import { expect, it } from "vitest";
+
+import { Draft, type EntryState, type Opened } from "../../src/content/draft.ts";
+
+const fields: Fields = {
+  title: { kind: "text", translated: true },
+  photo: { kind: "image" },
+  price: { kind: "number" },
+};
+const picture = (id: string, url: string): Json => ({
+  $image: { id, url, alt: "Bean plants", width: 800, height: 600 },
+});
+
+type Entry = { [name: string]: Json };
+
+/** An entry in the Runtime, which a colleague can change as well. */
+function openEntry(first: { shared: Entry; en: Entry; fr: Entry }) {
+  let number = 1;
+  let { shared, en, fr } = first;
+  const sent: Entry[] = [];
+  const state = (by: string): EntryState => ({
+    revision: String(number),
+    published: [],
+    changed: [],
+    scheduled: null,
+    problem: null,
+    updatedAt: number,
+    updatedBy: by,
+  });
+  const seo = { title: null, description: null, image: null };
+  const read = (): Opened => ({
+    state: state("Olga"),
+    languages: [
+      { language: "en", values: { ...shared, ...en }, seo, seoFromEntry: seo },
+      { language: "fr", values: { ...shared, ...fr }, seo, seoFromEntry: seo },
+    ],
+    addresses: [],
+    actions: [],
+    titles: [],
+  });
+  const save = (language: string, values: Entry) => {
+    const { title, ...rest } = values;
+    number += 1;
+    shared = { ...shared, ...rest };
+    if (title !== undefined) {
+      if (language === "en") en = { title };
+      else fr = { title };
+    }
+  };
+  const answers = {
+    "content.open": read,
+    "content.save_draft": (input: { language: string; values: Entry; revision: string | null }) => {
+      if (input.revision !== String(number))
+        throw new StaffRefusal({ _tag: "Refusal", code: "condition", message: "Changed." });
+      sent.push({ language: input.language, ...input.values });
+      save(input.language, input.values);
+      return state("Mira");
+    },
+  };
+  const draft = new Draft(
+    {
+      // SAFETY: A draft only makes these two calls.
+      client: {
+        call: async (name: keyof typeof answers, input: never) => answers[name](input),
+      } as never,
+      collection: "courses",
+      id: "one",
+      fields,
+      start: {},
+      firstLanguage: "en",
+      onSaved: () => {},
+    },
+    read(),
+  );
+  return {
+    draft,
+    sent,
+    read,
+    colleagueSaves: save,
+    now: () => ({ shared, en, fr }),
+  };
+}
+
+const start = {
+  shared: { photo: picture("beans", "/files/beans?signed=1"), price: 20 },
+  en: { title: "Gardening" },
+  fr: { title: "Jardinage" },
+};
+
+it("keeps what a colleague changed elsewhere in the entry", async () => {
+  const { draft, colleagueSaves, now } = openEntry(start);
+  colleagueSaves("fr", { title: "Le jardin", price: 25 });
+  draft.change("en/title", "Gardening for all");
+
+  expect(await draft.save()).toBe(true);
+  expect(now()).toMatchObject({
+    shared: { price: 25 },
+    en: { title: "Gardening for all" },
+    fr: { title: "Le jardin" },
+  });
+  expect(draft.read()).toMatchObject({ clash: null, edits: {} });
+});
+
+it("asks when both changed the same text, and saves nothing before the answer", async () => {
+  const { draft, colleagueSaves, now } = openEntry(start);
+  colleagueSaves("en", { title: "Our garden" });
+  draft.change("en/title", "Gardening for all");
+  draft.change("shared/price", 30);
+
+  expect(await draft.save()).toBe(false);
+  expect(draft.read().clash).toEqual({ by: "Olga", keys: ["en/title"] });
+  expect(now()).toMatchObject({ shared: { price: 20 }, en: { title: "Our garden" } });
+
+  draft.choose("en/title", "theirs");
+  expect(await draft.save()).toBe(true);
+  expect(now()).toMatchObject({ shared: { price: 30 }, en: { title: "Our garden" } });
+});
+
+it("doesn't take a new address of the same picture for a change", async () => {
+  const { draft, colleagueSaves, now } = openEntry(start);
+  colleagueSaves("en", { photo: picture("beans", "/files/beans?signed=2"), price: 25 });
+  draft.change("shared/photo", picture("peas", "/files/peas?signed=1"));
+  expect(await draft.save()).toBe(true);
+  expect(now().shared).toMatchObject({ photo: { $image: { id: "peas" } }, price: 25 });
+});
+
+it("saves both languages, and what they share only once", async () => {
+  const { draft, sent } = openEntry(start);
+  draft.change("en/title", "Garden club");
+  draft.change("fr/title", "Club de jardinage");
+  draft.change("shared/price", 30);
+  await draft.save();
+  expect(sent).toEqual([
+    { language: "en", title: "Garden club", price: 30 },
+    { language: "fr", title: "Club de jardinage" },
+  ]);
+});
+
+it("ignores an answer from before the last save that arrives after it", async () => {
+  const { draft, read } = openEntry(start);
+  const early = read();
+  draft.change("en/title", "Gardening for all");
+  await draft.save();
+  draft.receive(early);
+  expect(draft.read()).toMatchObject({ saved: { "en/title": "Gardening for all" }, clash: null });
+});

@@ -1,3 +1,5 @@
+import { DatabaseSync } from "node:sqlite";
+
 import * as Schema from "effect/Schema";
 
 import { fakeRuntime, isRuntime, type FakeDatabase } from "./fake-runtime.ts";
@@ -36,6 +38,7 @@ type FakeBinding = (typeof NewVersion.Type)["bindings"][number];
 const Bodies = {
   worker: Schema.Struct({ name: Schema.String, tags: Schema.Array(Schema.String) }),
   named: Schema.Struct({ name: Schema.String }),
+  query: Schema.Struct({ sql: Schema.String }),
   queue: Schema.Struct({ queue_name: Schema.String }),
   consumer: Schema.Struct({
     script_name: Schema.String,
@@ -258,7 +261,14 @@ export function fakeAccount() {
     return answer(show([hostname, service]));
   }
 
-  async function databasesApi(method: string, id: string | undefined, url: URL, request: Request) {
+  async function databasesApi(method: string, [id, part]: string[], url: URL, request: Request) {
+    if (part === "query") {
+      const { sql } = await Schema.decodeUnknownPromise(Bodies.query)(await request.json());
+      const database = databases.get(id ?? "");
+      if (!database) return refuse(404, 7404, "The database could not be found.");
+      database.sql.exec(sql);
+      return answer([]);
+    }
     if (method === "DELETE") return databases.delete(id ?? "") ? answer(null) : notFound();
     const all = [...databases].map(([uuid, { name }]) => ({ uuid, name }));
     if (method === "GET")
@@ -267,7 +277,13 @@ export function fakeAccount() {
     if (all.some((database) => database.name === name))
       return refuse(409, 7502, `Database with name: '${name}' already exists`);
     const uuid = newId();
-    databases.set(uuid, { name, releases: [], live: null, preparedBy: null });
+    databases.set(uuid, {
+      name,
+      sql: new DatabaseSync(":memory:"),
+      releases: [],
+      live: null,
+      preparedBy: null,
+    });
     return answer({ uuid, name });
   }
 
@@ -341,7 +357,7 @@ export function fakeAccount() {
     const [, , product, kind, ...rest] = path;
     const { method } = request;
     if (product === "workers") return workersApi(method, [kind ?? "", ...rest], url, request);
-    if (product === "d1") return databasesApi(method, rest[0], url, request);
+    if (product === "d1") return databasesApi(method, rest, url, request);
     if (product === "r2") return bucketsApi(method, rest, request);
     if (product === "queues")
       return queuesApi(method, kind === undefined ? [] : [kind, ...rest], url, request);
@@ -415,8 +431,14 @@ export function fakeAccount() {
     readonly applied: boolean;
     readonly stopped: () => void;
   } | null = null;
+  let interruption: { readonly path: string; readonly work: () => Promise<void> } | null = null;
   const fetch: typeof globalThis.fetch = async (input, init) => {
     requests += 1;
+    if (interruption && new Request(input, init).url.endsWith(interruption.path)) {
+      const { work } = interruption;
+      interruption = null;
+      await work();
+    }
     if (stop?.at === requests) {
       if (stop.applied) await handle(new Request(input, init));
       stop.stopped();
@@ -446,6 +468,10 @@ export function fakeAccount() {
       return new Promise<void>((stopped) => {
         stop = { at, applied, stopped };
       });
+    },
+    /** Does something else right before the next request to a path. */
+    before(path: string, work: () => Promise<void>) {
+      interruption = { path, work };
     },
     goOn() {
       stop = null;

@@ -6,6 +6,7 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 import type { Statement } from "effect/sql/Statement";
 
 import { Database } from "../database/database.ts";
+import { Refusal } from "../refusal.ts";
 import { Jobs } from "./jobs.ts";
 
 export interface Schedule {
@@ -24,6 +25,24 @@ const Known = Schema.Struct({
   next_at: Schema.Int,
 });
 
+/** When a schedule runs next. It fails with a sentence if nobody can say. */
+export const nextRun = Effect.fnUntraced(function* (
+  { cron, timeZone }: Pick<Schedule, "cron" | "timeZone">,
+  after: number,
+) {
+  const parsed = yield* Effect.fromResult(Cron.parse(cron, timeZone)).pipe(
+    Effect.mapError(
+      () =>
+        new Refusal({
+          code: "invalid",
+          message: `"${cron}" in the time zone ${timeZone} isn't a schedule.`,
+          fix: 'Write minute, hour, day, month and weekday, as in "0 9 * * *" for nine each morning.',
+        }),
+    ),
+  );
+  return Cron.next(parsed, new Date(after));
+});
+
 const keepFailures = 30 * 86_400_000;
 
 /**
@@ -40,17 +59,15 @@ export const tick = Effect.fn("tick")(function* (wanted: readonly Schedule[]) {
   });
   const known = new Map((yield* readKnown()).map((row) => [row.name, row]));
 
-  for (const { name, job, payload, cron, timeZone } of wanted) {
+  const follow = Effect.fnUntraced(function* ({ name, job, payload, cron, timeZone }: Schedule) {
     const line = `${cron} ${timeZone}`;
-    const next = Cron.next(Cron.parseUnsafe(cron, timeZone), new Date(now)).getTime();
     const row = known.get(name);
-    known.delete(name);
-    if (row?.cron !== line) {
-      yield* sql`INSERT INTO pakshi_schedules (name, cron, next_at) VALUES (${name}, ${line}, ${next})
+    if (row?.cron === line && row.next_at > now) return;
+    const next = (yield* nextRun({ cron, timeZone }, now)).getTime();
+    if (row?.cron !== line)
+      return yield* sql`INSERT INTO pakshi_schedules (name, cron, next_at)
+        VALUES (${name}, ${line}, ${next})
         ON CONFLICT (name) DO UPDATE SET cron = excluded.cron, next_at = excluded.next_at`;
-      continue;
-    }
-    if (row.next_at > now) continue;
     // After an outage it runs once for the time that it missed. Its ID says which run it is, so two
     // checks at the same moment start one job.
     const start: readonly Statement<object>[] = [
@@ -63,7 +80,14 @@ export const tick = Effect.fn("tick")(function* (wanted: readonly Schedule[]) {
         WHERE name = ${name} AND next_at = ${row.next_at}`,
     ];
     yield* batch(start);
-  }
+  });
+  for (const schedule of wanted)
+    yield* follow(schedule).pipe(
+      // The other schedules and everybody's saved jobs must not wait for this one.
+      Effect.catchCause((cause) => Effect.logError("A schedule could not start", cause)),
+      Effect.annotateLogs({ schedule: schedule.name }),
+    );
+  for (const { name } of wanted) known.delete(name);
   for (const name of known.keys()) yield* sql`DELETE FROM pakshi_schedules WHERE name = ${name}`;
   yield* sql`DELETE FROM pakshi_jobs_failed WHERE failed_at < ${now - keepFailures}`;
   yield* (yield* Jobs).sweep;

@@ -17,6 +17,15 @@ export class NotDeployed extends Schema.TaggedError<NotDeployed, { readonly bran
   }
 }
 
+/** Another command was faster. */
+export class SiteChanged extends Schema.TaggedError<SiteChanged, { readonly brand: unique symbol }>(
+  "@repo/deploy/SiteChanged",
+)("SiteChanged", { worker: Schema.String }) {
+  override get message() {
+    return `Something else changed ${this.worker} while this command ran, such as another deployment or \`pakshi secret set\`. That change stays, and this command stopped. Run it again.`;
+  }
+}
+
 /** The Runtime can't work with the site's definition. */
 export class DefinitionRefused extends Schema.TaggedError<
   DefinitionRefused,

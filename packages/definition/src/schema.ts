@@ -125,6 +125,10 @@ const HandlersSchema: Schema.Codec<Handlers> = Schema.Struct({
   workflows: Schema.Array(Schema.Struct({ name: Name, input: FieldsSchema })),
 });
 
+/**
+ * A new Runtime also reads the releases that an older version of Pakshi stored, so a key that comes
+ * later must be optional.
+ */
 export const SiteDefinitionSchema: Schema.Codec<SiteDefinition> = Schema.Struct({
   name: Name,
   timeZone: Name,

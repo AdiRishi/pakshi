@@ -116,11 +116,15 @@ export class Draft {
   readonly change = (key: string, value: Json) => {
     this.#set({ edits: { ...this.#now.edits, [key]: value } });
     if (this.#now.clash) return;
+    this.#saveIn(pause);
+  };
+
+  #saveIn(milliseconds: number) {
     clearTimeout(this.#timer);
     this.#timer = setTimeout(() => {
       this.save().catch(reportError);
-    }, pause);
-  };
+    }, milliseconds);
+  }
 
   /** Saves everything that isn't saved yet. `false` if something is in the way. */
   readonly save = async ({ isForced = false } = {}): Promise<boolean> => {
@@ -253,7 +257,7 @@ export class Draft {
       edits: whose === "mine" ? edits : rest,
       clash: keys.length ? { ...clash, keys } : null,
     });
-    if (!keys.length) this.save().catch(reportError);
+    if (!keys.length) this.#saveIn(0);
   };
 
   readonly stop = () => clearTimeout(this.#timer);

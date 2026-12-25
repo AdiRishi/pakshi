@@ -1,3 +1,4 @@
+import { isPlainLocalhost, visitorCookieName } from "@repo/definition";
 import { Database } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -12,17 +13,15 @@ import { endPreview, openPreview, previewLasts } from "./previews.ts";
  * site, so a browser refuses the first one there. It keeps the second for Studio alone, and visits
  * to the site itself don't see it.
  */
-function cookiesFor({ protocol, hostname }: URL, value: string, milliseconds: number) {
-  // Browsers only take the `__Host-` prefix with HTTPS, which localhost doesn't have.
-  const isLocal = protocol === "http:" && hostname === "localhost";
+function cookiesFor(address: URL, value: string, milliseconds: number) {
   const cookie = [
-    `${isLocal ? "" : "__Host-"}pakshi-preview=${value}`,
+    `${visitorCookieName("preview", address)}=${value}`,
     `Max-Age=${milliseconds / 1000}`,
     "Path=/",
     "HttpOnly",
   ].join("; ");
   return [
-    `${cookie}; SameSite=Lax${isLocal ? "" : "; Secure"}`,
+    `${cookie}; SameSite=Lax${isPlainLocalhost(address) ? "" : "; Secure"}`,
     `${cookie}; SameSite=None; Secure; Partitioned`,
   ];
 }

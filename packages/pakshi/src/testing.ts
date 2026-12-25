@@ -1,15 +1,23 @@
 import { runtimeWorker, startLocalRuntime } from "@pakshi/cli/local";
+import { visitorCookieName } from "@repo/definition";
 import { runWithStartContext } from "@tanstack/start-storage-context";
 
 import { partsOfSite, type AnySite } from "./define-site.ts";
-import { runIn } from "./runtime/context.ts";
+import { accountsClient, signInPath, type Account } from "./features/accounts.ts";
+import { callerOf } from "./runtime/calls.ts";
+import { runIn, type Visitor } from "./runtime/context.ts";
 import { visitorOf } from "./runtime/cookies.ts";
 import { moveClock } from "./time.ts";
 import { createSiteWorker } from "./worker.ts";
 
-export interface TestSite {
-  /** Someone on the website. */
-  visitor(): Promise<TestVisitor>;
+/** What `site.accounts.add` takes. */
+type PersonOf<S> = S extends { readonly accounts: { add(person: infer P): Promise<Account> } }
+  ? P
+  : never;
+
+export interface TestSite<S extends AnySite> {
+  /** Someone on the website. With an email, they are signed in. */
+  visitor(person?: PersonOf<S>): Promise<TestVisitor>;
   /** Everything the site sent, oldest first. */
   emails(): Promise<readonly { to: string; subject: string; text: string }[]>;
   /** Moves the clock, and runs the jobs, renewals and publications that fall due on the way. */
@@ -17,6 +25,8 @@ export interface TestSite {
   stop(): Promise<void>;
 }
 export interface TestVisitor {
+  /** `null` for someone who isn't signed in. */
+  readonly accountId: string | null;
   /** Runs your server code as this visitor. */
   run<T>(code: () => Promise<T>): Promise<T>;
   fetch(path: `/${string}`, init?: RequestInit): Promise<Response>;
@@ -42,7 +52,7 @@ function findPages(): Pages {
 }
 
 /** Starts the real site with an empty database, simulated payments and an email inbox. */
-export async function startTestSite(site: AnySite): Promise<TestSite> {
+export async function startTestSite<S extends AnySite>(site: S): Promise<TestSite<S>> {
   const worker = createSiteWorker({ site, handler: findPages() });
   const { definition } = partsOfSite(site);
   const secrets = Object.fromEntries(definition.secrets.map((name) => [name, `test-${name}`]));
@@ -56,41 +66,58 @@ export async function startTestSite(site: AnySite): Promise<TestSite> {
   await runtime.use(definition);
   let ahead = 0;
 
+  const run = async <T>(code: () => Promise<T>, request: Request, visitor: Visitor | null) => {
+    const context = {
+      askRuntime: runtime.ask,
+      findSecret: (name: string) => secrets[name],
+      origin: address,
+      page: "/",
+      visitor,
+      questions: {},
+      guestIsUsed: false,
+      run: null,
+    };
+    const result = await runWithStartContext(
+      {
+        request,
+        startOptions: {},
+        contextAfterGlobalMiddlewares: {},
+        handlerType: "serverFn",
+        getRouter: () => {
+          throw new Error("A test runs server code without a page.");
+        },
+      },
+      () => runIn(context, code),
+    );
+    await runtime.settle();
+    return result;
+  };
+  const accounts = accountsClient({
+    extension: null,
+    definition,
+    ask: callerOf(null, signInPath(definition)),
+  });
+
   return {
-    async visitor() {
-      const cookies = `__Host-pakshi-guest=${crypto.randomUUID()}`;
+    async visitor(person) {
+      const account = person && (await run(() => accounts.add(person), new Request(address), null));
+      const origin = new URL(address);
+      const cookies = [
+        `${visitorCookieName("guest", origin)}=${crypto.randomUUID()}`,
+        ...(account
+          ? [`${visitorCookieName("session", origin)}=${await runtime.signIn(account.id)}`]
+          : []),
+      ].join("; ");
       const request = (path: string, init?: RequestInit) => {
         const made = new Request(new URL(path, address), init);
         made.headers.set("Cookie", cookies);
         return made;
       };
       return {
-        async run(code) {
+        accountId: account?.id ?? null,
+        run: (code) => {
           const page = request("/");
-          const context = {
-            askRuntime: runtime.ask,
-            findSecret: (name: string) => secrets[name],
-            origin: address,
-            page: "/",
-            visitor: visitorOf(page),
-            questions: {},
-            guestIsUsed: false,
-            run: null,
-          };
-          const result = await runWithStartContext(
-            {
-              request: page,
-              startOptions: {},
-              contextAfterGlobalMiddlewares: {},
-              handlerType: "serverFn",
-              getRouter: () => {
-                throw new Error("A test runs server code without a page.");
-              },
-            },
-            () => runIn(context, code),
-          );
-          await runtime.settle();
-          return result;
+          return run(code, page, visitorOf(page));
         },
         fetch: (path, init) => worker.fetch(request(path, init), bindings),
       };

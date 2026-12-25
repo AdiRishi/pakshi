@@ -59,6 +59,8 @@ export class Records extends Context.Service<
      * site, nothing that points at them stops it.
      */
     readonly delete: (records: readonly RecordName[]) => Statements;
+    /** The same for everything that belongs to an account. */
+    readonly deleteAllOf: (accountId: string) => Statements;
   }
 >()("@repo/data/Records") {
   static readonly layer = Layer.effect(
@@ -114,12 +116,24 @@ export class Records extends Context.Service<
         return yield* build(changes);
       });
 
+      const allOf = Effect.fnUntraced(function* (accountId: string) {
+        const collections = yield* (yield* Collections).all;
+        const target = { where: { text: "e.account_id = ?", values: [accountId] }, account: null };
+        const owned = [...collections.values()].filter(({ definition }) => definition.owned);
+        return yield* build(
+          owned.map((collection): Change => {
+            return { change: "delete", collection, target, condition: null, anyway: true };
+          }),
+        );
+      });
+
       return Records.of({
         create: (records) => Effect.provideContext(make(records, null), services),
         hold: (records, { until, by }) =>
           Effect.provideContext(make(records, { until: until.getTime(), by }), services),
         release: (records) => Effect.provideContext(each(records, "release"), services),
         delete: (records) => Effect.provideContext(each(records, "delete"), services),
+        deleteAllOf: (accountId) => Effect.provideContext(allOf(accountId), services),
       });
     }),
   );
