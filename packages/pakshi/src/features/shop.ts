@@ -2,7 +2,6 @@ import type { OnPage } from "../data/entries.ts";
 import type { Read, Simplify } from "../data/field-values.ts";
 import type { Fields } from "../data/fields.ts";
 import type { Money } from "../data/money.ts";
-import type { ValueObject } from "../data/value.ts";
 import type { ImageValue, RichTextValue } from "../data/values.ts";
 import type { SiteDefinition, Language, Several } from "../definition/site-definition.ts";
 import { currentContext } from "../runtime/context.ts";
@@ -170,7 +169,7 @@ export interface ProductQuery {
   readonly language?: string;
 }
 
-export function shopClient(scope: Scope) {
+export function shopClient(scope: Scope): Shop<SiteDefinition> {
   const { ask } = scope;
   const speaking = ({ language }: { readonly language?: string } = {}) => ({
     language: languageOf(scope, language),
@@ -178,48 +177,42 @@ export function shopClient(scope: Scope) {
   return {
     products: {
       get: async (idOrSlug: { readonly slug: string } | string, options: ProductQuery = {}) =>
-        ask<ValueObject | null>("shop.products.get", {
+        ask("shop.products.get", {
           by: idOrSlug instanceof Object ? { slug: idOrSlug.slug } : { id: idOrSlug },
           language: languageOf(scope, options.language),
         }),
-      list: async ({
-        category = null,
-        search = null,
-        limit = 25,
-        cursor = null,
-        language,
-      }: Partial<{ [K in keyof ProductQuery]: ProductQuery[K] | null }> = {}) =>
-        ask<ValueObject>("shop.products.list", {
-          category,
-          search,
+      list: async ({ category, search, limit = 25, cursor = null, language }: ProductQuery = {}) =>
+        ask("shop.products.list", {
+          category: category ?? null,
+          search: search ?? null,
           limit,
           cursor,
-          language: languageOf(scope, language ?? undefined),
+          language: languageOf(scope, language),
         }),
     },
     categories: async (options?: { language?: string }) =>
-      ask<readonly Category[]>("shop.categories", speaking(options)),
+      ask("shop.categories", speaking(options)),
     cart: {
-      get: async (options?: { language?: string }) => ask<Cart>("shop.cart.get", speaking(options)),
+      get: async (options?: { language?: string }) => ask("shop.cart.get", speaking(options)),
       add: async (
         variantId: string,
         quantity = 1,
         { note = null, ...options }: { note?: string | null; language?: string } = {},
-      ) => ask<Cart>("shop.cart.add", { ...speaking(options), variantId, quantity, note }),
+      ) => ask("shop.cart.add", { ...speaking(options), variantId, quantity, note }),
       set: async (lineId: string, quantity: number, options?: { language?: string }) =>
-        ask<Cart>("shop.cart.set", { ...speaking(options), lineId, quantity }),
+        ask("shop.cart.set", { ...speaking(options), lineId, quantity }),
       applyCode: async (code: string, options?: { language?: string }) =>
-        ask<Cart>("shop.cart.applyCode", { ...speaking(options), code }),
+        ask("shop.cart.applyCode", { ...speaking(options), code }),
     },
     checkout: async ({ returnTo, ...options }: { returnTo: string; language?: string }) =>
-      ask<{ readonly url: string }>("shop.checkout", {
+      ask("shop.checkout", {
         ...speaking(options),
         returnTo,
         cameFrom: currentContext().page,
       }),
     orders: {
-      get: async (id: string) => ask<Order | null>("shop.orders.get", { id }),
-      mine: async () => ask<readonly Order[]>("shop.orders.mine", {}),
+      get: async (id: string) => ask("shop.orders.get", { id }),
+      mine: async () => ask("shop.orders.mine", {}),
     },
   };
 }

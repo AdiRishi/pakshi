@@ -6,6 +6,7 @@ import { encodeRecord } from "../data/encode.ts";
 import type { Currency, Money } from "../data/money.ts";
 import type { ValueObject } from "../data/value.ts";
 import type { SiteDefinition } from "../definition/site-definition.ts";
+import type { Answer } from "../runtime/calls.ts";
 import { currentContext, requireVisitor } from "../runtime/context.ts";
 import { collectionOf, withFullNames, withOwnNames, type Scope } from "../scope.ts";
 import type { NonEmpty, Opens, WrittenOpens } from "./access.ts";
@@ -80,12 +81,13 @@ export type SubscriptionOf<S extends SiteDefinition> = Subscription<
 >;
 type Arrived = "processing" | "paid" | "refunded";
 /** Money for a record. Of what somebody else paid, a visitor sees only the sum. */
-type PaidFor<S extends SiteDefinition> =
-  | (PaymentOf<S> & { readonly status: Arrived })
-  | (Pick<PaymentOf<S>, "id" | "title" | "amount" | "refunded" | "paidAt"> & {
-      readonly status: Arrived;
-      readonly buyer: null;
-    });
+type PaidFor<S extends SiteDefinition> = (PaymentOf<S> | PaidByAnother<CurrencyOf<S>>) & {
+  readonly status: Arrived;
+};
+type PaidByAnother<C extends Currency = Currency> = Pick<
+  Payment<unknown, unknown, C>,
+  "id" | "title" | "amount" | "refunded" | "paidAt"
+> & { readonly buyer: null };
 export type ArrivedPayment<S extends SiteDefinition> = PaymentOf<S> & {
   readonly status: "paid" | "refunded";
   readonly paidAt: Date;
@@ -328,12 +330,6 @@ export interface WrittenTime {
   readonly until?: Date;
   readonly accountId?: string;
 }
-interface ArrivedPage {
-  readonly items: readonly (Payment & {
-    readonly refunds: readonly { readonly amount: Money; readonly at: Date }[];
-  })[];
-  readonly nextCursor: string | null;
-}
 export interface WrittenRefund {
   readonly amount?: Money;
   readonly keep?: boolean;
@@ -356,7 +352,7 @@ export function paymentsClient(scope: Scope) {
   }
 
   return {
-    async start(sale: WrittenSale) {
+    async start(sale: WrittenSale): Promise<{ readonly id: string; readonly url: string }> {
       const files: File[] = [];
       const { title, amount, returnTo, buyer = {}, metadata = {}, creates, opens, until } = sale;
       const input = {
@@ -374,14 +370,14 @@ export function paymentsClient(scope: Scope) {
         for: sale.for ? withFullNames(scope, sale.for) : null,
         once: sale.once ?? null,
       };
-      return ask<{ readonly id: string; readonly url: string }>("payments.start", input, files);
+      return ask("payments.start", input, files);
     },
     async get(id: string) {
-      const payment = await ask<Payment | null>("payments.get", { id });
+      const payment = await ask("payments.get", { id });
       return payment && paymentForOwner(scope, payment);
     },
-    async list(record: WrittenRecord) {
-      const payments = await ask<readonly PaidPayment[]>("payments.list", {
+    async list(record: WrittenRecord): Promise<readonly (Payment | PaidByAnother)[]> {
+      const payments = await ask("payments.list", {
         record: withFullNames(scope, record),
       });
       return payments.map((payment) =>
@@ -391,7 +387,7 @@ export function paymentsClient(scope: Scope) {
     async *all({ from, until, accountId }: WrittenTime = {}) {
       let cursor: string | null = null;
       do {
-        const page: ArrivedPage = await ask("payments.all", {
+        const page: Answer<"payments.all"> = await ask("payments.all", {
           from: from ? wireDate(from) : null,
           until: until ? wireDate(until) : null,
           accountId: accountId ?? null,
@@ -401,15 +397,15 @@ export function paymentsClient(scope: Scope) {
         cursor = page.nextCursor;
       } while (cursor !== null);
     },
-    bills: async (record: WrittenRecord) =>
-      ask<readonly OpenBill<Currency>[]>("payments.bills", {
+    bills: async (record: WrittenRecord): Promise<readonly OpenBill<Currency>[]> =>
+      ask("payments.bills", {
         record: withFullNames(scope, record),
       }),
     refund: async (
       paymentOrRecord: string | WrittenRecord,
       { amount, keep, once }: WrittenRefund = {},
     ) =>
-      ask<void>("payments.refund", {
+      ask("payments.refund", {
         ...(paymentOrRecord instanceof Object
           ? { record: withFullNames(scope, paymentOrRecord), payment: null }
           : { record: null, payment: paymentOrRecord }),
@@ -419,20 +415,17 @@ export function paymentsClient(scope: Scope) {
       }),
     async subscriptions(options?: { readonly accountId: string }) {
       if (!options) requireVisitor("A handler has no visitor. Pass { accountId }.");
-      const subscriptions = await ask<readonly Subscription[]>("payments.subscriptions", {
+      const subscriptions = await ask("payments.subscriptions", {
         accountId: options?.accountId ?? null,
       });
       return subscriptions.map((subscription) => subscriptionForOwner(scope, subscription));
     },
     async cancel(subscriptionId: string) {
-      const subscription = await ask<Subscription>("payments.cancel", { id: subscriptionId });
+      const subscription = await ask("payments.cancel", { id: subscriptionId });
       return subscriptionForOwner(scope, subscription);
     },
   };
 }
-
-/** Of what somebody else paid, the Runtime leaves most out. */
-type PaidPayment = Payment | Pick<Payment, "id" | "title" | "amount" | "refunded" | "paidAt">;
 
 export const subscriptionForOwner = (scope: Scope, subscription: Subscription) => ({
   ...subscription,

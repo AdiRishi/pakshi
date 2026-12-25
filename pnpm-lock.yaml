@@ -1830,18 +1830,39 @@ importers:
       '@pakshi/cli':
         specifier: workspace:*
         version: link:../../apps/cli
+      '@repo/access':
+        specifier: workspace:*
+        version: link:../../modules/access
+      '@repo/accounts':
+        specifier: workspace:*
+        version: link:../../modules/accounts
       '@repo/data':
         specifier: workspace:*
         version: link:../../modules/data
       '@repo/definition':
         specifier: workspace:*
         version: link:../definition
+      '@repo/email':
+        specifier: workspace:*
+        version: link:../../modules/email
       '@repo/local':
         specifier: workspace:*
         version: link:../local
       '@repo/packaging':
         specifier: workspace:*
         version: link:../../tooling/packaging
+      '@repo/payments':
+        specifier: workspace:*
+        version: link:../../modules/payments
+      '@repo/runtime':
+        specifier: workspace:*
+        version: link:../runtime
+      '@repo/search':
+        specifier: workspace:*
+        version: link:../../modules/search
+      '@repo/shop':
+        specifier: workspace:*
+        version: link:../../modules/shop
       '@repo/staff-client':
         specifier: workspace:*
         version: link:../staff-client
