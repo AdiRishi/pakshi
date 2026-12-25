@@ -16,7 +16,9 @@ import * as Schema from "effect/Schema";
 import { runBatch, runClock } from "./background.ts";
 import { bindings, type Bindings } from "./bindings.ts";
 import { calling, Host } from "./calling.ts";
+import { backupRoutes } from "./routes/backup.ts";
 import { deployRoutes } from "./routes/deploy.ts";
+import { importRoutes } from "./routes/importing.ts";
 import { releaseRoute } from "./routes/release.ts";
 import { simulationRoutes } from "./routes/simulation.ts";
 import { siteRoutes } from "./routes/site.ts";
@@ -52,7 +54,7 @@ const pages = HttpRouter.toWebHandler(
   ).pipe(Layer.provideMerge(base)),
   options,
 );
-const always = Layer.mergeAll(deployRoutes, staffRoutes, studioRoutes);
+const always = Layer.mergeAll(deployRoutes, importRoutes, backupRoutes, staffRoutes, studioRoutes);
 const own = HttpRouter.toWebHandler(
   (bindings.SIMULATED ? Layer.mergeAll(always, simulationRoutes) : always).pipe(
     Layer.provideMerge(base),

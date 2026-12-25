@@ -63,6 +63,12 @@ export type NewBinding =
   | { readonly type: "queue"; readonly name: string; readonly queue_name: string }
   | { readonly type: "vectorize"; readonly name: string; readonly index_name: string }
   | {
+      readonly type: "workflow";
+      readonly name: string;
+      readonly workflow_name: string;
+      readonly class_name: string;
+    }
+  | {
       readonly type: "ai" | "assets" | "images" | "send_email" | "version_metadata";
       readonly name: string;
     };
@@ -72,8 +78,12 @@ export interface NewVersion {
   readonly modules: readonly Module[];
   readonly compatibility: { readonly date: string; readonly flags: readonly string[] };
   readonly bindings: readonly NewBinding[];
-  /** What `uploadAssets` gave for the files, if there are any. */
-  readonly assets: Redacted.Redacted | null;
+  readonly assets: {
+    /** What `uploadAssets` gave for the files. */
+    readonly proof: Redacted.Redacted;
+    /** The code answers every request, also one for a file. */
+    readonly workerFirst: boolean;
+  } | null;
   readonly tag: string;
 }
 
@@ -146,7 +156,12 @@ export const uploadVersion = Effect.fn("uploadVersion")(function* (
           : binding,
       ),
       annotations: { "workers/tag": tag },
-      ...(assets && { assets: { jwt: Redacted.value(assets) } }),
+      ...(assets && {
+        assets: {
+          jwt: Redacted.value(assets.proof),
+          config: { run_worker_first: assets.workerFirst },
+        },
+      }),
     },
     answer: Version,
   });

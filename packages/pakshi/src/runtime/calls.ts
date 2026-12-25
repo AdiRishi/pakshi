@@ -58,7 +58,9 @@ function refusalOf({ code, fields = [], problems = [], message, fix, collection 
     ...fields.map((name) => [name, message]),
     ...[...Map.groupBy(problems, ({ field }) => field)].map(([name, all]) => [
       name,
-      all.map((problem) => problem.message).join(" "),
+      all
+        .map(({ path, label, message: what }) => (path === name ? what : `${label}: ${what}`))
+        .join(" "),
     ]),
   ]);
   return new RefusalError({

@@ -23,6 +23,7 @@ Decide this first for everything that the site stores.
 | --- | --- |
 | Staff change texts, pictures and prices themselves | [`single()` and `content()`](./content.mdx) |
 | News, a blog, recipes, a team page | [`content()` with a `path`](./content.mdx) |
+| Move the articles of an old website, with their pictures and addresses | [`pakshi import`](./import.mdx) |
 | Staff write now, and it goes online later | Built in. [What you get without code](./content.mdx#what-you-get-without-code) |
 | Staff build a page out of sections | [`field.blocks`](./content.mdx#pages-that-staff-build-out-of-sections) |
 | Lessons in modules, or opening hours: items that staff add and drag | [`field.list`](./content.mdx#pages-that-staff-build-out-of-sections) |
@@ -102,14 +103,15 @@ Decide this first for everything that the site stores.
 | Call an SMS, map or weather service | [`secrets`](./pages.mdx#call-another-service) |
 | Stop somebody who tries codes or sends too much | [`site.rateLimit`](./pages.mdx) |
 | Try a rule about money, places or time | [Testing](./testing.mdx) |
-| Put the site online, change it, go back, back up | [Deploy](./deploy.mdx) |
+| Put the site online, change it, go back to an earlier version | [Deploy](./deploy.mdx) |
+| Undo a mistake in the records, make a backup | [Recover a site](./recover-a-site.mdx) |
 | Use one feature in several sites, or another email service | [Extensions](./extensions.mdx) |
 
 ## What Pakshi doesn't do
 
 Say this to the owner early, and suggest another way.
 
-- **Code can't write content.** To bring in the articles of an old site, staff copy them in Studio.
+- **The site's code can't write content.** Staff do that in Studio, and [`pakshi import`](./import.mdx) brings in what an old site has.
 - **Visitors can't sign in by phone number or with a password.** They use an email address or Google.
 - **A basket can't mix goods and access to a course.** Sell them separately.
 - **A membership can't pause.** The member cancels, and starts again later.

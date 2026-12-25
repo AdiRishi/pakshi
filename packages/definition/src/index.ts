@@ -1,3 +1,4 @@
+export { readDecimal } from "./amounts.ts";
 export {
   isPlainLocalhost,
   readVisitorCookie,
@@ -12,9 +13,11 @@ export {
   versionHeaderName,
 } from "./deployers.ts";
 export type { EmailRefused, OutgoingEmail } from "./email.ts";
+export { exportWaitSeconds } from "./export-wait.ts";
 export type { FieldDefinition, FieldKind, Fields } from "./fields.ts";
 export { formInputs } from "./form-inputs.ts";
 export { labelOf } from "./labels.ts";
+export { hiddenFields, startOf } from "./show-if.ts";
 export type {
   CapacityRule,
   CollectionDefinition,

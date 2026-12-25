@@ -29,6 +29,7 @@ export interface Plan extends Deployment {
   readonly uploadRuntime: boolean;
   readonly connectQueues: boolean;
   readonly setSchedule: boolean;
+  readonly createWorkflow: boolean;
   /** `null` to upload the site, or its live release if nothing changed. */
   readonly unchanged: { readonly release: number; readonly activate: boolean } | null;
 }
@@ -41,7 +42,8 @@ export const planDeployment = Effect.fn("planDeployment")(function* (deployment:
   const { name, build } = deployment;
   const found = yield* lookAtSite(name);
   yield* checkOwner(found);
-  const { names, site, runtime, database, bucket, jobs, deadJobs, searchDatabase } = found;
+  const { names, site, runtime, database, bucket, jobs, deadJobs, searchDatabase, workflows } =
+    found;
   const { search } = build.definition;
   const searchIndexes = search ? yield* findVectors(names.mark) : [];
 
@@ -70,6 +72,7 @@ export const planDeployment = Effect.fn("planDeployment")(function* (deployment:
       ? yield* (yield* openRuntime(runtime, database))(runtime.live).status
       : null;
 
+  const createWorkflow = build.definition.handlers.workflows.length > 0 && !workflows;
   const plan: Plan = {
     ...deployment,
     found,
@@ -85,10 +88,12 @@ export const planDeployment = Effect.fn("planDeployment")(function* (deployment:
       ...(search && !searchIndexes.includes(names.searchIndex)
         ? [`the search index ${names.searchIndex}`]
         : []),
+      ...(createWorkflow ? [`the workflow ${names.workflows}`] : []),
     ],
     uploadRuntime,
     connectQueues: [names.jobs, names.deadJobs].some((queue) => !runtime?.consumes.includes(queue)),
     setSchedule: !runtime || !(yield* readSchedule(names.runtime)).includes(everyMinute),
+    createWorkflow,
     unchanged:
       status && release !== undefined ? { release, activate: status.live !== release } : null,
   };

@@ -2,6 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 
 import * as Schema from "effect/Schema";
 
+import { exportOf } from "./fake-export.ts";
 import { fakeRuntime, isRuntime, type FakeDatabase } from "./fake-runtime.ts";
 
 /** The parts of a new version that change what the fake does. */
@@ -28,18 +29,32 @@ const NewVersion = Schema.Struct({
       bucket_name: Schema.optionalKey(Schema.String),
       queue_name: Schema.optionalKey(Schema.String),
       index_name: Schema.optionalKey(Schema.String),
+      workflow_name: Schema.optionalKey(Schema.String),
       version_id: Schema.optionalKey(Schema.String),
     }),
   ),
   annotations: Schema.Struct({ "workers/tag": Schema.String }),
-  assets: Schema.optionalKey(Schema.Struct({ jwt: Schema.String })),
+  assets: Schema.optionalKey(
+    Schema.Struct({
+      jwt: Schema.String,
+      config: Schema.Struct({ run_worker_first: Schema.Boolean }),
+    }),
+  ),
 });
 type FakeBinding = (typeof NewVersion.Type)["bindings"][number];
 
 const Bodies = {
   worker: Schema.Struct({ name: Schema.String, tags: Schema.Array(Schema.String) }),
   named: Schema.Struct({ name: Schema.String }),
-  query: Schema.Struct({ sql: Schema.String }),
+  batch: Schema.Struct({
+    batch: Schema.Array(
+      Schema.Struct({
+        sql: Schema.String,
+        params: Schema.Array(Schema.NullOr(Schema.Union([Schema.String, Schema.Finite]))),
+      }),
+    ),
+  }),
+  export: Schema.Struct({ current_bookmark: Schema.optionalKey(Schema.String) }),
   queue: Schema.Struct({ queue_name: Schema.String }),
   consumer: Schema.Struct({
     script_name: Schema.String,
@@ -57,12 +72,15 @@ const Bodies = {
   index: Schema.Struct({ name: Schema.String, description: Schema.String }),
   filter: Schema.Struct({ propertyName: Schema.String }),
   crons: Schema.Array(Schema.Struct({ cron: Schema.String })),
+  workflow: Schema.Struct({ script_name: Schema.String }),
   domain: Schema.Struct({ hostname: Schema.String, service: Schema.String }),
 };
 
 export interface FakeVersion extends Omit<typeof NewVersion.Type, "assets"> {
   readonly id: string;
   readonly bindings: readonly FakeBinding[];
+  /** Whether the code answers a request for a file. */
+  readonly workerFirst: boolean;
   /** The hash of each file by its path. */
   readonly files: ReadonlyMap<string, string>;
 }
@@ -94,6 +112,23 @@ const refuse = (status: number, code: number, message: string) =>
   Response.json({ success: false, errors: [{ code, message }], result: null }, { status });
 const answer = (result: Schema.Json) => Response.json({ success: true, errors: [], result });
 
+/** D1 runs a batch as one transaction. */
+function runBatch(sql: DatabaseSync, batch: (typeof Bodies.batch.Type)["batch"]) {
+  sql.exec("BEGIN");
+  try {
+    const results = batch.map((one) => {
+      const statement = sql.prepare(one.sql);
+      statement.setReturnArrays(true);
+      return { results: { rows: statement.all(...one.params) } };
+    });
+    sql.exec("COMMIT");
+    return Response.json({ success: true, errors: [], result: results });
+  } catch (error) {
+    sql.exec("ROLLBACK");
+    return refuse(400, 7500, String(error));
+  }
+}
+
 /**
  * A Cloudflare account in memory, with its API and its Workers behind one `fetch`. The rules are
  * those that a real account showed on 25 Dec 2026.
@@ -102,9 +137,17 @@ export function fakeAccount() {
   const workers = new Map<string, FakeWorker>();
   const databases = new Map<string, FakeDatabase>();
   const buckets = new Set<string>();
+  /** The files of all buckets, by the name of the bucket, a slash and the key. */
+  const files = new Map<string, Uint8Array>();
+  /** What D1 has exported, by bookmark. */
+  const exports = new Map<string, string>();
   const queues = new Map<string, { name: string; consumer?: string; deadQueue?: string }>();
   const indexes = new Map<string, { mark: string; filters: Set<string> }>();
+  /** The Worker that has the class of each one. */
+  const workflows = new Map<string, string>();
   const domains = new Map<string, string>();
+  /** The zones of the account, each with its domains that can send email. */
+  const zones = new Map([["shop.example", new Set<string>()]]);
   const uploaded = new Set<string>();
   const manifests = new Map<string, ReadonlyMap<string, string>>();
   let ids = 0;
@@ -142,7 +185,8 @@ export function fakeAccount() {
     const files = assets ? manifests.get(assets.jwt) : new Map<string, string>();
     if (!files || [...files.values()].some((hash) => !uploaded.has(hash)))
       return refuse(400, 10021, "The files are not complete.");
-    const version: FakeVersion = { ...rest, bindings, files, id: newId() };
+    const workerFirst = assets?.config.run_worker_first === true;
+    const version: FakeVersion = { ...rest, bindings, files, workerFirst, id: newId() };
     worker.versions.unshift(version);
     return answer(showVersion(version, false));
   }
@@ -268,15 +312,52 @@ export function fakeAccount() {
     return answer(show([hostname, service]));
   }
 
-  async function databasesApi(method: string, [id, part]: string[], url: URL, request: Request) {
-    if (part === "query") {
-      const { sql } = await Schema.decodeUnknownPromise(Bodies.query)(await request.json());
-      const database = databases.get(id ?? "");
-      if (!database) return refuse(404, 7404, "The database could not be found.");
-      database.sql.exec(sql);
-      return answer([]);
+  async function databaseApi(
+    method: string,
+    [id = "", part, action]: string[],
+    url: URL,
+    request: Request,
+  ) {
+    const database = databases.get(id);
+    if (!database) return refuse(404, 7404, "The database could not be found.");
+    const { sql, past } = database;
+    switch (part) {
+      case "raw":
+        return runBatch(
+          sql,
+          (await Schema.decodeUnknownPromise(Bodies.batch)(await request.json())).batch,
+        );
+      case "export": {
+        const { current_bookmark } = await Schema.decodeUnknownPromise(Bodies.export)(
+          await request.json(),
+        );
+        if (current_bookmark !== undefined)
+          return answer({
+            status: "complete",
+            result: { signed_url: `https://exports.example/${current_bookmark}` },
+          });
+        const bookmark = newId();
+        exports.set(bookmark, exportOf(sql));
+        return answer({ status: "active", at_bookmark: bookmark });
+      }
+      case "time_travel": {
+        if (action === "bookmark") {
+          const at = Date.parse(url.searchParams.get("timestamp") ?? "");
+          return answer({ bookmark: String(past.findLastIndex((state) => state.at <= at)) });
+        }
+        const state = past[Number(url.searchParams.get("bookmark"))];
+        if (!state) return refuse(400, 7500, "There is no such bookmark.");
+        const now = past.push({ at: Infinity, content: sql.serialize() }) - 1;
+        sql.deserialize(state.content);
+        return answer({ previous_bookmark: String(now) });
+      }
     }
-    if (method === "DELETE") return databases.delete(id ?? "") ? answer(null) : notFound();
+    if (method === "GET") return answer({ file_size: sql.serialize().byteLength });
+    databases.delete(id);
+    return answer(null);
+  }
+
+  async function databasesApi(method: string, url: URL, request: Request) {
     const all = [...databases].map(([uuid, { name }]) => ({ uuid, name }));
     if (method === "GET")
       return answer(all.filter(({ name }) => name.includes(url.searchParams.get("name") ?? "")));
@@ -287,6 +368,7 @@ export function fakeAccount() {
     databases.set(uuid, {
       name,
       sql: new DatabaseSync(":memory:"),
+      past: [],
       releases: [],
       live: null,
       preparedBy: null,
@@ -382,20 +464,55 @@ export function fakeAccount() {
     return answer(null);
   }
 
+  /** The ID of a zone is its name. */
+  function zonesApi(id: string | undefined, url: URL) {
+    if (id === undefined) {
+      const name = url.searchParams.get("name") ?? "";
+      return answer(zones.has(name) ? [{ id: name, name_servers: ["ns.example"] }] : []);
+    }
+    const sending = zones.get(id);
+    return sending
+      ? answer([...sending].map((name) => ({ name, enabled: true })))
+      : refuse(403, 10000, "Authentication error");
+  }
+
+  async function workflowsApi(method: string, name: string, request: Request) {
+    if (method === "PUT") {
+      const { script_name } = await Schema.decodeUnknownPromise(Bodies.workflow)(
+        await request.json(),
+      );
+      const worker = workers.get(script_name);
+      const deployed = worker?.deployments[0]?.map(({ version_id }) => version_id) ?? [];
+      const hasClass = worker?.versions.some(
+        ({ id, bindings }) =>
+          deployed.includes(id) && bindings.some((binding) => binding.workflow_name === name),
+      );
+      if (!hasClass) return refuse(500, 10001, "workflows.api.error.internal_server");
+      workflows.set(name, script_name);
+    }
+    if (!workflows.has(name)) return refuse(404, 10200, "workflow.not_found");
+    if (method === "DELETE") workflows.delete(name);
+    return answer({ name });
+  }
+
   function api(request: Request, url: URL) {
     const path = url.pathname.replace("/client/v4/", "").split("/");
     const isUpload = url.pathname.endsWith("/assets/upload");
     if (!isUpload && request.headers.get("authorization") !== `Bearer ${token}`)
       return refuse(401, 10000, "Authentication error");
-    if (path[0] === "zones") return answer([{ name_servers: ["ns.example"] }]);
+    if (path[0] === "zones") return zonesApi(path[1], url);
     if (path[0] !== "accounts" || path[1] !== accountId) return notFound();
     const [, , product, kind, ...rest] = path;
     const { method } = request;
     if (product === "workers") return workersApi(method, [kind ?? "", ...rest], url, request);
-    if (product === "d1") return databasesApi(method, rest, url, request);
+    if (product === "d1")
+      return rest.length
+        ? databaseApi(method, rest, url, request)
+        : databasesApi(method, url, request);
     if (product === "vectorize" && !hasVectorize) return refuse(403, 10000, "Authentication error");
     if (product === "vectorize") return indexesApi(method, rest.slice(1), request);
     if (product === "r2") return bucketsApi(method, rest, request);
+    if (product === "workflows") return workflowsApi(method, kind ?? "", request);
     if (product === "queues")
       return queuesApi(method, kind === undefined ? [] : [kind, ...rest], url, request);
     throw new Error(`The fake account doesn't know ${method} ${url.pathname}.`);
@@ -454,46 +571,60 @@ export function fakeAccount() {
   async function handle(request: Request) {
     const url = new URL(request.url);
     if (url.hostname === "api.cloudflare.com") return api(request, url);
+    if (url.hostname === "exports.example") return new Response(exports.get(url.pathname.slice(1)));
     const name = domains.get(url.hostname) ?? url.hostname.replace(".try.workers.dev", "");
     const version = routedVersion(name, request);
     if (!version) return new Response("There is nothing here yet", { status: 404 });
     return isRuntime(version)
-      ? fakeRuntime(version, databases.get(bindingOf(version, "DB")?.id ?? ""), request)
+      ? fakeRuntime(version, databases.get(bindingOf(version, "DB")?.id ?? ""), request, files)
       : runSite(version, url);
   }
 
   let hasVectorize = true;
-  let requests = 0;
-  let stop: {
-    readonly at: number;
-    readonly applied: boolean;
-    readonly stopped: () => void;
-  } | null = null;
+  let everyTime: (() => void) | null = null;
   let interruption: { readonly path: string; readonly work: () => Promise<void> } | null = null;
   const fetch: typeof globalThis.fetch = async (input, init) => {
-    requests += 1;
+    everyTime?.();
     if (interruption && new Request(input, init).url.endsWith(interruption.path)) {
       const { work } = interruption;
       interruption = null;
       await work();
     }
-    if (stop?.at === requests) {
-      if (stop.applied) await handle(new Request(input, init));
-      stop.stopped();
-      return new Promise(() => {});
-    }
     return handle(new Request(input, init));
+  };
+
+  /**
+   * The connection of a process that dies at one request, before it is done or before its answer
+   * arrives. Whatever the process still asks for never happens.
+   */
+  const dyingFetch = (at: number, applied: boolean) => {
+    let requests = 0;
+    const { promise: died, resolve } = Promise.withResolvers<void>();
+    const connection: typeof globalThis.fetch = async (input, init) => {
+      requests += 1;
+      if (requests < at) return fetch(input, init);
+      if (requests === at) {
+        if (applied) await fetch(input, init);
+        resolve();
+      }
+      return new Promise(() => {});
+    };
+    return { fetch: connection, died };
   };
 
   return {
     fetch,
+    dyingFetch,
     token,
     workers,
     databases,
     buckets,
+    files,
     queues,
     indexes,
+    workflows,
     domains,
+    zones,
     liveVersion,
     uploaded,
     /** Its token has no permission for Vectorize. */
@@ -503,19 +634,13 @@ export function fakeAccount() {
       for (const worker of workers.values()) worker.unsettled = 0;
       return handle(new Request(address));
     },
-    /** The process dies at one request, before it is done or before its answer arrives. */
-    stopAt(at: number, applied: boolean) {
-      requests = 0;
-      return new Promise<void>((stopped) => {
-        stop = { at, applied, stopped };
-      });
-    },
     /** Does something else right before the next request to a path. */
     before(path: string, work: () => Promise<void>) {
       interruption = { path, work };
     },
-    goOn() {
-      stop = null;
+    /** Does something at every request, or no longer. */
+    meanwhile(work: (() => void) | null) {
+      everyTime = work;
     },
   };
 }

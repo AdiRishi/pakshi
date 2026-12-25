@@ -14,6 +14,11 @@ const token = Schema.String;
 
 /** What a browser can ask before somebody has signed in, at `POST /staff/sign-in`. */
 export const SignInCalls = calls(
+  /** So that people see whose Studio they sign in to. The website says it to everybody too. */
+  call("sign_in.read_site", {
+    input: {},
+    output: Schema.Struct({ name: Schema.String }),
+  }),
   call("sign_in.start", {
     input: { email: Schema.String, password: Schema.String },
     output: SignedIn,
@@ -30,7 +35,7 @@ export const SignInCalls = calls(
   /** What the page behind an invitation shows. Asking changes nothing. */
   call("sign_in.read_invitation", {
     input: { token },
-    output: Schema.Struct({ site: Schema.String, email: Schema.String, role: Role }),
+    output: Schema.Struct({ email: Schema.String, role: Role }),
   }),
   call("sign_in.accept_invitation", {
     input: {
@@ -124,6 +129,8 @@ export const StaffCalls = calls(
           email: Schema.String,
           role: Role,
           hasAuthenticator: Schema.Boolean,
+          /** Each person decides that for themselves. */
+          getsEmails: Schema.Boolean,
         }),
       ),
       invitations: Schema.Array(

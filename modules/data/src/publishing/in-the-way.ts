@@ -1,6 +1,6 @@
 import type { Json } from "@repo/definition";
 import { type Stored, storedOr } from "@repo/fields";
-import { Call, Database, Refusal } from "@repo/runtime";
+import { Call, Database, staffRefusal, type Refusal, type TextLanguage } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
 import { capacitiesOf } from "../capacity/rules.ts";
@@ -50,11 +50,15 @@ export const inTheWay = Effect.fnUntraced(function* (
     [id, ...tests.map(({ bound }) => bound), languages[0]],
   );
   if (!found.length) return refusal;
-  const { code, collection: name } = refusal;
-  return new Refusal({
+  const { code, collection: name, message, words = { en: message, fr: message } } = refusal;
+  const taken = (language: TextLanguage, quote: (title: string) => string) =>
+    new Intl.ListFormat(language).format(found.map((entry) => quote(entry.title ?? "")));
+  return staffRefusal(
     code,
-    ...(name === undefined ? undefined : { collection: name }),
-    fields,
-    message: `${refusal.message} It is taken by ${found.map((entry) => `"${entry.title ?? ""}"`).join(", ")}.`,
-  });
+    {
+      en: `${words.en} It is taken by ${taken("en", (one) => `"${one}"`)}.`,
+      fr: `${words.fr} La place est prise par ${taken("fr", (one) => `« ${one} »`)}.`,
+    },
+    { ...(name !== undefined && { collection: name }), fields },
+  );
 });

@@ -1,0 +1,157 @@
+---
+title: "Import from another website"
+description: "Bring the articles of an old website into content(), with their pictures, dates and addresses."
+---
+
+When a business moves from another website, its articles come along with one command. You write a folder with one JSON file for each article and its pictures, from an export, a feed or the pages themselves. `pakshi import` checks the folder and puts it into a collection.
+
+This site has articles and their authors:
+
+```ts title="src/site.ts"
+import { content, defineSite, field } from "pakshi";
+
+export const site = defineSite({
+  name: "Le Phare",
+  timeZone: "Indian/Mauritius",
+  languages: ["en"],
+  data: {
+    authors: content({ fields: { name: field.text(), portrait: field.image({ optional: true }) } }),
+    news: content({
+      path: "/news/$slug",
+      fields: {
+        title: field.text(),
+        slug: field.slug({ from: "title" }),
+        photo: field.image({ optional: true }),
+        authorIds: field.reference({ to: "authors", many: true }),
+        body: field.richText(),
+      },
+    }),
+  },
+});
+```
+
+## 1. Write the files
+
+Make a folder for each collection, outside `src`. The name of a file is the name of the entry, and it stays the same in later imports.
+
+```text
+old-site/
+  authors/
+    maria-lopez.json
+    maria.jpg
+  news/
+    storm-over-the-harbour.json
+    storm.jpg
+    harbour-wall.jpg
+```
+
+```json title="old-site/news/storm-over-the-harbour.json"
+{
+  "fields": {
+    "title": "Storm over the harbour",
+    "slug": "storm-over-the-harbour",
+    "photo": { "file": "storm.jpg", "alt": "Waves over the harbour wall" },
+    "authorIds": ["maria-lopez"],
+    "body": "<p>The wind <b>turned</b> at noon.</p><img src=\"harbour-wall.jpg\" alt=\"The wall\">"
+  },
+  "publishedAt": "2019-05-04T09:30",
+  "oldAddresses": ["/2019/05/storm.html"]
+}
+```
+
+Write a script that makes these files, so that you can correct it and run it again. Copy what the old site says, and don't improve it. If something is missing there, tell the owner.
+
+## 2. Try it on your computer
+
+Leave `npm run dev` running, and import into that site. First import what other entries point at:
+
+```sh
+npx pakshi import authors old-site/authors --local --publish
+npx pakshi import news old-site/news --local --publish
+```
+
+The command checks everything before it changes anything. If something is wrong, it lists every mistake with its file and field. Correct them, run it again, and look at a few articles on the site.
+
+## 3. Import into the live site
+
+[Deploy](./deploy.mdx) the site first. Then run the same commands without `--local`:
+
+```sh
+npx pakshi import authors old-site/authors
+npx pakshi import news old-site/news
+```
+
+| Option | What it does |
+| --- | --- |
+| none | The entries come in as drafts. Staff look at them in Studio and publish them. |
+| `--publish` | Visitors see them at once. |
+| `--dry-run` | Checks everything and says what would change, but changes nothing. With `--publish`, it also finds what a draft may still miss. |
+| `--local` | Uses the site that `npm run dev` runs. |
+
+Ask the owner before you use `--publish` on the live site.
+
+## What a file can say
+
+| Property | What it is |
+| --- | --- |
+| `fields` | The values, by the names in `src/site.ts` |
+| `publishedAt` | When it went online, such as `"2019-05-04"` or `"2019-05-04T09:30"`, in the site's time zone. Lists sort by it. Without it, an entry has the time of the import. |
+| `oldAddresses` | Where it was on the old site. The collection needs a `path`. |
+| `seo` | `{ "title", "description" }` for search engines, if the old site had its own |
+| `language` | The language of `fields`, if it isn't the first one of the site |
+| `translations` | The other languages, such as `{ "fr": { "fields": { "title": "..." }, "oldAddresses": ["/fr/7"] } }`, with only the fields that are `translated` |
+
+| Field | Value |
+| --- | --- |
+| `text`, `slug`, `select` | A text. Leave `slug` out to make it from the title. |
+| `number`, `money` | A number, such as `25.5` |
+| `boolean` | `true` or `false` |
+| `date` | `"2019-05-04"` |
+| `datetime` | `"2019-05-04T09:30"`, in the site's time zone |
+| `image` | `{ "file": "storm.jpg", "alt": "What it shows" }` |
+| `file` | `{ "file": "menu.pdf" }` |
+| `reference` | The name of a file from the import of that collection, without `.json`. For an entry that staff wrote, its ID. With `many`, a list of them. |
+| `richText` | HTML |
+| `list` | A list of objects with the fields of an item |
+| `blocks` | A list of objects with a `"type"` and the fields of that type |
+
+Formatted text keeps paragraphs, two levels of headings, lists, quotes, pictures, bold, italic, links, line breaks and rules. `<div>`, `<span>` and classes disappear, and their words stay. The `src` of a picture is its name in the folder. What would lose something is a mistake, such as a table, a video or a form.
+
+## Run it again
+
+You can run the same command as often as you like. It finds each entry by the name of its file, so nothing comes in twice.
+
+- An entry that is the same as before is skipped.
+- If you changed its file or a picture, the entry changes too. Add `--publish` to show the change to visitors.
+- An entry that staff have edited, planned, withdrawn or deleted stays as they left it. The command names it.
+- Taking a file out of the folder deletes nothing.
+
+If the connection breaks, run the command again, and it goes on with the rest.
+
+## Old addresses
+
+Once an entry is published, each of its `oldAddresses` leads to its page with a permanent redirect, so links and search engines find it. A slash at the end makes no difference, and neither does something like `?utm_source=...`. An address can have a query of its own, as in `/index.php?id=7`.
+
+The domain of the old site must show the new one for this. [Connect it](./deploy.mdx#connect-a-domain) when the owner is ready to switch.
+
+A page of your site always wins. So the old home page can't be in the list, and neither can one such as `/?p=12`.
+
+## Rules that cost people time
+
+- **Import what is pointed at first,** such as authors before articles. Entries of the same collection can point at each other.
+- **Links inside a text need `https://` or `/` at the start.** A link such as `/2019/05/storm.html` can stay as it is, because the old address works.
+- **The site's code doesn't hear of an import.** `content.published` doesn't run, so nobody gets an email about 500 old articles.
+- **Only `content()` can be imported.** Staff fill in a `single()` in Studio, and your code writes records.
+- **Subtitles, and the site's own blocks inside a formatted text, can't be imported.** Staff add them in Studio.
+- **Only somebody who can deploy the site can import.** The site's own code still can't write content.
+
+## Refusals
+
+| Message | What to do |
+| --- | --- |
+| `... isn't in the folder` | Download the picture, put it beside the file, and write its name. |
+| `... has a <table>, which formatted text can't hold` | Take it out of the text, or make a picture of it. For many tables, use a `field.list`. |
+| `authorIds names "maria", which isn't in authors` | Import the authors first, and use the name of the file. |
+| `Another entry has the address "storm"` | Choose another `slug`, because an entry of the site has this one or had it before. |
+| `The old address ... leads to another entry already` | Take it out of one of the two files. |
+| `The site doesn't run on this computer` | Start `npm run dev` in the same project, and leave it running. |

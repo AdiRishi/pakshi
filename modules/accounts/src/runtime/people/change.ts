@@ -1,6 +1,6 @@
 import type { Json } from "@repo/definition";
 import { readGiven, refuseProblems, storedOr, type Stored, type Values } from "@repo/fields";
-import { Call, Database, Refusal } from "@repo/runtime";
+import { Call, Database } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -8,7 +8,7 @@ import * as Schema from "effect/Schema";
 import { accountFields, type AccountFields } from "../fields/kinds.ts";
 import { StoredFields } from "../fields/values.ts";
 import { readName, useFiles } from "./create.ts";
-import { describeRow, findById, type AccountRow } from "./rows.ts";
+import { describeRow, findById, noAccount, type AccountRow } from "./rows.ts";
 
 const tries = 20;
 const changed = "accounts changed";
@@ -25,8 +25,7 @@ export const saveAccount = Effect.fnUntraced(function* <E, R>(
   const { sql, batch, guard } = yield* Database;
   for (let attempt = 0; attempt < tries; attempt++) {
     const before = yield* findById(id);
-    if (!before)
-      return yield* new Refusal({ code: "not_found", message: `There is no account ${id}.` });
+    if (!before) return yield* noAccount(id);
     const { name, fields } = yield* change(before);
     const saved = yield* batch([
       guard(

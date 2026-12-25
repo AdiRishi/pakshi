@@ -70,7 +70,7 @@ const wrongFiles = Effect.fnUntraced(function* (named: readonly NamedFile[]) {
   return named.flatMap(({ id, place, accepts: { image, types, maxMb = Infinity } }) => {
     const file = found.get(id);
     const problem = (what: string) => [problemAt(place, { is: "other", what })];
-    if (!file) return problem("needs a file that is still there. Upload it again.");
+    if (!file) return [problemAt(place, { is: "file gone" })];
     if (image && !file.width) return problem("needs a picture.");
     if (types && !types.includes(file.type))
       return problem(`needs a file of the type ${types.join(" or ")}.`);
@@ -98,7 +98,8 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
   const saveAt = (place: Place, upload: number, accepted: Accepts) =>
     uploaded(upload).pipe(
       Effect.flatMap((file) => save(file, accepted)),
-      Effect.catchTag("Refusal", ({ message: why, fix }) => {
+      Effect.catchTag("Refusal", ({ message, words, fix }) => {
+        const why = words ?? { en: message, fr: message };
         problems.push(problemAt(place, { is: "refused file", why, fix }));
         return Effect.succeed("");
       }),
@@ -143,6 +144,18 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
       }
     }
     return Object.fromEntries(stored);
+  });
+
+  /** A subtitle file that came along, or that somebody uploaded a moment ago. */
+  const subtitlesIn = Effect.fnUntraced(function* (value: Json) {
+    const upload = Option.getOrUndefined(readUpload(value));
+    if (upload) {
+      const file = yield* uploaded(upload.$file);
+      return decodeSubtitles(yield* Effect.promise(() => file.arrayBuffer()));
+    }
+    const file = Option.getOrUndefined(readFile(value))?.$stored;
+    const bytes = file && (yield* (yield* Files).readBytes(file.id));
+    return bytes && decodeSubtitles(bytes);
   });
 
   const encodeItems = Effect.fnUntraced(function* (
@@ -204,12 +217,10 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
         return file.id;
       }
       case "transcript": {
-        if (!upload) {
-          const known = Option.getOrUndefined(readTranscript(value))?.$transcript;
-          return known && [known.id, known.lines, known.plain];
-        }
-        const given = yield* uploaded(upload.$file);
-        const text = decodeSubtitles(yield* Effect.promise(() => given.arrayBuffer()));
+        const known = Option.getOrUndefined(readTranscript(value))?.$transcript;
+        if (known) return [known.id, known.lines, known.plain];
+        const text = yield* subtitlesIn(value);
+        if (text === undefined) return undefined;
         const lines = readSubtitles(text);
         if (!lines.length) return undefined;
         const file = new File([toWebVtt(text)], "subtitles.vtt", { type: "text/vtt" });

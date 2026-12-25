@@ -31,6 +31,11 @@ export class Files extends Context.Service<
      */
     readonly save: (file: File, accepts: Accepts) => Effect.Effect<string, Refusal>;
     /**
+     * What is in a file that somebody has just uploaded, such as subtitles. `undefined` for
+     * one that something uses already, because whoever names it may not be allowed to read it.
+     */
+    readonly readBytes: (id: string) => Effect.Effect<ArrayBuffer | undefined>;
+    /**
      * Says which files an owner uses from now on, for the batch that saves it. A file that nothing
      * uses any more is deleted a day later. An unknown ID stops the batch with `RuleBroken` of the
      * kind "foreign".

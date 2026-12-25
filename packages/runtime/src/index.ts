@@ -1,4 +1,5 @@
 export type { ExplainJob, FindAttention, Noticed } from "./attention/attention.ts";
+export type { BackupRules } from "./backup.ts";
 export { Call, type Release, type Staff, type Visitor } from "./calls/call.ts";
 export { inModule } from "./calls/in-module.ts";
 export { Database, RuleBroken } from "./database/database.ts";
@@ -9,7 +10,8 @@ export { Jobs, QueueFailed } from "./jobs/jobs.ts";
 export type { Schedule } from "./jobs/schedules.ts";
 export { Limits, networkOf, type Limit } from "./limits/limits.ts";
 export type { Module } from "./module.ts";
-export { Refusal, type Problem } from "./refusal.ts";
+export { Refusal, staffRefusal, type Problem } from "./refusal.ts";
 export { forgetOldReleases } from "./releases.ts";
 export { SettingMissing, Settings } from "./settings.ts";
 export { Site, SiteFailed } from "./site.ts";
+export type { TextLanguage, Words } from "./words.ts";

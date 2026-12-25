@@ -18,14 +18,15 @@ export { findFiles } from "./find-files.ts";
 export type { Stored, Values } from "./values.ts";
 export { clockTimeOf, momentOf } from "./clock-time.ts";
 export { keyOf, nameFromSql, nameInSql } from "./keys.ts";
-export { plainMessage } from "./plain-words.ts";
+export { plainWords } from "./plain-words.ts";
 export { type Problem, inside, problemAt, refuseProblems } from "./problems.ts";
-export { SpokenLanguage, type Reason } from "./reasons.ts";
+export { wordsFor, type Reason } from "./reasons.ts";
 export {
   type Scalar,
   adviceForMissing,
   describeValue,
   fallbackOf,
+  fromScalar,
   isOptional,
   needsValue,
   textOf,

@@ -247,7 +247,10 @@ it("publishes at its time, and leaves a draft with the reason if the hall is tak
   expect(
     await studio.rows("SELECT publish_at, publish_problem FROM pakshi_entries WHERE id = 'quiz'"),
   ).toEqual([
-    { publish_at: null, publish_problem: expect.stringContaining('It is taken by "Film".') },
+    {
+      publish_at: null,
+      publish_problem: expect.stringContaining("La place est prise par « Film »."),
+    },
   ]);
 
   await film.save({ ends: at(19) });
@@ -269,7 +272,7 @@ it("restores a version as a draft, and lets nobody overwrite the change of anoth
   const twice = await Promise.allSettled([event.publish(), event.publish()]);
   expect(twice.map(({ status }) => status).toSorted()).toEqual(["fulfilled", "rejected"]);
   expect(await event.versions()).toMatchObject([
-    { number: 2, published_by: "Asha" },
+    { number: 2, made_by: "Asha" },
     { number: 1, languages: ["en"] },
   ]);
   await event.restore(1);

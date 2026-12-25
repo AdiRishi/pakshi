@@ -4,8 +4,9 @@ import { call, calls } from "@repo/runtime/contract";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import * as SqlSchema from "effect/sql/SqlSchema";
 
-import { AccessCalls, type Opens } from "../contract/index.ts";
+import { AccessCalls, AccessStaffCalls, type Opens } from "../contract/index.ts";
 import { insertGrants, withNews } from "./grants.ts";
 import { listHolders } from "./holders.ts";
 import { all, itemsOf } from "./opens.ts";
@@ -32,7 +33,11 @@ const has = Effect.fnUntraced(function* ({ collection, id, accountId }: Asked) {
 });
 
 const noAccount = (id: string) =>
-  new Refusal({ code: "not_found", message: `There is no account ${id}.` });
+  new Refusal({
+    code: "not_found",
+    message: `There is no account ${id}.`,
+    words: { en: "This account isn't there any more.", fr: "Ce compte n'existe plus." },
+  });
 
 const checkAccount = Effect.fnUntraced(function* (id: string) {
   const [found] = yield* (yield* Accounts).exists(id);
@@ -51,6 +56,10 @@ const give = Effect.fnUntraced(function* (gift: {
     return yield* new Refusal({
       code: "invalid",
       message: "until isn't a time that is still to come.",
+      words: {
+        en: "Choose a day that is still to come.",
+        fr: "Choisissez un jour à venir.",
+      },
       fields: ["until"],
     });
   yield* checkAccount(accountId);
@@ -94,13 +103,41 @@ const withAccounts =
   (input: Input) =>
     Effect.andThen(needsAccounts, run(input));
 
-/** Studio asks for `access.give` and `access.end` too, and gets the same handlers. */
+const Grant = Schema.Struct({
+  collection: Schema.String,
+  opens: Schema.String,
+  because: Schema.Literals(["payment", "subscription", "gift"]),
+  since: Schema.Int,
+  until: Schema.NullOr(Schema.Int),
+});
+
+const list = Effect.fnUntraced(function* ({ accountId }: { readonly accountId: string }) {
+  const { sql } = yield* Database;
+  const now = yield* Clock.currentTimeMillis;
+  const read = SqlSchema.findAll({
+    Request: Schema.Void,
+    Result: Grant,
+    execute: () => sql`SELECT collection, entry AS opens, kind AS because, since, until
+      FROM access_grants WHERE account_id = ${accountId} AND ${openAt(sql, now)}
+      ORDER BY since DESC, collection, entry`,
+  });
+  return yield* read();
+});
+
 export const accessCallsLayer = AccessCalls.toLayer(
   Effect.map(inModule<Services>(), (handle) => ({
     "access.has": handle(withAccounts(has)),
     "access.holders": handle(
       withAccounts(({ collection, cursor }) => listHolders(collection, cursor)),
     ),
+    "access.give": handle(withAccounts(give)),
+    "access.end": handle(withAccounts(end)),
+  })),
+);
+
+export const accessStaffLayer = AccessStaffCalls.toLayer(
+  Effect.map(inModule<Services>(), (handle) => ({
+    "access.list": handle(withAccounts(list)),
     "access.give": handle(withAccounts(give)),
     "access.end": handle(withAccounts(end)),
   })),

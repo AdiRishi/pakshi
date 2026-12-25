@@ -4,11 +4,12 @@ import { jobRetries } from "@repo/definition";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 
-import { uploadAssets } from "./cloudflare/assets.ts";
+import { type AssetWithBytes, uploadAssets } from "./cloudflare/assets.ts";
 import { consumeQueue, createQueue } from "./cloudflare/queues.ts";
 import { createBucket, createDatabase } from "./cloudflare/storage.ts";
 import { createVectors } from "./cloudflare/vectors.ts";
 import { type NewBinding, readVersion, setSchedule } from "./cloudflare/workers.ts";
+import { createWorkflow } from "./cloudflare/workflows.ts";
 import { everyMinute, isPaired, type Plan } from "./plan.ts";
 import { Progress } from "./progress.ts";
 import { assetsToKeep, writeAssetsRecord } from "./site/assets-record.ts";
@@ -20,7 +21,7 @@ import {
   testBesideLive,
   uploadOverLive,
 } from "./site/replace-live.ts";
-import { openRuntime } from "./site/runtime-client.ts";
+import { openRuntime, type RuntimeClient } from "./site/runtime-client.ts";
 import {
   addressBinding,
   readText,
@@ -54,6 +55,12 @@ const createStorage = (plan: Plan) => {
 };
 type Storage = Effect.Success<ReturnType<typeof createStorage>>;
 
+/** Puts data into the database and the bucket, before the Runtime makes them fit the release. */
+export type Fill<E, R> = (to: {
+  readonly database: string;
+  readonly client: RuntimeClient;
+}) => Effect.Effect<void, E, R>;
+
 /** What the site and a new Runtime share. A new secret for both, unless they have the same one. */
 interface Pair {
   readonly id: string;
@@ -67,15 +74,27 @@ const pairOf = ({ found }: Plan): Pair =>
     ? { id: found.site.label.pair, secret: null }
     : { id: randomHex(4), secret: Redacted.make(randomHex(32)) };
 
+/** Uploads the files for browsers, and keeps the scripts that a page from before can still ask for. */
+const uploadFiles = Effect.fn("uploadFiles")(function* (
+  { name, live, label }: ClaimedWorker,
+  files: readonly AssetWithBytes[],
+) {
+  const earlier = label
+    ? assetsToKeep(yield* readVersion(name, live.id, { withCode: true }), files)
+    : [];
+  return yield* uploadAssets(name, files, earlier);
+});
+
 /**
  * Prepares the release. A new Runtime does that before it gets any work, so that a definition that
  * it refuses changes nothing, and so that its tables are there when it takes over.
  */
-const prepareRelease = Effect.fn("prepareRelease")(function* (
+const prepareRelease = Effect.fn("prepareRelease")(function* <E, R>(
   plan: Plan,
   workers: { readonly site: ClaimedWorker; readonly runtime: ClaimedWorker },
   { database, search }: Storage,
   pair: Pair,
+  fill: Fill<E, R>,
 ) {
   const { build, runtime: code, found, uploadRuntime } = plan;
   const { site, runtime } = workers;
@@ -85,9 +104,11 @@ const prepareRelease = Effect.fn("prepareRelease")(function* (
     yield* report("Preparing the database");
     yield* checkStillLive(runtime);
     const client = open(runtime.live);
+    yield* fill({ database, client });
     return { client, release: yield* client.prepare(build.definition) };
   }
   yield* report("Uploading Pakshi's Runtime");
+  const studio = yield* uploadFiles(runtime, code.studio);
   const version = yield* uploadOverLive(
     runtime,
     runtimeVersion(found.names, code, {
@@ -101,13 +122,18 @@ const prepareRelease = Effect.fn("prepareRelease")(function* (
         secrets: runtime.label?.secrets ?? 0,
         pair: pair.id,
       },
+      studio,
     }),
   );
   yield* report("Preparing the database");
   const release = yield* testBesideLive(
     runtime,
     version,
-    open(version, { live: false }).prepare(build.definition),
+    Effect.gen(function* () {
+      const client = open(version, { live: false });
+      yield* fill({ database, client });
+      return yield* client.prepare(build.definition);
+    }),
   );
   yield* replaceLive(runtime, version);
   const client = open(version);
@@ -130,22 +156,19 @@ const connectRuntime = Effect.fn("connectRuntime")(function* (
   if (needsSchedule) yield* setSchedule(names.runtime, everyMinute);
 });
 
-const uploadSiteAssets = Effect.fn("uploadSiteAssets")(function* (
-  { build }: Plan,
-  { name, live, label }: ClaimedWorker,
-) {
-  const earlier =
-    label?.release === undefined
-      ? []
-      : assetsToKeep(yield* readVersion(name, live.id, { withCode: true }), build.assets);
-  return yield* uploadAssets(name, build.assets, earlier);
-});
+/** The class that Vite adds to the site's Worker for all of its workflows. */
+const workflowClass = "Workflows";
+const connectWorkflows = ({ found: { names }, createWorkflow: isMissing }: Plan) =>
+  isMissing ? createWorkflow(names.workflows, names.site, workflowClass) : Effect.void;
 
 /**
  * Does what a plan says. It can stop anywhere, and then visitors still get the live release. The
  * same deployment again finds what is there and goes on.
  */
-export const deploySite = Effect.fn("deploySite")(function* (plan: Plan) {
+export const deploySite = Effect.fn("deploySite")(function* <E = never, R = never>(
+  plan: Plan,
+  fill: Fill<E, R> = () => Effect.void,
+) {
   const { build, found, unchanged } = plan;
   const { names } = found;
   const report = yield* Progress;
@@ -157,6 +180,7 @@ export const deploySite = Effect.fn("deploySite")(function* (plan: Plan) {
 
   if (unchanged) {
     yield* connectRuntime(plan, storage);
+    yield* connectWorkflows(plan);
     if (unchanged.activate)
       yield* (yield* openRuntime(runtime, storage.database))(runtime.live).activate(
         unchanged.release,
@@ -167,10 +191,10 @@ export const deploySite = Effect.fn("deploySite")(function* (plan: Plan) {
   const pair = pairOf(plan);
   const [{ client, release }, { proof, kept }] = yield* Effect.all(
     [
-      prepareRelease(plan, workers, storage, pair).pipe(
+      prepareRelease(plan, workers, storage, pair, fill).pipe(
         Effect.tap(() => connectRuntime(plan, storage)),
       ),
-      uploadSiteAssets(plan, site),
+      uploadFiles(site, build.assets),
     ],
     { concurrency: "unbounded" },
   );
@@ -190,6 +214,16 @@ export const deploySite = Effect.fn("deploySite")(function* (plan: Plan) {
       },
       { type: "assets", name: "ASSETS" },
       { type: "version_metadata", name: "VERSION" },
+      ...(build.definition.handlers.workflows.length
+        ? [
+            {
+              type: "workflow" as const,
+              name: "WORKFLOWS",
+              workflow_name: names.workflows,
+              class_name: workflowClass,
+            },
+          ]
+        : []),
       pair.secret
         ? { type: "secret_text", name: sharedSecret, text: pair.secret }
         : { type: "inherit", name: sharedSecret, version_id: site.live.id },
@@ -199,7 +233,7 @@ export const deploySite = Effect.fn("deploySite")(function* (plan: Plan) {
         version_id: site.live.id,
       })),
     ],
-    assets: proof,
+    assets: { proof, workerFirst: false },
     tag: writeLabel({
       build: build.fingerprint,
       release,
@@ -207,6 +241,6 @@ export const deploySite = Effect.fn("deploySite")(function* (plan: Plan) {
       pair: pair.id,
     }),
   });
-  yield* switchTo(site, { version, release }, client);
+  yield* switchTo(site, { version, release }, client, connectWorkflows(plan));
   return { release, address, changed: true };
 });

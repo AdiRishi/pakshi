@@ -120,10 +120,10 @@ it("takes a form from a browser without JavaScript, and tells the desk once", as
   });
   expect(missing.status).toBe(422);
   const page = await missing.text();
-  expect(page).toContain("Your name is required.");
-  expect(page).toContain("Email needs an email address.");
-  expect(page).toContain("Which room? needs one of the options.");
-  expect(page).toContain("Photo needs another file. This isn&#39;t an image, or it is damaged.");
+  expect(page).toContain("<strong>Your name</strong><br />Please fill this in.");
+  expect(page).toContain("<strong>Email</strong><br />Write an email address");
+  expect(page).toContain("<strong>Which room?</strong><br />Choose one of the options.");
+  expect(page).toContain("<strong>Photo</strong><br />This isn&#39;t an image, or it is damaged.");
   expect(page).toContain('href="/contact?from=home"');
 
   const sent = await submit({
@@ -292,7 +292,7 @@ it("runs the site's own buttons and reports", async () => {
     message: "Asha comes on 2027-03-02, says Olga.",
   });
   await expect(confirm(asha.id, {})).rejects.toMatchObject({
-    problems: [{ field: "day", message: "Day is required." }],
+    problems: [{ field: "day", message: "Please fill this in." }],
   });
   const nobody = await book(olga, "Nobody");
   await expect(confirm(nobody.id, { day: "2027-03-02" })).rejects.toMatchObject({

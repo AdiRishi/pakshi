@@ -1,28 +1,73 @@
+import { fileURLToPath } from "node:url";
+
+import { cloudflareTest, getRunnerName } from "@cloudflare/vitest-plugin";
+import { workerCompatibility } from "@repo/definition";
 import type { Plugin } from "vite";
 import type {} from "vitest/config";
+
+import { runtimeWorker } from "./bundled-runtime.ts";
+import { nothingLeaves, simulatedTexts } from "./runtime.ts";
 
 const setup = "virtual:pakshi/test-setup";
 /** `pakshi/testing` finds the site's pages here, because only Vite can load them. */
 const setupCode = `
+import { env } from "cloudflare:workers";
 import handler from "@tanstack/react-start/server-entry";
 
 import.meta.glob("/src/handlers/**/*.{ts,tsx}", { eager: true });
-globalThis[Symbol.for("pakshi/testing")] = { handler };
+globalThis[Symbol.for("pakshi/testing")] = { handler, bindings: env };
 `;
 
-/** Vitest runs a site in Node, with its handlers and pages, and without a Worker. */
-export const testPlugin = (): Plugin => ({
-  name: "pakshi:test",
-  enforce: "pre",
-  config: () => ({
-    test: {
-      setupFiles: [setup],
-      testTimeout: 30_000,
-      hookTimeout: 30_000,
-      // TanStack Start only knows the server functions that it has compiled itself in this run.
-      fsModuleCache: false,
+const runtime = "pakshi-runtime";
+const shared = { PAKSHI_SECRET: "test", SITE_ADDRESS: "https://site.test" };
+const storage = { d1Databases: { DB: "site" } };
+
+/** Vitest runs a site in Cloudflare's own runtime, with its handlers and pages, beside Pakshi's Runtime. */
+export function testPlugins(): Plugin[] {
+  let testWorker = "";
+  return [
+    {
+      name: "pakshi:test",
+      enforce: "pre",
+      config: () => ({
+        test: {
+          setupFiles: [setup],
+          testTimeout: 30_000,
+          hookTimeout: 30_000,
+          // TanStack Start only knows the server functions that it has compiled itself in this run.
+          fsModuleCache: false,
+        },
+      }),
+      configureVitest({ project }) {
+        testWorker = getRunnerName(project);
+      },
+      resolveId: (id) => (id.endsWith(setup) ? `\0${setup}` : undefined),
+      load: (id) => (id === `\0${setup}` ? setupCode : undefined),
     },
-  }),
-  resolveId: (id) => (id.endsWith(setup) ? `\0${setup}` : undefined),
-  load: (id) => (id === `\0${setup}` ? setupCode : undefined),
-});
+    cloudflareTest(async () => ({
+      verbose: false,
+      main: fileURLToPath(new URL("./test-worker.js", import.meta.url)),
+      miniflare: {
+        ...workerCompatibility,
+        ...storage,
+        bindings: shared,
+        serviceBindings: { PAKSHI: { name: runtime, entrypoint: "SiteApi" }, RUNTIME: runtime },
+        workflows: { WORKFLOWS: { name: "workflows", className: "Workflows" } },
+        workers: [
+          {
+            name: runtime,
+            ...workerCompatibility,
+            modules: true,
+            script: await runtimeWorker(),
+            d1Databases: { ...storage.d1Databases, SEARCH: "search" },
+            r2Buckets: ["FILES"],
+            images: { binding: "IMAGES" },
+            bindings: { ...simulatedTexts, ...shared },
+            serviceBindings: { SITE: testWorker },
+            outboundService: nothingLeaves,
+          },
+        ],
+      },
+    })),
+  ];
+}

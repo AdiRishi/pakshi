@@ -5,6 +5,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
+import type { Statement } from "effect/sql/Statement";
 
 import type { Row } from "../contract/index.ts";
 import { Seo } from "../reading/pages.ts";
@@ -37,10 +38,13 @@ const Entry = Schema.Struct({
   revision: Schema.String,
   publish_at: Schema.NullOr(Schema.Int),
   publish_languages: Schema.NullOr(Schema.fromJsonString(Schema.Array(Schema.String))),
-  /** Why Pakshi couldn't publish it when its time came. */
-  publish_problem: Schema.NullOr(Schema.String),
 });
 export type Entry = typeof Entry.Type;
+
+/** Why Pakshi couldn't publish an entry when its time came. Nobody knows yet who will read it. */
+export const PublishProblem = Schema.fromJsonString(
+  Schema.Struct({ en: Schema.String, fr: Schema.String }),
+);
 
 export interface EntryName {
   readonly collection: string;
@@ -62,8 +66,7 @@ const readEntry = Effect.fnUntraced(function* ({ collection, id }: EntryName) {
   const [entry] = yield* SqlSchema.findAll({
     Request: Schema.Void,
     Result: Entry,
-    execute:
-      () => sql`SELECT id, draft, live, revision, publish_at, publish_languages, publish_problem
+    execute: () => sql`SELECT id, draft, live, revision, publish_at, publish_languages
       FROM pakshi_entries WHERE collection = ${collection} AND id = ${id} AND deleted_at IS NULL`,
   })().pipe(Effect.catchTag("SchemaError", Effect.die));
   return entry;
@@ -75,6 +78,7 @@ export const findEntry = Effect.fnUntraced(function* (name: EntryName) {
   return yield* new Refusal({
     code: "not_found",
     message: `${name.collection} has no entry with this ID.`,
+    words: { en: "This isn't there any more.", fr: "Ce n'est plus là." },
     collection: name.collection,
   });
 });
@@ -89,6 +93,10 @@ export const unchanged = Effect.map(
           code: "condition",
           message: "Somebody else has changed this entry in the meantime.",
           fix: "Open it again to see their changes.",
+          words: {
+            en: "Somebody else has changed this in the meantime. Have a look before you go on.",
+            fr: "Quelqu'un d'autre l'a modifié entre-temps. Regardez avant de continuer.",
+          },
           collection,
         }),
         `SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM pakshi_entries
@@ -106,14 +114,35 @@ export const filesOfDraft = ({ shared, languages, seo }: Draft) => {
 
 export const emptyDraft: Draft = { shared: {}, languages: {}, seo: {} };
 
-interface ToSave extends EntryName {
+interface Writing {
   readonly language: string | null;
   /** Only the fields that changed, in wire form. */
   readonly values: Row;
   readonly seo?: Seo;
+}
+
+interface ToSave extends EntryName, Writing {
   /** The one that this changes, or `null` for a new entry. */
   readonly revision: string | null;
 }
+
+/** A draft with what somebody wrote in one language. Nothing is saved yet. */
+export const writeInto = Effect.fnUntraced(function* (
+  collection: Collection,
+  before: Draft,
+  written: Writing,
+) {
+  const { name, definition } = collection;
+  const language = yield* chooseLanguage(written.language);
+  const { stored, problems } = yield* encode(fieldsOf(definition), written.values);
+  yield* refuseProblems(name, problems);
+  const [first] = (yield* Call).release.definition.languages;
+  const draft: Draft = {
+    ...withChanges(collection, before, stored, { language, first }),
+    seo: written.seo ? { ...before.seo, [language]: written.seo } : before.seo,
+  };
+  return draft;
+});
 
 /** Keeps what staff have written. It may be unfinished, and nobody else sees it. */
 export const saveDraft = Effect.fn("data.saveDraft")(function* (input: ToSave) {
@@ -125,19 +154,8 @@ export const saveDraft = Effect.fn("data.saveDraft")(function* (input: ToSave) {
       message: `${name} is a single, so the ID of its only entry is "${name}".`,
       collection: name,
     });
-  const language = yield* chooseLanguage(input.language);
-  const fields = fieldsOf(definition);
-  const { stored, problems } = yield* encode(fields, input.values);
-  yield* refuseProblems(name, problems);
-
   const entry = input.revision === null ? null : yield* findEntry(input);
-  const before = entry?.draft ?? emptyDraft;
-  const [first] = (yield* Call).release.definition.languages;
-  const changed = withChanges(collection, before, stored, { language, first });
-  const draft: Draft = {
-    ...changed,
-    seo: input.seo ? { ...before.seo, [language]: input.seo } : before.seo,
-  };
+  const draft = yield* writeInto(collection, entry?.draft ?? emptyDraft, input);
   return yield* storeDraft(collection, input.id, draft, input.revision, entry?.live);
 });
 
@@ -148,6 +166,8 @@ export const storeDraft = Effect.fnUntraced(function* (
   draft: Draft,
   revision: string | null,
   live: Live = {},
+  /** What else has to happen, or nothing does. */
+  also: readonly Statement<object>[] = [],
 ) {
   const { sql, batch } = yield* Database;
   const files = yield* Files;
@@ -159,7 +179,7 @@ export const storeDraft = Effect.fnUntraced(function* (
   const text = writeDraft(draft);
   const by = staff?.name ?? null;
   const summary = yield* summaryOf(collection, draft);
-  const { changed } = yield* compareWithLive(draft, live);
+  const { changed, rewritten } = yield* compareWithLive(draft, live);
   const save =
     revision === null
       ? [
@@ -170,16 +190,18 @@ export const storeDraft = Effect.fnUntraced(function* (
       : [
           isUnchanged({ collection: name, id }, revision),
           sql`UPDATE pakshi_entries SET draft = ${text}, summary = ${summary},
-            changed = ${changed}, revision = ${next}, updated_at = ${now}, updated_by = ${by}
+            changed = ${changed}, rewritten = ${rewritten}, revision = ${next},
+            updated_at = ${now}, updated_by = ${by}
             WHERE collection = ${name} AND id = ${id}`,
         ];
-  yield* batch([...save, ...files.use(draftOwner(name, id), filesOfDraft(draft))]).pipe(
+  yield* batch([...save, ...also, ...files.use(draftOwner(name, id), filesOfDraft(draft))]).pipe(
     Effect.catchTag("RuleBroken", (broken) =>
       broken.kind === "unique"
         ? Effect.fail(
             new Refusal({
               code: "duplicate",
               message: `${name} has an entry with this ID already.`,
+              words: { en: "This was saved before.", fr: "C'est déjà enregistré." },
               collection: name,
             }),
           )

@@ -1,0 +1,98 @@
+import { decimalsOf, labelOf, type FieldDefinition, type Json } from "@repo/definition";
+import { useTranslation } from "react-i18next";
+
+import type { Answer } from "../api.ts";
+import { formatDay, formatMoment } from "../format/dates.ts";
+import { useClock } from "../shell/site.ts";
+import {
+  isBlank,
+  readBoolean,
+  readFile,
+  readImage,
+  readItems,
+  readMoment,
+  readMoney,
+  readNumber,
+  readPrivateLink,
+  readRichText,
+  readText,
+  readTexts,
+  readTranscript,
+} from "./values.ts";
+
+/** What to show instead of the IDs in references. */
+export type Titles = Answer<"records.open">["titles"];
+
+export const titleIn = (titles: Titles, collection: string, id: string) =>
+  titles.find((title) => title.collection === collection && title.id === id)?.title;
+
+export const moneyText = ([minor, currency]: readonly [number, string], locale: string) =>
+  (minor / 10 ** decimalsOf(currency)).toLocaleString(locale, { style: "currency", currency });
+
+/** Gives a function that says a value in one line, for a table or a summary. */
+export function useDescribe() {
+  const { t } = useTranslation();
+  const clock = useClock();
+  const { locale } = clock;
+  const list = new Intl.ListFormat(locale);
+
+  return function describe(
+    field: FieldDefinition,
+    value: Json | undefined,
+    titles: Titles,
+  ): string {
+    if (isBlank(value)) return "";
+    switch (field.kind) {
+      case "number":
+        return readNumber(value)?.toLocaleString(locale) ?? "";
+      case "money": {
+        const money = readMoney(value);
+        return money ? moneyText(money, locale) : "";
+      }
+      case "boolean":
+        return t(readBoolean(value) ? "common.yes" : "common.no");
+      case "date":
+        return formatDay(readText(value) ?? "", locale);
+      case "datetime": {
+        const time = readMoment(value);
+        return time === undefined ? "" : formatMoment(time, clock);
+      }
+      case "select":
+        return field.many ? list.format(readTexts(value)) : (readText(value) ?? "");
+      case "reference": {
+        const ids = field.many ? readTexts(value) : [readText(value) ?? ""];
+        return list.format(ids.map((id) => titleIn(titles, field.to, id) || t("fields.untitled")));
+      }
+      case "image":
+        return readImage(value)?.alt || t("fields.picture");
+      case "file":
+        return readFile(value)?.name ?? "";
+      case "richText":
+        return readRichText(value)?.plain ?? "";
+      case "transcript":
+        return readTranscript(value)?.plain ?? "";
+      case "privateLink":
+        return readPrivateLink(value)?.url ?? "";
+      case "list":
+      case "blocks": {
+        const items = readItems(value);
+        const summaries = items.flatMap((item) => {
+          const inside =
+            field.kind === "list" ? field.fields : (field.types[readText(item.type) ?? ""] ?? {});
+          const [first] = Object.entries(inside).flatMap(([name, one]) => {
+            const text = describe(one, item[name], titles);
+            return text ? [text] : [];
+          });
+          return first ?? [];
+        });
+        return summaries.length
+          ? list.format(summaries)
+          : t("fields.items", { count: items.length });
+      }
+      default:
+        return readText(value) ?? "";
+    }
+  };
+}
+
+export const nameOf = labelOf;

@@ -19,6 +19,7 @@ export const namesOf = (name: string) => ({
   /** Only a site with a search has these two. */
   searchDatabase: `${name}-search`,
   searchIndex: `${name}-${embedding.index}`,
+  workflows: `${name}-workflows`,
   /** A tag on both Workers. What doesn't have it isn't Pakshi's. */
   mark: `pakshi:${name}`,
 });

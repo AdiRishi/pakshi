@@ -5,9 +5,9 @@ import { accountsLayer, signedInLayer } from "@repo/accounts/runtime";
 import { dataLayer, Records } from "@repo/data";
 import { emailLayer } from "@repo/email/runtime";
 import { filesLayer } from "@repo/files/runtime";
-import { Colours } from "@repo/pages";
+import { colourCallsLayer, Colours } from "@repo/pages";
 import { Database, Events, Jobs, Limits, Settings, Site } from "@repo/runtime";
-import { attentionLayer, SiteJobsLayer } from "@repo/runtime/host";
+import { attentionLayer, SiteLayer, waitForExport } from "@repo/runtime/host";
 import {
   cloudflareMeaning,
   followChanges,
@@ -28,19 +28,9 @@ import { delivery } from "./delivery.ts";
 import { modules } from "./modules.ts";
 import { simulatedQueue } from "./simulation/queue.ts";
 
-const {
-  AI,
-  DB,
-  FILES,
-  IMAGES,
-  JOBS,
-  SEARCH,
-  SITE,
-  SITE_ADDRESS,
-  PAKSHI_KEY,
-  PAKSHI_SECRET,
-  VECTORS,
-} = bindings;
+const { AI, FILES, IMAGES, JOBS, SEARCH, SITE, SITE_ADDRESS, PAKSHI_KEY, PAKSHI_SECRET, VECTORS } =
+  bindings;
+const DB = waitForExport(bindings.DB);
 const key = Redacted.make(PAKSHI_KEY);
 
 const kernel = Layer.mergeAll(
@@ -85,10 +75,11 @@ const searchIndex = SEARCH
 
 /** The handlers of all modules, with the services that they use. What is lower knows nothing above. */
 const services = Layer.mergeAll(
-  SiteJobsLayer,
+  SiteLayer,
   staffLayer({ db: DB, secret: key }),
   accountsLayer,
   searchLayer,
+  colourCallsLayer,
   attentionLayer(modules),
 ).pipe(
   Layer.provideMerge(accountHooks),

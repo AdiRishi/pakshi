@@ -1,8 +1,9 @@
 import type { Json } from "@repo/definition";
-import { Call, Refusal } from "@repo/runtime";
+import { Call, Refusal, staffRefusal } from "@repo/runtime";
 import {
   answering,
   dispatcherOf,
+  inLanguage,
   messageReader,
   staffNeedsOf,
   type AnyCalls,
@@ -49,20 +50,21 @@ const forBrowser = <E, R>(work: Effect.Effect<Answer, E | Refusal, R>) =>
     const request = yield* HttpServerRequest.toWeb(yield* HttpServerRequest.HttpServerRequest).pipe(
       Effect.orDie,
     );
-    if (!isFromStudio(request))
-      return answerJson(
-        refusedAnswer(
-          new Refusal({ code: "not_allowed", message: "Only Studio's own pages can ask this." }),
-        ),
-        403,
-        [],
-      );
     const browser = (yield* Browsers).open(request);
+    if (!isFromStudio(request)) {
+      const strange = staffRefusal("not_allowed", {
+        en: "Only Studio's own pages can ask this.",
+        fr: "Seules les pages de Studio peuvent demander cela.",
+      });
+      return answerJson(refusedAnswer(strange), 403, []);
+    }
     const answer = yield* work.pipe(
       Effect.catchIf(Schema.is(Refusal), (refusal) => Effect.succeed(refusedAnswer(refusal))),
       Effect.provideService(Browser, browser),
     );
-    return answerJson(answer, 200, browser.newCookies());
+    const inTheirs =
+      "refused" in answer ? { refused: inLanguage(answer.refused, browser.language) } : answer;
+    return answerJson(inTheirs, 200, browser.newCookies());
   });
 
 /** What a browser can ask before anybody has signed in. */
@@ -75,14 +77,20 @@ export const answerSignIn = (() => {
 
 const signedInMember = Effect.gen(function* () {
   const member = yield* readMember;
-  return member ?? (yield* new Refusal({ code: "signed_out", message: "Sign in to go on." }));
+  return (
+    member ??
+    (yield* staffRefusal("signed_out", {
+      en: "Sign in to go on.",
+      fr: "Connectez-vous pour continuer.",
+    }))
+  );
 });
 
 /** Answers a request of Studio that isn't a call, such as one part of an upload. Every role may. */
 export const answerSignedIn = <R>(work: Effect.Effect<Json, Refusal, Call | R>) =>
   forBrowser(
     Effect.gen(function* () {
-      const staff = staffOf(yield* signedInMember);
+      const staff = staffOf(yield* signedInMember, (yield* Browser).language);
       return yield* answering(work).pipe(Effect.provideService(Call, { ...(yield* Call), staff }));
     }),
   );
@@ -103,10 +111,11 @@ export const answerStaff = (groups: readonly AnyCalls[]) => {
 
   const run = Effect.fnUntraced(function* (tag: string, input: Json, files: readonly File[]) {
     const member = yield* Member;
+    const { language } = yield* Browser;
     const needed = needs.get(tag);
     if (needed) yield* checkAccess(member, needed);
     return yield* answer(tag, input).pipe(
-      Effect.provideService(Call, { ...(yield* Call), files, staff: staffOf(member) }),
+      Effect.provideService(Call, { ...(yield* Call), files, staff: staffOf(member, language) }),
     );
   });
 

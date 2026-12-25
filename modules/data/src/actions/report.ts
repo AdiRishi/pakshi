@@ -1,6 +1,6 @@
 import { handlerName } from "@repo/definition";
 import { encode, refuseProblems } from "@repo/fields";
-import { Call, Refusal, Site } from "@repo/runtime";
+import { Call, staffRefusal, Site } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -19,7 +19,10 @@ export const runReport = Effect.fn("reports.run")(function* ({ name }: StaffInpu
   const { handlers, languages } = (yield* Call).release.definition;
   const report = handlers.reports.find((one) => one.name === name);
   if (!report)
-    return yield* new Refusal({ code: "not_found", message: "This report isn't there any more." });
+    return yield* staffRefusal("not_found", {
+      en: "This report isn't there any more.",
+      fr: "Ce rapport n'existe plus.",
+    });
   const extension = name.includes("|") ? (name.split("|")[0] ?? null) : null;
   const all = yield* (yield* Site)
     .run(handlerName("report", plainName(name), extension), {})

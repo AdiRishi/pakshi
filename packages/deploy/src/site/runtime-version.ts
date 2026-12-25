@@ -4,7 +4,9 @@ import * as Redacted from "effect/Redacted";
 
 import { fingerprint } from "../build/fingerprint.ts";
 import { type RuntimeBuild, runtimeCompatibility } from "../build/runtime-build.ts";
+import type { Asset } from "../cloudflare/assets.ts";
 import type { NewBinding, NewVersion, Version } from "../cloudflare/workers.ts";
+import { studioBinding, writeAssetsRecord } from "./assets-record.ts";
 import { secretNames } from "./copy-version.ts";
 import { type Label, writeLabel } from "./label.ts";
 import type { Names } from "./names.ts";
@@ -35,12 +37,16 @@ export const ownBindings = [
   "PAKSHI",
   "ASSETS",
   "VERSION",
+  studioBinding,
   "PAKSHI_KEY",
   "SIMULATED",
   sharedSecret,
   addressBinding,
   "PAKSHI_VERSION",
 ];
+
+/** A secret that Pakshi made, and that nobody has to know. */
+export const isOwnSecret = (name: string) => ownBindings.includes(name);
 
 export const readText = ({ bindings = [] }: Version, name: string) =>
   bindings.find((binding) => binding.name === name)?.text;
@@ -60,6 +66,7 @@ export function runtimeVersion(
     address,
     secret,
     label,
+    studio,
   }: {
     readonly live: Version;
     readonly database: string;
@@ -68,18 +75,21 @@ export function runtimeVersion(
     readonly address: string;
     readonly secret: Redacted.Redacted | null;
     readonly label: Label;
+    /** What `uploadAssets` gave for its files. */
+    readonly studio: { readonly proof: Redacted.Redacted; readonly kept: readonly Asset[] };
   },
 ): NewVersion {
   const inherited = secretNames(live).filter((name) => !(secret && name === sharedSecret));
   return {
     main: build.main,
-    modules: build.modules,
+    modules: [...build.modules, writeAssetsRecord(build.studio, studio.kept)],
     compatibility: runtimeCompatibility,
     bindings: [
       { type: "d1", name: "DB", id: database },
       { type: "queue", name: "JOBS", queue_name: names.jobs },
       { type: "r2_bucket", name: "FILES", bucket_name: names.bucket },
       { type: "images", name: "IMAGES" },
+      { type: "assets", name: studioBinding },
       { type: "send_email", name: "EMAIL" },
       ...(search === null
         ? []
@@ -98,7 +108,7 @@ export function runtimeVersion(
         ? []
         : [{ type: "secret_text", name: lastingKey, text: newKey() } as const]),
     ],
-    assets: null,
+    assets: { proof: studio.proof, workerFirst: true },
     tag: writeLabel(label),
   };
 }

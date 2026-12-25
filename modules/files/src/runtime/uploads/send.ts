@@ -1,4 +1,4 @@
-import { Call, Database, Refusal } from "@repo/runtime";
+import { Call, Database, staffRefusal } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import type * as Rpc from "effect/rpc/Rpc";
@@ -64,13 +64,16 @@ export const sendPart = Effect.fn("files.sendPart")(function* (
   if (!upload) return yield* noUpload();
   const size = sizeOf(upload.bytes, number);
   if (!body || size === 0)
-    return yield* new Refusal({ code: "invalid", message: "This file has no such part." });
+    return yield* staffRefusal("invalid", {
+      en: "This file has no such part.",
+      fr: "Ce fichier n'a pas cette partie.",
+    });
   const etag = yield* storage.putPart({ id, upload: upload.r2_upload, number, body, size }).pipe(
     Effect.catchTag("PartBroken", () =>
       Effect.fail(
-        new Refusal({
-          code: "condition",
-          message: "This part didn't arrive whole. Send it again.",
+        staffRefusal("condition", {
+          en: "This part didn't arrive whole. Send it again.",
+          fr: "Cette partie n'est pas arrivée en entier. Renvoyez-la.",
         }),
       ),
     ),

@@ -1,5 +1,5 @@
-import { runtimeWorker, startLocalRuntime } from "@pakshi/cli/local";
 import { visitorCookieName } from "@repo/definition";
+import { connectToRuntime } from "@repo/local/runtime-client";
 import { createStaffClient } from "@repo/staff-client";
 import { runWithStartContext } from "@tanstack/start-storage-context";
 
@@ -11,11 +11,13 @@ import type { ValueObject } from "./data/value.ts";
 import { partsOfSite, type AnySite } from "./define-site.ts";
 import { accountsClient, signInPath, type Account } from "./features/accounts.ts";
 import { callerOf } from "./runtime/calls.ts";
+import type { CloudflareStep, RunEvent, WorkflowsBinding } from "./runtime/cloudflare-workflows.ts";
 import { runIn, type Visitor } from "./runtime/context.ts";
 import { visitorOf } from "./runtime/cookies.ts";
 import type { Site } from "./site.ts";
-import { moveClock } from "./time.ts";
-import { createSiteWorker } from "./worker.ts";
+import { WorkflowRuns } from "./testing/workflow-runs.ts";
+import { moveClock, now } from "./time.ts";
+import { createSiteWorker, type SiteBindings } from "./worker.ts";
 
 type DefinitionOf<S> = S extends Site<infer D> ? D : never;
 type DataOf<S> = DefinitionOf<S>["data"];
@@ -66,44 +68,79 @@ export interface TestVisitor {
   fetch(path: `/${string}`, init?: RequestInit): Promise<Response>;
 }
 
-const address = "https://site.test";
-const secret = "test";
+/** A year with a job every minute would take an hour. A daily job still runs on each day of it. */
+const mostStops = 1000;
 const milliseconds = { minutes: 60_000, hours: 3_600_000, days: 86_400_000 };
 
-interface Pages {
+interface Fetcher {
   readonly fetch: (request: Request) => Promise<Response>;
 }
+interface Database<Statement> {
+  prepare(sql: string): Statement;
+  batch(statements: readonly Statement[]): Promise<object>;
+}
+/** What the plugin in vite.config.ts prepares for the tests of one file. */
+interface Stage {
+  /** The site's pages. */
+  readonly handler: Fetcher;
+  readonly bindings: SiteBindings & {
+    readonly WORKFLOWS: WorkflowsBinding;
+    /** The Runtime at its own address. */
+    readonly RUNTIME: Fetcher;
+    readonly DB: Database<object>;
+    readonly SITE_ADDRESS: string;
+  };
+  /** What the Runtime and Cloudflare Workflows call. */
+  site?: Fetcher & {
+    readonly runWorkflow: (event: RunEvent, step: CloudflareStep) => Promise<void>;
+  };
+}
 
-/** The plugin's setup file put them there. */
-function findPages(): Pages {
-  // SAFETY: Nothing else uses this symbol.
-  const found = (globalThis as { [name: symbol]: { readonly handler: Pages } | undefined })[
-    Symbol.for("pakshi/testing")
-  ];
-  if (!found)
+function findStage() {
+  // SAFETY: Only the plugin's setup file uses this symbol.
+  const stage = (globalThis as { [name: symbol]: Stage | undefined })[Symbol.for("pakshi/testing")];
+  if (!stage)
     throw new Error("Run the tests with Vitest, and put pakshi() into plugins in vite.config.ts.");
-  return found.handler;
+  if (stage.site)
+    throw new Error("A test file has one test site. Start another one in a file of its own.");
+  return stage;
 }
 
 /** Starts the real site with an empty database, simulated payments and an email inbox. */
 export async function startTestSite<S extends AnySite>(site: S): Promise<TestSite<S>> {
-  const worker = createSiteWorker({ site, handler: findPages() });
+  const stage = findStage();
+  const { PAKSHI, RUNTIME, DB, SITE_ADDRESS: address } = stage.bindings;
   const { definition } = partsOfSite(site);
   const secrets = Object.fromEntries(definition.secrets.map((name) => [name, `test-${name}`]));
-  const runtime = await startLocalRuntime({
-    worker: await runtimeWorker(),
-    address,
-    secret,
-    site: (request) => worker.fetch(request, bindings),
+  const runs = new WorkflowRuns(stage.bindings.WORKFLOWS);
+  const bindings = { ...stage.bindings, ...secrets, WORKFLOWS: runs.binding };
+  const worker = createSiteWorker({ site, handler: stage.handler });
+  stage.site = {
+    fetch: (request) => worker.fetch(request, bindings),
+    runWorkflow: (event, step) =>
+      runs.follow(event, () => worker.runWorkflow(event, runs.stepOf(event, step), bindings)),
+  };
+  const askRuntime = (request: Request) => PAKSHI.fetch(request);
+  const runtime = connectToRuntime({
+    send: (request) => RUNTIME.fetch(request),
+    address: "http://127.0.0.1",
+    write: (statements) => DB.batch(statements.map((statement) => DB.prepare(statement))),
   });
-  const bindings = { ...secrets, PAKSHI: { fetch: runtime.ask }, PAKSHI_SECRET: secret };
   await runtime.use(definition);
-  let ahead = 0;
+
+  /** Waits for everything that has something to do now: jobs, and what workflows do between sleeps. */
+  async function settle() {
+    do {
+      await runs.rest();
+      await runtime.settle();
+    } while (runs.areBusy);
+  }
 
   const run = async <T>(code: () => Promise<T>, request: Request, visitor: Visitor | null) => {
     const context = {
-      askRuntime: runtime.ask,
+      askRuntime,
       findSecret: (name: string) => secrets[name],
+      workflows: runs.binding,
       origin: address,
       page: "/",
       visitor,
@@ -123,7 +160,7 @@ export async function startTestSite<S extends AnySite>(site: S): Promise<TestSit
       },
       () => runIn(context, code),
     );
-    await runtime.settle();
+    await settle();
     return result;
   };
   const accounts = accountsClient({
@@ -132,7 +169,7 @@ export async function startTestSite<S extends AnySite>(site: S): Promise<TestSit
     ask: callerOf(null, signInPath(definition)),
   });
 
-  const staff = createStaffClient(runtime.askAsStaff);
+  const staff = createStaffClient({ send: runtime.askAsStaff });
   const [firstLanguage] = definition.languages;
 
   return {
@@ -151,7 +188,7 @@ export async function startTestSite<S extends AnySite>(site: S): Promise<TestSit
         files,
       );
       await staff.call("content.publish", { ...entry, languages: [language], revision });
-      await runtime.settle();
+      await settle();
       return { id };
     },
     async press(collection, action, id, input = {}) {
@@ -168,7 +205,7 @@ export async function startTestSite<S extends AnySite>(site: S): Promise<TestSit
         { collection, id, action, language: firstLanguage, input: encoded },
         files,
       );
-      await runtime.settle();
+      await settle();
       return message;
     },
     async report(name) {
@@ -186,7 +223,8 @@ export async function startTestSite<S extends AnySite>(site: S): Promise<TestSit
           : []),
       ].join("; ");
       const request = (path: string, init?: RequestInit) => {
-        const made = new Request(new URL(path, address), init);
+        // As Cloudflare hands over a visitor's request. A browser follows a redirect itself.
+        const made = new Request(new URL(path, address), { redirect: "manual", ...init });
         made.headers.set("Cookie", cookies);
         return made;
       };
@@ -201,15 +239,23 @@ export async function startTestSite<S extends AnySite>(site: S): Promise<TestSit
     },
     emails: runtime.emails,
     async advance(time) {
-      const now = Date.now() + ahead;
+      await settle();
+      let reached = now().getTime();
       const [amount = "0", unit = "days"] = time instanceof Date ? [] : time.split(" ");
       // SAFETY: The type of `time` only lets these units in.
-      const step = Number(amount) * milliseconds[unit as keyof typeof milliseconds];
-      const to = time instanceof Date ? time.getTime() : now + step;
-      ahead = to - Date.now();
-      moveClock(ahead);
-      await runtime.advanceTo(new Date(to));
+      const distance = Number(amount) * milliseconds[unit as keyof typeof milliseconds];
+      const end = time instanceof Date ? time.getTime() : reached + distance;
+      const shortest = (end - reached) / mostStops;
+      // One stop at a time, because the site's own clock has to move along.
+      while (reached < end) {
+        const next = Math.min(await runtime.nextTime(), runs.nextTime);
+        reached = Math.min(end, Math.max(next, Math.ceil(reached + shortest)));
+        moveClock(reached - Date.now());
+        await runtime.advanceTo(new Date(reached));
+        await settle();
+      }
     },
-    stop: runtime.stop,
+    // Vitest stops everything with the Worker in which the file runs.
+    stop: async () => {},
   };
 }

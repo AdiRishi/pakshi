@@ -20,6 +20,8 @@ import { DataStaffCalls } from "./contract/staff.ts";
 import { emit } from "./events/emit.ts";
 import { notify, notifyJob } from "./forms/notify.ts";
 import { questionsOf } from "./forms/questions.ts";
+import { importHandlers } from "./importing/handlers.ts";
+import { findMoved } from "./importing/old-paths.ts";
 import { collectionsToRead, currentPreview } from "./previews/previews.ts";
 import { publishDue, publishJob } from "./publishing/schedule.ts";
 import { get } from "./reading/get.ts";
@@ -41,6 +43,7 @@ const DataJobs = calls(publishJob, notifyJob, tidyJob);
 export const dataModule: Module<Database | Collections> = {
   id: "data",
   migrations: dataMigrations,
+  backup: { without: ["pakshi_previews"] },
   calls: DataCalls,
   staff: DataStaffCalls,
   jobs: DataJobs,
@@ -77,6 +80,7 @@ const CallsLayer = DataCalls.toLayer(
     "data.left": handle(left),
     "data.write": handle(write),
     "data.preview": handle(() => currentPreview),
+    "data.find_moved": handle(findMoved),
     "events.emit": handle(emit),
     "forms.questions": handle(questionsOf),
   })),
@@ -94,6 +98,7 @@ const JobsLayer = DataJobs.toLayer(
 export const dataLayer = Layer.mergeAll(
   CallsLayer,
   staffHandlers,
+  importHandlers,
   JobsLayer,
   Records.layer,
   Published.layer,

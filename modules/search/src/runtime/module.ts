@@ -19,6 +19,8 @@ type Services = Database | SearchIndex | Published | Jobs;
 export const searchModule: Module<Services> = {
   id: "search",
   migrations: siteMigrations,
+  // The index still has what the older records don't, so everything is looked at again.
+  backup: { afterwards: ["DELETE FROM pakshi_search_made_for"] },
   calls: SearchCalls,
   jobs: SearchJobs,
   prepare: ({ search }) =>

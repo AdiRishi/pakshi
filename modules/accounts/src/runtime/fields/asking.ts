@@ -1,11 +1,19 @@
 import { decimalsOf, labelOf, wireDate, wireMoney, type Json } from "@repo/definition";
-import { clockTimeOf, isOptional, keyOf, momentOf, storedOr, type Stored } from "@repo/fields";
-import { html, type formParts, type Part, type TextLanguage } from "@repo/pages";
+import {
+  clockTimeOf,
+  isOptional,
+  keyOf,
+  momentOf,
+  storedOr,
+  wordsFor,
+  type Stored,
+} from "@repo/fields";
+import { html, type formParts, type Part } from "@repo/pages";
+import type { TextLanguage } from "@repo/runtime";
 import * as Predicate from "effect/Predicate";
 
 import type { AccountField, AccountFields } from "./kinds.ts";
 import type { Faults } from "./values.ts";
-import { wordsFor } from "./words.ts";
 
 /** A visitor could send megabytes into a field without a length of its own. */
 const longestText = 5000;
@@ -135,7 +143,7 @@ export function askFor(fields: AccountFields, asking: Asking): readonly Part[] {
       name: inputName(name),
       label: labelOf(name, field),
       help: field.help,
-      error: fault && wordsFor(fault, language),
+      error: fault && wordsFor(fault)[language],
       optional: isOptional(field),
     };
     switch (field.kind) {

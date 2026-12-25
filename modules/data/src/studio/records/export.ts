@@ -2,7 +2,7 @@ import { Accounts } from "@repo/accounts";
 import { decimalsOf, labelOf, type FieldDefinition } from "@repo/definition";
 import { asText, filesIn, keyOf, type Stored, storedOr } from "@repo/fields";
 import { Files } from "@repo/files";
-import { Call, Refusal } from "@repo/runtime";
+import { Call, staffRefusal } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -49,11 +49,14 @@ export const exportRecords = Effect.fn("records.export")(function* (
     rows.push(...page.rows);
     cursor = page.nextCursor;
     if (rows.length > mostRows)
-      return yield* new Refusal({
-        code: "too_many",
-        message: `A file can have ${mostRows.toLocaleString("en")} rows. Narrow the list with a filter, for example by date.`,
-        collection: collection.name,
-      });
+      return yield* staffRefusal(
+        "too_many",
+        {
+          en: `A file can have ${mostRows.toLocaleString("en")} rows. Narrow the list with a filter, for example by date.`,
+          fr: `Un fichier peut avoir ${mostRows.toLocaleString("fr")} lignes. Réduisez la liste avec un filtre, par exemple par date.`,
+        },
+        { collection: collection.name },
+      );
   } while (cursor !== null);
 
   const fields = fieldsOf(definition);

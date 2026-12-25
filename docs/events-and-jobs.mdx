@@ -112,11 +112,13 @@ site.on("form.submitted", async ({ eventId, record }) => {
 ```
 
 - A workflow goes on where it was after a restart. A finished step isn't done again, and its answer is kept.
+- A step that throws is tried again for almost six hours. Then the run fails, and staff can start it again from that step in Studio.
 - Do everything that has an effect inside `step.do`. The code between the steps can run several times.
 - Give each step in a run its own name. In a loop, put the number or the ID in the name.
 - `step.sleep` takes a duration such as `"3 weeks"`, or a `Date`.
 - The same `id` starts a workflow once. `eventId` is a good one.
-- **A [backup](./deploy.mdx#back-up-and-restore) doesn't include runs that are still waiting.** For something that must not get lost, such as a contract that ends, keep the date in a record and look for it in a job.
+- **A deployment changes open runs.** A run that waits for more than a few minutes wakes up with the code that is live then, also after a rollback, and finds its finished steps by their names. So keep the names of the steps. For other steps, add a workflow with a new name, and keep the old one until its runs are done.
+- **A [backup](./recover-a-site.mdx#make-a-backup) doesn't include runs that are still waiting.** For something that must not get lost, such as a contract that ends, keep the date in a record and look for it in a job.
 
 ## Rules that cost people time
 

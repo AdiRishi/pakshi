@@ -21,10 +21,14 @@ const readEmail = Schema.decodeUnknownOption(deliverJob.payloadSchema);
 
 const explainJob: ExplainJob = (_, payload) => {
   const email = Option.getOrUndefined(readEmail(payload));
+  const subject = email?.subject ?? "";
   return {
     area: "records",
-    title: `${email?.to ?? "Somebody"} didn't get the email "${email?.subject ?? ""}"`,
-    advice: "Check the address.",
+    title: {
+      en: `${email?.to ?? "Somebody"} didn't get the email "${subject}"`,
+      fr: `${email?.to ?? "Quelqu'un"} n'a pas reçu l'e-mail « ${subject} »`,
+    },
+    advice: { en: "Check the address.", fr: "Vérifiez l'adresse." },
   };
 };
 

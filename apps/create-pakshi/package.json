@@ -13,7 +13,7 @@
     "linkDirectory": false
   },
   "scripts": {
-    "compile": "tsdown && node src/build-package.ts",
+    "compile": "build-package && node src/write-template.ts",
     "test": "vitest run --dir tests",
     "typecheck": "tsc --noEmit && tsc -p tests"
   },
@@ -22,7 +22,6 @@
     "@repo/packaging": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "catalog:",
-    "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },

@@ -9,6 +9,7 @@ import {
   type Version,
   type Worker,
 } from "../cloudflare/workers.ts";
+import { findWorkflow } from "../cloudflare/workflows.ts";
 import { NameTaken, NotDeployed } from "./errors.ts";
 import { readLabel, type Label } from "./label.ts";
 import { namesOf, type Names } from "./names.ts";
@@ -36,6 +37,8 @@ export interface FoundSite {
   readonly searchDatabase: string | null;
   readonly jobs: Queue | null;
   readonly deadJobs: Queue | null;
+  /** Only a site that has workflows gets it. */
+  readonly workflows: boolean;
 }
 
 export const foundWorker = (
@@ -69,6 +72,7 @@ export const lookAtSite = Effect.fn("lookAtSite")(function* (name: string) {
       bucket: findBucket(names.bucket),
       searchDatabase: findDatabase(names.searchDatabase),
       queues: findQueues([names.jobs, names.deadJobs]),
+      workflows: findWorkflow(names.workflows),
     },
     { concurrency: "unbounded" },
   );
@@ -86,7 +90,8 @@ export const lookAtSite = Effect.fn("lookAtSite")(function* (name: string) {
  * count as Pakshi's if one of the two Workers is. The site's Worker is made first and deleted last.
  */
 export const checkOwner = Effect.fnUntraced(function* (state: FoundSite) {
-  const { names, site, runtime, database, searchDatabase, bucket, jobs, deadJobs } = state;
+  const { names, site, runtime, database, searchDatabase, bucket, jobs, deadJobs, workflows } =
+    state;
   const workers = [site, runtime].flatMap((worker) => worker ?? []);
   const taken = workers.flatMap(({ ours, name }) => (ours ? [] : [`a Worker called ${name}`]));
   if (!workers.some(({ ours }) => ours)) {
@@ -95,6 +100,7 @@ export const checkOwner = Effect.fnUntraced(function* (state: FoundSite) {
     if (bucket !== null) taken.push(`a bucket called ${names.bucket}`);
     for (const queue of [jobs, deadJobs])
       if (queue) taken.push(`a queue called ${queue.queue_name}`);
+    if (workflows) taken.push(`a workflow called ${names.workflows}`);
   }
   if (taken.length) return yield* new NameTaken({ site: names.site, taken });
 });
