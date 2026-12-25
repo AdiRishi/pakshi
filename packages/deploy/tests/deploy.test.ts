@@ -3,7 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { expect, it } from "vitest";
 
 import { writeLabel } from "../src/site/label.ts";
-import { fakeAccount } from "./fake-account.ts";
+import { bindingOf, fakeAccount } from "./fake-account.ts";
 import { address, buildOf, oneWorkflow, openShop } from "./shop.ts";
 
 const search = { articles: ["title"] };
@@ -18,7 +18,12 @@ it("puts a site online, and says before what it will do", async () => {
   expect(plan.missing).toHaveLength(6);
   expect(shop.account.workers.size).toBe(0);
 
-  expect(await shop.deploy(buildOf("one"))).toEqual({ release: 1, address, changed: true });
+  expect(await shop.deploy(buildOf("one"))).toEqual({
+    release: 1,
+    address,
+    changed: true,
+    isEverywhere: true,
+  });
   expect(await shop.page()).toEqual(online("one", 1));
   expect(shop.activated()).toBe(1);
   expect(shop.account.workers.get("shop-runtime")?.cron).toEqual(["* * * * *"]);
@@ -26,7 +31,7 @@ it("puts a site online, and says before what it will do", async () => {
     { name: "shop-jobs", consumer: "shop-runtime", deadQueue: "shop-jobs-dead" },
     { name: "shop-jobs-dead", consumer: "shop-runtime" },
   ]);
-  expect(await shop.deploy(buildOf("one"))).toEqual({ release: 1, address, changed: false });
+  expect(await shop.deploy(buildOf("one"))).toMatchObject({ release: 1, changed: false });
 });
 
 it("keeps the scripts of the release before, and nothing else of it", async () => {
@@ -63,7 +68,11 @@ it("gives Studio to the Runtime, which answers every request for it", async () =
   const shop = openShop();
   const studio = () => {
     const version = shop.account.liveVersion("shop-runtime");
-    return { files: [...(version?.files.keys() ?? [])].toSorted(), first: version?.workerFirst };
+    return {
+      files: [...(version?.files.keys() ?? [])].toSorted(),
+      first: version?.workerFirst,
+      address: version && bindingOf(version, "STUDIO_ADDRESS")?.text,
+    };
   };
   for (const [index, runtime] of ["first", "second", "third"].entries())
     await shop.deploy(buildOf(`page-${index}`), runtime);
@@ -71,6 +80,8 @@ it("gives Studio to the Runtime, which answers every request for it", async () =
     // A page of Studio that is open during a deployment still loads its other scripts.
     files: ["/studio/assets/second.js", "/studio/assets/third.js", "/studio/index.html"],
     first: true,
+    // Emails to staff link there, and no request says what it is.
+    address: "https://shop-runtime.try.workers.dev",
   };
   expect(studio()).toEqual(expected);
   await shop.setSecret("STRIPE_SECRET_KEY", "sk_1");
@@ -95,16 +106,37 @@ it("lets another command give orders to the live Runtime", async () => {
 });
 
 it("says what is missing until the site's emails can go out", async () => {
-  const { account, checkSender } = openShop();
+  const { account, warnings } = openShop();
   const from = (address: string) => buildOf("one", { email: { from: address } });
-  expect(await checkSender(buildOf("one"))).toBeNull();
-  expect(await checkSender(from("Shop <hello@mail.shop.example>"))).toContain(
-    "The domain mail.shop.example of email.from can't send yet",
-  );
+  expect(await warnings(buildOf("one"))).toEqual([]);
+  expect(await warnings(from("Shop <hello@mail.shop.example>"))).toEqual([
+    expect.stringContaining("The domain mail.shop.example of email.from can't send yet"),
+  ]);
   account.zones.get("shop.example")?.add("mail.shop.example");
-  expect(await checkSender(from("Shop <hello@mail.shop.example>"))).toBeNull();
-  expect(await checkSender(from("hello@shop.example"))).toContain("can't send yet");
-  expect(await checkSender(from("hello@other.example"))).toContain("doesn't have the domain");
+  expect(await warnings(from("Shop <hello@mail.shop.example>"))).toEqual([]);
+  expect(await warnings(from("hello@shop.example"))).toEqual([
+    expect.stringContaining("can't send yet"),
+  ]);
+  expect(await warnings(from("hello@other.example"))).toEqual([
+    expect.stringContaining("doesn't have the domain"),
+  ]);
+});
+
+it("puts a site online without its payment keys, and connects them when they are set", async () => {
+  const shop = openShop();
+  const selling = buildOf("one", { payments: { currencies: { GBP: "stripe", EUR: "stripe" } } });
+  await shop.setSecret("STRIPE_ACCOUNT", "acct_1");
+  expect(await shop.warnings(selling)).toEqual([
+    expect.stringMatching(
+      /pay in GBP or EUR yet.*Stripe.*:\n {2}pakshi secret set STRIPE_SECRET_KEY$/u,
+    ),
+  ]);
+  await shop.deploy(selling);
+  expect(await shop.page()).toEqual(online("one", 1));
+
+  await shop.setSecret("STRIPE_SECRET_KEY", "sk_1");
+  expect(shop.activatedBy()).toBe(shop.account.liveVersion("shop-runtime")?.id);
+  expect(await shop.warnings(selling)).toEqual([]);
 });
 
 /**
@@ -189,17 +221,18 @@ it.each(moments)("never undoes another deployment (%s)", async (moment) => {
 it("changes nothing for a definition that the Runtime refuses", async () => {
   const shop = openShop();
   await shop.deploy(buildOf("one"), "old");
-  const selling = buildOf("two", { payments: { currencies: { GBP: "stripe" } } });
+  const selling = buildOf("two", { payments: { currencies: { GBP: "strype" } } });
   const runtime = shop.account.liveVersion("shop-runtime");
-  await expect(shop.deploy(selling, "new")).rejects.toThrow("pakshi secret set STRIPE_SECRET_KEY");
+  await expect(shop.deploy(selling, "new")).rejects.toThrow("strype");
   expect(await shop.page()).toEqual(online("one", 1));
   expect(shop.account.liveVersion("shop-runtime")).toBe(runtime);
   expect(shop.activated()).toBe(1);
 
-  // What the message says is enough, although the newest version of the Runtime isn't the live one.
+  // The newest version of the Runtime isn't the live one now, and a secret still goes to that.
   await shop.setSecret("STRIPE_SECRET_KEY", "sk_1");
-  await shop.deploy(selling, "new");
+  await shop.deploy(buildOf("two"), "new");
   expect(await shop.page()).toMatchObject({ page: "two", secrets: {} });
+  expect(shop.settingOfRuntime("STRIPE_SECRET_KEY")).toBe("sk_1");
 });
 
 it.each(["throw", "broken page"])(
@@ -270,10 +303,15 @@ it("never changes the key that sessions and signed addresses depend on", async (
   expect(shop.settingOfRuntime("PAKSHI_KEY")).toBe(key);
 });
 
-it("asks for a secret that the site reads before it changes anything", async () => {
+it("asks for the secrets that the site needs before it changes anything", async () => {
   const shop = openShop();
-  const build = buildOf("one", { secrets: ["CRM_KEY"] });
-  await expect(shop.deploy(build)).rejects.toThrow("pakshi secret set CRM_KEY");
+  const build = buildOf("one", {
+    secrets: ["CRM_KEY"],
+    accounts: { join: "anyone", signInWith: ["google"], fields: {} },
+  });
+  const asked = /CRM_KEY\n.*GOOGLE_CLIENT_ID\n.*GOOGLE_CLIENT_SECRET$/u;
+  expect(await shop.warnings(build)).toEqual([expect.stringMatching(asked)]);
+  await expect(shop.deploy(build)).rejects.toThrow(asked);
   expect(shop.account.workers.size).toBe(0);
 });
 

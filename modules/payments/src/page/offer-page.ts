@@ -34,8 +34,7 @@ export const showOffer = Effect.fnUntraced(function* (
     const until = Math.max(...shown.stops.map((plan) => plan.until));
     return yield* show(visit, {
       title: say.owned,
-      body: html`<h1>${say.owned}</h1>
-        <p class="lead">${say.ownedWhy(plans)}</p>
+      body: html`<p class="lead">${say.ownedWhy(plans)}</p>
         ${form(
           { to: path },
           ...shown.stops.map(({ id }) => hidden("stop", id)),
@@ -52,8 +51,7 @@ export const showOffer = Effect.fnUntraced(function* (
   const { money } = yield* writingFor(visit);
   return yield* show(visit, {
     title: payment.title,
-    body: html`<h1>${payment.title}</h1>
-      ${tried.trouble !== undefined && trouble(tried.trouble)}
+    body: html`${tried.trouble !== undefined && trouble(tried.trouble)}
       ${yield* describeOffer(visit, payment, offer)}
       ${form(
         { to: path },
@@ -97,7 +95,7 @@ export const showOffer = Effect.fnUntraced(function* (
 const describeOffer = Effect.fnUntraced(function* (visit: Visit, payment: Payment, offer: Offer) {
   const { say, money, date } = yield* writingFor(visit);
   const { language } = visit;
-  const { currency, every } = payment;
+  const { currency, every, lines } = payment;
   const { deal, credit, due, after, isAutomatic, stops, asksToStop } = offer;
   const price = credit > 0 && deal && !deal.waits ? due + credit : due;
   const first = deal?.waits ? say.dueOn(date(deal.starts)) : say.dueNow;
@@ -107,6 +105,13 @@ const describeOffer = Effect.fnUntraced(function* (visit: Visit, payment: Paymen
       language,
     );
   return html`<dl class="sums">
+      ${lines.map(
+        ({ title, minor }) =>
+          html`<div>
+            <dt>${title}</dt>
+            <dd>${money(minor, currency)}</dd>
+          </div>`,
+      )}
       ${
         credit > 0 &&
         html`<div>
@@ -124,7 +129,7 @@ const describeOffer = Effect.fnUntraced(function* (visit: Visit, payment: Paymen
       </div>
     </dl>
     ${deal?.waits && html`<p><strong>${say.nothingNow}</strong></p>`}
-    ${deal && !deal.waits && due === 0 && html`<p>${say.nothingNow} ${say.coveredUntil(date(deal.until))}</p>`}
+    ${deal && !deal.waits && due === 0 && html`<p>${say.nothingNow} ${(credit > 0 ? say.coveredUntil : say.freeUntil)(date(deal.until))}</p>`}
     ${
       after &&
       every &&

@@ -19,6 +19,9 @@ const en = {
   back: (title: string) => `Your money goes back: ${title}`,
   backWhy: (amount: string, title: string) =>
     `We're giving you back ${amount} for "${title}". It goes to the card or account that you paid with. Banks need up to ten days for that.`,
+  disputed: (title: string) => `Your bank took the money back: ${title}`,
+  disputedWhy: (amount: string, title: string) =>
+    `Your bank took back ${amount} for "${title}", because this payment was disputed. The money comes from your bank, so we don't send it to you again.`,
   late: (amount: string, title: string) =>
     `We received ${amount} for "${title}", but it was no longer available when the money arrived. You get all of it back, to the card or account that you paid with. Banks need up to ten days for that.`,
   failed: (title: string) => `Your payment didn't work: ${title}`,
@@ -58,6 +61,9 @@ const fr: typeof en = {
   back: (title) => `Votre remboursement : ${title}`,
   backWhy: (amount, title) =>
     `Nous vous rendons ${amount} pour « ${title} ». L'argent retourne sur la carte ou le compte avec lequel vous avez payé. Les banques ont besoin de dix jours au plus.`,
+  disputed: (title) => `Votre banque a repris l'argent : ${title}`,
+  disputedWhy: (amount, title) =>
+    `Votre banque a repris ${amount} pour « ${title} », car ce paiement a été contesté. L'argent vient de votre banque, nous ne vous le renvoyons donc pas.`,
   late: (amount, title) =>
     `Nous avons reçu ${amount} pour « ${title} », mais ce n'était plus disponible à l'arrivée de l'argent. Tout vous est rendu, sur la carte ou le compte avec lequel vous avez payé. Les banques ont besoin de dix jours au plus.`,
   failed: (title) => `Votre paiement n'a pas fonctionné : ${title}`,

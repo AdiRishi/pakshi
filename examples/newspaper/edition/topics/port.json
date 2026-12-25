@@ -1,0 +1,17 @@
+{
+  "fields": {
+    "name": "Le port",
+    "slug": "port",
+    "intro": "Ce qui entre à Port-Louis, ce qui en sort, et qui paie les quais."
+  },
+  "translations": {
+    "en": {
+      "fields": {
+        "name": "The port",
+        "slug": "the-port",
+        "intro": "What comes into Port Louis, what leaves, and who pays for the quays."
+      }
+    }
+  },
+  "oldAddresses": ["/tag/port/"]
+}

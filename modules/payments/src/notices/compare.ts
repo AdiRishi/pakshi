@@ -29,8 +29,14 @@ type Paid = History["paid"][number];
  * that time is as old as the backup, so everything that was paid since then is found again.
  */
 export const compareAll = Effect.gen(function* () {
-  const { save, alertStaff, solved } = yield* Books;
+  const { sql, save, alertStaff, solved } = yield* Books;
+  const { missing } = yield* Providers;
   for (const name of providersIn((yield* Call).release.definition)) {
+    // A company that the owner has yet to sign up with has no books, and nobody has to hear of it.
+    if ((yield* missing(name)).length) {
+      const [used] = yield* sql`SELECT 1 FROM payments_attempts WHERE provider = ${name} LIMIT 1`;
+      if (!used) continue;
+    }
     const compared = yield* compare(name).pipe(
       Effect.as(null),
       Effect.catchTag("ProviderUnclear", (error) =>

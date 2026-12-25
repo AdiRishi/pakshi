@@ -1,0 +1,17 @@
+{
+  "fields": {
+    "name": "L’eau",
+    "slug": "eau",
+    "intro": "Des réservoirs aux robinets."
+  },
+  "translations": {
+    "en": {
+      "fields": {
+        "name": "Water",
+        "slug": "water",
+        "intro": "Between the reservoirs and the taps."
+      }
+    }
+  },
+  "oldAddresses": ["/tag/eau/"]
+}

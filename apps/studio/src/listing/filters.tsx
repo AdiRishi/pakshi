@@ -1,5 +1,5 @@
 import { Popover } from "@base-ui/react/popover";
-import { wireDate, type FieldDefinition, type Json } from "@repo/definition";
+import { dayText, wireDate, type FieldDefinition, type Json } from "@repo/definition";
 import { ListFilter, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -12,7 +12,6 @@ import { nameOf, useDescribe } from "../fields/describe.ts";
 import { readObject, readText } from "../fields/values.ts";
 import { readMoment } from "../fields/values.ts";
 import { fromLocalInput, toLocalInput } from "../format/clock.ts";
-import { formatDay } from "../format/dates.ts";
 import { useClock } from "../shell/site.ts";
 import { mainFilter, type Usable } from "./main-filter.ts";
 import type { ChangeView, ListView, Where } from "./view.ts";
@@ -147,7 +146,7 @@ function Chosen({ name, field, value }: { name: string; field: FieldDefinition; 
     const day = (one: Json | undefined) => {
       const time = readMoment(one);
       const text = time === undefined ? readText(one) : toLocalInput(time, clock).slice(0, 10);
-      return text && formatDay(text, clock.locale);
+      return text && dayText(text, clock.locale);
     };
     const [from, until] = [day(range.gte), day(range.lte)];
     if (from && until) return is(`${from} – ${until}`);

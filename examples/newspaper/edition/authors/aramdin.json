@@ -1,0 +1,15 @@
+{
+  "fields": {
+    "name": "Anaïs Ramdin",
+    "role": "Images",
+    "bio": "Dessine et photographie pour toutes les rubriques."
+  },
+  "translations": {
+    "en": {
+      "fields": {
+        "role": "Pictures",
+        "bio": "Draws and photographs for every section."
+      }
+    }
+  }
+}

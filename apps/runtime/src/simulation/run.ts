@@ -83,6 +83,13 @@ export const readNextDue = atSimulatedTime(
   }),
 );
 
+/** Moves the clock to a time, does what is due by then, and says when something falls due next. */
+export const stepTo = Effect.fn("stepTo")(function* (time: number) {
+  yield* moveClockTo(time);
+  yield* settle;
+  return yield* readNextDue;
+});
+
 /** A year with a job every minute would take an hour. A daily job still runs on each day of it. */
 const mostStops = 1000;
 
@@ -91,14 +98,9 @@ export const advanceTo = Effect.fn("advanceTo")(function* (time: number) {
   yield* settle;
   let reached = yield* atSimulatedTime(Clock.currentTimeMillis);
   const step = (time - reached) / mostStops;
-  for (;;) {
-    const { at } = yield* readNextDue;
-    if (at === null) break;
-    reached = Math.max(at, Math.ceil(reached + step));
-    if (reached >= time) break;
-    yield* moveClockTo(reached);
-    yield* settle;
+  let { at } = yield* readNextDue;
+  while (reached < time) {
+    reached = Math.min(time, Math.max(at ?? time, Math.ceil(reached + step)));
+    ({ at } = yield* stepTo(reached));
   }
-  yield* moveClockTo(time);
-  yield* settle;
 });

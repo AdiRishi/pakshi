@@ -113,14 +113,19 @@ A [workflow](./events-and-jobs.mdx#do-something-over-several-days) sends as many
 
 ```tsx title="src/routes/letters.$token.tsx"
 import { createFileRoute, notFound } from "@tanstack/react-router";
+import { z } from "zod";
 
 import { checkLink, stopLetters } from "../letters";
 
 export const Route = createFileRoute("/letters/$token")({
+  validateSearch: z.object({ stopped: z.boolean().optional() }),
   server: {
     handlers: {
-      async POST({ params }) {
+      async POST({ params, request }) {
         if (!(await stopLetters(params.token))) return new Response("Not found", { status: 404 });
+        // The form below asks for a page. A mail service only wants to know that it worked.
+        if (new URL(request.url).searchParams.has("stopped"))
+          return new Response(null, { status: 303, headers: { Location: request.url } });
         return new Response("You get no more letters from us.");
       },
     },
@@ -132,8 +137,10 @@ export const Route = createFileRoute("/letters/$token")({
 });
 
 function Stop() {
+  const { stopped } = Route.useSearch();
+  if (stopped) return <h1>You get no more letters from us.</h1>;
   return (
-    <form method="post">
+    <form method="post" action="?stopped=true">
       <h1>No more letters?</h1>
       <button>Stop the letters</button>
     </form>
@@ -141,12 +148,12 @@ function Stop() {
 }
 ```
 
-The link opens a page with a button. The button and the mail service both send a `POST` to the same address.
+The link opens a page with a button. The button and the mail service both send a `POST` to the same address. The form adds `?stopped=true`, so that a person comes back to your page and not to a line of plain text. It works without JavaScript.
 
 ## Rules that cost people time
 
 - **Don't stop the letters when somebody only opens the page.** Mail services open links to look for viruses, so people would lose letters without a click. Do it in the `POST`.
-- **Answer the `POST` without a redirect, a sign-in or a second question.** It comes from the mail service and has no cookies.
+- **Answer the `POST` of the mail service without a redirect, a sign-in or a second question.** It has no cookies, and nobody sees the answer. Only the form of your page gets a redirect.
 - **`unsubscribe` is only for letters to many people.** Leave it out of receipts, reminders and bookings, because people need those.
 - **Put the link in the text too.** Some mail services show no button.
 - **Ask first where the law wants it.** In many countries, somebody has to say yes before they get adverts. Leave `default: true` out then. People turn letters on at `/pakshi/account`, which shows this field.

@@ -68,7 +68,7 @@ it("answers a search without Cloudflare", async () => {
       method: "POST",
       body: JSON.stringify({
         call: "search.find",
-        input: { words: "a garden", in: null, limit: 10, language: null },
+        input: { words: "a garden", in: null, limit: 10, languages: null },
         visitor: null,
         extension: null,
         run: null,

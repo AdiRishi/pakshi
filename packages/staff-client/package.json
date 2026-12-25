@@ -15,9 +15,9 @@
     "@repo/data": "workspace:*",
     "@repo/definition": "workspace:*",
     "@repo/files": "workspace:*",
-    "@repo/pages": "workspace:*",
     "@repo/payments": "workspace:*",
     "@repo/runtime": "workspace:*",
+    "@repo/shop": "workspace:*",
     "@repo/staff": "workspace:*"
   },
   "devDependencies": {

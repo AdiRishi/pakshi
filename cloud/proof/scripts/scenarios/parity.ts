@@ -77,28 +77,31 @@ async function importTalk({ cloud, project, passOn }: OpenProject) {
   });
   const id = "0198f000-0000-7000-8000-000000000001";
   const { languages } = await staff.call("import.open", { collection: "talks" });
-  await staff.call("import.save", {
-    collection: "talks",
-    source: "proof",
-    entry: {
-      id,
-      languages: [
-        {
-          language: languages[0],
-          values: {
-            title: "Bees in winter",
-            slug: "bees-in-winter",
-            body: "The colony gathers in a tight ball around the queen. The workers shiver to keep her warm, and they eat the honey that they stored in summer.",
-          },
-          seo: { title: null, description: null },
-          oldPaths: [],
+  const entry = {
+    id,
+    languages: [
+      {
+        language: languages[0],
+        values: {
+          title: "Bees in winter",
+          slug: "bees-in-winter",
+          body: "The colony gathers in a tight ball around the queen. The workers shiver to keep her warm, and they eat the honey that they stored in summer.",
         },
-      ],
-    },
+        seo: { title: null, description: null },
+        oldPaths: [],
+      },
+    ],
+  };
+  const saved = await staff.call("import.save", {
+    collection: "talks",
+    entries: [{ source: "proof", entry }],
   });
-  await staff.call("import.publish", { collection: "talks", id, languages, publishedAt: null });
+  const published = await staff.call("import.publish", {
+    collection: "talks",
+    entries: [{ id, languages, publishedAt: null }],
+  });
   const backup = await passOn(`${url}/deploy/backup`, { headers });
-  return { backup: backup.status };
+  return { saved, published, backup: backup.status };
 }
 
 async function openStudio({ openStudio: open }: OpenProject) {

@@ -1,0 +1,29 @@
+{
+  "fields": {
+    "title": "Les conseils de village veulent la moitié de leur budget avant mars",
+    "slug": "communes-budget-moitie-avant-mars",
+    "standfirst": "L’argent arrive en juillet, la saison des pluies commence en janvier. Quatorze conseils du sud écrivent la même lettre.",
+    "section": "Politique",
+    "photo": {
+      "file": "conseil.jpg",
+      "alt": "La façade d’une salle du conseil"
+    },
+    "photoCredit": "Dessin : Anaïs Ramdin / La Vigie",
+    "photoCaption": "La salle du conseil, un soir de vote.",
+    "authorIds": ["pseebaluck"],
+    "topicIds": [],
+    "body": "<p>La lettre tient sur une page. Quatorze conseils de village du sud demandent que la moitié de leur budget annuel soit versée avant la fin du mois de mars.</p><p>Aujourd’hui, l’argent arrive en juillet. Or les canaux se bouchent en janvier, et les routes s’ouvrent en février. Les conseils avancent l’argent, ou attendent.</p><p>À Surinam, le conseil a emprunté une pelleteuse l’an dernier et l’a payée cinq mois plus tard. Cette année, le propriétaire demande d’être payé d’avance.</p><p>La réponse est attendue à la mi-janvier.</p>"
+  },
+  "publishedAt": "2026-12-25T06:10",
+  "translations": {
+    "en": {
+      "fields": {
+        "title": "Village councils want half their budget before March",
+        "slug": "village-councils-half-budget-before-march",
+        "standfirst": "The money comes in July, and the rains start in January. Fourteen councils in the south are sending the same letter.",
+        "photoCaption": "The council room on the evening of a vote.",
+        "body": "<p>The letter fits on one page. Fourteen village councils in the south ask for half of their yearly budget before the end of March.</p><p>Today the money arrives in July. But drains clog up in January, and roads break open in February. The councils pay in advance, or they wait.</p><p>In Surinam, the council borrowed a digger last year and paid for it five months later. This year the owner wants the money first.</p><p>An answer is expected in the middle of January.</p>"
+      }
+    }
+  }
+}

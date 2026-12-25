@@ -1,0 +1,15 @@
+{
+  "fields": {
+    "name": "Olivier Sooben",
+    "role": "Sport",
+    "bio": "Court le matin, écrit l’après-midi."
+  },
+  "translations": {
+    "en": {
+      "fields": {
+        "role": "Sport",
+        "bio": "Runs in the morning, writes in the afternoon."
+      }
+    }
+  }
+}

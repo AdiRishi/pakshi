@@ -1,0 +1,29 @@
+{
+  "fields": {
+    "title": "Rodrigues : le miel de l’année tient dans quatre cents bocaux",
+    "slug": "rodrigues-miel-quatre-cents-bocaux",
+    "standfirst": "Trois mois sans pluie ont fait tomber les fleurs d’eucalyptus. Les apiculteurs gardent la moitié de la récolte pour les abeilles.",
+    "section": "Société",
+    "photo": {
+      "file": "rodrigues.jpg",
+      "alt": "Les collines de Rodrigues et une barque"
+    },
+    "photoCredit": "Dessin : Anaïs Ramdin / La Vigie",
+    "photoCaption": "Les ruches sont au-dessus de Port-Mathurin.",
+    "authorIds": ["jfelicite"],
+    "topicIds": ["rodrigues"],
+    "body": "<p>D’habitude, la coopérative remplit deux mille bocaux. Cette année, elle en a collé quatre cents étiquettes, et il en reste.</p><p>Il n’a pas plu de septembre à novembre. Les eucalyptus ont fleuri dix jours au lieu de cinq semaines. Les apiculteurs ont laissé la moitié du miel dans les ruches, pour que les abeilles passent l’été.</p><p>Le bocal se vend 450 roupies au marché du samedi, un par personne.</p>"
+  },
+  "publishedAt": "2026-12-24T17:20",
+  "translations": {
+    "en": {
+      "fields": {
+        "title": "Rodrigues: this year’s honey fits into four hundred jars",
+        "slug": "rodrigues-honey-four-hundred-jars",
+        "standfirst": "Three months without rain brought down the eucalyptus flowers. Beekeepers leave half of the harvest to the bees.",
+        "photoCaption": "The hives stand above Port Mathurin.",
+        "body": "<p>Most years, the cooperative fills two thousand jars. This year it printed four hundred labels, and some are left.</p><p>It didn’t rain between September and November. The eucalyptus trees flowered for ten days and not for five weeks. The beekeepers left half of the honey in the hives, so that the bees get through the summer.</p><p>A jar costs 450 rupees at the Saturday market, one for each person.</p>"
+      }
+    }
+  }
+}

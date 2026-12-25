@@ -1,3 +1,5 @@
+import { mostInOneGo } from "@repo/files/sizes";
+
 import type { Input, Output, StaffCall } from "./contracts.ts";
 import { StaffCallFailed } from "./errors.ts";
 
@@ -6,7 +8,7 @@ type Uploaded = Output<StaffCall, "files.finish_upload">;
 export interface UploadOptions {
   /** From the field that the file is for. */
   readonly accepts: Input<StaffCall, "files.start_upload">["accepts"];
-  /** Gets the ID that `files.cancel_upload` takes. */
+  /** Gets the ID that `files.cancel_upload` takes. A small file has none, and only `signal` stops it. */
   readonly onStart?: (id: string) => void;
   /** Gets a number from 0 to 1 after each part. */
   readonly onProgress?: (share: number) => void;
@@ -14,6 +16,11 @@ export interface UploadOptions {
 }
 
 interface Steps {
+  readonly sendWhole: (
+    file: File,
+    accepts: UploadOptions["accepts"],
+    signal?: AbortSignal,
+  ) => Promise<Uploaded>;
   readonly start: (
     input: Input<StaffCall, "files.start_upload">,
   ) => Promise<Output<StaffCall, "files.start_upload">>;
@@ -34,7 +41,7 @@ const wait = (seconds: number) =>
     setTimeout(resolve, seconds * 1000);
   });
 
-async function persist(send: () => Promise<void>, signal: AbortSignal | undefined) {
+async function persist<Answer>(send: () => Promise<Answer>, signal: AbortSignal | undefined) {
   for (const seconds of waits) {
     try {
       return await send();
@@ -47,14 +54,20 @@ async function persist(send: () => Promise<void>, signal: AbortSignal | undefine
 }
 
 /**
- * Sends a file in parts. When it gives up because the connection is gone, starting the same file
+ * Sends a small file whole, and any other in parts. When it gives up because the connection is gone, starting the same file
  * again goes on where it stopped, also after the page was closed.
  */
-export async function uploadInParts(
+export async function uploadFile(
   file: File,
   { accepts, onStart, onProgress, signal }: UploadOptions,
-  { start, sendPart, finish }: Steps,
+  { sendWhole, start, sendPart, finish }: Steps,
 ): Promise<Uploaded> {
+  if (file.size <= mostInOneGo) {
+    onProgress?.(0);
+    const uploaded = await persist(() => sendWhole(file, accepts, signal), signal);
+    onProgress?.(1);
+    return uploaded;
+  }
   const { id, partBytes, arrived } = await start({
     name: file.name,
     type: file.type,

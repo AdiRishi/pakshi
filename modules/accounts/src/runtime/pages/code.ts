@@ -6,7 +6,6 @@ import {
   hidden,
   html,
   leave,
-  returnAddress,
   show,
   type NewCookie,
   type Visit,
@@ -17,7 +16,7 @@ import { findSession } from "../sessions/sessions.ts";
 import { findAttempt, hasTriesLeft, readCode, tryCode, type Attempt } from "../sign-in/attempt.ts";
 import { continueAs } from "../sign-in/proof.ts";
 import { accountRoute, type PageServices } from "./route.ts";
-import { showSignIn, signInAddress, signInPath, textIn } from "./sign-in.ts";
+import { addressAfter, showSignIn, signInAddress, signInPath, textIn } from "./sign-in.ts";
 import { texts } from "./texts.ts";
 
 const codePath = `${signInPath}/code` as const;
@@ -26,8 +25,9 @@ export const detailsPath = `${signInPath}/details` as const;
 const showCodeForm = (visit: Visit, { email, return_to }: Attempt, isWrong: boolean) => {
   const say = texts[visit.language.texts];
   const parts = formParts(visit.language.texts);
-  const body = html`<h1>${say.codeTitle}</h1>
-    <p class="lead">${say.codeLead.before}<strong>${email}</strong>${say.codeLead.after}</p>
+  const body = html`<p class="lead">
+      ${say.codeLead.before}<strong>${email}</strong>${say.codeLead.after}
+    </p>
     ${formTo(
       { to: codePath },
       hidden("returnTo", return_to),
@@ -84,7 +84,7 @@ export const goOnAs = Effect.fnUntraced(function* (
  * knows where they came from.
  */
 export const startAgain = Effect.fnUntraced(function* (visit: Visit, form: FormData) {
-  const address = returnAddress(visit, textIn(form, "returnTo"));
+  const address = yield* addressAfter(visit, textIn(form, "returnTo"));
   if (yield* Effect.orDie(findSession)) return yield* leave(visit, address);
   const say = texts[visit.language.texts];
   return yield* showSignIn(visit, address.href, { status: 410, problem: say.over });

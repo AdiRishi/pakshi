@@ -1,42 +1,48 @@
 import { Database } from "@repo/runtime";
 import * as Effect from "effect/Effect";
-import type { Statement } from "effect/sql/Statement";
 
 import { type ImportedEntry, normalPath } from "../contract/importing.ts";
-import type { EntryName } from "../publishing/draft.ts";
 import { pathOf } from "../reading/pages.ts";
 import { addressesOf, parseAddresses } from "../reading/rows.ts";
 import { Collections } from "../schema/collections.ts";
 
-const pathsOf = ({ languages }: ImportedEntry) =>
+const pathsOf = ({ id, languages }: ImportedEntry) =>
   languages.flatMap(({ language, oldPaths }) =>
-    oldPaths.map((path) => ({ language, path: normalPath(path) })),
+    oldPaths.map((path) => ({ id, language, path: normalPath(path) })),
   );
 
-/** Replaces the old addresses of an entry. */
-export const keepOldPaths = Effect.fnUntraced(function* (collection: string, entry: ImportedEntry) {
-  const { sql } = yield* Database;
-  const statements: Statement<object>[] = [
-    sql`DELETE FROM pakshi_old_paths WHERE collection = ${collection} AND entry = ${entry.id}`,
-  ];
-  for (const { path, language } of pathsOf(entry))
-    statements.push(
-      sql`INSERT OR REPLACE INTO pakshi_old_paths (path, collection, entry, language)
-        VALUES (${path}, ${collection}, ${entry.id}, ${language})`,
-    );
-  return statements;
-});
-
-/** Those that lead to another entry already. */
-export const findTakenPaths = Effect.fnUntraced(function* (
-  { collection }: Pick<EntryName, "collection">,
-  entry: ImportedEntry,
+/** Replaces the old addresses of some entries. */
+export const keepOldPaths = Effect.fnUntraced(function* (
+  collection: string,
+  entries: readonly ImportedEntry[],
 ) {
   const { sql } = yield* Database;
-  const rows = yield* sql<{ path: string }>`SELECT path FROM pakshi_old_paths
-    WHERE path IN (SELECT value FROM json_each(${JSON.stringify(pathsOf(entry).map(({ path }) => path))}))
-      AND NOT (collection = ${collection} AND entry = ${entry.id})`;
-  return rows.map(({ path }) => path);
+  return [
+    sql<object>`DELETE FROM pakshi_old_paths WHERE collection = ${collection}
+      AND entry IN (SELECT value FROM json_each(${JSON.stringify(entries.map(({ id }) => id))}))`,
+    sql<object>`INSERT OR REPLACE INTO pakshi_old_paths (path, collection, entry, language)
+      SELECT value ->> 'path', ${collection}, value ->> 'id', value ->> 'language'
+      FROM json_each(${JSON.stringify(entries.flatMap(pathsOf))})`,
+  ];
+});
+
+/** Says which paths of an entry lead to another one already. */
+export const findTakenPaths = Effect.fnUntraced(function* (
+  collection: string,
+  entries: readonly ImportedEntry[],
+) {
+  const { sql } = yield* Database;
+  const paths = entries.flatMap(pathsOf).map(({ path }) => path);
+  const rows = yield* sql<{ path: string; collection: string; entry: string }>`
+    SELECT path, collection, entry FROM pakshi_old_paths
+    WHERE path IN (SELECT value FROM json_each(${JSON.stringify(paths)}))`;
+  return (entry: ImportedEntry) => {
+    const own = new Set(pathsOf(entry).map(({ path }) => path));
+    return rows
+      .filter((row) => own.has(row.path))
+      .filter((row) => row.collection !== collection || row.entry !== entry.id)
+      .map(({ path }) => path);
+  };
 });
 
 /** Finds the page of an entry by where it was on another website. */

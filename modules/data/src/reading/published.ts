@@ -1,18 +1,22 @@
 import type { Accounts, CurrentAccount } from "@repo/accounts";
 import { textOf } from "@repo/fields";
 import type { Files } from "@repo/files";
-import { Call, Database } from "@repo/runtime";
+import { Call, Database, type Refusal } from "@repo/runtime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type { SqlError } from "effect/sql/SqlError";
 
-import type { Row } from "../contract/index.ts";
+import type { DataInput, Row } from "../contract/index.ts";
+import { collectionsToRead } from "../previews/previews.ts";
 import type { EntryNames } from "../published-changes.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
 import { identifier, literal } from "../schema/text.ts";
+import { get } from "./get.ts";
 import { list } from "./list.ts";
+import { present } from "./present.ts";
 import { columnsOf, storedIn, type SavedRow } from "./rows.ts";
+import { chooseLanguage } from "./scope.ts";
 import { textsIn, type FieldText } from "./texts.ts";
 
 export interface EntryTexts {
@@ -32,6 +36,21 @@ type Services = Database | Files | Accounts | CurrentAccount | Collections;
 export class Published extends Context.Service<
   Published,
   {
+    /** One entry as `data.get` finds it, also a draft that this browser previews. */
+    readonly find: (
+      collection: string,
+      by: DataInput<"data.get">["by"],
+      language: string | null,
+    ) => Effect.Effect<Row | null, Refusal | SqlError, Call>;
+    /** A page of entries as `data.list` answers, the newest first. */
+    readonly list: (
+      collection: string,
+      page: Pick<DataInput<"data.list">, "language" | "limit" | "cursor">,
+    ) => Effect.Effect<
+      { readonly items: readonly Row[]; readonly nextCursor: string | null },
+      Refusal | SqlError,
+      Call
+    >;
     /** The entries as a list shows them, by their ID. One that isn't published is left out. */
     readonly read: (
       collection: string,
@@ -55,27 +74,37 @@ export class Published extends Context.Service<
       const { sql } = yield* Database;
       const inModule = <A, E>(work: Effect.Effect<A, E, Services | Call>) =>
         Effect.provideContext(work, services);
-      const find = (name: string) => Effect.orDie(findCollection(name));
+      const open = (name: string) => Effect.orDie(findCollection(name));
+      const asVisitors = { mine: false, include: [], withPrivate: false } as const;
 
       return Published.of({
-        read: (collection, ids, language) =>
-          list({
-            collection,
-            language,
-            where: { id: { in: ids } },
-            mine: false,
-            include: [],
-            withPrivate: false,
-            orderBy: [],
-            limit: ids.length,
-            cursor: null,
-          }).pipe(
-            Effect.catchTags({ Refusal: Effect.die, RuleBroken: Effect.die }),
-            Effect.map(({ items }) => new Map(items.map((item) => [textOf(item.id), item]))),
+        find: (collection, by, language) =>
+          get({ ...asVisitors, collection, by, language }).pipe(
+            Effect.provideServiceEffect(Collections, collectionsToRead),
+            Effect.catchTag("RuleBroken", Effect.die),
             inModule,
           ),
+        list: (collection, page) =>
+          list({ ...asVisitors, ...page, collection, where: {}, orderBy: [] }).pipe(
+            Effect.provideServiceEffect(Collections, collectionsToRead),
+            Effect.catchTag("RuleBroken", Effect.die),
+            inModule,
+          ),
+        read: Effect.fnUntraced(function* (name, ids, asked) {
+          if (!ids.length) return new Map();
+          const collection = yield* open(name);
+          const language = yield* Effect.orDie(chooseLanguage(asked));
+          // Ordered by nothing, or SQLite walks through the whole collection to save the sorting.
+          const rows = yield* sql.unsafe<SavedRow>(
+            `SELECT ${columnsOf(collection, "e", false)} FROM json_each(?) wanted
+              CROSS JOIN ${collection.source} e ON e.id = wanted.value AND e.language = ?`,
+            [JSON.stringify(ids), language],
+          );
+          const shown = yield* present(collection, rows, { withPrivate: false, whole: false });
+          return new Map(shown.map((item) => [textOf(item.id), item]));
+        }, inModule),
         texts: Effect.fnUntraced(function* (name, ids, { fields, languages }) {
-          const collection = yield* inModule(find(name));
+          const collection = yield* inModule(open(name));
           const rows = yield* sql.unsafe<SavedRow>(
             `SELECT ${columnsOf(collection, "e", true)} FROM ${identifier(collection.table)} e
               WHERE e.id IN (SELECT value FROM json_each(?))
@@ -89,7 +118,7 @@ export class Published extends Context.Service<
           }));
         }),
         names: Effect.fnUntraced(function* (name) {
-          const { table } = yield* inModule(find(name));
+          const { table } = yield* inModule(open(name));
           return sql.unsafe(
             `SELECT DISTINCT ${literal(name)} AS collection, id FROM ${identifier(table)}`,
           );

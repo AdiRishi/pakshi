@@ -11,63 +11,87 @@ import { fieldsOf, type Collection } from "../schema/layout.ts";
  * An address that an entry gets when it is published. One for all languages takes the slug in each
  * of them, so two entries can't have the same one when a slug gets languages of its own.
  */
-interface Address {
+export interface Address {
+  readonly entry: string;
   readonly field: string;
   /** Empty for a slug that all languages share. */
   readonly language: string;
   readonly slug: string;
+}
+interface ChosenAddress extends Address {
   /** Pakshi made it, so it can make another if somebody else has just taken this one. */
   readonly isMade: boolean;
 }
 
+const canBothHave = (one: Pick<Address, "language">, other: Pick<Address, "language">) =>
+  one.language !== other.language && one.language !== "" && other.language !== "";
+
 /**
- * Chooses the slugs of an entry: what staff wrote, or else the address that it has, because that
+ * Chooses the slugs of some entries: what staff wrote, or else the address that it has, because that
  * stays when the title changes, or else one from the title.
  */
 export const chooseAddresses = Effect.fnUntraced(function* (
   collection: Collection,
-  id: string,
-  values: ReadonlyMap<string, Stored>,
+  entries: readonly { readonly id: string; readonly values: ReadonlyMap<string, Stored> }[],
 ) {
   const { sql } = yield* Database;
   const { name } = collection;
   const [first] = (yield* Call).release.definition.languages;
   const slugs = slugFields(fieldsOf(collection.definition));
   if (!slugs.length) return [];
-  const own = yield* sql<{ field: string; language: string; slug: string }>`
-    SELECT field, language, slug FROM pakshi_addresses
-    WHERE collection = ${name} AND entry = ${id} ORDER BY since DESC`;
+  const own = Map.groupBy(
+    yield* sql<Address>`SELECT entry, field, language, slug FROM pakshi_addresses
+      WHERE collection = ${name}
+        AND entry IN (SELECT value FROM json_each(${JSON.stringify(entries.map(({ id }) => id))}))
+      ORDER BY since DESC`,
+    ({ entry }) => entry,
+  );
 
-  const chosen: Address[] = [];
-  for (const { field, key, from, translated } of slugs) {
-    for (const [index, [language, stored]] of [...values].entries()) {
-      if (!translated && index > 0) continue;
-      const inLanguage = translated ? language : "";
-      const add = (slug: string, isMade: boolean) =>
-        chosen.push({ field, language: inLanguage, slug, isMade });
-      const written = stored[key];
-      if (written !== null && written !== undefined) {
-        add(textOf(written), false);
-        continue;
-      }
-      // It may be from before the slug had languages of its own, or from when it still had them.
-      const known = own.filter((one) => one.field === field);
-      const kept =
-        known.find((one) => one.language === "" || one.language === (inLanguage || first)) ??
-        (translated ? undefined : known[0]);
-      if (kept) {
-        add(kept.slug, false);
-        continue;
-      }
-      const base = toSlug(textOf(stored[from])) || id;
-      const taken = yield* sql<{ slug: string }>`SELECT slug FROM pakshi_addresses
-        WHERE collection = ${name} AND field = ${field} AND (language IN ('', ${inLanguage}) OR ${inLanguage} = '')
-          AND entry <> ${id} AND slug >= ${base} AND slug < ${`${base}.`}`;
-      const others = new Set(taken.map(({ slug }) => slug));
-      let slug = base;
+  const wanted = entries.flatMap(({ id: entry, values }) =>
+    slugs.flatMap(({ field, key, from, translated }) =>
+      [...values].slice(0, translated ? undefined : 1).map(([language, stored]) => {
+        const written = stored[key];
+        // It may be from before the slug had languages of its own, or from when it still had them.
+        const known = own.get(entry)?.filter((one) => one.field === field) ?? [];
+        const kept =
+          known.find(
+            ({ language: one }) => one === "" || one === (translated ? language : first),
+          ) ?? (translated ? undefined : known[0]);
+        return {
+          entry,
+          field,
+          language: translated ? language : "",
+          slug: written !== null && written !== undefined ? textOf(written) : kept?.slug,
+          base: toSlug(textOf(stored[from])) || entry,
+        };
+      }),
+    ),
+  );
+  const toMake = wanted.flatMap(({ slug, field, base }) =>
+    slug === undefined ? [{ field, base }] : [],
+  );
+  const taken = toMake.length
+    ? yield* sql<Address>`SELECT DISTINCT a.entry, a.field, a.language, a.slug
+        FROM json_each(${JSON.stringify(toMake)}) w CROSS JOIN pakshi_addresses a
+        ON a.collection = ${name} AND a.field = w.value ->> 'field'
+          AND a.slug >= w.value ->> 'base' AND a.slug < (w.value ->> 'base') || '.'`
+    : [];
+
+  const known = wanted.flatMap(({ entry, field, language, slug }) =>
+    slug === undefined ? [] : [{ entry, field, language, slug }],
+  );
+  const chosen: ChosenAddress[] = [];
+  for (const { base, slug: own, ...address } of wanted) {
+    const others = new Set(
+      [...taken, ...known, ...chosen]
+        .filter((other) => other.entry !== address.entry && other.field === address.field)
+        .filter((other) => !canBothHave(other, address))
+        .map(({ slug }) => slug),
+    );
+    let slug = own ?? base;
+    if (own === undefined)
       for (let number = 2; others.has(slug); number += 1) slug = `${base}-${number}`;
-      add(slug, true);
-    }
+    chosen.push({ ...address, slug, isMade: own === undefined });
   }
   return chosen;
 });
@@ -80,14 +104,16 @@ const slugFields = (fields: Fields) =>
     return [{ field, key: keyOf(field, options), from, translated: isTranslated(options) }];
   });
 
-/** The values of one language with the slugs that it gets. */
+/** The values of an entry in one language with the slugs that it gets. */
 export function withSlugs(
   { fields }: Collection,
+  entry: string,
   values: Stored,
   language: string,
   addresses: readonly Address[],
 ): Stored {
   const slugs = addresses
+    .filter((address) => address.entry === entry)
     .filter((address) => address.language === "" || address.language === language)
     .flatMap(({ field, slug }) => {
       const key = fields.get(field)?.key;
@@ -96,19 +122,18 @@ export function withSlugs(
   return { ...values, ...Object.fromEntries(slugs) };
 }
 
-/** Gives the addresses to the entry. The ones that it had before go on leading to it. */
+/** Gives the addresses to their entries. The ones that those had before go on leading to them. */
 export const takeAddresses = Effect.fnUntraced(function* (
   { name }: Collection,
-  id: string,
   addresses: readonly Address[],
   now: number,
 ) {
   const { sql } = yield* Database;
   const refuse = yield* refuseIf;
-  return addresses.flatMap(({ field, language, slug }): readonly Statement<object>[] => [
+  return addresses.flatMap(({ entry, field, language, slug }): readonly Statement<object>[] => [
     sql`INSERT INTO pakshi_addresses (collection, field, language, slug, entry, since)
-      SELECT ${name}, ${field}, ${language}, ${slug}, ${id}, max(${now}, coalesce(max(since) + 1, 0))
-      FROM pakshi_addresses WHERE collection = ${name} AND entry = ${id}
+      SELECT ${name}, ${field}, ${language}, ${slug}, ${entry}, max(${now}, coalesce(max(since) + 1, 0))
+      FROM pakshi_addresses WHERE collection = ${name} AND entry = ${entry}
       ON CONFLICT DO UPDATE SET since = excluded.since WHERE entry = excluded.entry`,
     refuse(
       new Refusal({
@@ -125,7 +150,7 @@ export const takeAddresses = Effect.fnUntraced(function* (
       `SELECT 1 FROM pakshi_addresses
         WHERE collection = ? AND field = ? AND (language IN ('', ?) OR ? = '') AND slug = ?
           AND entry <> ?`,
-      [name, field, language, language, slug, id],
+      [name, field, language, language, slug, entry],
     ),
   ]);
 });

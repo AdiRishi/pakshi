@@ -77,7 +77,7 @@ site.job("remind-helpers", {
 - **In an event or a job, a repeated run doesn't send the same email twice.** Use `once` to keep it to one across different runs.
 - **For a letter to many people,** pass `unsubscribe`, so that mail services show a button that stops the letters. [Letters to everybody](./letters.mdx) has the whole example.
 - **Never let a visitor choose both the address and the words.** Somebody would use your site to send adverts.
-- **Pakshi already sends some emails:** sign-in codes, receipts, failed renewals, bills that need approval, sent orders, and notices of a [form](./forms.mdx). Don't write these again.
+- **Pakshi already sends some emails:** sign-in codes, receipts, money that goes back, failed renewals, bills that need approval, sent orders, and notices of a [form](./forms.mdx). Staff also get invitations and links for a new password. Don't write these again. Those to staff are in the language that each person uses in Studio. An email that you send to `"staff"` is as you wrote it.
 - **Nothing leaves your computer** in development and in tests. `npm run dev` prints each email in the terminal, with its address, its subject and its text, so codes and links are there. A test reads them with [`local.emails()`](./testing.mdx).
 
 ## Before the site goes online

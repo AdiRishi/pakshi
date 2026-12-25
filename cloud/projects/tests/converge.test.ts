@@ -27,7 +27,7 @@ it("deploys a project, changes it and goes back", async () => {
 
 /** Runs something for a process that dies at the first request, at the second, and so on. */
 async function dieEverywhere(dieAt: (at: number) => Promise<boolean>) {
-  const died = await Promise.all(Array.from({ length: 100 }, (_, index) => dieAt(index + 1)));
+  const died = await Promise.all(Array.from({ length: 200 }, (_, index) => dieAt(index + 1)));
   expect(died.filter(Boolean).length).toBeGreaterThan(10);
   // Otherwise there are requests at which nobody has died yet.
   expect(died.at(-1)).toBe(false);
@@ -199,21 +199,15 @@ it("asks for a secret before it changes anything, and keeps it from then on", as
   expect(await walks.page()).toMatchObject({ page: "two", secrets: { CRM_KEY: "b" } });
 });
 
-it("asks for the keys of a payment provider before visitors get the build", async () => {
+it("brings a site online without its payment keys, and never shows them to its code", async () => {
   const walks = await openWalks();
-  await walks.deploy(buildOf("one"));
-  const selling = buildOf("two", { payments: { currencies: { GBP: "stripe" } } });
-  expect(await walks.deploy(selling)).toEqual({
-    status: "refused",
-    reason: expect.stringContaining("pakshi secret set STRIPE_SECRET_KEY"),
-  });
-  expect(await walks.page()).toEqual(online("one", 1));
+  const selling = buildOf("one", { payments: { currencies: { GBP: "stripe" } } });
+  expect(await walks.deploy(selling)).toEqual(done(1));
 
   const key = { name: "STRIPE_SECRET_KEY", value: "sk_1", reader: "runtime" } as const;
   await walks.cloud.setSecret(walks.project, key);
   expect(await walks.converge()).toMatchObject({ status: "done" });
-  // The site's own code never gets it.
-  expect(await walks.page()).toMatchObject({ page: "two", secrets: {} });
+  expect(await walks.page()).toMatchObject({ page: "one", secrets: {} });
 });
 
 it("deletes a secret everywhere, and refuses names that it can't keep", async () => {

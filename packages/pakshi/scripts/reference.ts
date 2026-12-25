@@ -128,8 +128,10 @@ const sections: readonly Section[] = [
         Shop: "Methods",
         ProductBase: "A product",
         Variant: "A variant",
+        Category: "A category",
         Cart: "The cart",
         Order: "An order",
+        Address: "An address",
       },
     },
   },
@@ -182,7 +184,12 @@ const sections: readonly Section[] = [
       "src/react/image.tsx": { Image: "`<Image>`" },
       "src/react/rich-text.tsx": { RichText: "`<RichText>`" },
       "src/react/seo-head.ts": { seoHead: "`seoHead(entry.seo)`" },
-      "src/react/own-pages.tsx": { SignIn: "`<SignIn />`", Account: "`<Account />`" },
+      "src/react/own-pages.tsx": {
+        SignIn: "`<SignIn />`",
+        Account: "`<Account />`",
+        Checkout: "`<Checkout />`",
+        Payment: "`<Payment />`",
+      },
     },
   },
   {
@@ -194,6 +201,7 @@ const sections: readonly Section[] = [
         TestSite: "The test site",
         TestVisitor: "A visitor",
       },
+      "src/testing/shop.ts": { TestShop: "`local.shop`" },
     },
   },
   {

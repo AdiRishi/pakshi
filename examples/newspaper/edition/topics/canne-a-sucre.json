@@ -1,0 +1,17 @@
+{
+  "fields": {
+    "name": "Canne à sucre",
+    "slug": "canne-a-sucre",
+    "intro": "Les champs, l’usine et le prix de la tonne."
+  },
+  "translations": {
+    "en": {
+      "fields": {
+        "name": "Sugar cane",
+        "slug": "sugar-cane",
+        "intro": "The fields, the mill and the price of a tonne."
+      }
+    }
+  },
+  "oldAddresses": ["/tag/canne-a-sucre/"]
+}

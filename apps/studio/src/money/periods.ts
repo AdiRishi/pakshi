@@ -1,4 +1,6 @@
-import { dayOf, fromLocalInput, type Clock } from "../format/clock.ts";
+import { dayOf, type Clock } from "@repo/definition";
+
+import { fromLocalInput } from "../format/clock.ts";
 
 /** Enough to look back at the whole year before this one. */
 const monthsBack = 24;

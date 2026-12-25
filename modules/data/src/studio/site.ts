@@ -1,10 +1,11 @@
-import { labelOf } from "@repo/definition";
+import { isOfShop, labelOf } from "@repo/definition";
 import { Call, Site } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
 import { actionsOn } from "../actions/actions.ts";
 import { Collections } from "../schema/collections.ts";
 import { fieldsOf } from "../schema/layout.ts";
+import { titleOf } from "../titles/title.ts";
 import { columnsFor, filtersFor } from "./columns.ts";
 import { allowed, isForContent, isForRecords } from "./find.ts";
 
@@ -34,7 +35,8 @@ export const openStudio = Effect.fn("studio.open")(function* () {
         path: definition.path ?? null,
         owned: definition.owned === true,
         showIf: definition.showIf ?? {},
-        columns: columnsFor(collection),
+        title: titleOf(all, collection)?.own.name ?? null,
+        columns: columnsFor(all, collection),
         filters: filtersFor(collection),
         waiting: definition.waiting ?? null,
         can: allowed(collection),
@@ -52,7 +54,9 @@ export const openStudio = Effect.fn("studio.open")(function* () {
             join: accounts.join,
             fields: accounts.fields,
             opens: [...all.values()]
-              .filter((one) => !["single", "form"].includes(one.definition.made))
+              .filter(
+                (one) => !["single", "form"].includes(one.definition.made) && !isOfShop(one.name),
+              )
               .map(({ name: collection, definition }) => ({
                 collection,
                 label: labelOf(collection, definition),

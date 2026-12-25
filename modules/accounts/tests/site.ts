@@ -8,7 +8,7 @@ import {
   simulatedEmails,
 } from "@repo/email/runtime";
 import { filesLayer, filesModule } from "@repo/files/runtime";
-import { Colours, html, pagesModule } from "@repo/pages";
+import { html } from "@repo/pages";
 import { Call, Database, Events, Jobs, Limits, Settings, Site, type Visitor } from "@repo/runtime";
 import {
   addRelease,
@@ -79,6 +79,8 @@ export const definitionWith = (
 interface Options {
   readonly accounts?: Partial<Accounts>;
   readonly timeZone?: string;
+  readonly pages?: SiteDefinition["pages"];
+  readonly sendsEmails?: boolean;
   /** Stands for Google. Without it, nothing leaves the site. */
   readonly google?: typeof fetch;
 }
@@ -87,8 +89,18 @@ interface Options {
  * Starts the module with a real database. A cart stands for the other modules: it moves when a guest
  * signs in, and goes with the account.
  */
-export async function openSite({ accounts, timeZone = "Asia/Kolkata", google }: Options = {}) {
-  let definition = definitionWith(accounts, { timeZone });
+export async function openSite({
+  accounts,
+  timeZone = "Asia/Kolkata",
+  pages: ownPages = {},
+  sendsEmails = true,
+  google,
+}: Options = {}) {
+  const { email = { from: "" }, ...silent } = definitionWith(accounts, {
+    timeZone,
+    pages: ownPages,
+  });
+  let definition: SiteDefinition = sendsEmails ? { ...silent, email } : silent;
   const queue: JobMessage[] = [];
   const later: Effect.Effect<void>[] = [];
   const carts = Layer.effectContext(
@@ -108,7 +120,7 @@ export async function openSite({ accounts, timeZone = "Asia/Kolkata", google }: 
       ),
     ),
   );
-  const app = Layer.mergeAll(accountsLayer, Colours.layer).pipe(
+  const app = accountsLayer.pipe(
     Layer.provideMerge(carts),
     Layer.provideMerge(signedInLayer),
     Layer.provideMerge(
@@ -116,7 +128,10 @@ export async function openSite({ accounts, timeZone = "Asia/Kolkata", google }: 
         emailLayer.pipe(
           Layer.provide([
             simulatedDelivery,
-            Layer.succeed(StaffAddresses, { list: () => Effect.succeed([]) }),
+            Layer.succeed(StaffAddresses, {
+              list: () => Effect.succeed([]),
+              find: (email) => Effect.succeed({ email, language: null }),
+            }),
           ]),
         ),
         filesLayer({ bucket: env.FILES, images: env.IMAGES, secret: Redacted.make("secret") }),
@@ -169,7 +184,7 @@ export async function openSite({ accounts, timeZone = "Asia/Kolkata", google }: 
     return result;
   };
 
-  const own = [limitsModule, emailModule, filesModule, pagesModule, accountsModule];
+  const own = [limitsModule, emailModule, filesModule, accountsModule];
   await during(
     migrate([
       { module: "releases", migrations: releaseMigrations },

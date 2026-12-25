@@ -1,0 +1,14 @@
+{
+  "fields": {
+    "title": "Small voices",
+    "about": "Forty-five minutes for children from six to twelve. Parents may stay, if they sing too.",
+    "weekday": "Saturday",
+    "time": "17:00",
+    "minutes": 45,
+    "places": 8,
+    "firstDay": "2026-12-01",
+    "priceInr": 600,
+    "priceGbp": 8,
+    "callLink": "https://zoom.example/small-voices"
+  }
+}

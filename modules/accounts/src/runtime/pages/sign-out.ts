@@ -17,11 +17,10 @@ export const signOutRoutes = [
       const say = texts[visit.language.texts];
       const address = returnAddress(visit, visit.url.searchParams.get("returnTo"));
       if (!(yield* Effect.orDie(findSession))) return yield* leave(visit, address, [noSession]);
-      const body = html`<h1>${say.signOut}?</h1>
-        <p class="lead">${say.signOutLead}</p>
+      const body = html`<p class="lead">${say.signOutLead}</p>
         ${formTo({ to: signOutPath }, hidden("returnTo", address.href), button(say.signOut))}
         <div class="others"><a href="${address.href}" target="_top">${say.stay}</a></div>`;
-      return yield* show(visit, { title: say.signOut, body });
+      return yield* show(visit, { title: `${say.signOut}?`, body });
     }),
   ),
   accountRoute<PageServices>(

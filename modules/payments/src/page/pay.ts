@@ -14,7 +14,7 @@ import { payUrl } from "../starting/addresses.ts";
 import { needsAccount } from "../starting/buyer.ts";
 import { currentPerson } from "../starting/people.ts";
 import { saleOf } from "../starting/sale.ts";
-import { confirm } from "./confirm.ts";
+import { confirm, isNoLongerKept } from "./confirm.ts";
 import { showEntrance } from "./entrance.ts";
 import { cameFrom, message, toReturn, writingFor } from "./look.ts";
 import { showOffer, type Tried } from "./offer-page.ts";
@@ -38,8 +38,13 @@ const nowhere = Effect.fnUntraced(function* (visit: Visit) {
 
 /** What the page says instead when nobody can pay this any more. */
 const instead = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
-  if (payment.state !== "closed") return yield* toReturn(visit, payment);
   const { say } = yield* writingFor(visit);
+  if (payment.state === "processing" && payment.goods !== null) {
+    // The site has nothing to show yet, because an order is only there once it is paid.
+    const more = html`<p><a class="button second" href="/" target="_top">${say.goneBack}</a></p>`;
+    return yield* message(visit, say.onItsWay, say.onItsWayWhy, { more });
+  }
+  if (payment.state !== "closed") return yield* toReturn(visit, payment);
   const back = html`<p>
     <a class="button second" href="${(yield* cameFrom(payment)).href}" target="_top"
       >${say.goneBack}</a
@@ -92,6 +97,7 @@ const showLatest = Effect.fnUntraced(function* (visit: Visit, payment: Payment, 
   const buyer = yield* asBuyer(visit, payment);
   if (buyer.page) return buyer.page;
   const now = yield* Clock.currentTimeMillis;
+  if (isNoLongerKept(payment, now)) return yield* leave(visit, yield* cameFrom(payment));
   return yield* showOffer(visit, buyer.payment, yield* offerFor(buyer.payment, now), tried);
 });
 
@@ -196,17 +202,14 @@ export const comeBack = Effect.fnUntraced(function* (visit: Visit) {
   const { latest, outcomes, waitsFor } = yield* look(payment);
   if (!latest) return yield* nowhere(visit);
   if (yield* wentBackAtOnce(latest)) return yield* message(visit, say.tooLate, say.tooLateWhy);
-  if (latest.state === "paid" || latest.state === "waiting" || latest.state === "processing")
-    return yield* toReturn(visit, latest);
-  if (latest.state === "closed") return yield* instead(visit, latest);
+  if (latest.state !== "open") return yield* instead(visit, latest);
   if (!outcomes.includes("unknown")) return yield* leave(visit, yield* cameFrom(latest));
   return yield* show(visit, {
     title: say.waiting,
     refreshAfter: waitsFor > patience ? 15 : 3,
-    body: html`<h1>${say.waiting}</h1>
-      <p class="lead" role="status">
-        ${waitsFor > 5 * patience ? say.waitingLong : say.waitingWhy}
-      </p>`,
+    body: html`<p class="lead" role="status">
+      ${waitsFor > 5 * patience ? say.waitingLong : say.waitingWhy}
+    </p>`,
   });
 });
 

@@ -8,8 +8,6 @@ export class ImportRefused extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >("@pakshi/cli/ImportRefused")("ImportRefused", {
   message: Schema.String,
-  /** Staff have changed the entry since the command looked. */
-  isStaffs: Schema.Boolean,
 }) {}
 
 export class ImportStopped extends Schema.TaggedError<
@@ -27,14 +25,15 @@ export const ask = <A>(call: () => Promise<A>) =>
     try: call,
     catch: (error) =>
       error instanceof StaffRefusal
-        ? new ImportRefused({ message: error.message, isStaffs: error.code === "condition" })
+        ? new ImportRefused({ message: error.message })
         : new ImportStopped({
             reason: error instanceof StaffCallFailed ? error.message : String(error),
           }),
   }).pipe(
     Effect.retry({
       while: ({ _tag }) => _tag === "ImportStopped",
-      times: 4,
+      // Half a minute in all. D1 looks at ten seconds when it says that it has too much to do.
+      times: 6,
       schedule: Schedule.exponential("500 millis"),
     }),
   );

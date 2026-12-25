@@ -14,3 +14,5 @@ export const openedAt = () => String(now().getTime());
 
 export const wasSent = (form: string) =>
   saysSent(new URL(currentContext().page, "https://site").search, form);
+
+export const cameFrom = (_before: string | undefined) => currentContext().cameFrom;

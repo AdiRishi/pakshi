@@ -131,17 +131,6 @@ export const pages: typeof english = {
     disconnected: "L'application est déconnectée",
   },
   settings: {
-    colours: "Couleurs",
-    coloursHelp:
-      "Pour les pages fournies avec votre site, comme la connexion et le paiement. Le texte reste lisible quel que soit votre choix.",
-    accent: "Boutons et liens",
-    background: "Arrière-plan",
-    automatic: "Choisi pour vous",
-    pick: "Choisir : {{what}}",
-    colourWrong: "Écrivez une couleur comme #1d4ed8, ou choisissez-en une à gauche.",
-    example: "Un exemple",
-    exampleTitle: "Connexion",
-    exampleButton: "Continuer",
     emails: "Qui reçoit des e-mails",
     emailsHelp:
       "Quand quelqu'un remplit un formulaire ou que quelque chose demande votre attention. Chacun le décide dans ses propres réglages.",
@@ -191,6 +180,12 @@ export const pages: typeof english = {
     addressFollows: "Créée à partir du titre",
   },
   files: {
+    cantPlay: "Ce navigateur ne peut pas le lire. Ouvrez plutôt le fichier.",
+    play: "Écouter : {{what}}",
+    stop: "Arrêter : {{what}}",
+    playing: "En cours de lecture",
+    previous: "Le précédent",
+    next: "Le suivant",
     sending: "Envoi du fichier",
     choosePicture: "Choisir une image",
     otherPicture: "En choisir une autre",
@@ -473,6 +468,7 @@ export const pages: typeof english = {
     keeps: "L'achat reste valable.",
     ends: "Annulé : {{what}}.",
     record: "« {{title}} » dans {{label}}",
+    order: "« {{title}} », et ce qui n'a pas été envoyé revient dans le stock",
     membership: "l'abonnement « {{title}} »",
     access: "l'accès à {{what}}",
     byHand:

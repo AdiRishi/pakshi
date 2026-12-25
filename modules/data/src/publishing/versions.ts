@@ -6,14 +6,15 @@ import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import type { Statement } from "effect/sql/Statement";
 
+import { Collections } from "../schema/collections.ts";
 import type { Collection } from "../schema/layout.ts";
-import { titleOfValues } from "../titles/title.ts";
+import { clockOf, titleOfValues } from "../titles/title.ts";
 import {
   Draft,
   filesOfDraft,
   findContent,
   findEntry,
-  storeDraft,
+  storeDrafts,
   writeDraft,
   type EntryName,
 } from "./draft.ts";
@@ -40,14 +41,19 @@ export const keepVersion = Effect.fnUntraced(function* (
   id: string,
   draft: Draft,
   { at, publishedIn }: { readonly at: number; readonly publishedIn: readonly string[] | null },
-): Effect.fn.Return<readonly Statement<object>[], never, Database | Files | Call> {
+): Effect.fn.Return<readonly Statement<object>[], never, Database | Files | Call | Collections> {
   const { sql } = yield* Database;
   const files = yield* Files;
   const { staff, release } = yield* Call;
-  const { languages, timeZone } = release.definition;
+  const { languages } = release.definition;
   const { name } = collection;
   const values = valuesIn(collection, draft, publishedIn?.[0] ?? languages[0], languages[0]);
-  const title = titleOfValues(collection, values, timeZone);
+  // Everybody reads it later, in whatever language.
+  const clock = clockOf(languages[0], release.definition);
+  const collections = yield* Effect.orDie((yield* Collections).all);
+  const title = yield* Effect.orDie(
+    titleOfValues(collections, collection, values, languages[0], clock),
+  );
   const version = crypto.randomUUID();
   return [
     sql`INSERT INTO pakshi_versions
@@ -105,5 +111,10 @@ export const restoreVersion = Effect.fn("data.restoreVersion")(function* (
         at: yield* Clock.currentTimeMillis,
         publishedIn: null,
       });
-  return yield* storeDraft(collection, input.id, version.draft, input.revision, live, keep);
+  const { id, revision } = input;
+  return yield* storeDrafts(
+    collection,
+    [{ id, draft: version.draft, before: { revision, live } }],
+    keep,
+  );
 });

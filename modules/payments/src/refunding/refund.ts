@@ -1,6 +1,7 @@
 import { Records, refusalOf } from "@repo/data";
-import { Call, hash, Refusal, staffRefusal } from "@repo/runtime";
+import { Call, hash, Refusal, staffRefusal, type RuleBroken } from "@repo/runtime";
 import * as Effect from "effect/Effect";
+import type { Statement } from "effect/sql/Statement";
 
 import { again, Books } from "../books/books.ts";
 import { together } from "../books/change.ts";
@@ -11,6 +12,7 @@ import { endNow } from "../renewing/over.ts";
 import { closeNextPayment, stopRenewing } from "../renewing/stop.ts";
 import type { ReturnFacts } from "../rules/returns.ts";
 import type { RecordName } from "../rules/taking-over.ts";
+import { freePlaces } from "../settling/places.ts";
 import { invalid, nameOf } from "../starting/sale.ts";
 import { carryOut, planOrRefuse } from "./carry-out.ts";
 import { readFacts } from "./facts.ts";
@@ -24,6 +26,8 @@ export interface RefundRequest {
   readonly cause: Cause;
   /** What `stateOf` said when staff looked. Something else since then stops the refund. */
   readonly seen?: string;
+  /** What the shop saves in the same batch, such as the things that came back. */
+  readonly also?: readonly Statement<object>[];
 }
 
 /** Names everything that a refund is worked out from, so that staff agree to what they saw. */
@@ -54,17 +58,26 @@ export const refund = Effect.fn("payments.refund")(function* (
   });
 });
 
+const orRefuse = (error: RuleBroken) => {
+  const refusal = refusalOf(error);
+  return refusal ? Effect.fail(refusal) : Effect.die(error);
+};
+
 /** Saves a refund before any money moves. Asking again for the same changes nothing. */
 export const startRefund = (request: RefundRequest) =>
-  again(refundOnce(request)).pipe(
-    Effect.catchTag("RuleBroken", (error) => {
-      const refusal = refusalOf(error);
-      return refusal ? Effect.fail(refusal) : Effect.die(error);
+  again(refundOnce(request)).pipe(Effect.catchTag("RuleBroken", orRefuse));
+
+/** Closes a payment that nobody made. If somebody pays it at this moment, it stays as it is. */
+export const closeUnpaid = (id: string) =>
+  again(
+    Effect.gen(function* () {
+      const payment = yield* (yield* Books).payments.one(id);
+      if (payment?.state === "open") yield* stopPayment(payment, false);
     }),
-  );
+  ).pipe(Effect.catchTag("RuleBroken", orRefuse));
 
 const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
-  const { target, amount, keep, once, cause, seen } = request;
+  const { target, amount, keep, once, cause, seen, also = [] } = request;
   const { sql, save, payments, refunds } = yield* Books;
   const records = yield* Records;
   const name =
@@ -105,7 +118,10 @@ const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
         message: "There is no payment with this ID.",
       });
     if (payment.state !== "paid") return yield* stopPayment(payment, amount !== null);
-    if (payment.refunded > 0 && payment.refunded === payment.amount && amount === null) return;
+    const isBack = payment.refunded > 0 && payment.refunded === payment.amount;
+    // An order can still be the buyer's after all of the money went back in parts.
+    const isOver = payment.goods === null || payment.cancelledAt !== null;
+    if (isBack && amount === null && isOver) return;
     subject = { payment };
   }
 
@@ -125,15 +141,14 @@ const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
     },
     facts,
   );
-  yield* save(
-    yield* carryOut(facts, plan, {
-      request: crypto.randomUUID(),
-      cause,
-      target: name,
-      once,
-      asked: amount?.minor ?? null,
-    }),
-  );
+  const change = yield* carryOut(facts, plan, {
+    request: crypto.randomUUID(),
+    cause,
+    target: name,
+    once,
+    asked: amount?.minor ?? null,
+  });
+  yield* save(together(change, also));
 });
 
 /** Nothing arrived yet, so nothing can go back. What still arrives goes back by itself. */
@@ -149,7 +164,7 @@ const stopPayment = Effect.fnUntraced(function* (payment: Payment, isPart: boole
   yield* save(
     together(
       payments.change(payment, { state: "closed", closedBecause: "cancelled", heldUntil: null }),
-      yield* (yield* Records).release(payment.creates),
+      yield* freePlaces(payment),
       yield* Effect.forEach(waiting, ({ id }) => actAt("attempt", id)),
       yield* note({ payment: payment.id }, { _tag: "cancelled_unpaid" }),
     ),

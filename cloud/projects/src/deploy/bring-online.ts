@@ -32,14 +32,14 @@ export const bringOnline = Effect.fn("bringOnline")(function* (
   atFirst: Found,
 ) {
   yield* claimName(project, atFirst);
-  const [manifest, runtime] = yield* Effect.all(
-    [readBuild(project, want.build), readRuntime(want.runtime)],
+  const [manifest, runtime, secrets] = yield* Effect.all(
+    [readBuild(project, want.build), readRuntime(want.runtime), listSecrets(project)],
     { concurrency: "unbounded" },
   );
-  yield* checkBuild(project, manifest, runtime, atFirst.site);
+  yield* checkBuild(project, manifest, runtime, atFirst.site, secrets);
   const names = yield* namesOf(project);
-  const [known, knownSearch, secrets] = yield* Effect.all(
-    [findDatabase(names.database), findDatabase(names.searchDatabase), listSecrets(project)],
+  const [known, knownSearch] = yield* Effect.all(
+    [findDatabase(names.database), findDatabase(names.searchDatabase)],
     { concurrency: "unbounded" },
   );
   const database = known ?? (yield* step("Creating the database", createDatabase(names.database)));

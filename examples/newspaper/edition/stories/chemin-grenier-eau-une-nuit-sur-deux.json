@@ -1,0 +1,29 @@
+{
+  "fields": {
+    "title": "À Chemin Grenier, l’eau vient une nuit sur deux",
+    "slug": "chemin-grenier-eau-une-nuit-sur-deux",
+    "standfirst": "Les familles se lèvent à deux heures du matin pour remplir les seaux. Le réservoir est plein, mais la pompe a trente-huit ans.",
+    "section": "Société",
+    "photo": {
+      "file": "robinet.jpg",
+      "alt": "Un robinet et un seau presque vide"
+    },
+    "photoCredit": "Dessin : Anaïs Ramdin / La Vigie",
+    "photoCaption": "Le seau attend la nuit.",
+    "authorIds": ["jfelicite", "aramdin"],
+    "topicIds": ["eau"],
+    "body": "<p>Le réveil sonne à deux heures. Il faut faire vite : l’eau coule jusqu’à quatre heures, parfois moins. On remplit les seaux, la machine à laver, puis les bouteilles.</p><p>Le réservoir au-dessus du village est plein à 91 %. L’eau n’arrive pas parce que la pompe s’arrête quand elle chauffe. Elle a trente-huit ans, et la pièce qui manque n’est plus fabriquée.</p><p>Une pompe neuve est commandée. Elle se trouve dans un conteneur, sur un des dix-neuf navires qui attendent devant Port-Louis.</p>"
+  },
+  "publishedAt": "2026-12-25T06:40",
+  "translations": {
+    "en": {
+      "fields": {
+        "title": "In Chemin Grenier, water comes every other night",
+        "slug": "chemin-grenier-water-every-other-night",
+        "standfirst": "Families get up at two in the morning to fill their buckets. The reservoir is full, but the pump is thirty-eight years old.",
+        "photoCaption": "The bucket waits for the night.",
+        "body": "<p>The alarm rings at two. You have to be quick: the water runs until four, sometimes less. First the buckets, then the washing machine, then the bottles.</p><p>The reservoir above the village is 91% full. The water doesn’t arrive because the pump stops when it gets hot. It is thirty-eight years old, and nobody makes the missing part any more.</p><p>A new pump has been ordered. It is in a container, on one of the nineteen ships that are waiting off Port Louis.</p>"
+      }
+    }
+  }
+}

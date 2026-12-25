@@ -144,9 +144,9 @@ it("goes back to earlier records, and keeps the releases that came since", async
 });
 
 it("brings today's records back if the older ones can't fit the site", async () => {
-  // The Runtime refuses this release, because its secret is gone.
-  const shop = await openRewindableShop({ payments: { currencies: { GBP: "stripe" } } });
+  // The Runtime refuses this release, as it does one that a newer Pakshi can't run.
+  const shop = await openRewindableShop({ payments: { currencies: { GBP: "strype" } } });
   const today = contentOf(shop.sql);
-  await expect(shop.rewind(shop.at)).rejects.toThrow("STRIPE_SECRET_KEY");
+  await expect(shop.rewind(shop.at)).rejects.toThrow("strype");
   expect(contentOf(shop.sql)).toBe(today);
 });

@@ -18,7 +18,13 @@ const studio = siteOf({
 /** The site's own code makes an account, as an import would. */
 async function addPerson(person: { email: string; name: string; level: number }) {
   const visitor = { session: null, guest: null, preview: null, address: null };
-  const message = { call: "accounts.add", input: { person }, visitor, extension: null, run: null };
+  const message = {
+    call: "accounts.add",
+    input: { person, invite: false },
+    visitor,
+    extension: null,
+    run: null,
+  };
   const answer = await exports
     .default({ props: { door: "site", release: 1 } })
     .fetch(new Request("https://runtime/call", { method: "POST", body: JSON.stringify(message) }));

@@ -31,8 +31,8 @@ const openVersion =
     );
 
 /**
- * Tests a version of the site at its real address, while no visitor gets it. Then every visitor
- * does, and the Runtime follows.
+ * Tests a version of the site at its real address, while no visitor gets it. Then visitors do, and
+ * the Runtime follows. `false` if some of them can still get what was there before.
  */
 export const switchTo = Effect.fn("switchTo")(function* (
   worker: ClaimedWorker,
@@ -56,8 +56,9 @@ export const switchTo = Effect.fn("switchTo")(function* (
   yield* activate(release).pipe(
     Effect.mapError(({ message }) => new NotActivated({ release, reason: message })),
   );
-  if (label) return;
+  // Until the new release is everywhere, visitors get the one before, which is no reason to wait.
+  if (label) return false;
   // Before the first release there is only a placeholder, and nobody should see it from now on.
   yield* report("Waiting until the placeholder is gone everywhere");
-  yield* waitEverywhere(url, release);
+  return yield* waitEverywhere(url, release);
 });

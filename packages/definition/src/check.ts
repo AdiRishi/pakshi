@@ -2,12 +2,14 @@ import { checkLanguages, checkTimeZone } from "./check/basics.ts";
 import { checkCapacity } from "./check/capacity.ts";
 import { checkDeleting } from "./check/deleting.ts";
 import { checkFields } from "./check/fields.ts";
+import { checkLook } from "./check/look.ts";
 import { checkNames } from "./check/names.ts";
 import { checkPath } from "./check/path.ts";
 import { checkSchedule } from "./check/schedule.ts";
 import { checkShop } from "./check/shop.ts";
 import { checkShowIf } from "./check/show-if.ts";
 import { checkWaiting } from "./check/waiting.ts";
+import { isOfShop } from "./shop.ts";
 import type { CollectionDefinition, SiteDefinition } from "./site.ts";
 
 export { includedName } from "./check/included-name.ts";
@@ -21,10 +23,12 @@ type Checked = Omit<SiteDefinition, "handlers"> & Partial<Pick<SiteDefinition, "
  * starts, and the Runtime before it prepares a release, so both know the same mistakes.
  */
 export function checkDefinition(site: Checked): readonly string[] {
+  // Pakshi made those of the shop, and `checkShop` knows what the site wrote for them.
+  const written = Object.entries(site.collections).filter(([name]) => !isOfShop(name));
   return [
     ...checkTimeZone(site),
     ...checkLanguages(site),
-    ...Object.entries(site.collections).flatMap(([name, collection]) => [
+    ...written.flatMap(([name, collection]) => [
       ...checkNames(name, collection),
       ...checkOwner(name, collection, site),
       ...checkFields(name, collection.fields, site, collection.made),
@@ -36,6 +40,7 @@ export function checkDefinition(site: Checked): readonly string[] {
     ...checkDeleting(site),
     ...checkFields("accounts", site.accounts?.fields ?? {}, site, null),
     ...checkShop(site),
+    ...checkLook(site),
     ...(site.handlers?.jobs ?? []).flatMap(({ name, cron }) => checkSchedule(name, cron)),
   ];
 }

@@ -36,6 +36,12 @@ export const AttentionItem = Schema.Struct({
       }),
       Schema.Struct({ place: Schema.Literal("payment"), id: Schema.String }),
       Schema.Struct({ place: Schema.Literal("subscription"), id: Schema.String }),
+      /** The orders of the shop that wait to be sent. */
+      Schema.Struct({ place: Schema.Literal("orders") }),
+      /** What nobody can buy, because staff haven't counted it yet. */
+      Schema.Struct({ place: Schema.Literal("stock") }),
+      /** What the shop asks for the delivery. */
+      Schema.Struct({ place: Schema.Literal("deliveries") }),
       /** All payments, for a problem that isn't about one of them. */
       Schema.Struct({ place: Schema.Literal("payments") }),
     ]),

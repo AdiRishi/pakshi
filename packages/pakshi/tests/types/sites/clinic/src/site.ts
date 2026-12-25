@@ -17,5 +17,5 @@ export const site = defineSite({
     }),
   },
   accounts: { join: "anyone" },
-  pages: { signIn: "/welcome" },
+  pages: { signIn: "/welcome", afterSignIn: "/contact" },
 });

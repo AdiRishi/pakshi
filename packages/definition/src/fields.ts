@@ -49,7 +49,7 @@ export type FieldDefinition =
       readonly default?: WireMoney;
     })
   | (Common & { readonly kind: "boolean"; readonly default?: boolean })
-  | (Common & { readonly kind: "date" })
+  | (Common & { readonly kind: "date"; readonly default?: string })
   | (Common & { readonly kind: "datetime" })
   /** A time of day, such as "18:30". */
   | (Common & { readonly kind: "time"; readonly default?: string })
@@ -57,6 +57,8 @@ export type FieldDefinition =
       readonly kind: "select";
       readonly options: readonly string[];
       readonly many?: boolean;
+      /** The most that can be chosen, with `many`. */
+      readonly max?: number;
       readonly default?: string | readonly string[];
     })
   | (Common & { readonly kind: "image" })
@@ -74,6 +76,8 @@ export type FieldDefinition =
       readonly kind: "reference";
       readonly to: string;
       readonly many?: boolean;
+      /** The most that can be chosen, with `many`. */
+      readonly max?: number;
       readonly whenDeleted?: "refuse" | "delete" | "clear";
     })
   | { readonly kind: "privateLink"; readonly path: string; readonly label?: string }

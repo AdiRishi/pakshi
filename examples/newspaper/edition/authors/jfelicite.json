@@ -1,0 +1,15 @@
+{
+  "fields": {
+    "name": "Jean-Marc Félicité",
+    "role": "Société et Rodrigues",
+    "bio": "Né à Port-Mathurin. Écrit aussi la chronique en kreol du vendredi."
+  },
+  "translations": {
+    "en": {
+      "fields": {
+        "role": "Society and Rodrigues",
+        "bio": "Born in Port Mathurin. Also writes the Friday column in Creole."
+      }
+    }
+  }
+}

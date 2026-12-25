@@ -12,6 +12,9 @@ export const Opens = Schema.Record(Schema.String, Schema.Array(Schema.String));
 const Every = Schema.Literals(["month", "year"]);
 export const RecordName = Schema.Struct({ collection: Schema.String, id: Schema.String });
 const Metadata = Schema.Record(Schema.String, Schema.String);
+/** One thing of a sale, with what it costs in the currency of the payment. */
+export const Line = Schema.Struct({ title: Schema.String, minor: Schema.Int });
+export type Line = typeof Line.Type;
 const Calendar = Schema.Struct({ from: Time, periods: Schema.Int });
 
 /** What a payment for a plan pays for, as the buyer saw it. */
@@ -69,6 +72,7 @@ export const unusableReasons = [
   "older_plan_changed",
   "plan_over",
   "place_gone",
+  "sold_out",
   "undeliverable",
 ] as const;
 export type UnusableReason = (typeof unusableReasons)[number];
@@ -111,6 +115,10 @@ export const Payment = Schema.Struct({
   /** Goes up when the site starts it again with another price or something else. */
   terms: Schema.Int,
   refunded: Schema.Int,
+  /** What it is made of, which adds up to `price`. Empty if the title says everything. */
+  lines: json(Schema.Array(Line)),
+  /** The ID of the order of the shop that it pays for. */
+  goods: Text,
   /** The values are kept with the records that are held for it. */
   creates: json(Schema.Array(RecordName)),
   heldUntil: Maybe,
@@ -133,7 +141,10 @@ export const Payment = Schema.Struct({
   /** The last try failed, and the buyer can try again. */
   failedAt: Maybe,
   closedBecause: Schema.NullOr(Schema.Literals(closedReasons)),
-  /** When something for nothing was cancelled. A payment with money has its refunds for that. */
+  /**
+   * When something for nothing was cancelled, or an order of the shop. Any other payment has its
+   * refunds for that.
+   */
   cancelledAt: Maybe,
   subscriptionId: Text,
   renewal: Bit,

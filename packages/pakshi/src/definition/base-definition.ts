@@ -1,4 +1,9 @@
-import { type SiteDefinition as Definition, siteFormat } from "@repo/definition";
+import {
+  shopCollections,
+  shopCurrency,
+  siteFormat,
+  type SiteDefinition as Definition,
+} from "@repo/definition";
 
 import { collectionDefinitions, fieldDefinitions } from "./collection-definitions.ts";
 import type { ExtensionParts } from "./extension-parts.ts";
@@ -9,7 +14,13 @@ export function baseDefinition(
   site: SiteDefinition,
   extensions: readonly (readonly [key: string, ExtensionParts])[],
 ): Omit<Definition, "handlers"> {
-  const { name, timeZone, languages, data, email, accounts, payments, shop, search } = site;
+  const { name, timeZone, languages, data, email, accounts, search } = site;
+  const payments = site.payments && {
+    currencies: providerNames(site.payments.currencies),
+    ...(site.payments.tax && { tax: site.payments.tax }),
+  };
+  const shop = site.shop && { ...site.shop, fields: fieldDefinitions(site.shop.fields) };
+  const currency = shopCurrency(payments);
   return {
     format: siteFormat,
     name,
@@ -18,6 +29,7 @@ export function baseDefinition(
     collections: Object.assign(
       collectionDefinitions(data, null),
       ...extensions.map(([, { data, id }]) => collectionDefinitions(data, id)),
+      shop && currency !== undefined ? shopCollections(shop, currency) : {},
     ),
     pages: { ...site.pages },
     secrets: [...new Set([...(site.secrets ?? []), ...(email?.provider?.secrets ?? [])])],
@@ -41,13 +53,8 @@ export function baseDefinition(
         fields: fieldDefinitions(accounts.fields),
       },
     }),
-    ...(payments && {
-      payments: {
-        currencies: providerNames(payments.currencies),
-        ...(payments.tax && { tax: payments.tax }),
-      },
-    }),
-    ...(shop && { shop: { ...shop, fields: fieldDefinitions(shop.fields) } }),
+    ...(payments && { payments }),
+    ...(shop && { shop }),
     ...(search && { search }),
   };
 }

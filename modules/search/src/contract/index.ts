@@ -5,12 +5,12 @@ const where = {
   /** `null` for every collection that the definition's `search` names. */
   in: Schema.NullOr(Schema.Array(Schema.String)),
   limit: Schema.Int,
-  /** `null` on a site with one language. */
-  language: Schema.NullOr(Schema.String),
 };
 
 const Found = Schema.Struct({
   collection: Schema.String,
+  /** The one of `entry` and `passage`. */
+  language: Schema.String,
   /** As a list of the collection shows it. */
   entry: Schema.Record(Schema.String, Schema.Json),
   passage: Schema.Struct({
@@ -23,15 +23,25 @@ const Found = Schema.Struct({
 });
 export type Found = typeof Found.Type;
 
-/** What `site.search` asks the Runtime for. Both answer with the best first. */
+/** What `site.search` asks the Runtime for. Both answer with the best first, each entry once. */
 export const SearchCalls = calls(
   call("search.find", {
-    input: { words: Schema.String, ...where },
+    input: {
+      words: Schema.String,
+      ...where,
+      /** `null` on a site with one language. */
+      languages: Schema.NullOr(Schema.NonEmptyArray(Schema.String)),
+    },
     output: Schema.Array(Found),
   }),
   call("search.like", {
     /** One collection with the ID of an entry. */
-    input: { entry: Schema.Record(Schema.String, Schema.String), ...where },
+    input: {
+      entry: Schema.Record(Schema.String, Schema.String),
+      ...where,
+      /** `null` on a site with one language. */
+      language: Schema.NullOr(Schema.String),
+    },
     output: Schema.Array(Found),
   }),
 );

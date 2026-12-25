@@ -1,4 +1,4 @@
-import { leave, returnAddress } from "@repo/pages";
+import { leave } from "@repo/pages";
 import { Call, Database } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
@@ -8,7 +8,7 @@ import { askGoogle, googleAddress, googlePath } from "../sign-in/google.ts";
 import { mayGoElsewhere } from "../sign-in/limits.ts";
 import { goOnAs, startAgain } from "./code.ts";
 import { accountRoute, type PageServices } from "./route.ts";
-import { sendCode, showSignIn, textIn } from "./sign-in.ts";
+import { addressAfter, sendCode, showSignIn, textIn } from "./sign-in.ts";
 import { texts } from "./texts.ts";
 
 export const googleRoutes = [
@@ -17,7 +17,7 @@ export const googleRoutes = [
     googlePath,
     Effect.fnUntraced(function* (visit, form) {
       const say = texts[visit.language.texts];
-      const { href } = returnAddress(visit, textIn(form, "returnTo"));
+      const { href } = yield* addressAfter(visit, textIn(form, "returnTo"));
       const { signInWith } = yield* Effect.orDie(accountSettings);
       if (!signInWith.includes("google")) return yield* showSignIn(visit, href);
       if (!(yield* mayGoElsewhere((yield* Call).visitor?.address ?? null)))

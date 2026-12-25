@@ -37,7 +37,18 @@ export function normalPath(path: string) {
   }
 }
 
-const entryName = { collection: Schema.String, id: Schema.String };
+/** One for each entry, in the same order. */
+const Outcomes = Schema.Array(
+  /** `null` if it is done. Otherwise it is as it was before, and this says why. */
+  Schema.NullOr(
+    Schema.Struct({
+      message: Schema.String,
+      /** Somebody has changed it since the last import, so it stays as it is. */
+      isStaffs: Schema.Boolean,
+    }),
+  ),
+);
+export type Outcomes = typeof Outcomes.Type;
 
 /**
  * What `pakshi import` asks for, on behalf of whoever can deploy the site. Neither Studio nor the
@@ -98,30 +109,39 @@ export const ImportCalls = calls(
     ),
   }),
   /**
-   * Makes a draft of it, or replaces the one from an earlier import. One of staff is refused. A
-   * record has no draft, so it is there at once.
+   * Makes a draft of each, or replaces the one from an earlier import. One of staff stays. A record
+   * has no draft, so it is there at once.
    */
   call("import.save", {
     input: {
       collection: Schema.String,
-      entry: Entry,
-      /** Another text whenever something of the entry is different. */
-      source: Schema.String,
+      entries: Schema.Array(
+        Schema.Struct({
+          entry: Entry,
+          /** Another text whenever something of the entry is different. */
+          source: Schema.String,
+        }),
+      ),
     },
-    output: Schema.Null,
+    output: Outcomes,
   }),
   /**
-   * Shows it to visitors. The site's handlers don't hear about it, because an old article is no
+   * Shows them to visitors. The site's handlers don't hear about it, because an old article is no
    * news.
    */
   call("import.publish", {
     input: {
-      ...entryName,
-      languages: Schema.Array(Schema.String),
-      /** When it went online on the other website. `null` for now. */
-      publishedAt: Schema.NullOr(Time),
+      collection: Schema.String,
+      entries: Schema.Array(
+        Schema.Struct({
+          id: Schema.String,
+          languages: Schema.Array(Schema.String),
+          /** When it went online on the other website. `null` for now. */
+          publishedAt: Schema.NullOr(Time),
+        }),
+      ),
     },
-    output: Schema.Null,
+    output: Outcomes,
   }),
 );
 

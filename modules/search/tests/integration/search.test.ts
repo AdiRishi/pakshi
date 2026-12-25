@@ -108,13 +108,37 @@ it("looks in the language of the visitor, also for words without spaces or accen
   await site.publish("pages", { body: "น้ำสะอาดและอาหารอร่อย" }, { id, language: "th" });
   await site.settle();
   const passage = async (words: string, language: string) =>
-    (await site.find(words, { language }))[0]?.passage.text;
+    (await site.find(words, { languages: [language] }))[0]?.passage.text;
   expect(await passage("ete fraiche", "fr")).toBe("L’été, l’eau reste fraîche.");
   expect(await passage("साफ पानी", "hi")).toBe("कुएँ का पानी साफ़ है।");
   expect(await passage("図書館", "ja")).toBe(library);
   expect(await passage("soeur strasse", "fr")).toBe("Ma sœur aime la Straße.");
   expect(await passage("สะอาด", "th")).toBe("น้ำสะอาดและอาหารอร่อย");
   expect(await passage("図書館", "fr")).toBeUndefined();
+});
+
+it("looks in several languages at once, and shows each entry in the one that answers best", async () => {
+  const body = { ...text, translated: true } as const;
+  const site = await openSite(
+    siteOf({ pages: { body } }, { languages: ["en", "fr"], search: { pages: ["body"] } }),
+    meaningInMemory(),
+  );
+  const both = await site.publish("pages", { body: "Rain." });
+  await site.publish("pages", { body: "Pluie et rage." }, { id: both, language: "fr" });
+  await site.publish("pages", { body: "Water, sleep and rage." });
+  await site.publish("pages", { body: "De l’eau." }, { language: "fr" });
+  await site.settle();
+  const ask = async () =>
+    (await site.find("water", { languages: ["fr", "en"] })).map(
+      ({ language, passage }) => [passage.text ?? "", language] as const,
+    );
+  const others = { "De l’eau.": "fr", "Water, sleep and rage.": "en" };
+  const found = await ask();
+  expect(found.at(-1)).toEqual(["Water, sleep and rage.", "en"]);
+  expect(Object.fromEntries(found)).toEqual({ "Rain.": "en", ...others });
+
+  await site.unpublish("pages", both);
+  expect(Object.fromEntries(await ask())).toEqual({ "Pluie et rage.": "fr", ...others });
 });
 
 it("finds an entry by the words in the site's own blocks inside a text", async () => {

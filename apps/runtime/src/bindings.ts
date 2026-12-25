@@ -33,6 +33,8 @@ export interface Bindings {
   readonly STUDIO?: Fetcher;
   /** The main address of the site, such as "https://millstreet.example". */
   readonly SITE_ADDRESS: string;
+  /** The address of this Worker, where staff open Studio. No request to the site says it. */
+  readonly STUDIO_ADDRESS: string;
   /** The site and the Runtime both have it, and nobody else. */
   readonly PAKSHI_SECRET: string;
   /** Signs what lasts, such as sessions. A deployment makes it once and never changes it. */

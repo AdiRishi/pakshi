@@ -1,0 +1,15 @@
+{
+  "fields": {
+    "title": "How to get there",
+    "position": 10,
+    "words": "<p><b>By train.</b> The sleeper from London and the train from Glasgow both end in Fort William. From Glasgow it takes almost four hours, and you will want a seat at the window.</p><p><b>By plane.</b> Fly to Glasgow, Edinburgh or Inverness. From Kraków, Edinburgh is the easiest. From Kochi you change once or twice.</p><p><b>By car.</b> It is about three hours from Edinburgh. There is a field to park in. Watch out for deer after dark.</p><p>On Saturday a bus goes from Fort William station to the barn. Ask for a seat with your answers.</p>"
+  },
+  "translations": {
+    "pl": {
+      "fields": {
+        "title": "Jak dojechać",
+        "words": "<p><b>Pociągiem.</b> Nocny pociąg z Londynu i pociąg z Glasgow kończą bieg w Fort William. Z Glasgow jedzie się prawie cztery godziny i warto siedzieć przy oknie.</p><p><b>Samolotem.</b> Do Glasgow, Edynburga albo Inverness. Z Krakowa najłatwiej do Edynburga.</p><p><b>Samochodem.</b> Z Edynburga około trzech godzin. Można zaparkować na łące. Po zmroku uważajcie na jelenie i na to, że jeździ się po lewej.</p><p>W sobotę z dworca w Fort William do stodoły jedzie autobus. O miejsce poproście razem z odpowiedziami.</p>"
+      }
+    }
+  }
+}

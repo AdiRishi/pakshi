@@ -129,6 +129,7 @@ function RefundForm({ prepared, name, help, isTest, onRefund, ...dialog }: Refun
     ...cancels.records.map((record) =>
       t("refund.record", { title: titleOf(record), label: labelOf(record.collection) }),
     ),
+    ...(cancels.order === null ? [] : [t("refund.order", { title: cancels.order })]),
     ...cancels.memberships.map((title) => t("refund.membership", { title })),
     ...(opened.length ? [t("refund.access", { what: list.format(opened) })] : []),
   ];

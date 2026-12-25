@@ -5,7 +5,6 @@ import { accountsLayer, signedInLayer } from "@repo/accounts/runtime";
 import { dataLayer, Records } from "@repo/data";
 import { emailLayer } from "@repo/email/runtime";
 import { filesLayer } from "@repo/files/runtime";
-import { colourCallsLayer, Colours } from "@repo/pages";
 import {
   accountHooks as paymentHooks,
   afterDeletingLayer,
@@ -13,7 +12,7 @@ import {
   paymentsLayer,
   type PaymentsServices,
 } from "@repo/payments/runtime";
-import { Database, Events, Jobs, Limits, Settings, Site } from "@repo/runtime";
+import { Database, Events, Jobs, Limits, Settings, Site, Studio } from "@repo/runtime";
 import { attentionLayer, SiteLayer, waitForExport } from "@repo/runtime/host";
 import {
   cloudflareMeaning,
@@ -22,6 +21,12 @@ import {
   searchLayer,
   wordsOnly,
 } from "@repo/search/runtime";
+import {
+  accountHooks as shopHooks,
+  followProducts,
+  orderGoods,
+  shopLayer,
+} from "@repo/shop/runtime";
 import { staffAddresses, staffLayer } from "@repo/staff/runtime";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -37,7 +42,7 @@ import { providers } from "./providers.ts";
 import { simulatedQueue } from "./simulation/queue.ts";
 
 const { AI, FILES, IMAGES, JOBS, SEARCH, SIMULATED, SITE, SITE_ADDRESS, VECTORS } = bindings;
-const { PAKSHI_KEY, PAKSHI_SECRET } = bindings;
+const { PAKSHI_KEY, PAKSHI_SECRET, STUDIO_ADDRESS } = bindings;
 const DB = waitForExport(bindings.DB);
 const key = Redacted.make(PAKSHI_KEY);
 
@@ -49,6 +54,7 @@ const kernel = Layer.mergeAll(
     secret: PAKSHI_SECRET,
     address: SITE_ADDRESS,
   }),
+  Studio.layer(STUDIO_ADDRESS),
   Events.layer.pipe(Layer.provideMerge(Jobs.layer(JOBS ?? simulatedQueue(DB)))),
   FetchHttpClient.layer,
   // One isolate answers many requests, and work for one must never wait in the queue of another.
@@ -60,7 +66,10 @@ const accountHooks = Layer.mergeAll(
   Layer.effect(
     GuestMoves,
     Effect.map(Effect.context<PaymentsServices>(), (context) => ({
-      move: (guest, account) => Effect.provideContext(paymentHooks.move(guest, account), context),
+      move: Effect.fnUntraced(function* (guest, account) {
+        const payments = yield* paymentHooks.move(guest, account);
+        return [...payments, ...(yield* shopHooks.move(guest, account))];
+      }, Effect.provideContext(context)),
     })),
   ),
   Layer.effect(
@@ -86,7 +95,8 @@ const accountHooks = Layer.mergeAll(
             // Nothing can stop these deletions, so a refusal is a mistake in the data module.
             Effect.catchTag("Refusal", Effect.die),
           );
-          return [...payments, ...records, ...forget(accountId)];
+          const cart = yield* shopHooks.deleted(accountId).pipe(Effect.provideContext(context));
+          return [...payments, ...records, ...cart, ...forget(accountId)];
         }),
       });
     }),
@@ -104,23 +114,20 @@ const services = Layer.mergeAll(
   staffLayer({ db: DB, secret: key }),
   accountsLayer,
   paymentsLayer,
+  shopLayer,
   searchLayer,
-  colourCallsLayer,
   attentionLayer(modules),
 ).pipe(
   Layer.provideMerge(accountHooks),
   Layer.provideMerge(Layer.mergeAll(accessLayer, dataLayer)),
   Layer.provideMerge(
-    Layer.mergeAll(afterDeletingLayer, Books.layer, providers(Boolean(SIMULATED))),
+    Layer.mergeAll(afterDeletingLayer, orderGoods, Books.layer, providers(Boolean(SIMULATED))),
   ),
+  Layer.provideMerge(followProducts),
   Layer.provideMerge(followChanges.pipe(Layer.provideMerge(searchIndex))),
   Layer.provideMerge(signedInLayer),
   Layer.provideMerge(
-    Layer.mergeAll(
-      emailLayer,
-      filesLayer({ bucket: FILES, images: IMAGES, secret: key }),
-      Colours.layer,
-    ),
+    Layer.mergeAll(emailLayer, filesLayer({ bucket: FILES, images: IMAGES, secret: key })),
   ),
   Layer.provideMerge(Layer.mergeAll(delivery, staffAddresses)),
   Layer.provideMerge(kernel),

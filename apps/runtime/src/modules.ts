@@ -3,7 +3,6 @@ import { accountsModule } from "@repo/accounts/runtime";
 import { dataModule, type Collections, type Published } from "@repo/data";
 import { emailModule } from "@repo/email/runtime";
 import { filesModule } from "@repo/files/runtime";
-import { pagesModule } from "@repo/pages";
 import { paymentsModule, type Providers } from "@repo/payments/runtime";
 import type { Database, Jobs, Module, Site } from "@repo/runtime";
 import {
@@ -16,6 +15,7 @@ import {
   whenLiveOf,
 } from "@repo/runtime/host";
 import { searchModule, type SearchIndex } from "@repo/search/runtime";
+import { shopModule } from "@repo/shop/runtime";
 import { staffModule } from "@repo/staff/runtime";
 
 import { aboutProvider } from "./providers.ts";
@@ -31,10 +31,10 @@ export const modules: readonly Module<Services>[] = [
   filesModule,
   emailModule,
   dataModule,
-  pagesModule,
   accountsModule,
   accessModule,
   paymentsModule(aboutProvider),
+  shopModule,
   searchModule,
   staffModule,
   attentionModule,

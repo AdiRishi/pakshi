@@ -88,7 +88,7 @@ export async function openSite() {
     Layer.provideMerge(
       Layer.mergeAll(
         filesLayer({ bucket: env.FILES, images: env.IMAGES, secret: Redacted.make("secret") }),
-        Layer.succeed(Email, { send: () => Effect.void }),
+        Layer.succeed(Email, { send: () => Effect.void, sendToStaff: () => Effect.void }),
         Site.layer({
           send: () => Promise.reject(new Error("No handler runs here.")),
           secret: "secret",
@@ -162,7 +162,7 @@ export async function openSite() {
   return {
     ask,
     addAccount: async (email: string) => {
-      const answer = await ask("accounts.add", { person: { email } });
+      const answer = await ask("accounts.add", { person: { email }, invite: false });
       const Added = Schema.Struct({ ok: Schema.Struct({ id: Schema.String }) });
       return Schema.decodeUnknownSync(Added)(answer).ok.id;
     },

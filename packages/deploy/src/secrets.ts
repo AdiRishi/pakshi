@@ -25,7 +25,10 @@ const changeSecret = Effect.fn("changeSecret")(function* (
   return version;
 });
 
-/** Changes a setting of the Runtime, and waits until the Runtime works with it. */
+/**
+ * Changes a setting of the Runtime, and waits until the Runtime works with it. Making the same release
+ * live again connects whoever the setting is for, so that nobody has to deploy for a key.
+ */
 const changeRuntimeSecret = Effect.fnUntraced(function* (
   runtime: ClaimedWorker,
   name: string,
@@ -34,8 +37,10 @@ const changeRuntimeSecret = Effect.fnUntraced(function* (
 ) {
   const version = yield* changeSecret(runtime, name, value);
   // Before the first deployment there is only a placeholder, which has nothing to say.
-  if (runtime.label && database !== null)
-    yield* (yield* openRuntime(runtime, database))(version).status;
+  if (!runtime.label || database === null) return;
+  const client = (yield* openRuntime(runtime, database))(version);
+  const { live } = yield* client.status;
+  if (live !== null) yield* client.activate(live);
 });
 
 const openWorkers = Effect.fnUntraced(function* (name: string) {

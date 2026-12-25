@@ -17,15 +17,18 @@ it("knows what WCAG says about black and white", () => {
   expect(contrast("#000000", "#ffffff")).toBe(21);
 });
 
-it("keeps a page readable, whatever colours staff choose", () => {
+it("keeps a page readable, whatever colours the site has", () => {
   const levels = ["00", "40", "77", "a0", "ff"];
   const colours = levels.flatMap((red) =>
     levels.flatMap((green) => levels.map((blue) => `#${red}${green}${blue}`)),
   );
   const worst = { text: 21, edge: 21 };
-  for (const background of [null, ...colours])
-    for (const accent of [null, ...colours])
-      for (const palette of Object.values(palettesFor({ accent, background }))) {
+  for (const background of [undefined, ...colours])
+    for (const accent of colours)
+      // The text is as hard to read as the accent, wherever they are the same.
+      for (const palette of Object.values(
+        palettesFor({ accent, text: accent, ...(background !== undefined && { background }) }),
+      )) {
         const { text, muted, accent: main, onAccent, danger, edge } = palette;
         const pairs = [text, muted, main, danger].map((one) => contrast(one, palette.background));
         worst.text = Math.min(worst.text, contrast(onAccent, main), ...pairs);

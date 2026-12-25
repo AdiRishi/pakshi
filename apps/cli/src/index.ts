@@ -65,6 +65,10 @@ const signIn = Command.make(
     email: Argument.String("email").pipe(
       Argument.withDescription("Whose account it is. Where anyone can join, it can be a new one"),
     ),
+    local: Flag.Boolean("local").pipe(
+      Flag.withDefault(false),
+      Flag.withDescription("Sign in on the site that `npm run dev` runs, not on the live one"),
+    ),
   },
   answerWith(() => import("./commands/sign-in.ts").then(({ signIn }) => signIn)),
 ).pipe(

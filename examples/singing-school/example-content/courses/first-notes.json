@@ -1,0 +1,144 @@
+{
+  "fields": {
+    "title": "The first seven notes",
+    "tamil": "முதல் ஏழு ஸ்வரங்கள்",
+    "summary": "For everybody who thinks they can’t sing. We find your sa, climb seven steps and come down again without falling. You need no experience, only a door that closes.",
+    "priceInr": 4999,
+    "priceGbp": 60,
+    "modules": [
+      {
+        "title": "Find your voice",
+        "lessons": [
+          {
+            "title": "Where is your sa?",
+            "free": true,
+            "video": {
+              "file": "notes.mp4"
+            },
+            "words": [
+              {
+                "tamil": "ஸ",
+                "english": "sa",
+                "meaning": "Home. You always come back to it."
+              }
+            ],
+            "track": {
+              "file": "practise.mp3"
+            }
+          },
+          {
+            "title": "Up the seven steps",
+            "free": true,
+            "video": {
+              "file": "notes.mp4"
+            },
+            "words": [
+              {
+                "tamil": "ஸ ரி க ம",
+                "english": "sa ri ga ma"
+              },
+              {
+                "tamil": "ப த நி ஸ",
+                "english": "pa da ni sa"
+              }
+            ],
+            "track": {
+              "file": "practise.mp3"
+            },
+            "notation": {
+              "file": "notation.pdf"
+            }
+          }
+        ]
+      },
+      {
+        "title": "Patterns to wake up with",
+        "lessons": [
+          {
+            "title": "Up and down, slowly",
+            "free": false,
+            "video": {
+              "file": "notes.mp4"
+            },
+            "words": [
+              {
+                "tamil": "ஸ ரி க ம",
+                "english": "sa ri ga ma"
+              },
+              {
+                "tamil": "ப த நி ஸ",
+                "english": "pa da ni sa"
+              },
+              {
+                "tamil": "ஸ நி த ப",
+                "english": "sa ni da pa"
+              },
+              {
+                "tamil": "ம க ரி ஸ",
+                "english": "ma ga ri sa"
+              }
+            ],
+            "track": {
+              "file": "practise.mp3"
+            },
+            "notation": {
+              "file": "notation.pdf"
+            }
+          },
+          {
+            "title": "The same, twice as fast",
+            "free": false,
+            "video": {
+              "file": "notes.mp4"
+            },
+            "words": [
+              {
+                "tamil": "ஸ ரி க ம",
+                "english": "sa ri ga ma"
+              },
+              {
+                "tamil": "ப த நி ஸ",
+                "english": "pa da ni sa"
+              },
+              {
+                "tamil": "ஸ நி த ப",
+                "english": "sa ni da pa"
+              },
+              {
+                "tamil": "ம க ரி ஸ",
+                "english": "ma ga ri sa"
+              }
+            ],
+            "track": {
+              "file": "practise.mp3"
+            }
+          },
+          {
+            "title": "Jumping over a step",
+            "free": false,
+            "video": {
+              "file": "notes.mp4"
+            },
+            "words": [
+              {
+                "tamil": "ஸ க ரி ம",
+                "english": "sa ga ri ma"
+              },
+              {
+                "tamil": "க ப ம த",
+                "english": "ga pa ma da"
+              }
+            ],
+            "track": {
+              "file": "practise.mp3"
+            },
+            "notation": {
+              "file": "notation.pdf"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "publishedAt": "2026-11-01"
+}

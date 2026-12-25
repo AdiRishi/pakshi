@@ -9,6 +9,7 @@ These rules hold for every table:
 - A collection has the name it has in the definition. For an extension that is `pakshi-seats/tickets`, in inputs and in answers. The SDK removes the first part before the extension's code sees it.
 - `Opens` is `{ [collection]: id | id[] | "all" }`. `OneRecord` is `{ [collection]: id }` with one collection.
 - A call that needs an account refuses with the code `signed_out` when nobody is signed in. The SDK then sends the visitor to the sign-in page and back. `site.data.x.mine` and `payments.start` rely on it.
+- `payments.start` refuses with `cannot_pay` when the owner hasn't given the keys of the payment provider yet. It saves nothing then.
 - `visitor` is `null` in a handler. The SDK stops calls that need a visitor there, with advice.
 
 ## Calls from the site
@@ -28,7 +29,7 @@ The inputs and outputs are in `modules/data/src/contract`. Three things that the
 | `accounts.current` | `{}`                                                                         | `Account` with the site's fields, or `null`              |
 | `accounts.get`     | `{ by: { id } }` or `{ by: { email } }`                                      | `Account` or `null`                                      |
 | `accounts.page`    | `{ where, limit, cursor }`                                                   | `{ items: Account[], nextCursor }`, the newest first     |
-| `accounts.add`     | `{ person: { email, name?, ...fields } }`                                    | `Account`. An account that exists comes back unchanged   |
+| `accounts.add`     | `{ person: { email, name?, ...fields }, invite }`                            | `Account`. An account that exists comes back unchanged   |
 | `accounts.update`  | `{ id, changes: { name?, ...fields } }`, where a number can be `{ add }`     | `Account`                                                |
 | `access.has`       | `{ collection, id, accountId }`. Without `accountId` it is about the visitor | `boolean`, and `false` for a visitor who isn't signed in |
 | `access.holders`   | `{ collection, cursor }`                                                     | `{ items: Holder[], nextCursor }`                        |
@@ -56,15 +57,20 @@ The inputs and outputs are in `modules/data/src/contract`. Three things that the
 | --------------------- | ------------------------------------------------------ | ----------------------- |
 | `shop.products.get`   | `{ by: { id } }` or `{ by: { slug } }`, and `language` | product or `null`       |
 | `shop.products.list`  | `{ category, search, limit, cursor, language }`        | `{ items, nextCursor }` |
-| `shop.cart.get`       | `{}`                                                   | `Cart`                  |
-| `shop.cart.add`       | `{ variantId, quantity, note }`                        | `Cart`                  |
-| `shop.cart.set`       | `{ lineId, quantity }`                                 | `Cart`                  |
-| `shop.cart.applyCode` | `{ code }`                                             | `Cart`                  |
-| `shop.checkout`       | `{ returnTo, cameFrom }`                               | `{ url }`               |
+| `shop.categories`     | `{ language }`                                         | `Category[]`            |
+| `shop.cart.get`       | `{ language }`                                         | `Cart`                  |
+| `shop.cart.add`       | `{ language, variantId, quantity, note }`              | `Cart`                  |
+| `shop.cart.set`       | `{ language, lineId, quantity }`                       | `Cart`                  |
+| `shop.cart.applyCode` | `{ language, code }`                                   | `Cart`                  |
+| `shop.checkout`       | `{ language, returnTo, cameFrom }`                     | `{ url }`               |
 | `shop.orders.get`     | `{ id }`                                               | `Order` or `null`       |
 | `shop.orders.mine`    | `{}`                                                   | `Order[]`, newest first |
 
 A product is `ProductBase`, the shop's own fields, and `url` and `seo` if the shop has a `path`.
+
+`category` is the slug of one. `cameFrom` is the path of the page that the visitor was on, and the page for the address leads back there.
+
+Products and categories are the collections `shop/products` and `shop/categories` in the definition, which `defineSite` adds for a shop.
 
 ### Search, email and the rest
 
@@ -95,6 +101,7 @@ The site asks for `forms.questions` before it renders a page, if a form in the d
 | `GET <picture's address>?width=` 320, 640, 1280, 1920 or 2560                                      | The picture in that width                                                                                                                                                           |
 | `GET /pakshi/sign-in?returnTo=<path>`, or the site's own page                                      | The sign-in page                                                                                                                                                                    |
 | `GET /pakshi/pay/<secret>`, or the site's own page with `?pay=<secret>`                            | The payment page. `/back` behind it is where a provider sends the buyer                                                                                                             |
+| `GET /pakshi/checkout/<secret>`, or the site's own page with `?checkout=<secret>`                  | The page for the address and the delivery of an order                                                                                                                               |
 | `GET /pakshi/subscriptions/<secret>`                                                               | `manageUrl`: stop a subscription, keep it after all, or change the card                                                                                                             |
 | `POST /pakshi/webhooks/<provider>`                                                                 | For the notices of `stripe`, `razorpay` or `mips`                                                                                                                                   |
 

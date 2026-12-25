@@ -1,0 +1,17 @@
+{
+  "fields": {
+    "name": "Rodrigues",
+    "slug": "rodrigues",
+    "intro": "L’île, ses habitants, ses bateaux et ses récoltes."
+  },
+  "translations": {
+    "en": {
+      "fields": {
+        "name": "Rodrigues",
+        "slug": "rodrigues",
+        "intro": "The island, its people, its boats and its harvests."
+      }
+    }
+  },
+  "oldAddresses": ["/tag/rodrigues/"]
+}

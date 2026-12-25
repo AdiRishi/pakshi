@@ -2,7 +2,9 @@ import { Accounts } from "@repo/accounts";
 import { Database, Refusal, type RuleBroken } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
+import type { Statement } from "effect/sql/Statement";
 
 const AsText = Schema.fromJsonString(Refusal);
 const write = Schema.encodeSync(AsText);
@@ -15,8 +17,15 @@ const read = Schema.decodeUnknownOption(AsText);
 export const refuseIf = Effect.map(
   Database,
   ({ sql, guard }) =>
-    (refusal: Refusal, broken: string, values: readonly (string | number | null)[] = []) =>
-      guard(write(refusal), sql.unsafe<object>(broken, values)),
+    (
+      refusal: Refusal,
+      broken: string | Statement<object>,
+      values: readonly (string | number | null)[] = [],
+    ) =>
+      guard(
+        write(refusal),
+        Predicate.isString(broken) ? sql.unsafe<object>(broken, values) : broken,
+      ),
 );
 
 /** Stops a batch that saves something for an account that is gone, whose data nobody would delete. */

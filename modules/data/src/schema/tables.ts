@@ -83,4 +83,15 @@ export const dataMigrations: Migrations = [
       collection TEXT NOT NULL, id TEXT NOT NULL,
       PRIMARY KEY (collection, id)) STRICT, WITHOUT ROWID`,
   ],
+  [
+    /* For the lists of drafts, of what is published, of changes and of what is planned. */
+    `CREATE INDEX pakshi_entries_drafts ON pakshi_entries (collection, live = '{}', updated_at, id)
+      WHERE deleted_at IS NULL`,
+    `CREATE INDEX pakshi_entries_changed ON pakshi_entries (collection, updated_at, id)
+      WHERE deleted_at IS NULL AND changed <> '[]'`,
+    `CREATE INDEX pakshi_entries_planned ON pakshi_entries (collection, updated_at, id)
+      WHERE deleted_at IS NULL AND publish_at IS NOT NULL`,
+    /* Finds who has an address in any language. */
+    `CREATE INDEX pakshi_addresses_slug ON pakshi_addresses (collection, field, slug)`,
+  ],
 ];

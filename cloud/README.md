@@ -43,7 +43,7 @@ const outcome = await cloud.converge(project, { wanted, report });
 - `wanted()` reads the record. It gives `{ state: "online", build, runtime, domain }`, `{ state: "offline" }` or `{ state: "deleted" }`, or `null` when the record names another run. `converge` calls it before each step.
 - An earlier `build` is a rollback, and a newer `runtime` is an upgrade. Both go through the same tests as a deployment.
 - `domain` is the project's own domain, once visitors reach the site there, or `null`. Links in emails then lead to it.
-- A build whose site takes payments is `refused` until the keys of the provider are there. The reason names them.
+- A build is `refused` until the secrets that its site needs are there. The reason names them. A site goes online without payment keys. `converge` again after `setSecret` connects the company.
 - `offline` keeps the data, the secrets and Studio. `deleted` deletes everything at once, so the record waits for its date before it asks for that.
 - `report(step)` hears what happens next, in words for a person.
 

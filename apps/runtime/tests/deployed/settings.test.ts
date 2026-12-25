@@ -1,34 +1,58 @@
-import type { SiteDefinition } from "@repo/definition";
+import type { CallAnswer, Json, SiteDefinition } from "@repo/definition";
+import { exports } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
 import { openDeployer } from "../integration/deployer.ts";
 
-const definition = (currencies: { readonly [currency: string]: string }): SiteDefinition => ({
+const definition: SiteDefinition = {
   format: 1,
   name: "A site",
   timeZone: "Europe/London",
   languages: ["en"],
-  collections: {},
+  collections: {
+    bookings: { made: "records", fields: { name: { kind: "text" } }, capacity: [{ max: 1 }] },
+  },
   email: { from: "hello@site.example" },
-  payments: { currencies },
+  payments: { currencies: { GBP: "stripe" } },
   pages: {},
   secrets: [],
   handlers: { events: [], jobs: [], actions: [], reports: [], workflows: [] },
-});
+};
 
-it("refuses a release until the keys of its payment provider are there", async () => {
+it("is online without its payment keys, starts no payment and holds no place", async () => {
   const { post } = await openDeployer();
-  const prepare = async (currencies: { readonly [currency: string]: string }) => {
-    const answer = await post("/deploy/prepare", JSON.stringify(definition(currencies)));
-    return { status: answer.status, answer: await answer.json() };
+  const prepared = await post("/deploy/prepare", JSON.stringify(definition));
+  const { release } = await prepared.json<{ release: number }>();
+  await post("/deploy/activate", JSON.stringify({ release }));
+
+  const site = exports.default({ props: { door: "site", release } });
+  const ask = async (call: string, input: Json) => {
+    const visitor = { session: null, guest: "a browser", preview: null, address: null };
+    const body = JSON.stringify({ call, input, visitor, extension: null, run: null });
+    const answer = await site.fetch(new Request("https://runtime/call", { method: "POST", body }));
+    return answer.json<CallAnswer>();
   };
+  const answer = await ask("payments.start", {
+    title: "A place",
+    amount: { $money: [2500, "GBP"] },
+    returnTo: "/booked",
+    cameFrom: "/",
+    metadata: {},
+    buyer: { name: null, email: "asha@example.com" },
+    creates: { bookings: [{ name: "Asha" }] },
+    opens: null,
+    until: null,
+    every: null,
+    first: null,
+    for: null,
+    once: null,
+  });
   // This Runtime has STRIPE_ACCOUNT, and no other key.
-  expect(await prepare({ GBP: "stripe" })).toEqual({
-    status: 422,
-    answer: { refused: expect.stringMatching(/pakshi secret set STRIPE_SECRET_KEY$/u) },
+  expect(answer).toEqual({
+    refused: expect.objectContaining({
+      code: "cannot_pay",
+      fix: expect.stringContaining("Set STRIPE_SECRET_KEY with"),
+    }),
   });
-  expect(await prepare({ GBP: "strype" })).toEqual({
-    status: 422,
-    answer: { refused: expect.stringContaining("Use stripe, razorpay or mips.") },
-  });
+  expect(await ask("data.left", { collection: "bookings", place: {} })).toEqual({ ok: 1 });
 });

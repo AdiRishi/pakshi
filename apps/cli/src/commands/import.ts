@@ -1,39 +1,24 @@
 import { openLiveRuntime } from "@repo/deploy";
-import { localKeyFile } from "@repo/local/key-file";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
-import * as Schema from "effect/Schema";
+import * as Schedule from "effect/Schedule";
 
 import { importFolder, type ImportOptions } from "../importing/import-folder.ts";
+import { checkRunning, type Door, localDoor } from "../local-site.ts";
 import type { Answer } from "../output.ts";
 import { withSite } from "../with-site.ts";
 
-export class NotRunning extends Schema.TaggedError<NotRunning, { readonly brand: unique symbol }>(
-  "@pakshi/cli/NotRunning",
-)("NotRunning", {}) {
-  override get message() {
-    return "The site doesn't run on this computer. Start it with `npm run dev` in another terminal, and run the command again.";
-  }
-}
-
-/** Where the Runtime is, and the headers with which it takes orders from this command. */
-interface Door {
-  readonly url: string;
-  readonly headers: { readonly [name: string]: string };
-}
-
-const KeyFile = Schema.fromJsonString(Schema.Struct({ url: Schema.String, key: Schema.String }));
-
-const localDoor = FileSystem.FileSystem.use((fs) => fs.readFileString(localKeyFile)).pipe(
-  Effect.flatMap(Schema.decodeEffect(KeyFile)),
-  Effect.map(({ url, key }): Door => ({ url, headers: { Authorization: `Bearer ${key}` } })),
-  Effect.mapError(() => new NotRunning()),
-);
-
-/** The file of a development server that has stopped is still there. */
-const checkRunning = Effect.flatMap(localDoor, ({ url }) =>
-  Effect.tryPromise({ try: () => fetch(url), catch: () => new NotRunning() }),
+/** `npm run dev` writes the file some seconds after the pages of the site answer. */
+const waitUntilRunning = checkRunning.pipe(
+  Effect.catch(() =>
+    Effect.andThen(
+      Console.error("Waiting for the site to start on this computer ..."),
+      Effect.retry(
+        checkRunning,
+        Schedule.spaced("250 millis").pipe(Schedule.upTo({ duration: "15 seconds" })),
+      ),
+    ),
+  ),
 );
 
 const importThrough = Effect.fnUntraced(function* <E, R>(
@@ -58,7 +43,7 @@ export const importEntries = Effect.fnUntraced(function* ({
   ...options
 }: ImportOptions & { readonly local: boolean }) {
   const done = yield* local
-    ? Effect.andThen(checkRunning, importThrough(options, localDoor))
+    ? Effect.andThen(waitUntilRunning, importThrough(options, localDoor))
     : withSite(({ name }) =>
         Effect.flatMap(openLiveRuntime(name), ({ url, headers }) =>
           importThrough(

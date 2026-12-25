@@ -23,6 +23,7 @@ export interface WrittenAction {
   readonly label: string;
   readonly when?: ValueObject;
   readonly confirm?: string;
+  readonly dealsWithIt?: boolean;
   readonly input?: Fields;
   readonly run: (call: ValueObject) => Awaitable<string | void>;
 }
@@ -79,7 +80,7 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
     },
 
     action(collection: string, name: string, options: WrittenAction) {
-      const { label, when, confirm, input, run } = options;
+      const { label, when, confirm, dealsWithIt, input, run } = options;
       const { fullName } = collectionOf(scope, collection);
       registry.add("action", `${collection}.${name}`, extension, async (call): Promise<Json> => {
         try {
@@ -95,6 +96,7 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
         label,
         input: fieldDefinitions(input, extension),
         ...(confirm !== undefined && { confirm }),
+        ...(dealsWithIt && { dealsWithIt }),
         ...(when && { when: encodeFilter(collection, when) }),
       });
     },

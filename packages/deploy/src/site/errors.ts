@@ -45,13 +45,16 @@ export class LiveReleaseRefused extends Schema.TaggedError<
   }
 }
 
+/** What somebody types to give Pakshi these values. */
+export const setCommands = (names: readonly string[]) =>
+  names.map((name) => `  pakshi secret set ${name}`).join("\n");
+
 export class SecretsMissing extends Schema.TaggedError<
   SecretsMissing,
   { readonly brand: unique symbol }
 >("@repo/deploy/SecretsMissing")("SecretsMissing", { names: Schema.Array(Schema.String) }) {
   override get message() {
-    const commands = this.names.map((name) => `\`pakshi secret set ${name}\``);
-    return `The site reads ${this.names.join(", ")}, which has no value yet. Nothing was changed. Run ${commands.join(" and ")}, then deploy again.`;
+    return `The site needs ${this.names.join(", ")}, and Pakshi has no value for ${this.names.length === 1 ? "it" : "them"}. Nothing was changed. Run this, and deploy again:\n${setCommands(this.names)}`;
   }
 }
 

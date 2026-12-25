@@ -1,0 +1,17 @@
+{
+  "fields": {
+    "name": "Cyclones et pluies",
+    "slug": "cyclones",
+    "intro": "Avant, pendant et après."
+  },
+  "translations": {
+    "en": {
+      "fields": {
+        "name": "Cyclones and rain",
+        "slug": "cyclones-and-rain",
+        "intro": "Before, during and after."
+      }
+    }
+  },
+  "oldAddresses": ["/tag/cyclones/"]
+}

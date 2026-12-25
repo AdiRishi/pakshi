@@ -1,0 +1,18 @@
+{
+  "fields": {
+    "title": "Une navette gratuite pour le dernier kilomètre",
+    "slug": "tram-dernier-kilometre",
+    "standfirst": "Le conseil a voté un essai de trois mois entre la gare du tram et les hauteurs de Rose-Hill. Onze arrêts, un bus toutes les vingt minutes.",
+    "section": "Politique",
+    "photo": {
+      "file": "bus.jpg",
+      "alt": "Un bus rouge et blanc"
+    },
+    "photoCredit": "Dessin : Anaïs Ramdin / La Vigie",
+    "photoCaption": "La navette fait onze arrêts.",
+    "authorIds": ["pseebaluck"],
+    "topicIds": ["transports"],
+    "body": "<p>Le tram s’arrête en bas, et les gens habitent en haut. Entre les deux, il y a un kilomètre de montée et pas d’ombre.</p><p>La navette sera gratuite pendant trois mois, de 6 heures à 20 heures. L’essai coûte 1,4 million de roupies. Le conseil comptera les passagers et décidera en avril.</p>"
+  },
+  "publishedAt": "2026-12-24T06:00"
+}

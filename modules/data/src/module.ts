@@ -8,6 +8,7 @@ import {
   type Jobs,
   type Module,
   type Site,
+  type Studio,
 } from "@repo/runtime";
 import { call, calls } from "@repo/runtime/contract";
 import * as Effect from "effect/Effect";
@@ -64,7 +65,8 @@ type Services =
   | Events
   | Jobs
   | Email
-  | Site;
+  | Site
+  | Studio;
 
 /** Only what the site reads shows a preview. Whatever it writes is about what is published. */
 const reading =

@@ -16,7 +16,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
-import { StaffAddresses } from "../src/index.ts";
+import { StaffAddresses, type StaffReader } from "../src/index.ts";
 import {
   cloudflareDelivery,
   emailLayer,
@@ -61,7 +61,7 @@ interface Options {
   readonly binding?: SendEmail;
   /** Stands for the site, with a provider that it brings. */
   readonly answer?: (request: Request) => Promise<Response>;
-  readonly staff?: readonly string[];
+  readonly staff?: readonly StaffReader[];
 }
 
 interface Asks {
@@ -87,7 +87,14 @@ export async function openSite({ binding, answer, staff = [] }: Options = {}) {
       ? cloudflareDelivery(binding)
       : simulatedDelivery;
   const app = Layer.merge(emailLayer, attentionLayer([emailModule])).pipe(
-    Layer.provide([outside, Layer.succeed(StaffAddresses, { list: () => Effect.succeed(staff) })]),
+    Layer.provide([
+      outside,
+      Layer.succeed(StaffAddresses, {
+        list: () => Effect.succeed(staff),
+        find: (email) =>
+          Effect.succeed(staff.find((one) => one.email === email) ?? { email, language: null }),
+      }),
+    ]),
     Layer.provideMerge(
       Jobs.layer({
         sendBatch: async (messages) => {

@@ -1,0 +1,18 @@
+{
+  "fields": {
+    "title": "Rue par rue, il compose encore les noms au plomb",
+    "slug": "dernier-typographe-range-ses-lettres",
+    "standfirst": "À 81 ans, un typographe de Port-Louis fait des cartes de visite lettre par lettre. Il cherche quelqu’un à qui laisser ses tiroirs.",
+    "section": "Culture",
+    "photo": {
+      "file": "casse.jpg",
+      "alt": "Une casse d’imprimeur, avec les lettres du mot Vigie"
+    },
+    "photoCredit": "Dessin : Anaïs Ramdin / La Vigie",
+    "photoCaption": "Une casse pèse vingt kilos, et chaque lettre a sa place.",
+    "authorIds": ["mvolbert"],
+    "topicIds": [],
+    "body": "<p>Il lit à l’envers plus vite qu’à l’endroit. Ses doigts vont dans la casse sans que ses yeux les suivent : le e est au milieu, le k tout en haut, parce qu’il ne sert presque jamais. Sauf en kreol, où il manque toujours.</p><p>Une carte prend quarante minutes. Il en fait trois par jour et refuse les commandes de plus de cent.</p><p>Deux lycéennes viennent le mercredi. L’une d’elles compose déjà sans regarder.</p>"
+  },
+  "publishedAt": "2026-12-24T09:30"
+}

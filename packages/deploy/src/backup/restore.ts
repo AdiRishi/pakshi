@@ -123,10 +123,12 @@ const loadDatabase = Effect.fnUntraced(function* (
   const schema = readSchema(local);
   if (progress === null) yield* askDatabase(database, createTables(schema, id));
   let step = 0;
+  let bytes = 0;
   for (const statement of stepsOf(local, readTables(local, without))) {
     step += 1;
+    bytes += Buffer.byteLength(JSON.stringify(statement.params));
     if (step <= (progress ?? 0)) continue;
-    if (step % 10 === 0) yield* report(`Saving the records, ${step * 2} MB so far`);
+    if (step % 10 === 0) yield* report(`Saving the records, ${(bytes / 1e6).toFixed(1)} MB so far`);
     // If the answer gets lost, the same rows come again and are ignored.
     yield* askDatabase(database, [
       statement,

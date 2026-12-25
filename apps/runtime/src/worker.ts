@@ -6,6 +6,7 @@ import { pretendRoutes } from "@repo/payments/pretend";
 import { noticeRoute, paymentRoutes } from "@repo/payments/runtime";
 import { Call } from "@repo/runtime";
 import type { JobMessage } from "@repo/runtime/host";
+import { checkoutRoutes } from "@repo/shop/runtime";
 import { readStaff } from "@repo/staff/runtime";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import * as Cause from "effect/Cause";
@@ -56,6 +57,7 @@ const visitorRoutes = Layer.mergeAll(
   sitemapRoutes,
   accountPages,
   paymentRoutes,
+  checkoutRoutes,
   noticeRoute,
 );
 const pages = HttpRouter.toWebHandler(

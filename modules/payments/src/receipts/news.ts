@@ -31,6 +31,7 @@ const News = Schema.Struct({
       amount: Schema.optionalKey(Schema.Int),
       first: Schema.optionalKey(Schema.Boolean),
       removed: Schema.optionalKey(Schema.Array(RecordNameSchema)),
+      disputed: Schema.optionalKey(Schema.Boolean),
     }),
   ),
   told_at: Schema.NullOr(Schema.Int),
@@ -75,6 +76,8 @@ const describeRecords = Effect.fnUntraced(function* (names: readonly RecordName[
 
 /** The event for the site's handlers, or `null` if only the buyer hears of it. */
 const eventAbout = Effect.fnUntraced(function* ({ news, payment, one }: Subject) {
+  // Whoever sells it tells the site about it.
+  if (payment && payment.goods !== null) return null;
   const event = (name: string, payload: EventPayload) => ({ name, payload });
   const { removed = [], first = false } = news.details;
   if (payment && news.what === "paid")
@@ -145,6 +148,9 @@ const write = Effect.fnUntraced(function* ({ news, payment, one }: Subject) {
         payment.amount > 0
           ? say.paid(money(payment.amount), title, date(payment.paidAt ?? payment.createdAt))
           : say.nothing(title),
+        payment.lines.length > 0
+          ? payment.lines.map((line) => `${line.title}: ${money(line.minor)}`).join("\n")
+          : null,
         payment.credit > 0 ? say.credit(money(payment.credit)) : null,
         tax && payment.amount > 0
           ? say.tax(tax.name, tax.percent.toLocaleString(language.tag), tax.number)
@@ -165,10 +171,13 @@ const write = Effect.fnUntraced(function* ({ news, payment, one }: Subject) {
           ] satisfies Written)
         : null;
     case "refunded": {
-      const { amount = 0 } = news.details;
-      return amount > 0
-        ? ([say.back(title), say.backWhy(money(amount), title)] satisfies Written)
-        : null;
+      const { amount = 0, disputed = false } = news.details;
+      if (amount === 0) return null;
+      return (
+        disputed
+          ? [say.disputed(title), say.disputedWhy(money(amount), title)]
+          : [say.back(title), say.backWhy(money(amount), title)]
+      ) satisfies Written;
     }
     case "came_too_late":
       return [say.back(title), say.late(money(news.details.amount ?? 0), title)] satisfies Written;

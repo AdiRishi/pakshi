@@ -37,6 +37,7 @@ export class Refusal extends Schema.TaggedError<Refusal, { readonly brand: uniqu
     "not_found",
     "in_use",
     "too_many",
+    "cannot_pay",
     "signed_out",
     // Only staff get these two, before a call runs.
     "not_allowed",

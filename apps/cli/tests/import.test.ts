@@ -1,3 +1,5 @@
+import { setTimeout as delay } from "node:timers/promises";
+
 import type { Json, SiteDefinition } from "@repo/definition";
 import { runtimeWorker, startLocalRuntime } from "@repo/local";
 import { createStaffClient } from "@repo/staff-client";
@@ -106,12 +108,25 @@ const run = async (...args: readonly string[]) => {
   const { stdout } = await folder.pakshi("import", ...args, "--local", "--json");
   return JSON.parse(stdout);
 };
+/** What `npm run dev` writes for the command. */
+const letIn = async (door?: { readonly url: string; readonly key: string }) =>
+  folder.write(
+    ".pakshi/runtime.json",
+    JSON.stringify(door ?? { url: runtime.url, key: await runtime.deployerKey() }),
+  );
 beforeEach(async () => {
   folder = await openFolder();
-  const key = await runtime.deployerKey();
-  await folder.write(".pakshi/runtime.json", JSON.stringify({ url: runtime.url, key }));
+  await letIn();
   await folder.write("news/pictures/harbour.png", pixel);
   await writeEntry("authors/maria", { fields: { name: "Maria" } });
+});
+
+it("waits for a site that has only just started", async () => {
+  await letIn({ url: "http://127.0.0.1:1", key: "of the one before" });
+  const importing = run("authors", "authors");
+  await delay(500);
+  await letIn();
+  expect(await importing).toMatchObject({ new: ["maria"] });
 });
 
 it("lists every mistake of every file, and imports nothing", async () => {
@@ -214,6 +229,24 @@ it("publishes what it imports with its own date, and leads old addresses to it",
   });
   await runtime.settle();
   expect(heard).toEqual([]);
+});
+
+it("gives each entry its own address, and the one that a file names to that entry", async () => {
+  await run("authors", "authors");
+  const names = Array.from({ length: 60 }, (_, index) => `gale-${index + 10}`);
+  for (const name of names)
+    await writeEntry(`gales/${name}`, {
+      fields: article("Gale", {
+        photo: { file: "harbour.png" },
+        ...(name === "gale-69" && { slug: "gale" }),
+      }),
+      oldAddresses: [`/${name}`],
+    });
+  await folder.write("gales/harbour.png", pixel);
+  expect(await run("news", "gales", "--publish")).toMatchObject({ published: { length: 60 } });
+  const addresses = await Promise.all(names.map((name) => findMoved(`/${name}`)));
+  expect(addresses.at(-1)).toBe("/en/news/gale");
+  expect(new Set(addresses).size).toBe(60);
 });
 
 it("can run again: it corrects its own entries, and leaves those that staff have touched", async () => {

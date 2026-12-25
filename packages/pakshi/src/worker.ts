@@ -10,6 +10,7 @@ import { decode } from "./data/decode.ts";
 import type { ValueObject } from "./data/value.ts";
 import { partsOfSite, type AnySite } from "./define-site.ts";
 import { signInPath } from "./features/accounts.ts";
+import { wayBack } from "./react/way-back.ts";
 import { callerOf } from "./runtime/calls.ts";
 import type { CloudflareStep, RunEvent, WorkflowsBinding } from "./runtime/cloudflare-workflows.ts";
 import { runIn, type Context } from "./runtime/context.ts";
@@ -18,6 +19,7 @@ import { withoutScripts } from "./worker/no-scripts.ts";
 import { pageOf } from "./worker/page.ts";
 import { asPreview } from "./worker/preview.ts";
 import { questionsFor } from "./worker/questions.ts";
+import { leadToOwnPages } from "./worker/redirects.ts";
 import { runWorkflow } from "./worker/run-workflow.ts";
 import { knowsSecret } from "./worker/secret.ts";
 
@@ -46,6 +48,7 @@ const contextOf = (env: SiteBindings, origin: string): Context => ({
   workflows: env.WORKFLOWS,
   origin,
   page: "/",
+  cameFrom: null,
   visitor: null,
   questions: {},
   guestIsUsed: false,
@@ -77,7 +80,11 @@ export function createSiteWorker({ site, handler }: SiteWorker) {
   return {
     async fetch(request: Request, env: SiteBindings): Promise<Response> {
       const { pathname, origin } = new URL(request.url);
-      const context = { ...contextOf(env, origin), page: pageOf(request) };
+      const context = {
+        ...contextOf(env, origin),
+        page: pageOf(request),
+        cameFrom: wayBack(request.headers.get("Referer"), request.url),
+      };
 
       if (pathname === "/pakshi/handle" || pathname === "/pakshi/definition") {
         if (!knowsSecret(request, env.PAKSHI_SECRET))
@@ -98,7 +105,8 @@ export function createSiteWorker({ site, handler }: SiteWorker) {
         questionsFor(request, definition, ask),
       );
       const visit = { ...context, visitor, questions };
-      const response = await runIn(visit, () => handler.fetch(request));
+      const answer = await runIn(visit, () => handler.fetch(request));
+      const response = await leadToOwnPages(request, answer);
       const isRead = request.method === "GET" || request.method === "HEAD";
       const sameWithoutSlash = isRead ? slashRedirect(request, response) : null;
       if (isRead && (response.status === 404 || sameWithoutSlash)) {

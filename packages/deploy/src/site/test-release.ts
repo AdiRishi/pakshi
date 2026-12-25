@@ -84,17 +84,29 @@ export const testRelease = Effect.fn("testRelease")(function* <E, R>({
   );
 });
 
-/** Cloudflare's servers take turns, and one that is behind answers sooner or later. */
-const enoughInARow = 20;
+/**
+ * For 10 to 15 seconds after a switch, and sometimes for a minute, a few of a hundred requests still
+ * reach the version before. So it counts as gone only after 12 rounds without it, in six seconds.
+ */
+const asksAtOnce = 8;
+const quietRounds = 12;
 
-/** Waits until every visitor of a new address gets the release. It gives up without a failure. */
+/** Waits until every visitor of an address gets the release. `false` if some may still not. */
 export const waitEverywhere = Effect.fn("waitEverywhere")(function* (url: string, release: number) {
   const ask = Effect.flatMap(askWorker(HttpClientRequest.get(url + releasePath)), readRelease);
-  yield* keepAsking(
+  return yield* keepAsking(
     "The site",
     Effect.gen(function* () {
-      if ((yield* ask) !== release) return yield* new NotYet({ last: "another release" });
-      yield* Effect.sleep("150 millis");
-    }).pipe(Effect.repeat({ times: enoughInARow })),
-  ).pipe(Effect.ignore);
+      const answers = yield* Effect.all(
+        Array.from({ length: asksAtOnce }, () => ask),
+        { concurrency: "unbounded" },
+      );
+      if (answers.some((answered) => answered !== release))
+        return yield* new NotYet({ last: "another release" });
+      yield* Effect.sleep("400 millis");
+    }).pipe(Effect.repeat({ times: quietRounds - 1 })),
+  ).pipe(
+    Effect.as(true),
+    Effect.orElseSucceed(() => false),
+  );
 });

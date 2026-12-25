@@ -11,7 +11,7 @@ import {
 import type { FieldDefinition, Fields, Json, SiteDefinition } from "@repo/definition";
 import { Email } from "@repo/email";
 import { filesLayer, filesModule } from "@repo/files/runtime";
-import { Call, Database, Events, Jobs, type Module, Refusal, Site } from "@repo/runtime";
+import { Call, Database, Events, Jobs, type Module, Refusal, Site, Studio } from "@repo/runtime";
 import {
   activateRelease,
   addRelease,
@@ -74,6 +74,7 @@ const Found = Schema.Struct({
   ok: Schema.Array(
     Schema.Struct({
       collection: Schema.String,
+      language: Schema.String,
       entry: Schema.Record(Schema.String, Schema.Json),
       passage: Schema.Struct({
         text: Schema.NullOr(Schema.String),
@@ -88,7 +89,7 @@ const readFound = Schema.decodeUnknownSync(Found);
 interface Asked {
   readonly in?: readonly string[];
   readonly limit?: number;
-  readonly language?: string;
+  readonly languages?: readonly string[];
 }
 
 /** Nobody signs in on this site, and it sends no emails and has no handlers. */
@@ -109,7 +110,11 @@ const nobody = Layer.mergeAll(
       exists: () => sql<object>`SELECT 1`,
     })),
   ),
-  Layer.succeed(Email, { send: () => Effect.die(new Error("This site sends no emails.")) }),
+  Layer.succeed(Email, {
+    send: () => Effect.die(new Error("This site sends no emails.")),
+    sendToStaff: () => Effect.die(new Error("This site sends no emails.")),
+  }),
+  Studio.layer("https://studio.example"),
   Layer.succeed(Site, {
     address: "https://archive.example",
     run: () => Effect.die(new Error("This site has no handlers.")),
@@ -183,9 +188,9 @@ export async function openSite(first: SiteDefinition, meaning: Meaning) {
   };
   await release(first);
 
-  const ask = async (call: string, input: { readonly [name: string]: Json }, asked: Asked = {}) => {
-    const { in: collections = null, limit = 10, language = null } = asked;
-    const all = { ...input, in: collections, limit, language };
+  const ask = async (call: string, input: { readonly [name: string]: Json }, asked: Asked) => {
+    const { in: collections = null, limit = 10 } = asked;
+    const all = { ...input, in: collections, limit };
     return readFound(await during(answer(call, all))).ok;
   };
 
@@ -242,9 +247,10 @@ export async function openSite(first: SiteDefinition, meaning: Meaning) {
       for (const { job, payload } of searchModule.schedules?.(definition) ?? [])
         await during(jobs.run(job, { ...payload }));
     },
-    find: (words: string, asked?: Asked) => ask("search.find", { words }, asked),
-    like: (collection: string, id: string, asked?: Asked) =>
-      ask("search.like", { entry: { [collection]: id } }, asked),
+    find: (words: string, asked: Asked = {}) =>
+      ask("search.find", { words, languages: asked.languages ?? null }, asked),
+    like: (collection: string, id: string, asked: Asked = {}) =>
+      ask("search.like", { entry: { [collection]: id }, language: null }, asked),
   };
 }
 

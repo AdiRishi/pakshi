@@ -15,12 +15,12 @@ import {
   Account,
   addDomain,
   backUp,
-  checkSender,
   Cloudflare,
   Credentials,
   deploySite,
   destroySite,
   findOwned,
+  findWarnings,
   planBackup,
   openLiveRuntime,
   planDeployment,
@@ -180,7 +180,8 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop") {
       );
       return account.fetch(url + path, { headers });
     },
-    checkSender: ({ definition }: SiteBuild) => run(checkSender(definition)),
+    /** What a deployment and its dry run tell the owner to do. */
+    warnings: (build: SiteBuild) => run(Effect.flatMap(deployment(build), findWarnings)),
     deploy: (build: SiteBuild, runtime?: string) => run(deploy(build, runtime)),
     /** Runs a command until the process dies at one request. `false` if it was done before. */
     async dieAt(at: number, applied: boolean, command: Command) {
@@ -210,6 +211,7 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop") {
     },
     /** The release that Studio and jobs follow. */
     activated: () => siteDatabase()?.live,
+    activatedBy: () => siteDatabase()?.activatedBy,
     preparedBy: () => siteDatabase()?.preparedBy,
     settingOfRuntime: (name: string) =>
       account.liveVersion("shop-runtime")?.bindings.find((binding) => binding.name === name)?.text,

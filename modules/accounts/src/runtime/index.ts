@@ -22,7 +22,6 @@ import { signInRoutes } from "./pages/sign-in.ts";
 import { signOutRoutes } from "./pages/sign-out.ts";
 import { rateLimitLayer } from "./rate-limit.ts";
 import { currentAccountLayer } from "./sessions/current-account.ts";
-import { googleSettings } from "./sign-in/google.ts";
 import { migrations } from "./tables.ts";
 
 export { simulatedSession } from "./sessions/sessions.ts";
@@ -48,7 +47,6 @@ export const accountsModule: Module<Database> = {
           },
         ]
       : [],
-  settings: ({ accounts }) => (accounts?.signInWith.includes("google") ? googleSettings : []),
 };
 
 /** `CurrentAccount` and `Accounts`, for the modules that this one needs something from as well. */

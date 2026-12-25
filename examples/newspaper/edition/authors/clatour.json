@@ -1,0 +1,15 @@
+{
+  "fields": {
+    "name": "Cyrille Latour",
+    "role": "Rédaction en chef",
+    "bio": "Arrange la une trois jours par semaine. A commencé par corriger les annonces."
+  },
+  "translations": {
+    "en": {
+      "fields": {
+        "role": "Editor in chief",
+        "bio": "Arranges the front page three days a week. Began by correcting the small ads."
+      }
+    }
+  }
+}

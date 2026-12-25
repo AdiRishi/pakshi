@@ -1,6 +1,6 @@
-import type { ProviderSettings, SettingValues } from "@repo/payments/provider-tools";
+import type { SettingsOf, SettingValues } from "@repo/payments/provider-tools";
 
-/** What a deployment asks for, and where somebody finds it. mIPS sends all but the last by itself. */
+/** What the owner has to give to Pakshi, and where they find it. mIPS sends all but the last by itself. */
 export const settings = {
   MIPS_MERCHANT_ID: {
     en: "The merchant ID (id_merchant) that mIPS sent when it opened your account.",
@@ -38,6 +38,6 @@ export const settings = {
     en: "The currencies that mIPS has approved for you, such as MUR, EUR. mIPS can take EUR, GBP, MUR, USD and ZAR.",
     fr: "Les devises que mIPS a acceptées pour vous, par exemple MUR, EUR. mIPS peut prendre EUR, GBP, MUR, USD et ZAR.",
   },
-} as const satisfies ProviderSettings;
+} satisfies SettingsOf<"mips">;
 
 export type MipsSettings = SettingValues<typeof settings>;

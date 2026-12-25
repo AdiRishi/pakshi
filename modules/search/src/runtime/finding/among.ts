@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 
 /** Which passages a question is about. */
 export interface Among {
-  readonly language: string;
+  readonly languages: readonly [string, ...string[]];
   readonly collections: readonly string[];
   /** Leaves these entries out. */
   readonly besides: readonly string[];
@@ -13,7 +13,7 @@ export interface Among {
 export interface Asked {
   readonly in: readonly string[] | null;
   readonly limit: number;
-  readonly language: string | null;
+  readonly languages: Among["languages"] | null;
 }
 
 const mostResults = 20;
@@ -25,7 +25,7 @@ const problemWith = ({ search, languages }: SiteDefinition, asked: Asked) => {
       "This site has no search.",
       'Name what visitors can search in defineSite, as in search: { articles: ["title", "body"] }.',
     );
-  const { in: collections, limit, language } = asked;
+  const { in: collections, limit } = asked;
   const unknown = collections?.find((name) => !Object.hasOwn(search, name));
   if (unknown !== undefined)
     return invalid(
@@ -34,11 +34,9 @@ const problemWith = ({ search, languages }: SiteDefinition, asked: Asked) => {
     );
   if (limit < 1 || limit > mostResults)
     return invalid(`limit is ${limit}, and can be from 1 to ${mostResults}.`, "Ask for fewer.");
-  if (language !== null && !languages.includes(language))
-    return invalid(
-      `The site has no language "${language}".`,
-      `Use one of ${languages.join(", ")}.`,
-    );
+  const foreign = asked.languages?.find((language) => !languages.includes(language));
+  if (foreign !== undefined)
+    return invalid(`The site has no language "${foreign}".`, `Use one of ${languages.join(", ")}.`);
   return null;
 };
 
@@ -48,7 +46,7 @@ export const among = Effect.fnUntraced(function* (asked: Asked) {
   const problem = problemWith(definition, asked);
   if (problem) return yield* problem;
   const all: Among = {
-    language: asked.language ?? definition.languages[0],
+    languages: asked.languages ?? [definition.languages[0]],
     collections: asked.in ?? Object.keys(definition.search ?? {}),
     besides: [],
   };

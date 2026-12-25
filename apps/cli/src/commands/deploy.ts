@@ -1,4 +1,4 @@
-import { checkSender, deploySite, describePlan, planDeployment } from "@repo/deploy";
+import { deploySite, describePlan, findWarnings, planDeployment } from "@repo/deploy";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
@@ -6,6 +6,7 @@ import type * as Schema from "effect/Schema";
 import { buildSite } from "../build.ts";
 import type { Answer } from "../output.ts";
 import { readRuntime } from "../runtime.ts";
+import { isSpreading } from "../spreading.ts";
 import { withSite } from "../with-site.ts";
 
 export const deploy = ({
@@ -21,11 +22,12 @@ export const deploy = ({
       const build = yield* buildSite({ again: !prebuilt });
       const started = yield* Clock.currentTimeMillis;
       const plan = yield* planDeployment({ name, build, runtime });
-      const sender = yield* checkSender(build.definition);
-      const warnings = sender === null ? [] : [sender];
+      const warnings = yield* findWarnings(plan);
+      const { required, payments } = plan.secrets;
+      const missingSecrets = [...required, ...payments.flatMap(({ keys }) => keys)];
       const answer = (text: string, data: { readonly [name: string]: Schema.Json }): Answer => ({
         text: [text, ...warnings].join("\n\n"),
-        data: { ...data, warnings },
+        data: { ...data, warnings, missingSecrets },
       });
       if (dryRun) {
         const steps = describePlan(plan);
@@ -34,11 +36,11 @@ export const deploy = ({
           : `Release ${plan.unchanged?.release} of ${name} is live, and a deployment would change nothing.`;
         return answer(text, { steps });
       }
-      const { release, address, changed } = yield* deploySite(plan);
+      const { release, address, changed, isEverywhere } = yield* deploySite(plan);
       const seconds = ((yield* Clock.currentTimeMillis) - started) / 1000;
       const text = changed
-        ? `Release ${release} is live at ${address} after ${seconds.toFixed(1)} seconds.`
+        ? `Release ${release} is live at ${address} after ${seconds.toFixed(1)} seconds.${isEverywhere ? "" : ` ${isSpreading}`}`
         : `Nothing has changed. Release ${release} is live at ${address}.`;
-      return answer(text, { release, address, changed, seconds });
+      return answer(text, { release, address, changed, isEverywhere, seconds });
     }),
   );

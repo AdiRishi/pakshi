@@ -1,0 +1,15 @@
+{
+  "fields": {
+    "name": "Kevin Ah-Lim",
+    "role": "Économie",
+    "bio": "Compte les conteneurs, les tonnes de sucre et les prix au marché."
+  },
+  "translations": {
+    "en": {
+      "fields": {
+        "role": "Economy",
+        "bio": "Counts containers, tonnes of sugar and prices at the market."
+      }
+    }
+  }
+}

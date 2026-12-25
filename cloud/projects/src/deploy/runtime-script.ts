@@ -4,7 +4,14 @@ import * as Effect from "effect/Effect";
 
 import { type NewScript, pathOf, type Script, uploadScript } from "../account/scripts.ts";
 import { listStudio, type StoredRuntime } from "../builds/runtimes.ts";
-import { deriveSecret, namesOf, Platform, type Project, siteAddress } from "../platform.ts";
+import {
+  deriveSecret,
+  namesOf,
+  Platform,
+  type Project,
+  siteAddress,
+  studioAddress,
+} from "../platform.ts";
 import { type RuntimeLabel, writeRuntimeLabel } from "./labels.ts";
 
 /** What a project's Runtime is bound to, and the label of a Runtime that has all of it. */
@@ -28,6 +35,7 @@ export const runtimeSettings = Effect.fnUntraced(function* (
   const { edge } = yield* Platform;
   const { bucket, searchIndex } = yield* namesOf(project);
   const address = domain === null ? yield* siteAddress(project) : `https://${domain}`;
+  const studio = yield* studioAddress(project);
   const [secret, key] = [
     yield* deriveSecret("PAKSHI_SECRET", project),
     yield* deriveSecret("PAKSHI_KEY", project),
@@ -40,6 +48,7 @@ export const runtimeSettings = Effect.fnUntraced(function* (
       bucket,
       search: searchDatabase === null ? null : { database: searchDatabase, index: searchIndex },
       address,
+      studioAddress: studio,
       version,
       JOBS: toEdge(entrypoints.jobQueue),
       EMAIL: toEdge(entrypoints.email),
@@ -52,8 +61,8 @@ export const runtimeSettings = Effect.fnUntraced(function* (
   const label: RuntimeLabel = {
     project: project.id,
     runtime: version,
-    // With the names of its secrets, because the same version goes on for a while without a new one,
-    // and would refuse a build that needs it. Their values aren't in it.
+    // With the names of its secrets, because a payment company is only connected when a release goes
+    // live, and that must be a Runtime with the new key. Their values aren't in it.
     settings: fingerprint([JSON.stringify([bindingsOf(""), secrets.toSorted()])]),
   };
   return { bindings: bindingsOf(runtimeVersionOf(label)), label };

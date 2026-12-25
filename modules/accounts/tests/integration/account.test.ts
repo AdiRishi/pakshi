@@ -58,12 +58,12 @@ it("asks for the required fields before there is an account, and never for a rea
 
 it("counts every change that comes at the same moment, and refuses what breaks a rule", async () => {
   const site = await openSite({ accounts: { join: "invited", fields } });
-  expect(await site.ask("accounts.add", { person: { email: asha } })).toMatchObject({
+  expect(await site.ask("accounts.add", { person: { email: asha }, invite: false })).toMatchObject({
     refused: { code: "invalid", fields: ["school"] },
   });
   const person = { email: asha, school: "Hill Road" };
   const added = await Promise.all(
-    Array.from({ length: 5 }, () => site.ask("accounts.add", { person })),
+    Array.from({ length: 5 }, () => site.ask("accounts.add", { person, invite: false })),
   );
   const ids = new Set(added.map((answer) => accountIn(answer).id));
   expect(ids.size).toBe(1);
@@ -91,6 +91,28 @@ it("counts every change that comes at the same moment, and refuses what breaks a
   expect(
     await site.ask("accounts.update", { id, changes: { rol: "teacher", name: "Asha" } }),
   ).toMatchObject({ refused: { message: expect.stringContaining("accounts.rol isn't a field") } });
+});
+
+it("invites whom the site's code adds, once, and nobody who had an account", async () => {
+  const site = await openSite({ accounts: { join: "invited" }, pages: { signIn: "/welcome" } });
+  const add = (email: string, invite: boolean) =>
+    site.ask("accounts.add", { person: { email }, invite });
+  await add(asha, true);
+  await add(asha, true);
+  await add("ravi@home.example", false);
+  await add("ravi@home.example", true);
+  expect(await site.emails()).toMatchObject([
+    { to: asha, text: expect.stringContaining("https://school.example/welcome") },
+  ]);
+});
+
+it("adds nobody whom it can't invite", async () => {
+  const site = await openSite({ sendsEmails: false });
+  const person = { email: asha };
+  expect(await site.ask("accounts.add", { person, invite: true })).toMatchObject({
+    refused: { code: "invalid", fix: expect.stringContaining("Add email") },
+  });
+  expect(await site.ask("accounts.get", { by: person })).toEqual({ ok: null });
 });
 
 it("lets staff add and invite somebody, and change what the person can't", async () => {
@@ -210,7 +232,7 @@ it("never reads a value as another kind, and finds it again when its field comes
     photo: { $file: 0 },
   };
   const file = new File(["me"], "me.txt", { type: "text/plain" });
-  const { id } = accountIn(await site.ask("accounts.add", { person }, null, [file]));
+  const { id } = accountIn(await site.ask("accounts.add", { person, invite: false }, null, [file]));
   const read = () => site.ask("accounts.get", { by: { id } });
 
   await site.deploy({ fields: { credit: credit("GBP"), joined: { kind: "datetime", optional } } });
@@ -231,7 +253,9 @@ it("never reads a value as another kind, and finds it again when its field comes
 
 it("refuses a release that needs something that accounts don't have", async () => {
   const site = await openSite();
-  const { id } = accountIn(await site.ask("accounts.add", { person: { email: asha } }));
+  const { id } = accountIn(
+    await site.ask("accounts.add", { person: { email: asha }, invite: false }),
+  );
   const school = { kind: "text" } as const;
   expect(await site.deploy({ fields: { school } })).toBe(
     "accounts.school is required, but 1 account has no value for it. Give it a default, or make it optional: true.",
@@ -252,6 +276,7 @@ it("lists all accounts in pages, narrowed by the site's own fields", async () =>
   const add = (name: string, more: { [field: string]: string | number | boolean }) =>
     site.ask("accounts.add", {
       person: { email: `${name}@home.example`, name, school: "Hill Road", ...more },
+      invite: false,
     });
   await add("asha", { letters: true, lessons: 8, partner: "p1" });
   await add("ravi", { letters: true, role: "teacher" });

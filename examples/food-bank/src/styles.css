@@ -1,0 +1,66 @@
+@import "tailwindcss";
+@import "@fontsource-variable/sofia-sans";
+@import "@fontsource-variable/sofia-sans-extra-condensed";
+
+@theme {
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-ink: #10313a;
+  --color-river: #2b6472;
+  --color-tin: #c2d0d1;
+  --color-mist: #edf3f2;
+  --color-daffodil: #ffd233;
+  --color-berry: #bd1f3c;
+  --color-leaf: #24713f;
+
+  --font-sans: "Sofia Sans Variable", sans-serif;
+  --font-tag: "Sofia Sans Extra Condensed Variable", sans-serif;
+
+  --animate-stock: stock 0.5s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+
+  @keyframes stock {
+    from {
+      transform: translateY(-1.5rem);
+      opacity: 0;
+    }
+  }
+}
+
+@layer base {
+  body {
+    @apply text-ink bg-white font-sans text-lg;
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply font-tag leading-none font-extrabold text-balance;
+  }
+
+  :focus-visible {
+    @apply outline-river outline-3 outline-offset-2;
+  }
+
+  button:not(:disabled),
+  label:has(input[type="checkbox"], input[type="radio"]),
+  summary {
+    cursor: pointer;
+  }
+}
+
+/* What a shelf-edge label looks like: names and places of food, here and in the warehouse. */
+@utility tag {
+  @apply bg-daffodil font-tag text-ink leading-tight font-bold;
+}
+
+@utility action {
+  @apply bg-ink hover:bg-river inline-flex min-h-12 items-center justify-center rounded-md px-5 py-2 text-center font-bold text-white disabled:opacity-60;
+}
+
+@utility quiet {
+  @apply border-tin text-ink hover:border-ink inline-flex min-h-12 items-center justify-center rounded-md border-2 bg-white px-4 py-2 text-center font-bold disabled:opacity-60;
+}
+
+@utility input {
+  @apply border-tin text-ink hover:border-river block min-h-12 w-full rounded-md border-2 bg-white px-3 py-2 text-lg;
+}

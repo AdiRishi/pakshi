@@ -1,66 +1,148 @@
-import type { Json } from "@repo/definition";
-import { asText, holdsMany, isOptional, type Stored } from "@repo/fields";
+import {
+  localeFor,
+  type Clock,
+  type FieldDefinition,
+  type Json,
+  type SiteDefinition,
+} from "@repo/definition";
+import { asText, holdsMany, isOptional, textOf, type Stored } from "@repo/fields";
 import { Call, Database } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
 import { valueOf } from "../conditions/sql.ts";
-import { draftsOf } from "../publishing/summary.ts";
+import { draftsOf, type WhichDrafts } from "../publishing/summary.ts";
 import type { SiteCollections } from "../schema/collections.ts";
-import { columnTypeOf, isContent, type Collection } from "../schema/layout.ts";
+import { columnTypeOf, isContent, type Collection, type StoredField } from "../schema/layout.ts";
 import { literal } from "../schema/text.ts";
 import type { Reference } from "./references.ts";
 
+/** What names an entry. */
+interface Title {
+  readonly own: StoredField;
+  /** For a reference: what it points at, and what names that. */
+  readonly of?: { readonly collection: Collection; readonly title: Title };
+}
+
 /**
- * The field that names an entry best: its first short text that everybody has to fill in, or else its
- * first short text, or else whatever comes first.
+ * What names an entry best: its first short text that everybody has to fill in, or else the first
+ * entry that it has to point at, or else its first short text, or else whatever comes first.
+ * `passed` are the collections on the way here, because two can point at each other.
  */
-export function titleField({ fields }: Collection) {
-  const known = [...fields.values()].filter(
+export function titleOf(
+  collections: SiteCollections,
+  { name, fields }: Collection,
+  passed: readonly string[] = [],
+): Title | undefined {
+  const single = [...fields.values()].filter(({ field }) => !holdsMany(field));
+  const texts = single.filter(({ field }) => field.kind === "text" && !field.multiline);
+  const plain = texts.filter(({ field }) => field.kind === "text" && !field.format);
+  const required = [...plain, ...texts].find(({ field }) => !isOptional(field));
+  if (required) return { own: required };
+
+  const onTheWay = [...passed, name];
+  for (const own of single) {
+    const { field } = own;
+    if (field.kind !== "reference" || isOptional(field) || onTheWay.includes(field.to)) continue;
+    const collection = collections.get(field.to);
+    const title = collection && titleOf(collections, collection, onTheWay);
+    if (title) return { own, of: { collection, title } };
+  }
+
+  const known = single.find(
     ({ field }) =>
       columnTypeOf(field) !== null &&
-      !holdsMany(field) &&
       !["reference", "privateLink", "slug", "boolean"].includes(field.kind),
   );
-  const texts = known.filter(({ field }) => field.kind === "text" && !field.multiline);
-  const plain = texts.filter(({ field }) => field.kind === "text" && !field.format);
-  return plain.find(({ field }) => !isOptional(field)) ?? plain[0] ?? texts[0] ?? known[0];
+  const own = plain[0] ?? texts[0] ?? known;
+  return own && { own };
 }
 
-/** Selects what `titleFrom` reads. `alias` is a row of the collection. */
-export function titleColumn(collection: Collection, alias: string) {
-  const field = titleField(collection);
-  if (!field) return "NULL";
-  const title = valueOf(collection, field.name, alias);
-  if (!collection.isDrafts) return title;
-  // Staff still know it by its name in another language.
-  return `coalesce(${title}, (SELECT value ->> ${literal(`$."${field.key}"`)} AS title
-    FROM json_each(${alias}.anywhere) WHERE title IS NOT NULL LIMIT 1))`;
+/**
+ * Selects what `titleReader` reads. `alias` is a row of the collection, and `language` is the one in
+ * which to read content that it points at.
+ */
+export function titleColumn(
+  collections: SiteCollections,
+  collection: Collection,
+  alias: string,
+  language: string,
+) {
+  const title = titleOf(collections, collection);
+  return title ? selectTitle(title, collection, alias, language) : "NULL";
 }
 
-/** Turns a value of that column into words. */
-export const titleFrom = (collection: Collection, value: Json, timeZone: string) => {
-  const field = titleField(collection)?.field;
-  return field ? asText(field, value, { timeZone, nameOf: () => undefined }) : "";
-};
+function selectTitle(
+  { own, of }: Title,
+  collection: Collection,
+  alias: string,
+  language: string,
+): string {
+  const here = valueOf(collection, own.name, alias);
+  const value = collection.isDrafts
+    ? // Staff still know it by its name in another language.
+      `coalesce(${here}, (SELECT value ->> ${literal(`$."${own.key}"`)} AS title
+        FROM json_each(${alias}.anywhere) WHERE title IS NOT NULL LIMIT 1))`
+    : here;
+  if (!of) return value;
+  // A deleted booking still has the name of the class that was deleted with it.
+  const target = titleSource(of.collection, language, "all");
+  const next = `${alias}_of`;
+  return `(SELECT ${selectTitle(of.title, target, next, language)} FROM ${target.source} ${next}
+    WHERE ${next}.id = ${value})`;
+}
+
+/** How a member of staff reads a title that is a date or an amount. */
+export const clockOf = (language: string, { languages, timeZone }: SiteDefinition): Clock => ({
+  locale: localeFor(language, languages),
+  timeZone,
+});
+
+/** The same for whoever asks. Without a member of staff, it is the main language of the site. */
+export const readersClock = Effect.map(Call, ({ staff, release: { definition } }) =>
+  clockOf(staff?.language ?? definition.languages[0], definition),
+);
+
+/** Gives a function that turns a value of that column into words. */
+export function titleReader(collections: SiteCollections, collection: Collection, clock: Clock) {
+  const title = titleOf(collections, collection);
+  const field = title && wordsOf(title);
+  return (value: Json | undefined) =>
+    field ? asText(field, value ?? null, { ...clock, nameOf: () => undefined }) : "";
+}
+const wordsOf = ({ own, of }: Title): FieldDefinition => (of ? wordsOf(of.title) : own.field);
 
 /** The same for values that aren't in the database, such as those of a draft. */
-export const titleOfValues = (collection: Collection, values: Stored, timeZone: string) => {
-  const field = titleField(collection);
-  return field ? titleFrom(collection, values[field.key] ?? null, timeZone) : "";
-};
+export const titleOfValues = Effect.fnUntraced(function* (
+  collections: SiteCollections,
+  collection: Collection,
+  values: Stored,
+  language: string,
+  clock: Clock,
+) {
+  const title = titleOf(collections, collection);
+  const value = title && values[title.own.key];
+  if (!title?.of) return titleReader(collections, collection, clock)(value);
+  const to = title.of.collection.name;
+  const [found] = yield* titlesOf(collections, [{ to, id: textOf(value) }], language, clock);
+  return found?.title ?? "";
+});
 
 /** What to read titles from: the drafts of content, because staff know an entry by those. */
-export const titleSource = (collection: Collection, language: string) =>
-  isContent(collection.definition) ? draftsOf(collection, language) : collection;
+export const titleSource = (collection: Collection, language: string, which?: WhichDrafts) =>
+  isContent(collection.definition) ? draftsOf(collection, language, which) : collection;
 
-/** The titles of what some references point at. Something that was deleted has none. */
+/**
+ * The titles of what some references point at, for whoever asks or for another `reader`. Something
+ * that was deleted has none.
+ */
 export const titlesOf = Effect.fnUntraced(function* (
   collections: SiteCollections,
   references: readonly Reference[],
   language: string,
+  reader?: Clock,
 ) {
   const { batch, sql } = yield* Database;
-  const { timeZone } = (yield* Call).release.definition;
+  const clock = reader ?? (yield* readersClock);
   const wanted = Map.groupBy(references, ({ to }) => to);
   const targets = [...wanted].flatMap(([to, all]) => {
     const collection = collections.get(to);
@@ -71,17 +153,18 @@ export const titlesOf = Effect.fnUntraced(function* (
     targets.map(({ collection, ids }) => {
       const source = titleSource(collection, language);
       return sql.unsafe<{ id: string; title: string | number | null }>(
-        `SELECT e.id, ${titleColumn(source, "e")} AS title FROM ${source.source} e
+        `SELECT e.id, ${titleColumn(collections, source, "e", language)} AS title FROM ${source.source} e
           WHERE e.id IN (SELECT value FROM json_each(?)) AND e.deleted_at IS NULL`,
         [JSON.stringify(ids)],
       );
     }),
   ).pipe(Effect.catchTag("RuleBroken", Effect.die));
-  return targets.flatMap(({ collection }, index) =>
-    (found[index] ?? []).map(({ id, title }) => ({
+  return targets.flatMap(({ collection }, index) => {
+    const read = titleReader(collections, collection, clock);
+    return (found[index] ?? []).map(({ id, title }) => ({
       collection: collection.name,
       id,
-      title: titleFrom(collection, title, timeZone),
-    })),
-  );
+      title: read(title),
+    }));
+  });
 });

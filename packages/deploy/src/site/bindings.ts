@@ -10,6 +10,8 @@ import { studioBinding } from "./assets-record.ts";
 export const sharedSecret = "PAKSHI_SECRET";
 /** The main address of the site, for links in email and for the way back from a payment. */
 export const addressBinding = "SITE_ADDRESS";
+/** The Runtime's own address, for links to Studio in emails to staff. */
+const studioAddressBinding = "STUDIO_ADDRESS";
 
 /** The names that a secret can't have, because Pakshi sets them. */
 export const ownBindings = [
@@ -32,6 +34,7 @@ export const ownBindings = [
   "SIMULATED",
   sharedSecret,
   addressBinding,
+  studioAddressBinding,
   "PAKSHI_VERSION",
 ] as const;
 
@@ -62,6 +65,7 @@ export const runtimeBindings = ({
   bucket,
   search,
   address,
+  studioAddress,
   version,
   ...host
 }: {
@@ -70,6 +74,8 @@ export const runtimeBindings = ({
   /** `null` for a site that never had a search. */
   readonly search: { readonly database: string; readonly index: string } | null;
   readonly address: string;
+  /** Where staff open Studio. */
+  readonly studioAddress: string;
   /** Pakshi's version, with a hash of the Runtime's files. */
   readonly version: string;
   readonly JOBS: HostBinding;
@@ -97,6 +103,7 @@ export const runtimeBindings = ({
       VECTORS: { type: "vectorize", index_name: search.index },
     }),
     [addressBinding]: { type: "plain_text", text: address },
+    [studioAddressBinding]: { type: "plain_text", text: studioAddress },
     PAKSHI_VERSION: { type: "plain_text", text: version },
     ...host,
   });

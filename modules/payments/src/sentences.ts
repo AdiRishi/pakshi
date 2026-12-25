@@ -46,6 +46,10 @@ export const unusableWords = {
   },
   plan_over: { en: "the subscription was over", fr: "l'abonnement était terminé" },
   place_gone: { en: "the place was gone", fr: "la place n'était plus libre" },
+  sold_out: {
+    en: "something in the order was sold out",
+    fr: "un article de la commande était épuisé",
+  },
   undeliverable: { en: "it can't be delivered any more", fr: "ce n'est plus disponible" },
 } satisfies Record<UnusableReason, Words>;
 

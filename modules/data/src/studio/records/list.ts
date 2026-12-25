@@ -1,4 +1,4 @@
-import { Refusal } from "@repo/runtime";
+import { Call, Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
 import type { StaffInput } from "../../contract/staff.ts";
@@ -33,11 +33,12 @@ export const readRecords = Effect.fnUntraced(function* (collection: Collection, 
     ...collection,
     system: new Map([...collection.system, ["deletedAt", "deleted_at"]]),
   };
+  const { languages } = (yield* Call).release.definition;
   return yield* readPage({
     withPrivate: true,
     collection: listed,
     columns: yield* recordColumns(collection, false),
-    wanted: yield* narrow(listed, scopes[show], input),
+    wanted: yield* narrow(listed, languages[0], scopes[show], input),
     orderBy,
     newest: show === "deleted" ? "deletedAt" : "createdAt",
     limit,

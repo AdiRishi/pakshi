@@ -80,6 +80,11 @@ it.each<[string, SiteDefinition, string]>([
     `The default of hours.opens is "9:00", which isn't a time of day. Write it as in "09:00" or "18:30".`,
   ],
   [
+    "a default that no calendar has",
+    siteOf({ term: { made: "single", fields: { ends: { kind: "date", default: "2027-02-30" } } } }),
+    `The default of term.ends is "2027-02-30", which isn't a day. Write it as in "2027-02-14".`,
+  ],
+  [
     "a translated text inside a list",
     siteOf({
       front: {
@@ -142,6 +147,11 @@ it.each<[string, SiteDefinition, string]>([
       b: records({ aId: { kind: "reference", to: "a", whenDeleted: "delete" } }),
     }),
     `a and b delete each other. Use whenDeleted: "refuse" or "clear" in one of them.`,
+  ],
+  [
+    "a font that isn't a file or a name",
+    siteOf({}, { pages: { look: { accent: "#b3261e", font: "inter.woff2;}" } } }),
+    `pages.look.font is "inter.woff2;}". Write the path of a font file in public/, as in "/fonts/inter.woff2", or names as in CSS, such as "Georgia, serif".`,
   ],
 ])("explains %s", (_, site, problem) => {
   expect(checkDefinition(site)).toEqual([problem]);

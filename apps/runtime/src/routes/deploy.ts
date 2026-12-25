@@ -20,7 +20,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
-import { bindings, settingValues } from "../bindings.ts";
+import { bindings } from "../bindings.ts";
 import { calling, Host } from "../calling.ts";
 import { modules, whenLive } from "../modules.ts";
 import { simulationMigrations } from "../simulation/queue.ts";
@@ -35,20 +35,6 @@ const prepareModules = (definition: SiteDefinition) =>
   Effect.forEach(modules, ({ prepare: fit }) => fit?.(definition) ?? Effect.void, {
     discard: true,
   });
-
-/** A simulated Runtime talks to nobody, so it needs no keys. */
-const checkSettings = Effect.fnUntraced(function* (definition: SiteDefinition) {
-  if (bindings.SIMULATED) return;
-  const missing = modules
-    .flatMap(({ settings }) => settings?.(definition) ?? [])
-    .filter((name) => !settingValues[name]);
-  if (missing.length)
-    return yield* new Refusal({
-      code: "invalid",
-      message: `This site needs ${missing.length === 1 ? "a value" : "values"} that only you have. Set ${missing.length === 1 ? "it" : "them"}, and deploy again:`,
-      fix: missing.map((name) => `\n  pakshi secret set ${name}`).join(""),
-    });
-});
 
 const refused = (error: Refusal | MigrationFailed) => {
   const fix = error._tag === "Refusal" && error.fix !== undefined ? ` ${error.fix}` : "";
@@ -93,7 +79,6 @@ const prepare = HttpRouter.add(
       };
       const all = bindings.SIMULATED ? [...modules, simulation] : modules;
       yield* migrate(all.map(({ id, migrations }) => ({ module: id, migrations })));
-      yield* checkSettings(definition);
       yield* prepareModules(definition);
       return HttpServerResponse.jsonUnsafe({ release: yield* addRelease(definition) });
     }).pipe(Effect.catchTags({ Refusal: refused, MigrationFailed: refused })),

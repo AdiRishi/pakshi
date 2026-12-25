@@ -12,6 +12,10 @@ import { secretNames } from "./copy-version.ts";
 import { type Label, writeLabel } from "./label.ts";
 import type { Names } from "./names.ts";
 
+/**
+ * Sessions of staff and visitors, their second step and the addresses of private files depend on it.
+ * It is made once, and every later version takes it over.
+ */
 const lastingKey = "PAKSHI_KEY";
 
 const newKey = () => Redacted.make(randomBytes(32).toString("hex"));
@@ -32,6 +36,7 @@ export function runtimeVersion(
     database,
     search,
     address,
+    studioAddress,
     secret,
     label,
     studio,
@@ -41,6 +46,7 @@ export function runtimeVersion(
     /** The database of the search, if the site has one. */
     readonly search: string | null;
     readonly address: string;
+    readonly studioAddress: string;
     readonly secret: Redacted.Redacted | null;
     readonly label: Label;
     /** What `uploadAssets` gave for its files. */
@@ -60,6 +66,7 @@ export function runtimeVersion(
         bucket: names.bucket,
         search: search === null ? null : { database: search, index: names.searchIndex },
         address,
+        studioAddress,
         version: build.version,
         JOBS: { type: "queue", queue_name: names.jobs },
         EMAIL: { type: "send_email" },

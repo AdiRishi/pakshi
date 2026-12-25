@@ -1,4 +1,5 @@
 import { Popover } from "@base-ui/react/popover";
+import { dayOf } from "@repo/definition";
 import { useState, type ComponentProps, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -7,7 +8,7 @@ import { Checkbox } from "../components/checkbox.tsx";
 import { controlClass, Field } from "../components/field.tsx";
 import { popupClass } from "../components/menu.tsx";
 import { useZoneNote } from "../fields/edit.tsx";
-import { addDays, dayOf, fromLocalInput, toLocalInput } from "../format/clock.ts";
+import { addDays, fromLocalInput, toLocalInput } from "../format/clock.ts";
 import { formatMoment } from "../format/dates.ts";
 import { useNow } from "../format/now.ts";
 import { useSiteLanguageName, useClock, useSite } from "../shell/site.ts";

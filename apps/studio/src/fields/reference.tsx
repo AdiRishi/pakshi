@@ -19,7 +19,7 @@ export function ReferenceField(props: EditProps<"reference">) {
   const { t } = useTranslation();
   const { titles, readOnly } = useEditing();
   const frame = useFrame(props);
-  const { many = false } = field;
+  const { many = false, max = Infinity } = field;
   const [picked, setPicked] = useState<ReadonlyMap<string, string>>(new Map());
   const one = readText(value);
   const ids = many ? readTexts(value) : one ? [one] : [];
@@ -55,7 +55,7 @@ export function ReferenceField(props: EditProps<"reference">) {
           />
         )}
       </SortableList>
-      {!readOnly && (
+      {!readOnly && !(many && ids.length >= max) && (
         <div className={ids.length ? "mt-2" : undefined}>
           <Choose
             label={frame.label}

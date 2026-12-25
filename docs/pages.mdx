@@ -43,9 +43,11 @@ export const listTools = createServerFn().handler(async () => {
   return items.map(({ id, name, publishedAt }) => ({ id, name, since: day.format(publishedAt) }));
 });
 
+const wish = z.object({ text: z.string().trim().min(1).max(200) });
+
 /** For a button or a form: a POST that changes something. */
 export const makeWish = createServerFn({ method: "POST" })
-  .validator(z.object({ text: z.string().trim().min(1).max(200) }))
+  .validator((form: FormData) => wish.parse(Object.fromEntries(form)))
   .handler(async ({ data }) => {
     try {
       await site.rateLimit("wish", { times: 5, per: "hour" });
@@ -79,10 +81,9 @@ function Tools() {
         </p>
       ))}
       <form
-        onSubmit={async (event) => {
+        onSubmit={(event) => {
           event.preventDefault();
-          const form = new FormData(event.currentTarget);
-          setProblem(await send({ data: { text: String(form.get("text")) } }));
+          void send({ data: new FormData(event.currentTarget) }).then(setProblem);
         }}
       >
         <input name="text" aria-label="What should we buy?" required maxLength={200} />
@@ -109,7 +110,7 @@ export const Route = createFileRoute("/thanks")({ component: () => <p>Thank you!
 - **React empties a form after its `action`,** also when the server found a mistake, and the visitor types everything again. Use `onSubmit` as above where something can be wrong. `action` is fine for a form that should be empty afterwards.
 - **`router.invalidate()` is done before the page has the new data.** After a change, write `await router.invalidate({ sync: true })`, and only then say "Thank you". Otherwise the old answers stand below it for a moment, and people send the form again.
 - **What a server function returns goes to the browser,** also the parts that the page doesn't show. Return the fields that the page needs.
-- **Check every input with `.validator()`.** Anyone can call a server function with any values.
+- **Check every input with `.validator()`.** Anyone can call a server function with any values. For a form, pass the `FormData` as it is and check it with a schema, as `makeWish` does. Then nothing has to be read out of the form by hand.
 - **Use `method: "POST"` for everything that changes something,** and for what a visitor would not want in an address, such as a question to a doctor.
 - **Format dates on the server, with the time zone of the business.** The server's clock is UTC and the visitor's is their own, so `starts.toLocaleString()` in a component shows two different times.
 - **Use `site.now()`, `site.today()` and `site.at(day, time)`** instead of `new Date()`. They follow the business's time zone, and a test can move them.
@@ -139,6 +140,38 @@ export const Route = createRootRoute({
 ```
 
 For Tailwind, run `npm install tailwindcss @tailwindcss/vite`, add `tailwindcss()` to `plugins` in `vite.config.ts`, and write `@import "tailwindcss";` in the stylesheet.
+
+## The look of the pages that Pakshi serves
+
+Pakshi serves the pages for signing in, for the visitor's account and for paying. Until you say more, they are white with black buttons. Give them the colours and fonts of your stylesheet in `src/site.ts`:
+
+```ts
+const saanjh = defineSite({
+  name: "Saanjh School of Singing",
+  timeZone: "Asia/Kolkata",
+  languages: ["en-IN"],
+  email: { from: "hello@saanjh.example" },
+  accounts: { join: "anyone" },
+  data: {},
+  pages: {
+    signIn: "/come-in",
+    look: {
+      accent: "#a3271b",
+      background: "#f7ead3",
+      text: "#3a1f14",
+      font: "/fonts/inter.woff2",
+      headingFont: "/fonts/fraunces.woff2",
+    },
+  },
+});
+```
+
+- **A font** is a file in `public/`, or names as in CSS, such as `"Georgia, serif"`. A font from another website doesn't load there, so copy its file.
+- **People can always read it.** If a colour is too close to the background, Pakshi makes it darker or lighter.
+- **With a `background`,** the pages look the same for everybody. Without one, visitors who prefer dark pages get dark ones.
+- **To show such a page inside your own,** name yours in `pages`, as `signIn` here, and put `<SignIn />`, `<Account />` or `<Payment />` from `pakshi/react` on it. Your page has the menu and the first heading.
+
+These components show a frame. Your stylesheet and your code don't reach into it, so a mistake on your page can't leak a sign-in code. The frame is as high as what is in it, and your `background` shows through. It is at most 26rem wide, and an account 36rem. Put it into an element of your own to place it.
 
 ## Pages without JavaScript
 

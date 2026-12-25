@@ -100,6 +100,7 @@ function ActionButton({
   return (
     <>
       <Button
+        wraps
         variant={isFirst ? "primary" : "secondary"}
         pending={run.isPending}
         onClick={() => (asks ? onOpen() : run.mutate({}))}
@@ -177,7 +178,7 @@ function ActionForm({ onClose, ...props }: OneAction & { onClose: () => void }) 
         />
       </EditingProvider>
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" variant="primary" pending={run.isPending}>
+        <Button wraps type="submit" variant="primary" pending={run.isPending}>
           {action.label}
         </Button>
         <Button variant="quiet" onClick={onClose}>
