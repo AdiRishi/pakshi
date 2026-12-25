@@ -31,6 +31,7 @@ it("invites every household, reminds only those who are silent, once, and then c
   });
   const frasers = await addHousehold({ name: "Frasers", email: "fraser@example.com" });
   await addHousehold({ name: "Grandmother", language: "Polish" });
+  await addHousehold({ name: "Without people", email: "empty@example.com" });
   await local.press("households", "add-guests", nowaks.id, {
     people: [
       { name: "Anna", age: "Adult" },

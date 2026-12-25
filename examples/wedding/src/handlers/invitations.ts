@@ -53,13 +53,20 @@ site.action("home", "send-invitations", {
   confirm: "Every household that has an email address and no invitation yet gets its link.",
   async run() {
     let sent = 0;
-    for await (const { id } of site.data.households.all({
+    const empty = [];
+    for await (const { id, name } of site.data.households.all({
       where: { invitedAt: null, email: { not: null } },
     })) {
+      if ((await site.data.guests.count({ where: { householdId: id } })) === 0) {
+        empty.push(name);
+        continue;
+      }
       await sendLink("invitation", id, `invitation:${id}`);
       sent += 1;
     }
-    return `Invitations sent: ${sent}.`;
+    return empty.length
+      ? `Invitations sent: ${sent}. Add the people first for: ${empty.join(", ")}.`
+      : `Invitations sent: ${sent}.`;
   },
 });
 
