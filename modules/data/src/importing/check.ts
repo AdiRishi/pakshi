@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 
 import type { ImportedEntry, ImportInput } from "../contract/importing.ts";
 import { chooseAddresses } from "../publishing/addresses.ts";
-import { finished } from "../publishing/publish.ts";
+import { finished } from "../publishing/finished.ts";
 import { valuesIn } from "../publishing/values-in.ts";
 import { findOwners } from "../publishing/who-has-it.ts";
 import { Collections, findCollection } from "../schema/collections.ts";

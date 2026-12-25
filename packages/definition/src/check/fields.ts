@@ -13,25 +13,27 @@ export function checkFields(
   { collections, languages }: Pick<SiteDefinition, "collections" | "languages">,
   made: CollectionDefinition["made"] | null,
 ) {
-  const visit = (fields: Fields, path: string, nested: boolean): string[] =>
+  /** `where` is set for a field that isn't one of the collection's own. */
+  const visit = (fields: Fields, path: string, where: Where | null): string[] =>
     Object.entries(fields).flatMap(([key, field]) => {
       const place = `${path}.${key}`;
+      const visitEach = (blocks: { readonly [name: string]: Fields }, inner: Where) =>
+        Object.entries(blocks).flatMap(([block, inside]) =>
+          visit(inside, `${place}.${block}`, inner),
+        );
       return [
         ...checkField(place, field, fields, collections, made),
-        ...checkLanguagesOf(place, field, languages, made, nested),
-        ...(nested
-          ? checkNested(place, field, made === null ? "outside a collection" : "inside a list")
-          : []),
-        ...(field.kind === "list" ? visit(field.fields, place, true) : []),
-        ...(field.kind === "blocks"
-          ? Object.entries(field.types).flatMap(([type, inside]) =>
-              visit(inside, `${place}.${type}`, true),
-            )
-          : []),
+        ...checkLanguagesOf(place, field, languages, made, where),
+        ...(where ? checkNested(place, field, where) : []),
+        ...(field.kind === "list" ? visit(field.fields, place, "inside a list") : []),
+        ...(field.kind === "blocks" ? visitEach(field.types, "inside a list") : []),
+        ...(field.kind === "richText" ? visitEach(field.blocks ?? {}, "inside a text") : []),
       ];
     });
-  return visit(all, name, made === null);
+  return visit(all, name, made === null ? "outside a collection" : null);
 }
+
+type Where = "inside a list" | "inside a text" | "outside a collection";
 
 function checkField(
   place: string,
@@ -93,14 +95,18 @@ function checkLanguagesOf(
   field: FieldDefinition,
   languages: SiteDefinition["languages"],
   made: CollectionDefinition["made"] | null,
-  nested: boolean,
+  where: Where | null,
 ) {
   if (isTranslated(field)) {
     if (made !== "content" && made !== "single")
       return [
         `${place} is translated, and only content and single have languages. Remove translated.`,
       ];
-    if (nested)
+    if (where === "inside a text")
+      return [
+        `${place} is translated inside a text. Remove translated here, and add it to the text, so that each language has its own blocks.`,
+      ];
+    if (where)
       return [
         `${place} is translated inside a list, and a list is the same in every language. Remove translated, or use a translated field.richText with blocks instead of the list.`,
       ];
@@ -125,7 +131,7 @@ function checkLanguagesOf(
   ];
 }
 
-function checkNested(place: string, field: FieldDefinition, where: string) {
+function checkNested(place: string, field: FieldDefinition, where: Where) {
   if (field.kind === "slug" || field.kind === "privateLink")
     return [
       `${place} is a ${field.kind}, which doesn't work ${where}. Put it into a collection, beside its lists.`,

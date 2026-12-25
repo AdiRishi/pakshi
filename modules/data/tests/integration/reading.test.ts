@@ -222,6 +222,7 @@ it("brings transcripts only in get, and pictures wherever they are in a text", a
         title: text,
         slug: { kind: "slug", from: "title" },
         transcript: { kind: "transcript" },
+        clips: { kind: "list", fields: { said: { kind: "transcript" } } },
         body: { kind: "richText", blocks: { photo: { photo: { kind: "image" } } } },
       }),
     }),
@@ -236,7 +237,7 @@ it("brings transcripts only in get, and pictures wherever they are in a text", a
           { type: "text", text: "down." },
         ],
       },
-      { type: "photo", attrs: { photo: { $file: 1 } } },
+      { type: "block", attrs: { id: "one", block: "photo", values: { photo: { $file: 1 } } } },
       { type: "paragraph", content: [{ type: "text", text: "Breathe." }] },
     ],
   };
@@ -247,6 +248,7 @@ it("brings transcripts only in get, and pictures wherever they are in a text", a
     title: "Été à l'île",
     transcript: { $file: 0 },
     body: { $text: { document, plain: "" } },
+    clips: [{ said: { $file: 0 } }],
   };
   const { id } = await site.create("talks", values, { files });
   await site.create("talks", { ...values, title: "Ete a l’ile" }, { files });
@@ -268,13 +270,22 @@ it("brings transcripts only in get, and pictures wherever they are in a text", a
       $text: {
         plain: "Sit down.\n\nBreathe.",
         document: {
-          content: [{}, { attrs: { photo: { $image: { url: "/files/private/file-2" } } } }, {}],
+          content: [
+            {},
+            { attrs: { values: { photo: { $image: { url: "/files/private/file-2" } } } } },
+            {},
+          ],
         },
       },
     },
   });
   expect(await site.get("talks", { slug: "ete-a-lile-2" })).toMatchObject({ title: "Ete a l’ile" });
-  expect((await site.list("talks")).items[0]).not.toHaveProperty("transcript");
+  const [listed] = (await site.list("talks")).items;
+  expect(listed).not.toHaveProperty("transcript");
+  // The types of a site say that everything in a list is there.
+  expect(listed).toMatchObject({
+    clips: [{ said: { $transcript: { plain: "Sit down and breathe" } } }],
+  });
 });
 
 it("refuses a cursor that isn't one", async () => {

@@ -1,3 +1,4 @@
+import { isSameEverywhere } from "@repo/definition";
 import { useMutation } from "@tanstack/react-query";
 import {
   CalendarClock,
@@ -21,7 +22,7 @@ import { useExplain } from "../errors.ts";
 import { BackLink } from "../layout/page.tsx";
 import { useSite, type Collection } from "../shell/site.ts";
 import { DeleteEntry } from "./delete-entry.tsx";
-import { isSameEverywhere, languagesToOffer, type Standing } from "./online.ts";
+import { languagesToOffer, type Standing } from "./online.ts";
 import { PublishPanel } from "./publish-panel.tsx";
 import { EntryMark } from "./state.tsx";
 import type { useDraft } from "./use-draft.ts";
@@ -81,8 +82,8 @@ export function EntryHeader({
       disabled={clash !== null || !isEdited}
       {...(ready && { onClick: () => onStep({ kind: "publish", languages: ready }) })}
     >
-      <span className="sm:hidden">{t("content.publish")}</span>
-      <span className="max-sm:hidden">
+      <span className="@2xl:hidden">{t("content.publish")}</span>
+      <span className="@max-2xl:hidden">
         {t(isOnline && isEdited ? "content.publishChanges" : "content.publish")}
       </span>
     </Button>
@@ -141,7 +142,7 @@ export function EntryHeader({
                   {t("preview.open")}
                 </Button>
               ))}
-            <div className="max-sm:hidden">
+            <div className="@max-2xl:hidden">
               <PublishPanel
                 {...panel}
                 kind="schedule"
@@ -157,7 +158,7 @@ export function EntryHeader({
             ) : (
               <PublishPanel {...panel} kind="publish" trigger={publishButton} />
             )}
-            <div className={state ? undefined : "sm:hidden"}>
+            <div className={state ? undefined : "@2xl:hidden"}>
               <Menu
                 align="end"
                 trigger={
@@ -166,7 +167,7 @@ export function EntryHeader({
                   </IconButton>
                 }
               >
-                <div className="sm:hidden">
+                <div className="@2xl:hidden">
                   <MenuItem disabled={clash !== null} onClick={() => setOpen("schedule")}>
                     <CalendarClock aria-hidden />
                     {t("content.later")}

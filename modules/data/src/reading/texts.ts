@@ -1,9 +1,8 @@
-import type { FieldDefinition, Json } from "@repo/definition";
+import type { FieldDefinition, Fields, Json } from "@repo/definition";
 import {
-  allText,
-  insideOf,
+  itemsIn,
   keyOf,
-  readItems,
+  plainText,
   readText,
   readTranscript,
   type Stored,
@@ -26,24 +25,30 @@ export interface FieldText {
 const paragraphs = (text: string): readonly Line[] =>
   text.split("\n").map((paragraph) => ({ at: null, text: paragraph }));
 
-/** What a value says in words. Private fields inside a list or a block stay out. */
+/** What the fields of an item or a block say. Private ones stay out. */
+const linesInside = (fields: Fields, values: Stored) =>
+  Object.entries(fields).flatMap(([name, field]) =>
+    "private" in field && field.private ? [] : linesIn(field, values[keyOf(name, field)] ?? null),
+  );
+
 function linesIn(field: FieldDefinition, value: Json): readonly Line[] {
   switch (field.kind) {
     case "text":
       return paragraphs(textOf(value));
     case "richText":
-      return paragraphs(allText(field, readText(value)?.[0] ?? null));
+      return paragraphs(
+        plainText(readText(value)?.[0] ?? null, ({ block, values }) =>
+          linesInside(field.blocks?.[block] ?? {}, values)
+            .map(({ text }) => text)
+            .filter(Boolean)
+            .join("\n"),
+        ),
+      );
     case "transcript":
       return readTranscript(value)?.[1] ?? [];
     case "list":
     case "blocks":
-      return (readItems(value) ?? []).flatMap((item) =>
-        Object.entries(insideOf(field, item)).flatMap(([name, inside]) =>
-          "private" in inside && inside.private
-            ? []
-            : linesIn(inside, item[keyOf(name, inside)] ?? null),
-        ),
-      );
+      return itemsIn(field, value).flatMap(({ fields, values }) => linesInside(fields, values));
     default:
       return [];
   }

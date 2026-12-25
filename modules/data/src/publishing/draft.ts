@@ -1,3 +1,4 @@
+import { isSameEverywhere } from "@repo/definition";
 import { encode, namedFiles, refuseProblems } from "@repo/fields";
 import { Files } from "@repo/files";
 import { Call, Database, Refusal } from "@repo/runtime";
@@ -59,6 +60,14 @@ export const findContent = Effect.fnUntraced(function* (name: string) {
     message: `${name} has no drafts. Only content and single have them.`,
     collection: name,
   });
+});
+
+/** The languages that change together with these. */
+export const languagesWith = Effect.fnUntraced(function* (
+  { definition }: Collection,
+  languages: readonly string[],
+) {
+  return isSameEverywhere(definition) ? (yield* Call).release.definition.languages : languages;
 });
 
 /** Those with these IDs that are there. */

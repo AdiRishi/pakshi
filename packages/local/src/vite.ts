@@ -7,6 +7,7 @@ import type { EnvironmentModuleNode, Plugin, PluginOption } from "vite";
 
 import { guardBrowser } from "./browser-guard.ts";
 import { runtimeWorker } from "./bundled-runtime.ts";
+import { checkPagesWithoutScripts } from "./check-pages.ts";
 import { describeBuild } from "./describe.ts";
 import { develop } from "./develop.ts";
 import { readSecrets } from "./secrets.ts";
@@ -122,6 +123,7 @@ export function pakshi(): PluginOption {
   return [
     joinSite,
     guardBrowser(),
+    checkPagesWithoutScripts(),
     cloudflare({
       inspectorPort: false,
       persistState: { path: ".pakshi/site" },

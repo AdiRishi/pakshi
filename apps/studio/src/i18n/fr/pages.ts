@@ -657,6 +657,8 @@ export const pages: typeof english = {
     close: "Masquer la page",
     empty: "La page s'affiche ici dès qu'il y a quelque chose à voir.",
     unfinished: "La page ne peut pas encore être affichée",
+    leavesOut: "La page n'affiche pas ce qui n'est pas terminé :",
+    isOlder: "La page affiche le brouillon d'avant, tant que ceci n'est pas rempli :",
   },
   versions: {
     title: "Versions précédentes",

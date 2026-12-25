@@ -638,6 +638,8 @@ export const pages = {
     close: "Hide the page",
     empty: "The page shows here as soon as there is something to see.",
     unfinished: "The page can't be shown yet",
+    leavesOut: "The page leaves out what isn't finished:",
+    isOlder: "The page shows the draft from before, until this is filled in:",
   },
   versions: {
     title: "Earlier versions",

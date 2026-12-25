@@ -78,7 +78,7 @@ function missingValues(collection: Collection): Obstacle[] {
       `${name}.${path} is required, but ${entries} of ${name} ${entries === "1 entry" ? "has" : "have"} no value for it. ${adviceForMissing(field)}`,
   });
 
-  /** Looks into the items of a list, which are JSON. */
+  /** Looks into an item of a list or a block, which is JSON. */
   const inside = (fields: Fields, path: string, source: string, item: string, tests: string[]) =>
     Object.entries(fields).flatMap(([key, field]): Obstacle[] => {
       const stored = literal(`$."${keyOf(key, field)}"`);
@@ -87,35 +87,55 @@ function missingValues(collection: Collection): Obstacle[] {
         ...(needsValue(field)
           ? [missing(place, field, source, [...tests, `${item} ->> ${stored} IS NULL`])]
           : []),
-        ...itemsOf(field, place, `${source}, json_each(${item}, ${stored})`, tests),
+        ...itemsOf(field, place, source, [item, stored], tests),
       ];
     });
   const itemsOf = (
     field: FieldDefinition,
     path: string,
     source: string,
+    /** Some JSON, and the path of this field in it. */
+    [json, stored]: readonly [string, string],
     tests: string[],
   ): Obstacle[] => {
-    const depth = path.split(".").length;
-    const from = `${source} i${depth}`;
-    const item = `i${depth}.value`;
-    // SQLite gives one row without a value for a list that is `null`.
-    if (field.kind === "list")
-      return inside(field.fields, path, from, item, [...tests, `${item} IS NOT NULL`]);
-    if (field.kind !== "blocks") return [];
-    return Object.entries(field.types).flatMap(([type, fields]) =>
-      inside(fields, `${path}.${type}`, from, item, [
-        ...tests,
-        `${item} ->> '$.type' = ${literal(type)}`,
-      ]),
-    );
+    const row = `i${path.split(".").length}`;
+    const items = `${source}, json_each(${json}, ${stored}) ${row}`;
+    switch (field.kind) {
+      case "list":
+        // SQLite gives one row without a value for a list that is `null`.
+        return inside(field.fields, path, items, `${row}.value`, [
+          ...tests,
+          `${row}.value IS NOT NULL`,
+        ]);
+      case "blocks":
+        return Object.entries(field.types).flatMap(([type, fields]) =>
+          inside(fields, `${path}.${type}`, items, `${row}.value`, [
+            ...tests,
+            `${row}.value ->> '$.type' = ${literal(type)}`,
+          ]),
+        );
+      case "richText": {
+        // A block can be anywhere in the document, such as in a quote.
+        const nodes = `${source}, json_tree(${json}, ${stored}) ${row}`;
+        const attribute = (name: string) => `${json} -> (${row}.path || '.attrs.${name}')`;
+        return Object.entries(field.blocks ?? {}).flatMap(([block, fields]) =>
+          inside(fields, `${path}.${block}`, nodes, `(${attribute("values")})`, [
+            ...tests,
+            `${row}.key = 'type' AND ${row}.atom = 'block'`,
+            `${attribute("block")} = ${literal(JSON.stringify(block))}`,
+          ]),
+        );
+      }
+      default:
+        return [];
+    }
   };
 
   return [...collection.fields.values()].flatMap(({ name: field, field: options, key }) => [
     ...(needsValue(options) && !definition.showIf?.[field]
       ? [missing(field, options, from, [`${valueOf(collection, field, "e")} IS NULL`])]
       : []),
-    ...itemsOf(options, field, `${from}, json_each(e.more, ${literal(`$."${key}"`)})`, []),
+    ...itemsOf(options, field, from, ["e.more", literal(`$."${key}"`)], []),
   ]);
 }
 

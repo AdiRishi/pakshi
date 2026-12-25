@@ -11,22 +11,31 @@ import {
   siteOf,
 } from "../support/studio.ts";
 
-it("emails the answers of a form to staff who may read them, each in their own language", async () => {
-  await openSite(
-    siteOf({
-      collections: {
-        enquiries: {
-          made: "form",
-          fields: {
-            name: { kind: "text" },
-            visit: { kind: "date" },
-            firstTime: { kind: "boolean" },
-          },
-          notify: "staff",
-        },
+const site = siteOf({
+  collections: {
+    enquiries: {
+      made: "form",
+      fields: {
+        name: { kind: "text" },
+        visit: { kind: "date" },
+        firstTime: { kind: "boolean" },
       },
-    }),
-  );
+      notify: "staff",
+    },
+    tips: {
+      made: "form",
+      fields: {
+        message: { kind: "text", private: true },
+        contact: { kind: "text", format: "email", private: true },
+        town: { kind: "text", optional: true },
+      },
+      notify: "staff",
+    },
+  },
+});
+
+it("emails the answers of a form to staff who may read them, each in their own language", async () => {
+  await openSite(site);
   const olga = await openAsOwner();
   await openAsColleague(olga, "Edith", "editor");
   const hal = await openAsColleague(olga, "Hal", "helper");
@@ -61,4 +70,27 @@ it("emails the answers of a form to staff who may read them, each in their own l
       ),
     },
   ]);
+});
+
+it("keeps what is private out of the email, also out of its subject and its reply address", async () => {
+  await openSite(site);
+  await openAsOwner();
+  const body = new FormData();
+  body.set("message", "The minister sold the beach");
+  body.set("contact", "source@example.com");
+  body.set("town", "Souillac");
+  body.set("pakshi.waited", "60000");
+  await onSite("/pakshi/forms/tips", { method: "POST", body });
+  await settle();
+  const told = (await readEmails())
+    .filter(({ to }) => to === "olga@site.example")
+    .find(({ subject }) => subject.startsWith("Tips"));
+  expect(told).toMatchObject({
+    subject: "Tips: Souillac",
+    replyTo: null,
+    text: expect.stringMatching(
+      /^Town\nSouillac\n\nSome answers are only in Studio\.\n\nOpen it in Studio:\n/u,
+    ),
+  });
+  expect(JSON.stringify(told)).not.toMatch(/minister|source@/u);
 });

@@ -117,7 +117,7 @@ export const Route = createFileRoute("/thanks")({ component: () => <p>Thank you!
 
 ## Titles, addresses and search engines
 
-An entry with a `path` has `seo` and `url`. `seoHead(entry.seo)` in `head` gives the page its title, description, share picture and languages. Staff can write each of them in Studio, and what they leave empty comes from the entry. An entry without any text has the site's name as its title. Pakshi serves `/sitemap.xml`.
+An entry of `content()` with a `path` has `seo` and `url`, and so does a `single()` with a `path`. `seoHead(entry.seo)` in `head` gives the page its title, description, share picture and languages. Staff can write each of them in Studio, and what they leave empty comes from the entry. If a page writes its own title and never uses `entry.seo`, what staff write there does nothing. An entry without any text has the site's name as its title. Pakshi serves `/sitemap.xml`.
 
 An address with a slash at the end, such as `/tools/`, redirects to `/tools` for good.
 
@@ -196,7 +196,7 @@ export const Route = createRootRoute({
 });
 ```
 
-Links, loaders and `<Form>` work as before. `onClick`, `useState` and a `<form>` with a function in `action` don't, because they run in the browser. During `npm run dev`, load such a page again yourself after a change.
+Links, loaders and `<Form>` work as before. `onClick`, `useState` and a `<form>` with a function in `action` don't, because they run in the browser. During `npm run dev`, load such a page again yourself after a change. The code of the page must still be able to go to a browser, or the site can't be built. `npm run dev` and `npm run check` tell you when it can't.
 
 To keep JavaScript on one page, write `{useLocation().pathname === "/cart" ? <Scripts /> : <NoScripts />}` in the root component.
 

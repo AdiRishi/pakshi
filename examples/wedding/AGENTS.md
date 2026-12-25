@@ -11,7 +11,7 @@ This site runs on Pakshi. You haven't seen this framework before, so read its gu
 ## Commands
 
 - `npm run dev` starts the site and Studio, where staff work, and prints both addresses.
-- `npm run check` checks the types and runs the tests. It must pass before you are done.
+- `npm run check` builds the site, runs the tests and checks the types. It must pass before you are done.
 
 ## Mistakes that no error shows
 

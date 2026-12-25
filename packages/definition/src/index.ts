@@ -25,7 +25,7 @@ export {
 export type { EmailRefused, OutgoingEmail } from "./email.ts";
 export { exportWaitSeconds } from "./export-wait.ts";
 export type { BlockLabels, FieldDefinition, FieldKind, Fields } from "./fields.ts";
-export { formInputs } from "./form-inputs.ts";
+export { formAnchor, formInputs } from "./form-inputs.ts";
 export { imageWidths, type ImageWidth } from "./image-widths.ts";
 export { blockLabelOf, labelOf } from "./labels.ts";
 export {
@@ -45,7 +45,7 @@ export type {
   Where,
 } from "./site.ts";
 export { isDay, isTimeOfDay } from "./time-of-day.ts";
-export { fieldIn, fieldsIn, isTranslated } from "./translated.ts";
+export { fieldIn, fieldsIn, isSameEverywhere, isTranslated } from "./translated.ts";
 export { newSecret, sha256 } from "./secrets.ts";
 export {
   categoriesCollection,

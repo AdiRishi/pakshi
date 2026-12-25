@@ -8,7 +8,7 @@ import { exportReport, runReport } from "../actions/report.ts";
 import { runOnContent, runOnRecord } from "../actions/run.ts";
 import { DataStaffCalls } from "../contract/staff.ts";
 import { openQuestions, saveQuestions } from "../forms/questions.ts";
-import { startPreview } from "../previews/previews.ts";
+import { findUnfinished, startPreview } from "../previews/previews.ts";
 import { freeAddress } from "../publishing/free-address.ts";
 import type { Collections } from "../schema/collections.ts";
 import { choicesForContent, choicesForRecords } from "./choices.ts";
@@ -65,6 +65,7 @@ export const staffHandlers = DataStaffCalls.toLayer(
       "content.schedule": handle(scheduleEntry),
       "content.unschedule": handle(unscheduleEntry),
       "content.preview": handle(startPreview),
+      "content.unfinished": handle(findUnfinished),
       "content.versions": handle(versionsOfEntry),
       "content.restore_version": handle(restoreEntry),
       "content.free_address": handle(freeAddress),

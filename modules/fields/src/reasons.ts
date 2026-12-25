@@ -6,6 +6,8 @@ import { describeValue } from "./scalars.ts";
 /** What is wrong with a value. It becomes a sentence for each kind of reader. */
 export type Reason =
   | { readonly is: "required" }
+  /** Somebody made room for a picture in a text, and never chose one. */
+  | { readonly is: "no picture" }
   | { readonly is: "too long"; readonly most: number; readonly has: number }
   | { readonly is: "badly written"; readonly format: "email" | "phone" | "url" }
   | { readonly is: "too precise"; readonly decimals: number }
@@ -26,6 +28,8 @@ export function forDeveloper(reason: Reason): string {
   switch (reason.is) {
     case "required":
       return "is required.";
+    case "no picture":
+      return "needs a picture.";
     case "too long":
       return `can have ${reason.most} characters, and has ${reason.has}.`;
     case "badly written":
@@ -58,6 +62,11 @@ export function wordsFor(reason: Reason): Words {
   switch (reason.is) {
     case "required":
       return { en: "Please fill this in.", fr: "Remplissez ce champ." };
+    case "no picture":
+      return {
+        en: "Choose a picture, or take this part out.",
+        fr: "Choisissez une image, ou retirez cette partie.",
+      };
     case "too long":
       return {
         en: `Use ${reason.most} characters at most. There are ${reason.has} now.`,

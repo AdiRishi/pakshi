@@ -1,4 +1,4 @@
-import { blockLabelOf, startOf, type Fields, type Json } from "@repo/definition";
+import { blockLabelOf, type Fields, type Json } from "@repo/definition";
 import { CircleAlert, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -12,7 +12,7 @@ import { useDescribe } from "./describe.ts";
 import { FieldList, useFrame, type EditProps } from "./edit.tsx";
 import { problemsBelow, useEditing } from "./editing.ts";
 import { Group } from "./group.tsx";
-import { readItems, readText, type Item, type Values } from "./values.ts";
+import { readItems, readText, startingValues, type Item, type Values } from "./values.ts";
 
 /** Another item can have changed since this page was drawn, so each change starts from the list as it is. */
 const changeItems = (change: (items: readonly Item[]) => readonly Item[]) => (now?: Json) =>
@@ -58,8 +58,7 @@ export function ItemsField(props: EditProps<"list" | "blocks">) {
 
   function add(fields: Fields, extra: Values = {}) {
     const id = crypto.randomUUID();
-    const values = Object.entries(fields).map(([name, one]) => [name, startOf(one)] as const);
-    const item = { ...Object.fromEntries(values), ...extra, id };
+    const item = { ...startingValues(fields), ...extra, id };
     onChange(changeItems((now) => [...now, item]));
     setOpen(new Set([...open, id]));
     // Its first field is there once React has drawn it.

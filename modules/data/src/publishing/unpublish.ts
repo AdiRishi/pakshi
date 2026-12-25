@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 
 import { PublishedChanges } from "../published-changes.ts";
 import { identifier } from "../schema/text.ts";
-import { findContent, findEntry, type EntryName } from "./draft.ts";
+import { findContent, findEntry, languagesWith, type EntryName } from "./draft.ts";
 
 /** Takes an entry off the site in some languages. Its draft stays, and so do its addresses. */
 export const unpublish = Effect.fn("data.unpublish")(function* (
@@ -12,7 +12,7 @@ export const unpublish = Effect.fn("data.unpublish")(function* (
   const { sql, batch } = yield* Database;
   const collection = yield* findContent(input.collection);
   yield* findEntry(input);
-  const languages = JSON.stringify(input.languages);
+  const languages = JSON.stringify(yield* languagesWith(collection, input.languages));
   const others = sql`NOT IN (SELECT value FROM json_each(${languages}))`;
   yield* batch([
     sql.unsafe<object>(

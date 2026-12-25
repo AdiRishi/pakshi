@@ -160,12 +160,24 @@ export const contentCalls = [
   /**
    * An address that shows the draft on the site's own page, in one browser. Open it in a new tab.
    * It works once and within 10 minutes. That browser then sees the draft for an hour, also after
-   * later changes, once they are finished. A draft that isn't finished in this language is refused
-   * with `problems`. Only a collection with a `path` has this.
+   * later changes. It leaves out items, blocks and pictures that aren't finished. If one of the
+   * entry's own fields is missing in this language, the call is refused with `problems`, and an open
+   * preview stays as it was. Only a collection with a `path` has this.
    */
   call("content.preview", {
     input: { ...entry, language: Schema.String },
     output: Schema.Struct({ url: Schema.String }),
+    staff,
+  }),
+  /** What the draft still needs in this language before somebody can publish it. */
+  call("content.unfinished", {
+    input: { ...entry, language: Schema.String },
+    output: Schema.Struct({
+      /** Whether a preview shows the draft without that. Otherwise it stays as it was before. */
+      isShown: Schema.Boolean,
+      /** One sentence for each thing, such as "Text, Fact box, Lines: Please fill this in." */
+      missing: Schema.Array(Schema.String),
+    }),
     staff,
   }),
   /**

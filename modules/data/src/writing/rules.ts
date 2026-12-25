@@ -10,7 +10,7 @@ import { valueOf } from "../conditions/sql.ts";
 import type { SiteCollections } from "../schema/collections.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
 import { identifier, literal } from "../schema/text.ts";
-import { pointsInto } from "../titles/references.ts";
+import { fieldsInside, pointsInto } from "../titles/references.ts";
 import { usedInside, type cascade } from "./deleting.ts";
 import type { Step } from "./steps.ts";
 
@@ -235,17 +235,11 @@ export function deletingRules(
     });
   };
   const inLists = [...collections.values()].flatMap((from) =>
-    [...from.fields.values()].flatMap(({ name, field }) => {
-      const inside =
-        field.kind === "list"
-          ? [field.fields]
-          : field.kind === "blocks"
-            ? Object.values(field.types)
-            : [];
-      return deleted
-        .filter((to) => inside.some((fields) => pointsInto(fields, to)))
-        .map((to) => ({ refusal: inUse(from, name, to), text: usedInside(from, to) }));
-    }),
+    [...from.fields.values()].flatMap(({ name, field }) =>
+      deleted
+        .filter((to) => fieldsInside(field).some((fields) => pointsInto(fields, to)))
+        .map((to) => ({ refusal: inUse(from, name, to), text: usedInside(from, to) })),
+    ),
   );
   return [
     ...stillUsed.map(({ pointer: { from, field, to }, text }) => ({

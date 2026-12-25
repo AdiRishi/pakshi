@@ -7,14 +7,13 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import { keyOf } from "./keys.ts";
-import { inside, itemOf, problemAt, type Place, type Problem } from "./problems.ts";
-import { plainText } from "./rich-text.ts";
+import { inside, itemOf, partOf, problemAt, type Place, type Problem } from "./problems.ts";
+import { changeParts, partsIn, plainText, type Part } from "./rich-text.ts";
 import { toScalar } from "./scalars.ts";
 import { toSlug } from "./slugs.ts";
 import { decodeSubtitles, readSubtitles, toWebVtt } from "./subtitles.ts";
 import type { Stored, Values } from "./values.ts";
 
-const readObject = Schema.decodeUnknownOption(Schema.JsonObject);
 const readList = Schema.decodeUnknownOption(Schema.Array(Schema.JsonObject));
 const readUpload = Schema.decodeUnknownOption(Schema.Struct({ $file: Schema.Int }));
 const readImage = Schema.decodeUnknownOption(
@@ -105,25 +104,6 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
       }),
     );
 
-  /** The pictures in a formatted text can be anywhere in it, also inside the site's own blocks. */
-  const encodeDocument = Effect.fnUntraced(function* (
-    value: Json,
-  ): Effect.fn.Return<Json, Refusal, Files | Call> {
-    if (Array.isArray(value)) return yield* Effect.forEach(value, encodeDocument);
-    const object = Option.getOrUndefined(readObject(value));
-    if (!object) return value;
-    const upload = Option.getOrUndefined(readUpload(value));
-    if (upload) return { $image: [yield* save(yield* uploaded(upload.$file), anImage), ""] };
-    const image = Option.getOrUndefined(readImage(value));
-    if (image) return { $image: [image.$image.id, image.$image.alt ?? ""] };
-    const file = Option.getOrUndefined(readFile(value));
-    if (file) return { $stored: file.$stored.id };
-    const entries = yield* Effect.forEach(Object.entries(object), ([key, part]) =>
-      Effect.map(encodeDocument(part), (encoded) => [key, encoded] as const),
-    );
-    return Object.fromEntries(entries);
-  });
-
   const encodeFields = Effect.fnUntraced(function* (
     fields: Fields,
     values: Values,
@@ -192,6 +172,26 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
     return encoded;
   });
 
+  const encodeImage = Effect.fnUntraced(function* (value: Json, place: Place) {
+    const upload = Option.getOrUndefined(readUpload(value));
+    if (upload) return [yield* saveAt(place, upload.$file, anImage), ""];
+    const image = Option.getOrUndefined(readImage(value))?.$image;
+    if (!image) return undefined;
+    named.push({ id: image.id, accepts: anImage, place });
+    return [image.id, image.alt ?? ""];
+  });
+
+  /** A picture that nobody has chosen yet stays empty, and so does a block that the site dropped. */
+  const encodePart = Effect.fnUntraced(function* (
+    { blocks = {} }: Extract<FieldDefinition, { kind: "richText" }>,
+    { type, attrs }: Part,
+    place: Place,
+  ): Effect.fn.Return<Json, Refusal, Files | Call> {
+    if (type === "image") return { image: (yield* encodeImage(attrs.image, place)) ?? null };
+    const fields = blocks[attrs.block];
+    return { ...attrs, values: fields ? yield* encodeFields(fields, attrs.values, place) : {} };
+  });
+
   const encodeValue = Effect.fnUntraced(function* (
     field: FieldDefinition,
     value: Json,
@@ -202,13 +202,8 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
       case "list":
       case "blocks":
         return yield* encodeItems(field, value, place);
-      case "image": {
-        if (upload) return [yield* saveAt(place, upload.$file, anImage), ""];
-        const image = Option.getOrUndefined(readImage(value))?.$image;
-        if (!image) return undefined;
-        named.push({ id: image.id, accepts: anImage, place });
-        return [image.id, image.alt ?? ""];
-      }
+      case "image":
+        return yield* encodeImage(value, place);
       case "file": {
         if (upload) return yield* saveAt(place, upload.$file, accepts(field));
         const file = Option.getOrUndefined(readFile(value))?.$stored;
@@ -229,7 +224,12 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
       }
       case "richText": {
         const text = Option.getOrUndefined(readText(value))?.$text;
-        return text && [yield* encodeDocument(text.document), plainText(text.document)];
+        if (!text) return undefined;
+        const parts = yield* Effect.forEach(partsIn(text.document), (part, index) =>
+          encodePart(field, part, partOf(place, index, field, part)),
+        );
+        const document = changeParts(text.document, (_, index) => parts[index] ?? null);
+        return [document, plainText(document)];
       }
       case "slug":
         return Predicate.isString(value) ? toSlug(value) || undefined : undefined;
