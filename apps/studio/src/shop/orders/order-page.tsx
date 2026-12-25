@@ -118,7 +118,9 @@ function Others({ count, at, before, next }: Queue) {
       )}
       {/* The list has loaded the oldest ones, and this can be a later one. */}
       {at >= 0 && (
-        <span className="text-muted px-1">{t("orders.position", { at: at + 1, count })}</span>
+        <span className="text-muted-foreground px-1">
+          {t("orders.position", { at: at + 1, count })}
+        </span>
       )}
       {next && (
         <Link

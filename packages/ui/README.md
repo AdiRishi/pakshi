@@ -59,9 +59,15 @@ const form = useForm({
 
 - `Page` saves every `Form` in it with one button, also those in its narrow column. It shows the mistakes of all of them before it sends the first one. A `Form` outside of a `Page` is an error.
 - The button says "Save". If more happens than that, `saving` has another word for it in `submit`, and says what in `note` or `needsPerson`.
-- `FormDialog` is a form over the page or beside it. However somebody closes it, they are asked before they lose what they typed.
+- `StepForm` is a form with a button of its own, for a page that has nothing else on it, such as signing in.
+- `FormDialog` is a form over the page or beside it. However somebody closes it, they are asked before they lose what they typed. A dialog with another step after it has no `done`: it then stays until `save` has made the app show that step.
+- Enter and Ctrl+S save. In a form with `needsPerson` they only move the focus to its button, so no key publishes or sends something by accident.
 - Nothing that somebody typed is cut or changed in silence. A text that is too long, or a number that is too large, says so and stops the form.
 - `save` gives back `{ mistakes: { title: "…" } }` if the server refuses, and each mistake stands at its field.
+
+## The menu
+
+`Shell` takes the menu as a tree of `Place`s. One with `places` shows them while `isUnfolded` is true. `useCount` is a hook that tells how many wait there, so that each entry asks for its own number. `--frame-top` is the height of the bar at the top of a phone. Whatever is sticky starts below it.
 
 ## Rules for components
 

@@ -24,10 +24,10 @@ export function PaymentLines({ payments }: { payments: readonly PaymentLine[] })
           <Link to="/payments/$id" params={{ id: payment.id }} className={lineClass}>
             <span className="font-medium wrap-anywhere">{payment.title}</span>
             <span>{money(payment.amount)}</span>
-            <span className="text-muted flex-1">
+            <span className="text-muted-foreground flex-1">
               <PaymentMark payment={payment} />
             </span>
-            <span className="text-muted text-sm">{formatRecent(payment.at, clock)}</span>
+            <span className="text-muted-foreground text-sm">{formatRecent(payment.at, clock)}</span>
           </Link>
           {payment.link && (
             <CopyIcon text={payment.link} label={`${t("payments.copyLink")}: ${payment.title}`} />
@@ -50,7 +50,7 @@ export function MembershipLines({ memberships }: { memberships: readonly Members
             <span>
               {t(`memberships.every.${membership.every}`, { amount: money(membership.amount) })}
             </span>
-            <span className="text-muted flex-1 text-right">
+            <span className="text-muted-foreground flex-1 text-right">
               <MembershipMark membership={membership} />
             </span>
           </Link>

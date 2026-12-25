@@ -9,7 +9,7 @@ export const Details = ({ children }: { children: ReactNode }) => (
 
 export const Detail = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="grid gap-0.5 sm:contents">
-    <dt className="text-muted">{label}</dt>
+    <dt className="text-muted-foreground">{label}</dt>
     <dd className="min-w-0">{children}</dd>
   </div>
 );

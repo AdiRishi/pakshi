@@ -115,9 +115,9 @@ test("a changed view can be kept under a name, with its filters and its order", 
   show(<Orders />);
   await open("Paid");
   await press("Order");
-  await press("Save as a view");
+  await press("Save this list");
   await type("Name", "Paid, by number");
-  await press("Save view");
+  await press("Save list");
 
   expect(askedFor().view).toMatchObject({
     id: "mine",
@@ -152,8 +152,8 @@ test("another view starts at its first page", async () => {
 
 test("a view that is deleted gives way to another one, also if it was the first", async () => {
   show(<Orders />);
-  await press("Actions for the view All");
-  await press("Delete this view");
+  await press("Actions for the list All");
+  await press("Delete this list");
   await press("Delete it");
   expect(askedFor().view.id).toBe("paid");
 });

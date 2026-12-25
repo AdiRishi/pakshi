@@ -38,7 +38,7 @@ export function Show({ field, value, titles }: ShowProps): ReactNode {
   const describe = useDescribe();
   const { locale } = useClock();
   const { address } = useSite();
-  if (isBlank(value)) return <span className="text-muted">{t("fields.nothing")}</span>;
+  if (isBlank(value)) return <span className="text-muted-foreground">{t("fields.nothing")}</span>;
 
   switch (field.kind) {
     case "text": {
@@ -93,7 +93,7 @@ export function Show({ field, value, titles }: ShowProps): ReactNode {
             <a href={file.url} target="_blank" rel="noreferrer" className={linkClass}>
               <FileText aria-hidden className="mr-1.5 inline size-4 align-[-0.15em]" />
               {file.name}
-              <span className="text-muted"> {formatBytes(file.bytes, locale)}</span>
+              <span className="text-muted-foreground"> {formatBytes(file.bytes, locale)}</span>
             </a>
           </span>
         )
@@ -166,7 +166,7 @@ export function Reference({
 }) {
   const { t } = useTranslation();
   const known = useCollection(collection);
-  if (title === undefined) return <span className="text-muted">{t("fields.gone")}</span>;
+  if (title === undefined) return <span className="text-muted-foreground">{t("fields.gone")}</span>;
   const text = title || t("common.untitled");
   if (!known) return <span>{text}</span>;
   return (

@@ -65,7 +65,7 @@ export function Drop({ accept, action, hint, icon, upload, children, remove }: D
             <Button icon={icon} onClick={() => input.current?.click()}>
               {action}
             </Button>
-            {children ? remove : <p className="text-muted text-sm">{hint}</p>}
+            {children ? remove : <p className="text-muted-foreground text-sm">{hint}</p>}
           </>
         ) : (
           <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -127,7 +127,7 @@ export function Picture({
       alt: "",
     })),
   );
-  if (!image && readOnly) return <p className="text-muted">{t("fields.nothing")}</p>;
+  if (!image && readOnly) return <p className="text-muted-foreground">{t("fields.nothing")}</p>;
   return (
     <div className="grid gap-4">
       {!readOnly || image ? (
@@ -218,7 +218,7 @@ export function FileField(props: EditProps<"file">) {
       >
         {file && (
           <div className="bg-wash flex items-center gap-3 rounded-xl px-4 py-2">
-            <FileText aria-hidden className="text-muted size-5 shrink-0" />
+            <FileText aria-hidden className="text-muted-foreground size-5 shrink-0" />
             <a
               href={file.url}
               target="_blank"
@@ -227,7 +227,7 @@ export function FileField(props: EditProps<"file">) {
             >
               {file.name}
             </a>
-            <span className="text-muted text-sm">{formatBytes(file.bytes, locale)}</span>
+            <span className="text-muted-foreground text-sm">{formatBytes(file.bytes, locale)}</span>
             {!readOnly && (
               <Button variant="quiet" onClick={() => props.onChange(null)}>
                 {t("fields.remove")}

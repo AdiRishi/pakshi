@@ -296,7 +296,7 @@ export async function startTestSite<S extends AnySite>(
     const { revision } = await staff.call(
       "content.save_draft",
       { ...entry, language, values: encoded, seo: null, revision: known?.state?.revision ?? null },
-      files,
+      { files },
     );
     await staff.call("content.publish", { ...entry, languages: [language], revision });
     await settle();
@@ -336,7 +336,7 @@ export async function startTestSite<S extends AnySite>(
       const { message } = await staff.call(
         isContent ? "content.run_action" : "records.run_action",
         { collection, id, action, language: firstLanguage, input: encoded },
-        files,
+        { files },
       );
       await settle();
       return message;

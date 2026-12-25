@@ -1,76 +1,57 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Button, Dialog, StepForm, TextField, useForm } from "@repo/ui";
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { useTranslation } from "react-i18next";
 
 import { api, meQuery, type Me } from "../api.ts";
-import { Dialog } from "../components/dialog.tsx";
-import { TextField } from "../components/field.tsx";
-import { useExplain } from "../errors.ts";
+import { useWords } from "../i18n/words.ts";
 import { Credentials } from "./credentials.tsx";
-import { SignInForm } from "./form.tsx";
 import { SignInFrame } from "./frame.tsx";
+import { words } from "./words.ts";
 
 export function SignIn() {
-  const { t } = useTranslation();
+  const text = useWords(words);
   const client = useQueryClient();
-  const [forgot, setForgot] = useState(false);
-  const toggle = (
-    <button
-      type="button"
-      onClick={() => setForgot(!forgot)}
-      className="text-muted hover:text-ink mt-6 underline underline-offset-4"
-    >
-      {t(forgot ? "signIn.back" : "signIn.forgot")}
-    </button>
-  );
-  return forgot ? (
-    <SignInFrame title={t("signIn.forgotTitle")} help={t("signIn.forgotHelp")}>
-      <ForgotForm />
-      {toggle}
-    </SignInFrame>
-  ) : (
-    <SignInFrame title={t("signIn.title")}>
+  const [hasForgotten, setHasForgotten] = useState(false);
+  if (hasForgotten) {
+    return (
+      <SignInFrame title={text.forgotTitle} why={text.forgotWhy}>
+        <ForgotForm />
+        <Button variant="quiet" label={text.back} onAction={() => setHasForgotten(false)} />
+      </SignInFrame>
+    );
+  }
+  return (
+    <SignInFrame title={text.signIn}>
       <Credentials onSignedIn={() => client.invalidateQueries({ queryKey: meQuery.queryKey })} />
-      {toggle}
+      <Button variant="quiet" label={text.forgot} onAction={() => setHasForgotten(true)} />
     </SignInFrame>
   );
 }
 
 function ForgotForm() {
-  const { t } = useTranslation();
-  const explain = useExplain();
-  const [email, setEmail] = useState("");
-  const [tried, setTried] = useState(false);
-  const send = useMutation({
-    mutationFn: () => api.signIn("sign_in.forgot_password", { email }),
+  const text = useWords(words);
+  const [isSent, setIsSent] = useState(false);
+  const form = useForm({
+    saved: { email: "" },
+    required: ["email"],
+    save: async ({ email }) => {
+      await api.signIn("sign_in.forgot_password", { email });
+      setIsSent(true);
+    },
   });
-  if (send.isSuccess) return <output className="mt-6 block text-pretty">{t("signIn.sent")}</output>;
+  if (isSent) return <output className="block text-pretty">{text.linkSent}</output>;
   return (
-    <SignInForm
-      action={t("signIn.send")}
-      sending={send}
-      explain={explain}
-      onSubmit={() => {
-        setTried(true);
-        if (email.trim()) send.mutate();
-      }}
-    >
-      <TextField
-        label={t("signIn.email")}
-        type="email"
-        autoComplete="username"
-        value={email}
-        onChange={({ target }) => setEmail(target.value)}
-        error={tried && !email.trim() ? t("signIn.emailMissing") : undefined}
-      />
-    </SignInForm>
+    <StepForm form={form} submit={text.sendLink} takesFocus>
+      <TextField type="email" label={text.email} autoComplete="username" {...form.field("email")} />
+    </StepForm>
   );
 }
 
 /** Covers Studio without unmounting it, so that a session that ends never loses unsaved work. */
 export function SignInAgain({ member }: { member: Me }) {
-  const { t } = useTranslation();
+  const text = useWords(words);
   const client = useQueryClient();
+  const [hasForgotten, setHasForgotten] = useState(false);
 
   async function goOn() {
     const now = await client.query({ ...meQuery, staleTime: 0 });
@@ -81,13 +62,23 @@ export function SignInAgain({ member }: { member: Me }) {
 
   return (
     <Dialog
-      open
-      modal="alert"
-      onClose={() => {}}
-      title={t("signIn.againTitle")}
-      description={t("signIn.againHelp")}
+      isOpen
+      canClose={false}
+      onOpenChange={() => {}}
+      title={hasForgotten ? text.forgotTitle : text.again}
+      description={hasForgotten ? text.forgotWhy : text.againWhy}
     >
-      <Credentials email={member.email} onSignedIn={goOn} />
+      {hasForgotten ? (
+        <>
+          <ForgotForm />
+          <Button variant="quiet" label={text.back} onAction={() => setHasForgotten(false)} />
+        </>
+      ) : (
+        <>
+          <Credentials email={member.email} onSignedIn={goOn} />
+          <Button variant="quiet" label={text.forgot} onAction={() => setHasForgotten(true)} />
+        </>
+      )}
     </Dialog>
   );
 }

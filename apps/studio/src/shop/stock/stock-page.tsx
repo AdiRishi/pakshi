@@ -12,7 +12,6 @@ import { entriesQuery } from "../../content/data.ts";
 import { linkClass } from "../../fields/show.tsx";
 import { ListPage } from "../../listing/list-page.tsx";
 import type { ListView } from "../../listing/view.ts";
-import { NotFound } from "../../shell/not-found.tsx";
 import { useSite } from "../../shell/site.ts";
 import { lowStockQuery, type Stock } from "../data.ts";
 import { CountRow } from "./count-row.tsx";
@@ -32,10 +31,6 @@ const readLimit = () => {
 };
 
 export function StockPage() {
-  return useSite().shop ? <StockList /> : <NotFound />;
-}
-
-function StockList() {
   const view = route.useSearch();
   const navigate = useNavigate();
   const counting = useCounting();

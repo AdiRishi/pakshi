@@ -7,6 +7,7 @@ import {
   advanceTo,
   emails,
   openBrowser,
+  openPage,
   openStudio,
   sendEnquiry,
   settle,
@@ -37,7 +38,7 @@ async function draftOf(name: string) {
 
 it("changes the headline of the homepage", async () => {
   const page = await openStudio();
-  await page.getByRole("link", { name: "Homepage" }).first().click();
+  await openPage(page, "Website", "Homepage");
   await page.getByLabel("Headline").fill("Come and see our school");
   await page.getByRole("button", { name: "Publish" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Publish" }).click();
@@ -47,7 +48,7 @@ it("changes the headline of the homepage", async () => {
 
 it("keeps each page apart when somebody goes from one to another and back", async () => {
   const page = await openStudio();
-  const open = (name: string) => page.getByRole("link", { name }).first().click();
+  const open = (name: string) => openPage(page, "Website", name);
   await open("Homepage");
   await expect(page.getByLabel("Headline")).toBeVisible();
   await open("About us");
@@ -62,7 +63,7 @@ it("keeps each page apart when somebody goes from one to another and back", asyn
 
 it("keeps what somebody writes while a film is on its way", async () => {
   const page = await openStudio();
-  await page.getByRole("link", { name: "About us" }).first().click();
+  await openPage(page, "Website", "About us");
   const add = async (part: string) => {
     await page.getByRole("button", { name: "Add a section" }).click();
     await page.getByRole("menuitem", { name: part }).click();
@@ -100,7 +101,7 @@ it("keeps what somebody writes while a film is on its way", async () => {
 
 it("corrects a line of the subtitles of a film", async () => {
   const page = await openStudio();
-  await page.getByRole("link", { name: "About us" }).first().click();
+  await openPage(page, "Website", "About us");
   await page
     .getByRole("group", { name: "Subtitles" })
     .locator("input[type=file]")
@@ -128,8 +129,7 @@ it("corrects a line of the subtitles of a film", async () => {
 
 it("plans an article with a picture for tomorrow at six, on a phone", async () => {
   const page = await openStudio(phone);
-  await page.getByRole("button", { name: "Menu" }).click();
-  await page.getByRole("link", { name: "News" }).click();
+  await openPage(page, "Website", "News");
   await page.getByRole("link", { name: "New", exact: true }).click();
   await page.getByLabel("Title", { exact: true }).fill("The pond has frogs again");
 
@@ -222,7 +222,7 @@ it("looks a family up, gives them access and notes an absence for them", async (
   await page.getByRole("alertdialog").getByRole("button", { name: "End access" }).click();
   await expect(page.getByText("Nothing beyond what everybody can open.")).toBeVisible();
 
-  await page.getByRole("link", { name: "Absences" }).click();
+  await openPage(page, "Day to day", "Absences");
   await page.getByRole("link", { name: "New", exact: true }).click();
   await page.getByRole("combobox", { name: /Belongs to/u }).click();
   await page.getByRole("option", { name: /Ines Moreau/u }).click();
@@ -252,6 +252,17 @@ it("opens what somebody clicks while their search is still on its way", async ()
   arrived.resolve(undefined);
   await page.clock.resume();
   await expect(page.getByRole("link", { name: "+44 20 7946 0001" })).toBeVisible();
+});
+
+it("offers nobody new while Find can't ask for the people", async () => {
+  const page = await openStudio();
+  await page.route("**/staff/call", (route) =>
+    route.request().postData()?.includes("accounts.list") ? route.abort() : route.continue(),
+  );
+  await page.getByRole("button", { name: /^Find/u }).click();
+  await page.keyboard.type("Priya");
+  await expect(page.getByText("Pakshi couldn't look in People.")).toBeVisible();
+  await expect(page.getByRole("option", { name: "New person “Priya”" })).toHaveCount(0);
 });
 
 it("adds and invites a parent, and says which club they run", async () => {
@@ -297,7 +308,7 @@ it("answers a message with the person's own email program", async () => {
   await expect(answer).toHaveAttribute("href", /^mailto:hannah\.weiss%40example\.com\?/u);
   await page.getByRole("button", { name: "Mark as dealt with" }).click();
   await expect(page.getByText(/Developer dealt with this/u)).toBeVisible();
-  await page.getByRole("link", { name: "Today" }).first().click();
+  await openPage(page, "Home");
   await expect(page.getByRole("heading", { name: /Nothing is waiting/u })).toBeVisible();
 });
 

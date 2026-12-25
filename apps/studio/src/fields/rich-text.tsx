@@ -205,7 +205,7 @@ function RichTextEditor({ field, value, onChange, labelId, isWrong }: EditorProp
 }
 
 const toolLook =
-  "text-muted hover:bg-wash hover:text-ink aria-pressed:bg-accent-wash aria-pressed:text-accent data-popup-open:bg-wash rounded-md transition-colors duration-150 data-disabled:opacity-40 [&_svg]:size-4.5";
+  "text-muted-foreground hover:bg-wash hover:text-ink aria-pressed:bg-accent-wash aria-pressed:text-accent data-popup-open:bg-wash rounded-md transition-colors duration-150 data-disabled:opacity-40 [&_svg]:size-4.5";
 const toolClass = `${toolLook} grid size-10 place-items-center lg:size-8`;
 
 /** A press on a button leaves the cursor in the text. */

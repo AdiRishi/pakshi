@@ -62,7 +62,7 @@ export function Dialog({
           >
             <BaseDialog.Title className="text-xl">{title}</BaseDialog.Title>
             {description && (
-              <BaseDialog.Description className="text-muted mt-1.5 text-pretty">
+              <BaseDialog.Description className="text-muted-foreground mt-1.5 text-pretty">
                 {description}
               </BaseDialog.Description>
             )}

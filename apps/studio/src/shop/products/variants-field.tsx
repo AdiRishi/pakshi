@@ -138,7 +138,10 @@ function VariantTable({
         />
       </div>
       <div className="border-line border-y">
-        <div aria-hidden className={`${rowClass} text-muted hidden py-1.5 text-sm @2xl:grid`}>
+        <div
+          aria-hidden
+          className={`${rowClass} text-muted-foreground hidden py-1.5 text-sm @2xl:grid`}
+        >
           <span />
           {columns.map((column) => (
             <span key={column}>{t(`product.${column}`)}</span>
@@ -227,7 +230,7 @@ function VariantTable({
       </div>
       {missing.length > 0 && (
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <span className="text-muted">{t("product.notOffered")}</span>
+          <span className="text-muted-foreground">{t("product.notOffered")}</span>
           {missing.map((options) => {
             const name = options.map(({ value }) => value).join(", ");
             return (

@@ -97,6 +97,19 @@ export async function openStudio(size?: { width: number; height: number }) {
   return page;
 }
 
+/** Goes to a page through the menu, such as "Website" and then "News". */
+export async function openPage(page: Page, ...names: readonly string[]) {
+  const isPhone = (page.viewportSize()?.width ?? 0) < 768;
+  if (isPhone) await page.getByRole("button", { name: "Menu" }).click();
+  const menu = page.getByRole("navigation", { name: "Menu" });
+  for (const name of names) {
+    await menu
+      .getByRole("link", { name: new RegExp(`^${name}`, "u") })
+      .first()
+      .click();
+  }
+}
+
 /** What a visitor sends with the form on the homepage. */
 export async function sendEnquiry(values: { name: string; email: string; message: string }) {
   const form = new FormData();

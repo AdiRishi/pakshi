@@ -59,7 +59,7 @@ export function ChangeBuyer({ order, onClose }: { order: Order; onClose: () => v
             {ofPlace("city")}
           </div>
           {ofPlace("region")}
-          <p className="text-muted -mt-2 text-sm text-pretty">
+          <p className="text-muted-foreground -mt-2 text-sm text-pretty">
             {t("orders.countryStays", { country: countryName(place.country) })}
           </p>
         </>

@@ -32,7 +32,7 @@ export function Addresses({ entry, addresses }: AddressesProps) {
   return (
     <details className="border-line mt-10 border-t pt-6">
       <summary className="font-medium">{t("addresses.title", { count: old.length })}</summary>
-      <p className="text-muted mt-2 max-w-[60ch] text-pretty">{t("addresses.help")}</p>
+      <p className="text-muted-foreground mt-2 max-w-[60ch] text-pretty">{t("addresses.help")}</p>
       <ul className="divide-line mt-3 divide-y">
         {old.map((address) => (
           <li

@@ -115,7 +115,7 @@ function Messages({ collection }: { collection: Collection }) {
             label: t("messages.sent"),
             isSortable: collection.filters.includes("createdAt"),
             cell: ({ createdAt }) => (
-              <span className="text-muted">{formatRecent(createdAt, clock)}</span>
+              <span className="text-muted-foreground">{formatRecent(createdAt, clock)}</span>
             ),
           },
           ...(show === "new"
@@ -127,7 +127,7 @@ function Messages({ collection }: { collection: Collection }) {
                   isSortable: false,
                   cell: ({ handled }: (typeof items)[number]) =>
                     handled ? (
-                      <span className="text-muted">
+                      <span className="text-muted-foreground">
                         {t("messages.handledByName", { name: handled.by })}
                       </span>
                     ) : null,

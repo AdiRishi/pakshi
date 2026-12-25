@@ -33,7 +33,9 @@ export function Sharing({
       <h2 id={heading} className="text-lg">
         {t("sharing.title")}
       </h2>
-      <p className="text-muted mt-1 mb-5 max-w-[60ch] text-pretty">{t("sharing.help")}</p>
+      <p className="text-muted-foreground mt-1 mb-5 max-w-[60ch] text-pretty">
+        {t("sharing.help")}
+      </p>
       {languages}
       <SharingTexts key={language} {...texts} />
     </section>
@@ -58,9 +60,9 @@ function SharingTexts({ seo, fallback, onChange, readOnly }: SharingProps) {
       >
         {image && <img src={image.url} alt="" className="aspect-[1.91] w-full object-cover" />}
         <figcaption className="bg-wash px-4 py-3">
-          <p className="text-muted text-sm">{new URL(address).host}</p>
+          <p className="text-muted-foreground text-sm">{new URL(address).host}</p>
           <p className="mt-0.5 line-clamp-2 font-semibold">{title || t("common.untitled")}</p>
-          <p className="text-muted mt-0.5 line-clamp-2 text-sm">{description}</p>
+          <p className="text-muted-foreground mt-0.5 line-clamp-2 text-sm">{description}</p>
         </figcaption>
       </figure>
       {isOpen ? (

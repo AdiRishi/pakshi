@@ -41,7 +41,7 @@ export function SearchBox({ label, value, onChange }: SearchBoxProps) {
     <div className="relative min-w-40 flex-1 sm:max-w-72">
       <Search
         aria-hidden
-        className="text-muted pointer-events-none absolute inset-y-0 left-3 my-auto size-4"
+        className="text-muted-foreground pointer-events-none absolute inset-y-0 left-3 my-auto size-4"
       />
       <input
         type="text"
@@ -52,14 +52,14 @@ export function SearchBox({ label, value, onChange }: SearchBoxProps) {
         placeholder={t("common.search")}
         value={text}
         onChange={(event) => setText(event.target.value)}
-        className="bg-wash placeholder:text-muted focus:ring-accent focus:bg-raised h-11 w-full rounded-lg px-9 text-base focus:ring-2 focus:outline-none focus:ring-inset lg:h-9"
+        className="bg-wash placeholder:text-muted-foreground focus:ring-accent focus:bg-raised h-11 w-full rounded-lg px-9 text-base focus:ring-2 focus:outline-none focus:ring-inset lg:h-9"
       />
       {text && (
         <button
           type="button"
           aria-label={t("common.clearSearch")}
           onClick={() => setText("")}
-          className="text-muted hover:text-ink absolute inset-y-0 right-0 grid w-10 place-items-center rounded-lg"
+          className="text-muted-foreground hover:text-ink absolute inset-y-0 right-0 grid w-10 place-items-center rounded-lg"
         >
           <X aria-hidden className="size-4" />
         </button>

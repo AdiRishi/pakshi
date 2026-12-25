@@ -9,16 +9,9 @@ export const settingsRoute = createRoute({
   path: "/settings",
   component: lazyPage(() => import("./settings-page.tsx"), "SettingsPage"),
   staticData: {
-    menu: ({ areas, t }) =>
-      areas.includes("settings")
-        ? [
-            {
-              group: "manage",
-              label: t("menu.settings"),
-              icon: Settings2,
-              link: { to: "/settings" },
-            },
-          ]
-        : [],
+    isHere: ({ areas }) => areas.includes("settings"),
+    menu: ({ t }) => [
+      { part: "settings", label: t("menu.settings"), icon: Settings2, link: { to: "/settings" } },
+    ],
   },
 });

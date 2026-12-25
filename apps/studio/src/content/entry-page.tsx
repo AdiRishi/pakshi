@@ -169,7 +169,7 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
   return (
     <div className={clsx(isBeside && "grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)]")}>
       <title>{title}</title>
-      <div className="@container min-w-0 [--bar-height:4rem] lg:[--bar-height:4.25rem]">
+      <div className="@container min-w-0 [--bar-height:calc(var(--frame-top)+4rem)] lg:[--bar-height:4.25rem]">
         <EntryHeader
           collection={collection}
           entry={entry}

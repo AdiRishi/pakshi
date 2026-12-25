@@ -7,19 +7,13 @@ import { CopyIcon } from "../components/copy-button.tsx";
 import { Mark, type Tone } from "../components/mark.tsx";
 import { Loading, LoadFailed } from "../components/states.tsx";
 import { Page, Section } from "../layout/page.tsx";
-import { NotFound } from "../shell/not-found.tsx";
-import { useSite } from "../shell/site.ts";
 import { providersQuery } from "./data.ts";
 import { MoneyTabs } from "./tabs.tsx";
 
 type Provider = Answer<"money.providers">[number];
 
-export function GettingPaidPage() {
-  return useSite().payments ? <Providers /> : <NotFound />;
-}
-
 /** Who collects the money, whether that works, and what to do if it doesn't. */
-function Providers() {
+export function GettingPaidPage() {
   const { t } = useTranslation();
   const query = useQuery(providersQuery);
   return (
@@ -79,14 +73,16 @@ function OneProvider({ provider }: { provider: Provider }) {
             {missing.map(({ name, help }) => (
               <li key={name} className="py-3">
                 <span className="block text-pretty">{help}</span>
-                <span className="text-muted block text-sm wrap-anywhere select-all">{name}</span>
+                <span className="text-muted-foreground block text-sm wrap-anywhere select-all">
+                  {name}
+                </span>
               </li>
             ))}
           </ol>
           <p className="text-pretty">{t("gettingPaid.missingNext")}</p>
           {noticesTo && (
             <div>
-              <p className="text-muted text-pretty">
+              <p className="text-muted-foreground text-pretty">
                 {t("gettingPaid.notices", { provider: title })}
               </p>
               <p className="flex items-center gap-1">
@@ -97,7 +93,9 @@ function OneProvider({ provider }: { provider: Provider }) {
           )}
         </>
       )}
-      {said && <p className="text-muted wrap-anywhere">{t("gettingPaid.said", { said })}</p>}
+      {said && (
+        <p className="text-muted-foreground wrap-anywhere">{t("gettingPaid.said", { said })}</p>
+      )}
     </div>
   );
 }

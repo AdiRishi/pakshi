@@ -1,7 +1,7 @@
 import { Link, type LinkProps } from "@tanstack/react-router";
 
 const tabClass =
-  "text-muted hover:text-ink aria-[current=page]:text-ink aria-[current=page]:border-accent -mb-px flex min-h-11 shrink-0 items-center border-b-2 border-transparent font-medium whitespace-nowrap lg:min-h-9";
+  "text-muted-foreground hover:text-ink aria-[current=page]:text-ink aria-[current=page]:border-accent -mb-px flex min-h-11 shrink-0 items-center border-b-2 border-transparent font-medium whitespace-nowrap lg:min-h-9";
 
 /** Pages that belong together, side by side. */
 export const PageTabs = ({

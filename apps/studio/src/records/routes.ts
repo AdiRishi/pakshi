@@ -14,7 +14,7 @@ const root = createRoute({
       site.collections
         .filter(({ made }) => made === "records")
         .map(({ name, label, waiting }) => ({
-          group: "daily",
+          part: "records",
           label,
           icon: Table2,
           link: { to: "/records/$collection", params: { collection: name } },

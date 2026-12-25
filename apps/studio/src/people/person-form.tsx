@@ -1,6 +1,6 @@
 import type { Fields } from "@repo/definition";
 import { useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -46,6 +46,7 @@ function NewPerson({ accounts }: { accounts: Accounts }) {
   const client = useQueryClient();
   const navigate = useNavigate();
   const fields = useFields(accounts);
+  const { name } = getRouteApi("/studio/people/new").useSearch();
   const [invites, setInvites] = useState(accounts.join === "invited");
   return (
     <Page
@@ -58,6 +59,7 @@ function NewPerson({ accounts }: { accounts: Accounts }) {
         area="accounts"
         fields={{ email: { kind: "text", format: "email", label: t("people.email") }, ...fields }}
         titles={[]}
+        starts={name === undefined ? {} : { name }}
         save={(person) => api.call("accounts.create", { person, invite: invites })}
         onSaved={async ({ id, email }) => {
           await refreshPeople(client);

@@ -11,18 +11,16 @@ const root = createRoute({
   getParentRoute: () => shellRoute,
   path: "/payments",
   staticData: {
-    menu: ({ site, t }) =>
-      site.payments
-        ? [
-            {
-              group: "daily",
-              label: t("menu.payments"),
-              icon: Banknote,
-              link: { to: "/payments" },
-              useWaiting: () => useQuery(alertsQuery).data?.length ?? 0,
-            },
-          ]
-        : [],
+    isHere: ({ site }) => site.payments,
+    menu: ({ t }) => [
+      {
+        part: "payments",
+        label: t("menu.payments"),
+        icon: Banknote,
+        link: { to: "/payments" },
+        useWaiting: () => useQuery(alertsQuery).data?.length ?? 0,
+      },
+    ],
   },
 });
 

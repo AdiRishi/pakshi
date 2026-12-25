@@ -15,11 +15,12 @@ import {
   DrawerTitle,
 } from "@ui-sdk/react/drawer";
 import { X } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 
 import { askToLeave } from "../actions/question.tsx";
 import { useUi } from "../app/context.ts";
 import { inBackground } from "../app/in-background.ts";
+import { focusPageIfLost } from "./focus.ts";
 
 interface Closing {
   onOpenChange: (isOpen: boolean) => void;
@@ -27,6 +28,8 @@ interface Closing {
   hasChanges?: boolean;
   /** Whether something is being stored, so that it can't close at all. */
   isBusy?: boolean;
+  /** `false` if only something in it can close it, such as signing in. */
+  canClose?: boolean;
 }
 
 export interface OverlayProps extends Closing {
@@ -40,8 +43,8 @@ export interface OverlayProps extends Closing {
 }
 
 /** The one way in which somebody closes something, whichever button or key they use. */
-export function closeOverlay({ onOpenChange, hasChanges, isBusy }: Closing) {
-  if (isBusy) return;
+export function closeOverlay({ onOpenChange, hasChanges, isBusy, canClose = true }: Closing) {
+  if (isBusy || !canClose) return;
   if (!hasChanges) {
     onOpenChange(false);
     return;
@@ -62,7 +65,7 @@ const rootProps = ({ isOpen, onClosed, ...closing }: Omit<OverlayProps, "title" 
       closing.onOpenChange(true);
       return;
     }
-    if (closing.hasChanges || closing.isBusy) cancel();
+    if (closing.hasChanges || closing.isBusy || closing.canClose === false) cancel();
     closeOverlay(closing);
   },
   onOpenChangeComplete: (next: boolean) => {
@@ -70,11 +73,16 @@ const rootProps = ({ isOpen, onClosed, ...closing }: Omit<OverlayProps, "title" 
   },
 });
 
+function useFocusAfter(isOpen: boolean) {
+  useEffect(() => (isOpen ? focusPageIfLost : undefined), [isOpen]);
+}
+
 const closeClass = "absolute end-3 top-3";
 
 /** Something to do before going on, in the middle of the page. */
 export function Dialog({ title, description, isWide, children, ...overlay }: OverlayProps) {
   const { texts } = useUi();
+  useFocusAfter(overlay.isOpen);
   return (
     <BaseDialog {...rootProps(overlay)}>
       <DialogBackdrop />
@@ -85,14 +93,16 @@ export function Dialog({ title, description, isWide, children, ...overlay }: Ove
         </div>
         {children}
         {/* Last, so that the focus begins at what somebody came to do. */}
-        <DialogClose
-          data-variant="quiet"
-          aria-label={texts.close}
-          disabled={overlay.isBusy}
-          className={closeClass}
-        >
-          <X aria-hidden />
-        </DialogClose>
+        {overlay.canClose !== false && (
+          <DialogClose
+            data-variant="quiet"
+            aria-label={texts.close}
+            disabled={overlay.isBusy}
+            className={closeClass}
+          >
+            <X aria-hidden />
+          </DialogClose>
+        )}
       </DialogContent>
     </BaseDialog>
   );
@@ -101,6 +111,7 @@ export function Dialog({ title, description, isWide, children, ...overlay }: Ove
 /** Something to look at or change beside the page, which stays in view. */
 export function SidePanel({ title, description, isWide, children, ...overlay }: OverlayProps) {
   const { texts } = useUi();
+  useFocusAfter(overlay.isOpen);
   return (
     <Drawer side="end" {...rootProps(overlay)}>
       <DrawerBackdrop />
@@ -112,14 +123,16 @@ export function SidePanel({ title, description, isWide, children, ...overlay }: 
           {description !== undefined && <DrawerDescription>{description}</DrawerDescription>}
         </div>
         {children}
-        <DrawerClose
-          data-variant="quiet"
-          aria-label={texts.close}
-          disabled={overlay.isBusy}
-          className={closeClass}
-        >
-          <X aria-hidden />
-        </DrawerClose>
+        {overlay.canClose !== false && (
+          <DrawerClose
+            data-variant="quiet"
+            aria-label={texts.close}
+            disabled={overlay.isBusy}
+            className={closeClass}
+          >
+            <X aria-hidden />
+          </DrawerClose>
+        )}
       </DrawerContent>
     </Drawer>
   );

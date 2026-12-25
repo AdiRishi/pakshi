@@ -29,6 +29,8 @@ interface SavedFormProps<Row extends Saved> extends Pick<Editing, "collection" |
   titles: Titles;
   /** What is saved now. Missing for something new. */
   saved?: Row | undefined;
+  /** What something new has already, such as the name that somebody searched for. */
+  starts?: Values;
   /** Gets all values of something new, and otherwise what somebody changed. */
   save: (values: Values, version: string | undefined) => Promise<Row>;
   /** Asks again, after somebody else saved in between. */
@@ -56,6 +58,7 @@ export function SavedForm<Row extends Saved>({
   area,
   titles,
   saved,
+  starts,
   save: send,
   readAgain,
   onSaved,
@@ -71,7 +74,7 @@ export function SavedForm<Row extends Saved>({
   const [edits, setEdits] = useState<Values>({});
   const [tries, setTries] = useState(0);
   const [clash, setClash] = useState<{ theirs: Row; keys: readonly string[] }>();
-  const [start] = useState(() => startingValues(fields));
+  const [start] = useState(() => ({ ...startingValues(fields), ...starts }));
   const before = base?.values ?? start;
   const mine = unsaved(edits, before);
   // A file can arrive long after this page was drawn.
@@ -175,7 +178,7 @@ export function SavedForm<Row extends Saved>({
         />
       </EditingProvider>
       {children}
-      <div className="bg-paper border-line sticky bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-10 flex gap-2 border-t py-3 lg:bottom-0">
+      <div className="bg-paper border-line sticky bottom-0 z-10 flex gap-2 border-t py-3 lg:bottom-0">
         <Button
           type="submit"
           variant="primary"

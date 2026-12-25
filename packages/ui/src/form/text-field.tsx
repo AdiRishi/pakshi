@@ -16,6 +16,8 @@ interface TextFieldProps extends FieldProps<string> {
   placeholder?: string;
   maxLength?: number;
   autoComplete?: HTMLInputAutoCompleteAttribute;
+  /** Can be read and copied, and a password manager takes it as the name of the account. */
+  isReadOnly?: boolean;
 }
 
 /** Says that a text is too long. The browser would cut off the end of a pasted one in silence. */
@@ -30,6 +32,7 @@ export const TextField = ({
   placeholder,
   maxLength,
   autoComplete = "off",
+  isReadOnly = false,
   ...field
 }: TextFieldProps) => (
   <Field {...frameOf(field)}>
@@ -40,6 +43,8 @@ export const TextField = ({
       aria-required={field.isRequired}
       placeholder={placeholder}
       autoComplete={autoComplete}
+      readOnly={isReadOnly}
+      {...(autoComplete === "one-time-code" && { autoCapitalize: "none", spellCheck: false })}
       // An address has its own direction, also between Arabic words.
       dir={type === "text" ? "auto" : "ltr"}
       className="text-start"

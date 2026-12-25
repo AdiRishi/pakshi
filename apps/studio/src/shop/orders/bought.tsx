@@ -21,7 +21,7 @@ export function Bought({ order }: { order: Order }) {
               {nameOfThing(thing)}
               {quantity > 1 && ` × ${quantity}`}
               {returned > 0 && (
-                <span className="text-muted block text-sm">
+                <span className="text-muted-foreground block text-sm">
                   {t("orders.cameBack", { count: returned })}
                 </span>
               )}

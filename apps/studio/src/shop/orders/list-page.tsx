@@ -13,8 +13,7 @@ import { Table, type Column } from "../../listing/table.tsx";
 import type { ListView } from "../../listing/view.ts";
 import { useMoney } from "../../money/words.ts";
 import { useMe } from "../../shell/me.ts";
-import { NotFound } from "../../shell/not-found.tsx";
-import { useClock, useSite } from "../../shell/site.ts";
+import { useClock } from "../../shell/site.ts";
 import { ordersQuery, useOrderCounts, type ListedOrder } from "../data.ts";
 import { useThings } from "../things.ts";
 import { OrderMark } from "./order-mark.tsx";
@@ -26,10 +25,6 @@ const shows = ["paid", "ready", "sent", "collected", "cancelled", "all"] as cons
 const Show = z.catch(z.optional(z.enum(shows)), undefined);
 
 export function OrdersPage() {
-  return useSite().shop ? <Orders /> : <NotFound />;
-}
-
-function Orders() {
   const { t } = useTranslation();
   const clock = useClock();
   const money = useMoney();
@@ -114,7 +109,9 @@ function Orders() {
             name: "paidAt",
             label: t("payments.when"),
             isSortable: false,
-            cell: ({ paidAt }) => <span className="text-muted">{formatRecent(paidAt, clock)}</span>,
+            cell: ({ paidAt }) => (
+              <span className="text-muted-foreground">{formatRecent(paidAt, clock)}</span>
+            ),
           },
           {
             name: "total",

@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { it } from "vitest";
 
-import { addJumper, emails, openStudio, order, settle, staff } from "./school";
+import { addJumper, emails, openPage, openStudio, order, settle, staff } from "./school";
 
 const phone = { width: 390, height: 844 };
 const numberOf = async (page: Page) =>
@@ -51,7 +51,7 @@ it("counts the stock with the keyboard while somebody buys", async () => {
   const page = await openStudio();
   await page.clock.install();
   await page.reload();
-  await page.getByRole("link", { name: "Stock", exact: true }).click();
+  await openPage(page, "Products", "Stock");
   await page.getByRole("textbox", { name: "Search Stock" }).fill("summer");
   const input = (size: string) => page.getByRole("textbox", { name: size, exact: true });
   await input("S").fill("10");
@@ -112,7 +112,7 @@ it("takes one of two things back with its money, and cancels the rest", async ()
 
 it("sells a new product in two sizes and two colours", async () => {
   const page = await openStudio();
-  await page.getByRole("link", { name: "Products", exact: true }).click();
+  await openPage(page, "Products");
   await page.getByRole("link", { name: "New", exact: true }).click();
   await page.getByLabel("Name", { exact: true }).fill("Scarf");
   const add = async (choice: string, values: readonly string[]) => {

@@ -1,10 +1,8 @@
 import clsx from "clsx";
-import { Eye, EyeOff } from "lucide-react";
-import { useId, useState, type ComponentProps, type ReactNode } from "react";
-import { useTranslation } from "react-i18next";
+import { useId, type ComponentProps, type ReactNode } from "react";
 
 export const controlClass =
-  "h-11 w-full min-w-0 rounded-lg bg-raised px-3 text-base text-ink ring-1 ring-control ring-inset transition-shadow placeholder:text-muted [&:is(input,textarea):read-only]:bg-wash focus:ring-2 focus:ring-accent focus:outline-none disabled:bg-wash disabled:text-muted aria-invalid:ring-2 aria-invalid:ring-danger lg:h-9";
+  "h-11 w-full min-w-0 rounded-lg bg-raised px-3 text-base text-ink ring-1 ring-control ring-inset transition-shadow placeholder:text-muted-foreground [&:is(input,textarea):read-only]:bg-wash focus:ring-2 focus:ring-accent focus:outline-none disabled:bg-wash disabled:text-muted-foreground aria-invalid:ring-2 aria-invalid:ring-danger lg:h-9";
 
 export interface FieldProps {
   label: string;
@@ -35,7 +33,7 @@ export function Field({
         <label htmlFor={id} className="font-medium">
           {label}
         </label>
-        {tag && <span className="text-muted text-sm">{tag}</span>}
+        {tag && <span className="text-muted-foreground text-sm">{tag}</span>}
       </div>
       {children({
         id,
@@ -47,7 +45,7 @@ export function Field({
           id={`${id}-note`}
           className={clsx(
             "text-sm text-pretty",
-            error === undefined ? "text-muted" : "text-danger",
+            error === undefined ? "text-muted-foreground" : "text-danger",
           )}
         >
           {note}
@@ -63,37 +61,6 @@ export function TextField({ label, tag, help, error, ...props }: TextFieldProps)
   return (
     <Field label={label} tag={tag} help={help} error={error}>
       {(control) => <input {...props} {...control} className={controlClass} />}
-    </Field>
-  );
-}
-
-/** The Runtime refuses a shorter one. */
-export const shortestPassword = 12;
-
-export function PasswordField({ label, tag, help, error, ...props }: TextFieldProps) {
-  const { t } = useTranslation();
-  const [visible, setVisible] = useState(false);
-  const Icon = visible ? EyeOff : Eye;
-  return (
-    <Field label={label} tag={tag} help={help} error={error}>
-      {(control) => (
-        <div className="relative">
-          <input
-            {...props}
-            {...control}
-            type={visible ? "text" : "password"}
-            className={clsx(controlClass, "pr-11")}
-          />
-          <button
-            type="button"
-            className="text-muted hover:text-ink absolute inset-y-0 right-0 grid w-11 place-items-center rounded-lg"
-            aria-label={t(visible ? "signIn.hidePassword" : "signIn.showPassword")}
-            onClick={() => setVisible(!visible)}
-          >
-            <Icon aria-hidden className="size-4.5" />
-          </button>
-        </div>
-      )}
     </Field>
   );
 }

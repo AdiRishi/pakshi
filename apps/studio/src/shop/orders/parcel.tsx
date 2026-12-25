@@ -22,7 +22,7 @@ export function Parcel({ order }: { order: Order }) {
               <Checkbox
                 isRow
                 label={
-                  <span className={isPacked ? "text-muted" : "font-medium"}>
+                  <span className={isPacked ? "text-muted-foreground" : "font-medium"}>
                     {left > 1 && (
                       <strong className="bg-beak-wash text-beak-ink mr-2 rounded px-1.5 py-0.5">
                         {left} ×

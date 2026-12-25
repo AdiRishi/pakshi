@@ -14,7 +14,7 @@ interface EmptyProps {
 export const Empty = ({ title, help, children }: EmptyProps) => (
   <div className="grid justify-items-start gap-1.5 py-10">
     <p className="text-lg font-semibold text-balance">{title}</p>
-    {help && <p className="text-muted max-w-[60ch] text-pretty">{help}</p>}
+    {help && <p className="text-muted-foreground max-w-[60ch] text-pretty">{help}</p>}
     {children && <div className="mt-4 flex flex-wrap gap-2">{children}</div>}
   </div>
 );

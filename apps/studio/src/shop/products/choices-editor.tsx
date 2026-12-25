@@ -30,7 +30,7 @@ export function ChoicesEditor({ choices, ...props }: ChoicesEditorProps) {
   return (
     <div className="grid gap-4">
       {all.length === 0 && (
-        <p className="text-muted text-sm text-pretty">{t("product.choicesHelp")}</p>
+        <p className="text-muted-foreground text-sm text-pretty">{t("product.choicesHelp")}</p>
       )}
       {all.map((choice, index) => (
         // A choice keeps its place when it gets another name or its first value, and so the focus.

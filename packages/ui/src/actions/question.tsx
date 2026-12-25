@@ -13,6 +13,7 @@ import { useState } from "react";
 import { useUi, type UiSettings } from "../app/context.ts";
 import { inBackground } from "../app/in-background.ts";
 import { toError } from "../app/to-error.ts";
+import { focusPageIfLost } from "../overlay/focus.ts";
 import { isDestructive, type DoAction, type Question } from "./action.ts";
 
 /** Something that needs a person, or whether to leave what somebody typed. There is no third kind. */
@@ -56,6 +57,9 @@ export function Questions() {
       controller={confirm.controller}
       pendingAnnouncement={texts.working}
       onOpenChange={() => setProblem(undefined)}
+      onOpenChangeComplete={(isOpen) => {
+        if (!isOpen) focusPageIfLost();
+      }}
     >
       <AlertDialogBackdrop />
       <AlertDialogContent<Asked>>

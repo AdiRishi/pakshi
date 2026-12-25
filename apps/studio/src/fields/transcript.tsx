@@ -53,7 +53,7 @@ function Lines({
           key={index}
           className="flex items-baseline gap-2 [contain-intrinsic-size:auto_2.25rem] [content-visibility:auto]"
         >
-          <span className="text-muted w-14 shrink-0 text-right text-sm tabular-nums">
+          <span className="text-muted-foreground w-14 shrink-0 text-right text-sm tabular-nums">
             {clockOf(at)}
           </span>
           <textarea
@@ -112,10 +112,10 @@ function FromRecording({ recording, value, onUse }: FromRecordingProps) {
     return why === null ? (
       <div className="grid justify-items-start gap-2">
         {button(t("files.listen"))}
-        <p className="text-muted text-sm text-pretty">{t("files.listenHelp")}</p>
+        <p className="text-muted-foreground text-sm text-pretty">{t("files.listenHelp")}</p>
       </div>
     ) : (
-      <p className="text-muted text-sm text-pretty">{why}</p>
+      <p className="text-muted-foreground text-sm text-pretty">{why}</p>
     );
   if (state === "failed") return <Notice action={button(t("common.retry"))}>{why}</Notice>;
   if (state === "writing")
@@ -214,7 +214,9 @@ export function TranscriptField({ beside, ...props }: EditPropsBeside<"transcrip
               <div className="mt-2">
                 {lines && isOpen ? (
                   <>
-                    <p className="text-muted text-sm text-pretty">{t("files.linesHelp")}</p>
+                    <p className="text-muted-foreground text-sm text-pretty">
+                      {t("files.linesHelp")}
+                    </p>
                     <Lines lines={lines} onChange={onChange} />
                   </>
                 ) : (

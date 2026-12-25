@@ -10,7 +10,7 @@ export const Select = (props: Omit<ComponentProps<"select">, "className">) => (
     <select {...props} className={clsx(controlClass, "appearance-none truncate pr-9")} />
     <ChevronDown
       aria-hidden
-      className="text-muted pointer-events-none absolute inset-y-0 right-3 my-auto size-4"
+      className="text-muted-foreground pointer-events-none absolute inset-y-0 right-3 my-auto size-4"
     />
   </div>
 );

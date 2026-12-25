@@ -32,7 +32,7 @@ export function Clashes({ by, clashes, mine, theirs, titles, onChoose }: Clashes
               {(["mine", "theirs"] as const).map((whose) => (
                 <div key={whose} className="bg-paper grid content-between gap-3 rounded-lg p-3.5">
                   <div>
-                    <p className="text-muted text-sm">
+                    <p className="text-muted-foreground text-sm">
                       {whose === "mine" ? t("saving.yours") : t("saving.theirs", { name: other })}
                     </p>
                     <p className="mt-0.5 line-clamp-6 wrap-anywhere whitespace-pre-line">

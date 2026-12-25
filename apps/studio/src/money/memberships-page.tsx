@@ -8,8 +8,6 @@ import { Empty } from "../components/states.tsx";
 import { ListPage } from "../listing/list-page.tsx";
 import { Table } from "../listing/table.tsx";
 import type { ListView } from "../listing/view.ts";
-import { NotFound } from "../shell/not-found.tsx";
-import { useSite } from "../shell/site.ts";
 import { membershipsQuery } from "./data.ts";
 import { MembershipMark } from "./marks.tsx";
 import { MoneyTabs } from "./tabs.tsx";
@@ -19,10 +17,6 @@ const route = getRouteApi("/studio/payments/memberships");
 const Show = z.catch(z.enum(["running", "failing", "stopped", "over"]), "running");
 
 export function MembershipsPage() {
-  return useSite().payments ? <Memberships /> : <NotFound />;
-}
-
-function Memberships() {
   const { t } = useTranslation();
   const money = useMoney();
   const nameOf = useBuyerName();

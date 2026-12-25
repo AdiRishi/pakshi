@@ -62,7 +62,7 @@ export function Access({ accountId, name }: AccessProps) {
     >
       {grants.isPending && <Loading rows={1} />}
       {grants.isLoadingError && <LoadFailed error={grants.error} retry={() => grants.refetch()} />}
-      {grants.data?.length === 0 && <p className="text-muted">{t("access.none")}</p>}
+      {grants.data?.length === 0 && <p className="text-muted-foreground">{t("access.none")}</p>}
       <ul className="divide-line border-line divide-y border-y empty:hidden">
         {grants.data?.map((grant) => {
           const { collection, opens, because, since, until } = grant;
@@ -74,7 +74,7 @@ export function Access({ accountId, name }: AccessProps) {
             >
               <div className="min-w-0 flex-1">
                 <p className="font-medium wrap-anywhere">{what}</p>
-                <p className="text-muted text-sm">
+                <p className="text-muted-foreground text-sm">
                   {[
                     t(`access.because.${because}`),
                     until === null

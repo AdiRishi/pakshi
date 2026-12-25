@@ -12,20 +12,15 @@ import { DownloadButton } from "../../components/download-button.tsx";
 import { Empty, Loading, LoadFailed } from "../../components/states.tsx";
 import { Page, Section } from "../../layout/page.tsx";
 import { useMoney } from "../../money/words.ts";
-import { NotFound } from "../../shell/not-found.tsx";
-import { useClock, useSite } from "../../shell/site.ts";
+import { useClock } from "../../shell/site.ts";
 import { OrderTabs } from "../orders/tabs.tsx";
 import { periodOf, times } from "./times.ts";
 
 const route = getRouteApi("/studio/shop/sales");
 const Time = z.catch(z.enum(times), "week");
 
-export function SalesPage() {
-  return useSite().shop ? <Sales /> : <NotFound />;
-}
-
 /** What was sold in some days, and the same as a file. */
-function Sales() {
+export function SalesPage() {
   const { t } = useTranslation();
   const clock = useClock();
   const navigate = useNavigate();
@@ -47,7 +42,7 @@ function Sales() {
         }}
         options={times.map((value) => ({ value, label: t(`sales.times.${value}`) }))}
       />
-      <p className="text-muted mt-2 mb-6">
+      <p className="text-muted-foreground mt-2 mb-6">
         {[...new Set([days.first, days.last])].map((day) => dayText(day, clock.locale)).join(" – ")}
       </p>
       {sales.isPending && <Loading rows={4} />}
@@ -85,7 +80,7 @@ function Numbers({ sales, earlier }: { sales: SoldThings; earlier: SoldThings | 
       <Section title={t("sales.things")}>
         <table aria-label={t("sales.things")} className="w-full max-w-[44rem] border-collapse">
           <thead>
-            <tr className="border-line text-muted border-b text-sm">
+            <tr className="border-line text-muted-foreground border-b text-sm">
               <th className="py-1.5 pr-5 text-left font-normal">{t("orders.things")}</th>
               <th className="py-1.5 pr-5 text-right font-normal">{t("sales.quantity")}</th>
               <th className="py-1.5 text-right font-normal">{t("payments.amount")}</th>
@@ -118,10 +113,10 @@ const Figure = ({
   const { t } = useTranslation();
   return (
     <div>
-      <dt className="text-muted">{label}</dt>
+      <dt className="text-muted-foreground">{label}</dt>
       <dd className="text-xl font-semibold lg:text-2xl">{children}</dd>
       {before !== undefined && (
-        <dd className="text-muted text-sm">{t("sales.before", { value: before })}</dd>
+        <dd className="text-muted-foreground text-sm">{t("sales.before", { value: before })}</dd>
       )}
     </div>
   );

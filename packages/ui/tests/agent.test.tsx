@@ -232,9 +232,17 @@ test("whatever a person can press, an agent finds by its name", async () => {
   show(
     <Shell
       brand="School"
+      home={link}
       menu={[
         {
-          places: [{ label: "School", link, places: [{ label: "Lessons", link, count: 3 }] }],
+          places: [
+            {
+              label: "School",
+              link,
+              isUnfolded: true,
+              places: [{ label: "Lessons", link, useCount: () => 3 }],
+            },
+          ],
         },
       ]}
     >

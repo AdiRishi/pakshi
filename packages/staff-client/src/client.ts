@@ -27,7 +27,7 @@ export interface StaffClient {
   readonly call: <const Name extends Tag<StaffCall>>(
     call: Name,
     input: Input<StaffCall, Name>,
-    files?: readonly File[],
+    options?: { readonly files?: readonly File[]; readonly signal?: AbortSignal },
   ) => Promise<Output<StaffCall, Name>>;
   /**
    * Uploads a photo, a document or a video of up to 5 GB. If it throws `StaffCallFailed`, the same
@@ -85,8 +85,8 @@ export function createStaffClient({
     signal?: AbortSignal,
   ) =>
     ask<Value>(path, { method: "POST", body: bodyOf(message, files), ...(signal && { signal }) });
-  const call: StaffClient["call"] = (call, input, files) =>
-    post(staffCallPath, JSON.stringify({ call, input }), files);
+  const call: StaffClient["call"] = (call, input, { files, signal } = {}) =>
+    post(staffCallPath, JSON.stringify({ call, input }), files, signal);
 
   return {
     call,

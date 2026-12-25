@@ -76,7 +76,7 @@ function Rows({ report, data }: { report: Report; data: Answer<"reports.run"> })
                     key={name}
                     scope="col"
                     className={clsx(
-                      "text-muted px-2 py-2 text-sm font-normal whitespace-nowrap",
+                      "text-muted-foreground px-2 py-2 text-sm font-normal whitespace-nowrap",
                       isNumber(field.kind) ? "text-right" : "text-left",
                     )}
                   >
@@ -113,7 +113,7 @@ function Rows({ report, data }: { report: Report; data: Answer<"reports.run"> })
           ))}
         </ul>
       )}
-      <p className="text-muted mt-4">{t("reports.rows", { count: rows.length })}</p>
+      <p className="text-muted-foreground mt-4">{t("reports.rows", { count: rows.length })}</p>
     </>
   );
 }

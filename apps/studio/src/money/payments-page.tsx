@@ -9,8 +9,7 @@ import { formatRecent } from "../format/dates.ts";
 import { ListPage } from "../listing/list-page.tsx";
 import { Table } from "../listing/table.tsx";
 import type { ListView } from "../listing/view.ts";
-import { NotFound } from "../shell/not-found.tsx";
-import { useClock, useSite } from "../shell/site.ts";
+import { useClock } from "../shell/site.ts";
 import { AllAlerts } from "./alerts.tsx";
 import { Bookkeeper } from "./bookkeeper.tsx";
 import { paymentsQuery } from "./data.ts";
@@ -23,10 +22,6 @@ const route = getRouteApi("/studio/payments/");
 const Show = z.catch(z.enum(["all", "bills", "failed", "refunded"]), "all");
 
 export function PaymentsPage() {
-  return useSite().payments ? <Payments /> : <NotFound />;
-}
-
-function Payments() {
   const { t } = useTranslation();
   const clock = useClock();
   const money = useMoney();
@@ -97,7 +92,9 @@ function Payments() {
             name: "at",
             label: t("payments.when"),
             isSortable: false,
-            cell: ({ at }) => <span className="text-muted">{formatRecent(at, clock)}</span>,
+            cell: ({ at }) => (
+              <span className="text-muted-foreground">{formatRecent(at, clock)}</span>
+            ),
           },
         ]}
         view={view}

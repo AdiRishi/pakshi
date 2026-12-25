@@ -11,6 +11,7 @@ import {
   TextField,
   useForm,
   type Refused,
+  type SavingOptions,
 } from "@repo/ui";
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { useState } from "react";
@@ -27,10 +28,11 @@ const valueOf = (label: string) => screen.getByLabelText<HTMLInputElement>(label
 
 interface EditorProps {
   save?: (product: Product) => Promise<Refused<Product> | void>;
+  saving?: SavingOptions;
 }
 
 /** The page of a product that a colleague also changes. */
-function Editor({ save }: EditorProps) {
+function Editor({ save, saving = { done: "Product saved" } }: EditorProps) {
   const [saved, setSaved] = useState<Product>({ title: "Kurta", text: "Blue" });
   const form = useForm({
     saved,
@@ -42,7 +44,7 @@ function Editor({ save }: EditorProps) {
     },
   });
   return (
-    <Page title="Product" saving={{ done: "Product saved" }}>
+    <Page title="Product" saving={saving}>
       <Button label="Colleague" onAction={() => setSaved({ title: "Long kurta", text: "Red" })} />
       <Form form={form}>
         <TextField label="Title" {...form.field("title")} />
@@ -127,6 +129,32 @@ test("nothing of a page is sent while a form in its narrow column has a mistake"
   await type("Price", "2,499.50");
   await press("Save");
   expect(sent).toEqual(["title", "249950 from 2026-12-28"]);
+});
+
+test("no key publishes, only a press on the button", async () => {
+  const published: string[] = [];
+  show(
+    <Editor
+      save={async ({ title }) => void published.push(title)}
+      saving={{
+        submit: "Publish",
+        needsPerson: { kind: "publish", consequence: "Visitors see it at once." },
+      }}
+    />,
+  );
+  await type("Title", "My kurta");
+  const title = screen.getByLabelText<HTMLInputElement>("Title");
+  for (const key of [
+    () => title.form?.requestSubmit(),
+    () => fireEvent.keyDown(title, { key: "s", code: "KeyS", ctrlKey: true }),
+  ]) {
+    act(() => void key());
+    await settle(10);
+    expect(published).toEqual([]);
+    expect(document.activeElement?.textContent).toBe("Publish");
+  }
+  await press("Publish");
+  expect(published).toEqual(["My kurta"]);
 });
 
 test("a day that doesn't exist isn't left out in silence", async () => {
@@ -269,4 +297,36 @@ test("an address that a colleague changed says so, and needs nothing if it is op
   await press("Colleague");
   await press("Take theirs");
   expect([valueOf("Street and number"), valueOf("Town or city")]).toEqual(["2 Mill Lane", "Leeds"]);
+});
+
+/** A page whose dialog takes away the button that opened it. */
+function PhoneCode() {
+  const [isOn, setIsOn] = useState(false);
+  const [isOpen, setIsOpen] = useState(false);
+  const form = useForm({ saved: { code: "" }, save: async () => setIsOn(true) });
+  return (
+    <main tabIndex={-1}>
+      {isOn ? <p>On</p> : <Button label="Set it up" onAction={() => setIsOpen(true)} />}
+      <FormDialog
+        form={form}
+        title="Phone code"
+        submit="Connect"
+        done="Connected"
+        isOpen={isOpen}
+        onOpenChange={setIsOpen}
+      >
+        <TextField label="Code" {...form.field("code")} />
+      </FormDialog>
+    </main>
+  );
+}
+
+test("a dialog leaves the focus in the page when the button that opened it is gone", async () => {
+  show(<PhoneCode />);
+  await press("Set it up");
+  await type("Code", "123456");
+  await press("Connect");
+  await settle();
+  expect(screen.getByText("On")).toBeTruthy();
+  expect(document.activeElement).toBe(screen.getByRole("main"));
 });

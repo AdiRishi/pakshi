@@ -53,7 +53,7 @@ it("says what a release leaves behind, and deletes it with its files after 30 da
   const { revision } = await olga.call(
     "content.save_draft",
     { ...draft, values: { title: "About", scan: file } },
-    [new File(["plan"], "plan.txt", { type: "text/plain" })],
+    { files: [new File(["plan"], "plan.txt", { type: "text/plain" })] },
   );
   await olga.call("content.publish", { ...page, languages: ["en"], revision });
 

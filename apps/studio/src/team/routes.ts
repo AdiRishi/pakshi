@@ -9,9 +9,9 @@ export const teamRoute = createRoute({
   path: "/team",
   component: lazyPage(() => import("./team-page.tsx"), "TeamPage"),
   staticData: {
-    menu: ({ areas, t }) =>
-      areas.includes("team")
-        ? [{ group: "manage", label: t("menu.team"), icon: Users, link: { to: "/team" } }]
-        : [],
+    isHere: ({ areas }) => areas.includes("team"),
+    menu: ({ t }) => [
+      { part: "settings", label: t("menu.team"), icon: Users, link: { to: "/team" } },
+    ],
   },
 });

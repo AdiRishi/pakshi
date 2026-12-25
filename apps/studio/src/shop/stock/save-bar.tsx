@@ -19,7 +19,7 @@ export function SaveBar({ counting: { changes, isWrong, save } }: { counting: Co
         </div>
       )}
       {count > 0 && (
-        <div className="bg-paper border-line sticky bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-10 flex flex-wrap items-center gap-x-4 gap-y-2 border-t py-3 lg:bottom-0">
+        <div className="bg-paper border-line sticky bottom-0 z-10 flex flex-wrap items-center gap-x-4 gap-y-2 border-t py-3 lg:bottom-0">
           <Button
             variant="primary"
             pending={save.isPending}
@@ -28,7 +28,7 @@ export function SaveBar({ counting: { changes, isWrong, save } }: { counting: Co
           >
             {t("stock.save", { count })}
           </Button>
-          <p className="text-muted min-w-0 flex-1 basis-60 text-sm text-pretty">
+          <p className="text-muted-foreground min-w-0 flex-1 basis-60 text-sm text-pretty">
             {t("stock.saveHelp")}
           </p>
         </div>

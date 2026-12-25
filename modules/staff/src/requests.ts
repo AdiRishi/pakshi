@@ -81,8 +81,8 @@ const signedInMember = Effect.gen(function* () {
   return (
     member ??
     (yield* staffRefusal("signed_out", {
-      en: "Sign in to go on.",
-      fr: "Connectez-vous pour continuer.",
+      en: "You were signed out. Sign in and try again.",
+      fr: "Votre session a pris fin. Connectez-vous et réessayez.",
     }))
   );
 });

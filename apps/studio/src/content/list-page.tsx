@@ -110,7 +110,7 @@ function Entries({ collection, view }: { collection: Collection; view: ListView 
             label: t("content.changedAt"),
             isSortable: collection.filters.includes("updatedAt"),
             cell: ({ updatedAt, updatedBy }) => (
-              <span className="text-muted">
+              <span className="text-muted-foreground">
                 {formatRecent(updatedAt, clock)}
                 {updatedBy && `, ${updatedBy}`}
               </span>
@@ -126,7 +126,7 @@ function Entries({ collection, view }: { collection: Collection; view: ListView 
             to="/content/$collection"
             params={{ collection: name }}
             search={{ show: "deleted" }}
-            className="text-muted hover:text-ink inline-flex min-h-11 items-center gap-2"
+            className="text-muted-foreground hover:text-ink inline-flex min-h-11 items-center gap-2"
           >
             <Trash2 aria-hidden className="size-4" />
             {t("content.deleted")}
@@ -170,7 +170,7 @@ function Deleted({ collection }: { collection: Collection }) {
           <li key={id} className="flex items-center gap-4 py-3">
             <div className="min-w-0 flex-1">
               <p className="font-medium wrap-anywhere">{title || t("common.untitled")}</p>
-              <p className="text-muted text-sm">{formatMoment(deletedAt, clock)}</p>
+              <p className="text-muted-foreground text-sm">{formatMoment(deletedAt, clock)}</p>
             </div>
             <Button
               pending={bring.isPending && bring.variables === id}

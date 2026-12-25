@@ -138,7 +138,7 @@ export function SortableRow({ id, name, summary, disabled, action, panel }: Sort
             <ChevronDown
               aria-hidden
               className={clsx(
-                "text-muted size-4 shrink-0 transition-transform duration-150",
+                "text-muted-foreground size-4 shrink-0 transition-transform duration-150",
                 panel.isOpen && "rotate-180",
               )}
             />

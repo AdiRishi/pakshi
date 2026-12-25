@@ -113,7 +113,7 @@ export function EntryHeader({
             )}
             <p className="flex flex-wrap items-baseline gap-x-4 text-sm max-lg:min-h-7 max-lg:pt-1">
               <EntryMark state={state} />
-              <output className="text-muted">
+              <output className="text-muted-foreground">
                 {isSaving
                   ? t("saving.now")
                   : error
@@ -126,7 +126,7 @@ export function EntryHeader({
           </div>
           <div
             ref={buttons}
-            className="max-lg:border-line max-lg:bg-paper flex shrink-0 items-center gap-2 max-lg:sticky max-lg:top-0 max-lg:z-20 max-lg:border-b max-lg:px-5 max-lg:py-2.5 max-lg:sm:px-8"
+            className="max-lg:border-line max-lg:bg-paper flex shrink-0 items-center gap-2 max-lg:sticky max-lg:top-(--frame-top) max-lg:z-20 max-lg:border-b max-lg:px-5 max-lg:py-2.5 max-lg:sm:px-8"
           >
             {path !== null &&
               (hasPreviewRoom ? (

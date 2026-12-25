@@ -1,68 +1,65 @@
 import { StaffRefusal } from "@repo/staff-client";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  Button,
+  CopyButton,
+  Dialog,
+  FormDialog,
+  PasswordField,
+  TextField,
+  useForm,
+} from "@repo/ui";
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { useTranslation } from "react-i18next";
 import { renderSVG } from "uqr";
 
 import { api, meQuery, type Answer } from "../api.ts";
-import { Button } from "../components/button.tsx";
-import { CopyButton } from "../components/copy-button.tsx";
-import { Dialog, DialogActions, FormDialog } from "../components/dialog.tsx";
-import { PasswordField, TextField } from "../components/field.tsx";
-import { toasts } from "../components/toasts.tsx";
-import { useExplain } from "../errors.ts";
+import { useWords } from "../i18n/words.ts";
+import { words } from "./words.ts";
 
 interface DialogProps {
   onClose: () => void;
 }
 
-/** Asks for the password first, because somebody else may be sitting at an open computer. */
-function AskPassword<Value>({
-  title,
-  description,
-  action,
-  danger = false,
-  run,
-  onDone,
-  onClose,
-}: DialogProps & {
+const closing = (onClose: () => void) => ({
+  isOpen: true,
+  onOpenChange: (isOpen: boolean) => {
+    if (!isOpen) onClose();
+  },
+});
+
+interface AskPasswordProps<Value> extends DialogProps {
   title: string;
   description: string;
-  action: string;
-  danger?: boolean;
+  submit: string;
+  done?: string;
   run: (password: string) => Promise<Value>;
   onDone: (value: Value) => void | Promise<void>;
-}) {
-  const { t } = useTranslation();
-  const explain = useExplain();
-  const [password, setPassword] = useState("");
-  const [tried, setTried] = useState(false);
-  const send = useMutation({ mutationFn: () => run(password), onSuccess: onDone });
-  const isWrong = send.error instanceof StaffRefusal && send.error.fields.includes("password");
-  const problem = isWrong ? send.error?.message : undefined;
+}
+
+/** Asks for the password first, because somebody else may be sitting at an open computer. */
+function AskPassword<Value>({ run, onDone, onClose, ...dialog }: AskPasswordProps<Value>) {
+  const text = useWords(words);
+  const form = useForm({
+    saved: { password: "" },
+    required: ["password"],
+    save: async ({ password }) => {
+      try {
+        await onDone(await run(password));
+        return undefined;
+      } catch (error) {
+        if (error instanceof StaffRefusal && error.fields.includes("password")) {
+          return { mistakes: { password: error.message } };
+        }
+        throw error;
+      }
+    },
+  });
   return (
-    <FormDialog
-      title={title}
-      description={description}
-      action={action}
-      danger={danger}
-      pending={send.isPending}
-      problem={send.error && !isWrong ? explain(send.error) : undefined}
-      onClose={onClose}
-      onSubmit={() => {
-        setTried(true);
-        if (password) send.mutate();
-      }}
-    >
+    <FormDialog {...dialog} {...closing(onClose)} form={form}>
       <PasswordField
-        label={t("me.currentPassword")}
+        label={text.currentPassword}
         autoComplete="current-password"
-        value={password}
-        onChange={({ target }) => {
-          setPassword(target.value);
-          send.reset();
-        }}
-        error={tried && !password ? t("signIn.passwordMissing") : problem}
+        {...form.field("password")}
       />
     </FormDialog>
   );
@@ -74,101 +71,103 @@ function useRefreshMe() {
 }
 
 export function ConnectAuthenticator({ onClose }: DialogProps) {
-  const { t } = useTranslation();
-  const explain = useExplain();
-  const refresh = useRefreshMe();
+  const text = useWords(words);
   const [secret, setSecret] = useState<Answer<"staff.connect_authenticator">>();
-  const [code, setCode] = useState("");
+  if (secret) return <ScanSecret secret={secret} onClose={onClose} />;
+  return (
+    <AskPassword
+      title={text.connectApp}
+      description={text.connectWhy}
+      submit={text.next}
+      run={(password) => api.call("staff.connect_authenticator", { password })}
+      onDone={setSecret}
+      onClose={onClose}
+    />
+  );
+}
+
+interface ScanSecretProps extends DialogProps {
+  secret: Answer<"staff.connect_authenticator">;
+}
+
+function ScanSecret({ secret: { address, recoveryCodes }, onClose }: ScanSecretProps) {
+  const text = useWords(words);
+  const refresh = useRefreshMe();
   const [isConnected, setIsConnected] = useState(false);
-  const confirm = useMutation({
-    mutationFn: () => api.call("staff.confirm_authenticator", { code }),
-    onSuccess: async () => {
+  const form = useForm({
+    saved: { code: "" },
+    required: ["code"],
+    save: async ({ code }) => {
+      await api.call("staff.confirm_authenticator", { code });
       await refresh();
       setIsConnected(true);
     },
   });
-
-  if (!secret)
-    return (
-      <AskPassword
-        title={t("me.connectTitle")}
-        description={t("me.connectHelp")}
-        action={t("common.next")}
-        run={(password) => api.call("staff.connect_authenticator", { password })}
-        onDone={setSecret}
-        onClose={onClose}
-      />
-    );
-  if (isConnected) return <RecoveryCodes codes={secret.recoveryCodes} onClose={onClose} />;
-  const key = new URL(secret.address).searchParams.get("secret") ?? "";
+  if (isConnected) return <RecoveryCodes codes={recoveryCodes} onClose={onClose} />;
+  const key = new URL(address).searchParams.get("secret") ?? "";
   return (
     <FormDialog
-      title={t("me.scanTitle")}
-      description={t("me.scanHelp")}
-      action={t("me.connect")}
-      pending={confirm.isPending}
-      onClose={onClose}
-      onSubmit={() => {
-        if (code.trim()) confirm.mutate();
-      }}
+      {...closing(onClose)}
+      form={form}
+      title={text.scan}
+      description={text.scanWhy}
+      submit={text.connect}
     >
       <div className="flex flex-wrap items-center gap-5">
         <img
-          alt={t("me.qrCode")}
-          src={`data:image/svg+xml,${encodeURIComponent(renderSVG(secret.address, { border: 2 }))}`}
-          className="size-44 rounded-xl bg-white"
+          alt={text.qrCode}
+          src={`data:image/svg+xml,${encodeURIComponent(renderSVG(address, { border: 2 }))}`}
+          className="size-44 bg-white"
         />
-        <div className="min-w-48 flex-1">
-          <p className="text-muted text-sm text-pretty">{t("me.keyHelp")}</p>
-          <p className="mt-1 font-medium wrap-anywhere select-all">
-            {key.replaceAll(/(.{4})/gu, "$1 ")}
-          </p>
+        <div className="min-w-40 flex-1">
+          <p className="text-muted-foreground text-pretty">{text.keyHint}</p>
+          <div className="mt-1 flex items-start gap-1">
+            <bdi className="min-w-0 flex-1 font-semibold wrap-anywhere">
+              {key.replaceAll(/(.{4})/gu, "$1 ")}
+            </bdi>
+            <CopyButton text={key} label={text.copyKey} />
+          </div>
         </div>
       </div>
-      <TextField
-        label={t("signIn.code")}
-        autoComplete="one-time-code"
-        inputMode="numeric"
-        value={code}
-        onChange={({ target }) => setCode(target.value)}
-        error={confirm.error ? explain(confirm.error) : undefined}
-      />
+      <TextField label={text.code} autoComplete="one-time-code" {...form.field("code")} />
     </FormDialog>
   );
 }
 
 function RecoveryCodes({ codes, onClose }: DialogProps & { codes: readonly string[] }) {
-  const { t } = useTranslation();
+  const text = useWords(words);
   return (
     <Dialog
-      open
-      modal="form"
-      title={t("me.codesTitle")}
-      description={t("me.codesHelp")}
-      onClose={onClose}
+      {...closing(onClose)}
+      canClose={false}
+      title={text.keepCodes}
+      description={text.keepCodesWhy}
     >
-      <ul className="bg-wash mt-5 grid grid-cols-2 gap-x-6 gap-y-1.5 rounded-xl p-4 font-medium select-all">
+      <ul
+        data-agent-secret
+        className="bg-muted grid grid-cols-2 gap-x-6 gap-y-1.5 p-4 font-semibold"
+      >
         {codes.map((code) => (
           <li key={code}>{code}</li>
         ))}
       </ul>
-      <DialogActions>
-        <Button onClick={onClose}>{t("me.codesKept")}</Button>
-        <CopyButton text={codes.join("\n")} label={t("me.copyCodes")} />
-      </DialogActions>
+      <div className="flex justify-end gap-2">
+        <CopyButton text={codes.join("\n")} label={text.copyCodes} />
+        <Button variant="solid" label={text.codesKept} onAction={onClose} />
+      </div>
     </Dialog>
   );
 }
 
 export function RenewCodes({ onClose }: DialogProps) {
-  const { t } = useTranslation();
+  const text = useWords(words);
   const [codes, setCodes] = useState<readonly string[]>();
   if (codes) return <RecoveryCodes codes={codes} onClose={onClose} />;
   return (
     <AskPassword
-      title={t("me.newCodes")}
-      description={t("me.newCodesHelp")}
-      action={t("me.newCodes")}
+      title={text.newCodes}
+      description={text.newCodesWhy}
+      submit={text.newCodes}
       run={(password) => api.call("staff.renew_recovery_codes", { password })}
       onDone={({ recoveryCodes }) => setCodes(recoveryCodes)}
       onClose={onClose}
@@ -177,19 +176,17 @@ export function RenewCodes({ onClose }: DialogProps) {
 }
 
 export function DisconnectAuthenticator({ onClose }: DialogProps) {
-  const { t } = useTranslation();
+  const text = useWords(words);
   const refresh = useRefreshMe();
   return (
     <AskPassword
-      title={t("me.disconnectTitle")}
-      description={t("me.disconnectHelp")}
-      action={t("me.disconnect")}
-      danger
+      title={text.disconnectApp}
+      description={text.disconnectWhy}
+      submit={text.disconnect}
+      done={text.disconnected}
       run={(password) => api.call("staff.disconnect_authenticator", { password })}
       onDone={async () => {
         await refresh();
-        toasts.add({ title: t("me.disconnected") });
-        onClose();
       }}
       onClose={onClose}
     />

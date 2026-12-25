@@ -25,7 +25,7 @@ export function Group({
         <p id={id} className="font-medium">
           {label}
         </p>
-        {tag && <span className="text-muted text-sm">{tag}</span>}
+        {tag && <span className="text-muted-foreground text-sm">{tag}</span>}
       </div>
       <div>{children instanceof Function ? children(id) : children}</div>
       {note && (
@@ -33,7 +33,7 @@ export function Group({
           id={`${id}-note`}
           className={clsx(
             "text-sm text-pretty",
-            error === undefined ? "text-muted" : "text-danger",
+            error === undefined ? "text-muted-foreground" : "text-danger",
           )}
         >
           {note}

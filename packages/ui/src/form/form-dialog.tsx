@@ -12,15 +12,18 @@ interface FormDialogProps extends Omit<OverlayProps, "hasChanges" | "isBusy" | "
   form: FormHandle;
   /** What the button does, such as "Add product". */
   submit: string;
-  /** Says that it is done, such as "Product added". */
-  done: string;
+  /**
+   * Says that it is done, such as "Product added", and closes. A step with another one after it has
+   * none, and stays until `save` has made the app show that one.
+   */
+  done?: string;
   /** For a form that deletes, sends, publishes or moves money. */
   needsPerson?: NeedsPerson | undefined;
   /** From the side, for a form that somebody fills in while they look at the page. */
   isBeside?: boolean;
 }
 
-/** A form over the page. It closes when everything is stored. */
+/** A form over the page. */
 export function FormDialog({
   form,
   submit,
@@ -36,6 +39,7 @@ export function FormDialog({
 
   async function save(complete: FormHandle) {
     if (isBusy || !complete.check() || !(await complete.send())) return;
+    if (done === undefined) return;
     toast.success(done);
     overlay.onOpenChange(false);
   }

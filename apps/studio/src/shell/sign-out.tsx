@@ -1,0 +1,38 @@
+import { Empty, Loading, Page, useUi } from "@repo/ui";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
+
+import { api, meQuery } from "../api.ts";
+import { useWords } from "../i18n/words.ts";
+import { words } from "./words.ts";
+
+/**
+ * Signs somebody out. It is a page, so that whoever comes from another one is asked about what they
+ * haven't saved there before anything happens.
+ */
+export function SignOut() {
+  const client = useQueryClient();
+  const { explain } = useUi();
+  const { signOut, stillSignedIn } = useWords(words);
+  const { mutate: leave, error } = useMutation({
+    mutationFn: () => api.call("staff.sign_out", {}),
+    onSuccess: () => {
+      // The next person must find nothing of this one, not even in memory.
+      client.clear();
+      client.setQueryData(meQuery.queryKey, null);
+      location.assign("/studio/");
+    },
+  });
+  useEffect(() => leave(), [leave]);
+  return (
+    <Page title={signOut}>
+      {error ? (
+        <Empty title={stillSignedIn} action={{ label: signOut, onAction: () => leave() }}>
+          {explain(error)}
+        </Empty>
+      ) : (
+        <Loading lines={1} />
+      )}
+    </Page>
+  );
+}
