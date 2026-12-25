@@ -115,7 +115,9 @@
     {
       // The backend is written with Effect, so these are mistakes there outside of an Effect too.
       "files": [
+        "packages/module/src/**",
         "packages/kernel/src/**",
+        "packages/fields/src/**",
         "packages/deploy/src/**",
         "modules/*/src/**",
         "apps/runtime/src/**",
@@ -127,6 +129,24 @@
         "effecttsgo/global-random": "error",
         "effecttsgo/global-timers": "error",
         "effecttsgo/process-env": "error"
+      }
+    },
+    {
+      // The tags in `turbo.json` keep the other layers apart. They also count what a test needs, and
+      // the tests of a module run it with the kernel.
+      "files": ["modules/*/src/**", "packages/fields/src/**", "packages/pages/src/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@repo/kernel", "@repo/kernel/*"],
+                "message": "Only the Runtime uses the kernel. A module finds what it needs in `@repo/module`."
+              }
+            ]
+          }
+        ]
       }
     }
   ],

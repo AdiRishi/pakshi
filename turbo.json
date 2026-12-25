@@ -9,6 +9,18 @@
     "teamId": "team_pakshi",
     "signature": true
   },
+  // What each layer can't use, also not through others. `.oxlintrc.json` keeps modules off the kernel.
+  "boundaries": {
+    "tags": {
+      "definition": {
+        "dependencies": { "deny": ["module", "kernel", "modules", "ui", "runtime"] }
+      },
+      "module": { "dependencies": { "deny": ["kernel", "modules", "ui", "runtime"] } },
+      "kernel": { "dependencies": { "deny": ["modules", "ui", "runtime"] } },
+      "modules": { "dependencies": { "deny": ["ui", "runtime"] } },
+      "ui": { "dependencies": { "deny": ["module", "kernel", "modules", "runtime"] } }
+    }
+  },
   "tasks": {
     "compile": {
       "dependsOn": ["^compile"],
@@ -19,7 +31,7 @@
     "build": {
       "dependsOn": ["^compile"],
       "inputs": ["$TURBO_DEFAULT$", "!tests/**", "!vitest.config.ts", "$TURBO_ROOT$/LICENSE"],
-      "outputs": ["dist/**"],
+      "outputs": ["dist/**", ".cloudflare/output/**"],
       "outputLogs": "errors-only"
     },
     "typecheck": {
