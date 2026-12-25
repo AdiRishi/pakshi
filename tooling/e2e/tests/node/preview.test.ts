@@ -64,11 +64,14 @@ async function page(request: Request) {
 
 const address = "https://news.test";
 /** As TanStack Start does with a redirect that a page throws. */
-const answer = (request: Request) =>
-  page(request).catch((thrown: unknown) => {
+async function answer(request: Request) {
+  try {
+    return await page(request);
+  } catch (thrown) {
     if (thrown instanceof Response) return thrown;
     throw thrown;
-  });
+  }
+}
 const worker = createSiteWorker({ site, handler: { fetch: answer } });
 const runtime = await startLocalRuntime({
   worker: await runtimeWorker(),

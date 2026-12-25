@@ -26,6 +26,7 @@ export const ownBindings = [
   "SITE",
   "CANDIDATE",
   "WORKFLOWS",
+  "PREVIEW",
   "PAKSHI",
   "ASSETS",
   "VERSION",
@@ -116,8 +117,10 @@ export const siteBindings = (
     ...host
   }: {
     readonly PAKSHI: HostBinding;
-    /** Only a site that has some gets it. */
-    readonly WORKFLOWS: HostBinding;
+    /** Only a site that has some gets it, and a preview never does. */
+    readonly WORKFLOWS: HostBinding | null;
+    /** Tells a build that visitors don't get to say so on its pages. */
+    readonly PREVIEW?: HostBinding;
     readonly VERSION: HostBinding;
     readonly PAKSHI_SECRET: HostBinding;
   },

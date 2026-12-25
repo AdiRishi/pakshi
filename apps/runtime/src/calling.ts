@@ -15,6 +15,8 @@ export class Host extends Context.Service<
     readonly context: Pick<ExecutionContext, "waitUntil">;
     /** The release that the site's binding names, if a site asks. */
     readonly release: number | null;
+    /** See `Call`. */
+    readonly isPreview: boolean;
   }
 >()("@repo/runtime-worker/Host") {}
 
@@ -57,10 +59,20 @@ export const calling = <A, E, R>(
   work: Effect.Effect<A, E, R>,
 ) =>
   Effect.gen(function* () {
-    const { context, release: asked } = yield* Host;
+    const { context, release: asked, isPreview } = yield* Host;
     const release = yield* readRelease(asked ?? "live");
     const later: Effect.Effect<void>[] = [];
-    const call = { release, visitor, staff, extension, files, run, rememberGuest };
+    const call = {
+      release,
+      // Nobody is signed in to a preview, whatever cookies somebody sends there.
+      visitor: visitor && isPreview ? { ...visitor, session: null, preview: null } : visitor,
+      staff,
+      extension,
+      files,
+      run,
+      isPreview,
+      rememberGuest,
+    };
     const result = yield* work.pipe(
       Effect.provideService(Call, { ...call, after: (next) => void later.push(next) }),
       Effect.annotateLogs({ release: release.number }),

@@ -7,7 +7,7 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
-import { currentPreview } from "../previews/previews.ts";
+import { onlyLooks } from "../previews/previews.ts";
 import { Collections } from "../schema/collections.ts";
 import { notSent, senderOf, sent } from "./answer.ts";
 import { questionsOf } from "./questions.ts";
@@ -47,7 +47,7 @@ const receive = Effect.gen(function* () {
     notSent(sender, { status, message: texts[text] });
 
   if (!collection) return yield* refuse(404, "gone");
-  if (yield* currentPreview) return yield* refuse(403, "preview");
+  if (yield* onlyLooks) return yield* refuse(403, "preview");
   if (Number(request.headers.get("Content-Length") ?? 0) > mostBytes)
     return yield* refuse(413, "tooLarge");
   if (!(yield* mayStillSend(collection.name))) return yield* refuse(429, "tooOften");

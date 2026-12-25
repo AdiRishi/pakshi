@@ -1,6 +1,7 @@
 import type { MessageBatch } from "@cloudflare/workers-types";
 import { accountPages } from "@repo/accounts/runtime";
-import { formRoutes, previewRoutes, sitemapRoutes } from "@repo/data/runtime";
+import { formRoutes, onlyPreviewRoute, previewRoutes, sitemapRoutes } from "@repo/data/runtime";
+import { onlyPreviewPath } from "@repo/definition";
 import { fileRoutes } from "@repo/files/runtime";
 import { pretendRoutes } from "@repo/payments/pretend";
 import { noticeRoute, paymentRoutes } from "@repo/payments/runtime";
@@ -14,6 +15,7 @@ import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
@@ -66,6 +68,17 @@ const pages = HttpRouter.toWebHandler(
   ),
   options,
 );
+/** All that a build needs to look as it should. Nothing here changes anything. */
+const previewed = HttpRouter.toWebHandler(
+  Layer.mergeAll(
+    fileRoutes,
+    formRoutes,
+    releaseRoute,
+    onlyPreviewRoute,
+    HttpRouter.add("*", "/*", HttpServerResponse.redirect(onlyPreviewPath, { status: 303 })),
+  ).pipe(Layer.provideMerge(base)),
+  options,
+);
 const platform = HttpRouter.toWebHandler(platformRoutes.pipe(Layer.provideMerge(base)), options);
 const always = Layer.mergeAll(
   deployRoutes,
@@ -83,12 +96,16 @@ const own = HttpRouter.toWebHandler(
 );
 
 /** Answers with a page or a file, for the visitor or the member of staff in `Call`. */
-const showPage = Effect.fnUntraced(function* (request: Request, host: Context.Context<Host>) {
+const showPage = Effect.fnUntraced(function* (
+  request: Request,
+  host: Context.Context<Host>,
+  routes: typeof pages = pages,
+) {
   const context = Context.add(host, Call, yield* Call).pipe(
     // The router starts anew, and a test may have moved the time.
     Context.add(Clock.Clock, yield* Clock.Clock),
   );
-  return yield* Effect.promise(() => pages.handler(request, context));
+  return yield* Effect.promise(() => routes.handler(request, context));
 });
 
 /** Studio shows the site's photos and documents, under the same paths as the site does. */
@@ -112,14 +129,19 @@ type Door =
       /** The release that the site was built as. Local development has none, and gets the live one. */
       readonly release?: number;
     }
+  | {
+      /** The same for a build that visitors don't get. It has their data, and changes nothing. */
+      readonly door: "preview";
+      readonly release: number;
+    }
   /** Pakshi Cloud, which has one queue and one clock for all projects. */
   | { readonly door: "platform" }
   /** The Runtime's own address, where staff work and a deployment reaches it. */
   | { readonly door?: undefined };
 
 export default class Runtime extends WorkerEntrypoint<Bindings, Door> {
-  #host(release: number | null = null) {
-    return Context.make(Host, { context: this.ctx, release });
+  #host(release: number | null = null, isPreview = false) {
+    return Context.make(Host, { context: this.ctx, release, isPreview });
   }
 
   #run<A, E>(work: Effect.Effect<A, E, Services | Host>, host = this.#host()) {
@@ -129,10 +151,12 @@ export default class Runtime extends WorkerEntrypoint<Bindings, Door> {
   override fetch(request: Request) {
     const { props } = this.ctx;
     const { pathname } = new URL(request.url);
-    if (props.door === "site") {
-      const host = this.#host(props.release);
+    if (props.door === "site" || props.door === "preview") {
+      const isPreview = props.door === "preview";
+      const host = this.#host(props.release, isPreview);
       if (pathname === "/call") return calls.handler(request, host);
-      return this.#run(calling({ visitor: readVisitor(request) }, showPage(request, host)), host);
+      const page = showPage(request, host, isPreview ? previewed : pages);
+      return this.#run(calling({ visitor: readVisitor(request) }, page), host);
     }
     if (props.door === "platform") return platform.handler(request, this.#host());
     if (pathname.startsWith("/pakshi/files/"))

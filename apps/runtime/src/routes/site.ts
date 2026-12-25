@@ -1,4 +1,4 @@
-import { currentPreview } from "@repo/data/runtime";
+import { onlyLooks } from "@repo/data/runtime";
 import type { CallAnswer } from "@repo/definition";
 import { Refusal } from "@repo/runtime";
 import { dispatcherOf, isReading, messageReader } from "@repo/runtime/host";
@@ -35,9 +35,9 @@ const reads = new Set(
   ),
 );
 
-/** A member of staff who only looks at a draft must not book, pay or send anything by accident. */
+/** Whoever only looks at a draft or a build must not book, pay or send anything by accident. */
 const refuseInPreview = Effect.fnUntraced(function* (call: string) {
-  if (reads.has(call) || !(yield* currentPreview)) return;
+  if (reads.has(call) || !(yield* onlyLooks)) return;
   return yield* new Refusal({
     code: "preview",
     message: "This is a preview, so nothing is saved, sent or paid.",

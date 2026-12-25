@@ -45,3 +45,6 @@ export const previewRoutes = pageRoutes<Database | Collections>([
   { method: "GET", path: "/pakshi/preview/end", answer: (visit) => Effect.orDie(end(visit)) },
   { method: "GET", path: "/pakshi/preview/:link", answer: (visit) => Effect.orDie(open(visit)) },
 ]);
+
+/** For a build that visitors don't get. It has no other page of Pakshi. */
+export const onlyPreviewRoute = pageRoutes<never>([onlyPreview]);
