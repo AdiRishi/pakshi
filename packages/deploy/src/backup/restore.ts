@@ -71,7 +71,7 @@ function* stepsOf(database: DatabaseSync, tables: readonly Table[]): Generator<D
     const all = database.prepare(
       `SELECT json_array(${columns.join(", ")}) AS row FROM ${quoted(name)} ORDER BY ${key.join(", ")}`,
     );
-    const sql = insertRows(table, "IGNORE");
+    const sql = insertRows(table);
     let waiting: string[] = [];
     let bytes = 0;
     for (const found of all.iterate()) {

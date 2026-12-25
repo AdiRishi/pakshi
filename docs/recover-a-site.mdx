@@ -29,11 +29,28 @@ The command prints another one that returns to the records from before. Keep it 
 
 ## Make a backup
 
+You don't need a backup to undo a mistake. Cloudflare keeps the history of the records for 30 days, and `pakshi rewind` uses it. Make a backup for what that history can't help with:
+
+- The site or the whole Cloudflare account is deleted, or you lose access to it.
+- You notice a mistake after more than 30 days, or after 7 on the free plan.
+- You want to copy the site to another name or account.
+
 ```sh
 pakshi backup ../shop-backup
 ```
 
-The site goes on while this runs. The folder gets the records as they were at one moment, and every file that they need. Run it again with the same folder to bring it up to date. It then only downloads files that are new. If the connection breaks, run it again too.
+The folder gets the records as they were at one moment, and every file that they need. Run it again with the same folder to bring it up to date. It then only downloads files that are new. If the connection breaks, run it again too.
+
+**The site can't read or save records while Cloudflare exports its database.** The command first says how large the database is and how long that takes.
+
+| Database | How long | What visitors and staff notice |
+| --- | --- | --- |
+| 5 MB | 3 to 5 seconds | A page or a booking takes that much longer |
+| 200 MB | 10 to 25 seconds | Some see an error after waiting for 10 seconds |
+
+Nothing is lost. A booking is either saved once, or the visitor sees the error and can try again. If visitors would see errors, the command asks for the site's name first. An agent gives the name with `--confirm`. Make the backups of a large site at a quiet hour, such as early in the morning.
+
+The pause is over when the export is done. The site works as usual while the command downloads records and files.
 
 **The folder is a secret.** It has the names, addresses and messages of real people, and it isn't encrypted. Keep it outside of the site's repository, and store it as you store passwords.
 

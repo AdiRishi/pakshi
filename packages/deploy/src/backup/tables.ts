@@ -19,11 +19,10 @@ export interface Table {
   readonly key: readonly string[];
 }
 
-/** What belongs to Cloudflare, to SQLite or to a backup that is running. */
+/** Everything that doesn't belong to Cloudflare or to SQLite. */
 export const readSchemaSql = `SELECT type, name, sql FROM sqlite_schema WHERE sql IS NOT NULL
   AND name NOT LIKE '\\_cf\\_%' ESCAPE '\\' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'
-  AND name NOT LIKE 'pakshi\\_backup\\_%' ESCAPE '\\'
-  ORDER BY sql NOT LIKE 'CREATE VIRTUAL%', type, name`;
+  ORDER BY type, name`;
 
 const Items = Schema.Array(
   Schema.Struct({ type: Schema.String, name: Schema.String, sql: Schema.String }),
@@ -32,11 +31,11 @@ export const readSchema = (database: DatabaseSync): readonly SchemaItem[] =>
   Schema.decodeUnknownSync(Items)(database.prepare(readSchemaSql).all());
 
 const isTable = ({ type }: SchemaItem) => type === "table";
-/** A search index makes some of its tables itself, so they can be there already. */
+/** The command itself has made one of them, to prove who it is. */
 export const tableStatements = (schema: readonly SchemaItem[]) =>
   schema
     .filter(isTable)
-    .map(({ sql }) => sql.replace(/^CREATE (VIRTUAL )?TABLE /u, "CREATE $1TABLE IF NOT EXISTS "));
+    .map(({ sql }) => sql.replace(/^CREATE TABLE /u, "CREATE TABLE IF NOT EXISTS "));
 export const otherStatements = (schema: readonly SchemaItem[], type: "index" | "trigger") =>
   schema.flatMap((item) => (item.type === type ? [item.sql] : []));
 
@@ -45,7 +44,6 @@ const Names = Schema.Array(Schema.Struct({ name: Schema.String }));
 
 /** The tables whose rows are copied, those before others that point at them. */
 export function readTables(database: DatabaseSync, without: readonly string[]) {
-  // The tables of a search index can be made again from the others, and SQLite says which they are.
   const names = Schema.decodeUnknownSync(Names)(
     database
       .prepare(
@@ -84,36 +82,7 @@ export function readTables(database: DatabaseSync, without: readonly string[]) {
   });
 }
 
-const parts = (count: number, of: string) =>
-  Array.from({ length: count }, (_, index) => `${of} ->> ${index}`).join(", ");
-
 /** Adds rows that come as one JSON text, which has no limit on the number of values. */
-export const insertRows = ({ name, columns }: Table, otherwise: "REPLACE" | "IGNORE") =>
-  `INSERT OR ${otherwise} INTO ${quoted(name)} (${columns.join(", ")})
-    SELECT ${parts(columns.length, "value")} FROM json_each(?)`;
-
-export const deleteRows = ({ name, key }: Table) =>
-  `DELETE FROM ${quoted(name)} WHERE (${key.join(", ")}) IN
-    (SELECT ${parts(key.length, "value")} FROM json_each(?))`;
-
-/** The rows that a log of changes names, as they are now. */
-export const selectChanged = ({ name, columns, key }: Table, log: string) =>
-  `SELECT ${columns.join(", ")} FROM ${quoted(name)} WHERE (${key.join(", ")}) IN
-    (SELECT ${parts(key.length, "key")} FROM ${log} WHERE table_name = ? AND seq <= ?)`;
-
-/** The rows after one, in the order of their key. */
-export const selectPage = ({ name, columns, key }: Table, from: "start" | "after") =>
-  `SELECT ${columns.join(", ")} FROM ${quoted(name)}
-    ${from === "start" ? "" : `WHERE (${key.join(", ")}) > (${key.map(() => "?").join(", ")})`}
-    ORDER BY ${key.join(", ")} LIMIT ?`;
-
-/** Notes the key of each row that is written until a time, in seconds. */
-export const logChanges = ({ name, key }: Table, log: string, until: number) =>
-  (["INSERT", "UPDATE", "DELETE"] as const).map((event) => {
-    const note = (row: "OLD" | "NEW") =>
-      `INSERT INTO ${log} (table_name, key) VALUES ('${name.replaceAll("'", "''")}',
-        json_array(${key.map((column) => `${row}.${column}`).join(", ")}));`;
-    return `CREATE TRIGGER ${quoted(`${log}_${name}_${event}`)} AFTER ${event} ON ${quoted(name)}
-      WHEN unixepoch() < ${until} BEGIN
-      ${event === "INSERT" ? "" : note("OLD")} ${event === "DELETE" ? "" : note("NEW")} END`;
-  });
+export const insertRows = ({ name, columns }: Table) =>
+  `INSERT OR IGNORE INTO ${quoted(name)} (${columns.join(", ")})
+    SELECT ${columns.map((_, index) => `value ->> ${index}`).join(", ")} FROM json_each(?)`;

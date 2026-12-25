@@ -129,15 +129,23 @@ const domain = Command.make("domain").pipe(
   ]),
 );
 
+const confirm = Flag.String("confirm").pipe(
+  Flag.optional,
+  Flag.map(Option.getOrNull),
+  Flag.withDescription("The site's name, to go on without a question"),
+);
+
 const folder = Argument.String("folder").pipe(
   Argument.withDescription("A folder on this computer, outside of the site's repository"),
 );
 const backup = Command.make(
   "backup",
-  { folder },
+  { folder, confirm },
   answerWith(() => import("./commands/backup.ts").then(({ backup }) => backup)),
 ).pipe(
-  Command.withDescription("Copy the site's records and files to this computer, while it goes on"),
+  Command.withDescription(
+    "Copy the site's records and files to this computer. Visitors wait for some seconds",
+  ),
 );
 
 const restore = Command.make(
@@ -145,12 +153,6 @@ const restore = Command.make(
   { folder },
   answerWith(() => import("./commands/restore.ts").then(({ restore }) => restore)),
 ).pipe(Command.withDescription("Put the site online as a new one, with the data of a backup"));
-
-const confirm = Flag.String("confirm").pipe(
-  Flag.optional,
-  Flag.map(Option.getOrNull),
-  Flag.withDescription("The site's name, to go on without a question"),
-);
 
 const rewind = Command.make(
   "rewind",

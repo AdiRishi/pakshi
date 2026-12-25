@@ -20,6 +20,7 @@ import {
   deploySite,
   destroySite,
   findOwned,
+  planBackup,
   planDeployment,
   removeDomain,
   restoreSite,
@@ -133,7 +134,8 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop") {
 
   const destroy = findOwned(name).pipe(Effect.flatMap(destroySite));
 
-  const backUpTo = (folder: string) => backUp(name, folder);
+  const backUpTo = (folder: string) =>
+    Effect.flatMap(planBackup(name), (plan) => backUp(plan, folder));
   const restoreFrom = (folder: string, build: SiteBuild) =>
     restoreSite({ name, build, runtime: runtimeBuildOf("1.0.0", runtimeCode("new")) }, folder);
   const workOf = (command: Command) => {

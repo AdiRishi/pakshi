@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 
 import { Account } from "./account.ts";
 import { call } from "./client.ts";
+import { CloudflareError } from "./errors.ts";
 
 export interface DatabaseStatement {
   readonly sql: string;
@@ -37,6 +38,51 @@ export const readAs = <Row>(row: Schema.Codec<Row, unknown>) => {
   const decode = Schema.decodeUnknownEffect(Schema.Array(row));
   return (rows: readonly (readonly Schema.Json[])[] = []) => Effect.orDie(decode(rows));
 };
+
+export const readDatabaseSize = Effect.fn("readDatabaseSize")(function* (database: string) {
+  const { id } = yield* Account;
+  const { file_size } = yield* call({
+    doing: "say how large the site's database is",
+    permission: "D1: Edit",
+    method: "GET",
+    path: `/accounts/${id}/d1/database/${database}`,
+    answer: Schema.Struct({ file_size: Schema.Int }),
+  });
+  return file_size;
+});
+
+const Export = Schema.Union([
+  Schema.Struct({ status: Schema.Literal("active"), at_bookmark: Schema.String }),
+  Schema.Struct({
+    status: Schema.Literal("complete"),
+    result: Schema.Struct({ signed_url: Schema.String }),
+  }),
+  Schema.Struct({ error: Schema.String }),
+]);
+
+/**
+ * Makes Cloudflare write the whole database as SQL, and returns the address where that can be
+ * downloaded for an hour. D1 refuses every other query until it is written.
+ */
+export const exportDatabase = Effect.fn("exportDatabase")(function* (database: string) {
+  const { id } = yield* Account;
+  const doing = "export the site's database";
+  // Cloudflare itself waits about a second before it answers.
+  const ask = (progress: { readonly current_bookmark?: string }) =>
+    call({
+      doing,
+      permission: "D1: Edit",
+      method: "POST",
+      path: `/accounts/${id}/d1/database/${database}/export`,
+      body: { output_format: "polling", ...progress },
+      answer: Export,
+    });
+  let answer = yield* ask({});
+  while ("at_bookmark" in answer) answer = yield* ask({ current_bookmark: answer.at_bookmark });
+  if ("error" in answer)
+    return yield* new CloudflareError({ doing, status: 200, codes: [], detail: answer.error });
+  return answer.result.signed_url;
+});
 
 /** The name of the database's state at a time, or at the last moment before it that D1 kept. */
 export const findBookmark = Effect.fn("findBookmark")(function* (database: string, at: Date) {

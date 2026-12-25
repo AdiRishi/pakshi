@@ -1,25 +1,30 @@
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 
+import { exportWaitSeconds } from "@repo/definition";
 import { SiteDefinitionSchema } from "@repo/definition/schema";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 
 import { Account } from "../cloudflare/account.ts";
-import { askDatabase, readAs } from "../cloudflare/database.ts";
+import { askDatabase, exportDatabase, readAs, readDatabaseSize } from "../cloudflare/database.ts";
 import { Progress } from "../progress.ts";
 import { secretNames } from "../site/copy-version.ts";
 import { lookAtLiveSite } from "../site/look.ts";
 import { openRuntime, type RuntimeClient } from "../site/runtime-client.ts";
 import { isOwnSecret } from "../site/runtime-version.ts";
-import { copyDatabase } from "./copy-database.ts";
 import { BackupFailed } from "./errors.ts";
 import { type Backup, type BackupFolder, claimFolder, finishBackup, openFolder } from "./folder.ts";
+import { loadExport } from "./load-export.ts";
+import { quoted } from "./tables.ts";
 
 const readFileRows = readAs(Schema.Tuple([Schema.String, Schema.Int]));
 const WantedFiles = Schema.Array(Schema.Struct({ key: Schema.String, bytes: Schema.Int }));
 type WantedFile = (typeof WantedFiles.Type)[number];
+
+/** One statement with one row and one column. */
+const Moment = Schema.Tuple([Schema.Tuple([Schema.Tuple([Schema.Int])])]);
 
 const InCopy = Schema.Struct({
   wanted: WantedFiles,
@@ -73,17 +78,25 @@ const removeOthers = Effect.fnUntraced(function* (
     if (!names.has(name)) yield* fs.remove(`${files}/${name}`);
 });
 
-/** Copies the data of a live site into a folder on this computer, while the site goes on. */
+/** Says how long visitors will wait for a backup. Nothing has been changed when it exists. */
+export const planBackup = Effect.fn("planBackup")(function* (name: string) {
+  const live = yield* lookAtLiveSite(name);
+  const bytes = yield* readDatabaseSize(live.database);
+  // Measured on 25 Dec 2026 with 5 to 310 MB: up to four seconds, and one for each 10 to 20 MB.
+  const seconds = Math.ceil(4 + bytes / 10_000_000);
+  return { name, live, bytes, seconds, showsErrors: seconds > exportWaitSeconds };
+});
+
+/** Copies the data of a live site into a folder on this computer. */
 export const backUp = Effect.fn("backUp")(
-  function* (name: string, folder: string) {
+  function* ({ name, live }: Effect.Success<ReturnType<typeof planBackup>>, folder: string) {
     const { id: account } = yield* Account;
-    const { site, runtime, database, release } = yield* lookAtLiveSite(name);
+    const { site, runtime, database, release } = live;
     const client = (yield* openRuntime(runtime, database))(runtime.live);
     const { version, migrations, rules } = yield* client.about;
     const at = yield* openFolder(folder);
     yield* claimFolder(at, { account, site: name });
     const report = yield* Progress;
-    const fs = yield* FileSystem.FileSystem;
 
     // Before the rows, because a file can be deleted soon after they are copied.
     yield* report("Downloading files");
@@ -99,19 +112,28 @@ export const backUp = Effect.fn("backUp")(
     );
 
     const unfinished = `${at.database}.part`;
-    yield* fs.remove(unfinished, { force: true });
-    yield* fs.writeFileString(unfinished, "", { mode: 0o600 });
     const id = randomUUID();
-    const takenAt = yield* Effect.scoped(copyDatabase(database, unfinished, rules));
+    yield* report("Cloudflare exports the database, and the site waits");
+    const [[[takenAt]]] = yield* Schema.decodeUnknownEffect(Moment)(
+      yield* askDatabase(database, [{ sql: "SELECT CAST(unixepoch('subsec') * 1000 AS INTEGER)" }]),
+    );
+    const address = yield* exportDatabase(database);
+    yield* report("The site goes on. Downloading the records");
+    yield* loadExport(address, unfinished);
     const { wanted, definition } = yield* Effect.sync(() => {
       const copy = new DatabaseSync(unfinished);
+      // What is deleted here must not stay in the file.
+      copy.exec("PRAGMA secure_delete = ON");
+      for (const table of rules.without) copy.exec(`DELETE FROM ${quoted(table)}`);
+      for (const sql of [...rules.afterwards, ...rules.withoutKey])
+        copy.exec(sql.replaceAll("$moment", String(takenAt)));
       copy.prepare("INSERT INTO pakshi_restores VALUES (?, ?, 0)").run(id, takenAt);
       const found = rules.files.flatMap((sql) => copy.prepare(sql).all());
-      const live = copy
+      const stored = copy
         .prepare("SELECT definition FROM pakshi_releases WHERE number = ?")
         .get(release);
       copy.close();
-      return { wanted: found, definition: live?.["definition"] };
+      return { wanted: found, definition: stored?.["definition"] };
     }).pipe(Effect.flatMap(Schema.decodeUnknownEffect(InCopy)));
     yield* report("Downloading files that were new");
     const missing = yield* downloadFiles(at, client, wanted);

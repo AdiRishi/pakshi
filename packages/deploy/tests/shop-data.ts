@@ -12,7 +12,9 @@ export function fillShop(
   sql.exec(`
     CREATE TABLE pakshi_restores (
       id TEXT PRIMARY KEY, taken_at INTEGER NOT NULL, restored_at INTEGER NOT NULL) STRICT;
-    CREATE TABLE pakshi_releases (number INTEGER PRIMARY KEY, definition TEXT NOT NULL) STRICT;
+    CREATE TABLE pakshi_releases (
+      number INTEGER PRIMARY KEY, definition TEXT NOT NULL,
+      prepared_at INTEGER NOT NULL, live_at INTEGER) STRICT;
     CREATE TABLE bookings (
       person TEXT NOT NULL REFERENCES people (id) ON DELETE CASCADE, night INTEGER NOT NULL,
       token TEXT, PRIMARY KEY (person, night)) STRICT, WITHOUT ROWID;
@@ -31,16 +33,17 @@ export function fillShop(
       INSERT INTO people SELECT printf('p%05d', i), i || '@shop.example', i * 1.5, 1, NULL FROM n;
     INSERT INTO bookings (person, night) SELECT id, 1 FROM people;
     UPDATE people SET about = printf('%.*c', 1950000, '"') WHERE id = 'p00007';
-    INSERT INTO settings VALUES ('it''s "open" ☕');
+    INSERT INTO settings VALUES (
+      'it''s "open" ☕;' || char(10) || 'INSERT INTO "x";' || char(8232, 0) || 'really');
     INSERT INTO sessions VALUES ('secret');
     INSERT INTO work VALUES ('now', 1), ('in a year', ${Date.UTC(2100, 0)});
     INSERT INTO photos VALUES ('files/a', 5), ('files/b', 5), ('files/lost', 5);`);
-  sql.prepare("INSERT INTO pakshi_releases VALUES (1, ?)").run(JSON.stringify(definition));
+  sql.prepare("INSERT INTO pakshi_releases VALUES (1, ?, 0, 0)").run(JSON.stringify(definition));
   bucket.set("shop-files/files/a", Buffer.from("photo"));
   bucket.set("shop-files/files/b", Buffer.from("other"));
 }
 
-/** What visitors do between two requests of a backup. Each time it touches both ends of a table. */
+/** What visitors do between two requests of a backup. */
 export function doBusiness(sql: DatabaseSync, turn: number) {
   const early = `p${String((turn % 900) + 10).padStart(5, "0")}`;
   const late = `p${String(2400 - (turn % 900)).padStart(5, "0")}`;

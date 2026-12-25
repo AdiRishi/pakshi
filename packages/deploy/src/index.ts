@@ -1,4 +1,4 @@
-export { backUp } from "./backup/back-up.ts";
+export { backUp, planBackup } from "./backup/back-up.ts";
 export { restoreSite } from "./backup/restore.ts";
 export { rewindSite } from "./backup/rewind.ts";
 export { BuildUnreadable } from "./build/files.ts";

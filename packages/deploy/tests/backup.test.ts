@@ -65,7 +65,6 @@ it("copies one moment of a site that people go on using", async () => {
   expect(count(copy, "sessions")).toBe(0);
   expect(count(copy, "people WHERE second_step = 1")).toBe(0);
   expect(copy.prepare("SELECT id FROM work").all()).toEqual([{ id: "in a year" }]);
-  expect(count(shop.sql, "sqlite_schema WHERE name LIKE 'pakshi_backup%'")).toBe(0);
 });
 
 it("restores into another site, and only into one without data", async () => {
@@ -100,7 +99,6 @@ it.each([false, true])("goes on with a backup that stopped anywhere (%s)", async
   await shop.backUp(folder);
   expect(contentOf(readCopy(folder))).toBe(contentOf(shop.sql));
   expect(await readdir(join(folder, "files"))).toEqual(["files%2Fa", "files%2Fb"]);
-  expect(count(shop.sql, "sqlite_schema WHERE name LIKE 'pakshi_backup%'")).toBe(0);
 });
 
 it.each([false, true])("goes on with a restore that stopped anywhere (%s)", async (applied) => {
