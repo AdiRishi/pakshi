@@ -12,13 +12,26 @@ import { listOrganizations } from "../src/people";
 import { addProject } from "../src/projects";
 import { site } from "../src/site";
 
-const Page = z.object({ page: z.string() });
+const Answer = z.object({ page: z.string() });
+type Page = "one" | "two" | "broken";
 
 const { address, domains, secrets } = inject("cloud");
 passOn({ to: address, domains });
 
 export const local = await startTestSite(site, { secrets });
 afterAll(() => local.stop());
+
+/** Does something else right before the next request to an address with these letters. */
+export function before(address: string, work: () => Promise<void>) {
+  const { fetch } = globalThis;
+  globalThis.fetch = async (input, init) => {
+    if (new Request(input).url.includes(address)) {
+      globalThis.fetch = fetch;
+      await work();
+    }
+    return fetch(input, init);
+  };
+}
 
 /** A command on a computer, with a login or without one. */
 export function commandOf(visitor: TestVisitor, token: string | null = null) {
@@ -56,6 +69,8 @@ export async function invite(name: string) {
   );
   const ask = commandOf(visitor, token);
   const params = { project: `${name}-site` };
+  const want = (build: string) =>
+    ask((cloud) => cloud.project.deploy({ params, payload: { build } }));
   return {
     visitor,
     accountId,
@@ -65,17 +80,19 @@ export async function invite(name: string) {
     params,
     ask,
     status: () => ask((cloud) => cloud.project.status({ params })),
+    upload: (page: Page) => upload(ask, params, page),
+    want,
     /** What `pakshi deploy` does. The run has ended or waits when this returns. */
-    async deploy(page: "one" | "two" | "broken") {
+    async deploy(page: Page) {
       const build = await upload(ask, params, page);
-      await ask((cloud) => cloud.project.deploy({ params, payload: { build } }));
+      await want(build);
       await local.advance("0 minutes");
       return build;
     },
     /** What visitors of the project read. */
     async page() {
       const response = await fetch(`https://${name}-site.sites.example/`);
-      return response.ok ? Page.parse(await response.json()).page : null;
+      return response.ok ? Answer.parse(await response.json()).page : null;
     },
   };
 }

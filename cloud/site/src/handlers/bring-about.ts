@@ -3,8 +3,10 @@ import { field } from "pakshi";
 import { converge } from "../converge";
 import { site } from "../site";
 
-/** After an hour, the job for runs that died starts another one. */
-const mostRounds = 60;
+/** After about an hour, the job for runs that died starts another one. */
+const mostRounds = 18;
+/** In minutes. After five without a sign of a run, that job takes it for dead. */
+const longestWait = 4;
 
 /**
  * Brings a project to what its record wants. The run holds nothing that the record and Cloudflare
@@ -14,8 +16,10 @@ export const bringAbout = site.workflow("bring-about", {
   input: { projectId: field.text(), run: field.text() },
   async run({ input, step }) {
     for (let round = 1; round <= mostRounds; round += 1) {
-      if (await step.do(`converge ${round}`, () => converge(input, round))) return;
-      await step.sleep(`wait ${round}`, "1 minute");
+      const next = await step.do(`converge ${round}`, () => converge(input, round));
+      if (next === "done") return;
+      if (next === "later")
+        await step.sleep(`wait ${round}`, `${Math.min(round, longestWait)} minutes`);
     }
   },
 });

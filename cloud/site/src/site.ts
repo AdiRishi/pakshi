@@ -53,8 +53,12 @@ export const site = defineSite({
         name: field.text(),
         organizationId: field.reference({ to: "organizations" }),
         suspended: field.boolean(),
-        runtime: field.text({ optional: true, label: "Version of the Runtime" }),
+        // What visitors should get, unless it is suspended: a build, and Pakshi's Runtime for it.
         wantedBuildId: field.reference({ to: "builds", optional: true }),
+        wantedRuntime: field.text({ optional: true, label: "Wanted version of the Runtime" }),
+        // What Cloudflare had online when it was asked last. A suspension leaves it as it is.
+        liveBuildId: field.reference({ to: "builds", optional: true }),
+        liveRuntime: field.text({ optional: true, label: "Live version of the Runtime" }),
         run: field.text({
           optional: true,
           help: "The one run that brings the project to what is wanted. Empty once it is there.",
@@ -64,9 +68,8 @@ export const site = defineSite({
         trouble: field.text({
           optional: true,
           label: "What the platform failed at",
-          help: "It is tried again every minute. The person who deploys can't mend it.",
+          help: "While there is a run, it is tried again every few minutes. Without one, the site is offline and nothing that was live can come back.",
         }),
-        liveBuildId: field.reference({ to: "builds", optional: true }),
         refusedBuildId: field.reference({ to: "builds", optional: true }),
       },
       unique: ["name"],
@@ -81,8 +84,8 @@ export const site = defineSite({
         projectId: field.reference({ to: "projects" }),
         hash: field.text(),
         // Not a reference, so that a build stays when somebody leaves.
-        deployedBy: field.text({ label: "Account of who deployed it" }),
-        deployedAt: field.datetime(),
+        deployedBy: field.text({ optional: true, label: "Account of who deployed it" }),
+        deployedAt: field.datetime({ optional: true }),
         release: field.number({ optional: true, label: "Release" }),
         liveAt: field.datetime({ optional: true, label: "Live since" }),
         problem: field.text({ optional: true, label: "Why it was refused" }),

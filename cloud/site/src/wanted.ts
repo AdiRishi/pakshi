@@ -1,4 +1,5 @@
 import { Refused } from "@repo/cloud-contract";
+import type { ChangesOf } from "pakshi";
 
 import { bringAbout } from "./handlers/bring-about";
 import { limitTo } from "./platform";
@@ -9,10 +10,7 @@ import { site } from "./site";
  * Starts a run that brings about what the record wants. The run before it stops by itself, because
  * the record doesn't name it any more.
  */
-async function start(
-  projectId: string,
-  changes: Parameters<typeof site.data.projects.update>[1] = {},
-) {
+async function start(projectId: string, changes: ChangesOf<typeof site.data.projects> = {}) {
   const run = crypto.randomUUID();
   await site.data.projects.update(projectId, {
     ...changes,
@@ -34,12 +32,10 @@ export const runAgain = (projectId: string) => start(projectId);
 /** Writes down what is wanted for a project from now on. */
 const want = (
   projectId: string,
-  changes: {
-    readonly wantedBuildId?: string;
-    readonly runtime?: string;
-    readonly suspended?: boolean;
-  },
-) => start(projectId, { ...changes, trouble: null, refusedBuildId: null });
+  wish:
+    | { readonly suspended: boolean }
+    | { readonly wantedBuildId: string; readonly wantedRuntime: string },
+) => start(projectId, { ...wish, trouble: null, refusedBuildId: null });
 
 export const suspend = (projectId: string) => want(projectId, { suspended: true });
 export const bringBack = (projectId: string) => want(projectId, { suspended: false });
@@ -62,13 +58,13 @@ export async function deploy(project: Project, hash: string, accountId: string) 
     { deployedBy: accountId, deployedAt: site.now(), problem: null },
   );
   // As in an owner's account, a deployment brings the newest Runtime along.
-  await want(project.id, { wantedBuildId: id, runtime: site.secrets.RUNTIME_VERSION });
+  await want(project.id, { wantedBuildId: id, wantedRuntime: site.secrets.RUNTIME_VERSION });
 }
 
 /** Puts an earlier build online again: that of a release, or for `null` the one before the live one. */
 export async function rollBack(project: Project, release: number | null) {
-  const { liveBuild: live } = await openToChange(project);
-  if (!live)
+  const { liveBuild: live, liveRuntime } = await openToChange(project);
+  if (!live || liveRuntime === null)
     throw new Refused({
       reason: `${project.name} isn't online yet, so there is nothing to go back to.`,
     });
@@ -76,7 +72,7 @@ export async function rollBack(project: Project, release: number | null) {
     where: {
       projectId: project.id,
       ...(release === null
-        ? { release: { not: null }, deployedAt: { lt: live.deployedAt } }
+        ? { release: { not: null }, deployedAt: { lt: live.deployedAt ?? site.now() } }
         : { release }),
     },
     orderBy: { deployedAt: "desc" },
@@ -90,6 +86,6 @@ export async function rollBack(project: Project, release: number | null) {
           ? `${project.name} has no release before the live one.`
           : `${project.name} has no release ${release}. \`npx pakshi status\` lists those that it has.`,
     });
-  await want(project.id, { wantedBuildId: target.id });
+  await want(project.id, { wantedBuildId: target.id, wantedRuntime: liveRuntime });
   return { build: target.hash, release: target.release };
 }

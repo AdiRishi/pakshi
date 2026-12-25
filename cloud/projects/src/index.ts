@@ -19,7 +19,7 @@ import { BucketKeys } from "./account/bucket.ts";
 import { offerBuild } from "./builds/offer.ts";
 import { publishRuntime } from "./builds/runtimes.ts";
 import { converge } from "./deploy/converge.ts";
-import { isNameTaken } from "./deploy/look.ts";
+import { findLive, isNameTaken } from "./deploy/look.ts";
 import type { Wanted } from "./deploy/step.ts";
 import { domainRecords, removeDomain, setDomain } from "./domains.ts";
 import { linkForAccount, linkForOwner, openLiveRuntime } from "./live-runtime.ts";
@@ -107,6 +107,8 @@ export function openCloud(settings: CloudSettings) {
           Effect.provideService(Progress, (step) => Effect.promise(() => report(step))),
         ),
       ),
+    /** What visitors get now, whatever was wanted. */
+    findLive: (project: Project) => answer(Effect.map(findLive(project), (live) => ({ live }))),
     /** See `offer.ts`. */
     offerBuild: (project: Project, manifest: Schema.Json) => answer(offerBuild(project, manifest)),
     isNameTaken: (name: string) =>

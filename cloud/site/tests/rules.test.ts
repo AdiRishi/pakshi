@@ -3,7 +3,7 @@ import { expect, it, onTestFinished, vi } from "vitest";
 
 import { addProject } from "../src/projects";
 import { site } from "../src/site";
-import { invite, local } from "./cloud";
+import { before, invite, local } from "./cloud";
 
 it("lets a developer deploy, an admin do everything, and nobody else anything", async () => {
   const [asha, ravi, jon] = [await invite("asha"), await invite("ravi"), await invite("jon")];
@@ -23,6 +23,38 @@ it("lets a developer deploy, an admin do everything, and nobody else anything", 
 
   await ravi.visitor.run(() => site.data.memberships.delete(membership));
   await expect(statusFor(ravi)).rejects.toThrow(NoProject);
+});
+
+it("goes back to the release that visitors have, also if nobody had written it down", async () => {
+  const kate = await invite("kate");
+  await kate.deploy("one");
+  const broken = await kate.upload("broken");
+  // The run of the second build has given it to visitors, and hears then that it isn't wanted.
+  before("/deploy/activate", () => kate.want(broken));
+  await kate.deploy("two");
+  await local.advance("3 minutes");
+
+  expect(await kate.page()).toBe("two");
+  const status = await kate.status();
+  expect(status).toMatchObject({ live: { release: 2 }, working: null, refused: { build: broken } });
+  expect(status.earlier.map(({ release }) => release)).toEqual([1]);
+});
+
+it("brings a site back after a suspension, also if what was wanted is refused", async () => {
+  const lars = await invite("lars");
+  await lars.deploy("one");
+  await lars.want(await lars.upload("broken"));
+  await local.press("projects", "suspend", lars.projectId);
+  await local.advance("3 minutes");
+  expect(await lars.page()).toBeNull();
+
+  await local.press("projects", "bring-back", lars.projectId);
+  await local.advance("0 minutes");
+  expect(await lars.page()).toBe("one");
+  expect(await lars.status()).toMatchObject({
+    working: null,
+    refused: { reason: expect.stringContaining("page") },
+  });
 });
 
 it("starts a run again that died, and tells the operator what the platform failed at", async () => {

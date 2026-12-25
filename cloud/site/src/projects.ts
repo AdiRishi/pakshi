@@ -61,7 +61,7 @@ export async function readStatus({ id, name }: Project): Promise<ProjectStatus> 
   const earlier = items.filter((build) => build.id !== live?.id).slice(0, shownBuilds);
   const people = new Map(
     await Promise.all(
-      [...new Set(earlier.map(({ deployedBy }) => deployedBy))].map(
+      [...new Set(earlier.flatMap(({ deployedBy }) => deployedBy ?? []))].map(
         async (id) => [id, (await site.accounts.get(id))?.email ?? null] as const,
       ),
     ),
@@ -79,7 +79,9 @@ export async function readStatus({ id, name }: Project): Promise<ProjectStatus> 
       ? { build: refusedBuild.hash, reason: refusedBuild.problem }
       : null,
     earlier: earlier.flatMap(({ release, liveAt, deployedBy }) =>
-      release && liveAt ? [{ release, since: liveAt, by: people.get(deployedBy) ?? null }] : [],
+      release && liveAt
+        ? [{ release, since: liveAt, by: people.get(deployedBy ?? "") ?? null }]
+        : [],
     ),
   };
 }

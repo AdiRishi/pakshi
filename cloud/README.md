@@ -15,7 +15,9 @@ A project has the same two Workers as a site in its owner's account, with its ow
 
 ## How the Cloud site works
 
-**A project's record says what is wanted, and Cloudflare is the record of what is there.** `src/wanted.ts` writes a new wish into the record, with the ID of a new run. The workflow `bring-about` calls `converge` until both agree. It holds nothing itself, and it stops once the record names another run. The job `start-dead-runs-again` looks every minute for a project whose run has been silent for five minutes.
+**A project's record says what is wanted, and Cloudflare is the record of what is there.** `src/wanted.ts` writes a new wish into the record, with the ID of a new run. The workflow `bring-about` calls `converge` until both agree. It holds nothing itself, and it stops once the record names another run. The job `start-dead-runs-again` looks every minute for a project whose run has been silent for five minutes. A run that has to wait comes back after one minute, then after two, three, and four each time.
+
+The record has two pairs of a build and a version of the Runtime. `wantedBuildId` and `wantedRuntime` are what visitors should get. `liveBuildId` and `liveRuntime` are what Cloudflare had online when it was asked last, and a suspension leaves them as they are. A run ends only when Cloudflare has what is wanted. After a refusal it asks Cloudflare what is online, writes that down, wants it again and goes on, because the site can be offline or a switch can have stopped halfway. Only if that is refused too, or nothing was ever online, does the run end there. If the site is then offline, the operator sees it as `trouble`.
 
 **Who may do what.** Each call in `cloud/contract` names the role that it needs, and a call that names none is for admins. `openProjectFor` in `src/people.ts` checks it for all calls and for the pages, and reads the membership each time.
 
@@ -46,7 +48,7 @@ Every method gives one of these, except `publishRuntime`, which gives nothing. A
 | `later`   | Ask for the same again in a minute, and count how often.          |
 | `refused` | Show `reason` to whoever asked. Nothing has changed for visitors. |
 
-One `later` means nothing, but `later` has no end: a project whose Runtime never answers gets it each time. Tell the operator after ten in a row, with the last `reason`.
+One `later` means nothing, but `later` has no end: a project whose Runtime never answers gets it each time. Tell the operator after about ten minutes of it, with the last `reason`.
 
 Everything that changes a project's scripts or domains holds the project while it works, and any other change gets `later`. So nobody who calls has to put a deployment, a secret and a domain in order. The one that holds it renews a small file in the bucket every 15 seconds. If its process dies, the next one goes on after a minute.
 
@@ -113,6 +115,7 @@ Show the records first, and call `setDomain` once they are set. A resolver can r
 - `setSecret`, `listSecrets` and `deleteSecret`. A value is only in Cloudflare, and each upload keeps it.
 - `linkForOwner` gives a link with which somebody becomes an owner in the project's Studio. `linkForAccount` gives one with which somebody signs in on the project's site without a code, as `pakshi sign-in` does.
 - `openLiveRuntime` gives the address of the project's Runtime and the headers with which it takes orders. `pakshi import` needs only these. A backup and a restore copy files with them, and also need the project's D1 database, which only the Cloud site can reach.
+- `findLive` gives `live`: the `build`, `runtime` and `release` that visitors get now, or `null` for a site that isn't online. Ask it after a refusal, because an earlier run can have switched visitors without anybody writing it down.
 - `isNameTaken` gives `isTaken`. It asks Cloudflare, also about deleted projects, after `refuseProjectName` from `@repo/cloud-contract` had no objection.
 - `publishRuntime` stores a version of Pakshi's Runtime with Studio. No project gets it until its record says so.
 - `reconcile(projects)` lists what Cloudflare and the bucket have without a project, what a project misses, and which project runs something else than is wanted. It changes nothing. Run it after the Cloud site was restored from a backup.
@@ -148,7 +151,7 @@ Cloudflare's API takes 1,200 requests in five minutes, from all projects togethe
 | `setDomain`                                         | 4 to 7                               |
 | `removeDomain`                                      | 3                                    |
 | `openLiveRuntime`, `linkForOwner`, `linkForAccount` | 6                                    |
-| `isNameTaken`                                       | 4                                    |
+| `isNameTaken`, `findLive`                           | 4                                    |
 | `listSecrets`                                       | 2                                    |
 | `offerBuild`                                        | 0, or 4 to tidy up                   |
 | `reconcile`                                         | 10, and more pages for many projects |

@@ -3,7 +3,7 @@ import { field } from "pakshi";
 import { site } from "../site";
 import { bringBack, runAgain, suspend } from "../wanted";
 
-/** A run that lives says something at least once a minute, or while Cloudflare takes long. */
+/** A run that lives says something before each wait, and waits at most four minutes. */
 const silence = 5 * 60 * 1000;
 
 site.job("start-dead-runs-again", {

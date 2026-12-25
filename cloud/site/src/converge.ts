@@ -1,5 +1,5 @@
 import type { Wanted } from "@repo/cloud-projects";
-import { refused } from "pakshi";
+import { type ChangesOf, type RecordOf, refused } from "pakshi";
 
 import { openPlatform } from "./platform";
 import { site } from "./site";
@@ -14,20 +14,15 @@ async function openRun({ projectId, run }: Run) {
   const project = await site.data.projects.get(projectId, { include: { wantedBuild: true } });
   return project?.run === run ? project : null;
 }
+type OpenProject = NonNullable<Awaited<ReturnType<typeof openRun>>>;
 
-async function readWanted(run: Run): Promise<Wanted | null> {
-  const project = await openRun(run);
-  if (!project) return null;
-  const { suspended, wantedBuild, runtime } = project;
-  if (suspended || !wantedBuild || runtime === null) return { state: "offline" };
-  return { state: "online", build: wantedBuild.hash, runtime, domain: null };
+function wantedOf({ suspended, wantedBuild, wantedRuntime }: OpenProject): Wanted {
+  if (suspended || !wantedBuild || wantedRuntime === null) return { state: "offline" };
+  return { state: "online", build: wantedBuild.hash, runtime: wantedRuntime, domain: null };
 }
 
 /** Saves something only while the record names this run. Otherwise another run knows better. */
-async function save(
-  { projectId, run }: Run,
-  changes: Parameters<typeof site.data.projects.update>[1],
-) {
+async function save({ projectId, run }: Run, changes: ChangesOf<typeof site.data.projects>) {
   try {
     await site.data.projects.update(projectId, changes, { if: { run } });
   } catch (error) {
@@ -35,59 +30,95 @@ async function save(
   }
 }
 
-/** One that has to wait means nothing. After so many, something is wrong that doesn't pass. */
-const patience = 10;
+/** One that has to wait means nothing. After so many, some ten minutes, something is wrong that doesn't pass. */
+const patience = 5;
 
 const noRun = { run: null, step: null, trouble: null } as const;
 
+type Live = Pick<RecordOf<typeof site.data.projects>, "liveBuildId" | "liveRuntime">;
+
+/** Writes down what Cloudflare has online for a project. */
+async function noteLive(
+  projectId: string,
+  online: { readonly build: string; readonly runtime: string; readonly release: number },
+): Promise<Live> {
+  const key = { projectId, hash: online.build };
+  let build = await site.data.builds.get(key);
+  if (build?.release !== online.release)
+    build = await site.data.builds.upsert(key, { release: online.release, liveAt: site.now() });
+  return { liveBuildId: build.id, liveRuntime: online.runtime };
+}
+
 /**
- * Brings a project to what its record wants. `false` if there is more to do in a minute, which is
- * the next `round`.
+ * After a refusal, what visitors get is wanted again, or what they got before a suspension. That may
+ * not be online, or the switch to it stopped halfway, so the next round brings it about.
  */
-export async function converge(run: Run, round: number) {
+async function goBack(run: Run, project: OpenProject, reason: string) {
+  const { suspended, wantedBuild, wantedRuntime, liveBuildId, liveRuntime } = project;
+  if (suspended || !wantedBuild) throw new Error(reason);
+  const found = await openPlatform().findLive(project);
+  if (found.status === "later") return found;
+  const online = found.status === "done" ? found.live : null;
+  const live = online ? await noteLive(project.id, online) : { liveBuildId, liveRuntime };
+  // Only the first refusal is about what somebody asked for.
+  if (project.refusedBuildId === null)
+    await site.data.builds.update(wantedBuild.id, { problem: reason });
+  const changes = {
+    ...live,
+    wantedBuildId: live.liveBuildId,
+    wantedRuntime: live.liveRuntime,
+    refusedBuildId: project.refusedBuildId ?? wantedBuild.id,
+  };
+  const wasLive = live.liveBuildId === wantedBuild.id && live.liveRuntime === wantedRuntime;
+  if (live.liveBuildId === null || wasLive) {
+    await save(run, { ...changes, ...noRun, trouble: wasLive && !online ? reason : null });
+    return { status: "done" } as const;
+  }
+  await save(run, { ...changes, step: "Going back to what was live", progressAt: site.now() });
+  return { status: "more" } as const;
+}
+
+/**
+ * Brings a project to what its record wants. It is `done`, there is `more` to do now, or the next
+ * `round` has to come `later`.
+ */
+export async function converge(run: Run, round: number): Promise<"done" | "more" | "later"> {
   const project = await openRun(run);
-  if (!project) return true;
-  const { wantedBuild } = project;
+  if (!project) return "done";
   try {
     const outcome = await openPlatform().converge(project, {
-      wanted: () => readWanted(run),
+      wanted: async () => {
+        const now = await openRun(run);
+        return now && wantedOf(now);
+      },
       report: (step) => save(run, { step, progressAt: site.now() }),
     });
-    if (outcome.status === "later") {
+    if (outcome.status === "done") {
+      const { release } = outcome;
+      const wanted = wantedOf(project);
+      const live =
+        wanted.state === "online" && release !== null
+          ? await noteLive(project.id, { ...wanted, release })
+          : {};
+      await save(run, { ...live, ...noRun });
+      return "done";
+    }
+    const next =
+      outcome.status === "refused" ? await goBack(run, project, outcome.reason) : outcome;
+    if (next.status === "later")
       await save(run, {
-        step: outcome.reason,
+        step: next.reason,
         progressAt: site.now(),
-        ...(round >= patience && { trouble: outcome.reason }),
+        ...(round >= patience && { trouble: next.reason }),
       });
-      return false;
-    }
-    if (outcome.status === "refused") {
-      if (!wantedBuild) throw new Error(outcome.reason);
-      await site.data.builds.update(wantedBuild.id, { problem: outcome.reason });
-      // Visitors still get what was live, so that is what is wanted again.
-      await save(run, {
-        ...noRun,
-        refusedBuildId: wantedBuild.id,
-        wantedBuildId: project.liveBuildId ?? wantedBuild.id,
-      });
-      return true;
-    }
-    const { release } = outcome;
-    if (release === null || !wantedBuild) {
-      await save(run, noRun);
-      return true;
-    }
-    if (release !== wantedBuild.release)
-      await site.data.builds.update(wantedBuild.id, { release, liveAt: site.now() });
-    await save(run, { ...noRun, liveBuildId: wantedBuild.id });
-    return true;
+    return next.status;
   } catch (error) {
     console.error(`The platform failed at project ${project.name}.`, error);
     await save(run, {
-      step: "Pakshi Cloud has a problem of its own. It tries again every minute",
+      step: "Pakshi Cloud has a problem of its own. It tries again every few minutes",
       progressAt: site.now(),
       trouble: error instanceof Error ? error.message : String(error),
     });
-    return false;
+    return "later";
   }
 }
