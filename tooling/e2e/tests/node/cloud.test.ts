@@ -16,7 +16,7 @@ const run = promisify(execFile);
 /** The Cloud site on this computer, with an account of Cloudflare that isn't real. */
 async function startCloudSite() {
   const cloud = await serveFakeCloud();
-  onTestFinished(() => void cloud.stop());
+  onTestFinished(cloud.stop);
   const redirect = passOnCode({ to: cloud.address, domains: cloud.domains });
   const site = await copySite("cloud/site", "cloud/site");
   const secrets = Object.entries(cloud.secrets).map(([name, value]) => `${name}='${value}'\n`);
@@ -203,4 +203,24 @@ it("takes somebody from an invitation to a site online, and lets them look after
   await page.getByRole("link", { name: "Status" }).click();
   await page.getByRole("button", { name: "Bring it back" }).click();
   await expect(page.getByText("Release 3 has been online")).toBeVisible();
+
+  const { answer: offered } = await pakshi("transfer", "owner@walks.example", "--confirm", "walks");
+  const [link = ""] = /http\S+\/take/u.exec(offered) ?? [];
+  const owner = await (await browser.newContext()).newPage();
+  await owner.goto(link);
+  const door = owner.frameLocator("iframe");
+  await door.getByLabel("Email address").fill("owner@walks.example");
+  await door.getByRole("button", { name: "Email me a code" }).click();
+  await see(/Email to owner@walks\.example[\s\S]+\d{4} \d{4} is your code/u);
+  const sent = [...printed().matchAll(/(\d{4} \d{4}) is your code/gu)].at(-1);
+  await door.getByLabel("Code").fill(sent?.[1] ?? "");
+  await door.getByRole("button").first().click();
+  await owner.getByLabel("Keep asha@example.com").waitFor();
+  await owner.getByRole("button", { name: "Take over walks" }).click();
+  await expect(owner.getByText("walks is yours")).toBeVisible();
+  await owner.getByRole("button", { name: "Become an owner" }).click();
+  await expect(owner.getByRole("link", { name: "Open Studio" })).toBeVisible();
+  await expect(pakshi("status")).rejects.toThrow("You have no project");
+  await terminal.goto(link);
+  await expect(terminal.getByText("Nobody offers you this project")).toBeVisible();
 }, 120_000);

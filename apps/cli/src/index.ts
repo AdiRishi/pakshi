@@ -256,6 +256,23 @@ const rewind = Command.make(
   answerWith(() => import("./commands/rewind.ts").then(({ rewind }) => rewind)),
 ).pipe(Command.withDescription("Take the records back to an earlier time, up to 30 days ago"));
 
+const transfer = Command.make(
+  "transfer",
+  {
+    email: Argument.String("email").pipe(
+      Argument.optional,
+      Argument.map(Option.getOrNull),
+      Argument.withDescription("Who gets the project. Only they can use the link"),
+    ),
+    cancel: Flag.Boolean("cancel").pipe(
+      Flag.withDefault(false),
+      Flag.withDescription("Take the offer back"),
+    ),
+    confirm,
+  },
+  answerWith(() => import("./commands/transfer.ts").then(({ transfer }) => transfer)),
+).pipe(Command.withDescription("Offer a project on Pakshi Cloud to somebody else"));
+
 const destroy = Command.make(
   "destroy",
   { confirm },
@@ -283,6 +300,7 @@ Command.make("pakshi").pipe(
     backup,
     restore,
     rewind,
+    transfer,
     destroy,
     login,
     logout,
