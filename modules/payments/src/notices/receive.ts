@@ -62,7 +62,14 @@ const lookBecause = Effect.fnUntraced(function* (notice: Notice) {
     return;
   }
   const attempt = yield* books.attempt(notice.id);
-  if (attempt) yield* batch([yield* actAt("attempt", attempt.id)]);
+  if (attempt)
+    yield* batch([
+      // The provider can know more than Pakshi did when it gave this one up.
+      ...(attempt.state === "failed"
+        ? [books.update("payments_attempts", attempt.id, { state: "late", lookAt: books.now })]
+        : []),
+      yield* actAt("attempt", attempt.id),
+    ]);
   // The database is older than this payment.
   else if (yield* isOurs(notice.id))
     yield* batch([yield* (yield* Jobs).save(compareJob, {}, { key: "soon" })]);

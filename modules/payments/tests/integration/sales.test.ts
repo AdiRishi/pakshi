@@ -450,3 +450,24 @@ it("finishes a sale on the old merchant account once its keys are back", async (
   expect(await listOf(site, "bookings")).toHaveLength(1);
   await booksAgree(site);
 });
+
+it("looks again when the bank reports money for a page that Pakshi had given up", async () => {
+  // Like mIPS, which can't close a page and can't say what was paid.
+  const site = await openSite({ bankIs: { history: null } });
+  await site.bank.feel({ closes: false });
+  const guest = browserOf(site, null, "guest-1");
+  const { id, url } = await guest.start({ title: "A gift", email });
+  const checkout = guest.checkoutIn(await guest.agree(url)) ?? "";
+  await site.advance(3 * day);
+  await site.bank.pay(checkout);
+  const body = JSON.stringify({ about: "checkout", id: checkout });
+  const notice = new Request("https://school.example/pakshi/webhooks/pretend", {
+    method: "POST",
+    body,
+    headers: { "pretend-signature": await signatureOf(body) },
+  });
+  expect((await site.fetchPage(notice, guest.visitor)).status).toBe(200);
+  await site.settleDown();
+  expect(await guest.payment(id)).toMatchObject({ status: "paid" });
+  await booksAgree(site);
+});

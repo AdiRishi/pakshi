@@ -68,8 +68,8 @@ const compare = Effect.fnUntraced(function* (name: string) {
   const { account } = provider;
   const [row] = yield* sql<{ until: number }>`SELECT until FROM payments_compared
     WHERE provider = ${name} AND account = ${account}`;
-  if (row && provider.history) {
-    const { paid, takenBack } = yield* provider.history(new Date(row.until - overlap));
+  if (provider.history) {
+    const { paid, takenBack } = yield* provider.history(new Date((row?.until ?? now) - overlap));
     // A plan can have renewed several times since the backup, each time with a name of its own.
     let left = paid;
     for (;;) {
@@ -141,7 +141,7 @@ const recognize = Effect.fnUntraced(function* (
     if (known.lookAt === null)
       yield* books.batch([
         books.attemptUnchanged(known),
-        books.update("payments_attempts", known.id, { state: "open", lookAt: books.now }),
+        books.update("payments_attempts", known.id, { state: "late", lookAt: books.now }),
       ]);
     yield* settle(known.id);
     return true;

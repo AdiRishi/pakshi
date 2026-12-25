@@ -172,7 +172,7 @@ const stopOwned = Effect.fnUntraced(function* (
 const look = Effect.fnUntraced(function* (payment: Payment) {
   const books = yield* Books;
   const attempts = yield* books.attempts(
-    books.sql`payment_id = ${payment.id} AND look_at IS NOT NULL AND state <> 'late'`,
+    books.sql`payment_id = ${payment.id} AND look_at IS NOT NULL`,
   );
   const outcomes: Outcome[] = [];
   for (const { id } of attempts) outcomes.push(yield* settle(id));
