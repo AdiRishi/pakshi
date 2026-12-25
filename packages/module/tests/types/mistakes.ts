@@ -1,6 +1,6 @@
 // Every mistake here must fail to compile. The numbers go on from the ones in `packages/pakshi`,
 // which has all the mistakes that need no extension.
-import { defineExtension } from "@pakshi/module";
+import { defineExtension, definePaymentProvider } from "@pakshi/module";
 import { defineSite, field, records } from "pakshi";
 
 import { seats as seatPackage } from "./seats-package/index";
@@ -57,4 +57,31 @@ defineExtension({
     // @ts-expect-error
     hello: () => own.email.send({ to: "staff", subject: "x", text: "x" }),
   }),
+});
+const kitepay = definePaymentProvider({
+  id: "kitepay",
+  title: "Kitepay",
+  currencies: ["MUR"],
+  secrets: { KITEPAY_KEY: "Under Keys." },
+  account: "KITEPAY_KEY",
+  check: async () => {},
+  open: async ({ id }) => ({ url: `https://pay.kitepay.example/${id}` }),
+  look: async () => ({ state: "open" }),
+});
+defineSite({ ...basics, data: {}, payments: { currencies: { MUR: kitepay, GBP: "stripe" } } });
+// 170. A currency that the provider doesn't collect
+// @ts-expect-error
+defineSite({ ...basics, data: {}, payments: { currencies: { GBP: kitepay } } });
+// 171. An answer without the amount that the company has
+definePaymentProvider({
+  id: "kitepay",
+  title: "Kitepay",
+  currencies: ["MUR"],
+  secrets: { KITEPAY_KEY: "Under Keys." },
+  // @ts-expect-error
+  account: "KITEPAY_MERCHANT",
+  check: async () => {},
+  open: async () => ({ url: "https://pay.kitepay.example" }),
+  // @ts-expect-error
+  look: async () => ({ state: "paid", at: new Date(), reference: "1" }),
 });

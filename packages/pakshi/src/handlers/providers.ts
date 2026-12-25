@@ -1,6 +1,7 @@
 import type { Json } from "@repo/definition";
 
 import type { ValueObject } from "../data/value.ts";
+import type { PaymentProviderParts } from "../definition/payment-provider.ts";
 import { readSecret } from "../runtime/secrets.ts";
 import type { HandlerRegistry } from "./registry.ts";
 
@@ -21,6 +22,22 @@ export function addProvider(registry: HandlerRegistry, { name, secrets, run }: P
     const values = Object.fromEntries(secrets.map((secret) => [secret, readSecret(secret)]));
     return (await call(input, values)) ?? null;
   });
+}
+
+/** Lets the Runtime ask a payment provider by another author. It sends the owner's keys along. */
+export function addPaymentProvider(
+  registry: HandlerRegistry,
+  { id, answer }: PaymentProviderParts,
+) {
+  // SAFETY: The Runtime sends a `ProviderQuestion` and the keys, which is what `@pakshi/module` takes.
+  const call = answer as (input: ValueObject) => ReturnType<typeof answer>;
+  // SAFETY: It goes to the Runtime as JSON, which writes a date as text, and the Runtime checks it.
+  registry.add(
+    "provider",
+    `payments.${id}`,
+    null,
+    async (input) => ((await call(input)) ?? null) as Json,
+  );
 }
 
 interface ProviderSecrets {

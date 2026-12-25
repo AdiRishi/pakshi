@@ -329,7 +329,7 @@ const currencyOfVisitor = () => (getRequestHeader("cf-ipcountry") === "IN" ? "IN
 | `"razorpay"` | INR | Built from Razorpay's documentation, never tried with a real account |
 | `"mips"` | MUR, and EUR, GBP, USD and ZAR if mIPS approved them | Built from mIPS's documentation, never tried with a real account |
 
-One site can use several, as in `{ GBP: "stripe", INR: "razorpay" }`. In development and in tests, payments are simulated and need no keys. [Deploy](./deploy.mdx#payments) lists the keys for the live site, and what to do before the first real sale.
+One site can use several, as in `{ GBP: "stripe", INR: "razorpay" }`. For another company, [write a provider](./extensions.mdx#collect-money-with-another-company) or use a package that has one. In development and in tests, payments are simulated and need no keys. [Deploy](./deploy.mdx#payments) lists the keys for the live site, and what to do before the first real sale.
 
 **A site can go online before the owner has the keys.** Stripe and Razorpay want to see a website before they open an account. Until the keys are there, visitors see every page, and `start` refuses with the code `cannot_pay`. Nothing is saved and no place is held. Catch it and say that people can't pay yet, as `bookClass` does. A sale with an amount of zero works without keys.
 

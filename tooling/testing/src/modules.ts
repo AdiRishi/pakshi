@@ -56,6 +56,11 @@ interface Options<Services, E> {
   readonly definition: SiteDefinition;
   /** Where visitors open the site. */
   readonly address?: string;
+  /** Answers what a module asks the site's own code. Without it, there is none. */
+  readonly site?: {
+    readonly send: (request: Request) => Promise<Response>;
+    readonly secret: string;
+  };
   /** Who asks, if a test doesn't say it. */
   readonly caller?: Omit<Caller, "release">;
   /** A clock that the test moves. */
@@ -82,6 +87,7 @@ export async function openModules<Services, E>({
   layer,
   definition,
   address = "https://site.example",
+  site,
   caller,
   clock,
   db = env.DB,
@@ -107,10 +113,12 @@ export async function openModules<Services, E>({
       Layer.mergeAll(
         Limits.layer(Redacted.make("secret")),
         Studio.layer("https://studio.example"),
-        Layer.succeed(Site, {
-          address,
-          run: () => Effect.die(new Error("No handler runs here. Read `events`.")),
-        }),
+        site
+          ? Site.layer({ ...site, address })
+          : Layer.succeed(Site, {
+              address,
+              run: () => Effect.die(new Error("No handler runs here. Read `events`.")),
+            }),
       ),
     ),
     Layer.provideMerge(Database.layer(db)),

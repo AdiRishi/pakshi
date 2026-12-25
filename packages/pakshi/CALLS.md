@@ -42,7 +42,7 @@ The site asks for `forms.questions` before it renders a page, if a form in the d
 | `GET /pakshi/pay/<secret>`, or the site's own page with `?pay=<secret>`                            | The payment page. `/back` behind it is where a provider sends the buyer                                                                                                             |
 | `GET /pakshi/checkout/<secret>`, or the site's own page with `?checkout=<secret>`                  | The page for the address and the delivery of an order                                                                                                                               |
 | `GET /pakshi/subscriptions/<secret>`                                                               | `manageUrl`: stop a subscription, keep it after all, or change the card                                                                                                             |
-| `POST /pakshi/webhooks/<provider>`                                                                 | For the notices of `stripe`, `razorpay` or `mips`                                                                                                                                   |
+| `POST /pakshi/webhooks/<provider>`                                                                 | For the notices of `stripe`, `razorpay`, `mips` or a provider by another author                                                                                                     |
 
 `<Form>` adds three inputs, whose names are `formInputs` in `packages/definition`. `pakshi.website` is hidden and must stay empty. `pakshi.opened` is when the server made the page, and `pakshi.waited` is how long it was open, from a browser with JavaScript. One of the two must say that at least 2 seconds went by. A form that is written without `<Form>` has to send them too.
 
@@ -60,6 +60,7 @@ A visitor's times, as in an `<input type="datetime-local">`, are times where the
 | `report:<name>`              | `{}`                                                                                                                                               | The rows, as the report's `columns` say                                                                  |
 | `workflow:<name>`            | `{ id, from }` from `workflows.failed`, when staff try it again                                                                                    | `null`. Cloudflare goes on with the run                                                                  |
 | `provider:email.send`        | `OutgoingEmail` from `@pakshi/module`                                                                                                              | `null` or `{ refused }`                                                                                  |
+| `provider:payments.<id>`     | `{ question, secrets }`: a `ProviderQuestion` from `packages/definition`, and the values of the provider's keys                                    | What the author's function returned, as in `packages/module/src/payment-provider.ts`                     |
 
 Cloudflare runs the workflows themselves, without the Runtime: see `runWorkflow` in `src/worker.ts`.
 

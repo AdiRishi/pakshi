@@ -1,6 +1,6 @@
 ---
 title: "Extensions and providers"
-description: "Write a feature that other sites can add, or send emails through another service."
+description: "Write a feature that other sites can add, send emails through another service, or collect money with another company."
 ---
 
 An extension is a feature in a package of its own. It has its own `data`, handlers and methods, and it uses the same functions as a site. Write one when several sites need the same feature. For a single site, put the code in the site.
@@ -129,6 +129,303 @@ Use it with `email: { from: "tickets@theatre.example", provider: postbird }`.
 - `unsubscribe` is an address or `null`. Mail services show a button for it only if you send both headers.
 - `id` is the same for each try, so pass it to a service that can leave out duplicates.
 
-## Payment providers
+## Collect money with another company
 
-Stripe, Razorpay and mIPS are built in. There is no public way to write another one yet.
+Stripe, Razorpay and mIPS are built in. A payment provider lets a site collect money with any other company that has a page where buyers pay. This one is for Kitepay, a company that doesn't exist:
+
+```ts title="src/kitepay.ts"
+import { definePaymentProvider, isSigned } from "@pakshi/module";
+
+/** A payment, as Kitepay describes it. For a charge of a saved card, "open" means that the bank wants the buyer. */
+interface KitepayPayment {
+  status: "open" | "pending" | "paid" | "declined" | "closed";
+  reference: string;
+  page: string;
+  cents: number;
+  currency: string;
+  paidAt: string;
+  reason: string | null;
+  card: { token: string; lastDigits: string } | null;
+}
+interface KitepayRefund {
+  status: "pending" | "done" | "failed";
+  cents: number;
+  currency: string;
+  doneAt: string;
+  reason: string | null;
+}
+
+const call = (key: string, method: "GET" | "PUT" | "POST", path: string, body?: object) =>
+  fetch(`https://api.kitepay.example/${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    ...(body && { body: JSON.stringify(body) }),
+  });
+
+/** `null` if Kitepay doesn't have it. Any other error means that nobody knows, so it throws. */
+async function read<Answer>(response: Response): Promise<Answer | null> {
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`Kitepay answered ${response.status}.`);
+  return response.json();
+}
+
+const found = async <Answer>(response: Response) => {
+  const answer = await read<Answer>(response);
+  if (!answer) throw new Error("Kitepay answered 404.");
+  return answer;
+};
+
+function standingOf({ status, reference, cents, currency, paidAt, reason, card }: KitepayPayment) {
+  if (status === "pending") return { state: "processing" } as const;
+  if (status !== "paid") return { state: "failed", because: reason } as const;
+  return {
+    state: "paid",
+    amount: { minor: cents, currency },
+    at: new Date(paidAt),
+    reference,
+    method: card && { reference: card.token, label: `Card ${card.lastDigits}` },
+  } as const;
+}
+
+function refundOf({ status, cents, currency, doneAt, reason }: KitepayRefund) {
+  if (status === "pending") return { state: "processing" } as const;
+  if (status === "failed") return { state: "failed", because: reason } as const;
+  return { state: "done", amount: { minor: cents, currency }, at: new Date(doneAt) } as const;
+}
+
+export const kitepay = definePaymentProvider({
+  id: "kitepay",
+  title: "Kitepay",
+  currencies: ["MUR", "EUR"],
+  secrets: {
+    KITEPAY_MERCHANT: "Your merchant number. Kitepay shows it under Account.",
+    KITEPAY_KEY: "The secret key. In Kitepay, open Developers, then Keys.",
+    KITEPAY_NOTICES: "The secret for notices. In Kitepay, open Developers, then Notices.",
+  },
+  account: "KITEPAY_MERCHANT",
+  testKeys: { secret: "KITEPAY_KEY", begins: "test_" },
+  least: { MUR: 1000, EUR: 50 },
+
+  async check({ KITEPAY_KEY }) {
+    const response = await call(KITEPAY_KEY, "GET", "account");
+    if (response.status === 401) return { refused: "Kitepay doesn't accept KITEPAY_KEY." };
+    await found(response);
+  },
+
+  async open({ id, amount, lines, buyer, returnUrl, expiresAt, agreement }, { KITEPAY_KEY }) {
+    const response = await call(KITEPAY_KEY, "PUT", `payments/${id}`, {
+      cents: amount.minor,
+      currency: amount.currency,
+      title: lines.map(({ title }) => title).join(", "),
+      email: buyer.email,
+      returnUrl,
+      expiresAt,
+      savesCard: agreement !== null,
+    });
+    if (response.status === 422) return { refused: await response.text() };
+    const { page } = await found<KitepayPayment>(response);
+    return { url: page };
+  },
+  async look({ id }, { KITEPAY_KEY }) {
+    const payment = await read<KitepayPayment>(await call(KITEPAY_KEY, "GET", `payments/${id}`));
+    return payment?.status === "open" ? { state: "open" } : payment && standingOf(payment);
+  },
+  async close({ id }, { KITEPAY_KEY }) {
+    await read(await call(KITEPAY_KEY, "POST", `payments/${id}/close`));
+  },
+
+  renewals: {
+    savesForNothing: true,
+    async charge({ id, amount, method, description }, { KITEPAY_KEY }) {
+      const response = await call(KITEPAY_KEY, "PUT", `charges/${id}`, {
+        cents: amount.minor,
+        currency: amount.currency,
+        cardToken: method.reference,
+        title: description,
+      });
+      if (response.status === 422) return { refused: await response.text() };
+      const charge = await found<KitepayPayment>(response);
+      return charge.status === "open" ? { state: "needs_buyer" } : standingOf(charge);
+    },
+    async look({ id }, { KITEPAY_KEY }) {
+      const charge = await read<KitepayPayment>(await call(KITEPAY_KEY, "GET", `charges/${id}`));
+      return charge?.status === "open" ? { state: "needs_buyer" } : charge && standingOf(charge);
+    },
+  },
+
+  refunds: {
+    async make({ id, payment, amount }, { KITEPAY_KEY }) {
+      const response = await call(KITEPAY_KEY, "PUT", `refunds/${id}`, {
+        payment,
+        cents: amount.minor,
+        currency: amount.currency,
+      });
+      if (response.status === 422) return { refused: await response.text() };
+      return refundOf(await found<KitepayRefund>(response));
+    },
+    async look({ id }, { KITEPAY_KEY }) {
+      const refund = await read<KitepayRefund>(await call(KITEPAY_KEY, "GET", `refunds/${id}`));
+      return refund && refundOf(refund);
+    },
+  },
+
+  notices: {
+    async read({ headers, body }, { KITEPAY_NOTICES }) {
+      const signature = headers.get("Kitepay-Signature") ?? "";
+      if (!(await isSigned(KITEPAY_NOTICES, signature, body))) return { forged: true };
+      const { id } = JSON.parse(body);
+      return { id };
+    },
+  },
+});
+```
+
+A site uses it like the ones that are built in, and doesn't compile if it names a currency that the provider doesn't collect:
+
+```ts
+import { kitepay } from "../src/kitepay";
+
+defineSite({
+  name: "Port Louis Theatre",
+  timeZone: "Indian/Mauritius",
+  languages: ["en"],
+  email: { from: "tickets@theatre.example" },
+  payments: { currencies: { MUR: kitepay, GBP: "stripe" } },
+  data: {},
+});
+```
+
+### What each function says
+
+Pakshi keeps the books and decides when to ask, to charge and to refund. Your functions only pass a question on and say what the company answered.
+
+- **`refused` means that the company said no and nothing happened.** Then Pakshi may ask again under another name. If you don't know what happened, because of a timeout, a status of 500 or an answer that you don't understand, throw. Pakshi then looks before it does anything else.
+- **The same `id` must never take or give money twice.** Pass it on as the company's idempotency key or as its name for the payment. Pakshi asks again after a crash or a lost answer.
+- **`look` has to find a payment by `id`,** because the answer of `open` can get lost. If the company can only search by an ID of its own, return that as `reference` from `open` and use `checkout.reference` when it isn't `null`. Save `id` in the payment's metadata for the other times.
+- **Say the amount that the company has, and not the one that Pakshi asked for.** Pakshi compares the two and accepts no other amount or currency. Amounts are in the currency's smallest unit as people use it: 1999 is Rs 19.99, and 500 is ¥500. Convert them if your company counts otherwise.
+- **`failed` means that nobody can pay any more.** If the buyer can try another card on the same page, it is still `open`.
+- **`paid` means that the money can't fail to come any more.** Until then it is `processing`.
+- **A notice is only a reason to look.** Return the `id` that it is about, or the `reference` of the payment. Pakshi then asks `look`, so a forged or repeated notice moves no money.
+
+These are the answers to "how does it stand now":
+
+| `state` | Of | Means |
+| --- | --- | --- |
+| `open` | A checkout | Nobody has paid, and somebody still can. |
+| `processing` | All | The buyer has paid, or the bank was asked, and it can still fail. |
+| `paid` | A checkout or a charge | The money is there. Give `amount`, `at`, `reference`, and `method` if the checkout had an `agreement`. |
+| `done` | A refund | The money went back. Give `amount` and `at`. |
+| `failed` | All | Nothing was taken or given back, and nothing will be. `because` is the bank's reason, for staff. |
+| `needs_buyer` | A charge | The bank wants the buyer to approve it. Pakshi sends them a link. |
+| `revoked` | A charge | The buyer or the bank ended the agreement. Pakshi doesn't charge that card again. |
+
+### What you can leave out
+
+| Without | This happens |
+| --- | --- |
+| `renewals` | The buyer gets a link for each month or year and pays it themselves. |
+| `refunds` | Staff give the money back at the company. Studio tells them when, and for which payment. |
+| `notices` | Pakshi looks when the buyer comes back, and then after 1, 5, 15 and 60 minutes and every four hours. |
+| `close` | Pakshi watches for five days whether somebody still pays on an old page. |
+| `takenBack` | Pakshi doesn't hear of disputes, or of refunds that somebody makes at the company. |
+| `history` | Pakshi can't find payments that it missed. After a [backup is put back](./recover-a-site.mdx), staff have to compare the books by hand. |
+
+### The keys
+
+The owner sets each name in `secrets` with `npx pakshi secret set`. The names begin with the `id`. A site goes online without them, `npx pakshi deploy` says which are missing, and Studio shows your sentence beside each one. If you have `notices`, Studio shows there which address the company has to send them to: `https://<the site>/pakshi/webhooks/<id>`.
+
+**Your code and the site's code run in the same Worker.** Pakshi keeps the keys apart from the site and sends them only with a question to your functions. But whatever else runs in the site, such as the owner's code or an npm package, could change your functions or `fetch`, and so read the keys or say that something was paid. With Stripe, Razorpay and mIPS that isn't possible, because they run in the Runtime, where no code of the site gets in. So use a provider only from an author whom you trust with the money, and give it a key that can do no more than it needs.
+
+**`id` is permanent,** and the value of the secret that `account` names has to stay the same for as long as the owner uses that account. The books say with them who has the money. If a site changes to another provider, your code goes with it. Pakshi then can't refund the old payments, and Studio asks staff to do it at the company. So change only when no payment is on its way.
+
+### Test it
+
+In development and in tests, Pakshi simulates every provider, also yours, and never calls your functions. So test them by themselves. `testPaymentProvider` runs the cases that Pakshi's own providers have to pass, against a company that you pretend. It leaves out what your provider can't do.
+
+```ts title="tests/pretend-kitepay.ts"
+import { createHmac } from "node:crypto";
+
+import type { PretendCompany } from "@pakshi/module/testing";
+
+interface Kept {
+  kind: string;
+  status: string;
+  cents: number;
+  currency: string;
+  savesCard?: boolean;
+  [detail: string]: unknown;
+}
+
+/** Answers as Kitepay's documentation says. */
+export class PretendKitepay implements PretendCompany {
+  readonly all = new Map<string, Kept>();
+  /** What the bank says to the next charge. */
+  charges = "paid";
+
+  answer = async (request: Request) => {
+    if (request.headers.get("Authorization") !== "Bearer test_right")
+      return new Response("Who are you?", { status: 401 });
+    const [, kind = "", id = "", action] = new URL(request.url).pathname.split("/");
+    if (kind === "account") return Response.json({});
+    if (request.method === "PUT" && !this.all.has(id)) {
+      const status = { payments: "open", charges: this.charges, refunds: "done" }[kind] ?? "";
+      const now = new Date().toISOString();
+      this.all.set(id, {
+        kind,
+        reference: `kite-${id}`,
+        page: `https://pay.kitepay.example/${id}`,
+        reason: status === "declined" ? "The card has no money." : null,
+        card: null,
+        paidAt: now,
+        doneAt: now,
+        ...(await request.json()),
+        status,
+      });
+    }
+    const kept = this.all.get(id);
+    if (!kept) return new Response("No such thing", { status: 404 });
+    if (action === "close" && kept.status === "open") kept.status = "closed";
+    return Response.json(kept);
+  };
+
+  pay = (checkout: string) => {
+    const payment = this.all.get(checkout);
+    if (payment?.status !== "open") return false;
+    payment.status = "paid";
+    if (payment.savesCard) payment.card = { token: "card-1", lastDigits: "4242" };
+    return true;
+  };
+  payments = (id: string) => (this.all.has(id) ? 1 : 0);
+  amountOf = (checkout: string) => String(this.all.get(checkout)?.cents);
+  notice = async (id: string) => {
+    const body = JSON.stringify({ id });
+    const signature = createHmac("sha256", "right-notices").update(body).digest("hex");
+    return { headers: new Headers({ "Kitepay-Signature": signature }), body };
+  };
+  get refunds() {
+    return [...this.all.values()].filter(({ kind }) => kind === "refunds");
+  }
+}
+```
+
+```ts title="tests/kitepay.test.ts"
+import { testPaymentProvider } from "@pakshi/module/testing";
+
+import { kitepay } from "../src/kitepay";
+import { PretendKitepay } from "./pretend-kitepay";
+
+testPaymentProvider(kitepay, {
+  company: () => new PretendKitepay(),
+  secrets: {
+    KITEPAY_MERCHANT: "1234",
+    KITEPAY_KEY: "test_right",
+    KITEPAY_NOTICES: "right-notices",
+  },
+  amounts: [
+    { currency: "MUR", minor: 1999, asked: "1999" },
+    { currency: "EUR", minor: 500, asked: "500" },
+  ],
+});
+```
+
+`company` stands for what you read in the company's documentation, so the test shows that your code does what you understood. Then put a site online with the company's test keys, buy one of everything and refund it, as [Deploy](./deploy.mdx#payments) says.

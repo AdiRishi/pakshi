@@ -178,6 +178,7 @@ A deployment stops while a name in `secrets` has no value, because your code nee
 | Stripe | `STRIPE_ACCOUNT`, `STRIPE_SECRET_KEY` |
 | Razorpay | `RAZORPAY_ACCOUNT`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` |
 | mIPS | `MIPS_MERCHANT_ID`, `MIPS_ENTITY_ID`, `MIPS_OPERATOR_ID`, `MIPS_OPERATOR_PASSWORD`, `MIPS_USERNAME`, `MIPS_PASSWORD`, `MIPS_SALT`, `MIPS_CIPHER_KEY`, `MIPS_CURRENCIES` |
+| [Another company](./extensions.mdx#collect-money-with-another-company) | The names in `secrets` of its provider |
 
 **Without them, the site goes online all the same,** and nobody can pay yet. That is how you show a website to Stripe or Razorpay, who want to see one before they open an account. `pakshi deploy` and `pakshi deploy --dry-run` name the keys that are missing, and Studio shows them under "Getting paid". On a page that sells, [say "not yet"](./payments.mdx#providers). Set the keys when the owner has them:
 
@@ -192,7 +193,7 @@ The owner opens the account with the provider, because it is their money. Razorp
 
 Before the first real sale, the owner and you do this:
 
-1. **Tell the provider where the site is.** Stripe learns it by itself when you set the keys, when you deploy and when the main address changes. For Razorpay, add `https://<your address>/pakshi/webhooks/razorpay` under Webhooks in its dashboard, with the password from `RAZORPAY_WEBHOOK_SECRET`. For mIPS, send them `https://<your address>/pakshi/webhooks/mips`.
+1. **Tell the provider where the site is.** Stripe learns it by itself when you set the keys, when you deploy and when the main address changes. For Razorpay, add `https://<your address>/pakshi/webhooks/razorpay` under Webhooks in its dashboard, with the password from `RAZORPAY_WEBHOOK_SECRET`. For mIPS, send them `https://<your address>/pakshi/webhooks/mips`. Another company gets the same address with the `id` of its provider at the end.
 2. **Ask Razorpay's support** to turn on recurring payments if the site sells subscriptions, and international payments if it takes other money than rupees. Both are off in a new account.
 3. **Try it with test keys** if the provider has them. Buy one of everything on the live site, and refund it in Studio. Studio marks these payments as tests, and the bookkeeper's file leaves them out.
 4. **Set the real keys** in the same way. Stop the subscriptions from the trial in Studio, or those buyers get emails with a link to pay.

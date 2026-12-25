@@ -3,6 +3,7 @@ import type { Fields } from "../data/fields.ts";
 import type { Currency } from "../data/money.ts";
 
 declare const parts: unique symbol;
+declare const collects: unique symbol;
 /** A feature by another author. Their package exports a function that makes one. */
 export interface Extension<Methods, Events = {}, Needs extends string = string> {
   readonly [parts]?: { readonly methods: Methods; readonly events: Events };
@@ -14,6 +15,12 @@ export interface EmailProvider {
   /** Names of the keys that it needs. `pakshi secret set` stores their values. */
   readonly secrets: readonly string[];
   readonly send: (email: never, secrets: never) => Promise<{ readonly refused: string } | void>;
+}
+
+/** A company that collects money, by another author. `C` is what it collects. */
+export interface PaymentProvider<C extends Currency = Currency> {
+  readonly [collects]?: C;
+  readonly id: string;
 }
 
 /**
@@ -57,8 +64,8 @@ export interface SiteDefinition {
   };
   /** The site takes money. Adds `site.payments`. */
   payments?: {
-    /** Who collects each currency, as in `{ INR: "razorpay", GBP: "stripe" }`. */
-    currencies: { readonly [C in Currency]?: "stripe" | "razorpay" | "mips" };
+    /** Who collects each currency, as in `{ INR: "razorpay", GBP: "stripe" }`. Another company needs a provider from `definePaymentProvider` in `@pakshi/module` or a package that uses it. */
+    currencies: { readonly [C in Currency]?: "stripe" | "razorpay" | "mips" | PaymentProvider };
     /** Prices include it. Receipts show it. */
     tax?: { name: string; percent: number; number: string };
   };
