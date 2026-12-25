@@ -154,6 +154,7 @@ export async function startSale({ amount, currency = "GBP", account, ...sale }: 
       opens: null,
       until: null,
       every: null,
+      first: null,
       for: null,
       once: null,
       amount: { $money: [amount, currency] },
