@@ -70,7 +70,7 @@ async function sendNotices(note: string, send: Send) {
 /** Publishes a talk with what `pakshi import` uses. */
 async function importTalk({ cloud, project, passOn }: OpenProject) {
   const runtime = await cloud.openLiveRuntime(project);
-  if ("refused" in runtime) throw new Error(runtime.refused);
+  if (runtime.status !== "done") throw new Error(runtime.reason);
   const { url, headers } = runtime;
   const staff = createStaffClient({
     send: (path, init) => passOn(`${url}/deploy${path}`, { ...init, headers }),

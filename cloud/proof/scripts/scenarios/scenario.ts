@@ -7,7 +7,7 @@ export interface Tools {
   readonly installation: Installation;
   readonly masterSecret: string;
   readonly editions: Record<
-    "one" | "two" | "broken" | "selling",
+    "one" | "two" | "broken" | "selling" | "can't start",
     Awaited<ReturnType<typeof buildSite>>
   >;
   readonly runtimes: Record<"first" | "second", Awaited<ReturnType<typeof buildRuntime>>>;

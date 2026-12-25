@@ -31,7 +31,7 @@ export async function stopEverywhere({ editions, runtimes, open, say }: Tools) {
   ]);
   say("A run that died after each step", afterStops, await (await stopped.open()).text());
   say(
-    "Two runs at once",
+    "Two runs at once, of which one waits",
     both.map(({ outcome, seconds }) => ({ outcome, seconds })),
   );
   say("And another one after them", await twice.measure(), (await twice.open()).status);

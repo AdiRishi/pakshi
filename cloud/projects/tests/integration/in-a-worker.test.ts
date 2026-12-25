@@ -10,7 +10,11 @@ it("works in a Worker, where the Cloud site has it", async () => {
     token: "token",
     masterSecret: "master",
     bucketKeys: { id: "key", secret: "secret" },
-    fetch: async () => Response.json({ success: true, errors: [], result: { script: null } }),
+    // R2 has no trace of the name, and neither has any namespace.
+    fetch: async (input, init) =>
+      new URL(new Request(input, init).url).hostname.endsWith(".r2.cloudflarestorage.com")
+        ? new Response(null, { status: 404 })
+        : Response.json({ success: true, errors: [], result: { script: null } }),
   });
   expect(await cloud.isNameTaken("walks")).toBe(false);
 });

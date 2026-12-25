@@ -21,6 +21,14 @@ function readToken() {
 }
 export const token = readToken();
 
+/**
+ * Keys for R2's S3 API, which only the owner can make: in the dashboard under R2, "Manage API
+ * tokens", with "Object Read & Write" for the bucket `pakshi-try-cloud-builds` alone.
+ */
+const { BUCKET_KEY_ID, BUCKET_KEY_SECRET } = process.env;
+export const bucketKeys =
+  BUCKET_KEY_ID && BUCKET_KEY_SECRET ? { id: BUCKET_KEY_ID, secret: BUCKET_KEY_SECRET } : null;
+
 /** `fetch` sends the type of a blob along. */
 export const json = (text: string) => new Blob([text], { type: "application/json" });
 
@@ -71,14 +79,6 @@ export async function putWorker(
 export const deleteWorker = (name: string) =>
   ask(Schema.Unknown, "DELETE", `${inAccount}/workers/scripts/${name}?force=true`);
 
-export const putObject = (bucket: string, key: string, bytes: Uint8Array) =>
-  ask(
-    Schema.Unknown,
-    "PUT",
-    `${inAccount}/r2/buckets/${bucket}/objects/${key}`,
-    new Blob([new Uint8Array(bytes)]),
-  );
-
 const Rows = Schema.Array(
   Schema.Struct({ results: Schema.Array(Schema.Record(Schema.String, Schema.Json)) }),
 );
@@ -100,17 +100,30 @@ export async function query(database: string, sql: string) {
   return answer[0]?.results ?? [];
 }
 
-const Objects = Schema.Array(Schema.Struct({ key: Schema.String }));
-export const listObjects = (bucket: string, prefix: string) =>
-  ask(Objects, "GET", `${inAccount}/r2/buckets/${bucket}/objects?prefix=${prefix}`);
-
 const Zones = Schema.Array(Schema.Struct({ id: Schema.String }));
 const Made = Schema.Struct({ id: Schema.String });
 
-/** Points a hostname of `arishi.dev` at the edge, as a customer does with their own domain. */
-async function connectHostname(hostname: string, edge: string) {
+export async function findZone() {
   const [zone] = await ask(Zones, "GET", `/zones?name=arishi.dev&account.id=${account}`);
-  const inZone = `/zones/${zone?.id}`;
+  if (!zone) throw new Error("The account doesn't have arishi.dev.");
+  return zone.id;
+}
+
+/** Sets a TXT record in `arishi.dev` for a while, as a customer does in their own DNS. */
+export async function withText<A>(name: string, value: string, work: () => Promise<A>) {
+  const records = `/zones/${await findZone()}/dns_records`;
+  const record = json(JSON.stringify({ type: "TXT", name, content: `"${value}"` }));
+  const { id } = await ask(Made, "POST", records, record);
+  try {
+    return await work();
+  } finally {
+    await ask(Schema.Unknown, "DELETE", `${records}/${id}`);
+  }
+}
+
+/** Points a hostname of `arishi.dev` at the edge, which Cloudflare for SaaS does for customers. */
+async function connectHostname(hostname: string, edge: string) {
+  const inZone = `/zones/${await findZone()}`;
   const record = { type: "AAAA", name: hostname, content: "100::", proxied: true };
   const { id: recordId } = await ask(
     Made,
@@ -158,7 +171,7 @@ export async function openHostname(
   return { status: stdout.slice(end + 1), text: stdout.slice(0, end) };
 }
 
-/** What the Cloud site will write for a domain, once a customer has proven that it is theirs. */
+/** What `setDomain` writes. The zone has no Cloudflare for SaaS, so that can only be tried in part. */
 const writeDomain = (directory: string, hostname: string, project: string) =>
   ask(
     Schema.Unknown,
@@ -210,5 +223,7 @@ export async function findInstallation() {
     builds: `${prefix}-builds`,
     sitesDomain: `${prefix}-sites.arishi.dev`,
     studioDomain: `${prefix}-studio.arishi.dev`,
+    // The zone has other sites, so the edge can't have all of it.
+    domainsZone: null,
   };
 }

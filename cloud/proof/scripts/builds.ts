@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -20,6 +21,16 @@ export async function buildSite(edition: "one" | "two" | "broken" | "selling") {
   return packBuild(await Effect.runPromise(Effect.provide(read, NodeServices.layer)));
 }
 
+/** The same build with an error at the top of its code, before it can answer anything. */
+export function breakStart({ manifest, files }: ReturnType<typeof packBuild>) {
+  const code = Buffer.from("notDefinedAnywhere();");
+  const hash = createHash("sha256").update(code).digest("hex");
+  const modules = manifest.modules.map((module) =>
+    module.name === manifest.main ? { ...module, hash, size: code.byteLength } : module,
+  );
+  return { manifest: { ...manifest, modules }, files: new Map([...files, [hash, code]]) };
+}
+
 /** Pakshi's Runtime with Studio. The `note` makes another version of both. */
 export async function buildRuntime(note: string) {
   const worker = fileURLToPath(import.meta.resolve("@repo/runtime-worker"));
@@ -33,10 +44,10 @@ export async function buildRuntime(note: string) {
   ]);
 }
 
-/** `driver/run.ts` as one file for a Worker. */
-export async function bundleDriver() {
+/** One of the Workers in `driver` as one file. */
+export async function bundleWorker(name: "run" | "front") {
   const { outputFiles } = await build({
-    entryPoints: [fileURLToPath(new URL("../driver/run.ts", import.meta.url))],
+    entryPoints: [fileURLToPath(new URL(`../driver/${name}.ts`, import.meta.url))],
     bundle: true,
     write: false,
     format: "esm",

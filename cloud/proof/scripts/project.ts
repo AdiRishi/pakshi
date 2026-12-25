@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { openCloud, type Installation, type Project, type Wanted } from "@repo/cloud-projects";
 import type { packBuild } from "@repo/deploy";
 
-import { account, putObject, token } from "./account.ts";
+import { account, bucketKeys, token } from "./account.ts";
 
 export type Packed = ReturnType<typeof packBuild>;
 
@@ -23,8 +23,7 @@ export function openProject({ installation, masterSecret, passOn }: Place, name:
     account,
     token,
     masterSecret,
-    // Whoever is signed in can't make keys for R2's S3 API that can be deleted again.
-    uploadKeys: { id: "none", secret: "none" },
+    bucketKeys: bucketKeys ?? { id: "none", secret: "none" },
     fetch: (input, init) => {
       if (new Request(input, init).url.startsWith("https://api.cloudflare.com/")) calls += 1;
       return passOn(input, init);
@@ -46,16 +45,14 @@ export function openProject({ installation, masterSecret, passOn }: Place, name:
     async upload({ manifest, files }: Packed) {
       for (;;) {
         const offer = await cloud.offerBuild(project, JSON.parse(JSON.stringify(manifest)));
-        if ("refused" in offer) throw new Error(offer.refused);
+        if (offer.status !== "done") throw new Error(offer.reason);
         if (!offer.missing.length) return offer.build;
         await Promise.all(
-          offer.missing.map(({ hash }) =>
-            putObject(
-              installation.builds,
-              `${project.id}/files/${hash}`,
-              files.get(hash) ?? new Uint8Array(),
-            ),
-          ),
+          offer.missing.map(async ({ hash, url, headers }) => {
+            const body = new Blob([new Uint8Array(files.get(hash) ?? [])]);
+            const answer = await passOn(url, { method: "PUT", headers, body });
+            if (!answer.ok) throw new Error(`An upload gave ${answer.status}.`);
+          }),
         );
       }
     },
@@ -72,8 +69,10 @@ export function openProject({ installation, masterSecret, passOn }: Place, name:
     open: (path = "/", init?: RequestInit) => passOn(at(path), init),
     openStudio: (path: string, init?: RequestInit) =>
       passOn(`https://${name}.${installation.studioDomain}${path}`, init),
-    post: (what: "book" | "email" | "workflow", booking: string) =>
-      passOn(at(`/try?do=${what}&name=${encodeURIComponent(booking)}`), { method: "POST" }),
+    post: (what: "book" | "email" | "workflow" | "long workflow", booking: string) =>
+      passOn(at(`/try?do=${encodeURIComponent(what)}&name=${encodeURIComponent(booking)}`), {
+        method: "POST",
+      }),
     bookings: async (): Promise<string[]> => (await passOn(at("/try"))).json(),
   };
 }

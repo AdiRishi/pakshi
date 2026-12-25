@@ -9,6 +9,15 @@ site.job("every-minute", {
   },
 });
 
+export const longWait = site.workflow("long-wait", {
+  input: { name: field.text() },
+  async run({ input, step }) {
+    await step.do("first", () => site.data.bookings.create({ name: `${input.name}, first` }));
+    await step.sleep("long enough to be put away", "5 minutes");
+    await step.do("second", () => site.data.bookings.create({ name: `${input.name}, second` }));
+  },
+});
+
 export const twoSteps = site.workflow("two-steps", {
   input: { name: field.text() },
   async run({ input, step }) {

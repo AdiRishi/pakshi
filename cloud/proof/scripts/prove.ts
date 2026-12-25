@@ -1,25 +1,33 @@
 import { randomBytes } from "node:crypto";
 
 import { findInstallation } from "./account.ts";
-import { buildRuntime, buildSite } from "./builds.ts";
+import { breakStart, buildRuntime, buildSite } from "./builds.ts";
 import { openFront } from "./front.ts";
 import { type OpenProject, openProject } from "./project.ts";
 import { changeWhilePeopleVisit } from "./scenarios/change.ts";
+import { proveDomain } from "./scenarios/domain.ts";
 import { useTheEdge } from "./scenarios/edge.ts";
 import { runInAWorker } from "./scenarios/in-a-worker.ts";
+import { comeBack } from "./scenarios/offline.ts";
 import { useEverything } from "./scenarios/parity.ts";
 import { stopEverywhere } from "./scenarios/stop.ts";
+import { uploadWrongly } from "./scenarios/uploads.ts";
 
 const scenarios = {
   change: changeWhilePeopleVisit,
+  domain: proveDomain,
   edge: useTheEdge,
+  offline: comeBack,
   parity: useEverything,
   stop: stopEverywhere,
+  uploads: uploadWrongly,
   worker: runInAWorker,
 };
 
+const one = await buildSite("one");
 const editions = {
-  one: await buildSite("one"),
+  one,
+  "can't start": breakStart(one),
   two: await buildSite("two"),
   broken: await buildSite("broken"),
   selling: await buildSite("selling"),
@@ -47,12 +55,15 @@ async function prove(name: string, scenario: (typeof scenarios)[keyof typeof sce
   } finally {
     for (const { want } of opened) want({ state: "deleted" });
     say("Deleted", await Promise.all(opened.map(({ measure }) => measure())));
+    const [first] = opened;
+    if (first) say("Its name stays used", await first.cloud.isNameTaken(first.project.name));
     await front.close();
   }
 }
 
 const runtimes = { first: await buildRuntime("first"), second: await buildRuntime("second") };
-const anyone = openProject({ installation, masterSecret: "", passOn: fetch }, "nobody");
+const front = await openFront("runtimes", []);
+const anyone = openProject({ installation, masterSecret: "", passOn: front.passOn }, "nobody");
 for (const runtime of Object.values(runtimes)) await anyone.cloud.publishRuntime(runtime);
 
 const chosen = process.argv.slice(2);
@@ -62,3 +73,4 @@ await Promise.all(
     .map(([name, scenario]) => prove(name, scenario)),
 );
 console.log("\nLeft in Cloudflare:", (await anyone.cloud.reconcile([])).unknown);
+await front.close();

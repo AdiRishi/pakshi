@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { twoSteps } from "../handlers/work";
+import { longWait, twoSteps } from "../handlers/work";
 import { site } from "../site";
 
 /** What the proof asks for. The installation is gone some minutes later. */
@@ -40,6 +40,9 @@ export const Route = createFileRoute("/try")({
             break;
           case "workflow":
             await twoSteps.start({ name }, { id: name });
+            break;
+          case "long workflow":
+            await longWait.start({ name }, { id: name });
             break;
           case "email":
             await site.email.send({

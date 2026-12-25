@@ -1,19 +1,23 @@
 import { openCloud } from "@repo/cloud-projects";
 
-import { account, findInstallation, token } from "./account.ts";
+import { account, bucketKeys, findInstallation, token } from "./account.ts";
+import { openFront } from "./front.ts";
 
 /** Deletes what a proof left behind that stopped halfway. The stack of `cloud/infra` stays. */
+const front = await openFront("clean", []);
 const cloud = openCloud({
   installation: await findInstallation(),
   account,
   token,
   masterSecret: "not needed to delete",
-  uploadKeys: { id: "none", secret: "none" },
+  bucketKeys: bucketKeys ?? { id: "none", secret: "none" },
+  fetch: front.passOn,
 });
 const { unknown } = await cloud.reconcile([]);
+const isData = /^(?:database|bucket|search database|search index|domain)$/u;
 const names = new Map(
   unknown.flatMap(({ kind, name, owner }) =>
-    owner !== null && /^(?:site|runtime|candidate|clock)$/u.test(kind) ? [[owner, name]] : [],
+    owner !== null && !isData.test(kind) ? [[owner, name]] : [],
   ),
 );
 for (const { owner } of unknown) if (owner !== null && !names.has(owner)) names.set(owner, "none");
@@ -26,3 +30,4 @@ await Promise.all(
   ),
 );
 console.log("Left:", (await cloud.reconcile([])).unknown);
+await front.close();
