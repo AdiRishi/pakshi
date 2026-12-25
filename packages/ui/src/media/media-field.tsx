@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { Button } from "../actions/button.tsx";
 import { useUi } from "../app/context.ts";
+import { useLatest } from "../app/use-latest.ts";
 import { Field, frameOf, type FieldProps } from "../form/field.tsx";
 import { SortableList } from "../lists/sortable-list.tsx";
 import { MediaPicker } from "./media-picker.tsx";
@@ -35,14 +36,22 @@ export function MediaField({
 }: MediaFieldProps) {
   const { texts } = useUi();
   const { value, onChange } = field;
+  // Files are stored at the same time, and two can be done before this is drawn again.
+  const latest = useLatest(value);
   const [refused, setRefused] = useState<string>();
   const [isChoosing, setIsChoosing] = useState(false);
+  const change = (next: readonly Medium[]) => {
+    latest.write(next);
+    onChange(next);
+  };
   const add = (media: readonly Medium[]) => {
-    const known = new Set(value.map(({ id }) => id));
-    const all = [...value, ...media.filter(({ id }) => !known.has(id))];
-    onChange(all.slice(-max));
+    const known = new Set(latest.read().map(({ id }) => id));
+    const isNew = media.filter(({ id }) => !known.has(id));
+    // A new one takes the place of the only one. Nothing else is ever thrown out.
+    change(max === 1 ? (isNew.length ? isNew : latest.read()) : [...latest.read(), ...isNew]);
   };
   const uploads = useUploads(upload, (medium) => add([medium]));
+  const room = max === 1 ? 1 : Math.max(0, max - value.length - uploads.running.length);
   const isPictures = value.every(({ kind }) => kind === "image");
 
   return (
@@ -54,13 +63,13 @@ export function MediaField({
             items={value}
             valueOf={({ id }) => id}
             labelOf={({ name }) => name}
-            onOrder={onChange}
+            onOrder={change}
             isGrid={isPictures && max > 1}
           >
             {(medium) => (
               <Stored
                 medium={medium}
-                onRemove={() => onChange(value.filter(({ id }) => id !== medium.id))}
+                onRemove={() => change(latest.read().filter(({ id }) => id !== medium.id))}
               />
             )}
           </SortableList>
@@ -79,12 +88,21 @@ export function MediaField({
           multiple={max > 1}
           accept={accept}
           maxSize={maxSize}
+          maxFiles={max > 1 ? room : undefined}
           onValueChange={(files) => {
             setRefused(undefined);
             uploads.start(files);
           }}
           onReject={(rejected) =>
-            setRefused(rejected.map(({ file }) => texts.media.refused(file.name)).join(" "))
+            setRefused(
+              rejected
+                .map(({ file, reasons }) =>
+                  reasons.includes("too-many-files")
+                    ? texts.media.full(file.name, max)
+                    : texts.media.refused(file.name),
+                )
+                .join(" "),
+            )
           }
           announcement={({ added }) => (added.length ? texts.media.added(added.length) : null)}
         >
@@ -97,10 +115,12 @@ export function MediaField({
               <Button
                 label={texts.media.library}
                 icon={<Images aria-hidden />}
+                isDisabled={room === 0}
                 onAction={() => setIsChoosing(true)}
               />
             )}
             <span className="text-muted-foreground pointer-coarse:hidden">{texts.media.drop}</span>
+            {max > 1 && <span className="text-muted-foreground">{texts.media.atMost(max)}</span>}
           </FileInputDropzone>
         </FileInput>
       </Field>
@@ -109,7 +129,7 @@ export function MediaField({
           isOpen={isChoosing}
           onOpenChange={setIsChoosing}
           search={library}
-          isMultiple={max > 1}
+          room={room}
           onPick={add}
         />
       )}

@@ -16,7 +16,8 @@ interface MediaPickerProps {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
   search: SearchMedia;
-  isMultiple: boolean;
+  /** How many more can be chosen. */
+  room: number;
   onPick: (media: Medium[]) => void;
 }
 
@@ -34,7 +35,7 @@ interface PickerProps extends Omit<MediaPickerProps, "isOpen" | "onOpenChange"> 
   onClose: () => void;
 }
 
-function Picker({ search, isMultiple, onPick, onClose }: PickerProps) {
+function Picker({ search, room, onPick, onClose }: PickerProps) {
   const { texts } = useUi();
   const found = useAsyncOptions(search, { immediate: true });
   // What was chosen stays chosen while somebody searches for more.
@@ -43,7 +44,7 @@ function Picker({ search, isMultiple, onPick, onClose }: PickerProps) {
   const grid = usePrimitive(pictureGrid, {
     items: found.items.map(({ id, name }) => ({ value: id, label: name })),
     selected: ids,
-    isMultiple,
+    most: room,
     onSelectedChange: (selected) =>
       setChosen(
         selected.flatMap((id) => [...chosen, ...found.items].find((one) => one.id === id) ?? []),
@@ -95,7 +96,12 @@ function Picker({ search, isMultiple, onPick, onClose }: PickerProps) {
           </div>
         )}
       </div>
-      <div className="flex justify-end gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {room > 1 && (
+          <output className="text-muted-foreground me-auto tabular-nums">
+            {texts.media.chosen(chosen.length, room)}
+          </output>
+        )}
         <Button label={texts.cancel} onAction={onClose} />
         <Button
           variant="solid"

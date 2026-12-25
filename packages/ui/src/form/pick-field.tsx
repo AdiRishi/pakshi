@@ -17,6 +17,7 @@ import { Plus, X } from "lucide-react";
 import { useState } from "react";
 
 import { useUi } from "../app/context.ts";
+import { useLatest } from "../app/use-latest.ts";
 import type { Choice } from "./choice-field.tsx";
 import { Field, frameOf, type FieldProps } from "./field.tsx";
 
@@ -139,6 +140,8 @@ export function PickSeveralField({
 }: PickSeveralFieldProps) {
   const { texts } = useUi();
   const { list, find, options } = useFound({ search, onCreate }, field.value);
+  // Somebody can pick another one while the server still makes the new one.
+  const latest = useLatest(field.value);
   return (
     <Field {...frameOf(field)}>
       <Combobox
@@ -161,7 +164,7 @@ export function PickSeveralField({
             aria-required={field.isRequired}
           />
         </ComboboxChips>
-        {list((made) => field.onChange([...field.value, made]))}
+        {list((made) => field.onChange([...latest.read(), made]))}
       </Combobox>
     </Field>
   );

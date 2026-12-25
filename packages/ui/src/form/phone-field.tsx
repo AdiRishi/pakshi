@@ -15,6 +15,7 @@ import { useUi } from "../app/context.ts";
 import { CountrySelect } from "./country-select.tsx";
 import { Field, frameOf, type FieldProps } from "./field.tsx";
 import { Unreadable } from "./unreadable.tsx";
+import { useHasLeft } from "./use-has-left.ts";
 
 interface PhoneFieldProps extends FieldProps<string> {
   /** Where a number without a country code is from, such as "MU". */
@@ -34,7 +35,7 @@ export function PhoneField({ country: home, ...field }: PhoneFieldProps) {
     country: known?.country ?? (isSupportedCountry(home) ? home : "GB"),
     value: field.value,
   });
-  const [hasLeft, setHasLeft] = useState(false);
+  const { hasLeft, onBlur } = useHasLeft();
   // Somebody else set the number, such as a form that was discarded.
   const shown =
     draft.value === field.value
@@ -47,22 +48,32 @@ export function PhoneField({ country: home, ...field }: PhoneFieldProps) {
   function change(text: string, chosen: CountryCode) {
     const number = new AsYouType(chosen);
     number.input(text);
-    // Somebody who begins with "+" and a country code says themselves which country it is.
-    const country = number.getCountry() ?? chosen;
+    // Somebody who begins with "+" and another country's code says themselves where it is from.
+    const isFromChosen = number.getCallingCode() === getCountryCallingCode(chosen);
+    const country = isFromChosen ? chosen : (number.getCountry() ?? chosen);
     const value = number.getNumberValue() ?? text;
     setDraft({ text, country, value });
     field.onChange(value);
   }
 
+  /** Keeps the digits, and takes the country code away that somebody typed for another country. */
+  function chooseCountry(country: string) {
+    if (!isSupportedCountry(country)) return;
+    const typed = new AsYouType(shown.country);
+    typed.input(shown.text);
+    const code = typed.getCallingCode() ?? getCountryCallingCode(shown.country);
+    change(typed.getNumberValue()?.slice(code.length + 1) ?? shown.text, country);
+  }
+
   return (
     <Field {...frameOf(field)}>
-      <div className="flex gap-1" onBlur={() => setHasLeft(true)}>
+      <div className="flex gap-1" onBlur={onBlur}>
         {/* A field of its own, so that the label of this one belongs to the number. */}
         <BaseField className="shrink-0">
           <CountrySelect
             label={texts.phone.country}
             value={shown.country}
-            onChange={(country) => isSupportedCountry(country) && change(shown.text, country)}
+            onChange={chooseCountry}
             textOf={(country) =>
               isSupportedCountry(country)
                 ? `${country} +${getCountryCallingCode(country)}`
@@ -81,12 +92,12 @@ export function PhoneField({ country: home, ...field }: PhoneFieldProps) {
           onValueChange={(text) => change(text, shown.country)}
           onBlur={() => {
             const number = parsePhoneNumberFromString(field.value);
-            if (number) setDraft({ ...draft, text: write(number), value: field.value });
+            if (number) setDraft({ ...shown, text: write(number), value: field.value });
           }}
         />
       </div>
-      {hasLeft && field.value !== "" && !isPossiblePhoneNumber(field.value) && (
-        <Unreadable>{texts.phone.unreadable}</Unreadable>
+      {field.value !== "" && !isPossiblePhoneNumber(field.value) && (
+        <Unreadable isShown={hasLeft}>{texts.phone.unreadable}</Unreadable>
       )}
     </Field>
   );

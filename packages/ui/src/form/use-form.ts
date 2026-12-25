@@ -64,7 +64,9 @@ export interface Form<Values> extends FormHandle {
 }
 
 const isEmpty = <Value>(value: Value) =>
-  value === null || value === undefined || (Array.isArray(value) ? !value.length : value === "");
+  value === null ||
+  value === undefined ||
+  (Array.isArray(value) ? value.length === 0 : String(value).trim() === "");
 
 function pick<Values extends object>(from: Values, keep: (name: FieldName<Values>) => boolean) {
   const picked: Partial<Values> = {};
@@ -101,6 +103,9 @@ export function useForm<Values extends object>({
   const [refusals, setRefusals] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
 
+  // The page has asked again. If a colleague puts the old value back later, that counts too.
+  if (sent && !isSame(sent.over, saved)) setSent(undefined);
+
   const stored = sent && isSame(sent.over, saved) ? sent.values : saved;
   const values: Values = { ...stored, ...edits };
   const changes = pick(values, (name) => !isSame(values[name], stored[name]));
@@ -122,7 +127,12 @@ export function useForm<Values extends object>({
 
   function change<Name extends FieldName<Values>>(name: Name, value: Values[Name]) {
     if (!(name in edits)) setBefore((now) => ({ ...now, [name]: stored[name] }));
-    setEdits((now) => ({ ...now, [name]: value }));
+    // Whoever types the old value again has changed nothing, and sees what a colleague saves later.
+    setEdits((now) =>
+      isSame(value, stored[name])
+        ? pick(now, (other) => other !== name)
+        : { ...now, [name]: value },
+    );
     setRefused((now) => ({
       mistakes: pick(now.mistakes ?? {}, (path) => headOf(path) !== name),
     }));

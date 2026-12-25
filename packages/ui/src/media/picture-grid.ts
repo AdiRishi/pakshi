@@ -15,7 +15,8 @@ interface GridOptions {
   items: readonly { readonly value: string; readonly label: string }[];
   selected: string[];
   onSelectedChange: (selected: string[]) => void;
-  isMultiple: boolean;
+  /** How many can be chosen. With one, the next choice takes its place. */
+  most: number;
 }
 
 /** Pictures side by side to choose from, with the arrow keys in every direction. */
@@ -25,7 +26,7 @@ export const pictureGrid = definePrimitive({
     items: "value",
     selected: "value",
     onSelectedChange: "callback",
-    isMultiple: "boolean",
+    most: "number",
   },
   controlled: ["selected"],
   state: ({ selected }: GridOptions): GridState => ({ selected, focused: null }),
@@ -33,7 +34,7 @@ export const pictureGrid = definePrimitive({
   api: (context) => {
     const change = createChange(context);
     const items = () => context.options().items;
-    const isMultiple = () => context.options().isMultiple;
+    const isMultiple = () => context.options().most > 1;
     return {
       items,
       isMultiple,
@@ -44,7 +45,8 @@ export const pictureGrid = definePrimitive({
       }),
       selection: createSelection(context, {
         key: "selected",
-        set: (selected, details) => change("selected", selected, details),
+        set: (selected, details) =>
+          selected.length <= context.options().most && change("selected", selected, details),
         order: () => items().map(({ value }) => value),
         multiple: isMultiple,
       }),

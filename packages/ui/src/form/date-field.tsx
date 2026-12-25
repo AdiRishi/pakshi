@@ -18,6 +18,7 @@ import { useState, type ReactNode } from "react";
 import { useUi } from "../app/context.ts";
 import { Field, frameOf, type FieldProps } from "./field.tsx";
 import { Unreadable } from "./unreadable.tsx";
+import { useHasLeft } from "./use-has-left.ts";
 
 /** A calendar day, such as "2026-12-28". */
 export type Day = string;
@@ -42,13 +43,14 @@ function CalendarPopup({ children }: { children?: ReactNode }) {
   );
 }
 
-function useUnreadable() {
+/** Says so when somebody typed what is no day. Two days are a group with a name of its own. */
+function useUnreadable(Element: "div" | "fieldset" = "div") {
   const { texts } = useUi();
   return (props: { readonly children?: ReactNode }, { invalid }: { readonly invalid: boolean }) => (
-    <div {...props}>
+    <Element {...props}>
       {props.children}
       {invalid && <Unreadable>{texts.date.unreadable}</Unreadable>}
-    </div>
+    </Element>
   );
 }
 
@@ -103,8 +105,9 @@ export function DateRangeField({ min, max, presets = [], ...field }: DateRangeFi
         locale={language}
         timeZone={timeZone}
         presentation="auto"
+        aria-label={field.label}
         className="w-full max-w-72"
-        render={useUnreadable()}
+        render={useUnreadable("fieldset")}
       >
         <div className="flex items-center gap-1">
           <DatePickerInput
@@ -186,7 +189,7 @@ export function MomentField(field: FieldProps<string | null>) {
   const { language, timeZone, texts } = useUi();
   // Somebody chooses the day before the time, and a day alone is no moment.
   const [draft, setDraft] = useState({ ...partsOf(field.value), value: field.value });
-  const [hasLeft, setHasLeft] = useState(false);
+  const { hasLeft, onBlur } = useHasLeft();
   const { day, time } = draft.value === field.value ? draft : partsOf(field.value);
 
   function change(next: { readonly day: string; readonly time: string }) {
@@ -200,7 +203,7 @@ export function MomentField(field: FieldProps<string | null>) {
     .find(({ type }) => type === "timeZoneName")?.value;
   return (
     <Field {...frameOf(field)} hint={field.hint ?? zone}>
-      <div className="flex flex-wrap items-start gap-2" onBlur={() => setHasLeft(true)}>
+      <div className="flex flex-wrap items-start gap-2" onBlur={onBlur}>
         <DatePicker
           value={day || null}
           onValueChange={(value) =>
@@ -229,8 +232,10 @@ export function MomentField(field: FieldProps<string | null>) {
           />
         </BaseField>
       </div>
-      {hasLeft && Boolean(day) !== Boolean(time) && (
-        <Unreadable>{day ? texts.date.timeMissing : texts.date.dayMissing}</Unreadable>
+      {Boolean(day) !== Boolean(time) && (
+        <Unreadable isShown={hasLeft}>
+          {day ? texts.date.timeMissing : texts.date.dayMissing}
+        </Unreadable>
       )}
     </Field>
   );

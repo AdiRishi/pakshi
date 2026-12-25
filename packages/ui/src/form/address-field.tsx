@@ -3,7 +3,7 @@ import { FieldDescription, FieldGroup, FieldLegend, FieldSet } from "@ui-sdk/rea
 
 import { useUi } from "../app/context.ts";
 import { CountrySelect } from "./country-select.tsx";
-import { Field, type FieldProps } from "./field.tsx";
+import { Field, TheirChange, type FieldProps } from "./field.tsx";
 import { FieldRow } from "./form.tsx";
 import { TextField } from "./text-field.tsx";
 
@@ -48,8 +48,10 @@ export function AddressField({
   onChange,
   countries,
   mistakeAt,
+  isRequired = false,
   isDisabled = false,
   error,
+  onTakeTheirs,
 }: AddressFieldProps) {
   const { texts } = useUi();
   const { country } = value;
@@ -67,8 +69,9 @@ export function AddressField({
           {error}
         </p>
       )}
+      <TheirChange onTakeTheirs={onTakeTheirs} />
       <FieldGroup>
-        <Field label={texts.address.country} error={mistakeAt?.("country")} isRequired>
+        <Field label={texts.address.country} error={mistakeAt?.("country")} isRequired={isRequired}>
           <CountrySelect
             value={country || null}
             countries={countries}
@@ -79,7 +82,7 @@ export function AddressField({
           {...part("line1")}
           label={texts.address.line1}
           autoComplete="address-line1"
-          isRequired
+          isRequired={isRequired}
         />
         <TextField {...part("line2")} label={texts.address.line2} autoComplete="address-line2" />
         <FieldRow>
@@ -87,21 +90,21 @@ export function AddressField({
             {...part("city")}
             label={texts.address.city}
             autoComplete="address-level2"
-            isRequired
+            isRequired={isRequired}
           />
           {withRegions.has(country) && (
             <TextField
               {...part("region")}
               label={texts.address.region(country)}
               autoComplete="address-level1"
-              isRequired
+              isRequired={isRequired}
             />
           )}
           <TextField
             {...part("postcode")}
             label={texts.address.postcode(country)}
             autoComplete="postal-code"
-            isRequired={needsPostcode(country)}
+            isRequired={isRequired && needsPostcode(country)}
           />
         </FieldRow>
       </FieldGroup>

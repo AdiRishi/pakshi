@@ -1,30 +1,45 @@
+import clsx from "clsx";
 import { useEffect, useState, type ReactNode } from "react";
 
 /** Longer than somebody holds a button down. */
 const pressTime = 200;
 
+interface UnreadableProps {
+  /** Not while somebody is still typing. The form waits either way. */
+  isShown?: boolean;
+  children: ReactNode;
+}
+
 /**
- * What a control says when it holds something that it can't turn into a value, such as "31/02". The
- * value of the form doesn't have it, so a form doesn't send while this stands in it.
+ * What a control says when it holds something that it can't give to the form, such as "31/02". A form
+ * doesn't send while this stands in it, and then shows it in any case.
  */
-export function Unreadable({ children }: { children: ReactNode }) {
+export function Unreadable({ isShown = true, children }: UnreadableProps) {
   // It comes when somebody leaves the field, often by a press on a button below it. Without the
   // wait, the text would push that button away from under the pointer.
-  const [isShown, setIsShown] = useState(false);
+  const [hasWaited, setHasWaited] = useState(false);
   useEffect(() => {
-    const timer = setTimeout(() => setIsShown(true), pressTime);
+    if (!isShown) return undefined;
+    const timer = setTimeout(() => setHasWaited(true), pressTime);
     return () => clearTimeout(timer);
-  }, []);
+  }, [isShown]);
   return (
-    <p role="alert" data-unreadable hidden={!isShown} className="text-destructive text-xs">
+    <p
+      role="alert"
+      data-unreadable
+      className={clsx(
+        "text-destructive text-xs",
+        !(isShown && hasWaited) && "hidden in-data-tried:block",
+      )}
+    >
       {children}
     </p>
   );
 }
 
-/** The first control in a form that can't read what it holds. */
+/** The first control in a form that can't give what it holds. */
 export const findUnreadable = (form: HTMLFormElement | null) =>
   form
     ?.querySelector("[data-unreadable]")
     ?.closest("[data-slot=field]")
-    ?.querySelector<HTMLElement>("[aria-invalid=true], input");
+    ?.querySelector<HTMLElement>("[aria-invalid=true], input, textarea");

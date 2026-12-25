@@ -9,12 +9,20 @@ import type { HTMLInputAutoCompleteAttribute } from "react";
 
 import { useUi } from "../app/context.ts";
 import { Field, frameOf, type FieldProps } from "./field.tsx";
+import { Unreadable } from "./unreadable.tsx";
 
 interface TextFieldProps extends FieldProps<string> {
   type?: "text" | "email" | "url" | "tel";
   placeholder?: string;
   maxLength?: number;
   autoComplete?: HTMLInputAutoCompleteAttribute;
+}
+
+/** Says that a text is too long. The browser would cut off the end of a pasted one in silence. */
+function TooLong({ text, maxLength = Infinity }: { text: string; maxLength?: number }) {
+  const { texts } = useUi();
+  const extra = text.length - maxLength;
+  return extra > 0 && <Unreadable>{texts.form.tooLong(extra)}</Unreadable>;
 }
 
 export const TextField = ({
@@ -31,12 +39,12 @@ export const TextField = ({
       onValueChange={(value) => field.onChange(value)}
       aria-required={field.isRequired}
       placeholder={placeholder}
-      maxLength={maxLength}
       autoComplete={autoComplete}
       // An address has its own direction, also between Arabic words.
       dir={type === "text" ? "auto" : "ltr"}
       className="text-start"
     />
+    <TooLong text={field.value} maxLength={maxLength} />
   </Field>
 );
 
@@ -67,9 +75,9 @@ export const LongTextField = ({ rows = 3, maxLength, hint, ...field }: LongTextF
       value={field.value}
       onValueChange={(value) => field.onChange(value)}
       aria-required={field.isRequired}
-      maxLength={maxLength}
       dir="auto"
     />
+    <TooLong text={field.value} maxLength={maxLength} />
   </Field>
 );
 

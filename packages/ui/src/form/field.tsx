@@ -35,7 +35,6 @@ export function Field({
   onTakeTheirs,
   children,
 }: FrameProps) {
-  const { texts } = useUi();
   const labelPart = (
     <FieldLabel
       className={isLabelHidden ? "sr-only" : isInline ? "text-sm font-normal" : undefined}
@@ -59,13 +58,21 @@ export function Field({
       )}
       {hint !== undefined && <FieldDescription>{hint}</FieldDescription>}
       {error !== undefined && <FieldError match>{error}</FieldError>}
-      {onTakeTheirs && (
-        <div className="text-warning flex flex-wrap items-center gap-x-3 gap-y-1">
-          {texts.form.changedByOthers}
-          <Button label={texts.form.takeTheirs} onAction={onTakeTheirs} />
-        </div>
-      )}
+      <TheirChange onTakeTheirs={onTakeTheirs} />
     </BaseField>
+  );
+}
+
+/** Says that a colleague changed the same field meanwhile, and lets somebody take what they saved. */
+export function TheirChange({ onTakeTheirs }: Pick<FormField<never>, "onTakeTheirs">) {
+  const { texts } = useUi();
+  return (
+    onTakeTheirs && (
+      <div className="text-warning flex flex-wrap items-center gap-x-3 gap-y-1">
+        {texts.form.changedByOthers}
+        <Button label={texts.form.takeTheirs} onAction={onTakeTheirs} />
+      </div>
+    )
   );
 }
 

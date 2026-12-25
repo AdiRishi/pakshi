@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { inBackground } from "../app/in-background.ts";
 import { toError } from "../app/to-error.ts";
+import { useLatest } from "../app/use-latest.ts";
 import type { Medium, Upload } from "./medium.ts";
 
 export interface RunningUpload {
@@ -16,10 +17,8 @@ export interface RunningUpload {
 export function useUploads(upload: Upload, onDone: (medium: Medium) => void) {
   const [running, setRunning] = useState<readonly RunningUpload[]>([]);
   const stops = useRef(new Map<string, AbortController>());
-  const done = useRef(onDone);
-  useEffect(() => {
-    done.current = onDone;
-  }, [onDone]);
+  const started = useRef(0);
+  const done = useLatest(onDone);
   useEffect(() => {
     const { current } = stops;
     return () => {
@@ -34,7 +33,7 @@ export function useUploads(upload: Upload, onDone: (medium: Medium) => void) {
   };
 
   async function start(file: File) {
-    const id = crypto.randomUUID();
+    const id = String((started.current += 1));
     const stop = new AbortController();
     const update = (change: Partial<RunningUpload>) =>
       setRunning((now) => now.map((one) => (one.id === id ? { ...one, ...change } : one)));
@@ -46,7 +45,7 @@ export function useUploads(upload: Upload, onDone: (medium: Medium) => void) {
         onProgress: (progress) => update({ progress }),
       });
       if (stop.signal.aborted) return;
-      done.current(medium);
+      done.read()(medium);
       remove(id);
     } catch (thrown) {
       if (!stop.signal.aborted) update({ error: toError(thrown) });
