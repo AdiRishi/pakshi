@@ -105,12 +105,14 @@ export class PretendStripe implements PretendCompany {
       return payment ? Response.json(payment) : no(404, "invalid_request_error");
     }
     const of = <T extends object>(items: readonly T[], name: "customer" | "payment_intent") =>
-      items.filter((item) =>
-        Object.entries(item).some((e) => e[0] === name && e[1] === query.get(name)),
+      items.filter(
+        (item) =>
+          !query.has(name) ||
+          Object.entries(item).some((e) => e[0] === name && e[1] === query.get(name)),
       );
     const all =
       kind === "checkout"
-        ? this.sessions.map(({ id: one, metadata }) => ({ id: one, metadata }))
+        ? this.sessions.map((session) => ({ ...session, form: undefined, payment: undefined }))
         : kind === "payment_intents"
           ? of(this.intents, "customer")
           : kind === "refunds"

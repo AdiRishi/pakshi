@@ -31,6 +31,7 @@ export function make(settings: MipsSettings): PaymentProvider {
     lookRefund: () => Effect.succeed(null),
     // mIPS tells nobody about refunds and disputes.
     takenBack: () => Effect.succeed([]),
+    history: null,
     readNotice: ({ body }) => readNotice(api, settings, body),
     thanks: "success",
     // mIPS looks for an order only for its own merchant, so an order that can't exist is enough.

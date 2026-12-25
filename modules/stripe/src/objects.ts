@@ -48,7 +48,26 @@ export const CheckoutSession = Schema.Struct({
 });
 
 /** A session in a list, where little is expanded. */
-export const ListedSession = Schema.Struct({ id: Schema.String, metadata: Names });
+export const ListedSession = Schema.Struct({
+  id: Schema.String,
+  status: CheckoutSession.fields.status,
+  amount_total: CheckoutSession.fields.amount_total,
+  currency: CheckoutSession.fields.currency,
+  metadata: Names,
+});
+
+export const ListedPayment = Schema.Struct({
+  id: Schema.String,
+  status: Schema.String,
+  amount: Schema.Int,
+  currency: Schema.String,
+  metadata: Names,
+});
+
+export const TakenFrom = Schema.Struct({
+  id: Schema.String,
+  payment_intent: Schema.NullOr(Schema.String),
+});
 
 export const Refund = Schema.Struct({
   id: Schema.String,

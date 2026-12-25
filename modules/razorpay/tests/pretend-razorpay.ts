@@ -103,6 +103,8 @@ export class PretendRazorpay implements PretendCompany {
         this.refunds.push({ ...refund, status: "processed" });
         return Response.json({ ...refund, status: "pending" });
       }
+      case "GET refunds":
+        return list([]);
       case "GET disputes": {
         const skip = Number(url.searchParams.get("skip"));
         const page = this.disputes.slice(skip, skip + 100);

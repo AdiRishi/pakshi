@@ -6,6 +6,7 @@ import { stripeApi } from "./api.ts";
 import { charges } from "./charge.ts";
 import { checkouts } from "./checkout.ts";
 import { currencies, least } from "./currencies.ts";
+import { history } from "./history.ts";
 import { readNotice } from "./notices.ts";
 import { Account } from "./objects.ts";
 import { refunds } from "./refund.ts";
@@ -26,12 +27,14 @@ export function make(settings: StripeSettings): PaymentProvider {
        * https://docs.stripe.com/india-recurring-payments
        */
       most: (currency) => (currency === "INR" ? 0 : null),
+      savesForNothing: true,
       takesHours: () => 0,
     },
     refunds: true,
     ...checkouts(api),
     ...charges(api),
     ...refunds(api),
+    history: history(api),
     readNotice: (request) => readNotice(settings.STRIPE_WEBHOOK_SECRET, request),
     thanks: "",
     check: Effect.gen(function* () {

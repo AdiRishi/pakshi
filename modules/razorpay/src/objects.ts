@@ -25,6 +25,7 @@ export const Order = Schema.Struct({
   receipt: Schema.NullOr(Schema.String),
   status: Schema.String,
   customer_id: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  notes: Schema.optionalKey(Notes),
 });
 export const Orders = listOf(Order);
 
@@ -68,6 +69,7 @@ export const Refund = Schema.Struct({
   notes: Notes,
 });
 export const Refunds = listOf(Refund);
+export const TakenFrom = listOf(Schema.Struct({ payment_id: Schema.String }));
 
 export const Dispute = Schema.Struct({
   id: Schema.String,

@@ -39,7 +39,8 @@ const start = () => {
 it("shows mIPS's own page in a frame, and no other", async () => {
   const { mips, run, fail } = start();
   const checkout = checkoutOf("MUR", { id: "7d880775-df21-4dba-8256-f0d2a79db611" });
-  expect(await run(provider.open(checkout))).toEqual({
+  const { entrance } = await run(provider.open(checkout));
+  expect(entrance).toEqual({
     kind: "frame",
     url: "https://go.mips.mu/mipsit.php?c=7fjk7xlr24oir13djcy2f88wh&smid=walks",
   });

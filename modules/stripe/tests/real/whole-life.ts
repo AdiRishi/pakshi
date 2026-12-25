@@ -77,6 +77,7 @@ const checkoutOf = (change: Partial<Checkout> = {}): Checkout => ({
   expiresAt: new Date(Date.now() + 35 * 60_000),
   language: "en-GB",
   agreement: null,
+  reference: null,
   ...change,
 });
 const chargeOf = (method: SavedMethod): Charge => ({
@@ -92,7 +93,7 @@ const chargeOf = (method: SavedMethod): Charge => ({
  * request, which isn't documented: https://github.com/stripe/stripe-cli/tree/master/pkg/fixtures
  */
 async function pay(checkout: Checkout, token: string) {
-  const entrance = await run(provider.open(checkout));
+  const { entrance } = await run(provider.open(checkout));
   assert.equal(entrance.kind, "redirect");
   const session = entrance.kind === "redirect" && /cs_test_\w+/u.exec(entrance.url)?.[0];
   const { id: method } = One(
@@ -161,6 +162,17 @@ async function membership() {
   assert.deepEqual(new Set(taken.map(({ amount }) => amount.minor)), new Set([300, 500]));
   assert.ok(taken.some(({ id }) => id === refund.id));
   say("£5 refunded twice, and £3 in Stripe's dashboard", "£5 and £3 went back");
+  assert.ok(provider.history);
+  const { paid, takenBack } = await run(provider.history(new Date(started - 60_000)));
+  assert.ok(takenBack.includes(reference));
+  assert.deepEqual(
+    paid.filter(({ id }) => id === checkout.id || id === charge.id),
+    [
+      { about: "checkout", id: checkout.id, reference: first.reference, amount: checkout.amount },
+      { about: "charge", id: charge.id, reference: null, amount: charge.amount },
+    ],
+  );
+  say("what happened since this began", "both payments, and that some money went back");
   const tooMuch = { ...refund, id: crypto.randomUUID(), amount: { minor: 9900, currency: "GBP" } };
   const refusal = await run(Effect.flip(provider.refund(tooMuch)));
   assert.equal(refusal._tag, "ProviderRefused");
@@ -243,7 +255,7 @@ async function currencies() {
     ].map(async ([currency, minor]) => {
       const amount = { currency: String(currency), minor: Number(minor) };
       const checkout = checkoutOf({ amount, lines: [{ title: "Printed map", amount }] });
-      const entrance = await run(provider.open(checkout));
+      const { entrance } = await run(provider.open(checkout));
       const session = entrance.kind === "redirect" && /cs_test_\w+/u.exec(entrance.url)?.[0];
       const { amount_total } = Total(await stripe("GET", `checkout/sessions/${session}`));
       await run(provider.close(checkout));

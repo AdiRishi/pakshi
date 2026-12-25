@@ -36,6 +36,14 @@ export interface Checkout {
   readonly language: string;
   /** Keeps the way of paying for later charges. Amount zero with an agreement only asks for that. */
   readonly agreement: Agreement | null;
+  /** What `open` said, or `null` before that and if its answer was lost. */
+  readonly reference: string | null;
+}
+
+export interface Opened {
+  readonly entrance: Entrance;
+  /** The provider's own ID, if it can't find a checkout by our name quickly. */
+  readonly reference: string | null;
 }
 
 /** How the buyer gets to the provider. Pakshi's payment page shows it. */
@@ -118,6 +126,19 @@ export interface TakenBack {
   readonly at: Date;
 }
 
+export interface History {
+  /** Checkouts and charges with a name of ours that somebody paid, or whose money is on its way. */
+  readonly paid: readonly {
+    readonly about: "checkout" | "charge";
+    readonly id: string;
+    /** As in `Opened`. */
+    readonly reference: string | null;
+    readonly amount: Amount;
+  }[];
+  /** Payments, by `Standing.reference`, of which something went back. */
+  readonly takenBack: readonly string[];
+}
+
 /**
  * A reason to look again. It never says what happened, because anybody can repeat an old message.
  */
@@ -146,13 +167,15 @@ export interface PaymentProvider {
     | {
         readonly kind: "automatic";
         readonly most: ((currency: string) => number | null) | null;
+        /** Whether it can keep a card when there is nothing to pay yet. */
+        readonly savesForNothing: boolean;
         /** Hours between asking for a charge and the money, because a bank must warn the buyer. */
         readonly takesHours: (currency: string) => number;
       }
     | { readonly kind: "by_link" };
   readonly refunds: boolean;
 
-  readonly open: (checkout: Checkout) => Effect.Effect<Entrance, ProviderRefused | ProviderUnclear>;
+  readonly open: (checkout: Checkout) => Effect.Effect<Opened, ProviderRefused | ProviderUnclear>;
   readonly look: (checkout: Checkout) => Effect.Effect<Standing | null, ProviderUnclear>;
   /** Stops it. The answer is `paid` or `processing` if the buyer was faster. */
   readonly close: (checkout: Checkout) => Effect.Effect<Standing, ProviderUnclear>;
@@ -170,6 +193,11 @@ export interface PaymentProvider {
   readonly lookRefund: (refund: Refund) => Effect.Effect<RefundStanding | null, ProviderUnclear>;
   /** Everything that went back for a payment, also from the provider's own dashboard. */
   readonly takenBack: (payment: string) => Effect.Effect<readonly TakenBack[], ProviderUnclear>;
+  /**
+   * What happened since a time. Pakshi compares it with its own books, because a notice can get lost
+   * and a database can be restored from a backup. `null` if the provider can't say.
+   */
+  readonly history: ((since: Date) => Effect.Effect<History, ProviderUnclear>) | null;
 
   /**
    * Checks who sent a message, with the bytes as they came. `null` is a genuine one that is about

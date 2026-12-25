@@ -148,6 +148,9 @@ export function checkouts(api: StripeApi) {
     return Option.isNone(found) ? null : yield* read(checkout, found.value.id);
   });
 
+  const known = (checkout: Checkout) =>
+    checkout.reference === null ? find(checkout) : read(checkout, checkout.reference);
+
   return {
     /**
      * Stripe answers the same question the same way for a day, and by then `expiresAt` is over, which
@@ -168,7 +171,7 @@ export function checkouts(api: StripeApi) {
       const session = yield* read(checkout, id);
       const standing = standingOf(checkout, session);
       if (standing.state === "open" && session.url)
-        return { kind: "redirect", url: session.url } as const;
+        return { entrance: { kind: "redirect", url: session.url }, reference: id } as const;
       if (standing.state === "failed")
         return yield* new ProviderRefused({ message: standing.reason });
       return yield* new ProviderUnclear({
@@ -177,11 +180,11 @@ export function checkouts(api: StripeApi) {
       });
     }),
     look: Effect.fn("Stripe.look")(function* (checkout: Checkout) {
-      const session = yield* find(checkout);
+      const session = yield* known(checkout);
       return session && standingOf(checkout, session);
     }),
     close: Effect.fn("Stripe.close")(function* (checkout: Checkout) {
-      const session = yield* find(checkout);
+      const session = yield* known(checkout);
       if (!session)
         return { state: "failed", reason: "Stripe never opened a page for it." } as const;
       if (session.status === "open")

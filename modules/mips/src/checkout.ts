@@ -1,6 +1,6 @@
 import {
   type Checkout,
-  type Entrance,
+  type Opened,
   ProviderRefused,
   ProviderUnclear,
   type Standing,
@@ -33,6 +33,8 @@ const paidAt = Effect.fnUntraced(function* ({ last_transaction_date: date }: typ
   const time = date ? Date.parse(`${date.replace(" ", "T")}+04:00`) : Number.NaN;
   return new Date(Number.isNaN(time) ? now : Math.min(time, now));
 });
+
+const framed = (url: string): Opened => ({ entrance: { kind: "frame", url }, reference: null });
 
 const standingOf = Effect.fnUntraced(function* (
   order: typeof Order.Type,
@@ -72,14 +74,14 @@ export function checkouts(api: MipsApi, currencies: readonly string[]) {
     reference: string,
     { amount }: Checkout,
     refusal: string,
-  ): Effect.fn.Return<Entrance, ProviderRefused | ProviderUnclear> {
+  ): Effect.fn.Return<Opened, ProviderRefused | ProviderUnclear> {
     const order = yield* find(reference, amount);
     if (!order) return yield* new ProviderRefused({ message: refusal });
     const standing = yield* standingOf(order);
     if (standing.state === "failed")
       return yield* new ProviderRefused({ message: standing.reason });
     const url = order.order_link ? pageOfMips(order.order_link) : null;
-    if (standing.state === "open" && url !== null) return { kind: "frame", url };
+    if (standing.state === "open" && url !== null) return framed(url);
     return yield* new ProviderUnclear({
       message:
         standing.state === "open"
@@ -92,7 +94,7 @@ export function checkouts(api: MipsApi, currencies: readonly string[]) {
   return {
     open: Effect.fn("Mips.open")(function* (
       checkout: Checkout,
-    ): Effect.fn.Return<Entrance, ProviderRefused | ProviderUnclear> {
+    ): Effect.fn.Return<Opened, ProviderRefused | ProviderUnclear> {
       const { id, amount, returnUrl, language } = checkout;
       const reference = referenceOf(id);
       if (reference === null)
@@ -123,7 +125,7 @@ export function checkouts(api: MipsApi, currencies: readonly string[]) {
           message: "mIPS answered with a page that Pakshi doesn't trust.",
           keyRefused: false,
         });
-      return { kind: "frame", url };
+      return framed(url);
     }),
     look,
     close: Effect.fn("Mips.close")(function* (

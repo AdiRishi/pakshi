@@ -57,7 +57,7 @@ async function member() {
   const razorpay = new PretendRazorpay();
   const { run, fail } = new Connection(razorpay);
   const checkout = checkoutOf("INR", { amount: rupees(499), agreement });
-  const entrance = await run(provider.open(checkout));
+  const { entrance } = await run(provider.open(checkout));
   razorpay.pay(checkout.id);
   const standing = await run(provider.look(checkout));
   if (standing?.state !== "paid" || !standing.method) throw new Error("There is no mandate.");

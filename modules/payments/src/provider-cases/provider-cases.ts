@@ -18,6 +18,7 @@ export const checkoutOf = (currency: string, change: Partial<Checkout> = {}): Ch
   expiresAt: new Date(now.getTime() + 35 * 60_000),
   language: "en-GB",
   agreement: null,
+  reference: null,
   ...change,
 });
 
@@ -130,13 +131,27 @@ export function providerCases(
     }
   });
 
+  it("says what was paid lately, if it can", async () => {
+    const { provider, company, connection } = start();
+    if (!provider.history) return;
+    const paid = checkoutOf(currency);
+    await connection.run(provider.open(checkoutOf(currency)));
+    const { reference } = await connection.run(provider.open(paid));
+    company.pay(paid.id);
+    expect(await connection.run(provider.history(now))).toEqual({
+      paid: [{ about: "checkout", id: paid.id, reference, amount: paid.amount }],
+      takenBack: [],
+    });
+  });
+
   it.each(amounts)("asks for $asked when somebody owes $minor $currency", async (example) => {
     const { provider, company, connection } = start();
     const amount = { minor: example.minor, currency: example.currency };
     const checkout = checkoutOf(currency, { amount, lines: [{ title: "Printed map", amount }] });
-    await connection.run(provider.open(checkout));
+    const { reference } = await connection.run(provider.open(checkout));
     expect(company.amountOf(checkout.id)).toBe(example.asked);
     company.pay(checkout.id);
-    expect(await connection.run(provider.look(checkout))).toMatchObject({ state: "paid" });
+    for (const known of [checkout, { ...checkout, reference }])
+      expect(await connection.run(provider.look(known))).toMatchObject({ state: "paid" });
   });
 }

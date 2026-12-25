@@ -1,7 +1,7 @@
 import {
   type Agreement,
   type Checkout,
-  type Entrance,
+  type Opened,
   ProviderRefused,
   ProviderUnclear,
   type Standing,
@@ -96,7 +96,7 @@ export function checkouts(
   return {
     open: Effect.fn("Razorpay.open")(function* (
       checkout: Checkout,
-    ): Effect.fn.Return<Entrance, ProviderRefused | ProviderUnclear> {
+    ): Effect.fn.Return<Opened, ProviderRefused | ProviderUnclear> {
       const { id, amount, buyer, lines, expiresAt } = checkout;
       const agreement = mostWithoutBuyer(amount.currency) > 0 ? checkout.agreement : null;
       if (amount.minor < least(amount.currency))
@@ -120,7 +120,7 @@ export function checkouts(
           message: "The buyer has already paid this order.",
           keyRefused: false,
         });
-      return {
+      const entrance = {
         kind: "script",
         script: "razorpay",
         options: {
@@ -134,7 +134,8 @@ export function checkouts(
           timeout: left,
           ...(agreement && { customer_id: known.customer_id ?? null, recurring: true }),
         },
-      };
+      } as const;
+      return { entrance, reference: null };
     }),
     look,
     /** Razorpay can't close an order: https://github.com/razorpay/razorpay-node/issues/426 */

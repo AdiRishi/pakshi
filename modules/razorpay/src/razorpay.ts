@@ -6,6 +6,7 @@ import { razorpayApi } from "./api.ts";
 import { charges } from "./charge.ts";
 import { checkouts } from "./checkout.ts";
 import { currencies, least, mostWithoutBuyer } from "./currencies.ts";
+import { history } from "./history.ts";
 import { mandates } from "./mandates.ts";
 import { readNotice } from "./notices.ts";
 import { Orders } from "./objects.ts";
@@ -25,6 +26,8 @@ export function make(settings: RazorpaySettings): PaymentProvider {
     renewals: {
       kind: "automatic",
       most: mostWithoutBuyer,
+      // The first payment of a mandate is at least ₹1.
+      savesForNothing: false,
       /**
        * 36 hours and 5 minutes for a card and 25 hours for UPI, after the bank has told the buyer:
        * https://razorpay.com/docs/api/payments/recurring-payments/cards/create-subsequent-payments
@@ -35,6 +38,7 @@ export function make(settings: RazorpaySettings): PaymentProvider {
     ...checkouts(api, settings.RAZORPAY_KEY_ID, order, mandate),
     ...charges(api, order, mandate),
     ...refunds(api),
+    history: history(api),
     readNotice: (request) => readNotice(settings.RAZORPAY_WEBHOOK_SECRET, request),
     thanks: "",
     // Razorpay doesn't say whose key it is, so this can't compare the account.
