@@ -8,7 +8,6 @@ import { Button } from "../../components/button.tsx";
 import { Mark, type Tone } from "../../components/mark.tsx";
 import { Empty } from "../../components/states.tsx";
 import { nameDay } from "../../format/dates.ts";
-import { useNow } from "../../format/now.ts";
 import { ListPage } from "../../listing/list-page.tsx";
 import type { ListView } from "../../listing/view.ts";
 import { useMoney } from "../../money/words.ts";
@@ -72,29 +71,24 @@ function Codes({ shop }: { shop: NonNullable<Site["shop"]> }) {
   );
 }
 
-const tones = { live: "good", later: "waiting", over: "off", usedUp: "off" } satisfies Record<
-  string,
-  Tone
->;
-
-function standingOf({ from, until, most, used }: Code, now: number): keyof typeof tones {
-  if (until !== null && now >= until) return "over";
-  if (most !== null && used >= most) return "usedUp";
-  return from !== null && now < from ? "later" : "live";
-}
+const tones: Record<Code["standing"], Tone> = {
+  works: "good",
+  not_yet: "waiting",
+  over: "off",
+  used_up: "off",
+};
 
 function Row({ code, onOpen }: { code: Code; onOpen: () => void }) {
   const { t } = useTranslation();
   const money = useMoney();
   const clock = useClock();
-  const standing = standingOf(code, useNow());
-  const { takes, least, from, until, most, used } = code;
+  const { standing, takes, least, from, until, most, used } = code;
   const terms = [
     "percent" in takes
       ? t("codes.percentOff", { percent: takes.percent })
       : t("codes.amountOff", { amount: money(takes.amount) }),
     least && t("codes.leastShort", { amount: money(least) }),
-    from !== null && standing === "later" && t("codes.fromShort", { day: nameDay(from, clock) }),
+    from !== null && standing === "not_yet" && t("codes.fromShort", { day: nameDay(from, clock) }),
     // It ends at midnight, so the last day is the one before.
     until !== null && t("codes.untilShort", { day: nameDay(until - 1, clock) }),
   ].filter(Boolean);

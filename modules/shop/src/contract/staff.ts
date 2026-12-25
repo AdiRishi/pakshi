@@ -193,7 +193,14 @@ export const ShopStaffCalls = calls(
   call("shop.codes", {
     input: { search: Schema.String, cursor: Cursor },
     output: Schema.Struct({
-      items: Schema.Array(Schema.Struct({ ...Code.fields, used: Schema.Int })),
+      items: Schema.Array(
+        Schema.Struct({
+          ...Code.fields,
+          /** How many orders have it. With a limit, whoever is paying with it now counts too. */
+          used: Schema.Int,
+          standing: Schema.Literals(["works", "not_yet", "over", "used_up"]),
+        }),
+      ),
       nextCursor: Cursor,
     }),
     staff: money,

@@ -271,7 +271,7 @@ export const shop = {
     leastShort: "from {{amount}}",
     fromShort: "starts: {{day}}",
     untilShort: "last day: {{day}}",
-    standing: { live: "Works", later: "Not yet", over: "Over", usedUp: "Used up" },
+    standing: { works: "Works", not_yet: "Not yet", over: "Over", used_up: "Used up" },
     used_one: "used once",
     used_other: "used {{count}} times",
     usedOf: "used {{count}} of {{most}} times",

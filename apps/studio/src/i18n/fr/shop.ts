@@ -280,7 +280,7 @@ export const shop: typeof english = {
     leastShort: "dès {{amount}}",
     fromShort: "commence : {{day}}",
     untilShort: "dernier jour : {{day}}",
-    standing: { live: "Actif", later: "Pas encore", over: "Terminé", usedUp: "Épuisé" },
+    standing: { works: "Actif", not_yet: "Pas encore", over: "Terminé", used_up: "Épuisé" },
     used_one: "utilisé une fois",
     used_other: "utilisé {{count}} fois",
     usedOf: "utilisé {{count}} fois sur {{most}}",

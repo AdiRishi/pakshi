@@ -9,7 +9,7 @@ import { allot } from "../rules/allot.ts";
 import { problemOf } from "../rules/codes.ts";
 import { priceOfThings } from "../rules/totals.ts";
 import { shopOfSite } from "../site.ts";
-import { findCode } from "./code.ts";
+import { findCodes } from "./code.ts";
 
 interface LineRow {
   readonly id: string;
@@ -75,7 +75,8 @@ export const codeOf = Effect.fnUntraced(function* (
   things: Parameters<typeof priceOfThings>[0],
 ) {
   if (name === null) return { name, takes: null, problem: null };
-  const code = yield* findCode(name, currency, order);
+  const { sql } = yield* Database;
+  const [code = null] = yield* findCodes(sql`code = ${name} AND currency = ${currency}`, order);
   const problem = problemOf(code, priceOfThings(things), yield* Clock.currentTimeMillis);
   return { name, takes: problem ? null : (code?.takes ?? null), problem };
 });
