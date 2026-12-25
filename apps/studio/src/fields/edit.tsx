@@ -247,7 +247,7 @@ function DecimalInput({ frame, value, decimals, format, onChange, children }: De
   const plain = value?.toFixed(Number.isInteger(value) ? 0 : decimals) ?? "";
   const text = isOwn ? typed : plain;
   const understood = value === undefined ? "" : format(value);
-  const wrong = decimals ? t("fields.notDecimal", { count: decimals }) : t("fields.notWhole");
+  const wrong = decimals ? t("fields.notDecimal") : t("fields.notWhole");
   return (
     <Field {...frame} error={isUnread && !isTyping ? wrong : frame.error}>
       {(control) => (

@@ -30,6 +30,8 @@ export const site = defineSite({
       label: "About us",
       fields: {
         motto: field.text({ optional: true }),
+        welcome: field.file({ types: ["video/mp4"], optional: true, label: "Welcome film" }),
+        subtitles: field.transcript({ from: "welcome", optional: true }),
         sections: field.blocks({
           types: {
             words: { text: field.text({ multiline: true }) },

@@ -1,3 +1,4 @@
+import { StaffRefusal } from "@repo/staff-client";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -27,6 +28,9 @@ export function LoadFailed({
 }) {
   const { t } = useTranslation();
   const explain = useExplain();
+  // Trying again changes nothing for somebody whose role doesn't include this.
+  if (error instanceof StaffRefusal && error.code === "not_allowed")
+    return <Empty title={t("error.notFound")} help={error.message} />;
   return (
     <div role="alert">
       <Empty title={t("error.load")} help={explain(error)}>

@@ -73,7 +73,7 @@ it("keeps what somebody writes while a film is on its way", async () => {
     await arrived.promise;
     await route.continue();
   });
-  await page.locator("input[type=file]").setInputFiles({
+  await page.locator("input[type=file]").last().setInputFiles({
     name: "open day.mp4",
     mimeType: "video/mp4",
     buffer: Buffer.alloc(2_000),
