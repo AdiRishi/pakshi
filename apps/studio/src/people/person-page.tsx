@@ -16,6 +16,7 @@ import { ShowAll } from "../fields/show.tsx";
 import { readText, readTexts } from "../fields/values.ts";
 import { formatMoment } from "../format/dates.ts";
 import { Page, Section } from "../layout/page.tsx";
+import { MoneyAbout } from "../money/about.tsx";
 import { RecordsWhere } from "../records/related.tsx";
 import { NotFound } from "../shell/not-found.tsx";
 import { useClock, useSite } from "../shell/site.ts";
@@ -99,6 +100,7 @@ function Person({ person, fields, back }: PersonProps) {
         />
       </Section>
       <Access accountId={person.id} name={nameOfPerson(person)} />
+      <MoneyAbout about={{ accountId: person.id }} email={person.email} />
       {owned.map((collection) => (
         <RecordsWhere
           key={collection.name}

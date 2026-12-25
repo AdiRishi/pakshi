@@ -100,12 +100,12 @@ function standingOf(checkout: Checkout, session: Session): Standing {
     return { state: "processing" };
   if (status === "open") return { state: "open" };
   if (status === "expired")
-    return { state: "failed", reason: "Nobody paid before Stripe's page closed." };
+    return { state: "failed", reason: { because: "nobody_paid", said: null } };
   // Only Stripe's page can try again, and the buyer has left it.
   if (payment?.status === "requires_payment_method" || payment?.status === "canceled")
     return {
       state: "failed",
-      reason: `The bank did not pay (${payment.last_payment_error?.code ?? payment.status}).`,
+      reason: { because: "declined", said: payment.last_payment_error?.code ?? payment.status },
     };
   return { state: "processing" };
 }
@@ -173,7 +173,7 @@ export function checkouts(api: StripeApi) {
       if (standing.state === "open" && session.url)
         return { entrance: { kind: "redirect", url: session.url }, reference: id } as const;
       if (standing.state === "failed")
-        return yield* new ProviderRefused({ message: standing.reason });
+        return yield* new ProviderRefused({ message: "Nobody can pay on this page any more." });
       return yield* new ProviderUnclear({
         message: "The buyer has already paid on Stripe's page.",
         keyRefused: false,
@@ -186,7 +186,7 @@ export function checkouts(api: StripeApi) {
     close: Effect.fn("Stripe.close")(function* (checkout: Checkout) {
       const session = yield* known(checkout);
       if (!session)
-        return { state: "failed", reason: "Stripe never opened a page for it." } as const;
+        return { state: "failed", reason: { because: "nobody_paid", said: null } } as const;
       if (session.status === "open")
         yield* (
           api

@@ -10,7 +10,7 @@ const booksAgree = async (site: TestSite, refunds = 0) => {
   const { bank, ours } = await checkBooks(site);
   expect(ours).toEqual(bank);
   expect(await site.bank.refunds()).toHaveLength(refunds);
-  expect(await site.staff("money.attention", {})).toEqual([]);
+  expect(await site.staff("money.alerts", {})).toEqual([]);
   expect(site.failures).toEqual([]);
 };
 const club = { title: "The club", every: "month", opens: { videos: "all" }, amount: 1200 } as const;

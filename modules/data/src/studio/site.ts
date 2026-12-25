@@ -11,8 +11,8 @@ import { allowed, isForContent, isForRecords } from "./find.ts";
 /** Everything that Studio needs to know about the site to draw its menu and its screens. */
 export const openStudio = Effect.fn("studio.open")(function* () {
   const { staff, release } = yield* Call;
-  const { name, timeZone, languages, handlers, accounts } = release.definition;
-  const has = (area: "content" | "records") => staff?.areas.includes(area) === true;
+  const { name, timeZone, languages, handlers, accounts, payments } = release.definition;
+  const has = (area: "content" | "records" | "money") => staff?.areas.includes(area) === true;
   const all = yield* (yield* Collections).all;
   const theirs = [...all.values()].filter(
     (collection) =>
@@ -57,6 +57,7 @@ export const openStudio = Effect.fn("studio.open")(function* () {
               })),
           }
         : null,
+    payments: has("money") && payments !== undefined,
     reports: has("records")
       ? handlers.reports.map((report) => ({
           name: report.name,

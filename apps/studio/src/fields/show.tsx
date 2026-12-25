@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import { CopyIcon } from "../components/copy-button.tsx";
 import { formatBytes } from "../format/bytes.ts";
+import { Detail, Details } from "../layout/details.tsx";
 import { useClock, useCollection, useSite } from "../shell/site.ts";
 import { nameOf, titleIn, useDescribe, type Titles } from "./describe.ts";
 import {
@@ -20,7 +21,8 @@ import {
   type Values,
 } from "./values.ts";
 
-const linkClass = "text-accent decoration-accent/40 underline underline-offset-4 wrap-anywhere";
+export const linkClass =
+  "text-accent decoration-accent/40 underline underline-offset-4 wrap-anywhere";
 
 interface ShowProps {
   field: FieldDefinition;
@@ -147,7 +149,8 @@ export function Show({ field, value, titles }: ShowProps): ReactNode {
   }
 }
 
-function Reference({
+/** An entry or a record by its title, as a link to its page. */
+export function Reference({
   collection,
   id,
   title,
@@ -178,7 +181,6 @@ function Reference({
   );
 }
 
-/** The values with their names, as on an index card. */
 export function ShowAll({
   fields,
   values,
@@ -189,15 +191,12 @@ export function ShowAll({
   titles: Titles;
 }) {
   return (
-    <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-[minmax(7rem,11rem)_minmax(0,1fr)]">
+    <Details>
       {Object.entries(fields).map(([name, field]) => (
-        <div key={name} className="grid gap-0.5 sm:contents">
-          <dt className="text-muted">{nameOf(name, field)}</dt>
-          <dd className="min-w-0">
-            <Show field={field} value={values[name]} titles={titles} />
-          </dd>
-        </div>
+        <Detail key={name} label={nameOf(name, field)}>
+          <Show field={field} value={values[name]} titles={titles} />
+        </Detail>
       ))}
-    </dl>
+    </Details>
   );
 }
