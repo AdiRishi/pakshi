@@ -2,7 +2,7 @@ import type { Change } from "@repo/data/contract";
 
 import { advice, refuseToRun } from "../advice.ts";
 import { collectionOf, type Scope } from "../scope.ts";
-import { changesOf, type Condition } from "./changes.ts";
+import { changesOf, type Condition, type GivenId } from "./changes.ts";
 import { requireOwner } from "./client.ts";
 import type { ValueObject } from "./value.ts";
 
@@ -31,8 +31,8 @@ function batchCollection(scope: Scope, name: string, changes: Change[], files: F
   const writes = (mine: boolean) => {
     const prepare = changesOf(scope, name, mine);
     return {
-      create(values: ValueObject) {
-        const change = prepare.create(values, files);
+      create(values: ValueObject, options?: GivenId) {
+        const change = prepare.create(values, options, files);
         changes.push(change);
         return change.id;
       },

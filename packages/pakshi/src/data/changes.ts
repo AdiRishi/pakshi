@@ -8,6 +8,11 @@ export interface Condition {
   readonly if?: ValueObject;
 }
 
+/** For `create`. Without an ID, the record gets a new one. */
+export interface GivenId {
+  readonly id?: string;
+}
+
 /** The writes of one collection as messages, for a call of their own or for a batch. */
 export function changesOf(scope: Scope, name: string, mine: boolean) {
   const { fields, fullName } = collectionOf(scope, name);
@@ -20,11 +25,11 @@ export function changesOf(scope: Scope, name: string, mine: boolean) {
   const newId = () => crypto.randomUUID();
 
   return {
-    create: (values: ValueObject, files: File[]) =>
+    create: (values: ValueObject, { id = newId() }: GivenId = {}, files: File[]) =>
       ({
         change: "create",
         ...target,
-        id: newId(),
+        id,
         values: encode(values, files),
       }) satisfies Change,
     update: (id: string, values: ValueObject, options: Condition | undefined, files: File[]) =>

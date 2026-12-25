@@ -161,6 +161,8 @@ async function swapDays(first: string, second: string) {
 
 `create` in a batch returns the ID that the record will have, so a later line can point at it. Sorted by `createdAt`, the records of one batch are in the order in which you created them. A batch holds up to 100 changes.
 
+Every record gets an ID of its own. Give one yourself only if something else knows the record by it already, as in `create(values, { id })`. That is for records that you move here, and for a call that a program may send twice: the second time is refused as `"duplicate"`.
+
 ## Forget personal data
 
 `delete` keeps a record in Studio for 30 days, so that staff can undo a mistake. When you promised to forget somebody, delete the record with `forever: true`. It is gone at once, with its files, and with the records that `whenDeleted: "delete"` deletes with it. It also works for a record that was deleted before.

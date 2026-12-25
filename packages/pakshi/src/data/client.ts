@@ -4,7 +4,7 @@ import type { CollectionDefinition } from "@repo/definition";
 import { refuseToRun } from "../advice.ts";
 import { requireVisitor } from "../runtime/context.ts";
 import { collectionOf, languageOf, type Scope } from "../scope.ts";
-import { changesOf, type Condition } from "./changes.ts";
+import { changesOf, type Condition, type GivenId } from "./changes.ts";
 import { encodeFilter, encodeRecord } from "./encode.ts";
 import { leaveOldAddress } from "./old-address.ts";
 import type { Value, ValueObject } from "./value.ts";
@@ -166,7 +166,8 @@ function writesOf(scope: Scope, name: string, mine: boolean) {
     return saved;
   }
   return {
-    create: (values: ValueObject) => saveOne((files) => changes.create(values, files)),
+    create: (values: ValueObject, options?: GivenId) =>
+      saveOne((files) => changes.create(values, options, files)),
     update: (id: string, values: ValueObject, options?: Condition) =>
       saveOne((files) => changes.update(id, values, options, files)),
     upsert: (key: ValueObject, values: ValueObject) =>
