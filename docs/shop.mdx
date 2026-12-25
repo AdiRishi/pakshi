@@ -229,7 +229,7 @@ function OrderPage() {
 
 An order is `null` for anybody but its buyer. A guest who pays in the app of their bank may come back in another browser, so thank them there too.
 
-Pakshi's own pages ask for the address and the delivery, and take the payment. Pakshi keeps the stock right, sends the receipt, and tells the buyer when staff mark the order as sent.
+Pakshi's own pages ask for the address and the delivery, and take the payment. Pakshi keeps the stock right, sends the receipt, and tells the buyer when staff have sent the order, or when it is ready to be collected.
 
 To show the address and the delivery inside a page of your own, add `pages: { checkout: "/checkout" }` to `defineSite`:
 
@@ -246,6 +246,17 @@ export const Route = createFileRoute("/checkout")({
   ),
 });
 ```
+
+## What staff do in Studio
+
+- **Orders.** "Orders to pack" is on their first page, and the oldest order comes first. They tick off what goes in, print a packing slip, and mark it as sent with a tracking link or without. The next order then opens. For an order that the buyer collects, they press "Ready to collect". In both cases the buyer gets an email.
+- **Corrections.** They change the address until an order is sent, correct a tracking link, take back some things with their money or without, and cancel an order. Studio says before each click what goes back to the buyer and into the stock.
+- **Products.** They add sizes and colours, and Studio makes the variants. They set one price for all or one for each, choose a picture for a colour, and copy a product.
+- **Stock.** They see what is nearly gone or was never counted, and type the numbers one after the other. If somebody buys something while they count, Pakshi takes it off the new number.
+- **Delivery and discount codes.** They set the prices of delivery by country, and make codes with a last day or a limit.
+- **Sales.** They see how many orders came in this week, what buyers paid and what sold best, and download the orders as a file for Excel.
+
+An order that waits to be collected still has the `status` `"paid"` for your code. It becomes `"collected"` when the buyer has it.
 
 ## Do something when an order is paid
 
@@ -271,6 +282,7 @@ site.on("order.paid", async ({ order }) => {
 - **Nobody can buy before staff have done two things in Studio:** count the stock, or say that nobody counts it, and add a way of delivery with its price.
 - **A shop has one currency,** the first one in `payments.currencies`.
 - **A buyer chooses a variant,** such as the size S. A product without sizes has one variant with no `options`.
+- **A variant can have a picture of its own,** such as the red jumper. `variant.image` is `null` if it has none, so show `variant.image ?? product.images[0]`. The basket does the same.
 - **Cart methods don't throw** when something is sold out. They return the cart with a `problem` on the line, or a `codeProblem`. Show both.
 - **Stock is held at the checkout,** not when something goes into the basket. It is held for about 40 minutes, and longer while the buyer pays.
 - **Prices include the tax.** Delivery is added at the checkout. A discount code takes something off the things, and never off the delivery.
