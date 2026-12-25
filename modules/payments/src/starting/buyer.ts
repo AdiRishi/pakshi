@@ -1,0 +1,78 @@
+import { Records } from "@repo/data";
+import { Call, Refusal } from "@repo/runtime";
+import * as Effect from "effect/Effect";
+
+import { People } from "../neighbours/accounts.ts";
+import type { Purchaser, Sale } from "../rules/purchase.ts";
+
+/** Who buys, as far as anybody knows before they pay. */
+export interface KnownBuyer {
+  readonly accountId: string | null;
+  readonly guest: string | null;
+  readonly email: string | null;
+  readonly name: string | null;
+  /** The site named this address itself, so another one means another buyer. */
+  readonly emailIsGiven: boolean;
+}
+
+/** Whether only somebody with an account can buy this. */
+export const needsAccount = Effect.fnUntraced(function* (
+  sale: Pick<Sale, "opens" | "creates" | "for" | "every">,
+) {
+  if (sale.opens) return true;
+  const { collections } = (yield* Call).release.definition;
+  const record = sale.every !== null && sale.for ? [sale.for] : [];
+  return [...sale.creates, ...record].some(
+    ({ collection }) => collections[collection]?.owned === true,
+  );
+});
+
+/** Only the owner of a record can subscribe for it. Nobody else learns that it exists. */
+export const checkRecord = Effect.fnUntraced(function* (
+  sale: Pick<Sale, "for" | "every">,
+  accountId: string | null,
+) {
+  if (!sale.for) return accountId;
+  const records = yield* Records;
+  const found = yield* records.find(sale.for);
+  const { visitor } = yield* Call;
+  const isTheirs =
+    sale.every === null || !found?.isOwned || visitor === null || found.accountId === accountId;
+  if (!found || found.isDeleted || !isTheirs)
+    return yield* new Refusal({
+      code: "not_found",
+      message: `${sale.for.collection} has no record with this ID.`,
+      collection: sale.for.collection,
+    });
+  // A handler has no visitor, so the owner signs in on the payment page.
+  return sale.every !== null && found.isOwned ? found.accountId : accountId;
+});
+
+export const readBuyer = Effect.fnUntraced(function* (
+  sale: Sale,
+  given: { readonly name: string | null; readonly email: string | null },
+) {
+  const { visitor } = yield* Call;
+  const people = yield* People;
+  const person = visitor ? yield* people.current : null;
+  if (visitor && !person && (yield* needsAccount(sale)))
+    return yield* new Refusal({ code: "signed_out", message: "They must sign in to buy this." });
+  const accountId = yield* checkRecord(sale, person?.id ?? null);
+  const owner = person ?? (accountId === null ? null : yield* people.get(accountId));
+  return {
+    accountId,
+    guest: person ? null : (visitor?.guest ?? null),
+    email: given.email?.trim() || owner?.email || null,
+    name: given.name?.trim() || owner?.name || null,
+    emailIsGiven: Boolean(given.email?.trim()),
+  } satisfies KnownBuyer;
+});
+
+/** Everything that this buyer can be known by, the surest first. */
+export const purchasersOf = ({ accountId, guest, email }: KnownBuyer): readonly Purchaser[] => [
+  ...(accountId === null ? [] : [{ account: accountId }]),
+  ...(guest === null ? [] : [{ guest }]),
+  ...(accountId === null && guest === null && email !== null
+    ? [{ email: email.toLowerCase() }]
+    : []),
+];

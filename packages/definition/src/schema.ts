@@ -125,6 +125,8 @@ const HandlersSchema: Schema.Codec<Handlers> = Schema.Struct({
   workflows: Schema.Array(Schema.Struct({ name: Name, input: FieldsSchema })),
 });
 
+export { WireMoney };
+
 export const SiteDefinitionSchema: Schema.Codec<SiteDefinition> = Schema.Struct({
   name: Name,
   timeZone: Name,

@@ -56,6 +56,7 @@ export function running(
   return {
     ...agreed,
     id,
+    agreement: id,
     renews,
     lastPaymentFailed: failed,
     paid: {
@@ -66,6 +67,8 @@ export function running(
       until,
       worth: agreed.amount,
       onItsWay,
+      buyer: agreed.buyer,
+      currency: agreed.currency,
     },
   };
 }

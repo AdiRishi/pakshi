@@ -1,0 +1,85 @@
+import * as Effect from "effect/Effect";
+
+import { totalOf } from "../rules/money.ts";
+import { next, endOf } from "../rules/periods.ts";
+import { isSameBuyer, type Buyer, type RecordName, type RunningPlan } from "../rules/plans.ts";
+import type { Books } from "./books.ts";
+import { recordOf, type Payment, type Subscription } from "./rows.ts";
+
+export const buyerOf = ({
+  accountId,
+  buyerEmail,
+}: Pick<Payment, "accountId" | "buyerEmail">): Buyer => ({ accountId, email: buyerEmail });
+
+/** The plans of a buyer, and that of anybody for the same record, as the rules want them. */
+export const plansOf = Effect.fnUntraced(function* (
+  { sql, subscriptions, payments, holdings, timeZone }: Books,
+  buyer: Buyer,
+  record: RecordName | null,
+) {
+  const found = yield* subscriptions(sql`state IN ('active', 'waiting') AND (
+    account_id = ${buyer.accountId} OR lower(buyer_email) = ${buyer.email?.toLowerCase() ?? null}
+    OR (record_collection = ${record?.collection ?? null} AND record_id = ${record?.id ?? null}))`);
+  // Those that wait for each other can have different buyers.
+  const ids = found.map(({ id }) => id);
+  const linked = yield* subscriptions(sql`state IN ('active', 'waiting') AND (
+    ${sql.in("replaced_by", [...ids, ""])}
+    OR ${sql.in("id", [...found.flatMap(({ replacedBy }) => replacedBy ?? []), ""])})`);
+  const all = new Map([...found, ...linked].map((one) => [one.id, one]));
+
+  const paying = yield* payments(sql`state = 'processing' AND
+    ${sql.in("id", [...[...all.values()].flatMap(({ nextPayment }) => nextPayment ?? []), ""])}`);
+  const onItsWay = new Set(paying.map(({ subscriptionId }) => subscriptionId));
+  const worth = yield* holdings([...all.values()].flatMap(({ lastPayment }) => lastPayment ?? []));
+
+  const plans = [...all.values()].flatMap((one): RunningPlan[] => {
+    if (one.state !== "active") return [];
+    const agreed = one.replacedBy === null ? one : all.get(one.replacedBy);
+    // It runs out beside a plan that has started already, and nobody pays for it again.
+    const terms = agreed?.state === "waiting" || agreed === one ? agreed : null;
+    if (!terms) return [];
+    const coming = onItsWay.has(one.id);
+    const calendar = { from: one.countedFrom, periods: one.periods };
+    const paidUntil = coming ? endOf(next(calendar), one.every, timeZone) : one.paidUntil;
+    return [
+      {
+        ...termsOf(terms),
+        id: one.id,
+        agreement: terms.id,
+        renews: terms.renews,
+        lastPaymentFailed: one.failedAt !== null,
+        paid: {
+          opens: one.opens,
+          every: one.every,
+          calendar,
+          from: one.paidFrom,
+          until: paidUntil,
+          worth: totalOf(worth.get(one.lastPayment ?? "") ?? []),
+          onItsWay: coming,
+          buyer: buyerOf(one),
+          currency: one.currency,
+        },
+      },
+    ];
+  });
+  return {
+    subscriptions: all,
+    plans: plans.filter(
+      (plan) =>
+        isSameBuyer(buyer, plan.buyer) ||
+        isSameBuyer(buyer, plan.paid.buyer) ||
+        (record !== null &&
+          plan.record?.collection === record.collection &&
+          plan.record.id === record.id),
+    ),
+  };
+});
+
+export const termsOf = (one: Subscription) => ({
+  opens: one.opens,
+  record: recordOf(one),
+  amount: one.price,
+  currency: one.currency,
+  every: one.every,
+  buyer: buyerOf(one),
+});

@@ -19,6 +19,8 @@ const paid = (from: string, until: string, worth: number): RunningPlan["paid"] =
   until: Date.parse(until),
   worth,
   onItsWay: false,
+  buyer: ann,
+  currency: "GBP",
 });
 
 it("charges the difference for the rest of the year and keeps the date", () => {
@@ -133,6 +135,7 @@ it("is fair in 20,000 random series of changes: everybody pays for the days that
       member.have = {
         ...plan,
         id: "plan",
+        agreement: "plan",
         renews: true,
         lastPaymentFailed: false,
         paid: {
@@ -143,6 +146,8 @@ it("is fair in 20,000 random series of changes: everybody pays for the days that
           until,
           worth: due + credit,
           onItsWay: false,
+          buyer: ann,
+          currency: "GBP",
         },
       };
       member.agreed = null;
