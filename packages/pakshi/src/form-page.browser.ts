@@ -1,4 +1,4 @@
-// What `<Form>` needs to know about its page, in the browser.
+// What components need to know about their page, in the browser.
 import { formPath, saysSent, type Question } from "./react/questions.ts";
 
 const asked = new Map<string, Promise<readonly Question[]>>();
@@ -22,6 +22,9 @@ async function askFor(form: string) {
   const { questions } = (await response.json()) as { questions: readonly Question[] };
   return questions;
 }
+
+/** A page that the browser renders has its scripts already. */
+export const leaveScriptsOut = () => {};
 
 /** The server wrote it. After a navigation nobody needs it, because the browser counts itself. */
 export const openedAt = () => "";

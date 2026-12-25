@@ -10,6 +10,7 @@ import type { CloudflareStep, RunEvent, WorkflowsBinding } from "./runtime/cloud
 import { runIn, type Context } from "./runtime/context.ts";
 import { rememberGuest, visitorOf } from "./runtime/cookies.ts";
 import { pageOf } from "./worker/page.ts";
+import { withoutScripts } from "./worker/no-scripts.ts";
 import { asPreview } from "./worker/preview.ts";
 import { questionsFor } from "./worker/questions.ts";
 import { runWorkflow } from "./worker/run-workflow.ts";
@@ -43,6 +44,7 @@ const contextOf = (env: SiteBindings, origin: string): Context => ({
   visitor: null,
   questions: {},
   guestIsUsed: false,
+  hasNoScripts: false,
   run: null,
 });
 
@@ -100,7 +102,8 @@ export function createSiteWorker({ site, handler }: SiteWorker) {
         if (moved !== null) return movedTo(new URL(moved, origin));
       }
       if (madeByPakshi.has(pathname) && !hasOwn(response)) return env.PAKSHI.fetch(request);
-      const shown = isPreview ? asPreview(response) : response;
+      const page = visit.hasNoScripts ? withoutScripts(response) : response;
+      const shown = isPreview ? asPreview(page) : page;
       return nameVersion(request, env, rememberGuest(visit, shown));
     },
 

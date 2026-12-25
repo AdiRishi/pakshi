@@ -130,6 +130,33 @@ export const Route = createRootRoute({
 
 For Tailwind, run `npm install tailwindcss @tailwindcss/vite`, add `tailwindcss()` to `plugins` in `vite.config.ts`, and write `@import "tailwindcss";` in the stylesheet.
 
+## Pages without JavaScript
+
+A site that people only read needs no JavaScript in the browser, and opens faster on an old phone without it. Write `<NoScripts />` in place of `<Scripts />`:
+
+```tsx title="src/routes/__root.tsx"
+import { createRootRoute, HeadContent, Outlet } from "@tanstack/react-router";
+import { NoScripts } from "pakshi/react";
+
+export const Route = createRootRoute({
+  component: () => (
+    <html lang="en">
+      <head>
+        <HeadContent />
+      </head>
+      <body>
+        <Outlet />
+        <NoScripts />
+      </body>
+    </html>
+  ),
+});
+```
+
+Links, loaders and `<Form>` work as before. `onClick`, `useState` and a `<form>` with a function in `action` don't, because they run in the browser. During `npm run dev`, load such a page again yourself after a change.
+
+To keep JavaScript on one page, write `{useLocation().pathname === "/cart" ? <Scripts /> : <NoScripts />}` in the root component.
+
 ## Your own server entry
 
 `src/server.ts` answers each request before your routes do. Most sites don't need it. Use it for something that every answer has, such as a header:

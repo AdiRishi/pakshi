@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { cp, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join, resolve } from "node:path";
@@ -130,4 +130,30 @@ export const Route = createFileRoute("/seats")({ loader: () => countSeats() });
   await expect(build(site)).rejects.toMatchObject({
     stderr: expect.stringContaining('"seats" in src/seats.ts uses "@pakshi/module"'),
   });
+});
+
+it("uses the site's own server entry, and sends no JavaScript with <NoScripts />", async () => {
+  const root = await readFile(join(workspace, "examples/starter/src/routes/__root.tsx"), "utf8");
+  const { site } = await makeSite({
+    "server.ts": `
+import handler, { createServerEntry } from "@tanstack/react-start/server-entry";
+
+export default createServerEntry({
+  async fetch(request) {
+    const response = await handler.fetch(request);
+    response.headers.set("X-Server", "own");
+    return response;
+  },
+});
+`,
+    "routes/__root.tsx": `import { NoScripts } from "pakshi/react";\n${root
+      .replace(", Scripts }", " }")
+      .replace("<Scripts />", "<NoScripts />")}`,
+  });
+  const { address } = await startDev(site);
+  const page = await fetch(address);
+  expect(page.headers.get("X-Server")).toBe("own");
+  const html = await page.text();
+  expect(html).toContain("<h1>Welcome</h1>");
+  expect(html).not.toMatch(/<script|modulepreload/u);
 });
