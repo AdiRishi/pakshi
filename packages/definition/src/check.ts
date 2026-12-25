@@ -1,4 +1,4 @@
-import { checkLanguages, checkTimeZone } from "./check/basics.ts";
+import { checkLanguages, checkSecrets, checkTimeZone } from "./check/basics.ts";
 import { checkCapacity } from "./check/capacity.ts";
 import { checkDeleting } from "./check/deleting.ts";
 import { checkFields } from "./check/fields.ts";
@@ -28,6 +28,7 @@ export function checkDefinition(site: Checked): readonly string[] {
   return [
     ...checkTimeZone(site),
     ...checkLanguages(site),
+    ...checkSecrets(site),
     ...written.flatMap(([name, collection]) => [
       ...checkNames(name, collection),
       ...checkOwner(name, collection, site),

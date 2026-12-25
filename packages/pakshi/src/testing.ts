@@ -18,6 +18,7 @@ import { callerOf } from "./runtime/calls.ts";
 import type { CloudflareStep, RunEvent, WorkflowsBinding } from "./runtime/cloudflare-workflows.ts";
 import { runIn, type Visitor } from "./runtime/context.ts";
 import { visitorOf } from "./runtime/cookies.ts";
+import { collectionOf } from "./scope.ts";
 import type { Site } from "./site.ts";
 import { fillInForm } from "./testing/form-inputs.ts";
 import { formatTexts } from "./testing/formatted-text.ts";
@@ -159,6 +160,17 @@ function findStage() {
   return stage;
 }
 
+function findHandler<Handler extends { readonly name: string }>(
+  handlers: readonly Handler[],
+  name: string,
+  what: string,
+) {
+  const found = handlers.find((handler) => handler.name === name);
+  if (found) return found;
+  const names = handlers.map((handler) => handler.name).join(", ") || "none";
+  throw new Error(`There is no ${what}. The files in src/handlers make these: ${names}.`);
+}
+
 interface TestOptions {
   /** The time at which the site starts, or the day, from midnight where the business is. The default is the real time. */
   now?: Date | `${number}-${number}-${number}`;
@@ -246,11 +258,8 @@ export async function startTestSite<S extends AnySite>(
     await settle();
     return result;
   };
-  const accounts = accountsClient({
-    extension: null,
-    definition,
-    ask: callerOf(null, signInPath(definition)),
-  });
+  const scope = { extension: null, definition, ask: callerOf(null, signInPath(definition)) };
+  const accounts = accountsClient(scope);
 
   const staff = createStaffClient({ send: runtime.askAsStaff });
   // From now on there is somebody who gets the emails to "staff".
@@ -262,7 +271,7 @@ export async function startTestSite<S extends AnySite>(
     values: ValueObject,
     { language = firstLanguage, id: given }: { language?: string; id?: string } = {},
   ) {
-    const { made, fields = {} } = definition.collections[collection] ?? {};
+    const { made, fields } = collectionOf(scope, collection);
     const files: File[] = [];
     const existing = made === "single" ? collection : given;
     const id = existing ?? crypto.randomUUID();
@@ -304,11 +313,9 @@ export async function startTestSite<S extends AnySite>(
       });
     },
     async press(collection, action, id, input = {}) {
-      const { made } = definition.collections[collection] ?? {};
-      const { input: fields = {} } =
-        definition.handlers.actions.find(
-          (one) => one.collection === collection && one.name === action,
-        ) ?? {};
+      const { made } = collectionOf(scope, collection);
+      const actions = definition.handlers.actions.filter((one) => one.collection === collection);
+      const { input: fields } = findHandler(actions, action, `button "${action}" on ${collection}`);
       const files: File[] = [];
       const encoded = encodeFields(fields, input, { name: action, files });
       const isContent = made === "content" || made === "single";
@@ -321,6 +328,7 @@ export async function startTestSite<S extends AnySite>(
       return message;
     },
     async report(name) {
+      findHandler(definition.handlers.reports, name, `report "${name}"`);
       const { rows } = await staff.call("reports.run", { name });
       // SAFETY: A row holds one value for each column.
       return rows.map((row) => decode(row) as ValueObject);
