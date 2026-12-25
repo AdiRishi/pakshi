@@ -13,7 +13,8 @@ import { Empty, Loading, LoadFailed } from "../../components/states.tsx";
 import { formatMoment } from "../../format/dates.ts";
 import { useClock } from "../../shell/site.ts";
 import type { Stock } from "../data.ts";
-import { readCount, type Counting } from "./use-counting.ts";
+import { readCount } from "./counting.ts";
+import type { Counting } from "./use-counting.ts";
 
 interface CountRowProps {
   /** Such as "S, Moss". */
@@ -28,7 +29,7 @@ export function CountRow({ name, stock, counting }: CountRowProps) {
   const id = useId();
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const { variant, toSend, held, isCounted } = stock;
-  const typed = counting.typed.get(variant);
+  const typed = counting.counts.get(variant);
   const from = typed ? typed.from : stock.stock;
   const text = typed ? typed.text : stock.stock === null ? null : isCounted ? String(from) : "";
   const isEndless = text === null;
@@ -56,7 +57,7 @@ export function CountRow({ name, stock, counting }: CountRowProps) {
           </p>
         )}
       </div>
-      {isChanged && (
+      {isChanged && isCounted && (
         <span className="text-muted flex shrink-0 items-center gap-1.5 text-sm">
           <span className="sr-only">{t("stock.was")} </span>
           {from ?? <Endless aria-label={t("stock.endless")} className="size-4" />}
