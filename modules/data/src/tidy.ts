@@ -56,6 +56,7 @@ const forgetEntries = Effect.fnUntraced(function* (now: number) {
         files.forget(collection, [id]),
         sql`DELETE FROM pakshi_versions WHERE collection = ${collection} AND entry = ${id}`,
         sql`DELETE FROM pakshi_addresses WHERE collection = ${collection} AND entry = ${id}`,
+        sql`DELETE FROM pakshi_old_paths WHERE collection = ${collection} AND entry = ${id}`,
         sql`DELETE FROM pakshi_entries WHERE collection = ${collection} AND id = ${id}`,
       ]);
     if (old.length < atOnce) return;

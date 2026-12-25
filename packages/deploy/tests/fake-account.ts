@@ -28,6 +28,7 @@ const NewVersion = Schema.Struct({
       props: Schema.optionalKey(Schema.Struct({ release: Schema.Int })),
       bucket_name: Schema.optionalKey(Schema.String),
       queue_name: Schema.optionalKey(Schema.String),
+      workflow_name: Schema.optionalKey(Schema.String),
       version_id: Schema.optionalKey(Schema.String),
     }),
   ),
@@ -68,6 +69,7 @@ const Bodies = {
     ),
   }),
   crons: Schema.Array(Schema.Struct({ cron: Schema.String })),
+  workflow: Schema.Struct({ script_name: Schema.String }),
   domain: Schema.Struct({ hostname: Schema.String, service: Schema.String }),
 };
 
@@ -137,7 +139,11 @@ export function fakeAccount() {
   /** What D1 has exported, by bookmark. */
   const exports = new Map<string, string>();
   const queues = new Map<string, { name: string; consumer?: string; deadQueue?: string }>();
+  /** The Worker that has the class of each one. */
+  const workflows = new Map<string, string>();
   const domains = new Map<string, string>();
+  /** The zones of the account, each with its domains that can send email. */
+  const zones = new Map([["shop.example", new Set<string>()]]);
   const uploaded = new Set<string>();
   const manifests = new Map<string, ReadonlyMap<string, string>>();
   let ids = 0;
@@ -423,12 +429,43 @@ export function fakeAccount() {
     return answer(null);
   }
 
+  /** The ID of a zone is its name. */
+  function zonesApi(id: string | undefined, url: URL) {
+    if (id === undefined) {
+      const name = url.searchParams.get("name") ?? "";
+      return answer(zones.has(name) ? [{ id: name, name_servers: ["ns.example"] }] : []);
+    }
+    const sending = zones.get(id);
+    return sending
+      ? answer([...sending].map((name) => ({ name, enabled: true })))
+      : refuse(403, 10000, "Authentication error");
+  }
+
+  async function workflowsApi(method: string, name: string, request: Request) {
+    if (method === "PUT") {
+      const { script_name } = await Schema.decodeUnknownPromise(Bodies.workflow)(
+        await request.json(),
+      );
+      const worker = workers.get(script_name);
+      const deployed = worker?.deployments[0]?.map(({ version_id }) => version_id) ?? [];
+      const hasClass = worker?.versions.some(
+        ({ id, bindings }) =>
+          deployed.includes(id) && bindings.some((binding) => binding.workflow_name === name),
+      );
+      if (!hasClass) return refuse(500, 10001, "workflows.api.error.internal_server");
+      workflows.set(name, script_name);
+    }
+    if (!workflows.has(name)) return refuse(404, 10200, "workflow.not_found");
+    if (method === "DELETE") workflows.delete(name);
+    return answer({ name });
+  }
+
   function api(request: Request, url: URL) {
     const path = url.pathname.replace("/client/v4/", "").split("/");
     const isUpload = url.pathname.endsWith("/assets/upload");
     if (!isUpload && request.headers.get("authorization") !== `Bearer ${token}`)
       return refuse(401, 10000, "Authentication error");
-    if (path[0] === "zones") return answer([{ name_servers: ["ns.example"] }]);
+    if (path[0] === "zones") return zonesApi(path[1], url);
     if (path[0] !== "accounts" || path[1] !== accountId) return notFound();
     const [, , product, kind, ...rest] = path;
     const { method } = request;
@@ -438,6 +475,7 @@ export function fakeAccount() {
         ? databaseApi(method, rest, url, request)
         : databasesApi(method, url, request);
     if (product === "r2") return bucketsApi(method, rest, request);
+    if (product === "workflows") return workflowsApi(method, kind ?? "", request);
     if (product === "queues")
       return queuesApi(method, kind === undefined ? [] : [kind, ...rest], url, request);
     throw new Error(`The fake account doesn't know ${method} ${url.pathname}.`);
@@ -545,7 +583,9 @@ export function fakeAccount() {
     buckets,
     files,
     queues,
+    workflows,
     domains,
+    zones,
     liveVersion,
     uploaded,
     /** What a visitor gets once Cloudflare's servers agree again. */

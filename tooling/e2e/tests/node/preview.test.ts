@@ -1,4 +1,4 @@
-import { startLocalRuntime, runtimeWorker } from "@pakshi/cli/local";
+import { runtimeWorker, startLocalRuntime } from "@repo/local";
 import { createStaffClient } from "@repo/staff-client";
 import { content, defineSite, field, form } from "pakshi";
 import { createSiteWorker } from "pakshi/worker";

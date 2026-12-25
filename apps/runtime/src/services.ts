@@ -7,7 +7,7 @@ import { emailLayer } from "@repo/email/runtime";
 import { filesLayer } from "@repo/files/runtime";
 import { colourCallsLayer, Colours } from "@repo/pages";
 import { Database, Events, Jobs, Limits, Settings, Site } from "@repo/runtime";
-import { attentionLayer, SiteJobsLayer, waitForExport } from "@repo/runtime/host";
+import { attentionLayer, SiteLayer, waitForExport } from "@repo/runtime/host";
 import { staffAddresses, staffLayer } from "@repo/staff/runtime";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -62,7 +62,7 @@ const accountHooks = Layer.mergeAll(
 
 /** The handlers of all modules, with the services that they use. What is lower knows nothing above. */
 const services = Layer.mergeAll(
-  SiteJobsLayer,
+  SiteLayer,
   staffLayer({ db: DB, secret: key }),
   accountsLayer,
   colourCallsLayer,

@@ -36,6 +36,7 @@
     "@pakshi/cli": "workspace:*",
     "@repo/data": "workspace:*",
     "@repo/definition": "workspace:*",
+    "@repo/local": "workspace:*",
     "@repo/packaging": "workspace:*",
     "@repo/staff-client": "workspace:*",
     "@repo/typescript-config": "workspace:*",

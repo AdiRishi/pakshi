@@ -64,4 +64,17 @@ export const dataMigrations: Migrations = [
       rule TEXT NOT NULL, id TEXT NOT NULL, place TEXT NOT NULL,
       starts ANY, ends ANY, amount REAL NOT NULL, PRIMARY KEY (rule, id)) STRICT`,
   ],
+  [
+    /* What `pakshi import` made. "source" says from what, and "saved_at" is `updated_at` of the entry
+       then. An entry that is gone stays here, so that it doesn't come back with the next import. */
+    `CREATE TABLE pakshi_imported (
+      collection TEXT NOT NULL, entry TEXT NOT NULL,
+      source TEXT NOT NULL, saved_at INTEGER NOT NULL,
+      PRIMARY KEY (collection, entry)) STRICT, WITHOUT ROWID`,
+    /* Where entries were on another website. */
+    `CREATE TABLE pakshi_old_paths (
+      path TEXT PRIMARY KEY, collection TEXT NOT NULL, entry TEXT NOT NULL,
+      language TEXT NOT NULL) STRICT, WITHOUT ROWID`,
+    `CREATE INDEX pakshi_old_paths_entry ON pakshi_old_paths (collection, entry)`,
+  ],
 ];

@@ -61,7 +61,7 @@ it("carries an account from its first code to its last event", async () => {
   const deployer = await openDeployer();
   const settle = () => deployer.post("/simulation/settle", "");
   const emails = async () =>
-    (await deployer.get("/simulation/emails")).json<readonly { readonly text: string }[]>();
+    (await deployer.get("/simulation/emails?skip=0")).json<readonly { readonly text: string }[]>();
   const prepared = await deployer.post("/deploy/prepare", JSON.stringify(definition));
   await deployer.post("/deploy/activate", await prepared.text());
 

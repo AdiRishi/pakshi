@@ -143,7 +143,7 @@ If the person has an account already, `add` returns it unchanged. It also works 
 - **The sign-in page asks for every required account field** that isn't `readOnly`. Ask for little, because each question loses people.
 - **Use `readOnly` for what a visitor must not decide,** such as a role. Change it with `site.accounts.update(id, { leader: true })` or in Studio. It needs a default or `optional: true` if anyone can join.
 - **There are no passwords.** A code by email works for ten minutes. Somebody who comes back within 90 days is still signed in.
-- **`npm run dev` doesn't show the emails,** so you can't read the code there. Try the pages of signed-in visitors in a [test](./testing.mdx), with `local.visitor({ email })` and `visitor.fetch`.
+- **`npm run dev` prints the email with the code** in the terminal. In a [test](./testing.mdx), `local.visitor({ email })` is signed in already.
 - **Handlers have no visitor.** `current()` is `null` there, and `require()` and `mine` throw. Use the `accountId` that the event or the record brings.
 - **For who may open what, use [access](./access.mdx),** not a flag on the account. Access knows when it ends.
 

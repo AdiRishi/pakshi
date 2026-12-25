@@ -1,0 +1,66 @@
+import { defineSite, field, money } from "pakshi";
+import { startTestSite } from "pakshi/testing";
+import { afterAll, expect, it } from "vitest";
+
+const site = defineSite({
+  name: "A clinic",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  email: { from: "desk@clinic.example" },
+  data: {},
+});
+const send = (to: string, subject: string) =>
+  site.email.send({ to, subject, text: "Reply if you have a question." });
+
+const followUp = site.workflow("follow-up", {
+  input: { email: field.text(), visitedAt: field.datetime() },
+  async run({ input, step }) {
+    await step.sleep("three days", "3 days");
+    await step.do("ask", () => send(input.email, `Since ${input.visitedAt.getFullYear()}`));
+  },
+});
+const thank = site.workflow("thank", {
+  input: { email: field.text() },
+  run: ({ input, step }) => step.do("thank", () => send(input.email, "Thank you")),
+});
+let failures = 2;
+const bill = site.workflow("bill", {
+  input: { email: field.text() },
+  async run({ input, step }) {
+    const { price, on } = await step.do("ask the bank", async () => {
+      if ((failures -= 1) >= 0) throw new Error("The bank is closed.");
+      return { price: money(25, "GBP"), on: new Date("2027-03-01") };
+    });
+    await step.do("send", () => send(input.email, `${price.text} in ${on.getFullYear()}`));
+  },
+});
+
+const local = await startTestSite(site);
+afterAll(() => local.stop());
+const visitor = await local.visitor();
+const sentTo = async (email: string) =>
+  (await local.emails()).flatMap(({ to, subject }) => (to === email ? [subject] : []));
+
+it("sends a follow-up three days later, and not before", async () => {
+  const email = "asha@clinic.example";
+  const visitedAt = new Date("2027-02-14");
+  await visitor.run(() => followUp.start({ email, visitedAt }, { id: "visit 1" }));
+  await local.advance("2 days");
+  expect(await sentTo(email)).toEqual([]);
+  await local.advance("1 days");
+  expect(await sentTo(email)).toEqual(["Since 2027"]);
+});
+
+it("tries a step again until it works, and keeps its answer", async () => {
+  const email = "ravi@clinic.example";
+  await visitor.run(() => bill.start({ email }, { id: "visit 1" }));
+  expect(await sentTo(email)).toEqual(["£25.00 in 2027"]);
+});
+
+it("runs once for an id that is started twice at once", async () => {
+  const email = "mina@clinic.example";
+  const start = () => thank.start({ email }, { id: "visit 1" });
+  await visitor.run(() => Promise.all([start(), start()]));
+  await visitor.run(start);
+  expect(await sentTo(email)).toEqual(["Thank you"]);
+});

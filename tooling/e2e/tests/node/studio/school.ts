@@ -2,23 +2,16 @@ import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import { buffer } from "node:stream/consumers";
 
-import { runtimeWorker, startLocalRuntime, studioFiles } from "@pakshi/cli/local";
 import { chromium, type Page } from "@playwright/test";
+import { runtimeWorker, startLocalRuntime, studioFiles } from "@repo/local";
 import { createStaffClient } from "@repo/staff-client";
+import handler from "@tanstack/react-start/server-entry";
 import { createSiteWorker } from "pakshi/worker";
 import { afterAll } from "vitest";
 
-import { site } from "../../src/site";
+import { site } from "../../../src/site";
 
-interface Pages {
-  readonly fetch: (request: Request) => Promise<Response>;
-}
-// SAFETY: The plugin's setup file puts the site's own pages there, and nothing else uses the symbol.
-const found = (globalThis as { [name: symbol]: { readonly handler: Pages } | undefined })[
-  Symbol.for("pakshi/testing")
-];
-if (!found) throw new Error("Run this with Vitest and the pakshi() plugin.");
-const { handler } = found;
+import.meta.glob("../../../src/handlers/**/*.ts", { eager: true });
 
 const secret = "shared";
 const worker = createSiteWorker({ site, handler });

@@ -37,6 +37,11 @@ export interface ToPublish extends EntryName {
   /** The languages that go out now. What all languages share changes in the others as well. */
   readonly languages: readonly string[];
   readonly revision: string;
+  /**
+   * For an entry of another website: when it went online there, or `null` for now. The site doesn't
+   * hear about it, because it is no news.
+   */
+  readonly imported?: { readonly publishedAt: number | null };
 }
 
 export const writeSeo = Schema.encodeSync(Schema.fromJsonString(Seo));
@@ -105,7 +110,7 @@ class SlugTaken extends Schema.TaggedError<SlugTaken, { readonly brand: unique s
 
 const publishValues = Effect.fnUntraced(function* (
   collection: Collection,
-  { id, revision }: ToPublish,
+  { id, revision, imported }: ToPublish,
   { draft, live: liveBefore }: Entry,
   finishedValues: ReadonlyMap<string, Stored>,
 ) {
@@ -143,11 +148,13 @@ const publishValues = Effect.fnUntraced(function* (
         ? "more = json_patch(more, excluded.more)"
         : `${column} = excluded.${column}`,
     );
+    const publishedAt = imported?.publishedAt ?? null;
+    if (publishedAt !== null) replace.push("published_at = excluded.published_at");
     return run(
       `INSERT INTO ${table} (id, language, published_at, ${names.join(", ")})
         VALUES (?, ?, ?, ${names.map(() => "?").join(", ")})
         ON CONFLICT (id, language) DO UPDATE SET ${replace.join(", ")}`,
-      [id, language, now, ...all.map(([, value]) => value)],
+      [id, language, publishedAt ?? now, ...all.map(([, value]) => value)],
     );
   });
 
@@ -166,7 +173,7 @@ const publishValues = Effect.fnUntraced(function* (
       publish_languages = NULL, publish_problem = NULL, live = ${live}, changed = ${changed},
       rewritten = ${rewritten}
       WHERE collection = ${name} AND id = ${id}`,
-    ...(yield* tellSite(collection, id, rows, now)),
+    ...(imported ? [] : yield* tellSite(collection, id, rows, now)),
     sql`INSERT INTO pakshi_touched (collection, id, change, fields)
       VALUES (${name}, ${id}, 'saved', ${JSON.stringify(["id", ...collection.fields.keys()])})`,
     ...savingRules(collections, collection, new Set()).map(toRun),

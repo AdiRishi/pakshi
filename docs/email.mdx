@@ -77,7 +77,7 @@ site.job("remind-helpers", {
 - **In an event or a job, a repeated run doesn't send the same email twice.** Use `once` to keep it to one across different runs.
 - **Never let a visitor choose both the address and the words.** Somebody would use your site to send adverts.
 - **Pakshi already sends some emails:** sign-in codes, receipts, failed renewals, bills that need approval, sent orders, and notices of a [form](./forms.mdx). Don't write these again.
-- **Nothing leaves your computer** in development and in tests. A test reads the emails with [`local.emails()`](./testing.mdx).
+- **Nothing leaves your computer** in development and in tests. `npm run dev` prints each email in the terminal, with its address, its subject and its text, so codes and links are there. A test reads them with [`local.emails()`](./testing.mdx).
 
 ## Before the site goes online
 

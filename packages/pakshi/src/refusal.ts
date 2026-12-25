@@ -30,7 +30,7 @@ interface Reason<C extends RefusalCode> {
   readonly code: C;
   readonly message: string;
   readonly fix?: string;
-  readonly collection?: string;
+  readonly collection?: string | null;
   readonly fields?: { readonly [name: string]: string };
 }
 
@@ -41,11 +41,11 @@ export class RefusalError<C extends RefusalCode> extends Error implements Refusa
   readonly collection: string | null;
   readonly fields: { readonly [name: string]: string };
 
-  constructor({ code, message, fix = "", collection, fields = {} }: Reason<C>) {
+  constructor({ code, message, fix = "", collection = null, fields = {} }: Reason<C>) {
     super(message);
     this.code = code;
     this.fix = fix;
-    this.collection = collection ?? null;
+    this.collection = collection;
     this.fields = fields;
   }
 }

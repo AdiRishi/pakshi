@@ -3,6 +3,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import type { CallMessage } from "@repo/definition";
 
 import type { QuestionsByForm } from "../worker/questions.ts";
+import type { WorkflowsBinding } from "./cloudflare-workflows.ts";
 
 export type Visitor = NonNullable<CallMessage["visitor"]>;
 
@@ -12,6 +13,8 @@ export interface Context {
   readonly askRuntime: (request: Request) => Promise<Response>;
   /** Looks up a secret of the site among the Worker's bindings. */
   readonly findSecret: (name: string) => string | undefined;
+  /** A deployment only makes the binding for a site that has workflows. */
+  readonly workflows: WorkflowsBinding | undefined;
   /** The site's own address, such as `https://saanjh.example`. */
   readonly origin: string;
   /** The page that the visitor is on, to come back to it. */
@@ -38,6 +41,11 @@ export function currentContext() {
       "site only works while it answers a request or runs a handler. Use it inside a server function, a server route or a function in src/handlers.",
     );
   return context;
+}
+
+export function workflowsOf({ workflows }: Context) {
+  if (!workflows) throw new Error("This Worker has no binding WORKFLOWS to Cloudflare Workflows.");
+  return workflows;
 }
 
 /** The visitor, for something that a handler can't do because it has none. */

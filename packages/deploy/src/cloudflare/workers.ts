@@ -61,6 +61,12 @@ export type NewBinding =
   | { readonly type: "r2_bucket"; readonly name: string; readonly bucket_name: string }
   | { readonly type: "queue"; readonly name: string; readonly queue_name: string }
   | {
+      readonly type: "workflow";
+      readonly name: string;
+      readonly workflow_name: string;
+      readonly class_name: string;
+    }
+  | {
       readonly type: "assets" | "images" | "send_email" | "version_metadata";
       readonly name: string;
     };

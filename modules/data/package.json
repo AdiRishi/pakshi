@@ -5,6 +5,7 @@
   "exports": {
     ".": "./dist/index.js",
     "./contract": "./dist/contract/index.js",
+    "./contract/importing": "./dist/contract/importing.js",
     "./contract/staff": "./dist/contract/staff.js"
   },
   "scripts": {

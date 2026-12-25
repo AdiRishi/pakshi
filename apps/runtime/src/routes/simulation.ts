@@ -9,11 +9,12 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
-import { advanceTo, settle } from "../simulation/run.ts";
+import { advanceTo, readNextDue, settle } from "../simulation/run.ts";
 import { onlyDeployer } from "./only-deployer.ts";
 
 const decodeTime = decodeInput(Schema.Struct({ to: Schema.Int }));
 const decodeAccount = decodeInput(Schema.Struct({ account: Schema.String }));
+const Skip = Schema.Struct({ skip: Schema.FiniteFromString });
 const done = Effect.succeed(HttpServerResponse.empty());
 
 /** For `pakshi/testing` and local development. A deployed site doesn't have them. */
@@ -21,7 +22,12 @@ export const simulationRoutes = Layer.mergeAll(
   HttpRouter.add(
     "GET",
     "/simulation/emails",
-    onlyDeployer(Effect.map(simulatedEmails, (emails) => HttpServerResponse.jsonUnsafe(emails))),
+    onlyDeployer(
+      Effect.gen(function* () {
+        const { skip } = yield* HttpServerRequest.schemaSearchParams(Skip);
+        return HttpServerResponse.jsonUnsafe(yield* simulatedEmails(skip));
+      }),
+    ),
   ),
   HttpRouter.add("GET", "/simulation/studio", signInDeveloper),
   HttpRouter.add(
@@ -34,6 +40,11 @@ export const simulationRoutes = Layer.mergeAll(
         return HttpServerResponse.text(yield* simulatedSession(account));
       }),
     ),
+  ),
+  HttpRouter.add(
+    "GET",
+    "/simulation/next",
+    onlyDeployer(Effect.map(readNextDue, (next) => HttpServerResponse.jsonUnsafe(next))),
   ),
   HttpRouter.add("POST", "/simulation/settle", onlyDeployer(Effect.andThen(settle, done))),
   HttpRouter.add(

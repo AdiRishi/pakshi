@@ -29,7 +29,8 @@ const Refused = Schema.fromJsonString(Schema.Struct({ refused: Schema.String }))
 
 const Link = Schema.Struct({ url: Schema.String, expiresAt: Schema.Int });
 
-const makeKey = Effect.fnUntraced(function* (database: string) {
+/** Lets whoever has it give orders to the Runtime for some minutes. */
+export const writeKey = Effect.fnUntraced(function* (database: string) {
   const { key, statements } = yield* Effect.promise(newDeployerKey);
   yield* askDatabase(
     database,
@@ -46,7 +47,7 @@ export const openRuntime = Effect.fnUntraced(function* (
   worker: Pick<FoundWorker, "name" | "url">,
   database: string,
 ) {
-  const key = yield* Effect.cachedWithTTL(makeKey(database), `${deployerKeyMinutes} minutes`);
+  const key = yield* Effect.cachedWithTTL(writeKey(database), `${deployerKeyMinutes} minutes`);
   return (version: Version, { live }: { readonly live: boolean } = { live: true }) =>
     runtimeClient(worker, version, live, key);
 });

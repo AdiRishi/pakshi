@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import { deleteQueue, releaseQueue } from "./cloudflare/queues.ts";
 import { deleteBucket, deleteDatabase } from "./cloudflare/storage.ts";
 import { deleteWorker } from "./cloudflare/workers.ts";
+import { deleteWorkflow } from "./cloudflare/workflows.ts";
 import { type FoundSite, lookAtSite } from "./site/look.ts";
 
 export class NothingToDestroy extends Schema.TaggedError<
@@ -22,7 +23,7 @@ export const findOwned = Effect.fn("findOwned")(function* (name: string) {
   const site = ours(state.site);
   const runtime = ours(state.runtime);
   if (!site && !runtime) return yield* new NothingToDestroy({ site: name });
-  const { names, database, bucket, jobs, deadJobs } = state;
+  const { names, database, bucket, jobs, deadJobs, workflows } = state;
   return {
     ...state,
     site,
@@ -30,6 +31,7 @@ export const findOwned = Effect.fn("findOwned")(function* (name: string) {
     words: [
       ...(database === null ? [] : [`the database ${names.database}`]),
       ...(bucket === null ? [] : [`the bucket ${names.bucket} with its files`]),
+      ...(workflows ? [`the workflow ${names.workflows} with its runs`] : []),
       ...[runtime, site].flatMap((worker) => (worker ? [`the Worker ${worker.name}`] : [])),
       ...[jobs, deadJobs].flatMap((queue) => (queue ? [`the queue ${queue.queue_name}`] : [])),
     ],
@@ -48,9 +50,11 @@ export const destroySite = Effect.fn("destroySite")(function* ({
   bucket,
   jobs,
   deadJobs,
+  workflows,
 }: Effect.Success<ReturnType<typeof findOwned>>) {
   if (database !== null) yield* deleteDatabase(names.database, database);
   if (bucket !== null) yield* deleteBucket(names.bucket);
+  if (workflows) yield* deleteWorkflow(names.workflows);
   const queues = [jobs, deadJobs].flatMap((queue) => queue ?? []);
   // A Worker that reads a queue can't be deleted, and neither can a queue that a Worker writes to.
   yield* Effect.forEach(queues, releaseQueue, { discard: true });

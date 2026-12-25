@@ -23,7 +23,7 @@ export const advanceTo = async (time: number) => {
 export const handlersSeen = async () =>
   (await env.SITE.fetch("https://site/seen")).json<string[]>();
 export async function readEmails() {
-  const response = await (await asDeployer()).get("/simulation/emails");
+  const response = await (await asDeployer()).get("/simulation/emails?skip=0");
   return response.json<{ to: string; replyTo: string | null; subject: string; text: string }[]>();
 }
 
