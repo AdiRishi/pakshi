@@ -23,6 +23,22 @@ const definition: SiteDefinition = {
       },
     },
     authors: { made: "content", fields: { name: { kind: "text" } } },
+    front: {
+      made: "single",
+      fields: { headline: { kind: "text", translated: true }, opens: { kind: "time" } },
+    },
+    stock: {
+      made: "records",
+      unique: [["name"]],
+      fields: {
+        name: { kind: "text" },
+        left: { kind: "number", min: 0 },
+        price: { kind: "money", currency: "EUR", optional: true },
+        fresh: { kind: "boolean" },
+        writerId: { kind: "reference", to: "authors", optional: true },
+      },
+    },
+    visits: { made: "records", fields: { day: { kind: "date" } } },
   },
   pages: {},
   secrets: [],
@@ -240,4 +256,95 @@ it("can run again: it corrects its own entries, and leaves those that staff have
   );
   expect(after).toHaveLength(before.length - 1);
   expect((await find("withdrawn")).published).toEqual([]);
+});
+
+it("fills in a single in all of its languages, until staff have changed it", async () => {
+  const front = {
+    fields: { headline: "Welcome", opens: "09:00" },
+    translations: { fr: { fields: { headline: "Bienvenue" } } },
+  };
+  await writeEntry("front/texts", front);
+  expect(await run("front", "front", "--publish")).toMatchObject({ published: ["texts"] });
+  const read = (language: string) =>
+    ask("data.get", {
+      collection: "front",
+      by: { id: "front" },
+      language,
+      mine: false,
+      include: [],
+      withPrivate: false,
+    });
+  expect(await read("fr")).toMatchObject({ headline: "Bienvenue", opens: "09:00" });
+  expect(await run("front", "front", "--publish")).toMatchObject({ same: ["texts"] });
+
+  const { state } = await staff.call("content.open", { collection: "front", id: "front" });
+  await staff.call("content.save_draft", {
+    collection: "front",
+    id: "front",
+    language: "en",
+    values: { headline: "By staff" },
+    seo: null,
+    revision: state?.revision ?? null,
+  });
+  await writeEntry("front/texts", { fields: { headline: "Again", opens: "10:00" } });
+  expect(await run("front", "front", "--publish")).toMatchObject({ left: ["texts"] });
+});
+
+const listStock = async () =>
+  (await staff.call("records.list", { collection: "stock", show: "all", ...listing })).items;
+
+it("brings a spreadsheet in once, however often it is imported", async () => {
+  await run("authors", "authors", "--publish");
+  const table = (...rows: string[]) =>
+    folder.write("sheets/stock.csv", `\uFEFF${rows.join("\r\n")}\r\n`);
+  await table(
+    "name;left;price;fresh;writerId",
+    '"Beans; ""red""";12;1,50;oui;maria',
+    "Rice;3;;non;",
+    "Milk;7;2 EUR;yes;",
+  );
+  expect(await run("stock", "sheets")).toMatchObject({ new: ['Beans; "red"', "Rice", "Milk"] });
+  expect(await run("stock", "sheets")).toMatchObject({ new: [], same: { length: 3 } });
+  const known = new Map((await listStock()).map((record) => [record.title, record]));
+  expect(known.get('Beans; "red"')?.values).toMatchObject({
+    left: 12,
+    price: { $money: [150, "EUR"] },
+    fresh: true,
+    writerId: expect.any(String),
+  });
+
+  const rice = known.get("Rice");
+  if (!rice) throw new Error("There is no rice.");
+  await staff.call("records.change", {
+    collection: "stock",
+    id: rice.id,
+    version: rice.version,
+    values: { left: 1 },
+  });
+  await table("name;left;fresh", "Rice;5;non", "Milk;8;oui");
+  expect(await run("stock", "sheets")).toMatchObject({ changed: ["Milk"], left: ["Rice"] });
+  const after = (await listStock()).map(({ title, values }) => [title, values["left"]]);
+  expect(Object.fromEntries(after)).toEqual({ 'Beans; "red"': 12, Rice: 1, Milk: 8 });
+});
+
+it("names the line of every mistake in a spreadsheet, and saves nothing", async () => {
+  const before = await listStock();
+  await folder.write(
+    "wrong/stock.csv",
+    "name,left,colour,writerId\nPlums,many,,\nPears,-1,,\nFigs,2,,nobody\nPlums,3,,\n",
+  );
+  const { stderr } = await folder.pakshi("import", "stock", "wrong", "--local");
+  for (const mistake of [
+    'stock.csv: has a column "colour"',
+    "stock.csv line 2: left needs a number",
+    "stock.csv line 3: left can't be below 0",
+    'stock.csv line 4: writerId names "nobody", which isn\'t in authors',
+    'stock.csv line 5: has the same name as line 2: "Plums"',
+  ])
+    expect(stderr).toContain(mistake);
+  expect(await listStock()).toEqual(before);
+
+  await folder.write("wrong/visits.csv", "day\n2027-01-01\n");
+  const { stderr: why } = await folder.pakshi("import", "visits", "wrong", "--local");
+  expect(why).toContain('Add a column "id"');
 });

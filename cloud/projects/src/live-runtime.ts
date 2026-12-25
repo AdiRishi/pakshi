@@ -22,6 +22,16 @@ export const linkForOwner = Effect.fn("linkForOwner")(function* (project: Projec
   return yield* open(label, { live: true }).linkForOwner(email);
 });
 
+/** A link with which somebody signs in on the project's site without a code. */
+export const linkForAccount = Effect.fn("linkForAccount")(function* (
+  project: Project,
+  email: string,
+) {
+  const { label, database } = yield* findLiveRuntime(project);
+  const open = yield* openRuntime(project, database);
+  return yield* open(label, { live: true }).linkForAccount(email);
+});
+
 /**
  * Where the project's Runtime is, and the headers with which it takes orders, as `openLiveRuntime`
  * in `@repo/deploy` gives them for a site in its owner's account. Whoever has them can do everything

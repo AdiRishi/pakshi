@@ -1,9 +1,13 @@
 import { Database } from "@repo/runtime";
+import { call } from "@repo/runtime/contract";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import { Storage } from "./storage.ts";
 import { dropUpload } from "./uploads/finish.ts";
+
+export const cleanUpJob = call("files.clean_up", { input: {}, output: Schema.Void });
 
 const keepUnused = 86_400_000;
 /** R2 forgets the parts of an upload by itself after seven days. */

@@ -94,13 +94,11 @@ it("carries an account from its first code to its last event", async () => {
   // Two days later, the account can only be deleted after a fresh sign-in.
   const old = cookies.get("__Host-pakshi-session");
   await visit("/account/delete", {});
-  await visit("/sign-in", { email: asha, returnTo: "/pakshi/account/delete" });
-  const again = await vi.waitFor(async () => {
-    await settle();
-    const [, email] = await emails();
-    return /\d{4} \d{4}/u.exec(email?.text ?? "")?.[0] ?? "";
-  });
-  await visit("/sign-in/code", { code: again });
+  // This time with a link that the command line makes.
+  const linked = await deployer.post("/deploy/sign-in", JSON.stringify({ email: asha }));
+  const { url } = await linked.json<{ url: string }>();
+  expect(url).toContain("https://site.example/pakshi/sign-in/link?");
+  await visit("/sign-in/link", { token: new URL(url).searchParams.get("token") ?? "" });
   expect(cookies.get("__Host-pakshi-session")).not.toBe(old);
   await visit("/account/delete", {});
   expect(await ask("accounts.current", {})).toEqual({ ok: null });

@@ -5,7 +5,17 @@ import type { CollectionDefinition, Json, SiteDefinition, WireMoney } from "@rep
 import { Email, type NewEmail } from "@repo/email";
 import { Files } from "@repo/files";
 import { Colours, pagesModule } from "@repo/pages";
-import { Call, Database, Events, Jobs, Limits, Refusal, Site, type Visitor } from "@repo/runtime";
+import {
+  Call,
+  Database,
+  Events,
+  Jobs,
+  Limits,
+  Refusal,
+  Site,
+  type TextLanguage,
+  type Visitor,
+} from "@repo/runtime";
 import {
   activateRelease,
   addRelease,
@@ -160,7 +170,13 @@ export async function openSite({ definition: site = definition, bankIs }: Option
           () => signedOut,
         ),
         query: Effect.map(id, (name) => sql<object>`SELECT ${name}`),
-      }).pipe(Context.add(Accounts, { describe, exists: () => sql<object>`SELECT 1` }));
+      }).pipe(
+        Context.add(Accounts, {
+          describe,
+          findByEmail: (email) => Effect.succeed(email.split("@")[0] ?? null),
+          exists: () => sql<object>`SELECT 1`,
+        }),
+      );
     }),
   );
   const noFiles = Layer.succeed(Files, {
@@ -168,6 +184,7 @@ export async function openSite({ definition: site = definition, bankIs }: Option
     readBytes: () => Effect.undefined,
     use: () => [],
     forget: () => Effect.runSync(Effect.die(new Error("Nothing is deleted for good here."))),
+    erase: () => Effect.succeed([]),
     usersOf: () => Effect.succeed([]),
     describe: () => Effect.succeed(new Map()),
   });
@@ -204,6 +221,8 @@ export async function openSite({ definition: site = definition, bankIs }: Option
           },
         });
       return Providers.of({
+        about: (name) => ({ title: name, settings: {}, learnsAddress: true }),
+        missing: () => Effect.succeed([]),
         get: (name) => Effect.sync(() => ({ ...provider(name === "by_link"), ...bankIs, account })),
         connect: () => Effect.void,
       });
@@ -237,7 +256,7 @@ export async function openSite({ definition: site = definition, bankIs }: Option
   const runtime = <A, E>(work: Effect.Effect<A, E, Services>) =>
     Effect.runPromise(atTime(() => now, Effect.provideContext(work, context)));
 
-  const module = paymentsModule(() => []);
+  const module = paymentsModule((title) => ({ title, settings: {}, learnsAddress: true }));
   await runtime(
     migrate([
       { module: "releases", migrations: releaseMigrations },
@@ -262,6 +281,7 @@ export async function openSite({ definition: site = definition, bankIs }: Option
   const during = async <A, E>(
     work: Effect.Effect<A, E, Services | Call>,
     visitor: Visitor | null = null,
+    language: TextLanguage = "en",
   ) => {
     const call = Call.of({
       release,
@@ -271,7 +291,7 @@ export async function openSite({ definition: site = definition, bankIs }: Option
         name: "Mira",
         email: "mira@school.example",
         areas: ["money"],
-        language: "en",
+        language,
       },
       extension: null,
       files: [],
@@ -381,7 +401,8 @@ export async function openSite({ definition: site = definition, bankIs }: Option
     data: (name: string, input: Json) => during(siteCalls.run(name, input)),
     has: (account: string, collection: string, id = "all") =>
       during(siteCalls.run("access.has", { collection, id, accountId: account })),
-    staff: (name: string, input: Json) => during(staffCalls.run(name, input)),
+    staff: (name: string, input: Json, language?: TextLanguage) =>
+      during(staffCalls.run(name, input), null, language),
     /** The owner sets the keys of another merchant account. */
     useAccount: (name: string) => {
       account = name;

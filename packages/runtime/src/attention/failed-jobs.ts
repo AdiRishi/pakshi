@@ -10,11 +10,16 @@ import { staffRefusal } from "../refusal.ts";
 import type { Words } from "../words.ts";
 import type { FailedWork, Noticed } from "./attention.ts";
 
-const Failed = Schema.Struct({
-  id: Schema.String,
-  name: Schema.String,
-  payload: Schema.fromJsonString(Schema.Json),
+const job = { name: Schema.String, payload: Schema.fromJsonString(Schema.Json) };
+const Failed = Schema.Struct({ ...job, id: Schema.String });
+/** One job, or all that failed for one reason. The payload is that of the last one. */
+const Listed = Schema.Struct({
+  ...job,
+  ids: Schema.fromJsonString(Schema.NonEmptyArray(Schema.String)),
   status: Schema.Literals(["retrying", "failed"]),
+  words: Schema.NullOr(
+    Schema.fromJsonString(Schema.Struct({ en: Schema.String, fr: Schema.String })),
+  ),
   failed_at: Schema.Int,
 });
 
@@ -53,59 +58,71 @@ const explain = <Services>(
 export const failedJobs = <Services>(modules: readonly Module<Services>[]) =>
   Effect.gen(function* () {
     const { sql } = yield* Database;
+    const many = new Map(modules.flatMap(({ explainMany = {} }) => Object.entries(explainMany)));
+    const names = JSON.stringify([...many.keys()]);
     const read = SqlSchema.findAll({
       Request: Schema.Void,
-      Result: Failed,
-      execute: () => sql`SELECT id, name, payload, status, failed_at FROM pakshi_jobs_failed
-        ORDER BY failed_at DESC LIMIT 20`,
+      Result: Listed,
+      // Beside `max`, SQLite takes the other columns from the row that has it.
+      execute: () => sql`SELECT name, payload, status, words, max(failed_at) AS failed_at,
+          json_group_array(id) AS ids FROM pakshi_jobs_failed
+        GROUP BY CASE WHEN name IN (SELECT value FROM json_each(${names}))
+          THEN name || status || error || coalesce(words, '') ELSE id END
+        ORDER BY max(failed_at) DESC LIMIT 20`,
     });
     const rows = yield* read().pipe(Effect.catchTag("SchemaError", Effect.die));
-    return rows.map((row): Noticed => {
-      const { area, title, advice } = explain(modules, row);
-      const isOver = row.status === "failed";
+    return rows.map(({ ids, status, words, failed_at, ...job }): Noticed => {
+      const { area, title, advice } = explain(modules, job);
+      const isOver = status === "failed";
       const next = isOver ? over : goesOn;
+      const why = words ?? advice;
       return {
         area,
         section: "problem",
-        title,
-        detail: advice === undefined ? next : together(next, advice),
+        title: ids.length > 1 ? (many.get(job.name)?.(ids.length) ?? title) : title,
+        detail: why === undefined ? next : together(next, why),
         count: null,
-        at: row.failed_at,
+        at: failed_at,
         by: null,
         opens: null,
-        ...(isOver ? { failedJob: row.id } : undefined),
+        ...(isOver ? { failedJobs: ids } : undefined),
       };
     });
   });
 
-/** Fails unless Pakshi has given this job up and the member of staff who asks can see it. */
-const checkGivenUp = <Services>(modules: readonly Module<Services>[], id: string) =>
+/**
+ * Those of these jobs that Pakshi has given up and that whoever asks can see. A colleague may have
+ * tried some of them again already. It refuses if none is left.
+ */
+const givenUp = <Services>(modules: readonly Module<Services>[], ids: readonly string[]) =>
   Effect.gen(function* () {
     const { sql } = yield* Database;
     const { staff } = yield* Call;
     const read = SqlSchema.findAll({
       Request: Schema.Void,
       Result: Failed,
-      execute: () => sql`SELECT id, name, payload, status, failed_at FROM pakshi_jobs_failed
-        WHERE id = ${id} AND status = 'failed'`,
+      execute: () => sql`SELECT id, name, payload FROM pakshi_jobs_failed
+        WHERE id IN (SELECT value FROM json_each(${JSON.stringify(ids)})) AND status = 'failed'`,
     });
-    const [job] = yield* read().pipe(Effect.catchTag("SchemaError", Effect.die));
-    if (job && staff?.areas.includes(explain(modules, job).area)) return;
+    const jobs = yield* read().pipe(Effect.catchTag("SchemaError", Effect.die));
+    const theirs = jobs.filter((job) => staff?.areas.includes(explain(modules, job).area));
+    if (theirs.length) return theirs.map(({ id }) => id);
     return yield* staffRefusal("not_found", {
       en: "This isn't there any more. Somebody else may have tried it again.",
       fr: "Ce n'est plus là. Quelqu'un d'autre l'a peut-être relancé.",
     });
   });
 
-export const runAgain = <Services>(modules: readonly Module<Services>[], id: string) =>
+export const runAgain = <Services>(modules: readonly Module<Services>[], ids: readonly string[]) =>
   Effect.gen(function* () {
-    yield* checkGivenUp(modules, id);
-    yield* (yield* Jobs).runAgain(id);
+    const jobs = yield* Jobs;
+    yield* jobs.runAgain(yield* givenUp(modules, ids));
   });
 
-export const dismiss = <Services>(modules: readonly Module<Services>[], id: string) =>
+export const dismiss = <Services>(modules: readonly Module<Services>[], ids: readonly string[]) =>
   Effect.gen(function* () {
-    yield* checkGivenUp(modules, id);
     const { sql } = yield* Database;
-    yield* sql`DELETE FROM pakshi_jobs_failed WHERE id = ${id}`;
+    const these = JSON.stringify(yield* givenUp(modules, ids));
+    yield* sql`DELETE FROM pakshi_jobs_failed
+      WHERE id IN (SELECT value FROM json_each(${these}))`;
   });

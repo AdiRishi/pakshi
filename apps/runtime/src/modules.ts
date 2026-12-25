@@ -18,7 +18,7 @@ import {
 import { searchModule, type SearchIndex } from "@repo/search/runtime";
 import { staffModule } from "@repo/staff/runtime";
 
-import { settingsOf } from "./providers.ts";
+import { aboutProvider } from "./providers.ts";
 
 type Services = Database | Jobs | Site | Collections | Published | Providers | SearchIndex;
 
@@ -34,7 +34,7 @@ export const modules: readonly Module<Services>[] = [
   pagesModule,
   accountsModule,
   accessModule,
-  paymentsModule(settingsOf),
+  paymentsModule(aboutProvider),
   searchModule,
   staffModule,
   attentionModule,

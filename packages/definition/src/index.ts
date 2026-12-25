@@ -16,10 +16,10 @@ export {
 } from "./deployers.ts";
 export type { EmailRefused, OutgoingEmail } from "./email.ts";
 export { exportWaitSeconds } from "./export-wait.ts";
-export type { FieldDefinition, FieldKind, Fields } from "./fields.ts";
+export type { BlockLabels, FieldDefinition, FieldKind, Fields } from "./fields.ts";
 export { acceptedFormats, type FormatRange, refuseFormat, siteFormat } from "./format.ts";
 export { formInputs } from "./form-inputs.ts";
-export { labelOf } from "./labels.ts";
+export { blockLabelOf, labelOf } from "./labels.ts";
 export { hiddenFields, startOf } from "./show-if.ts";
 export type {
   CapacityRule,
@@ -28,6 +28,8 @@ export type {
   SiteDefinition,
   Where,
 } from "./site.ts";
+export { isTimeOfDay } from "./time-of-day.ts";
+export { fieldIn, fieldsIn, isTranslated } from "./translated.ts";
 export { newSecret, sha256 } from "./secrets.ts";
 export { deadQueueEnding, embedding, jobRetries, workerCompatibility } from "./workers.ts";
 export {

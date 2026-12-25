@@ -77,4 +77,10 @@ export const dataMigrations: Migrations = [
       language TEXT NOT NULL) STRICT, WITHOUT ROWID`,
     `CREATE INDEX pakshi_old_paths_entry ON pakshi_old_paths (collection, entry)`,
   ],
+  [
+    /* Also only used inside a batch: the records that it takes out for good. */
+    `CREATE TABLE pakshi_erased (
+      collection TEXT NOT NULL, id TEXT NOT NULL,
+      PRIMARY KEY (collection, id)) STRICT, WITHOUT ROWID`,
+  ],
 ];

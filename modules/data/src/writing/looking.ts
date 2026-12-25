@@ -73,7 +73,7 @@ export const describe = Effect.fnUntraced(function* (records: readonly RecordNam
     return sql
       .unsafe<SavedRow>(
         `SELECT ${columnsOf(collection, "e", true)} FROM ${identifier(collection.table)} e
-          WHERE e.id IN (SELECT value FROM json_each(?)) ORDER BY e.created_at, e.id`,
+          WHERE e.id IN (SELECT value FROM json_each(?)) ORDER BY e.created_at, e.rowid`,
         [JSON.stringify(ids)],
       )
       .pipe(

@@ -2,6 +2,7 @@ import { expect } from "@playwright/test";
 import { it } from "vitest";
 
 import {
+  addClub,
   addPerson,
   advanceTo,
   emails,
@@ -154,7 +155,11 @@ it("confirms a booking on one of the days that the family offered", async () => 
     },
   });
   const page = await openStudio();
-  await page.getByRole("link", { name: "School visits" }).first().click();
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: /School visits/u })
+    .click();
+  await expect(page.getByRole("radio", { name: /^Waiting/u })).toBeChecked();
   await page.getByRole("link", { name: "The Okafors" }).click();
   await page.getByRole("button", { name: "Confirm a day" }).click();
   // The question stands beside what the family wrote.
@@ -196,6 +201,36 @@ it("looks a family up, gives them access and notes an absence for them", async (
   await page.getByRole("button", { name: "Save" }).click();
   await page.getByRole("link", { name: "Ines Moreau" }).click();
   await expect(page.getByRole("link", { name: /Léa/u })).toBeVisible();
+});
+
+it("adds and invites a parent, and says which club they run", async () => {
+  const clubId = await addClub();
+  const page = await openStudio();
+  await page.getByRole("link", { name: "People" }).click();
+  await page.getByRole("link", { name: "Add someone" }).click();
+  await page.getByLabel("Email", { exact: true }).fill("Noor.Haddad@example");
+  await page.getByLabel("Name").fill("Noor Haddad");
+  await page.getByRole("checkbox", { name: "Tell them by email" }).click();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Write an email address, such as")).toBeVisible();
+  await page.getByLabel("Email", { exact: true }).fill("Noor.Haddad@example.com");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("heading", { name: "Noor Haddad" })).toBeVisible();
+
+  // The person can't change this, and staff can.
+  await page.getByRole("button", { name: "Change" }).click();
+  await page.getByRole("combobox", { name: /Runs the club/u }).click();
+  await page.getByRole("option", { name: "Pottery" }).first().click();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("link", { name: "Pottery" })).toBeVisible();
+
+  const { items } = await staff.call("accounts.list", { search: "noor", cursor: null });
+  const person = await staff.call("accounts.open", { id: items[0]?.id ?? "" });
+  expect(person.values).toMatchObject({ clubId });
+  await settle();
+  const invitation = (await emails()).find(({ to }) => to === "noor.haddad@example.com");
+  const link = /http\S+/u.exec(invitation?.text ?? "")?.[0] ?? "";
+  expect(await visit(new URL(link).pathname)).toContain("Email");
 });
 
 it("answers a message with the person's own email program", async () => {

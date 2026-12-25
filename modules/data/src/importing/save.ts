@@ -2,17 +2,12 @@ import { Database } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
 import type { ImportedEntry, ImportInput } from "../contract/importing.ts";
-import {
-  emptyDraft,
-  findContent,
-  findEntry,
-  storeDraft,
-  writeInto,
-  type Draft,
-} from "../publishing/draft.ts";
+import { emptyDraft, findEntry, storeDraft, writeInto, type Draft } from "../publishing/draft.ts";
 import { publish } from "../publishing/publish.ts";
-import type { Collection } from "../schema/layout.ts";
+import { findCollection } from "../schema/collections.ts";
+import { isContent, type Collection } from "../schema/layout.ts";
 import { keepOldPaths } from "./old-paths.ts";
+import { saveRecord } from "./records.ts";
 import { findImported } from "./standing.ts";
 
 /** The whole entry as a draft. What an earlier import wrote and isn't there any more is gone. */
@@ -41,9 +36,14 @@ export const saveImported = Effect.fn("data.saveImported")(function* ({
   source,
 }: ImportInput<"import.save">) {
   const { sql } = yield* Database;
-  const collection = yield* findContent(name);
+  const collection = yield* findCollection(name);
   const named = { collection: name, id: entry.id };
-  const before = (yield* findImported(named)) ? yield* findEntry(named) : undefined;
+  const known = yield* findImported(named);
+  if (!isContent(collection.definition)) {
+    yield* saveRecord(collection, entry, source, known !== undefined);
+    return null;
+  }
+  const before = known ? yield* findEntry(named) : undefined;
   const draft = yield* draftOf(collection, entry);
   yield* storeDraft(collection, entry.id, draft, before?.revision ?? null, before?.live, [
     sql`INSERT INTO pakshi_imported (collection, entry, source, saved_at)

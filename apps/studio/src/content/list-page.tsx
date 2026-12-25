@@ -162,7 +162,7 @@ function Deleted({ collection }: { collection: Collection }) {
         {query.data?.map(({ id, title, deletedAt }) => (
           <li key={id} className="flex items-center gap-4 py-3">
             <div className="min-w-0 flex-1">
-              <p className="font-medium wrap-anywhere">{title || t("fields.untitled")}</p>
+              <p className="font-medium wrap-anywhere">{title || t("common.untitled")}</p>
               <p className="text-muted text-sm">{formatMoment(deletedAt, clock)}</p>
             </div>
             <Button

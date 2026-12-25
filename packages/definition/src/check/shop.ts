@@ -2,7 +2,9 @@ import type { SiteDefinition } from "../site.ts";
 import { checkFields } from "./fields.ts";
 import { namesIn } from "./path.ts";
 
-export function checkShop(site: Pick<SiteDefinition, "collections" | "payments" | "shop">) {
+export function checkShop(
+  site: Pick<SiteDefinition, "collections" | "languages" | "payments" | "shop">,
+) {
   const { shop, payments } = site;
   if (!shop) return [];
   const problems = checkFields("shop", shop.fields, site, null);

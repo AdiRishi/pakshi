@@ -57,6 +57,8 @@ export type Change = { readonly collection: Collection } & (
       readonly condition: Condition | null;
       /** Goes on when something points at it that would stop anybody else. */
       readonly anyway: boolean;
+      /** Takes it out of the database, also if somebody deleted it before. */
+      readonly forever: boolean;
     }
   /** Makes a deleted one a record again. */
   | { readonly change: "bringBack"; readonly target: Target; readonly version: string }

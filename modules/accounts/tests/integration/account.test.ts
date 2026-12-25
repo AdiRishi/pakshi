@@ -1,3 +1,5 @@
+import type { Json } from "@repo/definition";
+import * as Schema from "effect/Schema";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { accountIn, openSite, signIn, visitorOf } from "../site.ts";
@@ -89,6 +91,39 @@ it("counts every change that comes at the same moment, and refuses what breaks a
   expect(
     await site.ask("accounts.update", { id, changes: { rol: "teacher", name: "Asha" } }),
   ).toMatchObject({ refused: { message: expect.stringContaining("accounts.rol isn't a field") } });
+});
+
+it("lets staff add and invite somebody, and change what the person can't", async () => {
+  const site = await openSite({ accounts: { join: "invited", fields } });
+  const create = (person: Json) => site.ask("accounts.create", { person, invite: true });
+  expect(await create({ email: "asha", school: null })).toMatchObject({
+    refused: { problems: [{ path: "email" }, { path: "school", message: "Please fill this in." }] },
+  });
+  const { id, version = null } = accountIn(
+    await create({ email: " Asha@Home.example ", school: "Hill Road", role: "teacher" }),
+  );
+  const invitations = (await site.emails()).filter(({ to }) => to === asha);
+  expect(invitations).toMatchObject([
+    { text: expect.stringContaining("https://school.example/pakshi/sign-in") },
+  ]);
+  expect(await create({ email: asha, school: "Mill Lane" })).toMatchObject({
+    refused: { code: "duplicate", problems: [{ path: "email" }] },
+  });
+  expect(await site.emails()).toHaveLength(1);
+
+  const browser = site.browser();
+  await signIn(site, browser, asha);
+  const current = () => site.ask("accounts.current", {}, visitorOf(browser));
+  expect(await current()).toMatchObject({ ok: { id, role: "teacher", school: "Hill Road" } });
+  const demote = { id, version, values: { role: "pupil", notes: "Moved up" } };
+  expect(await site.ask("accounts.change", demote)).toMatchObject({
+    ok: { values: { role: "pupil", notes: "Moved up", school: "Hill Road" } },
+  });
+  // They haven't seen what they changed a moment ago.
+  expect(await site.ask("accounts.change", demote)).toMatchObject({
+    refused: { code: "condition" },
+  });
+  expect(await current()).toMatchObject({ ok: { role: "pupil" } });
 });
 
 it("signs out everywhere", async () => {
@@ -207,5 +242,61 @@ it("refuses a release that needs something that accounts don't have", async () =
   await site.deploy({ fields: { school, level: { kind: "number", default: 1 } } });
   expect(await site.ask("accounts.get", { by: { id } })).toMatchObject({
     ok: { school: "Hill Road", level: 1 },
+  });
+});
+
+it("lists all accounts in pages, narrowed by the site's own fields", async () => {
+  const letters = { kind: "boolean", readOnly: true } as const;
+  const partner = { kind: "reference", to: "partners", optional: true, readOnly: true } as const;
+  const site = await openSite({ accounts: { fields: { ...fields, letters, partner } } });
+  const add = (name: string, more: { [field: string]: string | number | boolean }) =>
+    site.ask("accounts.add", {
+      person: { email: `${name}@home.example`, name, school: "Hill Road", ...more },
+    });
+  await add("asha", { letters: true, lessons: 8, partner: "p1" });
+  await add("ravi", { letters: true, role: "teacher" });
+  await add("mira", {});
+  const Page = Schema.Struct({
+    ok: Schema.Struct({
+      items: Schema.Array(
+        Schema.StructWithRest(Schema.Struct({ name: Schema.String }), [
+          Schema.Record(Schema.String, Schema.Json),
+        ]),
+      ),
+      nextCursor: Schema.NullOr(Schema.String),
+    }),
+  });
+  const page = async (where: Json, more: { limit?: number; cursor?: string | null } = {}) => {
+    const input = { where, limit: 100, cursor: null, ...more };
+    return Schema.decodeUnknownSync(Page)(await site.ask("accounts.page", input)).ok;
+  };
+  const names = async (where: Json) => (await page(where)).items.map(({ name }) => name).toSorted();
+
+  expect(await names({})).toEqual(["asha", "mira", "ravi"]);
+  expect(await names({ letters: true })).toEqual(["asha", "ravi"]);
+  // Both kept no answer, so they have the default.
+  expect(await names({ letters: true, role: "pupil" })).toEqual(["asha"]);
+  expect(await names({ lessons: { lt: 5 }, name: { contains: "R" } })).toEqual(["mira", "ravi"]);
+  expect(await names({ role: { in: ["teacher"] }, email: { not: "x@home.example" } })).toEqual([
+    "ravi",
+  ]);
+  expect(await names({ partner: null, letters: true })).toEqual(["ravi"]);
+
+  const first = await page({}, { limit: 2 });
+  const second = await page({}, { limit: 2, cursor: first.nextCursor });
+  expect(second.nextCursor).toBeNull();
+  expect([...first.items, ...second.items].map(({ name }) => name).toSorted()).toEqual([
+    "asha",
+    "mira",
+    "ravi",
+  ]);
+  expect(first.items[0]).not.toHaveProperty("notes");
+  expect(
+    await site.ask("accounts.page", { where: { photo: "x" }, limit: 1, cursor: null }),
+  ).toMatchObject({
+    refused: { message: expect.stringContaining("There is no accounts.photo to filter by") },
+  });
+  expect(await site.ask("accounts.page", { where: {}, limit: 1, cursor: "?" })).toMatchObject({
+    refused: { code: "invalid" },
   });
 });

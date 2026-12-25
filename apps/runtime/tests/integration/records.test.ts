@@ -1,4 +1,5 @@
 import type { SiteDefinition } from "@repo/definition";
+import { createStaffClient } from "@repo/staff-client";
 import { expect, it } from "vitest";
 
 import {
@@ -25,6 +26,19 @@ const desk: SiteDefinition = siteOf({
         source: { kind: "text", readOnly: true, default: "Studio" },
       },
       capacity: [{ max: 2, per: ["day"] }],
+    },
+    referrals: {
+      made: "records",
+      label: "Families",
+      fields: {
+        family: { kind: "text" },
+        status: {
+          kind: "select",
+          options: ["New", "Needs a yes", "Yes", "No"],
+          default: "Needs a yes",
+        },
+      },
+      waiting: { status: "Needs a yes" },
     },
     votes: { made: "records", fields: { vote: { kind: "text" } }, staff: "read" },
     secrets: { made: "records", fields: { token: { kind: "text" } }, staff: "hidden" },
@@ -139,7 +153,7 @@ it("takes a form from a browser without JavaScript, and tells the desk once", as
     303,
     "https://site.example/contact?from=home&sent=enquiries",
   ]);
-  expect(await olga.call("records.count_new", {})).toMatchObject([
+  expect(await olga.call("records.count_waiting", {})).toMatchObject([
     { collection: "enquiries", count: 1 },
   ]);
 
@@ -183,7 +197,47 @@ it("takes a form from a browser without JavaScript, and tells the desk once", as
     handled: true,
   });
   expect(handled.handled).toMatchObject({ by: "Olga" });
-  expect(await olga.call("records.count_new", {})).toEqual([]);
+  expect(await olga.call("records.count_waiting", {})).toEqual([]);
+});
+
+it("tells staff how many records wait for them, until somebody has dealt with them", async () => {
+  await openSite(desk);
+  const olga = await openAsOwner();
+  const add = (family: string) =>
+    olga.call("records.create", {
+      collection: "referrals",
+      id: crypto.randomUUID(),
+      values: { family },
+    });
+  const [okafor, patel] = [await add("Okafor"), await add("Patel")];
+  await olga.call("records.create", {
+    collection: "referrals",
+    id: crypto.randomUUID(),
+    values: { family: "Moreau", status: "New" },
+  });
+  const waiting = async () =>
+    (await olga.call("attention.list", {})).filter(({ section }) => section === "waiting");
+  expect(await waiting()).toMatchObject([
+    {
+      title: "Families",
+      detail: "Needs a yes",
+      count: 2,
+      opens: { collection: "referrals", where: { status: "Needs a yes" } },
+    },
+  ]);
+
+  const { id, version } = okafor;
+  const values = { status: "Yes" };
+  await olga.call("records.change", { collection: "referrals", id, version, values });
+  expect(await olga.call("records.count_waiting", {})).toEqual([
+    { collection: "referrals", count: 1 },
+  ]);
+  await olga.call("records.delete", {
+    collection: "referrals",
+    id: patel.id,
+    forever: false,
+  });
+  expect(await waiting()).toEqual([]);
 });
 
 it("stops programs, and says so to a person that it takes for one", async () => {
@@ -238,6 +292,7 @@ it("lets staff change what the site allows, and nothing that changed under their
   expect(collections.map(({ name, can }) => [name, can.create, can.change])).toEqual([
     ["classes", true, true],
     ["bookings", true, true],
+    ["referrals", true, true],
     ["votes", false, false],
     ["enquiries", false, false],
   ]);
@@ -261,11 +316,11 @@ it("lets staff change what the site allows, and nothing that changed under their
   ).rejects.toMatchObject({ problems: [{ field: "source" }] });
 
   // Somebody else takes the place of the deleted one, and then there is no way back.
-  await olga.call("records.delete", { collection: "bookings", id: ravi.id });
+  await olga.call("records.delete", { collection: "bookings", id: ravi.id, forever: false });
   const mira = await book(olga, "Mira");
   const back = () => olga.call("records.bring_back", { collection: "bookings", id: ravi.id });
   await expect(back()).rejects.toMatchObject({ code: "full" });
-  await olga.call("records.delete", { collection: "bookings", id: mira.id });
+  await olga.call("records.delete", { collection: "bookings", id: mira.id, forever: false });
   expect(await back()).toMatchObject({ title: "Ravi", deletedAt: null });
   const deleted = await olga.call("records.list", {
     collection: "bookings",
@@ -273,13 +328,17 @@ it("lets staff change what the site allows, and nothing that changed under their
     ...listing,
   });
   expect(deleted.items.map(({ title }) => title)).toEqual(["Mira"]);
+  await olga.call("records.delete", { collection: "bookings", id: mira.id, forever: true });
+  await expect(
+    olga.call("records.open", { collection: "bookings", id: mira.id }),
+  ).rejects.toMatchObject({ code: "not_found" });
 });
 
 it("runs the site's own buttons and reports", async () => {
   await openSite(desk);
   const olga = await openAsOwner();
-  const confirm = (id: string, input: Record<string, string>) =>
-    olga.call("records.run_action", {
+  const confirm = (id: string, input: Record<string, string>, staff: Pick<Studio, "call"> = olga) =>
+    staff.call("records.run_action", {
       collection: "bookings",
       id,
       action: "confirm",
@@ -297,7 +356,11 @@ it("runs the site's own buttons and reports", async () => {
   const nobody = await book(olga, "Nobody");
   await expect(confirm(nobody.id, { day: "2027-03-02" })).rejects.toMatchObject({
     code: "condition",
-    message: "Nobody can't come.",
+    message: "There's no place left in Bookings.",
+  });
+  const french = createStaffClient({ send: olga.send, language: () => "fr" });
+  await expect(confirm(nobody.id, { day: "2027-03-02" }, french)).rejects.toMatchObject({
+    message: "Il n'y a plus de place dans Réservations.",
   });
   const old = await book(olga, "Old", "2026-01-01");
   expect(old.actions).toEqual([]);
@@ -307,4 +370,10 @@ it("runs the site's own buttons and reports", async () => {
 
   const { rows, isCut } = await olga.call("reports.run", { name: "busy" });
   expect([rows.length, isCut, rows[1]]).toEqual([1000, true, { day: "2027-03-01", people: 1 }]);
+  const { name, csv } = await olga.call("reports.export", { name: "busy" });
+  expect(name).toMatch(/^Busy days \d{4}-\d{2}-\d{2}\.csv$/u);
+  const lines = csv.split("\r\n");
+  expect(lines[0]).toBe("\uFEFFDay,People");
+  // The screen stops at a thousand, and the file has the last one too.
+  expect(lines.at(-2)).toBe("2027-03-01,1000");
 });

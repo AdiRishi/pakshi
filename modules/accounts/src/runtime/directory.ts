@@ -18,6 +18,11 @@ export const directoryLayer = Layer.effect(
         const accounts = yield* describeRows(rows);
         return new Map(rows.map(({ id }, place) => [id, accounts[place] ?? {}]));
       }, Effect.provideContext(services)),
+      findByEmail: (email) =>
+        Effect.map(
+          sql<{ id: string }>`SELECT id FROM accounts WHERE email = ${email.toLowerCase()}`,
+          ([found]) => found?.id ?? null,
+        ),
       exists: (id) => sql`SELECT 1 FROM accounts WHERE id = ${id}`,
     });
   }),

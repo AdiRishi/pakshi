@@ -48,12 +48,13 @@ export interface CollectionOptions {
   readonly indexes?: readonly Rule[];
   readonly owned?: boolean;
   readonly staff?: "edit" | "read" | "hidden";
+  readonly waiting?: ValueObject;
   readonly staffQuestions?: boolean;
   readonly notify?: "staff" | readonly string[];
 }
 
 export type Scalar<F extends Fields> = keyof Where<F> & string;
-type OwnedName<O> = O extends true ? "accountId" : never;
+export type OwnedName<O> = O extends true ? "accountId" : never;
 type ShowIf<F extends Fields> = {
   readonly [K in keyof F]?: F[K] extends { optional: true }
     ? Where<Omit<F, K>>
@@ -105,12 +106,7 @@ export function content<
    * The most that staff can plan, such as one film at a time in a hall. Studio refuses to publish what
    * doesn't fit, and names what is in the way. The rules are those of `records()`.
    */
-  capacity?: Q &
-    (Q extends readonly CapacityRule[]
-      ? { readonly [I in keyof Q]: Q[I] extends CapacityRule ? CapacityProblems<F, Q[I]> : unknown }
-      : Q extends CapacityRule
-        ? CapacityProblems<F, Q>
-        : never);
+  capacity?: Q & CapacityProblems<F, Q, false>;
   indexes?: readonly (Scalar<F> | readonly Scalar<F>[])[];
 }): Collection<"content", F, [], false, Q, string, [G] extends [never] ? false : true>;
 export function content(options: { readonly fields: Fields }) {
@@ -157,13 +153,15 @@ export function records<
    *
    * - `{ max: { classId: "places" } }`: for each class, the number that staff put in its `places`.
    * - `{ max: 3, per: ["day"] }`: three on each day.
+   *   With `owned: true`, `accountId` can be in it: `per: ["accountId", "month"]`.
    *   A record whose reference in `per` is empty takes no place in that rule: a lesson online needs no room.
    * - `{ max: { dormId: "beds" }, during: ["arrives", "leaves"], counts: "people" }`: at no moment
    *   more than the beds. The last day is free for the next guest. `during` takes two dates or two
    *   times. A record takes as many beds as its `people`. Without `counts`, it takes one.
    *
    * Several rules go in a list, and all of them hold: `[{ max: 1, per: ["teacherId"], during }, { max: 2, during }]`
-   * is a teacher who can't be in two places, and a hall that fits two lessons.
+   * is a teacher who can't be in two places, and a hall that fits two lessons. Give them a `name`, as in
+   * `{ name: "bus", max: 48 }`, and a refusal has it as `rule`, and `left("bus")` asks about one.
    *
    * `when` says which ones take a place, as in `{ max: 1, during, when: { format: "In the hall" } }`. The
    * others take none.
@@ -171,12 +169,7 @@ export function records<
    * A record always takes something: a period that ends when it starts, or a count below 1, is
    * refused as "invalid". A day's hire is `from: "2027-06-05", until: "2027-06-06"`.
    */
-  capacity?: Q &
-    (Q extends readonly CapacityRule[]
-      ? { readonly [I in keyof Q]: Q[I] extends CapacityRule ? CapacityProblems<F, Q[I]> : unknown }
-      : Q extends CapacityRule
-        ? CapacityProblems<F, Q>
-        : never);
+  capacity?: Q & CapacityProblems<F, Q, O>;
   /** Fields that you filter or sort by, and lists of fields that you use together. Without one, a large collection gets slow. */
   indexes?: readonly (
     | Scalar<F>
@@ -187,6 +180,15 @@ export function records<
   )[];
   /** What staff may do in Studio. The default is "edit". */
   staff?: V;
+  /**
+   * The records that staff still have to do something with, as in `{ status: "Needs a yes" }` or
+   * `{ packed: false }`. Studio counts them on its first page and in the menu, and its list has the
+   * options of that field as tabs. Change the field when it's done, and the record leaves the count.
+   */
+  waiting?: Where<F> &
+    (V extends "hidden"
+      ? Problem<'staff: "hidden" keeps staff from seeing these records, so nobody would find what waits. Remove one of the two.'>
+      : unknown);
 }): Collection<"records", F, U, O, Q, V>;
 export function records(options: { readonly fields: Fields }) {
   return keep("records", options);

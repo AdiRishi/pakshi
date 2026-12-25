@@ -34,10 +34,12 @@ const planOf = ({
 
 export const newPlan = ({
   creates = false,
+  first = null,
   ...plan
-}: Differs & { creates?: boolean }): NewPlan => ({
+}: Differs & { creates?: boolean; first?: number | null }): NewPlan => ({
   ...planOf(plan),
   creates,
+  first,
 });
 
 /** A plan that somebody pays, with 20 days left of the month that they paid for. */

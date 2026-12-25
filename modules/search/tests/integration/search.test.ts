@@ -117,6 +117,27 @@ it("looks in the language of the visitor, also for words without spaces or accen
   expect(await passage("図書館", "fr")).toBeUndefined();
 });
 
+it("finds an entry by the words in the site's own blocks inside a text", async () => {
+  const lines: FieldDefinition = { kind: "list", fields: { fact: text } };
+  const body: FieldDefinition = { kind: "richText", blocks: { facts: { title: text, lines } } };
+  const site = await openSite(
+    siteOf({ stories: { body } }, { search: { stories: ["body"] } }),
+    wordsOnly,
+  );
+  const values = { title: "Who paid", lines: [{ id: "a", fact: "The harbour board" }] };
+  const document = {
+    type: "doc",
+    content: [
+      { type: "paragraph", content: [{ type: "text", text: "A new quay." }] },
+      { type: "block", attrs: { id: "b", block: "facts", values } },
+    ],
+  };
+  await site.publish("stories", { body: { $text: { document, plain: "" } } });
+  await site.settle();
+  expect((await site.find("harbour board"))[0]?.passage.text).toContain("The harbour board");
+  expect(await site.find("quay")).toHaveLength(1);
+});
+
 it("shows only words that visitors can read now", async () => {
   const bookOf = (notes: FieldDefinition) =>
     siteOf(

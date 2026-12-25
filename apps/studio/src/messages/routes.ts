@@ -1,16 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
 import { createRoute } from "@tanstack/react-router";
 import { Mail } from "lucide-react";
 
 import { readView } from "../listing/view.ts";
-import { countsQuery } from "../records/data.ts";
+import { useWaitingIn } from "../records/data.ts";
 import { lazyPage } from "../shell/part.ts";
 import { shellRoute } from "../shell/route.ts";
-
-const waitingIn = (form: string) =>
-  function useWaiting() {
-    return useQuery(countsQuery).data?.find(({ collection }) => collection === form)?.count ?? 0;
-  };
 
 const root = createRoute({
   getParentRoute: () => shellRoute,
@@ -24,7 +18,7 @@ const root = createRoute({
           label,
           icon: Mail,
           link: { to: "/messages/$form", params: { form: name } },
-          useWaiting: waitingIn(name),
+          useWaiting: () => useWaitingIn(name),
         })),
   },
 });

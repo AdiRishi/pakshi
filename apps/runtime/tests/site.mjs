@@ -1,10 +1,20 @@
 /** Stands in for a site. It remembers what the Runtime asked, and fails once if a handler says so. */
 let failed = false;
 const seen = [];
+/** As the Runtime refused something that the button did, with the words that it has for staff. */
+const full = {
+  _tag: "Refusal",
+  code: "full",
+  message: "There's no place left in Bookings.",
+  words: {
+    en: "There's no place left in Bookings.",
+    fr: "Il n'y a plus de place dans Réservations.",
+  },
+};
 const answers = {
   "action:bookings.confirm": ({ record, input, staff }) =>
     record.name === "Nobody"
-      ? { refused: "Nobody can't come." }
+      ? { refused: full }
       : { message: `${record.name} comes on ${input.day}, says ${staff.name}.` },
   "report:busy": () =>
     Array.from({ length: 1001 }, (_, index) => ({ day: "2027-03-01", people: index })),

@@ -177,7 +177,7 @@ it("is fair in 20,000 random series of changes: everybody pays for the days that
         const { agreed, have } = member;
         const end = have.paid.until;
         use(end);
-        const plan = agreed?.plan ?? { ...have, creates: false };
+        const plan = agreed?.plan ?? { ...have, creates: false, first: null };
         begins(plan, agreed?.begins ?? begin(plan, [], { ...zone, now: end }));
       }
       use(until);
@@ -191,6 +191,7 @@ it("is fair in 20,000 random series of changes: everybody pays for the days that
         record: null,
         creates: false,
         amount: prices[name][every],
+        first: null,
         currency: "GBP",
         every,
         buyer: ann,

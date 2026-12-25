@@ -10,6 +10,7 @@ const sale = (change: Partial<Sale>): Sale => ({
   opens: null,
   until: null,
   every: null,
+  first: null,
   for: null,
   once: null,
   ...change,

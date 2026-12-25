@@ -105,7 +105,7 @@ export function Picker({
             <Combobox.List className="max-h-[min(18rem,var(--available-height))] overflow-y-auto overscroll-contain p-1.5 data-empty:hidden">
               {(choice: Choice) => (
                 <Combobox.Item key={choice.id} value={choice} className={optionClass}>
-                  {choice.title || t("fields.untitled")}
+                  {choice.title || t("common.untitled")}
                 </Combobox.Item>
               )}
             </Combobox.List>

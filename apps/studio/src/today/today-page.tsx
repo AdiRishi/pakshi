@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, type LinkProps } from "@tanstack/react-router";
 import { ChevronRight, ExternalLink } from "lucide-react";
-import type { ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ask, type Answer } from "../api.ts";
@@ -12,14 +12,22 @@ import { formatRecent, formatTime, nameDay } from "../format/dates.ts";
 import { useNow } from "../format/now.ts";
 import { useMe } from "../shell/me.ts";
 import { useMenu } from "../shell/menu.ts";
+import { loadPart } from "../shell/part.ts";
 import { useClock, useSite, type Site } from "../shell/site.ts";
-import { FailedWork } from "./failed-work.tsx";
+
+const FailedWork = lazy(async () => ({
+  default: (await loadPart(() => import("./failed-work.tsx"))).FailedWork,
+}));
 
 type Item = Answer<"attention.list">[number];
 
 /** Where an item leads, or nothing if this person doesn't see that part. */
 function linkOf({ opens }: Item, { collections }: Site): LinkProps | undefined {
-  if (!opens || !("collection" in opens)) return undefined;
+  if (!opens) return undefined;
+  if (opens.place === "payments") return { to: "/payments" };
+  if (opens.place === "payment") return { to: "/payments/$id", params: { id: opens.id } };
+  if (opens.place === "subscription")
+    return { to: "/payments/memberships/$id", params: { id: opens.id } };
   const collection = collections.find(({ name }) => name === opens.collection);
   if (!collection) return undefined;
   const { name, made } = collection;
@@ -30,7 +38,11 @@ function linkOf({ opens }: Item, { collections }: Site): LinkProps | undefined {
       : { to: "/messages/$form/$id", params: { form: name, id } };
   if (made === "records")
     return id === undefined
-      ? { to: "/records/$collection", params: { collection: name } }
+      ? {
+          to: "/records/$collection",
+          params: { collection: name },
+          search: opens.place === "collection" && opens.where ? { where: opens.where } : {},
+        }
       : { to: "/records/$collection/$id", params: { collection: name, id } };
   return id === undefined
     ? {
@@ -42,11 +54,12 @@ function linkOf({ opens }: Item, { collections }: Site): LinkProps | undefined {
 }
 
 export function TodayPage() {
-  const { t } = useTranslation();
+  const { t } = useTranslation("start");
   const clock = useClock();
   const { name, address } = useSite();
   const me = useMe();
-  const query = useQuery({ ...ask("attention.list", {}), refetchInterval: 60_000 });
+  // An email that failed is here some seconds after somebody pressed a button that sends it.
+  const query = useQuery({ ...ask("attention.list", {}), staleTime: 0, refetchInterval: 15_000 });
   const today = new Date(useNow()).toLocaleDateString(clock.locale, {
     weekday: "long",
     day: "numeric",
@@ -114,18 +127,18 @@ function Row({
   );
 }
 
-const keyOf = ({ section, title, opens, at, failedJob }: Item) =>
-  failedJob ?? [section, title, JSON.stringify(opens), at].join(" ");
+const keyOf = ({ section, title, opens, at, failedJobs }: Item) =>
+  failedJobs?.[0] ?? [section, title, JSON.stringify(opens), at].join(" ");
 
 /** What somebody has to do. How many there are is what they look for, so it comes first. */
 function Waiting({ items }: { items: readonly Item[] }) {
-  const { t } = useTranslation();
+  const { t } = useTranslation("start");
   const site = useSite();
   return (
     <section aria-label={t("today.waitingLabel")}>
       <ul className="border-line divide-line divide-y border-y">
         {items.map((item) => {
-          const { section, title, detail, count, failedJob } = item;
+          const { section, title, detail, count, failedJobs } = item;
           return (
             <li key={keyOf(item)}>
               <Row
@@ -154,7 +167,11 @@ function Waiting({ items }: { items: readonly Item[] }) {
                   <ChevronRight aria-hidden className="text-control size-5 shrink-0" />
                 )}
               </Row>
-              {failedJob !== undefined && <FailedWork id={failedJob} title={title} />}
+              {failedJobs && (
+                <Suspense>
+                  <FailedWork ids={failedJobs} title={title} />
+                </Suspense>
+              )}
             </li>
           );
         })}
@@ -165,7 +182,7 @@ function Waiting({ items }: { items: readonly Item[] }) {
 
 /** What happens by itself, on the days when it does. */
 function Next({ items }: { items: readonly Item[] }) {
-  const { t } = useTranslation();
+  const { t } = useTranslation("start");
   const clock = useClock();
   const days = Map.groupBy(
     items.filter((item) => item.at !== null),
@@ -189,7 +206,7 @@ function Next({ items }: { items: readonly Item[] }) {
                       {formatTime(item.at ?? 0, clock)}
                     </span>
                     <span className="wrap-anywhere">
-                      {t("today.goesOnline", { title: item.title || t("fields.untitled") })}
+                      {t("today.goesOnline", { title: item.title || t("common.untitled") })}
                     </span>
                   </Row>
                 </li>
@@ -203,7 +220,7 @@ function Next({ items }: { items: readonly Item[] }) {
 }
 
 function Lately({ items }: { items: readonly Item[] }) {
-  const { t } = useTranslation();
+  const { t } = useTranslation("start");
   const clock = useClock();
   if (!items.length) return null;
   return (
@@ -216,7 +233,7 @@ function Lately({ items }: { items: readonly Item[] }) {
               item={item}
               className="-mx-3 flex items-baseline justify-between gap-4 rounded-lg px-3 py-2.5"
             >
-              <span className="min-w-0 wrap-anywhere">{item.title || t("fields.untitled")}</span>
+              <span className="min-w-0 wrap-anywhere">{item.title || t("common.untitled")}</span>
               <span className="text-muted shrink-0 text-sm">
                 {[item.by, item.at !== null && formatRecent(item.at, clock)]
                   .filter(Boolean)
@@ -232,7 +249,7 @@ function Lately({ items }: { items: readonly Item[] }) {
 
 /** The first day. Nothing has happened, so it says where to begin. */
 function Beginning() {
-  const { t } = useTranslation();
+  const { t } = useTranslation("start");
   const places = useMenu().filter(({ group }) => group === "website" || group === "daily");
   if (!places.length) return <p className="max-w-[50ch] text-pretty">{t("today.noAccess")}</p>;
   return (

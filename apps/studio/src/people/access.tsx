@@ -47,7 +47,7 @@ export function Access({ accountId, name }: AccessProps) {
   const whatIs = ({ collection, opens }: Grant) =>
     opens === everything
       ? t("access.everythingIn", { label: labelOf(collection) })
-      : `${titleIn(titles, collection, opens) || t("fields.untitled")}, ${labelOf(collection)}`;
+      : `${titleIn(titles, collection, opens) || t("common.untitled")}, ${labelOf(collection)}`;
 
   return (
     <Section

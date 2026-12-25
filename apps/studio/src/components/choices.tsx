@@ -1,6 +1,6 @@
 import { Radio } from "@base-ui/react/radio";
 import { RadioGroup } from "@base-ui/react/radio-group";
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
 
 interface ChoicesProps<Value extends string> {
   label: string;
@@ -60,8 +60,16 @@ export function Segments<Value extends string>({
 }: Omit<ChoicesProps<Value>, "options"> & {
   options: readonly { value: Value; label: string; count?: number | undefined }[];
 }) {
+  const group = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // On a phone, the chosen one can be outside the screen.
+    group.current
+      ?.querySelector("[data-checked]")
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [value]);
   return (
     <RadioGroup
+      ref={group}
       aria-label={label}
       value={value}
       onValueChange={(next: Value) => onChange(next)}

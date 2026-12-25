@@ -123,6 +123,13 @@ export const deploymentCalls = <E, R>({ ask }: RuntimeAsker<E, R>) => ({
       HttpClientRequest.post("/deploy/owner").pipe(HttpClientRequest.bodyJsonUnsafe({ email })),
       Link,
     ),
+  /** Lets somebody sign in on the site without a code. */
+  linkForAccount: (email: string) =>
+    ask(
+      "make a link for signing in",
+      HttpClientRequest.post("/deploy/sign-in").pipe(HttpClientRequest.bodyJsonUnsafe({ email })),
+      Link,
+    ),
   /** On Pakshi Cloud, opens a page of the site that visitors don't get yet. */
   openCandidate: (path: string) =>
     ask(

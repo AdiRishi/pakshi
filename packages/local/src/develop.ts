@@ -1,8 +1,10 @@
-import { writeFile } from "node:fs/promises";
-import type { AddressInfo } from "node:net";
+import { once } from "node:events";
+import { readFile, writeFile } from "node:fs/promises";
+import { createServer, type AddressInfo } from "node:net";
+import { setTimeout as delay } from "node:timers/promises";
 
 import type { OutgoingEmail, SiteDefinition } from "@repo/definition";
-import type { ViteDevServer } from "vite";
+import type { Connect, ViteDevServer } from "vite";
 
 import { studioFiles } from "./bundled-runtime.ts";
 import { localKeyFile } from "./key-file.ts";
@@ -32,12 +34,29 @@ interface Options {
   readonly secrets: ReadonlySet<string>;
 }
 
+/** The port that Studio had here before, because a browser keeps its settings for each port. */
+async function findPort() {
+  try {
+    const { url }: { url: string } = JSON.parse(await readFile(localKeyFile, "utf8"));
+    const port = Number(new URL(url).port);
+    const probe = createServer().listen(port, "127.0.0.1");
+    await once(probe, "listening");
+    probe.close();
+    await once(probe, "close");
+    return port;
+  } catch {
+    // The site is new, or something else uses that port. With 0, any free one.
+    return 0;
+  }
+}
+
 async function start({ worker, secret, name }: Options, address: string): Promise<Development> {
   const runtime = await startLocalRuntime({
     worker,
     studioFiles: studioFiles(),
     secret,
     address,
+    port: await findPort(),
     storage: ".pakshi/data",
     sharedAs: name,
     async site(request) {
@@ -49,6 +68,15 @@ async function start({ worker, secret, name }: Options, address: string): Promis
     },
   });
   return { runtime, address, definition: "", emailsSeen: 0 };
+}
+
+let keyBefore = "";
+/** Lets a command in another process reach the Runtime, such as `pakshi import --local`. */
+async function writeKey({ url, deployerKey }: LocalRuntime) {
+  const key = await deployerKey();
+  if (key !== keyBefore)
+    await writeFile(localKeyFile, JSON.stringify({ url, key }), { mode: 0o600 });
+  keyBefore = key;
 }
 
 /** The Runtime puts the site's address into emails, so it starts again if Vite takes another port. */
@@ -68,9 +96,17 @@ const describeEmail = ({ to, subject, text }: OutgoingEmail) =>
  * that are due. The site's definition is read again after every change.
  */
 export async function develop(server: ViteDevServer, options: Options) {
-  const { port: wanted } = server.config.server;
-  let development = await startAt(options, `http://localhost:${wanted}`);
   const { logger } = server.config;
+  const { client, ssr } = server.environments;
+  let development = await startAt(options, `http://localhost:${server.config.server.port}`);
+
+  /** Why the Runtime refuses the site as it is now. */
+  let refusal: string | undefined;
+  const showRefusal = () => {
+    if (refusal !== undefined)
+      client.hot.send({ type: "error", err: { message: refusal, stack: "", plugin: "pakshi" } });
+  };
+  client.hot.on("vite:client:connect", showRefusal);
 
   let toldAboutSearch = false;
   async function readDefinition() {
@@ -83,6 +119,8 @@ export async function develop(server: ViteDevServer, options: Options) {
     const definition: SiteDefinition = JSON.parse(text);
     if (text !== development.definition) await makeLive(definition, text);
     sayWhichAreMissing(definition.secrets);
+    if (refusal !== undefined) client.hot.send({ type: "full-reload" });
+    refusal = undefined;
   }
 
   async function makeLive(definition: SiteDefinition, text: string) {
@@ -109,13 +147,23 @@ export async function develop(server: ViteDevServer, options: Options) {
     missingBefore = lines;
   }
 
-  let keyBefore = "";
-  /** Lets a command in another process reach the Runtime, such as `pakshi import --local`. */
-  async function writeKey({ url, deployerKey }: LocalRuntime) {
-    const key = await deployerKey();
-    if (key !== keyBefore)
-      await writeFile(localKeyFile, JSON.stringify({ url, key }), { mode: 0o600 });
-    keyBefore = key;
+  /** Says in the terminal why something failed, and returns that. */
+  async function attempt(work: () => Promise<void>) {
+    try {
+      await work();
+      return undefined;
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      logger.error(`Pakshi: ${reason}`, { timestamp: true });
+      return reason;
+    }
+  }
+
+  async function useDefinition() {
+    const reason = await attempt(readDefinition);
+    if (reason === undefined) return;
+    refusal = `${reason}\nUntil this is fixed, Pakshi and Studio go on with src/site.ts as it was before.`;
+    showRefusal();
   }
 
   /** Runs what is due, and shows the emails that this sent, because nobody receives them. */
@@ -129,44 +177,60 @@ export async function develop(server: ViteDevServer, options: Options) {
     development.emailsSeen += emails.length;
   }
 
-  let work = Promise.resolve();
-  /** One thing after the other, so that an older definition can't replace a newer one. */
-  const enqueue = (next: () => Promise<void>) => {
-    const last = work;
-    work = (async () => {
-      await last;
-      try {
-        await next();
-      } catch (error) {
-        const reason = error instanceof Error ? error.message : String(error);
-        logger.error(`Pakshi: ${reason}`, { timestamp: true });
-      }
-    })();
+  let changes = 0;
+  /** Until the last change of the site has loaded, and the Runtime knows its definition. */
+  let loaded = Promise.resolve();
+  async function load(before: Promise<void>) {
+    changes += 1;
+    const change = changes;
+    await delay(100);
+    await before;
+    if (change !== changes) return;
+    // Every file of the site runs again, because a handler registers with the site when it runs.
+    ssr.hot.send({ type: "full-reload" });
+    await useDefinition();
+  }
+  const siteChanged = () => {
+    loaded = load(loaded);
   };
 
-  const { httpServer } = server;
-  let changed: NodeJS.Timeout | undefined;
-  server.watcher.on("all", () => {
-    if (!httpServer?.listening) return;
-    clearTimeout(changed);
-    changed = setTimeout(() => enqueue(readDefinition), 100);
-  });
+  /** While files are being saved, some of them are new and some are old, and the site can't run. */
+  async function waitForSite({ url }: Connect.IncomingMessage) {
+    let seen;
+    while (url !== "/pakshi/definition" && seen !== loaded) {
+      seen = loaded;
+      await seen;
+    }
+  }
 
+  let settling: Promise<unknown> | undefined;
   let clock: NodeJS.Timeout | undefined;
-  httpServer?.once("listening", () => {
+  const { httpServer } = server;
+  httpServer?.once("close", () => clearInterval(clock));
+
+  const listen = server.listen.bind(server);
+  /** Vite prints the addresses after this, so by then they have to answer. */
+  server.listen = async (...args) => {
+    await listen(...args);
+    if (!httpServer) return server;
     // SAFETY: Vite listens on a port, and only a socket file gives a string here.
     const { port } = httpServer.address() as AddressInfo;
-    enqueue(async () => {
-      development = await startAt(options, `http://localhost:${port}`);
-    });
-    enqueue(readDefinition);
-    clock = setInterval(() => enqueue(settle), 1000);
-  });
-  httpServer?.once("close", () => clearInterval(clock));
+    development = await startAt(options, `http://localhost:${port}`);
+    await writeKey(development.runtime);
+    await useDefinition();
+    clock = setInterval(() => {
+      settling ??= attempt(settle).finally(() => {
+        settling = undefined;
+      });
+    }, 1000);
+    return server;
+  };
 
   const printUrls = server.printUrls.bind(server);
   server.printUrls = () => {
     printUrls();
     logger.info(`  ➜  Studio:  ${development.runtime.studio}`);
   };
+
+  return { siteChanged, waitForSite };
 }

@@ -2,6 +2,8 @@ import type { Fields } from "./fields.ts";
 import type { Json } from "./wire.ts";
 
 export interface CapacityRule {
+  /** What the site calls it, in `left("bus")` and in a refusal. */
+  readonly name?: string;
   /** A number, or one reference and the number field there. */
   readonly max: number | { readonly [reference: string]: string };
   readonly per?: readonly string[];
@@ -24,6 +26,8 @@ export interface CollectionDefinition {
   readonly indexes?: readonly (readonly string[])[];
   readonly owned?: boolean;
   readonly staff?: "edit" | "read" | "hidden";
+  /** Which records wait for staff to do something. */
+  readonly waiting?: Where;
   readonly staffQuestions?: boolean;
   /** "staff", or the addresses that hear about each new entry of a form. */
   readonly notify?: "staff" | readonly string[];

@@ -83,7 +83,7 @@ export const refundAsStaff = Effect.fnUntraced(function* (id: string) {
     amount: null,
     keep: false,
     once: null,
-    why: "A test gave it back.",
+    cause: { _tag: "site" },
   }).pipe(Effect.provideService(Call, { ...call, extension: payment.extension }));
 });
 

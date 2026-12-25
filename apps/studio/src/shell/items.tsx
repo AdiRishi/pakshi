@@ -5,7 +5,7 @@ import { groups, useMenu, type MenuItem } from "./menu.ts";
 
 /** Everything that this person can open, in groups. */
 export function MenuItems({ onOpen }: { onOpen?: () => void }) {
-  const { t } = useTranslation();
+  const { t } = useTranslation("start");
   const items = useMenu();
   return groups.map((group) => {
     const inside = items.filter((item) => item.group === group);
@@ -39,7 +39,7 @@ export function MenuItems({ onOpen }: { onOpen?: () => void }) {
 }
 
 export function Waiting({ useWaiting }: Required<Pick<MenuItem, "useWaiting">>) {
-  const { t } = useTranslation();
+  const { t } = useTranslation("start");
   const count = useWaiting();
   if (!count) return null;
   return (

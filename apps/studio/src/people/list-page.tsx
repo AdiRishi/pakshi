@@ -1,14 +1,16 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { getRouteApi, useNavigate } from "@tanstack/react-router";
+import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
+import { Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import { buttonClass } from "../components/button.tsx";
 import { Empty } from "../components/states.tsx";
 import { formatRecent } from "../format/dates.ts";
 import { ListPage } from "../listing/list-page.tsx";
 import { Table } from "../listing/table.tsx";
 import type { ListView } from "../listing/view.ts";
 import { NotFound } from "../shell/not-found.tsx";
-import { useClock, useSite } from "../shell/site.ts";
+import { useClock, useSite, type Site } from "../shell/site.ts";
 import { nameOfPerson, peopleQuery } from "./data.ts";
 
 const route = getRouteApi("/studio/people/");
@@ -16,10 +18,10 @@ const route = getRouteApi("/studio/people/");
 /** Everybody who has an account on the website. */
 export function PeoplePage() {
   const { accounts } = useSite();
-  return accounts ? <People /> : <NotFound />;
+  return accounts ? <People join={accounts.join} /> : <NotFound />;
 }
 
-function People() {
+function People({ join }: Pick<NonNullable<Site["accounts"]>, "join">) {
   const { t } = useTranslation();
   const clock = useClock();
   const navigate = useNavigate();
@@ -31,15 +33,26 @@ function People() {
   };
   return (
     <ListPage
-      title={t("people.title")}
+      title={t("menu.people")}
+      actions={
+        <Link to="/people/new" className={buttonClass({ variant: "primary" })}>
+          <Plus aria-hidden />
+          {t("people.add")}
+        </Link>
+      }
       view={view}
       onView={onView}
       query={query}
       isEmpty={people.length === 0}
-      empty={<Empty title={t("people.none")} help={t("people.noneHelp")} />}
+      empty={
+        <Empty
+          title={t("people.none")}
+          help={t(join === "invited" ? "people.noneHelpInvited" : "people.noneHelp")}
+        />
+      }
     >
       <Table
-        label={t("people.title")}
+        label={t("menu.people")}
         rows={people}
         titleOf={nameOfPerson}
         title={{ name: "name", label: t("listing.name"), isSortable: false }}

@@ -14,7 +14,10 @@ function standingOf({
 }: typeof objects.Refund.Type): RefundStanding {
   if (status === "succeeded") return { state: "done", at: new Date(created * 1000) };
   if (status === "failed" || status === "canceled")
-    return { state: "failed", reason: `The bank sent it back (${failure_reason ?? status}).` };
+    return {
+      state: "failed",
+      reason: { because: "refund_returned", said: failure_reason ?? status },
+    };
   return { state: "processing" };
 }
 

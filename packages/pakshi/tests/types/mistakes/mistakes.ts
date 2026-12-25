@@ -149,6 +149,7 @@ defineSite({ ...basics, data: {}, accounts: { join: "anyone", signinPage: "/in" 
 // @ts-expect-error
 defineSite({ ...basics, data: {}, payments: { currencies: { GBP: "paypal" } } });
 look(single);
+const twoLanguages = { ...basics, languages: ["en", "pl"] } as const;
 
 // 37 to 45: new in draft 2
 import { site as cookery } from "../sites/cookery/src/site";
@@ -830,3 +831,61 @@ defineSite({
   // @ts-expect-error
   search: { prices: ["note"] },
 });
+// 154. A default that forgets a language
+defineSite({
+  ...twoLanguages,
+  data: {
+    // @ts-expect-error
+    home: single({ fields: { title: field.text({ translated: true, default: { en: "Hello" } }) } }),
+  },
+});
+// 155. A default for each language, on a field that is the same in all of them
+// @ts-expect-error
+field.text({ default: { en: "Hello", pl: "Cześć" } });
+const reception = defineSite({
+  ...basics,
+  data: {
+    guests: records({
+      fields: { table: field.text(), byBus: field.boolean() },
+      capacity: [
+        { name: "bus", max: 48, when: { byBus: true } },
+        { name: "tables", max: 10, per: ["table"] },
+      ],
+    }),
+  },
+});
+// 156. A rule that nobody named so
+// @ts-expect-error
+await reception.data.guests.left("buss");
+// 157. A rule without the place that it asks for
+// @ts-expect-error
+await reception.data.guests.left("tables");
+// 158. A limit for each account in a collection that belongs to nobody
+records({
+  fields: { month: field.text() },
+  // @ts-expect-error
+  capacity: { max: 2, per: ["accountId", "month"] },
+});
+// 159. A default that isn't a time
+// @ts-expect-error
+field.time({ default: "6.30pm" });
+// 160. A private part inside a text, in a block with a label
+field.richText({
+  // @ts-expect-error
+  blocks: { clip: { label: "Film", fields: { url: field.text({ private: true }) } } },
+});
+// 161. Staff wait for an option that isn't there
+const request = {
+  status: field.select({ options: ["Needs a yes", "Yes"], default: "Needs a yes" }),
+};
+// @ts-expect-error
+records({ fields: request, waiting: { status: "Needs a yess" } });
+// 162. Staff wait for a field that isn't there
+// @ts-expect-error
+records({ fields: request, waiting: { state: "Yes" } });
+// 163. Something waits for staff where they can't see it
+// @ts-expect-error
+records({ fields: request, waiting: { status: "Needs a yes" }, staff: "hidden" });
+// 164. Something waits in a form, where every new entry does
+// @ts-expect-error
+form({ fields: request, waiting: { status: "Needs a yes" } });

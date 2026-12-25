@@ -202,7 +202,9 @@ async function declines() {
     const standing = await run(provider.charge(charge));
     assert.equal(standing.state, state);
     assert.deepEqual(await run(provider.lookCharge(charge)), standing);
-    return "reason" in standing ? `${state}: ${standing.reason}` : state;
+    return "reason" in standing
+      ? `${state}: ${standing.reason.because}, ${standing.reason.said}`
+      : state;
   };
   await Promise.all([
     declined("pm_card_chargeCustomerFail", "failed").then((answer) =>

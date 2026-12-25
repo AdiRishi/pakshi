@@ -1,6 +1,6 @@
 import type { SiteDefinition } from "@repo/definition";
-import { Call, Database, type Staff } from "@repo/runtime";
-import { dispatcherOf, migrate, releaseMigrations } from "@repo/runtime/host";
+import { Call, Database, Jobs, type Staff } from "@repo/runtime";
+import { dispatcherOf, jobMigrations, migrate, releaseMigrations } from "@repo/runtime/host";
 import { env } from "cloudflare:workers";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -58,7 +58,10 @@ export async function openSite() {
     bucket: env.FILES,
     images: env.IMAGES,
     secret: Redacted.make("a secret of this site"),
-  }).pipe(Layer.provideMerge(Database.layer(env.DB)));
+  }).pipe(
+    Layer.provideMerge(Jobs.layer({ sendBatch: async () => undefined })),
+    Layer.provideMerge(Database.layer(env.DB)),
+  );
   const context = await Effect.runPromise(Effect.scoped(Layer.build(app)));
   const services = Layer.succeedContext(context);
   const run = <A, E>(
@@ -72,6 +75,7 @@ export async function openSite() {
   await run(
     migrate([
       { module: "releases", migrations: releaseMigrations },
+      { module: "jobs", migrations: jobMigrations },
       { module: "files", migrations: filesModule.migrations },
     ]),
   );
@@ -100,6 +104,13 @@ export async function openSite() {
     }),
     forget: (collection: string, ids: readonly string[]) =>
       run(Effect.flatMap(Files, (files) => files.forget(collection, ids))),
+    erase: (collection: string, id: string) =>
+      run(
+        Effect.gen(function* () {
+          const { sql, batch } = yield* Database;
+          yield* batch(yield* (yield* Files).erase(collection, sql`SELECT ${id} AS id`));
+        }),
+      ),
     readBytes: (id: string) => run(Effect.flatMap(Files, (files) => files.readBytes(id))),
     usersOf: (id: string) => run(Effect.flatMap(Files, (files) => files.usersOf([id]))),
     use: (owner: FileOwner, ids: readonly string[]) =>

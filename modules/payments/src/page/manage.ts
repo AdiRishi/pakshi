@@ -6,6 +6,7 @@ import { again, Books } from "../books/books.ts";
 import type { Subscription } from "../books/rows.ts";
 import { hoursToCharge } from "../renewing/calendar.ts";
 import { cancelRenewal, renewAfterAll } from "../renewing/cancel.ts";
+import { endOfPlan } from "../renewing/next-payment.ts";
 import { settle } from "../settling/settle.ts";
 import { payUrl } from "../starting/addresses.ts";
 import { canChangeCard, changeCard } from "./card.ts";
@@ -42,11 +43,14 @@ export const showSubscription = Effect.fnUntraced(function* (visit: Visit) {
 
 const describe = Effect.fnUntraced(function* (visit: Visit, one: Subscription) {
   const { say, money, date } = yield* writingFor(visit);
-  const { price, currency, paidUntil, renews, state, failedAt, method } = one;
+  const { price, currency, paidUntil, state, failedAt, method } = one;
+  // Once another plan takes its place, this one only runs out.
+  const renews = one.renews && one.replacedBy === null;
   const amount = money(price, currency);
   const path = `/pakshi/subscriptions/${one.secret}`;
   const now = yield* Clock.currentTimeMillis;
   const due = yield* (yield* Books).payments.one(one.nextPayment);
+  const ends = yield* endOfPlan(one);
   const isCharged = (yield* hoursToCharge(one)) !== null;
   const canNow = (yield* canChangeCard(one)).now;
   const action = (what: string, words: string, look: "main" | "second" | "danger" = "second") =>
@@ -69,8 +73,8 @@ const describe = Effect.fnUntraced(function* (visit: Visit, one: Subscription) {
           ? html`<p>
                 ${
                   isCharged && method
-                    ? say.renews(amount, date(paidUntil), method.label)
-                    : say.renewsByLink(amount, date(paidUntil))
+                    ? say.renews(amount, date(ends), method.label)
+                    : say.renewsByLink(amount, date(ends))
                 }
               </p>
               ${
@@ -80,14 +84,14 @@ const describe = Effect.fnUntraced(function* (visit: Visit, one: Subscription) {
                   : html`${action("card", say.cardOnce)}
                       <p class="help">${say.cardOnceWhy}</p>`)
               }`
-          : html`<p>${say.off(date(paidUntil))}</p>
+          : html`<p>${say.off(date(ends))}</p>
               ${paidUntil > now && one.replacedBy === null && action("keep", say.keep, "main")}`
       }
     </section>
     ${
       renews &&
       html`<section>
-        <p>${say.stopWhy(date(Math.max(paidUntil, now)))}</p>
+        <p>${say.stopWhy(date(Math.max(ends, now)))}</p>
         ${action("stop", say.stop, "danger")}
       </section>`
     }`;

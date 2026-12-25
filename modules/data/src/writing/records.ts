@@ -130,7 +130,7 @@ export class Records extends Context.Service<
             const target = { where: { text: "e.id = ?", values: [id] }, account: null };
             return change === "release"
               ? { change, collection, target }
-              : { change, collection, target, condition: null, anyway: true };
+              : { change, collection, target, condition: null, anyway: true, forever: false };
           }),
         );
         return yield* build(changes);
@@ -142,7 +142,14 @@ export class Records extends Context.Service<
         const owned = [...collections.values()].filter(({ definition }) => definition.owned);
         return yield* build(
           owned.map((collection): Change => {
-            return { change: "delete", collection, target, condition: null, anyway: true };
+            return {
+              change: "delete",
+              collection,
+              target,
+              condition: null,
+              anyway: true,
+              forever: false,
+            };
           }),
         );
       });

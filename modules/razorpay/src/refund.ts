@@ -12,7 +12,10 @@ function standingOf({ status, created_at }: typeof objects.Refund.Type): RefundS
   if (status === "failed")
     return {
       state: "failed",
-      reason: "The bank did not take the refund. Many refuse it six months after the payment.",
+      reason: {
+        because: "refund_returned",
+        said: "Many banks refuse it six months after the payment.",
+      },
     };
   return { state: "processing" };
 }

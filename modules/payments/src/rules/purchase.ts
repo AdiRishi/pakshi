@@ -16,6 +16,8 @@ export interface Sale {
   /** When access that was bought once ends. */
   readonly until: number | null;
   readonly every: Every | null;
+  /** What the first month or year costs, if that is another amount. */
+  readonly first: number | null;
   /** The record that it pays for, which is there already. */
   readonly for: RecordName | null;
   /** The name of a bill for that record. */
@@ -27,6 +29,15 @@ export type Purchaser =
   | { readonly account: string }
   | { readonly guest: string }
   | { readonly email: string };
+
+/**
+ * Whether something belongs to whoever asks. The cookie of a browser can be from somebody who used it
+ * before, so it says nothing about a person who is signed in.
+ */
+export const isTheirs = (
+  row: { readonly accountId: string | null; readonly guest: string | null },
+  { accountId, guest }: { readonly accountId: string | null; readonly guest: string | null },
+) => (accountId === null ? guest !== null && row.guest === guest : row.accountId === accountId);
 
 /**
  * Names a purchase, so that starting it again finds the payment that is still open. `null` if nobody

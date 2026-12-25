@@ -26,8 +26,10 @@ export type EntryFile = typeof EntryFile.Type;
 const decode = decodeInput(Schema.fromJsonString(EntryFile));
 
 export interface NamedEntry {
-  /** The name of the file without `.json`. */
+  /** What tells it from the others: the name of its file without `.json`, or the key of its row. */
   readonly name: string;
+  /** Where it is, for messages. */
+  readonly file: string;
   readonly entry: EntryFile;
 }
 export interface Mistake {
@@ -59,7 +61,8 @@ export const readFolder = Effect.fnUntraced(function* (folder: string) {
     yield* fs.readFileString(path.join(folder, file)).pipe(
       Effect.flatMap(decode),
       Effect.match({
-        onSuccess: (entry) => void entries.push({ name: file.slice(0, -".json".length), entry }),
+        onSuccess: (entry) =>
+          void entries.push({ name: file.slice(0, -".json".length), file, entry }),
         onFailure: ({ message }) =>
           void mistakes.push(...message.split("\n").map((text) => ({ file, text }))),
       }),
