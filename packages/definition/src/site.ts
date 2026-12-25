@@ -90,6 +90,8 @@ export interface SiteDefinition {
     readonly signIn?: string;
     readonly account?: string;
     readonly payment?: string;
+    /** Where somebody starts who signs in without coming from a page of the site. */
+    readonly afterSignIn?: string;
     readonly checkout?: string;
     /** Of these pages, so that they look like the rest of the site. */
     readonly look?: {

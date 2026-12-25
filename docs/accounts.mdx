@@ -119,6 +119,8 @@ To show one inside a page of your own, name that page in the definition, as in `
 
 After signing in, people go back to the page where they followed the link. To send them somewhere else, add `?returnTo=` with a path of your site, as in `/pakshi/sign-in?returnTo=/book` or `/welcome?returnTo=/book`.
 
+Somebody who opens the sign-in page from an email was on no page of the site. They start on `/`, or on the page that you name with `pages: { afterSignIn: "/desk" }`. Name one if people sign in to work on the site, because `/` is often the page for strangers.
+
 ## Records that belong to an account
 
 `owned: true` gives each record an `accountId`, and gives the collection `mine`.
@@ -167,7 +169,7 @@ Staff in Studio see [everything that their role opens](./studio.mdx#what-staff-h
 
 ## Only people who were invited
 
-With `join: "invited"`, only people who have an account can sign in. Staff add them in Studio under **People**, where they fill in the account fields and can send an invitation by email. The invitation has a link to the sign-in page. It is in English or French, whichever the site has first in `languages`. `account.created` runs for these people too, so don't send a second welcome from there.
+With `join: "invited"`, only people who have an account can sign in. Staff add them in Studio under **People**, where they fill in the account fields and can send an invitation by email. The invitation has a link to the sign-in page, and leads on to [`pages.afterSignIn`](#the-pages-that-pakshi-serves). It is in English or French, whichever the site has first in `languages`. `account.created` runs for these people too, so don't send a second welcome from there.
 
 Your code can add people too:
 

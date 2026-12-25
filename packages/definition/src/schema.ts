@@ -161,6 +161,7 @@ export const SiteDefinitionSchema: Schema.Codec<SiteDefinition> = Schema.Struct(
   pages: Schema.Struct({
     signIn: optional(Path),
     account: optional(Path),
+    afterSignIn: optional(Path),
     payment: optional(Path),
     checkout: optional(Path),
     look: optional(

@@ -213,7 +213,7 @@ export async function startTestSite<S extends AnySite>(
       workflows: runs.binding,
       origin: address,
       page: "/",
-      cameFrom: "/",
+      cameFrom: null,
       visitor,
       questions: {},
       guestIsUsed: false,

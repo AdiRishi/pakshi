@@ -13,7 +13,7 @@ export const linkPath = "/pakshi/sign-in/link";
  */
 export const linkForAccount = Effect.fn("linkForAccount")(function* (text: string) {
   const { join } = yield* accountSettings;
-  const { name } = (yield* Call).release.definition;
+  const { name, pages } = (yield* Call).release.definition;
   const email = cleanEmail(text);
   if (!isAddress(email))
     return yield* new Refusal({ code: "invalid", message: `"${text}" isn't an email address.` });
@@ -24,7 +24,10 @@ export const linkForAccount = Effect.fn("linkForAccount")(function* (text: strin
       fix: "Add them in Studio under People, and try again.",
     });
   const { address } = yield* Site;
-  const { secret, expiresAt } = yield* startProven(email, new URL("/", address).href);
+  const { secret, expiresAt } = yield* startProven(
+    email,
+    new URL(pages.afterSignIn ?? "/", address).href,
+  );
   const url = new URL(linkPath, address);
   url.searchParams.set("token", secret);
   return { url: url.href, expiresAt };
