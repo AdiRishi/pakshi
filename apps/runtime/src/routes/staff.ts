@@ -1,4 +1,5 @@
-import { receivePart, uploadPath } from "@repo/files/runtime";
+import { staffCallPath, staffUploadPath } from "@repo/definition";
+import { receivePart } from "@repo/files/runtime";
 import type { Refusal } from "@repo/runtime";
 import { answerSignedIn, answerSignIn, answerStaff } from "@repo/staff/runtime";
 import * as Effect from "effect/Effect";
@@ -24,6 +25,6 @@ const upload = calling({}, answerSignedIn(receivePart)).pipe(Effect.catchTag("Re
 /** What Studio asks for. Only the Runtime's own address has these, and the site's never does. */
 export const staffRoutes = Layer.mergeAll(
   HttpRouter.add("POST", "/staff/sign-in", signIn),
-  HttpRouter.add("POST", "/staff/call", call),
-  HttpRouter.add("PUT", uploadPath, upload),
+  HttpRouter.add("POST", staffCallPath, call),
+  HttpRouter.add("PUT", staffUploadPath, upload),
 );

@@ -1,3 +1,4 @@
+import { staffCallPath, staffUploadPath } from "@repo/definition";
 import type { Input, Output, Refusal, Tag } from "@repo/runtime/contract";
 
 import type { SignInCall, StaffCall } from "./contracts.ts";
@@ -86,7 +87,7 @@ export function createStaffClient({
   ) =>
     ask<Value>(path, { method: "POST", body: bodyOf(message, files), ...(signal && { signal }) });
   const call: StaffClient["call"] = (call, input, files) =>
-    post("/staff/call", JSON.stringify({ call, input }), files);
+    post(staffCallPath, JSON.stringify({ call, input }), files);
 
   return {
     call,
@@ -94,14 +95,14 @@ export function createStaffClient({
       uploadFile(file, options, {
         sendWhole: (whole, accepts, signal) =>
           post(
-            "/staff/call",
+            staffCallPath,
             JSON.stringify({ call: "files.upload", input: { accepts } }),
             [whole],
             signal,
           ),
         start: (input) => call("files.start_upload", input),
         sendPart: (id, number, part, signal) =>
-          ask(`/staff/uploads/${id}/${number}`, {
+          ask(staffUploadPath.replace(":id", id).replace(":number", String(number)), {
             method: "PUT",
             body: part,
             ...(signal && { signal }),

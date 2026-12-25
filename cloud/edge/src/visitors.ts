@@ -1,4 +1,5 @@
 import { refuseProjectName } from "@repo/cloud-contract/project-name";
+import { deployPath } from "@repo/definition";
 
 import type { Bindings } from "./bindings.ts";
 import { candidateHeaderName, directory, isPreviewName } from "./names.ts";
@@ -72,7 +73,8 @@ async function answer(request: Request, env: Addresses) {
     const project = projectIn(env.STUDIO_DOMAIN, hostname);
     if (project === null) return null;
     // The Runtime asks for a deployer's key at these addresses, also one that is only tested.
-    const isCandidate = pathname.startsWith("/deploy/") && request.headers.has(candidateHeaderName);
+    const isCandidate =
+      pathname.startsWith(`${deployPath}/`) && request.headers.has(candidateHeaderName);
     return runtimeOf(isCandidate ? env.RUNTIME_CANDIDATES : env.RUNTIMES, project).fetch(request);
   }
   return askSite(request, env.SITES, await env.DIRECTORY.get(directory.domain(hostname)));

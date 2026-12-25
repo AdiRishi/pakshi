@@ -22,13 +22,9 @@ import * as Schema from "effect/Schema";
 import { runBatch, runClock } from "./background.ts";
 import { bindings, type Bindings } from "./bindings.ts";
 import { calling, Host } from "./calling.ts";
-import { backupRoutes } from "./routes/backup.ts";
-import { candidateRoute } from "./routes/candidate.ts";
-import { deployRoutes } from "./routes/deploy.ts";
-import { importRoutes } from "./routes/importing.ts";
+import { deploymentRoutes, simulationRoutes } from "./routes/deployer.ts";
 import { platformRoutes } from "./routes/platform.ts";
 import { releaseRoute } from "./routes/release.ts";
-import { simulationRoutes } from "./routes/simulation.ts";
 import { siteRoutes } from "./routes/site.ts";
 import { staffRoutes } from "./routes/staff.ts";
 import { studioRoutes } from "./routes/studio.ts";
@@ -80,14 +76,7 @@ const previewed = HttpRouter.toWebHandler(
   options,
 );
 const platform = HttpRouter.toWebHandler(platformRoutes.pipe(Layer.provideMerge(base)), options);
-const always = Layer.mergeAll(
-  deployRoutes,
-  candidateRoute,
-  importRoutes,
-  backupRoutes,
-  staffRoutes,
-  studioRoutes,
-);
+const always = Layer.mergeAll(deploymentRoutes, staffRoutes, studioRoutes);
 const own = HttpRouter.toWebHandler(
   (bindings.SIMULATED ? Layer.mergeAll(always, simulationRoutes) : always).pipe(
     Layer.provideMerge(base),

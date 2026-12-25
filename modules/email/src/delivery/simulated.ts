@@ -1,4 +1,4 @@
-import type { OutgoingEmail } from "@repo/definition";
+import { OutgoingEmailSchema } from "@repo/definition/schema";
 import { Database } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -7,18 +7,7 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 
 import { Delivery } from "./delivery.ts";
 
-const Stored = Schema.fromJsonString(
-  Schema.Struct({
-    id: Schema.String,
-    from: Schema.Struct({ name: Schema.String, address: Schema.String }),
-    to: Schema.String,
-    replyTo: Schema.NullOr(Schema.String),
-    unsubscribe: Schema.NullOr(Schema.String),
-    subject: Schema.String,
-    text: Schema.String,
-    html: Schema.String,
-  }) satisfies Schema.Codec<OutgoingEmail>,
-);
+const Stored = Schema.fromJsonString(OutgoingEmailSchema);
 
 /**
  * Keeps the emails in the database, for tests and development. It has no binding and can't reach the

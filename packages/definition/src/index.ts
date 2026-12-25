@@ -26,7 +26,8 @@ export {
   signDeployerKey,
   versionHeaderName,
   whichVersionHeaderName,
-} from "./hosting/deployers.ts";
+} from "./deployment-api/deployers.ts";
+export { deployPath, staffCallPath, staffUploadPath, studioPath } from "./deployment-api/paths.ts";
 export type { EmailRefused, OutgoingEmail } from "./wire/email.ts";
 export { restoringTable } from "./hosting/restoring.ts";
 export { exportWaitSeconds } from "./hosting/export-wait.ts";
