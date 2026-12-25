@@ -1,0 +1,35 @@
+import { Database } from "@repo/runtime";
+import * as Effect from "effect/Effect";
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
+
+import { Browsers } from "./browser/browser.ts";
+
+/**
+ * Opens Studio as an owner without a password, for whoever develops the site. Only a Runtime that
+ * simulates everything has a route to it.
+ *
+ * It also checks the address itself. A page of another site can point its own name at this computer,
+ * and then the browser sends that name.
+ */
+export const signInDeveloper = Effect.gen(function* () {
+  const request = yield* HttpServerRequest.toWeb(yield* HttpServerRequest.HttpServerRequest);
+  const { origin, hostname } = new URL(request.url);
+  if (hostname !== "127.0.0.1") return HttpServerResponse.text("Not found", { status: 404 });
+  const { sql } = yield* Database;
+  const now = new Date().toISOString();
+  yield* sql`INSERT INTO staff_users
+      (id, name, email, emailVerified, createdAt, updatedAt, role, getsEmails, twoFactorEnabled)
+    VALUES ('developer', 'Developer', 'developer@example.com', 1, ${now}, ${now}, 'owner', 1, 0)
+    ON CONFLICT DO NOTHING`;
+  const browser = (yield* Browsers).open(request);
+  const { token } = yield* browser.ask((api, headers) =>
+    api.openSession({ body: { userId: "developer" }, headers, returnHeaders: true }),
+  );
+  // Else nobody could try a refund without an authenticator app.
+  yield* sql`UPDATE staff_sessions SET secondStep = 1 WHERE token = ${token}`;
+  const headers = browser.newCookies().map((cookie): [string, string] => ["Set-Cookie", cookie]);
+  return HttpServerResponse.raw(
+    new Response(null, { status: 303, headers: [["Location", `${origin}/studio/`], ...headers] }),
+  );
+});

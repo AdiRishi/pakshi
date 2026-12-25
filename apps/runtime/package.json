@@ -16,10 +16,12 @@
     "@repo/email": "workspace:*",
     "@repo/files": "workspace:*",
     "@repo/runtime": "workspace:*",
+    "@repo/staff": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "catalog:",
+    "@repo/staff-client": "workspace:*",
     "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "tsdown": "catalog:",

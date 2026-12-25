@@ -57,11 +57,10 @@ export const calling = <A, E, R>(
       Effect.provideService(Call, { ...call, after: (next) => void later.push(next) }),
       Effect.annotateLogs({ release: release.number }),
     );
-    if (later.length)
-      context.waitUntil(
-        Effect.runPromiseWith(services)(
-          inTime(Effect.all(later, { discard: true, concurrency: 4 })),
-        ),
-      );
+    const runLater = Effect.gen(function* () {
+      // This work can leave some of its own, such as an email that it saves.
+      while (later.length) yield* Effect.all(later.splice(0), { discard: true, concurrency: 4 });
+    });
+    if (later.length) context.waitUntil(Effect.runPromiseWith(services)(inTime(runLater)));
     return result;
   }).pipe(inTime);

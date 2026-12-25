@@ -1,0 +1,110 @@
+import type { Json } from "@repo/definition";
+import { Call, Refusal } from "@repo/runtime";
+import {
+  dispatcherOf,
+  messageReader,
+  staffNeedsOf,
+  type AnyCalls,
+  type Answer,
+} from "@repo/runtime/host";
+import * as Effect from "effect/Effect";
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import * as Schema from "effect/Schema";
+
+import { SignInCalls } from "../contract/index.ts";
+import { Browser, Browsers } from "./browser/browser.ts";
+import { checkAccess, Member, readMember } from "./team/member.ts";
+
+const readMessage = messageReader(Schema.Struct({ call: Schema.String, input: Schema.Json }));
+
+/**
+ * Only a page on the Runtime's own address may ask. A browser adds `Origin` to every POST, and no
+ * page can change it.
+ */
+function isFromStudio({ headers, url }: Request) {
+  const site = headers.get("Sec-Fetch-Site");
+  return headers.get("Origin") === new URL(url).origin && (site === null || site === "same-origin");
+}
+
+const answerJson = (answer: Answer, status: number, cookies: readonly string[]) =>
+  HttpServerResponse.raw(
+    Response.json(answer, {
+      status,
+      headers: [
+        ["Cache-Control", "no-store"],
+        ...cookies.map((cookie): [string, string] => ["Set-Cookie", cookie]),
+      ],
+    }),
+  );
+
+const refusedAnswer = (refusal: Refusal): Answer => ({
+  refused: Schema.encodeSync(Refusal)(refusal),
+});
+
+/** Does something for the browser that sends this request, if one of Studio's pages asked. */
+const forBrowser = <E, R>(work: Effect.Effect<Answer, E | Refusal, R>) =>
+  Effect.gen(function* () {
+    const request = yield* HttpServerRequest.toWeb(yield* HttpServerRequest.HttpServerRequest).pipe(
+      Effect.orDie,
+    );
+    if (!isFromStudio(request))
+      return answerJson(
+        refusedAnswer(
+          new Refusal({ code: "not_allowed", message: "Only Studio's own pages can ask this." }),
+        ),
+        403,
+        [],
+      );
+    const browser = (yield* Browsers).open(request);
+    const answer = yield* work.pipe(
+      Effect.catchIf(Schema.is(Refusal), (refusal) => Effect.succeed(refusedAnswer(refusal))),
+      Effect.provideService(Browser, browser),
+    );
+    return answerJson(answer, 200, browser.newCookies());
+  });
+
+/** What a browser can ask before anybody has signed in. */
+export const answerSignIn = (() => {
+  const { answer } = dispatcherOf([SignInCalls]);
+  return forBrowser(
+    Effect.flatMap(readMessage, ({ message }) => answer(message.call, message.input)),
+  );
+})();
+
+/** Runs one of these calls for the member of staff who is signed in, if their role has its area. */
+export const answerStaff = (groups: readonly AnyCalls[]) => {
+  const { answer } = dispatcherOf(groups);
+  const needs = new Map(
+    groups.flatMap(({ requests }) =>
+      [...requests].map(([tag, call]) => {
+        const needed = staffNeedsOf(call);
+        // It stops the Runtime from starting, so no call can be open by mistake.
+        if (!needed) throw new Error(`The staff call ${tag} doesn't say which area it needs.`);
+        return [tag, needed];
+      }),
+    ),
+  );
+
+  const run = Effect.fnUntraced(function* (tag: string, input: Json, files: readonly File[]) {
+    const member = yield* Member;
+    const needed = needs.get(tag);
+    if (needed) yield* checkAccess(member, needed);
+    const { id, name, email } = member;
+    return yield* answer(tag, input).pipe(
+      Effect.provideService(Call, { ...(yield* Call), files, staff: { id, name, email } }),
+    );
+  });
+
+  return forBrowser(
+    Effect.gen(function* () {
+      // Before the message is read, so that a stranger can't make the Runtime hold large files.
+      const member = yield* readMember;
+      if (!member) return yield* new Refusal({ code: "signed_out", message: "Sign in to go on." });
+      const { message, files } = yield* readMessage;
+      return yield* run(message.call, message.input, files).pipe(
+        Effect.provideService(Member, member),
+      );
+    }),
+  );
+};

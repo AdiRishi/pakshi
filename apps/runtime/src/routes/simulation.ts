@@ -1,5 +1,6 @@
 import { simulatedEmails } from "@repo/email/runtime";
 import { decodeInput } from "@repo/runtime/host";
+import { signInDeveloper } from "@repo/staff/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
@@ -20,6 +21,7 @@ export const simulationRoutes = Layer.mergeAll(
     "/simulation/emails",
     onlyDeployer(Effect.map(simulatedEmails, (emails) => HttpServerResponse.jsonUnsafe(emails))),
   ),
+  HttpRouter.add("GET", "/simulation/studio", signInDeveloper),
   HttpRouter.add("POST", "/simulation/settle", onlyDeployer(Effect.andThen(settle, done))),
   HttpRouter.add(
     "POST",

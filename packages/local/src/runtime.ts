@@ -27,8 +27,9 @@ interface Options {
 }
 
 export interface LocalRuntime {
-  /** Where staff open Studio. */
   readonly url: string;
+  /** Opens Studio as an owner, without a password. It works on this computer only. */
+  readonly studio: string;
   readonly secret: string;
   /** Asks what only the site may ask. */
   readonly ask: (request: Request) => Promise<Response>;
@@ -85,6 +86,8 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
       },
       SITE_ADDRESS: text(address),
       PAKSHI_SECRET: text(secret),
+      // The same at every start, so that a developer stays signed in to Studio.
+      PAKSHI_KEY: text("only for development on this computer"),
       DEPLOY_TOKEN: text(token),
       PAKSHI_VERSION: text("local"),
       SIMULATED: text("true"),
@@ -137,6 +140,7 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
 
   return {
     url,
+    studio: new URL("/simulation/studio", url).href,
     secret,
     async ask(request) {
       const { method, url: address, headers } = request;

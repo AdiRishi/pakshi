@@ -1,0 +1,30 @@
+{
+  "name": "@repo/staff",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./contract": "./dist/contract/index.js",
+    "./runtime": "./dist/runtime/index.js"
+  },
+  "scripts": {
+    "compile": "rm -rf dist && tsc",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit && tsc -p tests"
+  },
+  "dependencies": {
+    "@cloudflare/workers-types": "catalog:",
+    "@repo/definition": "workspace:*",
+    "@repo/email": "workspace:*",
+    "@repo/runtime": "workspace:*",
+    "better-auth": "catalog:",
+    "effect": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "catalog:",
+    "@repo/testing": "workspace:*",
+    "@repo/typescript-config": "workspace:*",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

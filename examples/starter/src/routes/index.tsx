@@ -5,10 +5,13 @@ import { openHome } from "../pages";
 export const Route = createFileRoute("/")({ loader: () => openHome(), component: Home });
 
 function Home() {
-  const { today, url } = Route.useLoaderData();
+  const { today, address } = Route.useLoaderData();
   return (
-    <h1>
-      Version two: {today} {url}
-    </h1>
+    <main>
+      <h1>Your new site</h1>
+      <p>
+        It is {today} at {address}
+      </p>
+    </main>
   );
 }

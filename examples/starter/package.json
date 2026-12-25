@@ -5,7 +5,9 @@
   "scripts": {
     "build": "vite build",
     "check": "tsc --noEmit && vitest run",
-    "dev": "vite dev"
+    "dev": "vite dev",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@tanstack/react-router": "catalog:",

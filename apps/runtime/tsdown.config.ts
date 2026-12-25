@@ -9,5 +9,8 @@ export default defineConfig({
   clean: true,
   dts: false,
   minify: true,
+  // Libraries keep versions of their own for Workers, such as one that hashes passwords natively.
+  inputOptions: { resolve: { conditionNames: ["workerd", "import", "default"] } },
+  outputOptions: { codeSplitting: false },
   deps: { alwaysBundle: [/./u], neverBundle: [/^cloudflare:/u, /^node:/u] },
 });
