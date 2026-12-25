@@ -1,16 +1,13 @@
 import { money, refused } from "pakshi";
 
-import { inCurrency, priceOf, requireBuyer, sell } from "./buyers";
+import { inCurrency, priceOf, settleCurrency, sell } from "./buyers";
 import { isMemberAt, readMembership, type Membership } from "./membership";
 import { site } from "./site";
-import { hoursAfter, momentIn, monthOf } from "./when";
+import { hoursAfter, momentIn, monthOf, weekdayOf } from "./when";
 
 const DAYS_AHEAD = 28;
 const LESSON_HOURS = 0.75;
 const HOURS_TO_CANCEL = 24;
-
-const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-export const weekdayOf = (day: string) => weekdays[new Date(day).getUTCDay()];
 
 interface Period {
   starts: Date;
@@ -88,12 +85,10 @@ export async function listFreeTimes() {
   );
 }
 
-const memberMonth = (accountId: string, starts: Date) => `${accountId} ${monthOf(starts)}`;
-
 /** How many of the two free classes in that month the visitor still has. */
 export async function countFreePlaces(accountId: string, membership: Membership, starts: Date) {
   if (!isMemberAt(membership, starts)) return 0;
-  return site.data.freePlaces.left({ memberMonth: memberMonth(accountId, starts) });
+  return site.data.freePlaces.left({ accountId, month: monthOf(starts) });
 }
 
 interface Visit {
@@ -103,7 +98,7 @@ interface Visit {
 }
 
 export async function bookPlace({ classId, ...visit }: Visit & { classId: string }) {
-  const { id: accountId, paysIn } = await requireBuyer();
+  const paysIn = await settleCurrency();
   const { starts, who, timeZone } = visit;
   const meeting = (await listOpenMeetings()).find(
     ({ weekly, starts: at }) => weekly.id === classId && +at === +starts,
@@ -123,10 +118,7 @@ export async function bookPlace({ classId, ...visit }: Visit & { classId: string
           return await site.payments.start({
             ...sale,
             amount: money(0, paysIn),
-            creates: {
-              bookings: booking,
-              freePlaces: { memberMonth: memberMonth(accountId, starts) },
-            },
+            creates: { bookings: booking, freePlaces: { month: monthOf(starts) } },
           });
         } catch (error) {
           const bothUsed = refused(error, "full") && error.collection === "freePlaces";
@@ -147,7 +139,7 @@ export async function bookPlace({ classId, ...visit }: Visit & { classId: string
 }
 
 export async function bookLesson(visit: Visit) {
-  const { paysIn } = await requireBuyer();
+  const paysIn = await settleCurrency();
   const time = (await listFreeTimes()).find(({ starts }) => +starts === +visit.starts);
   if (!time) return { problem: "Somebody has just taken this time. Choose another one." };
   const { lessonInr, lessonGbp } = await site.data.teaching.get();

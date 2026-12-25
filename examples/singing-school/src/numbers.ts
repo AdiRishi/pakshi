@@ -1,38 +1,44 @@
-import { money, type RecordOf } from "pakshi";
+import { money, type Money } from "pakshi";
 
 import { site } from "./site";
-import { hoursAfter } from "./when";
+import { hoursAfter, monthOf } from "./when";
 
 const DAYS_WITHOUT_PRACTICE = 21;
 
-type LedgerLine = RecordOf<typeof site.data.ledger>;
+type Amounts = readonly { amount: Money<"INR" | "GBP"> }[];
 
-/** `month` is a month in Chennai, as "2027-01". */
-export async function readMonth(month: string) {
-  const [year = 0, number = 0] = month.split("-").map(Number);
-  const nextMonth = new Date(Date.UTC(year, number)).toISOString().slice(0, 7);
-  const at = { gte: site.at(`${month}-01`, "00:00"), lt: site.at(`${nextMonth}-01`, "00:00") };
+const sumRupees = (amounts: Amounts) =>
+  amounts.reduce(
+    (sum, { amount }) => (amount.currency === "INR" ? money.add(sum, amount) : sum),
+    money(0, "INR"),
+  );
 
-  const lines: LedgerLine[] = [];
-  for await (const line of site.data.ledger.all({ where: { at } })) lines.push(line);
-  const of = (kind: LedgerLine["kind"]) => lines.filter((line) => line.kind === kind);
-  const rupees = (some: LedgerLine[]) =>
-    some.reduce((sum, line) => (line.rupees ? money.add(sum, line.rupees) : sum), money(0, "INR"));
-  const pounds = (some: LedgerLine[]) =>
-    some.reduce((sum, line) => (line.pounds ? money.add(sum, line.pounds) : sum), money(0, "GBP"));
+const sumPounds = (amounts: Amounts) =>
+  amounts.reduce(
+    (sum, { amount }) => (amount.currency === "GBP" ? money.add(sum, amount) : sum),
+    money(0, "GBP"),
+  );
 
-  const [came, went] = await Promise.all([
-    site.data.memberMoves.count({ where: { at, move: "Came" } }),
-    site.data.memberMoves.count({ where: { at, move: "Went" } }),
+/** Reads everything once, and returns what one month in Chennai was like, such as "2027-01". */
+export async function openBooks() {
+  const [payments, moves] = await Promise.all([
+    Array.fromAsync(site.payments.all()),
+    Array.fromAsync(site.data.memberMoves.all()),
   ]);
-  return {
-    month,
-    came,
-    went,
-    rupeesIn: rupees(of("In")),
-    rupeesBack: rupees(of("Back")),
-    poundsIn: pounds(of("In")),
-    poundsBack: pounds(of("Back")),
+  const refunds = payments.flatMap((payment) => payment.refunds);
+  return (month: string) => {
+    const movesIn = moves.filter(({ at }) => monthOf(at) === month);
+    const arrived = payments.filter(({ paidAt }) => monthOf(paidAt) === month);
+    const wentBack = refunds.filter(({ at }) => monthOf(at) === month);
+    return {
+      month,
+      came: movesIn.filter(({ move }) => move === "Came").length,
+      went: movesIn.filter(({ move }) => move === "Went").length,
+      rupeesIn: sumRupees(arrived),
+      rupeesBack: sumRupees(wentBack),
+      poundsIn: sumPounds(arrived),
+      poundsBack: sumPounds(wentBack),
+    };
   };
 }
 

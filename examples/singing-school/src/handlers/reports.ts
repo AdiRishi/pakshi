@@ -1,16 +1,14 @@
 import { field } from "pakshi";
 
-import { listQuietStudents, readMonth } from "../numbers";
+import { listQuietStudents, openBooks } from "../numbers";
 import { site } from "../site";
 import { dateInChennai, hoursAfter, monthOf } from "../when";
 
-const FIRST_MORNING = "0 7 1 * *";
-
 site.job("first-of-the-month", {
-  cron: FIRST_MORNING,
+  cron: "0 7 1 * *",
   async run({ now }) {
-    const month = await readMonth(monthOf(hoursAfter(now, -24)));
-    const quiet = await listQuietStudents();
+    const [readMonth, quiet] = await Promise.all([openBooks(), listQuietStudents()]);
+    const month = readMonth(monthOf(hoursAfter(now, -24)));
     await site.email.send({
       to: "staff",
       subject: `Your music room in ${month.month}`,
@@ -43,12 +41,11 @@ site.report("months", {
     poundsIn: field.money({ currency: "GBP", label: "Pounds in" }),
     poundsBack: field.money({ currency: "GBP", label: "Pounds back" }),
   },
-  rows() {
+  async rows() {
+    const readMonth = await openBooks();
     const [year = 0, month = 0] = site.today().split("-").map(Number);
-    return Promise.all(
-      Array.from({ length: 12 }, (_, ago) =>
-        readMonth(new Date(Date.UTC(year, month - 1 - ago)).toISOString().slice(0, 7)),
-      ),
+    return Array.from({ length: 12 }, (_, ago) =>
+      readMonth(new Date(Date.UTC(year, month - 1 - ago)).toISOString().slice(0, 7)),
     );
   },
 });
@@ -62,13 +59,4 @@ site.report("quiet-students", {
     lastPractice: field.datetime({ optional: true, label: "Last practised" }),
   },
   rows: listQuietStudents,
-});
-
-site.action("tickets", "arrived", {
-  label: "They are here",
-  when: { arrived: false },
-  async run({ record: { id, name } }) {
-    await site.data.tickets.update(id, { arrived: true });
-    return `Welcome, ${name}.`;
-  },
 });

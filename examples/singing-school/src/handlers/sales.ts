@@ -1,26 +1,8 @@
-import { money, type Money } from "pakshi";
-
-import { recentPurchases } from "../membership";
 import { site } from "../site";
 import { momentIn } from "../when";
-import { sendCallLinks } from "./calls";
+import { sendCallLinks } from "./timetable";
 
-const inItsColumn = (amount: Money<"INR"> | Money<"GBP">) =>
-  amount.currency === "INR" ? { rupees: amount } : { pounds: amount };
-
-site.on("payment.paid", async ({ eventId, payment, created }) => {
-  if (payment.amount.minor)
-    await site.data.ledger.upsert(
-      { event: eventId },
-      {
-        at: payment.paidAt ?? site.now(),
-        what: payment.title,
-        kind: "In",
-        payment: payment.id,
-        ...inItsColumn(payment.amount),
-      },
-    );
-
+site.on("payment.paid", async ({ payment, created }) => {
   for (const { id, classId, starts, who, timeZone } of created.bookings) {
     await sendCallLinks.start({ kind: "class", visitId: id, starts }, { id });
     const weekly = await site.data.classes.get(classId);
@@ -49,28 +31,4 @@ site.on("payment.paid", async ({ eventId, payment, created }) => {
       text: `Each name has a ticket of its own. Show it at the door, on your phone or on paper.\n\n${created.tickets.map(({ name, link }) => `${name}: ${link.url}`).join("\n\n")}`,
     });
   }
-
-  // The refund also ends the access that the course gave, and the membership opens it again.
-  if (payment.subscription && !payment.renewal && payment.accountId)
-    for (const { paymentId } of await recentPurchases(payment.accountId))
-      if (paymentId) await site.payments.refund(paymentId);
-});
-
-site.on("payment.refunded", async ({ eventId, payment }) => {
-  if (!payment.refunded?.minor) return;
-  let before = money(0, payment.refunded.currency);
-  for await (const line of site.data.ledger.all({ where: { payment: payment.id, kind: "Back" } })) {
-    const amount = line.rupees ?? line.pounds;
-    if (amount && line.event !== eventId) before = money.add(before, amount);
-  }
-  await site.data.ledger.upsert(
-    { event: eventId },
-    {
-      at: site.now(),
-      what: payment.title,
-      kind: "Back",
-      payment: payment.id,
-      ...inItsColumn(money.subtract(payment.refunded, before)),
-    },
-  );
 });

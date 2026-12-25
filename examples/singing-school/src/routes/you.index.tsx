@@ -3,8 +3,10 @@ import { useServerFn } from "@tanstack/react-start";
 import { useState, useTransition } from "react";
 import { z } from "zod";
 
-import { cancelVisit, chooseInRoom } from "../actions";
+import { cancelVisit } from "../actions";
+import { LessonsDone } from "../components/LessonsDone";
 import { MembershipState } from "../components/MembershipState";
+import { PaymentOnItsWay } from "../components/PaymentOnItsWay";
 import { Day, Time, WhoseTime } from "../components/time";
 import { openRoom } from "../pages";
 
@@ -17,20 +19,12 @@ export const Route = createFileRoute("/you/")({
 });
 
 function Room() {
-  const { name, waitsFor, visits, courses, membership, wantsLetters } = Route.useLoaderData();
-  const router = useRouter();
-  const choose = useServerFn(chooseInRoom);
-  const [choosing, startChoosing] = useTransition();
+  const { name, waitsFor, visits, courses, membership } = Route.useLoaderData();
   const [said, setSaid] = useState<string>();
   return (
     <main className="page grid gap-14 py-12">
       <h1>{name ? `Good morning, ${name}` : "Good morning"}</h1>
-      {waitsFor && (
-        <output className="bg-sun/60 border-brass block border-l-4 px-3 py-2 font-medium">
-          Your payment for “{waitsFor}” is on its way. As soon as your bank confirms it, you get an
-          email.
-        </output>
-      )}
+      <PaymentOnItsWay title={waitsFor} />
 
       <section>
         <h2>When we meet</h2>
@@ -63,7 +57,7 @@ function Room() {
         <h2>Your courses</h2>
         {courses.length ? (
           <ul className="mt-4 grid gap-x-12 gap-y-8 sm:grid-cols-2">
-            {courses.map(({ id, slug, title, tamil, done, total, goOn }) => (
+            {courses.map(({ id, slug, title, tamil, started, done, total, goOn }) => (
               <li key={id}>
                 <p className="font-song text-floor text-2xl font-bold" lang="ta">
                   {tamil}
@@ -73,12 +67,11 @@ function Room() {
                     {title}
                   </Link>
                 </h3>
-                <progress className="accent-floor mt-2 h-3 w-full" value={done} max={total} />
+                <LessonsDone done={done} total={total} />
                 <p>
-                  {done} of {total} lessons done.{" "}
                   {goOn ? (
                     <Link to="/courses/$slug/$lessonId" params={{ slug, lessonId: goOn.id }}>
-                      Go on with “{goOn.title}”
+                      {started ? "Go on" : "Start"} with “{goOn.title}”
                     </Link>
                   ) : (
                     "All of it! Now sing it to somebody."
@@ -115,26 +108,11 @@ function Room() {
         </div>
       </section>
 
-      <section className="border-ink/20 grid gap-4 border-t pt-8">
-        <label className="flex items-baseline gap-3">
-          <input
-            type="checkbox"
-            className="accent-floor size-5 translate-y-0.5"
-            checked={wantsLetters}
-            disabled={choosing}
-            onChange={({ currentTarget: { checked } }) =>
-              startChoosing(async () => {
-                await choose({ data: { wantsLetters: checked } });
-                await router.invalidate();
-              })
-            }
-          />
-          Send me your letters now and then
-        </label>
-        <p>
-          <a href="/you/details">Your name, your payments, and how to delete your account</a>
-        </p>
-      </section>
+      <p className="border-ink/20 max-w-none border-t pt-8">
+        <a href="/you/details">
+          Your name, my letters, your payments, and how to delete your account
+        </a>
+      </p>
     </main>
   );
 }
@@ -159,8 +137,8 @@ function Visit({
         </span>
         {title}, for {who}
       </p>
-      <details className="group">
-        <summary className="list-none py-2 underline underline-offset-4 group-open:hidden">
+      <details>
+        <summary className="list-none py-2 underline underline-offset-4 sm:text-right">
           Cancel
         </summary>
         <div className="bg-wall max-w-sm rounded-lg p-4">

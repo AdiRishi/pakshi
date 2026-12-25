@@ -1,23 +1,28 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { seoHead } from "pakshi/react";
-import { useActionState } from "react";
+import { useTransition } from "react";
+import { z } from "zod";
 
 import { buy } from "../actions";
-import { Problem } from "../components/forms";
+import { LessonsDone } from "../components/LessonsDone";
+import { PaymentOnItsWay } from "../components/PaymentOnItsWay";
 import { openCourse } from "../pages";
 
 export const Route = createFileRoute("/courses/$slug/")({
-  loader: ({ params }) => openCourse({ data: params }),
+  validateSearch: z.object({ payment: z.string().optional() }),
+  loaderDeps: ({ search }) => search,
+  loader: ({ params, deps }) => openCourse({ data: { ...params, ...deps } }),
   head: ({ loaderData }) => seoHead(loaderData?.seo),
   component: Course,
 });
 
 function Course() {
-  const { slug, title, tamil, summary, price, open, started, done, total, goOn, modules } =
-    Route.useLoaderData();
+  const course = Route.useLoaderData();
+  const { slug, title, tamil, summary, price, open, waitsFor } = course;
+  const { started, done, total, goOn, modules } = course;
   const pay = useServerFn(buy);
-  const [problem, start, paying] = useActionState(() => pay({ data: { slug } }), undefined);
+  const [paying, startPaying] = useTransition();
   return (
     <main>
       <div className="bg-wall">
@@ -29,7 +34,7 @@ function Course() {
             </p>
             <p className="mt-6 text-xl">{summary}</p>
           </div>
-          <div className="lg:self-end">
+          <div className="grid gap-4 lg:self-end">
             {goOn && (open || started) && (
               <Link
                 to="/courses/$slug/$lessonId"
@@ -39,23 +44,23 @@ function Course() {
                 {started ? `Go on with “${goOn.title}”` : "Start singing"}
               </Link>
             )}
-            {started && (
-              <p className="mt-4">
-                <progress className="accent-floor h-3 w-full" value={done} max={total} />
-                {done} of {total} lessons done
-              </p>
-            )}
-            {!open && (
-              <form action={start} className="mt-4">
-                <button className="button w-full" disabled={paying}>
+            {started && <LessonsDone done={done} total={total} />}
+            <PaymentOnItsWay title={waitsFor} />
+            {!open && !waitsFor && (
+              <div>
+                <button
+                  type="button"
+                  className="button w-full"
+                  disabled={paying}
+                  onClick={() => startPaying(() => pay({ data: { slug } }))}
+                >
                   Buy this course for {price}
                 </button>
-                <Problem>{problem}</Problem>
                 <p className="mt-3">
                   You pay once and it stays yours. <Link to="/membership">Members</Link> have it
                   already.
                 </p>
-              </form>
+              </div>
             )}
           </div>
         </div>

@@ -1,12 +1,26 @@
 import { notFound } from "@tanstack/react-router";
-import type { RecordOf } from "pakshi";
 
-import { currencyOfVisitor, priceOf, requireBuyer, sell } from "./buyers";
+import { currencyOfVisitor, priceOf, settleCurrency } from "./buyers";
 import { site } from "./site";
 
-type Course = Pick<RecordOf<typeof site.data.courses>, "modules">;
+interface Module {
+  lessons: readonly { id: string }[];
+}
 
-const lessonsOf = ({ modules }: Course) => modules.flatMap(({ lessons }) => lessons);
+export const lessonsOf = <M extends Module>({ modules }: { modules: readonly M[] }) =>
+  modules.flatMap(({ lessons }): readonly M["lessons"][number][] => lessons);
+
+export async function listCourses() {
+  const { items } = await site.data.courses.list({ orderBy: { publishedAt: "asc" }, limit: 100 });
+  return items;
+}
+
+/** The courses that the visitor may open, because they paid or because Asha gave them. */
+export async function listOpenCourses() {
+  const courses = await listCourses();
+  const open = await Promise.all(courses.map(({ id }) => site.access.has("courses", id)));
+  return courses.filter((_, index) => open[index]);
+}
 
 const listProgress = async (courseId: string) => {
   if (!(await site.accounts.current())) return [];
@@ -19,7 +33,10 @@ const listProgress = async (courseId: string) => {
 };
 
 /** The lesson to go on with: the last one that they opened, or the one after it if it is done. */
-export function goOnWith(course: Course, progress: readonly { lessonId: string; done: boolean }[]) {
+export function goOnWith<M extends Module>(
+  course: { modules: readonly M[] },
+  progress: readonly { lessonId: string; done: boolean }[],
+) {
   const lessons = lessonsOf(course);
   const [last] = progress;
   const at = lessons.findIndex(({ id }) => id === last?.lessonId);
@@ -68,7 +85,7 @@ export async function readLesson(slug: string, lessonId: string) {
   const course = await site.data.courses.get({ slug }, { withPrivate: true });
   const lessons = course ? lessonsOf(course) : [];
   const at = lessons.findIndex(({ id }) => id === lessonId);
-  const lesson = course?.modules.flatMap((part) => part.lessons)[at];
+  const lesson = lessons[at];
   if (!course || !lesson) throw notFound();
   if (!(await mayOpen(course.id, lesson)))
     return {
@@ -113,20 +130,13 @@ export async function keepProgress(practice: {
 }
 
 export async function buyCourse(slug: string) {
-  const { paysIn } = await requireBuyer();
+  const paysIn = await settleCurrency();
   const course = await site.data.courses.get({ slug });
   if (!course) throw notFound();
-  const returnTo = `/courses/${slug}` as const;
-  if (await site.access.has("courses", course.id)) return { url: returnTo };
-  return sell(
-    () =>
-      site.payments.start({
-        title: course.title,
-        amount: priceOf(paysIn, course),
-        creates: { purchases: { courseId: course.id } },
-        opens: { courses: course.id },
-        returnTo,
-      }),
-    { duplicate: "You have bought this course already. Your payment may still be on its way." },
-  );
+  return site.payments.start({
+    title: course.title,
+    amount: priceOf(paysIn, course),
+    opens: { courses: course.id },
+    returnTo: `/courses/${slug}`,
+  });
 }

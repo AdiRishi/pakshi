@@ -1,5 +1,6 @@
 import { field } from "pakshi";
 
+import { sendSome } from "../letters";
 import { site } from "../site";
 
 site.action("letters", "try", {
@@ -13,22 +14,13 @@ site.action("letters", "try", {
 const sendLetter = site.workflow("letter", {
   input: { letterId: field.text() },
   async run({ input: { letterId }, step }) {
-    await step.do("send", async () => {
-      const letter = await site.data.letters.get(letterId);
-      if (!letter) return;
-      for await (const { account, link } of site.data.students.all({
-        where: { wantsLetters: true },
-        include: { account: true },
-        withPrivate: true,
-      }))
-        if (account)
-          await site.email.send({
-            to: account.email,
-            subject: letter.subject,
-            text: `${letter.text}\n\nNo more letters? One click is enough: ${link.url}`,
-            once: `letter:${letterId}:${account.id}`,
-          });
-    });
+    let cursor: string | null = null;
+    let page = 1;
+    do {
+      const from: string | null = cursor;
+      cursor = await step.do(`page ${page}`, () => sendSome(letterId, from));
+      page += 1;
+    } while (cursor !== null);
   },
 });
 

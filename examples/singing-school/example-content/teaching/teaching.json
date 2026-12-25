@@ -1,0 +1,11 @@
+{
+  "fields": {
+    "monthInr": 1500,
+    "monthGbp": 24,
+    "yearInr": 15000,
+    "yearGbp": 240,
+    "lessonInr": 2000,
+    "lessonGbp": 30,
+    "callLink": "https://zoom.example/alone"
+  }
+}

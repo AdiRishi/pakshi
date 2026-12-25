@@ -3,22 +3,13 @@ import { startTestSite } from "pakshi/testing";
 import { afterAll } from "vitest";
 
 import { site } from "../src/site";
-
-const weekdays = [
-  "Sunday",
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-] as const;
+import { weekdayOf } from "../src/when";
 
 const file = (name: string, type: string) => new File([name], name, { type });
 
-/** The real site, with prices, a course and nothing else. */
+/** The real site on Tuesday, 1 December 2026, with prices, two courses and nothing else. */
 export async function openSchool() {
-  const local = await startTestSite(site);
+  const local = await startTestSite(site, { now: "2026-12-01" });
   afterAll(() => local.stop());
   await local.publish("teaching", {
     monthInr: money(1500, "INR"),
@@ -35,44 +26,50 @@ export async function openSchool() {
     video: file(`${title}.mp4`, "video/mp4"),
     words: [{ tamil: "ஸ ரி க ம", english: "sa ri ga ma" }],
   });
-  await local.publish("courses", {
-    title: "First steps",
-    tamil: "முதல் படிகள்",
-    summary: "Seven notes and a drone.",
-    priceInr: money(4999, "INR"),
-    priceGbp: money(60, "GBP"),
-    modules: [
-      { title: "The notes", lessons: [lesson("Finding sa", true), lesson("Up the stairs", false)] },
-    ],
-  });
-  const visitor = await local.visitor();
-  const dayAhead = (days: number) => visitor.run(async () => site.today({ days }));
+  const publishCourse = (title: string, tamil: string) =>
+    local.publish("courses", {
+      title,
+      tamil,
+      summary: "Seven notes and a drone.",
+      priceInr: money(4999, "INR"),
+      priceGbp: money(60, "GBP"),
+      modules: [
+        {
+          title: "The notes",
+          lessons: [lesson("Finding sa", true), lesson("Up the stairs", false)],
+        },
+      ],
+    });
+  await publishCourse("First steps", "முதல் படிகள்");
+  await publishCourse("Morning songs", "காலைப் பாடல்கள்");
   return {
     local,
-    visitor,
-    dayAhead,
-    student: (name: string, paysIn: "INR" | "GBP" = "INR") =>
-      local.visitor({ email: `${name}@example.com`, name, paysIn }),
-    /** A class at half past six in the evening in Chennai, first in that many days. */
-    publishClass: async (title: string, days: number) => {
-      const day = await dayAhead(days);
-      const weekday = weekdays[new Date(day).getUTCDay()];
-      if (!weekday) throw new Error(`${day} has no weekday.`);
-      const link = title.toLowerCase().replaceAll(" ", "-");
+    visitor: await local.visitor(),
+    student: (name: string, country = "IN") =>
+      local.visitor(
+        { email: `${name}@example.com`, name },
+        { headers: { "cf-ipcountry": country } },
+      ),
+    /** An hour every week from this day on, at half past six in the evening in Chennai. */
+    publishClass: async (title: string, firstDay: string) => {
+      const weekday = weekdayOf(firstDay);
+      if (!weekday) throw new Error(`${firstDay} has no weekday.`);
       const { id } = await local.publish("classes", {
         title,
         about: "We sing together.",
         weekday,
         time: "18:30",
-        firstDay: day,
+        firstDay,
         priceInr: money(800, "INR"),
         priceGbp: money(10, "GBP"),
-        callLink: `https://zoom.example/${link}`,
+        callLink: `https://zoom.example/${title.toLowerCase().replaceAll(" ", "-")}`,
       });
-      return { classId: id, starts: await visitor.run(async () => site.at(day, "18:30")) };
+      return { classId: id, starts: inChennai(firstDay, "18:30") };
     },
   };
 }
+
+export const inChennai = (day: string, time: string) => new Date(`${day}T${time}+05:30`);
 
 export const payAt = (sale: { url: string } | { problem: string }) => {
   if ("problem" in sale) throw new Error(sale.problem);

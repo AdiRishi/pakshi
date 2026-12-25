@@ -3,7 +3,7 @@ import { refused, type Money } from "pakshi";
 
 import { site } from "./site";
 
-type Pays = "INR" | "GBP";
+export type Pays = "INR" | "GBP";
 
 /** The country of the first purchase decides for good, so that a journey doesn't change a price. */
 export async function currencyOfVisitor(): Promise<Pays> {
@@ -11,12 +11,13 @@ export async function currencyOfVisitor(): Promise<Pays> {
   return account?.paysIn ?? (getRequestHeader("cf-ipcountry") === "IN" ? "INR" : "GBP");
 }
 
-export async function requireBuyer() {
+/** What the buyer pays in, from now on. Sends anyone who isn't signed in to the sign-in page. */
+export async function settleCurrency(): Promise<Pays> {
   const { id, paysIn: known } = await site.accounts.require();
-  if (known) return { id, paysIn: known };
+  if (known) return known;
   const paysIn = await currencyOfVisitor();
   await site.accounts.update(id, { paysIn });
-  return { id, paysIn };
+  return paysIn;
 }
 
 export const inCurrency = (
@@ -26,6 +27,12 @@ export const inCurrency = (
 
 export const priceOf = (currency: Pays, item: { priceInr: Money<"INR">; priceGbp: Money<"GBP"> }) =>
   inCurrency(currency, { inr: item.priceInr, gbp: item.priceGbp });
+
+/** What the visitor has paid for while the bank hasn’t answered, which can take days. */
+export async function readWaitingPayment(id: string | undefined) {
+  const payment = id ? await site.payments.get(id) : null;
+  return payment?.status === "processing" ? payment.title : null;
+}
 
 /** Where to pay, or what to tell the visitor instead. */
 export type Sale = { url: string } | { problem: string };

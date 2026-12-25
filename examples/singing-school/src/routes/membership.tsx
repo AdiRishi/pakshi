@@ -20,8 +20,8 @@ function Membership() {
   const start = useServerFn(join);
   const [joining, startJoining] = useTransition();
   const plans = [
-    { every: "month", price: month, about: "Stay as long as you like, and stop when you like." },
-    { every: "year", price: year, about: "For those who already know that they can’t stop." },
+    { every: "month", ...month, about: "Stay as long as you like, and stop when you like." },
+    { every: "year", ...year, about: "For those who already know that they can’t stop." },
   ] as const;
   const current = membership?.plan;
   return (
@@ -37,10 +37,15 @@ function Membership() {
         </div>
       )}
       <ul className="border-ink/20 divide-ink/20 mt-10 grid border-y max-sm:divide-y sm:grid-cols-2 sm:divide-x">
-        {plans.map(({ every, price, about }) => (
+        {plans.map(({ every, price, first, about }) => (
           <li key={every} className="grid content-start gap-2 py-7 sm:first:pr-10 sm:last:pl-10">
             <h2>By the {every}</h2>
             <p className="font-song text-floor text-4xl font-bold">{price}</p>
+            {first && !membership && (
+              <p className="font-semibold">
+                Your first {every} costs {first}.
+              </p>
+            )}
             <p>{about}</p>
             {current?.every === every && !current.stopped ? (
               <p className="mt-3 font-semibold">This is what you have.</p>
@@ -62,9 +67,9 @@ function Membership() {
           <h3>Did you just buy a course?</h3>
           <p className="mt-2">
             {recentCourses.length > 0 && !membership
-              ? `You bought ${list.format(recentCourses)} a few days ago. Join now and I give you that money back. `
-              : `If you bought one in the last ${daysToChange} days, I give you that money back when you join. `}
-            The course is then part of your membership, and closes with it.
+              ? `You bought ${list.format(recentCourses)} a few days ago. Join now, and that money comes off your first payment. `
+              : `If you bought one in the last ${daysToChange} days, that money comes off your first payment when you join. `}
+            The course stays yours, also when you stop.
           </p>
         </div>
         <div>

@@ -1,8 +1,7 @@
 import { field } from "pakshi";
 
 import { site } from "../site";
-import { weekdayOf } from "../timetable";
-import { CHENNAI, hoursAfter, momentIn, timeIn } from "../when";
+import { CHENNAI, hoursAfter, momentIn, timeIn, weekdayOf } from "../when";
 
 /** The visit and its link, or `null` if it was cancelled. */
 async function readVisit(kind: "class" | "lesson", id: string) {

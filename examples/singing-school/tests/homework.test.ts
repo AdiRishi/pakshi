@@ -3,13 +3,13 @@ import { expect, it } from "vitest";
 import { buyCourse } from "../src/courses";
 import { listHomework, sendHomework } from "../src/homework";
 import { site } from "../src/site";
-import { openSchool, payAt } from "./school";
+import { openSchool } from "./school";
 
 const { local, student } = await openSchool();
 
 it("keeps homework between the student and Asha, and forgets it after a year", async () => {
   const [chitra, dev] = [await student("chitra"), await student("dev")];
-  await local.pay(payAt(await chitra.run(() => buyCourse("first-steps"))));
+  await local.pay((await chitra.run(() => buyCourse("first-steps"))).url);
   const recording = new File(["la"], "la.mp3", { type: "audio/mpeg" });
   const send = () => sendHomework({ who: "Chitra", note: "The end is hard", recording });
   expect(await dev.run(send)).toMatch(/for students/);

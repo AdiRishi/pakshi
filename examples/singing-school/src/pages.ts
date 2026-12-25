@@ -1,15 +1,24 @@
+import { notFound } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
-import { currencyOfVisitor, inCurrency, priceOf } from "./buyers";
+import { currencyOfVisitor, inCurrency, priceOf, readWaitingPayment } from "./buyers";
 import { nextConcert, readConcert, readTicket } from "./concerts";
-import { goOnWith, readCourse, readLesson } from "./courses";
+import {
+  goOnWith,
+  lessonsOf,
+  listCourses,
+  listOpenCourses,
+  readCourse,
+  readLesson,
+} from "./courses";
 import { isStudent, listHomework } from "./homework";
+import { isLetterLink } from "./letters";
 import {
   DAYS_TO_CHANGE_YOUR_MIND,
   FREE_CLASSES_A_MONTH,
+  offerMembership,
   readMembership,
-  recentPurchases,
 } from "./membership";
 import { site } from "./site";
 import { canStillCancel, countFreePlaces, listFreeTimes, listOpenMeetings } from "./timetable";
@@ -30,13 +39,10 @@ export const openDoor = createServerFn().handler(async () => {
   };
 });
 
-const listCourses = async () => {
-  const [{ items }, currency] = await Promise.all([
-    site.data.courses.list({ orderBy: { publishedAt: "asc" }, limit: 100 }),
-    currencyOfVisitor(),
-  ]);
-  return items.map((course) => {
-    const lessons = course.modules.flatMap((part) => part.lessons);
+const showCourses = async () => {
+  const [courses, currency] = await Promise.all([listCourses(), currencyOfVisitor()]);
+  return courses.map((course) => {
+    const lessons = lessonsOf(course);
     return {
       id: course.id,
       slug: course.slug,
@@ -87,18 +93,21 @@ const listNames = async () => {
 export const openHome = createServerFn().handler(async () => {
   const [home, courses, classes] = await Promise.all([
     site.data.home.get(),
-    listCourses(),
+    showCourses(),
     listClasses(),
   ]);
   const { headline, welcome, about, seo } = home;
   return { headline, welcome, about, seo, courses, classes: classes.slice(0, 3) };
 });
 
-export const openCourses = createServerFn().handler(listCourses);
+export const openCourses = createServerFn().handler(showCourses);
 
 export const openCourse = createServerFn()
-  .validator(z.object({ slug: z.string() }))
-  .handler(({ data }) => readCourse(data.slug));
+  .validator(z.object({ slug: z.string(), payment: z.string().optional() }))
+  .handler(async ({ data }) => ({
+    ...(await readCourse(data.slug)),
+    waitsFor: await readWaitingPayment(data.payment),
+  }));
 
 export const openLesson = createServerFn()
   .validator(z.object({ slug: z.string(), lessonId: z.string() }))
@@ -141,45 +150,40 @@ const showMembership = async () => {
 };
 
 export const openMembership = createServerFn().handler(async () => {
-  const [prices, currency, membership, account] = await Promise.all([
-    site.data.teaching.get(),
-    currencyOfVisitor(),
+  const [{ recentCourses, month, year }, membership] = await Promise.all([
+    currencyOfVisitor().then(offerMembership),
     showMembership(),
-    site.accounts.current(),
   ]);
-  const recent = account ? await recentPurchases(account.id) : [];
+  const show = ({ price, first }: typeof month) => ({
+    price: price.text,
+    first: first.minor < price.minor ? (first.minor ? first.text : "nothing") : null,
+  });
   return {
-    month: inCurrency(currency, { inr: prices.monthInr, gbp: prices.monthGbp }).text,
-    year: inCurrency(currency, { inr: prices.yearInr, gbp: prices.yearGbp }).text,
+    month: show(month),
+    year: show(year),
     freeAMonth: FREE_CLASSES_A_MONTH,
     daysToChange: DAYS_TO_CHANGE_YOUR_MIND,
-    recentCourses: recent.flatMap(({ course }) => course?.title ?? []),
+    recentCourses,
     membership,
   };
 });
 
-/** `payment` is what the visitor comes from. A bank can take days, and then nothing is booked yet. */
 export const openRoom = createServerFn()
   .validator(z.object({ payment: z.string().optional() }))
   .handler(async ({ data }) => {
     const { name } = await site.accounts.require();
-    const payment = data.payment ? await site.payments.get(data.payment) : null;
     const ahead = { where: { starts: { gt: site.now() } }, limit: 100 } as const;
-    const [bookings, lessons, { items: courses }, { items: progress }, letters, membership] =
-      await Promise.all([
-        site.data.bookings.mine.list({ ...ahead, include: { class: true } }),
-        site.data.lessons.mine.list(ahead),
-        site.data.courses.list({ orderBy: { publishedAt: "asc" }, limit: 100 }),
-        site.data.progress.mine.list({ orderBy: { updatedAt: "desc" }, limit: 100 }),
-        site.data.students.mine.list(),
-        showMembership(),
-      ]);
-    const open = await Promise.all(courses.map(({ id }) => site.access.has("courses", id)));
+    const [bookings, lessons, courses, { items: progress }, membership] = await Promise.all([
+      site.data.bookings.mine.list({ ...ahead, include: { class: true } }),
+      site.data.lessons.mine.list(ahead),
+      listOpenCourses(),
+      site.data.progress.mine.list({ orderBy: { updatedAt: "desc" }, limit: 100 }),
+      showMembership(),
+    ]);
     return {
       name,
-      waitsFor: payment?.status === "processing" ? payment.title : null,
+      waitsFor: await readWaitingPayment(data.payment),
       membership,
-      wantsLetters: letters.items[0]?.wantsLetters ?? false,
       visits: [
         ...bookings.items.map((booking) => ({
           kind: "class" as const,
@@ -201,20 +205,19 @@ export const openRoom = createServerFn()
           givesBack: canStillCancel(starts),
         }))
         .toSorted((one, two) => +one.starts - +two.starts),
-      courses: courses
-        .filter((_, index) => open[index])
-        .map((course) => {
-          const mine = progress.filter(({ courseId }) => courseId === course.id);
-          return {
-            id: course.id,
-            slug: course.slug,
-            title: course.title,
-            tamil: course.tamil,
-            done: mine.filter(({ done }) => done).length,
-            total: course.modules.flatMap(({ lessons: all }) => all).length,
-            goOn: goOnWith(course, mine),
-          };
-        }),
+      courses: courses.map((course) => {
+        const mine = progress.filter(({ courseId }) => courseId === course.id);
+        return {
+          id: course.id,
+          slug: course.slug,
+          title: course.title,
+          tamil: course.tamil,
+          started: mine.length > 0,
+          done: mine.filter(({ done }) => done).length,
+          total: lessonsOf(course).length,
+          goOn: goOnWith(course, mine),
+        };
+      }),
     };
   });
 
@@ -242,3 +245,9 @@ export const openConcert = createServerFn()
 export const openTicket = createServerFn()
   .validator(z.object({ token: z.string() }))
   .handler(({ data }) => readTicket(data.token));
+
+export const openLetterLink = createServerFn()
+  .validator(z.object({ token: z.string() }))
+  .handler(async ({ data }) => {
+    if (!(await isLetterLink(data.token))) throw notFound();
+  });

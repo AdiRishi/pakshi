@@ -1,5 +1,17 @@
 export const CHENNAI = "Asia/Kolkata";
 
+export const weekdays = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+] as const;
+
+export const weekdayOf = (day: string) => weekdays[new Date(day).getUTCDay()];
+
 const HOUR = 60 * 60 * 1000;
 
 export const hoursAfter = (at: Date, hours: number) => new Date(at.getTime() + hours * HOUR);

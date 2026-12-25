@@ -8,7 +8,6 @@ import { buyCourse, keepProgress } from "./courses";
 import { sendHomework } from "./homework";
 import { chooseLetters } from "./letters";
 import { startMembership } from "./membership";
-import { site } from "./site";
 import { bookLesson, bookPlace, cancelLesson, cancelPlace } from "./timetable";
 import { isTimeZone } from "./when";
 
@@ -39,7 +38,9 @@ export const cancelVisit = createServerFn({ method: "POST" })
 
 export const buy = createServerFn({ method: "POST" })
   .validator(z.object({ slug: z.string() }))
-  .handler(async ({ data }) => goAndPay(await buyCourse(data.slug)));
+  .handler(async ({ data }) => {
+    throw redirect({ href: (await buyCourse(data.slug)).url });
+  });
 
 export const join = createServerFn({ method: "POST" })
   .validator(z.object({ every: z.enum(["month", "year"]) }))
@@ -83,10 +84,3 @@ export const send = createServerFn({ method: "POST" })
 export const chooseByLink = createServerFn({ method: "POST" })
   .validator(z.object({ token: z.string(), wantsLetters: z.boolean() }))
   .handler(({ data }) => chooseLetters(data.token, data.wantsLetters));
-
-export const chooseInRoom = createServerFn({ method: "POST" })
-  .validator(z.object({ wantsLetters: z.boolean() }))
-  .handler(async ({ data }) => {
-    const { items } = await site.data.students.mine.list();
-    for (const { id } of items) await site.data.students.mine.update(id, data);
-  });

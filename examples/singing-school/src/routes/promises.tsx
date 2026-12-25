@@ -32,15 +32,15 @@ export const Route = createFileRoute("/promises")({
           <h2>Your recordings</h2>
           <p className="mt-3">
             Only you and I can hear your homework, and my answer. I never use a recording for
-            anything else. A year after you sent it, it is deleted from this site. It then stays in
-            a bin that only I can open for 30 more days, and after that it is gone.
+            anything else. A year after you sent it, the recording is deleted for good. I can’t
+            bring it back either.
           </p>
         </section>
         <section>
           <h2>Your address</h2>
           <p className="mt-3">
-            I write to my students now and then. One click at the end of each letter stops them. I
-            give your address to nobody.
+            I write to my students now and then. The link at the end of each letter stops them with
+            one click. I give your address to nobody.
           </p>
         </section>
         <section>

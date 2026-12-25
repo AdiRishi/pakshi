@@ -1,4 +1,6 @@
-import { inCurrency, requireBuyer } from "./buyers";
+import { money, type Money } from "pakshi";
+
+import { inCurrency, settleCurrency, type Pays } from "./buyers";
 import { site } from "./site";
 import { hoursAfter } from "./when";
 
@@ -17,31 +19,45 @@ export type Membership = Awaited<ReturnType<typeof readMembership>>;
 export const isMemberAt = (membership: Membership, moment: Date) =>
   membership !== null && (membership.ends === null || moment < membership.ends);
 
+/** What the visitor bought a few days ago. Its price comes off their first payment as a member. */
+async function listRecentCourses(paysIn: Pays) {
+  const from = hoursAfter(site.now(), -24 * DAYS_TO_CHANGE_YOUR_MIND);
+  const payments = await Array.fromAsync(site.payments.all({ from }));
+  return payments.filter(
+    ({ status, opens, subscription, amount }) =>
+      status === "paid" && opens && !subscription && amount.currency === paysIn,
+  );
+}
+
+const takeOff = (price: Money<Pays>, paid: Money<Pays>) =>
+  paid.minor < price.minor ? money.subtract(price, paid) : money(0, price.currency);
+
+/** What the month and the year cost this visitor, and what the first one costs. */
+export async function offerMembership(paysIn: Pays) {
+  const [{ monthInr, monthGbp, yearInr, yearGbp }, recentCourses] = await Promise.all([
+    site.data.teaching.get(),
+    listRecentCourses(paysIn),
+  ]);
+  const offer = (price: Money<Pays>) => ({
+    price,
+    first: recentCourses.reduce((rest, { amount }) => takeOff(rest, amount), price),
+  });
+  return {
+    recentCourses: recentCourses.map(({ title }) => title),
+    month: offer(inCurrency(paysIn, { inr: monthInr, gbp: monthGbp })),
+    year: offer(inCurrency(paysIn, { inr: yearInr, gbp: yearGbp })),
+  };
+}
+
 /** Joins, and also changes between the month and the year. */
 export async function startMembership(every: "month" | "year") {
-  const { paysIn } = await requireBuyer();
-  const { monthInr, monthGbp, yearInr, yearGbp } = await site.data.teaching.get();
+  const { price, first } = (await offerMembership(await settleCurrency()))[every];
   return site.payments.start({
     title: every === "month" ? "Membership by the month" : "Membership by the year",
-    amount:
-      every === "month"
-        ? inCurrency(paysIn, { inr: monthInr, gbp: monthGbp })
-        : inCurrency(paysIn, { inr: yearInr, gbp: yearGbp }),
+    amount: price,
+    first,
     every,
     opens: { courses: "all" },
     returnTo: "/you",
   });
-}
-
-/** The courses that a new member gets their money back for. */
-export async function recentPurchases(accountId: string) {
-  const { items } = await site.data.purchases.list({
-    where: {
-      accountId,
-      createdAt: { gte: hoursAfter(site.now(), -24 * DAYS_TO_CHANGE_YOUR_MIND) },
-    },
-    include: { course: true },
-    limit: 100,
-  });
-  return items;
 }

@@ -33,6 +33,6 @@ site.job("forget-old-homework", {
   async run({ now }) {
     const yearAgo = hoursAfter(now, -24 * 365);
     for await (const { id } of site.data.homework.all({ where: { createdAt: { lt: yearAgo } } }))
-      await site.data.homework.delete(id);
+      await site.data.homework.delete(id, { forever: true });
   },
 });

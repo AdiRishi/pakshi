@@ -90,11 +90,11 @@ function Meeting({
           </p>
         )}
         {left > 0 && signedIn && (
-          <details className="group mt-3">
-            <summary className="button-quiet group-open:hidden">
+          <details className="mt-3">
+            <summary className="button-quiet">
               {freePlaces ? "Take a free place" : `Book for ${price}`}
             </summary>
-            <form action={start} className="bg-wall grid max-w-md gap-4 rounded-lg p-5">
+            <form action={start} className="bg-wall mt-3 grid max-w-md gap-4 rounded-lg p-5">
               <input type="hidden" name="classId" value={classId} />
               <input type="hidden" name="starts" value={starts.toISOString()} />
               <input type="hidden" name="timeZone" value={timeZone} />

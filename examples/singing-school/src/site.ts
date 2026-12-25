@@ -1,40 +1,6 @@
 import { content, defineSite, field, records, single } from "pakshi";
 
-const halfHours = [
-  "06:00",
-  "06:30",
-  "07:00",
-  "07:30",
-  "08:00",
-  "08:30",
-  "09:00",
-  "09:30",
-  "10:00",
-  "10:30",
-  "11:00",
-  "11:30",
-  "12:00",
-  "12:30",
-  "13:00",
-  "13:30",
-  "14:00",
-  "14:30",
-  "15:00",
-  "15:30",
-  "16:00",
-  "16:30",
-  "17:00",
-  "17:30",
-  "18:00",
-  "18:30",
-  "19:00",
-  "19:30",
-  "20:00",
-  "20:30",
-  "21:00",
-  "21:30",
-  "22:00",
-] as const;
+import { CHENNAI, weekdays } from "./when";
 
 const recordings = [
   "audio/mpeg",
@@ -52,7 +18,7 @@ const recordings = [
 
 export const site = defineSite({
   name: "Asha’s Music Room",
-  timeZone: "Asia/Kolkata",
+  timeZone: CHENNAI,
   languages: ["en-IN"],
   email: { from: "Asha <asha@musicroom.example>" },
   accounts: {
@@ -65,6 +31,7 @@ export const site = defineSite({
         label: "Pays in",
         help: "Set by the country of their first purchase. Change it when somebody moves.",
       }),
+      wantsLetters: field.boolean({ default: true, label: "Send me Asha’s letters" }),
     },
   },
   payments: { currencies: { INR: "razorpay", GBP: "stripe" } },
@@ -162,10 +129,10 @@ export const site = defineSite({
         title: field.text({ maxLength: 80 }),
         about: field.text({ multiline: true, maxLength: 400 }),
         weekday: field.select({
-          options: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
+          options: weekdays,
           help: "To move a class, give it a last day and add a new one. People who have booked keep their time.",
         }),
-        time: field.select({ options: halfHours, label: "Starts at, in Chennai" }),
+        time: field.time({ label: "Starts at, in Chennai" }),
         minutes: field.number({ min: 30, max: 180, default: 60 }),
         places: field.number({ min: 1, max: 8, default: 8 }),
         firstDay: field.date(),
@@ -277,22 +244,11 @@ export const site = defineSite({
       unique: [["classId", "starts"]],
       indexes: ["starts"],
     }),
-    students: records({
-      label: "Who gets my letters",
+    letterLinks: records({
       owned: true,
-      fields: {
-        wantsLetters: field.boolean({ default: true, label: "Wants my letters" }),
-        link: field.privateLink({ path: "/letters/$token", label: "Link to stop them" }),
-      },
+      staff: "hidden",
+      fields: { link: field.privateLink({ path: "/letters/$token" }) },
       unique: ["accountId"],
-    }),
-    purchases: records({
-      label: "Courses sold",
-      owned: true,
-      staff: "read",
-      fields: { courseId: field.reference({ to: "courses" }) },
-      unique: [["accountId", "courseId"]],
-      indexes: [["accountId", "createdAt"]],
     }),
     progress: records({
       label: "Practice",
@@ -307,21 +263,6 @@ export const site = defineSite({
       unique: [["accountId", "courseId", "lessonId"]],
       indexes: [["accountId", "updatedAt"], "updatedAt"],
     }),
-    ledger: records({
-      label: "Money in and back",
-      staff: "read",
-      fields: {
-        at: field.datetime(),
-        what: field.text(),
-        kind: field.select({ options: ["In", "Back"] }),
-        rupees: field.money({ currency: "INR", optional: true }),
-        pounds: field.money({ currency: "GBP", optional: true }),
-        payment: field.text(),
-        event: field.text(),
-      },
-      unique: ["event"],
-      indexes: ["at", "payment"],
-    }),
     memberMoves: records({
       label: "Members who came and went",
       staff: "read",
@@ -333,11 +274,13 @@ export const site = defineSite({
       unique: ["event"],
       indexes: ["at"],
     }),
+    /** Apart from the booking, because a late cancellation removes the booking and not this. */
     freePlaces: records({
-      label: "Free places of members",
+      label: "Free classes of members",
+      owned: true,
       staff: "hidden",
-      fields: { memberMonth: field.text() },
-      capacity: { max: 2, per: ["memberMonth"] },
+      fields: { month: field.text() },
+      capacity: { max: 2, per: ["accountId", "month"] },
     }),
   },
 });

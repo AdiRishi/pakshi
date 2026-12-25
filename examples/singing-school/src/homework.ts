@@ -1,16 +1,16 @@
 import { refused } from "pakshi";
 
+import { listOpenCourses } from "./courses";
 import { site } from "./site";
 
-/** Homework is for students: people with a course, a membership, a class or a lesson. */
+/** Homework is for students: people with a course, a class or a lesson. */
 export async function isStudent() {
-  const found = await Promise.all([
-    site.access.has("courses", "all"),
-    site.data.purchases.mine.count(),
+  const [courses, bookings, lessons] = await Promise.all([
+    listOpenCourses(),
     site.data.bookings.mine.count(),
     site.data.lessons.mine.count(),
   ]);
-  return found.some(Boolean);
+  return courses.length + bookings + lessons > 0;
 }
 
 export async function listHomework() {
