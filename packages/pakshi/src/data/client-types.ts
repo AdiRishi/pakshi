@@ -232,6 +232,16 @@ export type RecordOf<Client, Options extends { withPrivate?: boolean } = {}> = C
   : never;
 
 /**
+ * The type of what `site.batch` gives its function, as in `BatchOf<typeof site>`. For a function that
+ * adds its own changes to a batch.
+ */
+export type BatchOf<Site> = Site extends {
+  batch(changes: (data: infer Data) => never): Promise<never>;
+}
+  ? Data
+  : never;
+
+/**
  * The type of what `update` takes, as in `ChangesOf<typeof site.data.bookings>`. For a function that
  * gets the changes from somewhere else.
  */
