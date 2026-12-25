@@ -6,7 +6,7 @@ import { actAt } from "../act.ts";
 import { again, Books } from "../books/books.ts";
 import { nameFor } from "../books/names.ts";
 import type { Payment, Subscription } from "../books/rows.ts";
-import { compareWhatIsLate } from "../notices/compare.ts";
+import { compareAfterRestore } from "../notices/compare.ts";
 import type { Charge } from "../provider/index.ts";
 import { Providers } from "../providers.ts";
 import { afterReminder } from "../rules/renewals.ts";
@@ -20,8 +20,6 @@ import { endNow, finish } from "./over.ts";
 const hour = 3_600_000;
 /** An attempt has a clock of its own, and its answer sets the next step. This is for one that got lost. */
 const untilAnswered = 24 * hour;
-/** How old the last comparison with the provider may be when a card is charged. */
-const beforeCharging = 5 * 60_000;
 
 /** Does what is due for a subscription: charge it, send a link, start it or end it. */
 export const actOnSubscription = (id: string) =>
@@ -37,8 +35,8 @@ export const actOnSubscription = (id: string) =>
       if (yield* isChanging(books, one)) return yield* postpone(books, one, books.now + hour);
       switch (step.what) {
         case "charge":
-          // After a restore, the provider may know that this period is paid.
-          if (yield* compareWhatIsLate(beforeCharging))
+          // The provider may know that this period is paid.
+          if (one.provider !== null && (yield* compareAfterRestore(one.provider)))
             return yield* postpone(books, one, books.now);
           return yield* charge(books, one);
         case "remind":

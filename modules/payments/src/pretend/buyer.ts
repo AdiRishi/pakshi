@@ -53,7 +53,7 @@ const agree = Effect.fnUntraced(function* (payment: Payment, outcome: Outcome) {
   const email = payment.buyerEmail ?? "buyer@home.example";
   const shown = yield* offerFor({ ...payment, buyerEmail: email }, at);
   if (shown.kind !== "offer") return;
-  const { next, ...way } = yield* confirm(payment.id, {
+  const { next, ...way } = yield* confirm(payment, {
     at,
     seen: textOf(shown.offer),
     accountId: payment.accountId,

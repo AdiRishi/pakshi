@@ -397,6 +397,7 @@ export async function openSite({ definition: site = definition, bankIs }: Option
     fetchPage,
     /** Copies the site's database, and gives back what puts the copy in its place. */
     backUp: async () => {
+      const takenAt = now;
       const { results: tables } = await env.DB.prepare(
         `SELECT name FROM sqlite_master WHERE type = 'table'
           AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '\\_cf%' ESCAPE '\\'
@@ -423,7 +424,8 @@ export async function openSite({ definition: site = definition, bankIs }: Option
             ).bind(...Object.values(row)),
           ),
         ]);
-        await env.DB.batch(statements);
+        const mark = env.DB.prepare("INSERT INTO pakshi_restores VALUES (?, ?, ?)");
+        await env.DB.batch([...statements, mark.bind(crypto.randomUUID(), takenAt, now)]);
       };
     },
     rows: async (statement: string) => (await env.DB.prepare(statement).all()).results,

@@ -46,30 +46,29 @@ export const compareAll = Effect.gen(function* () {
 });
 
 /**
- * For whoever is about to take money. The clock compares every hour, so a much older comparison means
- * that the database may be a restored one. `true` if it had to compare.
+ * For whoever is about to take money. A database that was put back doesn't know what was paid after
+ * its data is from, so its books are compared once before that. `true` if they had to be.
  */
-export const compareWhatIsLate = Effect.fnUntraced(function* (olderThan: number) {
-  const { sql, now } = yield* Books;
-  let compared = false;
-  for (const name of yield* providerNames) {
-    const [row] = yield* sql<{ until: number }>`SELECT min(until) AS until
-      FROM payments_compared WHERE provider = ${name} HAVING count(*) > 0`;
-    if (!row || row.until >= now - olderThan) continue;
-    yield* compare(name);
-    compared = true;
-  }
-  return compared;
+export const compareAfterRestore = Effect.fnUntraced(function* (name: string) {
+  const { sql } = yield* Books;
+  const { account } = yield* (yield* Providers).get(name);
+  const [restore] = yield* sql`SELECT 1 FROM pakshi_restores WHERE restored_at > coalesce(
+    (SELECT until FROM payments_compared WHERE provider = ${name} AND account = ${account}), 0)`;
+  if (restore) yield* compare(name);
+  return restore !== undefined;
 });
 
 const compare = Effect.fnUntraced(function* (name: string) {
   const provider = yield* (yield* Providers).get(name);
   const { sql, now, askStaff } = yield* Books;
   const { account } = provider;
-  const [row] = yield* sql<{ until: number }>`SELECT until FROM payments_compared
+  const [last] = yield* sql<{ until: number }>`SELECT until FROM payments_compared
     WHERE provider = ${name} AND account = ${account}`;
+  const [restore] = yield* sql<{ from: number | null }>`SELECT min(taken_at) AS "from"
+    FROM pakshi_restores WHERE restored_at > ${last?.until ?? 0}`;
   if (provider.history) {
-    const { paid, takenBack } = yield* provider.history(new Date((row?.until ?? now) - overlap));
+    const since = last?.until ?? restore?.from ?? now;
+    const { paid, takenBack } = yield* provider.history(new Date(since - overlap));
     // A plan can have renewed several times since the backup, each time with a name of its own.
     let left = paid;
     for (;;) {
@@ -85,11 +84,11 @@ const compare = Effect.fnUntraced(function* (name: string) {
       const [attempt] = yield* (yield* Books).attempts(sql`reference = ${reference}`);
       if (attempt) yield* compareTakenBack(attempt);
     }
-  } else if (row && row.until < now - 24 * hour)
+  } else if (restore?.from != null)
     yield* askStaff(
       `compare:${name}`,
       {},
-      `Pakshi didn't look at payments for more than a day, and ${provider.name} can't say what was paid since then. Compare its list with this one.`,
+      `This database was put back, and ${provider.name} can't say what was paid since ${new Date(restore.from).toISOString()}. Compare its list with this one.`,
     );
   yield* sql`INSERT INTO payments_compared (provider, account, until)
     VALUES (${name}, ${account}, ${now})

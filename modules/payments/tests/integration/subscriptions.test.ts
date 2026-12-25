@@ -655,6 +655,18 @@ it("asks for the next payment again after somebody stopped a plan and kept it", 
   await booksAgree(site);
 });
 
+it("charges on time after the site moved to another merchant account", async () => {
+  const site = await openSite();
+  await site.hourly();
+  site.useAccount("second");
+  const asha = browserOf(site, "asha");
+  await asha.buy(club);
+  await site.advanceTo(at("2027-04-11T09:00"));
+  expect(await charged(site)).toEqual([1200, 1200]);
+  expect(await asha.plans()).toMatchObject([{ paidUntil: { $date: "2027-05-10T08:00:00.000Z" } }]);
+  await booksAgree(site);
+});
+
 /** Banks in India warn the buyer, so Pakshi asks for the money a day and a half ahead. */
 const warnsFirst = {
   renewals: { kind: "automatic", most: null, savesForNothing: false, takesHours: () => 37 },

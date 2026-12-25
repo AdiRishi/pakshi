@@ -8,7 +8,7 @@ import { again, Books } from "../books/books.ts";
 import { nameFor } from "../books/names.ts";
 import type { Attempt, Deal, Payment, Subscription } from "../books/rows.ts";
 import { moneyText } from "../money-text.ts";
-import { compareWhatIsLate } from "../notices/compare.ts";
+import { compareAfterRestore } from "../notices/compare.ts";
 import type { Checkout, Entrance, PaymentProvider } from "../provider/index.ts";
 import { chargesAlone, providerNameFor, Providers, siteAddress } from "../providers.ts";
 import { deliver } from "../settling/arrive.ts";
@@ -23,8 +23,6 @@ const pageStaysFor = 35 * minute;
 const holdAfter = 5 * minute;
 /** An amount holds for as long as the page that shows it can reasonably be open. */
 const offerHolds = 60 * minute;
-/** A little more than the hour in which the clock compares the books. */
-const comparedWithin = 70 * minute;
 
 export interface Confirmation {
   readonly at: number;
@@ -51,8 +49,12 @@ export type Confirmed =
   | { readonly next: "try_later" };
 
 /** The buyer says yes to what the page shows. It works everything out again before anybody pays. */
-export const confirm = Effect.fnUntraced(function* (id: string, answer: Confirmation) {
-  return yield* compareWhatIsLate(comparedWithin).pipe(
+export const confirm = Effect.fnUntraced(function* (
+  { id, currency }: Payment,
+  answer: Confirmation,
+) {
+  return yield* providerNameFor(currency).pipe(
+    Effect.andThen(compareAfterRestore),
     Effect.andThen(again(agree(id, answer))),
     Effect.catchTags({
       ProviderUnclear: (error) =>

@@ -122,7 +122,7 @@ export const answerPayment = Effect.fnUntraced(function* (visit: Visit, answers:
     return yield* lookAgain({ email: typed ?? "", emailError: say.emailWrong });
 
   const beside = textIn(answers, "beside");
-  const confirmed = yield* confirm(buyer.payment.id, {
+  const confirmed = yield* confirm(buyer.payment, {
     at: Number.isSafeInteger(at) ? at : 0,
     seen: textIn(answers, "seen") ?? "",
     accountId: buyer.payment.accountId,
