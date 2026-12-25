@@ -6,10 +6,10 @@ import { Collections } from "../../schema/collections.ts";
 import { identifier } from "../../schema/text.ts";
 import { isForRecords } from "../find.ts";
 
-/** Studio asks every minute, and an office that never marks anything has thousands. */
+/** Studio asks every minute, and an office that never changes a state has thousands. */
 const most = 100;
 
-/** The forms and records in which something waits for staff. */
+/** The records in which something waits for staff. */
 export const countWaiting = Effect.fn("records.count_waiting")(function* () {
   const { sql, batch } = yield* Database;
   const all = [...(yield* (yield* Collections).all).values()].flatMap((collection) => {

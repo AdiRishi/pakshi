@@ -14,7 +14,6 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import type { StaffInput } from "../contract/staff.ts";
-import { markAsHandled } from "../forms/handled.ts";
 import { present } from "../reading/present.ts";
 import { columnsOf, visible, type SavedRow } from "../reading/rows.ts";
 import { chooseLanguage } from "../reading/scope.ts";
@@ -86,7 +85,6 @@ const run = Effect.fnUntraced(function* (
     })
     .pipe(Effect.flatMap(readAnswer), Effect.orDie);
   if ("refused" in answer) return yield* refuse("condition", plainWords(answer.refused));
-  if (action.dealsWithIt) yield* markAsHandled(collection, id);
   return answer;
 });
 

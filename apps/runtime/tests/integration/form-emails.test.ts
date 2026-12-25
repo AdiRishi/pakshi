@@ -50,9 +50,9 @@ it("emails the answers of a form to staff who may read them, each in their own l
   const { items } = await olga.call("records.list", {
     ...listing,
     collection: "enquiries",
-    show: "new",
+    show: "all",
   });
-  const page = `https://studio.example/studio/messages/enquiries/${items[0]?.id}`;
+  const page = `https://studio.example/studio/records/enquiries?open=${items[0]?.id}`;
   const told = (await readEmails()).filter(({ subject }) => subject.includes("Asha"));
   expect(told).toMatchObject([
     {

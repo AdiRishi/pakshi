@@ -31,13 +31,7 @@ import { countWaiting } from "./records/count-waiting.ts";
 import { exportRecords } from "./records/export.ts";
 import { listRecords } from "./records/list.ts";
 import { openRecord } from "./records/open.ts";
-import {
-  bringBackRecord,
-  changeRecord,
-  createRecord,
-  deleteRecord,
-  markHandled,
-} from "./records/save.ts";
+import { bringBackRecord, changeRecord, createRecord, deleteRecord } from "./records/save.ts";
 import { openStudio } from "./site.ts";
 
 type Services = Database | Files | Accounts | CurrentAccount | Collections | Events | Jobs | Site;
@@ -81,7 +75,6 @@ export const staffHandlers = DataStaffCalls.toLayer(
       "records.change": handle(changeRecord),
       "records.delete": handle(deleteRecord),
       "records.bring_back": handle(bringBackRecord),
-      "records.mark_handled": handle(markHandled),
       "records.count_waiting": handle(() =>
         Effect.map(countWaiting(), (all) =>
           all.map(({ collection, count }) => ({ collection: collection.name, count })),

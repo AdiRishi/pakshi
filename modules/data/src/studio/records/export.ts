@@ -86,12 +86,6 @@ export const exportRecords = Effect.fn("records.export")(function* (
       cell: (_: SavedRow, stored: Stored) => cell(stored),
     })),
     ...(definition.staffQuestions ? answerColumns(all.map(({ stored }) => stored)) : []),
-    ...(isForm
-      ? [
-          { heading: "Handled", cell: (row: SavedRow) => time(row.handled_at) },
-          { heading: "Handled by", cell: (row: SavedRow) => String(row.handled_by ?? "") },
-        ]
-      : []),
   ];
 
   return {

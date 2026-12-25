@@ -30,7 +30,6 @@ site.on("form.submitted", async ({ eventId, record }) => {
 
 site.action("enquiries", "invite", {
   label: "Make them a patient",
-  dealsWithIt: true,
   async run({ record: { email, name } }) {
     await site.accounts.add({ email, name }, { invite: true });
     return `${name} has an invitation.`;

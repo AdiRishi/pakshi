@@ -130,7 +130,6 @@ const HandlersSchema: Schema.Codec<Handlers> = Schema.Struct({
       label: Schema.String,
       confirm: optional(Schema.String),
       when: optional(Where),
-      dealsWithIt: optional(Schema.Boolean),
       needs: optional(Schema.Literals(permissions)),
       input: FieldsSchema,
     }),

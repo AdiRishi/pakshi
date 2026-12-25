@@ -77,16 +77,15 @@ site.on("form.submitted", async ({ record }) => {
 
 If the site has several forms, `collection` says which one it was, and TypeScript then knows the fields of `record`.
 
-## A button that deals with a message
+## A button on a message
 
-Each message waits on Studio's first page until staff press **Mark as dealt with**. If a [button of yours](./studio.mdx#add-a-button) does all that a message asks for, give it `dealsWithIt: true`:
+Studio has the answers as a table, with search, filters and a file for Excel. The newest are also on its first page. If staff do the same for many messages, give them a [button](./studio.mdx#add-a-button):
 
 ```ts title="src/handlers/call-back.ts"
 import { site } from "../site";
 
 site.action("enquiries", "ask-for-a-call", {
   label: "Ask them to call",
-  dealsWithIt: true,
   async run({ record }) {
     await site.email.send({
       to: record.email,
@@ -98,7 +97,7 @@ site.action("enquiries", "ask-for-a-call", {
 });
 ```
 
-When it has worked, the message leaves the first page and is under **Dealt with**, with the name of whoever pressed. If a refusal stops the button, the message keeps waiting. The message stays in Studio with everything in it, so you don't have to delete it.
+The message stays in Studio with everything in it. If staff have to follow what became of each one, such as a booking that needs a yes, use [records with `waiting`](./records.mdx#say-what-waits-for-staff) instead of a form.
 
 ## Rules that cost people time
 

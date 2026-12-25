@@ -375,7 +375,7 @@ const requests = records({
 - `waiting: { packed: false }` and `waiting: { answeredAt: null }` work too. Then there are no tabs for it, and the list shows the filter instead.
 - It doesn't send emails. For that, use an [event](./events-and-jobs.mdx) or a job.
 
-A [form](./forms.mdx) has this already: what nobody has dealt with waits.
+A [form](./forms.mdx) has no `waiting`. If staff have to decide something about what visitors send, write records from a server function, and give them a field for the state.
 
 ## Rules that cost people time
 

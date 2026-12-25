@@ -115,13 +115,6 @@ export interface Site<S extends SiteDefinition> {
       /** What staff must agree to first. */
       confirm?: string;
       /**
-       * Only for a form: when the button has worked, the message counts as dealt with, and leaves
-       * what waits for staff on Studio's first page. If a refusal stops the button, it stays there.
-       */
-      dealsWithIt?: S["data"][N] extends { made: "form" }
-        ? boolean
-        : Problem<"Only a message from a form can be dealt with. Records leave Studio's first page when your code changes the field that is in their `waiting`.">;
-      /**
        * What staff need to press it. Leave it out for whatever everybody may do who sees the record.
        * "refunds" is for a button that gives money back: it needs "money" and a code from their phone,
        * as Pakshi's own refund does. Studio hides the button from everybody else. Without it,

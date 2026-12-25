@@ -158,9 +158,6 @@ export const tableColumns = (definition: Pick<CollectionDefinition, "made">) =>
         "held_by TEXT",
         // Staff can still see it for 30 days.
         "deleted_at INTEGER",
-        // A colleague has dealt with what somebody sent. Only forms use these two.
-        "handled_at INTEGER",
-        "handled_by TEXT",
         "more TEXT NOT NULL DEFAULT '{}'",
       ];
 
