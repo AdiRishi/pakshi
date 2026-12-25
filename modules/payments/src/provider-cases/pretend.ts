@@ -7,12 +7,14 @@ export interface PretendCompany {
   readonly answer: (request: Request) => Promise<Response>;
   /** The buyer pays on the provider's page. `false` if the page is closed. */
   readonly pay: (checkout: string) => boolean;
-  /** How many payments the buyer could make or has made for this checkout. */
-  readonly payments: (checkout: string) => number;
+  /** How many payments there are for this checkout or charge, paid or not. */
+  readonly payments: (id: string) => number;
   /** The amount that the API was asked for, as it was written there. */
   readonly amountOf: (checkout: string) => string;
-  /** What it sends when somebody paid. */
-  readonly notice: (checkout: string) => Promise<{ headers: Headers; body: string }>;
+  /** What it sends when somebody paid, unless it sends nothing. */
+  readonly notice?: (checkout: string) => Promise<{ headers: Headers; body: string }>;
+  /** All that it has given back, if it does that for a provider. */
+  readonly refunds?: readonly unknown[];
 }
 
 /**

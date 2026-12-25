@@ -15,7 +15,7 @@ import {
   type History,
   type PaymentProvider,
   ProviderRefused,
-  type ProviderUnclear,
+  ProviderUnclear,
   type RefundStanding,
   type Standing,
 } from "../provider/index.ts";
@@ -103,8 +103,13 @@ export function pretendProvider({
           : Effect.fail(new ProviderRefused({ message: reasonIn(text) ?? "It said no." })),
     );
 
-  const look = Effect.fn("Pretend.look")(function* ({ id }: Checkout) {
+  const look = Effect.fn("Pretend.look")(function* ({ id, amount }: Checkout) {
     const found = yield* get(`checkouts/${id}`, Schema.NullOr(Bank.Checkout));
+    if (found && (found.minor !== amount.minor || found.currency !== amount.currency))
+      return yield* new ProviderUnclear({
+        message: "The pretend bank has this checkout with another amount.",
+        keyRefused: false,
+      });
     return found && standingOf(found, yield* Clock.currentTimeMillis);
   });
 

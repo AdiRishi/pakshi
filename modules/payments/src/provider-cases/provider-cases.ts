@@ -111,8 +111,9 @@ export function providerCases(
     }
   });
 
-  it("believes a notice only if the company sent it", async () => {
+  it("believes a notice only if the company sent it", async ({ skip }) => {
     const { provider, company, connection } = start();
+    if (!company.notice) return skip("The company sends none.");
     const checkout = checkoutOf(currency);
     await connection.run(provider.open(checkout));
     company.pay(checkout.id);
@@ -130,9 +131,71 @@ export function providerCases(
     }
   });
 
-  it("says what was paid lately, if it can", async () => {
+  it("never accepts another amount than the one it asked for", async () => {
     const { provider, company, connection } = start();
-    if (!provider.history) return;
+    const checkout = checkoutOf(currency);
+    await connection.run(provider.open(checkout));
+    company.pay(checkout.id);
+    const less = { ...checkout, amount: { minor: 1900, currency } };
+    expect(await connection.fail(provider.look(less))).toMatchObject({ _tag: "ProviderUnclear" });
+  });
+
+  it("charges a saved card once, also if the first answer is lost", async ({ skip }) => {
+    const { provider, company, connection } = start();
+    if (provider.renewals.kind === "by_link") return skip("The buyer pays each renewal.");
+    const amount = { minor: 2000, currency };
+    const agreement = {
+      every: "month",
+      amount,
+      most: amount,
+      description: "A map a month",
+    } as const;
+    const checkout = checkoutOf(currency, { agreement });
+    await connection.run(provider.open(checkout));
+    company.pay(checkout.id);
+    const standing = await connection.run(provider.look(checkout));
+    if (standing?.state !== "paid" || !standing.method) throw new Error("It saved no card.");
+    const { id, buyer } = checkoutOf(currency);
+    const charge = { id, buyer, amount, description: "A map", method: standing.method };
+    expect(await connection.run(provider.lookCharge(charge))).toBeNull();
+    connection.line = "lost";
+    expect(await connection.fail(provider.charge(charge))).toMatchObject({
+      _tag: "ProviderUnclear",
+    });
+    connection.line = "fine";
+    for (const question of [provider.charge(charge), provider.charge(charge)])
+      expect(["paid", "processing"]).toContain((await connection.run(question)).state);
+    expect(await connection.run(provider.lookCharge(charge))).not.toBeNull();
+    expect(company.payments(id)).toBe(1);
+  });
+
+  it("gives money back once, also if the first answer is lost", async ({ skip }) => {
+    const { provider, company, connection } = start();
+    if (!provider.refunds) return skip("The owner gives money back at the company.");
+    const checkout = checkoutOf(currency);
+    await connection.run(provider.open(checkout));
+    company.pay(checkout.id);
+    const standing = await connection.run(provider.look(checkout));
+    if (standing?.state !== "paid") throw new Error("Nobody has paid.");
+    const refund = {
+      id: crypto.randomUUID(),
+      payment: standing.reference,
+      amount: { minor: 500, currency },
+    };
+    expect(await connection.run(provider.lookRefund(refund))).toBeNull();
+    connection.line = "lost";
+    expect(await connection.fail(provider.refund(refund))).toMatchObject({
+      _tag: "ProviderUnclear",
+    });
+    connection.line = "fine";
+    for (const question of [provider.refund(refund), provider.refund(refund)])
+      expect(["done", "processing"]).toContain((await connection.run(question)).state);
+    expect(company.refunds).toHaveLength(1);
+  });
+
+  it("says what was paid lately", async ({ skip }) => {
+    const { provider, company, connection } = start();
+    if (!provider.history) return skip("The company can't say.");
     const paid = checkoutOf(currency);
     await connection.run(provider.open(checkoutOf(currency)));
     const { reference } = await connection.run(provider.open(paid));

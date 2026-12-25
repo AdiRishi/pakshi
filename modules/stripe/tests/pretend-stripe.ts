@@ -243,8 +243,9 @@ export class PretendStripe implements PretendCompany {
     return true;
   };
 
-  readonly payments = (checkout: string) =>
-    this.sessions.filter(({ metadata }) => metadata["pakshi_checkout"] === checkout).length;
+  readonly payments = (id: string) =>
+    this.sessions.filter(({ metadata }) => metadata["pakshi_checkout"] === id).length +
+    this.intents.filter(({ metadata }) => metadata["pakshi_charge"] === id).length;
   readonly amountOf = (checkout: string) => String(this.#session(checkout)?.amount_total);
 
   readonly notice = async (checkout: string) => signed({ metadata: { pakshi_checkout: checkout } });

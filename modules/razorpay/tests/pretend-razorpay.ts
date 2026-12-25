@@ -183,8 +183,7 @@ export class PretendRazorpay implements PretendCompany {
     return true;
   };
 
-  readonly payments = (checkout: string) =>
-    this.orders.filter(({ receipt }) => receipt === checkout).length;
+  readonly payments = (id: string) => this.orders.filter(({ receipt }) => receipt === id).length;
   readonly amountOf = (checkout: string) => String(this.orderOf(checkout)?.amount);
   readonly notice = async (checkout: string) => {
     const order = this.orderOf(checkout);
