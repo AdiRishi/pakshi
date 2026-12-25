@@ -90,6 +90,18 @@ it("runs the site's jobs by the clock, and a failed one again", async () => {
   expect(seen.filter((handler) => handler === "job:flaky")).toHaveLength(2);
 });
 
+it("tells Pakshi Cloud's queue when to bring a job again", async () => {
+  await deploy();
+  const deliver = async (handler: string) => {
+    const job = { id: handler, name: "site.run", payload: { handler, input: {} } };
+    const body = JSON.stringify({ job, attempts: 2, dead: false });
+    const request = new Request("https://runtime/job", { method: "POST", body });
+    return (await asPlatform(request)).json();
+  };
+  expect(await deliver("job:daily")).toEqual({ again: null });
+  expect(await deliver("job:broken")).toEqual({ again: 40 });
+});
+
 it("refuses a release with a schedule that nobody can read", async () => {
   const { post } = await openDeployer();
   const wrong = await post(

@@ -17,6 +17,7 @@ import { runBatch, runClock } from "./background.ts";
 import { bindings, type Bindings } from "./bindings.ts";
 import { calling, Host } from "./calling.ts";
 import { backupRoutes } from "./routes/backup.ts";
+import { candidateRoute } from "./routes/candidate.ts";
 import { deployRoutes } from "./routes/deploy.ts";
 import { platformRoutes } from "./routes/platform.ts";
 import { releaseRoute } from "./routes/release.ts";
@@ -55,7 +56,13 @@ const pages = HttpRouter.toWebHandler(
   options,
 );
 const platform = HttpRouter.toWebHandler(platformRoutes.pipe(Layer.provideMerge(base)), options);
-const always = Layer.mergeAll(deployRoutes, backupRoutes, staffRoutes, studioRoutes);
+const always = Layer.mergeAll(
+  deployRoutes,
+  candidateRoute,
+  backupRoutes,
+  staffRoutes,
+  studioRoutes,
+);
 const own = HttpRouter.toWebHandler(
   (bindings.SIMULATED ? Layer.mergeAll(always, simulationRoutes) : always).pipe(
     Layer.provideMerge(base),

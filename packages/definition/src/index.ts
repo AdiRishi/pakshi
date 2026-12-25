@@ -10,6 +10,7 @@ export {
   hashDeployerKey,
   newDeployerKey,
   versionHeaderName,
+  whichVersionHeaderName,
 } from "./deployers.ts";
 export type { EmailRefused, OutgoingEmail } from "./email.ts";
 export { exportWaitSeconds } from "./export-wait.ts";

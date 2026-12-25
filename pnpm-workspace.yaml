@@ -1,5 +1,6 @@
 packages:
   - apps/*
+  - cloud/*
   - examples/*
   - modules/*
   - packages/*

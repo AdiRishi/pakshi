@@ -29,6 +29,8 @@ export const ownBindings = [
   "IMAGES",
   "EMAIL",
   "SITE",
+  "CANDIDATE",
+  "WORKFLOWS",
   "PAKSHI",
   "ASSETS",
   "VERSION",

@@ -1,0 +1,57 @@
+import { refuseProjectName } from "@repo/cloud-contract";
+
+import type { Bindings } from "./bindings.ts";
+import { candidateHeaderName, directory } from "./contract.ts";
+import { isMissing, runtimeOf, siteOf } from "./projects.ts";
+
+type Addresses = Pick<
+  Bindings,
+  "SITES" | "RUNTIMES" | "RUNTIME_CANDIDATES" | "DIRECTORY" | "SITES_DOMAIN" | "STUDIO_DOMAIN"
+>;
+
+const changesNothing = new Set(["GET", "HEAD", "OPTIONS"]);
+
+/**
+ * Every site on the sites domain is "the same site" as the others for a browser, which then sends a
+ * visitor's cookies along with a form from another project's page.
+ */
+const isFromAnotherProject = ({ method, headers }: Request) =>
+  !changesNothing.has(method) && headers.get("Sec-Fetch-Site") === "same-site";
+
+function projectIn(domain: string, hostname: string) {
+  const name = hostname.slice(0, -domain.length - 1);
+  return refuseProjectName(name) === null ? name : null;
+}
+
+async function askSite(request: Request, { SITES }: Addresses, project: string | null) {
+  return project === null ? null : siteOf(SITES, project).fetch(request);
+}
+
+/** Finds the Worker for an address, or gives `null`. */
+async function answer(request: Request, env: Addresses) {
+  const { hostname, pathname } = new URL(request.url);
+  if (hostname.endsWith(`.${env.SITES_DOMAIN}`)) {
+    if (isFromAnotherProject(request))
+      return new Response("Another site can't send this.", { status: 403 });
+    return askSite(request, env, projectIn(env.SITES_DOMAIN, hostname));
+  }
+  if (hostname.endsWith(`.${env.STUDIO_DOMAIN}`)) {
+    const project = projectIn(env.STUDIO_DOMAIN, hostname);
+    if (project === null) return null;
+    // The Runtime asks for a deployer's key at these addresses, also one that is only tested.
+    const isCandidate = pathname.startsWith("/deploy/") && request.headers.has(candidateHeaderName);
+    return runtimeOf(isCandidate ? env.RUNTIME_CANDIDATES : env.RUNTIMES, project).fetch(request);
+  }
+  return askSite(request, env, await env.DIRECTORY.get(directory.domain(hostname)));
+}
+
+/** Whoever comes from outside: visitors of the sites, and staff in Studio. */
+export async function visit(request: Request, env: Addresses) {
+  const nothing = () => new Response("There is no site at this address.", { status: 404 });
+  try {
+    return (await answer(request, env)) ?? nothing();
+  } catch (error) {
+    if (error instanceof Error && isMissing(error)) return nothing();
+    throw error;
+  }
+}
