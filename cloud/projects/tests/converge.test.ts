@@ -249,7 +249,11 @@ it("says which secrets a build still needs, and what for", async () => {
       { name: "CRM_KEY", reader: "site", company: null },
       { name: "STRIPE_SECRET_KEY", reader: "runtime", company: "Stripe" },
     ],
+    companies: [],
   });
+  await cloud.setSecret(project, { name: "STRIPE_SECRET_KEY", value: "a", reader: "runtime" });
+  // From now on, somebody's account gets the money.
+  expect(await cloud.listSecrets(project, build)).toMatchObject({ companies: ["Stripe"] });
 });
 
 it("leaves the last requests of Cloudflare's limit to others, whatever is asked", async () => {
@@ -349,6 +353,7 @@ it("never touches a project with the same name, and finds what has no record", a
   const walks = await openWalks();
   await walks.deploy(buildOf("one", { search }));
   await walks.connect("www.walks.example");
+  await walks.cloud.openSource(walks.project);
   const other = await openWalks(walks.account, "other-id");
   expect(await other.deploy(buildOf("theirs"))).toEqual({
     status: "refused",
@@ -377,6 +382,7 @@ it("never touches a project with the same name, and finds what has no record", a
       "bucket",
       "search index",
       "builds",
+      "source",
       "domain",
       "hostname",
       "domain claim",
@@ -388,7 +394,11 @@ it("never touches a project with the same name, and finds what has no record", a
   const builds = { kind: "builds", name: "other-id", owner: "other-id" };
   expect(await find()).toMatchObject({ unknown: [builds], missing: [], behind: [] });
   await walks.wantBuild(buildOf("two"));
+  const behind = [{ name: "walks", seen: { live: { release: 1 } } }];
+  expect(await find()).toMatchObject({ behind, problems: [] });
+  walks.account.forbidArtifacts();
   expect(await find()).toMatchObject({
-    behind: [{ name: "walks", seen: { live: { release: 1 } } }],
+    behind,
+    problems: [expect.stringContaining("Artifacts: Edit")],
   });
 });

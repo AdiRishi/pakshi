@@ -69,7 +69,7 @@ export async function startRestore(
     throw new Refused({
       reason: `The site needs ${required.map(({ name }) => name).join(", ")}. Nothing was changed. Set this with \`npx pakshi secret set <name>\` or on the project's page, and run the restore again.`,
     });
-  const buildId = await takeBuild(project, build, { accountId, deployKey: null });
+  const buildId = await takeBuild(project, { build }, { accountId, deployKey: null });
   await wantBuild(project, buildId, { restoring: backup });
   return { site, runtime };
 }

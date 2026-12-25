@@ -8,6 +8,10 @@ import * as Option from "effect/Option";
 import { version } from "../package.json" with { type: "json" };
 import { answerWith, AsJson } from "./output.ts";
 
+const prebuilt = Flag.Boolean("prebuilt").pipe(
+  Flag.withDefault(false),
+  Flag.withDescription("Use the last build instead of building the site now"),
+);
 const deploy = Command.make(
   "deploy",
   {
@@ -15,13 +19,26 @@ const deploy = Command.make(
       Flag.withDefault(false),
       Flag.withDescription("Say what would change, and change nothing"),
     ),
-    prebuilt: Flag.Boolean("prebuilt").pipe(
-      Flag.withDefault(false),
-      Flag.withDescription("Use the last build instead of building the site now"),
-    ),
+    prebuilt,
   },
   answerWith(() => import("./commands/deploy.ts").then(({ deploy }) => deploy)),
 ).pipe(Command.withDescription("Build the site and put it online"));
+
+const preview = Command.make(
+  "preview",
+  {
+    end: Flag.Boolean("end").pipe(
+      Flag.withDefault(false),
+      Flag.withDescription("End the preview, so that nobody finds it any more"),
+    ),
+    prebuilt,
+  },
+  answerWith(() => import("./commands/preview.ts").then(({ preview }) => preview)),
+).pipe(
+  Command.withDescription(
+    "Show this version to whoever has the link, before visitors get it. Only on Pakshi Cloud",
+  ),
+);
 
 const rollback = Command.make(
   "rollback",
@@ -36,6 +53,26 @@ const rollback = Command.make(
   },
   answerWith(() => import("./commands/rollback.ts").then(({ rollback }) => rollback)),
 ).pipe(Command.withDescription("Go back to an earlier release. Data stays as it is"));
+
+const pull = Command.make(
+  "pull",
+  {
+    project: Argument.String("project").pipe(
+      Argument.withDescription("The name of the project on Pakshi Cloud"),
+    ),
+    folder: Argument.String("folder").pipe(
+      Argument.optional,
+      Argument.map(Option.getOrNull),
+      Argument.withDescription("The new folder. Without it, it has the name of the project"),
+    ),
+    release: Flag.Int("release").pipe(
+      Flag.optional,
+      Flag.map(Option.getOrNull),
+      Flag.withDescription("The number of the release. Without it, the live one"),
+    ),
+  },
+  answerWith(() => import("./commands/pull.ts").then(({ pull }) => pull)),
+).pipe(Command.withDescription("Get the source of a site on Pakshi Cloud, to go on with it here"));
 
 const status = Command.make(
   "status",
@@ -236,6 +273,23 @@ const rewind = Command.make(
   answerWith(() => import("./commands/rewind.ts").then(({ rewind }) => rewind)),
 ).pipe(Command.withDescription("Take the records back to an earlier time, up to 30 days ago"));
 
+const transfer = Command.make(
+  "transfer",
+  {
+    email: Argument.String("email").pipe(
+      Argument.optional,
+      Argument.map(Option.getOrNull),
+      Argument.withDescription("Who gets the project. Only they can use the link"),
+    ),
+    cancel: Flag.Boolean("cancel").pipe(
+      Flag.withDefault(false),
+      Flag.withDescription("Take the offer back"),
+    ),
+    confirm,
+  },
+  answerWith(() => import("./commands/transfer.ts").then(({ transfer }) => transfer)),
+).pipe(Command.withDescription("Offer a project on Pakshi Cloud to somebody else"));
+
 const destroy = Command.make(
   "destroy",
   { confirm },
@@ -252,7 +306,9 @@ Command.make("pakshi").pipe(
   ),
   Command.withSubcommands([
     deploy,
+    preview,
     rollback,
+    pull,
     status,
     owner,
     signIn,
@@ -262,6 +318,7 @@ Command.make("pakshi").pipe(
     backup,
     restore,
     rewind,
+    transfer,
     destroy,
     login,
     logout,

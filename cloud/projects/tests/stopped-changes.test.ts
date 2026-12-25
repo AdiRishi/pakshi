@@ -13,6 +13,7 @@ it.each([{ applied: false }, { applied: true }])(
       const url = "https://walks.sites.example/pakshi/webhooks/stripe";
       const webhooks = [{ provider: "Stripe", account: "acct_1", url }];
       for (const database of walks.account.databases.values()) database.webhooks = webhooks;
+      await walks.cloud.openSource(walks.project);
       await walks.wantGone();
       const died = await walks.dieAt(at, applied);
       await walks.forgetTheDead();
@@ -26,6 +27,7 @@ it.each([{ applied: false }, { applied: true }])(
       expect([scripts.size, databases.size, indexes.size]).toEqual([0, 0, 0]);
       expect([...directory.keys()]).toEqual(["gone:walks"]);
       expect([...buckets]).toEqual(["try-builds"]);
+      expect(walks.account.sources.size).toBe(0);
       // Pakshi's Runtimes are everybody's.
       expect([...objects.keys()].filter((key) => !key.startsWith("runtimes/"))).toEqual([
         "used-names/walks",

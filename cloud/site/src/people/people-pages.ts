@@ -1,8 +1,8 @@
-import { Refused } from "@repo/cloud-contract";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
 import { openForVisitor, orNotFound, problemOf } from "../command/answers";
+import { readEmail } from "../email-address";
 import { longestName, site } from "../site";
 import {
   changeProjectRole,
@@ -40,10 +40,10 @@ export const openProjectPeople = createServerFn()
   .validator(z.object({ name: z.string() }))
   .handler(async ({ data }) => {
     const { account, project } = await orNotFound(openForVisitor(data.name));
-    const { id, organizationId, role } = project;
+    const { organizationId, role } = project;
     const [organization, members] = await Promise.all([
       findOrganizationOf(account.id, organizationId),
-      listProjectMembers(id),
+      listProjectMembers(project),
     ]);
     return {
       me: account.id,
@@ -64,11 +64,10 @@ async function openOrganization(id: string) {
 }
 
 export const invite = createServerFn({ method: "POST" })
-  .validator(z.object({ place, email: z.string().trim().toLowerCase(), role }))
-  .handler(({ data: { place, ...invited } }) =>
+  .validator(z.object({ place, email: z.string(), role }))
+  .handler(({ data: { place, email, role } }) =>
     problemOf(async () => {
-      if (!z.email().safeParse(invited.email).success)
-        throw new Refused({ reason: "This isn't an email address." });
+      const invited = { email: readEmail(email), role };
       if ("organization" in place) {
         const { account, organization } = await openOrganization(place.organization);
         return inviteToOrganization(organization, account.email, invited);

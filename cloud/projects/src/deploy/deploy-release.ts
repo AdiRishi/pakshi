@@ -70,18 +70,17 @@ const findBuildBefore = ({ project, want }: Deployment, { site }: Found) =>
 /** Cloudflare starts a script once before it takes it. */
 const cantStart = 10021;
 
-/** Uploads the site's own code. If that can't start, its author has to know why. */
+/** For an upload of the site's own code. If that can't start, its author has to know why. */
+export const orCantStart = Effect.mapError((error: Effect.Error<ReturnType<typeof uploadScript>>) =>
+  error instanceof CloudflareError && error.codes.includes(cantStart)
+    ? new Refused({
+        isTried: true,
+        reason: `Cloudflare can't start the new version of the site. Visitors still get what was live before. It said: ${error.detail}`,
+      })
+    : error,
+);
 const uploadSite = (script: Script, content: NewScript) =>
-  uploadScript(script, content).pipe(
-    Effect.mapError((error) =>
-      error instanceof CloudflareError && error.codes.includes(cantStart)
-        ? new Refused({
-            isTried: true,
-            reason: `Cloudflare can't start the new version of the site. Visitors still get what was live before. It said: ${error.detail}`,
-          })
-        : error,
-    ),
-  );
+  orCantStart(uploadScript(script, content));
 
 /** Uploads a release beside the live one, tests it there, and then gives it to visitors. */
 export const deployRelease = Effect.fn("deployRelease")(function* (

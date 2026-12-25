@@ -4,11 +4,20 @@ import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as Schema from "effect/Schema";
 
-import { FromCommand, OnlyPeople, OnProject, params, projectPath, WithLogin } from "./access.ts";
+import {
+  apiPath,
+  FromCommand,
+  OnlyPeople,
+  OnProject,
+  params,
+  projectPath,
+  WithLogin,
+} from "./access.ts";
 import { data } from "./data.ts";
 import { NotNow, Refused } from "./errors.ts";
 import { NeedsRole } from "./roles.ts";
-import { deletion, domains, secrets } from "./settings.ts";
+import { deletion, domains, secrets, transfer } from "./settings.ts";
+import { Commit, source } from "./source.ts";
 
 /** Something about the project's data that whoever works on it should know, in words for them. */
 const Notice = Schema.Struct({
@@ -31,7 +40,13 @@ export const ProjectStatus = Schema.Struct({
   dataGoesAt: Schema.NullOr(Schema.Date),
   /** What visitors get, or got before it was suspended. `null` before the first deployment. */
   live: Schema.NullOr(
-    Schema.Struct({ release: Schema.Int, build: Schema.String, since: Schema.Date }),
+    Schema.Struct({
+      release: Schema.Int,
+      build: Schema.String,
+      since: Schema.Date,
+      /** Whether `pakshi pull` can get what it was built from. */
+      hasSource: Schema.Boolean,
+    }),
   ),
   /** What happens now, in words for a person. `null` when the project is as somebody wanted it. */
   working: Schema.NullOr(Schema.String),
@@ -53,6 +68,10 @@ export const ProjectStatus = Schema.Struct({
     }),
   ),
   notices: Schema.Array(Notice),
+  /** A build beside the live one. The page can put it online with `deploy`. */
+  preview: Schema.NullOr(
+    Schema.Struct({ address: Schema.String, build: Schema.String, until: Schema.Date }),
+  ),
   /** Nobody can pay with these companies before the keys are there. The site is online all the same. */
   missingKeys: Schema.Array(Schema.Struct({ company: Schema.String, name: Schema.String })),
   /** Builds that were live before, the last one first. */
@@ -125,7 +144,11 @@ const project = HttpApiGroup.make("project")
     /** Takes a build of which `offer` missed nothing. It returns at once, and `status` says how far it is. */
     HttpApiEndpoint.post("deploy", "/deploy", {
       params,
-      payload: Schema.Struct({ build: BuildId }),
+      payload: Schema.Struct({
+        build: BuildId,
+        /** What it was built from, unless that couldn't be saved. */
+        commit: Schema.optionalKey(Commit),
+      }),
       error: Refused,
     }).annotate(NeedsRole, "deployer"),
     /** The same for an earlier build: that of a release, or the one before the live one. */
@@ -133,8 +156,32 @@ const project = HttpApiGroup.make("project")
       params,
       payload: Schema.Struct({ release: Schema.NullOr(Schema.Int) }),
       /** `from` is the release that was live, also while a newer one was on its way. */
-      success: Schema.Struct({ build: BuildId, release: Schema.Int, from: Schema.Int }),
+      success: Schema.Struct({
+        build: BuildId,
+        release: Schema.Int,
+        from: Schema.Int,
+        hasSource: Schema.Boolean,
+      }),
       error: Refused,
+    }).annotate(NeedsRole, "deployer"),
+    /**
+     * Shows a build with the live data at an address of its own, in place of the preview before. It
+     * returns once the preview is there, which can take more than a minute.
+     */
+    HttpApiEndpoint.put("preview", "/preview", {
+      params,
+      payload: Schema.Struct({ build: BuildId }),
+      success: Schema.Struct({
+        address: Schema.String,
+        until: Schema.Date,
+        /** Why it doesn't show its pages, or `null`. It is there all the same. */
+        problem: Schema.NullOr(Schema.String),
+      }),
+      error: [Refused, NotNow],
+    }).annotate(NeedsRole, "deployer"),
+    HttpApiEndpoint.delete("endPreview", "/preview", {
+      params,
+      error: [Refused, NotNow],
     }).annotate(NeedsRole, "deployer"),
     /** A link with which somebody becomes an owner in Studio, or gets a new password. */
     HttpApiEndpoint.post("ownerLink", "/owner", {
@@ -150,6 +197,6 @@ const project = HttpApiGroup.make("project")
 
 /** Everything that the `pakshi` command asks the Cloud site. */
 export const CloudApi = HttpApi.make("pakshi-cloud")
-  .add(login, account, project, secrets, domains, deletion, data)
+  .add(login, account, project, source, secrets, domains, transfer, deletion, data)
   .middleware(FromCommand)
-  .prefix("/api");
+  .prefix(apiPath);

@@ -13,6 +13,8 @@ export interface Bindings {
   /** What a deployment tests before anybody else gets it. */
   readonly SITE_CANDIDATES: DispatchNamespace;
   readonly RUNTIME_CANDIDATES: DispatchNamespace;
+  /** Builds that somebody looks at and visitors don't get. A script has the name in its address. */
+  readonly PREVIEWS: DispatchNamespace;
   /** Read and written with `directory`. */
   readonly DIRECTORY: KVNamespace;
   readonly JOBS: Queue<ProjectMessage>;

@@ -10,6 +10,7 @@ import {
 import { refused } from "pakshi";
 
 import { findRole } from "../people/people";
+import { dropPreview } from "../previews";
 import type { Project } from "../projects/projects";
 import { site } from "../site";
 import { openLogin } from "./logins";
@@ -41,7 +42,16 @@ export async function listKeys(projectId: string) {
 
 export async function endKey(projectId: string, id: string) {
   const key = await site.data.deployKeys.get(id);
-  if (key?.projectId === projectId) await site.data.deployKeys.delete(id, { forever: true });
+  if (key?.projectId !== projectId) return;
+  await site.data.deployKeys.delete(id, { forever: true });
+  await dropPreview(projectId);
+}
+
+/** Ends those of a project whose maker isn't an admin of it any more. */
+export async function endKeysLeftIn(project: Project) {
+  for (const { id, madeBy } of await listKeys(project.id))
+    if ((await findRole(madeBy, project)) !== "admin")
+      await site.data.deployKeys.delete(id, { forever: true });
 }
 
 /**

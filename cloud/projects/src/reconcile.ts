@@ -12,6 +12,7 @@ import { readOwner, readSiteLabel, readSiteMark } from "./deploy/labels.ts";
 import { type Seen, seenIn } from "./deploy/look.ts";
 import type { Wanted } from "./deploy/step.ts";
 import { nameInMark, Platform, type Project, searchEnding } from "./platform.ts";
+import { listSourceOwners } from "./source.ts";
 
 const Named = Schema.Struct({ name: Schema.String });
 const Buckets = Schema.Struct({ buckets: Schema.Array(Named) }).pipe(
@@ -45,12 +46,16 @@ type Kind =
   | "runtime"
   | "site candidate"
   | "runtime candidate"
+  /** Its name starts with that of the project. */
+  | "preview"
   | "database"
   | "bucket"
   | "search database"
   | "search index"
   /** Its folder in the bucket with all builds. */
   | "builds"
+  /** Its repository in Cloudflare Artifacts. */
+  | "source"
   | "clock"
   /** Leads visitors to a project. */
   | "domain"
@@ -110,6 +115,13 @@ export const reconcile = Effect.fn("reconcile")(function* (
     return { ...script, owner, seen };
   });
   const ownerOf = (data: string) => (data.startsWith(start) ? data.slice(start.length) : null);
+  // One token can miss this permission alone, and everything else can still be compared.
+  const sources = yield* listSourceOwners.pipe(
+    Effect.map((ids) => ({ ids, problems: [] })),
+    Effect.catchTag("PermissionMissing", ({ message }) =>
+      Effect.succeed({ ids: [], problems: [message] }),
+    ),
+  );
   const byName = new Map(projects.map((project) => [project.name, project]));
   const claims = yield* listClaims;
   const claimed = (kind: Kind, hostnames: Iterable<string>) =>
@@ -131,6 +143,7 @@ export const reconcile = Effect.fn("reconcile")(function* (
       Effect.map(listScripts(platform.runtimeCandidates), (found) =>
         scripts("runtime candidate", found),
       ),
+      Effect.map(listScripts(platform.previews), (found) => scripts("preview", found)),
       Effect.map(listDatabases(start), (databases) =>
         databases.map(({ name }): Thing => {
           const isSearch = name.endsWith(searchEnding);
@@ -159,6 +172,7 @@ export const reconcile = Effect.fn("reconcile")(function* (
       Effect.map(listFolderOwners, (ids) =>
         ids.map((id): Thing => ({ kind: "builds", name: id, owner: id })),
       ),
+      Effect.succeed(sources.ids.map((id): Thing => ({ kind: "source", name: id, owner: id }))),
       Effect.map(listDomains, (hostnames) => claimed("domain", hostnames)),
       Effect.map(
         platform.domainsZone === null ? Effect.succeed([]) : listHostnames(platform.domainsZone),
@@ -185,6 +199,8 @@ export const reconcile = Effect.fn("reconcile")(function* (
   const isBehind = new Set(behind.map(({ id }) => id));
   const known = new Set(things.filter(isKnown).map(({ kind, owner }) => `${kind} ${owner}`));
   return {
+    /** What couldn't be compared, and what to do about it. */
+    problems: sources.problems,
     /** Things without a project. Look at each before you delete it. */
     unknown: things.filter((thing) => !isKnown(thing)),
     /** `converge` brings these back, except the data. */

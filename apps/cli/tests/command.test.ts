@@ -20,3 +20,10 @@ it("says how to sign in", async () => {
   expect(code).toBe(1);
   expect(stderr).toContain("CLOUDFLARE_API_TOKEN");
 });
+
+it("refuses a preview of a site that isn't on Pakshi Cloud, without a sign-in", async () => {
+  const { pakshi, write } = await openFolder();
+  await write("package.json", JSON.stringify({ dependencies: { pakshi: "1.0.0" } }));
+  await write("pakshi.json", JSON.stringify({ account: "0".repeat(32), name: "shop" }));
+  expect((await pakshi("preview")).stderr).toContain("only on Pakshi Cloud");
+});

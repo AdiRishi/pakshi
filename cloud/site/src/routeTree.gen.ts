@@ -21,9 +21,12 @@ import { Route as ProjectsNameIndexRouteImport } from './routes/projects.$name.i
 import { Route as ProjectsNameDataRouteImport } from './routes/projects.$name.data'
 import { Route as ProjectsNameDeleteRouteImport } from './routes/projects.$name.delete'
 import { Route as ProjectsNameDomainsRouteImport } from './routes/projects.$name.domains'
+import { Route as ProjectsNameHandOverRouteImport } from './routes/projects.$name.hand-over'
 import { Route as ProjectsNameKeysRouteImport } from './routes/projects.$name.keys'
 import { Route as ProjectsNamePeopleRouteImport } from './routes/projects.$name.people'
 import { Route as ProjectsNameSecretsRouteImport } from './routes/projects.$name.secrets'
+import { Route as ProjectsNameTakenRouteImport } from './routes/projects.$name.taken'
+import { Route as ProjectsNameTakeRouteImport } from './routes/projects.$name_.take'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -85,6 +88,11 @@ const ProjectsNameDomainsRoute = ProjectsNameDomainsRouteImport.update({
   path: '/domains',
   getParentRoute: () => ProjectsNameRoute,
 } as any)
+const ProjectsNameHandOverRoute = ProjectsNameHandOverRouteImport.update({
+  id: '/hand-over',
+  path: '/hand-over',
+  getParentRoute: () => ProjectsNameRoute,
+} as any)
 const ProjectsNameKeysRoute = ProjectsNameKeysRouteImport.update({
   id: '/keys',
   path: '/keys',
@@ -100,6 +108,16 @@ const ProjectsNameSecretsRoute = ProjectsNameSecretsRouteImport.update({
   path: '/secrets',
   getParentRoute: () => ProjectsNameRoute,
 } as any)
+const ProjectsNameTakenRoute = ProjectsNameTakenRouteImport.update({
+  id: '/taken',
+  path: '/taken',
+  getParentRoute: () => ProjectsNameRoute,
+} as any)
+const ProjectsNameTakeRoute = ProjectsNameTakeRouteImport.update({
+  id: '/projects/$name_/take',
+  path: '/projects/$name/take',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -113,9 +131,12 @@ export interface FileRoutesByFullPath {
   '/projects/$name/data': typeof ProjectsNameDataRoute
   '/projects/$name/delete': typeof ProjectsNameDeleteRoute
   '/projects/$name/domains': typeof ProjectsNameDomainsRoute
+  '/projects/$name/hand-over': typeof ProjectsNameHandOverRoute
   '/projects/$name/keys': typeof ProjectsNameKeysRoute
   '/projects/$name/people': typeof ProjectsNamePeopleRoute
   '/projects/$name/secrets': typeof ProjectsNameSecretsRoute
+  '/projects/$name/taken': typeof ProjectsNameTakenRoute
+  '/projects/$name/take': typeof ProjectsNameTakeRoute
   '/projects/$name/': typeof ProjectsNameIndexRoute
 }
 export interface FileRoutesByTo {
@@ -129,9 +150,12 @@ export interface FileRoutesByTo {
   '/projects/$name/data': typeof ProjectsNameDataRoute
   '/projects/$name/delete': typeof ProjectsNameDeleteRoute
   '/projects/$name/domains': typeof ProjectsNameDomainsRoute
+  '/projects/$name/hand-over': typeof ProjectsNameHandOverRoute
   '/projects/$name/keys': typeof ProjectsNameKeysRoute
   '/projects/$name/people': typeof ProjectsNamePeopleRoute
   '/projects/$name/secrets': typeof ProjectsNameSecretsRoute
+  '/projects/$name/taken': typeof ProjectsNameTakenRoute
+  '/projects/$name/take': typeof ProjectsNameTakeRoute
   '/projects/$name': typeof ProjectsNameIndexRoute
 }
 export interface FileRoutesById {
@@ -147,9 +171,12 @@ export interface FileRoutesById {
   '/projects/$name/data': typeof ProjectsNameDataRoute
   '/projects/$name/delete': typeof ProjectsNameDeleteRoute
   '/projects/$name/domains': typeof ProjectsNameDomainsRoute
+  '/projects/$name/hand-over': typeof ProjectsNameHandOverRoute
   '/projects/$name/keys': typeof ProjectsNameKeysRoute
   '/projects/$name/people': typeof ProjectsNamePeopleRoute
   '/projects/$name/secrets': typeof ProjectsNameSecretsRoute
+  '/projects/$name/taken': typeof ProjectsNameTakenRoute
+  '/projects/$name_/take': typeof ProjectsNameTakeRoute
   '/projects/$name/': typeof ProjectsNameIndexRoute
 }
 export interface FileRouteTypes {
@@ -166,9 +193,12 @@ export interface FileRouteTypes {
     | '/projects/$name/data'
     | '/projects/$name/delete'
     | '/projects/$name/domains'
+    | '/projects/$name/hand-over'
     | '/projects/$name/keys'
     | '/projects/$name/people'
     | '/projects/$name/secrets'
+    | '/projects/$name/taken'
+    | '/projects/$name/take'
     | '/projects/$name/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -182,9 +212,12 @@ export interface FileRouteTypes {
     | '/projects/$name/data'
     | '/projects/$name/delete'
     | '/projects/$name/domains'
+    | '/projects/$name/hand-over'
     | '/projects/$name/keys'
     | '/projects/$name/people'
     | '/projects/$name/secrets'
+    | '/projects/$name/taken'
+    | '/projects/$name/take'
     | '/projects/$name'
   id:
     | '__root__'
@@ -199,9 +232,12 @@ export interface FileRouteTypes {
     | '/projects/$name/data'
     | '/projects/$name/delete'
     | '/projects/$name/domains'
+    | '/projects/$name/hand-over'
     | '/projects/$name/keys'
     | '/projects/$name/people'
     | '/projects/$name/secrets'
+    | '/projects/$name/taken'
+    | '/projects/$name_/take'
     | '/projects/$name/'
   fileRoutesById: FileRoutesById
 }
@@ -214,6 +250,7 @@ export interface RootRouteChildren {
   OrganizationsIdRoute: typeof OrganizationsIdRoute
   ProjectsNameRoute: typeof ProjectsNameRouteWithChildren
   ProjectsIndexRoute: typeof ProjectsIndexRoute
+  ProjectsNameTakeRoute: typeof ProjectsNameTakeRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -302,6 +339,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProjectsNameDomainsRouteImport
       parentRoute: typeof ProjectsNameRoute
     }
+    '/projects/$name/hand-over': {
+      id: '/projects/$name/hand-over'
+      path: '/hand-over'
+      fullPath: '/projects/$name/hand-over'
+      preLoaderRoute: typeof ProjectsNameHandOverRouteImport
+      parentRoute: typeof ProjectsNameRoute
+    }
     '/projects/$name/keys': {
       id: '/projects/$name/keys'
       path: '/keys'
@@ -323,6 +367,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProjectsNameSecretsRouteImport
       parentRoute: typeof ProjectsNameRoute
     }
+    '/projects/$name/taken': {
+      id: '/projects/$name/taken'
+      path: '/taken'
+      fullPath: '/projects/$name/taken'
+      preLoaderRoute: typeof ProjectsNameTakenRouteImport
+      parentRoute: typeof ProjectsNameRoute
+    }
+    '/projects/$name_/take': {
+      id: '/projects/$name_/take'
+      path: '/projects/$name/take'
+      fullPath: '/projects/$name/take'
+      preLoaderRoute: typeof ProjectsNameTakeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -330,9 +388,11 @@ interface ProjectsNameRouteChildren {
   ProjectsNameDataRoute: typeof ProjectsNameDataRoute
   ProjectsNameDeleteRoute: typeof ProjectsNameDeleteRoute
   ProjectsNameDomainsRoute: typeof ProjectsNameDomainsRoute
+  ProjectsNameHandOverRoute: typeof ProjectsNameHandOverRoute
   ProjectsNameKeysRoute: typeof ProjectsNameKeysRoute
   ProjectsNamePeopleRoute: typeof ProjectsNamePeopleRoute
   ProjectsNameSecretsRoute: typeof ProjectsNameSecretsRoute
+  ProjectsNameTakenRoute: typeof ProjectsNameTakenRoute
   ProjectsNameIndexRoute: typeof ProjectsNameIndexRoute
 }
 
@@ -340,9 +400,11 @@ const ProjectsNameRouteChildren: ProjectsNameRouteChildren = {
   ProjectsNameDataRoute: ProjectsNameDataRoute,
   ProjectsNameDeleteRoute: ProjectsNameDeleteRoute,
   ProjectsNameDomainsRoute: ProjectsNameDomainsRoute,
+  ProjectsNameHandOverRoute: ProjectsNameHandOverRoute,
   ProjectsNameKeysRoute: ProjectsNameKeysRoute,
   ProjectsNamePeopleRoute: ProjectsNamePeopleRoute,
   ProjectsNameSecretsRoute: ProjectsNameSecretsRoute,
+  ProjectsNameTakenRoute: ProjectsNameTakenRoute,
   ProjectsNameIndexRoute: ProjectsNameIndexRoute,
 }
 
@@ -359,6 +421,7 @@ const rootRouteChildren: RootRouteChildren = {
   OrganizationsIdRoute: OrganizationsIdRoute,
   ProjectsNameRoute: ProjectsNameRouteWithChildren,
   ProjectsIndexRoute: ProjectsIndexRoute,
+  ProjectsNameTakeRoute: ProjectsNameTakeRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

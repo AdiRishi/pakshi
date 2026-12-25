@@ -15,6 +15,8 @@ export interface Context {
   readonly findSecret: (name: string) => string | undefined;
   /** A deployment only makes the binding for a site that has workflows. */
   readonly workflows: WorkflowsBinding | undefined;
+  /** Somebody looks at a draft, or at a build that visitors don't get, so nothing may change. */
+  readonly onlyLooks: boolean;
   /** The site's own address, such as `https://saanjh.example`. */
   readonly origin: string;
   /** The page that the visitor is on, to come back to it. */

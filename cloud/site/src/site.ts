@@ -60,8 +60,9 @@ export const site = defineSite({
           whenDeleted: "delete",
           label: "Admin who can't just leave",
         }),
-        // Not a reference, so that the organization stays when this person leaves.
-        madeFor: field.text({ label: "Account of its first admin" }),
+        // Not a reference, so that the organization stays when this person leaves. Somebody who takes
+        // a project over after that gets another one, without it.
+        madeFor: field.text({ optional: true, label: "Account of its first admin" }),
       },
       unique: ["madeFor"],
     }),
@@ -85,11 +86,12 @@ export const site = defineSite({
       owned: true,
       fields: {
         projectId: field.reference({ to: "projects", whenDeleted: "delete" }),
+        // It only counts while the project is in this one. Whoever takes a project over gets nobody.
         organizationId: field.reference({ to: "organizations", whenDeleted: "delete" }),
         role,
       },
-      unique: [["accountId", "projectId"]],
-      capacity: { max: mostPeople, per: ["projectId"] },
+      unique: [["accountId", "projectId", "organizationId"]],
+      capacity: { max: mostPeople, per: ["projectId", "organizationId"] },
       indexes: ["projectId", ["accountId", "organizationId"]],
     }),
     projects: records({
@@ -105,6 +107,10 @@ export const site = defineSite({
           help: "An admin deleted the project. Until then, one can bring it back.",
         }),
         deletedBy: field.text({ optional: true, label: "Account of who deleted it" }),
+        // One person, so that a link in the wrong hands gives nothing away.
+        offeredTo: field.text({ optional: true, label: "Account that can take it over" }),
+        offeredBy: field.text({ optional: true, label: "Account of who offered it" }),
+        offerEndsAt: field.datetime({ optional: true, label: "When the offer ends" }),
         mainDomainId: field.reference({
           to: "domains",
           optional: true,
@@ -142,6 +148,10 @@ export const site = defineSite({
           help: "Its ID. The site goes online once all of the data is there.",
         }),
         rewindId: field.reference({ to: "rewinds", optional: true, label: "Open rewind" }),
+        // Its only preview: a build at an address of its own, until a time.
+        previewAddress: field.text({ optional: true, label: "Address of its preview" }),
+        previewBuildId: field.reference({ to: "builds", optional: true, label: "Its preview" }),
+        previewUntil: field.datetime({ optional: true, label: "When its preview ends" }),
         run: field.text({
           optional: true,
           help: "The one run that brings the project to what is wanted. Empty once it is there.",
@@ -170,6 +180,7 @@ export const site = defineSite({
         "liveRuntime",
         "refusedRuntime",
         "skippedRuntime",
+        "previewUntil",
       ],
       waiting: { trouble: { not: null } },
     }),
@@ -179,6 +190,11 @@ export const site = defineSite({
       fields: {
         projectId: field.reference({ to: "projects", whenDeleted: "delete" }),
         hash: field.text(),
+        commit: field.text({
+          optional: true,
+          label: "Commit",
+          help: "What it was built from, in the project's repository in Cloudflare Artifacts.",
+        }),
         // Not a reference, so that a build stays when somebody leaves.
         deployedBy: field.text({ optional: true, label: "Account of who deployed it" }),
         deployKey: field.text({ optional: true, label: "Deploy key that it came with" }),

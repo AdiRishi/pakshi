@@ -2,6 +2,7 @@ import { field } from "pakshi";
 
 import { answerFor } from "../operator/answer-for";
 import { addFromCloudflare, takeOver } from "../operator/take-over";
+import { endOldPreviews } from "../previews";
 import { lookAtMainDomains } from "../projects/domains";
 import { bringBack, deleteForGood, followRecord, start, suspend } from "../projects/wanted";
 import { site } from "../site";
@@ -21,6 +22,8 @@ site.job("start-dead-runs-again", {
 });
 
 site.job("delete-projects-for-good", { cron: "13 * * * *", run: deleteForGood });
+
+site.job("end-old-previews", { cron: "*/5 * * * *", run: endOldPreviews });
 
 site.job("look-at-main-domains", { cron: "* * * * *", run: lookAtMainDomains });
 

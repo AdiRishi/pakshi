@@ -47,7 +47,7 @@ staff ─> Studio ─> Runtime
 | `apps/docs`                 | The website with the guides from `docs`.                                                                                       |
 | `cloud/site`                | Where people sign in, make projects and look after them on Pakshi Cloud. It is a Pakshi site.                                  |
 | `cloud/edge`                | The Worker between visitors and projects, and between the two Workers of a project.                                            |
-| `cloud/projects`            | Brings a project in Cloudflare to what is wanted, and stores its builds.                                                       |
+| `cloud/projects`            | Brings a project in Cloudflare to what is wanted, and stores its builds and source.                                            |
 | `cloud/contract`            | What the `pakshi` command asks the Cloud site, and the rule for project names.                                                 |
 | `cloud/infra`               | The Alchemy stack: namespaces, edge, queue, KV, bucket and routes.                                                             |
 | `cloud/proof`               | A site and scripts that prove an installation of Pakshi Cloud on a real account.                                               |

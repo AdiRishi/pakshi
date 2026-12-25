@@ -6,7 +6,7 @@ Pakshi Cloud hosts sites for people without a Cloudflare account of their own. P
 | ---------------- | ----------------------------------------------------------------------------------- |
 | `cloud/site`     | Where people sign in, make projects and see them. It deploys them. A Pakshi site.   |
 | `cloud/edge`     | The Worker between visitors and projects, and between the two Workers of a project. |
-| `cloud/projects` | Brings a project in Cloudflare to what is wanted, and stores its builds.            |
+| `cloud/projects` | Brings a project in Cloudflare to what is wanted, and stores its builds and source. |
 | `cloud/contract` | What the `pakshi` command asks the Cloud site, and the rule for project names.      |
 | `cloud/infra`    | The Alchemy stack: namespaces, edge, queue, KV, bucket and routes.                  |
 | `cloud/proof`    | A site and a script that prove an installation on a real account.                   |
@@ -32,13 +32,19 @@ The record has two pairs of a build and a version of the Runtime. `wantedBuildId
 
 **Who may do what.** Each call in `cloud/contract` names the role that it needs, and a call that names none is for admins. `openProjectFor` in `src/people/people.ts` checks it for all calls and for the pages, and reads the memberships each time.
 
-| Role       | May do                                                                                                                                                                 |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Deploy key | Deploy one project, roll it back, and read its status                                                                                                                  |
-| Developer  | The same, import, sign in as a visitor, and see everything about the project                                                                                           |
-| Admin      | The same, make and delete projects, change people, deploy keys, domains and secrets, back up, restore and rewind the data, and make links to become an owner in Studio |
+| Role       | May do                                                                                                                                                                                      |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Deploy key | Deploy one project, which saves its source, make its preview, roll it back, and read its status                                                                                             |
+| Developer  | The same, get its source, import, sign in as a visitor, and see everything about the project                                                                                                |
+| Admin      | The same, make and delete projects, change people, deploy keys, domains and secrets, back up, restore and rewind the data, make links to become an owner in Studio, and hand a project over |
 
 People are in an organization, or in one project of it. Whoever is in both has the higher role. One admin keeps the organization: its record points at their membership. Whoever leaves hands that over to another admin first, in one step with leaving, so there always is one, also when two leave at the same moment. If the keeper deletes their account, the organization goes with it. While a project or somebody else needs it, the database refuses, and the account page says what to do first. A deploy key ends with the admin role of whoever made it, because that person may have kept a copy.
+
+**Handing over.** `src/transfer.ts` moves a project into the organization of somebody else. An offer is three fields in the project's record: for which account, from whom, and until when. It is for one account, so its link says nothing secret, and it ends with the admin role of whoever made it. Taking it is one batch: the project's organization changes, the offer and the deploy keys go, and whoever took it can keep the giver as a developer. If they are an admin nowhere, they get an organization with room for one project.
+
+Only records change. Everything in Cloudflare has the project's ID or name, so a site that sells moves in the same way as an empty one. A membership in one project only counts while the project is in the organization that it names. So nobody of the earlier organization stays in, however long it takes until `clearAfter` has deleted what they leave. All admins of that organization get an email about the offer, and another one when the project has gone.
+
+**Previews.** The project's record has one preview: its address, its build and when it ends. `src/previews.ts` writes it while the platform holds the project, so the page always shows what is there. The job `end-old-previews` looks every five minutes for those whose time is over. A suspension and a deletion only set the time to now, because taking the site offline ends the preview as well. `dropPreview` and `dropPreviewsOf` end it for whoever loses a project: somebody who is removed or isn't an admin any more, whoever hands a project over, and a deploy key that ends. They can't be refused, and the job does later what doesn't work at once.
 
 **Domains.** The records in `domains` say which hostnames somebody wants, and how far each was when somebody looked last. The page and `pakshi domain add` look when somebody asks, and each look costs 4 to 7 requests. The job `look-at-main-domains` looks at each main domain once a day, three a minute, and that is enough for 4,320 projects. When a main domain has stopped working, the next one that works takes its place, or the address of the project, and the admins get an email. The project's record names the main one. When the main domain is removed, emails can lead to it for some seconds, until the run has told the Runtime.
 
@@ -55,6 +61,12 @@ A project that is deleted or suspended takes no import, backup, restore or rewin
 **Deleting.** `dataGoesAt` in the project's record takes it offline at once. The job `delete-projects-for-good` starts a run when that time is over, and the record goes after everything in Cloudflare. If webhooks stay at a payment provider, whoever deleted the project gets an email that names them. The platform keeps the name, and the record is in Studio for 30 more days. A deleted project doesn't count for the limit of its organization.
 
 **How `pakshi login` works.** The command keeps a secret and opens a page with its hash. The person lets the computer in there, and gets a code. The secret and the code together give a login. So a link that somebody sends to another person leads to a code that only that person sees. After five wrong codes, both are worthless. The site stores only hashes. A login ends after 30 days without use.
+
+**The source.** Each project has a Git repository in [Cloudflare Artifacts](https://developers.cloudflare.com/artifacts/), with the project's ID as its name. Those of one installation are in the namespace `CLOUD_NAME`, which Cloudflare makes with the first of them. `pakshi deploy` makes a commit of the folder and pushes it, and the build in our records names the commit. A build keeps the first commit that was saved for it, so a later deployment can't give the live release another source. The branch is only the way there, because whoever can save can also replace it. If the source can't be saved, the site goes online all the same.
+
+`git` never gets a token of Artifacts, because one that can write can also read. It asks the Cloud site, with the login or the deploy key of the command, and the Cloud site passes that on. A push and a clone have addresses of their own, so the role of each is where that of every other call is. A push can only save one commit in `main`: the Cloud site reads the first lines of it, which say in plain text what it changes, and passes on the rest as it comes. The command gets the text of the newest commit, and not its files, so a deploy key can save a source after one that it can't read.
+
+A repository can have 1 GB. Whoever can save can fill it, with 300 requests of `git` an hour. Nothing is saved for that project then, and its site goes on. Only the operator can help: delete the repository, and the next deployment makes a new one without the earlier sources. What never leaves a computer is in `apps/cli/src/cloud/source/stays-here.ts`.
 
 **What the operator does in Studio.** Under "People", they invite somebody, who gets an organization of their own when they open the site. Whoever was invited by a customer has "Guest" set there and gets none. If the operator takes that away, they get one the next time. Buttons on a project suspend it and end that, and one on an organization sets how many projects it can have. A project that the platform itself failed at is on Studio's first page, with the reason. So is one whose record and Cloudflare say different things, which a job looks for each night. Only such a project has the buttons that mend it. Nobody can edit records there. How much each project is used isn't there: on 25 December 2026, Cloudflare's GraphQL counts (`workersInvocationsAdaptive`) still had every Worker of a dispatch namespace as `__unknown__`, 95 minutes after it was made.
 
@@ -117,7 +129,34 @@ const offer = await cloud.offerBuild(project, manifest);
 3. The CLI sends each missing file with `PUT`. The hash and the size are signed into the address. `converge` also checks the hash of each file that it reads, and refuses the build if one is wrong.
 4. The CLI offers the build again. When nothing is missing, `build` can be wanted. The Cloud site then writes the build into its records, and `deploy` takes only what it finds there.
 
-A build has at most 1,000 files, 10 MB in one file, 20 MB of code and 500 MB together. A project keeps the live build and the ten that were offered last, as long as they have less than 2 GB. `offerBuild` deletes the others, and `converge` refuses a build that is gone.
+A build has at most 1,000 files, 10 MB in one file, 20 MB of code and 500 MB together. A project keeps the live build, that of its preview and the ten that were offered last, as long as they have less than 2 GB. `offerBuild` deletes the others, and `converge` refuses a build that is gone.
+
+### Previews
+
+```ts
+const outcome = await cloud.putPreview(project, build, { claim, note });
+await cloud.endPreview(project, isOver);
+```
+
+`putPreview` shows a build at `https://<project>--<12 random characters>.<sites domain>`, beside the live site and with its data. It is `refused` for a project that isn't online. A project has one preview. Another build replaces it at the same address, until `endPreview` ends it. `done` comes with its `address` and a `problem`, which says why it can't show its first page or that it hasn't answered yet. The preview is there all the same. `problem` is `null` if it works.
+
+Both hold the project while they change it, and the record of a preview has to change with them. So `putPreview` calls `claim` before anything is there, and `note(address)` once the build is. If one of them rejects, `putPreview` does as well. `endPreview` calls `isOver` and leaves the preview alone if that gives `false`. Without `isOver` it always ends it.
+
+A build with a search is `refused` as long as the live site has none, because the live Runtime has no index then.
+
+A preview is code that nobody deployed, next to live data. So everything is closed that isn't needed to look:
+
+- **Its script** is in the namespace `previews`, under the start of its address. It has no secret of the site and no workflows. Its `PAKSHI_SECRET` is random each time, so nobody can run a handler of it.
+- **Its only way to the Runtime** is the edge's `PreviewToRuntime`, which opens the door `preview`. There the Runtime answers the calls that are marked with `reads`, and refuses all others. Of the addresses below `/pakshi/` it has files, the questions of a form and the number of the release. Everything else leads to a page that says that this is only a preview. A Runtime that is older than this door has nothing behind it.
+- **Nobody is signed in,** whatever cookies a request has. `site.rateLimit` counts nothing.
+- **Nothing calls it.** Jobs, workflows, the clock and the domains of customers only know the live site.
+- **The edge** says `noindex` with every answer, and keeps the address from other sites with a `Referrer-Policy`.
+
+A call that is marked with `reads` must not write anything for a preview. `cloud/edge/tests/integration/reading-calls.test.ts` asks all of them and compares the tables.
+
+A preview takes about 7 seconds. In the first minute after a preview was made, Cloudflare goes on with the build before for a while, and then the next one takes up to a minute. `putPreview` waits until the new build answers, without holding the project. It gives the release 90 seconds and then the first page 90 more, and it stops when somebody ends the preview.
+
+The name of the script is written into the project's folder in the bucket before the script is uploaded. `converge` reads it there, so no preview outlives a site that goes offline.
 
 ### Domains of customers
 
@@ -143,7 +182,7 @@ Show the records first, and call `setDomain` once they are set. A resolver can r
 
 ### The rest
 
-- `setSecret`, `listSecrets` and `deleteSecret`. A value is only in Cloudflare, and each upload keeps it. With a build, `listSecrets` also says in `missing` what that build needs.
+- `setSecret`, `listSecrets` and `deleteSecret`. A value is only in Cloudflare, and each upload keeps it. With a build, `listSecrets` also says in `missing` what that build needs, and in `companies` at which payment companies somebody can pay.
 - `linkForOwner` gives a link with which somebody becomes an owner in the project's Studio. `linkForAccount` gives one with which somebody signs in on the project's site without a code, as `pakshi sign-in` does.
 - `findLive` gives `live`: the `build` with its `format`, the `runtime` and the `release` that visitors get now, or `null` for a site that isn't online. `known` and `goesAt` are what the record should have. Ask it after a refusal, because an earlier run can have switched visitors without anybody writing it down.
 - `openDoor` gives the address of the project's Runtime, and the headers with which it takes orders for one purpose: `import`, `backup` or `restore`.
@@ -152,9 +191,10 @@ Show the records first, and call `setDomain` once they are set. A resolver can r
 - `planDeployment` says what a deployment would do.
 - `listRuntimes` gives the versions that `publishRuntime` has stored, and `findFormats` the formats of a build with which one works. `refuseUpgrade` says why a live release can't get it.
 - `noteTime` and `lastTime` keep a time in the bucket. The Cloud site writes the same time into its records first, and finds out that it was restored if those have an earlier one.
+- `openSource` gives the `newest` commit of a project's source with its text, and makes its repository before the first one. `askGit` passes on one request of `git`, to save or to read.
 - `isNameTaken` gives `isTaken`. It asks Cloudflare, also about deleted projects, after `refuseProjectName` from `@repo/cloud-contract` had no objection.
 - `publishRuntime` stores a version of Pakshi's Runtime with Studio. No project gets it until its record says so.
-- `reconcile(projects)` lists what Cloudflare and the bucket have without a project, what a project misses, and which project runs something else than is wanted. It changes nothing. Run it after the Cloud site was restored from a backup.
+- `reconcile(projects)` lists what Cloudflare and the bucket have without a project, what a project misses, and which project runs something else than is wanted. In `problems` it says if the token may not see the sources. It changes nothing. Run it after the Cloud site was restored from a backup.
 
 ## What one project may use
 
@@ -179,12 +219,15 @@ Cloudflare's API takes 1,200 requests in five minutes, from all projects togethe
 | ----------------------------- | ---------------------------- |
 | Deployments with rollbacks    | 3 a minute, and 30 an hour   |
 | Offers of a build             | 120 an hour                  |
+| Previews                      | 6 an hour                    |
 | Links for an owner            | 20 an hour                   |
 | New projects, by organization | 20 an hour                   |
 | Calls that change secrets     | 10 a minute, and 60 an hour  |
 | Looks at the secrets          | 20 a minute, and 120 an hour |
 | Changes and looks at domains  | 10 a minute, and 60 an hour  |
 | Deleting and bringing back    | 10 an hour                   |
+| Offers, by organization       | 10 an hour                   |
+| Requests of `git`             | 300 an hour                  |
 | Invitations, by organization  | 30 an hour                   |
 | Dry runs of a deployment      | 5 a minute, and 60 an hour   |
 | Doors to a Runtime, by kind   | 5 a minute, and 60 an hour   |
@@ -205,6 +248,8 @@ A run that the platform keeps failing at waits longer each time, up to four minu
 | `converge` to make a project ready for a restore   | 15                                   |
 | `converge` to take a site offline                  | 6                                    |
 | `converge` to delete a project                     | about 20                             |
+| `putPreview`                                       | 10                                   |
+| `endPreview`                                       | 1, or 0 without a preview            |
 | `setSecret`, `deleteSecret`                        | 8                                    |
 | `setDomain`                                        | 4 to 7                               |
 | `removeDomain`                                     | 3                                    |
@@ -218,10 +263,10 @@ A run that the platform keeps failing at waits longer each time, up to four minu
 | `isNameTaken`, `findLive`                          | 4                                    |
 | `listSecrets`                                      | 2                                    |
 | `offerBuild`                                       | 0, or 4 to tidy up                   |
-| `reconcile`                                        | 10, and more pages for many projects |
+| `reconcile`                                        | 11, and more pages for many projects |
 | `domainRecords`, `publishRuntime`                  | 0                                    |
 
-Requests to R2's S3 API don't count. So a new Runtime reaches about 35 projects in five minutes.
+Requests to R2's S3 API and to Artifacts don't count. So a new Runtime reaches about 35 projects in five minutes.
 
 ## What a site knows about its visitor
 
@@ -243,6 +288,8 @@ Then make the keys for R2's S3 API in Cloudflare's dashboard, under R2 and "Mana
 
 If `SITES_DOMAIN` is a zone of its own, customers can bring their own domains. First enable Cloudflare for SaaS there, under SSL/TLS and "Custom Hostnames", which asks for a way to pay. The stack then sets the fallback origin and a route `*/*` to the edge, so nothing else can be in that zone. The API token of the Cloud site needs "SSL and Certificates: Edit" for the zone.
 
+The source of the projects needs nothing in the stack. Its namespace isn't in the stack either, so `destroy` leaves it. Delete it with `DELETE /accounts/<account>/artifacts/namespaces/<CLOUD_NAME>` once its repositories are gone. Cloudflare doesn't make a namespace again by itself if one with its name was deleted: `openSource` then fails with "Namespace is not active". Make it with `POST /accounts/<account>/artifacts/namespaces` and `{ "namespace": "<CLOUD_NAME>" }`.
+
 A new installation starts its clock up to 15 minutes later, because Cloudflare takes that long for a new cron trigger.
 
 ## Put the Cloud site online
@@ -250,14 +297,14 @@ A new installation starts its clock up to 15 minutes later, because Cloudflare t
 It is a site like any other, in its operator's own account. Its secrets have what it needs to reach the projects, which can be in another account.
 
 1. Write `cloud/site/pakshi.json` with the account and the name, as [the guide for deploying](../docs/deploy.mdx) says. In the account of the projects, its name can't start with `CLOUD_NAME`, or `reconcile` takes its data for that of a project.
-2. Set these secrets with `npx pakshi secret set <name>`. The first is what the stack printed, as JSON on one line.
+2. Set these secrets with `npx pakshi secret set <name>`. The first is what the stack printed, as JSON on one line. In Cloudflare's dashboard, the token needs these permissions for the account of the projects, each to edit: Workers Scripts, D1, Workers R2 Storage, Workers KV Storage, Vectorize and Artifacts.
 
-| Secret                                   | Value                                                                                    |
-| ---------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `INSTALLATION`                           | `Installation` in `cloud/projects/src/platform.ts`                                       |
-| `CLOUDFLARE_ACCOUNT`, `CLOUDFLARE_TOKEN` | The account of the projects, and a token that may edit Workers, D1, R2, KV and Vectorize |
-| `MASTER_SECRET`                          | 32 random bytes. Every project's own secrets follow from it, so it can never change      |
-| `BUILDS_KEY_ID`, `BUILDS_KEY_SECRET`     | `bucketKeys` from above                                                                  |
+| Secret                                   | Value                                                                                               |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `INSTALLATION`                           | `Installation` in `cloud/projects/src/platform.ts`                                                  |
+| `CLOUDFLARE_ACCOUNT`, `CLOUDFLARE_TOKEN` | The account of the projects, and a token that may edit Workers, D1, R2, KV, Vectorize and Artifacts |
+| `MASTER_SECRET`                          | 32 random bytes. Every project's own secrets follow from it, so it can never change                 |
+| `BUILDS_KEY_ID`, `BUILDS_KEY_SECRET`     | `bucketKeys` from above                                                                             |
 
 3. Run `pnpm --filter @repo/cloud-site publish-runtime` with the same names as variables. It stores Pakshi's Runtime for the projects. The site gives the first version to everybody by itself.
 4. Run `npx pakshi deploy`, and `npx pakshi domain add` for its domain. The command looks for it at `https://cloud.arishi.dev`, or where `PAKSHI_CLOUD` says.
@@ -317,7 +364,7 @@ To work on the site, `pnpm --filter @repo/cloud-site dev` needs the same names i
 
 1. Deploy a stage of your own with `CLOUD_NAME=pakshi-try-cloud`, `EMAILS_A_DAY=2`, and domains in `arishi.dev`.
 2. Set `BUCKET_KEY_ID` and `BUCKET_KEY_SECRET` to keys for the bucket `pakshi-try-cloud-builds`. Without them, a Worker answers in place of R2's S3 API, and the scenario `uploads` says that it proves nothing about R2. With the keys it proves that a signed address takes one content only, and that the lease of a project and the claim on a domain have one winner.
-3. Run `pnpm --filter @repo/cloud-proof prove`. Name a scenario to run only that one: `change`, `domain`, `edge`, `offline`, `parity`, `stop`, `uploads` or `worker`.
+3. Run `pnpm --filter @repo/cloud-proof prove`. Name a scenario to run only that one: `change`, `domain`, `edge`, `offline`, `parity`, `preview`, `stop`, `uploads` or `worker`.
 4. Delete the stage with `pnpm --filter @repo/cloud-infra run destroy --stage <name>`.
 
 If the script stops halfway, `node cloud/proof/scripts/clean.ts` deletes its projects.

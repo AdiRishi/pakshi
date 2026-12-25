@@ -152,6 +152,8 @@ export async function openSite({
     /** Deploys the site again with other accounts. It gives the reason if that can't be. */
     deploy: (next: Partial<Accounts>) =>
       site.release(definitionWith(next)).catch(({ message }: Error) => message),
+    /** Only prepares the release, so visitors never get it. */
+    prepare: (next: Partial<Accounts>) => site.prepare(definitionWith(next)),
     browser: (address = "203.0.113.7") =>
       new Browser((request, visitor) => serve(request, { visitor }), address),
     emails,

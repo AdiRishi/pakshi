@@ -7,7 +7,7 @@ import {
   type PersonRole,
   type Role,
 } from "@repo/cloud-contract";
-import { refused } from "pakshi";
+import { type BatchOf, refused } from "pakshi";
 
 import { longestName, site } from "../site";
 
@@ -20,7 +20,7 @@ interface Project {
 export async function findRole(accountId: string, { id, organizationId }: Project) {
   const [everywhere, here] = await Promise.all([
     site.data.memberships.get({ accountId, organizationId }),
-    site.data.projectMemberships.get({ accountId, projectId: id }),
+    site.data.projectMemberships.get({ accountId, projectId: id, organizationId }),
   ]);
   if (!everywhere && !here) return null;
   return everywhere?.role === "admin" || here?.role === "admin" ? "admin" : "developer";
@@ -86,31 +86,39 @@ export async function listOrganizations(accountId: string) {
   );
 }
 
+interface NewAdmin {
+  readonly id: string;
+  readonly email: string;
+  readonly name: string | null;
+}
+
+/** Adds an organization with its first admin to a batch, and gives its ID. */
+export function createOrganization(
+  data: BatchOf<typeof site>,
+  { id: accountId, email, name }: NewAdmin,
+  settings: { readonly madeFor: string | null; readonly projectLimit?: number },
+) {
+  const organizationId = data.organizations.create({
+    name: (name ?? email).slice(0, longestName),
+    ...settings,
+  });
+  const keeperId = data.memberships.create({ accountId, organizationId, role: "admin" });
+  data.organizations.update(organizationId, { keeperId });
+  return organizationId;
+}
+
 /**
  * Whoever was invited to Pakshi Cloud itself gets an organization, with themselves as its admin. It
  * is safe to repeat, also after they have left it.
  */
 export async function addOrganization({
-  id: accountId,
-  email,
-  name,
   guest,
-}: {
-  readonly id: string;
-  readonly email: string;
-  readonly name: string | null;
-  readonly guest: boolean;
-}) {
-  if (guest || (await site.data.organizations.get({ madeFor: accountId }))) return;
+  ...account
+}: NewAdmin & { readonly guest: boolean }) {
+  const madeFor = account.id;
+  if (guest || (await site.data.organizations.get({ madeFor }))) return;
   try {
-    await site.batch((data) => {
-      const organizationId = data.organizations.create({
-        name: (name ?? email).slice(0, longestName),
-        madeFor: accountId,
-      });
-      const keeperId = data.memberships.create({ accountId, organizationId, role: "admin" });
-      data.organizations.update(organizationId, { keeperId });
-    });
+    await site.batch((data) => void createOrganization(data, account, { madeFor }));
   } catch (error) {
     // They have opened two pages at once.
     if (!refused(error, "duplicate")) throw error;

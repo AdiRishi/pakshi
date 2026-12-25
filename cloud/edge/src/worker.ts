@@ -3,7 +3,7 @@ import { tick } from "./clock.ts";
 import { deliverAll, type ProjectMessage } from "./jobs.ts";
 import { visit } from "./visitors.ts";
 
-export { ToCandidate, ToRuntime, ToSite } from "./between.ts";
+export { PreviewToRuntime, ToCandidate, ToRuntime, ToSite } from "./between.ts";
 export { Email } from "./email.ts";
 export { JobQueue } from "./jobs.ts";
 export { Usage } from "./usage.ts";

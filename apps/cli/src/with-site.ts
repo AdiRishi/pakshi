@@ -5,8 +5,9 @@ import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import type { HttpClient } from "effect/http/HttpClient";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 
-import { type CloudProject, openForProject, talkingToCloud } from "./cloud/site.ts";
+import { type CloudProject, onProject } from "./cloud/site.ts";
 import { type OwnSite, readProject } from "./project.ts";
 import { SignInLayer } from "./sign-in.ts";
 
@@ -39,10 +40,19 @@ export const withSiteOrProject = <A, E, R, A2, E2 extends KnownError, R2>(
     Effect.gen(function* () {
       const site = yield* readProject;
       if ("account" in site) return yield* inAccount(own, site);
-      const project = { name: site.cloud, params: { project: site.cloud } };
-      return yield* openForProject.pipe(
-        Effect.flatMap((opened) => onCloud({ ...project, ...opened })),
-        talkingToCloud,
-      );
+      return yield* onProject(site.cloud, onCloud);
     }),
   );
+
+class OnlyOnCloud extends Schema.TaggedError<OnlyOnCloud, { readonly brand: unique symbol }>(
+  "@pakshi/cli/OnlyOnCloud",
+)("OnlyOnCloud", {}) {
+  override get message() {
+    return "This works only on Pakshi Cloud, and the site in this folder is in its owner's Cloudflare account. Nothing was changed.";
+  }
+}
+
+/** For a command that only a project on Pakshi Cloud has. */
+export const withProject = <A, E extends KnownError, R>(
+  onCloud: (project: CloudProject) => Effect.Effect<A, E, R | HttpClient>,
+) => withSiteOrProject(() => new OnlyOnCloud(), onCloud);

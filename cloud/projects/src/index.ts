@@ -1,3 +1,4 @@
+import type { GitUse } from "@repo/cloud-contract";
 import {
   Account,
   type BuildManifest,
@@ -25,6 +26,7 @@ import { refuseUpgrade } from "./deploy/check-build.ts";
 import { converge } from "./deploy/converge.ts";
 import { findLive, isNameTaken, type Seen } from "./deploy/look.ts";
 import { planDeployment } from "./deploy/plan.ts";
+import { endPreview, type PreviewRecord, putPreview } from "./deploy/preview.ts";
 import { NoteRelease, type Wanted } from "./deploy/step.ts";
 import { domainRecords, removeDomain, setDomain } from "./domains.ts";
 import { lastTime, noteTime } from "./last-time.ts";
@@ -34,6 +36,7 @@ import { DatabaseIds, type Installation, Platform, type Project } from "./platfo
 import { reconcile, type Reconciled } from "./reconcile.ts";
 import { findMoment, rewind } from "./rewind.ts";
 import { deleteSecret, describeSecrets, type SecretReader, setSecret } from "./secrets.ts";
+import { askGit, openSource } from "./source.ts";
 
 export { describeLeftWebhooks, refuseUpgrade };
 export type LeftWebhooks = Parameters<typeof describeLeftWebhooks>[0];
@@ -49,7 +52,7 @@ export interface CloudSettings {
   readonly installation: Installation;
   /** The Cloudflare account of the projects. */
   readonly account: string;
-  /** Lets this program change Workers, D1, R2 and KV there. */
+  /** Lets this program change Workers, D1, R2, KV and Artifacts there. */
   readonly token: string;
   /** Every project's own secrets follow from it. Never change it. */
   readonly masterSecret: string;
@@ -134,6 +137,11 @@ export function openCloud(settings: CloudSettings) {
     /** See `offer.ts`. */
     offerBuild: (project: Project, manifest: BuildManifest) =>
       answer(offerBuild(project, manifest)),
+    /** See `preview.ts`. Taking the project offline ends its preview too. */
+    putPreview: (project: Project, build: string, record: PreviewRecord) =>
+      answer(putPreview(project, build, record)),
+    endPreview: (project: Project, isOver = async () => true) =>
+      answer(endPreview(project, isOver)),
     isNameTaken: (name: string) =>
       answer(Effect.map(isNameTaken(name), (isTaken) => ({ isTaken }))),
     setSecret: (
@@ -176,6 +184,10 @@ export function openCloud(settings: CloudSettings) {
           Effect.provideService(Progress, (step) => Effect.promise(() => report(step))),
         ),
       ),
+    /** See `source.ts`. */
+    openSource: (project: Project) => answer(openSource(project)),
+    askGit: (project: Project, use: GitUse, request: Request) =>
+      answer(askGit(project, use, request)),
     reconcile: (projects: readonly (Project & { readonly wanted: Wanted })[]) =>
       answer(reconcile(projects)),
     /** These ask only R2, and reject if that fails. */

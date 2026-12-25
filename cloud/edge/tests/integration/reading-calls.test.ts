@@ -1,0 +1,65 @@
+import { SiteCalls } from "@repo/runtime/contract";
+import { isReading } from "@repo/runtime/host";
+import { expect, it } from "vitest";
+
+import { live, openWalks } from "../walks.ts";
+
+interface Contract {
+  readonly [name: string]: typeof SiteCalls | string;
+}
+/** Whatever a module says that somebody can ask of it, also a module that comes later. */
+const contracts = import.meta.glob<Contract>("../../../../modules/*/src/contract/**/*.ts", {
+  eager: true,
+});
+const readingCalls = [SiteCalls, ...Object.values(contracts).flatMap(Object.values)]
+  .flatMap((one) => ("requests" in Object(one) ? [...one.requests] : []))
+  .flatMap(([name, call]) => (isReading(call) ? [name] : []));
+
+const bookings = { collection: "bookings", mine: false, language: null };
+const withFields = { include: [], withPrivate: true };
+/** What each of them is asked for. A new one needs a line here. */
+const inputs = (booking: string, account: string) => ({
+  "access.has": { collection: "routes", id: "1", accountId: account },
+  "access.holders": { collection: "routes", cursor: null },
+  "accounts.current": {},
+  "accounts.get": { by: { id: account } },
+  "accounts.page": { where: {}, limit: 10, cursor: null },
+  "data.count": { ...bookings, where: {} },
+  "data.find_moved": { path: "/old" },
+  "data.get": { ...bookings, ...withFields, by: { id: booking } },
+  "data.left": { collection: "bookings", place: {} },
+  "data.list": { ...bookings, ...withFields, where: {}, orderBy: [], limit: 10, cursor: null },
+  "data.preview": {},
+  "forms.questions": { forms: ["questions"] },
+  "limits.take": { name: "often", times: 5, per: "hour", for: null },
+  "payments.all": { from: null, until: null, accountId: null, cursor: null },
+  "payments.bills": { record: { bookings: booking } },
+  "payments.get": { id: "1" },
+  "payments.list": { record: { bookings: booking } },
+  "payments.subscriptions": { accountId: account },
+  "search.find": { words: "hill", in: null, limit: 5, languages: null },
+  "search.like": { entry: { routes: "1" }, in: null, limit: 5, language: null },
+  "shop.cart.get": { language: null },
+  "shop.categories": { language: null },
+  "shop.orders.get": { id: "1" },
+  "shop.orders.mine": {},
+  "shop.products.get": { by: { id: "1" }, language: null },
+  "shop.products.list": { category: null, search: null, limit: 5, cursor: null, language: null },
+});
+
+it("changes nothing with any call that is marked as reading", async () => {
+  const walks = await openWalks();
+  await walks.open(live, "/book", { method: "POST", body: new FormData() });
+  await walks.signIn("asha@walks.example");
+  const before = await walks.readAll();
+  const id = (table: string) => JSON.stringify(before.data[table]?.[0]?.["id"]).slice(1, -1);
+  const asked = inputs(id("records_bookings"), id("accounts"));
+  expect(new Set(Object.keys(asked))).toEqual(new Set(readingCalls));
+  // A refusal would mean that a handler stopped before it did what it does.
+  for (const [call, input] of Object.entries(asked))
+    expect([call, await walks.call(call, input)]).toEqual([
+      call,
+      { ok: expect.toBeOneOf([null, expect.anything()]) },
+    ]);
+  expect(await walks.readAll()).toEqual(before);
+});

@@ -6,8 +6,10 @@ import { bringAbout } from "../handlers/bring-about";
 import { runtimeFor } from "../operator/runtimes";
 import { takeOver } from "../operator/take-over";
 import { foundIn, limitTo, openPlatform } from "../platform";
+import { previewIsOver } from "../previews";
 import { site } from "../site";
-import { isFull, openToChange, type Project } from "./projects";
+import { noOffer } from "../transfer";
+import { findBuild, isFull, openToChange, type Project } from "./projects";
 import { atRest } from "./record";
 
 /**
@@ -50,7 +52,8 @@ export async function start(
 const want = (
   projectId: string,
   wish:
-    | { readonly suspended: boolean }
+    | ({ readonly suspended: true } & ReturnType<typeof previewIsOver>)
+    | { readonly suspended: false }
     | {
         readonly wantedBuildId: string;
         readonly wantedRuntime: string;
@@ -79,7 +82,7 @@ export async function suspend(project: Project) {
   } catch (error) {
     if (!(error instanceof NotNow) && !(error instanceof Refused)) throw error;
   }
-  await want(project.id, { suspended: true });
+  await want(project.id, { suspended: true, ...previewIsOver() });
 }
 export const bringBack = (projectId: string) => want(projectId, { suspended: false });
 
@@ -106,7 +109,13 @@ export async function deleteProject({ id }: Project, accountId: string) {
   if (project?.dataGoesAt) return project.dataGoesAt;
   await limitTo(10, "deletion", id);
   const dataGoesAt = new Date(site.now().getTime() + week);
-  await start(id, { dataGoesAt, deletedBy: accountId, trouble: null });
+  await start(id, {
+    dataGoesAt,
+    deletedBy: accountId,
+    trouble: null,
+    ...noOffer,
+    ...previewIsOver(),
+  });
   return dataGoesAt;
 }
 
@@ -161,19 +170,23 @@ export const wantBuild = async (
     ...restore,
   });
 
+interface Taken {
+  readonly build: string;
+  /** What it was built from, if that was saved. */
+  readonly commit?: string | undefined;
+}
+
 /** The record of a build that `offerBuild` has taken, now with who deploys it. */
 export async function takeBuild(
   project: OpenProject,
-  hash: string,
+  { build: hash, commit }: Taken,
   { accountId, deployKey }: Deployer,
 ) {
-  const build = await site.data.builds.get({ projectId: project.id, hash });
-  if (!build)
-    throw new Refused({
-      reason: `${project.name} has no build ${hash}. \`npx pakshi deploy\` uploads one.`,
-    });
+  const build = await findBuild(project, hash);
   await site.data.builds.update(build.id, {
     problem: null,
+    // It keeps its first one. Otherwise a deploy key could rename the source of the live release.
+    ...(commit !== undefined && build.commit === null && { commit }),
     // Whoever deploys the live build again changes nothing about it.
     ...(build.id !== project.liveBuildId && {
       deployedBy: accountId,
@@ -188,10 +201,10 @@ export async function takeBuild(
  * Puts a build online that `offerBuild` has taken. The project's own database refuses that while some
  * of a backup is missing.
  */
-export async function deploy(asked: Project, hash: string, deployer: Deployer) {
+export async function deploy(asked: Project, taken: Taken, deployer: Deployer) {
   const project = await openToChange(asked);
   await limitDeployments(asked);
-  await wantBuild(project, await takeBuild(project, hash, deployer));
+  await wantBuild(project, await takeBuild(project, taken, deployer));
 }
 
 /** Puts an earlier build online again: that of a release, or for `null` the one before the live one. */
@@ -222,7 +235,12 @@ export async function rollBack(project: Project, release: number | null) {
     });
   }
   await wantRelease(project.id, { wantedBuildId: target.id, wantedRuntime: liveRuntime });
-  return { build: target.hash, release: target.release, from: live.release };
+  return {
+    build: target.hash,
+    release: target.release,
+    from: live.release,
+    hasSource: target.commit !== null,
+  };
 }
 
 /**

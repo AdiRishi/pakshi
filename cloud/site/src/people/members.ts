@@ -3,6 +3,7 @@ import { type BatchOf, refused } from "pakshi";
 
 import { endKeysOf } from "../command/keys";
 import { limitTo } from "../platform";
+import { dropPreview, dropPreviewsOf } from "../previews";
 import type { Project } from "../projects/projects";
 import { mostPeople, site } from "../site";
 
@@ -51,8 +52,12 @@ export async function listMembers(organizationId: string) {
 }
 
 /** Those who are only in this project. */
-export async function listProjectMembers(projectId: string) {
-  const { items } = await site.data.projectMemberships.list({ ...everybody, where: { projectId } });
+export async function listProjectMembers({
+  id: projectId,
+  organizationId,
+}: Pick<Project, "id" | "organizationId">) {
+  const where = { projectId, organizationId };
+  const { items } = await site.data.projectMemberships.list({ ...everybody, where });
   return items.flatMap(describe);
 }
 
@@ -84,7 +89,7 @@ const abilities = {
 } satisfies Record<PersonRole, string>;
 
 /** The account of whoever was invited, made now unless they have one. */
-async function addAccount(organizationId: string, email: string) {
+export async function addAccount(organizationId: string, email: string) {
   await limitTo(30, "invitation", organizationId);
   return site.accounts.add({ email, guest: true });
 }
@@ -163,6 +168,7 @@ async function withoutAdmin(
     }),
   );
   await endKeysOf(accountId);
+  await dropPreviewsOf(organization.id);
 }
 
 export async function changeRole(organizationId: string, id: string, role: PersonRole) {
@@ -187,8 +193,8 @@ export async function removeMember(organizationId: string, id: string) {
 }
 
 /** Everybody who can change something about a project. */
-export async function listAdmins({ id, organizationId }: Pick<Project, "id" | "organizationId">) {
-  const all = await Promise.all([listMembers(organizationId), listProjectMembers(id)]);
+export async function listAdmins(project: Pick<Project, "id" | "organizationId">) {
+  const all = await Promise.all([listMembers(project.organizationId), listProjectMembers(project)]);
   return [...new Set(all.flat().flatMap(({ role, email }) => (role === "admin" ? [email] : [])))];
 }
 
@@ -243,11 +249,14 @@ async function findProjectMember(projectId: string, id: string) {
 export async function changeProjectRole(projectId: string, id: string, role: PersonRole) {
   const { accountId } = await findProjectMember(projectId, id);
   await saving(site.data.projectMemberships.update(id, { role }));
+  if (role === "admin") return;
   await endKeysOf(accountId);
+  await dropPreview(projectId);
 }
 
 export async function removeProjectMember(projectId: string, id: string) {
   const { accountId } = await findProjectMember(projectId, id);
   await saving(site.data.projectMemberships.delete(id));
   await endKeysOf(accountId);
+  await dropPreview(projectId);
 }

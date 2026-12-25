@@ -15,6 +15,7 @@ export {
   type ApiCall,
   call,
   Cloudflare,
+  ensure,
   orNull,
   patient,
   RequestsForOthers,
@@ -75,6 +76,7 @@ export { Hostname } from "./site/finding/hostname.ts";
 export { findMissingSecrets } from "./site/finding/missing-secrets.ts";
 export { readPairs, writePairs } from "./site/versions/pairs.ts";
 export {
+  openPage,
   readRelease,
   releasePath,
   testRelease,

@@ -10,6 +10,7 @@ import { useTheEdge } from "./scenarios/edge.ts";
 import { runInAWorker } from "./scenarios/in-a-worker.ts";
 import { comeBack } from "./scenarios/offline.ts";
 import { useEverything } from "./scenarios/parity.ts";
+import { showPreview } from "./scenarios/preview.ts";
 import { foundBy } from "./scenarios/scenario.ts";
 import { stopEverywhere } from "./scenarios/stop.ts";
 import { useTheBucket } from "./scenarios/uploads.ts";
@@ -20,6 +21,7 @@ const scenarios = {
   edge: useTheEdge,
   offline: comeBack,
   parity: useEverything,
+  preview: showPreview,
   stop: stopEverywhere,
   uploads: useTheBucket,
   worker: runInAWorker,

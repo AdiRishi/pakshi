@@ -68,6 +68,8 @@ export class OnProject extends HttpApiMiddleware.Service<
   { requires: CurrentCaller; provides: CurrentProject }
 >()("@repo/cloud-contract/OnProject", { error: [NoProject, AdminNeeded, DeployKeyRefused] }) {}
 
-/** The start of the address of every call about a project, and what the client fills in there. */
+/** The start of the address of every call. */
+export const apiPath = "/api";
+/** What follows in every call about a project, and what the client fills in there. */
 export const projectPath = "/projects/:project";
 export const params = { project: Schema.String };
