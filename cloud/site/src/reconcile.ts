@@ -1,7 +1,8 @@
 import { NotNow, Refused } from "@repo/cloud-contract";
 
-import { wantedOf } from "./converge";
+import { noteLive, wantedOf } from "./converge";
 import { foundIn, limitTo, openPlatform } from "./platform";
+import type { Project } from "./projects";
 import { site } from "./site";
 
 interface Difference {
@@ -50,4 +51,20 @@ export async function compareWithCloudflare(): Promise<readonly Difference[]> {
     if (error instanceof NotNow || error instanceof Refused) return [{ what: error.reason }];
     throw error;
   }
+}
+
+/**
+ * Writes down what visitors get, for a record that is older than that after a restore. `null` if they
+ * get nothing.
+ */
+export async function takeOver(project: Project) {
+  const { live } = foundIn(await openPlatform().findLive(project));
+  if (!live) return null;
+  const { liveBuildId, liveRuntime } = await noteLive(project.id, live);
+  await site.data.projects.update(
+    project.id,
+    { liveBuildId, liveRuntime, wantedBuildId: liveBuildId, wantedRuntime: liveRuntime },
+    { if: { run: null } },
+  );
+  return live;
 }

@@ -1,5 +1,8 @@
+import { NotNow } from "@repo/cloud-contract";
 import { type RecordOf, refused } from "pakshi";
 
+import type { Project } from "./projects";
+import { takeOver } from "./reconcile";
 import { countFailures, listReleased } from "./runtimes";
 import { site } from "./site";
 import { atRest, start } from "./wanted";
@@ -9,13 +12,15 @@ const atOnce = 4;
 
 /** Gives a version to one project. `false` if something else happens to the project now. */
 async function upgrade(
-  projectId: string,
+  project: Project,
   version: string,
   { isTrial }: { readonly isTrial: boolean },
 ) {
   try {
+    // With an older record, it would also bring an older build back.
+    await takeOver(project);
     await start(
-      projectId,
+      project.id,
       {
         wantedRuntime: version,
         triedRuntime: isTrial ? version : null,
@@ -27,7 +32,7 @@ async function upgrade(
     );
     return true;
   } catch (error) {
-    if (refused(error, "condition")) return false;
+    if (refused(error, "condition") || error instanceof NotNow) return false;
     throw error;
   }
 }
@@ -36,7 +41,7 @@ export async function tryRuntime(version: string, projectId: string) {
   const project = await site.data.projects.get(projectId);
   if (!project) return "This project isn't there any more.";
   if (project.liveRuntime === version) return `${project.name} has this version already.`;
-  return (await upgrade(projectId, version, { isTrial: true }))
+  return (await upgrade(project, version, { isTrial: true }))
     ? `${project.name} gets it now. Look at the project in a minute: it says which version it has, or why it kept the one before.`
     : `${project.name} isn't online, or something else happens to it now. Choose another one, or try again in a minute.`;
 }
@@ -77,5 +82,5 @@ export async function rollOut() {
     },
     limit: atOnce - working,
   });
-  for (const { id } of items) await upgrade(id, version, { isTrial: false });
+  for (const project of items) await upgrade(project, version, { isTrial: false });
 }

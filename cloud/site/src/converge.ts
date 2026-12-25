@@ -72,7 +72,7 @@ const noRun = { run: null, step: null, trouble: null } as const;
 type Live = Pick<RecordOf<typeof site.data.projects>, "liveBuildId" | "liveRuntime">;
 
 /** Writes down what Cloudflare has online for a project. */
-async function noteLive(
+export async function noteLive(
   projectId: string,
   online: { readonly build: string; readonly runtime: string; readonly release: number },
 ): Promise<Live> {
@@ -150,6 +150,14 @@ async function bringAbout(
   }
 }
 
+/** A project has been offline for a week when its data goes. */
+async function isOnline(project: OpenProject) {
+  const found = await openPlatform().findLive(project);
+  return found.status !== "done" || found.live !== null;
+}
+const stillOnline =
+  "Its data should go now, and visitors still get its site. This happens after a restore of Pakshi Cloud from a backup, if an admin has brought the project back since. Keep its data, or suspend it first.";
+
 /**
  * Brings a project to what its record wants. It is `done`, there is `more` to do now, or the next
  * `round` has to come `soon` or `later`.
@@ -162,6 +170,10 @@ export async function converge(
   if (!project) return "done";
   const report = (step: string) => save(run, { step, progressAt: site.now() });
   try {
+    if (wantedOf(project).state === "deleted" && (await isOnline(project))) {
+      await save(run, { ...noRun, trouble: stillOnline });
+      return "done";
+    }
     const waits =
       project.rewind && hasToRewind(project)
         ? await takeBack(project, project.rewind, report)

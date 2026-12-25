@@ -171,12 +171,13 @@ export const reconcile = Effect.fn("reconcile")(function* (
         ? needed.flatMap((kind) => (known.has(`${kind} ${id}`) ? [] : [{ kind, project: name }]))
         : [],
     ),
-    /** The names of the projects that run another build or Runtime than is wanted. */
+    /** The names of the projects that run another build or Runtime than is wanted, or that should be offline. */
     behind: projects.flatMap(({ id, name, wanted }) => {
       const live = liveByOwner.get(id);
       return live &&
-        wanted.state === "online" &&
-        (live.build !== wanted.build || live.runtime !== wanted.runtime)
+        (wanted.state !== "online" ||
+          live.build !== wanted.build ||
+          live.runtime !== wanted.runtime)
         ? [name]
         : [];
     }),

@@ -1,6 +1,7 @@
 import { field } from "pakshi";
 
 import { lookAtMainDomains } from "../domains";
+import { takeOver } from "../reconcile";
 import { site } from "../site";
 import { bringBack, deleteForGood, start, suspend } from "../wanted";
 
@@ -40,6 +41,29 @@ site.action("projects", "bring-back", {
   async run({ record }) {
     await bringBack(record.id);
     return `${record.name} comes back now.`;
+  },
+});
+
+site.action("projects", "take-over", {
+  label: "Write down what visitors get",
+  when: { run: null },
+  confirm:
+    "For a record that is older than Cloudflare after a restore of this site. It changes nothing for visitors.",
+  async run({ record }) {
+    const live = await takeOver(record);
+    return live
+      ? `Visitors of ${record.name} get release ${live.release}, and the record says so now.`
+      : `Visitors of ${record.name} get no site, so nothing was changed.`;
+  },
+});
+
+site.action("projects", "keep", {
+  label: "Keep its data",
+  when: { dataGoesAt: { not: null }, run: null },
+  confirm: "The project isn't deleted any more. Visitors get its site again.",
+  async run({ record }) {
+    await start(record.id, { dataGoesAt: null, deletedBy: null, trouble: null });
+    return `${record.name} stays.`;
   },
 });
 

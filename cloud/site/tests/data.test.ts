@@ -85,6 +85,40 @@ it("tells the operator what Cloudflare has without a record", async () => {
   expect(rows.some(({ project }) => project === "piet-site")).toBe(false);
 });
 
+it("deletes nothing after a restore of this site, if a project was brought back since", async () => {
+  const quin = await invite("quin");
+  await quin.deploy("one");
+  await quin.deploy("two");
+  // As the record was when somebody had just deleted the project, before the second deployment.
+  await quin.visitor.run(async () => {
+    const { items } = await site.data.builds.list({
+      where: { projectId: quin.projectId, release: 1 },
+    });
+    const buildId = items[0]?.id ?? "";
+    await site.data.projects.update(quin.projectId, {
+      dataGoesAt: new Date(site.now().getTime() - 60_000),
+      wantedBuildId: buildId,
+      liveBuildId: buildId,
+    });
+  });
+  await local.advance("61 minutes");
+  expect(await quin.page()).toBe("two");
+  const readProject = () => quin.visitor.run(() => site.data.projects.get(quin.projectId));
+  expect(await readProject()).toMatchObject({
+    trouble: expect.stringContaining("still get"),
+    run: null,
+  });
+
+  await local.press("projects", "take-over", quin.projectId);
+  await local.press("projects", "keep", quin.projectId);
+  expect(await quin.page()).toBe("two");
+  expect(await quin.status()).toMatchObject({
+    dataGoesAt: null,
+    live: { release: 2 },
+    working: null,
+  });
+});
+
 it("asks for a missing secret before a restore, and never deploys without the data", async () => {
   const lea = await invite("lea");
   const { params, ask } = lea;
