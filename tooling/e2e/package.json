@@ -10,6 +10,8 @@
     "@pakshi/cli": "workspace:*",
     "@pakshi/module": "workspace:*",
     "@playwright/test": "catalog:",
+    "@repo/cloud-projects": "workspace:*",
+    "@repo/cloud-site": "workspace:*",
     "@repo/local": "workspace:*",
     "@repo/staff-client": "workspace:*",
     "@repo/typescript-config": "workspace:*",

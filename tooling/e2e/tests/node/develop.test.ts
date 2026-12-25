@@ -1,33 +1,19 @@
 import { execFile } from "node:child_process";
-import { cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { promisify } from "node:util";
 
 import { expect, it, onTestFinished } from "vitest";
 
-import { siteEnv, startDev } from "./dev-server";
+import { copySite, siteEnv, startDev, workspace } from "./dev-server";
 
 const run = promisify(execFile);
-const workspace = resolve(import.meta.dirname, "../../../..");
 
 /** A new site with these files in `src`. */
 async function makeSite(files: { readonly [path: string]: string }) {
-  // Vite doesn't watch a folder inside of node_modules.
-  const site = await mkdtemp(join(workspace, "tooling/e2e/.site-"));
-  onTestFinished(() => rm(site, { recursive: true }));
-  await cp(join(workspace, "examples/starter"), site, {
-    recursive: true,
-    filter: (path) => !/\/(?:node_modules|\.\w+)$/u.test(path),
-  });
-  // A folder of its own, because Vite keeps its cache there.
-  const installed = join(workspace, "tooling/e2e/node_modules");
-  await mkdir(join(site, "node_modules"));
-  const packages = (await readdir(installed)).filter((name) => name !== ".vite");
-  await Promise.all(
-    packages.map((name) => symlink(join(installed, name), join(site, "node_modules", name))),
-  );
+  const site = await copySite("examples/starter", "tooling/e2e");
   const save = async (path: string, code: string) => {
     await mkdir(join(site, "src", path, ".."), { recursive: true });
     await writeFile(join(site, "src", path), code);
